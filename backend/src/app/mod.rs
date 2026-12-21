@@ -8,8 +8,6 @@ pub(crate) mod data_shape;
 #[cfg(test)]
 pub(crate) mod testkit;
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
 use janus_kernel::assets::{ArtifactFrame, Assets, Sidecar};

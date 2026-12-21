@@ -2,7 +2,7 @@
 //! behind them and no goal run: chats and their turns, what a chat needs to start, Loops that
 //! dispatch nothing, a restart's recovery of them, and the team memory as the person edits it.
 //! What needs goal runs (a Loop's dispatches, consolidations told what runs merged back), a
-//! record's view or the rest of the service is tested in the service's `flow_tests`.
+//! record's view or the rest of the service is tested in the service's flow tests (`src/tests/flow/`).
 
 use crate::Solos;
 use crate::memory::store::MemoryDb;

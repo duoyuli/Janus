@@ -1575,7 +1575,7 @@ fn names(line: &str, name: &str, whole: bool) -> bool {
 
 /// A name the glossary retired stays retired: the service, the Mac app and the web client do not
 /// bring it back. Migrations are history and keep the names of their time, and so do the
-/// service's tests of upgraded data (`app/tests/`).
+/// service's tests of upgraded data (`src/tests/upgrade/`).
 #[test]
 fn retired_names_stay_retired() {
     let mut found = Vec::new();
@@ -1584,7 +1584,7 @@ fn retired_names_stay_retired() {
     files.extend(sources("frontend/web/src", &["ts", "tsx"]));
     for path in files {
         if rel(&path).starts_with("backend/crates/janus-migrations/")
-            || rel(&path).starts_with("backend/src/app/tests/")
+            || rel(&path).starts_with("backend/src/tests/upgrade/")
         {
             continue;
         }

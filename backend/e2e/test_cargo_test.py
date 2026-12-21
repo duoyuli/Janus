@@ -49,7 +49,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(plan(["backend/crates/code-mode/src/main.rs"], PACKAGES), ("packages", ["janus-code-mode"]))
 
     def test_the_composition_root(self):
-        self.assertEqual(plan(["backend/src/start.rs", "backend/src/flow_tests/mod.rs"], PACKAGES),
+        self.assertEqual(plan(["backend/src/start.rs", "backend/src/tests/flow/mod.rs"], PACKAGES),
                          ("packages", ["janus"]))
 
     def test_shared_inputs_run_everything(self):

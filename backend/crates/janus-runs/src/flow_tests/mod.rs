@@ -2,7 +2,7 @@
 //! alone behind them: each test drives one of the paths that used to leave a run stuck, and checks
 //! it either delivers or waits somewhere the person can act. What needs the rest of the service
 //! (the view of a record, the inbox, the lists, chats, Loops, team memory, the steward) is tested
-//! in the service's `flow_tests`.
+//! in the service's flow tests (`src/tests/flow/`).
 
 use crate::Runs;
 use crate::board::entries::*;

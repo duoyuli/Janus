@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-// The flows of each area live in their own files under `flow_tests/`, the service's harness in
+// The flows of each area live in their own files under `tests/flow/`, the service's harness in
 // `harness.rs`.
 mod harness;
 use harness::*;
