@@ -210,7 +210,12 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     let (url, s) = stand_in().await;
     let app = ready("bind", &url);
     assert_eq!((wechat(&app)["state"].as_str(), wechat(&app)["tone"].as_str()), (Some("off"), Some("gray")));
-    assert!(wechat(&app)["intro"].as_array().unwrap().len() >= 4, "what goes through WeChat is said before connecting");
+    let intro = wechat(&app)["intro"].as_array().unwrap().clone();
+    assert!(intro.len() >= 4, "what goes through WeChat is said before connecting");
+    assert!(
+        intro.iter().any(|line| line.as_str().unwrap().contains("超过时等你下次在微信里说话再发")),
+        "what was not asked for goes too, within the 24 hours or when the person next writes: {intro:?}"
+    );
     app.wechat_connect().unwrap();
     step_is(&app, "scan").await;
     assert_eq!(wechat(&app)["tone"], "blue");

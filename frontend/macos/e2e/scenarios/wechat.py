@@ -108,7 +108,8 @@ def run(ctx, c, ilink):
     c(w["state"] == "off", "微信没连")
     if app:
         c(st["settings"] is True and st["settingsTab"] == "steward", "设置 › 管家里有「微信」一节")
-    c(any("微信的服务器" in line for line in w["intro"]) and w["button"] == "我知道了，连接微信", "连接前写明经过微信的服务器，按钮是「我知道了，连接微信」")
+    c(any("微信的服务器" in line for line in w["intro"]) and any("超过时等你下次在微信里说话再发" in line for line in w["intro"])
+      and w["button"] == "我知道了，连接微信", "连接前写明经过微信的服务器、24 小时外等用户下次说话再发，按钮是「我知道了，连接微信」")
     shot(ctx, c, "steward-wechat-off", "应用：没连时的微信一节画出来了（steward-wechat-off.png）", "open settings:wechat")
 
     # Connect as the button does: the code shows, the phone asks for a number, the Mac types it.
