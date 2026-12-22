@@ -14,6 +14,7 @@ package struct SettingsView<StewardPane: View>: View {
     let agents: AgentsStore
     let hostEnv: HostEnvStore
     let library: LibraryStore
+    @Local private var back = UUID()
     /// The steward's page, its bar included, which the steward's views draw.
     @ViewBuilder let steward: () -> StewardPane
 
@@ -41,6 +42,7 @@ package struct SettingsView<StewardPane: View>: View {
             // The window's own buttons sit here.
             Color.clear.frame(height: 52)
             NavRow(title: L.text("返回"), symbol: "chevron.left") { store.showingSettings = false }
+                .probedButton(L.text("返回"), id: back) { store.showingSettings = false }
                 .help(L.text("返回（Esc）"))
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

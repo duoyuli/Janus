@@ -13,13 +13,13 @@ extension Snapshots {
         let steward = stores.steward
         switch command {
         // The steward's page as the person uses it: a tab of the panel beside the conversation
-        // (`steward-tab today|followUps|briefs|wiki|sources|activity`), a source opened to what it
-        // reads (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing an activity
+        // (`steward-tab today|followUps|briefs|wiki|sources|activity`, `steward-tab` closes the
+        // panel), a source opened to what it reads (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing an activity
         // entry (`steward-undo <id>`), a follow-up marked as its buttons do (`steward-follow-up
         // <id> done|dismissed|open|delete`),
         // changing a source (`steward-source`), writing in the field (`steward-draft <text>`).
         // Its settings are Settings › 管家 (`open settings:steward`).
-        case "steward-tab": store.stewardTab = StewardTab(rawValue: arg) ?? .today
+        case "steward-tab": store.stewardTab = arg.isEmpty ? nil : StewardTab(rawValue: arg) ?? .today
         case "steward-source-open": steward.stewardPanels.sourcesOpen.insert(arg)
         case "steward-brief": await steward.showStewardBrief(arg == "latest" ? nil : arg)
         case "steward-draft": steward.stewardDraft = arg

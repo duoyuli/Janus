@@ -7,11 +7,12 @@ import SwiftUI
 // @project-doc docs/operations/20261217-macos_tests.md#seams
 @MainActor
 package protocol Probes: AnyObject {
-    /// Row `id` of the conversation, `order`-th in it, is at `frame` in its scroll view; nil once it
-    /// left.
+    /// Row `id` of the conversation, `order`-th in it, is at `frame` in its scroll view, measured
+    /// from under the margin above the rows; nil once it left.
     func sessionRow(_ id: Int, order: Int, at frame: CGRect?)
-    /// The conversation's scroll view shows `visible` (its offset and height) of `content` points.
-    func sessionScrolled(visible: CGRect, content: CGFloat)
+    /// The conversation's scroll view shows `visible` (its offset and height) of `content` points,
+    /// with a margin of `above` points over the rows.
+    func sessionScrolled(visible: CGRect, content: CGFloat, above: CGFloat)
     /// Whether the conversation follows its newest row.
     func sessionFollowing(_ on: Bool)
     /// Part `part` of the main window is at `frame`, in the window's coordinates.
@@ -48,7 +49,7 @@ extension View {
     package func probedPage(_ part: PagePart) -> some View { modifier(ProbedPage(part: part)) }
 
     /// A button the driver can click by its label (`click <label>`), running `action`.
-    func probedButton(_ label: String, id: UUID, action: @escaping () -> Void) -> some View {
+    package func probedButton(_ label: String, id: UUID, action: @escaping () -> Void) -> some View {
         modifier(ProbedButton(label: label, id: id, action: action))
     }
 }
@@ -77,8 +78,8 @@ private struct ProbedSessionScroll: ViewModifier {
     func body(content: Content) -> some View {
         if let probes {
             content
-                .onScrollGeometryChange(for: CGRect.self) { g in CGRect(x: 0, y: g.contentOffset.y, width: g.contentSize.height, height: g.visibleRect.height) } action: { _, r in
-                    probes.sessionScrolled(visible: CGRect(x: 0, y: r.minY, width: 0, height: r.height), content: r.width)
+                .onScrollGeometryChange(for: CGRect.self) { g in CGRect(x: g.contentInsets.top, y: g.contentOffset.y, width: g.contentSize.height, height: g.visibleRect.height) } action: { _, r in
+                    probes.sessionScrolled(visible: CGRect(x: 0, y: r.minY, width: 0, height: r.height), content: r.width, above: r.minX)
                 }
                 .onChange(of: following, initial: true) { probes.sessionFollowing(following) }
         } else {

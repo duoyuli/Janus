@@ -127,6 +127,8 @@ extension Snapshots {
                 ["id": $0["id"], "solo": $0["solo"], "project": $0["project"], "title": $0["title"], "phase": $0["status"]["phase"], "label": $0["pill"]["text"],
                  "wakes": $0["status"]["wakes"], "when": JSON(LoopText.when($0)), "to": JSON(LoopText.to($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),
+            // What the Loop on its project's page did, wake by wake (null while no page shows one).
+            "loopLog": loops.log.map { ["loop": JSON($0.loop), "wakes": JSON.array($0.wakes)] } ?? .null,
             // The steward's page as the app last read it, and the tab shown.
             "steward": steward.view ?? .null, "stewardTab": JSON(store.stewardTab?.rawValue),
             // The connect sheet: the step shown, the connection as the server last said, the
@@ -318,6 +320,8 @@ extension Snapshots {
             })
             j["run"] = [
                 "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "panel": r.panel.map { JSON(panelPart($0)) } ?? .null,
+                // How it stands as its row in a list says it: a queued run's page shows its place in the queue so.
+                "label": JSON(runLabel(r.runJSON).0),
                 // The window's title over the record's page.
                 "title": JSON(r.state.page.title),
                 // What the run's menu and the page's bar offer, as the server allows at the shown position.

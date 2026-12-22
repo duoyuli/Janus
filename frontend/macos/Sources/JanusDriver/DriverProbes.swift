@@ -18,6 +18,8 @@ package final class DriverProbes: Probes {
     private var order: [Int: Int] = [:]
     private var visible: CGRect = .zero
     private var content: CGFloat = 0
+    /// The margin over the rows, which their places are measured from under.
+    private var above: CGFloat = 0
     private var following = true
     /// Where the view was each time it moved or the content changed size, oldest first, with the
     /// time (ms), the content's height and whether it was following: a view that bounces while it
@@ -29,9 +31,10 @@ package final class DriverProbes: Probes {
         if frame != nil { self.order[id] = order }
     }
 
-    package func sessionScrolled(visible: CGRect, content: CGFloat) {
+    package func sessionScrolled(visible: CGRect, content: CGFloat, above: CGFloat) {
         self.visible = visible
         self.content = content
+        self.above = above
         trail.append((L.nowMs(), visible.minY, content, following))
         if trail.count > 600 { trail.removeFirst(trail.count - 600) }
     }
@@ -45,7 +48,7 @@ package final class DriverProbes: Probes {
         let trail = JSON.array(trail.map { JSON.array([JSON(Int($0.at)), JSON(Int($0.offset.rounded())), JSON(Int($0.content.rounded())), .bool($0.following)]) })
         return ["following": .bool(following), "content": JSON(Int(content.rounded())), "trail": trail,
                 "offset": JSON(Int(visible.minY.rounded())), "height": JSON(Int(visible.height.rounded())),
-                "rows": JSON.array(built.map { ["id": JSON($0.key), "top": JSON(Int($0.value.minY.rounded())), "bottom": JSON(Int($0.value.maxY.rounded()))] })]
+                "rows": JSON.array(built.map { ["id": JSON($0.key), "top": JSON(Int(($0.value.minY + above).rounded())), "bottom": JSON(Int(($0.value.maxY + above).rounded()))] })]
     }
 
     // MARK: The main window
