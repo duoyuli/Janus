@@ -63,10 +63,16 @@ const SHOWN: &[EventKind] = &[
     EventKind::ArtifactPublished,
 ];
 
-/// Janus's own events that belong in the lead's conversation: the run it works on and a Loop's
-/// wakes.
-const LEAD_MARKS: &[EventKind] =
-    &[EventKind::RunCreated, EventKind::LoopWoke, EventKind::LoopSlept, EventKind::LoopFailed];
+/// Janus's own events that belong in the lead's conversation: the run it works on, where a chat
+/// went on (in a project, with others brought in) and a Loop's wakes.
+const LEAD_MARKS: &[EventKind] = &[
+    EventKind::RunCreated,
+    EventKind::RunInProject,
+    EventKind::RunCrew,
+    EventKind::LoopWoke,
+    EventKind::LoopSlept,
+    EventKind::LoopFailed,
+];
 
 /// The key of a subtask's conversation, `subtask:<id>`, and of a member's, `member:<id>`: subtask ids and
 /// agent ids are separate names (a subtask may be called `lead`).

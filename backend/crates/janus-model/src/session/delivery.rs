@@ -28,6 +28,8 @@ wire_enum! {
         GoalCheck = "goal_check",
         /// The lead's own session loaded again after a restart: what happened meanwhile.
         Resume = "resume",
+        /// A chat's own session goes on as the lead of the team brought into it: how a lead works.
+        Crew = "crew",
         /// A collaborator whose turn ended without handing anything in, reminded to hand in.
         Fix = "fix",
     }
@@ -64,6 +66,7 @@ impl PromptChannel {
             PromptChannel::Board => "把看板上需要处理的消息推给负责人",
             PromptChannel::GoalCheck => "问负责人目标是否已经完成",
             PromptChannel::Resume => "告诉负责人编排器重启过，接着推进目标",
+            PromptChannel::Crew => "告诉它队伍来了，由它当负责人",
             PromptChannel::Fix => "提醒 Agent 交结果",
             // Recorded by `record_system`, which names them by what it put in.
             PromptChannel::Collaboration

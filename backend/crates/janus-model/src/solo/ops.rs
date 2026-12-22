@@ -32,11 +32,15 @@ pub enum SoloWhy {
     OneTurn,
     /// The person stopped it: nothing opens it again.
     Cancelled,
-    /// Only a temporary chat is put in a project.
-    OnlyChats,
+    /// Only a chat is put in a project, or has others brought in.
+    OnlyChats(RecordOp),
     InProject,
+    /// A temporary chat is with one person.
+    NoProject,
+    /// Nothing was said in it: a team would have nothing to work on.
+    NothingSaid,
     /// Its session has to be between turns.
-    Busy,
+    Busy(RecordOp),
     Common(Common),
 }
 
@@ -50,7 +54,7 @@ impl Reason for SoloWhy {
     fn conflict(&self) -> bool {
         match self {
             SoloWhy::Common(c) => c.conflict(),
-            SoloWhy::Busy | SoloWhy::InProject => true,
+            SoloWhy::Busy(_) | SoloWhy::InProject => true,
             _ => false,
         }
     }
@@ -80,9 +84,24 @@ impl Reason for SoloWhy {
             SoloWhy::Cancelled => {
                 l.pick("已经停止的对话或值班不能继续", "A stopped chat or Loop session cannot go on").into()
             }
-            SoloWhy::OnlyChats => l.pick("只有对话能放进项目", "Only a chat can be put in a project").into(),
+            SoloWhy::OnlyChats(RecordOp::Crew) => {
+                l.pick("只有对话能拉人进来", "Others can only be brought into a chat").into()
+            }
+            SoloWhy::OnlyChats(_) => l.pick("只有对话能放进项目", "Only a chat can be put in a project").into(),
             SoloWhy::InProject => l.pick("这段对话已经在项目里了", "This chat is in a project already").into(),
-            SoloWhy::Busy => l
+            SoloWhy::NoProject => l
+                .pick(
+                    "临时对话只能和一个人聊；先放进项目，再拉人",
+                    "A temporary chat is with one person; put it in a project first, then bring others in",
+                )
+                .into(),
+            SoloWhy::NothingSaid => {
+                l.pick("先说说要做什么，再拉人", "Say what there is to do first, then bring others in").into()
+            }
+            SoloWhy::Busy(RecordOp::Crew) => l
+                .pick("它还在忙，等这一轮说完再拉人", "It is still at work; bring others in once its turn ends")
+                .into(),
+            SoloWhy::Busy(_) => l
                 .pick("它还在忙，等这一轮说完再放进项目", "It is still at work; put it in a project once its turn ends")
                 .into(),
             SoloWhy::Common(c) => c.text(lang),
@@ -118,11 +137,12 @@ impl SoloFacts {
             RecordOp::Accept => Err(SoloWhy::OnlyGoals(op)),
             RecordOp::ResumeRun if self.live => Err(Common::Live.into()),
             RecordOp::ResumeRun => resumes(self.kind, self.status),
-            RecordOp::Project if self.kind != SoloKind::Chat => Err(SoloWhy::OnlyChats),
+            RecordOp::Project | RecordOp::Crew if self.kind != SoloKind::Chat => Err(SoloWhy::OnlyChats(op)),
             RecordOp::Project if self.in_project => Err(SoloWhy::InProject),
-            RecordOp::Project if self.status == RecordStatus::Cancelled => Err(SoloWhy::Cancelled),
-            RecordOp::Project if self.busy => Err(SoloWhy::Busy),
-            RecordOp::Project => Ok(()),
+            RecordOp::Crew if !self.in_project => Err(SoloWhy::NoProject),
+            RecordOp::Project | RecordOp::Crew if self.status == RecordStatus::Cancelled => Err(SoloWhy::Cancelled),
+            RecordOp::Project | RecordOp::Crew if self.busy => Err(SoloWhy::Busy(op)),
+            RecordOp::Project | RecordOp::Crew => Ok(()),
             // Nothing in the service takes the rest of one that is not live.
             _ if !self.live => Err(Common::not_going(self.status).into()),
             RecordOp::Pause | RecordOp::Resume | RecordOp::Cancel if self.kind == SoloKind::Loop => {
@@ -188,10 +208,23 @@ mod tests {
         let open = facts(SoloKind::Chat, RecordStatus::Running, true);
         assert!(open.rule(op).is_ok());
         assert!(facts(SoloKind::Chat, RecordStatus::Interrupted, false).rule(op).is_ok());
-        assert_eq!(SoloFacts { busy: true, ..open }.rule(op), Err(SoloWhy::Busy));
+        assert_eq!(SoloFacts { busy: true, ..open }.rule(op), Err(SoloWhy::Busy(op)));
         assert_eq!(SoloFacts { in_project: true, ..open }.rule(op), Err(SoloWhy::InProject));
         assert_eq!(facts(SoloKind::Chat, RecordStatus::Cancelled, false).rule(op), Err(SoloWhy::Cancelled));
-        assert_eq!(facts(SoloKind::Loop, RecordStatus::Running, true).rule(op), Err(SoloWhy::OnlyChats));
+        assert_eq!(facts(SoloKind::Loop, RecordStatus::Running, true).rule(op), Err(SoloWhy::OnlyChats(op)));
+    }
+
+    /// Others are brought into a chat of a project between its turns; not into a temporary one, one
+    /// at work, a stopped one or a Loop's session.
+    #[test]
+    fn others_are_brought_into_a_chat_of_a_project_between_turns() {
+        let op = RecordOp::Crew;
+        let open = SoloFacts { in_project: true, ..facts(SoloKind::Chat, RecordStatus::Running, true) };
+        assert!(open.rule(op).is_ok());
+        assert_eq!(SoloFacts { in_project: false, ..open }.rule(op), Err(SoloWhy::NoProject));
+        assert_eq!(SoloFacts { busy: true, ..open }.rule(op), Err(SoloWhy::Busy(op)));
+        assert_eq!(SoloFacts { status: RecordStatus::Cancelled, ..open }.rule(op), Err(SoloWhy::Cancelled));
+        assert_eq!(SoloFacts { kind: SoloKind::Loop, ..open }.rule(op), Err(SoloWhy::OnlyChats(op)));
     }
 
     #[test]

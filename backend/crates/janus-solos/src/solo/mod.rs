@@ -6,6 +6,7 @@
 pub mod actions;
 pub mod conversation;
 pub mod create;
+pub mod crew;
 pub mod in_project;
 pub mod kind;
 

@@ -24,7 +24,6 @@ use janus_model::record::status::RecordStatus;
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::seats::Asker;
 use janus_model::who::{Team, Who};
-use janus_session::Member;
 use janus_session::action::Refused;
 use janus_session::{ProjectOf, RecordSnapshot, TeamOf};
 use serde_json::json;
@@ -120,7 +119,7 @@ impl Runs {
         let project = self.library.project(&new.project)?;
         let who = self.library.checked_who(&new.who.unwrap_or_else(|| project.who.clone()))?;
         let workdir = self.project_dir(&project)?;
-        self.startable_members(&self.team_of(&who)?)?;
+        self.sessions.startable_members(&self.team_of(&who)?)?;
         let origin = &new.origin;
         let goal = match new.goal.trim() {
             "" if new.images.is_empty() => bail!("目标不能为空"),
@@ -171,21 +170,12 @@ impl Runs {
     }
 
     /// The project's folder, when it is there.
-    fn project_dir(&self, project: &Project) -> Result<PathBuf> {
+    pub(crate) fn project_dir(&self, project: &Project) -> Result<PathBuf> {
         let dir = PathBuf::from(&project.path);
         if !dir.is_dir() {
             bail!("工作目录不存在：{}", dir.display());
         }
         Ok(dir)
-    }
-
-    /// The members of `team`, when each one's agent can run now.
-    fn startable_members(&self, team: &Team) -> Result<Vec<Member>> {
-        let members = self.sessions.members_for(team)?;
-        for m in &members {
-            self.sessions.spec_for(&m.agent)?;
-        }
-        Ok(members)
     }
 
     /// Hand free slots to the queued runs that have waited longest. Called whenever a run's status
@@ -358,7 +348,10 @@ impl Runs {
         let queued = RecordSnapshot::of(&row.snapshot)?;
         let project = self.library.project(queued.project_id().unwrap_or_default())?;
         let team = self.team_of(queued.who.as_ref().unwrap_or(&project.who))?;
-        let (workdir, members) = (self.project_dir(&project)?, self.startable_members(&team)?);
+        let (workdir, mut members) = (self.project_dir(&project)?, self.sessions.startable_members(&team)?);
+        if let (Some(lead), Some(picks)) = (members.first_mut(), queued.lead_picks) {
+            (lead.model, lead.effort) = (picks.model, picks.effort);
+        }
         let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
@@ -453,6 +446,7 @@ impl Runs {
             asker: Asker::Schedule,
             runs: self.me.clone(),
         }));
+        self.restore_waiting(&run, &self.k.db.events(id, 0)?);
         self.registry.insert(run.clone());
         self.launch(run, Phase::Start);
         Ok(())

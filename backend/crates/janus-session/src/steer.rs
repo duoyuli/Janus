@@ -154,6 +154,8 @@ pub enum Parked {
     Chats,
     /// Its chat was put in a project, whose folder it opens in next.
     Project,
+    /// Others were brought into its chat: it opens next as their lead's.
+    Crew,
 }
 
 impl crate::Sessions {
@@ -170,6 +172,7 @@ impl crate::Sessions {
                 format!("同时开着的 Agent 满了（{} 个），先关掉闲得最久的这个会话；发消息时重新打开", self.seats.cap())
             }
             Parked::Project => "关掉会话，在项目的文件夹里重新打开".into(),
+            Parked::Crew => "关掉会话，作为负责人重新打开".into(),
             Parked::Chats => {
                 format!(
                     "同时开着的对话满了（{} 个），先关掉最久没用的这个；打开对话时重新打开",

@@ -603,6 +603,15 @@ def prompt(msg):
         say(sid, open(go).read())
         os.remove(go)
         return {"stopReason": "end_turn"}
+    if text.startswith(("[Janus] 用户拉来了一支队伍", "[Janus] The user brought in a team")):
+        # A chat's own session, whose agent leads the team from now on.
+        CHATS.discard(sid)
+        chat = os.path.join(DIR, f"chat-{sid}")
+        if os.path.exists(chat):
+            os.remove(chat)
+        remember(sid, "lead", [])
+        say(sid, "我来分工：先查清楚，再一起改。")
+        return {"stopReason": "end_turn"}
     if sid in CHATS:
         if "[slow]" in text and wait_cancel(600):
             return {"stopReason": "cancelled"}

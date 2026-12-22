@@ -53,6 +53,17 @@ pub struct RecordSnapshot {
     /// Whether it starts from the person's uncommitted changes too (`worktrees::carry`).
     #[serde(default)]
     pub carry: bool,
+    /// The model and effort a chat's agent had, when others were brought in and it leads them: it
+    /// goes on with them. Only while the run waits to be set up.
+    #[serde(default)]
+    pub lead_picks: Option<LeadPicks>,
+}
+
+/// The model and effort of the agent a chat was with, which goes on as the lead.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LeadPicks {
+    pub model: String,
+    pub effort: String,
 }
 
 /// The project a record is made in, as its snapshot keeps it: what a deleted or changed project

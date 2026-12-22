@@ -25,6 +25,7 @@ use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
 use janus_model::tools::Tools;
+use janus_model::who::Team;
 use janus_session::Deleted;
 use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use janus_session::serve::Caller;
@@ -49,6 +50,10 @@ pub trait GoalRuns: Send + Sync {
     /// before it is queued, and hand out free slots in the background: they hear at once that it
     /// is queued, not once it is set up.
     fn enqueue_now(&self, id: &str, goal: NewGoal) -> Result<()>;
+
+    /// Chat `chat` goes on as a goal run `team` works on, under the id and with the log it has: its
+    /// session is closed, and nothing opens it meanwhile. It waits on the queue as a new run does.
+    fn take_chat(&self, chat: &RecordRow, team: &Team) -> Result<()>;
 
     /// Run `run_id`'s last delivery as one text (`janus_model::run::merge::delivery_text`), with
     /// where the result is now; `None` before it delivered.

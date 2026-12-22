@@ -16,8 +16,8 @@ use axum::routing::{delete, get, post};
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, ok, reply};
 use janus_kernel::records::{RecordsDb, RecordsPage};
-use janus_model::record::{RecordKind, SoloKind};
-use janus_session::action::{ActionReply, ActionRequest, Refused};
+use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
@@ -222,8 +222,11 @@ async fn action(
     // server drop this handler, and the action with it, between claiming its `commandId` and
     // recording how it ended: every retry with that id would then be refused as still running.
     let command_id = req.command_id.clone();
+    // A chat others are brought into is a goal run from then on: the client reads it as one.
+    let becomes_run = matches!(req.action, RecordAction::Crew { .. });
     let done = detached(async move { holding.request_action(&id, &req).await }).await?;
     match done? {
+        ActionReply::Done if becomes_run => reply(json!({ "ok": true, "owner": LogOwner::Run })),
         ActionReply::Done => ok(),
         ActionReply::Duplicate => reply(json!({ "ok": true, "duplicate": true, "commandId": command_id })),
         ActionReply::Settled(how) => reply(json!({ "ok": true, "settled": how, "note": how.text(lang) })),

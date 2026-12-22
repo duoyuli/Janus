@@ -89,6 +89,10 @@ impl janus_ports::GoalRuns for Nothing {
         bail!("no goal runs in this test")
     }
 
+    fn take_chat(&self, _: &janus_kernel::records::RecordRow, _: &janus_model::who::Team) -> Result<()> {
+        bail!("no goal runs in this test")
+    }
+
     fn last_delivery_text(&self, _: &str) -> Option<String> {
         None
     }

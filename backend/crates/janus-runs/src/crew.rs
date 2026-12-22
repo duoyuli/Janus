@@ -1,0 +1,202 @@
+//! A chat others are brought into goes on as a goal run: the same record, with everything said so
+//! far. It waits in the dispatch queue like any other, and its lead starts from the chat: whoever
+//! the chat was with goes on in the session it had, when it leads and its agent can take that
+//! session to the run's folder; otherwise the lead starts a new session and reads what was said.
+
+use crate::Runs;
+use crate::store::{Adopted, RunsDb};
+use anyhow::{Context, Result};
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_kernel::records::RecordRow;
+use janus_kernel::told::Happened;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::{Event, ev};
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
+use janus_model::run::origin::Origin;
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::PromptChannel;
+use janus_model::who::{Team, Who};
+use janus_session::converse::moved_since_session;
+use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
+use janus_session::{Ask, LeadPicks, Member, Owner, ProjectOf, RecordSnapshot};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+
+use crate::orchestrator::Run;
+
+/// What `run.crew` records of the chat the run was: who it was with, whether they lead now, and
+/// the folder it worked in.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FromChat {
+    /// Who the chat was with, by name.
+    pub was: String,
+    /// The same person on the same agent leads.
+    pub kept: bool,
+    /// The chat's folder.
+    pub workdir: PathBuf,
+}
+
+impl FromChat {
+    /// The chat this run was, while its lead has not been given the goal nor handed out work:
+    /// until then its session starts from the chat.
+    pub fn starting(events: &[Event]) -> Option<FromChat> {
+        let begun = |e: &Event| match e.kind() {
+            EventKind::OrchestrationAccepted => true,
+            EventKind::SessionPrompt => e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Goal),
+            _ => false,
+        };
+        let crew = events.iter().rev().take_while(|e| !begun(e)).find(|e| e.kind() == EventKind::RunCrew)?;
+        FromChat::deserialize(crew.data.as_ref()?).ok()
+    }
+
+    /// Whether `lead` can go on in the chat's own session, in `workdir`.
+    pub fn loads(&self, lead: &Member, workdir: &Path, events: &[Event]) -> bool {
+        let place = |dir: &Path| dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        let moved = moved_since_session(events) || place(&self.workdir) != place(workdir);
+        self.kept && (!moved || lead.kind.profile().loads_elsewhere)
+    }
+}
+
+/// The events since the run was a chat; all of them for one that never was.
+pub fn as_goal(events: &[Event]) -> &[Event] {
+    let from = events.iter().rposition(|e| e.kind() == EventKind::RunCrew).map_or(0, |i| i + 1);
+    &events[from..]
+}
+
+impl Runs {
+    /// Chat `row`, whose session is closed, goes on as a goal run `team` works on: queued like a
+    /// new one, under the id and with the log and files it had.
+    // @project-doc docs/domains/20261120-chats.md#bring_in
+    pub fn take_chat(&self, row: &RecordRow, team: &Team) -> Result<()> {
+        let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        let project = self.library.project(snapshot.project_id().context("临时对话不能拉人")?)?;
+        let team = self.library.checked_team(team)?;
+        let folder = self.project_dir(&project)?;
+        let members = self.sessions.startable_members(&team)?;
+        let (lead, with) = (members.first().context("no lead")?, snapshot.members().first().context("no member")?);
+        let from = FromChat {
+            was: with.name.clone(),
+            kept: (&lead.employee, &lead.agent) == (&with.employee, &with.agent),
+            workdir: PathBuf::from(&row.workdir),
+        };
+        let picks = from.kept.then(|| LeadPicks { model: with.model.clone(), effort: with.effort.clone() });
+        let title = janus_model::record::goal_title(&row.goal);
+        let goal =
+            tr!(snapshot.language, "把前面聊的这件事做完：{title}", "Finish what we talked about above: {title}");
+        // What the person and the agent left uncommitted in the project's folder is the work so far.
+        let config = json!({
+            "project": ProjectOf::of(&project), "who": Who::Team(team), "language": snapshot.language, "carry": true,
+            "leadPicks": picks,
+        });
+        let mut data = json!(from);
+        data["members"] = members.iter().map(|m| json!({ "id": m.id, "name": m.name, "lead": m.lead })).collect();
+        let crew =
+            ev(EventKind::RunCrew, Actor::User, format!("拉人进来，{} 当负责人", lead.name)).to(Actor::Lead).data(data);
+        let queued = ev(EventKind::RunQueued, Actor::User, format!("排队：{goal}")).data(json!({
+            "goal": goal, "project": { "id": project.id, "name": project.name }, "images": [],
+            "origin": Origin::User.view(),
+        }));
+        let moved = self.move_chat_files(&row.id)?;
+        let adopted = self.k.db.adopt_chat(Adopted {
+            id: &row.id,
+            goal: &goal,
+            workdir: &folder.to_string_lossy(),
+            snapshot: &config,
+            moved: (&moved.0, &moved.1),
+            events: [crew.into_event(&row.id, LogOwner::Run), queued.into_event(&row.id, LogOwner::Run)],
+        });
+        let events = adopted.inspect_err(|_| {
+            // The chat is still a chat: its files go back where it looks for them.
+            janus_base::config::logged(std::fs::rename(&moved.1, &moved.0).map_err(Into::into), "putting a chat back");
+        })?;
+        self.k.tell(Happened::BecameGoal(&row.id));
+        for e in events {
+            let _ = self.k.events.send(e);
+        }
+        self.k.tell(Happened::Status { id: &row.id, owner: LogOwner::Run, status: RecordStatus::Queued });
+        self.pump();
+        Ok(())
+    }
+
+    /// What Janus keeps of chat `id` moves to where a goal run's is: from and to. Its process logs
+    /// follow, and the directory it had before it was put in a project (its own `.git` stayed
+    /// there), so deleting the run deletes them too.
+    fn move_chat_files(&self, id: &str) -> Result<(PathBuf, PathBuf)> {
+        let chat = RecordKind::Solo(SoloKind::Chat).dirs(&self.k.cfg.layout, id);
+        let goal = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
+        for dir in [&goal.data, &goal.logs] {
+            std::fs::create_dir_all(dir.parent().context("no parent")?)?;
+        }
+        std::fs::create_dir_all(&chat.data)?;
+        std::fs::rename(&chat.data, &goal.data)
+            .with_context(|| format!("对话的文件没能移到 {}", goal.data.display()))?;
+        for (from, to) in [(chat.logs, goal.logs), (chat.work, goal.data.join("chat-work"))] {
+            if from.exists() {
+                janus_base::config::logged(std::fs::rename(&from, &to).map_err(Into::into), "moving a chat's files");
+            }
+        }
+        Ok((chat.data, goal.data))
+    }
+
+    /// What still waits in `run` as its agents start again: every message not delivered, not joined
+    /// into a turn (steer / prompt) and not taken back (one sent after taking back a message the
+    /// agent read says so again), and the lead's questions to the person, which outlive the session
+    /// that asked.
+    pub(crate) fn restore_waiting(&self, run: &Run, events: &[Event]) {
+        restore_notes(&mut run.hub.st.lock().unwrap(), events, run.hub.lang);
+        for (key, _) in open_lead_questions(events) {
+            let _ =
+                self.sessions.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
+        }
+    }
+}
+
+/// What a lead that takes over a chat in a new session is told, in its collaboration text: what
+/// was said.
+pub fn taken_over(from: &FromChat, events: &[Event], lang: Lang) -> String {
+    let speakers = if from.kept { Speakers::You } else { Speakers::Named(&from.was) };
+    let recent = recent_exchanges(events, speakers, lang);
+    let recent = if recent.is_empty() { lang.pick("（无）", "(none)").to_string() } else { recent };
+    let with = match from.kept {
+        true => lang.pick("你", "you").to_string(),
+        false => tr!(lang, "「{}」", "“{}”", from.was),
+    };
+    tr!(
+        lang,
+        "
+
+这件事从一段对话开始：用户先和{with}聊，然后拉来了这支队伍。这是一个新会话，之前的上下文不在里面，按下面的记录接上；还没提交的改动已经在工作目录里。目标里说的「前面聊的」指的就是它。
+
+最近的对话：
+{recent}",
+        "
+
+This began as a chat: the user talked it over with {with}, then brought this team in. This is a new session without the earlier context; pick up from the record below. Changes not committed yet are already in the working directory. “What we talked about above” in the goal means this.
+
+Recent conversation:
+{recent}"
+    )
+}
+
+/// What the agent of a chat is told, in the session it had, once a team was brought in and it leads
+/// it: how a lead works (`how`), and to say how it will divide the work before it gets the goal.
+pub fn now_leads(how: &str, notes: &str, lang: Lang) -> String {
+    let how = how.trim();
+    tr!(
+        lang,
+        "[Janus] 用户拉来了一支队伍，这件事从现在起由你当负责人，带着他们做完。前面聊过、做过的都算数，还没提交的改动已经在工作目录里。
+
+{how}{notes}
+
+这一轮先用一两句话告诉用户你打算怎么分工，不动手，也不派活，说完就结束。Janus 接着把目标发给你。",
+        "[Janus] The user brought in a team, and from now on you lead it to finish this. Everything said and done so far still counts, and changes not committed yet are already in the working directory.
+
+{how}{notes}
+
+In this turn, only tell the user in one or two sentences how you will divide the work: change nothing and hand out nothing, then end the turn. Janus sends you the goal next."
+    )
+}

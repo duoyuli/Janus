@@ -1,0 +1,167 @@
+//! Bringing others into a chat (`Solos::bring_in`, `Runs::take_chat`): the chat goes on as a goal
+//! run, the same record with everything said, and its lead starts from the chat.
+
+use super::*;
+use janus_kernel::records::RecordsDb;
+use janus_library::project::ProjectInput;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_model::who::Who;
+
+/// Project 「账本」, a Git repository under a `chats` folder: the scripted agent answers there as in a
+/// chat, and leads as in any copy of it.
+fn ledger(h: &Harness) -> (String, PathBuf) {
+    let dir = h.dir.join("chats").join("ledger");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("total.ts"), "export {}\n").unwrap();
+    sh(&dir, &["init", "-q"]);
+    sh(&dir, &["config", "user.name", "t"]);
+    sh(&dir, &["config", "user.email", "t@t"]);
+    sh(&dir, &["add", "total.ts"]);
+    sh(&dir, &["commit", "-qm", "init"]);
+    let made = ProjectInput {
+        name: Some("账本".into()),
+        path: Some(dir.to_string_lossy().into()),
+        who: Some(Who::Agent("fake".into())),
+        ..ProjectInput::default()
+    };
+    (h.app.library.save_project(&made).unwrap().id, dir)
+}
+
+fn pair(lead: &str) -> Value {
+    json!({ "lead": { "employee": lead }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] })
+}
+
+/// A chat with employee `who` in project `project` ("" for none) that answered 「税额差一分」.
+async fn talked(h: &Harness, who: &str, project: &str) -> String {
+    let body = json!({ "project": project, "who": { "employee": who }, "text": "税额差一分" });
+    let id = post_ok(h, "/api/start", body).await["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "税额差一分")).await;
+    settle(&h.app, Duration::from_secs(10), || {
+        h.app.solos.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.idle_since().is_some())
+    })
+    .await;
+    id
+}
+
+async fn bring_in(h: &Harness, id: &str, team: Value) -> (u16, Value) {
+    post(&h.app, &format!("/api/solos/{id}/actions"), json!({ "type": "crew", "team": team })).await
+}
+
+/// The prompts that went into the lead's session, without its system layer: channel and text.
+fn prompts(evs: &[Event]) -> Vec<(String, String)> {
+    evs.iter()
+        .filter(|e| e.kind() == EventKind::SessionPrompt)
+        .filter_map(|e| e.data.as_ref().filter(|d| !d["via"].is_string()))
+        .map(|d| (d["channel"].as_str().unwrap_or("").into(), d["prompt"].as_str().unwrap_or("").into()))
+        .collect()
+}
+
+/// The one the chat was with goes on in the session it had: told once that it leads and who is
+/// with it, it says how it will divide the work and then gets the goal. The record keeps its id,
+/// what was said, the files Janus kept for it, and what was left uncommitted in the folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_goes_on_as_a_goal_run_its_agent_leads() {
+    let h = harness("crew", &[("lead", false), ("m1", true)], json!({}));
+    let (project, folder) = ledger(&h);
+    let id = talked(&h, "lead", &project).await;
+    std::fs::write(folder.join("draft.md"), "half done\n").unwrap();
+    let chat = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id);
+    std::fs::create_dir_all(chat.attachments()).unwrap();
+    std::fs::write(chat.attachments().join("shot.png"), "png").unwrap();
+    let shot = chat.attachments().join("shot.png").to_string_lossy().into_owned();
+    let said = ev(EventKind::SessionNotice, Actor::Lead, format!("看了 {shot}")).data(json!({ "title": shot }));
+    h.app.solos.sessions.record(&id, said).unwrap();
+    // The page folds the log before it is rewritten.
+    let (before, _) = get(&h.app, &format!("/api/solos/{id}/view")).await;
+    assert_eq!(before, 200);
+    let old_session = h.calls().lines().filter(|l| l.starts_with("chat session")).count();
+
+    let (status, answer) = bring_in(&h, &id, pair("lead")).await;
+    assert_eq!((status, &answer), (200, &json!({ "ok": true, "owner": "run" })));
+    wait_until(&h.app, &id, "the goal", |e| prompts(e).iter().any(|(c, _)| c == "goal")).await;
+    let row = h.app.k.db.record(&id).unwrap().unwrap();
+    assert_eq!((row.kind, row.title.as_str()), (RecordKind::Goal, "税额差一分"));
+    assert!(h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().is_empty(), "it is no chat any more");
+
+    let evs = events(&h.app, &id);
+    assert!(replied(&evs, "税额差一分"), "what was said is still there");
+    assert!(evs.iter().all(|e| e.owner == LogOwner::Run));
+    let sent = prompts(&evs);
+    let channels: Vec<&str> = sent.iter().map(|(c, _)| c.as_str()).collect();
+    assert_eq!(channels, ["followup", "crew", "goal"], "{sent:?}");
+    assert!(sent[1].1.contains("协作者：\n- m1") && sent[1].1.contains("不动手"), "{}", sent[1].1);
+    assert_eq!(sent[2].1, "/goal 把前面聊的这件事做完：税额差一分");
+    let log = h.calls();
+    assert_eq!(log.lines().filter(|l| l.starts_with("chat session")).count(), old_session, "no new session: {log}");
+    let copy = PathBuf::from(&row.workdir);
+    assert!(log.contains(&format!("loaded in {}", copy.display())), "the chat's own session, in the copy: {log}");
+    assert_eq!(std::fs::read_to_string(copy.join("draft.md")).unwrap(), "half done\n");
+
+    // Its files are where a goal run's are, and its log names them there.
+    let goal = RecordKind::Goal.dirs(&h.app.k.cfg.layout, &id);
+    assert!(goal.attachments().join("shot.png").exists() && !chat.data.exists());
+    let notice = evs.iter().find(|e| e.kind() == EventKind::SessionNotice).unwrap();
+    let now = goal.attachments().join("shot.png").to_string_lossy().into_owned();
+    assert_eq!((notice.text.as_str(), &notice.data.as_ref().unwrap()["title"]), (&*format!("看了 {now}"), &json!(now)));
+    let (status, view) = get(&h.app, &format!("/api/runs/{id}/view?lang=zh")).await;
+    assert_eq!(status, 200);
+    assert!(view.contains("拉人进来") && view.contains(&now) && !view.contains(&shot), "{view}");
+
+    finish_lead(&h);
+    wait_delivered(&h.app, &id).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Someone else leads: they start a session of their own and read what was said to whom.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_lead_reads_what_was_said() {
+    let h = harness("crew-other", &[("lead", false), ("m1", true)], json!({}));
+    let (project, _) = ledger(&h);
+    let id = talked(&h, "m1", &project).await;
+    let (status, answer) = bring_in(&h, &id, pair("lead")).await;
+    assert_eq!(status, 200, "{answer}");
+    wait_until(&h.app, &id, "the goal", |e| prompts(e).iter().any(|(c, _)| c == "goal")).await;
+    let channels: Vec<String> = prompts(&events(&h.app, &id)).into_iter().map(|(c, _)| c).collect();
+    assert_eq!(channels, ["followup", "goal"]);
+    let told = events(&h.app, &id)
+        .into_iter()
+        .rfind(|e| e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration"))
+        .and_then(|e| e.data.unwrap()["prompt"].as_str().map(str::to_owned))
+        .unwrap();
+    assert!(told.contains("用户：税额差一分") && told.contains("用户先和「") && !told.contains("用户先和你"), "{told}");
+    assert!(!h.calls().contains("loaded in"), "{}", h.calls());
+    finish_lead(&h);
+    wait_delivered(&h.app, &id).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Refused, the chat stays as it was, its session open: a temporary chat, one nothing was said in,
+/// a team with no one but the lead or a lead who cannot, and a goal run already.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_that_cannot_take_others_stays_a_chat() {
+    let h = harness("crew-refused", &[("lead", false), ("m1", true)], json!({}));
+    let (project, _) = ledger(&h);
+    let temporary = talked(&h, "m1", "").await;
+    let empty = post_ok(&h, "/api/start", json!({ "project": project, "who": { "employee": "m1" } })).await;
+    let empty = empty["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &empty, "its session", |e| has(e, "session.controls")).await;
+    let chat = talked(&h, "m1", &project).await;
+    let alone = json!({ "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }] });
+    for (id, team, why) in [
+        (&temporary, pair("lead"), "先放进项目"),
+        (&empty, pair("lead"), "先说说要做什么"),
+        (&chat, alone, "至少还需要一名成员"),
+        (&chat, pair("m1"), "可以担任负责人"),
+    ] {
+        let (status, said) = bring_in(&h, id, team).await;
+        assert_eq!(status, 400, "{said}");
+        assert!(said.to_string().contains(why), "{why}: {said}");
+        assert!(h.app.solos.solo(id).is_some(), "still open: {why}");
+        assert_eq!(h.app.k.db.record(id).unwrap().unwrap().kind, RecordKind::Solo(SoloKind::Chat));
+    }
+    let run = new_run(&h.app, "一件事").await;
+    let (status, said) =
+        post(&h.app, &format!("/api/runs/{run}/actions"), json!({ "type": "crew", "team": pair("lead") })).await;
+    assert_eq!(status, 400, "{said}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

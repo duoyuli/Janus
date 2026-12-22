@@ -126,6 +126,15 @@ impl Sessions {
         Ok(())
     }
 
+    /// The members of `team`, when each one's agent can run now.
+    pub fn startable_members(&self, team: &Team) -> Result<Vec<Member>> {
+        let members = self.members_for(team)?;
+        for m in &members {
+            self.spec_for(&m.agent)?;
+        }
+        Ok(members)
+    }
+
     /// The members of a goal run `team` works on: everyone in it as they are now, the lead first.
     /// The lead keeps the fixed member id "lead"; a collaborator with several clones becomes as many
     /// members that all record the same `employee`. An Agent itself is a member with no

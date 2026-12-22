@@ -7,6 +7,7 @@
 use super::{HubState, Msg, Note, Sender};
 use janus_base::lang::Lang;
 use janus_base::text::clip;
+use janus_base::tr;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -16,19 +17,22 @@ use std::collections::HashSet;
 
 /// What the agent of the main session is called in its recent exchanges.
 #[derive(Clone, Copy)]
-pub enum Speakers {
+pub enum Speakers<'a> {
     /// It reads its own words.
     You,
     /// The lead of a delivered goal.
     Lead,
+    /// Someone else, by name: who the chat was with before a team took it on.
+    Named(&'a str),
 }
 
 /// The last twelve things the person and the main session's agent (called `agent`) said, one
 /// line each, for a new session that cannot load the old one.
-pub fn recent_exchanges(events: &[Event], speakers: Speakers, lang: Lang) -> String {
+pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) -> String {
     let agent = match speakers {
-        Speakers::You => lang.pick("你：", "You: "),
-        Speakers::Lead => lang.pick("负责人：", "Lead: "),
+        Speakers::You => lang.pick("你：", "You: ").to_string(),
+        Speakers::Lead => lang.pick("负责人：", "Lead: ").to_string(),
+        Speakers::Named(name) => tr!(lang, "{name}：", "{name}: "),
     };
     let user = lang.pick("用户：", "User: ");
     // A message still waiting for the agent is not history: it is the prompt the new session gets.

@@ -54,7 +54,10 @@ impl Solos {
                 unreachable!("the rule refuses {} for a live Solo", action.name())
             }
             // Done to the chat's record before a Solo is chosen (`act_on_solo`).
-            RecordAction::Open | RecordAction::Rename { .. } | RecordAction::Project { .. } => {
+            RecordAction::Open
+            | RecordAction::Rename { .. }
+            | RecordAction::Project { .. }
+            | RecordAction::Crew { .. } => {
                 unreachable!("{} does not go through a live Solo", action.name())
             }
             RecordAction::Session(a) => self.sessions.session_action(&**solo, a, ""),
@@ -75,6 +78,9 @@ impl Solos {
         }
         if let RecordAction::Project { project } = action {
             return self.put_in_project(row, project).await;
+        }
+        if let RecordAction::Crew { team } = action {
+            return self.bring_in(row, team).await;
         }
         match self.solo(&row.id) {
             Some(solo) => Ok(self.solo_action(&solo, action)?),

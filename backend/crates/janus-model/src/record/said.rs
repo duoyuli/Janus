@@ -41,6 +41,11 @@ pub fn said(e: &Event, l: Lang) -> String {
             let name = text(&d["project"]["name"]);
             tr!(l, "放进项目「{name}」", "Put in the project “{name}”")
         }
+        EventKind::RunCrew => {
+            let members = d["members"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let lead = members.iter().find(|m| m["lead"] == true).map(|m| text(&m["name"])).unwrap_or_default();
+            tr!(l, "拉人进来，{lead} 当负责人", "Others brought in; {lead} leads")
+        }
         // Janus's own pause: who broke off again; the person's own reads as written.
         EventKind::RunPaused if e.actor() == Actor::Janus => {
             let raw = clip(&text(&d["error"]), 120);

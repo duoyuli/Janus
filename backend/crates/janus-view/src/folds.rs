@@ -161,11 +161,13 @@ impl janus_session::SaidSource for Views {
     }
 }
 
-/// A record that is gone takes its fold with it.
+/// A record that is gone takes its fold with it; one whose log was rewritten is folded again.
 impl Listener for Views {
     fn heard(&self, what: Happened<'_>) {
-        if let Happened::Gone(row) = what {
-            self.folds.forget(&row.id);
+        match what {
+            Happened::Gone(row) => self.folds.forget(&row.id),
+            Happened::BecameGoal(id) => self.folds.forget(id),
+            _ => {}
         }
     }
 }

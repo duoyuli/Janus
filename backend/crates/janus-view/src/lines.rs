@@ -472,6 +472,32 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 images: vec![],
             })
         }
+        EventKind::RunCrew => {
+            let at = when(e.ts);
+            let name = |m: &Value| text(&m["name"]);
+            let (lead, others): (Vec<&Value>, Vec<&Value>) =
+                list(&d["members"]).iter().partition(|m| truthy(&m["lead"]));
+            let lead = lead.first().map(|m| name(m)).unwrap_or_default();
+            let others = others.into_iter().map(name).collect::<Vec<_>>().join(and);
+            Some(Line::Divider {
+                text: tr!(l, "拉人进来 · {at}", "Others brought in · {at}"),
+                sub: Some(if truthy(&d["kept"]) {
+                    tr!(
+                        l,
+                        "{lead} 接着当负责人，和 {others} 一起做完 · 前面的对话都保留",
+                        "{lead} goes on as the lead, with {others} · everything said so far stays"
+                    )
+                } else {
+                    tr!(
+                        l,
+                        "{lead} 当负责人，和 {others} 一起做完 · 它读前面最近的对话",
+                        "{lead} leads, with {others} · it reads the last things said above"
+                    )
+                }),
+                git: None,
+                images: vec![],
+            })
+        }
         EventKind::MemberMessage => None,
         // The title is the lists' and the page's, not something said in the conversation.
         EventKind::RunRenamed => None,
@@ -836,6 +862,10 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 Some(PromptChannel::Resume) => l.pick(
                     "恢复会话 · 从中断处接着推进目标",
                     "Session Restored · Continuing the Goal Where It Stopped",
+                ),
+                Some(PromptChannel::Crew) => l.pick(
+                    "接着当负责人 · 队伍是谁、怎么协作",
+                    "Goes On as the Lead · Who Is on the Team and How They Work",
                 ),
                 _ => l.pick("Janus 提示", "Janus Prompt"),
             };

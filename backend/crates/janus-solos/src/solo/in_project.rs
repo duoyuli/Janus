@@ -53,7 +53,7 @@ impl Solos {
             // Nothing opens it while it moves: a message sent meanwhile waits for this, then opens
             // it in its new folder.
             let _moving = self.registry.revival().await;
-            let was_open = self.close_between_turns(&row.id).await?;
+            let was_open = self.close_between_turns(&row.id, RecordOp::Project, Parked::Project).await?;
             let own = RecordKind::dirs(row.kind, &self.k.cfg.layout, &row.id).work;
             let moved = move_files(&own, &folder)?;
             self.k.db.put_solo_in_project(&row.id, &folder.to_string_lossy(), &json!(ProjectOf::of(&project)))?;
@@ -81,23 +81,24 @@ impl Solos {
         solos.resume_solo(id).await.map(drop)
     }
 
-    /// Close Solo `id`'s session if it is open, unless it is in a turn; whether it was open.
-    async fn close_between_turns(&self, id: &str) -> Result<bool, Refused> {
+    /// Close Solo `id`'s session if it is open, for `op`, unless the rule refuses it (it is in a
+    /// turn); whether it was open.
+    pub(super) async fn close_between_turns(&self, id: &str, op: RecordOp, why: Parked) -> Result<bool, Refused> {
         let Some(solo) = self.solo(id) else {
             // Asked again under the lock: it may have moved or stopped since the request came.
             let row = self.k.db.record(id)?.ok_or(Refused::NotFound)?;
-            self.stored_facts(&row).allowed(RecordOp::Project)?;
+            self.stored_facts(&row).allowed(op)?;
             return Ok(false);
         };
-        solo.facts(&solo.hub.st.lock().unwrap()).allowed(RecordOp::Project)?;
+        solo.facts(&solo.hub.st.lock().unwrap()).allowed(op)?;
         // Closing already, to free its seat: nobody was using it.
         let parking = solo.hub.st.lock().unwrap().main.parking();
         if !parking {
-            self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Park(Parked::Project))?;
+            self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Park(why))?;
         }
         let gone = tokio::time::timeout(CLOSING, self.registry.gone(id)).await;
         // A message got in first and it is in a turn now, or the agent does not let go.
-        gone.map_err(|_| Refused::from(janus_model::record::ops::Why::from(SoloWhy::Busy)))?;
+        gone.map_err(|_| Refused::from(janus_model::record::ops::Why::from(SoloWhy::Busy(op))))?;
         Ok(!parking)
     }
 }

@@ -642,6 +642,36 @@ fn a_loops_session_marks_when_each_wake_starts_and_ends() {
     assert!(note_of(&v, 6).ends_with("收工（1 秒）· 下次等你叫它"), "{}", note_of(&v, 6));
 }
 
+/// A chat's conversation is marked where it went on: put in a project, then taken on by a team, from
+/// where it is a goal run.
+#[test]
+fn a_chats_conversation_marks_where_it_went_on() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "workdir": "/own", "git": false })));
+    log.add(ev("run.in_project").actor("user").to("lead").data(json!({
+        "project": { "id": "p", "name": "账本" }, "from": "/own", "workdir": "/ledger",
+        "files": [{ "name": "a.md", "to": "a.md", "what": "file" }],
+    })));
+    log.add(ev("run.crew").actor("user").to("lead").data(json!({
+        "was": "Claude Code", "kept": true, "workdir": "/ledger",
+        "members": [
+            { "id": "lead", "name": "Claude Code", "lead": true }, { "id": "m1", "name": "测试", "lead": false },
+            { "id": "m2", "name": "前端", "lead": false },
+        ],
+    })));
+    let v = log.view();
+    let marked = |seq: i64| match &v.lines[&seq] {
+        Line::Divider { text, sub, .. } => format!("{text} | {}", sub.as_deref().unwrap_or_default()),
+        other => panic!("{other:?}"),
+    };
+    let put = marked(2);
+    assert!(put.starts_with("放进项目「账本」 · ") && put.ends_with("，1 个文件一起搬了过来"), "{put}");
+    let crew = marked(3);
+    assert!(crew.starts_with("拉人进来 · "), "{crew}");
+    assert!(crew.ends_with("Claude Code 接着当负责人，和 测试、前端 一起做完 · 前面的对话都保留"), "{crew}");
+    assert_eq!(v.state.run.kind, RecordKind::Goal);
+}
+
 /// What Janus says of a session (`member.status` with `data.note`) reads in the reader's language,
 /// with the seat count where it has one; an agent's own status keeps its words.
 #[test]

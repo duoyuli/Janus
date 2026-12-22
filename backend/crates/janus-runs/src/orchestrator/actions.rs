@@ -216,7 +216,8 @@ impl Runs {
             RecordAction::Open
             | RecordAction::Rename { .. }
             | RecordAction::MergeTarget { .. }
-            | RecordAction::Project { .. } => {
+            | RecordAction::Project { .. }
+            | RecordAction::Crew { .. } => {
                 unreachable!("{} does not go through a live run", action.name())
             }
             RecordAction::Session(a) => self.sessions.session_action(&**run, a, &self.assignee(run, a.subtask())),

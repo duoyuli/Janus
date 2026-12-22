@@ -158,7 +158,7 @@ impl Listener for Holding {
         match what {
             Happened::Status { id, status, .. } => self.record_changed(id, status),
             Happened::Gone(row) => self.status_told(row, row.status),
-            Happened::Relisted(id) => self.relisted(id),
+            Happened::Relisted(id) | Happened::BecameGoal(id) => self.relisted(id),
             Happened::SeatWanted => self.park_idlest(),
             Happened::ItemChanged(_)
             | Happened::ConsolidationUndone(_)

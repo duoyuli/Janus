@@ -14,7 +14,7 @@ use janus_model::pending::{LoggedPause, PauseCause};
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::event_data::AfterAttempt;
-use janus_session::history::{held_when_stopped, open_lead_questions, restore_notes};
+use janus_session::history::held_when_stopped;
 
 impl Runs {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -130,15 +130,7 @@ impl Runs {
         // What the subtasks left in the working directory and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
         restore_traces(&mut run.hub.st.lock().unwrap(), &events);
-        // Messages that were sent, queued or left for an agent but never reached it survive the
-        // restart: every message not delivered, not joined into a turn (steer / prompt) and not
-        // taken back. One sent after taking back a message the agent read says so again.
-        restore_notes(&mut run.hub.st.lock().unwrap(), &events, run.hub.lang);
-        // The lead's questions to the person outlive the session that asked: they wait again.
-        for (key, _) in open_lead_questions(&events) {
-            let _ =
-                self.sessions.add_pending(&run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
-        }
+        self.restore_waiting(&run, &events);
         // A delivered goal comes back delivered, before its session opens: until a message opens
         // a turn, nobody reads its board (`RunSt::lead_on_duty`).
         if conversation {

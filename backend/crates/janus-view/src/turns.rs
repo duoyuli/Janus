@@ -45,7 +45,11 @@ fn present(v: &Value) -> bool {
 pub(super) fn role(e: &Event) -> Role {
     let d = data(e);
     match e.kind() {
-        EventKind::RunCreated | EventKind::AttemptStarted | EventKind::LoopWoke => Role::Section,
+        EventKind::RunCreated
+        | EventKind::RunInProject
+        | EventKind::RunCrew
+        | EventKind::AttemptStarted
+        | EventKind::LoopWoke => Role::Section,
         EventKind::ContextHandoff => Role::Injected,
         EventKind::SessionPrompt => match PromptChannel::of(d) {
             // The system layer: how to work with the other members, the employee's own instructions, a

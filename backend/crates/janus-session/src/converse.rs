@@ -188,7 +188,7 @@ pub fn last_lead_session(events: &[Event]) -> Option<String> {
 
 /// Whether the main session's folder changed since a session last ran in it (its chat was put in a
 /// project, its Loop's project moved).
-fn moved_since_session(events: &[Event]) -> bool {
+pub fn moved_since_session(events: &[Event]) -> bool {
     events
         .iter()
         .rev()

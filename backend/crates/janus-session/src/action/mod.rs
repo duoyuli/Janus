@@ -17,6 +17,7 @@ use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_kernel::http::ApiError;
 use janus_model::record::ops::{self, RecordOp};
+use janus_model::who::Team;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -94,6 +95,11 @@ pub enum RecordAction {
     /// Put a temporary chat in project `project` (`Solos::put_in_project`).
     Project {
         project: String,
+    },
+    /// Bring others into a chat of a project: it goes on as a goal run `team` works on
+    /// (`Solos::bring_in`).
+    Crew {
+        team: Team,
     },
     /// Where the result goes from the next merge-back on (`Runs::set_merge_target`); with `now`,
     /// a delivered result that is not on a branch yet also goes there at once
@@ -198,6 +204,7 @@ impl RecordAction {
             RecordAction::Accept => Some(RecordOp::Accept),
             RecordAction::ResumeRun => Some(RecordOp::ResumeRun),
             RecordAction::Project { .. } => Some(RecordOp::Project),
+            RecordAction::Crew { .. } => Some(RecordOp::Crew),
             _ => None,
         }
     }
@@ -227,6 +234,7 @@ impl RecordAction {
             RecordAction::Rename { .. } => "rename",
             RecordAction::MergeTarget { .. } => "mergeTarget",
             RecordAction::Project { .. } => "project",
+            RecordAction::Crew { .. } => "crew",
             RecordAction::Session(a) => a.name(),
         }
     }

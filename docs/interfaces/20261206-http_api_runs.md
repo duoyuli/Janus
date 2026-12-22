@@ -206,6 +206,7 @@ Content-Type: application/json
 | `resumeRun` | 无 | 从中断处继续，只对 `interrupted`、`failed`、`delivered`、`accepted` 的 Run 有效；Run 正在运行时返回 409 |
 | `rename` | `title` | 给目标 Run 或对话另起一个标题：去掉首尾空白，中间的换行和连续空白并成一个空格，之后列表的 `title`、视图的 `page.title` 和收件箱的 `runTitle` 都用它。目标 Run 的目标不变，负责人不会收到消息；对话之后的第一条消息不再成为标题，撤回第一条消息也不清空它。记一条 `run.renamed`（`actor` 为 `user`），和现在的标题相同时什么都不记；改完通知全局事件流（`run`）。`title` 为空或超过 100 个字、Run 是值班或整理时返回 400，错误写明原因。Run 在不在服务里都可以，不重新打开会话，见[改名](../domains/20261031-run_lifecycle.md#record_title) |
 | `project` | `project` | 把临时对话放进这个项目：之后在项目的文件夹里干活，它写过的文件一起搬过去，同名的不覆盖。只对没停止的临时对话有效；正在一轮中、已经在项目里时返回 409，值班、整理和目标 Run 返回 400，项目或它的文件夹不在时返回 400，什么都不动。记一条 `run.in_project`，见[临时对话放进项目](../domains/20261120-chats.md#into_project) |
+| `crew` | `team` | 给项目里的对话拉人：`team` 是 `{lead, seats, preset?}`，含负责人。对话从此是一个目标 Run，id 不变，返回 `{"ok": true, "owner": "run"}`，之后从 `/api/runs/{id}` 读。没说过话、临时对话、值班、整理和目标 Run 返回 400，正在一轮中返回 409；团队不合规则或有人的 Agent 不能用时返回 400，对话不变。记 `run.crew`，见[对话中途拉人](../domains/20261120-chats.md#bring_in) |
 | `open` | 无 | 用户在应用里打开了这个对话：会话关着（被对话池或座位关掉、服务重启、出错结束）时重新打开，不发任何消息；开着时记为刚用过，排到对话池里最后才关。已停止的对话什么都不做，返回成功。只对对话有效，其他 Run 返回 400，见[对话](../domains/20261120-chats.md#chat_session) |
 
 <a id="run_action_rules"></a>

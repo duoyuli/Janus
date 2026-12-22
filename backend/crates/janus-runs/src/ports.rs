@@ -14,6 +14,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::run::merge::{MergeBack, delivery_text};
 use janus_model::run::origin::NewGoal;
 use janus_model::run::status::SubtaskStatus;
+use janus_model::who::Team;
 use janus_ports::{Boxed, GoalRuns, Holds};
 use janus_session::action::{RecordAction, Refused};
 use janus_session::{Deleted, Parked};
@@ -26,6 +27,10 @@ impl GoalRuns for Runs {
 
     fn enqueue_now(&self, id: &str, goal: NewGoal) -> Result<()> {
         Runs::enqueue_now(self, id, goal)
+    }
+
+    fn take_chat(&self, chat: &RecordRow, team: &Team) -> Result<()> {
+        Runs::take_chat(self, chat, team)
     }
 
     /// Accepted since, the acceptance says where the result is, not the delivery's merge note (one

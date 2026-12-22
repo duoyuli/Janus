@@ -10,9 +10,11 @@ use anyhow::Result;
 use janus_kernel::records::{RecordRow, insert_event_in, run_row, select_runs, sql_statuses};
 use janus_model::record::log::Event;
 use janus_model::record::status::{AttemptStatus, RecordStatus, RunOrigin};
+use janus_model::record::{LogOwner, SoloKind};
 use janus_store::{Db, sql_status};
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
+use std::path::Path;
 
 /// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
 pub struct OriginRow<'a> {
@@ -55,6 +57,18 @@ pub struct VerificationRow<'a> {
     pub created_at: i64,
 }
 
+/// A chat on its way to being a goal run (`RunsDb::adopt_chat`).
+pub struct Adopted<'a> {
+    pub id: &'a str,
+    pub goal: &'a str,
+    pub workdir: &'a str,
+    pub snapshot: &'a Value,
+    /// Where what Janus keeps of it was, and where it is now.
+    pub moved: (&'a Path, &'a Path),
+    /// `run.crew`, then `run.queued`.
+    pub events: [Event; 2],
+}
+
 /// The queries of goal runs' own tables and columns.
 pub trait RunsDb {
     /// A goal run that waits in the dispatch queue, with its first event (`run.queued`, seq 1) in
@@ -70,6 +84,12 @@ pub trait RunsDb {
         origin: &OriginRow<'_>,
         first: &Event,
     ) -> Result<()>;
+
+    /// A chat becomes the queued goal run `a` says, under its id, in one transaction: its row, whose
+    /// log it is, and the paths in it that named the chat's own directory. The lead's board starts
+    /// from here. The new events as stored come back.
+    // @project-doc docs/domains/20261120-chats.md#bring_in
+    fn adopt_chat(&self, a: Adopted<'_>) -> Result<[Event; 2]>;
 
     /// Take run `id` off the dispatch queue into `to`, with `event` (numbered as the next in the
     /// run's log) in the same transaction. `None` when it was no longer queued: someone else
@@ -150,6 +170,41 @@ impl RunsDb for Db {
         insert_event_in(&tx, first)?;
         tx.commit()?;
         Ok(())
+    }
+
+    fn adopt_chat(&self, a: Adopted<'_>) -> Result<[Event; 2]> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let made = tx.execute(
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, title)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, origin, title FROM solos WHERE id = ?1 AND kind = ?7",
+            params![
+                a.id,
+                a.goal,
+                a.workdir,
+                a.snapshot.to_string(),
+                RecordStatus::Queued.as_str(),
+                // Its turn in the queue counts from now, not from when the chat began.
+                a.events[0].ts,
+                SoloKind::Chat.as_str(),
+            ],
+        )?;
+        anyhow::ensure!(made == 1, "对话 {} 已经不在了", a.id);
+        tx.execute("DELETE FROM solos WHERE id = ?1", [a.id])?;
+        let (from, to) = (format!("{}/", a.moved.0.display()), format!("{}/", a.moved.1.display()));
+        // `data` is JSON: the path in it as JSON writes it, without the quotes.
+        let quoted = |s: &str| Value::from(s).to_string().trim_matches('"').to_string();
+        tx.execute(
+            "UPDATE events SET owner = ?2, text = REPLACE(text, ?3, ?4), data = REPLACE(data, ?5, ?6)
+             WHERE record_id = ?1",
+            params![a.id, LogOwner::Run.as_str(), from, to, quoted(&from), quoted(&to)],
+        )?;
+        let [crew, queued] = a.events;
+        let crew = Event { seq: insert_event_in(&tx, &crew)?, ..crew };
+        let queued = Event { seq: insert_event_in(&tx, &queued)?, ..queued };
+        tx.execute("UPDATE runs SET lead_read_to = ?2 WHERE id = ?1", params![a.id, queued.seq])?;
+        tx.commit()?;
+        Ok([crew, queued])
     }
 
     fn leave_queue(&self, id: &str, to: RecordStatus, event: Event) -> Result<Option<Event>> {

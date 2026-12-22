@@ -948,6 +948,8 @@ impl RunState {
             }
             // Its chat works in the project's folder from here on.
             EventKind::RunInProject => self.run.workdir = text(&d["workdir"]),
+            // Others were brought into the chat: from here on it is a goal run.
+            EventKind::RunCrew => self.run.kind = RecordKind::Goal,
             // A delivery brought the result to its branch, or the person put it on one after a
             // delivery that could not: that delivery says so from then on.
             EventKind::RunMerged => {

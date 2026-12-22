@@ -1,6 +1,6 @@
 //! `janus-runs`: goal runs, a team's lead pursuing a goal with its collaborators, on a board, to a
 //! delivery. Beside the Solos on the session layer, and knowing nothing of them. A run's types and
-//! rules are `janus_model::run`; `orchestrator` drives runs, `queue` dispatches them, `lead` is the
+//! rules are `janus_model::run`; `orchestrator` drives runs, `queue` dispatches them, `crew` takes a chat on as one, `lead` is the
 //! lead's session, `board` the board's tools and what it shows, `attempts` a subtask's attempts;
 //! what its log comes to for the person is the record view (`janus_view`), which a Solo's log
 //! comes to as well.
@@ -13,6 +13,7 @@ pub mod api;
 pub mod attempts;
 pub mod board;
 pub mod config;
+pub mod crew;
 #[cfg(test)]
 mod flow_tests;
 pub mod lead;

@@ -23,6 +23,9 @@ pub enum Happened<'a> {
     /// name), a goal run was paused or continued, or it left memory after its last event (its
     /// session ended: stopped, closed for a seat, its agent gone).
     Relisted(&'a str),
+    /// Chat `id` is goal run `id` from now on (others were brought in): what it logged so far was
+    /// rewritten where it named the chat's own directory.
+    BecameGoal(&'a str),
     /// Consolidation `id` was undone: what it changed in the project's memory went back.
     ConsolidationUndone(&'a str),
     /// Project `id` was made (saved for the first time).

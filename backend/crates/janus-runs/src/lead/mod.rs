@@ -8,6 +8,7 @@ pub mod resume;
 
 use crate::Runs;
 use crate::board::entries::*;
+use crate::crew::{FromChat, as_goal, now_leads, taken_over};
 use crate::lead::report::*;
 use crate::lead::resume::*;
 use crate::orchestrator::changes::*;
@@ -67,8 +68,9 @@ impl Runs {
     pub async fn goal(self: &Arc<Self>, run: &Arc<Run>, resumed: bool) -> Result<()> {
         let token = random_token()?;
         // Continuing after a restart: `wait` brings what came in since the lead last read the
-        // board, the questions and answers that waited for it meanwhile included.
-        let read_to = if resumed { self.k.db.lead_read_to(&run.hub.id)? } else { 0 };
+        // board, the questions and answers that waited for it meanwhile included. A run that was a
+        // chat has its board begin where it became a run.
+        let read_to = self.k.db.lead_read_to(&run.hub.id)?;
         {
             let mut st = run.hub.st.lock().unwrap();
             st.lead.pursue();
@@ -444,6 +446,12 @@ impl Runs {
     /// `resume` is set when the lead goes back into its goal after a restart or after its session
     /// broke off: where its subtasks stand (`board_on_resume`) and what broke it off.
     pub async fn lead_goal(self: &Arc<Self>, run: &Arc<Run>, resume: Option<LeadResume>) -> Result<String> {
+        let events = self.k.db.events(&run.hub.id, 0)?;
+        // A run that was a chat starts from the chat until its lead has the goal, however often its
+        // session broke off before that.
+        // @project-doc docs/domains/20261120-chats.md#bring_in
+        let from_chat = FromChat::starting(&events);
+        let resume = resume.filter(|_| from_chat.is_none());
         let resumed = resume.is_some();
         let lead = run.hub.lead()?.clone();
         let standing = standing_instructions(&lead, run.hub.lang);
@@ -451,22 +459,23 @@ impl Runs {
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
-        let events = if resumed { self.k.db.events(&run.hub.id, 0)? } else { vec![] };
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
         let Peeked { text: notes, ids: mut note_ids, goals } = self.sessions.peek_notes(run, "lead");
-        let told = resume
-            .as_ref()
-            .map(|r| resume_collaboration(&r.board, &r.broke, &events, run.hub.lang))
-            .unwrap_or_default();
-        let collaboration =
-            format!("{}{told}{}{notes}", goal_collaboration(run, &self.run_merge_target(run)?), self.memory_note(run));
+        let told = match (&resume, &from_chat) {
+            (Some(r), _) => resume_collaboration(&r.board, &r.broke, &events, run.hub.lang),
+            (None, Some(chat)) => taken_over(chat, &events, run.hub.lang),
+            (None, None) => String::new(),
+        };
+        let (how, memory) = (goal_collaboration(run, &self.run_merge_target(run)?), self.memory_note(run));
+        let collaboration = format!("{how}{told}{memory}{notes}");
         // 「关于你」 after the collaboration text and the shared context in it.
         // @project-doc docs/domains/20261206-steward_wiki.md#about_you
         let about = self.sessions.about_you(self.sessions.run_project(&run.hub.id).as_deref(), run.hub.lang);
         let system = system_layer(&[&collaboration, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
-        let old_session = if resumed { last_lead_session(&events) } else { None };
+        let goes_back = from_chat.as_ref().map_or(resumed, |chat| chat.loads(&lead, &run.hub.workdir, &events));
+        let old_session = if goes_back { last_lead_session(&events) } else { None };
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = self
@@ -509,7 +518,7 @@ impl Runs {
                 // The agent keeps its goal with the session (Claude Code restores it from the
                 // transcript): follow it as before when it was active when Janus stopped.
                 if loaded {
-                    st.main.set_goal_active(goal_was_active(&events));
+                    st.main.set_goal_active(goal_was_active(as_goal(&events)));
                 }
             }
             self.sessions.watch_session(run, &owner.session, 0);
@@ -525,6 +534,12 @@ impl Runs {
             // set meanwhile follows as it would in a running turn: it stops this one and goes next.
             let (mut prompt, mut opening) = if let (true, Some(r)) = (loaded, &resume) {
                 (resume_prompt(&r.board, &r.broke, &notes, run.hub.lang), Some(PromptChannel::Resume))
+            } else if loaded {
+                // The chat's own session: it hears what it is now, then gets the goal on its own.
+                let text = format!("/goal {}", goal_condition(&goal_now(run, &events)));
+                let first = Msg { id: janus_base::util::new_id("goal"), text, from: Sender::Janus };
+                ctl.goal = Some(goal.take().unwrap_or(first));
+                (now_leads(&format!("{how}{memory}"), &notes, run.hub.lang), Some(PromptChannel::Crew))
             } else {
                 self.sessions.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
                 if let Some(about) = &about {
@@ -731,6 +746,7 @@ pub fn goal_condition(goal: &str) -> String {
 /// action or typed, not taken back), otherwise the run's first goal.
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 pub fn goal_now(run: &Run, events: &[Event]) -> String {
+    let events = as_goal(events);
     let taken = janus_session::history::taken_back(events);
     events
         .iter()
