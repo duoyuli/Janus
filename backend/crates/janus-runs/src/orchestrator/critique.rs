@@ -5,6 +5,7 @@
 
 use super::lifecycle::round_subtasks;
 use super::*;
+use crate::crew::as_goal;
 use janus_agents::kinds::AgentKind;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
@@ -97,7 +98,7 @@ impl Runs {
         else {
             return false;
         };
-        if ended_by_person(&this_round) {
+        if ended_by_person(as_goal(&this_round)) {
             return false;
         }
         if !this_round.iter().any(|e| e.kind() == EventKind::RunDeliveryHeld) && self.tell_undone(run, since) {
@@ -629,8 +630,15 @@ impl Run {
 
 /// The person ended the lead's last turn of the round: took it over, or stopped it to deliver what
 /// it has. Their call, so Janus tells the lead nothing before delivering, and has nobody critique it.
+/// A lead that went on in a new session since is in nobody's hands (`Runs::lead_goal`).
 fn ended_by_person(events: &[Event]) -> bool {
-    events
+    let anew = |e: &Event| {
+        e.kind() == EventKind::MemberStatus
+            && e.actor() == Actor::Lead
+            && e.data.as_ref().is_some_and(|d| d["note"] == json!(StatusNote::GoalReopened))
+    };
+    let from = events.iter().rposition(anew).map_or(0, |i| i + 1);
+    events[from..]
         .iter()
         .rfind(|e| {
             matches!(
@@ -663,6 +671,13 @@ mod tests {
         assert!(ended(&["session.interrupted"]), "stopped to deliver what it has");
         assert!(ended(&["session.taken_over"]));
         assert!(!ended(&["session.taken_over", "session.handed_back"]));
+        // Its session was gone after a restart: the new one goes on by itself.
+        let mut log = Log::default();
+        log.add(lead("session.interrupted"));
+        log.add(ev("member.status").actor("lead").data(json!({ "status": "thinking", "note": "goal_reopened" })));
+        assert!(!ended_by_person(&log.events));
+        log.add(lead("session.taken_over"));
+        assert!(ended_by_person(&log.events), "taken over again");
         let mut log = Log::default();
         log.add(ev("session.taken_over").actor("user").to("m1").subtask("T1"));
         assert!(!ended_by_person(&log.events), "a collaborator's session is not the lead's");

@@ -3,6 +3,7 @@
 //! whoever did it or to the lead; and what is left keeps the result off the user's branch.
 
 use super::*;
+use janus_session::action::{By, RecordAction, SessionTarget};
 
 /// A run whose T1 writes `a.txt`, ended by its lead, with `script` for the critiques (`C1` and so
 /// on), what T1 does when sent back, and the lead (`lead-told`).
@@ -192,6 +193,30 @@ async fn each_round_is_a_new_session_that_changes_nothing() {
     assert!(raised[1]["basis"].as_str().unwrap().contains("sneaky.txt"), "{}", raised[1]);
     let by: Vec<&str> = evs.iter().filter(|e| e.kind == "issue.raised").map(|e| e.actor.as_str()).collect();
     assert_eq!(by, ["m2", "janus"], "who found each is on record");
+    over(&h, &run);
+}
+
+/// The lead answers the person while the whole result is critiqued, and changes a file: that is not
+/// put on whoever critiques it. The result is not what was critiqued, so another round looks at it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_lead_changes_during_a_critique_is_not_the_critics() {
+    let (h, run) = changed("critique-beside", THREE, json!({ "C1": ["hold:c1-go"] })).await;
+    wait_logged(&h, "C1 hold:c1-go").await;
+    let live = h.runs.run(&run).unwrap();
+    let to = SessionTarget { member: "lead".into(), subtask: String::new() };
+    let message = RecordAction::Message { text: "顺手补上说明".into(), images: vec![], to, by: By::Person };
+    h.runs.action(&live, &message).unwrap();
+    let told = |e: &[Event]| {
+        let to_lead = e.iter().filter(|e| e.kind == "session.prompt" && e.subtask.is_none());
+        to_lead.filter_map(|e| e.data.as_ref()?["prompt"].as_str()).any(|p| p.contains("顺手补上说明"))
+    };
+    wait_until(&h.runs, &run, "the lead reads it", told).await;
+    std::fs::write(live.hub.workdir.join("README.md"), "more\n").unwrap();
+    release(&h, "c1-go", "");
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!((count(&evs, "issue.raised"), count(&evs, "critique.opened")), (0, 2));
+    assert_eq!(merge_of(&delivered(&evs)).0, "merged");
     over(&h, &run);
 }
 

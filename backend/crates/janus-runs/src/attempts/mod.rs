@@ -382,10 +382,12 @@ impl Runs {
         self.k.db.start_attempt(&run.hub.id, id, n, member_id, &spec.id, started_ms)?;
 
         let workdir = run.hub.workdir.clone();
-        // The whole result is critiqued with nobody else at work: what changes meanwhile is on
-        // whoever critiques it. One subtask's is critiqued beside the others, whose changes would
-        // count, so only its recorded edits do.
-        let whole = critique.as_ref().is_some_and(|c| c.target.is_none());
+        // The whole result is critiqued with no other subtask at work: in the run's own worktree,
+        // what changes meanwhile is on whoever critiques it, unless the lead took a turn too
+        // (`lead_took_turn`). In the person's own folder they may be at work themselves, and one
+        // subtask's work is critiqued beside the others, so there only its recorded edits count.
+        let whole = run.worktree.is_some() && critique.as_ref().is_some_and(|c| c.target.is_none());
+        let lead_at_work = run.hub.st.lock().unwrap().main.in_turn();
         let files_before = whole.then(|| janus_base::files::Files::of(&workdir, run.git));
         let log = self.sessions.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::subtask(id), attempt: n };
@@ -531,8 +533,8 @@ impl Runs {
                 self.attempt_succeeded(run, &ctx, attempt_id, (result, sid), started_ms);
             }
             Finished::Critique { of, mut ended } => {
-                ended.edited = match &files_before {
-                    Some(before) => janus_base::files::Files::of(&workdir, run.git).changed_since(before, &workdir),
+                ended.edited = match files_before.filter(|_| !lead_at_work && !self.lead_took_turn(run, started_ms)) {
+                    Some(before) => janus_base::files::Files::of(&workdir, run.git).changed_since(&before, &workdir),
                     None => {
                         let edited: Vec<String> = run.hub.st.lock().unwrap().traces.files(id).into_iter().collect();
                         (!edited.is_empty()).then_some(edited)
@@ -542,6 +544,14 @@ impl Runs {
             }
         }
         Ok(())
+    }
+
+    /// Whether the lead was given a prompt since `since` (ms): it can change files beside the
+    /// critique then, by commands no record names. Unreadable, it counts as given one.
+    fn lead_took_turn(&self, run: &Run, since: i64) -> bool {
+        let given = self.k.db.events_of_kinds_since(&run.hub.id, &[EventKind::SessionPrompt], since);
+        janus_base::config::logged(given, "reading what the lead was told during a critique")
+            .is_none_or(|evs| evs.iter().any(|e| e.subtask.is_none() && e.to() == Some(Actor::Lead)))
     }
 
     /// What attempt `id` starts from, read under one lock. The way the lead asked it to start
