@@ -529,10 +529,10 @@ impl Runs {
     }
 }
 
-/// The last critique of `scope`, and what it left somebody to fix.
+/// The last critique of `scope`, and what it left that goes back to be fixed.
 fn left(run: &Run, scope: Scope<'_>) -> (String, Vec<Issue>) {
     let critiques = run.critiques.lock().unwrap();
-    (critiques.last(scope).unwrap_or_default().to_string(), critiques.to_fix(scope).cloned().collect())
+    (critiques.last(scope).unwrap_or_default().to_string(), critiques.to_send(scope).cloned().collect())
 }
 
 fn ids_of(issues: &[Issue]) -> Vec<&str> {

@@ -998,3 +998,30 @@ async fn a_result_in_a_build_folder_outside_git_is_critiqued() {
     assert_eq!(delivered(&evs)["critique"], json!({ "rounds": 1, "sameKind": true }));
     over(&h, &run);
 }
+
+/// The lead has a subtask done again while its first result is being critiqued: what was found in that
+/// one is checked in the new one first, not sent back to be fixed in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_found_in_an_older_result_is_checked_in_the_new_one() {
+    let h = harness("critique-older", THREE, json!({ "T1": ["edit:a.txt", "edit:a.txt"], "C1": ["hold:c1-go find"] }));
+    let run = start(
+        &h,
+        json!([subtask("T1", "m1", json!({ "critique": true })), subtask("D1", "m1", json!({ "deps": ["T1"] }))]),
+    )
+    .await;
+    wait_logged(&h, "C1 hold:c1-go find").await;
+    let (text, err) =
+        tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "continue", "note": "改用别的写法" }))
+            .await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "T1 again", |e| {
+        e.iter().filter(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2
+    })
+    .await;
+    release(&h, "c1-go", "");
+    wait_until(&h.runs, &run, "D1", |e| subtask_event(e, "subtask.succeeded", "D1")).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!((count(&evs, "issue.raised"), count(&evs, "issue.sent_back"), count(&evs, "issue.resolved")), (1, 0, 1));
+    assert_eq!(evs.iter().filter(|e| e.kind == "attempt.started" && e.subtask.as_deref() == Some("T1")).count(), 2);
+    over(&h, &run);
+}

@@ -271,6 +271,19 @@ impl Critiques {
         self.open_in(scope).filter(|i| i.to_fix())
     }
 
+    /// The issues the last critique of `scope` left that go back to be fixed. One about a subtask done
+    /// again since that critique started was found in work that is no more: while another round is to
+    /// come, that one looks whether the new work still has it, rather than its new session being told
+    /// to fix what it may not have.
+    pub fn to_send<'a>(&'a self, scope: Scope<'a>) -> impl Iterator<Item = &'a Issue> {
+        let checked = self.another(scope).then(|| self.last_opened(scope)).flatten();
+        let redone = move |i: &&Issue| {
+            let done = i.subtask.as_deref().and_then(|t| self.succeeded.get(t));
+            checked.is_some_and(|opened| done.is_some_and(|at| *at > opened))
+        };
+        self.to_fix(scope).filter(move |i| !redone(i))
+    }
+
     /// The open issues of `scope`: a subtask's are the ones about it.
     pub fn open_in<'a>(&'a self, scope: Scope<'a>) -> impl Iterator<Item = &'a Issue> {
         self.issues.open().filter(move |i| i.in_scope(scope))
@@ -380,9 +393,15 @@ impl Critiques {
             // when. The whole result is looked at again as it is: they may have been wrong.
             return if scope.is_some() && !moved { Step::Wait } else { again.unwrap_or_else(over) };
         }
-        // What the last round found goes back as well. What the critique of the whole result finds in a
-        // subtask is that one's to send.
-        if self.part_of_whole(scope) { over() } else { Step::SendBack }
+        // What the critique of the whole result finds in a subtask is that one's to send.
+        if self.part_of_whole(scope) {
+            return over();
+        }
+        // What the last round found goes back as well.
+        match again {
+            Some(again) if self.to_send(scope).next().is_none() => again,
+            _ => Step::SendBack,
+        }
     }
 
     /// Whether what waits on `target` may start: it succeeded, and its critique is over. Delivered
@@ -671,6 +690,42 @@ mod tests {
         l.does("T1", json!({ "unchanged": ["I1"] }));
         l.does("T2", json!({}));
         assert_eq!(l.reworked("f3", &[t("T1"), t("T2")]), ["I2"], "T1 says it left I1");
+    }
+
+    /// A subtask done again while it was being critiqued: what was found in its first result is looked
+    /// for in the new one, unless no round is left to look.
+    #[test]
+    fn what_was_found_in_work_done_again_is_looked_for_first() {
+        let mut l = Loop::started();
+        l.does("T1", json!({}));
+        let next = |l: &Loop, target| l.now().next(target, "f1");
+        let to_send = |l: &Loop, target| l.now().to_send(target).map(|i| i.id.clone()).collect::<Vec<_>>();
+        l.open("f1", Some("T1"));
+        l.does("T1", json!({}));
+        l.find(1, Some("T1"));
+        l.done("subtask.succeeded", json!({}));
+        assert_eq!((next(&l, Some("T1")), to_send(&l, Some("T1"))), (Step::Critique(2), vec![]));
+        l.open("f1", Some("T1"));
+        l.does("T1", json!({}));
+        l.done("subtask.succeeded", json!({}));
+        assert_eq!((next(&l, Some("T1")), to_send(&l, Some("T1"))), (Step::SendBack, vec!["I1".to_string()]));
+
+        // Of the whole result, the others' go back meanwhile.
+        let mut l = Loop::started();
+        l.does("T1", json!({}));
+        l.open("f1", None);
+        l.find(1, Some("T1"));
+        l.does("T1", json!({}));
+        l.done("subtask.succeeded", json!({}));
+        assert_eq!((next(&l, None), to_send(&l, None)), (Step::Critique(2), vec![]));
+        let mut l = Loop::started();
+        l.does("T1", json!({}));
+        l.open("f1", None);
+        l.find(1, Some("T1"));
+        l.find(1, None);
+        l.does("T1", json!({}));
+        l.done("subtask.succeeded", json!({}));
+        assert_eq!((next(&l, None), to_send(&l, None)), (Step::SendBack, vec!["I2".to_string()]));
     }
 
     /// All that is left declined: nothing more to look at.
