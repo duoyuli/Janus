@@ -86,6 +86,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)（部分被取代：第 1 条见[Pi 自定义 API](20261204-pi_custom_api.md)，第 4 条见[OpenCode](20261211-opencode_and_antigravity.md)）：修改 Pi 的启动器或谁能当负责人之前。
 - [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)：修改两者的下载、登录或目标跟随，或新增从发布服务器下载的组件之前。
 - [重新加入 Grok，原生程序由 Janus 解压并校验 xAI 的签名](20261211-grok.md)：修改 Grok 的安装、登录或目标跟随，或新增 npm 里压缩的程序之前。
+- [Codex 的 Agent 默认能操作电脑，程序由 Janus 从 OpenAI 下载](20261222-codex_computer_use.md)：修改操作电脑的程序从哪来、怎样核对和更新，想给它加开关或给其他 Agent 之前。
 - [Pi 的自定义 API 填地址和密钥，模型列表由 Pi 进程拉取](20261204-pi_custom_api.md)：修改 Pi 的认证或模型列表之前。
 - [数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md)（部分被取代：第 3 条见[不做导入](20261126-no_role_import.md)，第 5 条见[对话提议](20261126-propose_employees_in_chat.md)）：修改分组或导出格式之前。
 - [不做从文件导入数字员工](20261126-no_role_import.md)：想恢复导入之前。

@@ -1,6 +1,6 @@
 # 安全边界：运行组件与外部来源
 
-本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、测试用的 npm 包、应用更新、维护者的本机运行器、模型价格，以及用户新建项目时克隆的仓库。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露和本机令牌见[安全边界：网络](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
+本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、Codex 操作电脑的程序、测试用的 npm 包、应用更新、维护者的本机运行器、模型价格，以及用户新建项目时克隆的仓库。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露和本机令牌见[安全边界：网络](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
 
 ## 导航
 
@@ -8,6 +8,7 @@
 - [Pi 的启动方式](#pi_runtime)：修改 Pi 的启动器、扩展、锁定的版本，或评估 Pi 能做什么时阅读。
 - [OpenCode 和 Antigravity 的启动方式](#opencode_antigravity)：修改它们的下载来源、登录方式或系统层文件，或评估它们能做什么时阅读。
 - [Grok 的启动方式](#grok)：修改 Grok 的解压和签名校验、登录或开场，或评估它能做什么时阅读。
+- [Codex 操作电脑](#computer_use)：修改 Codex Computer Use 的下载、校验或启动，或评估它能做什么时阅读。
 - [测试用的 npm 包](#test_npm)：修改 `backend/e2e/browser/` 的 npm 依赖或安装方式时阅读。
 - [应用更新的来源](#app_updates)：修改更新来源和签名时阅读。
 - [本机运行器](#local_runner)：修改工作流的运行环境、处理 Pull Request 前阅读。
@@ -60,6 +61,24 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 - **不询问，也不问用户问题**：Grok 在 ACP 里没有权限模式，每个会话以 `_meta.yoloMode` 运行（工具调用不询问），和 Codex、Claude Code 的默认模式一样不受限；它问用户问题的工具用 `_meta.askUserQuestion: false` 关掉。
 - **项目的文件夹信任**：没有终端时 Grok 默认不信任带 `AGENTS.md`、`.grok/` 等文件的项目，会跳过其中的指令、Skill 和 MCP。Janus 设 `GROK_FOLDER_TRUST=0`，项目自己的配置和其他 Agent 一样生效。
 - **兼容目录**：Grok 默认读 `~/.claude`、`~/.cursor`、`~/.agents` 中的 Skill、MCP 和指令，这些都在隐藏列表里；用户把它们移出隐藏列表时，Grok 会用上。
+
+<a id="computer_use"></a>
+## Codex 操作电脑
+
+每个 Codex 的 Agent 默认带着 OpenAI 的程序 Codex Computer Use，这扩大了信任边界，见 [ADR：Codex 的 Agent 默认能操作电脑](../decisions/20261222-codex_computer_use.md)：
+
+- **能做什么**：列出这台 Mac 上的应用，读窗口的内容和截图，点击、滚动、拖动、输入文字和按键。经它能碰到的东西和坐在电脑前的用户一样多，不受 Agent 的隔离目录和工作目录限制。官方文档写明它不操作终端应用和 ChatGPT 自己，也不替用户通过管理员认证和系统的安全提示。
+- **谁有**：Codex 的 Agent 开的对话、值班，以及任务里的负责人和协作者。项目记忆的整理和配置检查没有，其他种类的 Agent 没有。
+- **新的下载来源**：`https://persistent.oaistatic.com/codex-app-prod/`，ChatGPT 桌面应用的更新源，只取其中这个程序。压缩包的地址必须在同一个目录下。请求不带用户的信息。下载在后台进行，新版本不需要用户确认就安装，和[运行组件](#adapter_install)一样。
+- **核对什么**：`codesign` 确认程序和它里面的代码完整，签名属于 OpenAI 的 Developer ID（团队 `2DC432GLL2`），标识是 `com.openai.sky.CUAService`（客户端是 `com.openai.sky.CUAService.cli`），并且经过 Apple 公证。下载后核对一次，放进每个 Agent 之前再核对一次；不符就删掉，不使用。更新源的整包签名没有核对，因为只取了其中一段。签名和公证能发现被替换或损坏的程序，不能发现发布方本身的问题。
+- **两道系统权限**：macOS 要用户给「Codex Computer Use」打开「屏幕录制」和「辅助功能」，它才能用。给过一次，这台 Mac 上所有签名相同的副本都有，包括用户自己装的 ChatGPT 里的那一份；反过来，用户以前给 ChatGPT 开过，Janus 的 Codex 就直接能用。Janus 不代替用户授权，也不读系统的授权记录。
+- **没有防住的**：
+  - Codex 的「完全访问」是默认的权限模式，这时它操作应用前**不会逐个询问**。想先问的，把数字员工或对话的权限换成会询问的模式。无人值守的值班也一样。
+  - 屏幕上的内容会进入模型，里面的文字可能是别人写给 Agent 的指令。
+  - 程序的「始终允许」记在它自己的用户级目录里，对 Janus 和用户自己的 Codex 都生效，不在 Janus 里显示和撤回。
+  - 后台服务整台 Mac 只有一个，和用户自己的 Codex 共用。两边同时操作同一个应用时，界面变了以后用旧的元素编号会点到别的按钮，程序不报错。
+  - 放进 Agent 目录之后，启动会话时不再核对签名：能改那个目录的进程已经有用户的全部权限。
+- **不改变的**：不读也不改用户的 `~/.codex`；不写进任何 Agent 的配置文件；程序原样使用。
 
 <a id="test_npm"></a>
 ## 测试用的 npm 包
