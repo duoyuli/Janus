@@ -302,7 +302,7 @@ package final class AppStore {
     /// The settings' panes, in their sidebar's order: the app's, who does the work (the Agents, the
     /// digital employees and the presets), what they share, the steward, and 关于.
     package enum SettingsTab: String, CaseIterable {
-        case general, permissions, agents, employees, library, usage, steward, about
+        case general, permissions, about, agents, employees, steward, library, usage
     }
 
     /// The settings page's pane. The last one opened comes back.

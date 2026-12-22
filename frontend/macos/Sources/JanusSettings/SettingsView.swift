@@ -4,9 +4,8 @@ import JanusState
 import SwiftUI
 
 /// The settings (⌘,), filling the window: their pages down the side in place of the sidebar, under
-/// 返回, and the page chosen. The pages are grouped by what they serve: the app, who does the work
-/// (the Agents, then the digital employees and the team presets), what everyone shares, the steward,
-/// and 关于. A setting that belongs to one feature stays on that feature's page. 返回 or Esc shows
+/// 返回, and the page chosen. The pages are grouped by what they serve: the app, 关于 included; who does the work
+/// (the Agents, the digital employees and the team presets, the steward); what everyone shares. A setting that belongs to one feature stays on that feature's page. 返回 or Esc shows
 /// the page the settings were opened from, unchanged; the last one opened here comes back next time.
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 package struct SettingsView<StewardPane: View>: View {
@@ -49,15 +48,14 @@ package struct SettingsView<StewardPane: View>: View {
                     group(L.text("应用"))
                     nav(.general, L.text("通用"), "gearshape")
                     nav(.permissions, L.text("权限"), "lock")
+                    nav(.about, L.text("关于"), "info.circle")
                     group(L.text("谁来做"))
                     nav(.agents, L.text("Agent"), "apple.terminal", waiting: agentsWaiting)
                     nav(.employees, L.text("数字员工和团队"), "square.grid.2x2")
+                    nav(.steward, L.text("管家"), "person.crop.circle")
                     group(L.text("共用"))
                     nav(.library, L.text("资源库"), "shippingbox", waiting: library.sourceUpdates.count)
                     nav(.usage, L.text("用量"), "chart.bar")
-                    group(L.text("管家"))
-                    nav(.steward, L.text("管家"), "person.crop.circle")
-                    nav(.about, L.text("关于"), "info.circle").padding(.top, 16)
                 }
                 .padding(.top, 6)
             }
