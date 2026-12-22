@@ -161,6 +161,13 @@ async fn a_stopped_run_lets_its_agent_go() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    // A preset it is in itself, not through an employee, keeps it: the team could not start.
+    let team =
+        json!({ "name": "队", "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "agent": "fake" }] });
+    let preset = h.app.library.save_preset(&janus_base::testkit::input(team)).unwrap();
+    let refused = format!("{:#}", h.app.holding.delete_agent("fake").unwrap_err());
+    assert!(refused.contains("团队预设「队」里还有它"), "{refused}");
+    h.app.library.delete_preset(&preset.id).unwrap();
     h.app.holding.delete_agent("fake").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }

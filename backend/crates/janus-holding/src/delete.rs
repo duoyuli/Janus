@@ -4,6 +4,7 @@
 
 use super::Holding;
 use janus_kernel::records::RecordsDb;
+use janus_model::who::One;
 use janus_session::Deleted;
 use janus_session::action::Refused;
 
@@ -21,12 +22,16 @@ impl Holding {
         self.of(row.kind.owner()).delete(record_id).await
     }
 
-    /// Delete an agent (`Agents::remove_agent`), unless a run or a Solo holds it: one holds it while
-    /// it works or keeps a session open; one that was stopped and has none left does not, though
-    /// it stays in memory until the service restarts.
+    /// Delete an agent (`Agents::remove_agent`), unless a run or a Solo holds it, or it is given work
+    /// itself somewhere (`Library::used_by`): a run holds it while it works or keeps a session open;
+    /// one that was stopped and has none left does not, though it stays in memory until the
+    /// service restarts.
     pub fn delete_agent(&self, id: &str) -> anyhow::Result<()> {
         if self.runs.holds_agent(id) || self.solos.holds_agent(id) {
             anyhow::bail!("有正在运行的子任务在使用这个 Agent，请等它结束或取消后再删除");
+        }
+        if let Some(why) = self.library.used_by(&One::Agent(id.to_string()))? {
+            anyhow::bail!("这个 Agent 不能删除：{why}");
         }
         self.agents.remove_agent(id)
     }

@@ -48,7 +48,7 @@
 | GET | `/api/setup-status?lang=` | 只有本机应用：`janus status` 打印的设置和还差的事，见[命令行：现状](20261205-cli.md#status) |
 | POST | `/api/setup/agents`、`/api/setup/employees`、`/api/setup/projects`、`/api/setup/presets` | 新建或更新设置对象，见[设置对象](20261031-http_api.md#setup) |
 | DELETE | `/api/setup/clones/{id}` | 取消一个进行中的克隆，或去掉一个没成功的；没有时返回 404，见[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from) |
-| DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/projects/{id}`、`/api/setup/presets/{id}` | 删除设置对象。还有 Run 或 Solo 占着的 Agent 不能删；预设、项目或值班还在用的数字员工，项目默认交给或值班要交给的预设也不能删，提示里写明是哪个 |
+| DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/projects/{id}`、`/api/setup/presets/{id}` | 删除设置对象。还有 Run 或 Solo 占着的 Agent 不能删；预设、项目或值班还在用的数字员工和直接用着的 Agent，项目默认交给或值班要交给的预设也不能删，提示里写明是哪个 |
 | POST | `/api/employees/{id}/archive`、`/api/employees/{id}/unarchive` | 归档、恢复数字员工，返回保存后的数字员工；预设、项目或值班还在用的不能归档，提示里写明是哪个；数字员工不存在返回 404。见[归档](../domains/20261031-agents_and_employees.md#archived_employees) |
 | GET | `/api/employees/tidy?lang=` | 招聘顾问整理名单的建议，还没决定的：`{title, line, suggestions: [{n, title, why, action, merge 或 archive}]}`，`merge` 是 `{from: [人], into: 人, duty}`（`duty` 是 `into` 的新职责，不改为空），`archive` 是 `{who: 人}`，人是 `{id, name, color, initials, avatar}`；`title` 和 `line` 写在这块上面，没有建议时为空，`action` 是接受按钮的文字。见[整理名单](../domains/20261031-agents_and_employees.md#tidy) |
 | POST | `/api/employees/tidy/{n}?lang=` | 决定一条建议：body 是 `{accept}`。返回 `{text}`，做了什么的一句话，不要时为 `null`；已经处理过、被新的一批替换或做不成时返回 400，什么都不改 |
