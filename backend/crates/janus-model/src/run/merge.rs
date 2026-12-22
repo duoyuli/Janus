@@ -91,11 +91,15 @@ pub fn accepted_issues(d: &Value) -> Option<Vec<&str>> {
 /// (`data`): the person asked for it on their branch, so nothing in it waits for them
 /// (`merge.settled`), and one that was on no branch says where it is now.
 pub fn follow_up(d: &mut Value, kind: EventKind, data: &Value) {
-    if !matches!(kind, EventKind::RunMerged | EventKind::RunMergeAsked) || !d["merge"].is_object() {
+    if !matches!(kind, EventKind::RunMerged | EventKind::RunMergeAsked) {
         return;
     }
+    // A delivery from before a delivery merged says nothing of a merge; taken as it is all the same.
     if accepted_issues(data).is_some() {
         d["merge"]["settled"] = json!(true);
+    }
+    if !d["merge"].is_object() {
+        return;
     }
     if kind == EventKind::RunMerged && data["note"].is_string() {
         d["merge"]["state"] = json!(MergeState::Merged);
@@ -121,4 +125,20 @@ pub fn delivery_text(d: &Value) -> String {
         parts.push(note.trim());
     }
     parts.join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run::unfinished::left_unfinished;
+
+    /// A delivery from before a delivery merged says nothing of a merge; the person took it as it
+    /// was, so nothing in it waits for them.
+    #[test]
+    fn an_old_delivery_taken_as_it_is_waits_for_nobody() {
+        let mut d = json!({ "summary": "做了", "notDone": [{ "subtask": "T1", "title": "t", "status": "failed" }] });
+        assert!(left_unfinished(&d));
+        follow_up(&mut d, EventKind::RunMergeAsked, &json!({ "acceptedIssues": [] }));
+        assert!(!left_unfinished(&d), "{d}");
+    }
 }
