@@ -21,12 +21,13 @@ use janus_kernel::auto::{Place, Work};
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_kernel::told::Happened;
+use janus_kernel::when::Try;
 use janus_library::loops::{LoopDef, LoopState};
 use janus_model::loops::{ChatEnd, WakeReason};
 use janus_model::record::Actor;
 use janus_model::record::SoloKind;
 use janus_model::record::events::EventKind;
-use janus_model::record::log::{Ev, ev};
+use janus_model::record::log::{Ev, Event, ev};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::seats::Asker;
@@ -68,6 +69,10 @@ use prompt::{WakeNews, wake_prompt};
 /// When a Loop wakes by itself next, and why.
 type Clocked = (i64, WakeReason);
 
+/// The longest the clock sleeps (ms): its wait stands still while the Mac sleeps, so a time that
+/// came meanwhile is found within this once it is awake.
+const LOOK_EVERY_MS: i64 = 60_000;
+
 /// What `next_wake` may ask for, in seconds.
 const NEXT_WAKE_RANGE: std::ops::RangeInclusive<i64> = 60..=24 * 60 * 60;
 
@@ -101,6 +106,8 @@ pub(crate) struct Timer {
     /// Why it is to wake, while that waits for its place among what Janus does on its own
     /// (`janus_kernel::auto`).
     waiting: Option<WakeReason>,
+    /// What it is to wake for on its own, from when that is due until the wake begins (`Wake::tried`).
+    due: Option<Try>,
     /// The wake in progress, from the moment it is taken until its turn has settled.
     pub(crate) wake: Option<Wake>,
     /// The place of a wake the person did not ask for, until it ends or waits on them.
@@ -131,6 +138,9 @@ pub(crate) struct Wake {
     /// message in is the wake's, so a turn the person started does not end it. `None` until sent.
     msg: Option<String>,
     woke: i64,
+    /// What Janus began it for on its own, until that is on record (`loop.woke`, or `loop.failed`
+    /// when it did not come to that); none when only the person asked.
+    tried: Option<Try>,
     /// Where its changes are seen: its worktree's root (or the project's directory outside git).
     workdir: PathBuf,
     /// The commit its worktree was moved to for this wake; `None` outside git.
@@ -376,18 +386,22 @@ impl Solos {
         );
         if pause {
             self.withdraw_wake(id, |_| true);
+            if let Some(t) = self.loops.timers.lock().unwrap().get_mut(id) {
+                t.due = None;
+            }
         }
         self.set_timer(&def, next_wake(&def, now_ms(), None, &self.k.time_zone()));
         self.loop_view(&def)
     }
 
     /// Take Loop `id`'s wake that waits for its place out of the line, when `which` picks why it
-    /// was to wake.
-    fn withdraw_wake(&self, id: &str, which: impl Fn(WakeReason) -> bool) {
+    /// was to wake: what it was due for.
+    fn withdraw_wake(&self, id: &str, which: impl Fn(WakeReason) -> bool) -> Option<Try> {
         let mut timers = self.loops.timers.lock().unwrap();
-        let Some(t) = timers.get_mut(id).filter(|t| t.waiting.is_some_and(which)) else { return };
+        let t = timers.get_mut(id).filter(|t| t.waiting.is_some_and(which))?;
         t.waiting = None;
         self.k.auto.withdraw(|w| matches!(w, Work::LoopWake { id: of, .. } if of == id));
+        t.due.take()
     }
 
     /// Delete a Loop with its session and everything recorded there. The runs it dispatched stay:
@@ -517,9 +531,10 @@ impl Solos {
         if def.state == LoopState::Paused && !reason.by_person() {
             return Ok(());
         }
+        let mut withdrawn = None;
         let place = if reason.by_person() {
             // The person does not wait, and what waited comes with this wake.
-            self.withdraw_wake(id, |_| true);
+            withdrawn = self.withdraw_wake(id, |_| true);
             None
         } else {
             let Some(place) = self.wait_for_place(&def, reason).await else { return Ok(()) };
@@ -540,11 +555,18 @@ impl Solos {
                 },
                 None => reason,
             };
+            t.due = t.due.take().or(withdrawn);
             if t.wake.is_some() {
                 t.pending = Some(WakeReason::merge(t.pending, reason));
                 return Ok(());
             }
-            t.wake = Some(Wake { reason: Some(reason), ..Wake::default() });
+            // What was due comes with the person's wake, so that is a try at it too.
+            let due = t.due.take().or_else(|| {
+                let now = now_ms();
+                (!reason.by_person()).then_some(Try { slot: now, at: now, made_up: false })
+            });
+            let tried = due.map(|due| self.k.opening.begins(due));
+            t.wake = Some(Wake { reason: Some(reason), tried, ..Wake::default() });
             t.place = place;
             // Its schedule goes on while it is awake: a time that comes meanwhile wakes it again
             // once this wake ends. A time it asked for stays until it comes.
@@ -573,17 +595,22 @@ impl Solos {
             // it slept): like a chat, from its log. A timer's wake waits for a seat as a schedule.
             let asker = if reason.by_person() { Asker::Person } else { Asker::Schedule };
             let run = self.resume_solo_by(&def.solo, asker).await?;
-            if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
-                w.workdir = seen_at;
-                w.base = base;
-                w.dirty_before = dirty.clone();
+            let mut data = json!({ "reason": reason, "n": n, "since": since, "watchesFiles": dirty.is_some() });
+            let mut next = None;
+            if let Some(t) = self.loops.timers.lock().unwrap().get_mut(id) {
+                next = t.next;
+                if let Some(w) = t.wake.as_mut() {
+                    w.workdir = seen_at;
+                    w.base = base;
+                    w.dirty_before = dirty.clone();
+                    note_try(&mut data, w.tried.take());
+                }
             }
-            let seq = self.sessions.emit(
-                &run,
-                ev(EventKind::LoopWoke, Actor::Janus, format!("第 {n} 次开工")).data(json!({
-                    "reason": reason, "n": n, "since": since, "watchesFiles": dirty.is_some(),
-                })),
-            );
+            let woke = ev(EventKind::LoopWoke, Actor::Janus, format!("第 {n} 次开工")).data(data);
+            let seq = self.sessions.emit(&run, woke);
+            // Its next time is on record from here on: Janus stopped now, this wake is known as the
+            // one cut off, not taken for a time that has yet to be woken for.
+            self.record_next(&def, next);
             // The answers and the dispatched runs that ended since the last wake that went through
             // (`loop.slept`); what comes later goes in the next wake. A wake that broke off may
             // never have reached the agent, or a new session forgot it: its share comes again (D7).
@@ -802,12 +829,53 @@ impl Solos {
         if let Some(solo) = self.solo(&def.solo) {
             solo.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         }
-        let reason = self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| t.wake.as_ref()?.reason);
-        let failed = ev(EventKind::LoopFailed, Actor::Janus, format!("值班没能开工：{error}"))
-            .data(json!({ "error": error, "reason": reason }));
+        let wake = self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| t.wake.clone()).unwrap_or_default();
+        let mut data = json!({ "error": error, "reason": wake.reason });
+        note_try(&mut data, wake.tried);
+        let failed = ev(EventKind::LoopFailed, Actor::Janus, format!("值班没能开工：{error}")).data(data);
         let zone = self.k.time_zone();
-        if let Some(reason) = self.end_wake(def, |kept| next_wake(def, now_ms(), kept, &zone), failed) {
-            self.wake_loop_later(&def.id, reason);
+        match self.end_wake(def, |kept| next_wake(def, now_ms(), kept, &zone), failed) {
+            Some(reason) => self.wake_loop_later(&def.id, reason),
+            // Janus may have been opened while it was failing.
+            None => {
+                janus_base::config::logged(self.make_up_wake(def), "making up for a Loop's wake");
+            }
+        }
+    }
+
+    /// Wake Loop `def` once for the last wake Janus began on its own that came to nothing (it failed,
+    /// or Janus stopped in the middle), when Janus was opened since and that one made up for nothing
+    /// itself (`janus_kernel::when`). Not when it wakes anyway: it is awake or in line, or a time of
+    /// its own went by. Nor when it was paused since.
+    // @project-doc docs/domains/20261121-loops.md#made_up
+    fn make_up_wake(&self, def: &LoopDef) -> Result<()> {
+        if def.state == LoopState::Paused {
+            return Ok(());
+        }
+        let seq = |kind| Ok::<_, anyhow::Error>(self.k.db.latest_event(&def.solo, kind)?.map_or(0, |e| e.seq));
+        let since = seq(EventKind::LoopSlept)?.max(seq(EventKind::LoopPaused)?);
+        let mut tries = self.k.db.events_of(&def.solo, EventKind::LoopWoke, since)?;
+        tries.extend(self.k.db.events_of(&def.solo, EventKind::LoopFailed, since)?);
+        let last = tries.iter().filter_map(|e| Some((e.seq, try_of(e)?))).max_by_key(|(seq, _)| *seq);
+        let Some((_, (t, reason))) = last.filter(|(_, (t, _))| self.k.opening.makes_up(t)) else { return Ok(()) };
+        {
+            let mut timers = self.loops.timers.lock().unwrap();
+            let timer = timers.entry(def.id.clone()).or_default();
+            let wakes_anyway = timer.next.is_some_and(|(at, _)| at <= now_ms());
+            if wakes_anyway || timer.wake.is_some() || timer.waiting.is_some() || timer.due.is_some() {
+                return Ok(());
+            }
+            timer.due = Some(Try { made_up: true, ..t });
+        }
+        self.wake_loop_later(&def.id, reason);
+        Ok(())
+    }
+
+    /// Janus was opened: every Loop whose last wake came to nothing makes up for it.
+    fn make_up_wakes(&self) {
+        self.loops.bell.notify_one();
+        for def in janus_base::config::logged(self.k.db.list::<LoopDef>(), "reading the Loops").unwrap_or_default() {
+            janus_base::config::logged(self.make_up_wake(&def), "making up for a Loop's wake");
         }
     }
 
@@ -893,9 +961,30 @@ impl Solos {
         }
     }
 
+    /// The Loops whose time came by `now`, with why each wakes, to wake now; and how long until the
+    /// clock looks again (none: until a timer changes).
+    pub(crate) fn take_due(&self, now: i64) -> (Vec<(String, WakeReason)>, Option<Duration>) {
+        let mut timers = self.loops.timers.lock().unwrap();
+        let mut due = vec![];
+        for (id, t) in timers.iter_mut() {
+            let Some((at, reason)) = t.next.filter(|(at, _)| *at <= now) else { continue };
+            // Its time came: used up either way, a Loop that is awake wakes again after.
+            t.next = None;
+            t.due = Some(Try { slot: at, at: now, made_up: false });
+            if t.wake.is_some() {
+                t.pending = Some(WakeReason::merge(t.pending, reason));
+            } else {
+                due.push((id.clone(), reason));
+            }
+        }
+        let next = timers.values().filter_map(|t| t.next.map(|n| n.0)).min();
+        (due, next.map(|at| Duration::from_millis((at - now).clamp(0, LOOK_EVERY_MS) as u64)))
+    }
+
     /// Start the clock of every Loop: each wakes when its last `loop.scheduled` said. One that
     /// should have woken while the service was down wakes once now, however many times it missed,
-    /// and so does one that something it dispatched came back to and that never woke for it.
+    /// and so does one that something it dispatched came back to and that never woke for it, or
+    /// whose last wake came to nothing (`make_up_wake`).
     /// A Loop whose project is gone (its deletion stopped halfway) is deleted now, in the background.
     pub fn start_loops(self: &Arc<Self>) -> Result<()> {
         for def in self.k.db.list::<LoopDef>()? {
@@ -919,37 +1008,25 @@ impl Solos {
                 None => next_wake(&def, now_ms(), None, &self.k.time_zone()),
             };
             self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
-            let seq = |kind| Ok::<_, anyhow::Error>(self.k.db.latest_event(&def.solo, kind)?.map_or(0, |e| e.seq));
-            if seq(EventKind::LoopDispatchEnded)? > seq(EventKind::LoopWoke)? {
-                self.wake_loop_later(&def.id, WakeReason::Dispatch);
+            let last = |kind| self.k.db.latest_event(&def.solo, kind);
+            let seq = |kind| Ok::<_, anyhow::Error>(last(kind)?.map_or(0, |e| e.seq));
+            let told = seq(EventKind::LoopWoke)?.max(seq(EventKind::LoopFailed)?);
+            match last(EventKind::LoopDispatchEnded)?.filter(|e| e.seq > told) {
+                Some(ended) => {
+                    let missed = Try { slot: ended.ts, at: ended.ts, made_up: false };
+                    self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().due = Some(missed);
+                    self.wake_loop_later(&def.id, WakeReason::Dispatch);
+                }
+                None => self.make_up_wake(&def)?,
             }
         }
         let solos = self.clone();
         tokio::spawn(async move {
             loop {
-                let now = now_ms();
-                let (due, next) = {
-                    let mut timers = solos.loops.timers.lock().unwrap();
-                    let mut due = vec![];
-                    for (id, t) in timers.iter_mut() {
-                        let Some((at, reason)) = t.next else { continue };
-                        if at > now {
-                            continue;
-                        }
-                        // Its time came: used up either way, a Loop that is awake wakes again after.
-                        t.next = None;
-                        if t.wake.is_some() {
-                            t.pending = Some(WakeReason::merge(t.pending, reason));
-                        } else {
-                            due.push((id.clone(), reason));
-                        }
-                    }
-                    (due, timers.values().filter_map(|t| t.next.map(|n| n.0)).min())
-                };
+                let (due, wait) = solos.take_due(now_ms());
                 for (id, reason) in due {
                     solos.wake_loop_later(&id, reason);
                 }
-                let wait = next.map(|at| Duration::from_millis((at - now).clamp(0, 3_600_000) as u64));
                 let bell = solos.loops.bell.notified();
                 match wait {
                     Some(w) => {
@@ -961,6 +1038,21 @@ impl Solos {
         });
         Ok(())
     }
+}
+
+/// Say in `data` what Janus began a wake for on its own.
+fn note_try(data: &mut Value, tried: Option<Try>) {
+    if let Some(t) = tried {
+        (data["due"], data["madeUp"]) = (json!(t.slot), json!(t.made_up));
+    }
+}
+
+/// The wake Janus began on its own that `e` (`loop.woke`, or the `loop.failed` of one that did not
+/// come to that) records, and why it woke; none for the person's, or from before that was recorded.
+fn try_of(e: &Event) -> Option<(Try, WakeReason)> {
+    let d = e.data.as_ref()?;
+    let (slot, made_up) = (d["due"].as_i64()?, d["madeUp"].as_bool()?);
+    Some((Try { slot, at: e.ts, made_up }, WakeReason::parse(d["reason"].as_str()?)?))
 }
 
 /// Whether two paths name the same directory (`/var` and `/private/var` on macOS).
@@ -1013,6 +1105,7 @@ impl Solos {
                 );
             }
             Happened::TimeZoneChanged => solos.reschedule_loops(),
+            Happened::Opened => solos.make_up_wakes(),
             Happened::ProjectGone(project) => {
                 let project = project.to_string();
                 tokio::spawn(async move {

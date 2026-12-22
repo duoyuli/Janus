@@ -92,6 +92,12 @@ impl Opening {
         due(slot, done, tried, self.at(), now_ms())
     }
 
+    /// `t` as it begins now, having waited for its place: missed when Janus was opened after its
+    /// slot, it makes up for that, and there is no other.
+    pub fn begins(&self, t: Try) -> Try {
+        Try { at: now_ms(), made_up: t.made_up || t.slot < self.at(), ..t }
+    }
+
     /// `slot_every` as Janus was last opened.
     pub fn slot_every(&self, every: i64, done: Option<i64>, tried: Option<&Try>) -> Option<i64> {
         slot_every(every, done, tried, self.at())
