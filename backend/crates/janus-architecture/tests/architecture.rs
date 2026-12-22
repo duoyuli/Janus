@@ -739,13 +739,13 @@ struct Layered {
 }
 
 /// The Solos' parts: the team memory at the bottom (`Memories`, which holds no `Solos`), what every
-/// Solo shares above it, and the kinds above that.
+/// Solo shares above it, and the kinds above that, a Loop above the chats it opens.
 const SOLOS: Layered = Layered {
     src: "backend/crates/janus-solos/src",
     owner: "Solos",
     receivers: &["self.", "solos.", "Solos::"],
     parts: &["solo", "chat", "loops", "memory::consolidation", "memory"],
-    levels: &[&["memory"], &["solo"], &["chat", "loops", "memory::consolidation"]],
+    levels: &[&["memory"], &["solo"], &["chat"], &["loops", "memory::consolidation"]],
 };
 
 impl Layered {

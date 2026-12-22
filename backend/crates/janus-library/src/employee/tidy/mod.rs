@@ -1,12 +1,13 @@
 //! Tidying the digital employees up: what the recruiter suggests (`propose_tidy`), merging people
 //! who do the same or archiving someone unused, kept until the person decides on each. Accepting
-//! one changes the presets, the projects and the people together, or nothing.
+//! one changes the presets, the projects, the Loops and the people together, or nothing.
 
 use super::archive::{archive_in, employee_in, put_in};
 use super::history::store::keep_version;
 use super::history::{Edit, Editor};
 use super::{Employee, initials};
 use crate::Library;
+use crate::loops::LoopDef;
 use crate::preset::{Preset, used_in};
 use crate::project::Project;
 use anyhow::{Context, Result, anyhow, bail};
@@ -224,8 +225,8 @@ impl Library {
         }
         match change {
             TidyChange::Archive(a) => {
-                let (presets, projects) = self.places().map_err(|e| e.to_string())?;
-                used_in(&One::Employee(a.who.clone()), &presets, &projects).map_or(Ok(()), Err)
+                let p = self.places().map_err(|e| e.to_string())?;
+                used_in(&One::Employee(a.who.clone()), &p.presets, &p.projects, &p.loops).map_or(Ok(()), Err)
             }
             TidyChange::Merge(m) => {
                 if m.from.is_empty() {
@@ -237,15 +238,15 @@ impl Library {
                 }
                 let into = employees.iter().find(|e| e.id == m.into).expect("looked up above");
                 m.duty = m.duty.take().map(|d| d.trim().to_string()).filter(|d| !d.is_empty() && *d != into.duty);
-                let (presets, projects) = self.places().map_err(|e| e.to_string())?;
+                let places = self.places().map_err(|e| e.to_string())?;
                 let cannot_lead = self.cannot_lead(&One::Employee(m.into.clone())).map_err(|e| e.to_string())?;
-                merged(m, employees, presets, projects, cannot_lead).map(drop).map_err(|e| e.to_string())
+                merged(m, employees, places, cannot_lead).map(drop).map_err(|e| e.to_string())
             }
         }
     }
 
-    fn places(&self) -> Result<(Vec<Preset>, Vec<Project>)> {
-        Ok((self.presets()?, self.projects()?))
+    fn places(&self) -> Result<Places> {
+        Ok(Places { presets: self.presets()?, projects: self.projects()?, loops: self.loop_defs()? })
     }
 
     fn keep_suggestions(&self, chat: &str, suggested: &[(TidyChange, String)]) -> Result<()> {
@@ -306,7 +307,7 @@ impl Library {
     }
 
     /// The person accepts suggestion `n`, or turns it down. Accepting does all of it or none: the
-    /// presets, the projects and the people are checked and written in one transaction. What was
+    /// presets, the projects, the Loops and the people are checked and written in one transaction. What was
     /// done, in words; `None` for one turned down.
     pub fn decide_tidy(&self, n: i64, accept: bool, lang: Lang) -> Result<Option<String>> {
         let found = open(&self.k.db.conn())?.into_iter().find(|o| o.n == n);
@@ -334,11 +335,21 @@ impl Library {
         if done.places_changed {
             let _ = self.k.changes.send(Change::Projects);
         }
+        for id in done.loops {
+            let _ = self.k.changes.send(Change::Loop(id));
+        }
         for project in &done.projects {
             self.k.tell(Happened::ProjectSaved(project));
         }
         Ok(accept.then_some(done.text))
     }
+}
+
+/// Where people are put to work: what a merge changes.
+struct Places {
+    presets: Vec<Preset>,
+    projects: Vec<Project>,
+    loops: Vec<LoopDef>,
 }
 
 /// What accepting a suggestion did.
@@ -347,6 +358,8 @@ struct Done {
     text: String,
     /// The projects whose people changed.
     projects: Vec<String>,
+    /// The Loops someone else watches in, or that hand what they find to someone else.
+    loops: Vec<String>,
     /// Whether a project or a preset changed.
     places_changed: bool,
 }
@@ -366,14 +379,17 @@ fn accept_in(db: &Db, tx: &Transaction<'_>, o: Open, cannot_lead: Option<String>
     if into.archived() {
         bail!("「{}」已归档，先恢复再把别人并进去", into.name);
     }
-    let (presets, projects) =
-        merged(&m, &employees, Db::list_in::<Preset>(tx)?, Db::list_in::<Project>(tx)?, cannot_lead)?;
+    let places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)?, loops: Db::list_in(tx)? };
+    let Places { presets, projects, loops } = merged(&m, &employees, places, cannot_lead)?;
     let put = |kind, id: &str, data: serde_json::Value| db.put_config_in(tx, kind, id, &data, now);
     for p in &presets {
         put(Preset::KIND, &p.id, serde_json::to_value(p)?)?;
     }
     for p in &projects {
         put(Project::KIND, &p.id, serde_json::to_value(p)?)?;
+    }
+    for l in &loops {
+        put(LoopDef::KIND, &l.id, serde_json::to_value(l)?)?;
     }
     if let Some(duty) = m.duty {
         into.duty = duty;
@@ -393,19 +409,14 @@ fn accept_in(db: &Db, tx: &Transaction<'_>, o: Open, cannot_lead: Option<String>
         ),
         places_changed: !(presets.is_empty() && projects.is_empty()),
         projects: projects.into_iter().map(|p| p.id).collect(),
+        loops: loops.into_iter().map(|l| l.id).collect(),
     })
 }
 
-/// The presets and projects that change when `m` puts its `into` where each `from` is, as they are
-/// then; an error when one of them could no longer work: `into` would lead a team and cannot
+/// The presets, projects and Loops that change when `m` puts its `into` where each `from` is, as
+/// they are then; an error when one of them could no longer work: `into` would lead a team and cannot
 /// (`cannot_lead`), would be alone in it, or has no Agent to do what someone with one did.
-fn merged(
-    m: &Merge,
-    employees: &[Employee],
-    presets: Vec<Preset>,
-    projects: Vec<Project>,
-    cannot_lead: Option<String>,
-) -> Result<(Vec<Preset>, Vec<Project>)> {
+fn merged(m: &Merge, employees: &[Employee], places: Places, cannot_lead: Option<String>) -> Result<Places> {
     let find = |id: &String| employees.iter().find(|e| e.id == *id).ok_or_else(|| anyhow!("数字员工 {id} 不存在"));
     let into = find(&m.into)?;
     let from: Vec<&Employee> = m.from.iter().map(find).collect::<Result<_>>()?;
@@ -423,8 +434,16 @@ fn merged(
         }
         Ok(after)
     };
+    // Who does the work someone who leaves did, in the place they did it.
+    let handed = |who: &Who, place: &dyn Fn() -> String| -> Result<Option<Who>> {
+        Ok(match who {
+            Who::Team(team) if team.seats.iter().any(|s| leaves(&s.who)) => Some(Who::Team(team_of(team, place())?)),
+            who if who.one().is_some_and(|w| leaves(&w)) => Some(one.clone().into()),
+            _ => None,
+        })
+    };
     let mut changed_presets = vec![];
-    for mut p in presets {
+    for mut p in places.presets {
         if !p.seats.iter().any(|s| leaves(&s.who)) {
             continue;
         }
@@ -433,15 +452,10 @@ fn merged(
         changed_presets.push(p);
     }
     let mut changed_projects = vec![];
-    for mut p in projects {
+    for mut p in places.projects {
         let mut changed = false;
-        if p.who.one().is_some_and(|w| leaves(&w)) {
-            (p.who, changed) = (one.clone().into(), true);
-        }
-        if let Who::Team(team) = &p.who
-            && team.seats.iter().any(|s| leaves(&s.who))
-        {
-            (p.who, changed) = (Who::Team(team_of(team, format!("项目「{}」的队伍", p.name))?), true);
+        if let Some(who) = handed(&p.who, &|| format!("项目「{}」的队伍", p.name))? {
+            (p.who, changed) = (who, true);
         }
         if p.keeper.as_ref().is_some_and(leaves) {
             (p.keeper, changed) = (Some(one.clone()), true);
@@ -450,11 +464,28 @@ fn merged(
             changed_projects.push(p);
         }
     }
-    let used = !(changed_presets.is_empty() && changed_projects.is_empty());
+    let mut changed_loops = vec![];
+    for mut l in places.loops {
+        let mut changed = false;
+        if leaves(&l.by) {
+            (l.by, changed) = (one.clone(), true);
+        }
+        let to = match &l.to {
+            Some(to) => handed(to, &|| format!("值班「{}」交给的队伍", l.title()))?,
+            None => None,
+        };
+        if to.is_some() {
+            (l.to, changed) = (to, true);
+        }
+        if changed {
+            changed_loops.push(l);
+        }
+    }
+    let used = !(changed_presets.is_empty() && changed_projects.is_empty() && changed_loops.is_empty());
     if used && into.agent.is_empty() && from.iter().any(|e| !e.agent.is_empty()) {
         bail!("「{}」还没有绑定 Agent，接不了别人的活，先给它选一个", into.name);
     }
-    Ok((changed_presets, changed_projects))
+    Ok(Places { presets: changed_presets, projects: changed_projects, loops: changed_loops })
 }
 
 /// `team` with `one` in the place of everyone who `leaves`: one seat, where the first of them was,

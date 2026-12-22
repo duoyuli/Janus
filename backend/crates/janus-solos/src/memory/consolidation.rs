@@ -11,13 +11,12 @@ use crate::solo::Solo;
 use crate::solo::kind::KindHooks;
 use janus_base::pill::Tone;
 use janus_base::turn::Turns;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_library::project::Project;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::log::ev;
-use janus_model::record::status::RunOrigin;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_session::SendTo;
 use janus_session::Sender;
@@ -390,7 +389,7 @@ impl Solos {
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "project": { "id": project.id, "name": project.name } });
         let run =
-            self.new_solo((SoloKind::Consolidation, RunOrigin::User), &id, member, workdir, "整理项目记忆", config)?;
+            self.new_solo((SoloKind::Consolidation, RecordOrigin::User), &id, member, workdir, "整理项目记忆", config)?;
         let mut data = crate::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
         // The runs it is told of (`consolidation_prompt`), for the follow-up it may leave.

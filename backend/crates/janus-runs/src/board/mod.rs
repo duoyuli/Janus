@@ -26,7 +26,7 @@ pub fn definitions(set: Toolset, lang: Lang, attempts: usize, wait: &BoardWait) 
     match set {
         Toolset::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang, attempts, wait)).collect(),
         Toolset::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-        Toolset::Loop | Toolset::Proposer => Vec::new(),
+        Toolset::Loop(_) | Toolset::Proposer => Vec::new(),
     }
 }
 
@@ -35,7 +35,7 @@ pub fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
     match set {
         Toolset::Lead => LeadTool::LINES,
         Toolset::Member => MemberTool::LINES,
-        Toolset::Loop | Toolset::Proposer => &[],
+        Toolset::Loop(_) | Toolset::Proposer => &[],
     }
 }
 
@@ -74,7 +74,7 @@ impl Runs {
                     MemberTool::Ask => self.board_ask(run, subtask, args),
                 }
             }
-            Toolset::Loop | Toolset::Proposer => return None,
+            Toolset::Loop(_) | Toolset::Proposer => return None,
         })
     }
 }

@@ -26,6 +26,10 @@ pub enum Happened<'a> {
     /// Chat `id` is goal run `id` from now on (others were brought in): what it logged so far was
     /// rewritten where it named the chat's own directory.
     BecameGoal(&'a str),
+    /// A turn of chat `id` ended with `text`, its reply.
+    ChatReplied { id: &'a str, text: &'a str },
+    /// Chat `id`'s session broke off on `error`.
+    ChatBrokeOff { id: &'a str, error: &'a str },
     /// Consolidation `id` was undone: what it changed in the project's memory went back.
     ConsolidationUndone(&'a str),
     /// Project `id` was made (saved for the first time).

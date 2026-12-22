@@ -176,8 +176,8 @@ impl RunsDb for Db {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
         let made = tx.execute(
-            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, title)
-             SELECT id, ?2, ?3, ?4, ?5, ?6, origin, title FROM solos WHERE id = ?1 AND kind = ?7",
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url, title)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, origin, loop_id, dispatch_key, source_url, title FROM solos WHERE id = ?1 AND kind = ?7",
             params![
                 a.id,
                 a.goal,

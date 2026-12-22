@@ -31,6 +31,9 @@ pub trait SolosDb {
     /// It works in `project` (its snapshot of it) from now on, in folder `workdir`.
     fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value) -> Result<()>;
 
+    /// Its snapshot changed (a Loop's session was handed to someone else).
+    fn set_solo_snapshot(&self, id: &str, snapshot: &Value) -> Result<()>;
+
     /// Solos a previous process left open: their sessions ended with it.
     fn unfinished_solos(&self) -> Result<Vec<String>>;
 }
@@ -70,6 +73,11 @@ impl SolosDb for Db {
             "UPDATE solos SET workdir = ?2, snapshot = json_set(snapshot, '$.project', json(?3)) WHERE id = ?1",
             params![id, workdir, project.to_string()],
         )?;
+        Ok(())
+    }
+
+    fn set_solo_snapshot(&self, id: &str, snapshot: &Value) -> Result<()> {
+        self.conn().execute("UPDATE solos SET snapshot = ?2 WHERE id = ?1", params![id, snapshot.to_string()])?;
         Ok(())
     }
 

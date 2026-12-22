@@ -176,9 +176,10 @@ pub fn has_controls(controls: &Value) -> bool {
         || controls["controls"].as_array().is_some_and(|a| !a.is_empty())
 }
 
-/// The ACP session id of the lead's last session, from the event log.
+/// The ACP session id of the lead's last session, from the event log; none from before a Loop was
+/// handed over, whose session was someone else's or told another way of working.
 pub fn last_lead_session(events: &[Event]) -> Option<String> {
-    events.iter().rev().find_map(|e| {
+    events.iter().rev().take_while(|e| e.kind() != EventKind::LoopHandedOver).find_map(|e| {
         if e.attempt.is_some() || !e.in_lead_session() {
             return None;
         }

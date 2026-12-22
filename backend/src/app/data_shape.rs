@@ -17,8 +17,6 @@ use serde_json::{Value, json};
 /// (`janus_library::shape`, which hands the plain JSON kinds to `janus_agents::shape`).
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
-        // A project Loop (`orchestrator/loops.rs`).
-        ConfigKind::Loop => round_trip::<janus_solos::loops::LoopDef>(data),
         ConfigKind::Meta => vec![],
         // The steward (`steward`).
         ConfigKind::Steward => round_trip::<janus_steward::Settings>(data),
@@ -27,6 +25,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::LibrarySource
         | ConfigKind::Project
         | ConfigKind::Preset
+        | ConfigKind::Loop
         | ConfigKind::Employee
         | ConfigKind::HostEnv
         | ConfigKind::Language
@@ -93,10 +92,10 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         ),
         (
             ConfigKind::Loop,
-            back::<janus_solos::loops::LoopDef>,
+            back::<janus_library::loops::LoopDef>,
             vec![json!({
-                "id": "l", "project": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
-                "state": "active", "solo": "r",
+                "id": "l", "project": "w", "name": "n", "by": { "employee": "e" }, "prompt": "p",
+                "schedule": { "cron": "0 9 * * *" }, "to": { "preset": "p" }, "state": "active", "solo": "r",
             })],
         ),
         (

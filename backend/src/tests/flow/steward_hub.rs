@@ -214,7 +214,10 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
         .solos
         .create_loop(
             "ws",
-            &json!({ "prompt": "看看有什么新 issue", "schedule": { "cron": "0 3 * * *" }, "wakeNow": false }),
+            janus_solos::testkit::loop_input(
+                &h.app.solos,
+                json!({ "prompt": "看看有什么新 issue", "schedule": { "cron": "0 3 * * *" }, "wakeNow": false }),
+            ),
         )
         .await
         .unwrap();

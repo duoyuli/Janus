@@ -80,12 +80,22 @@ pub enum Toolset {
     Lead,
     /// A collaborator in one of a goal run's subtasks.
     Member,
-    /// A project Loop's session.
+    /// A project Loop's session, by what its `dispatch` starts.
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
-    Loop,
+    Loop(Dispatches),
     /// A chat whose digital employee proposes digital employees (`Member::propose_employees`).
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     Proposer,
+}
+
+/// What a Loop's `dispatch` starts: a Loop that only tells the person has no such tool, one that
+/// hands its finds to one person opens a chat with them, one that hands them to a team starts a
+/// goal run.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Dispatches {
+    Nothing,
+    Chats,
+    Runs,
 }
 
 /// What a session may do with the project's memories: read and write them (every member of a goal

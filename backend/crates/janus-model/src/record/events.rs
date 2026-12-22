@@ -49,6 +49,8 @@ wire_enum! {
         LoopNextWake = "loop.next_wake",
         LoopDispatchEnded = "loop.dispatch_ended",
         LoopMoved = "loop.moved",
+        /// Someone else watches from now on, or what it dispatches changed: its next session opens anew.
+        LoopHandedOver = "loop.handed_over",
         LoopTouched = "loop.touched",
         LoopFailed = "loop.failed",
         LoopPaused = "loop.paused",

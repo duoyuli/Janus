@@ -166,7 +166,9 @@ impl Listener for Holding {
             | Happened::ProjectSaved(_)
             | Happened::ProjectGone(_)
             | Happened::AgentGone(_)
-            | Happened::TimeZoneChanged => {}
+            | Happened::TimeZoneChanged
+            | Happened::ChatReplied { .. }
+            | Happened::ChatBrokeOff { .. } => {}
         }
     }
 }

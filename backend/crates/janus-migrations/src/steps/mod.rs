@@ -6,6 +6,7 @@
 pub mod agents;
 pub mod employees;
 pub mod library;
+pub mod loops;
 pub mod memories;
 pub mod projects;
 mod projects_steward;

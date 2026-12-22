@@ -134,7 +134,7 @@ CREATE TABLE solos (
            snapshot TEXT NOT NULL,
            status TEXT NOT NULL,
            created_at INTEGER NOT NULL
-         , origin TEXT NOT NULL DEFAULT 'user');
+         , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT);
 CREATE TABLE "events" (
            record_id TEXT NOT NULL,
            seq INTEGER NOT NULL,
@@ -211,7 +211,10 @@ CREATE UNIQUE INDEX runs_dispatch_key
            ON runs (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 CREATE INDEX memories_project ON memories (project, updated_at);
 CREATE INDEX memory_revisions_project ON memory_revisions (project, change);
+CREATE INDEX solos_loop ON solos (loop_id, created_at) WHERE loop_id IS NOT NULL;
+CREATE UNIQUE INDEX solos_dispatch_key
+           ON solos (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 133;
+PRAGMA user_version = 134;
 COMMIT;

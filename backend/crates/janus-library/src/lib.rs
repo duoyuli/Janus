@@ -7,7 +7,8 @@
 //! sessions get at launch; nothing is ever written into an agent's own configuration.
 //!
 //! The package also holds what a session is given besides the library: the digital employees
-//! (`employee`) and the projects they are members of (`project`). The service holds one `Library`, which
+//! (`employee`), the projects they work in (`project`), the team presets (`preset`) and the projects'
+//! Loops as stored (`loops`). The service holds one `Library`, which
 //! keeps this part's state; the parts above reach the library, the employees and the projects through
 //! it.
 
@@ -16,6 +17,7 @@ pub mod api;
 pub mod artifacts;
 mod deliver;
 pub mod employee;
+pub mod loops;
 pub mod mcp;
 mod offers;
 pub mod preset;

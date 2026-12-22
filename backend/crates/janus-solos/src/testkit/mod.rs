@@ -5,7 +5,7 @@
 //! session as a restart does, and reading the stand-in agent's wake prompts, as flow tests do. Always compiled, used only by tests (`testkit_is_used_only_by_tests`).
 
 use crate::Solos;
-use crate::loops::LoopDef;
+use crate::loops::LoopInput;
 use crate::memory::Memories;
 use crate::memory::store::{MemoryDb, MemoryWrite};
 use anyhow::{Result, bail};
@@ -27,19 +27,15 @@ use janus_model::run::origin::NewGoal;
 use janus_ports::Boxed;
 use janus_session::SessionsConfig;
 use janus_session::testkit::flow::action_of;
-use janus_store::shape::round_trip;
 use janus_store::{ConfigKind, Db};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
 
 /// What is wrong with a stored object of `kind`, as far as the Solos and the parts below know its
-/// shape: a Loop read back as its struct, the rest as the library checks them.
+/// shape.
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
-    match kind {
-        ConfigKind::Loop => round_trip::<LoopDef>(data),
-        _ => janus_library::shape::check(kind, data),
-    }
+    janus_library::shape::check(kind, data)
 }
 
 /// The database of `layout` for a test (`janus_store::testkit::db`), checking every setup object
@@ -172,7 +168,7 @@ pub fn remember(title: &str) -> Value {
 impl Solos {
     /// Start chat `c` for the person.
     pub async fn create_chat(self: &Arc<Self>, c: NewChat) -> anyhow::Result<String> {
-        self.start_chat(c, janus_model::record::status::RunOrigin::User)
+        self.start_chat(c, janus_kernel::records::RecordOrigin::User)
     }
 }
 
@@ -199,11 +195,21 @@ pub fn cron(expr: &str) -> Value {
     json!({ "cron": expr })
 }
 
-/// A Loop of project `ws` with `prompt` on `schedule`, waking right away if `wake_now`: its id and
-/// its session's.
+/// `fields` over a Loop watched by whoever is in charge of project `ws`, which gets what it finds,
+/// as the app sends it.
+pub fn loop_input(solos: &Solos, fields: Value) -> LoopInput {
+    let project = solos.library.project("ws").unwrap();
+    let by = solos.library.in_charge(&project).unwrap();
+    let mut input = json!({ "by": by, "to": project.who });
+    input.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+    janus_base::testkit::input(input)
+}
+
+/// A Loop of project `ws` with `prompt` on `schedule` (`loop_input`), waking right away if
+/// `wake_now`: its id and its session's.
 pub async fn new_loop(solos: &Arc<Solos>, prompt: &str, schedule: Value, wake_now: bool) -> (String, String) {
-    let view =
-        solos.create_loop("ws", &json!({ "prompt": prompt, "schedule": schedule, "wakeNow": wake_now })).await.unwrap();
+    let input = loop_input(solos, json!({ "prompt": prompt, "schedule": schedule, "wakeNow": wake_now }));
+    let view = solos.create_loop("ws", input).await.unwrap();
     (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string())
 }
 

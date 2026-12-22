@@ -17,7 +17,7 @@ pub mod status;
 pub mod title;
 
 use crate::session::status::StatusNote;
-use crate::tools::{MemoryAccess, Tools, Toolset};
+use crate::tools::{Dispatches, MemoryAccess, Tools, Toolset};
 pub use actor::Actor;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_base::wire_enum;
@@ -191,15 +191,17 @@ impl SoloKind {
     }
 
     /// Its session's `janus` tools, given whether its member's digital employee proposes
-    /// digital employees (`Member::propose_employees`).
-    pub fn tools(self, propose_employees: bool) -> Tools {
+    /// digital employees (`Member::propose_employees`) and, for a Loop, what it dispatches.
+    pub fn tools(self, propose_employees: bool, dispatches: Dispatches) -> Tools {
         match self {
             // The artifacts, and proposing digital employees when its employee does. A chat
             // belongs to no project, so it has no project memory.
             SoloKind::Chat => {
                 Tools { own: propose_employees.then_some(Toolset::Proposer), memory: None, artifacts: true }
             }
-            SoloKind::Loop => Tools { own: Some(Toolset::Loop), memory: Some(MemoryAccess::Write), artifacts: true },
+            SoloKind::Loop => {
+                Tools { own: Some(Toolset::Loop(dispatches)), memory: Some(MemoryAccess::Write), artifacts: true }
+            }
             // The memory tools alone.
             SoloKind::Consolidation => Tools { own: None, memory: Some(MemoryAccess::Consolidate), artifacts: false },
         }

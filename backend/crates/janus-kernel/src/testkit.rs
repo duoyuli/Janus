@@ -2,12 +2,12 @@
 //! writes only a test makes (a record that starts as it likes, a status set without the legal
 //! moves), and a part's routes served as the service serves them (`serve`).
 
-use crate::records::RecordsDb;
+use crate::records::{RecordOrigin, RecordsDb};
 use crate::{Config, Kernel};
 use anyhow::Result;
 use janus_base::layout::Layout;
 use janus_model::record::RecordKind;
-use janus_model::record::status::{RecordStatus, RunOrigin};
+use janus_model::record::status::RecordStatus;
 use janus_store::Db;
 use rusqlite::params;
 use serde_json::Value;
@@ -67,7 +67,7 @@ impl TestRecords for Db {
                 params![id, goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
             )?,
             RecordKind::Solo(kind) => {
-                return self.insert_solo(id, (kind, RunOrigin::User), goal, workdir, snapshot, now);
+                return self.insert_solo(id, (kind, &RecordOrigin::User), goal, workdir, snapshot, now);
             }
         };
         Ok(())

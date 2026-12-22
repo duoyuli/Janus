@@ -10,6 +10,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{Clock, clip, duration};
 use janus_base::tr;
+use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -813,8 +814,8 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             RecordKind::Solo(SoloKind::Loop) => (
                 tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
                 l.pick(
-                    "值班守则：不亲自改文件，活儿派成任务，拿不准才问你；附带共享资料。",
-                    "Loop rules: never edits files itself, dispatches work as runs, asks you only when unsure; plus shared context.",
+                    "值班守则：不亲自改文件，要改的交给定好的人或团队，没定就只告诉你，拿不准才问你；附带共享资料。",
+                    "Loop rules: never edits files itself, hands what needs changing to whom you set, or only tells you when nobody is, asks you only when unsure; plus shared context.",
                 ),
             ),
             RecordKind::Solo(SoloKind::Consolidation) => (
@@ -993,14 +994,7 @@ fn woke_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let n = d["n"].as_i64().unwrap_or(0);
     let at = when(e.ts);
     let reason = text(&d["reason"]);
-    let why = match reason.as_str() {
-        "timer" => l.pick("按时间表", "on schedule").to_string(),
-        "self" => l.pick("它约的时间到了", "at the time it asked for").into(),
-        "manual" => l.pick("你让它开工", "you woke it").into(),
-        "answer" => l.pick("你回答了它的问题", "you answered its question").into(),
-        "dispatch" => l.pick("派出的任务结束了", "a run it dispatched ended").into(),
-        _ => reason,
-    };
+    let why = WakeReason::parse(&reason).map_or(reason, |r| r.words(l).into());
     Some(Line::Divider {
         text: tr!(l, "第 {n} 次开工 · {at} · {why}", "Wake {n} · {at} · {why}"),
         sub: None,

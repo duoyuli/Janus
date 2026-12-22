@@ -164,7 +164,10 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
         .solos
         .create_loop(
             "ws",
-            &json!({ "prompt": "看看有什么新 issue", "schedule": { "cron": "0 3 * * *" }, "wakeNow": true }),
+            janus_solos::testkit::loop_input(
+                &h.app.solos,
+                json!({ "prompt": "看看有什么新 issue", "schedule": { "cron": "0 3 * * *" }, "wakeNow": true }),
+            ),
         )
         .await;
     let solo = view.unwrap()["solo"].as_str().unwrap().to_string();

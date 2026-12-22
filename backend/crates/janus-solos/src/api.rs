@@ -5,7 +5,7 @@
 //! Agents reach the memories through the `janus` MCP tools, never here.
 
 use crate::Solos;
-use crate::loops::words;
+use crate::loops::{LoopInput, words};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::routing::{get, post, put};
@@ -38,6 +38,7 @@ pub fn routes() -> Router<Arc<Solos>> {
         .route("/api/loops/schedule", get(schedule))
         .route("/api/projects/{id}/loops", post(create_loop))
         .route("/api/loops/{id}", put(update_loop).delete(remove_loop))
+        .route("/api/loops/{id}/log", get(loop_log))
         .route("/api/loops/{id}/{action}", post(act_on_loop))
         .route("/api/projects/{id}/memories", get(memories))
         .route("/api/projects/{id}/memories/consolidate", post(consolidate))
@@ -159,34 +160,53 @@ async fn schedule(
 }
 
 /// Every Loop (of one project with `?project=`), with what each is doing now and what the
-/// clients show of it (`words::shown`).
+/// clients show of it (`Solos::loop_shown`).
 // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 async fn loops(State(solos): State<Arc<Solos>>, Params(q): Params<LoopsQuery>, Wording(lang): Wording) -> ApiResult {
-    let loops: Vec<Value> =
-        solos.loops(q.project.as_deref())?.into_iter().map(|l| words::shown(l, lang, &solos.k.clock())).collect();
+    let loops: Vec<Value> = solos.loops(q.project.as_deref())?.into_iter().map(|l| solos.loop_shown(l, lang)).collect();
     reply(json!({ "loops": loops }))
 }
 
-/// A new Loop in a project, run by its lead: `prompt`, `schedule` (`{cron}`, read in Janus's
-/// time zone, or null for only when called) and `wakeNow`.
+/// A new Loop in a project (`LoopInput`): who watches (`by`), `prompt`, `schedule` (`{cron}`, read
+/// in Janus's time zone, or null for only when called), who gets what it finds (`to`, or null) and
+/// `wakeNow`; as `loops` lists it.
 async fn create_loop(
     State(solos): State<Arc<Solos>>,
     UrlPath(project): UrlPath<String>,
-    Body(body): Body<Value>,
+    Wording(lang): Wording,
+    Body(input): Body<LoopInput>,
 ) -> ApiResult {
-    reply(solos.create_loop(&project, &body).await?)
+    let made = solos.create_loop(&project, input).await?;
+    reply(solos.loop_shown(made, lang))
 }
 
-/// Change a Loop's `name`, `prompt` and `schedule`.
+/// Change a Loop: everything but `wakeNow` of what makes one.
 async fn update_loop(
     State(solos): State<Arc<Solos>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Wording(lang): Wording,
+    Body(input): Body<LoopInput>,
 ) -> ApiResult {
-    reply(solos.update_loop(&id, &body)?)
+    let changed = solos.update_loop(&id, input).await?;
+    reply(solos.loop_shown(changed, lang))
 }
 
-/// Delete a Loop and its session; the runs it dispatched stay.
+#[derive(Deserialize)]
+struct LogQuery {
+    limit: Option<usize>,
+}
+
+/// What a Loop did, wake by wake, the last `?limit=` (20, at most 200), newest first.
+async fn loop_log(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(id): UrlPath<String>,
+    Params(q): Params<LogQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    reply(json!(solos.loop_log(&id, q.limit.unwrap_or(20).clamp(1, 200), lang)?))
+}
+
+/// Delete a Loop and its session; the runs and chats it dispatched stay.
 async fn remove_loop(State(solos): State<Arc<Solos>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     solos.delete_loop(&id).await?;
     ok()
@@ -204,15 +224,19 @@ wire_enum! {
 }
 
 /// Wake a Loop now (`wake`), or stop and start its schedule (`pause`, `resume`).
-async fn act_on_loop(State(solos): State<Arc<Solos>>, UrlPath((id, action)): UrlPath<(String, String)>) -> ApiResult {
+async fn act_on_loop(
+    State(solos): State<Arc<Solos>>,
+    UrlPath((id, action)): UrlPath<(String, String)>,
+    Wording(lang): Wording,
+) -> ApiResult {
     let action = LoopAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
     match action {
         LoopAction::Wake => {
             solos.wake_loop_now(&id)?;
             ok()
         }
-        LoopAction::Pause => reply(solos.pause_loop(&id, true)?),
-        LoopAction::Resume => reply(solos.pause_loop(&id, false)?),
+        LoopAction::Pause => reply(solos.loop_shown(solos.pause_loop(&id, true).await?, lang)),
+        LoopAction::Resume => reply(solos.loop_shown(solos.pause_loop(&id, false).await?, lang)),
     }
 }
 

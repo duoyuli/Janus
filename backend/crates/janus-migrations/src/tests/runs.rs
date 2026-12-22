@@ -914,7 +914,20 @@ fn solos_leave_runs() {
     let (_, report) = open_db(&path).unwrap();
     assert_eq!(
         changed(&report),
-        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2), (128, 1), (129, 1), (132, 3)],
+        [
+            (97, 3),
+            (98, 4),
+            (103, 2),
+            (105, 1),
+            (106, 1),
+            (112, 2),
+            (123, 4),
+            (124, 2),
+            (128, 1),
+            (129, 1),
+            (132, 3),
+            (134, 1)
+        ],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();

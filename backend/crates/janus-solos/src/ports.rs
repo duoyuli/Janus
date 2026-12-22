@@ -3,12 +3,12 @@
 //! it, for goal runs; what a consolidation kept of the person's corrections, for the steward).
 
 use crate::Solos;
-use crate::loops::{LoopDef, LoopState};
 use crate::memory::Memories;
 use crate::solo::Solo;
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
-use janus_kernel::records::RecordRow;
+use janus_kernel::records::{RecordOrigin, RecordRow};
+use janus_library::loops::{LoopDef, LoopState};
 use janus_model::chat::NewChat;
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -27,6 +27,11 @@ use std::sync::Arc;
 impl SoloStarts for Solos {
     fn start_chat(&self, c: NewChat, origin: RunOrigin) -> Result<String> {
         let solos = self.me.upgrade().context("Janus is stopping")?;
+        let origin = match origin {
+            RunOrigin::User => RecordOrigin::User,
+            RunOrigin::Steward => RecordOrigin::Steward { dispatch_key: None },
+            RunOrigin::Loop => bail!("a Loop opens its chats itself"),
+        };
         solos.start_chat(c, origin)
     }
 

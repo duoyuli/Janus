@@ -45,6 +45,6 @@ impl Solos {
             "Look over my digital employees: suggest merging those who do the same and archiving those I don't need. If nothing should change, just say so.",
         );
         let who = One::Employee(who.swap_remove(at).id);
-        self.start_chat(NewChat { who, text: text.into(), ..NewChat::default() }, RunOrigin::User)
+        self.start_chat(NewChat { who, text: text.into(), ..NewChat::default() }, RecordOrigin::User)
     }
 }

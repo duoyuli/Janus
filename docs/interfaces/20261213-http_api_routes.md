@@ -47,8 +47,8 @@
 | GET | `/api/setup?lang=` | 一次返回 `agents`、`employees`、`projects`、`presets` 和设置页的文字，见[设置对象](20261031-http_api.md#setup) |
 | GET | `/api/setup-status?lang=` | 只有本机应用：`janus status` 打印的设置和还差的事，见[命令行：现状](20261205-cli.md#status) |
 | POST | `/api/setup/agents`、`/api/setup/employees`、`/api/setup/projects`、`/api/setup/presets` | 新建或更新设置对象，见[设置对象](20261031-http_api.md#setup) |
-| DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/projects/{id}`、`/api/setup/presets/{id}` | 删除设置对象。还有 Run 或 Solo 占着的 Agent 不能删；项目或预设还在用的数字员工、项目默认交给的预设也不能删，提示里写明是哪个 |
-| POST | `/api/employees/{id}/archive`、`/api/employees/{id}/unarchive` | 归档、恢复数字员工，返回保存后的数字员工；预设或项目还在用的不能归档，提示里写明是哪个；数字员工不存在返回 404。见[归档](../domains/20261031-agents_and_employees.md#archived_employees) |
+| DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/projects/{id}`、`/api/setup/presets/{id}` | 删除设置对象。还有 Run 或 Solo 占着的 Agent 不能删；预设、项目或值班还在用的数字员工，项目默认交给或值班要交给的预设也不能删，提示里写明是哪个 |
+| POST | `/api/employees/{id}/archive`、`/api/employees/{id}/unarchive` | 归档、恢复数字员工，返回保存后的数字员工；预设、项目或值班还在用的不能归档，提示里写明是哪个；数字员工不存在返回 404。见[归档](../domains/20261031-agents_and_employees.md#archived_employees) |
 | GET | `/api/employees/tidy?lang=` | 招聘顾问整理名单的建议，还没决定的：`{title, line, suggestions: [{n, title, why, action, merge 或 archive}]}`，`merge` 是 `{from: [人], into: 人, duty}`（`duty` 是 `into` 的新职责，不改为空），`archive` 是 `{who: 人}`，人是 `{id, name, color, initials, avatar}`；`title` 和 `line` 写在这块上面，没有建议时为空，`action` 是接受按钮的文字。见[整理名单](../domains/20261031-agents_and_employees.md#tidy) |
 | POST | `/api/employees/tidy/{n}?lang=` | 决定一条建议：body 是 `{accept}`。返回 `{text}`，做了什么的一句话，不要时为 `null`；已经处理过、被新的一批替换或做不成时返回 400，什么都不改 |
 | POST | `/api/employees/tidy/ask` | 请招聘顾问看看名单：开一个和它的临时对话，返回 `{id}`；没有能整理名单的数字员工时返回 400 |
@@ -160,7 +160,8 @@
 | GET | `/api/loops?project=&lang=` | 所有项目（或一个项目）的值班和它们现在在做什么，见 [值班](20261216-http_api_solos.md#loops) |
 | POST | `/api/projects/{id}/loops` | 在项目里新建值班 |
 | GET | `/api/loops/schedule?cron=&lang=` | 检查一个时间表，返回接下来三次到点的时刻，见[值班](20261216-http_api_solos.md#loops) |
-| PUT / DELETE | `/api/loops/{id}` | 修改（名字、提示、时间表）、删除一个值班 |
+| PUT / DELETE | `/api/loops/{id}` | 修改（名字、谁来值班、提示、时间表、发现之后交给谁）、删除一个值班 |
+| GET | `/api/loops/{id}/log?limit=&lang=` | 值班的日志：每次开工为什么、结果怎样、派出了什么，见[值班](20261216-http_api_solos.md#loops) |
 | POST | `/api/loops/{id}/{action}` | `action` 是 `wake`（现在唤醒）、`pause`（暂停）或 `resume`（继续），其他的 404 |
 | GET | `/api/projects/{id}/memories?lang=` | 项目记忆和它的整理，见[项目记忆](20261216-http_api_solos.md#memories) |
 | POST | `/api/projects/{id}/memories/consolidate` | 现在整理项目记忆 |

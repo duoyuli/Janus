@@ -822,6 +822,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "招聘顾问整理数字员工名单的建议存进 employee_tidy，一条一行（合并或归档、为什么、在哪次对话里提的），等用户逐条决定；没有要改的数据",
         steps: &[Step::Sql(steps::employees::EMPLOYEE_TIDY)],
     },
+    Migration {
+        version: 134,
+        name: "值班记下谁来值班（by，一名数字员工或一个 Agent）和发现之后交给谁（to，一个人、预设或团队，没有就只告诉用户）：已有的值班照旧，by 是它的会话里的那个人，to 是项目默认交给的；值班交给一个人时开的是对话，对话记下是哪个值班开的（solos 的 loop_id、dispatch_key、source_url），同一个项目里一个 key 只有一个",
+        steps: &[Step::Custom(steps::loops::loops_say_who_watches_and_who_gets_it)],
+    },
 ];
 
 /// The data version this build reads and writes.

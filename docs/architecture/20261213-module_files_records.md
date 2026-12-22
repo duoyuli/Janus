@@ -182,7 +182,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-steward/src/config.rs` | 管家的节拍和它连到的外部地址（`StewardConfig`：多久看一次、微信、连接器、Gmail、读日历的程序、废纸篓、Wiki 能否用本机仓库；后几项只有测试改），由组合根从设置构造 |
 | `backend/crates/janus-model/src/schedule.rs` | 值班的时间表：五段 cron，按 Janus 的时区的墙上时间算下一次 |
 | `backend/crates/janus-solos/src/memory/mod.rs` | 项目记忆（服务对象 `Memories`）：记忆的读写规则和 `recall`、`remember`、`forget` 工具、注入会话系统层的那一节、交付后自动开始和手动开始的整理（`kind` 为 `consolidation` 的 Solo）；子模块 `tools` 是这三个工具（按会话的持有者 `Holder` 和权限 `MemoryAccess` 调用，不区分目标 Run 和 Solo），`refs` 是记忆依据的文件和它们变了没有，`history` 是用户的改动和每条记忆的历史版本，`consolidation` 是整理的开始、说明、收尾和撤销，`said` 从交付的 Run 的事件读出说过的话和对谁说的（类型在 `janus-model` 的 `memory`），见[项目记忆](../domains/20261123-project_memory.md) |
-| `backend/crates/janus-solos/src/loops/mod.rs` | 团队值班：设置、时钟（开工与摸鱼）、开工的提示、系统层和值班的 MCP 工具；`loops/words.rs` 是客户端读到的值班文字（时间表、状态、下次醒来，按 Janus 的时区），见[团队值班](../domains/20261121-loops.md) |
+| `backend/crates/janus-solos/src/loops/mod.rs` | 值班：增删改和时钟（开工与摸鱼）；`input.rs` 核对用户填的内容，`prompt.rs` 是系统层和开工的提示，`tools.rs` 是 MCP 工具，`dispatch.rs` 派目标任务，`chats.rs` 交给一个人的对话，`handover.rs` 换人，`log.rs` 是日志和时间线；存的 `LoopDef` 在 `janus-library` 的 `loops.rs`；`loops/words.rs` 是客户端读到的值班文字（时间表、状态、下次醒来，按 Janus 的时区），见[值班](../domains/20261121-loops.md) |
 | `backend/crates/janus-holding/src/inbox/mod.rs` | 跨记录的收件箱（`Holding::inbox`：挑出需要关注的记录，经端口 `RecordViews` 问每条的那一份，按用户的推迟和忽略分好，再按团队和 Run 归拢，侧栏和团队页的数字由它来），以及推迟、忽略的记录（`Holding::mark_inbox`） |
 | `backend/crates/janus-holding/src/inbox/marks.rs` | 收件箱条目的推迟和忽略（`InboxMark`、`InboxMarksDb`，`inbox_marks` 表） |
 | `backend/crates/janus-holding/src/inbox/ports.rs` | 管家和记录页经端口 `Records` 问的记录（`Holding` 实现）：在不在内存里、操作规则读到的事实、现在要用户处理什么、状态胶囊、列表的一行、收件箱，以及像页面上的按钮一样做操作；由组合根交给管家的 `StewardPorts` 和记录页的 `Pages` |

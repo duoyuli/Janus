@@ -2,6 +2,7 @@
 //! structs by reading them back (`round_trip`), the plain JSON kinds as the agents check them (`janus_agents::shape`). The kinds of the parts
 //! above are checked by the service (`app::data_shape`).
 
+use crate::loops::LoopDef;
 use crate::preset::Preset;
 use crate::project::Project;
 use crate::{Resource, Source};
@@ -25,6 +26,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
             problems.extend(round_trip::<Preset>(data));
             problems
         }
+        ConfigKind::Loop => round_trip::<LoopDef>(data),
         ConfigKind::Employee
         | ConfigKind::HostEnv
         | ConfigKind::Language
@@ -33,6 +35,6 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent => janus_agents::shape::check(kind, data),
         // Typed structs of the parts above, which read them back themselves.
-        ConfigKind::Loop | ConfigKind::Meta | ConfigKind::Steward | ConfigKind::StewardSource => vec![],
+        ConfigKind::Meta | ConfigKind::Steward | ConfigKind::StewardSource => vec![],
     }
 }

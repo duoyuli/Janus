@@ -1,10 +1,10 @@
-//! Project Loops that dispatch nothing: a wake is one turn of the lead's session; a question's
+//! Project Loops that dispatch nothing: a wake is one turn of its session; a question's
 //! answer wakes the Loop; wakes that arrive while it is awake wait for the turn and merge; its
 //! clock follows `loop.scheduled`.
 
 use super::*;
-use crate::loops::WakeReason;
-use crate::testkit::{cron, new_loop, wake_prompts};
+use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
+use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 
@@ -54,7 +54,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     assert_eq!((status["nextWakeReason"].as_str(), status["nextWakeWhy"].as_str()), (Some("self"), Some("等 CI 跑完")));
 
     // Paused: its clock does not wake it, the person still can.
-    h.solos.pause_loop(&id, true).unwrap();
+    h.solos.pause_loop(&id, true).await.unwrap();
     h.solos.wake_loop(&id, WakeReason::Timer).await.unwrap();
     assert_eq!(count(&events(&h.solos, &run), "loop.woke"), 2);
     h.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
@@ -80,19 +80,23 @@ async fn a_loop_goes_by_its_prompt_until_its_agent_names_it() {
     let h = harness("loops-title", &[("lead", false), ("m1", false)], json!({}));
     let view = h
         .solos
-        .create_loop("ws", &json!({ "prompt": "\n  盯一下依赖更新\n细节……", "schedule": null, "wakeNow": false }))
+        .create_loop(
+            "ws",
+            loop_input(&h.solos, json!({ "prompt": "\n  盯一下依赖更新\n细节……", "schedule": null, "wakeNow": false })),
+        )
         .await
         .unwrap();
     assert_eq!(view["name"], "");
     assert_eq!(view["title"], "盯一下依赖更新");
     let id = view["id"].as_str().unwrap();
-    let changed = h.solos.update_loop(id, &json!({ "prompt": "看 CI", "schedule": null })).unwrap();
+    let changed =
+        h.solos.update_loop(id, loop_input(&h.solos, json!({ "prompt": "看 CI", "schedule": null }))).await.unwrap();
     assert_eq!(changed["title"], "看 CI");
     assert_eq!(
         serde_json::to_value(h.solos.k.db.record(view["solo"].as_str().unwrap()).unwrap().unwrap()).unwrap()["goal"],
         "看 CI"
     );
-    let refused = h.solos.create_loop("ws", &json!({ "prompt": "  ", "schedule": null })).await;
+    let refused = h.solos.create_loop("ws", loop_input(&h.solos, json!({ "prompt": "  ", "schedule": null }))).await;
     assert!(refused.is_err(), "a Loop needs something to do");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -264,16 +268,20 @@ async fn a_restart_keeps_when_it_wakes_after_a_new_schedule_or_a_pause() {
         restarted.loop_view(&restarted.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone()
     };
     assert!(next_after_restart().is_null());
-    h.solos.update_loop(&id, &json!({ "prompt": "巡检", "schedule": cron("*/30 * * * *") })).unwrap();
+    h.solos
+        .update_loop(&id, loop_input(&h.solos, json!({ "prompt": "巡检", "schedule": cron("*/30 * * * *") })))
+        .await
+        .unwrap();
     let next = next_after_restart().as_i64().unwrap();
     assert!(next % 1_800_000 == 0 && next > now_ms() - 60_000 && next <= now_ms() + 1_800_000, "{next}");
-    let refused = h.solos.update_loop(&id, &json!({ "prompt": "巡检", "schedule": cron("0 9 * *") }));
+    let refused =
+        h.solos.update_loop(&id, loop_input(&h.solos, json!({ "prompt": "巡检", "schedule": cron("0 9 * *") }))).await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("5 段"));
-    h.solos.pause_loop(&id, true).unwrap();
+    h.solos.pause_loop(&id, true).await.unwrap();
     assert!(next_after_restart().is_null());
-    h.solos.pause_loop(&id, false).unwrap();
+    h.solos.pause_loop(&id, false).await.unwrap();
     assert!(next_after_restart().is_i64());
-    h.solos.update_loop(&id, &json!({ "prompt": "巡检", "schedule": null })).unwrap();
+    h.solos.update_loop(&id, loop_input(&h.solos, json!({ "prompt": "巡检", "schedule": null }))).await.unwrap();
     assert!(next_after_restart().is_null());
     let _ = std::fs::remove_dir_all(&h.dir);
 }

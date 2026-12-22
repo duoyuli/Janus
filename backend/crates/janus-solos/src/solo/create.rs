@@ -6,11 +6,11 @@ use super::{Solo, SoloKind, SoloRecord};
 use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::util::now_ms;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_library::employee::Employee;
 use janus_model::record::RecordKind;
-use janus_model::record::status::{RecordStatus, RunOrigin};
+use janus_model::record::status::RecordStatus;
 use janus_model::seats::Asker;
 use janus_session::Member;
 use serde_json::{Value, json};
@@ -41,7 +41,7 @@ impl Solos {
     /// the Solo, not yet live. The lists hear it is there (`Happened::Relisted`).
     pub fn new_solo(
         &self,
-        (kind, origin): (SoloKind, RunOrigin),
+        (kind, origin): (SoloKind, RecordOrigin),
         id: &str,
         member: Member,
         workdir: PathBuf,
@@ -58,7 +58,7 @@ impl Solos {
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
-        self.k.db.insert_solo(id, (kind, origin), goal, &workdir.to_string_lossy(), &config, now_ms())?;
+        self.k.db.insert_solo(id, (kind, &origin), goal, &workdir.to_string_lossy(), &config, now_ms())?;
         self.k.tell(Happened::Relisted(id));
         Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
@@ -69,7 +69,8 @@ impl Solos {
             lang,
             last_seq: 0,
             status: RecordStatus::Starting,
-            asker: Asker::Person,
+            // What a Loop hands out waits for a seat behind the person.
+            asker: if matches!(origin, RecordOrigin::Loop { .. }) { Asker::Schedule } else { Asker::Person },
             solos: self.me.clone(),
         })))
     }

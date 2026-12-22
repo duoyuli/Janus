@@ -11,7 +11,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
-use janus_model::tools::Tools;
+use janus_model::tools::{Dispatches, Tools};
 use janus_runs::board::entries::board_entry;
 use janus_runs::board::tools::LeadTool;
 use janus_runs::orchestrator::Subtask;
@@ -27,7 +27,7 @@ use std::sync::Arc;
 /// Solo's one member proposing digital employees or not.
 fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     match kind.solo() {
-        Some(solo) => solo.tools(proposes),
+        Some(solo) => solo.tools(proposes, Dispatches::Runs),
         None => janus_runs::tools(seat),
     }
 }

@@ -7,6 +7,7 @@
 //! leaves it waiting for the next message.
 
 use crate::Solos;
+use janus_kernel::records::RecordOrigin;
 use janus_kernel::records::chats::ChatsDb;
 mod propose;
 mod tidy;
@@ -22,6 +23,7 @@ use anyhow::bail;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_kernel::told::Happened;
 use janus_library::employee::Employee;
 use janus_library::project::{Wins, shared_context_section};
 use janus_model::chat::NewChat;
@@ -30,13 +32,13 @@ use janus_model::record::Actor;
 use janus_model::record::SoloKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
-use janus_model::record::status::RunOrigin;
 use janus_model::tools::MemoryAccess;
 use janus_model::who::One;
 use janus_session::ProjectOf;
 use janus_session::action::By;
 use janus_session::action::RecordAction;
 use janus_session::action::SessionTarget;
+use janus_session::converse::Next;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::json;
@@ -45,13 +47,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 impl Solos {
-    /// Start chat `c`, for the person or for the steward (`origin`); its id. Whoever it is with is
+    /// Start chat `c`, for the person, the steward or a Loop (`origin`); its id. Whoever it is with is
     /// snapshotted as the Solo's one member, works in the project's folder or a directory made for
     /// the chat, and takes the first message as soon as its session is open (or waits for one). An
     /// Agent itself is a member with no instructions of its own, given the library the same way
     /// as an employee.
     // @project-doc docs/domains/20261120-chats.md#chat_model
-    pub fn start_chat(self: &Arc<Self>, c: NewChat, origin: RunOrigin) -> Result<String> {
+    pub fn start_chat(self: &Arc<Self>, c: NewChat, origin: RecordOrigin) -> Result<String> {
         let employee = self.chat_with(&c.who, &c.controls)?;
         let project = match c.project.as_str() {
             "" => None,
@@ -64,6 +66,12 @@ impl Solos {
             Some(p) => (self.library.existing_folder(&p.path)?, json!({ "project": ProjectOf::of(p) })),
             None => (self.own_workdir(SoloKind::Chat, &id)?, json!({})),
         };
+        let line = |name: &str| match origin {
+            RecordOrigin::User => format!("和 {name} 开始对话"),
+            RecordOrigin::Steward { .. } => format!("管家替你和 {name} 开始对话"),
+            RecordOrigin::Loop { .. } => format!("值班交给 {name} 一件事"),
+        };
+        let line = line(&member.name);
         // Titled by its first message, once there is one (`title_by_first_message`).
         let solo = self.new_solo((SoloKind::Chat, origin), &id, member, workdir, "", snapshot)?;
         let name = solo.hub.members[0].name.clone();
@@ -76,10 +84,6 @@ impl Solos {
             data["agent"] = json!({ "id": employee.agent, "name": name });
             data.as_object_mut().map(|d| d.remove("employee"));
         }
-        let line = match origin {
-            RunOrigin::Steward => format!("管家替你和 {name} 开始对话"),
-            _ => format!("和 {name} 开始对话"),
-        };
         self.sessions.emit(&*solo, ev(EventKind::RunCreated, Actor::User, line).data(data));
         self.open_solo(solo.clone());
         if !text.trim().is_empty() || !images.is_empty() {
@@ -154,6 +158,16 @@ impl KindHooks for ChatHooks {
             .unwrap_or_default();
         let shared = shared_context_section(&project.shared_context, Wins::Chat, lang);
         format!("{shared}{}", solos.memories.memory_section(solo, MemoryAccess::Write))
+    }
+
+    /// Whoever opened it hears what it said: a Loop waits for the reply.
+    fn turn_ended(&self, solos: &Solos, solo: &Solo, text: &str) -> Result<Next> {
+        solos.k.tell(Happened::ChatReplied { id: &solo.hub.id, text });
+        Ok(Next::GoOn)
+    }
+
+    fn broke_off(&self, solos: &Solos, solo: &Solo, error: &str) {
+        solos.k.tell(Happened::ChatBrokeOff { id: &solo.hub.id, error });
     }
 }
 

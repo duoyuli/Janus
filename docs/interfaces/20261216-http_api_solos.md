@@ -12,31 +12,37 @@
 <a id="loops"></a>
 ## 值班（Loop）
 
-见 [值班](../domains/20261121-loops.md)。
+项目的值班见 [值班](../domains/20261121-loops.md)。
 
-`GET /api/loops`（`?team=` 只列一个团队的）按要不要用户看排好：出错了的在最前，然后是干活中，再按下次开工的时刻（没有时刻的排在有时刻的后面），已暂停的在最后，同类按创建的顺序。客户端照这个顺序显示，不自己排。
+`GET /api/loops`（`?project=` 只列一个项目的）按要不要用户看排好：出错了的在最前，然后是干活中，再按下次开工的时刻（没有时刻的排在有时刻的后面），已暂停的在最后，同类按创建的顺序。客户端照这个顺序显示，不自己排。
 
 ```http
-POST /api/teams/w123/loops
+POST /api/projects/w123/loops
 Content-Type: application/json
 
-{ "name": "看 issue", "prompt": "用 gh 看 owner/repo 新开和更新的 issue……", "schedule": { "cron": "0 9 * * 1-5" }, "wakeNow": true }
+{ "name": "看 issue", "prompt": "用 gh 看 owner/repo 新开和更新的 issue……", "schedule": { "cron": "0 9 * * 1-5" }, "by": { "employee": "tester" }, "to": { "preset": "p1" }, "wakeNow": true }
 ```
 
 | 字段 | 说明 |
 | --- | --- |
 | `name` | 可选，值班的名字：取第一行，最多 40 个字符。不填或为空时用提示的第一行（最多 30 个字符）称呼，见[值班是什么](../domains/20261121-loops.md#loop_model)。`PUT` 时同样按请求里的值改，省略就是清空 |
+| `by` | 必填，谁来值班：`{"employee": id}` 或 `{"agent": id}`，不要求能担任负责人 |
+| `to` | 必填，发现要改的交给谁：`null` 是只告诉用户，`{"employee"}`、`{"agent"}` 是和这个人开对话，`{"preset"}`、`{"team"}` 是派目标任务，写法同项目的 `who`。漏写时拒绝，免得悄悄变成不派活 |
 | `prompt` | 不能为空，每次醒来原样交给值班 |
 | `schedule` | `{"cron": "<5 段 cron>"}`，按 Janus 的时区读（见 [时区](20261031-http_api.md#time_zone)）；`null` 表示只在叫它时醒。表达式不对或永远不会到点时返回 400，见[时间表](../domains/20261121-loops.md#schedule) |
-| `wakeNow` | 只用于新建：为真时立即醒来一次，否则等时间表到点 |
+| `wakeNow` | 只用于新建（`PUT` 带真值时返回 400）：为真时立即醒来一次，否则等时间表到点 |
 
-团队没有负责人、负责人的 Agent 不能运行或工作目录不存在时返回 400。返回值班：存储的字段（`id`、`team`、`name`（没起名时为空）、`prompt`、`schedule`、`state`、`solo`），加上 `title`（`name`，没有时是提示的第一行）和 `status`：`phase`（`sleeping`、`awake`、`paused`、`failed`）、`nextWakeAt`（毫秒，没有时为 `null`）、`nextWakeReason`（`timer` 是时间表，`self` 是它自己约的）、`nextWakeWhy`（它约的时候说的原因）、`lastWokeAt`、`wakes`（醒来次数）、`lastSummary`（上次醒来最后一条消息的第一行）和 `dispatched`（派出的 Run 按状态计数）。`GET /api/loops` 返回 `{"loops": [...]}`。`GET /api/loops` 带 `?lang=`，每个值班另有按这种语言写好、客户端照着显示的（`backend/crates/janus-solos/src/loops/words.rs`）：`scheduleText`（时间表的说法，如「工作日 09:00」，没有时间表时是「只在你叫它时」）、`scheduleShape`（表单里的样子：`{kind: minutes|hours|daily|weekdays|weekly|monthly|cron, minutes?, hours?, hour?, minute?, day?, cron?}`，没有时间表时为 `null`）、`pill`（状态胶囊 `{text, tone}`：干活中、已暂停、出错了、摸鱼中）、`wakesAt`（摸鱼中时下次开工的时刻，否则 `null`）和 `wakes`（同一时刻按 Janus 的时区写好的「明天 09:00 开工」，否则 `null`）、`phaseLine`（状态加下次开工，如「摸鱼中 · 明天 09:00 开工」，不在摸鱼时同 `pill.text`）、`asked`（下次开工是它自己约的时为 `{at, why, text}`，`text` 是「它约了 明天 09:00 再看一次：…」，否则 `null`）、`dispatchedCount`（派出的 Run 总数）和 `canWake`（能不能「现在开工」：干活中时为 `false`）。
+有别的字段、`by` 或 `to` 里的人或预设不存在、值班的人的 Agent 不能运行或项目文件夹不存在时返回 400。返回值班，和列表里的一样：存储的字段（`id`、`project`、`name`（没起名时为空）、`by`、`prompt`、`schedule`、`to`、`state`、`solo`），加上 `title`（`name`，没有时是提示的第一行）、`byName`、`byPerson`（画头像用的 `name`、`color`、`initials`、`avatar`，Agent 本身另有 `agentKind`，数字员工时为 `null`）、`toName`（`to` 的称呼：「只告诉我」、「值班的人自己开一个」，或人和团队的名字）、`day` 和 `status`：`phase`（`sleeping`、`awake`、`paused`、`failed`）、`nextWakeAt`（毫秒，没有时为 `null`）、`nextWakeReason`（`timer` 是时间表，`self` 是它自己约的）、`nextWakeWhy`（它约的时候说的原因）、`lastWokeAt`、`wakes`（醒来次数）、`lastSummary`（上次醒来最后一条消息的第一行）和 `dispatched`（派出的 Run 和对话按状态计数）。`GET /api/loops` 返回 `{"loops": [...]}`。返回值班的接口都带 `?lang=`，每个值班另有按这种语言写好、客户端照着显示的（`backend/crates/janus-solos/src/loops/words.rs`）：`scheduleText`（时间表的说法，如「工作日 09:00」，没有时间表时是「只在你叫它时」）、`scheduleShape`（表单里的样子：`{kind: minutes|hours|daily|weekdays|weekly|monthly|cron, minutes?, hours?, hour?, minute?, day?, cron?}`，没有时间表时为 `null`）、`pill`（状态胶囊 `{text, tone}`：干活中、已暂停、出错了、摸鱼中）、`wakesAt`（摸鱼中时下次开工的时刻，否则 `null`）和 `wakes`（同一时刻按 Janus 的时区写好的「明天 09:00 开工」，否则 `null`）、`phaseLine`（状态加下次开工，如「摸鱼中 · 明天 09:00 开工」，不在摸鱼时同 `pill.text`）、`asked`（下次开工是它自己约的时为 `{at, why, text}`，`text` 是「它约了 明天 09:00 再看一次：…」，否则 `null`）、`dispatchedCount`（派出的 Run 和对话总数）和 `canWake`（能不能「现在开工」：干活中时为 `false`）。
+
+`day` 是前后各 12 小时的时间线，时刻都是毫秒：`now`；`past`，开过的工 `[{at, state, dispatched}]`，`state` 同下面的日志，`dispatched` 是那次派出的件数；`ahead`，接下来自己开工的时刻，暂停的值班照时间表列出；`marks`，要标的钟点 `[{at, text}]`，Janus 时区的 0、6、12、18 点。`past` 和 `ahead` 各最多 300 个左右。
+
+`GET /api/loops/{id}/log?limit=&lang=` 是值班的日志，一次开工一条，新的在前，`limit` 默认 20、最多 200：`[{at, time, reason, reasonText, state, summary, dispatched: [{id, owner, title}]}]`。`time` 和 `reasonText` 是写好的时刻和原因；`reason` 同 `loop.woke`；`state` 是 `quiet`（没派出什么）、`dispatched`（派出了）、`failed`（没能开工或中途断了）或 `awake`（正在干活）；`summary` 是这次最后一条消息的第一行，失败时是原因，正在干活时为空；`owner` 是 `run`（目标任务）或 `solo`（对话）。
 
 `GET /api/loops/schedule?cron=<表达式>` 按新建时的规则检查一个时间表，返回 `{"cron", "tz", "next", "upcoming", "shape", "words"}`：整理过空白的表达式、用的时区、接下来三次到点的时刻（毫秒）、这三次按 Janus 的时区和 `?lang=` 写好的一行（「接下来：今天 09:00 · …」）、表单里的样子（同 `scheduleShape`）和按 `?lang=` 写的说法；不对时返回 400 和原因。客户端的表单显示 `upcoming`，不自己解析 cron，也不自己写时刻。
 
-`PUT` 带同样的 `prompt`、`schedule`，时间表变了从现在重新排（它约的还没到的时间保留）。`wake` 立即醒来（暂停时也可以），正醒着时等这一轮结束再醒；`pause`、`resume` 返回值班。`DELETE` 删除值班和它的会话，派出的 Run 保留，删到一半失败时可以重试；删除团队时它的值班一并删除。`status` 另有 `watchesFiles`：团队目录在 Git 仓库里、能看出值班改了哪些文件时为真，还没醒过时为 `null`。
+`PUT` 带同样的字段（没有 `wakeNow`），时间表变了从现在重新排（它约的还没到的时间保留）；换了值班的人，或 `to` 换成另一类时，下次开工用新的会话，正在干活或正在说话时返回 400，见[换人和换去处](../domains/20261121-loops.md#handing_over)。`wake` 立即醒来（暂停时也可以），正醒着时等这一轮结束再醒；`pause`、`resume` 返回值班。`DELETE` 删除值班和它的会话，派出的 Run 和对话保留，删到一半失败时可以重试；移除项目时它的值班一并删除。`status` 另有 `watchesFiles`：项目文件夹在 Git 仓库里、能看出值班改了哪些文件时为真，还没醒过时为 `null`。
 
-值班的会话是 `kind` 为 `loop` 的 Solo（`solo` 字段是它的 id），`GET /api/solos/{id}`、事件流、`message`、`interrupt`、`answer` 等操作都和对话一样，`pause`、`resume`、`cancel` 返回 400（值班在值班的接口暂停或删除）；`GET /api/solos?kind=loop` 列出值班的会话。值班派出的目标 Run 用 `GET /api/runs?loop=<Loop id>` 列出。
+值班的会话是 `kind` 为 `loop` 的 Solo（`solo` 字段是它的 id），`GET /api/solos/{id}`、事件流、`message`、`interrupt`、`answer` 等操作都和对话一样，`pause`、`resume`、`cancel` 返回 400（值班在值班的接口暂停或删除）；`GET /api/solos?kind=loop` 列出值班的会话。值班派出的目标 Run 用 `GET /api/runs?loop=<Loop id>` 列出，它开的对话是 `GET /api/solos?kind=chat` 里 `loopId` 为它的那些，日志里也列着。
 
 <a id="memories"></a>
 ## 项目记忆

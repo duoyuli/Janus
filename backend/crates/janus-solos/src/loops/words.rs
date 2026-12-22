@@ -3,10 +3,11 @@
 //! how many runs it dispatched. Times are written here too, in Janus's time zone (`text::Clock`):
 //! a client never converts one through its own zone.
 
-use super::{LoopPhase, WakeReason};
+use super::LoopPhase;
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::tr;
+use janus_model::loops::WakeReason;
 use serde::Serialize;
 use serde_json::{Value, json};
 

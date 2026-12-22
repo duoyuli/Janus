@@ -25,7 +25,7 @@ pub struct RecordsPage {
     pub project: Option<String>,
     /// Only runs in one of these states; `None` for any.
     pub statuses: Option<Vec<RecordStatus>>,
-    /// Only the runs this Loop dispatched.
+    /// Only the runs or the chats this Loop dispatched.
     pub loop_id: Option<String>,
     /// The creation time and id of the last run already listed; `None` for the first page.
     pub before: Option<(i64, String)>,
@@ -97,7 +97,10 @@ pub fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
 
 /// A query over `solos` that reads whole rows (`solo_row`): `rest` follows `FROM solos`.
 pub fn select_solos(rest: &str) -> String {
-    format!("SELECT id, title, workdir, snapshot, status, created_at, kind, origin FROM solos {rest}")
+    format!(
+        "SELECT id, title, workdir, snapshot, status, created_at, kind, origin, loop_id, dispatch_key, source_url
+         FROM solos {rest}"
+    )
 }
 
 /// A `solos` row as the API and the service read it.
@@ -110,14 +113,15 @@ pub fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Solo(wire(r, 6, SoloKind::parse)?),
-        origin: RecordOrigin::read(wire(r, 7, RunOrigin::parse)?, None, None, None)?,
+        origin: RecordOrigin::read(wire(r, 7, RunOrigin::parse)?, r.get(8)?, r.get(9)?, r.get(10)?)?,
         queue_position: None,
         title: r.get(1)?,
     })
 }
 
 /// A row of `runs` (a goal) or of `solos`, as the API sends it. A Solo has no place in the queue;
-/// its origin is the person's, or the steward's (no key) for a chat it started.
+/// its origin is the person's, a Loop's for a chat it dispatched, or the steward's (no key) for a
+/// chat it started.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordRow {
@@ -143,10 +147,11 @@ pub struct RecordRow {
     pub title: String,
 }
 
-/// Who asked for a record and what came with it (`runs.origin`, `loop_id`, `dispatch_key`,
-/// `source_url`), sent as `origin` with `loopId`, `dispatchKey` and `sourceUrl`. The dispatch key
-/// is unique among the runs one kind of origin dispatched to a project (`runs_dispatch_key`), so a
-/// Loop's key and the steward's never meet.
+/// Who asked for a record and what came with it (`origin`, `loop_id`, `dispatch_key` and
+/// `source_url` of `runs` and `solos`), sent as `origin` with `loopId`, `dispatchKey` and
+/// `sourceUrl`. The dispatch key is unique among the runs one kind of origin dispatched to a
+/// project (`runs_dispatch_key`) and among the chats (`solos_dispatch_key`), so a Loop's key and
+/// the steward's never meet.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "origin", rename_all = "lowercase", rename_all_fields = "camelCase")]
 pub enum RecordOrigin {
@@ -185,6 +190,14 @@ impl RecordOrigin {
         }
     }
 
+    /// Where what a Loop dispatched came from, when it said.
+    fn source_url(&self) -> Option<&str> {
+        match self {
+            RecordOrigin::Loop { source_url, .. } => source_url.as_deref(),
+            _ => None,
+        }
+    }
+
     /// The origin of a stored row: its kind, and the columns that go with it. A Loop's run
     /// without its Loop or key is an error, not a default.
     fn read(
@@ -215,6 +228,13 @@ impl PartialEq<RunOrigin> for RecordOrigin {
     fn eq(&self, kind: &RunOrigin) -> bool {
         self.kind() == *kind
     }
+}
+
+/// The run or chat a project already has for a dispatch key (`RecordsDb::dispatched`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DispatchedRecord {
+    pub id: String,
+    pub owner: LogOwner,
 }
 
 /// Event kinds as a SQL list, `'a', 'b'`: queries name kinds through `EventKind`, never as text.
@@ -255,12 +275,13 @@ pub fn with_data(mut e: Event, data: Option<String>) -> Event {
 /// The queries of the records: goal runs and Solos as every part reads them (a row, its status) and
 /// their events. Each part's own tables and columns are that part's (`janus_runs::store`, `chat::store`, …).
 pub trait RecordsDb {
-    /// A Solo that starts now, with who it was started by (the person, or the steward for a chat
-    /// it handed work off to) in the same row.
+    /// A Solo that starts now, with who it was started by (the person, or for a chat the steward
+    /// that handed work off to it or the Loop that dispatched it) in the same row. An error when
+    /// the project already has a chat for the same dispatch key (`solos_dispatch_key`).
     fn insert_solo(
         &self,
         id: &str,
-        of: (SoloKind, RunOrigin),
+        of: (SoloKind, &RecordOrigin),
         title: &str,
         workdir: &str,
         snapshot: &Value,
@@ -269,6 +290,10 @@ pub trait RecordsDb {
 
     /// The latest event of one of `kinds` in record `record_id`, read from the end of its log.
     fn last_event_of(&self, record_id: &str, kinds: &[EventKind]) -> Result<Option<Event>>;
+
+    /// The latest `limit` events of `kinds` in record `record_id`, newest first, read from the end
+    /// of its log.
+    fn last_events_of(&self, record_id: &str, kinds: &[EventKind], limit: usize) -> Result<Vec<Event>>;
 
     /// Move run `id` to `status`, only from a status that may move there
     /// (`RecordStatus::can_transition_to`): whoever writes a run's status, the move is checked
@@ -354,14 +379,14 @@ pub trait RecordsDb {
     /// the record.
     fn record_sessions(&self, record_id: &str) -> Result<std::collections::HashSet<String>>;
 
-    /// The run a project already has for dispatch key `key` of an origin (Loops or the steward:
-    /// each has keys of its own, `runs_dispatch_key`), and its status.
-    fn dispatched(&self, project: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>>;
+    /// The run or chat a project already has for dispatch key `key` of an origin (Loops or the
+    /// steward: each has keys of its own, `RecordOrigin`).
+    fn dispatched(&self, project: &str, origin: RunOrigin, key: &str) -> Result<Option<DispatchedRecord>>;
 
-    /// The goal runs a Loop dispatched (in one status), newest first.
-    fn dispatched_runs(&self, loop_id: &str, status: Option<RecordStatus>, limit: usize) -> Result<Vec<RecordRow>>;
+    /// The goal runs and the chats a Loop dispatched at `since` (ms) or later, newest first.
+    fn dispatched_by(&self, loop_id: &str, since: i64, limit: usize) -> Result<Vec<RecordRow>>;
 
-    /// How many runs a Loop dispatched, by status.
+    /// How many runs and chats a Loop dispatched, by status.
     fn dispatched_counts(&self, loop_id: &str) -> Result<Value>;
 
     /// Remove a run's or a Solo's facts and the indexes beside them. Its directories under Janus
@@ -376,15 +401,15 @@ impl RecordsDb for Db {
     fn insert_solo(
         &self,
         id: &str,
-        (kind, origin): (SoloKind, RunOrigin),
+        (kind, origin): (SoloKind, &RecordOrigin),
         title: &str,
         workdir: &str,
         snapshot: &Value,
         now: i64,
     ) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 id,
                 kind.as_str(),
@@ -393,24 +418,32 @@ impl RecordsDb for Db {
                 snapshot.to_string(),
                 RecordStatus::Starting.as_str(),
                 now,
-                origin.as_str()
+                origin.kind().as_str(),
+                origin.loop_id(),
+                origin.dispatch_key(),
+                origin.source_url()
             ],
         )?;
         Ok(())
     }
 
     fn last_event_of(&self, record_id: &str, kinds: &[EventKind]) -> Result<Option<Event>> {
+        Ok(self.last_events_of(record_id, kinds, 1)?.pop())
+    }
+
+    fn last_events_of(&self, record_id: &str, kinds: &[EventKind], limit: usize) -> Result<Vec<Event>> {
         let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
-        let raw = self
-            .conn()
-            .prepare_cached(
+        let raw: Vec<(Event, Option<String>)> = {
+            let conn = self.conn();
+            let mut stmt = conn.prepare_cached(
                 "SELECT record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
                  FROM events WHERE record_id = ?1 AND type IN (SELECT value FROM json_each(?2))
-                 ORDER BY seq DESC LIMIT 1",
-            )?
-            .query_row(params![record_id, kinds], raw_event_row)
-            .optional()?;
-        Ok(raw.map(|(e, data)| with_data(e, data)))
+                 ORDER BY seq DESC LIMIT ?3",
+            )?;
+            let rows = stmt.query_map(params![record_id, kinds, limit as i64], raw_event_row)?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        Ok(raw.into_iter().map(|(e, data)| with_data(e, data)).collect())
     }
 
     fn set_run_status(&self, id: &str, status: RecordStatus) -> Result<()> {
@@ -528,8 +561,7 @@ impl RecordsDb for Db {
     fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)> {
         let conn = self.conn();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
-        // A run's kind is always a goal (?1 named there only so both take the same parameters); a
-        // Solo has no Loop that dispatched it.
+        // A run's kind is always a goal (?1 named there only so both take the same parameters).
         let (sql, row): (String, fn(&rusqlite::Row<'_>) -> rusqlite::Result<RecordRow>) = match page.kind {
             RecordKind::Goal => (
                 select_runs(
@@ -548,7 +580,7 @@ impl RecordsDb for Db {
                        AND (?2 IS NULL OR json_extract(snapshot, '$.project.id') = ?2)
                        AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                        AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
-                       AND ?7 IS NULL
+                       AND (?7 IS NULL OR loop_id = ?7)
                      ORDER BY created_at DESC, id DESC LIMIT ?5",
                 ),
                 solo_row,
@@ -609,31 +641,43 @@ impl RecordsDb for Db {
         Ok(found)
     }
 
-    fn dispatched(&self, project: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>> {
-        Ok(self
-            .conn()
-            .query_row(
-                "SELECT id, status FROM runs
-                 WHERE json_extract(snapshot, '$.project.id') = ?1 AND origin = ?2 AND dispatch_key = ?3",
-                params![project, origin.as_str(), key],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?)
+    fn dispatched(&self, project: &str, origin: RunOrigin, key: &str) -> Result<Option<DispatchedRecord>> {
+        let conn = self.conn();
+        for (table, owner) in [("runs", LogOwner::Run), ("solos", LogOwner::Solo)] {
+            let id = conn
+                .query_row(
+                    &format!(
+                        "SELECT id FROM {table}
+                         WHERE json_extract(snapshot, '$.project.id') = ?1 AND origin = ?2 AND dispatch_key = ?3"
+                    ),
+                    params![project, origin.as_str(), key],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(id) = id {
+                return Ok(Some(DispatchedRecord { id, owner }));
+            }
+        }
+        Ok(None)
     }
 
-    fn dispatched_runs(&self, loop_id: &str, status: Option<RecordStatus>, limit: usize) -> Result<Vec<RecordRow>> {
-        self.rows(
-            &select_runs(
-                "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3",
-            ),
-            params![loop_id, status.map(|s| s.as_str()), limit as i64],
-            run_row,
-        )
+    fn dispatched_by(&self, loop_id: &str, since: i64, limit: usize) -> Result<Vec<RecordRow>> {
+        let rest = "WHERE loop_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC, id DESC LIMIT ?3";
+        let of = params![loop_id, since, limit as i64];
+        let mut rows: Vec<RecordRow> = self.rows(&select_runs(rest), of, run_row)?;
+        rows.extend(self.rows::<_, Vec<_>>(&select_solos(rest), of, solo_row)?);
+        rows.sort_by(|a, b| (b.created_at, &b.id).cmp(&(a.created_at, &a.id)));
+        rows.truncate(limit);
+        Ok(rows)
     }
 
     fn dispatched_counts(&self, loop_id: &str) -> Result<Value> {
         let conn = self.conn();
-        let mut stmt = conn.prepare("SELECT status, COUNT(*) FROM runs WHERE loop_id = ?1 GROUP BY status")?;
+        let mut stmt = conn.prepare(
+            "SELECT status, COUNT(*) FROM (
+               SELECT status FROM runs WHERE loop_id = ?1 UNION ALL SELECT status FROM solos WHERE loop_id = ?1
+             ) GROUP BY status",
+        )?;
         let rows = stmt.query_map(params![loop_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
         let mut out = serde_json::Map::new();
         for row in rows {
@@ -804,6 +848,36 @@ mod tests {
         let picked = db.events_of_kinds("r1", &[EventKind::SubtaskAssigned, EventKind::SubtaskSucceeded]).unwrap();
         assert_eq!(seqs(&picked), seqs(&[all[2].clone(), all[4].clone()]));
         assert_eq!(seqs(&db.events_of("r1", EventKind::MemberThought, 2).unwrap()), seqs(&all[3..4]));
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// A project has one chat for a Loop's key, as it has one run, whatever Loop dispatches it; what
+    /// a Loop dispatched is read from both, newest first.
+    #[test]
+    fn a_loops_key_names_one_chat_of_a_project() {
+        let (db, path) = temp_db("loop-chats");
+        let insert = |id: &str, project: &str, loop_id: &str, key: &str, now: i64| {
+            let origin =
+                RecordOrigin::Loop { loop_id: loop_id.into(), dispatch_key: key.into(), source_url: Some("u".into()) };
+            db.insert_solo(id, (SoloKind::Chat, &origin), "t", "/tmp", &json!({ "project": { "id": project } }), now)
+        };
+        insert("c1", "w", "l", "k", 1).unwrap();
+        assert!(insert("c2", "w", "other", "k", 2).is_err(), "the key is the project's");
+        assert!(db.record("c2").unwrap().is_none());
+        insert("c3", "x", "l", "k", 3).unwrap();
+        insert("c4", "w", "l", "k2", 4).unwrap();
+        let own = json!({ "project": { "id": "w" } });
+        for id in ["mine", "mine-too"] {
+            db.insert_solo(id, (SoloKind::Chat, &RecordOrigin::User), "t", "/tmp", &own, 5).unwrap();
+        }
+        let there = db.dispatched("w", RunOrigin::Loop, "k").unwrap().unwrap();
+        assert_eq!(there, DispatchedRecord { id: "c1".into(), owner: LogOwner::Solo });
+        assert!(db.dispatched("w", RunOrigin::Steward, "k").unwrap().is_none());
+        let ids = |since, limit| -> Vec<String> {
+            db.dispatched_by("l", since, limit).unwrap().into_iter().map(|r| r.id).collect()
+        };
+        assert_eq!((ids(0, 10), ids(2, 1)), (vec!["c4".into(), "c3".into(), "c1".into()], vec!["c4".to_string()]));
+        assert_eq!(db.dispatched_counts("l").unwrap(), json!({ "starting": 3 }));
         let _ = std::fs::remove_dir_all(path);
     }
 }

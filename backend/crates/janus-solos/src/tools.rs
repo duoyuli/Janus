@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_model::record::SoloKind;
 use janus_model::session::SessionKey;
-use janus_model::tools::{MemoryAccess, Tools, Toolset};
+use janus_model::tools::{Dispatches, MemoryAccess, Tools, Toolset};
 use janus_session::mcp::{JanusTools, let_in, no_such_tool};
 use janus_session::serve::{Calling, SessionServers, tool_instructions, tool_list};
 use serde_json::Value;
@@ -20,7 +20,7 @@ use std::sync::Arc;
 /// The tools of `set`, described in `lang`; a goal's board is not a Solo's.
 pub fn definitions(set: Toolset, lang: Lang) -> Vec<Value> {
     match set {
-        Toolset::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
+        Toolset::Loop(to) => LoopTool::of(to).map(|t| t.definition(to, lang)).collect(),
         Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
         Toolset::Lead | Toolset::Member => vec![],
     }
@@ -29,18 +29,19 @@ pub fn definitions(set: Toolset, lang: Lang) -> Vec<Value> {
 /// What `initialize` says of the tools of `set`, one line each.
 pub fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
     match set {
-        Toolset::Loop => LoopTool::LINES,
+        Toolset::Loop(to) => LoopTool::lines(to),
         Toolset::Proposer => ChatTool::LINES,
         Toolset::Lead | Toolset::Member => &[],
     }
 }
 
 impl Solos {
-    /// The `janus` tools of `solo`'s one session: what its kind gives it, and for a chat in a
-    /// project, the project memory.
+    /// The `janus` tools of `solo`'s one session: what its kind gives it, a Loop's by what it
+    /// dispatches, and for a chat in a project, the project memory.
     // @project-doc docs/domains/20261123-project_memory.md#memory_read
     pub fn session_tools(&self, solo: &Solo) -> Tools {
-        let mut tools = solo.kind.tools(solo.hub.members[0].propose_employees);
+        let dispatches = self.loop_of(&solo.hub.id).map_or(Dispatches::Nothing, |def| def.dispatches());
+        let mut tools = solo.kind.tools(solo.hub.members[0].propose_employees, dispatches);
         if solo.kind == SoloKind::Chat && self.sessions.run_project(&solo.hub.id).is_some() {
             tools.memory = Some(MemoryAccess::Write);
         }
@@ -61,7 +62,7 @@ impl Solos {
                 ChatTool::ProposeEmployees => self.propose_employees(solo, args),
                 ChatTool::ProposeTidy => self.propose_tidy(solo, args),
             }),
-            Toolset::Loop => Some(self.loop_tool(solo, LoopTool::parse(name)?, args).await),
+            Toolset::Loop(to) => Some(self.loop_tool(solo, LoopTool::named(name, to)?, args).await),
             Toolset::Lead | Toolset::Member => None,
         }
     }

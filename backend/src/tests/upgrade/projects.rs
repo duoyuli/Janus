@@ -109,7 +109,10 @@ fn teams_of_one_folder_are_one_project_and_a_preset_each() {
         conn.query_row("SELECT dispatch_key FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap()
     };
     assert_eq!((key("rb").as_str(), key("ra").as_str()), ("k", "k (ra)"));
-    assert_eq!(config(&conn, "loop", "l")["project"], "b");
+    let l = config(&conn, "loop", "l");
+    assert_eq!(l["project"], "b");
+    // Its session is gone, so whoever is in charge of the project watches (data version 134).
+    assert_eq!((&l["by"], &l["to"]), (&json!({ "employee": "pm" }), &json!({ "preset": "p-b" })));
     let memories: i64 = conn.query_row("SELECT count(*) FROM memories WHERE project = 'b'", [], |r| r.get(0)).unwrap();
     assert_eq!(memories, 2);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());

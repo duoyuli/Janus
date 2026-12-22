@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 mod agents;
 mod employees;
+mod loops;
 mod projects;
 mod runs;
 mod steward;

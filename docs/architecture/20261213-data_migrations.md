@@ -200,3 +200,4 @@
 | 131 | 去掉手机访问：删掉它的开关（设置种类 `phone_access`）和 Janus home 里已配对设备的文件（`data/secrets/devices/`）（`phone_access_is_gone`），见 [ADR：去掉手机访问](../decisions/20261222-remove_phone_access.md) |
 | 132 | 团队拆成项目和团队预设（`teams_become_projects_and_presets`）：同一个文件夹的几个团队合成一个项目，留最近用过的那个的 id，共享资料依次接在一起，记忆合在一起，有一个关着的开关就关着；每个团队的人存成一支预设，用新的 id。对话选过的文件夹归到那里的项目，没有就建一个。任务、对话、值班、记忆、管家的派发和跟进都改成记 `project` 和 `who`，见 [ADR：先有项目，再选一个人或几个人来做](../decisions/20261222-projects.md) |
 | 133 | 新表 `employee_tidy`：招聘顾问整理名单的建议，等用户决定；已有的数据不改（`EMPLOYEE_TIDY`），见[整理名单](../domains/20261031-agents_and_employees.md#tidy) |
+| 134 | 值班写明谁来值班和发现之后交给谁：`configs` 里的值班加 `by`（会话快照里的那个人，已经不在时是项目的负责人）和 `to`（项目默认交给谁）；`solos` 加 `loop_id`、`dispatch_key`、`source_url`，索引 `solos_loop` 和唯一索引 `solos_dispatch_key`（`loops_say_who_watches_and_who_gets_it`），见[值班](../domains/20261121-loops.md#loop_model) |

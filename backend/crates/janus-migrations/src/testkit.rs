@@ -159,6 +159,16 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 134 && has("solos", "loop_id") {
+        conn.execute_batch(
+            "DROP INDEX solos_loop;
+             DROP INDEX solos_dispatch_key;
+             ALTER TABLE solos DROP COLUMN loop_id;
+             ALTER TABLE solos DROP COLUMN dispatch_key;
+             ALTER TABLE solos DROP COLUMN source_url;",
+        )
+        .unwrap();
+    }
     if version < 132 {
         before_projects(conn);
     }

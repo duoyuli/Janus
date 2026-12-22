@@ -199,8 +199,8 @@ impl Library {
         Ok(project)
     }
 
-    /// Delete a digital employee, unless a preset or a project still has it: the person puts someone
-    /// else there first.
+    /// Delete a digital employee, unless a preset, a project or a Loop still has it: the person puts
+    /// someone else there first.
     pub fn delete_employee(&self, id: &str) -> Result<()> {
         if let Some(why) = self.used_by(&One::Employee(id.to_string()))? {
             bail!(why);

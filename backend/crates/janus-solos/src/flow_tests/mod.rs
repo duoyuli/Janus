@@ -23,6 +23,7 @@ mod harness;
 use harness::*;
 
 mod chats;
+mod loop_hands;
 mod loops;
 mod memory;
 mod memory_history;

@@ -5,6 +5,7 @@
 
 use crate::Library;
 use crate::employee::Employee;
+use crate::loops::{LoopDef, kept_by_a_loop};
 use crate::project::Project;
 use anyhow::{Result, anyhow, bail};
 use janus_base::lang::Lang;
@@ -100,11 +101,15 @@ impl Library {
         Ok(preset)
     }
 
-    /// Delete a preset, unless a project's work goes to it by default: the person gives the project
-    /// someone else first. The runs it did keep its name.
+    /// Delete a preset, unless a project's work goes to it by default or a Loop hands it what it
+    /// finds: the person gives that someone else first. The runs it did keep its name.
     pub fn delete_preset(&self, id: &str) -> Result<()> {
         if let Some(p) = self.projects()?.into_iter().find(|p| p.who == Who::Preset(id.to_string())) {
             bail!("项目「{}」默认用它，先给项目换一个", p.name);
+        }
+        let handed = |def: &LoopDef| matches!(&def.to, Some(Who::Preset(p)) if p == id);
+        if let Some(why) = kept_by_a_loop(&self.loop_defs()?, &self.projects()?, handed) {
+            bail!(why);
         }
         self.k.db.delete_config(ConfigKind::Preset, id)?;
         let _ = self.k.changes.send(janus_kernel::Change::Projects);
@@ -222,18 +227,22 @@ impl Library {
     }
 
     /// Where digital employee or Agent `one` is used, in words, for the refusal to take it away:
-    /// the presets it is in, the projects whose work goes to it or whose memory it consolidates.
+    /// the presets it is in, the projects whose work goes to it or whose memory it consolidates, the
+    /// Loops it watches in or that hand it what they find.
     pub fn used_by(&self, one: &One) -> Result<Option<String>> {
-        Ok(used_in(one, &self.presets()?, &self.projects()?))
+        Ok(used_in(one, &self.presets()?, &self.projects()?, &self.loop_defs()?))
     }
 }
 
-/// `Library::used_by` among `presets` and `projects`.
-pub(crate) fn used_in(one: &One, presets: &[Preset], projects: &[Project]) -> Option<String> {
+/// `Library::used_by` among `presets`, `projects` and `loops`.
+pub(crate) fn used_in(one: &One, presets: &[Preset], projects: &[Project], loops: &[LoopDef]) -> Option<String> {
     if let Some(p) = presets.iter().find(|p| p.team().has(one)) {
         return Some(format!("团队预设「{}」里还有它，先从预设里换掉", p.name));
     }
-    projects.iter().find(|p| p.has(one)).map(|p| format!("项目「{}」还在用它，先给项目换一个", p.name))
+    if let Some(p) = projects.iter().find(|p| p.has(one)) {
+        return Some(format!("项目「{}」还在用它，先给项目换一个", p.name));
+    }
+    kept_by_a_loop(loops, projects, |def| def.needs(one))
 }
 
 #[cfg(test)]
