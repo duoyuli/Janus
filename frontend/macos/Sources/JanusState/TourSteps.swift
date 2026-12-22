@@ -50,7 +50,7 @@ package struct TourStep: Equatable {
 
     /// The steps, in order: a welcome, three chapters of three steps, each with one click of the
     /// person's own, and the end.
-    package static func all(team: String) -> [TourStep] {
+    package static var all: [TourStep] {
         [
             TourStep(id: .welcome, chapter: nil, frame: "start", target: nil, action: nil,
                      title: L.text("两分钟看懂 Janus"),
@@ -63,7 +63,7 @@ package struct TourStep: Equatable {
                      text: L.text("你在 Claude Code 里答应过别人一件事。管家读到了，记成一条跟进，到期会提醒你，还看出这件事该交给哪个项目。")),
             TourStep(id: .send, chapter: .steward, frame: "start", target: .followUpSend, action: .sendFollowUp,
                      title: L.text("一键交给团队"),
-                     text: L.text("管家已经把它写成了目标。点「派给 \(team)」，看一眼目标，再点「派出」。")),
+                     text: L.text("管家已经把它写成了目标。点「交给…」，看一眼目标和交给谁，再点「派出」。")),
             TourStep(id: .plan, chapter: .team, frame: "planned", target: .subtasks, action: nil,
                      title: L.text("负责人拆解目标"),
                      text: L.text("团队的负责人接下目标，拆成子任务，每个都写明验收标准，再派给合适的数字员工。")),
@@ -72,7 +72,7 @@ package struct TourStep: Equatable {
                      text: L.text("每名数字员工的计划、思考和每一处改动都看得见。写代码的不给自己打分：另一名数字员工独立验证。")),
             TourStep(id: .ask, chapter: .team, frame: "asking", target: .question, action: .actOnRun,
                      title: L.text("只有该你拍板的事才来找你"),
-                     text: L.text("负责人能定的自己定，遇到只有你能回答的才问你。选一个选项，点「提交」。")),
+                     text: L.text("负责人能定的自己定，遇到只有你能回答的才问你。点一个选项，就是你的回答。")),
             TourStep(id: .inbox, chapter: .inbox, frame: "delivered", target: .inboxEntry, action: nil,
                      title: L.text("等你的事都在收件箱"),
                      text: L.text("要你审批的、回答的、交付了等你验收的，不管在哪个项目，都汇总在这里。")),

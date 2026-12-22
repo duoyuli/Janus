@@ -37,8 +37,8 @@ extension Snapshots {
         }
     }
 
-    /// The click the step asks for, as the person makes it on the page: 「派给」 then 「派出」, the
-    /// question's first option then 「提交」, 「验收」, or the run's row in the inbox.
+    /// The click the step asks for, as the person makes it on the page: 「交给…」 then 「派出」, the
+    /// question's first option, 「验收」, or the run's row in the inbox.
     private func click(_ tour: Tour?) async {
         guard let tour, let action = tour.step.action, let stage = tour.stores.root.tourStage else { return }
         let s = tour.stores.root

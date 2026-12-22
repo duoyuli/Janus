@@ -58,10 +58,9 @@ import Testing
 @Test(arguments: ["zh", "en"])
 func theBundledRecordingHoldsEveryStep(lang: String) throws {
     let tape = try #require(TourTape.bundled(lang), "Sources/JanusState/Tour/tour-\(lang).json: run `just tour`")
-    let steps = TourStep.all(team: tape.team)
+    let steps = TourStep.all
     for s in steps { #expect(tape.frame(s.frame) != nil, "step \(s.id) shows frame \(s.frame)") }
     #expect(Set(steps.map(\.id)) == Set(TourStepID.allCases))
-    #expect(!tape.team.isEmpty, "the follow-up names its team")
 
     let start = try #require(tape.frame("start"))
     let row = tape.answer("/api/steward", at: start)?["followUps"]["open"].array.first { $0["id"].str == tape.followUp }

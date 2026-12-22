@@ -49,11 +49,6 @@ package struct TourTape {
 
     package func frame(_ name: String) -> Int? { frames.firstIndex { $0.name == name } }
 
-    /// The name of the team the follow-up goes to, as its 「派给」 button says it.
-    package var team: String {
-        answer("/api/steward", at: 0)?["followUps"]["open"].array.first { $0["id"].str == followUp }?["team"]["name"].str ?? ""
-    }
-
     /// What path `path` answered at frame `at`: as last read at or before it, or else as first read
     /// after it; nil for a path the recording never read.
     func answer(_ path: String, at: Int) -> JSON? {

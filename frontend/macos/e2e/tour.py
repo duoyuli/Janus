@@ -80,12 +80,13 @@ def frame(app, name, *pages):
 
 
 # The pages every frame reads: the steward's, the inbox and the ledger project's.
-AROUND = [["open steward", "steward-page conversation"], ["steward-page followUps"], ["open inbox"], [f"open project:{PROJECT}"]]
+AROUND = [["open steward", "steward-tab today"], ["steward-tab followUps"], ["open inbox"], [f"open project:{PROJECT}"]]
 
 
 def run_pages(run, *tabs):
-    """The run's workbench with the subtasks beside it, on the lead's conversation and each of `tabs`."""
-    return [[f"open run:{run}", "page workbench", "inspector subtasks", "session-tab"]] + [["session-tab " + t] for t in tabs] + [["session-tab"]]
+    """The run's page: the lead's conversation alone, with the acceptance criteria and the subtasks beside
+    it, with each of the subtasks `tabs`, and alone again."""
+    return [[f"open run:{run}", "page talk"], ["page plan"]] + [["page subtask:" + t] for t in tabs] + [["page talk"]]
 
 
 def record(s, out):
@@ -118,7 +119,7 @@ def record(s, out):
 
     def card(st):
         return next((c for c in (st.get("run") or {}).get("cards", []) if c["kind"] == "decision"), None)
-    key = card(app.until(card, "任务页列出负责人的提问", f"open run:{run}", "session-tab"))["key"]
+    key = card(app.until(card, "任务页列出负责人的提问", f"open run:{run}", "page talk"))["key"]
     frame(app, "asking", *run_pages(run, "V1"), ["open inbox"])
 
     # Answered as the person would, then delivered.

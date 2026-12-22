@@ -1481,13 +1481,13 @@
 "用一份演示数据走一遍：你随口答应的一件事，怎样变成一支 Agent 团队交回来、经过验收的结果。演示不连模型、不花 token，也不碰你的任何东西，随时可以退出。" = "Walk through demo data: how something you promised in passing becomes an accepted result handed back by a team of agents. The demo connects to no model, spends no tokens, touches nothing of yours, and you can leave any time.";
 "管家记得你答应过什么" = "The steward remembers what you promised";
 "一键交给团队" = "Hand it to a team";
-"管家已经把它写成了目标。点「派给 %@」，看一眼目标，再点「派出」。" = "The steward has already written it up as a goal. Click “Dispatch to %@”, look over the goal, then click “Dispatch”.";
+"管家已经把它写成了目标。点「交给…」，看一眼目标和交给谁，再点「派出」。" = "The steward has already written it up as a goal. Click “Pass On…”, look over the goal and who takes it, then click “Dispatch”.";
 "负责人拆解目标" = "The lead breaks the goal down";
 "团队的负责人接下目标，拆成子任务，每个都写明验收标准，再派给合适的数字员工。" = "The team's lead takes the goal, splits it into subtasks, each with its acceptance criteria, and assigns them to the right digital employees.";
 "数字员工各自动手" = "Digital employees get to work";
 "每名数字员工的计划、思考和每一处改动都看得见。写代码的不给自己打分：另一名数字员工独立验证。" = "You can see every digital employee's plan, thinking and every change. Whoever writes the code doesn't grade it: another digital employee verifies it independently.";
 "只有该你拍板的事才来找你" = "Only your calls come to you";
-"负责人能定的自己定，遇到只有你能回答的才问你。选一个选项，点「提交」。" = "The lead decides what it can and asks you only what only you can answer. Pick an option and click “Submit”.";
+"负责人能定的自己定，遇到只有你能回答的才问你。点一个选项，就是你的回答。" = "The lead decides what it can and asks you only what only you can answer. Click an option, and that is your answer.";
 "等你的事都在收件箱" = "Everything waiting for you is in the Inbox";
 "任务交付了" = "The run is delivered";
 "刚才那个目标做完了，等你验收。点开它。" = "That goal is done and waiting for you to accept it. Open it.";

@@ -32,7 +32,7 @@ package final class Tour {
         let stores = assemble(API(replay: replay), nil)
         stores.root.tourStage = TourStage(tape)
         self.stores = stores
-        steps = TourStep.all(team: tape.team)
+        steps = TourStep.all
         replay.onWrite { [weak self] method, path, body in self?.wrote(method, path, body) }
     }
 
