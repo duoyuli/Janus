@@ -1,0 +1,128 @@
+import JanusBase
+import JanusDesign
+import JanusState
+import JanusWire
+import SwiftUI
+
+/// Over a page's composer, what its state asks the person to know and to do: it failed, Janus paused
+/// it, it stopped short and can go on, an Agent ran out of quota.
+// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
+struct Notices: View {
+    let run: RecordModel
+    let st: Served.Record
+
+    /// Whether there is anything to say.
+    @MainActor static func any(_ run: RecordModel, _ st: Served.Record) -> Bool {
+        failure(st) != nil || st.pauseNote != nil || st.resumeNote != nil || st.tokenNote != nil || (run.canAct && !st.quota.isEmpty)
+    }
+
+    private static func failure(_ st: Served.Record) -> Problem? { st.run.status == .failed ? st.run.problem : nil }
+
+    var body: some View {
+        if let p = Self.failure(st) {
+            ProblemNote(problem: run.owner == .solo ? p.within(L.text("会话已结束")) : p, store: run.store)
+        }
+        if let p = st.pauseNote {
+            ProblemNote(problem: p, store: run.store, retry: resume)
+        }
+        if let note = st.resumeNote {
+            Note(text: note, tone: .amber) {
+                Button(L.text("从中断处继续")) { Task { await run.act(.resumeRun) } }.buttonStyle(.primary)
+                    .disabled(!st.allowed.ok("resumeRun"))
+                    .help(st.allowed.why("resumeRun"))
+            }
+        }
+        if let note = st.tokenNote { Text(verbatim: note).font(.note).foregroundStyle(Color.faint) }
+        if run.canAct { ForEach(st.quota, id: \.key) { QuotaCard(run: run, wait: $0) } }
+    }
+
+    /// 「继续」 on Janus's own pause, where the run may be continued now.
+    private var resume: (@MainActor () async -> Void)? {
+        guard st.allowed.ok("resume") else { return nil }
+        let run = run
+        return { _ = await run.act(.resume) }
+    }
+}
+
+/// An Agent ran out of quota and those on it stopped: go on on another one, or on the same once the
+/// person dealt with it. It says no time of recovery, for no Agent tells one reliably.
+// @project-doc docs/domains/20261031-run_lifecycle.md#quota
+struct QuotaCard: View {
+    let run: RecordModel
+    let wait: QuotaWait
+    @Local private var swapping: Bool
+    @Local private var to: String
+    @Local private var always = false
+    @Local private var sending = false
+
+    init(run: RecordModel, wait: QuotaWait) {
+        self.run = run
+        self.wait = wait
+        _swapping = Local(initialValue: !wait.suggested.isEmpty)
+        _to = Local(initialValue: wait.suggested)
+    }
+
+    var body: some View {
+        let choice = wait.choices.first { $0.agent == to } ?? wait.choices.first
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Faces(wait.members.map { run.who($0).person }, size: 20)
+                Text(wait.title).font(.strong).fixedSize(horizontal: false, vertical: true)
+            }
+            if !wait.line.isEmpty { Text(wait.line).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: .leading, spacing: 8) {
+                if let choice {
+                    way(on: swapping, detail: choice.line, pick: { swapping = true }) {
+                        Text(L.text("换成"))
+                        OptionMenu(choice.name, help: L.text("换成哪个 Agent")) {
+                            // The server lists other accounts of the same kind first.
+                            ForEach(wait.choices) { c in
+                                Button { to = c.agent; swapping = true } label: {
+                                    if c.agent == choice.agent { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
+                                }
+                            }
+                        }
+                        Text(L.text("接着做"))
+                    }
+                }
+                way(on: !swapping, detail: wait.note, pick: { swapping = false }) { Text(L.text("我处理好了，还用 \(wait.agentName)")) }
+            }
+            HStack(spacing: 12) {
+                Button(L.text("接着做")) {
+                    $sending.run { await run.act(.quota(key: wait.key, to: swapping ? choice?.agent : nil, always: swapping && always)) }
+                }
+                .buttonStyle(.primary).disabled(sending || (swapping && choice == nil))
+                if swapping, choice != nil {
+                    Button { always.toggle() } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: always ? "checkmark.square.fill" : "square").font(.system(size: 12)).foregroundStyle(always ? Color.ink : .faint)
+                            Text(L.text("以后 \(wait.agentName) 额度用完都这样换，不再问我")).font(.note).foregroundStyle(Color.dim)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(always ? .isSelected : [])
+                }
+            }
+        }
+        .slab(waits: true)
+        // The server's suggestion moved: an Agent it would have gone to ran out too.
+        .onChange(of: wait.suggested) { _, now in to = now; swapping = !now.isEmpty }
+    }
+
+    /// One way to go on: a mark, what it is, and what it means under it.
+    private func way<Label: View>(on: Bool, detail: String, pick: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 13)).foregroundStyle(on ? Color.ink : .faint).frame(height: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 2) { label() }.frame(minHeight: 26)
+                if !detail.isEmpty { Text(detail).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: pick)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}

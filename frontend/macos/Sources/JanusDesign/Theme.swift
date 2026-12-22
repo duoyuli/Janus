@@ -158,8 +158,8 @@ package enum Typeface {
         }
     }()
 
-    /// The text font for AppKit's own views (the composer).
-    static func ui(_ size: CGFloat) -> NSFont { NSFont(name: sans, size: size) ?? .systemFont(ofSize: size) }
+    /// The text font for AppKit's own views and layers.
+    package static func ui(_ size: CGFloat) -> NSFont { NSFont(name: sans, size: size) ?? .systemFont(ofSize: size) }
 }
 
 /// The folders JanusDesign brings: in Janus.app's Resources (package.sh copies them there), or in

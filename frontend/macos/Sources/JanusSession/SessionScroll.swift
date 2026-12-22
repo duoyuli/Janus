@@ -4,23 +4,6 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// How much of a conversation shows: the results, or the whole of the work.
-package struct DensityPicker: View {
-    @Binding var density: SessionDensity
-
-    package init(density: Binding<SessionDensity>) {
-        self._density = density
-    }
-    package var body: some View {
-        Picker(L.text("显示"), selection: $density) {
-            Text(L.text("摘要")).tag(SessionDensity.summary)
-            Text(L.text("详细")).tag(SessionDensity.detail)
-        }
-        .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-        .help(L.text("摘要：只看结果，你说的话、Agent 的回复、改了的文件和等你处理的事，进行中的一轮只占一行；详细：看全部过程，每次工具调用、思考和过程中说的话"))
-    }
-}
-
 /// The conversation itself, newest at the bottom. While the person is at the bottom it follows what
 /// arrives; once they scroll up it stays where they are, and a button takes them back to the
 /// newest. Only the newest rows are built, and every row built is measured, never estimated
@@ -38,6 +21,10 @@ package struct SessionScroll: View {
     /// Bumped when the person sends a message, which brings them to the newest.
     let sent: Int
     let density: SessionDensity
+    /// Since when the running turn has sent nothing.
+    let quiet: SessionQuiet?
+    /// The space round the conversation.
+    let inset: EdgeInsets
     /// Waiting requests are answered above the composer, not in the conversation.
     let docked: Bool
     /// A row to bring into view, once per new value.
@@ -75,10 +62,12 @@ package struct SessionScroll: View {
                     if start > 0 && (step >= SessionWindow.steps.count || run.sessionFrom[target] != nil) { earlier(start) }
                     ForEach(all[start...]) { line($0) }
                 }
+                .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
             // A margin of the scroll view, not padding around the rows, so that scrolling to the newest
             // row leaves the margin below it in view.
-            .contentMargins(12, for: .scrollContent)
+            .contentMargins(.all, inset, for: .scrollContent)
             .probedSessionScroll(following: follow.following)
             .scrollPosition($position)
             // Opens at the newest item. While following, content that grows or shrinks keeps the
@@ -220,7 +209,7 @@ package struct SessionScroll: View {
         Button(L.text("显示更早的 \(min(SessionWindow.batch, start)) 条（还有 \(start) 条）")) {
             run.sessionFrom[target] = SessionWindow.earlier(lines.map(\.id), from: run.sessionFrom[target])
         }
-        .buttonStyle(.link)
+        .buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
         .padding(.bottom, SessionRhythm.round)
     }
 
@@ -233,11 +222,40 @@ package struct SessionScroll: View {
 
     @ViewBuilder private func line(_ l: Line) -> some View {
         if let r = l.row {
-            let gap: CGFloat = l.index == 0 ? 0 : Self.points(r.gap)
-            row(r).padding(.top, gap).probedSessionRow(r.id, order: l.index)
+            let above = l.index == 0 ? nil : rows[l.index - 1]
+            let back = Self.returns(r, after: above)
+            // One-line updates in a row read as a list.
+            let named = Self.named(r, under: above)
+            let gap: CGFloat = l.index == 0 ? 0 : named ? SessionRhythm.block : back ? SessionRhythm.round : Self.brief(r) && above.map(Self.brief) == true ? SessionRhythm.block / 2 : Self.points(r.gap)
+            VStack(alignment: .leading, spacing: 6) {
+                if back { Speaker(who: run.who("lead")) }
+                row(r, named: named)
+            }
+            .padding(.top, gap).probedSessionRow(r.id, order: l.index)
         } else {
             LiveRow(run: run, target: target, working: working)
         }
+    }
+
+    /// Whether the lead goes on in its turn after someone else's update: its name is said again.
+    static func returns(_ r: Served.Session.Row, after above: Served.Session.Row?) -> Bool {
+        guard case .post(_, let p, _, _) = above, p.by != "lead" else { return false }
+        switch r {
+        case .text, .activity: return true
+        default: return false
+        }
+    }
+
+    /// Whether what the lead handed out comes right under its own turn's line, which names it.
+    static func named(_ r: Served.Session.Row, under above: Served.Session.Row?) -> Bool {
+        guard case .post(_, let p, _, _) = r, p.kind == .dispatch, case .head(_, let turn, _, _) = above else { return false }
+        return turn.member == p.by
+    }
+
+    /// An update that shows as one line: someone started, or a result not opened.
+    static func brief(_ r: Served.Session.Row) -> Bool {
+        guard case .post(_, let p, let folded, _) = r else { return false }
+        return p.kind == .start || p.kind == .result && folded?.open == false
     }
 
     /// The space the server puts above a row (turns and sections stand apart, the blocks of one
@@ -253,7 +271,7 @@ package struct SessionScroll: View {
         }
     }
 
-    @ViewBuilder private func row(_ r: Served.Session.Row) -> some View {
+    @ViewBuilder private func row(_ r: Served.Session.Row, named: Bool) -> some View {
         let workdir = st.run.workdir
         switch r {
         case .section(let e, let injected, _):
@@ -262,13 +280,13 @@ package struct SessionScroll: View {
                 ForEach(injected) { SessionItem(run: run, st: st, e: $0, docked: docked) }
             }
         case .item(let e, _): SessionItem(run: run, st: st, e: e, docked: docked)
-        case .head(_, let t, let open, _): TurnHead(run: run, st: st, turn: t, open: open) { toggle(r.id, !(open ?? false)) }
+        case .head(_, let t, let open, _): TurnHead(run: run, st: st, turn: t, quiet: t.running ? quiet : nil, open: open) { toggle(r.id, !(open ?? false)) }
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
         case .text(_, let es, let reply, let folded, _):
             TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
-        case .edits(_, let files, _): EditsCard(files: files, diffs: st.diffs, workdir: workdir)
+        case .edits(_, let files, _): EditsCard(run: run, files: files, diffs: st.diffs, workdir: workdir)
         case .post(_, let p, let folded, _):
-            PostRow(run: run, st: st, post: p, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
+            PostRow(run: run, st: st, post: p, named: named, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
         }
     }
 
@@ -276,11 +294,11 @@ package struct SessionScroll: View {
     private var back: some View {
         Button { toEnd() } label: {
             Label(follow.unseen ? L.text("有新消息") : L.text("回到最新"), systemImage: "arrow.down")
-                .font(.fine.weight(.medium))
+                .font(.note)
                 .foregroundStyle(follow.unseen ? Color.ink : Color.dim)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color.up, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.line))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Color.up2, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.line2))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -512,18 +530,5 @@ struct SessionFollow: Equatable {
         unseen = false
         landing = 0
         landingSince = nil
-    }
-}
-
-/// 「没有新输出 · 25 秒」: while an agent's turn runs, how long since it did something visible,
-/// once the server says it has gone quiet (`SessionQuiet`).
-struct QuietNote: View {
-    let quiet: SessionQuiet
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 5)) { ctx in
-            if let line = quiet.line(at: ctx.date.timeIntervalSince1970 * 1000) {
-                Text(line).font(.fine).foregroundStyle(.secondary).help(quiet.help)
-            }
-        }
     }
 }

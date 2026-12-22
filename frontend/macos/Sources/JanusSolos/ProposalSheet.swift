@@ -43,7 +43,7 @@ package struct ProposalSheetView: View {
         ForEach(Array((sheet?.proposal.groups ?? []).enumerated()), id: \.offset) { _, g in
             VStack(alignment: .leading, spacing: 0) {
                 Text(g.title).font(.strong).padding(.bottom, 6)
-                ForEach(g.employees.compactMap { n in employees.first { $0.n == n } }, id: \.self) { proposed in row(proposed); Divider() }
+                ForEach(g.employees.compactMap { n in employees.first { $0.n == n } }, id: \.self) { proposed in row(proposed); Color.line.frame(height: 1) }
             }
         }
     }
@@ -60,35 +60,35 @@ package struct ProposalSheetView: View {
                 Face(proposed.person, size: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(name).fontWeight(.semibold)
-                        if edit?.lead ?? proposed.lead { Pill(L.text("负责人"), .violet) }
+                        Text(name).font(.strong)
+                        if edit?.lead ?? proposed.lead { Tag(L.text("负责人")) }
                         if proposed.change != nil {
-                            Pill(L.text("修改已有"), .green)
+                            Tag(L.text("修改已有"))
                         } else if edit == nil ? proposed.existing : store.employees.contains(where: { $0.name == name.trimmingCharacters(in: .whitespaces) }) {
                             // The server marks the proposed name; a name the person typed is looked up as they type it.
-                            Pill(L.text("已有同名"), .amber)
+                            Tag(L.text("已有同名"))
                         }
-                        if changed { Pill(L.text("已修改"), .blue) }
+                        if changed { Tag(L.text("已修改")) }
                     }
                     let duty = edit?.duty ?? proposed.duty
-                    Text(duty.isEmpty ? L.text("没有写职责") : duty).font(.fine).foregroundStyle(.secondary).lineLimit(2)
+                    Text(duty.isEmpty ? L.text("没有写职责") : duty).font(.note).foregroundStyle(Color.dim).lineLimit(2)
                     if let c = proposed.change {
-                        Text(verbatim: c.summary).font(.fine).foregroundStyle(c.gone ? Color.del : .secondary)
+                        Text(verbatim: c.summary).font(.note).foregroundStyle(c.gone ? Color.del : .dim)
                     }
                 }
                 Spacer()
                 if edit == nil {
                     Button(L.text("修改")) { store.proposalSheet?.edits[n] = proposed.draft }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.option)
                         .help(L.text("保存前改它的名字、职责、分组或指令"))
                     Button { if open.contains(n) { open.remove(n) } else { open.insert(n) } } label: {
                         HStack(spacing: 4) { Text(L.text("指令")); DisclosureChevron(open: open.contains(n)) }
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.option)
                     .help(L.text("保存前看看它的指令"))
                 } else {
                     Button(L.text("还原")) { store.proposalSheet?.edits[n] = nil }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.option)
                         .help(L.text("放弃你的改动，按提议的样子保存"))
                 }
             }
@@ -97,9 +97,9 @@ package struct ProposalSheetView: View {
             } else if open.contains(n) {
                 // A change that gives other instructions shows them next to the ones it replaces.
                 if let was = proposed.change?.wasPrompt {
-                    Text(L.text("改成")).font(.fine).foregroundStyle(.secondary)
+                    Text(L.text("改成")).font(.note).foregroundStyle(Color.dim)
                     instructions(proposed.prompt)
-                    Text(L.text("原来的指令")).font(.fine).foregroundStyle(.secondary)
+                    Text(L.text("原来的指令")).font(.note).foregroundStyle(Color.dim)
                     instructions(was)
                 } else {
                     instructions(proposed.prompt)
@@ -112,7 +112,7 @@ package struct ProposalSheetView: View {
 
     private func instructions(_ text: String) -> some View {
         ScrollView {
-            Text(text).font(.note).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            Text(text).font(.note).selectable().frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: 220)
         .padding(10)
@@ -124,34 +124,14 @@ package struct ProposalSheetView: View {
         func field(_ key: WritableKeyPath<EmployeeDraft, String>) -> Binding<String> {
             Binding(get: { store.proposalSheet?.edits[n]?[keyPath: key] ?? "" }, set: { store.proposalSheet?.edits[n]?[keyPath: key] = $0 })
         }
-        return VStack(alignment: .leading, spacing: 8) {
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                GridRow {
-                    Text(L.text("名字")).foregroundStyle(.secondary)
-                    TextField(L.text("名字"), text: field(\.name)).field()
-                }
-                GridRow {
-                    Text(L.text("职责")).foregroundStyle(.secondary)
-                    TextField(L.text("一句话说清它做什么"), text: field(\.duty)).field()
-                }
-                GridRow {
-                    Text(L.text("分组")).foregroundStyle(.secondary)
-                    TextField(L.text("不分组"), text: field(\.group)).field()
-                }
-                GridRow {
-                    Color.clear.frame(width: 1, height: 1)
-                    Toggle(L.text("可以担任负责人"), isOn: Binding(get: { store.proposalSheet?.edits[n]?.lead ?? false }, set: { store.proposalSheet?.edits[n]?.lead = $0 }))
-                }
-            }
-            Text(L.text("指令")).foregroundStyle(.secondary)
-            TextEditor(text: field(\.prompt))
-                .font(.note)
-                .frame(minHeight: 160, maxHeight: 260)
-                .padding(4)
-                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
+        return VStack(alignment: .leading, spacing: 12) {
+            FormField(L.text("名字")) { TextField(L.text("名字"), text: field(\.name)).field() }
+            FormField(L.text("职责")) { TextField(L.text("一句话说清它做什么"), text: field(\.duty)).field() }
+            FormField(L.text("分组")) { TextField(L.text("不分组"), text: field(\.group)).field() }
+            Toggle(L.text("可以担任负责人"), isOn: Binding(get: { store.proposalSheet?.edits[n]?.lead ?? false }, set: { store.proposalSheet?.edits[n]?.lead = $0 }))
+            FormField(L.text("指令")) { TextArea(text: field(\.prompt), minHeight: 160, maxHeight: 260, label: L.text("指令")) }
         }
-        .padding(10)
-        .background(Color.ink.opacity(0.03), in: RoundedRectangle(cornerRadius: Radius.control))
+        .padding(.leading, 36)
     }
 
     private var footer: some View {
@@ -160,14 +140,14 @@ package struct ProposalSheetView: View {
         return HStack(spacing: 10) {
             // Only new ones take the agent: a change keeps its employee's.
             if sheet?.proposal.creates == true {
-                Text(L.text("由谁来做")).foregroundStyle(.secondary)
-                Picker("Agent", selection: Binding(get: { sheet?.agent ?? "" }, set: { store.proposalSheet?.agent = $0 })) {
-                    Text(L.text("稍后再选")).tag("")
-                    ForEach(store.okAgents, id: \.self) { c in Text(c["name"].str).tag(c["id"].str) }
+                Text(L.text("由谁来做")).foregroundStyle(Color.dim)
+                let agent = store.okAgents.first { $0["id"].str == sheet?.agent }
+                if let agent { AgentLogo(kind: agent["kind"].str, size: 16) }
+                OptionMenu(agent?["name"].str ?? L.text("稍后再选"),
+                           help: changes ? L.text("新的人都用这个 Agent 的默认模型和权限，之后可以逐个改") : L.text("这一批都用这个 Agent 的默认模型和权限，之后可以逐个改")) {
+                    Button(L.text("稍后再选")) { store.proposalSheet?.agent = "" }
+                    ForEach(store.okAgents, id: \.self) { c in Button(c["name"].str) { store.proposalSheet?.agent = c["id"].str } }
                 }
-                .labelsHidden()
-                .frame(maxWidth: 200)
-                .help(changes ? L.text("新的人都用这个 Agent 的默认模型和权限，之后可以逐个改") : L.text("这一批都用这个 Agent 的默认模型和权限，之后可以逐个改"))
             }
             SheetActions(primary: changes ? L.text("保存 \(picked) 位") : L.text("创建 \(picked) 位"), busy: creating, disabled: picked == 0,
                          help: picked == 0 ? (changes ? L.text("先勾选要保存的数字员工") : L.text("先勾选要创建的数字员工")) : "") {

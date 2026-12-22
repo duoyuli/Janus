@@ -4,73 +4,47 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-// How acceptance evidence is shown: the method as text first, then the whole evidence, then the
-// independent verification, the trace gaps and the risks apart from it. Colour and glyphs repeat
-// what the text already says, so dark mode, VoiceOver and a black-and-white screenshot keep the
-// meaning (docs/architecture/20261206-macos_run_page.md#evidence_methods).
+// How acceptance evidence is shown: each criterion with how it was checked and the evidence, then the
+// independent verification, the trace gaps and the risks apart from it. Marks repeat what the text
+// already says, so dark mode, VoiceOver and a black-and-white screenshot keep the meaning
+// (docs/architecture/20261206-macos_run_page.md#evidence_methods).
 
-/// One check's method, written out: 「测试」「命令」「检查」「推理判断」「未核实」, 「未说明」 for a
-/// check recorded without one, or the recorded value when it is not an allowed method.
-struct MethodTag: View {
-    let method: CheckView.Method
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: method.icon).font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
-            Text(method.text)
-        }
-        .font(.system(size: 11, weight: .medium))
-        .chip(method.tone.color)
-        .fixedSize()
-        .help(L.text("证据方法：\(method.text) · \(method.help)"))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L.text("证据方法：\(method.text)"))
-    }
-}
-
-/// One criterion with the check that answered it, as the server writes it: ✓/✗/○, how it was
-/// checked, and the evidence (two lines until asked for the rest).
+/// One criterion with the check that answered it, as the server writes it: whether it holds, how it
+/// was checked (「测试」「命令」「检查」「推理判断」「未核实」, 「未说明」 for a check recorded without
+/// one), and the evidence (two lines until asked for the rest).
 package struct CheckLine: View {
     let line: CheckView
-    var dense = false
     @Local private var whole = false
 
-    package init(line: CheckView, dense: Bool = false) {
-        self.line = line
-        self.dense = dense
-    }
+    package init(line: CheckView) { self.line = line }
 
     package var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(line.mark == .passed ? "✓" : line.mark == .failed ? "✗" : "○")
-                .fontWeight(.bold)
-                .foregroundStyle(line.mark == .passed ? Color.add : line.mark == .failed ? Color.del : Color.dim)
+            Image(systemName: line.mark == .passed ? "checkmark" : line.mark == .failed ? "xmark" : "circle")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(line.mark == .passed ? Color.dim : line.mark == .failed ? .you : .faint)
+                .frame(width: 14)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    MethodTag(method: line.method)
-                    Text(line.criterion)
-                        .font(dense ? .fine.weight(.medium) : .note.weight(.medium))
-                        .selectable()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(line.criterion).selectable().fixedSize(horizontal: false, vertical: true)
                 if !line.evidence.isEmpty {
-                    Text(MD.inline(line.evidence))
-                        .font(.fine).foregroundStyle(.secondary)
+                    (Text(verbatim: "\(line.method.text)  ").foregroundStyle(Color.faint) + Text(MD.inline(line.evidence)))
+                        .font(.note).foregroundStyle(Color.dim)
                         .lineLimit(whole ? nil : 2)
                         .selectable()
                         .fixedSize(horizontal: false, vertical: true)
                     if line.folds {
                         Button(whole ? L.text("收起") : L.text("全文")) { whole.toggle() }
-                            .buttonStyle(.link).font(.fine)
+                            .buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
                             .accessibilityLabel(whole ? L.text("收起证据") : L.text("展开证据全文"))
                     }
-                } else if let none = line.noEvidence {
-                    Text(none).font(.fine).foregroundStyle(Color.del)
+                } else {
+                    (Text(verbatim: "\(line.method.text)  ").foregroundStyle(Color.faint) + Text(line.noEvidence ?? "").foregroundStyle(Color.you)).font(.note)
                 }
             }
-            Spacer(minLength: 0)
+            .help(L.text("证据方法：\(line.method.text) · \(line.method.help)"))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.voice)
     }
@@ -79,190 +53,166 @@ package struct CheckLine: View {
 /// A record's checks, each as a line.
 package struct CheckLines: View {
     let lines: [CheckView]
-    var dense = false
-
-    package init(lines: [CheckView], dense: Bool = false) {
-        self.lines = lines
-        self.dense = dense
-    }
+    package init(lines: [CheckView]) { self.lines = lines }
 
     package var body: some View {
-        ForEach(Array(lines.enumerated()), id: \.offset) { _, l in CheckLine(line: l, dense: dense) }
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, l in CheckLine(line: l) }
     }
 }
 
-package struct EvidenceReminders: View {
+/// Everything recorded about whether a piece of work holds: what it was checked against and how, what
+/// disagrees with the working directory, those who verified it, and the risks its executor named.
+package struct EvidenceBody: View {
+    let checks: [CheckView]
+    /// 「测试 1 条、命令 2 条」.
+    let counts: String
     let reminders: [String]
+    let verifications: [VerificationRecord]
+    let gaps: [String]
+    let notes: [String]
+    let risks: [String]
 
-    package init(reminders: [String]) {
-        self.reminders = reminders
+    /// As the delivery recorded it.
+    package init(_ record: DeliveryAcceptance) {
+        checks = record.checks
+        counts = record.counts
+        reminders = record.reminders
+        verifications = record.verifications
+        gaps = record.traceGaps
+        notes = record.traceNotes
+        risks = record.risks
     }
+
+    /// As it stands now.
+    package init(_ evidence: SubtaskEvidence, of t: SubtaskState) {
+        checks = evidence.rows.map(\.line)
+        counts = t.checks.isEmpty ? "" : evidence.counts
+        reminders = evidence.reminders
+        verifications = evidence.verifications
+        gaps = t.traceGaps
+        notes = t.traceNotes
+        risks = t.risks
+    }
+
     package var body: some View {
-        if !reminders.isEmpty {
-            Note(text: L.text("提醒（不影响是否通过）：\n\(reminders.map { "· \($0)" }.joined(separator: "\n"))"), tone: .amber)
+        VStack(alignment: .leading, spacing: 10) {
+            if !gaps.isEmpty { Note(text: list(L.text("结果和工作目录对不上："), gaps), tone: .amber) }
+            CheckLines(lines: checks)
+            if !counts.isEmpty { Text(verbatim: L.text("证据：\(counts)")).font(.note).foregroundStyle(Color.faint).selectable() }
+            if !reminders.isEmpty { Note(text: list(L.text("提醒（不影响是否通过）："), reminders)) }
+            if !notes.isEmpty { Note(text: notes.joined(separator: "\n")) }
+            if !verifications.isEmpty {
+                PartTitle(L.text("独立验证"))
+                VerificationList(records: verifications)
+            }
+            if !risks.isEmpty {
+                PartTitle(L.text("做的人说的风险"))
+                RiskList(risks: risks)
+            }
         }
+    }
+
+    private func list(_ title: String, _ lines: [String]) -> String {
+        ([title] + lines.map { "· \($0)" }).joined(separator: "\n")
+    }
+}
+
+/// The name of a part inside a panel, over what it holds.
+package struct PartTitle: View {
+    let text: String
+    package init(_ text: String) { self.text = text }
+
+    package var body: some View {
+        Text(text).font(.note).foregroundStyle(Color.faint).padding(.top, 6).accessibilityAddTraits(.isHeader)
     }
 }
 
 /// The subtasks that verified a subtask independently, each with its own conclusion, checks, evidence and
 /// risks, kept apart from what the executor reported.
-package struct VerificationList: View {
+struct VerificationList: View {
     let records: [VerificationRecord]
 
-    package init(records: [VerificationRecord]) {
-        self.records = records
-    }
-
-    package var body: some View {
+    var body: some View {
         ForEach(records) { v in
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(v.subtask).font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    Pill(v.label, v.passed ? .green : .amber)
-                    if let (text, tone) = v.verdictPill { Pill(text, tone) }
-                    Text(v.passed ? L.text("已确认这个子任务的结论") : L.text("结论没有得到确认"))
-                        .font(.fine).foregroundStyle(v.passed ? .secondary : Color.you)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    SubtaskId(v.subtask)
+                    Text(verbatim: [v.label, v.verdictPill?.0].compactMap { $0 }.joined(separator: " · ")).font(.note)
+                        .foregroundStyle(v.passed ? Color.dim : .you)
                 }
-                if !v.summary.isEmpty { Text(MD.inline(v.summary)).font(.note).selectable().fixedSize(horizontal: false, vertical: true) }
-                CheckLines(lines: v.checks, dense: true)
+                if !v.summary.isEmpty { Text(MD.inline(v.summary)).selectable().fixedSize(horizontal: false, vertical: true) }
+                CheckLines(lines: v.checks)
                 ForEach(v.evidence.indices, id: \.self) { i in
-                    Text(MD.inline(v.evidence[i])).font(.fine).foregroundStyle(.secondary)
-                        .selectable().fixedSize(horizontal: false, vertical: true)
+                    Text(MD.inline(v.evidence[i])).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
                 }
-                RiskList(risks: v.risks, font: .fine)
+                RiskList(risks: v.risks)
             }
         }
     }
 }
 
 /// Risks, one per line with a warning mark; the mark is decoration, the text carries the meaning.
-package struct RiskList: View {
+struct RiskList: View {
     let risks: [String]
-    var font: Font = .note
 
-    package init(risks: [String], font: Font = .note) {
-        self.risks = risks
-        self.font = font
-    }
-
-    package var body: some View {
+    var body: some View {
         ForEach(risks.indices, id: \.self) { i in
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text("⚠").foregroundStyle(Color.you).accessibilityHidden(true)
-                Text(MD.inline(risks[i])).font(font).selectable().fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(Color.you).frame(width: 14).accessibilityHidden(true)
+                Text(MD.inline(risks[i])).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 }
 
-/// One subtask's acceptance in the delivery: one line by default, opened on demand (W1 F6/A5). The
-/// collapsed row carries the id, a one-line title, the passed count, the method counts and text
-/// markers; the body repeats nothing of the row except the full title, then — exactly as before —
-/// every check with its method and whole evidence, the reminders, the independent verification,
-/// the trace gaps and the risks.
-struct DeliverySubtaskView: View {
+/// One subtask's acceptance in the panel: its title and numbers on a line, everything recorded about
+/// it once opened. One that needs a look starts open.
+package struct AcceptanceRow: View {
     let run: RecordModel
-    let record: DeliveryAcceptance
-    /// The content width; under 838 the numbers take a second line instead of truncating (F9).
-    var width: CGFloat
+    let st: Served.Record
+    let task: SubtaskState
 
-    var body: some View {
-        let row = record
+    package init(run: RecordModel, st: Served.Record, task: SubtaskState) {
+        self.run = run
+        self.st = st
+        self.task = task
+    }
+
+    package var body: some View {
+        // What the delivery under review recorded; before one, how it stands now.
+        let record = st.delivery?.subtasks.first { $0.subtask == task.id }
+        let now = st.evidence[task.id] ?? SubtaskEvidence()
         // The person's switch wins for this opening of the run; otherwise the row's own default.
-        let open = run.subtaskOpen[record.subtask] ?? row.needsAttention
-        VStack(alignment: .leading, spacing: 6) {
-            if WorkbenchLayout.deliveryRowStacks(width) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        header(row, open: open, titleLimit: 1)
-                        Spacer(minLength: 4)
-                        disclosure(open)
-                    }
-                    numbers(row)
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    header(row, open: open, titleLimit: 1)
-                    Spacer(minLength: 4)
-                    disclosure(open)
-                }
-            }
-            if open { expanded }
-        }
-    }
-
-    /// The id, title, passed count and method counts; in the wide layout they share the row, in the
-    /// narrow one the numbers sit below. One VoiceOver element with the row's full reading.
-    @ViewBuilder private func header(_ row: DeliveryAcceptance, open: Bool, titleLimit: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            // The id stays whole; the title gives way first.
-            SubtaskTag(id: record.subtask).fixedSize()
-            Text(record.title).font(.note.weight(.semibold)).selectable()
-                .lineLimit(titleLimit).truncationMode(.tail)
-            if !WorkbenchLayout.deliveryRowStacks(width) {
-                Text(verbatim: row.metrics).font(.fine).foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                StrengthBar(strength: record.strength)
-                if !row.markers.isEmpty {
-                    Text(verbatim: row.markers.joined(separator: " · "))
-                        .font(.fine).foregroundStyle(Color.you)
-                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.voice(open: open))
-    }
-
-    @ViewBuilder private func numbers(_ row: DeliveryAcceptance) -> some View {
-        HStack(spacing: 6) {
-            Text(verbatim: row.metrics).font(.fine).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            StrengthBar(strength: record.strength)
-        }
-        if !row.markers.isEmpty {
-            Text(verbatim: row.markers.joined(separator: " · "))
-                .font(.fine).foregroundStyle(Color.you)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func disclosure(_ open: Bool) -> some View {
-        FoldButton(open: open, accent: true) { run.subtaskOpen[record.subtask] = !open } label: {
-            Text(open ? L.text("收起") : L.text("展开")).font(.fine)
-        }
-        .help(open ? L.text("收起这个子任务的验收证据") : L.text("展开这个子任务的验收标准、证据、独立验证、痕迹和风险"))
-        .accessibilityLabel(open ? L.text("收起 \(record.subtask) 的验收证据") : L.text("展开 \(record.subtask) 的验收证据"))
-    }
-
-    @ViewBuilder private var expanded: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // The row title was shortened to one line; the body starts with the whole one.
-            Text(record.title).font(.note.weight(.semibold)).selectable()
-                .fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: L.text("证据：\(record.counts)"))
-                .font(.fine).foregroundStyle(.secondary).selectable()
-            CheckLines(lines: record.checks)
-            EvidenceReminders(reminders: record.reminders)
-            if !record.verifications.isEmpty {
-                Divider()
-                Text(L.text("独立验证")).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
-                VerificationList(records: record.verifications).padding(.leading, 2)
-            }
-            if !record.traceGaps.isEmpty {
-                Note(text: L.text("改动核对（结果和工作目录对不上）：\n\(record.traceGaps.map { "· \($0)" }.joined(separator: "\n"))"), tone: .amber)
-            }
-            if !record.traceNotes.isEmpty {
-                Note(text: record.traceNotes.joined(separator: "\n"))
-            }
-            if !record.risks.isEmpty {
+        let open = run.subtaskOpen[task.id] ?? record?.needsAttention ?? false
+        let metrics = record?.metrics ?? (now.criteria > 0 ? L.text("\(now.criteria) 条 · 通过 \(now.passed) 条") : task.accept.isEmpty ? "" : L.text("\(task.accept.count) 条"))
+        VStack(alignment: .leading, spacing: 8) {
+            FoldLine(open: open) { run.subtaskOpen[task.id] = !open } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L.text("执行者自述的风险")).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
-                    RiskList(risks: record.risks, font: .fine)
+                    HStack(spacing: 8) {
+                        SubtaskId(task.id)
+                        Text(task.title).font(.text).foregroundStyle(Color.ink).lineLimit(open ? nil : 1).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
+                        Text(verbatim: metrics)
+                        if let record {
+                            StrengthBar(strength: record.strength)
+                            Text(verbatim: record.markers.joined(separator: " · ")).foregroundStyle(Color.you)
+                        }
+                    }
+                    .lineLimit(1)
                 }
             }
+            .accessibilityLabel(record?.voice(open: open) ?? "\(task.id) \(task.title) \(metrics)")
+            if open {
+                Group {
+                    if let record { EvidenceBody(record) } else { EvidenceBody(now, of: task) }
+                }
+                .padding(.leading, 17).padding(.bottom, 6)
+            }
         }
-        .padding(.leading, 2)
+        .padding(.vertical, 9)
+        .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
 }
 
@@ -274,13 +224,13 @@ struct StrengthBar: View {
 
     var body: some View {
         if strength.total > 0 {
-            let w: CGFloat = 64
+            let w: CGFloat = 56
             HStack(spacing: 0) {
-                Rectangle().fill(Color.add).frame(width: w * CGFloat(strength.ran) / CGFloat(strength.total))
-                Rectangle().fill(Color.ink).frame(width: w * CGFloat(strength.read) / CGFloat(strength.total))
-                Rectangle().fill(Color.dim.opacity(0.35)).frame(width: w * CGFloat(strength.said) / CGFloat(strength.total))
+                Color.ink.frame(width: w * CGFloat(strength.ran) / CGFloat(strength.total))
+                Color.faint.frame(width: w * CGFloat(strength.read) / CGFloat(strength.total))
+                Color.line2.frame(width: w * CGFloat(strength.said) / CGFloat(strength.total))
             }
-            .frame(width: w, height: 6)
+            .frame(width: w, height: 4)
             .clipShape(Capsule())
             .help(L.text("证据：\(strength.text)"))
             .accessibilityElement(children: .ignore)

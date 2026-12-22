@@ -31,7 +31,7 @@ package struct RequestCard: View {
             case .question, .decision: QuestionAsk(run: run, card: card)
             case .approval: ApprovalAsk(run: run, st: st, card: card, docked: docked, showAsked: showAsked)
             case .link, .form: InputAsk(run: run, card: card)
-            case .session: SessionAsk(run: run, st: st, card: card)
+            case .session: SessionAsk(run: run, card: card)
             }
         }
         // Docked above the composer while the run waits: where the person answers it.
@@ -39,60 +39,40 @@ package struct RequestCard: View {
     }
 }
 
-struct AskShell<Body: View, Controls: View>: View {
+/// Who asks and what about, on the ground of what waits on the person.
+struct AskShell<Content: View, Controls: View>: View {
     let run: RecordModel
     let card: ServedCard
-    @ViewBuilder var content: Body
+    @ViewBuilder var content: Content
     @ViewBuilder var controls: Controls
 
     var body: some View {
-        let w = run.who(card.member)
-        let tone = card.pill.1
-        Card(tint: tone.color) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Pill(card.pill.0, tone)
-                Face(w.person, size: 20)
-                Text(card.title).font(.strong).lineLimit(3)
-                Spacer()
-                Text(L.clock(card.ts)).font(.fine).foregroundStyle(.secondary)
-                SeqButton(seq: card.seq, run: run)
+                Speaker(who: run.who(card.member))
+                Text(card.pill.0).font(.note).foregroundStyle(Color.you)
+                Spacer(minLength: 8)
+                EventTime(run: run, ts: card.ts, seq: card.seq)
             }
+            Text(card.title).font(.strong).fixedSize(horizontal: false, vertical: true).selectable()
             content
-            KV(rows: card.facts)
+            ForEach(card.facts.indices, id: \.self) { i in
+                Text(verbatim: L.text("\(card.facts[i].0)：\(card.facts[i].1)")).font(.note).foregroundStyle(Color.dim)
+                    .fixedSize(horizontal: false, vertical: true).selectable()
+            }
             controls
         }
+        .slab(waits: true)
     }
 }
 
-struct OptionButtons: View {
-    let options: [String]
-    var recommend: String = ""
-    @Binding var picked: String?
-    var disabled: Bool
-    var body: some View {
-        FlowLayout(spacing: 8) {
-            ForEach(options, id: \.self) { o in
-                Button {
-                    picked = picked == o ? nil : o
-                } label: {
-                    ChoiceLabel(title: o, sub: o == recommend ? L.text("负责人建议") : "", subTint: true, on: picked == o)
-                }
-                .buttonStyle(.plain)
-                .disabled(disabled)
-                .accessibilityAddTraits(picked == o ? .isSelected : [])
-            }
-        }
-    }
-}
-
-/// One option of a single or multiple choice: the selection shows as a checkmark and an outline
-/// in the system accent color, not by tint alone. An option can carry its own glyph after the mark
-/// (a permission mode's, red when it lets the agent do more) and a word beside its title
-/// (「默认」); in a list of options one under another it spans the row (`fill`).
+/// One option of a single or multiple choice in a form, picked before it is sent: a mark says
+/// which, not the ground alone. An option can carry its own glyph after the mark (a permission
+/// mode's, in the color of what needs care when it lets the agent do more) and a word beside its
+/// title (「默认」); in a list of options one under another it spans the row (`fill`).
 package struct ChoiceLabel: View {
     let title: String
     var sub = ""
-    var subTint = false
     let on: Bool
     var multi = false
     var symbol = ""
@@ -100,10 +80,9 @@ package struct ChoiceLabel: View {
     var badge = ""
     var fill = false
 
-    package init(title: String, sub: String = "", subTint: Bool = false, on: Bool, multi: Bool = false, symbol: String = "", risky: Bool = false, badge: String = "", fill: Bool = false) {
+    package init(title: String, sub: String = "", on: Bool, multi: Bool = false, symbol: String = "", risky: Bool = false, badge: String = "", fill: Bool = false) {
         self.title = title
         self.sub = sub
-        self.subTint = subTint
         self.on = on
         self.multi = multi
         self.symbol = symbol
@@ -111,56 +90,81 @@ package struct ChoiceLabel: View {
         self.badge = badge
         self.fill = fill
     }
+
     package var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "checkmark.circle.fill" : "circle"))
-                .foregroundStyle(on ? Color.ink : .secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
+                .font(.system(size: 12)).foregroundStyle(on ? Color.ink : .faint)
                 .accessibilityHidden(true)
             if !symbol.isEmpty {
-                Image(systemName: symbol).foregroundStyle(risky ? Color.del : .secondary).frame(width: 18).accessibilityHidden(true)
+                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(risky ? Color.you : .dim).frame(width: 18).accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(title).multilineTextAlignment(.leading)
-                    if !badge.isEmpty { Text(badge).font(.fine).foregroundStyle(.secondary) }
+                    if !badge.isEmpty { Tag(badge) }
                 }
-                if !sub.isEmpty { Text(sub).font(subTint ? .fine : .fine).foregroundStyle(subTint ? Color.ink : .secondary) }
+                if !sub.isEmpty { Text(sub).font(.note).foregroundStyle(Color.faint).multilineTextAlignment(.leading) }
             }
         }
         .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(on ? Color.ink.opacity(0.12) : Color.dim.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? Color.ink : Color.line))
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay { if !on { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line2) } }
         .contentShape(Rectangle())
         .hoverable(Radius.control)
     }
 }
 
 /// A collaborator's question to the person, or a decision the lead handed to them
-/// (`janus.ask_user`): pick an option and add a note, or write the answer alone (the server's
-/// reply says where the text goes either way).
+/// (`janus.ask_user`): a click on an option answers with it, and with what is written under it as a
+/// note; without an option, what is written is the answer (the server's reply says where the text
+/// goes either way).
 struct QuestionAsk: View {
     let run: RecordModel
     let card: ServedCard
 
     var body: some View {
-        let decision = card.kind == .decision
-        let options = card.options
-        let empty = !(run.drafted(card)?.missing.isEmpty ?? false)
+        let note = Binding(get: { run.notes[card.key] ?? "" }, set: { run.notes[card.key] = $0 })
+        let written = !note.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         AskShell(run: run, card: card) {
-            if !card.text.isEmpty { Text(card.text).font(.text).selectable() }
-            if !card.reason.isEmpty { Text(verbatim: card.reason).font(.note).foregroundStyle(.secondary) }
+            if !card.text.isEmpty { Text(card.text).fixedSize(horizontal: false, vertical: true).selectable() }
+            if !card.reason.isEmpty { Text(verbatim: card.reason).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
         } controls: {
-            if !options.isEmpty {
-                OptionButtons(options: options, recommend: card.recommend, picked: Binding(get: { run.picks[card.key] }, set: { run.picks[card.key] = $0 }), disabled: !card.answerable)
+            if !card.options.isEmpty {
+                FlowLayout(spacing: 8) {
+                    ForEach(card.options, id: \.self) { o in
+                        Button { answer(o) } label: {
+                            HStack(spacing: 7) {
+                                Text(o)
+                                if o == card.recommend { Text(L.text("负责人建议")).font(.fine).foregroundStyle(Color.dim) }
+                            }
+                        }
+                        .help(o)
+                    }
+                }
+                .disabled(!card.answerable)
             }
-            let placeholder = options.isEmpty ? L.text("你的回答") : L.text("补充说明（可选）；不选选项时，写的就是回答")
-            TextField(placeholder, text: Binding(get: { run.notes[card.key] ?? "" }, set: { run.notes[card.key] = $0 }), axis: .vertical)
-                .field().lineLimit(2...6).disabled(!card.answerable)
-            Button(decision ? L.text("提交") : L.text("提交回答")) { Task { await run.answer(card) } }.buttonStyle(.primary).disabled(!card.answerable || empty)
-                .help(empty ? (options.isEmpty ? L.text("先写下你的回答") : L.text("先选择一个选项，或写下你的回答")) : "")
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(card.options.isEmpty ? L.text("你的回答") : L.text("补充说明，或写别的回答"), text: note, axis: .vertical)
+                    .lineLimit(1...6).padding(.vertical, 8).field().disabled(!card.answerable)
+                    .onSubmit { if written { answer(nil) } }
+                if written || card.options.isEmpty {
+                    Button(L.text("回答")) { answer(nil) }.buttonStyle(.primary).disabled(!card.answerable || !written)
+                }
+            }
             // Notes go under the buttons, so a narrow card does not squeeze them into a strip.
-            if !card.footnote.isEmpty { Text(verbatim: card.footnote).font(.fine).foregroundStyle(.secondary) }
+            if !card.footnote.isEmpty { Text(verbatim: card.footnote).font(.note).foregroundStyle(Color.faint) }
+        }
+    }
+
+    /// Answers with `option`, or with what is written; an answer that did not go leaves none picked.
+    private func answer(_ option: String?) {
+        guard card.answerable else { return }
+        run.picks[card.key] = option
+        Task {
+            await run.answer(card)
+            run.picks[card.key] = nil
         }
     }
 }
@@ -179,9 +183,9 @@ struct ApprovalAsk: View {
     var body: some View {
         let diffs = st.diffs[card.seq] ?? []
         AskShell(run: run, card: card) {
-            if !card.text.isEmpty { Text(card.text).font(.note).selectable() }
-            if !card.warning.isEmpty { Note(text: card.warning, tone: .red) }
-            if !card.command.isEmpty { CodeBlock(text: card.command) }
+            if !card.text.isEmpty { Text(card.text).font(.note).fixedSize(horizontal: false, vertical: true).selectable() }
+            if !card.warning.isEmpty { Text(card.warning).font(.note).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
+            if !card.command.isEmpty { CodeBlock(text: card.command).background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.control)) }
             ForEach(diffs.indices, id: \.self) { i in
                 InlineDiff(path: L.inTeam(diffs[i].path, st.run.workdir), lines: diffs[i].lines)
             }
@@ -194,15 +198,15 @@ struct ApprovalAsk: View {
                     }
                     .disabled(!card.answerable || o.disabled)
                     .help(help(o))
-                    if o.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.bordered) }
+                    if o.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.line) }
                 }
                 if let showAsked {
-                    Button(L.text("在对话里看"), action: showAsked).buttonStyle(.link).font(.note)
+                    Button(L.text("在对话里看"), action: showAsked).buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
                         .help(L.text("滚到对话里它要批准的那一步"))
                 }
             }
-            if !card.impact.isEmpty { Text(card.impact).font(.fine).foregroundStyle(.secondary) }
-            if !card.always.isEmpty { Text(card.always).font(.fine).foregroundStyle(.secondary) }
+            let about = [card.impact, card.always].filter { !$0.isEmpty }.joined(separator: "\n")
+            if !about.isEmpty { Text(about).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
@@ -233,34 +237,32 @@ struct InputAsk: View {
     let card: ServedCard
 
     var body: some View {
-        if card.kind == .link {
-            AskShell(run: run, card: card) {
-                Text(card.text)
-                if !card.url.isEmpty { Link(card.url, destination: URL(string: card.url) ?? URL(string: "about:blank")!).font(.mono) }
-            } controls: {
-                HStack {
-                    Button(L.text("拒绝")) { send(.decline) }.disabled(!card.answerable)
-                    Button(L.text("我已完成")) { send(.accept) }.buttonStyle(.primary).disabled(!card.answerable)
-                }
-            }
-        } else {
-            AskShell(run: run, card: card) {
-                Text(card.text)
+        let missing = card.kind == .form ? (run.drafted(card)?.missing ?? []).map(\.title) : []
+        AskShell(run: run, card: card) {
+            if !card.text.isEmpty { Text(card.text).fixedSize(horizontal: false, vertical: true).selectable() }
+            if card.kind == .link {
+                if let url = URL(string: card.url) { Link(card.url, destination: url).font(.mono).tint(Color.ink).underline() }
+            } else {
                 SchemaForm(run: run, key: card.key, fields: card.fields, enabled: card.answerable)
-            } controls: {
-                let missing = (run.drafted(card)?.missing ?? []).map(\.title)
-                HStack {
-                    Button(L.text("取消请求"), role: .destructive) { send(.cancel) }.disabled(!card.answerable).help(L.text("告诉 Agent 取消这次请求"))
-                    Button(L.text("跳过")) { send(.decline) }.disabled(!card.answerable).help(L.text("跳过，让 Agent 接着干"))
-                    Button(L.text("提交")) { send(.accept) }.buttonStyle(.primary).disabled(!card.answerable || !missing.isEmpty)
-                }
-                Text(missing.isEmpty ? card.footnote : L.text("还有必填项：\(missing.joined(separator: L.text("、")))"))
-                    .font(.fine).foregroundStyle(missing.isEmpty ? Color.dim : Color.you)
             }
+        } controls: {
+            HStack(spacing: 8) {
+                if card.kind == .link {
+                    Button(L.text("我已完成")) { send(.accept) }.buttonStyle(.primary)
+                    Button(L.text("拒绝")) { send(.decline) }.buttonStyle(.line)
+                } else {
+                    Button(L.text("提交")) { send(.accept) }.buttonStyle(.primary).disabled(!missing.isEmpty)
+                    Button(L.text("跳过")) { send(.decline) }.buttonStyle(.line).help(L.text("跳过，让 Agent 接着干"))
+                    Button(L.text("取消请求")) { send(.cancel) }.buttonStyle(.line).help(L.text("告诉 Agent 取消这次请求"))
+                }
+            }
+            .disabled(!card.answerable)
+            let foot = missing.isEmpty ? card.footnote : L.text("还有必填项：\(missing.joined(separator: L.text("、")))")
+            if !foot.isEmpty { Text(foot).font(.note).foregroundStyle(missing.isEmpty ? Color.faint : .you) }
         }
     }
 
-    func send(_ action: InputAction) {
+    private func send(_ action: InputAction) {
         Task { await run.answer(card, action: action) }
     }
 }
@@ -276,8 +278,8 @@ struct SchemaForm: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(fields, id: \.key) { f in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(f.title).font(.note.weight(.semibold)) + Text(f.required ? " *" : "").foregroundStyle(.secondary)
-                    if !f.description.isEmpty { Text(f.description).font(.fine).foregroundStyle(.secondary) }
+                    Text(f.title).font(.ui(13, .medium)) + Text(f.required ? " *" : "").foregroundStyle(Color.faint)
+                    if !f.description.isEmpty { Text(f.description).font(.note).foregroundStyle(Color.faint) }
                     field(f)
                     if let c = f.custom {
                         TextField(c.placeholder, text: textBinding(c.key)).field()
@@ -313,14 +315,14 @@ struct SchemaForm: View {
                 }
             }
         case .bool:
-            Toggle(f.title, isOn: Binding(get: { run.forms[key]?[k].bool ?? false }, set: { var d = run.forms[key] ?? [:]; d[k] = JSON($0); run.forms[key] = d })).labelsHidden().toggleStyle(.switch)
+            Toggle(f.title, isOn: Binding(get: { run.forms[key]?[k].bool ?? false }, set: { var d = run.forms[key] ?? [:]; d[k] = JSON($0); run.forms[key] = d })).labelsHidden()
         case .number:
             TextField(f.title, text: Binding(get: { run.forms[key]?[k].str ?? "" }, set: { v in var d = run.forms[key] ?? [:]; d[k] = Double(v).map { .number($0) } ?? .null; run.forms[key] = d }))
                 .field().labelsHidden().frame(maxWidth: 200)
         case .line:
             TextField(f.title, text: textBinding(k)).field().labelsHidden()
         case .text:
-            TextField(f.title, text: textBinding(k), axis: .vertical).field().lineLimit(3...8).labelsHidden()
+            TextField(f.title, text: textBinding(k), axis: .vertical).lineLimit(3...8).padding(.vertical, 8).field().labelsHidden()
         }
     }
 
@@ -329,32 +331,21 @@ struct SchemaForm: View {
     }
 }
 
+/// A conversation whose turn ended and that waits for a word from the person.
 struct SessionAsk: View {
     let run: RecordModel
-    let st: Served.Record
     let card: ServedCard
 
     var body: some View {
-        let w = run.who(card.member)
-        Card(tint: Color.you) {
-            HStack(spacing: 8) {
-                Pill(card.pill.0, .amber)
-                Face(w.person, size: 20)
-                Text(card.title).font(.strong)
-                Spacer()
-                Text(L.clock(card.ts)).font(.fine).foregroundStyle(.secondary)
-            }
-            if !card.text.isEmpty { Text(card.text).font(.note).foregroundStyle(.secondary) }
+        AskShell(run: run, card: card) {
+            if !card.text.isEmpty { Text(card.text).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
+        } controls: {
             switch card.session {
-            case .subtask(let t)?: Button(L.text("打开会话")) { run.show(.subtask(t)) }.buttonStyle(.primary)
-            case .member(let a)?: Button(L.text("打开对话")) { run.show(.member(a)) }.buttonStyle(.primary)
+            case .subtask(let t)?: Button(L.text("打开会话")) { run.showSubtask(t) }.buttonStyle(.primary)
+            case .member("lead")?: Button(L.text("回复")) { run.leadFocus += 1 }.buttonStyle(.primary)
+            case .member(let a)?: Button(L.text("打开会话")) { run.panel = .member(a) }.buttonStyle(.primary)
             case nil: EmptyView()
             }
         }
     }
-}
-
-@MainActor
-package func cancelRun(_ run: RecordModel) {
-    if confirm(L.text("停止这个任务？"), L.text("所有会话都会结束，已有改动保留。停了就不能再继续。"), ok: L.text("停止")) { Task { await run.act(.cancel) } }
 }

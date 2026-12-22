@@ -331,7 +331,8 @@ package final class AppStore {
     package func present(_ s: Screen) {
         if let (id, owner) = s.record {
             services.notifier.withdraw(run: id)
-            if run?.id != id {
+            // A chat that became a task keeps its id: it is another record, read elsewhere.
+            if run?.id != id || run?.owner != owner {
                 run?.close()
                 let m = RecordModel(id: id, owner: owner, store: self)
                 run = m

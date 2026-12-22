@@ -30,6 +30,8 @@ package enum AppSheet: Identifiable {
     case wikiPage(JSON)
     /// An account being connected to the steward, as its sheet goes through it.
     case connect(StewardConnect)
+    /// A task's goal, to read whole and change.
+    case goal(RecordModel)
 
     /// The same sheet while it shows, whatever is changed in it: another id replaces it.
     package var id: String {
@@ -49,6 +51,7 @@ package enum AppSheet: Identifiable {
         case .followUpSend(let s): "follow-up:\(s.id)"
         case .wikiPage(let p): "wiki:\(p["name"].str)"
         case .connect(let c): "connect:\(c.preset["preset"].str)"
+        case .goal(let run): "goal:\(run.id)"
         }
     }
 }

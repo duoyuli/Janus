@@ -66,6 +66,11 @@ package enum L {
         if s < 3600 { return L.text("\(s / 60) 分 \(String(format: "%02d", s % 60)) 秒") }
         return L.text("\(s / 3600) 小时 \(s % 3600 / 60) 分")
     }
+    /// A clock that runs: 「02:55」, past an hour 「1:02:55」.
+    package static func elapsed(_ ms: Int) -> String {
+        let s = max(0, ms / 1000)
+        return s < 3600 ? String(format: "%02d:%02d", s / 60, s % 60) : String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
+    }
     package static func ago(_ ts: Double, _ now: Double) -> String {
         let s = max(0, Int(((now - ts) / 1000).rounded()))
         if s < 10 { return L.text("刚刚") }

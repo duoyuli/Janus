@@ -11,10 +11,13 @@ package struct CrewRows: View {
     @Binding var crew: Crew
     /// Whether the last one may be taken out too (a preset not saved yet).
     var emptiable = false
-    package init(store: AppStore, crew: Binding<Crew>, emptiable: Bool = false) {
+    /// The lead stays: the task is under way, and who leads it knows everything so far.
+    var leadStays = false
+    package init(store: AppStore, crew: Binding<Crew>, emptiable: Bool = false, leadStays: Bool = false) {
         self.store = store
         _crew = crew
         self.emptiable = emptiable
+        self.leadStays = leadStays
     }
 
     package var body: some View {
@@ -47,13 +50,13 @@ package struct CrewRows: View {
             if leads, team {
                 Tag(L.text("负责人"))
             } else if team {
-                if store.canLead(seat.who) {
+                if store.canLead(seat.who), !leadStays {
                     Button(L.text("设为负责人")) { change { $0.lead = seat.who } }.buttonStyle(.option)
                 }
                 CloneStepper(count: clones(seat.who), most: store.maxClones, name: person.name)
             }
             IconButton(symbol: "xmark", label: L.text("移除\(person.name)"), size: 10) { change { $0.seats.removeAll { $0.who == seat.who } } }
-                .disabled(!emptiable && crew.seats.count < 2)
+                .disabled((!emptiable && crew.seats.count < 2) || (leads && leadStays))
         }
         .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 7)
     }

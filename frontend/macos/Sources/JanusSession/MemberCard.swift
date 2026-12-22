@@ -10,7 +10,7 @@ import SwiftUI
 /// which version of its employee it was made from.
 struct MemberCard: View {
     let who: RecordModel.Who
-    /// What it is doing now (the run header's faces know it).
+    /// What it is doing now (the bar's faces know it).
     var now: String?
 
     var body: some View {
@@ -18,14 +18,14 @@ struct MemberCard: View {
             HStack(spacing: 8) {
                 Face(who.person, size: 28)
                 Text(who.name).font(.strong)
-                if who.lead { Tag(text: L.text("负责人"), tone: .blue) }
+                if who.lead { Tag(L.text("负责人")) }
             }
-            if let now, !now.isEmpty { Text(verbatim: now).font(.note).foregroundStyle(.secondary) }
+            if let now, !now.isEmpty { Text(verbatim: now).font(.note).foregroundStyle(Color.dim) }
             if !who.duty.isEmpty {
                 Text(verbatim: who.duty).font(.note).fixedSize(horizontal: false, vertical: true)
             }
-            if !who.setup.isEmpty { Text(verbatim: who.setup).font(.fine).foregroundStyle(.secondary) }
-            if !who.version.isEmpty { Text(verbatim: who.version).font(.fine).foregroundStyle(.secondary) }
+            if !who.setup.isEmpty { Text(verbatim: who.setup).font(.note).foregroundStyle(Color.faint) }
+            if !who.version.isEmpty { Text(verbatim: who.version).font(.note).foregroundStyle(Color.faint) }
         }
     }
 }

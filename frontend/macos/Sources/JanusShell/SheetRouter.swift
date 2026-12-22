@@ -1,6 +1,7 @@
 import JanusBase
 import JanusDesign
 import JanusProjects
+import JanusRuns
 import JanusSettings
 import JanusSolos
 import JanusState
@@ -39,6 +40,7 @@ struct SheetRouter: View {
         case .followUpSend: StewardFollowUpSendSheet(store: store, steward: steward)
         case .wikiPage(let p): StewardWikiEditor(steward: steward, page: p)
         case .connect: StewardConnectSheet(store: store, steward: steward)
+        case .goal(let run): GoalSheet(run: run)
         }
     }
 

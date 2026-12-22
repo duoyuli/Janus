@@ -13,24 +13,22 @@ struct ArtifactCard: View {
     let card: ArtifactLine
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Image(systemName: "macwindow").foregroundStyle(.secondary)
-                Text(verbatim: card.title).font(.note.weight(.semibold)).lineLimit(2)
+                Text(verbatim: card.title).font(.strong).lineLimit(2)
                 Spacer(minLength: 8)
                 Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, owner: run.owner, artifact: card.artifact, version: card.version) } }
-                    .buttonStyle(.primary)
+                    .controlSize(.small)
             }
             if !card.description.isEmpty {
-                Text(verbatim: card.description).font(.note).foregroundStyle(.secondary).lineLimit(3)
+                Text(verbatim: card.description).font(.note).foregroundStyle(Color.dim).lineLimit(3)
             }
             HStack(spacing: 8) {
-                Text(verbatim: card.meta).font(.fine).foregroundStyle(.secondary)
-                if !card.status.isEmpty { Text(verbatim: card.status).font(.fine).foregroundStyle(Color.you) }
+                Text(verbatim: card.meta).foregroundStyle(Color.faint)
+                if !card.status.isEmpty { Text(verbatim: card.status).foregroundStyle(Color.dim) }
             }
+            .font(.note)
         }
-        .padding(12)
-        .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
+        .slab(waits: false)
     }
 }

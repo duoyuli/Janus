@@ -24,14 +24,19 @@ package final class SideWindows {
     }
 }
 
-/// What a review window shows of its diff: the files the server listed (all of a small diff, the
-/// first of a big one, or those the search found), and the hunks read one file at a time since.
+/// The review of one diff, in the panel and in its own window alike: the files the server listed (all of a small diff, the
+/// first of a big one, or those the search found), the hunks read one file at a time since, and what
+/// the person has written on it, kept while the record is open.
 @Observable @MainActor
 package final class DiffReview {
     package let run: RecordModel
     package let output: Output
     package var list: Loadable<DiffList> = .loading
     package var query = ""
+    /// The person's comments, by the id of the line each is on.
+    package var comments: [Int: String] = [:]
+    /// What they say about the whole of it.
+    package var summary = ""
 
     package init(run: RecordModel, output: Output) {
         self.run = run

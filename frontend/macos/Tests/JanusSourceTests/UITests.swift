@@ -21,7 +21,7 @@ private func pageLines(containing text: String) throws -> [String] {
 @Test func cardsAreDrawnByCard() throws {
     // The scan reads the sources: it finds the one card there is.
     #expect(try lines(containing: "struct Card<").count == 1)
-    let found = try lines(containing: ".background(Color.card, in: RoundedRectangle", except: ["Components.swift", "Workbench.swift"])
+    let found = try lines(containing: ".background(Color.card, in: RoundedRectangle", except: ["Components.swift"])
     #expect(found.isEmpty, "use Card: \(found)")
 }
 

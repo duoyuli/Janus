@@ -7,212 +7,298 @@ import SwiftUI
 
 /// Reviewing a subtask's changes, or the whole run's, inside Janus: the diff file by file, a comment on any line, and the
 /// comments sent back as one message, to the lead (which decides: reply, redo, or accept) or to
-/// the agent that did the subtask.
+/// the agent that did the subtask. The panel and the window of its own show the same review.
 // @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 package enum DiffWindow {
     @MainActor
     package static func open(run: RecordModel, output: Output) {
-        let review = DiffReview(run: run, output: output)
+        let review = run.review(output)
         let windows = run.store.services.windows
         windows.reviewing(review)
         let title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
-        windows.diffs.show(output.path, title: title, DiffReviewView(run: run, output: output, review: review).appEnvironment(run.store.services))
+        windows.diffs.show(output.path, title: title, DiffReviewView(run: run, review: review) { EmptyView() }.background(Color.pane).janusLook().appEnvironment(run.store.services))
     }
 }
 
-struct DiffReviewView: View {
+/// One diff to read and comment on, with `top` over its files in the same scroll.
+struct DiffReviewView<Top: View>: View {
     let run: RecordModel
-    let output: Output
     @Bindable var review: DiffReview
-    @Local private var selected: Int?
-    @Local private var hovered: Int?
+    @ViewBuilder let top: Top
+    /// Files the person opened or folded; the first starts open.
+    @Local private var opened: [Int: Bool] = [:]
     @Local private var editing: Int?
     @Local private var draft = ""
-    /// The person's comments, by the id of the line each is on.
-    @Local private var comments: [Int: String] = [:]
-    @Local private var summary = ""
     @Local private var sent: String?
 
     var body: some View {
         VStack(spacing: 0) {
-            if let error = review.list.problem {
-                ProblemPage(problem: error, store: run.store) { review.list = .loading; await review.load() }
-            } else if let list = review.list.value {
-                HSplitView {
-                    fileList(list).frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
-                    ScrollView { hunks.padding(16) }.frame(minWidth: 420).background(Color.pane)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    top
+                    if let error = review.list.problem {
+                        ProblemNote(problem: error, store: run.store) { review.list = .loading; await review.load() }
+                    } else if let list = review.list.value {
+                        // A diff with more files than one list holds is searched by path.
+                        if list.searchable(review.query) {
+                            TextField(L.text("按路径搜索文件"), text: $review.query).field().padding(.bottom, 6)
+                            Text(list.heading(searching: !review.query.isEmpty)).font(.note).foregroundStyle(Color.faint).padding(.bottom, 6)
+                        }
+                        ForEach(list.files) { file($0, first: $0.id == list.files.first?.id) }
+                        if !list.files.isEmpty, takesComments, review.comments.isEmpty {
+                            Text(L.text("点一行写评论，写完一起发过去。")).font(.note).foregroundStyle(Color.faint).padding(.top, 12)
+                        }
+                    } else {
+                        ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 30)
+                    }
+                    if let sent { Text(sent).font(.note).foregroundStyle(Color.dim).padding(.top, 12) }
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 20)
             }
-            Divider()
-            footer
+            if !review.comments.isEmpty { footer }
         }
-        .background(Color.pane)
         // A search waits for the typing to pause: each one reads the whole diff.
         .task(id: review.query, debounce: review.query.isEmpty ? .zero : .milliseconds(300)) {
             await review.load()
-            if let id = selected, !files.contains(where: { $0.id == id }) { selected = nil }
+            if let first = review.list.value?.files.first, first.hunks == nil { await review.loadFile(first.id) }
         }
-        .onChange(of: selected) { _, id in if let id { Task { await review.loadFile(id) } } }
     }
 
-    private var files: [DiffFile] { review.list.value?.files ?? [] }
+    /// The lead, or the one who did it, still hears what is written here.
+    private var takesComments: Bool { !run.isReplaying && run.state.session(.member("lead")).mode.enabled }
 
-    @ViewBuilder private func fileList(_ list: DiffList) -> some View {
-        VStack(spacing: 0) {
-            // A diff with more files than one list holds is searched by path.
-            if list.searchable(review.query) {
-                TextField(L.text("按路径搜索文件"), text: $review.query).field().padding(8)
-            }
-            List(selection: $selected) {
-                Section(list.heading(searching: !review.query.isEmpty)) {
-                    ForEach(list.files) { f in
-                        HStack {
-                            Text((f.path as NSString).lastPathComponent).lineLimit(1)
-                            Spacer()
-                            if f.untracked { Text(L.text("新文件")).font(.fine).foregroundStyle(.secondary) }
-                            else { Counts(added: f.added, removed: f.removed) }
-                        }
-                        .help(f.path)
-                        .tag(f.id)
-                    }
-                }
-            }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
+    @ViewBuilder private func file(_ f: DiffFile, first: Bool) -> some View {
+        let open = opened[f.id] ?? (first || hasComments(f))
+        FileLine(path: f.path, added: f.added, removed: f.removed, note: f.untracked ? L.text("新文件") : "", open: open) {
+            opened[f.id] = !open
+            if !open { Task { await review.loadFile(f.id) } }
         }
-        .background(Color.base)
-    }
-
-    @ViewBuilder private var hunks: some View {
-        let shown = selected.map { id in files.filter { $0.id == id } } ?? files
-        LazyVStack(alignment: .leading, spacing: 18) {
-            ForEach(shown) { f in
-                Card(padding: 0, spacing: 0) {
-                    HStack {
-                        Text(f.path).font(.mono.weight(.semibold)).textSelection(.enabled)
-                        Spacer()
-                        if !f.untracked { Counts(added: f.added, removed: f.removed) }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
-                    Divider()
-                    if let hunks = f.hunks {
-                        if f.untracked && hunks.isEmpty {
-                            Text(L.text("新文件，没有可显示的文本改动；内容在工作目录里查看。")).font(.note).foregroundStyle(.secondary).padding(12)
-                        }
-                        ForEach(hunks) { h in
-                            Text(h.header).font(.mono(12)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 12).padding(.vertical, 4)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.dim.opacity(0.06))
-                            ForEach(h.lines) { l in row(f, l) }
-                        }
-                        if f.cut > 0 {
-                            Text(L.text("还有 \(f.cut) 行没有显示，完整内容在工作目录里查看。")).font(.note).foregroundStyle(.secondary).padding(12)
-                        }
-                    } else {
-                        // Its hunks were left out of the list: read when it is opened.
-                        HStack {
-                            Text(L.text("\(f.lines) 行改动")).font(.note).foregroundStyle(.secondary)
-                            Button(L.text("显示")) { Task { await review.loadFile(f.id) } }.buttonStyle(.link)
-                        }
-                        .padding(12)
-                    }
+        .help(f.path)
+        if open {
+            if let hunks = f.hunks {
+                if f.untracked && hunks.isEmpty {
+                    Text(L.text("新文件，没有可显示的文本改动；内容在工作目录里查看。")).font(.note).foregroundStyle(Color.dim).padding(.bottom, 10)
                 }
+                ForEach(hunks) { h in
+                    Text(h.header).font(.mono(11)).foregroundStyle(Color.faint).lineLimit(1)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.base)
+                        // Not the hunk's number, which is a line's too: the lazy list drops one of the two.
+                        .id("hunk \(h.id)")
+                    ForEach(h.lines) { row($0) }
+                }
+                if f.cut > 0 {
+                    Text(L.text("还有 \(f.cut) 行没有显示，完整内容在工作目录里查看。")).font(.note).foregroundStyle(Color.dim).padding(.vertical, 8)
+                }
+                Color.clear.frame(height: 10)
+            } else {
+                // Its hunks were left out of the list: on their way since it was opened.
+                ProgressView().controlSize(.small).padding(.leading, 17).padding(.bottom, 10)
             }
         }
     }
 
-    @ViewBuilder private func row(_ f: DiffFile, _ l: DiffFile.Line) -> some View {
-        let tint: Color = l.kind == .added ? Color.add : l.kind == .removed ? Color.del : .clear
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Text(verbatim: l.old.map(String.init) ?? "").frame(width: 40, alignment: .trailing)
-                Text(verbatim: l.new.map(String.init) ?? "").frame(width: 40, alignment: .trailing)
-                // Hover a line to comment on it.
-                Button { editing = l.id; draft = comments[l.id] ?? "" } label: {
-                    Image(systemName: "plus.bubble.fill").foregroundStyle(Color.ink)
-                }
-                .buttonStyle(.plain).frame(width: 24)
-                .opacity(hovered == l.id && run.canAct ? 1 : 0)
-                .help(L.text("对这一行写审阅意见"))
-                .accessibilityLabel(L.text("对这一行写审阅意见"))
-                Text(verbatim: (l.kind == .added ? "+" : l.kind == .removed ? "−" : " ") + l.text)
-                    .textSelection(.enabled)
+    private func hasComments(_ f: DiffFile) -> Bool {
+        f.hunks?.contains { $0.lines.contains { review.comments[$0.id] != nil } } ?? false
+    }
+
+    @ViewBuilder private func row(_ l: DiffFile.Line) -> some View {
+        let tint: Color = l.kind == .added ? .add : l.kind == .removed ? .del : .clear
+        Button { if takesComments { editing = l.id; draft = review.comments[l.id] ?? "" } } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: (l.new ?? l.old).map(String.init) ?? "").foregroundStyle(Color.faint).frame(width: 34, alignment: .trailing)
+                Text(verbatim: (l.kind == .added ? "+ " : l.kind == .removed ? "− " : "  ") + l.text)
+                    .foregroundStyle(l.kind == .context ? Color.dim : .ink)
+                    .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.mono(12.5))
-            .foregroundStyle(l.kind == .context ? Color.ink.opacity(0.8) : Color.ink)
-            .padding(.vertical, 1.5)
-            .background(tint.opacity(0.1))
+            .font(.mono(12))
+            .padding(.trailing, 8).padding(.vertical, 1.5)
+            .background(tint.opacity(0.12))
+            .background(Color.base)
             .contentShape(Rectangle())
-            .onHover { hovered = $0 ? l.id : (hovered == l.id ? nil : hovered) }
-            if editing == l.id {
-                VStack(alignment: .trailing, spacing: 6) {
-                    TextField(L.text("这一行要怎么改"), text: $draft, axis: .vertical).field().lineLimit(1...5)
-                    HStack {
-                        if comments[l.id] != nil { Button(L.text("删除"), role: .destructive) { comments[l.id] = nil; editing = nil } }
-                        Button(L.text("取消")) { editing = nil }.keyboardShortcut(.cancelAction)
-                        Button(L.text("添加")) {
-                            let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                            comments[l.id] = t.isEmpty ? nil : t
-                            editing = nil
-                        }
-                        .buttonStyle(.primary).keyboardShortcut(.defaultAction)
+        }
+        .buttonStyle(.plain)
+        .hoverable(0)
+        .help(takesComments ? L.text("对这一行写评论") : "")
+        .contextMenu { Button(L.text("复制这一行")) { run.store.services.effects.copy(l.text) } }
+        if editing == l.id {
+            VStack(alignment: .trailing, spacing: 8) {
+                TextField(L.text("这一行要怎么改"), text: $draft, axis: .vertical).lineLimit(1...5).padding(.vertical, 8).field()
+                HStack(spacing: 8) {
+                    if review.comments[l.id] != nil { Button(L.text("删除"), role: .destructive) { review.comments[l.id] = nil; editing = nil }.buttonStyle(.line) }
+                    Button(L.text("取消")) { editing = nil }.buttonStyle(.line).keyboardShortcut(.cancelAction)
+                    Button(L.text("加上评论")) {
+                        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        review.comments[l.id] = t.isEmpty ? nil : t
+                        editing = nil
+                        sent = nil
                     }
+                    .buttonStyle(.primary).keyboardShortcut(.defaultAction)
                 }
-                .padding(10)
-                .background(Color.up2)
-            } else if let c = comments[l.id] {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "text.bubble").foregroundStyle(Color.ink)
-                    Text(c).font(.note).frame(maxWidth: .infinity, alignment: .leading)
-                    IconButton(symbol: "square.and.pencil", label: L.text("编辑这条意见"), size: 11) { editing = l.id; draft = c }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Color.up2)
+                .controlSize(.small)
             }
+            .padding(10)
+            .background(Color.up2)
+        } else if let c = review.comments[l.id] {
+            Button { editing = l.id; draft = c } label: {
+                Text(c).multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading).background(Color.up2).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L.text("改这条评论"))
         }
     }
 
     private var footer: some View {
+        let output = review.output
         let member = run.state.subtasks[output.subtask]?.member ?? ""
-        let name = run.who(member).name
-        let ready = !comments.isEmpty || !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return HStack(spacing: 10) {
-            TextField(L.text("总体意见（可选）"), text: $summary).field()
-            Text(verbatim: L.text("\(comments.count) 条意见")).font(.note).foregroundStyle(.secondary).fixedSize()
-            if let sent { Text(sent).font(.note).foregroundStyle(Color.add).fixedSize() }
-            // The whole run's diff has no one agent behind it: its review goes to the lead.
-            if !output.ofRun {
-                Button(L.text("发给\(name)")) { send(to: member, label: name) }
-                    .disabled(!run.canAct || !ready || member.isEmpty)
-                    .help(L.text("直接发给做这个子任务的协作者：在线就插进这一轮，不在线就下次会话带给它"))
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField(L.text("总体意见（可选）"), text: $review.summary).field()
+            HStack(spacing: 8) {
+                Text(verbatim: L.text("\(review.comments.count) 条评论")).font(.note).foregroundStyle(Color.dim).fixedSize()
+                Spacer(minLength: 8)
+                // The whole run's diff has no one agent behind it: its review goes to the lead.
+                if !output.ofRun, !member.isEmpty, member != "lead" {
+                    let name = run.who(member).name
+                    Button(L.text("发给\(name)")) { send(to: member, label: name) }.buttonStyle(.line)
+                        .help(L.text("直接发给做这个子任务的协作者：在线就插进这一轮，不在线就下次会话带给它"))
+                }
+                Button(L.text("一起发给负责人")) { send(to: "lead", label: L.text("负责人")) }.buttonStyle(.primary)
+                    .help(L.text("负责人读完决定：让协作者修改、重做，或者自己处理"))
             }
-            Button(L.text("交给负责人")) { send(to: "lead", label: L.text("负责人")) }
-                .buttonStyle(.primary)
-                .disabled(!run.canAct || !ready)
-                .help(run.canAct ? L.text("负责人读完决定：让协作者修改、重做，或者自己处理") : L.text("这个任务已经结束，不能再发消息"))
+            .disabled(!takesComments)
         }
-        .padding(12)
-        .background(Color.up)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
 
     /// The comments as one message, written by the server in the run's language
     /// (`POST /api/runs/{id}/diff/message`), sent as any message.
     private func send(to member: String, label: String) {
-        let body: JSON = ["path": JSON(output.path), "summary": JSON(summary),
-                          "comments": JSON.array(comments.map { ["line": JSON($0.key), "text": JSON($0.value)] })]
+        let body: JSON = ["path": JSON(review.output.path), "summary": JSON(review.summary),
+                          "comments": JSON.array(review.comments.map { ["line": JSON($0.key), "text": JSON($0.value)] })]
         Task {
             do {
                 let text = try await run.diffMessage(body)
                 if await run.act(.message(.member(member), text: text, images: [])) {
-                    comments = [:]; summary = ""; sent = L.text("已发给\(label)")
+                    review.comments = [:]; review.summary = ""; sent = L.text("已发给\(label)")
                 }
             } catch {
                 run.store.fail(error)
             }
+        }
+    }
+}
+
+/// The panel's changes: which branch they go to, then the whole task's diff or one subtask's to
+/// review; of a chat, what its one person changed, to read.
+struct ChangesPane: View {
+    let run: RecordModel
+    let st: Served.Record
+
+    var body: some View {
+        let diffs = st.page.diffs
+        if let output = diffs.first(where: { $0.path == run.changesOf }) ?? diffs.first {
+            DiffReviewView(run: run, review: run.review(output)) {
+                place
+                HStack(spacing: 4) {
+                    if diffs.count > 1 {
+                        OptionMenu(label(output), help: L.text("看哪一部分的改动")) {
+                            ForEach(diffs, id: \.path) { d in
+                                Button { run.changesOf = d.path } label: {
+                                    if d == output { Label(label(d), systemImage: "checkmark") } else { Text(label(d)) }
+                                }
+                            }
+                        }
+                        .padding(.leading, -8)
+                    } else {
+                        Text(label(output)).font(.note).foregroundStyle(Color.dim)
+                    }
+                    Spacer(minLength: 8)
+                    IconButton(symbol: "arrow.up.forward.square", label: L.text("在单独的窗口里审阅")) { DiffWindow.open(run: run, output: output) }
+                }
+                .frame(minHeight: 34)
+            }
+            // Another diff is another review, with its own files open.
+            .id(output.path)
+        } else {
+            let files = run.isChat ? edited : []
+            PanelScroll {
+                place
+                if files.isEmpty { EmptyNote(run.isChat ? L.text("它用编辑工具改的文件会显示在这里。") : L.text("还没有改动。")) }
+                ForEach(Array(files.enumerated()), id: \.element.path) { i, f in
+                    EditedFileRow(file: f, diffs: st.diffs, workdir: st.run.workdir, open: i == 0)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var place: some View {
+        if let git = st.page.git { GitPlaceRow(run: run, git: git).padding(.vertical, 8) }
+    }
+
+    private func label(_ d: Output) -> String {
+        d.ofRun ? L.text("整个任务") : "\(d.subtask) \(st.subtasks[d.subtask]?.title ?? d.name)"
+    }
+
+    /// Every file the conversation's turns changed, the newest first, each once.
+    private var edited: [Served.Session.EditedFile] {
+        let turns = SessionCard.rows(run: run, st: st, info: st.session(.member("lead")), target: .member("lead"))
+        return Served.Session.EditedFile.merged(turns.flatMap { turn -> [Served.Session.EditedFile] in if case .edits(_, let files, _) = turn { files } else { [] } })
+    }
+}
+
+/// Where the run's code was made from and where its result goes, as the server words it, how to see
+/// a result that went to a branch of its own, and the choice of where.
+struct GitPlaceRow: View {
+    let run: RecordModel
+    let git: ServedPage.GitPlace
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                line(git.from, "arrow.triangle.branch")
+                line(git.to, "arrow.turn.down.right")
+                if let look = git.look {
+                    Text(verbatim: look.text).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        Text(verbatim: look.command).font(.mono(12)).foregroundStyle(Color.ink).selectable().lineLimit(2)
+                        IconButton(symbol: "doc.on.doc", label: L.text("复制命令"), size: 11) {
+                            run.store.services.effects.copy(look.command)
+                            run.store.show(L.text("已复制"))
+                        }
+                    }
+                }
+            }
+            .font(.note).foregroundStyle(Color.dim)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if git.targets.count > 1, !run.isReplaying {
+                MoreMenu(label: L.text("结果合并到哪里")) { MergeTargets(run: run, git: git) }
+            }
+        }
+    }
+
+    private func line(_ text: String, _ symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 11)).frame(width: 14).accessibilityHidden(true)
+            Text(verbatim: text).selectable().fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The places a result can go, as menu items, the one chosen ticked.
+struct MergeTargets: View {
+    let run: RecordModel
+    let git: ServedPage.GitPlace
+
+    var body: some View {
+        ForEach(git.targets, id: \.label) { t in
+            Button { Task { await run.act(.served(t.body)) } } label: {
+                if t.chosen { Label(t.label, systemImage: "checkmark") } else { Text(verbatim: t.label) }
+            }
+            .disabled(t.chosen)
         }
     }
 }

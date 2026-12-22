@@ -46,8 +46,8 @@ package struct Composer<Footer: View>: View {
         self.footer = footer()
     }
 
-    private var fontSize: CGFloat { large ? 15 : NSFont.systemFontSize }
-    private var radius: CGFloat { large ? 14 : 9 }
+    private var fontSize: CGFloat { large ? 15 : 14 }
+    private var radius: CGFloat { large ? Radius.box : Radius.pane }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: large ? 10 : 8) {
@@ -66,36 +66,32 @@ package struct Composer<Footer: View>: View {
             }
         }
         .padding(large ? EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 14) : EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
-        // An inset well: darker than a card, so typing reads as going into the system.
         .background(Color.up, in: RoundedRectangle(cornerRadius: radius))
         .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.line2))
-        .opacity(disabled ? 0.6 : 1)
     }
 
     private var field: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                Text(placeholder).font(.system(size: fontSize)).foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+                Text(placeholder).font(.ui(fontSize)).foregroundStyle(Color.faint).lineLimit(1).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             } else if let ghost, !text.contains("\n") {
                 // Laid out like the field's own line: what is typed, invisible, then the grey rest.
-                (Text(verbatim: text).foregroundStyle(.clear) + Text(verbatim: ghost).foregroundStyle(.tertiary))
-                    .font(.system(size: fontSize)).lineLimit(1)
+                (Text(verbatim: text).foregroundStyle(.clear) + Text(verbatim: ghost).foregroundStyle(Color.faint))
+                    .font(.ui(fontSize)).lineLimit(1)
                     .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             }
             ComposerField(text: $text, height: $height, disabled: disabled, sendKey: sendKey, fontSize: fontSize, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
                 .frame(height: max(minHeight, min(max(height, 18), 240)))
                 .accessibilityLabel(placeholder)
         }
+        // Not the footer: it may offer what to do about it.
+        .opacity(disabled ? 0.6 : 1)
     }
 
     @ViewBuilder private var clip: some View {
         if let images {
-            Button { pick(into: images) } label: { Image(systemName: "paperclip") }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+            IconButton(symbol: "paperclip", label: L.text("添加图片"), help: L.text("添加图片（也可以直接 ⌘V 粘贴截图，或把图片拖进来）")) { pick(into: images) }
                 .disabled(disabled || images.wrappedValue.count >= Attach.maxImages)
-                .help(L.text("添加图片（也可以直接 ⌘V 粘贴截图，或把图片拖进来）"))
-                .accessibilityLabel(L.text("添加图片"))
         }
     }
 
@@ -167,13 +163,13 @@ package struct ComposerField: NSViewRepresentable {
     @Binding var height: CGFloat
     var disabled: Bool
     var sendKey: SendKey
-    var fontSize = NSFont.systemFontSize
+    var fontSize: CGFloat = 14
     var focus = 0
     var focusOnAppear = false
     var onImages: (([PastedImage]) -> Void)?
     var onNavigate: ((ComposerNav) -> Bool)?
     var onSubmit: () -> Void
-    package init(text: Binding<String>, height: Binding<CGFloat>, disabled: Bool, sendKey: SendKey, fontSize: CGFloat = NSFont.systemFontSize, focus: Int = 0, focusOnAppear: Bool = false, onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
+    package init(text: Binding<String>, height: Binding<CGFloat>, disabled: Bool, sendKey: SendKey, fontSize: CGFloat = 14, focus: Int = 0, focusOnAppear: Bool = false, onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
         _text = text
         _height = height
         self.disabled = disabled
@@ -325,7 +321,7 @@ package struct ComposerField: NSViewRepresentable {
         tv.importsGraphics = false
         tv.allowsUndo = true
         tv.drawsBackground = false
-        tv.font = .systemFont(ofSize: fontSize)
+        tv.font = Typeface.ui(fontSize)
         tv.textColor = .labelColor
         tv.textContainerInset = .zero
         tv.isAutomaticQuoteSubstitutionEnabled = false

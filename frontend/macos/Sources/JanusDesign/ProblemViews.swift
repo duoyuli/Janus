@@ -82,7 +82,7 @@ package struct ProblemView: View {
                     ForEach(Array(buttons.enumerated()), id: \.offset) { i, a in
                         let act = { Task { await store.perform(a, of: problem, retry: retry) } }
                         Button(a.label) { act() }
-                            .buttonStyle(BorderedProminentButtonStyle(), when: i == 0)
+                            .buttonStyle(i == 0 ? .primary : .fill)
                             .controlSize(.small)
                             .probedButton(a.label, id: problem.id, action: { _ = act() })
                     }
@@ -92,7 +92,7 @@ package struct ProblemView: View {
                     Spacer(minLength: 0)
                     if problem.hasDetail {
                         Button(showingDetail ? L.text("收起详细信息") : L.text("详细信息")) { showingDetail.toggle() }
-                            .buttonStyle(.link).font(.fine)
+                            .buttonStyle(.textLink).font(.fine)
                     }
                 }
                 .padding(.leading, 22)
@@ -117,13 +117,6 @@ package struct ProblemView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-    }
-}
-
-extension View {
-    /// `style` when `on`, else the default.
-    @ViewBuilder func buttonStyle<S: PrimitiveButtonStyle>(_ style: S, when on: Bool) -> some View {
-        if on { buttonStyle(style) } else { self }
     }
 }
 

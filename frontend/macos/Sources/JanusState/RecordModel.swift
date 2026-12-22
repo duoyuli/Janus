@@ -4,11 +4,24 @@ import JanusDesign
 import JanusWire
 import Observation
 
-/// Pages inside an open run.
-package enum RunPage: Hashable {
-    case workbench, audit, subtask(String), member(String)
-    /// A subtask or member page, which goes back to the workbench.
-    package var isDetail: Bool { switch self { case .subtask, .member: return true; default: return false } }
+/// What the panel beside a record's conversation shows.
+// @project-doc docs/architecture/20261206-macos_run_page.md#side_panel
+package enum RunPanel: Hashable {
+    /// One piece of work, or one person: each with the session it is done in.
+    case subtask(String), member(String)
+    case changes, plan, files, audit
+
+    /// The session it shows. The lead's is the conversation in the middle, which is not shown twice.
+    package var session: SessionTarget? {
+        switch self {
+        case .subtask(let id): return .subtask(id)
+        case .member(let id): return id == "lead" ? nil : .member(id)
+        case .changes, .plan, .files, .audit: return nil
+        }
+    }
+
+    /// Someone's work, whose tab stays in the row once opened.
+    package var isFocus: Bool { switch self { case .subtask, .member: return true; default: return false } }
 }
 
 /// One open run: its events, live stream, the state the server works out from them, and the
@@ -68,21 +81,20 @@ package final class RecordModel {
     /// one resumed, a queued one started).
     package var readOnly: Bool { state.readOnly }
 
-    /// Whether the run card's wall-clock time must advance every second: the server says this run
+    /// Whether the clock in the page's bar must advance every second: the server says this run
     /// is live, it is not a replayed position, and the run is still going. A finished, replayed or
     /// read-only run shows the ledger's recorded value and does not redraw every second.
     package var elapsedTicks: Bool { canAct && shown.atWork && shown.run.start > 0 }
 
-    /// The ledger the run card's summary line shows at `now`
-    /// (docs/architecture/20261206-macos_run_page.md#usage_ledger): the card and the snapshot's
-    /// `elapsedMs` ask here, so the number they show and the live judgement cannot drift apart.
-    /// The expanded usage detail keeps the recorded ledger and does not follow the clock.
+    /// The ledger's summary line at `now` (docs/architecture/20261206-macos_run_page.md#usage_ledger):
+    /// the plan's 用量 and the snapshot's `elapsedMs` ask here, so the number they show and the live
+    /// judgement cannot drift apart. The ledger's rows under it are as recorded and do not follow the clock.
     // @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
     package func usageCard(at now: Double) -> (line: String, voice: String) {
         usage.cardLine(progress: shown.page.progress, at: now, since: shown.run.start, ticking: canAct && shown.atWork)
     }
 
-    /// The run card's wall-clock time at `now`, as `usageCard` counts it.
+    /// The run's wall-clock time at `now`, as `usageCard` counts it.
     package func elapsedMs(at now: Double) -> Int? {
         usage.elapsedMs(at: now, since: shown.run.start, ticking: canAct && shown.atWork)
     }
@@ -113,11 +125,19 @@ package final class RecordModel {
                     if self.again { self.again = false; self.scheduleLoad() }
                 }
             }
-            let path = self.viewPath(until: until)
-            // The rows open in the session it is read for: what the view will have drawn.
-            let drawnAs = (session: self.shownSession, open: Self.opened(self.sessionOpen[self.shownSession]))
+            let targets = self.shownSessions
+            let path = self.viewPath(targets[0], until: until)
+            // The rows open in each session it is read for: what the view will have drawn.
+            let drawnAs = targets.map { (session: $0, open: Self.opened(self.sessionOpen[$0])) }
             let asked = until == nil && early?.path == path ? early?.view : nil
+            // A view lays out one session: the panel's comes in one of its own, on its way at once.
+            async let beside = self.beside(targets.dropFirst().first, until: until)
             var answer = await asked?.value
+            var side: Served.Record?
+            do { side = try await beside } catch {
+                if !Task.isCancelled, self.replayedSeq == until { self.retryLater(.served) }
+                return
+            }
             if answer == nil {
                 do { answer = try await self.api.get(path) } catch {
                     // Not read (the service restarting, a refusal for the moment): the page keeps
@@ -128,18 +148,20 @@ package final class RecordModel {
             }
             guard let j = answer, !Task.isCancelled, self.replayedSeq == until else { return }
             self.failures = 0
+            var view = Served.Record(j)
+            if let side, let target = targets.last { view.add(session: target.label, of: side) }
             if until != nil {
-                self.replayState = Served.Record(j)
+                self.replayState = view
                 return
             }
             // Read while the person started scrolling: read again once they stop.
             if self.scrolling { self.held = true; return }
             let before = self.state.run.status
-            self.show(view: Served.Record(j))
+            self.show(view: view)
             self.generation += 1
-            self.hydrated = Drawing(session: drawnAs.session, open: drawnAs.open, generation: self.generation)
+            self.hydrated = Dictionary(uniqueKeysWithValues: drawnAs.map { ($0.session, Drawing(session: $0.session, open: $0.open, generation: self.generation)) })
             // Rows opened while it was on its way are not in it: bring them now.
-            self.bringOpened()
+            for target in targets { self.bringOpened(target) }
             // The sidebar lists run statuses; refresh it when this one's changes.
             if self.state.run.status != before { await self.store.loadRuns() }
             // The server holds the run now but this page read it when it did not (a run that left
@@ -166,26 +188,33 @@ package final class RecordModel {
     }
 
     /// The view's address at position `until` (live without), in the app's language, at the display
-    /// level chosen, for the one session on screen (the lead's conversation is the run page's
-    /// group, the team's posts in their place), with the events its rows are drawn from.
-    private func viewPath(until: Int?) -> String {
+    /// level chosen, for session `target` (the lead's conversation has the team's posts in their
+    /// place), with the events its rows are drawn from.
+    private func viewPath(_ target: SessionTarget, until: Int?) -> String {
         let at = until.map { "&until=\($0)" } ?? ""
         let detail = SessionDensity.current == .detail ? "&detail=1" : ""
-        let opened = Self.opened(sessionOpen[shownSession]).map(String.init).joined(separator: ",")
+        let opened = Self.opened(sessionOpen[target]).map(String.init).joined(separator: ",")
         let open = opened.isEmpty ? "" : "&open=\(opened)"
-        return "\(base)/view?session=\(API.q(shownSession.label))&events=1\(at)\(detail)\(open)"
+        return "\(base)/view?session=\(API.q(target.label))&events=1\(at)\(detail)\(open)"
     }
 
-    package var page: RunPage = .workbench {
-        didSet { if Self.shown(page: oldValue, sessionTab: sessionTab) != shownSession { loadServed() } }
+    /// The view read for the panel's session, when it shows one.
+    private func beside(_ target: SessionTarget?, until: Int?) async throws -> Served.Record? {
+        guard let target else { return nil }
+        return Served.Record(try await api.get(viewPath(target, until: until)))
     }
 
-    /// Switches the run's page. The audit page shows the live run, so it ends a replay;
-    /// subtask and member pages show the replayed moment.
-    package func show(_ p: RunPage) {
-        if p == .audit { replay = nil }
-        page = p
+    /// What the panel beside the conversation shows; nil while it is closed.
+    package var panel: RunPanel? {
+        didSet {
+            if let panel, panel.isFocus { focus = panel }
+            if panel?.session != oldValue?.session { loadServed() }
+        }
     }
+    /// The piece of work or the person opened last: its tab stays beside the others.
+    package private(set) var focus: RunPanel?
+    /// Which changes the panel shows, by their diff's path: the whole task's until one piece's are asked for.
+    package var changesOf: String?
     // Drafts: answers chosen per request key, notes, form fields, session messages.
     package var picks: [String: String] = [:]
     package var notes: [String: String] = [:]
@@ -217,29 +246,20 @@ package final class RecordModel {
     }
     /// Images pasted into each session's composer, by the same key as the drafts.
     package var sessionImages: [SessionTarget: [PastedImage]] = [:]
-    // Workbench view state
-    /// The goal's panel in the middle of the page, where the person reads it whole and changes it.
-    package var goalOpen = false
-    /// The subtask whose collaborator's session is open in the middle (its session tab), to follow it
-    /// or step in; `nil` shows the conversation with the lead.
-    package var sessionTab: String? {
-        didSet { if Self.shown(page: page, sessionTab: oldValue) != shownSession { loadServed() } }
-    }
-    /// The one session on screen, which the view is read for (`session=`): the server lays out
-    /// only it, so a big run's view is a fraction of the whole.
-    package var shownSession: SessionTarget { Self.shown(page: page, sessionTab: sessionTab) }
+    // The page's own state
+    /// The popover that brings people into the work, or changes who is on it.
+    package var crewOpen = false
+    /// The popover that puts a loose chat into a project.
+    package var movingOpen = false
+    /// The sessions on screen, which the view is read for (`session=`): the conversation in the
+    /// middle, then the panel's. The server lays out only these, so a big run's view is a fraction
+    /// of the whole.
+    package var shownSessions: [SessionTarget] { Self.shown(panel: panel) }
 
-    nonisolated static func shown(page: RunPage, sessionTab: String?) -> SessionTarget {
-        switch page {
-        case .subtask(let id): return .subtask(id)
-        case .member(let id): return .member(id)
-        case .workbench, .audit: return sessionTab.map { .subtask($0) } ?? .member("lead")
-        }
+    nonisolated static func shown(panel: RunPanel?) -> [SessionTarget] {
+        [.member("lead")] + [panel?.session].compactMap { $0 }
     }
     package var reportOpen = false
-    /// The usage ledger's detail opens beside the run's header on request (W1 F3); it lasts for
-    /// this opening of the run.
-    package var usageOpen = false
     /// Each acceptance row's own switch; a subtask without an entry uses its default.
     package var subtaskOpen: [String: Bool] = [:]
     /// The delivery folded to one line (the lead at work, the collaborators at work…) is opened to read.
@@ -250,36 +270,40 @@ package final class RecordModel {
     /// then row id), for this opening of the run. Opening one reads the view again: what it shows
     /// comes with it (`viewPath`).
     package var sessionOpen: [SessionTarget: [Int: Bool]] = [:] {
-        didSet { if Self.opened(sessionOpen[shownSession]) != Self.opened(oldValue[shownSession]) { bringOpened() } }
+        didSet {
+            for target in shownSessions where Self.opened(sessionOpen[target]) != Self.opened(oldValue[target]) { bringOpened(target) }
+        }
     }
 
-    /// What the live view shown holds drawn (`Drawing`); none before one is read.
-    @ObservationIgnored private var hydrated: Drawing?
+    /// What the live view shown holds drawn of each session (`Drawing`); none before one is read.
+    @ObservationIgnored private var hydrated: [SessionTarget: Drawing] = [:]
+    /// The diffs opened for review, by path (`review(_:)`).
+    @ObservationIgnored fileprivate var reviews: [String: DiffReview] = [:]
     /// Counts the live views put in place: a delta asked for under one does not go into another.
     @ObservationIgnored private var generation = 0
 
-    /// Bring what the rows open now draw beyond what the view shown has (`GET /api/runs/{id}/drawn`):
+    /// Bring what the rows open in `target` now draw beyond what the view shown has (`GET /api/runs/{id}/drawn`):
     /// their events and lines go into it. Reading the whole view again for it sent half a megabyte,
     /// and the usage too, to add a few kilobytes. Folding rows draws less: nothing to read. A
     /// replayed position, or a view not yet read for this session, is read whole.
-    private func bringOpened() {
-        let want = Self.opened(sessionOpen[shownSession])
-        guard replay == nil, let had = hydrated, had.session == shownSession else {
+    private func bringOpened(_ target: SessionTarget) {
+        let want = Self.opened(sessionOpen[target])
+        guard replay == nil, let had = hydrated[target] else {
             if replay != nil { loadServed() }
             return
         }
         guard had.lacks(want) else { return }
-        let path = viewPath(until: nil).replacingOccurrences(of: "/view?", with: "/drawn?")
+        let path = viewPath(target, until: nil).replacingOccurrences(of: "/view?", with: "/drawn?")
             + "&had=" + had.open.map(String.init).joined(separator: ",")
         Task { [weak self] in
             guard let self else { return }
             let answer = try? await self.api.get(path)
             // The page moved to another session meanwhile: its own view is on its way, left alone.
-            guard self.replay == nil, self.shownSession == had.session, let now = self.hydrated else { return }
+            guard self.replay == nil, self.shownSessions.contains(target), let now = self.hydrated[target] else { return }
             switch now.answered(had, want: want, seq: answer?["seq"].int, shown: self.state.seq) {
             case .merge(let next):
                 if let j = answer { self.state.add(drawn: j) }
-                self.hydrated = next
+                self.hydrated[target] = next
             case .reread: self.loadServed()
             case .stale: break
             }
@@ -293,20 +317,16 @@ package final class RecordModel {
     /// Each conversation's first row built, by id, once the person loaded older rows or scrolled
     /// up (`SessionWindow`); none shows the newest batch.
     package var sessionFrom: [SessionTarget: Int] = [:]
-    /// What the workbench's inspector shows: the subtasks and files, or one subtask's topic.
-    package var inspector = InspectorTab.subtasks
-    /// A window too narrow for the inspector shows it over the conversation on request.
-    package var inspectorShown = false
-    /// Bumped to bring a row of a conversation into view: 「@你」 goes through what waits on the
-    /// person in the conversation with the lead (`nextMention`); 「在对话里看」 on a request above a
+    /// Bumped to bring a row of a conversation into view: the bar's status goes through what waits
+    /// on the person in the conversation with the lead (`nextMention`); 「在对话里看」 on a request above a
     /// composer goes to the call it asks about (`showAsked`).
     package var jump: Jump?
     package struct Jump: Equatable {
         package let target: SessionTarget
         package let row: Int
         package let n: Int
-        /// When it was asked for: a conversation that opens because of it (from a collaborator's
-        /// tab) goes there on appearing, one opened later does not.
+        /// When it was asked for: a conversation that opens because of it goes there on appearing,
+        /// one opened later does not.
         package let at = Date()
 
         package init(target: SessionTarget, row: Int, n: Int) {
@@ -320,6 +340,14 @@ package final class RecordModel {
     /// call it asks about (「在对话里看」).
     package func showAsked(_ target: SessionTarget, row: Int) {
         jump = Jump(target: target, row: row, n: (jump?.n ?? -1) + 1)
+    }
+
+    /// Bring the next thing that waits on the person in the conversation into view, one at each call.
+    package func nextMention() {
+        let ids = shown.feed.mentions
+        guard !ids.isEmpty else { return }
+        let at = jump.flatMap { ids.firstIndex(of: $0.row) }
+        showAsked(.member("lead"), row: ids[at.map { ($0 + 1) % ids.count } ?? 0])
     }
 
     /// What ⌘↩ and ⌘⌫ answer in the 「任务」 menu: the approval shown above the composer on
@@ -393,11 +421,11 @@ package final class RecordModel {
         self.store = store
     }
 
-    var members: [JSON] { runJSON["snapshot"]["members"].array }
+    package var members: [JSON] { runJSON["snapshot"]["members"].array }
     package var projectId: String { runJSON["snapshot"]["project"]["id"].str }
     /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
     /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
-    /// A conversation with one digital employee (`solos.kind` `chat`), shown as a chat page instead of the workbench.
+    /// A conversation with one digital employee (`solos.kind` `chat`), shown as a chat page instead of a task's.
     package var isChat: Bool { kind == .chat }
     /// A Loop's session (`solos.kind` `loop`), shown as the Loop's page.
     package var isLoop: Bool { kind == .loop }
@@ -412,7 +440,7 @@ package final class RecordModel {
     package func read(keepPage: Bool = true) async {
         streamTask?.cancel()
         // The view goes out with the run's record, not after it.
-        let path = viewPath(until: nil)
+        let path = viewPath(shownSessions[0], until: nil)
         let early = replay == nil ? (path: path, view: Task { [api] in try? await api.get(path) }) : nil
         do {
             let data = try await api.get("\(base)?events=0")
@@ -675,8 +703,17 @@ package final class RecordModel {
         for attempt in 0..<2 {
             body["expectedSequence"] = JSON(lastSeq)
             do {
+                let answer = try await api.post("\(base)/actions", body)
                 // An answer to a request settled elsewhere meanwhile: the server says so, in words.
-                if let note = try await api.post("\(base)/actions", body)["note"].string { store.show(note) }
+                if let note = answer["note"].string { store.show(note) }
+                switch action {
+                case .crew where owner == .solo && answer["owner"].string == Owner.run.rawValue:
+                    // The chat became a task under the same id: its page is a task's from here on.
+                    store.becameRun(id)
+                    return true
+                case .crew, .project: await read()
+                default: break
+                }
                 // Resuming (or messaging an interrupted run) makes it live again: reconnect.
                 if !live, action.reopens {
                     await read()
@@ -780,6 +817,15 @@ struct Drawing: Equatable {
 }
 
 extension RecordModel {
+    /// The review of `output`: the one begun before, with what the person wrote in it.
+    package func review(_ output: Output) -> DiffReview {
+        if let begun = reviews[output.path], begun.output == output { return begun }
+        let new = DiffReview(run: self, output: output)
+        if let begun = reviews[output.path] { new.comments = begun.comments; new.summary = begun.summary }
+        reviews[output.path] = new
+        return new
+    }
+
     /// Comments on a diff as one message, written by the server in the run's language
     /// (`POST /api/runs/{id}/diff/message`).
     package func diffMessage(_ body: JSON) async throws -> String {

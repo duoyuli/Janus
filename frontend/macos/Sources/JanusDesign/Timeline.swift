@@ -130,7 +130,8 @@ package struct Timeline: View {
                 }
                 ForEach(ticks, id: \.self) { tick in
                     Text(tick.label).font(.mono(11)).foregroundStyle(Color.faint).fixedSize()
-                        .frame(width: 60).offset(x: scale.x(tick.at) - 30, y: CGFloat(rows.count) * Self.height + 2)
+                        // The first and the last stay whole at the edges.
+                        .frame(width: 36).offset(x: min(max(scale.x(tick.at) - 18, 0), g.size.width - 36), y: CGFloat(rows.count) * Self.height + 2)
                 }
             }
         }

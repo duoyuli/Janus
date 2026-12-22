@@ -3,8 +3,8 @@ import JanusDesign
 import JanusState
 import SwiftUI
 
-// The design's parts that read the open record or the store: its stored images, an event's `#seq`
-// chip, and where the thumbnails show their pictures large.
+// The design's parts that read the open record or the store: its stored images, and where the
+// thumbnails show their pictures large.
 
 /// Images stored with a run (a goal's, a message's), shown small, read from the service
 /// (`GET /api/runs/{id}/image`); a click shows one large.
@@ -28,32 +28,6 @@ package struct StoredImages: View {
                     }
                 }
             }
-        }
-    }
-}
-
-/// A `#seq` chip that opens the event in the audit log.
-package struct SeqButton: View {
-    let seq: Int?
-    var run: RecordModel
-
-    package init(seq: Int?, run: RecordModel) {
-        self.seq = seq
-        self.run = run
-    }
-    package var body: some View {
-        if let seq {
-            Button(String("#\(seq)")) {
-                run.replay = nil
-                run.auditCat = "all"; run.auditSubtask = ""; run.auditActor = ""
-                run.highlight = seq
-                run.page = .audit
-            }
-            .buttonStyle(.plain)
-            .font(.mono(12))
-            .chip()
-            .help(L.text("在审计日志中查看这条事件"))
-            .accessibilityLabel(L.text("事件 \(seq)，在审计日志中查看"))
         }
     }
 }

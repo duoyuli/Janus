@@ -19,7 +19,7 @@ package enum DocumentWindow {
 
     @MainActor
     package static func open(_ store: AppStore, path: String, title: String? = nil, source: DocSource = .local) {
-        let view = LargeImages(store: store) { DocumentFileView(store: store, from: source, path: path) }.appEnvironment(store.services)
+        let view = LargeImages(store: store) { DocumentFileView(store: store, from: source, path: path).background(Color.pane).janusLook() }.appEnvironment(store.services)
         store.services.windows.documents.show(path, title: title ?? (path as NSString).lastPathComponent, view) { w in
             w.representedURL = URL(fileURLWithPath: path)
             w.tabbingMode = .preferred
@@ -63,15 +63,10 @@ struct DocumentFileView: View {
                 Text(L.tilde(path)).font(.mono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
                 Spacer()
                 if markdown {
-                    Picker(L.text("显示"), selection: $source) {
-                        Text(L.text("预览")).tag(false)
-                        Text(L.text("源文本")).tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    Segmented([false, true], selection: $source, label: L.text("显示")) { $0 ? L.text("源文本") : L.text("预览") }
                     .help(L.text("在渲染后的文档和 Markdown 源文本之间切换"))
                 }
-                Button { generation += 1 } label: { Label(L.text("重新读取"), systemImage: "arrow.clockwise") }
-                    .labelStyle(.iconOnly).help(L.text("重新读取文件（Agent 可能还在修改它）"))
+                IconButton(symbol: "arrow.clockwise", label: L.text("重新读取"), help: L.text("重新读取文件（Agent 可能还在修改它）")) { generation += 1 }
                 MoreMenu(label: L.text("复制、在 Finder 中显示或用其他应用打开")) {
                     Button(L.text("复制内容")) { copy(text.value ?? "") }.disabled(text.value == nil)
                     Button(L.text("复制路径")) { copy(path) }
@@ -81,13 +76,13 @@ struct DocumentFileView: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            Divider()
+            Color.line.frame(height: 1)
             LoadableView(state: text, store: store, retry: { generation += 1 }) { text in
                 if markdown && !source {
                     MarkdownDocumentView(store: store, text: text, file: URL(fileURLWithPath: path), source: from)
                 } else {
                     ScrollView([.vertical, .horizontal]) {
-                        Text(text).font(.mono(12.5)).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(text).font(.mono(12.5)).selectable().padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -155,13 +150,13 @@ struct MarkdownDocumentView: View {
                     .padding(.horizontal, 32).padding(.vertical, 24)
                     .frame(maxWidth: 880, alignment: .leading)
                     .frame(maxWidth: .infinity)
-                    .textSelection(.enabled)
+                    .selectable()
             }
             .environment(\.openURL, OpenURLAction { url in
                 DocLinks.handle(url, store: store, from: file, source: source) { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
             })
             .environment(\.docImages, file.flatMap { source.image(doc: $0.path) })
         }
-        .background(Color.up)
+        .background(Color.pane)
     }
 }

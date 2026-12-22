@@ -19,26 +19,11 @@ extension AppStore {
         present(s)
     }
 
-    /// Whether 返回 first steps out of the open run's inner page: a subtask's or a member's page, or a
-    /// collaborator's session in the middle of the workbench.
-    private var runStepsBack: Bool {
-        guard case .run = screen, let r = run, !r.isChat, !r.isLoop else { return false }
-        return r.page.isDetail || r.sessionTab != nil
-    }
+    package var canGoBack: Bool { !backStack.isEmpty }
 
-    package var canGoBack: Bool { runStepsBack || !backStack.isEmpty }
-
-    /// 返回 (⌘[ and the toolbar's arrow): out of the run's inner page, otherwise to the page before.
+    /// 返回 (⌘[ and the bar's arrow): one step back through the pages; nothing when there is nowhere
+    /// to go back to.
     package func back() {
-        if runStepsBack, let r = run {
-            if r.sessionTab != nil && !r.page.isDetail { r.sessionTab = nil } else { r.show(.workbench) }
-            return
-        }
-        goBack()
-    }
-
-    /// One step back through the pages; nothing when there is nowhere to go back to.
-    func goBack() {
         guard let to = backStack.popLast() else { return }
         if let from = screen { forwardStack.append(from) }
         present(to)
@@ -48,6 +33,16 @@ extension AppStore {
         guard let to = forwardStack.popLast() else { return }
         if let from = screen { backStack.append(from) }
         present(to)
+    }
+
+    /// A chat others joined is a task now, under the same id: the history names it so both ways, and
+    /// the page shown is read again as one.
+    func becameRun(_ id: String) {
+        let swap = { (s: Screen) in s == .solo(id) ? Screen.run(id) : s }
+        backStack = backStack.map(swap)
+        forwardStack = forwardStack.map(swap)
+        if screen == .solo(id) { present(.run(id)) }
+        Task { await loadRuns() }
     }
 
     /// A page that is gone (a deleted task, chat or project) leaves the history both ways; shown

@@ -1,12 +1,14 @@
-import AppKit
 import JanusBase
 import JanusDesign
 import JanusSession
 import JanusState
+import JanusWire
 import SwiftUI
 
-/// An open goal run: the workbench, the audit log with replay, and each member's page, plus a
-/// subtask's detail; the queue's page while it waits.
+/// A task's page: the conversation with its lead under the team's timeline, and beside it what a
+/// member or a subtask did, the changes, the acceptance criteria, the audit log. Waiting in the
+/// dispatch queue, what it will do and where it waits.
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 package struct RunView: View {
     let run: RecordModel
 
@@ -15,155 +17,142 @@ package struct RunView: View {
     }
 
     package var body: some View {
-        Group {
-            if run.state.run.status == .queued {
-                // Nothing of it has started: what it will do, where it waits, and the two choices.
-                QueuedView(run: run)
-            } else {
-                VStack(spacing: 0) {
-                    if run.isReplaying && (run.page == .workbench || run.page.isDetail) { ReplayBar(run: run) }
-                    page
+        if run.state.run.status == .queued || run.state.run.status == .cancelled && run.members.isEmpty {
+            QueuedView(run: run)
+        } else {
+            let st = run.shown
+            SessionPage(run: run, plan: L.text("验收标准"), note: L.text("发给 \(run.who("lead").name)。要和别人说，点上面他的那一段")) {
+                if run.isReplaying { ReplayBar(run: run) }
+                if let t = st.timeline { TimelinePane(run: run, st: st, timeline: t).tourSpot(.subtasks, run.store.tourStage) }
+            } pane: { open in
+                switch open {
+                case .subtask(let id): SubtaskPane(run: run, st: st, id: id).id(id)
+                case .member(let id): MemberPane(run: run, st: st, id: id).id(id)
+                case .plan: PlanPane(run: run, st: st)
+                case .audit: AuditPane(run: run)
+                case .changes, .files: EmptyView()
                 }
             }
         }
-        .onExitCommand {
-            // Esc leaves replay first, then a subtask or member page.
-            if run.isReplaying { run.replay = nil } else if run.page.isDetail { run.show(.workbench) }
-        }
     }
-
-    @ViewBuilder private var page: some View {
-        switch run.page {
-        // The workbench stays put under the audit: back on it, it is where it was, not built
-        // again (a big run's workbench took a quarter of a second, and its place was lost). Hidden,
-        // it takes no clicks and no keys.
-        case .workbench, .audit:
-            let shown = run.page == .workbench
-            ZStack {
-                WorkbenchView(run: run)
-                    .opacity(shown ? 1 : 0)
-                    .allowsHitTesting(shown)
-                    .accessibilityHidden(!shown)
-                if !shown { AuditView(run: run).background(Color.pane) }
-            }
-            .onChange(of: shown) { if !shown { NSApp.keyWindow?.makeFirstResponder(nil) } }
-        case .subtask(let id): SubtaskView(run: run, subtaskId: id)
-        case .member(let id): MemberView(run: run, memberId: id)
-        }
-    }
-
 }
 
-/// The goal run's toolbar: the workbench and the audit log as two segments, and deleting the run.
-package struct RunToolbar: ToolbarContent {
+/// Who worked on what, when, over the conversation: a stretch opens its subtask in the panel, a name
+/// opens that member's work, and a stretch of the lead's own goes to it in the conversation.
+struct TimelinePane: View {
     let run: RecordModel
+    let st: Served.Record
+    let timeline: ServedTimeline
 
-    package init(run: RecordModel) {
-        self.run = run
+    var body: some View {
+        let rows = Self.rows(timeline) { run.who($0).person }
+        ScrollView {
+            Timeline(rows: rows, ticks: timeline.ticks.map { Timeline.Tick(at: $0.at, label: $0.label) }, from: timeline.from, to: timeline.to,
+                     live: timeline.live && !run.isReplaying, selected: selected(rows)) { row, block in
+                if let id = subtask(of: block, in: row) { run.showSubtask(id) } else { seek(block.from) }
+            } pickRow: { row in
+                run.panel = .member(row.id)
+            }
+        }
+        // A big team's scrolls in its place: the conversation keeps most of the page.
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(CGFloat(rows.count) * 28 + 32, 232))
+        .pane()
+        .accessibilityValue(timeline.line)
     }
 
-    package var body: some ToolbarContent {
-        // Back from a subtask's or a member's page is the window's own 返回 arrow (MainView).
-        ToolbarItem(placement: .principal) {
-            // On a subtask or member page no segment is selected, so choosing 工作台 goes back.
-            Picker(L.text("视图"), selection: Binding(get: { tab }, set: { if let page = $0 { run.show(page) } })) {
-                Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag(RunPage?.some(.workbench))
-                Text(L.text("审计日志")).tag(RunPage?.some(.audit))
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 240)
-            .help(L.text("切换视图（⌘1 / ⌘2）"))
-            .accessibilityValue(inboxCount == 0 ? "" : L.text("\(inboxCount) 件待处理"))
-        }
-        ToolbarItem {
-            // One click removes a finished run; a run still working has to be stopped first.
-            let allowed = run.state.allowed
-            Button { Task { await run.store.deleteRun(run.id) } } label: {
-                Label(L.text("删除任务"), systemImage: "trash")
-            }
-            .disabled(!run.loaded || !allowed.ok("delete"))
-            .help(!run.loaded ? L.text("正在读取任务") : !allowed.ok("delete") ? allowed.why("delete") : L.text("删掉这个任务和它的全部记录、输出，删了就找不回来"))
-            .accessibilityLabel(L.text("删除任务"))
+    /// The timeline's rows as the design draws them.
+    static func rows(_ t: ServedTimeline, person: (String) -> Person) -> [Timeline.Row] {
+        t.tracks.map { track in
+            var seen = Set<String>()
+            return Timeline.Row(id: track.member, person: person(track.member), name: track.name, blocks: track.segments.enumerated().map { i, s in
+                // A line comes down from the lead where a try begins, not where its work goes on
+                // after a wait.
+                let handed = s.attempt.map { n in s.subtask.map { seen.insert("\($0)#\(n)").inserted } ?? false } ?? false
+                return Timeline.Block(id: "\(track.member)#\(i)", title: [s.subtask, s.title].compactMap { $0 }.joined(separator: " "), from: s.from, to: s.to,
+                                      look: look(s), handedOut: handed, status: s.pill.0)
+            })
         }
     }
 
-    private var inboxCount: Int { run.state.cards.count }
-
-    /// The segment shown selected: none on a subtask's or a member's page.
-    private var tab: RunPage? {
-        switch run.page {
-        case .audit, .workbench: run.page
-        default: nil
+    private static func look(_ s: ServedTimeline.Segment) -> Timeline.Block.Look {
+        switch s.state {
+        case .working: .working
+        case .waiting: s.pill.1.needsPerson ? .asking : .waiting
+        case .failed, .interrupted: .cut
+        case .done, .cancelled, nil: .done
         }
+    }
+
+    private func subtask(of block: Timeline.Block, in row: Timeline.Row) -> String? {
+        guard let i = row.blocks.firstIndex(of: block), let track = timeline.tracks.first(where: { $0.member == row.id }) else { return nil }
+        return track.segments[i].subtask
+    }
+
+    /// The newest stretch of the subtask the panel shows.
+    private func selected(_ rows: [Timeline.Row]) -> String? {
+        guard case .subtask(let id) = run.panel else { return nil }
+        for track in timeline.tracks {
+            if let i = track.segments.lastIndex(where: { $0.subtask == id }) { return "\(track.member)#\(i)" }
+        }
+        return nil
+    }
+
+    /// Brings the lead's turn at that moment into view.
+    private func seek(_ at: Double) {
+        let rows = SessionCard.rows(run: run, st: st, info: st.session(.member("lead")), target: .member("lead"))
+        let turns = rows.compactMap { row -> (id: Int, start: Double)? in if case .head(let id, let head, _, _) = row { (id, head.start) } else { nil } }
+        // A stretch starts with its turn, give or take the moment between the two records.
+        guard let turn = turns.last(where: { $0.start <= at + 2000 }) ?? turns.first else { return }
+        run.showAsked(.member("lead"), row: turn.id)
     }
 }
 
 /// A run waiting in the dispatch queue: it starts by itself once a slot is free; the person may
-/// start it now (past the slots) or cancel it.
+/// start it now (past the slots) or cancel it. One stopped while it waited has nothing more to show.
 // @project-doc docs/architecture/20261206-macos_screens.md#queued_run
 struct QueuedView: View {
     let run: RecordModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Card {
-                    HStack {
-                        let (label, tone) = runLabel(run.runJSON)
-                        Pill(label, tone)
-                        Spacer()
+        let st = run.state
+        VStack(spacing: 6) {
+            SessionBar(run: run, st: st, plan: nil)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    UserBubble(run: run, text: st.run.goal, images: st.run.images)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(verbatim: runLabel(run.runJSON).0).font(.strong)
+                        let waits = st.run.status == .queued
+                        Text(waits ? L.text("同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。") : L.text("排队时就停下了，没有人开始做。"))
+                            .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+                        if waits {
+                            HStack(spacing: 8) {
+                                Button(L.text("马上开工")) { Task { await run.act(.start) } }.buttonStyle(.primary)
+                                    .disabled(!st.allowed.ok("start")).help(st.allowed.ok("start") ? L.text("跳过排队，马上开工") : st.allowed.why("start"))
+                                Button(L.text("取消任务")) { cancelRun(run) }.buttonStyle(.line)
+                            }
+                        }
                     }
-                    Text(run.state.title).font(.title).selectable()
-                    if run.state.run.goal.contains("\n") {
-                        Text(run.state.run.goal).font(.note).foregroundStyle(.secondary).selectable()
-                    }
-                    StoredImages(run: run, paths: run.state.run.images, size: 64)
-                    Text(L.text("并行任务已满，排队中。前面的任务结束或暂停后自动开始。"))
-                        .font(.note).foregroundStyle(.secondary)
-                    HStack {
-                        Button(L.text("取消任务"), role: .destructive) { Task { await run.act(.cancel) } }
-                        Button(L.text("马上开工")) { Task { await run.act(.start) } }
-                            .buttonStyle(.primary)
-                            .help(L.text("跳过排队，马上开工"))
-                    }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
                 }
+                .frame(maxWidth: SessionRhythm.reading)
+                .padding(24)
+                .frame(maxWidth: .infinity)
             }
-            .padding(20)
-            .frame(maxWidth: 860, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .pane()
         }
     }
 }
 
-extension RecordModel {
-    package func togglePause() async {
-        await act(state.run.paused ? .resume : .pause)
-    }
-
-    /// The delivery under review as text, as the server writes it: the conclusion, what needs
-    /// looking at, where the result is, each subtask's numbers, and the report.
-    package func copySummary() {
-        guard let text = state.page.summary else { return }
-        store.services.effects.copy(text)
-        store.show(L.text("已复制交付摘要"))
-    }
-
-    package func exportLog() {
-        let p = NSSavePanel()
-        p.nameFieldStringValue = "janus-\(id).jsonl"
-        guard p.runModal() == .OK, let url = p.url else { return }
-        Task {
-            do {
-                let text = try await exported()
-                try text.write(to: url, atomically: true, encoding: .utf8)
-                store.show(L.text("已导出 \(url.lastPathComponent)"))
-            } catch { store.fail(error) }
-        }
-    }
-}
-
+/// Over the page while it shows an earlier moment: where that is among the events, the way to step
+/// through them, and back to now.
+// @project-doc docs/architecture/20261206-macos_run_page.md#replay
 struct ReplayBar: View {
     let run: RecordModel
+
     var body: some View {
         let n = run.lastSeq
         let pos = run.replay ?? n
@@ -171,20 +160,22 @@ struct ReplayBar: View {
         let log = run.log ?? []
         let e = pos >= 1 && pos <= log.count ? log[pos - 1] : nil
         HStack(spacing: 10) {
-            Text(L.text("回放模式")).font(.strong)
-            Text(L.text("只读 · 当时的状态")).font(.fine).foregroundStyle(.secondary)
-            Button { run.replay = max(1, pos - 1) } label: { Label(L.text("上一条事件"), systemImage: "chevron.left") }
-                .labelStyle(.iconOnly).help(L.text("上一条事件（←）")).keyboardShortcut(.leftArrow, modifiers: [])
+            Text(L.text("回放")).font(.strong).help(L.text("只读，当时的状态"))
+            IconButton(symbol: "chevron.left", label: L.text("上一条事件"), size: 11, help: L.text("上一条事件（←）")) { run.replay = max(1, pos - 1) }
+                .keyboardShortcut(.leftArrow, modifiers: [])
             Slider(value: Binding(get: { Double(pos) }, set: { run.replay = max(1, min(n, Int($0.rounded()))) }), in: 1...Double(max(n, 2)))
+                .controlSize(.small).frame(minWidth: 80, maxWidth: 260)
                 .accessibilityLabel(L.text("回放位置"))
                 .accessibilityValue(L.text("第 \(pos) 条，共 \(n) 条"))
-            Button { run.replay = min(n, pos + 1) } label: { Label(L.text("下一条事件"), systemImage: "chevron.right") }
-                .labelStyle(.iconOnly).help(L.text("下一条事件（→）")).keyboardShortcut(.rightArrow, modifiers: [])
-            Text(e.map { L.text("第 \(pos) / \(n) 条 · \(L.clock($0.ts)) · \(run.who($0.actor).name)：\(L.short($0.text, 40))") } ?? "").font(.fine).lineLimit(1).frame(width: 340, alignment: .leading)
-            Button(L.text("回到实时")) { run.replay = nil }.buttonStyle(.primary).help(L.text("退出回放（Esc）"))
+            IconButton(symbol: "chevron.right", label: L.text("下一条事件"), size: 11, help: L.text("下一条事件（→）")) { run.replay = min(n, pos + 1) }
+                .keyboardShortcut(.rightArrow, modifiers: [])
+            Text(verbatim: "\(pos) / \(n)").font(.mono(12)).foregroundStyle(Color.dim).fixedSize()
+            Text(verbatim: e.map { "\(L.clock($0.ts)) · \(run.who($0.actor).name)：\(L.short($0.text.isEmpty ? $0.raw["type"].str : $0.text, 60))" } ?? "").font(.note).foregroundStyle(Color.dim).lineLimit(1)
+            Spacer(minLength: 0)
+            Button(L.text("回到实时")) { run.replay = nil }.buttonStyle(.primary).controlSize(.small).help(L.text("退出回放（Esc）"))
         }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(Color.dim.opacity(0.1))
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .pane()
         .task { run.loadLog() }
     }
 }

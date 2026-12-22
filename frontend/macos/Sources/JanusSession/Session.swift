@@ -4,63 +4,61 @@ import JanusState
 import JanusWire
 import SwiftUI
 
+/// Where a conversation is drawn.
+package enum SessionPlace {
+    /// In the middle of its record's own page: what stopped it and how to go on sit over its composer.
+    case page
+    /// In the middle of another page (a watch's, a consolidation's), which says those itself.
+    case plain
+    /// In the panel beside another conversation, narrower and closer set.
+    case panel
+}
+
 /// One conversation view for every session.
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 package struct SessionCard: View {
     let run: RecordModel
     let st: Served.Record
+    /// Whose conversation it is, for VoiceOver.
     let title: String
     let info: Served.Session
     let target: SessionTarget
-    /// Drawn as a card with its own header; the run page draws it bare, under its own header.
-    var chrome = true
+    /// In the composer: who a message goes to, or where they work.
+    let note: String
+    let place: SessionPlace
     /// How much of the agent's work to show (`SessionDensity`). One choice for all conversations,
     /// remembered on this Mac.
-    @AppStorage("janus.sessionDensity", store: .janus) private var density = SessionDensity.summary
+    @AppStorage(SessionDensity.key, store: .janus) private var density = SessionDensity.summary
     /// Counts the person's messages: sending one brings the conversation to its newest item.
     @Local private var sent = 0
 
-    package init(run: RecordModel, st: Served.Record, title: String, info: Served.Session, target: SessionTarget, chrome: Bool = true) {
+    package init(run: RecordModel, st: Served.Record, title: String, info: Served.Session, target: SessionTarget, note: String = "", place: SessionPlace = .plain) {
         self.run = run
         self.st = st
         self.title = title
         self.info = info
         self.target = target
-        self.chrome = chrome
+        self.note = note
+        self.place = place
     }
 
     package var body: some View {
-        let card = VStack(alignment: .leading, spacing: 0) {
-            if chrome {
-                HStack {
-                    Text(title).font(.strong)
-                    Spacer()
-                    if let quiet = info.quiet { QuietNote(quiet: quiet) }
-                    DensityPicker(density: $density)
-                    Pill(info.mode.state, info.mode.tone)
-                }
-                .padding(12)
-                Divider()
-            }
-            PlanStrip(steps: info.plan)
-            SessionScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, working: info.working, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
+        let side: CGFloat = place == .panel ? 16 : 24
+        VStack(spacing: 0) {
+            SessionScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, working: info.working,
+                          last: info.evs.last?.seq ?? 0, sent: sent, density: density, quiet: info.quiet,
+                          inset: EdgeInsets(top: place == .panel ? 14 : 22, leading: side, bottom: 14, trailing: side),
+                          docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
                 run.sessionOpen[target, default: [:]][id] = open
             }
                 // Each conversation keeps its own place; another subtask's session opens at its newest.
                 .id(target)
-            PendingTray(pending: info.pending)
-            Divider()
             // Its own view: what the person types is read there, so a key press redraws the
             // composer and not the conversation above it.
-            ComposerArea(run: run, st: st, info: info, target: target, chrome: chrome) { sent += 1 }
+            ComposerArea(run: run, st: st, info: info, target: target, note: note, place: place) { sent += 1 }
         }
-        Group {
-            if chrome {
-                Card(padding: 0, spacing: 0) { card }
-            } else {
-                card
-            }
-        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
         // A new level applies to every turn: what the person opened or folded by hand gives way to
         // it, and the server lays the conversations out again at that level.
         .onChange(of: density) {
@@ -84,7 +82,8 @@ struct ComposerArea: View {
     let st: Served.Record
     let info: Served.Session
     let target: SessionTarget
-    let chrome: Bool
+    let note: String
+    let place: SessionPlace
     /// A message went out.
     let sent: () -> Void
     @Environment(\.sendKey) private var sendKey
@@ -119,59 +118,77 @@ struct ComposerArea: View {
     var body: some View {
         let live = run.canAct
         let m = info.mode
-        let typed = m.keys ? L.text("\(m.placeholder) · ⌘V 贴截图 · \(sendKey.symbol) 发送") : m.placeholder
-        let placeholder = canTakeBack ? L.text("\(typed) · Esc 撤回上一条") : typed
-        VStack(alignment: .trailing, spacing: 8) {
-            // What the agent waits on sits right above where the person answers, as in Lody;
-            // the conversation keeps one line where it was asked.
-            // A long one (an approval with a big diff) scrolls in its place instead of pushing the
-            // conversation and the composer out of the window.
-            let list = requests
-            if live, !list.isEmpty {
-                let i = shownIndex(list)
-                let shown = list[i]
+        let placeholder = canTakeBack ? L.text("\(m.placeholder) · Esc 撤回上一条") : m.placeholder
+        // The composer is a little wider than the conversation over it: their words line up.
+        let inner: CGFloat = place == .panel ? 0 : 16
+        VStack(spacing: 8) {
+            // What the agent waits on sits right above where the person answers; the conversation
+            // keeps one line where it was asked. A long one (an approval with a big diff) scrolls in
+            // its place instead of pushing the conversation and the composer out of the window.
+            let list = live ? requests : []
+            let noted = place == .page && Notices.any(run, st)
+            if noted || !list.isEmpty {
                 Yielding {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if list.count > 1 { pager(i, of: list) }
-                        RequestCard(run: run, st: st, card: shown.card, docked: true,
-                                    showAsked: shown.row.map { row in { run.showAsked(target, row: row) } })
+                    VStack(alignment: .leading, spacing: 8) {
+                        if noted { Notices(run: run, st: st) }
+                        if !list.isEmpty {
+                            let i = shownIndex(list)
+                            let shown = list[i]
+                            if list.count > 1 { pager(i, of: list) }
+                            RequestCard(run: run, st: st, card: shown.card, docked: true,
+                                        showAsked: shown.row.map { row in { run.showAsked(target, row: row) } })
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .padding(.horizontal, inner)
             }
+            PlanStrip(steps: info.plan).padding(.horizontal, inner)
+            PendingTray(pending: info.pending).padding(.horizontal, inner)
             let to = target
             let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
-            Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .member("lead") ? run.leadFocus : 0,
-                     onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
+            if let b = blocked { Text(b).font(.note).foregroundStyle(Color.you).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, inner) }
+            Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled,
+                     minHeight: place == .panel ? 22 : 40, focus: to == .member("lead") ? run.leadFocus : 0,
+                     onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil },
+                     large: place != .panel, onSubmit: { send(.message) }) { footer(live) }
                 .popover(isPresented: Binding(get: { run.janusPanel[to] != nil }, set: { if !$0 { run.janusPanel[to] = nil } }),
                          width: run.janusPanel[to] == .mcp ? Popover.wide : Popover.table, arrowEdge: .top) {
                     SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills)
                 }
                 .onAppear { picker.opened = { run.janusPanel[to] = $0 } }
-            if let b = blocked { Text(b).font(.fine).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading) }
-            // Always one row; narrower than it needs, the session's settings scroll sideways
-            // under the composer, as on the new-chat page, so nothing pushes the conversation
-            // wider than its place.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    settings(live)
-                    Spacer()
-                    if !chrome { Pill(m.state, m.tone) }
-                    buttons(m)
-                }
-                HStack(spacing: 10) {
-                    ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { settings(live) } }
-                    if !chrome { Pill(m.state, m.tone).fixedSize() }
-                    buttons(m).fixedSize()
-                }
-            }
         }
-        .padding(12)
+        .frame(maxWidth: SessionRhythm.reading + 32)
+        .padding(.horizontal, place == .panel ? 12 : 8).padding(.top, 6).padding(.bottom, place == .panel ? 12 : 14)
+        .frame(maxWidth: .infinity)
         .onChange(of: dock(live), initial: true) { _, now in
             if now != nil || run.dock?.target == target { run.dock = now }
         }
         .onDisappear { if run.dock?.target == target { run.dock = nil } }
+    }
+
+    /// Under what is typed: the session's settings and whose it is, then the buttons as the server
+    /// works them out. Always one row; narrower than it needs, the settings scroll sideways, so
+    /// nothing pushes the conversation wider than its place.
+    private func footer(_ live: Bool) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { settings(live); words.fixedSize(); Spacer(minLength: 8); buttons }
+            HStack(spacing: 6) { settings(live); words; Spacer(minLength: 0); buttons }.frame(minWidth: 380)
+            HStack(spacing: 6) {
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { settings(live) } }
+                buttons.fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Who hears what is typed; while the session is in other hands than usual, how it stands.
+    @ViewBuilder private var words: some View {
+        let m = info.mode
+        let words = m.enabled && !m.tone.needsPerson && !note.isEmpty ? note : m.state
+        // The field says it already once the session is over.
+        Text(verbatim: words == m.placeholder ? "" : words).font(.note).foregroundStyle(m.tone.needsPerson ? Color.you : .faint).lineLimit(1)
     }
 
     /// 「‹ 2 / 3 ›」 over the requests waiting above the composer.
@@ -179,7 +196,7 @@ struct ComposerArea: View {
         HStack(spacing: 4) {
             IconButton(symbol: "chevron.left", label: L.text("上一个请求"), size: 11) { turned = list[i - 1].card.key }
                 .disabled(i == 0)
-            Text(verbatim: L.text("\(i + 1) / \(list.count) 个请求")).font(.fine).foregroundStyle(.secondary).monospacedDigit()
+            Text(verbatim: L.text("\(i + 1) / \(list.count) 个请求")).font(.note.monospacedDigit()).foregroundStyle(Color.dim)
             IconButton(symbol: "chevron.right", label: L.text("下一个请求"), size: 11) { turned = list[i + 1].card.key }
                 .disabled(i == list.count - 1)
         }
@@ -190,26 +207,26 @@ struct ComposerArea: View {
         if info.controlsState != .hidden {
             SessionControls(run: run, target: target, controls: info.controls, ready: live && info.controlsState == .ready)
         }
-        if let u = info.usage { ContextMeter(usage: u) }
+        if let u = info.usage { ContextMeter(usage: u).padding(.horizontal, 4) }
     }
 
-    /// The buttons as the server works them out.
-    private func buttons(_ m: Served.Session.Mode) -> some View {
-        HStack {
-            ForEach(Array(m.buttons.enumerated()), id: \.offset) { _, b in btn(b) }
+    private var buttons: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(info.mode.buttons.enumerated()), id: \.offset) { _, b in btn(b) }
         }
     }
 
-    private func btn(_ b: Served.Session.Mode.Button) -> some View {
-        let (act, label, primary, danger) = (b.act, b.label, b.primary, b.danger)
-        return Group {
-            if primary {
-                SendButton(label: label, enabled: !(draft.isEmpty && images.isEmpty) && blocked == nil) { send(act) }
-                    .help(blocked ?? (draft.isEmpty && images.isEmpty ? L.text("写点什么，或者贴张图") : "\(label) \(sendKey.symbol)"))
-            }
-            // ⌘. stops the turn, as it stops a running command elsewhere on the Mac.
-            else if danger { Button(label, role: .destructive) { send(act) }.keyboardShortcut(".", modifiers: .command).help("⌘.") }
-            else { Button(label) { send(act) } }
+    @ViewBuilder private func btn(_ b: Served.Session.Mode.Button) -> some View {
+        let nothing = draft.isEmpty && images.isEmpty
+        if b.primary {
+            SendButton(label: b.label, enabled: !nothing && blocked == nil) { send(b.act) }
+                .help(blocked ?? (nothing ? L.text("写点什么，或者贴张图") : "\(b.label) \(sendKey.symbol)"))
+        } else if b.danger, place != .panel {
+            // ⌘. stops the turn, as it stops a running command elsewhere on the Mac: the one in the
+            // middle of the page, not the one beside it.
+            Button(b.label) { send(b.act) }.buttonStyle(.option).keyboardShortcut(".", modifiers: .command).help("⌘.")
+        } else {
+            Button(b.label) { send(b.act) }.buttonStyle(.option)
         }
     }
 
@@ -296,28 +313,22 @@ struct PendingTray: View {
     let pending: [Served.Session.Pending]
 
     var body: some View {
-        let list = pending
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: L.text("待发送 \(list.count)")).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
-                Yielding {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(list, id: \.id) { m in
-                            HStack(spacing: 8) {
-                                if m.delivery == .pending { ProgressView().controlSize(.mini) }
-                                Pill(m.label, m.tone)
-                                Text(m.text).font(.note).lineLimit(2)
-                            }
+        if !pending.isEmpty {
+            Yielding {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(pending, id: \.id) { m in
+                        HStack(spacing: 8) {
+                            if m.delivery == .pending { ProgressView().controlSize(.mini) }
+                            Text(m.label).foregroundStyle(m.tone.needsPerson ? Color.you : .faint)
+                            Text(m.text).foregroundStyle(Color.dim).lineLimit(2)
                         }
+                        .font(.note)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.dim.opacity(0.05))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(L.text("待发送 \(pending.count)"))
         }
     }
 }
-
-// MARK: - Agent page

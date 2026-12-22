@@ -13,53 +13,53 @@ package enum SessionRhythm {
     /// Before what opens a turn or a section.
     static let round: CGFloat = 20
     /// Between the blocks of one turn: the agent's line, its text, its changed files.
-    static let block: CGFloat = 12
+    static let block: CGFloat = 10
     /// Between the lines of a turn's work.
     static let line: CGFloat = 4
-    /// The width prose reads well at; wider windows leave the rest empty.
-    package static let reading: CGFloat = 780
+    /// The width a conversation reads well at, in the middle of a wider window.
+    package static let reading: CGFloat = 720
 }
 
-/// The agent's line at the top of its turn: who, and what the turn did. A turn with work folds
-/// and opens here; while it runs, the line says what the agent is at, and in the summary the step
-/// it is on (`Head.step`), as that call's line words it.
+/// The top of an agent's turn: who it is, and one line of what the turn did, which folds and opens
+/// its work. While it runs, the line says what the agent is at, and in the summary the step it is on
+/// (`Head.step`), as that call's line words it.
 package struct TurnHead: View {
     let run: RecordModel
     let st: Served.Record
     let turn: Served.Session.Head
+    /// Since when a running turn has sent nothing.
+    var quiet: SessionQuiet?
     /// Nil when the turn has no work to fold, only its reply.
     let open: Bool?
     let toggle: () -> Void
 
     package var body: some View {
-        let w = run.who(turn.member)
         VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 8) {
-            Face(w.person, size: 20)
-            Text([w.name, w.model].filter { !$0.isEmpty }.joined(separator: " · ")).font(.fine).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        if let open {
-            FoldButton(open: open, action: toggle) {
+            Speaker(who: run.who(turn.member))
+            if let open {
+                FoldLine(open: open, action: toggle) { line }
+                    .accessibilityLabel(open ? L.text("收起这一轮的工作过程") : L.text("展开这一轮的工作过程"))
+            } else if turn.running {
+                // Just sent, nothing to fold yet: the line still says the agent is at it.
                 line
-                Spacer(minLength: 0)
             }
-            .accessibilityLabel(open ? L.text("收起这一轮的工作过程") : L.text("展开这一轮的工作过程"))
-            .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
-        } else if turn.running {
-            // Just sent, nothing to fold yet: the line still says the agent is at it.
-            HStack(spacing: 0) { line; Spacer(minLength: 0) }
         }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var line: some View {
         if turn.running {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                Shimmer(text: summary(now: ctx.date.timeIntervalSince1970 * 1000))
+                let now = ctx.date.timeIntervalSince1970 * 1000
+                HStack(spacing: 8) {
+                    Shimmer(text: summary(now: now))
+                    if let quiet, let words = quiet.line(at: now) {
+                        Text(verbatim: words).font(.note).foregroundStyle(Color.faint).lineLimit(1).help(quiet.help)
+                    }
+                }
             }
         } else {
-            Text(verbatim: summary(now: 0)).font(.note).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: summary(now: 0)).font(.note).lineLimit(1)
         }
     }
 
@@ -87,7 +87,7 @@ struct Shimmer: View {
     var body: some View {
         let label = Text(verbatim: text).font(.note).lineLimit(1)
         if reduceMotion {
-            label.foregroundStyle(.secondary)
+            label.foregroundStyle(Color.dim)
         } else {
             // The light moves in Core Animation, not in SwiftUI: a frame redrawn by SwiftUI walks
             // the whole window's display list, and a light at 20 frames a second kept a busy run
@@ -102,9 +102,8 @@ struct Shimmer: View {
     }
 }
 
-/// `Shimmer`'s moving light: the text in the secondary color, and over it the same text in the
-/// primary color behind a gradient mask that Core Animation sweeps across, so no frame of it
-/// runs on the main thread.
+/// `Shimmer`'s moving light: the text in grey, and over it the same text in ink behind a gradient
+/// mask that Core Animation sweeps across, so no frame of it runs on the main thread.
 private struct ShimmerLabel: NSViewRepresentable {
     let text: String
 
@@ -151,14 +150,14 @@ final class ShimmerView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// The text in the two colors of the appearance it shows in, at the screen's scale. The colors
-    /// are resolved here, in that appearance: a system color left dynamic resolves when the layer
+    /// are resolved here, in that appearance: a color left dynamic resolves when the layer
     /// draws, in the default light appearance, and drew the text black on a dark window.
     private func paint() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let font = NSFont.preferredFont(forTextStyle: .callout)
+        let font = Typeface.ui(13)
         let scale = window?.backingScaleFactor ?? 2
-        for (t, color) in [(base, NSColor.secondaryLabelColor), (lit, NSColor.labelColor)] {
+        for (t, color) in [(base, NSColor(Color.faint)), (lit, NSColor(Color.ink))] {
             var resolved = color.cgColor
             effectiveAppearance.performAsCurrentDrawingAppearance { resolved = color.cgColor }
             let fixed = NSColor(cgColor: resolved) ?? color
@@ -231,15 +230,9 @@ struct ActivityRow: View {
         } else {
             let open = open ?? true
             VStack(alignment: .leading, spacing: SessionRhythm.line) {
-                FoldButton(open: open, action: toggle) {
-                    Text(verbatim: summary).font(.note).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+                FoldLine(open: open, action: toggle) { Text(verbatim: summary).lineLimit(1) }
                 if open {
-                    VStack(alignment: .leading, spacing: SessionRhythm.line) { calls }
-                    .padding(.leading, 12)
-                    .overlay(alignment: .leading) { Rectangle().fill(Color.line).frame(width: 1).padding(.leading, 8) }
+                    VStack(alignment: .leading, spacing: SessionRhythm.line) { calls }.padding(.leading, 17)
                 }
             }
         }
@@ -250,12 +243,12 @@ struct ActivityRow: View {
         if events.isEmpty {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
-                Text(L.text("正在读取…")).font(.note).foregroundStyle(.secondary)
+                Text(L.text("正在读取…")).font(.note).foregroundStyle(Color.faint)
             }
         } else {
             let hidden = Self.hidden(events.count, all: all)
             if hidden > 0 {
-                Button(L.text("显示更早的 \(hidden) 次调用")) { all = true }.buttonStyle(.link).font(.note)
+                Button(L.text("显示更早的 \(hidden) 次调用")) { all = true }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
             }
             ForEach(events[hidden...]) { line($0) }
         }
@@ -276,26 +269,15 @@ struct ActivityRow: View {
 struct ThoughtLine: View {
     let text: String
     let label: String
-    @Local private var open = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            FoldButton(open: open) { withAnimation(Motion.quick(reduceMotion)) { open.toggle() } } label: {
-                Text(verbatim: label).font(.note).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            }
-            .help(open ? L.text("收起思考") : L.text("展开思考"))
-            .accessibilityLabel(L.text("思考"))
-            .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
-            if open {
-                Text(verbatim: text.trimmingCharacters(in: .whitespacesAndNewlines))
-                    .font(.note).italic().foregroundStyle(.secondary)
-                    .padding(.leading, 24)
-                    .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-                    .selectable()
-            }
+        Fold(label) {
+            Text(verbatim: text.trimmingCharacters(in: .whitespacesAndNewlines))
+                .font(.note).italic().foregroundStyle(Color.dim)
+                .fixedSize(horizontal: false, vertical: true)
+                .selectable()
         }
+        .accessibilityLabel(L.text("思考"))
     }
 }
 
@@ -318,19 +300,19 @@ struct TextRow: View {
                     .foregroundStyle(reply ? Color.ink : Color.dim)
                 if let folded { WholeToggle(open: folded.open, action: toggle) }
             }
-            .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// Under a reply or a result the summary shows in brief: 「显示全文」, and once open, 「收起」.
+/// Under a reply the summary shows in brief: 「显示全文」, and once open, 「收起」.
 struct WholeToggle: View {
     let open: Bool
     let action: () -> Void
 
     var body: some View {
         Button(open ? L.text("收起") : L.text("显示全文"), action: action)
-            .buttonStyle(.link).font(.note)
+            .buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
             .help(open ? L.text("收回到开头一段") : L.text("显示完整内容"))
     }
 }
@@ -342,7 +324,7 @@ struct WholeToggle: View {
 // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 struct WorkingLine: View {
     let thought: String
-    /// Four lines of the callout font.
+    /// Four lines of the note font.
     static let height: CGFloat = 72
 
     var body: some View {
@@ -350,7 +332,7 @@ struct WorkingLine: View {
         HStack(alignment: .top, spacing: 6) {
             ProgressView().controlSize(.mini).frame(height: 18)
             if !t.isEmpty {
-                let words = Text(verbatim: t).font(.note).italic().foregroundStyle(.secondary)
+                let words = Text(verbatim: t).font(.note).italic().foregroundStyle(Color.dim)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 // Whole while it fits; past that, its newest lines under a fade.
@@ -362,64 +344,91 @@ struct WorkingLine: View {
                 .frame(maxHeight: Self.height)
             }
         }
-        .frame(maxWidth: SessionRhythm.reading, minHeight: 18, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
     }
 }
 
 /// The files a turn changed, under its reply: each with its lines added and removed, the change
 /// itself a click away.
 struct EditsCard: View {
+    let run: RecordModel
     let files: [Served.Session.EditedFile]
     /// The lines of each change, by event seq (`Served.Record.diffs`).
     let diffs: [Int: [ServedDiff]]
     let workdir: String
-    @Local private var shown: Set<String> = []
     @Local private var all = false
 
     var body: some View {
         let added = files.reduce(0) { $0 + $1.added }, removed = files.reduce(0) { $0 + $1.removed }
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(verbatim: L.text("改了 \(files.count) 个文件")).font(.note.weight(.medium))
-                Spacer()
+            HStack(spacing: 8) {
+                Text(verbatim: L.text("改了 \(files.count) 个文件")).font(.note).foregroundStyle(Color.dim)
                 Counts(added: added, removed: removed)
+                Spacer(minLength: 8)
+                Button(L.text("看改动")) { run.panel = .changes }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .padding(.vertical, 7)
             ForEach(Array((all ? files : Array(files.prefix(4))).enumerated()), id: \.offset) { _, f in
-                Divider()
-                Button { if shown.contains(f.path) { shown.remove(f.path) } else { shown.insert(f.path) } } label: {
-                    HStack(spacing: 8) {
-                        let rel = L.inTeam(f.path, workdir)
-                        Text(verbatim: (rel as NSString).lastPathComponent).font(.mono).lineLimit(1)
-                        Text(verbatim: (rel as NSString).deletingLastPathComponent).font(.fine).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                        Spacer(minLength: 8)
-                        Counts(added: f.added, removed: f.removed)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                    .hoverable(0)
-                }
-                .buttonStyle(.plain)
-                .help(L.tilde(f.path))
-                if shown.contains(f.path) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(f.changes.enumerated()), id: \.offset) { _, c in
-                            if let list = diffs[c.seq], c.index < list.count { InlineDiff(path: L.tilde(f.path), lines: list[c.index].lines) }
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.bottom, 8)
-                }
+                EditedFileRow(file: f, diffs: diffs, workdir: workdir)
             }
             if files.count > 4 && !all {
-                Divider()
-                Button { all = true } label: {
-                    Label(L.text("还有 \(files.count - 4) 个"), systemImage: "chevron.down").font(.fine).frame(maxWidth: .infinity).padding(.vertical, 6).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                Button(L.text("还有 \(files.count - 4) 个")) { all = true }
+                    .buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim).padding(.vertical, 7)
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
-        .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One file someone changed, its changes under it once opened.
+struct EditedFileRow: View {
+    let file: Served.Session.EditedFile
+    let diffs: [Int: [ServedDiff]]
+    let workdir: String
+    @Local private var open: Bool
+
+    init(file: Served.Session.EditedFile, diffs: [Int: [ServedDiff]], workdir: String, open: Bool = false) {
+        self.file = file
+        self.diffs = diffs
+        self.workdir = workdir
+        _open = Local(initialValue: open)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FileLine(path: L.inTeam(file.path, workdir), added: file.added, removed: file.removed, open: open) { open.toggle() }
+                .help(L.tilde(file.path))
+            if open {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(file.changes.enumerated()), id: \.offset) { _, c in
+                        if let list = diffs[c.seq], c.index < list.count { InlineDiff(lines: list[c.index].lines) }
+                    }
+                }
+                .padding(.bottom, 8)
+            }
+        }
+    }
+}
+
+/// A changed file in a list: its path, the name standing out, and how many lines came and went.
+struct FileLine: View {
+    let path: String
+    let added: Int
+    let removed: Int
+    var note = ""
+    let open: Bool
+    let action: () -> Void
+
+    var body: some View {
+        FoldLine(open: open, action: action) {
+            let dir = (path as NSString).deletingLastPathComponent
+            (Text(verbatim: dir.isEmpty ? "" : dir + "/").foregroundStyle(Color.faint) + Text(verbatim: (path as NSString).lastPathComponent).foregroundStyle(Color.ink))
+                .font(.mono).lineLimit(1).truncationMode(.head)
+            Spacer(minLength: 8)
+            if note.isEmpty { Counts(added: added, removed: removed) } else { Text(note).font(.fine) }
+        }
+        .padding(.vertical, 7)
+        .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
 }
 
@@ -428,10 +437,10 @@ struct Counts: View {
     let added: Int
     let removed: Int
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             Text(verbatim: "+\(added)").foregroundStyle(Color.add)
             Text(verbatim: "−\(removed)").foregroundStyle(Color.del)
         }
-        .font(.fine.monospacedDigit())
+        .font(.mono(12)).fixedSize()
     }
 }
