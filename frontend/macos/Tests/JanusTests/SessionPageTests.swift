@@ -213,7 +213,10 @@ private func rows(_ list: [JSON]) -> [Served.Session.Row] {
     s.open(.solo("c1"))
     s.open(.solo("c2"))
     s.open(.solo("c1"))
+    s.run?.sessionDrafts[.member("lead")] = "还没发的话"
+    s.run?.notes["q1"] = "写了一半"
     s.becameRun("c1")
     #expect(s.screen == .run("c1") && s.run?.id == "c1" && s.run?.owner == .run)
+    #expect(s.run?.sessionDrafts[.member("lead")] == "还没发的话" && s.run?.notes["q1"] == "写了一半", "what was not sent yet comes along")
     #expect(s.backStack == [.inbox, .run("c1"), .solo("c2")])
 }

@@ -36,12 +36,16 @@ extension AppStore {
     }
 
     /// A chat others joined is a task now, under the same id: the history names it so both ways, and
-    /// the page shown is read again as one.
+    /// the page shown is read again as one, with what was written on it and not sent yet.
     func becameRun(_ id: String) {
         let swap = { (s: Screen) in s == .solo(id) ? Screen.run(id) : s }
         backStack = backStack.map(swap)
         forwardStack = forwardStack.map(swap)
-        if screen == .solo(id) { present(.run(id)) }
+        if screen == .solo(id) {
+            let chat = run
+            present(.run(id))
+            if let chat, chat.id == id, let run, run !== chat { run.takeDrafts(of: chat) }
+        }
         Task { await loadRuns() }
     }
 

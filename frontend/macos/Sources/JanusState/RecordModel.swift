@@ -247,6 +247,14 @@ package final class RecordModel {
     }
     /// Images pasted into each session's composer, by the same key as the drafts.
     package var sessionImages: [SessionTarget: [PastedImage]] = [:]
+    /// What was drafted on `other` goes on here: the chat this task was until others joined it.
+    func takeDrafts(of other: RecordModel) {
+        sessionDrafts = other.sessionDrafts
+        sessionImages = other.sessionImages
+        picks = other.picks
+        notes = other.notes
+        forms = other.forms
+    }
     // The page's own state
     /// The popover that brings people into the work, or changes who is on it.
     package var crewOpen = false
