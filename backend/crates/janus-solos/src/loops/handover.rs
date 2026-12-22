@@ -15,12 +15,16 @@ use serde_json::json;
 use std::sync::Arc;
 
 impl Solos {
-    /// Hand Loop `was` over to what it becomes (`def`), between its wakes: refused while it is at
-    /// work, and a wake that comes meanwhile waits.
+    /// Hand Loop `was` over to what it becomes (`def`) and save it so, between its wakes: refused
+    /// while it is at work, and a wake that comes meanwhile waits until the Loop is saved, so it
+    /// reads who watches now.
     // @project-doc docs/domains/20261121-loops.md#handing_over
     pub(super) async fn hand_over(self: &Arc<Self>, was: &LoopDef, def: &LoopDef) -> Result<()> {
         self.hold_wakes(was)?;
-        let handed = self.open_anew(def, def.by != was.by).await;
+        let handed = match self.open_anew(def, def.by != was.by).await {
+            Ok(()) => self.save_loop(def),
+            failed => failed,
+        };
         let pending = {
             let mut timers = self.loops.timers.lock().unwrap();
             timers.get_mut(&def.id).and_then(|t| {

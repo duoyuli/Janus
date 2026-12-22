@@ -264,6 +264,30 @@ async fn a_loop_handed_over_wakes_in_a_new_session() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A wake that comes while a Loop is handed over waits, and is the new watcher's: it does not find
+/// the Loop as it was and hand the session back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wake_that_waited_for_a_hand_over_is_the_new_watchers() {
+    let h = harness("loops-hand-over-wake", &[("lead", false), ("m1", false)], json!({}));
+    let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI", "to": null })).await;
+    for (n, to) in ["m1", "lead", "m1", "lead"].into_iter().enumerate() {
+        let input = loop_input(&h.solos, json!({ "prompt": "看看 CI", "to": null, "by": { "employee": to } }));
+        let (solos, of) = (h.solos.clone(), id.clone());
+        let handing = tokio::spawn(async move { solos.update_loop(&of, input).await });
+        // Its wakes are held, or it is done already.
+        while !handing.is_finished() && !h.solos.loops.timers.lock().unwrap()[&id].wake.is_some() {
+            tokio::task::yield_now().await;
+        }
+        h.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
+        handing.await.unwrap().unwrap();
+        wait_until(&h.solos, &solo, "the wake", |e| count(e, "loop.slept") == n + 2).await;
+        let row = h.solos.k.db.record(&solo).unwrap().unwrap();
+        assert_eq!(row.snapshot["members"][0]["employee"], to);
+        assert_eq!(count(&events(&h.solos, &solo), "loop.handed_over"), n + 1, "handed over once");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// What the app sends is refused when it leaves out or misnames something, or names someone who is
 /// not there; nothing is kept of it.
 #[tokio::test(flavor = "multi_thread")]

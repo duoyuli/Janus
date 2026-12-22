@@ -322,10 +322,11 @@ impl Solos {
         let schedule_changed = def.schedule != was.schedule;
         if def.by != was.by || def.dispatches() != was.dispatches() {
             self.hand_over(&was, &def).await?;
+        } else {
+            self.save_loop(&def)?;
         }
         self.k.db.set_solo_title(&def.solo, &def.title())?;
         self.k.tell(Happened::Relisted(&def.solo));
-        self.save_loop(&def)?;
         if schedule_changed && def.state == LoopState::Active {
             let kept = self.loops.timers.lock().unwrap().get(id).and_then(asked);
             self.set_timer(&def, next_wake(&def, now_ms(), kept, &self.k.time_zone()));
