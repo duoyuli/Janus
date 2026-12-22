@@ -128,12 +128,6 @@
       ],
       "optional": []
     },
-    "code_mode": {
-      "required": [
-        "enabled"
-      ],
-      "optional": []
-    },
     "library_settings": {
       "required": [
         "autoUpdate"

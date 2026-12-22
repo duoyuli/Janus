@@ -72,7 +72,7 @@
 
 说明写明每个人都能用、用到时才读、改动从下一次开始生效。旁边的问号（`HowItWorks`）用三句话讲 Agent 怎样用到它们：只多看到一个入口，用得上时才读或才启动，值存在哪里，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 
-两个开关各在自己那一类里：Skill 的「自动更新 GitHub 来源」（`GET /api/library` 的 `autoUpdate`、`PUT /api/library/settings`，有来源时才显示，见 [Git 来源](../domains/20261116-resource_library.md#sources)），MCP 的「代码模式」（`codeMode`、`PUT /api/library/code-mode`，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)）。两个都默认开。
+只有 Skill 有一个开关「自动更新 GitHub 来源」（`GET /api/library` 的 `autoUpdate`、`PUT /api/library/settings`），有来源时才显示，见 [Git 来源](../domains/20261116-resource_library.md#sources)。
 
 <a id="screens_library_resources"></a>
 ## 资源库的资源与推荐

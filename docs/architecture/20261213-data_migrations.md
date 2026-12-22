@@ -203,4 +203,4 @@
 | 134 | 值班写明谁来值班和发现之后交给谁：`configs` 里的值班加 `by`（会话快照里的那个人，已经不在时是项目的负责人）和 `to`（项目默认交给谁）；`solos` 加 `loop_id`、`dispatch_key`、`source_url`，索引 `solos_loop` 和唯一索引 `solos_dispatch_key`（`loops_say_who_watches_and_who_gets_it`），见[值班](../domains/20261121-loops.md#loop_model) |
 | 135 | Agent 加 `standIn`（额度用完时直接换成哪个 Agent）和 `outOfQuotaAt`（什么时候发现额度用完）；已有的分别为空（先问用户）和 `null`，见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
 | 136 | `runs` 和 `solos` 各加一条覆盖索引 `runs_heads`、`solos_heads`（`RECORD_HEADS`），侧栏读全部记录的开头几列时不打开快照；数据不改，见[约束](20261031-data_model.md#table_constraints) |
-| 137 | 去掉几个开关，关掉过的也按打开算：管家的设置删掉 `library`、`shell`、`otherRuns`，见[ADR：管家的命令、资源库和其他任务的动静不再有开关](../decisions/20261222-steward_without_switches.md) |
+| 137 | 去掉几个开关，关掉过的也按打开算：管家的设置删掉 `library`、`shell`、`otherRuns`，见 [ADR：管家的命令、资源库和其他任务的动静不再有开关](../decisions/20261222-steward_without_switches.md)；代码模式的一行设置 `code_mode` 删掉（`code_mode_has_no_switch`），见 [ADR：代码模式不再有开关](../decisions/20261222-code_mode_always_on.md) |

@@ -22,7 +22,7 @@ pub trait Setting: Serialize + serde::de::DeserializeOwned {
 }
 
 /// A setting that is the one row of its kind (`configs` row `KIND`, id `app`): the app's
-/// language and time zone, code mode, the library's settings, the steward's
+/// language and time zone, the library's settings, the steward's
 /// settings. `Default` is what it is before the person sets it.
 pub trait AppSetting: Serialize + serde::de::DeserializeOwned + Default {
     const KIND: ConfigKind;
@@ -50,9 +50,6 @@ wire_enum! {
         HostEnv = "host_env",
         /// The language the app is used in (`lang`), one row; none means Chinese.
         Language = "language",
-        /// Code mode (`enabled`: whether the MCP router gives `run_code`), one row; none means
-        /// on.
-        CodeMode = "code_mode",
         /// The library's settings (`autoUpdate`: whether a source with news is fetched on its own),
         /// one row; none means auto-update on.
         LibrarySettings = "library_settings",
@@ -255,14 +252,14 @@ mod tests {
             enabled: bool,
         }
         impl AppSetting for Sample {
-            const KIND: ConfigKind = ConfigKind::CodeMode;
+            const KIND: ConfigKind = ConfigKind::LibrarySettings;
         }
         let db = testkit::db(&Layout::new(janus_base::testkit::scratch::dir("app-settings")), |_, _| vec![]);
         assert_eq!(db.app_setting::<Sample>().unwrap(), Sample::default());
         db.put_app_setting(&Sample { enabled: true }, 1).unwrap();
         assert_eq!(db.app_setting::<Sample>().unwrap(), Sample { enabled: true });
-        assert_eq!(db.get_config(ConfigKind::CodeMode, "app").unwrap(), Some(json!({ "enabled": true })));
-        db.put_config(ConfigKind::CodeMode, "app", &json!({ "enabled": "yes" }), 2).unwrap();
+        assert_eq!(db.get_config(ConfigKind::LibrarySettings, "app").unwrap(), Some(json!({ "enabled": true })));
+        db.put_config(ConfigKind::LibrarySettings, "app", &json!({ "enabled": "yes" }), 2).unwrap();
         assert!(db.app_setting::<Sample>().is_err());
         assert_eq!(db.app_setting_or_default::<Sample>(), Sample::default());
     }

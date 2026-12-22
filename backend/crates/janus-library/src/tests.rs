@@ -69,12 +69,6 @@ async fn skills_with_code_are_saved_and_kept_through_edits() {
         app.edit_skill(&item.id, &json!({ "name": "add-one", "content": text + "\n更多说明。" })).await.unwrap();
     assert_ne!(edited.revision, item.revision);
     assert_eq!(app.skill_code(&edited).as_deref(), Some(code), "the edit keeps the code");
-
-    assert!(app.code_mode());
-    assert!(app.save_code_mode(&json!({ "enabled": "no" })).is_err(), "only true or false");
-    assert!(app.code_mode(), "a refused change changes nothing");
-    app.save_code_mode(&json!({ "enabled": false })).unwrap();
-    assert!(!app.code_mode());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

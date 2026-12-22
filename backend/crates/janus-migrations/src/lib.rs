@@ -842,11 +842,12 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 137,
-        name: "几个开关去掉了，关掉过的也按打开算：管家始终能用资源库（library）、能运行命令（shell），不是它派出的任务的动静始终写进它的对话（otherRuns）",
+        name: "几个开关去掉了，关掉过的也按打开算：管家始终能用资源库（library）、能运行命令（shell），不是它派出的任务的动静始终写进它的对话（otherRuns）；代码模式始终开着（设置种类 code_mode 删掉）",
         steps: &[
             Step::Drop { at: Target::Config("steward"), field: "library" },
             Step::Drop { at: Target::Config("steward"), field: "shell" },
             Step::Drop { at: Target::Config("steward"), field: "otherRuns" },
+            Step::Custom(steps::library::code_mode_has_no_switch),
         ],
     },
 ];

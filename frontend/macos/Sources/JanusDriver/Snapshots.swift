@@ -474,8 +474,6 @@ package final class Snapshots {
         // The automatic update switch, as Settings › 关于 › 更新 saves it.
         case "auto-update": model.services.updater.automatic = arg != "off"
         case "update-channel": model.services.updater.channel = Updater.Channel(rawValue: arg) ?? .stable
-        // The MCP tab's code-mode switch, as the library saves it.
-        case "code-mode": await library.setCodeMode(arg != "off")
         // The Skill tab's switch for updating GitHub sources on their own.
         case "sources-auto-update": await library.setAutoUpdateSources(arg != "off")
         // A key press in the first composer of the key window, through the same handler as typing.

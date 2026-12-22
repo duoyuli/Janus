@@ -352,7 +352,7 @@ def tried(what, method, path, body=None):
 
 def write_old_settings(team, lead, rows, folder):
     """Through the old release's API, what it supports of: the steward's settings (its library,
-    its shell and the other runs' news turned off) and consent, code mode off, the library's automatic update off, an ignored and a snoozed inbox entry, the
+    its shell and the other runs' news turned off) and consent, code mode turned off, the library's automatic update off, an ignored and a snoozed inbox entry, the
     follow-up `fu-done` marked done (when `rows` has follow-ups), a chat with `lead`, another in
     `folder` and a Loop of `team` that waits for its schedule. What was written, by name."""
     seeded = {}
@@ -442,8 +442,12 @@ def check_old_settings(home, seeded, lead, project, folder):
               "管家的密钥还在 data/secrets/steward/，接口只说填过、不返回它")
     if "codeMode" in seeded or "autoUpdate" in seeded:
         lib = api("GET", "/api/library")
-        got = {k: lib[k] for k in ("codeMode", "autoUpdate") if k in seeded}
-        check(got == {k: seeded[k] for k in got}, f"关掉的代码模式和资源库自动更新升级后还是关的：{got}")
+        if "autoUpdate" in seeded:
+            check(lib["autoUpdate"] is False, f"关掉的资源库自动更新升级后还是关的：{lib['autoUpdate']}")
+        db = sqlite3.connect(home_db(home))
+        left = db.execute("SELECT count(*) FROM configs WHERE kind = 'code_mode'").fetchone()[0]
+        db.close()
+        check("codeMode" not in lib and left == 0, "关掉过的代码模式升级后没有开关了，始终开着")
     if "marks" in seeded:
         db = sqlite3.connect(home_db(home))
         rows = sorted(db.execute("SELECT key, run, state, snoozed_until FROM inbox_marks").fetchall())

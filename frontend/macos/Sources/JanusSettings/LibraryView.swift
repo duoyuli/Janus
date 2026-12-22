@@ -79,7 +79,7 @@ extension JSON {
     }
 }
 
-/// The MCP servers, whether agents may script them, and the way to add one.
+/// The MCP servers, and the way to add one.
 private struct McpTab: View {
     let store: AppStore
     let library: LibraryStore
@@ -96,8 +96,6 @@ private struct McpTab: View {
                     Button(L.text("编辑")) { Task { await library.editMcp(i) } }.buttonStyle(.line).controlSize(.small)
                 }
             }
-            SwitchRow(L.text("代码模式"), L.text("Agent 可以写一段脚本，一步调用多个工具"),
-                      isOn: Binding(get: { library.codeMode }, set: { on in Task { await library.setCodeMode(on) } }))
             Button { Task { await library.editMcp(nil) } } label: { Label(L.text("添加服务器"), systemImage: "plus") }
                 .buttonStyle(.line)
                 .help(L.text("填地址或命令，也能粘贴 .mcp.json"))

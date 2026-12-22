@@ -192,6 +192,11 @@ fn server_line(s: &Server, room: usize, lang: Lang) -> String {
     if about.is_empty() { String::new() } else { cut_at_word(&say(&about, &[], 0), room) }
 }
 
+/// Whether an agent is given `run_code`: some server has a tool for its scripts to call.
+pub(crate) fn gives_code(servers: &[Server]) -> bool {
+    servers.iter().any(|s| !s.tools.is_empty())
+}
+
 /// How the agent reaches the tools, said once at the end of the instructions; `code` is whether
 /// `run_code` is given.
 fn how(lang: Lang, code: bool) -> String {
@@ -213,8 +218,8 @@ fn how(lang: Lang, code: bool) -> String {
 /// `initialize`'s instructions: the line naming every server, a line for each, then how to reach
 /// their tools, within `SAY_MAX`.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router_tools
-pub fn instructions(servers: &[Server], lang: Lang, code: bool) -> String {
-    let tail = how(lang, code);
+pub fn instructions(servers: &[Server], lang: Lang) -> String {
+    let tail = how(lang, gives_code(servers));
     if servers.is_empty() {
         return tr!(
             lang,
@@ -270,7 +275,7 @@ mod tests {
                 &[("resolve-library-id", "Find a library's id"), ("get-library-docs", "Fetch docs")],
             ),
         ];
-        let say = instructions(&servers, Lang::En, true);
+        let say = instructions(&servers, Lang::En);
         assert!(say.starts_with("Tools of the Janus library's MCP servers: exa (Web search and crawling), context7 (Up-to-date docs for libraries)."), "{say}");
         assert!(
             say.contains(
@@ -279,9 +284,11 @@ mod tests {
             "{say}"
         );
         assert!(say.contains("find_tools") && say.contains("call_tool") && say.contains("run_code"), "{say}");
-        let zh = instructions(&servers, Lang::Zh, false);
+        let zh = instructions(&servers, Lang::Zh);
         assert!(zh.starts_with("Janus 资源库的 MCP 服务器：exa（Web search and crawling）、context7（"), "{zh}");
-        assert!(!zh.contains("run_code"), "no code mode, no word of it");
+        assert!(zh.contains("run_code"), "{zh}");
+        let none = instructions(&[server("exa", "Web search", &[])], Lang::Zh);
+        assert!(!none.contains("run_code"), "nothing for a script to call: {none}");
     }
 
     #[test]
@@ -296,7 +303,7 @@ mod tests {
                 tools: tools.clone(),
             })
             .collect();
-        let say = instructions(&servers, Lang::En, true);
+        let say = instructions(&servers, Lang::En);
         assert!(len(&say) <= SAY_MAX, "{} characters", len(&say));
         assert!(len(line(&servers, Lang::En).as_str()) <= LINE_MAX);
         assert!(say.contains("more"), "what does not fit is counted: {say}");

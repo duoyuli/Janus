@@ -48,27 +48,13 @@ package final class LibraryStore {
     /// Sources whose remote moved on since the last fetch (the server checks every few hours).
     package var sourceUpdates: [JSON] { librarySources.filter { $0["updateAvailable"].truthy } }
 
-    /// Whether the MCP router gives agents `run_code` (code mode); on unless turned off.
-    package var codeMode: Bool { library?["codeMode"].bool ?? true }
-
-    /// Turn code mode on or off for the sessions that start from now on.
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
-    package func setCodeMode(_ on: Bool) async {
-        await saveLibrarySetting("/api/library/code-mode", ["enabled": JSON(on)]) { r in self.library?["codeMode"] = r["enabled"] }
-    }
-
     /// Whether a GitHub source with new commits is updated on its own; on unless turned off.
     package var autoUpdateSources: Bool { library?["autoUpdate"].bool ?? true }
 
     /// Turn auto-update on or off; turned on, the server updates the sources already waiting.
     // @project-doc docs/domains/20261116-resource_library.md#sources
     package func setAutoUpdateSources(_ on: Bool) async {
-        await saveLibrarySetting("/api/library/settings", ["autoUpdate": JSON(on)]) { r in self.library?["autoUpdate"] = r["autoUpdate"] }
-    }
-
-    /// Save one of the library's settings and keep what the server answered.
-    private func saveLibrarySetting(_ path: String, _ body: JSON, keep: (JSON) -> Void) async {
-        if let r = await root.mutate(.put, path, body) { keep(r) }
+        if let r = await root.mutate(.put, "/api/library/settings", ["autoUpdate": JSON(on)]) { library?["autoUpdate"] = r["autoUpdate"] }
     }
 
     /// Ask every remote now, instead of waiting for the server's next round.

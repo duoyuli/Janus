@@ -117,8 +117,8 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 <a id="mcp_router_tools"></a>
 ### 三个工具和自我介绍
 
-- **只给三个工具**：`tools/list` 固定给 `find_tools`、`call_tool`，代码模式开着、背后有工具时再加 `run_code`，不论背后有多少服务器和工具，对每种 Agent 都一样。服务器自己的工具不列出，Agent 用 `find_tools` 找到，再用 `call_tool` 或 `run_code` 调用。
-- **介绍自己**（`say`）：`initialize` 的 `instructions` 照 magpie 的写法，总长不超过 2000 个字符（Claude Code 保留 4096 个字符的一半）。第一行列出每个服务器和它做什么（`Janus 资源库的 MCP 服务器：exa（网页搜索）、github（…）。`，不超过 250 个字符：先保住名字，放不下的计为「另有 N 个」，剩下的空间分给用途，短的整句、长的平分后在词边界截断）；接着每个服务器一行，写标题（和名字不同时）、用途和工具，工具带说明的第一个分句，放不下时只写工具名，再放不下写「另有 N 个」，空间先给短的行；最后一句说怎样用 `find_tools`、`call_tool`，代码模式开着时加一句 `run_code`。用途优先取资源库的描述，其次取服务器在 `initialize` 里说的：`serverInfo.description`，没有时取它 `instructions` 的第一行（最多 300 个字符），标题取 `serverInfo.title`（最多 80 个字符）。下游 `instructions` 的其余部分不转交。从来没有介绍过自己的服务器，`initialize` 最多等它 5 秒。用语按 Run 的语言。
+- **只给三个工具**：`tools/list` 固定给 `find_tools`、`call_tool`，背后有工具时再加代码模式的 `run_code`，不论背后有多少服务器和工具，对每种 Agent 都一样。服务器自己的工具不列出，Agent 用 `find_tools` 找到，再用 `call_tool` 或 `run_code` 调用。
+- **介绍自己**（`say`）：`initialize` 的 `instructions` 照 magpie 的写法，总长不超过 2000 个字符（Claude Code 保留 4096 个字符的一半）。第一行列出每个服务器和它做什么（`Janus 资源库的 MCP 服务器：exa（网页搜索）、github（…）。`，不超过 250 个字符：先保住名字，放不下的计为「另有 N 个」，剩下的空间分给用途，短的整句、长的平分后在词边界截断）；接着每个服务器一行，写标题（和名字不同时）、用途和工具，工具带说明的第一个分句，放不下时只写工具名，再放不下写「另有 N 个」，空间先给短的行；最后一句说怎样用 `find_tools`、`call_tool`，给 `run_code` 时加一句它。用途优先取资源库的描述，其次取服务器在 `initialize` 里说的：`serverInfo.description`，没有时取它 `instructions` 的第一行（最多 300 个字符），标题取 `serverInfo.title`（最多 80 个字符）。下游 `instructions` 的其余部分不转交。从来没有介绍过自己的服务器，`initialize` 最多等它 5 秒。用语按 Run 的语言。
 - 名字 `janus` 和 `janus-tools` 留给 Janus，资源库里的 MCP 服务器不能用。
 
 <a id="mcp_router_find"></a>
@@ -131,7 +131,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 <a id="mcp_router_code"></a>
 ### 代码模式
 
-- **`run_code {code, args?, save_as?}`**（`code`，代码模式）：`code` 是一个 async 函数的函数体，在单独的进程里运行（`janus_code_mode`：服务启动它旁边的程序 `janus-code-mode`，里面只有 QuickJS 和收发协议，环境变量清空，没有文件、网络、子进程、定时器、`require` 和 `import`）。`tools.<路由名>(args)`（`-` 也可以写成 `_`，列表里没有的名字也照样去问路由）调用工具，和 `call_tool` 走同一条路、各记一条 `mcp.routed`；工具交回 `structuredContent`，没有时交回文本（是 JSON 对象或数组时解析好），图片等非文本内容交回 `content`；工具出错时抛出。`args` 是脚本里的 `args`。结果是 `console.log` 等打印的内容加上 `return` 的值（字符串原样、MCP 内容块原样、其他写成 JSON），各截到 40000 字节并说明还剩多少；没返回也没打印、Promise 一直不结束、语法错误、抛出异常和超限都作为工具错误返回。限制：最多 100 次工具调用，同时最多 8 个，总共 50 秒（父进程再等 2 秒后结束辅助进程），内存 512 MB。Agent 取消请求时脚本和进行中的调用一起停止。成员快照里带 `code.js` 的 Skill（最多 256 KB，见 [Skill 路由](#skill_router)）在脚本里是 `skills.<名字>(args)`，`run_code` 的描述列出最多 30 个；`save_as {name, description}` 在脚本没有出错时把它存成在 Janus 中新建的 Skill（`SKILL.md` 写明怎样经 `run_code` 调用，`code.js` 是导出这段脚本的 async 函数），同名的拒绝保存，结果末尾说明存没存下；存下后全局事件流发 `library`，从下一个 Run 起每个数字员工都能调用。代码模式由资源库 MCP 标签的开关控制（`App::code_mode`，`PUT /api/library/code-mode`，默认开），关掉后只给两个工具。
+- **`run_code {code, args?, save_as?}`**（`code`，代码模式）：`code` 是一个 async 函数的函数体，在单独的进程里运行（`janus_code_mode`：服务启动它旁边的程序 `janus-code-mode`，里面只有 QuickJS 和收发协议，环境变量清空，没有文件、网络、子进程、定时器、`require` 和 `import`）。`tools.<路由名>(args)`（`-` 也可以写成 `_`，列表里没有的名字也照样去问路由）调用工具，和 `call_tool` 走同一条路、各记一条 `mcp.routed`；工具交回 `structuredContent`，没有时交回文本（是 JSON 对象或数组时解析好），图片等非文本内容交回 `content`；工具出错时抛出。`args` 是脚本里的 `args`。结果是 `console.log` 等打印的内容加上 `return` 的值（字符串原样、MCP 内容块原样、其他写成 JSON），各截到 40000 字节并说明还剩多少；没返回也没打印、Promise 一直不结束、语法错误、抛出异常和超限都作为工具错误返回。限制：最多 100 次工具调用，同时最多 8 个，总共 50 秒（父进程再等 2 秒后结束辅助进程），内存 512 MB。Agent 取消请求时脚本和进行中的调用一起停止。成员快照里带 `code.js` 的 Skill（最多 256 KB，见 [Skill 路由](#skill_router)）在脚本里是 `skills.<名字>(args)`，`run_code` 的描述列出最多 30 个；`save_as {name, description}` 在脚本没有出错时把它存成在 Janus 中新建的 Skill（`SKILL.md` 写明怎样经 `run_code` 调用，`code.js` 是导出这段脚本的 async 函数），同名的拒绝保存，结果末尾说明存没存下；存下后全局事件流发 `library`，从下一个 Run 起每个数字员工都能调用。代码模式没有开关：背后有工具就给 `run_code`（`say::gives_code`），见 [ADR：代码模式不再有开关](../decisions/20261222-code_mode_always_on.md)。
 
 <a id="mcp_router_servers"></a>
 ### 启动、连接和生命周期
@@ -153,7 +153,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 
 - **超时和取消**：一次调用最多等 50 秒，短于 Claude Code 给 MCP 调用的 60 秒（Codex 是 300 秒）。Agent 放弃一个调用时发来的 `notifications/cancelled`（按会话和请求 id 对应）让路由停止等待，`run_code` 的脚本和它进行中的调用一起停止；路由停止等待时，不论是超时还是 Agent 取消，都向服务器发 `notifications/cancelled`，让它停下手里的工作，而不是做完了没人要。服务器发来的进度通知不转发：Claude Code 和 Codex 收到进度都不延长超时。
 - **记录**：每次真实的工具调用（经 `call_tool`、`run_code` 或直接 `tools/call`）写一条 `mcp.routed`（调用者、子任务、服务器、路由名、耗时、错误），不记参数，见[事件](../interfaces/20261031-events.md)；`find_tools` 不记。会话里不另显示这一条：Agent 自己的那次调用（`tool.call`）按它转到的服务器和工具写成「用 github · get_issue」（`data.mcp`）。服务器报的错、启动失败、超时和取消作为工具错误（`isError`）返回给 Agent，模型可以据此改正。负责人派出子任务后每调用一个新的工具，另记一条 `lead.routed`，看板上推给负责人，交付时列为风险，见[负责人的职责](20261031-goal_mode.md#lead_role)。
-- **已知限制**：经 MCP 工具写的文件不在 Agent 上报的编辑里，越界提醒和交付痕迹核对看不到它们；验证子任务也能用资源库里所有的 MCP，「只检查不改文件」靠指令和 Agent 的权限模式保证（权限不另加开关，见 [ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)）。工具藏在三个工具后面，Agent 原生逐个工具的确认只作用于这三个工具。同一个服务器在一个 Run 里只有一个进程，会话之间不隔离：浏览器、终端这类会记状态的服务器，状态在同一个 Run 的会话之间共享。同一个资源在几个 Run 里同时运行时共用一个隔离目录，有本地状态文件的服务器可能互相影响。代码模式关掉时，带代码的 Skill 不能运行。
+- **已知限制**：经 MCP 工具写的文件不在 Agent 上报的编辑里，越界提醒和交付痕迹核对看不到它们；验证子任务也能用资源库里所有的 MCP，「只检查不改文件」靠指令和 Agent 的权限模式保证（权限不另加开关，见 [ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)）。工具藏在三个工具后面，Agent 原生逐个工具的确认只作用于这三个工具。同一个服务器在一个 Run 里只有一个进程，会话之间不隔离：浏览器、终端这类会记状态的服务器，状态在同一个 Run 的会话之间共享。同一个资源在几个 Run 里同时运行时共用一个隔离目录，有本地状态文件的服务器可能互相影响。
 
 <a id="skill_router"></a>
 ## Skill 路由

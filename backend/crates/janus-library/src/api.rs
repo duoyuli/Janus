@@ -38,7 +38,6 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/library/skills/import", post(import_skill))
         .route("/api/library/skills/{id}", put(edit_skill))
         .route("/api/library/mcp", post(create_mcp))
-        .route("/api/library/code-mode", put(save_code_mode))
         .route("/api/library/settings", put(save_settings))
         .route("/api/library/mcp/import", post(import_mcp))
         .route("/api/library/mcp/draft", post(edit_mcp_draft))
@@ -185,11 +184,6 @@ async fn employee_revision(
 // @project-doc docs/interfaces/20261031-http_api.md#library
 async fn library(State(library): State<Arc<Library>>, Wording(lang): Wording) -> ApiResult {
     reply(library.library_page(lang)?)
-}
-
-/// Code mode: whether the MCP router gives `run_code`.
-async fn save_code_mode(State(library): State<Arc<Library>>, Body(body): Body<Value>) -> ApiResult {
-    reply(library.save_code_mode(&body)?)
 }
 
 /// The library's settings: whether a Git source with news is updated on its own.

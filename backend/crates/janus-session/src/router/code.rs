@@ -3,7 +3,7 @@
 //! its own (`janus_code_mode`); each tool call it makes goes as `call_tool`'s does, recorded as
 //! `mcp.routed`. The member's skills with a `code.js` are functions on `skills`; a script that ran
 //! without an error can be saved as one (`save_as`), a skill of the library's for every digital
-//! employee from the next run. The person turns code mode off in the library (`App::code_mode`).
+//! employee from the next run.
 
 use super::*;
 use janus_code_mode::{Limits, Script, Skill, tool_text};

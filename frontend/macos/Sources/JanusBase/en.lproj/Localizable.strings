@@ -995,7 +995,6 @@
 "加进刚才的队伍，接着开始" = "Add to Your Team and Continue";
 "我想做的事：%@\n现有的数字员工里没有合适的，帮我看看缺什么人。" = "What I want done: %@\nNone of my digital employees suits it. Who is missing?";
 "自动更新 GitHub 来源" = "Auto-Update GitHub Sources";
-"代码模式" = "Code Mode";
 "运行 %lld 条命令" = "Ran %lld commands";
 "读 %lld 个文件" = "Read %lld files";
 "改 %lld 个文件" = "Edited %lld files";
@@ -1861,7 +1860,6 @@
 "Agent 只多看到一个入口 janus-tools，从那里查有哪些工具、调用它们。" = "Agents see just one more entry, janus-tools, to look up the tools and call them.";
 "第一次用到时服务器才启动，一起做事的几个人共用一份，闲置 10 分钟后停下。" = "A server starts on its first use, is shared by those working together, and stops after 10 idle minutes.";
 "填的值只存在这台 Mac 上，不进数据库、记录和日志。" = "The values you enter stay on this Mac, out of the database, the history and the logs.";
-"Agent 可以写一段脚本，一步调用多个工具" = "Agents may write a script that calls several tools in one step";
 "填地址或命令，也能粘贴 .mcp.json" = "Enter an address or a command, or paste a .mcp.json";
 "有新版本就下载好，空闲时装上" = "Downloads a new version and installs it when nothing is running";
 "现在检查" = "Check Now";
