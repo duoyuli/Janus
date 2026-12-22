@@ -114,7 +114,13 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             let carried = d["questions"].as_array().cloned().unwrap_or_default();
             let questions: Vec<(String, String)> =
                 open.iter().filter(|(key, _)| carried.iter().any(|k| k == key.as_str())).cloned().collect();
-            let text = crate::messages::as_read(&text_of(&d), taken.as_deref(), &questions, lang);
+            let text = crate::messages::as_read(
+                &text_of(&d),
+                taken.as_deref(),
+                &questions,
+                (d["unmerged"] == true).then_some(id),
+                lang,
+            );
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus => Sender::Janus,

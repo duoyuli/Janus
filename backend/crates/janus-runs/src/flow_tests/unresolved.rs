@@ -134,7 +134,8 @@ async fn work_redone_after_a_held_delivery_is_merged_on_the_next() {
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "把 T2 重做" }));
     wait_until(&h.runs, &run, "the follow-up prompt", |e| {
         e.iter().any(|x| {
-            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "把 T2 重做")
+            x.kind.as_str() == "session.prompt"
+                && x.data.as_ref().is_some_and(|d| d["prompt"].as_str().is_some_and(|p| p.starts_with("把 T2 重做")))
         })
     })
     .await;
@@ -176,7 +177,8 @@ async fn a_later_round_hears_what_still_holds_the_result() {
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再加一个 T3" }));
     wait_until(&h.runs, &run, "the follow-up prompt", |e| {
         e.iter().any(|x| {
-            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再加一个 T3")
+            x.kind.as_str() == "session.prompt"
+                && x.data.as_ref().is_some_and(|d| d["prompt"].as_str().is_some_and(|p| p.starts_with("再加一个 T3")))
         })
     })
     .await;

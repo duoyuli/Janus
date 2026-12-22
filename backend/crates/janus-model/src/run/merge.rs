@@ -3,8 +3,10 @@
 //! uncommitted, and the runs a commit message names. The project memory's consolidation reads them to
 //! tell Janus's commits from the person's.
 
+use crate::record::events::EventKind;
 use crate::run::status::MergeState;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 /// One merge-back that left a result on a branch (an acceptance outside a worktree records none).
 #[derive(Clone, Debug, PartialEq)]
@@ -63,10 +65,45 @@ pub fn runs_named(message: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Delivery `d` (`run.delivered` `data`) once the person put its result on a branch themselves
-/// (`put`, that `run.merged`'s `data`): it says it is there, for whoever reads the delivery.
-pub fn put_by_person(d: &mut Value, put: &Value) {
-    d["merge"] = serde_json::json!({ "state": MergeState::Merged, "note": put["note"] });
+/// The person's own words a merge-back goes by: what they said in the run's conversation after
+/// looking at a delivery (`run.merged`, `run.merge_asked`, `data.asked`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Asked {
+    /// The message's id, or the key of the question they answered.
+    pub message: String,
+    pub text: String,
+}
+
+impl Asked {
+    /// What event data `d` says a merge-back goes by.
+    pub fn of(d: &Value) -> Option<Asked> {
+        Asked::deserialize(&d["asked"]).ok()
+    }
+}
+
+/// The issues event `d` (`run.merged`, `run.merge_asked`) says the person let be: those open when
+/// they asked for the result on their branch. None for a merge-back they did not ask for.
+pub fn accepted_issues(d: &Value) -> Option<Vec<&str>> {
+    Some(d["acceptedIssues"].as_array()?.iter().filter_map(Value::as_str).collect())
+}
+
+/// Delivery `d` (`run.delivered` `data`) once event `kind` after it said more of its result
+/// (`data`): the person asked for it on their branch, so nothing in it waits for them
+/// (`merge.settled`), and one that was on no branch says where it is now.
+pub fn follow_up(d: &mut Value, kind: EventKind, data: &Value) {
+    if !matches!(kind, EventKind::RunMerged | EventKind::RunMergeAsked) || !d["merge"].is_object() {
+        return;
+    }
+    if accepted_issues(data).is_some() {
+        d["merge"]["settled"] = json!(true);
+    }
+    if kind == EventKind::RunMerged && data["note"].is_string() {
+        d["merge"]["state"] = json!(MergeState::Merged);
+        d["merge"]["note"] = data["note"].clone();
+        if let Some(asked) = Asked::of(data) {
+            d["merge"]["asked"] = json!(asked.text);
+        }
+    }
 }
 
 /// A delivery (`run.delivered` `data`) as one text for an agent that reads it later (the lead

@@ -66,6 +66,7 @@ impl Runs {
                 LeadTool::Amend => self.board_amend(run, args),
                 LeadTool::Cancel => self.board_cancel(run, args),
                 LeadTool::Issues => self.board_issues(run, args),
+                LeadTool::Merge => self.board_merge(run, args),
                 LeadTool::AskUser => self.board_ask_user(run, args),
                 LeadTool::SettleQuestions => self.sessions.settle_questions(&**run, args),
             },

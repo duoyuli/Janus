@@ -4,6 +4,7 @@
 
 use crate::record::events::EventKind;
 use crate::record::log::Event;
+use crate::run::merge::accepted_issues;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use serde::{Deserialize, Serialize};
@@ -33,7 +34,8 @@ pub struct Issue {
     /// The critique that found it gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolved: Option<String>,
-    /// The person accepted a delivery that listed it: it holds nothing back any more.
+    /// The person asked for the result on their branch while it was listed: it holds nothing back
+    /// any more.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub accepted: bool,
 }
@@ -43,7 +45,7 @@ pub struct Issue {
 pub enum Standing {
     /// A later critique found it gone.
     Resolved,
-    /// The person accepted the work with it.
+    /// The person took the work with it.
     Accepted,
     /// Unresolved, and the lead leaves it as it is.
     Declined,
@@ -124,6 +126,11 @@ impl Issues {
                 }
             }
             EventKind::RunAccepted => self.accept(),
+            EventKind::RunMerged | EventKind::RunMergeAsked => {
+                for id in accepted_issues(d).into_iter().flatten() {
+                    self.0.iter_mut().filter(|i| i.id == id && i.open()).for_each(|i| i.accepted = true);
+                }
+            }
             _ => {}
         }
     }

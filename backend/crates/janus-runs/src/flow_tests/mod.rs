@@ -37,6 +37,7 @@ mod delivery;
 mod lead;
 mod library_router;
 mod live;
+mod merge_asked;
 mod messages;
 mod native_wait;
 mod own_programs;

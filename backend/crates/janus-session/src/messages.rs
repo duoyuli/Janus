@@ -2,6 +2,7 @@
 //! queueing.
 
 use crate::Sessions;
+use crate::action::By;
 use crate::*;
 use anyhow::Result;
 use janus_base::text::clip;
@@ -55,12 +56,17 @@ impl Sessions {
             if let Some((taken, _)) = with.taken {
                 d["replaces"] = json!(taken);
             }
+            with.by.mark(d);
+            if with.unmerged {
+                d["unmerged"] = json!(true);
+            }
             if !with.questions.is_empty() {
                 d["questions"] = json!(with.questions.iter().map(|(key, _)| key).collect::<Vec<_>>());
             }
         }
         self.emit(h, e);
-        let text = as_read(text, with.taken.map(|(_, said)| said), with.questions, h.hub().lang);
+        let unmerged = with.unmerged.then_some(id.as_str());
+        let text = as_read(text, with.taken.map(|(_, said)| said), with.questions, unmerged, h.hub().lang);
         Msg { id, text, from: Sender::User }
     }
 
@@ -524,19 +530,36 @@ pub(crate) struct ReadWith<'a> {
     /// The questions the agent handed the person that are still open: their keys and what they ask
     /// (`Sessions::open_questions`).
     pub questions: &'a [(String, String)],
+    pub by: By,
+    /// The run's result is on no branch (`Said::unmerged`).
+    pub unmerged: bool,
 }
 
 /// The person's message `text` as its agent reads it: after the one they took back that the agent
 /// had read (`taken`), it goes by this one instead (`after_retract`); the questions the agent
-/// handed them that are still open (`questions`) follow it (`open_questions`).
+/// handed them that are still open (`questions`) follow it (`open_questions`), and so does which
+/// message it is while the run's result is on no branch (`unmerged`, its id), for `merge`.
 pub(crate) fn as_read(
     text: &str,
     taken: Option<&str>,
     questions: &[(String, String)],
+    unmerged: Option<&str>,
     lang: janus_base::lang::Lang,
 ) -> String {
     let before = taken.map(|t| after_retract(t, lang)).unwrap_or_default();
-    format!("{before}{text}{}", open_questions(questions, lang))
+    let merge = unmerged.map(|id| goes_by(id, lang)).unwrap_or_default();
+    format!("{before}{text}{}{merge}", open_questions(questions, lang))
+}
+
+/// What the lead reads after the person's word `id` (a message, or an answer by its question's
+/// key) while the run's result is on no branch: how it merges when they ask for that.
+// @project-doc docs/domains/20261206-run_workdir.md#workdir_merge_asked
+pub fn goes_by(id: &str, lang: janus_base::lang::Lang) -> String {
+    janus_base::tr!(
+        lang,
+        "\n\n（交付的结果还没放进分支。这句话明确要求合并时才用 merge，message 填 {id}。）",
+        "\n\n(The delivered result is not on the branch yet. Only if these words clearly ask for the merge, use merge with message {id}.)"
+    )
 }
 
 /// What goes before the person's next message to an agent that read the one they took back

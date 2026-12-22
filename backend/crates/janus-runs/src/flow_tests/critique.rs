@@ -615,7 +615,10 @@ async fn what_is_unresolved_is_a_page_that_is_no_result() {
     lead_idle(&h.runs, &run).await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "I1 是什么意思" }));
     wait_until(&h.runs, &run, "the answer", |e| {
-        e.iter().any(|e| e.kind == "session.prompt" && e.data.as_ref().is_some_and(|d| d["prompt"] == "I1 是什么意思"))
+        e.iter().any(|e| {
+            e.kind == "session.prompt"
+                && e.data.as_ref().is_some_and(|d| d["prompt"].as_str().is_some_and(|p| p.starts_with("I1 是什么意思")))
+        })
     })
     .await;
     lead_idle(&h.runs, &run).await;

@@ -17,7 +17,7 @@ use janus_model::record::log::ev;
 use janus_model::record::ops::{Common, RecordOp, Why};
 use janus_model::record::status::{AfterRestart, RecordStatus};
 use janus_session::acp::client::AcpConn;
-use janus_session::action::{RecordAction, Refused, Said, SessionAction};
+use janus_session::action::{RecordAction, Refused, Reply, Said, SessionAction};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -29,14 +29,14 @@ impl Solos {
             solo.facts(&solo.hub.st.lock().unwrap()).allowed(op)?;
         }
         match action {
-            RecordAction::Answer { key, subtask, answer, note } => {
+            RecordAction::Answer { key, subtask, answer, note, by } => {
                 self.sessions.pending_owner(&**solo, key)?;
-                self.sessions.answered(&**solo, key, (subtask, "lead"), answer, note, false)?;
+                self.sessions.answered(&**solo, key, (subtask, "lead"), Reply { answer, note, by: *by }, false)?;
                 self.kinds.of(solo.kind).answered(self, solo);
                 Ok(())
             }
             RecordAction::Message { text, images, to, by } => {
-                let said = Said { text, images, by: *by };
+                let said = Said { text, images, by: *by, unmerged: false };
                 self.sessions.message(&**solo, said, to, &to.member, |text| {
                     self.title_by_first_message(solo, text)?;
                     Ok(false)

@@ -321,13 +321,21 @@ impl Runs {
             if let DeliveryMerge::Merged { text, data, .. } = &merge {
                 self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));
             }
+            let asked = match &merge {
+                DeliveryMerge::Merged { data, .. } => janus_model::run::merge::Asked::of(data),
+                _ => None,
+            };
             let note = self.delivery_note(&run.hub.id, w, &merge, again);
             let state = merge.state(again);
             let hand_back = match merge {
                 DeliveryMerge::HandBack(hand) if !again => Some(hand),
                 _ => None,
             };
-            (json!({ "state": state, "note": note }), hand_back)
+            let mut said = json!({ "state": state, "note": note });
+            if let Some(asked) = asked {
+                said["asked"] = json!(asked.text);
+            }
+            (said, hand_back)
         });
         // What the next round's changes are told from.
         let outcome = if merge.is_some() { self.files_print(run) } else { files };

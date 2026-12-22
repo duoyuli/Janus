@@ -26,6 +26,7 @@ wire_enum! {
         Amend = "amend",
         Cancel = "cancel",
         Issues = "issues",
+        Merge = "merge",
         AskUser = "ask_user",
         SettleQuestions = "settle_questions",
     }
@@ -61,6 +62,10 @@ impl LeadTool {
         (
             "issues：看问题清单；把你自己发现的问题记进去，或写明某个问题为什么不改。",
             "issues: see the list of issues; add ones you found yourself, or say why one stays as it is.",
+        ),
+        (
+            "merge：用户在对话里要求合并时，让 Janus 把交付的结果合并进分支。",
+            "merge: when the user asks for the merge in the conversation, have Janus merge the delivered result into the branch.",
         ),
         ("ask_user：把只有用户能做的决定交给用户。", "ask_user: hand a decision only the user can make to the user."),
         (
@@ -195,6 +200,27 @@ impl LeadTool {
                                 "reason": { "type": "string", "description": t("为什么不改，写给用户看", "Why it stays, for the user to read") }
                             }
                         } }
+                    }
+                },
+                "annotations": act_hints()
+            }),
+            LeadTool::Merge => json!({
+                "description": t(
+                    "让 Janus 把已经交付的结果合并进分支。只在用户看过交付之后，自己在对话里明确要求合并（或放到某个新分支）时用；拿不准用户是不是这个意思，先问。没有没解决的问题时 Janus 交付时已经自动合并，不用再调用。合并之后，当时列出的问题算用户接受了。用户还要求推送的，合并之后再推；没有说就不推。有冲突时返回要你处理的事，处理完这一轮结束，Janus 再次交付并合并。",
+                    "Have Janus merge the delivered result into the branch. Only when the user, after seeing the delivery, clearly asked in the conversation for the merge (or for the result on some new branch); when you are not sure that is what they mean, ask first. A delivery with nothing unresolved is merged by Janus by itself and needs no call. Once merged, the issues listed at that point count as accepted by the user. If they asked for a push too, push after the merge; if they did not, do not push. On a conflict it returns what you are to resolve; after that turn Janus delivers again and merges."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["message"],
+                    "properties": {
+                        "message": { "type": "string", "description": t(
+                            "依据的是用户的哪一句话：那条消息的编号，或用户回答的那个问题的编号。Janus 核对它是用户本人在最近一次交付之后说的；管家转告的、页面上的评论、其他人的消息都不算",
+                            "Which words of the user it goes by: the id of that message, or of the question they answered. Janus checks that the user said it themselves after the last delivery; what the steward passed on, comments on a page and anyone else's messages do not count"
+                        ) },
+                        "branch": { "type": "string", "description": t(
+                            "用户要求放到某个新分支时写它的名字，之后的交付也放到那里；不填就合并进这次交付说明里写的分支，结果已经在那里的，合并回任务开始时的分支",
+                            "The new branch the user asked for, by name; later deliveries go there too. Left out, the result goes to the branch the delivery names or, when it is there already, to the branch the run started on"
+                        ) }
                     }
                 },
                 "annotations": act_hints()

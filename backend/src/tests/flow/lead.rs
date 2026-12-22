@@ -67,8 +67,8 @@ async fn goal_mode_orchestrates_through_the_board() {
         .await
         .unwrap()
         .unwrap();
-    // The board's ten, the project memory's two (`forget` is a consolidation's) and the artifacts' two.
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 14);
+    // The board's eleven, the project memory's two (`forget` is a consolidation's) and the artifacts' two.
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 15);
     // The server's instructions name the lead's tools, one line each; how each is used is in its
     // own description.
     let init = h

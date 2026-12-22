@@ -9,13 +9,14 @@ mod request;
 pub mod retract;
 pub mod session;
 pub mod store;
-pub use session::Said;
+pub use session::{Reply, Said};
 
 use crate::{ControlVia, InputAction};
 use axum::http::StatusCode;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_kernel::http::ApiError;
+use janus_model::record::Actor;
 use janus_model::record::ops::{self, RecordOp};
 use janus_model::who::Team;
 use serde::Deserialize;
@@ -34,15 +35,35 @@ pub struct ActionRequest {
     pub action: RecordAction,
 }
 
-/// Who a message to a session is from, as Janus knows it: only the person's own words carry the
-/// lead's open questions with them (`Sessions::message`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum By {
-    /// The person: typed in the conversation, or passed on in their own words by their steward.
-    #[default]
-    Person,
-    /// A page the session published: the comments and forms the person left on it.
-    Page,
+janus_base::wire_enum! {
+    /// Who a message or an answer to a session is from, as Janus knows it; a request never says. The
+    /// person's own are recorded without it, the others by name (`data.by`): only what the person
+    /// said in the conversation themselves can ask for a merge (`Runs::board_merge`).
+    // @project-doc docs/operations/20261031-security.md#merge_on_request
+    #[derive(Default)]
+    pub enum By {
+        /// The person, in the conversation.
+        #[default]
+        Person = "person",
+        /// Their steward, passing on what they told it.
+        Steward = "steward",
+        /// A page the session published: the comments and forms the person left on it.
+        Page = "page",
+    }
+}
+
+impl By {
+    /// Put on record in `data` who it is from, unless it is the person.
+    pub(crate) fn mark(self, data: &mut Value) {
+        if self != By::Person {
+            data["by"] = Value::from(self.as_str());
+        }
+    }
+
+    /// Whether the person said it themselves in the conversation, as its event has it.
+    pub fn person_said(e: &janus_model::record::log::Event) -> bool {
+        e.actor() == Actor::User && e.data.as_ref().is_some_and(|d| d["by"].is_null())
+    }
 }
 
 /// What a person can do to a record, by `type`.
@@ -59,6 +80,9 @@ pub enum RecordAction {
         answer: String,
         #[serde(default)]
         note: String,
+        /// Who it is from: Janus says, a request never does.
+        #[serde(skip)]
+        by: By,
     },
     /// A message for a session: a member's (`member`) or a subtask's (`subtask`).
     Message {

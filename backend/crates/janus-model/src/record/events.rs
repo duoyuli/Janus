@@ -23,6 +23,9 @@ wire_enum! {
         RunDelivered = "run.delivered",
         RunAccepted = "run.accepted",
         RunMerged = "run.merged",
+        /// The person asked for the result on a branch, and it goes there with the next delivery:
+        /// the lead changed it since, or bringing it stopped on something the lead resolves first.
+        RunMergeAsked = "run.merge_asked",
         RunMergeTarget = "run.merge_target",
         RunMergeHandedBack = "run.merge_handed_back",
         /// The person gave a goal run or a chat its title (`rename`): its goal or its first message no
@@ -207,6 +210,7 @@ impl EventKind {
                 | QuotaSettled
                 | RunAccepted
                 | RunMerged
+                | RunMergeAsked
                 | RunMergeTarget
                 | RunRenamed
                 | RunInProject
@@ -278,6 +282,7 @@ mod tests {
             ("session.moved", "messages"),
             ("run.accepted", "decisions"),
             ("run.merged", "decisions"),
+            ("run.merge_asked", "decisions"),
             ("run.merge_target", "decisions"),
             ("run.paused", "decisions"),
             ("run.resumed", "decisions"),

@@ -126,6 +126,8 @@ async fn a_message_goes_to_the_project_and_what_it_asks_and_delivers_comes_back(
     let d = answered.data.unwrap();
     assert_eq!(d["answer"], "换正则");
     assert!(d["note"].as_str().unwrap().contains("「#1 换正则"), "{d}");
+    // On record as passed on, not said by the person there: no merge can go by it.
+    assert_eq!(d["by"], "steward");
     let again =
         say(&h.app, &format!("#1 加 polyfill\ncall answer_run {}", json!({ "n": 1, "answer": "加 polyfill" }))).await;
     assert!(again.contains("已经有人处理过了"), "a question is answered once: {again}");
@@ -367,6 +369,7 @@ async fn it_sees_every_project_and_moves_its_runs_on() {
     assert!(told.contains("已转给「ws」项目的负责人"), "{told}");
     let passed = events(&h.app, &theirs).into_iter().find(|e| e.text.contains("来自用户的管家")).unwrap();
     assert!(passed.text.contains("用户的原话") && passed.text.contains("「加上暗色"), "{}", passed.text);
+    assert_eq!(passed.data.unwrap()["by"], "steward");
     let not_failed = say(&h.app, &format!("call retry_run {}", json!({ "run": theirs }))).await;
     assert!(not_failed.contains("不用重试"), "{not_failed}");
     let stopped = say(&h.app, &format!("停掉\ncall stop_run {}", json!({ "run": theirs }))).await;

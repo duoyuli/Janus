@@ -48,6 +48,8 @@ wire_enum! {
         Delivery = "delivery",
         /// The person accepted a delivery that had not brought its result back.
         Acceptance = "acceptance",
+        /// The person asked for the merge, and the lead called for it (`merge`).
+        Request = "request",
     }
 }
 

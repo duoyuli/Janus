@@ -8,7 +8,7 @@
 //! is the lead's conversation after delivery, `parking` says when a lead's session may close,
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
 //! results, `changes` keeps what the work changed, `critique` has it looked at before it is delivered,
-//! `merge` brings a worktree's result back,
+//! `merge` brings a worktree's result back, `merge_asked` when the person asks for it,
 //! `actions` applies what the person does to a run, `crew` changes its team, and `recovery` resumes runs and recovers them
 //! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
 //! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `engine::holding`.
@@ -54,6 +54,7 @@ mod edits;
 mod issues_page;
 mod lifecycle;
 pub mod merge;
+pub mod merge_asked;
 pub mod recovery;
 pub mod run_state;
 use merge::DeliveryMerge;

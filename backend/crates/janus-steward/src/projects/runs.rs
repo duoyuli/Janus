@@ -301,7 +301,7 @@ impl Steward {
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-        let action = RecordAction::Message { text: message, images: vec![], to, by: By::Person };
+        let action = RecordAction::Message { text: message, images: vec![], to, by: By::Steward };
         let chat = match &held.whose {
             Whose::StewardChat(d) => Some(d.id.clone()),
             _ => None,
@@ -412,7 +412,11 @@ impl Steward {
                     "用户经管家转述的回答。原话：{words}",
                     "The person's answer, passed on by their steward. Their own words: {words}"
                 );
-                (RecordAction::Answer { key, subtask, answer: answer.clone(), note: note_text }, None, answer)
+                (
+                    RecordAction::Answer { key, subtask, answer: answer.clone(), note: note_text, by: By::Steward },
+                    None,
+                    answer,
+                )
             }
             TeamMessageKind::Approval => {
                 let Some(i) = picked else {
@@ -472,7 +476,7 @@ impl Steward {
             .await
             .map_err(refused)?;
         if let Some(text) = more {
-            let message = RecordAction::Message { text, images: vec![], to: session, by: By::Person };
+            let message = RecordAction::Message { text, images: vec![], to: session, by: By::Steward };
             self.ports
                 .records
                 .request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action: message })

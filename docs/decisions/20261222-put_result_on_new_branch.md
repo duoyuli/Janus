@@ -1,6 +1,6 @@
 # ADR：结果没进分支时，用户可以先放到新分支
 
-- 状态：已采纳（accepted），记录于 2026-12-22。
+- 状态：部分被取代（superseded），记录于 2026-12-22。第 1 条的操作方式、第 2 条和第 6 条里的「等验收」被 [ADR：去掉验收，用户在对话里要求了才合并](20261222-merge_when_asked.md) 取代（superseded，2026-12-22）：用户在对话里说，负责人用 `merge` 的 `branch` 放过去，当时列出的问题算用户接受了。第 3、4、5 条仍然有效。
 - 相关文档：[Run 的工作目录](../domains/20261206-run_workdir.md#workdir_merge)、[安全边界](../operations/20261031-security.md#workdir_access)、[ADR：交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)、[ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md)、[ADR：先有项目](20261222-projects.md)
 
 ## 背景

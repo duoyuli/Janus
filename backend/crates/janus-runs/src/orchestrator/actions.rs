@@ -9,7 +9,7 @@ use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_session::SendTo;
-use janus_session::action::{Said, SessionTarget};
+use janus_session::action::{By, Reply, Said, SessionTarget};
 
 impl Runs {
     /// Accepting stopped on something that takes judgement (`janus_model::worktrees::Stop`). Nothing
@@ -26,12 +26,7 @@ impl Runs {
     /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
     /// turns delivers the run again until one merges (`merge_stop`).
     pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack) -> Result<()> {
-        self.sessions.emit(
-            run,
-            ev(EventKind::RunMergeHandedBack, Actor::Janus, format!("把结果带回时停下，交给负责人处理：{}", hand.why))
-                .to(Actor::Lead)
-                .data(json!({ "stop": hand.key, "at": hand.at.as_str() })),
-        );
+        self.sessions.emit(run, handed_back(hand));
         let m = self.sessions.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
         self.sessions.send_steer(run, SendTo::LEAD, Steer::Message(m))
     }
@@ -192,7 +187,9 @@ impl Runs {
             self.live_facts(run).allowed(op)?;
         }
         match action {
-            RecordAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
+            RecordAction::Answer { key, subtask, answer, note, by } => {
+                self.answer(run, key, subtask, Reply { answer, note, by: *by })
+            }
             RecordAction::Pause | RecordAction::Resume => self.pause(run, matches!(action, RecordAction::Pause)),
             RecordAction::Cancel => self.cancel(run),
             RecordAction::Message { text, images, to, by } => {
@@ -205,7 +202,7 @@ impl Runs {
                         "{name} left this run's team and gets no messages; tell the lead instead"
                     ));
                 }
-                let said = Said { text, images, by: *by };
+                let said = Said { text, images, by: *by, unmerged: self.unmerged(run) };
                 self.sessions.message(run, said, to, &recipient, |text| Ok(goal_for_lead(to, text)))
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
@@ -260,25 +257,22 @@ impl Runs {
     /// duty, nobody reads the board, so the answer goes to it as a message, which opens a turn of
     /// its conversation, and the board leaves it out (`asMessage`).
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-    fn answer(&self, run: &Run, key: &str, subtask: &str, answer: &str, note: &str) -> Result<()> {
+    fn answer(&self, run: &Run, key: &str, subtask: &str, reply: Reply<'_>) -> Result<()> {
         let owner = self.sessions.pending_owner(run, key)?;
         let member = match &owner.session {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Subtask(t) => self.assignee(run, t),
         };
         let as_message = owner.session == SessionKey::Lead && !run.lead_on_duty(&run.hub.st.lock().unwrap());
-        let data = self.sessions.answered(run, key, (subtask, &member), answer, note, as_message)?;
+        let data = self.sessions.answered(run, key, (subtask, &member), reply, as_message)?;
         if subtask.is_empty() {
             if as_message {
                 let question = self.asked_question(&run.hub.id, key);
-                let m = self.sessions.post_message(
-                    run,
-                    Sender::Janus,
-                    "lead",
-                    "",
-                    &answer_for_lead(run.hub.lang, &question, &data),
-                    &[],
-                );
+                let mut told = answer_for_lead(run.hub.lang, &question, &data);
+                if reply.by == By::Person && self.unmerged(run) {
+                    told.push_str(&janus_session::messages::goes_by(key, run.hub.lang));
+                }
+                let m = self.sessions.post_message(run, Sender::Janus, "lead", "", &told, &[]);
                 self.sessions.send_steer(run, SendTo::LEAD, Steer::Message(m))?;
             }
             return Ok(());
@@ -478,6 +472,14 @@ impl Runs {
         }
     }
 }
+
+/// `run.merge_handed_back`: what stopped bringing the result back, for the lead to deal with.
+pub(super) fn handed_back(hand: &HandBack) -> janus_model::record::log::Ev {
+    ev(EventKind::RunMergeHandedBack, Actor::Janus, format!("把结果带回时停下，交给负责人处理：{}", hand.why))
+        .to(Actor::Lead)
+        .data(json!({ "stop": hand.key, "at": hand.at.as_str() }))
+}
+
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
 /// (members included) in one update once the worktree and the members' bundle are ready
 /// (`Db::start_run`), so a goal run's snapshot without members is one whose setup did not finish.

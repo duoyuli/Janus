@@ -4,13 +4,11 @@
 //! that part's module.
 
 use anyhow::Result;
-use janus_model::record::actor::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
-use janus_model::run::status::MergeState;
 use janus_store::{Db, sql_status, wire};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -356,19 +354,17 @@ pub trait RecordsDb {
     /// The latest event of type `kind` in a run, without reading the rest of its log.
     fn latest_event(&self, record_id: &str, kind: EventKind) -> Result<Option<Event>>;
 
-    /// Run `record_id`'s last delivery, with where its result is now: one that was on no branch
-    /// says so until the person puts it on one (`run.merged` by the person).
+    /// Run `record_id`'s last delivery, with what was done with its result since
+    /// (`janus_model::run::merge::follow_up`): one that was on no branch says so until it is on one.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     fn last_delivery(&self, record_id: &str) -> Result<Option<Event>> {
         let Some(mut delivery) = self.latest_event(record_id, EventKind::RunDelivered)? else { return Ok(None) };
-        if let Some(d) = delivery.data.as_mut()
-            && MergeState::of_delivery(d).is_some_and(MergeState::off_branch)
-            && let Some(put) = self.latest_event(record_id, EventKind::RunMerged)?
-            && put.seq > delivery.seq
-            && put.actor() == Actor::User
-            && let Some(put) = &put.data
-        {
-            janus_model::run::merge::put_by_person(d, put);
+        let since = delivery.seq;
+        if let Some(d) = delivery.data.as_mut() {
+            let kinds = [EventKind::RunMerged, EventKind::RunMergeAsked];
+            for e in self.events_of_kinds(record_id, &kinds)?.iter().filter(|e| e.seq > since) {
+                janus_model::run::merge::follow_up(d, e.kind(), e.data.as_ref().unwrap_or(&Value::Null));
+            }
         }
         Ok(Some(delivery))
     }
@@ -917,7 +913,7 @@ mod tests {
         assert_eq!((ids(None), ids(Some(Within::Loose))), (vec!["in".into(), "out".to_string()], vec!["out".into()]));
         assert_eq!(ids(Some(Within::Project("w".into()))), ["in"]);
         for ts in [5, 7] {
-            let e = janus_model::record::log::ev(EventKind::RunRenamed, Actor::User, "");
+            let e = janus_model::record::log::ev(EventKind::RunRenamed, janus_model::record::Actor::User, "");
             db.insert_event(&Event { ts, ..e.into_event("in", LogOwner::Solo) }).unwrap();
         }
         assert_eq!(db.last_logged(&["in", "out"]).unwrap(), [("in".to_string(), 7)].into());

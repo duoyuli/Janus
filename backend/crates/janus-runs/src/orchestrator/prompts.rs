@@ -75,7 +75,7 @@ fn last_failure(err: &str, lang: Lang) -> String {
 
 /// Where the run's result goes (`target`, `Runs::merge_target`), for the lead: the user's branch,
 /// or the run's own new one.
-fn result_home(w: &WorktreeOf, target: &str, lang: Lang) -> String {
+pub(super) fn result_home(w: &WorktreeOf, target: &str, lang: Lang) -> String {
     match (w.branch.as_deref() == Some(target), lang) {
         (true, Lang::Zh) => format!("用户的 {target} 分支"),
         (true, Lang::En) => format!("the user's branch {target}"),
@@ -86,7 +86,7 @@ fn result_home(w: &WorktreeOf, target: &str, lang: Lang) -> String {
 
 /// How the lead pushes when the user asks: onto the latest of the user's branch, or, for the run's
 /// own new branch (which may not exist yet), straight to it.
-fn push_rule(w: &WorktreeOf, target: &str, lang: Lang) -> String {
+pub(super) fn push_rule(w: &WorktreeOf, target: &str, lang: Lang) -> String {
     if w.branch.as_deref() == Some(target) {
         tr!(
             lang,
@@ -127,8 +127,8 @@ pub fn workdir_collaboration(run: &Run, target: &str) -> String {
             let (repo, home) = (w.repo.display(), result_home(w, target, lang));
             tr!(
                 lang,
-                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建输出不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}；还有失败或没执行的子任务、没解决的问题时，结果先留在这里，等用户验收再合并。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
-                "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}; while a subtask failed or never ran, or an issue is unresolved, the result stays here until the user accepts it. Do not check out a branch here, and do not run git in the user's repository at {repo}."
+                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建输出不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}；还有失败或没执行的子任务、没解决的问题时，结果先留在这里，用户在对话里要求了才合并。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
+                "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}; while a subtask failed or never ran, or an issue is unresolved, the result stays here until the user asks for the merge in the conversation. Do not check out a branch here, and do not run git in the user's repository at {repo}."
             )
         }
         None if run.git => lang.pick("这是一个 Git 仓库。", "It is a Git repository.").into(),
@@ -314,6 +314,8 @@ pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Op
             "[Janus] 用户点了验收，但没能合并",
             "[Janus] The user accepted the delivery, but it could not be merged",
         ),
+        MergeAt::Request => lang
+            .pick("[Janus] 用户要求合并，但没能合并", "[Janus] The user asked for the merge, but it could not be done"),
     };
     let then = lang.pick(
         "需要用户决定的（保留哪一边、丢不丢某些改动），用 ask_user 问用户，不要替用户选。最后用几句话告诉用户发生了什么、怎么处理的。这一轮结束后 Janus 会再次交付并合并。",

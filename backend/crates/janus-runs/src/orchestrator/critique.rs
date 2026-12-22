@@ -147,7 +147,7 @@ impl Runs {
     }
 
     /// Whether `run`'s result changed since its last delivery, at `since`, its files being `files` now.
-    fn changed(&self, run: &Run, files: &str, since: i64) -> bool {
+    pub(super) fn changed(&self, run: &Run, files: &str, since: i64) -> bool {
         let touched = !run.hub.st.lock().unwrap().traces.edited_since(since).is_empty();
         let critiques = run.critiques.lock().unwrap();
         critiques.changed(files, || self.files_at_start(run, files, touched))

@@ -154,6 +154,7 @@ impl Critiques {
             }
             // The merge that came with it may have moved the files on: what changes from here on is
             // told from what it brought back (`changed`).
+            EventKind::RunMerged => self.base = None,
             EventKind::RunAccepted if d["result"].is_string() => self.base = None,
             EventKind::CritiqueOpened => {
                 let Some(def) = d["subtasks"].get(0) else { return };

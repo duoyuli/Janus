@@ -114,7 +114,7 @@ impl Sessions {
         recipient: &str,
         goal: impl FnOnce(&str) -> Result<bool>,
     ) -> Result<()> {
-        let Said { text, images, by } = m;
+        let Said { text, images, by, unmerged } = m;
         let said = janus_base::text::message(text);
         let said = said.as_str();
         if said.is_empty() && images.is_empty() {
@@ -130,9 +130,10 @@ impl Sessions {
         let taken = if command { None } else { self.read_and_taken_back(&h.hub().id, to)? };
         let goal = goal(said)?;
         let main = to.subtask.is_empty() && Actor::of(recipient) == Actor::Lead;
-        let questions = if by == By::Person && main && !command { self.open_questions(h) } else { vec![] };
+        let questions = if by != By::Page && main && !command { self.open_questions(h) } else { vec![] };
         let taken = taken.as_ref().map(|(id, said)| (id.as_str(), said.as_str()));
-        let with = ReadWith { taken, questions: &questions };
+        let with =
+            ReadWith { taken, questions: &questions, by, unmerged: unmerged && by == By::Person && main && !command };
         let m = self.post_from_person(h, recipient, &to.subtask, &text, &images, with);
         self.send_steer(h, to.send_to(), if goal { Steer::Goal(m) } else { Steer::Message(m) })
     }
@@ -184,11 +185,11 @@ impl Sessions {
         h: &H,
         key: &str,
         (subtask, member): (&str, &str),
-        answer: &str,
-        note: &str,
+        Reply { answer, note, by }: Reply<'_>,
         as_message: bool,
     ) -> Result<Value> {
-        let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
+        let mut data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
+        by.mark(&mut data);
         let said = ev(EventKind::QuestionAnswered, Actor::User, format!("回答：{answer}"))
             .subtask(subtask)
             .to(Actor::of(member))
@@ -202,6 +203,17 @@ impl Sessions {
 pub struct Said<'a> {
     pub text: &'a str,
     pub images: &'a [Value],
+    pub by: By,
+    /// The run delivered a result that is on no branch: the person's words may ask for the merge, so the
+    /// lead reads which message they are (`merge`).
+    pub unmerged: bool,
+}
+
+/// An answer to a question as its holder hands it to `Sessions::answered`.
+#[derive(Clone, Copy)]
+pub struct Reply<'a> {
+    pub answer: &'a str,
+    pub note: &'a str,
     pub by: By,
 }
 

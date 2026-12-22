@@ -974,14 +974,14 @@ impl RunState {
             EventKind::RunInProject => self.run.workdir = text(&d["workdir"]),
             // Others were brought into the chat: from here on it is a goal run.
             EventKind::RunCrew => self.run.kind = RecordKind::Goal,
-            // A delivery brought the result to its branch, or the person put it on one after a
-            // delivery that could not: that delivery says so from then on.
-            EventKind::RunMerged => {
-                self.run.merged_back(d);
-                if e.actor() == Actor::User
-                    && let Some(r) = self.deliveries.last_mut()
-                {
-                    janus_model::run::merge::put_by_person(&mut r.d, d);
+            // A delivery brought the result to its branch, or it went there after one, as the person
+            // asked: that delivery says so from then on.
+            EventKind::RunMerged | EventKind::RunMergeAsked => {
+                if e.kind() == EventKind::RunMerged {
+                    self.run.merged_back(d);
+                }
+                if let Some(r) = self.deliveries.last_mut() {
+                    janus_model::run::merge::follow_up(&mut r.d, e.kind(), d);
                 }
             }
             EventKind::RunMergeTarget => self.run.target = text(&d["branch"]),
