@@ -9,8 +9,8 @@ import Testing
     #expect(list == [".codex", ".aws"])
     #expect(HostEnv.with(list, ".aws", hide: true) == list)
     #expect(HostEnv.with(list, ".codex", hide: false) == [".aws"])
-    #expect(HostEnv.why(["why": "agent"]) == expectedCopy("Agent 自己的配置", "An Agent's own settings"))
-    #expect(HostEnv.why(["why": "custom"]) == expectedCopy("你加的", "Yours"))
+    #expect(HostEnv.title(.agent) == expectedCopy("Agent 自己的配置", "Agents' own settings"))
+    #expect(HostEnv.title(.custom) == expectedCopy("你加的", "Added by you"))
 }
 
 /// The list shows what is on this Mac, and what the person added even before it is there.
@@ -18,6 +18,16 @@ import Testing
     let hidden: [JSON] = [["path": ".codex", "why": "agent", "here": true], ["path": ".cursor", "why": "agent", "here": false],
                           ["path": ".mine", "why": "custom", "here": false]]
     #expect(HostEnv.shown(hidden).map(\.["path"].str) == [".codex", ".mine"])
+}
+
+/// The list is under why each path is on it, the person's own last; a reason with nothing on this
+/// Mac has no group, so it is not a title over nothing.
+@Test func theHiddenListIsGroupedByWhyWithoutEmptyGroups() {
+    let hidden: [JSON] = [["path": ".mine", "why": "custom", "here": true], ["path": ".codex", "why": "agent", "here": true],
+                          ["path": ".claude", "why": "agent", "here": true], ["path": ".aws", "why": "sensitive", "here": false]]
+    let groups = HostEnv.groups(hidden)
+    #expect(groups.map(\.why) == [.agent, .custom])
+    #expect(groups.map { $0.paths.map(\.["path"].str) } == [[".codex", ".claude"], [".mine"]])
 }
 
 /// Each kind keeps its own environment text: Claude Code's custom API lines do not follow the

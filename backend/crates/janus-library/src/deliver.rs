@@ -76,6 +76,19 @@ pub struct Delivery {
     pub via: Via,
 }
 
+impl Delivery {
+    /// `item` did not reach the session, because of `why`.
+    pub fn skipped(item: &Resource, why: &str) -> Delivery {
+        Delivery {
+            item: item.id.clone(),
+            name: item.name.clone(),
+            kind: item.kind(),
+            revision: item.revision.clone(),
+            via: Via::Skipped(why.into()),
+        }
+    }
+}
+
 /// What a session opens with for a member's resources.
 pub struct Launch {
     /// Entries for `session/new` / `session/load` `mcpServers`: the router's, or none.

@@ -1,6 +1,6 @@
 # ADR：管家派活只起草
 
-- 状态：部分被取代（superseded），记录于 2026-12-08。第 1 条中「不能派是默认」已被 [ADR：新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md) 取代（superseded，2026-12-13）：新建的团队默认先问我；只有两档、管家写的目标都是草稿和其余各条仍然有效。
+- 状态：部分被取代（superseded），记录于 2026-12-08。第 1 条中「不能派是默认」已被 [ADR：新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md) 取代（superseded，2026-12-13）：新建的团队默认先问我。第 1 条的两档和「管家写的目标都是草稿」又被 [ADR：管家能动所有项目，每个项目可以设成派活不用确认](20261222-steward_every_project_auto_dispatch.md) 取代（2026-12-22）：没有「不能派」，默认仍是草稿，用户可以让一个项目的活不经草稿。其余各条仍然有效。
 - 取代：[ADR：管家把用户的事交给团队](20261204-steward_teams.md) 第 2 条的「直接派」一档和第 4 条「读过外部的文字就只能起草」；[ADR：管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md) 第 5 条「读过外部文字的唤醒不处理批准和表单」；[ADR：管家按用户的允许整理文件夹，用户确认后执行](20261207-steward_tidies_folders.md) 取舍里「用过 `list_folder` 后只能起草」：管家写的目标都是草稿，这条限制不再需要。
 - 相关文档：[管家：团队](../domains/20261206-steward_projects.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[数据模型：迁移](../architecture/20261213-data_migrations.md#migrations)。
 

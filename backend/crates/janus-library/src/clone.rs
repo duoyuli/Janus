@@ -155,7 +155,7 @@ impl Library {
     /// must be free; what fails after this is said in the clone's row.
     pub fn clone_project(self: &Arc<Self>, input: &ProjectInput, l: Lang) -> Result<CloneRow> {
         let Some(ProjectFrom::Git { url, .. }) = &input.from else { bail!("缺少 from.git") };
-        let mut project = self.checked_project(input)?.project;
+        let mut project = self.checked_project(input)?;
         project.id = new_id("w");
         let clone = ProjectClone { project, url: url.trim().into(), started_at: now_ms(), failure: None };
         for other in self.clones()?.into_iter().filter(|c| c.project.path == clone.project.path) {
@@ -235,7 +235,7 @@ impl Library {
             let _ = std::fs::rename(folder, staging);
             return Err(CloneFailure::Said(format!("{err:#}")));
         }
-        self.told_of_project(&clone.project.id, true);
+        self.told_of_project(&clone.project.id);
         Ok(())
     }
 

@@ -367,7 +367,7 @@ impl Steward {
             system.push_str("\n\n");
             system.push_str(&self.projects_prompt(settings, l)?);
             // Where what it dispatched and the chats it started stand, so it knows without a tool.
-            system.push_str(&self.projects_prompt_tail(settings, l)?);
+            system.push_str(&self.projects_prompt_tail(l)?);
         }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
         if job.may_use(tools::Purpose::Keep) {
@@ -379,13 +379,10 @@ impl Steward {
         }
         let mut tools = tools::definitions(l, job, self.has_source_tools(), self.tidies_any()?);
         if let Value::Array(all) = &mut tools {
-            // The library's, while the person lets it use the library; the shell, while they let it
-            // run commands.
-            let shell = job.may_use(tools::Purpose::Shell) && settings.shell;
-            if job.may_use(tools::Purpose::Library) && settings.library {
-                all.extend(self.library_definitions(l, shell).await?);
+            if job.may_use(tools::Purpose::Library) {
+                all.extend(self.library_definitions(l).await?);
             }
-            if shell {
+            if job.may_use(tools::Purpose::Shell) {
                 all.push(super::shell::shell_definition(l));
             }
         }
@@ -561,18 +558,23 @@ impl Steward {
             self.queue_back(BackJob::Revisit { since });
             return Ok(());
         }
-        let every = i64::from(s.organize_minutes) * 60 * 1000;
-        let began = *self.state.organized.lock().unwrap();
-        match (self.organized_until()?, began) {
-            // Before any look went well, the first comes at once and goes a month back: the
-            // person sees who it thinks they are without waiting. Tried again each interval.
-            (None, None) => self.queue_back(BackJob::Organize { folder: None }),
-            // Since the service started (or the interval changed), a whole interval first.
-            (Some(_), None) => *self.state.organized.lock().unwrap() = Some(now_ms()),
-            (_, Some(last)) if now_ms() - last >= every => self.queue_back(BackJob::Organize { folder: None }),
-            _ => {}
+        if self.next_look(&s)?.is_none_or(|at| at <= now_ms()) {
+            self.queue_back(BackJob::Organize { folder: None });
         }
         Ok(())
+    }
+
+    /// When the next look over what came in is due: an interval after the last one made, whoever
+    /// asked for it, so a restart does not move it, and one missed (Janus stopped, the Mac asleep,
+    /// the look cut off) is due at once, once however many were missed. One that failed is tried
+    /// again an interval after it began, or once Janus starts again. None before any was made or
+    /// tried: the first comes at once and goes a month back, so the person sees who it thinks they
+    /// are without waiting.
+    // @project-doc docs/domains/20261202-steward.md#next_look
+    pub(crate) fn next_look(&self, s: &crate::Settings) -> Result<Option<i64>> {
+        let tried = *self.state.look_tried.lock().unwrap();
+        let last = self.k.db.last_look()?.max(tried);
+        Ok(last.map(|t| t + i64::from(s.organize_minutes) * 60 * 1000))
     }
 
     /// Where the next look over what came in reads from: up to where the last one that went
@@ -726,7 +728,7 @@ impl Steward {
     pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool, folder: Option<String>) -> Result<()> {
         let started = now_ms();
         let era = self.back_era();
-        *self.state.organized.lock().unwrap() = Some(started);
+        *self.state.look_tried.lock().unwrap() = Some(started);
         self.collect_steward(SourceKind::ALL, Pace::Now).await?;
         let l = self.k.language();
         let c = self.k.clock();
@@ -750,8 +752,13 @@ impl Steward {
             None => None,
         };
         if look.items.is_empty() && folder.is_none() {
-            // Nothing to look at is not a failure to look.
+            // Nothing to look at is not a failure to look: it was made, and is noted as one.
             self.note_failure(Job::Organize, None);
+            let _acting = self.state.acting.lock().unwrap();
+            if !self.back_stopped(era) {
+                self.k.db.note_nothing_new(now_ms())?;
+                self.steward_changed();
+            }
             return Ok(());
         }
         let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &crate::wiki::me_name(l))

@@ -178,6 +178,11 @@ impl Holder for Solo {
     fn waits_for_board(&self) -> bool {
         false
     }
+
+    /// The person reads what a chat and a Loop do; a consolidation only reads and writes memory.
+    fn operates_mac(&self) -> bool {
+        self.kind != SoloKind::Consolidation
+    }
 }
 
 impl Own for SoloState {

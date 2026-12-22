@@ -8,7 +8,7 @@
 
 mod antigravity;
 mod claude;
-mod codex;
+pub(crate) mod codex;
 mod grok;
 mod opencode;
 mod pi;

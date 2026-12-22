@@ -4,6 +4,30 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.22.1-rc.6
+
+- 新功能：项目页的「管家」一节可以打开「派活不用我确认」：你对管家说了要做的事，它直接派出，不再等你点确认。默认关，打开前会说明风险。
+- 改进：管家能在你的所有项目里派活、推进任务，不用再逐个打开。以前关掉过的项目，升级后它也能在那里起草和推进。
+- 改进：管家始终能运行命令、用资源库，并告诉你其他任务的动静，「设置 › 管家」里不再有这几个开关；以前关掉过的，升级后会变成打开。连了微信的，其他任务的提问、失败等内容也会经过微信的服务器，连接前会写明。
+- 改进：管家多久归纳一次，可以选每 24 小时。重启 Janus 不再推迟下一次归纳，关着时错过的，打开后补一次。
+- 改进：代码模式始终开着，不再有开关；以前关掉过的，升级后同样变成打开。
+- 改进：GitHub 来源的 Skill 有更新时，新安装的 Janus 默认只提示，由你决定要不要更新；已有的安装不变。「自动更新 GitHub 来源」的开关和「检查更新」移到了 Skill 页最上面。
+- 改进：设置页重新整理。左栏分成应用、谁来做、共用三组；每一节的标题和内容分得清；「不带给 Agent 的路径」按来由分组，自带的折叠起来，只写数量；接口类型的名字显示完整。
+- 改进：反馈始终附上版本和系统信息，页面上写明附了什么。
+- 修复：没写字时的发送按钮，和其他暂时不能点的按钮，颜色太淡看不清。
+- 数据升级：数据版本升到 138，升级前照常自动备份。
+
+- New: turn on “Dispatch without asking me” in the Steward section of a project's page, and what you ask the Steward for is dispatched at once, with no confirmation to click. It is off by default, and the risks are explained before you turn it on.
+- Improved: the Steward can hand out work and move tasks along in all your projects, with nothing to turn on first. This includes projects you had turned off before.
+- Improved: the Steward can always run commands, use the library and tell you what happens in other tasks; Settings › Steward no longer has switches for these, and any you had turned off are on after upgrading. If WeChat is connected, what other tasks ask or report, such as questions and failures, also goes through WeChat's servers; this is stated before you connect.
+- Improved: the Steward can organize every 24 hours. Restarting Janus no longer puts off the next time, and one missed while Janus was closed is made up for once when you open it.
+- Improved: code mode is always on and has no switch; if you had turned it off, it is on after upgrading.
+- Improved: when skills from a GitHub source have an update, a new installation of Janus only tells you by default, and you decide whether to take it; existing installations stay as they are. The “Auto-Update GitHub Sources” switch and Check for Updates are now at the top of the Skill page.
+- Improved: Settings is tidied up. The sidebar has three groups: the app, who does the work, and what they share. Titles stand apart from what is under them; Paths Not Shared with Agents is grouped by where each path comes from, with the built-in ones folded to a count; and endpoint types show their full names.
+- Improved: feedback always includes the version and system information, and the page says what is attached.
+- Fixed: the send button with nothing typed, and other buttons that cannot be pressed yet, were too faint to see.
+- Data upgrade: the data version goes to 138, with a backup made before upgrading as usual.
+
 ## 2026.12.22.1-rc.5
 
 - 改进：任务中间长时间没有人干活时，时间线把这一段缩成一条窄带，写明空闲了多久，前后的活不再被挤成细条。

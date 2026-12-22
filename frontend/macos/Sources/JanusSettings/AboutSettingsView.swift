@@ -145,17 +145,16 @@ extension Updater {
 // @project-doc docs/architecture/20261031-frontend.md#feedback
 struct FeedbackView: View {
     let store: AppStore
-    @AppStorage("janus.feedbackInfo", store: .janus) private var withInfo = true
 
     var body: some View {
         let empty = store.feedbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        SettingsBlock(L.text("反馈问题")) {
-            Intro(L.text("到 GitHub 上提。第一行做标题。")).padding(.horizontal, 8).padding(.bottom, 10)
+        SettingsBlock(L.text("反馈问题"), note: L.text("到 GitHub 上提。第一行做标题。")) {
             TextArea(text: Bindable(store).feedbackText, placeholder: L.text("遇到了什么问题，或者想要什么"), minHeight: 120, label: L.text("反馈问题"))
-            SwitchRow(L.text("附上版本和系统信息"), Feedback.info(version: store.services.updater.current), isOn: $withInfo)
-            HStack {
-                Spacer()
-                Button(L.text("去 GitHub 提交")) { store.sendFeedback(store.feedbackText, withInfo: withInfo) }
+            HStack(spacing: 16) {
+                Text(L.text("会附上：\(Feedback.info(version: store.services.updater.current))"))
+                    .font(.note).foregroundStyle(Color.faint).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(L.text("去 GitHub 提交")) { store.sendFeedback(store.feedbackText) }
                     .buttonStyle(.fill)
                     .disabled(empty)
                     .help(empty ? L.text("先写点什么") : L.text("在浏览器打开 GitHub 的新建 issue 页，内容已填好，登录后点提交"))

@@ -68,7 +68,7 @@
 | `backend/crates/janus-agents/src/local_config.rs` 的 `tests` | 复制 Pi 的本机配置只带登录、自定义模型和默认模型，不带包、扩展和 Skill |
 | `backend/crates/janus-setup/src/readiness.rs` 的 `tests` | 首页的第一步和团队一行按列表的样子写；数字员工的权限一行用它的 Agent 的说法；团队的问题按原因归在一起；新建团队预设负责人所在的分组 |
 | `backend/crates/janus-library/src/employee/employee_files.rs` 的 `tests` | 数字员工文件读回和写出的一样；整组改名并一起改用同一个 Agent |
-| `backend/crates/janus-agents/src/host_env.rs` 的 `tests` | 本机环境：路径不出用户目录；沙箱照用户目录摆放、挡住的除外，用户的被挡住时沙箱自己的那份回来，指向不存在或被挡住的链接收回；挡住的列表从默认值开始、整体保存、同时改变所有沙箱，Janus home 总被挡住，互相包含的路径被拒；试的命令以用户和 Agent 两种身份运行，各自给出输出 |
+| `backend/crates/janus-agents/src/host_env.rs` 的 `tests` | 本机环境：路径不出用户目录；沙箱照用户目录摆放、不带的路径除外，用户的那份不带时沙箱自己的那份回来，指向不存在或不带的路径的链接收回；清单从默认值开始、整体保存、同时改变所有沙箱，Janus home 总不带，互相包含的路径被拒；试的命令以用户和 Agent 两种身份运行，各自给出输出 |
 
 <a id="tests_http"></a>
 ### HTTP 接口与鉴权

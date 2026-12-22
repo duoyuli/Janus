@@ -74,7 +74,8 @@ FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
 "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
-about 16 s whose output streams in; "[team]" first proposes the
+about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
+Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused"; "[artifact]" first publishes a page with a stylesheet, a form and a saved count with
 janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; a lead
@@ -553,6 +554,19 @@ def run_long(sid):
     return False
 
 
+def operate_computer(sid, how):
+    """"[computer:<how>]" in a chat: a call to Codex Computer Use as codex-acp reports it, or its report that the
+    server did not start."""
+    call = {"title": "mcp__computer-use__startup", "status": "failed"} if how == "down" else {
+        "title": "computer-use.list_apps", "status": "completed", "_meta": {"is_mcp_tool_call": True},
+        "rawInput": {"server": "computer-use", "tool": "list_apps", "arguments": {}}}
+    said = {"works": "Calculator — com.apple.calculator", "down": "MCP server `computer-use` failed to start: it exited",
+            "denied": "Computer Use permissions are still pending. The user has not finished granting them."}[how]
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        **call, "sessionUpdate": "tool_call", "toolCallId": "computer-" + how, "kind": "other",
+        "content": [{"type": "content", "content": {"type": "text", "text": said}}]}}})
+
+
 def content_turn(sid, subtask, d):
     """One turn on `subtask` as its entry `d` of content.json describes (see the module comment)."""
     def upd(u):
@@ -688,6 +702,9 @@ def prompt(msg):
             return {"stopReason": "cancelled"}
         if "[run-long]" in text and run_long(sid):
             return {"stopReason": "cancelled"}
+        computer = re.search(r"\[computer:(\w+)\]", text)
+        if computer:
+            operate_computer(sid, computer.group(1))
         if "[ask-diff]" in text:
             path = os.path.join(os.getcwd(), "team.md")
             body = "".join(f"第 {i + 1} 行：一位数字员工的说明，写得很长很长。\n" for i in range(300))

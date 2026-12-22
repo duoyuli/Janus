@@ -191,7 +191,7 @@ async fn a_long_wait_on_the_queue_is_told_once() {
         c.runs.max_running_runs = 1;
         c.sessions.wait_notice_after = Duration::from_millis(800);
     });
-    super::steward::with_steward(&h, true);
+    super::steward::with_steward(&h);
     let first = new_run(&h.app, "占着名额的").await;
     wait_live(&h.app, &first).await;
     let second = new_run(&h.app, "排队的").await;

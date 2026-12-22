@@ -141,7 +141,7 @@ def real_steward(ctx, c):
             asked = list(model.others)
             tools = [sorted(t["function"]["name"] for t in b.get("tools", [])) for b in asked]
             c(len(asked) == 1, f"真实的 sidecar 装好后回答了第一句话，模型只收到 1 次请求（{len(asked)} 次）")
-            c(tools == [FRONT], f"请求带着对话固定的那组工具（没有打开的项目也有转交的工具，能开对话），没有账号工具、文件夹和收集的工具（{tools}）")
+            c(tools == [FRONT], f"请求带着对话固定的那组工具（没有项目也有转交的工具，能开对话），没有账号工具、文件夹和收集的工具（{tools}）")
             c("sk-e2e-not-a-key" not in json.dumps(asked, ensure_ascii=False), "密钥只在请求头里，不在请求体里")
             effort = [b.get("reasoning_effort") for b in asked]
             c(ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinking"] == "high" and effort == ["high"],

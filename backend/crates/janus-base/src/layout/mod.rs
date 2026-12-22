@@ -255,6 +255,12 @@ impl Layout {
         self.cache().join("runtimes")
     }
 
+    /// The program that operates this Mac, a directory per version; each agent that uses it has a
+    /// copy of its own in its configuration directory.
+    pub fn computer_use(&self) -> PathBuf {
+        self.cache().join("computer-use")
+    }
+
     pub fn runtime_log(&self, id: &str) -> PathBuf {
         self.logs().join("runtimes").join(format!("{id}.log"))
     }

@@ -1441,8 +1441,6 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("coderun", "code_mode", false),
     ("run-code-helper", "janus-code-mode", false),
     ("code-mode-helper", "janus-code-mode", false),
-    ("/api/library/router", "/api/library/code-mode", false),
-    ("\"mcp_router\"", "\"code_mode\"", false),
     // Routes under the resource they belong to.
     ("/api/stats/employees", "/api/employees/stats", false),
     ("/api/inspect", "/api/projects/inspect", false),

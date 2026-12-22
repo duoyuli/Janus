@@ -12,7 +12,6 @@ use janus_steward::store::StewardDb;
 use janus_steward::store::projects::StewardProjectsDb;
 use janus_steward::store::projects::TeamMessageKind;
 use janus_steward::testkit::TestStewardDb;
-use janus_steward::testkit::typed;
 
 fn team_messages(app: &App) -> Vec<janus_steward::store::Message> {
     app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect()
@@ -31,14 +30,14 @@ async fn wait_team_messages(app: &App, n: usize) -> Vec<janus_steward::store::Me
 }
 
 /// Two asks of the person's own run, written while nothing listened, come as one message once
-/// Janus starts again, each with its number to answer by; with the switch off, they do not come;
+/// Janus starts again, each with its number to answer by;
 /// starting again twice writes neither again.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let h = harness("steward-down", &[("lead", false)], json!({}));
     // Set up as `steward` does, without the listener: Janus is "down" for the conversation.
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": true }, "otherRuns": false }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({}));
     let before = now_ms();
     h.app.k.db.set_team_events_read_to(before).unwrap();
     let run =
@@ -54,13 +53,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     })
     .await;
 
-    // Started with the switch off: another run's asks are not caught up.
-    h.app.steward.watch_team_messages();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(team_messages(&h.app).is_empty(), "the switch was off: {:?}", team_messages(&h.app));
-
-    // Started again, the switch on, from where it read before: one message for both.
-    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    // Started again, from where it read before: one message for both.
     h.app.k.db.set_team_events_read_to(before).unwrap();
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
@@ -108,7 +101,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
 async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let h = harness("steward-lagged", &[("lead", false)], json!({}));
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": true }, "otherRuns": true }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({}));
     let run =
         h.app.runs.enqueue(NewGoal { goal: "落后时补上".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -149,7 +142,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
         c.sessions.max_agent_sessions = 2;
         c.sessions.wait_notice_after = Duration::from_millis(500);
     });
-    with_steward(&h, true);
+    with_steward(&h);
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 works", |e| {
         e.iter().any(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))

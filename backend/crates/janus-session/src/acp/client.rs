@@ -36,8 +36,9 @@ pub struct AgentSpec {
     /// The complete environment. Nothing is inherited from Janus's own process: an agent sees
     /// only these variables, so the user's shell setup, credentials and agent settings cannot leak in.
     pub env: Vec<(String, String)>,
-    /// The runtime version the session runs from, kept installed while the session lives.
-    pub pin: Option<Arc<janus_agents::runtimes::VersionPin>>,
+    /// The runtime version the session runs from and its agent's copy of the program that operates
+    /// this Mac, kept as they are while the session lives.
+    pub pins: Vec<Arc<janus_agents::runtimes::VersionPin>>,
 }
 
 pub enum Incoming {
@@ -61,8 +62,8 @@ pub struct AcpConn {
     pub steering: bool,
     /// The kind of agent it is, for what its driver says of its sessions.
     pub kind: janus_agents::kinds::AgentKind,
-    /// Keeps the runtime version this session was started from (`AgentSpec::pin`).
-    _pin: Option<Arc<janus_agents::runtimes::VersionPin>>,
+    /// Keeps what this session was started from (`AgentSpec::pins`).
+    _pins: Vec<Arc<janus_agents::runtimes::VersionPin>>,
     /// The place this process takes among the open agent processes (`seats`), given back when it is
     /// killed or dropped.
     seat: StdMutex<Option<janus_model::seats::Seat>>,
@@ -204,7 +205,7 @@ impl AcpConn {
             capabilities: init["agentCapabilities"].clone(),
             steering: init["_meta"]["steering"]["supported"] == true,
             kind: spec.kind,
-            _pin: spec.pin.clone(),
+            _pins: spec.pins.clone(),
             seat: StdMutex::new(None),
             incoming,
         };

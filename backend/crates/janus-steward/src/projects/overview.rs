@@ -42,12 +42,12 @@ impl Part {
 impl Steward {
     /// What is at work and what waits on the person, across every project and chat.
     // @project-doc docs/domains/20261206-steward_projects.md#teams
-    pub(super) fn overview(&self, s: &Settings, l: Lang) -> Result<String> {
+    pub(super) fn overview(&self, l: Lang) -> Result<String> {
         use RecordStatus::*;
         let projects = self.library.projects()?;
         let known: HashSet<&str> = projects.iter().map(|p| p.id.as_str()).collect();
-        // A project the steward may move the runs of: there still, and turned on.
-        let movable = |project: &str| known.contains(project) && s.open(project);
+        // Of a project removed since, the runs are only seen.
+        let there = |project: &str| known.contains(project);
         // The first `PART_MAX` of the records at work listed, how many there are, and whether
         // there are more than were read.
         let at = |kind: RecordKind, statuses: Vec<RecordStatus>| -> Result<_> {
@@ -68,8 +68,8 @@ impl Steward {
         let mut runs: Vec<String> = goals
             .iter()
             .map(|r| {
-                let open = r.project.as_deref().is_some_and(movable);
-                let off = SeenOnly::of(RecordKind::Goal, open).map(|s| s.words(l)).unwrap_or_default();
+                let there = r.project.as_deref().is_some_and(there);
+                let off = SeenOnly::of(RecordKind::Goal, there).map(|s| s.words(l)).unwrap_or_default();
                 let project = project_words(r.project_name.clone().unwrap_or_default(), l);
                 format!("- {} · {project}{off} · {} · {}", r.id, r.title, r.label.text)
             })
@@ -80,14 +80,12 @@ impl Steward {
                 continue;
             }
             let name = projects.iter().find(|p| p.id == def.project).map_or(def.project.clone(), |p| p.name.clone());
-            // A Loop is woken as its project's switch allows (`wake_loop`); its session is seen only.
-            let off = if movable(&def.project) { String::new() } else { SeenOnly::ProjectOff.words(l) };
             let project = project_words(name, l);
             runs_total += 1;
             runs.push(tr!(
                 l,
-                "- 值班 {} · {project}{off} · {} · 醒着",
-                "- Loop {} · {project}{off} · {} · awake",
+                "- 值班 {} · {project} · {} · 醒着",
+                "- Loop {} · {project} · {} · awake",
                 def.id,
                 def.title
             ));
@@ -106,7 +104,7 @@ impl Steward {
             let (place, off) = match e.run_kind {
                 RecordKind::Solo(SoloKind::Chat) => (self.chat_words(&e.run, l)?, String::new()),
                 kind => {
-                    let off = SeenOnly::of(kind, movable(&e.project)).map(|s| s.words(l)).unwrap_or_default();
+                    let off = SeenOnly::of(kind, there(&e.project)).map(|s| s.words(l)).unwrap_or_default();
                     (project_words(e.project_name.clone(), l), off)
                 }
             };
@@ -159,28 +157,28 @@ impl Steward {
 /// Why the overview marks a project's run or session seen only: the steward does not move it on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SeenOnly {
-    /// Its project is turned off (or is gone): nothing of it is the steward's to move on.
-    ProjectOff,
-    /// A Loop's session or a memory consolidation of a project turned on: Janus runs these, and the
+    /// Its project was removed: nothing of it is the steward's to move on.
+    ProjectGone,
+    /// A Loop's session or a memory consolidation: Janus runs these, and the
     /// steward only sees them (`Steward::acting_on`).
     NotAGoal(SoloKind),
 }
 
 impl SeenOnly {
-    /// Why a project's record of `kind` is seen only, its project turned on (`open`) or not; none when the
+    /// Why a project's record of `kind` is seen only, its project still `there` or not; none when the
     /// steward may move it on. As `Steward::acting_on` decides, the kind first.
-    fn of(kind: RecordKind, open: bool) -> Option<SeenOnly> {
+    fn of(kind: RecordKind, there: bool) -> Option<SeenOnly> {
         match kind {
             RecordKind::Solo(solo) => Some(SeenOnly::NotAGoal(solo)),
-            RecordKind::Goal if open => None,
-            RecordKind::Goal => Some(SeenOnly::ProjectOff),
+            RecordKind::Goal if there => None,
+            RecordKind::Goal => Some(SeenOnly::ProjectGone),
         }
     }
 
     /// The words after the project's name.
     fn words(self, l: Lang) -> String {
         match self {
-            SeenOnly::ProjectOff => tr!(l, "（没让你派活：只能看）", " (off to you: seen only)"),
+            SeenOnly::ProjectGone => tr!(l, "（项目已移除：只能看）", " (the project was removed: seen only)"),
             SeenOnly::NotAGoal(SoloKind::Consolidation) => tr!(
                 l,
                 "（整理项目记忆的会话：管家只看，不推进）",
@@ -206,20 +204,19 @@ mod tests {
     use janus_base::lang::Lang;
     use janus_model::record::{RecordKind, SoloKind};
 
-    /// A goal of a project turned off and a Loop's or consolidation's session of one turned on are
+    /// A goal of a project removed and a Loop's or consolidation's session of one there are
     /// both seen only, for different reasons, each said so.
     #[test]
     fn seen_only_says_why() {
         assert_eq!(SeenOnly::of(RecordKind::Goal, true), None);
-        let off = SeenOnly::of(RecordKind::Goal, false).unwrap();
-        assert_eq!(off, SeenOnly::ProjectOff);
-        assert_eq!(off.words(Lang::Zh), "（没让你派活：只能看）");
-        assert_eq!(off.words(Lang::En), " (off to you: seen only)");
-        // The Loop session of a project turned on is not "off": the steward just does not move such sessions on.
+        let gone = SeenOnly::of(RecordKind::Goal, false).unwrap();
+        assert_eq!(gone, SeenOnly::ProjectGone);
+        assert_eq!(gone.words(Lang::Zh), "（项目已移除：只能看）");
+        assert_eq!(gone.words(Lang::En), " (the project was removed: seen only)");
         let looped = SeenOnly::of(RecordKind::Solo(SoloKind::Loop), true).unwrap();
         assert_eq!(looped, SeenOnly::NotAGoal(SoloKind::Loop));
         assert_eq!(looped.words(Lang::Zh), "（值班的会话：管家只看，不推进）");
-        assert!(looped.words(Lang::En).contains("a Loop's session") && !looped.words(Lang::En).contains("off"));
+        assert!(looped.words(Lang::En).contains("a Loop's session"));
         let tidy = SeenOnly::of(RecordKind::Solo(SoloKind::Consolidation), true).unwrap();
         assert_eq!(tidy.words(Lang::Zh), "（整理项目记忆的会话：管家只看，不推进）");
         assert!(tidy.words(Lang::En).contains("memory consolidation"));

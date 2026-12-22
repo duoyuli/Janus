@@ -41,7 +41,7 @@ struct StewardWikiRemote: View {
                 form(f)
             }
         }
-        .settingLine()
+        .rowGround()
     }
 
     private func disconnect() {

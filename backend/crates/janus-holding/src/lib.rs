@@ -163,7 +163,6 @@ impl Listener for Holding {
             Happened::SeatWanted => self.park_idlest(),
             Happened::ItemChanged(_)
             | Happened::ConsolidationUndone(_)
-            | Happened::ProjectMade(_)
             | Happened::ProjectSaved(_)
             | Happened::ProjectGone(_)
             | Happened::AgentGone(_)

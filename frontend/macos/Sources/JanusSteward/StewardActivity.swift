@@ -39,10 +39,10 @@ struct StewardActivity: View {
         let target = r["target"].str
         Group {
             if r["undone"].truthy {
-                Text(L.text("已撤销"))
+                Text(r["undo"]["done"].str)
             } else {
                 switch ActivityAction(rawValue: r["action"].str) {
-                case .undo: AsyncButton(L.text("撤销")) { await steward.undoSteward(target) }.buttonStyle(.textLink)
+                case .undo: AsyncButton(r["undo"]["do"].str) { await steward.undoSteward(target) }.buttonStyle(.textLink)
                 case .brief: Button(L.text("看")) { Task { await steward.showStewardBrief(target) } }.buttonStyle(.textLink)
                 case nil: EmptyView()
                 }

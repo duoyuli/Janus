@@ -69,6 +69,8 @@ fn classify(raw: &str) -> Fault {
             "eai_again",
             "network",
             "registry.npmjs.org",
+            "没能连上下载服务器",
+            "没能从下载服务器",
             "socket hang up",
             "self_signed_cert",
             "unable_to_get_issuer_cert",

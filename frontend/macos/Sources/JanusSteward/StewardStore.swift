@@ -75,12 +75,10 @@ package final class StewardStore {
         await root.mutate(.put, "/api/steward/settings", body, failed: L.text("保存失败"), then: loadSteward) != nil
     }
 
-    /// One of the steward's switches (`library`: its conversation may use the library's skills and
-    /// MCP servers; `shell`: it may run commands; `otherRuns`: the runs it did not dispatch are told
-    /// too). Whether the server took it.
+    /// Whether chats and runs get 「关于你」. Whether the server took it.
     @discardableResult
-    package func setStewardSwitch(_ key: String, _ on: Bool) async -> Bool {
-        await saveStewardSettings([key: JSON(on)])
+    package func setStewardAboutYou(_ on: Bool) async -> Bool {
+        await saveStewardSettings(["aboutYou": JSON(on)])
     }
 
     /// How hard the steward's model thinks before it answers (one of the view's `thinkings`).
@@ -241,19 +239,16 @@ package final class StewardStore {
 
     // MARK: Projects and handing work off
 
-    /// The steward's switch for project `id` (`projects.rows`): on, it may start work there once the
-    /// person says so, and answer, stop or retry the runs there as they say; off, it only looks. Nil
-    /// while the steward is not set up, or for a project it does not list yet.
-    // @project-doc docs/domains/20261206-steward_projects.md#teams
-    package func mayDispatch(_ project: String) -> Binding<Bool>? {
-        guard let view, StewardSetupStage.of(view)?.holdsPages != true,
-              view["projects"]["rows"].array.contains(where: { $0["id"].str == project }) else { return nil }
-        return Binding(get: { self.view?["projects"]["rows"].array.first { $0["id"].str == project }?["on"].truthy ?? false },
-                       set: { on in Task { await self.setStewardProject(project, on) } })
+    /// Whether what the steward hands off to project `id` goes without the person's go
+    /// (`projects.rows`). Nil while the steward is not set up, or for a project it does not list yet.
+    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
+    package func autoDispatches(_ project: String) -> Bool? {
+        guard let view, StewardSetupStage.of(view)?.holdsPages != true else { return nil }
+        return view["projects"]["rows"].array.first { $0["id"].str == project }?["autoDispatch"].truthy
     }
 
-    package func setStewardProject(_ id: String, _ on: Bool) async {
-        await saveStewardSettings(["projects": [id: JSON(on)]])
+    package func setAutoDispatch(_ project: String, _ on: Bool) async {
+        await saveStewardSettings(["autoDispatch": [project: JSON(on)]])
     }
 
     /// Draft `d` (a row of `projects.drafts`) as it goes when sent: as the steward wrote it, but for

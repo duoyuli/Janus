@@ -386,7 +386,7 @@ fn delivery_evidence_names_its_task_apart() {
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let data: String = conn.query_row("SELECT data FROM events WHERE seq = 1", [], |r| r.get(0)).unwrap();
-    // Version 137 leaves a subtask's piece to its own result and says the rest in the report.
+    // Version 139 leaves a subtask's piece to its own result and says the rest in the report.
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&data).unwrap(),
         json!({ "summary": "完成\n\n依据：\n- 整体：没有子任务", "notDone": [] })
@@ -434,7 +434,7 @@ fn verifications_from_before_get_their_verdict() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    // Version 137 says it in front of the summary, and the checks after it.
+    // Version 139 says it in front of the summary, and the checks after it.
     let judged = |seq: i64| -> Option<String> {
         let said: Option<String> = conn
             .query_row("SELECT json_extract(data, '$.summary') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
@@ -750,7 +750,7 @@ fn tasks_become_subtasks() {
     assert_eq!(
         event(3),
         ("subtask.succeeded".into(), Some("T1".into()), json!({ "summary": "判定：通过" })),
-        "version 137 says the verdict in words"
+        "version 139 says the verdict in words"
     );
     assert_eq!(
         event(4).2,
@@ -764,7 +764,7 @@ fn tasks_become_subtasks() {
             "notDone": [],
             "issues": [],
         }),
-        "version 137 says it in words"
+        "version 139 says it in words"
     );
     assert_eq!(
         event(6).2,
@@ -936,7 +936,8 @@ fn solos_leave_runs() {
             (128, 1),
             (129, 1),
             (132, 3),
-            (134, 1)
+            (134, 1),
+            (137, 1)
         ],
         "a Loop and two rows, then four columns"
     );
@@ -990,7 +991,7 @@ fn records_name_their_record() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT record_id || ' ' || owner FROM events"), "c1 solo");
@@ -1028,7 +1029,7 @@ fn memories_say_what_they_rest_on() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT basis FROM memories"), "inferred");
@@ -1103,7 +1104,7 @@ fn sources_keep_update_errors_apart() {
     drop(conn);
 
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
         let v = config(&conn, "library_source", id);
@@ -1126,7 +1127,7 @@ fn dispatch_keys_are_unique_by_origin() {
 
     let (_, report) = open_db(&path).unwrap();
     assert_eq!(report.applied.first().map(|a| a.0), Some(110));
-    assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
@@ -1169,7 +1170,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1209,7 +1210,7 @@ fn messages_withdraw_no_questions() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1257,7 +1258,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2), (137, 1)]);
+    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2), (137, 1), (139, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1269,7 +1270,7 @@ fn trace_notes_leave_trace_gaps() {
     assert_eq!((&data[0]["traceGaps"], &data[0]["traceNotes"]), (&json!([mismatch]), &json!([outside])));
     assert_eq!((&data[1]["traceGaps"], &data[1]["traceNotes"]), (&json!([]), &json!([en])));
     assert!(data[2].get("traceNotes").is_none(), "{}", data[2]);
-    // The delivery is the third of version 125; version 137 leaves these lines to the subtasks.
+    // The delivery is the third of version 125; version 139 leaves these lines to the subtasks.
     assert_eq!(data[3], json!({ "notDone": [] }));
 }
 
@@ -1298,7 +1299,7 @@ fn merge_handbacks_say_where() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")

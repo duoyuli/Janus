@@ -55,6 +55,11 @@ package final class AgentsStore {
         await root.mutate(.post, "/api/agents/\(API.q(id))/quota/clear", then: root.loadSetup)
     }
 
+    /// Gets the program Codex Agents operate this Mac with again; their lines follow the stream.
+    func prepareComputerUse() async {
+        await root.mutate(.post, "/api/computer-use/prepare", failed: L.text("没法重新准备操作电脑的程序"), then: root.loadSetup)
+    }
+
     /// What an Agent's configuration on this Mac would bring in (`GET /api/agents/local-config`),
     /// for the editor's import preview.
     func localConfig(kind: String, source: String) async throws -> JSON {

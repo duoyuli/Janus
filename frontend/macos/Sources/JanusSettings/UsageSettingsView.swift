@@ -76,7 +76,7 @@ struct UsageSummaryView: View {
                         Text(line.value).monospacedDigit().multilineTextAlignment(.trailing).selectable()
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 8)
+                    .padding(.vertical, 8)
                     .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
                     .accessibilityElement(children: .combine)
                 }
@@ -84,7 +84,7 @@ struct UsageSummaryView: View {
             VStack(alignment: .leading, spacing: 3) { ForEach(summary.notes, id: \.self) { Text($0) } }
                 .font(.note).foregroundStyle(Color.faint)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 8).padding(.top, 14)
+                .padding(.top, 14)
         }
     }
 
@@ -130,7 +130,7 @@ private struct UsageBar: View {
                 .help(line.cost ?? "")
         }
         .font(.mono)
-        .padding(.horizontal, 8).padding(.vertical, 5)
+        .padding(.vertical, 5)
         .help(line.help)
         .selectable()
         .accessibilityElement(children: .combine)

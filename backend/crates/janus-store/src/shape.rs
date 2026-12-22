@@ -55,9 +55,7 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::Language, required: &["language"], optional: &[] },
     // The time zone Janus keeps time in (`zone`, empty for the system's), one row; none follows the system.
     Shape { kind: ConfigKind::TimeZone, required: &["zone"], optional: &[] },
-    // Code mode: whether the MCP router gives `run_code` (`enabled`), one row; none means on.
-    Shape { kind: ConfigKind::CodeMode, required: &["enabled"], optional: &[] },
-    // Whether a Git source with news is updated on its own, one row; none means on.
+    // Whether a Git source with news is updated on its own, one row; none means off.
     Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
     Shape {
         kind: ConfigKind::Agent,

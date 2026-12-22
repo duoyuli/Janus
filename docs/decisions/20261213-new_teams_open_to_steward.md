@@ -1,6 +1,6 @@
 # ADR：新建的团队默认对管家打开（先问我）
 
-- 状态：已被取代（superseded），记录于 2026-12-13。被 [ADR：先有项目，再选一个人或几个人来做](20261222-projects.md) 第 14 条取代：每个团队的两档换成每个项目一个开关，新建的项目默认打开。原先取代 [ADR：管家派活只起草](20261208-steward_drafts_only.md) 第 1 条里「不能派是默认」这一点，两档和只起草不变。
+- 状态：已被取代（superseded），记录于 2026-12-13。被 [ADR：先有项目，再选一个人或几个人来做](20261222-projects.md) 第 14 条取代：每个团队的两档换成每个项目一个开关，新建的项目默认打开。这个开关随后也去掉了，见 [ADR：管家能动所有项目，每个项目可以设成派活不用确认](20261222-steward_every_project_auto_dispatch.md)。原先取代 [ADR：管家派活只起草](20261208-steward_drafts_only.md) 第 1 条里「不能派是默认」这一点，两档和只起草不变。
 - 相关文档：[管家的跟进与团队：团队](../domains/20261206-steward_projects.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)。
 
 ## 背景

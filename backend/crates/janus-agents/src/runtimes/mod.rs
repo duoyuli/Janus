@@ -22,8 +22,8 @@
 //! Pi's runtime is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
 //! together, with Janus's launcher and extension beside them, and change only with Janus.
 
-mod jobs;
-mod packed;
+pub(crate) mod jobs;
+pub(crate) mod packed;
 mod release;
 pub use jobs::RuntimeState;
 pub use packed::Packed;
@@ -146,8 +146,9 @@ pub fn defs() -> impl Iterator<Item = (AgentKind, &'static RuntimeDef)> {
     AgentKind::ALL.iter().map(|kind| (*kind, kind.profile().runtime))
 }
 
-/// Held by a session started from a runtime version, for as long as it runs (`AgentSpec::pin`):
-/// the version's files stay while a session still needs them, however many upgrades come.
+/// Held by a session started from a runtime version, for as long as it runs (`AgentSpec::pins`):
+/// the version's files stay while a session still needs them, however many upgrades come. The same
+/// for the agent's copy of the program that operates this Mac (`Agents::hold_computer_use`).
 #[derive(Debug)]
 pub struct VersionPin {
     dir: PathBuf,
@@ -155,7 +156,13 @@ pub struct VersionPin {
 }
 
 impl RuntimeState {
-    fn pin(&self, dir: PathBuf) -> Arc<VersionPin> {
+    /// Do `change` to `dir` unless a session holds it; none can take hold of it meanwhile.
+    pub(crate) fn unless_pinned(&self, dir: &Path, change: impl FnOnce() -> Result<()>) -> Result<()> {
+        let pins = self.pins.lock().unwrap();
+        if pins.contains_key(&dir.canonicalize()?) { Ok(()) } else { change() }
+    }
+
+    pub(crate) fn pin(&self, dir: PathBuf) -> Arc<VersionPin> {
         *self.pins.lock().unwrap().entry(dir.clone()).or_default() += 1;
         Arc::new(VersionPin { dir, pins: self.pins.clone() })
     }
@@ -236,7 +243,7 @@ impl Agents {
 
     /// Whether the runtime is installed in a version sessions may start from: any, or for a fixed
     /// runtime the one this Janus fixed.
-    fn runtime_ready(&self, kind: AgentKind) -> Option<PathBuf> {
+    pub(crate) fn runtime_ready(&self, kind: AgentKind) -> Option<PathBuf> {
         let want = kind.profile().runtime.fixed().map(|f| f.version);
         self.runtime_current(kind).filter(|dir| want.is_none_or(|v| dir.ends_with(v)))
     }
@@ -447,9 +454,7 @@ impl Agents {
     }
 
     fn runtime_note(&self, kind: AgentKind, line: &str) {
-        if let Ok(mut f) = janus_base::util::open_log(&self.runtime_log(kind)) {
-            let _ = writeln!(f, "== {} {line}", janus_base::config::utc(now_ms()));
-        }
+        note(&self.runtime_log(kind), line);
     }
 
     /// The newest version npm offers.
@@ -675,9 +680,22 @@ fn newest_version(kind: AgentKind) -> Result<String> {
     Ok(v)
 }
 
+/// Whether `id` names one of the install logs: a runtime's, or that of the program that operates
+/// this Mac.
+pub(crate) fn has_log(id: &str) -> bool {
+    AgentKind::parse(id).is_some() || id == crate::computer_use::LOG
+}
+
+/// A line of Janus's own in an install log.
+pub(crate) fn note(log: &Path, line: &str) {
+    if let Ok(mut f) = janus_base::util::open_log(log) {
+        let _ = writeln!(f, "== {} {line}", janus_base::config::utc(now_ms()));
+    }
+}
+
 /// Whether version `a` comes after `b`, comparing the dotted numbers in turn (a pre-release
 /// suffix is ignored). A version installed by hand that is ahead of npm's is not an update.
-fn newer(a: &str, b: &str) -> bool {
+pub(crate) fn newer(a: &str, b: &str) -> bool {
     let parts = |v: &str| -> Vec<u64> {
         v.split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse().unwrap_or(0)).collect()
     };
@@ -686,7 +704,7 @@ fn newer(a: &str, b: &str) -> bool {
 
 // @project-doc docs/architecture/20261031-runtimes.md#layout
 /// Point `current` at `version`, atomically: a new link renamed over the old one.
-fn switch_current(dir: &Path, version: &str) -> Result<()> {
+pub(crate) fn switch_current(dir: &Path, version: &str) -> Result<()> {
     let tmp = dir.join(format!(".current-{}", now_ms()));
     std::os::unix::fs::symlink(version, &tmp)?;
     std::fs::rename(&tmp, dir.join("current"))?;
@@ -695,7 +713,7 @@ fn switch_current(dir: &Path, version: &str) -> Result<()> {
 
 /// Keep the current and the previous version, and any a session still runs from; remove older ones
 /// and leftover staging dirs. A pinned version is the current one, so it stays too.
-fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &RuntimeState) {
+pub(crate) fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &RuntimeState) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         if name == "current" || name == current || Some(name.as_str()) == previous || state.in_use(&e.path()) {
@@ -732,7 +750,7 @@ pub fn check_node(node: &str, what: &str) -> Result<()> {
     Ok(())
 }
 
-fn run_text(cmd: &mut Command) -> Result<String> {
+pub(crate) fn run_text(cmd: &mut Command) -> Result<String> {
     let out = cmd.stdin(Stdio::null()).output().with_context(|| format!("无法运行 {:?}", cmd.get_program()))?;
     if !out.status.success() {
         bail!("{:?} 失败：{}", cmd.get_program(), String::from_utf8_lossy(&out.stderr).trim());
@@ -763,7 +781,7 @@ pub fn npm_install(dir: &Path, what: Npm, log: &Path) -> Result<()> {
 /// Run a step of an install with its output appended to the runtime's log. The command line and
 /// what it prints stay in the log (the person can open it from the failure popover); the error
 /// itself names no tool or package, because the app shows it in the interface.
-fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
+pub(crate) fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
     let line = format!(
         "$ {:?} {}",
         cmd.get_program(),

@@ -126,8 +126,6 @@ struct FolderField: View {
 package struct ProjectSheet: View {
     let store: AppStore
     let project: Project
-    /// Whether the steward may hand work to it, and the switch for that; nil before the steward is on.
-    let steward: Binding<Bool>?
     @Environment(\.dismiss) private var dismiss
     @Local private var name = ""
     @Local private var path = ""
@@ -139,10 +137,9 @@ package struct ProjectSheet: View {
     @Local private var folder: JSON?
     @Local private var saving = false
 
-    package init(store: AppStore, project: Project, steward: Binding<Bool>?) {
+    package init(store: AppStore, project: Project) {
         self.store = store
         self.project = project
-        self.steward = steward
     }
 
     private var body_: JSON {
@@ -173,7 +170,6 @@ package struct ProjectSheet: View {
                 VStack(spacing: 0) {
                     row(L.text("带上「关于你」"), L.text("你做事的方式和偏好，来自管家的 Wiki"), $about)
                     row(L.text("整理记忆时读提交记录"), L.text("把仓库里新的提交也读一遍，记下值得留的"), $commits)
-                    if let steward { row(L.text("管家能在这里派活和推进"), L.text("派活先问你"), steward) }
                 }
             }
         } footer: {

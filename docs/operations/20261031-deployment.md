@@ -45,11 +45,11 @@
 │   ├── steward/images/<消息>/     # 用户在管家的对话里（应用或微信）发的图片，清空对话或删除管家的数据时删
 │   ├── agents/<agent>/
 │   │   ├── config/                  # Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR、OPENCODE_CONFIG_DIR、--gemini-dir）：登录状态、设置、会话记录
-│   │   └── home/                    # Agent 进程的 HOME 和 XDG 目录：用户目录的镜像（每项链接到用户的原位置，挡住的除外；原有的同名内容改名为 <名字>.janus-own），和它自己装的工具链和缓存
+│   │   └── home/                    # Agent 进程的 HOME 和 XDG 目录：每项链接到用户目录的原位置（不带给 Agent 的路径除外；原有的同名内容改名为 <名字>.janus-own），和它自己装的工具链和缓存
 │   ├── library/
 │   │   ├── skills/<sha256>/         # Skill 的内容，按内容寻址，存下后不再修改
 │   │   ├── sources/<来源>/repo/     # Git 来源的仓库副本
-│   │   └── servers/<资源>/          # MCP 路由启动的命令服务器的 HOME，跨 Run 保留；同样镜像用户目录
+│   │   └── servers/<资源>/          # MCP 路由启动的命令服务器的 HOME，跨 Run 保留；同样链接到用户目录
 │   ├── goals/<run>/                 # 任务：Janus 为它记下的内容
 │   │   ├── bundle/<成员>/           # 成员的资源包：Run 创建时复制的 Skill
 │   │   ├── attachments/             # 随目标和消息粘贴的图片
@@ -70,6 +70,7 @@
 ├── cache/                           # 停止 Janus 后可以整个删掉，用到时重新生成
 │   ├── runtimes/<id>/<版本>/        # 运行组件，按需下载，自动升级时保留旧版本
 │   ├── runtimes/<id>/pinned          # 用户切回并固定的版本号，自动升级不再动它
+│   ├── computer-use/<版本>/          # Codex 操作电脑的程序，从 OpenAI 下载，每个 Codex Agent 另有一份
 │   ├── steward/<版本>/            # 管家的 sidecar（pi SDK，按 lockfile 安装），第一次唤醒时装，装新版本时删掉旧的
 │   ├── prices.json                  # 从 models.dev 同步的模型价格，每天更新
 │   ├── mcp-tools/<资源>/<revision>.json  # MCP 服务器的名片：最近一次说的标题、用途和列出的工具，只留当前 revision
@@ -80,13 +81,14 @@
 │   ├── steward/                   # 管家 sidecar 的工作目录、HOME 和 TMPDIR
 │   ├── steward-servers/             # 管家用的资源库 MCP 服务器的工作目录
 │   ├── wiki-merge/                  # 管家的 Wiki 和 Git 仓库合并时用的工作树，合并完就删
-│   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 镜像用户目录，tmp/）
+│   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 链接到用户目录，tmp/）
 │   └── servers/<资源>/              # MCP 服务器的 TMPDIR，预先准备时的工作目录
 └── logs/
     ├── janus.log                    # Janus 自己的日志
     ├── janus.out.log                # 以服务方式运行或由应用启动时，进程的标准输出和错误
     ├── update.log                   # 应用内更新替换应用包的记录（应用写）
     ├── runtimes/<id>.log            # 运行组件的安装和升级记录
+    ├── runtimes/computer-use.log    # 操作电脑的程序的下载记录
     ├── steward.log                # 管家 sidecar 的安装输出和每次唤醒的 stderr，追加
     ├── steward/                     # 管家用的资源库 MCP 服务器的 stderr（mcp-<资源名>.log），追加
     ├── agents/<agent>/              # 配置检查（check.log）和登录（login.log）的输出

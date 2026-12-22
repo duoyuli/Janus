@@ -5,38 +5,49 @@
 ## 导航
 
 - [设置](#screens_settings)：修改设置的分栏、通用、关于、权限页，或从别处打开某一节时阅读。
+- [设置页的排版](#settings_layout)：修改设置页的标题、行、折叠或下拉列表，或在设置里加一节时阅读。
 - [设置：Agent](#screens_settings_agents)：修改「Agent」页的列表、表单、配置检查和额度时阅读。
 - [设置：数字员工和团队](#screens_settings_employees)：修改数字员工的名单、编辑页、历史版本、整理建议，或团队预设的列表时阅读。
 - [数字员工权限编辑](#employee_permissions)：修改数字员工的权限和会话选项编辑时阅读。
 - [设置：资源库](#screens_library)、[资源库的资源与推荐](#screens_library_resources)、[MCP 编辑器](#screens_mcp_editor)：修改资源库的页面、资源列表、推荐或 MCP 服务器的编辑时阅读。
 - [设置页的文字](#setup_lines)：修改服务端为设置页写好的文字时阅读。
-- [本机环境](#host_env)：修改「设置 › 权限」里挡住的路径和试一条命令时阅读。
+- [本机环境](#host_env)：修改「设置 › 权限」里不带给 Agent 的路径和试一条命令时阅读。
 
 <a id="screens_settings"></a>
 ## 设置
 
 设置（⌘,）铺满主窗口，不是浮层，也不另开窗口（`JanusSettings/SettingsView.swift`，`AppStore.showingSettings`）。左边一栏占侧栏的位置，和侧栏同宽、同样的行，最上面 52 高留给窗口按钮，下面是「返回」；点「返回」或按 Esc 回到打开设置前的页面，页面状态不变。右边是选中那一栏的标题栏和页面。去别的页面（试聊、点通知、新开始一件事）时设置自己关上。
 
-左边的分组按服务的对象分：「应用」是通用、权限；「谁来做」是 Agent、数字员工和团队；「共用」是资源库、用量；「管家」是管家；「关于」单独在最下面（`AppStore.SettingsTab`）。Agent 后面的数字是现在用不了的 Agent（服务端给的 `unavailable` 不为空），资源库后面的数字是有更新的来源。「管家」一栏的内容由 `JanusSteward` 画，组合根经 `steward` 参数传进来，见[设置 › 管家](20261206-macos_steward_pages.md#steward_settings)。首次打开时显示「通用」，之后回到上次的那一栏。
+左边的分组按服务的对象分：「应用」是通用、权限、关于；「谁来做」是 Agent、数字员工和团队、管家；「共用」是资源库、用量（`AppStore.SettingsTab`）。Agent 后面的数字是现在用不了的 Agent（服务端给的 `unavailable` 不为空），资源库后面的数字是有更新的来源。「管家」一栏的内容由 `JanusSteward` 画，组合根经 `steward` 参数传进来，见[设置 › 管家](20261206-macos_steward_pages.md#steward_settings)。首次打开时显示「通用」，之后回到上次的那一栏。
 
 哪些设置放在这里：关于整个应用或一个对象整体的（语言、权限、管家的名字和模型、数字员工用哪个 Agent）放在某一栏；和某个功能连在一起的留在那个功能的页面上，挨着它影响的东西（例如管家的简报时间在简报页、整理间隔在 Wiki 上）。
 
-每一页由同一组部件搭成（`JanusSettings/SettingsParts.swift`）：`SettingsPage` 是标题栏加页面，`SettingsBlock` 是带标题的一节，`SettingsRow` 和 `SwitchRow` 是一行设置，`ChoiceField` 是从列表里挑一个的输入框，`Facts` 是「名目：内容」的几行，`MasterDetail` 是名单加详情，宽度不够时上下排。
-
 - **通用**：语言、[时区](20261031-frontend.md#ui_time_zone)、外观、发送消息（[发送键](20261206-macos_ui_conventions.md#send_key)，说明写现在怎样换行）和[开机时打开](20261031-frontend.md#launch_at_login)，改了立即生效。
-- **权限**（`PermissionsSettingsView`）：先是「macOS 权限」，见 [macOS 权限](20261031-frontend.md#macos_permissions)；再是「挡住的路径」和「试一条命令」，见[本机环境](#host_env)。
+- **权限**（`PermissionsSettingsView`）：先是「macOS 权限」，见 [macOS 权限](20261031-frontend.md#macos_permissions)；再是「不带给 Agent 的路径」和「试一条命令」，见[本机环境](#host_env)。
 - **用量**：按时间段汇总所有用量，见[时间段用量](20261206-macos_run_page.md#usage_summary)。
 - **关于**（`AboutSettingsView`）：版本和更新（见[应用更新](20261031-frontend.md#updates)）、重新看一遍新手引导，最下面是[反馈](20261031-frontend.md#feedback)。
 
 别处要打开某一栏的某一节时用 `AppStore.openSettings(_: SettingsSection)`：它打开那一节所在的一栏并滚到那里（`AppStore.settingsSection`，滚完清掉），例如「检查更新…」打开关于页的更新，「帮助 › 反馈问题…」打开它的反馈。打开一位数字员工用 `AppStore.editEmployee`：已有的在它自己的页面上（`AppStore.settingsEmployee`），新的在表单里。
 
+<a id="settings_layout"></a>
+## 设置页的排版
+
+设置的每一页，连同「设置 › 管家」，由同一组部件搭成（`JanusDesign/SettingsPage.swift`）：`SettingsPage` 是标题栏加页面，`SettingsBlock` 是带标题的一节，`Intro` 是一节或一页的说明，`SettingsRow` 和 `SwitchRow` 是一行设置。只有设置自己用的在 `JanusSettings/SettingsParts.swift`：`ChoiceField` 是从列表里挑一个的输入框，`Facts` 是「名目：内容」的几行，`MasterDetail` 是名单加详情，宽度不够时上下排。
+
+- **标题靠左，内容缩进一级。** 只有节标题（`SettingsBlock`）贴着页面左边，其余的都往右缩 24 点。说明、行名、按钮、输入框和分隔线从同一条线开始，不再各自加左边距。没有节标题的页（通用）和节标题之前的内容（关于的版本、资源库的搜索）也在这条线上，换页时位置不变。能点的整行悬停时，底色往两边各多出 8 点（`rowButton`），文字不动。
+- **折叠。** 排查用的一节默认收起，`SettingsBlock` 传 `open`，箭头在节标题后面；节里的分组再折叠时，箭头在组名前面（`FoldButton`），组里的行再缩进一级。
+- **下拉列表**（`picker(isPresented:width:upTo:)`）按最长的一行变宽，最多到 `upTo`，选项完整显示，不因为选中的勾而截断。一组上下排列的输入框用同一个宽度，左边对齐。
+
+设置以外的页面，一段内容用 `BlockTitle` 和 `Line`，见[界面的骨架](20261206-macos_ui_conventions.md#skeleton)。
+
 <a id="screens_settings_agents"></a>
 ## 设置：Agent
 
-「Agent」页（`AgentsSettingsView`）每个 Agent 一行：图标、名字、一行说明和状态，点开是详情。用不了的那个默认展开，写着原因和要做的事（登录、修改、重试）。详情里是能不能当负责人、运行组件、谁在用、额度，以及检查、编辑、删除。页面下方按服务端的类型列出「再加一个」；同一种 Agent 可以加多个，各用各的账号或密钥。
+「Agent」页（`AgentsSettingsView`）每个 Agent 一行：图标、名字、一行说明和状态，点开是详情。用不了的那个默认展开，写着原因和要做的事（登录、修改、重试）。详情里是能不能当负责人、运行组件、能不能操作电脑（Codex）、谁在用、额度，以及检查、编辑、删除。页面下方按服务端的类型列出「再加一个」；同一种 Agent 可以加多个，各用各的账号或密钥。
 
 - **表单**（`AgentEditor`）：顶部写这种 Agent 的限制（类型的 `note`）。保存后表单关上，立即开始配置检查（要账号登录的先登录），进度写在它那一行里。
 - **运行组件**（`JanusSettings/AgentRuntime.swift`，规则见[运行组件管理](20261031-runtimes.md)）：写当前版本；有两个或更多版本、或已固定版本时，旁边是「切回历史版本」菜单，固定时写「不会自动更新」。自动升级在后台进行，服务端发 `runtimes` 通知时应用重读，这里只写「更新中…」；失败时是一行提示和「查看原因」，点开是服务端措辞的原因、最近的步骤、重试和查看日志。没装时是「安装」。这里不写最新版本和检查时间，也没有手动升级。
+- **操作电脑**（`JanusSettings/ComputerUseFact.swift`，规则见[操作电脑的程序](20261031-runtimes.md#computer_use)）：只有 Codex 的 Agent 有这一行，文字都由服务端给（`computerUse`）：现在怎样、要知道或要做的事；没成功时有「查看原因」和「重试」。没有开关。
 - **额度**：上次用到时额度用完了（`outOfQuotaAt`）就写明，旁边的「已经恢复」（`POST /api/agents/{id}/quota/clear`）把这一条清掉。「额度用完时」写现在的选择（`standIn`）：先问我，或者直接换成另一个 Agent。选择在表单里改，同类型的排在前面，因为它们能尽量接着原来的会话做。规则见[额度用完](../domains/20261031-run_lifecycle.md#quota)。
 
 <a id="screens_settings_employees"></a>
@@ -72,7 +83,7 @@
 
 说明写明每个人都能用、用到时才读、改动从下一次开始生效。旁边的问号（`HowItWorks`）用三句话讲 Agent 怎样用到它们：只多看到一个入口，用得上时才读或才启动，值存在哪里，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 
-两个开关各在自己那一类里：Skill 的「自动更新 GitHub 来源」（`GET /api/library` 的 `autoUpdate`、`PUT /api/library/settings`，有来源时才显示，见 [Git 来源](../domains/20261116-resource_library.md#sources)），MCP 的「代码模式」（`codeMode`、`PUT /api/library/code-mode`，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)）。两个都默认开。
+资源库只有一项设置：Skill 的「自动更新 GitHub 来源」（`GET /api/library` 的 `autoUpdate`、`PUT /api/library/settings`，默认关）。它和「检查更新」在一行，放在这一类的最上面，下面全是选 Skill 的内容；有来源时才显示，见 [Git 来源](../domains/20261116-resource_library.md#sources)。
 
 <a id="screens_library_resources"></a>
 ## 资源库的资源与推荐
@@ -108,5 +119,5 @@ Skill（`SkillTab`）的添加方式是粘贴 GitHub 链接（也可以把链接
 
 「设置 › 权限」的后两节（`HostEnvView`、`HostEnv.swift`、`HostEnvStore.swift`；`AppStore.openSettings(.hostEnv)` 滚到这里），规则见[安全边界：本机环境](../operations/20261031-security.md#host_env)。打开时读 `GET /api/host-env`，读不出来时写明原因并可以重试。
 
-- **挡住的路径**：Agent 和 MCP 服务器用的是用户目录的镜像，登录和工具直接能用，只有列出的路径看不到，改了马上生效，正在运行的会话也一样。每个路径一行，写来由（「Agent 自己的配置」「敏感数据」「你加的」），行尾的 × 不再挡住它；用户目录里的 Janus home 排在最前，不能移除。只列本机有的路径（`HostEnv.shown`），用户自己加的即使本机还没有也列出。「添加」打开系统的选择窗口，显示隐藏文件、可以多选，路径由服务端换算成用户目录下的路径，用户目录以外的被拒。每次增删都 `PUT` 整份清单，以服务端返回的为准。
-- **试一条命令**：同一条命令在本机和 Agent 的环境里各跑一次（`POST /api/host-env/try`），两份结果并排，各写成功或退出码，输出可以选择复制。
+- **不带给 Agent 的路径**：用户目录的每一项都链接给 Agent 和 MCP 服务器，登录和工具直接能用，改动的也是用户的真实文件；列出的路径不带给它们，改了马上生效，正在运行的会话也一样。这不是安全隔离，说明里写明用完整路径仍能读到。路径按来由分组（`HostEnv.groups`）：「Agent 自己的配置」「敏感数据」默认收起，组名后面写有几项，「你加的」展开，空的组不显示。每个路径一行，行尾的 × 从清单移除。用户目录里的 Janus home 不能改，在清单下面用一句话说明。只列本机有的路径，用户自己加的即使本机还没有也列出。「添加」打开系统的选择窗口，显示隐藏文件、可以多选，路径由服务端换算成用户目录下的路径，用户目录以外的被拒。每次增删都 `PUT` 整份清单，以服务端返回的为准。
+- **试一条命令**：排查用的，默认收起，有结果时展开。同一条命令在本机和 Agent 的环境里各跑一次（`POST /api/host-env/try`），两份结果并排，各写成功或退出码，输出可以选择复制。

@@ -54,7 +54,7 @@
 <a id="screens_project"></a>
 ### 项目页
 
-项目页（`Screen.project`，`JanusShell/ProjectView.swift`）把一个项目里的东西放在一起：标题、文件夹和分支，下面一条「在 ledger 里做点什么，默认交给 产品研发」，点它进开始页。再往下分两栏：左边是等你的和其他做过的事，按页读取（`RecordPager`）；右边是[值班](#loops)、[项目记忆](#project_memory)最近的三条、[共享资料](../domains/20261031-agents_and_employees.md#shared_context)，以及管家能不能在这里派活的开关。窗口窄时右边一栏落到下面。
+项目页（`Screen.project`，`JanusShell/ProjectView.swift`）把一个项目里的东西放在一起：标题、文件夹和分支，下面一条「在 ledger 里做点什么，默认交给 产品研发」，点它进开始页。再往下分两栏：左边是等你的和其他做过的事，按页读取（`RecordPager`）；右边是[值班](#loops)、[项目记忆](#project_memory)最近的三条、[共享资料](../domains/20261031-agents_and_employees.md#shared_context)，以及「管家」一节：开关「派活不用我确认」，规则见[派活不用确认](../domains/20261206-steward_projects.md#auto_dispatch)。开关的状态由 `StewardStore.autoDispatches(_:)` 给出，管家还没开始工作时它返回空，这一节不显示；打开时先弹确认框写明风险，确认了才存，关掉直接存。窗口窄时右边一栏落到下面。
 
 <a id="screens_project_forms"></a>
 ### 项目、共享资料和预设的表单

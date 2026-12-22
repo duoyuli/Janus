@@ -1,4 +1,4 @@
-//! Data version 137, after the verifications (`steps::verifications`): what a goal run's subtasks
+//! Data version 139, after the verifications (`steps::verifications`): what a goal run's subtasks
 //! handed in beside their summary (`checks`, `evidence`, `risks`, `handoff`) is said in the summary,
 //! which is all a result has today; a delivery keeps the subtasks it had no result of (`notDone`)
 //! and says the rest in its report; and what failed an acceptance check is said in the error of the

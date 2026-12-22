@@ -41,6 +41,7 @@ pub fn routes() -> Router<Arc<Agents>> {
         .route("/api/runtimes", get(runtimes))
         .route("/api/runtimes/{id}/{action}", post(runtime_action))
         .route("/api/runtimes/{id}/log", get(runtime_log))
+        .route("/api/computer-use/prepare", post(prepare_computer_use))
         .route("/api/host-env", get(host_env).put(save_host_env))
         .route("/api/host-env/try", post(try_host_command))
         .route("/api/feedback/logs", post(feedback_logs))
@@ -49,7 +50,17 @@ pub fn routes() -> Router<Arc<Agents>> {
 }
 
 async fn save_agent(State(agents): State<Arc<Agents>>, Body(input): Body<crate::AgentInput>) -> ApiResult {
-    reply(agents.save_agent(&input)?)
+    let saved = agents.save_agent(&input)?;
+    // A new one's copy of the program that operates this Mac, if its kind has one.
+    agents.prepare_computer_use();
+    reply(saved)
+}
+
+/// Get the program that operates this Mac again, now: 「重试」 on an Agent's line about it. It goes
+/// on in the background; the line follows the agents on the global stream.
+async fn prepare_computer_use(State(agents): State<Arc<Agents>>) -> ApiResult {
+    agents.prepare_computer_use();
+    reply(json!({ "ok": true }))
 }
 
 /// 「已经好了」 beside an Agent found out of quota: it has some again.
@@ -156,7 +167,7 @@ struct RuntimeVersion {
 
 /// What installing and updating one runtime printed (`logs/runtimes/<id>.log`).
 async fn runtime_log(State(agents): State<Arc<Agents>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    if AgentKind::parse(&id).is_none() {
+    if !crate::runtimes::has_log(&id) {
         return Err(ApiError::not_found(format!("没有这个运行组件：{id}")));
     }
     let path = agents.k.cfg.layout.runtime_log(&id);

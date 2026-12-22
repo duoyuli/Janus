@@ -95,7 +95,6 @@ package struct PickRow<Lead: View>: View {
     let on: Bool
     let action: () -> Void
     @ViewBuilder var lead: Lead
-    @Environment(\.isEnabled) private var enabled
     package init(title: String, detail: String = "", on: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
         self.title = title
         self.detail = detail
@@ -117,9 +116,8 @@ package struct PickRow<Lead: View>: View {
             }
             .pickRow()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bare)
         .hoverable(Radius.control)
-        .opacity(enabled ? 1 : 0.45)
         .help(detail)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -155,9 +153,10 @@ package struct PickDivider: View {
 }
 
 extension View {
-    /// A list to pick from, opening under this view.
-    package func picker<Content: View>(isPresented: Binding<Bool>, width: CGFloat, @ViewBuilder content: @escaping () -> Content) -> some View {
-        popover(isPresented: isPresented, arrowEdge: .bottom) { PickerBody(width: width, content: content) }
+    /// A list to pick from, opening under this view: `width` wide, or as wide as its longest line
+    /// needs, `upTo` a most.
+    package func picker<Content: View>(isPresented: Binding<Bool>, width: CGFloat, upTo most: CGFloat? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        popover(isPresented: isPresented, arrowEdge: .bottom) { PickerBody(width: width, most: most ?? width, content: content) }
     }
 }
 
@@ -166,11 +165,12 @@ extension View {
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
 private struct PickerBody<Content: View>: View {
     let width: CGFloat
+    let most: CGFloat
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 0) { content }.padding(6) }
-            .frame(width: width).frame(maxHeight: 520).fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: width, maxWidth: most).frame(maxHeight: 520).fixedSize()
             .background(Color.pane)
             .janusLook()
     }

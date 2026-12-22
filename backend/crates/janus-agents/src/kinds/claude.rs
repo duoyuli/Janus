@@ -99,6 +99,7 @@ pub(super) static PROFILE: Profile = Profile {
     trusts_workspaces: true,
     loads_elsewhere: true,
     http_mcp: HttpMcp::Declared,
+    computer_use: None,
     skills_dir: "skills",
     bundle_is_plugin: true,
     records: Some(Records {

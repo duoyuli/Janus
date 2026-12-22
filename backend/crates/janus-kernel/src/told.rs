@@ -32,8 +32,6 @@ pub enum Happened<'a> {
     ChatBrokeOff { id: &'a str, error: &'a str },
     /// Consolidation `id` was undone: what it changed in the project's memory went back.
     ConsolidationUndone(&'a str),
-    /// Project `id` was made (saved for the first time).
-    ProjectMade(&'a str),
     /// Project `id` was saved, new or changed.
     ProjectSaved(&'a str),
     /// Project `id` was deleted.

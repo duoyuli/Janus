@@ -1,6 +1,6 @@
 # ADR：管家有 shell，命令以用户的账号直接运行
 
-- 状态：已采纳（accepted），记录于 2026-12-13。
+- 状态：部分被取代（superseded），记录于 2026-12-13。第 6 条（用户能关掉），和第 5 条里「在设置里关掉 shell 时」停下，已被 [ADR：管家的命令、资源库和其他任务的动静不再有开关](20261222-steward_without_switches.md) 取代（2026-12-22）；其余各条仍然有效。
 - 取代：[ADR：管家用资源库的 Skill 和 MCP 服务器，工具调用就执行](20261213-steward_library.md) 取舍中「Skill 里的脚本运行不了」（管家没有 shell）：管家可以用 `shell` 运行 Skill 里的命令。
 - 相关文档：[管家：Shell](../domains/20261202-steward.md#shell)、[安全边界：管家的 Shell](../operations/20261206-security_steward.md#steward_shell)、[ADR：管家用资源库的 Skill 和 MCP 服务器](20261213-steward_library.md)。
 

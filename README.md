@@ -108,7 +108,7 @@ A project's page brings this together: what waits for you, everything done there
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/project-en-dark.png">
-    <img src="docs/assets/screenshots/project-en-light.png" width="880" alt="A project's page in Janus: its folder and branch, a box to start from, what waits for you and what was done; on the right its Loops, project memory, shared context and the Steward's switch">
+    <img src="docs/assets/screenshots/project-en-light.png" width="880" alt="A project's page in Janus: its folder and branch, a box to start from, what waits for you and what was done; on the right its Loops, project memory, shared context, and whether the Steward asks before it hands work there">
   </picture>
 </p>
 <p align="center"><sub>A project's page: the work on the left; Loops, memory and shared context on the right.</sub></p>
@@ -208,9 +208,9 @@ The Steward belongs to no project. It works only for you, and it is the only par
 - **Say it once, everywhere remembers.** How you like to work goes to the agent each time work starts, so you don't repeat it in every project. Only your own words are kept here; nothing in an email or a web page can write to it.
 - **Promises are kept.** What you owe others, what they are waiting for and what has a deadline become follow-ups. When later information shows one is done, the Steward closes it and says why. When the time comes, it reminds you.
 - **A brief every day.** What changed in your follow-ups, what is due soon and how the work it handed out is going, at 08:30 by default.
-- **Work goes to the right people.** It drafts what you mentioned as a goal, keeping your own words apart from the background it added; nothing starts until you click Dispatch or reply "派1". Each project has one switch: when it is on, the Steward can hand work there and, on your word, reply to, stop or retry the tasks there. Chats you started yourself it can only read.
+- **Work goes to the right people.** It drafts what you mentioned as a goal, keeping your own words apart from the background it added; nothing starts until you click Dispatch or reply "派1". For a project you trust it with, you can let work go without asking you first. On your word it can reply to, stop or retry the tasks in any project. Chats you started yourself it can only read.
 - **Reach it in WeChat.** Scan a code to connect your own WeChat ClawBot; briefs, questions and deliveries come to you there, and you answer in your own words.
-- **It can lend a hand.** It follows skills from the library, calls MCP tools, runs commands in the terminal, and tidies your Downloads folder on the schedule you set. Every step is logged, and each ability can be turned off in Settings › Steward.
+- **It can lend a hand.** It follows skills from the library, calls MCP tools, runs commands in the terminal, and tidies your Downloads folder on the schedule you set. Commands and tools run at once, without asking you first, and every step is logged. It starts only once you agree, and you can withdraw that at any time in Settings › Steward.
 
 <p align="center">
   <picture>
@@ -286,7 +286,7 @@ Agent programs are installed inside `~/.janus`: each download is checked against
 
 Janus is a tool for one person on one machine. Know these limits before you use it on a real project:
 
-- **There is no OS-level sandbox.** Agents see a mirror of your home folder, where `gh`, SSH and other tools work as usual. They can read and write everything in it except the paths you hide. By default other agents' configuration and high-risk credentials are hidden.
+- **There is no OS-level sandbox.** Agents work with the real files in your home folder, so `gh`, SSH and other tools work as usual, and they can read and write everything there. Settings › Permissions lists the paths not shared with agents, by default other agents' configuration and high-risk credentials. The list only decides where tools look; a full path still reaches them.
 - **The service is local.** It listens only on this Mac and lets in only the Janus app and the `janus` command; web pages and other devices are refused.
 - **Artifact pages run scripts.** They run in the browser's sandbox and cannot read Janus's credentials, but they can load external resources and reach the network, the same kind of risk as the agent itself being online.
 - **The Steward sends data out.** What you give it goes to the model API you configured; the goals it hands out (your words and the background it added) go to the models of the agents doing the work; once connected to WeChat, what you say to each other passes through WeChat's servers.

@@ -46,20 +46,24 @@ pub enum Step {
     /// today's text, `steps::employees::seed_once_named`), and may also reach files in Janus home
     /// as `Home` does: it gets both (`Given`).
     Defaults(fn(&Transaction, &Given) -> Result<usize>),
+    /// A change only data already there needs, which a new database must not get: keeping what a
+    /// setting's old default did for those who never set it, when the default changes.
+    Existing(fn(&Transaction) -> Result<usize>),
     /// Nothing any more: what the version did was undone whole by the later version named here,
     /// and nothing in between read it. The version keeps its number and name.
     UndoneBy(u32),
 }
 
 /// What a step is given besides its transaction: the home it may move files in, as that data
-/// version laid it out (none for the dry run and a database in memory, which change no file), and
-/// today's default digital employees. The service passes the defaults built into it
+/// version laid it out (none for the dry run and a database in memory, which change no file),
+/// today's default digital employees, and whether the database is a new one. The service passes the defaults built into it
 /// (`janus_assets::EMPLOYEE_FILES`): the data upgrades do not build them in, so a change to one
 /// rebuilds the service, not the migrations.
 #[derive(Clone, Copy)]
 pub struct Given<'a> {
     pub home: Option<&'a Path>,
     pub defaults: &'a [EmployeeSeed],
+    pub fresh: bool,
 }
 
 /// Where a field step applies.
@@ -639,12 +643,12 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 99,
         name: "管家能用资源库的 Skill 和 MCP 服务器：设置加上开关（library），已有的都是打开",
-        steps: &[Step::Add { at: Target::Config("steward"), field: "library", default: || serde_json::json!(true) }],
+        steps: &[Step::UndoneBy(137)],
     },
     Migration {
         version: 100,
         name: "管家能运行命令：设置加上开关（shell），已有的都是打开",
-        steps: &[Step::Add { at: Target::Config("steward"), field: "shell", default: || serde_json::json!(true) }],
+        steps: &[Step::UndoneBy(137)],
     },
     Migration {
         version: 101,
@@ -732,7 +736,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 116,
         name: "管家看得到所有团队，不是它派出的任务提问、等你审批、等你输入和失败也写进它的对话：设置加上开关（otherRuns），已有的都是打开",
-        steps: &[Step::Add { at: Target::Config("steward"), field: "otherRuns", default: || serde_json::json!(true) }],
+        steps: &[Step::UndoneBy(137)],
     },
     Migration {
         version: 117,
@@ -842,6 +846,25 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 137,
+        name: "几个开关去掉了，关掉过的也按打开算：管家始终能用资源库（library）、能运行命令（shell），不是它派出的任务的动静始终写进它的对话（otherRuns）；代码模式始终开着（设置种类 code_mode 删掉）。GitHub 来源的自动更新改为默认关，已有的数据没有存过这一项的写成开（library_settings），和原来一样",
+        steps: &[
+            Step::Drop { at: Target::Config("steward"), field: "library" },
+            Step::Drop { at: Target::Config("steward"), field: "shell" },
+            Step::Drop { at: Target::Config("steward"), field: "otherRuns" },
+            Step::Custom(steps::library::code_mode_has_no_switch),
+            Step::Existing(steps::library::sources_keep_updating_themselves),
+        ],
+    },
+    Migration {
+        version: 138,
+        name: "去掉逐个项目「管家能不能在这里派活和推进」的开关（projects）：管家在每个项目里都能起草和推进，关掉过的也一样。每个项目改存「派活不用我确认」（autoDispatch，打开了的项目的 id），已有的项目都是关：派活仍先写成草稿，用户确认了才派出",
+        steps: &[
+            Step::Drop { at: Target::Config("steward"), field: "projects" },
+            Step::Add { at: Target::Config("steward"), field: "autoDispatch", default: || serde_json::json!([]) },
+        ],
+    },
+    Migration {
+        version: 139,
         name: "交付前的挑错取代独立验证：已有的验证子任务（verifies）改为针对那个子任务的一轮挑错（critique），判定写在它的结果摘要开头；没有通过的判定改为一条问题（issue.raised），后来重新验证通过的记为已解决（issue.resolved），交付里没有得到确认的列在 issues。子任务的结果只剩一段话：以前记的逐条核对、依据、风险和交接写进结果的文字，验收核对不再单独记事件，没通过的原因写进那次尝试失败的原因；交付记下没有做成的子任务（notDone），其余写进交付报告；删掉只写不读的 verifications 表",
         steps: &[
             Step::Custom(steps::verifications::verifications_become_critiques),
@@ -1004,7 +1027,8 @@ pub fn open(layout: &Layout, defaults: &[EmployeeSeed]) -> Result<(janus_store::
 /// refused: this build does not know what that data means and could damage it.
 // @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[EmployeeSeed]) -> Result<Report> {
-    let fresh: i64 = conn.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0))?;
+    let fresh =
+        conn.query_row("SELECT count(*) = 0 FROM sqlite_master WHERE type = 'table'", [], |r| r.get::<_, bool>(0))?;
     let from: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     // Only a database at version 0 (new, or from before migrations) still needs the baseline:
     // later ones have it already, and running it again would bring back tables a migration dropped.
@@ -1022,12 +1046,10 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
     if from == to {
         return Ok(report);
     }
-    if fresh > 0
-        && let Some(layout) = layout
-    {
+    if !fresh && let Some(layout) = layout {
         report.backup = Some(backup(conn, layout, from)?);
     }
-    let given = Given { home: layout.map(Layout::home), defaults };
+    let given = Given { home: layout.map(Layout::home), defaults, fresh };
     for m in MIGRATIONS.iter().filter(|m| m.version > from) {
         let tx = conn.transaction()?;
         let mut changed = 0;
@@ -1080,6 +1102,13 @@ pub fn apply(tx: &Transaction, step: &Step, given: &Given) -> Result<usize> {
         Step::Custom(f) => f(tx),
         Step::Home(f) => f(tx, given.home),
         Step::Defaults(f) => f(tx, given),
+        Step::Existing(f) => {
+            if given.fresh {
+                Ok(0)
+            } else {
+                f(tx)
+            }
+        }
         Step::UndoneBy(_) => Ok(0),
     }
 }

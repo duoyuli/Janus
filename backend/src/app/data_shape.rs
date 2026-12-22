@@ -31,7 +31,6 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone
-        | ConfigKind::CodeMode
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent => janus_library::shape::check(kind, data),
     }
@@ -70,8 +69,8 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<janus_steward::Settings>,
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1, "briefAt": 510,
-                "briefWechat": false, "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "projects": [], "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
-                "library": true, "shell": true, "aboutYou": true, "otherRuns": true,
+                "briefWechat": false, "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "autoDispatch": [], "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
+                "aboutYou": true,
             })],
         ),
         (

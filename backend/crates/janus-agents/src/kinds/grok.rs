@@ -87,6 +87,7 @@ pub(super) static PROFILE: Profile = Profile {
     trusts_workspaces: false,
     loads_elsewhere: false,
     http_mcp: HttpMcp::Declared,
+    computer_use: None,
     skills_dir: "skills",
     // Its `pluginDirs` take a Claude Code plugin.
     bundle_is_plugin: true,

@@ -18,9 +18,9 @@ use janus_steward::testkit::typed;
 
 /// Set up the steward of `h`'s app with its project `ws` turned `on` or off, and note what
 /// its runs do.
-pub(super) fn with_steward(h: &Harness, on: bool) {
+pub(super) fn with_steward(h: &Harness) {
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": on } }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({}));
     h.app.steward.watch_team_messages();
 }
 
@@ -91,7 +91,7 @@ pub(super) async fn lead_ready(app: &App, run: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_goes_to_the_project_and_what_it_asks_and_delivers_comes_back() {
     let h = harness("steward-project", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let run = sent(&h.app, "把白屏修了", "修好 Safari 白屏").await;
     let row = h.app.k.db.record(&run).unwrap().unwrap();
     assert_eq!(row.origin, janus_model::record::status::RunOrigin::Steward);
@@ -159,7 +159,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
         &[("lead", false), ("m1", false)],
         json!({ "T1": ["elicit"], "T2": ["permission"] }),
     );
-    with_steward(&h, true);
+    with_steward(&h);
     let run = sent(&h.app, "", "清理构建目录").await;
     lead_ready(&h.app, &run).await;
     let subtasks = json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))]);
@@ -236,7 +236,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_goes_to_a_project_once() {
     let h = harness("steward-once", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let twice = format!("{}\n{}", dispatch("修 A"), dispatch("修 A 的另一种写法"));
     let answer = say(&h.app, &twice).await;
     assert!(answer.contains("这条消息已经在这个项目里交给过团队了"), "{answer}");
@@ -249,7 +249,7 @@ async fn a_message_goes_to_a_project_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_goes_only_when_the_person_says_so() {
     let h = harness("steward-draft", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let answer = say(&h.app, &dispatch("整理发布说明")).await;
     assert!(answer.contains("草稿 1") && answer.contains("派1"), "{answer}");
     assert_eq!(h.app.k.db.drafts().unwrap().len(), 1);
@@ -303,11 +303,6 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     assert!(!ok.contains("已派出"), "{ok}");
     assert_eq!(h.app.k.db.drafts().unwrap().len(), 1);
 
-    // Turned off, the project's drafts do not go, nor come back when it is turned on again.
-    h.app.steward.save_steward_settings(typed(json!({ "projects": { "ws": false } }))).unwrap();
-    h.app.steward.save_steward_settings(typed(json!({ "projects": { "ws": true } }))).unwrap();
-    let page = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["projects"]["drafts"].clone();
-    assert!(page.as_array().unwrap().is_empty(), "{page}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -317,7 +312,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     let h = harness("steward-draft-app", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let start = || -> Value {
         serde_json::from_str(&std::fs::read_to_string(h.app.k.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap()
@@ -341,52 +336,33 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What it sees and what it may do: a project turned off is seen, its runs too, but nothing is
-/// drafted for it nor moved on; a run of an open project is moved on whoever started it, as the
-/// person says; a question that is not in the conversation is not answered. (Only an answer to
-/// the person moves a run on: `steward::tests`.)
+/// What it sees and what it may do: a run of any project is seen and moved on whoever started it,
+/// as the person says, with no switch to turn on first; a question that is not in the conversation
+/// is not answered. (Only an answer to the person moves a run on: `steward::tests`.)
 #[tokio::test(flavor = "multi_thread")]
-async fn it_sees_every_project_and_moves_on_only_the_open_ones() {
+async fn it_sees_every_project_and_moves_its_runs_on() {
     let h = harness("steward-refused", &[("lead", false)], json!({}));
-    with_steward(&h, false);
+    with_steward(&h);
     let start = || -> Value {
         serde_json::from_str(&std::fs::read_to_string(h.app.k.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap()
     };
-    let answer = say(&h.app, &dispatch("做点什么")).await;
-    assert!(answer.contains("用户没有让你在「ws」项目里派活：你只能看"), "{answer}");
-    assert!(h.app.k.db.dispatches(0).unwrap().is_empty());
-    // It may still start a chat, and sees the project, said to be one it only looks at.
-    let tools = start()["tools"].to_string();
-    assert!(tools.contains("\"dispatch\"") && tools.contains("\"overview\""), "{tools}");
-    assert!(start()["system"].to_string().contains("：只能看"), "{}", start()["system"]);
-
-    // A run the person started in it: seen in the overview and on its own, moved on not at all.
+    // A run the person started: seen in the overview and on its own.
     let theirs =
         h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let theirs = theirs.unwrap();
     lead_ready(&h.app, &theirs).await;
     let seen = say(&h.app, "call overview {}").await;
-    assert!(seen.contains(&theirs) && seen.contains("人自己提的") && seen.contains("（没让你派活：只能看）"), "{seen}");
+    assert!(seen.contains(&theirs) && seen.contains("人自己提的") && !seen.contains("只能看"), "{seen}");
+    let tools = start()["tools"].to_string();
+    assert!(tools.contains("\"dispatch\"") && tools.contains("\"overview\""), "{tools}");
+    assert!(!start()["system"].to_string().contains("只能看）"), "{}", start()["system"]);
     let one = say(&h.app, &format!("call run_status {}", json!({ "run": theirs }))).await;
-    assert!(one.contains("「ws」项目 · 人自己提的") && one.contains("（只能看，不能替用户处理）"), "{one}");
+    assert!(one.contains("「ws」项目 · 人自己提的") && !one.contains("只能看"), "{one}");
     assert!(one.contains("目标：人自己提的") && one.contains("看板："), "{one}");
-    for call in [
-        format!("call tell_run {}", json!({ "run": theirs, "text": "停下" })),
-        format!("call stop_run {}", json!({ "run": theirs })),
-        format!("call retry_run {}", json!({ "run": theirs })),
-    ] {
-        let refused = say(&h.app, &call).await;
-        assert!(
-            refused.contains("没有让你在「ws」项目里派活和推进") && refused.contains("在 Mac 上的 Janus 里处理"),
-            "{call}: {refused}"
-        );
-    }
-    assert!(!events(&h.app, &theirs).iter().any(|e| e.text.contains("来自用户的管家")));
-    assert!(h.app.k.db.activity(50).unwrap().is_empty(), "nothing was done");
+    assert!(h.app.k.db.activity(50).unwrap().is_empty(), "looking does nothing");
 
-    // Opened, its runs are moved on as the person says, whoever started them.
-    h.app.steward.save_steward_settings(typed(json!({ "projects": { "ws": true } }))).unwrap();
+    // Moved on as the person says, whoever started it.
     let told = say(&h.app, &format!("加上暗色\ncall tell_run {}", json!({ "run": theirs, "text": "加上暗色" }))).await;
     assert!(told.contains("已转给「ws」项目的负责人"), "{told}");
     let passed = events(&h.app, &theirs).into_iter().find(|e| e.text.contains("来自用户的管家")).unwrap();
@@ -402,20 +378,16 @@ async fn it_sees_every_project_and_moves_on_only_the_open_ones() {
 
     // The person's own chats are seen, never spoken in.
     assert!(say(&h.app, "call answer_run {\"n\": 9, \"answer\": \"A\"}").await.contains("对话里没有 #9"));
-    assert!(
-        h.app.steward.save_steward_settings(typed(json!({ "projects": { "nope": true } }))).is_err(),
-        "a project that is not there"
-    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// A follow-up the steward noted for a project goes there in one step: the person reads the goal
 /// Janus wrote from it, sends it (maybe edited), and the follow-up shows the run's state. Once
-/// only; not a project the steward may not see as its guess, not one that is done.
+/// only; not one that is done.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_up_goes_to_its_project_in_one_step() {
     let h = harness("steward-follow-up", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let noted = |text: &str, project: &str| {
         format!("call add_follow_up {}", json!({ "text": text, "project": project, "due": "2099-01-01" }))
     };
@@ -504,7 +476,7 @@ async fn a_follow_up_goes_to_its_project_in_one_step() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
     let h = harness("steward-follow-up-once", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let add = json!({ "text": "周五前把报价单发给王总", "project": "ws", "due": "2099-01-01" });
     say(&h.app, &format!("call add_follow_up {add}")).await;
     let id = h.app.k.db.follow_ups(0).unwrap()[0].id.clone();

@@ -210,7 +210,12 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     let (url, s) = stand_in().await;
     let app = ready("bind", &url);
     assert_eq!((wechat(&app)["state"].as_str(), wechat(&app)["tone"].as_str()), (Some("off"), Some("gray")));
-    assert!(wechat(&app)["intro"].as_array().unwrap().len() >= 4, "what goes through WeChat is said before connecting");
+    let intro = wechat(&app)["intro"].as_array().unwrap().clone();
+    assert!(intro.len() >= 4, "what goes through WeChat is said before connecting");
+    assert!(
+        intro.iter().any(|line| line.as_str().unwrap().contains("超过时等你下次在微信里说话再发")),
+        "what was not asked for goes too, within the 24 hours or when the person next writes: {intro:?}"
+    );
     app.wechat_connect().unwrap();
     step_is(&app, "scan").await;
     assert_eq!(wechat(&app)["tone"], "blue");
@@ -1269,6 +1274,12 @@ async fn the_brief_written_again_today_is_the_one_that_goes_when_the_person_writ
     .await;
 }
 
+/// Project `ws`, there: of one that is not, what the steward sent there is not written back.
+fn with_project(app: &Steward) {
+    let ws = janus_library::project::Project { id: "ws".into(), name: "ws".into(), ..Default::default() };
+    app.k.db.put(&ws, 0).unwrap();
+}
+
 /// A team of project `project`, as a dispatch goes to it.
 fn to_team(project: &str) -> crate::store::projects::DispatchTo {
     crate::store::projects::DispatchTo { project: project.into(), who: janus_model::who::Who::Preset("p-ws".into()) }
@@ -1284,10 +1295,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-notes", &url);
-    // The project is one the steward may start work in: notes of one turned off are not written.
-    let mut settings = app.steward_settings().unwrap();
-    settings.projects.insert("ws".into());
-    app.k.db.put_app_setting(&settings, 0).unwrap();
+    with_project(&app);
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1381,13 +1389,11 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     assert!(note_of("r-app").is_none(), "not written again");
     assert_eq!(app.k.db.next_team_message().unwrap(), top);
 
-    // A project turned off is not the steward's to move on: nothing of what it sent there is noted.
-    let mut settings = app.steward_settings().unwrap();
-    settings.projects.clear();
-    app.k.db.put_app_setting(&settings, 0).unwrap();
-    passed("r-off", Via::App);
-    app.note_team_event(&delivered("r-off", 5)).unwrap();
-    assert!(note_of("r-off").is_none());
+    // Of a project removed since, nothing of what it sent there is noted.
+    app.library.delete_project("ws").unwrap();
+    passed("r-gone", Via::App);
+    app.note_team_event(&delivered("r-gone", 5)).unwrap();
+    assert!(note_of("r-gone").is_none());
 }
 
 /// A run's note written while the token is paused for its hour waits, and goes once WeChat
@@ -1400,9 +1406,7 @@ async fn a_note_waits_out_a_paused_token() {
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("paused-note", &url);
-    let mut settings = app.steward_settings().unwrap();
-    settings.projects.insert("ws".into());
-    app.k.db.put_app_setting(&settings, 0).unwrap();
+    with_project(&app);
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1476,9 +1480,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-digest", &url);
-    let mut settings = app.steward_settings().unwrap();
-    settings.projects.insert("ws".into());
-    app.k.db.put_app_setting(&settings, 0).unwrap();
+    with_project(&app);
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1585,9 +1587,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-catch-up", &url);
-    let mut settings = app.steward_settings().unwrap();
-    settings.projects.insert("ws".into());
-    app.k.db.put_app_setting(&settings, 0).unwrap();
+    with_project(&app);
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()

@@ -1,6 +1,6 @@
 //! The runs and chats the steward sees: every project's runs, the chats it started and the person's
-//! own. Where each stands; and, on a goal run of a project it may start work in or a chat it
-//! started there or in none, as the person said this turn: their words passed to a run's lead or into a chat, a
+//! own. Where each stands; and, on a project's goal run or a chat it started, as the person said
+//! this turn: their words passed to a run's lead or into a chat, a
 //! request they answered answered on, a run or a chat's turn stopped, a run that failed had go on,
 //! a Loop woken.
 
@@ -133,11 +133,11 @@ pub(super) struct Held {
 /// Whose a run or a chat is, which says what the steward may do with it.
 pub(super) enum Whose {
     /// A project's goal run, one of its Loops' sessions or a consolidation of its memory: the
-    /// project's name (as the run has it once the project is gone), and whether the steward may
-    /// start work there and move its runs on.
-    Project { name: String, open: bool },
-    /// A chat the steward started, with what it wrote for it: moved on while its project is turned
-    /// on, or it has none.
+    /// project's name (as the run has it once the project is gone), and whether it is still there:
+    /// the runs of one removed are only seen.
+    Project { name: String, there: bool },
+    /// A chat the steward started, with what it wrote for it: moved on while its project is there,
+    /// or it has none.
     StewardChat(Box<Dispatch>),
     /// A chat the person started: seen, never spoken in.
     PersonChat,
@@ -151,7 +151,7 @@ impl Steward {
 
     /// Run or chat `run`, whoever started it, with whose it is: every project's runs are seen.
     // @project-doc docs/domains/20261206-steward_projects.md#teams
-    pub(super) fn held(&self, s: &Settings, run: &str) -> Result<Held> {
+    pub(super) fn held(&self, run: &str) -> Result<Held> {
         let id = run.trim();
         let row = self.k.db.record(id)?.context("没有这个任务或对话：用 overview 看在做的和等用户处理的")?;
         let whose = match row.kind {
@@ -160,42 +160,40 @@ impl Steward {
                 None => Whose::PersonChat,
             },
             _ => {
-                let (name, open) = self.project_of_run(s, &row)?;
-                Whose::Project { name, open }
+                let (name, there) = self.project_of_run(&row)?;
+                Whose::Project { name, there }
             }
         };
         Ok(Held { row, whose })
     }
 
-    /// The project run `row` is one of, by name, and whether the steward may start work there: one
-    /// deleted since goes by the name the run has, and is only seen.
-    pub(super) fn project_of_run(&self, s: &Settings, row: &RecordRow) -> Result<(String, bool)> {
+    /// The project run `row` is one of, by name, and whether it is still there: one removed since
+    /// goes by the name the run has.
+    pub(super) fn project_of_run(&self, row: &RecordRow) -> Result<(String, bool)> {
         let found = match janus_session::project_of(row) {
             Some(id) => self.library.find_project(&id)?,
             None => None,
         };
         Ok(match found {
-            Some(p) => (p.name, s.open(&p.id)),
+            Some(p) => (p.name, true),
             None => (janus_model::json::text(&row.snapshot["project"]["name"]), false),
         })
     }
 
-    /// Run or chat `run`, when the steward may move it on: a goal run of a project it may start
-    /// work in, or a chat it started, there or in none. Anything else is seen only, and the error
+    /// Run or chat `run`, when the steward may move it on: a project's goal run, or a chat it
+    /// started. Anything else, and what is of a project removed since, is seen only, and the error
     /// says why.
-    pub(super) fn acting_on(&self, s: &Settings, run: &str) -> Result<Held> {
-        let held = self.held(s, run)?;
+    pub(super) fn acting_on(&self, run: &str) -> Result<Held> {
+        let held = self.held(run)?;
         match &held.whose {
             Whose::Project { name, .. } if held.row.kind != RecordKind::Goal => {
                 bail!("这是「{name}」项目的值班或整理的会话：你只能看，请用户在 Mac 上的 Janus 里处理")
             }
-            Whose::Project { name, open: false } => {
-                bail!(
-                    "用户没有让你在「{name}」项目里派活和推进：你只能看它的任务，不能替用户处理；请用户在 Mac 上的 Janus 里处理"
-                )
+            Whose::Project { name, there: false } => {
+                bail!("「{name}」项目已经移除：它的任务你只能看，请用户在 Mac 上的 Janus 里处理")
             }
-            Whose::StewardChat(d) if !self.place_open(&d.to.project, s) => bail!(
-                "用户没有让你在「{}」项目里派活和推进：这个对话你只能看，请用户在 Mac 上的 Janus 里处理",
+            Whose::StewardChat(d) if !self.place_there(&d.to.project) => bail!(
+                "「{}」项目已经移除：这个对话你只能看，请用户在 Mac 上的 Janus 里处理",
                 self.project_name(&d.to.project, self.k.language())
             ),
             Whose::PersonChat => {
@@ -221,8 +219,8 @@ impl Steward {
     pub(super) fn run_status(&self, h: &Held, l: Lang) -> Result<String> {
         let row = &h.row;
         let (to, only_seen) = match &h.whose {
-            Whose::Project { name, open } => {
-                let off = match *open && row.kind == RecordKind::Goal {
+            Whose::Project { name, there } => {
+                let off = match *there && row.kind == RecordKind::Goal {
                     true => String::new(),
                     false => tr!(l, "（只能看，不能替用户处理）", " (seen only; not yours to act on)"),
                 };
@@ -290,16 +288,9 @@ impl Steward {
         Ok(out)
     }
 
-    pub(super) async fn tell_run(
-        self: &Arc<Self>,
-        wake: &Wake,
-        s: &Settings,
-        run: &str,
-        text: &str,
-        l: Lang,
-    ) -> Result<String> {
+    pub(super) async fn tell_run(self: &Arc<Self>, wake: &Wake, run: &str, text: &str, l: Lang) -> Result<String> {
         let said = answering(wake)?;
-        let held = self.acting_on(s, run)?;
+        let held = self.acting_on(run)?;
         if text.is_empty() {
             bail!("text 要写");
         }
@@ -343,7 +334,7 @@ impl Steward {
     /// Act on #N of the conversation as the person replied: answer a question, decide an
     /// approval, fill in a form or not; only one still open, of a run it may move on, that the
     /// person saw before writing.
-    pub(super) async fn answer_run(self: &Arc<Self>, wake: &Wake, s: &Settings, r: &Reply, l: Lang) -> Result<String> {
+    pub(super) async fn answer_run(self: &Arc<Self>, wake: &Wake, r: &Reply, l: Lang) -> Result<String> {
         use crate::store::projects::TeamMessageKind;
         let said = answering(wake)?;
         let n = r.n;
@@ -365,7 +356,7 @@ impl Steward {
         if !seen {
             bail!("用户写这条消息时还没看到 #{n}");
         }
-        let held = self.acting_on(s, &note.run)?;
+        let held = self.acting_on(&note.run)?;
         let row = &held.row;
         let key = note.key.clone().unwrap_or_default();
         let asks = self.ports.records.asks(row, l)?;
@@ -545,9 +536,9 @@ impl Steward {
     }
 
     /// Stop run `run`, or the turn of a chat it started, as the person asked this turn.
-    pub(super) async fn stop_run(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, l: Lang) -> Result<String> {
+    pub(super) async fn stop_run(self: &Arc<Self>, wake: &Wake, run: &str, l: Lang) -> Result<String> {
         answering(wake)?;
-        let held = self.acting_on(s, run)?;
+        let held = self.acting_on(run)?;
         let target = held_target(&held);
         self.stop_run_or_turn(target, &held.row).await?;
         log(self, wake, ActivityData::Stopped(StoppedLog { run: held.row.id.clone(), to: self.held_to(&held) }))?;
@@ -559,10 +550,10 @@ impl Steward {
 
     /// Have run `run`, or a chat it started, that failed or stopped half way go on from where it
     /// was, as the person asked this turn: the same `resumeRun` as the button on its page.
-    pub(super) async fn retry_run(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, l: Lang) -> Result<String> {
+    pub(super) async fn retry_run(self: &Arc<Self>, wake: &Wake, run: &str, l: Lang) -> Result<String> {
         use RecordStatus::*;
         answering(wake)?;
-        let held = self.acting_on(s, run)?;
+        let held = self.acting_on(run)?;
         let row = &held.row;
         if !matches!(row.status, Failed | Interrupted) {
             bail!("这个任务{}，不用重试：只有失败或中断的能从中断处继续", self.state_line(row, l));
@@ -575,20 +566,12 @@ impl Steward {
         Ok(tr!(l, "已让{words}从中断处继续。", "Had {words} go on from where it stopped."))
     }
 
-    /// Wake Loop `name` (its id or name; of project `project`, its id or name, when given) of a
-    /// project the steward may start work in now, as the person asked this turn: the same wake as the
-    /// button on its page.
-    pub(super) fn wake_steward_loop(
-        &self,
-        wake: &Wake,
-        s: &Settings,
-        name: &str,
-        project: &str,
-        l: Lang,
-    ) -> Result<String> {
+    /// Wake Loop `name` (its id or name; of project `project`, its id or name, when given) now, as
+    /// the person asked this turn: the same wake as the button on its page.
+    pub(super) fn wake_steward_loop(&self, wake: &Wake, name: &str, project: &str, l: Lang) -> Result<String> {
         answering(wake)?;
         let projects = self.library.projects()?;
-        let def = pick_loop(self.ports.solos.loops()?, name, project, &projects, s)?;
+        let def = pick_loop(self.ports.solos.loops()?, name, project, &projects)?;
         let project = projects.into_iter().find(|p| p.id == def.project).context("这个值班的项目已经删掉了")?;
         self.ports.solos.wake_loop_now(&def.id)?;
         let title = def.title;
@@ -624,39 +607,25 @@ impl Steward {
     }
 }
 
-/// Loop `name` (its id or name) among `defs`, of project `project` (its id or name) when given: only
-/// a project the steward may start work in is looked in; a name two of those Loops go by is refused,
-/// with each one's id; one only of a project turned off says so.
-fn pick_loop(
-    defs: Vec<LoopGlance>,
-    name: &str,
-    project: &str,
-    projects: &[Project],
-    s: &Settings,
-) -> Result<LoopGlance> {
+/// Loop `name` (its id or name) among `defs`, of project `project` (its id or name) when given; a
+/// name two of them go by is refused, with each one's id.
+fn pick_loop(defs: Vec<LoopGlance>, name: &str, project: &str, projects: &[Project]) -> Result<LoopGlance> {
     let (name, project) = (name.trim(), project.trim());
     let project_of = |d: &LoopGlance| projects.iter().find(|p| p.id == d.project);
-    let named: Vec<_> = defs
+    let mut named: Vec<_> = defs
         .into_iter()
         .filter(|d| d.id == name || d.title == name)
         .filter(|d| project.is_empty() || project_of(d).is_some_and(|p| p.id == project || p.name == project))
         .collect();
-    let (mut open, off): (Vec<_>, Vec<_>) = named.into_iter().partition(|d| s.open(&d.project));
-    match open.len() {
-        1 => Ok(open.remove(0)),
-        0 => match off.first().and_then(&project_of) {
-            Some(p) => bail!(
-                "用户没有让你在「{}」项目里派活和推进：你只能看它的值班，不能叫醒；请用户在 Mac 上的 Janus 里处理",
-                p.name
-            ),
-            None => bail!("没有这个值班：用 list_projects 看每个项目的值班"),
-        },
+    match named.len() {
+        1 => Ok(named.remove(0)),
+        0 => bail!("没有这个值班：用 list_projects 看每个项目的值班"),
         _ => {
-            let each: Vec<String> = open
+            let each: Vec<String> = named
                 .iter()
                 .map(|d| format!("{}（「{}」项目）", d.id, project_of(d).map(|p| p.name.as_str()).unwrap_or_default()))
                 .collect();
-            bail!("有 {} 个值班叫「{name}」：{}。用 id 叫醒，或写上 project", open.len(), each.join("、"))
+            bail!("有 {} 个值班叫「{name}」：{}。用 id 叫醒，或写上 project", named.len(), each.join("、"))
         }
     }
 }
@@ -676,17 +645,16 @@ const BOARD_SHOWN: usize = 20;
 #[cfg(test)]
 mod tests {
     use super::{Reply, names_number, pick_loop, reply_holds};
-    use crate::Settings;
     use janus_library::project::Project;
     use janus_model::loops::LoopGlance;
     use serde_json::{Value, json};
 
-    /// A Loop's name is looked for only in the projects the steward may start work in; two of them
-    /// by one name are refused with their ids, and the project picks one.
+    /// A Loop goes by its id or name; two by one name are refused with their ids, and the project
+    /// picks one.
     #[test]
     fn a_loop_is_woken_in_its_own_project() {
         let project = |id: &str, name: &str| Project { id: id.into(), name: name.into(), ..Default::default() };
-        let projects = [project("t1", "Site"), project("t2", "App"), project("t3", "Secret")];
+        let projects = [project("t1", "Site"), project("t2", "App")];
         let def = |id: &str, project: &str, name: &str| LoopGlance {
             id: id.into(),
             project: project.into(),
@@ -696,25 +664,19 @@ mod tests {
             awake: false,
             next: None,
         };
-        let defs =
-            || vec![def("l0", "t3", "巡检"), def("l1", "t1", "巡检"), def("l2", "t2", "巡检"), def("l3", "t3", "周报")];
-        let mut s = Settings { projects: ["t1".to_string(), "t2".to_string()].into(), ..Settings::default() };
-        // The first by name is of a project turned off: not picked, and not refused for it.
-        let twice = pick_loop(defs(), "巡检", "", &projects, &s).unwrap_err().to_string();
+        let defs = || vec![def("l1", "t1", "巡检"), def("l2", "t2", "巡检"), def("l3", "t2", "周报")];
+        let twice = pick_loop(defs(), "巡检", "", &projects).unwrap_err().to_string();
         assert!(
             twice.contains("有 2 个值班叫「巡检」")
                 && twice.contains("l1（「Site」项目）")
                 && twice.contains("l2（「App」项目）"),
             "{twice}"
         );
-        assert_eq!(pick_loop(defs(), "巡检", "App", &projects, &s).unwrap().id, "l2");
-        assert_eq!(pick_loop(defs(), "巡检", "t1", &projects, &s).unwrap().id, "l1");
-        assert_eq!(pick_loop(defs(), "l2", "", &projects, &s).unwrap().id, "l2");
-        let off = pick_loop(defs(), "周报", "", &projects, &s).unwrap_err().to_string();
-        assert!(off.contains("没有让你在「Secret」项目里派活"), "{off}");
-        s.projects.remove("t2");
-        assert_eq!(pick_loop(defs(), "巡检", "", &projects, &s).unwrap().id, "l1", "only one open project has it");
-        assert!(pick_loop(defs(), "日报", "", &projects, &s).unwrap_err().to_string().contains("没有这个值班"));
+        assert_eq!(pick_loop(defs(), "巡检", "App", &projects).unwrap().id, "l2");
+        assert_eq!(pick_loop(defs(), "巡检", "t1", &projects).unwrap().id, "l1");
+        assert_eq!(pick_loop(defs(), "l2", "", &projects).unwrap().id, "l2");
+        assert_eq!(pick_loop(defs(), "周报", "", &projects).unwrap().id, "l3");
+        assert!(pick_loop(defs(), "日报", "", &projects).unwrap_err().to_string().contains("没有这个值班"));
     }
 
     fn reply(answer: &str, content: Value, decline: bool) -> Reply {

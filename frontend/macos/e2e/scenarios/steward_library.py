@@ -1,6 +1,5 @@
 """The steward uses the library (docs/domains/20261202-steward.md#library): its conversation finds and
-reads a skill and calls a tool of a library MCP server, each call logged under the reply; Settings ›
-管家 turns it off. With the stand-in sidecar (backend/testdata/fake_pi.py) and MCP server
+reads a skill and calls a tool of a library MCP server, each call logged under the reply. With the stand-in sidecar (backend/testdata/fake_pi.py) and MCP server
 (backend/testdata/fake_mcp.py), on a server of its own."""
 
 import json
@@ -8,7 +7,7 @@ import os
 
 from lib import ROOT, wait
 from scenarios import scenario
-from scenarios.steward import ask, call, press, same_view, shot, stand_in_sidecar
+from scenarios.steward import ask, call, same_view, shot, stand_in_sidecar
 
 FAKE_MCP = os.path.join(ROOT, "backend", "testdata", "fake_mcp.py")
 LIBRARY_TOOLS = ["find_tools", "call_tool", "run_code", "find_skills", "read_skill"]
@@ -16,7 +15,7 @@ LIBRARY_TOOLS = ["find_tools", "call_tool", "run_code", "find_skills", "read_ski
 
 @scenario("steward_library", own=True, budget=45)
 def steward_library(ctx, c):
-    """管家用资源库：「设置 › 管家」的资源库一栏默认打开，写明工具一调用就执行、不能撤销；对话里管家按词找到 Skill、读它的 SKILL.md，找到资源库 MCP 服务器的工具并调用，回答带着工具的结果，下面列出「资源库 · 用了 probe · echo」，不能撤销，操作记录里也有这一行；在设置里关掉后，下一轮不再给这些工具，管家照样调用时被拒绝，服务器没有再启动；应用显示的每一块都和服务端的视图一致"""
+    """管家用资源库：没有开关，对话里管家按词找到 Skill、读它的 SKILL.md，找到资源库 MCP 服务器的工具并调用，回答带着工具的结果，下面列出「资源库 · 用了 probe · echo」，不能撤销，操作记录里也有这一行；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-library") as ctx:
         run(ctx, c)
 
@@ -40,13 +39,6 @@ def run(ctx, c):
          "资源库准备好了 probe", 60)
     warmed = count()
 
-    # Settings › 管家: on by default, saying what it lets the steward do.
-    library = server()["setup"]["library"]
-    c(library["on"] and "一调用就执行" in library["note"] and "不能撤销" in library["note"],
-      f"「设置 › 管家」的资源库一栏默认打开，写明工具一调用就执行、不能撤销（{library['label']}）")
-    same_view(ctx, "应用的资源库一栏和服务端一致", lambda a: a["setup"]["library"])
-    shot(ctx, c, "steward-library-settings", "应用：设置 › 管家的资源库一栏画出来了（steward-library-settings.png）", "open settings:steward-library")
-
     # The conversation finds a skill and reads it, then finds a tool and runs it.
     ask(ctx,
         call("find_skills", {"words": "发布"}),
@@ -68,15 +60,3 @@ def run(ctx, c):
     st = same_view(ctx, "应用的对话和操作记录和服务端一致", lambda a: (a["messages"], a["activity"]))
     c(st["steward"]["messages"][-1]["kept"][0]["text"] == "用了 probe · echo", "应用的回答下面也是这一行")
     shot(ctx, c, "steward-library-reply", "应用：带着资源库那一行的回答画出来了（steward-library-reply.png）", "open steward", "steward-tab")
-
-    # Off in Settings › 管家: the next turn has none of the tools, and a call is refused.
-    press(ctx, "steward-library off", "PUT", "/api/steward/settings", {"library": False})
-    wait(lambda: not server()["setup"]["library"]["on"], "设置里关掉了资源库", 30)
-    same_view(ctx, "应用里资源库一栏关掉了", lambda a: a["setup"]["library"])
-    ask(ctx, call("call_tool", {"name": "probe__echo", "arguments": {"text": "关掉以后"}}))
-    given = tools_given()
-    reply = server()["messages"][-1]
-    c(not any(n in given for n in LIBRARY_TOOLS), f"关掉后不再给资源库的工具（{given}）")
-    c("关掉了资源库" in reply["text"] and "关掉以后" not in reply["text"] and reply["kept"] == [],
-      f"关掉后管家照样调用时被拒绝，没有记下什么：{reply['text']}")
-    c(count() == warmed + 1, f"关掉后服务器没有再启动（{count()}）")

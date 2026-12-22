@@ -40,9 +40,11 @@ struct Choice: View {
     /// Said while what is picked is none of them.
     var none = L.text("选一个")
     var look = Look.option
-    var width: CGFloat = 200
+    /// How wide the field is; as wide as what is picked when nothing is said.
+    var width: CGFloat?
     let pick: (String) -> Void
     @Local private var open = false
+    @Local private var id = UUID()
 
     var body: some View {
         let title = choices.first { $0.id == picked }?.title ?? none
@@ -50,13 +52,18 @@ struct Choice: View {
             if look == .option {
                 Button { open = true } label: { Picked(title) }.buttonStyle(.option)
             } else {
-                Button(title) { open = true }.buttonStyle(.fieldChoice)
+                Button { open = true } label: {
+                    if width == nil { Text(title) } else { Text(title).frame(maxWidth: .infinity, alignment: .leading) }
+                }
+                .buttonStyle(.fieldChoice)
             }
         }
-        .fixedSize()
+        .fixedSize(horizontal: width == nil, vertical: true)
+        .frame(width: width)
         .accessibilityLabel(label)
         .accessibilityValue(title)
-        .picker(isPresented: $open, width: width) {
+        .probedButton(label, id: id) { open = true }
+        .picker(isPresented: $open, width: max(200, width ?? 0), upTo: 480) {
             ForEach(choices, id: \.id) { c in
                 PickRow(title: c.title, on: c.id == picked) {
                     open = false
@@ -126,31 +133,7 @@ struct CheckBox: View {
     }
 }
 
-/// One setting of the steward's pane: what it is, one line on what it does, its control at the end.
-struct SettingLine<Control: View>: View {
-    let title: String
-    var detail = ""
-    @ViewBuilder var control: Control
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 20) {
-            TwoLines(title, detail)
-            Spacer(minLength: 0)
-            control
-        }
-        .settingLine()
-        .accessibilityElement(children: .contain)
-    }
-}
-
 extension View {
-    /// The room of a setting, with the hairline under it.
-    func settingLine() -> some View {
-        padding(.horizontal, 8).padding(.vertical, 13)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
-    }
-
     /// A quiet mark hanging under a message, with a line round it: something the steward noted,
     /// where it looked.
     func mark() -> some View {

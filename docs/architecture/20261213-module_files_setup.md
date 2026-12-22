@@ -62,7 +62,7 @@
 | --- | --- |
 | `backend/crates/janus-access/src/lib.rs` | 谁能访问 Janus（叶子包 `janus-access`，服务对象 `Access`）：读出或生成本机令牌（`data/secrets/local-token`，本机应用要带它），见[本机令牌](../operations/20261206-security_network.md#local_token) |
 | `backend/crates/janus-access/src/guard.rs` | 每个请求先过的鉴权（`guard`）：按路径分开看板 MCP、本机浏览器打开的地址和 `/api/`，本机应用的判断（`from_local_app`）和比较密钥（`same_secret`），见[网络暴露](../operations/20261206-security_network.md#network_exposure) |
-| `backend/crates/janus-agents/src/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
+| `backend/crates/janus-agents/src/host_env.rs` | 本机环境：把用户目录的每一项链接进每个 Agent 和 MCP 服务器的 HOME，列出的路径除外（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
 | `backend/crates/janus-agents/src/runtimes/mod.rs` | `Agents` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
 | `backend/crates/janus-agents/src/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
 | `backend/crates/janus-agents/src/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |

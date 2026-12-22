@@ -146,7 +146,7 @@ package final class Snapshots {
             case "memory": store.open(.memory(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:feedback`, `settings:host-env`,
-                // `settings:wechat`, `settings:privacy`, `settings:steward-library`, `settings:steward-shell`).
+                // `settings:wechat`, `settings:privacy`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
                 case "presets": store.openPresets()
@@ -423,7 +423,7 @@ package final class Snapshots {
         case "guide-language": if let l = AppLanguage(rawValue: arg) { await store.chooseLanguage(l) }
         // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).
         case "agent-setup": agents.agentSetupOpen = AgentSetupPlace(rawValue: arg)
-        case "feedback-send": store.sendFeedback(arg, withInfo: true)
+        case "feedback-send": store.sendFeedback(arg)
         // The newest problem shown, or the newest saying what was being done (`problem-close 改时区失败`:
         // another card may have come in after it): reported (GitHub's new-issue page with its logs,
         // kept and not opened) or closed.
@@ -469,8 +469,6 @@ package final class Snapshots {
         // The automatic update switch, as Settings › 关于 › 更新 saves it.
         case "auto-update": model.services.updater.automatic = arg != "off"
         case "update-channel": model.services.updater.channel = Updater.Channel(rawValue: arg) ?? .stable
-        // The MCP tab's code-mode switch, as the library saves it.
-        case "code-mode": await library.setCodeMode(arg != "off")
         // The Skill tab's switch for updating GitHub sources on their own.
         case "sources-auto-update": await library.setAutoUpdateSources(arg != "off")
         // A key press in the first composer of the key window, through the same handler as typing.

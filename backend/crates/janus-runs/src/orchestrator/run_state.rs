@@ -896,6 +896,10 @@ impl Holder for Run {
         let st = self.hub.st.lock().unwrap();
         self.going_on(&st) || st.subtasks.iter().any(|t| t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor))
     }
+
+    fn operates_mac(&self) -> bool {
+        true
+    }
 }
 
 /// Claude Code's call `entry` stopped one of its background tasks, a Monitor among them.

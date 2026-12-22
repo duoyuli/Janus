@@ -26,7 +26,7 @@ struct RecommendedSection: View {
                 ForEach(all || !q.isEmpty ? list : Array(list.prefix(Self.first)), id: \.self, content: row)
                 if q.isEmpty, list.count > Self.first {
                     Button(all ? L.text("收起") : L.text("显示全部 \(list.count) 个")) { all.toggle() }
-                        .buttonStyle(.textLink).font(.note).padding(.horizontal, 8).padding(.top, 10)
+                        .buttonStyle(.textLink).font(.note).padding(.top, 10)
                 }
             }
         }

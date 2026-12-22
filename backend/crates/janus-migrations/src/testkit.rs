@@ -34,7 +34,7 @@ pub fn home_of(db: &Path) -> &Path {
 /// What a step run on its own is given: `home`, and today's defaults
 /// (`janus_model::testkit::default_employees`).
 pub fn given(home: Option<&Path>) -> Given<'_> {
-    Given { home, defaults: default_employees() }
+    Given { home, defaults: default_employees(), fresh: false }
 }
 
 /// Open the database the way the service does, upgrading it.
@@ -159,7 +159,7 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
-    if version < 137 {
+    if version < 139 {
         before_critiques(conn);
     }
     if version < 134 && has("solos", "loop_id") {
@@ -298,7 +298,7 @@ pub fn rewind(conn: &Connection, version: u32) {
     conn.pragma_update(None, "user_version", version).unwrap();
 }
 
-/// Undo version 137 on a database at the latest version, for a test of an earlier migration: the
+/// Undo version 139 on a database at the latest version, for a test of an earlier migration: the
 /// table of result checks is there again, empty. Left as it is where it still is.
 pub fn before_critiques(conn: &Connection) {
     conn.execute_batch(

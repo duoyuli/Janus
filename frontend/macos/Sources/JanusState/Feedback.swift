@@ -13,7 +13,7 @@ package enum Feedback {
     /// The issue's title: the first line written, cut short.
     static let titleLength = 80
 
-    /// What 「附上版本和系统信息」 adds, one line: the app's version, macOS and the interface language.
+    /// What goes under every issue, one line: the app's version, macOS and the interface language.
     package static func info(version: String, system: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion,
                      language: String = L.serverLanguage) -> String {
         "Janus \(version) · macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion) · \(language)"
@@ -24,10 +24,8 @@ package enum Feedback {
         return first.count > titleLength ? String(first.prefix(titleLength - 1)) + "…" : first
     }
 
-    package static func body(_ text: String, info: String?) -> String {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let info else { return text }
-        return "\(text)\n\n---\n\(info)"
+    package static func body(_ text: String, info: String) -> String {
+        "\(text.trimmingCharacters(in: .whitespacesAndNewlines))\n\n---\n\(info)"
     }
 
     /// GitHub's new-issue page with the title and body filled in, and `logs` (a reported problem's,
@@ -72,8 +70,8 @@ package enum Feedback {
 
 extension AppStore {
     /// Opens GitHub's new-issue page with what the person wrote, and clears what was written.
-    package func sendFeedback(_ text: String, withInfo: Bool) {
-        let body = Feedback.body(text, info: withInfo ? Feedback.info(version: services.updater.current) : nil)
+    package func sendFeedback(_ text: String) {
+        let body = Feedback.body(text, info: Feedback.info(version: services.updater.current))
         opened(Feedback.open(title: Feedback.title(text), body: body, with: services))
         feedbackText = ""
     }

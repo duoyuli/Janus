@@ -11,7 +11,7 @@ struct MacPermissionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Intro(L.text("用到时才需要，可以先跳过。这里看的是 Janus 自己有没有，不改变 Agent 的权限模式。")).padding(.horizontal, 8).padding(.bottom, 6)
+            Intro(L.text("用到时才需要，可以先跳过。这里看的是 Janus 自己有没有，不改变 Agent 的权限模式。")).padding(.top, 2).padding(.bottom, 6)
             ForEach(MacPermission.allCases) { row($0) }
             if permissions.available { actions } else {
                 Note(text: L.text("从已安装的 Janus.app 打开这页。源码运行时权限可能记在终端名下。")).padding(.top, 12)
@@ -68,7 +68,7 @@ struct MacPermissionsView: View {
             if let error = permissions.error { Note(text: error, tone: .amber) }
             if permissions.flow == .complete {
                 Text(permissions.outstanding.isEmpty ? L.text("都已经允许了。") : L.text("还有没允许的，需要时再来。"))
-                    .font(.note).foregroundStyle(Color.dim).padding(.horizontal, 8)
+                    .font(.note).foregroundStyle(Color.dim)
             }
             HStack(spacing: 8) {
                 if !permissions.outstanding.isEmpty {
@@ -79,7 +79,7 @@ struct MacPermissionsView: View {
             }
             .buttonStyle(.line).controlSize(.small)
             Text(L.text("系统要是说要重启才生效，等任务结束再重开 Janus，并开新的会话。"))
-                .font(.note).foregroundStyle(Color.faint).padding(.horizontal, 8)
+                .font(.note).foregroundStyle(Color.faint)
         }
         .padding(.top, 12)
     }

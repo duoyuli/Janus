@@ -28,7 +28,16 @@ pub fn test_agent(id: &str, kind: &str, extra: Value) -> Value {
 pub fn test_view(id: &str, kind: &str, phase: AgentPhase, extra: Value) -> AgentView {
     let mut agent: Agent = serde_json::from_value(test_agent(id, kind, extra)).unwrap();
     let options = agent.options.take().unwrap_or_default();
-    AgentView { agent, secrets_set: vec![], home: PathBuf::new(), logged_in: None, login_log: None, phase, options }
+    AgentView {
+        agent,
+        secrets_set: vec![],
+        home: PathBuf::new(),
+        logged_in: None,
+        login_log: None,
+        phase,
+        computer_use: None,
+        options,
+    }
 }
 
 /// The scripted ACP agent every stand-in runtime runs (`testdata/fake_acp.py`).
@@ -70,6 +79,19 @@ pub fn stand_in_runtimes(layout: &Layout) {
     }
 }
 
+/// Agent `id` has a copy of the program that operates this Mac, and Codex's stand-in runtime the
+/// command it needs (`computer_use`); neither can be run.
+pub fn stand_in_computer_use(layout: &Layout, id: &str) {
+    let client =
+        layout.agent_config(id).join("computer-use").join(crate::computer_use::APP).join(crate::computer_use::CLIENT);
+    std::fs::create_dir_all(client.parent().unwrap()).unwrap();
+    std::fs::write(client, "").unwrap();
+    let version = layout.runtimes().join("codex/current");
+    let bin = crate::kinds::codex::codex_bin(&version);
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("codex"), "").unwrap();
+}
+
 /// What every part reads, for a test's home `dir`: the stand-in runtimes run on Python
 /// (`stand_in_runtimes`), the person's home is `host-home` inside it.
 pub fn config(dir: &Path) -> Config {
@@ -83,9 +105,12 @@ pub fn config(dir: &Path) -> Config {
     }
 }
 
-/// The agents' waits as the service has them.
+/// The agents' waits as the service has them; the program that operates this Mac is not got.
 pub fn agents_config() -> AgentsConfig {
-    AgentsConfig { runtime_check_after: crate::runtimes::FIRST_CHECK_AFTER }
+    AgentsConfig {
+        runtime_check_after: crate::runtimes::FIRST_CHECK_AFTER,
+        computer_use: crate::computer_use::Source::at(String::new()),
+    }
 }
 
 /// The database of `layout` for a test (`janus_store::testkit::db`), checking every setup object

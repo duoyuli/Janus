@@ -15,12 +15,13 @@ use rusqlite::{OptionalExtension, params};
 wire_enum! {
     /// Where a goal the steward wrote is: waiting for the person to say go, going (its run or
     /// chat, under the id `run_id` chosen beforehand, being started), sent to the project's queue
-    /// or the chat, or not wanted. That a draft lapsed (too old, the project turned off) is read
-    /// from the time and the settings, not kept.
+    /// or the chat, or not wanted. That a draft lapsed (too old, the project gone) is read
+    /// from the time and the projects, not kept.
     pub enum DispatchState {
         Draft = "draft",
         /// Claimed to go: `run_id` names the run or chat being started. Settled under the
-        /// dispatching lock: dispatched once it is there, a draft again when it never came.
+        /// dispatching lock: dispatched once it is there, a draft when it never came. A goal for a
+        /// project whose work goes without the person's go begins here.
         Sending = "sending",
         Dispatched = "dispatched",
         Declined = "declined",
@@ -148,7 +149,8 @@ pub struct Dispatch {
     pub context: String,
     pub state: DispatchState,
     /// The draft's number, what the person says to send it (「派3」), kept once it is decided;
-    /// none for those decided before the numbers were kept, and those sent without a draft.
+    /// none for those decided before the numbers were kept, and those sent without a draft (one
+    /// that could not start gets its number as it becomes a draft).
     pub code: Option<i64>,
     /// The run or chat it became.
     pub run: Option<String>,
@@ -224,6 +226,9 @@ pub(crate) fn team_message_of(r: &rusqlite::Row) -> rusqlite::Result<TeamMessage
 /// A going draft's run or chat (`run_id`) is not there: neither a goal run nor a Solo.
 const NOT_STARTED: &str = "run_id NOT IN (SELECT id FROM runs UNION ALL SELECT id FROM solos)";
 
+/// One past the highest number of the drafts written since `?1`.
+const NEXT_CODE: &str = "(SELECT COALESCE(MAX(code), 0) + 1 FROM steward_dispatches WHERE created_at >= ?1)";
+
 /// The queries of what the steward handed off and what came of it.
 pub trait StewardProjectsDb {
     fn put_dispatch(&self, d: &Dispatch) -> Result<()>;
@@ -246,9 +251,8 @@ pub trait StewardProjectsDb {
     /// The drafts not yet decided on, oldest first; whether each still may go is the caller's.
     fn drafts(&self) -> Result<Vec<Dispatch>>;
 
-    /// The drafts for project `project` do not go: the person turned it off. How many. They keep
-    /// their numbers, so 「派N」 for one is told what became of it.
-    fn decline_drafts_of(&self, project: &str, at: i64) -> Result<usize>;
+    /// The number the next draft gets: one past those of the drafts written since `since`.
+    fn next_draft_code(&self, since: i64) -> Result<i64>;
 
     /// Draft `d` goes, as it now reads (its goal, its project and who does it), as run or chat
     /// `run`: claimed under that id before it is started, so it is started once however that
@@ -258,14 +262,14 @@ pub trait StewardProjectsDb {
     /// Draft `id`, claimed, has its run or chat: it is dispatched.
     fn draft_went(&self, id: &str) -> Result<()>;
 
-    /// Draft `id`, claimed, could not be started: it waits again, as it was. Not when its run or
-    /// chat is there after all.
-    fn reopen_draft(&self, id: &str) -> Result<()>;
+    /// Dispatch `id`, claimed, could not be started: it waits for the person's go, with a number
+    /// (`next_draft_code`) when it has none. Not when its run or chat is there after all.
+    fn reopen_draft(&self, id: &str, since: i64) -> Result<()>;
 
     /// Settle every draft left going (Janus stopped while sending it, or could not write down how
     /// it went): dispatched when its run or chat is there, so it is never started twice; waiting
-    /// again when it is not. Only while no draft is being sent. How many waited again.
-    fn settle_sending_drafts(&self) -> Result<usize>;
+    /// for the person's go when it is not (`reopen_draft`). Only while no draft is being sent.
+    fn settle_sending_drafts(&self, since: i64) -> Result<()>;
 
     /// Draft `d` does not go: whether it was still waiting.
     fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool>;
@@ -383,11 +387,8 @@ impl StewardProjectsDb for Db {
         )
     }
 
-    fn decline_drafts_of(&self, project: &str, at: i64) -> Result<usize> {
-        Ok(self.conn().execute(
-            "UPDATE steward_dispatches SET state = ?3, decided_at = ?2 WHERE project = ?1 AND state = ?4",
-            params![project, at, DispatchState::Declined.as_str(), DispatchState::Draft.as_str()],
-        )?)
+    fn next_draft_code(&self, since: i64) -> Result<i64> {
+        Ok(self.conn().query_row(&format!("SELECT {NEXT_CODE}"), params![since], |r| r.get(0))?)
     }
 
     fn claim_draft(&self, d: &Dispatch, run: &str, at: i64) -> Result<bool> {
@@ -419,31 +420,30 @@ impl StewardProjectsDb for Db {
         Ok(())
     }
 
-    fn reopen_draft(&self, id: &str) -> Result<()> {
+    fn reopen_draft(&self, id: &str, since: i64) -> Result<()> {
         self.conn().execute(
             &format!(
-                "UPDATE steward_dispatches SET state = ?2, run_id = NULL, decided_at = NULL, chat_sends = 0
-                 WHERE id = ?1 AND state = ?3 AND {NOT_STARTED}"
+                "UPDATE steward_dispatches SET state = ?3, run_id = NULL, decided_at = NULL, chat_sends = 0,
+                     code = COALESCE(code, {NEXT_CODE})
+                 WHERE id = ?2 AND state = ?4 AND {NOT_STARTED}"
             ),
-            params![id, DispatchState::Draft.as_str(), DispatchState::Sending.as_str()],
+            params![since, id, DispatchState::Draft.as_str(), DispatchState::Sending.as_str()],
         )?;
         Ok(())
     }
 
-    fn settle_sending_drafts(&self) -> Result<usize> {
-        let mut conn = self.conn();
-        let tx = conn.transaction()?;
-        tx.execute(
+    fn settle_sending_drafts(&self, since: i64) -> Result<()> {
+        self.conn().execute(
             &format!("UPDATE steward_dispatches SET state = ?1 WHERE state = ?2 AND NOT ({NOT_STARTED})"),
             params![DispatchState::Dispatched.as_str(), DispatchState::Sending.as_str()],
         )?;
-        let reopened = tx.execute(
-            "UPDATE steward_dispatches SET state = ?1, run_id = NULL, decided_at = NULL, chat_sends = 0
-             WHERE state = ?2",
-            params![DispatchState::Draft.as_str(), DispatchState::Sending.as_str()],
+        // One at a time, each getting a number of its own.
+        let left: Vec<String> = self.rows(
+            "SELECT id FROM steward_dispatches WHERE state = ?1 ORDER BY created_at, id",
+            params![DispatchState::Sending.as_str()],
+            |r| r.get(0),
         )?;
-        tx.commit()?;
-        Ok(reopened)
+        left.iter().try_for_each(|id| self.reopen_draft(id, since))
     }
 
     fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool> {

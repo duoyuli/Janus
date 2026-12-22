@@ -187,21 +187,6 @@ fn resolve_skill_folder(path: &str, home: &Path) -> Result<PathBuf> {
 /// largest one read: a script, not a bundle.
 pub const SKILL_CODE: &str = "code.js";
 const SKILL_CODE_MAX: u64 = 256 * 1024;
-/// Code mode: whether the MCP router gives `run_code`; on until the person turns it off.
-#[derive(Serialize, Deserialize)]
-struct CodeMode {
-    enabled: bool,
-}
-
-impl Default for CodeMode {
-    fn default() -> Self {
-        CodeMode { enabled: true }
-    }
-}
-
-impl janus_store::AppSetting for CodeMode {
-    const KIND: ConfigKind = ConfigKind::CodeMode;
-}
 
 /// The board MCP's and the router's names are reserved, in any case and with any punctuation
 /// around them.
@@ -499,18 +484,6 @@ impl Library {
         Ok(item)
     }
 
-    /// Whether the MCP router gives `run_code` (code mode); on until the person turns it off.
-    pub fn code_mode(&self) -> bool {
-        self.k.db.app_setting_or_default::<CodeMode>().enabled
-    }
-
-    /// Turn code mode on or off, for the sessions that start from now on.
-    pub fn save_code_mode(&self, body: &Value) -> Result<Value> {
-        let enabled = body["enabled"].as_bool().ok_or_else(|| anyhow!("enabled 只能是 true 或 false"))?;
-        self.k.db.put_app_setting(&CodeMode { enabled }, now_ms())?;
-        Ok(json!({ "enabled": enabled }))
-    }
-
     // ---- MCP servers
 
     /// Save a server from the form. `vars` names the variables (stdio) or headers (http, sse) the
@@ -657,7 +630,6 @@ impl Library {
             "sources": sources,
             "skillRouter": { "catalog": catalog, "order": order },
             "skillGroups": groups,
-            "codeMode": self.code_mode(),
             "autoUpdate": self.auto_update_sources(),
         }))
     }

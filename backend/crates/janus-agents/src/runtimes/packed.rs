@@ -5,7 +5,7 @@
 //! only once macOS confirms the maker's signature (docs/decisions/20261211-grok.md).
 
 use super::{logged, npm_platform};
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use std::path::Path;
 use std::process::Command;
 
@@ -36,7 +36,9 @@ pub fn unpack(p: &Packed, node: &str, staging: &Path, log: &Path) -> Result<()> 
         pipeline(fs.createReadStream(process.argv[1]),z.createBrotliDecompress(),\
         fs.createWriteStream(process.argv[2],{mode:0o755}),e=>{if(e){console.error(e.message);process.exit(1)}})";
     logged(Command::new(node).args(["-e", UNPACK]).arg(&from).arg(&program), log)?;
-    if let Err(err) = signed_by(&program, p.team, log) {
+    if let Err(err) =
+        signed_by(&program, p.team, "", &[], log).map_err(|_| anyhow!("解出的程序没有发布方的签名，没有安装"))
+    {
         let _ = std::fs::remove_file(&program);
         return Err(err);
     }
@@ -44,12 +46,13 @@ pub fn unpack(p: &Packed, node: &str, staging: &Path, log: &Path) -> Result<()> 
     Ok(())
 }
 
-/// Whether macOS confirms that `program` is intact and signed with a Developer ID of `team`.
-fn signed_by(program: &Path, team: &str, log: &Path) -> Result<()> {
-    let requirement = format!("=anchor apple generic and certificate leaf[subject.OU] = \"{team}\"");
+/// Whether macOS confirms that `program` is intact and signed with a Developer ID of `team`, and
+/// what `also` adds to the requirement; `how` are more of `codesign`'s options.
+pub(crate) fn signed_by(program: &Path, team: &str, also: &str, how: &[&str], log: &Path) -> Result<()> {
+    let requirement = format!("=anchor apple generic and certificate leaf[subject.OU] = \"{team}\"{also}");
     let mut cmd = Command::new("codesign");
-    cmd.args(["--verify", "--strict", &format!("--test-requirement={requirement}")]).arg(program);
-    logged(&mut cmd, log).map_err(|_| anyhow::anyhow!("解出的程序没有发布方的签名，没有安装"))
+    cmd.args(["--verify", "--strict", &format!("--test-requirement={requirement}")]).args(how).arg(program);
+    logged(&mut cmd, log)
 }
 
 #[cfg(test)]
@@ -62,8 +65,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("packed-sign");
         let program = dir.join("p");
         std::fs::write(&program, "#!/bin/sh\n").unwrap();
-        let err = signed_by(&program, "5Y6N3AJ54S", &dir.join("log")).unwrap_err();
-        assert!(format!("{err:#}").contains("没有发布方的签名"), "{err:#}");
+        assert!(signed_by(&program, "5Y6N3AJ54S", "", &[], &dir.join("log")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -282,10 +282,15 @@ extension Snapshots {
                  }),
                  "reason": a["job"]["detail"], "recent": a["line"]["notes"]]
             }),
-            // The library's MCP tab as shown: the code-mode switch, and each server's line on how
-            // preparing it went and the tools it listed.
-            "mcp": ["codeMode": JSON(library.codeMode),
-                    "servers": JSON.array(library.libraryResources.filter { AppStore.LibraryKind.of($0) == .mcp }.map {
+            // Each Agent's 「操作电脑」 line as its details show it; none for one that has no such line.
+            "computerUse": JSON.array(store.agents.filter { $0["computerUse"].truthy }.map { a in
+                let line = a["computerUse"]
+                return ["id": a["id"], "text": line["text"], "note": line["note"], "retry": line["retry"],
+                        "problem": line["problem"]["title"]]
+            }),
+            // The library's MCP tab as shown: each server's line on how preparing it went and the
+            // tools it listed.
+            "mcp": ["servers": JSON.array(library.libraryResources.filter { AppStore.LibraryKind.of($0) == .mcp }.map {
                         ["name": $0["name"], "warm": $0["warmStatus"]["text"], "toolsTitle": $0["toolsTitle"], "tools": JSON.array($0["tools"].array.map { $0["name"] })]
                     })],
             // The library's skill tab as shown: the sources' auto-update switch, the router

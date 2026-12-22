@@ -169,6 +169,11 @@ fn located(call: &Value, cwd: &Path) -> Vec<Value> {
     out
 }
 
+/// Whether the call is of a tool of the session's own server `server`, not one behind the router.
+pub(crate) fn on_server(call: &Value, server: &str) -> bool {
+    mcp(call).is_some_and(|m| m["server"] == server && m.get("via").is_none())
+}
+
 /// The server and tool of an MCP call: Claude Code names them in `_meta.jetbrains.air.mcp` (and
 /// its tool name, `mcp__<server>__<tool>`), Codex in its input (`{server, tool, arguments}`),
 /// Antigravity in its input too (`{ServerName, ToolName, Arguments}`). A call

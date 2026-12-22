@@ -311,12 +311,6 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
         router_tool(&h, &other, "run_code", json!({ "code": "return await skills.echo_twice({ first: 'x' })" })).await;
     assert_eq!(text(&again), "got x\nx+two", "the skill logs as the script did: {again}");
 
-    // Code mode off: the two other tools only, and the instructions say nothing of it.
-    h.app.library.save_code_mode(&json!({ "enabled": false })).unwrap();
-    assert_eq!(listed(&h, &other).await, ["find_tools", "call_tool"]);
-    let init = call(&h, &other, "initialize", json!({})).await.unwrap();
-    assert!(!init["instructions"].as_str().unwrap().contains("run_code"));
-    assert_eq!(h.app.library.library_view().unwrap()["codeMode"], false);
     for r in [&run, &second] {
         h.app.runs.action(&h.app.runs.run(r).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }

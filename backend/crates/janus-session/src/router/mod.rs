@@ -286,8 +286,8 @@ impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
         self.run.hub().lang
     }
 
-    fn resources(&self, _s: &Sessions) -> Vec<Resource> {
-        session_member(&*self.run, &self.seat).map(|m| m.resources.clone()).unwrap_or_default()
+    fn resources(&self, s: &Sessions) -> Vec<Resource> {
+        session_member(&*self.run, &self.seat).map(|m| s.routed_items(&*self.run, &m).0).unwrap_or_default()
     }
 
     fn workdir(&self) -> PathBuf {
@@ -470,11 +470,6 @@ impl Sessions {
             .collect()
     }
 
-    /// Whether `who` is given `run_code`: code mode is on and some server has a tool.
-    fn code_on(&self, servers: &[say::Server]) -> bool {
-        self.library.code_mode() && servers.iter().any(|s| !s.tools.is_empty())
-    }
-
     /// The tool `name` means for `who`: among the tools it can find now, else among what the
     /// servers give when asked again (a tool added since a card was written down).
     async fn named_tool<R: Reach>(self: &Arc<Self>, who: &Arc<R>, name: &str) -> (Option<Routed>, Vec<Routed>) {
@@ -543,12 +538,12 @@ impl Sessions {
     }
 
     /// The router's own tools as `who` is given them, in MCP's form: `find_tools` and `call_tool`
-    /// naming each server, and `run_code` while code mode is on and some server has a tool.
+    /// naming each server, and `run_code` when some server has a tool (`say::gives_code`).
     pub async fn router_tools<R: Reach>(self: &Arc<Self>, who: &Arc<R>) -> Vec<Value> {
         let lang = who.lang();
         let servers = self.described(who, LIST_WAIT).await;
         let mut tools = find::specs(say::find_description(&servers, lang), lang).to_vec();
-        if self.code_on(&servers) {
+        if say::gives_code(&servers) {
             tools.push(code::spec(&self.code_skills(&**who), lang));
         }
         tools
@@ -572,8 +567,7 @@ impl Sessions {
         let result = match req["method"].as_str().unwrap_or("") {
             "initialize" => {
                 let servers = self.described(&who, DESCRIBE_WAIT).await;
-                let code = self.code_on(&servers);
-                initialize(&req, janus_library::MCP_ROUTER, &say::instructions(&servers, lang, code))
+                initialize(&req, janus_library::MCP_ROUTER, &say::instructions(&servers, lang))
             }
             "ping" => json!({}),
             "tools/list" => json!({ "tools": self.router_tools(&who).await }),

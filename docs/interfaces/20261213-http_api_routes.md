@@ -79,7 +79,8 @@
 | --- | --- | --- |
 | GET | `/api/runtimes?lang=` | 运行组件的安装状态、版本和进行中的任务，每个带按 `lang` 写好的 `line`，见 [运行组件](20261031-http_api.md#adapters) |
 | POST | `/api/runtimes/{id}/{action}?lang=` | 安装（`install`）或切换并固定版本（`use`），其他 `action` 返回 404 |
-| GET | `/api/runtimes/{id}/log` | 这个运行组件的安装和升级记录（纯文本），见[读 Run 的文件](20261031-http_api.md#run_files_read) |
+| GET | `/api/runtimes/{id}/log` | 这个运行组件的安装和升级记录（纯文本），`id` 为 `computer-use` 时是操作电脑的程序的，见[读 Run 的文件](20261031-http_api.md#run_files_read) |
+| POST | `/api/computer-use/prepare` | 在后台重新准备 Codex 操作电脑的程序，立即返回；结果在 `GET /api/setup` 每个 Agent 的 `computerUse` 里，见[操作电脑的程序](../architecture/20261031-runtimes.md#computer_use) |
 | GET | `/api/library?lang=` | 资源库：全部资源和 Git 来源，带界面上的文字，见[资源库](20261031-http_api.md#library) |
 | GET | `/api/library/resources/{id}?lang=` | 一项资源；Skill 带 `content`（`SKILL.md` 全文） |
 | DELETE | `/api/library/resources/{id}` | 删除资源：选了它的数字员工一并去掉它，各 Run 里正在运行的这个服务器停掉 |
@@ -89,7 +90,6 @@
 | POST | `/api/library/skills/scan` | 预览本机目录中的 Skill，请求体为 `{"path": "..."}` |
 | POST | `/api/library/skills/import` | 从本机目录复制 Skill，请求体见[本机目录导入](20261031-http_api.md#folder_skills) |
 | POST | `/api/library/mcp` | 新建 MCP 服务器，body 见[资源库](20261031-http_api.md#library) |
-| PUT | `/api/library/code-mode` | 代码模式的开关，body：`{"enabled": true \| false}`，打开或关掉 MCP 路由的 `run_code`，返回同样的对象，从之后打开的会话起生效 |
 | PUT | `/api/library/settings` | 资源库的设置，body：`{"autoUpdate": true \| false}`，打开或关掉 Git 来源的自动更新，返回同样的对象；打开时在后台更新已经有更新的来源，完成后全局事件流通知 `library`。当前值在 `GET /api/library` 的 `autoUpdate`，见 [Git 来源](../domains/20261116-resource_library.md#sources) |
 | PUT | `/api/library/mcp/{id}` | 修改 MCP 服务器，body 同上 |
 | POST | `/api/library/mcp/draft?lang=` | MCP 编辑器的一次编辑，由服务端算出草稿，见[资源库](20261031-http_api.md#library) |
@@ -109,9 +109,9 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/host-env` | 本机环境：Agent 看不到的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、本机有没有 `here`）、在用户目录里的 Janus home（`janusHome`，一直挡着，没有时为 `null`）、清单是否还是默认（`defaults`） |
-| PUT | `/api/host-env` | 从此挡住 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、互相包含的路径、Janus home 返回 400 |
-| POST | `/api/host-env/try` | `{"command": "..."}` 用 `/bin/sh -c` 各跑一次（最多 20 秒）：以本机用户（Janus 的环境，`HOME` 为用户目录）和以 Agent 的方式（`tmp/host-probe/` 里和 Agent 一样镜像的沙箱），返回 `{"host": {"code", "output"}, "agent": {...}}`（输出最多 4000 个字符，没跑完时 `code` 为 `null`） |
+| GET | `/api/host-env` | 本机环境：不带给 Agent 的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、本机有没有 `here`）、在用户目录里的 Janus home（`janusHome`，总不带给 Agent，没有时为 `null`）、清单是否还是默认（`defaults`） |
+| PUT | `/api/host-env` | 从此不带给 Agent 的是 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、互相包含的路径、Janus home 返回 400 |
+| POST | `/api/host-env/try` | `{"command": "..."}` 用 `/bin/sh -c` 各跑一次（最多 20 秒）：以本机用户（Janus 的环境，`HOME` 为用户目录）和以 Agent 的方式（`tmp/host-probe/` 里和 Agent 一样链接到用户目录的沙箱），返回 `{"host": {"code", "output"}, "agent": {...}}`（输出最多 4000 个字符，没跑完时 `code` 为 `null`） |
 | POST | `/api/feedback/logs?lang=` | 一个问题反馈时带上的日志，body `{"of": <Problem 的 logs>}`，返回 `{"text": "..."}`，见[问题的日志](20261031-http_api.md#feedback_logs) |
 
 <a id="routes_runs"></a>

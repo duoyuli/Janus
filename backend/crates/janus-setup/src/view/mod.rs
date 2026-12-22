@@ -533,6 +533,8 @@ pub fn setup(
             let bare = Employee { agent: view.agent.id.clone(), ..Employee::default() };
             let mut c = json!(view);
             dress_agent(&mut c, &kinds, lang);
+            c["computerUse"] =
+                json!(view.computer_use.as_ref().map(|s| janus_agents::computer_use::view::line(s, lang)));
             c["unavailable"] = json!(readiness::unavailable(&bare, &agents, lang));
             c["permLabel"] = json!(readiness::perm_label(&bare, &agents, lang));
             c["deleteNote"] = json!(delete_note(&view.agent.id, &employees, lang));

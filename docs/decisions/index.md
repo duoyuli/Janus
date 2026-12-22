@@ -87,6 +87,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)（部分被取代：第 1 条见[Pi 自定义 API](20261204-pi_custom_api.md)，第 4 条见[OpenCode](20261211-opencode_and_antigravity.md)）：修改 Pi 的启动器或谁能当负责人之前。
 - [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)：修改两者的下载、登录或目标跟随，或新增从发布服务器下载的组件之前。
 - [重新加入 Grok，原生程序由 Janus 解压并校验 xAI 的签名](20261211-grok.md)：修改 Grok 的安装、登录或目标跟随，或新增 npm 里压缩的程序之前。
+- [Codex 的 Agent 默认能操作电脑，程序由 Janus 从 OpenAI 下载](20261222-codex_computer_use.md)：修改操作电脑的程序从哪来、怎样核对和更新，想给它加开关或给其他 Agent 之前。
 - [Pi 的自定义 API 填地址和密钥，模型列表由 Pi 进程拉取](20261204-pi_custom_api.md)：修改 Pi 的认证或模型列表之前。
 - [数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md)（部分被取代：第 3 条见[不做导入](20261126-no_role_import.md)，第 5 条见[对话提议](20261126-propose_employees_in_chat.md)）：修改分组或导出格式之前。
 - [不做从文件导入数字员工](20261126-no_role_import.md)：想恢复导入之前。
@@ -103,15 +104,16 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [资源库的精选库随应用发布，一键添加](20261119-library_catalog.md)：增删精选或想接外部目录之前。
 - [MCP 服务器的值在编辑器里能看能改](20261119-mcp_values_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改 MCP 值的读写之前。
 - [MCP 路由照 magpie 只给三个工具，Janus 的 MCP 服务器都介绍自己](20261126-mcp_router_three_tools.md)：修改 `janus-tools` 的工具或 `instructions` 之前。
-- [MCP 路由的代码模式](20261126-run_code.md)（部分被取代：运行脚本的程序见[janus-code-mode](20261219-code_mode_helper.md)）：`run_code` 在 QuickJS 里跑脚本。修改它或 `save_as` 之前。
+- [MCP 路由的代码模式](20261126-run_code.md)（部分被取代：运行脚本的程序见[janus-code-mode](20261219-code_mode_helper.md)，开关见[不再有开关](20261222-code_mode_always_on.md)）：`run_code` 在 QuickJS 里跑脚本。修改它或 `save_as` 之前。
 - [代码模式的脚本由单独的程序 `janus-code-mode` 运行](20261219-code_mode_helper.md)：修改运行脚本的进程、它的安装位置或打包之前。
+- [代码模式不再有开关](20261222-code_mode_always_on.md)：想让 `run_code` 能关掉，或给资源库加新的开关之前。
 
 ### 数据、凭据与访问
 
 - [用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)（部分被取代：目录划分和第 5 条见[home 分类](20261121-home_layout.md)）：想在 `~/.janus` 外存东西之前。
 - [Janus home 按「丢了能不能再有」分类，路径只从 `Layout` 取](20261121-home_layout.md)：新增写盘或改文件位置之前。
 - [数据随版本自动升级](20261118-data_migrations.md)：改存储的数据或升级与备份之前。
-- [先有项目，再选一个人或几个人来做](20261222-projects.md)：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
+- [先有项目，再选一个人或几个人来做](20261222-projects.md)（部分被取代：管家逐个项目的开关见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
 - [新建项目时 Janus 可以建文件夹、克隆仓库](20261222-new_project_folders.md)：修改项目的来源、接受的仓库地址、克隆的方式或失败后的清理之前。
 - [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。
 - [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)（设备 cookie 的部分见[去掉手机访问](20261222-remove_phone_access.md)）：修改本机应用的判断或命令行进本机接口的方式之前。
@@ -156,15 +158,17 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md)（部分被取代：第 5 条见[只起草](20261208-steward_drafts_only.md)）：修改管家替用户处理团队请求（`answer_team`）之前。
 - [管家的对话是一个常驻的 Agent，长了由 sidecar 整理成摘要](20261208-steward_conversation_context.md)：修改管家怎样回答消息、何时重起进程或怎样压缩上下文之前。
 - [管家去掉「永远不读」](20261207-steward_no_never_read.md)：想按内容挡信息之前。
-- [管家派活只起草](20261208-steward_drafts_only.md)（部分被取代：第 1 条的两档见[先有项目](20261222-projects.md)）：修改派活的确认之前。
+- [管家派活只起草](20261208-steward_drafts_only.md)（部分被取代：第 1 条见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改派活的确认之前。
+- [管家能动所有项目，每个项目可以设成派活不用确认](20261222-steward_every_project_auto_dispatch.md)：想再加逐个项目的限制、改哪些情况可以不经用户确认就派活，或改打开时的风险说明之前。
 - [管家去掉主动判断](20261208-steward_no_judging.md)：想让管家在对话外主动说话之前。
 - [对话、团队和管家共用「关于你」](20261214-about_you.md)：修改会话带上的用户了解、「我」页或 BM25 检索之前。
-- [管家用资源库的 Skill 和 MCP 服务器，工具调用就执行](20261213-steward_library.md)（部分被取代：没有 shell 见[shell](20261213-steward_shell.md)）：修改管家能用资源库的什么、要不要审批之前。
-- [管家有 shell，命令以用户的账号直接运行](20261213-steward_shell.md)：修改命令的环境、停止或记录之前。
-- [管家把事转交给对话](20261215-steward_hands_off_to_chats.md)：修改转交的对话、目录或写回之前。
+- [管家用资源库的 Skill 和 MCP 服务器，工具调用就执行](20261213-steward_library.md)（部分被取代：没有 shell 见[shell](20261213-steward_shell.md)，第 5 条的开关见[不再有开关](20261222-steward_without_switches.md)）：修改管家能用资源库的什么、要不要审批之前。
+- [管家有 shell，命令以用户的账号直接运行](20261213-steward_shell.md)（部分被取代：第 6 条的开关见[不再有开关](20261222-steward_without_switches.md)）：修改命令的环境、停止或记录之前。
+- [管家的命令、资源库和其他任务的动静不再有开关](20261222-steward_without_switches.md)：想给管家的某项能力加开关，或改同意之前告诉用户什么之前。
+- [管家把事转交给对话](20261215-steward_hands_off_to_chats.md)（部分被取代：只起草和打开的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改转交的对话、目录或写回之前。
 - [跟进交给数字员工或 Agent](20261217-follow_ups_hand_off_to_chats.md)：修改跟进交给谁、交给对话的方式或跟进的来源之前。
 - [整理之后的跟进交给招聘顾问](20261217-consolidation_follow_ups.md)：修改整理之后记不记跟进、跟进的目标写什么或建议交给谁之前。
-- [管家看所有团队，推进打开的团队的任务，主动告诉等你的事](20261216-steward_hub.md)：修改管家能看到哪些团队、能推进哪些任务，或团队消息写哪些任务之前。
+- [管家看所有团队，推进打开的团队的任务，主动告诉等你的事](20261216-steward_hub.md)（部分被取代：第 4 条的开关见[不再有开关](20261222-steward_without_switches.md)，「不能派」的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改管家能看到哪些团队、能推进哪些任务，或团队消息写哪些任务之前。
 - [管家的思考级别先按模型服务的模型列表，再按 models.dev](20261215-steward_thinking_levels_sources.md)：修改思考级别的来源或服务端向模型服务发的请求之前。
 - [管家的前台、后台和收集的 Agent](20261208-steward_lanes_and_collector.md)：修改何时用模型、每种唤醒的工具或外部账号怎样收之前。
 
@@ -179,7 +183,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复 CI 的托管兜底之前。
 - [和一名数字员工的对话是一种 Run](20261120-chats_as_runs.md)（已被取代：[Solo](20261210-solos_and_session_layer.md)）：想让对话再走 Run 之前。
 - [管家主动判断，通知按应用分档、判断只交一个工具、横幅由应用投递](20261203-steward_proactive.md)（已被取代：[去掉判断](20261208-steward_no_judging.md)）：想恢复主动判断之前。
-- [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261222-projects.md)）：想改新项目对管家默认开还是关之前。
+- [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261222-projects.md)，之后见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：想改新项目对管家默认开还是关之前。
 - [管家不再整理文件夹](20261206-steward_no_folder_changes.md)（已被取代：[整理文件夹](20261207-steward_tidies_folders.md)）：想让文件夹只读之前。
 - [用户自己选择共享给 Agent 的本机登录和工具配置](20261122-share_host_env.md)（已被取代：[镜像](20261122-mirror_host_home.md)）：想换回逐项共享之前。
 - [先出计划、用户确认、再按 DAG 执行](20261031-plan_first_flow.md)（已被取代：[/goal](20261031-goal_mode_lead.md)）：想恢复先规划后执行之前。

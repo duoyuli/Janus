@@ -1,4 +1,4 @@
-"""本机环境: agents' HOME mirrors the person's home folder but a hidden list
+"""本机环境: agents' HOME is linked to the person's home folder, but for a list of paths
 (docs/operations/20261031-security.md#host_env)."""
 
 import os
@@ -9,7 +9,7 @@ from scenarios import scenario
 
 @scenario("host-env")
 def host_env(ctx, c):
-    """本机环境：Agent 的用户目录默认是你用户目录的镜像（登录、钥匙串、工具配置都能用），只挡列出的路径：默认挡住常见 Agent 的配置和敏感数据；只有本机应用能读写；在应用里挡住一个路径，正在用的会话立刻看不到，移除后又能看到，本机的文件不动；同一条命令在本机和 Agent 环境里各跑一次，结果一致；恢复默认"""
+    """本机环境：你用户目录里的登录、钥匙串和工具配置链接给 Agent，列出的路径不带：默认是常见 Agent 的配置和敏感数据；只有本机应用能读写；权限页按来由分组，默认的收起；在应用里加一个路径，正在用的会话的用户目录里立刻没有它，移除后又有，本机的文件不动；同一条命令在本机和 Agent 环境里各跑一次，结果一致；恢复默认"""
     host = ctx.host_home
     files = {".config/gh/hosts.yml": "github.com:\n  user: e2e\n", ".lark-cli/config.json": "{}",
              "Library/Application Support/lark-cli/user.enc": "token", "Library/Keychains/login.keychain-db": "",
@@ -27,7 +27,7 @@ def host_env(ctx, c):
     hidden = {h["path"]: h for h in v["hidden"]}
     c(v["defaults"] and hidden[".codex"]["why"] == "agent" and hidden[".codex"]["here"] and hidden[".agents"]["why"] == "agent"
       and hidden[".aws"]["why"] == "sensitive" and ".ssh" not in hidden,
-      "默认挡住常见 Agent 的配置和敏感数据，~/.ssh 不挡")
+      "清单默认是常见 Agent 的配置和敏感数据，没有 ~/.ssh")
 
     # A session opened now: its home folder is the person's, but what is hidden.
     t = ctx.team("hostenv", members=("m1",))
@@ -45,12 +45,17 @@ def host_env(ctx, c):
 
     if ctx.app:
         st = ctx.app.until(lambda s: ".config/gh" in ((s.get("hostEnv") or {}).get("hidden") or []),
-                           "应用里挡住 ~/.config/gh", "open settings:host-env", "host-hide .config/gh on")
+                           "应用里加上 ~/.config/gh", "open settings:host-env", "host-hide .config/gh on")
         c(st["hostEnv"]["defaults"] is False, "改过之后不再是默认列表")
+        added, codex = "从清单移除 .config/gh", "从清单移除 .codex"
+        st = ctx.app.until(lambda s: added in s["clickable"], "应用里「你加的」展开着，列出 ~/.config/gh")
+        c("Agent 自己的配置" in st["clickable"] and "敏感数据" in st["clickable"] and codex not in st["clickable"],
+          "Janus 默认放的两组收起，只写有几项")
+        ctx.app.until(lambda s: codex in s["clickable"], "点开「Agent 自己的配置」，能看到并移除 ~/.codex", "click Agent 自己的配置")
     else:
         ctx.api("PUT", "/api/host-env", {"paths": [h for h in hidden] + [".config/gh"]})
     c(not os.path.lexists(os.path.join(home, ".config/gh")) and os.path.exists(os.path.join(host, ".config/gh/hosts.yml")),
-      "挡住后，正在用的会话立刻看不到，本机的文件不动")
+      "加上后，正在用的会话的用户目录里立刻没有它，本机的文件不动")
 
     tried = ctx.api("POST", "/api/host-env/try", {"command": "cat ~/.zshrc && cat ~/.aws/credentials"})
     c(tried["host"]["code"] == 0 and "secret" in tried["host"]["output"] and tried["agent"]["code"] != 0,
@@ -63,7 +68,7 @@ def host_env(ctx, c):
         ctx.app.until(lambda s: ".config/gh" not in ((s.get("hostEnv") or {}).get("hidden") or []), "应用里移除 ~/.config/gh", "host-hide .config/gh off")
     else:
         ctx.api("PUT", "/api/host-env", {"paths": [h for h in hidden]})
-    c(same(".config/gh"), "移除后，会话又能看到 ~/.config/gh")
+    c(same(".config/gh"), "移除后，会话的用户目录里又有 ~/.config/gh")
     code, why = ctx.api_error("PUT", "/api/host-env", {"paths": [".config", ".config/gh"]})
     c(code == 400 and "里面" in why, f"一个路径在另一个里面时被拒绝（{code}）")
     v = ctx.api("PUT", "/api/host-env", {"paths": None})

@@ -23,6 +23,7 @@ use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::text::Clock;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 use serde_json::{Value, json};
 use wechat::{delivery, unanswered_because};
 
@@ -142,6 +143,7 @@ impl Steward {
         let rows: Vec<crate::store::Message> =
             self.k.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
         let parts = self.team_message_parts_of(&rows, l)?;
+        let kind_of = |run: &str| self.k.db.record(run).ok().flatten().map(|r| r.kind);
         let mut messages: Vec<Value> = rows
             .iter()
             .map(|m| {
@@ -160,7 +162,7 @@ impl Steward {
                     },
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
-                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
+                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), kind_of, l),
                     "via": m.via,
                     // The person's messages from WeChat are marked so.
                     "viaLabel": (m.kind == MessageKind::User && m.via == Via::Wechat).then(|| tr!(l, "微信", "WeChat")),
@@ -342,26 +344,12 @@ impl Steward {
                 }],
                 "organizeMinutes": s.organize_minutes,
                 "revisitAt": s.revisit_at.text(),
-                // Whether the conversation's agent may use the library's skills and MCP servers.
-                "library": {
-                    "on": s.library,
-                    "label": tr!(l, "使用资源库的 Skill 和 MCP 服务器", "Use the library's skills and MCP servers"),
-                    "note": tr!(
-                        l,
-                        "回答你和写简报时，管家能查资源库的 Skill、调用资源库里 MCP 服务器的工具。工具一调用就执行，包括会写入或发送的；每次调用都记进操作记录，不能撤销。",
-                        "When answering you and writing the brief, the steward can read the library's skills and call the tools of its MCP servers. A tool runs as soon as it is called, including ones that write or send; each call goes in the activity and cannot be undone."
-                    ),
-                },
-                // Whether the conversation's agent may run commands as the person.
-                "shell": {
-                    "on": s.shell,
-                    "label": tr!(l, "让管家运行命令", "Let the steward run commands"),
-                    "note": tr!(
-                        l,
-                        "回答你和写简报时，管家能以你的账号在这台 Mac 上运行 shell 命令，环境和你新开的终端一样：能读写和删除你的文件，能用本机命令的登录态，也能联网和发送。命令一调用就执行；每条命令都记进操作记录，不能撤销。",
-                        "When answering you and writing the brief, the steward can run shell commands on this Mac as you, with the environment of a new terminal of yours: it can read, change and delete your files, use the sign-ins of the commands here, and reach the network and send. A command runs as soon as it is called; each goes in the activity and cannot be undone."
-                    ),
-                },
+                // What it does without asking, which the person reads before they consent.
+                "actsNote": tr!(
+                    l,
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；派活先写成草稿，你确认了才开始，除非你在项目页上打开「派活不用我确认」。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; work is drafted first and starts once you confirm, unless you turn that off for a project."
+                ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
                     "on": s.about_you,
@@ -472,7 +460,6 @@ fn api_choice(k: crate::ApiKind, l: Lang) -> Value {
 
 pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
     match minutes {
-        1440 => tr!(l, "每天", "Daily"),
         60 => tr!(l, "每小时", "Hourly"),
         m if m % 60 == 0 => {
             let h = m / 60;
@@ -534,6 +521,7 @@ mod tests {
         use crate::store::activity::FollowUpClosedLog;
         use crate::store::activity::FollowUpLog;
         use crate::store::activity::FollowUpWas;
+        use crate::store::activity::NothingNewLog;
         use crate::store::activity::OrganizedLog;
         use crate::store::activity::PassedTo;
         use crate::store::activity::RelayedLog;
@@ -583,6 +571,7 @@ mod tests {
                 "Closed the follow-up \"call Bob\": done",
             ),
             (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
+            (ActivityData::NothingNew(NothingNewLog {}), "Looked: nothing new"),
             (ActivityData::Revisited(RevisitedLog { changed: 0 }), "Revisited the wiki: nothing needed changing"),
             (ActivityData::Revisited(RevisitedLog { changed: 2 }), "Revisited the wiki: 2 changes"),
             (
@@ -700,7 +689,7 @@ mod tests {
         assert_eq!(clipped, format!("Ran echo {} …: exit code 1 (0s)", "x".repeat(55)));
         assert_eq!(activity_line(&rows[3], Lang::En), "Ran ls (0s)");
 
-        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, Lang::Zh);
+        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, |_| None, Lang::Zh);
         let said: Vec<(&str, &str)> =
             chips.iter().map(|c| (c["label"].as_str().unwrap(), c["text"].as_str().unwrap())).collect();
         assert_eq!(said, [("Shell", "运行了 3 条命令，1 条没正常结束（共 2 秒）"), ("跟进", "call Bob")]);
@@ -709,7 +698,7 @@ mod tests {
         assert!(detail.lines().nth(1).unwrap().contains("退出码 1"), "{detail}");
 
         // One command is its own line, the whole of it in detail when the line shows part of it.
-        let one = |r: &Activity| kept(&[r], |_| false, Lang::Zh).remove(0);
+        let one = |r: &Activity| kept(&[r], |_| false, |_| None, Lang::Zh).remove(0);
         assert_eq!(one(&rows[0])["text"], "运行了 ego-browser nodejs <<'EOF' …（1 秒）");
         assert_eq!(one(&rows[0])["detail"], script);
         assert_eq!(one(&rows[3])["detail"], serde_json::Value::Null);

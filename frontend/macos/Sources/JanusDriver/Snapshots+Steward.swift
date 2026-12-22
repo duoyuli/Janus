@@ -40,12 +40,6 @@ extension Snapshots {
             await steward.setStewardBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
         case "steward-organize-minutes": await steward.setStewardOrganize(minutes: Int(arg) ?? 0)
         case "steward-revisit-at": await steward.setStewardRevisit(at: arg)
-        // The library and the shell switched in Settings › 管家 (`steward-library on|off`,
-        // `steward-shell on|off`).
-        case "steward-library": await steward.setStewardSwitch("library", arg == "on")
-        case "steward-shell": await steward.setStewardSwitch("shell", arg == "on")
-        // 「其他任务的动静也告诉我」 switched on the handoffs page (`steward-other-runs on|off`).
-        case "steward-other-runs": await steward.setStewardSwitch("otherRuns", arg == "on")
         // How hard its model thinks, picked in Settings › 管家 (`steward-thinking medium`).
         case "steward-thinking": await steward.setStewardThinking(arg)
         // The briefs page's schedule panel opened or closed as its button and 「取消」 do
@@ -120,13 +114,14 @@ extension Snapshots {
         case "steward-privacy":
             if let body = try? JSON.parse(Data(arg.utf8)) { await steward.saveStewardPrivacy(body) }
         case "steward-undo": await steward.undoSteward(arg)
-        // Handing work off as the panel and the drafts' rows do: a project's switch
-        // (`steward-project <project> on|off`), a draft brought into view (`steward-draft-show <id>`),
+        // Handing work off as the panel and the drafts' rows do: a project's switch for work that goes
+        // without asking, as its page turns it once confirmed (`steward-auto-dispatch <project>
+        // on|off`), a draft brought into view (`steward-draft-show <id>`),
         // changed (`steward-draft-edit <id> <JSON: goal, project (empty for a temporary chat), who>`),
         // sent as it stands (`steward-dispatch-draft <id>`), let go (`steward-decline-draft <id>`).
-        case "steward-project":
+        case "steward-auto-dispatch":
             let p = arg.split(separator: " ").map(String.init)
-            if p.count == 2 { await steward.setStewardProject(p[0], p[1] == "on") }
+            if p.count == 2 { await steward.setAutoDispatch(p[0], p[1] == "on") }
         case "steward-draft-show": steward.stewardPanels.draftSought = arg
         case "steward-draft-edit":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)

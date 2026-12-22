@@ -63,7 +63,6 @@ mod view;
 pub mod wechat;
 pub mod wiki;
 use crate::store::StewardDb;
-use crate::store::projects::StewardProjectsDb;
 use crate::store::wechat::WechatDb;
 pub use agent::work::MessageAsk;
 use janus_kernel::records::RecordsDb;
@@ -277,31 +276,20 @@ pub struct Settings {
     /// settings that name its version, so a run never goes to one endpoint with the key saved
     /// for another. Empty for no key.
     pub key_version: String,
-    /// The projects it may start work in, by id: a goal for the project's team or a chat there,
-    /// drafted and sent once the person says so, and its goal runs moved on as the person says. It
-    /// sees every project whether or not it is here. One made from now on is put in
-    /// (`Steward::open_new_project`); one the person turned off, or that is gone, is not.
-    // @project-doc docs/domains/20261206-steward_projects.md#teams
-    pub projects: std::collections::BTreeSet<String>,
+    /// The projects, by id, where what the person asks of it goes at once, as a goal for a team or
+    /// a chat, with no draft waiting for their go. None until the person turns one on; one that is
+    /// gone is taken out (`Steward::forget_project`).
+    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
+    pub auto_dispatch: std::collections::BTreeSet<String>,
     /// Who else the person is (an address, a name), besides what their connected accounts say:
     /// what is theirs is told from what others said to them.
     pub me: Vec<String>,
     /// The Git repository the wiki is kept in sync with, as the person gave it; none for none
     /// (`wiki::remote`).
     pub wiki_remote: Option<String>,
-    /// Whether the conversation's agent may use the library's skills and MCP servers
-    /// (`agent::library`); on unless the person turns it off.
-    pub library: bool,
-    /// Whether the conversation's agent may run commands as the person (`agent::shell`); on
-    /// unless the person turns it off.
-    pub shell: bool,
     /// Whether chats and goal runs' sessions get 「关于你」 from the person's wiki page
     /// (`Steward::about_you_now`); on unless the person turns it off. Each project can turn it off too.
     pub about_you: bool,
-    /// Whether the runs it did not dispatch are written into its conversation too, as team
-    /// messages: what they ask of the person and their failures (`projects::messages`); on unless the
-    /// person turns it off.
-    pub other_runs: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -320,13 +308,10 @@ impl Default for Settings {
             organize_minutes: 30,
             revisit_at: DayMinute(3 * 60),
             key_version: String::new(),
-            projects: Default::default(),
+            auto_dispatch: Default::default(),
             me: vec![],
             wiki_remote: None,
-            library: true,
-            shell: true,
             about_you: true,
-            other_runs: true,
         }
     }
 }
@@ -336,7 +321,7 @@ impl Settings {
     const NAME_MAX: usize = 20;
     /// The minutes the person can choose between organizing wakes, half an hour the default. A
     /// wake with nothing new calls no model.
-    pub const ORGANIZE_CHOICES: [u32; 8] = [15, 30, 60, 120, 240, 360, 480, 720];
+    pub const ORGANIZE_CHOICES: [u32; 9] = [15, 30, 60, 120, 240, 360, 480, 720, 1440];
 
     /// The times the nightly revisit can be at: each hour of the day.
     pub fn revisit_choices() -> impl Iterator<Item = DayMinute> {
@@ -357,9 +342,10 @@ impl Settings {
         if self.name.is_empty() { "Janus" } else { &self.name }
     }
 
-    /// Whether it may start work in project `id` and move its runs on.
-    pub fn open(&self, id: &str) -> bool {
-        self.projects.contains(id)
+    /// Whether what it hands off to project `id` goes without the person's go. A temporary chat
+    /// (no project) always waits for it.
+    pub fn auto_dispatches(&self, id: &str) -> bool {
+        self.auto_dispatch.contains(id)
     }
 }
 
@@ -578,11 +564,10 @@ pub struct StewardState {
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
     /// well: a brief that failed one day is asked for the next.
     pub(crate) failure: Mutex<HashMap<agent::work::Job, Failure>>,
-    /// When it last began to look over what came in, for the interval: none since the service
-    /// started or the interval changed, when the next look waits a whole interval. When the last
-    /// look went well and where the next starts reading are the last look's activity row
-    /// (`Organized`), not this.
-    pub(crate) organized: Mutex<Option<i64>>,
+    /// When it last began to look over what came in since the service started: a look that failed
+    /// leaves nothing else, and is tried again an interval after this (`next_look`). When the last
+    /// look was made and where the next starts reading are in the activity, kept over a restart.
+    pub(crate) look_tried: Mutex<Option<i64>>,
     /// The background's jobs, one at a time (`agent::back`).
     pub(crate) back: agent::back::Back,
     /// Whether the copies named with their kind were folded back since the service started
@@ -625,10 +610,8 @@ pub struct StewardState {
     /// Held while a plan is run or undone: one change of the person's folders at a time.
     pub(crate) tidying: Mutex<()>,
     /// The library's MCP servers the conversation's agent started (`agent::library`), stopped
-    /// when idle, with the conversation, or when the person turns the library off.
+    /// when idle or with the conversation.
     pub(crate) router: std::sync::Arc<janus_session::router::McpRouter>,
-    /// Told when the person turns the shell off: the commands under way stop (`agent::shell`).
-    pub(crate) shell_off: tokio::sync::Notify,
 }
 
 /// What the steward asks of the parts beside it, each through its port
@@ -726,11 +709,13 @@ impl From<DayMinute> for u16 {
     }
 }
 
-/// What `PUT /api/steward/settings` changes: each field given, the others stay. `projects`
-/// maps project ids to whether it may start work there, the ones named changed; an empty `key` removes it.
+/// What `PUT /api/steward/settings` changes: each field given, the others stay. `auto_dispatch`
+/// maps project ids to whether work handed off there goes without the person's go, the ones named
+/// changed; an empty `key` removes it.
+/// A field that is no setting is refused, so nobody is told a switch Janus no longer has is off.
 /// No `Debug`: it may carry the key.
 #[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettingsAsk {
     pub name: Option<String>,
     pub api: Option<ApiKind>,
@@ -742,12 +727,9 @@ pub struct SettingsAsk {
     pub organize_minutes: Option<u32>,
     /// `HH:00`.
     pub revisit_at: Option<String>,
-    pub library: Option<bool>,
-    pub shell: Option<bool>,
     pub about_you: Option<bool>,
-    pub other_runs: Option<bool>,
     #[serde(default)]
-    pub projects: std::collections::BTreeMap<String, bool>,
+    pub auto_dispatch: std::collections::BTreeMap<String, bool>,
     pub key: Option<String>,
 }
 
@@ -794,11 +776,6 @@ impl Listener for Steward {
                 app.k.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
             Happened::Gone(row) => row.origin == RunOrigin::Steward,
-            // A project made since: the steward may start work in it until the person turns it off.
-            Happened::ProjectMade(id) => {
-                app.open_new_project(id);
-                false
-            }
             Happened::ProjectGone(id) => {
                 app.forget_project(id);
                 false
@@ -846,8 +823,8 @@ impl Steward {
     }
 
     /// Save the settings `ask` names; the others stay. Everything is checked before anything is
-    /// written, and what a change sets off (servers stopped, commands ended, briefs not sent,
-    /// drafts declined) happens once it is saved. Read and written under `acting`, as the consent
+    /// written, and what a change sets off (briefs not sent) happens once it is
+    /// saved. Read and written under `acting`, as the consent
     /// is: a save never writes back a consent withdrawn while it was under way.
     pub fn save_steward_settings(&self, ask: SettingsAsk) -> Result<Value> {
         let acting = self.state.acting.lock().unwrap();
@@ -892,19 +869,9 @@ impl Steward {
             }
             s.brief_wechat = on;
         }
-        if let Some(on) = ask.library {
-            s.library = on;
-        }
-        if let Some(on) = ask.shell {
-            s.shell = on;
-        }
         if let Some(on) = ask.about_you {
             // From the next session on: the ones open keep what they started with.
             s.about_you = on;
-        }
-        if let Some(on) = ask.other_runs {
-            // From the next event on; what was written stays.
-            s.other_runs = on;
         }
         if let Some(every) = ask.organize_minutes {
             if !Settings::ORGANIZE_CHOICES.contains(&every) {
@@ -919,29 +886,12 @@ impl Steward {
                 .filter(|m| Settings::revisit_choices().any(|c| c == *m))
                 .context("回看时间只能选整点，写成 HH:00，例如 03:00")?;
         }
-        let turned_off = self.set_steward_projects(&mut s, &ask.projects)?;
+        self.set_auto_dispatch(&mut s, &ask.auto_dispatch)?;
         self.save_steward_key(&mut s, ask.key.as_deref())?;
         // What the change sets off, now that it is saved.
         if before.brief_wechat && !s.brief_wechat {
             // What waited to go is not sent.
             self.k.db.forget_unsent_wechat_briefs()?;
-        }
-        if before.library && !s.library {
-            // Its servers stop now; turned on again, the next call starts them.
-            self.state.router.stop_all();
-        }
-        if before.shell && !s.shell {
-            // The commands under way stop now.
-            self.state.shell_off.notify_waiters();
-        }
-        if ask.organize_minutes.is_some() {
-            // The next look is a whole interval from now; it reads from where the last one
-            // stopped all the same.
-            *self.state.organized.lock().unwrap() = Some(now_ms());
-        }
-        for id in &turned_off {
-            // Its drafts do not go, nor come back if the project is turned on again.
-            self.k.db.decline_drafts_of(id, now_ms())?;
         }
         drop(acting);
         self.steward_changed();
@@ -1045,7 +995,7 @@ impl Steward {
         self.state.failure.lock().unwrap().clear();
         self.state.wiki_sync.forget();
         // Set up again, it starts afresh: the first look a month back, tonight's revisit.
-        *self.state.organized.lock().unwrap() = None;
+        *self.state.look_tried.lock().unwrap() = None;
         *self.state.revisit_checked.lock().unwrap() = None;
         self.steward_changed();
         Ok(json!({ "ok": true }))

@@ -14,6 +14,7 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
   it, then proposes moving each `.dmg` to the Trash (group 「装过的安装包」) and each `.png` into
   「截图」 (made first when it is not there); a change Janus refuses is left out and the rest
   proposed again; with nothing left, it proposes nothing.
+  An item called 「归纳不了」 fails the look instead.
 - The nightly revisit (its prompt says 「回看 Wiki」) lists the pages: when 「看过的新内容」 is one,
   it rewrites that page's summary; otherwise it changes nothing.
 - A merge of the wiki's conflicts (its prompt says 「合并 Wiki 的冲突」) picks for every place
@@ -343,6 +344,9 @@ if "收集他连接的账号" in start.get("system", ""):
     collect(start["system"])
     sys.exit(0)
 if "归纳新收进的内容" in prompt and not calls_in(prompt):
+    if "归纳不了" in prompt:
+        send({"type": "error", "message": "归纳不了"})
+        sys.exit(0)
     said = []
     n += 1
     r = call(n, "search_items", {"words": "值得记下"})

@@ -1,6 +1,6 @@
 """The steward passing the person's work on to a project's team (docs/domains/20261206-steward_projects.md#teams):
-which projects it may start work in, a goal dispatched and what its run asks and delivers coming back into the
-conversation, and drafts waiting for the person's go, with the stand-in sidecar and team."""
+drafts waiting for the person's go, a goal dispatched and what its run asks and delivers coming back into the
+conversation, and a project whose work goes without that go, with the stand-in sidecar and team."""
 
 import json
 
@@ -12,7 +12,7 @@ from scenarios.steward import ask, call, press, same_view, shot, stand_in_sideca
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给项目的团队：管家页的「今天」按五步说明怎样交活，列出每个项目和它的开关，新建的项目默认打开，用户关掉后管家派不出去；打开着时管家只起草，对话里和「今天」列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；「今天」列出最近交出去的任务；管家记下的跟进认出是哪个项目的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给项目的团队：管家页的「今天」按五步说明怎样交活，写明管家看到什么、发给谁；新建的项目不用打开什么，管家就能在里面起草，「派活不用我确认」默认关着；对话里和「今天」列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；「今天」列出最近交出去的任务；管家记下的跟进认出是哪个项目的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；在项目页打开「派活不用我确认」后，管家直接派出，不留草稿，同一句话只派一次，回答下面写着派了什么、能打开和停止那个任务，点「停止」任务就停下；临时对话仍先起草；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -29,29 +29,23 @@ def run(ctx, c):
     ws = t.project["id"]
     runs = lambda: [r for r in ctx.api("GET", f"/api/records?project={ws}")["records"] if r.get("origin") == "steward"]
 
-    # What is handed off, on the panel's 今天: how it goes, then every project, a new one turned on at
-    # once, then what it dispatched (nothing yet).
-    pick = lambda a: {k: a["projects"][k] for k in ("flow", "rows", "note", "otherRuns", "dispatched")}
+    # What is handed off, on the panel's 今天: how it goes, then what it dispatched (nothing yet). Work
+    # in a new project waits for the person's go.
+    pick = lambda a: {k: a["projects"][k] for k in ("flow", "rows", "note", "dispatched")}
     st = same_view(ctx, "应用的「今天」和服务端一致", pick, *page("today"))
     handoffs = st["steward"]["projects"]
     if app:
         c(st["stewardTab"] == "today" and st["settings"] is False, "应用：交活在管家页的「今天」，不在设置里")
-    c([x["title"] for x in handoffs["flow"]] == ["你说一句", "管家选项目、选谁来做、写目标", "你确认了才转交", "做完了，消息回到对话", "其他任务，也能问、也能推"],
+    c([x["title"] for x in handoffs["flow"]] == ["你说一句", "管家选项目、选谁来做、写目标", "先写成草稿，等你确认", "做完了，消息回到对话", "其他任务，也能问、也能推"],
       "「交活」按五步写出流程")
-    on = lambda: next(r for r in pick(server())["rows"] if r["id"] == ws)["on"]
-    c([(r["name"], r["on"]) for r in handoffs["rows"]] == [("site", True)], "每个项目一行，新建的项目默认打开")
-    c("做事的 Agent 的模型" in handoffs["note"] and "新建的项目默认打开" in handoffs["note"] and handoffs["dispatched"] == [],
-      f"上方写明管家看到什么、什么发给谁、新项目默认打开（{handoffs['note'][:40]}）；还没有派出的任务")
-    press(ctx, "steward-project " + ws + " off", "PUT", "/api/steward/settings", {"projects": {ws: False}})
-    c(on() is False, "关掉这个项目，服务端存下了")
-    said = ask(ctx, call("dispatch", {"project": ws, "goal": "把首页改成深色"}))
-    said = next(m["text"] for m in server()["messages"] if m["id"] == said["id"])
-    c(runs() == [] and "没有让你在「site」项目里派活" in said, f"项目关着时管家派不出去（{said[:60]}）")
-    code, text = ctx.api_error("PUT", "/api/steward/settings", {"projects": {"site-nowhere": True}})
+    auto = lambda: next(r for r in pick(server())["rows"] if r["id"] == ws)["autoDispatch"]
+    c([(r["name"], r["autoDispatch"]) for r in handoffs["rows"]] == [("site", False)], "每个项目一行，新建的项目派活要用户确认")
+    c("做事的 Agent 的模型" in handoffs["note"] and handoffs["dispatched"] == [],
+      f"写明管家看到什么、什么发给谁（{handoffs['note'][:40]}）；还没有派出的任务")
+    code, text = ctx.api_error("PUT", "/api/steward/settings", {"autoDispatch": {"site-nowhere": True}})
     c(code == 400, f"不存在的项目打不开（{code}：{text[:40]}）")
-
-    press(ctx, "steward-project " + ws + " on", "PUT", "/api/steward/settings", {"projects": {ws: True}})
-    c(on() is True, "打开这个项目，服务端存下了")
+    code, text = ctx.api_error("PUT", "/api/steward/settings", {"projects": {ws: False}})
+    c(code == 400, f"管家能不能动这个项目没有开关了，存它被拒绝（{code}：{text[:40]}）")
     drafts = lambda a: a["projects"]["drafts"]
 
     # A draft first, sent once the person replies 「派N」: a goal run from the steward, the
@@ -60,7 +54,7 @@ def run(ctx, c):
     st = same_view(ctx, "应用的对话上方列出草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])[0]
     c(runs() == [] and d["title"] == "首页改成深色" and "把首页改成深色，周四给客户演示" in d["words"] and "why" not in d,
-      "管家只起草，草稿写着原话，没有派出")
+      "管家先起草，草稿写着原话，没有派出")
     c((d["target"], d["projectName"], d["who"], d["whoName"]) == ("team", "site", {"preset": t.preset["id"]}, t.preset["name"]),
       f"没写谁来做，草稿交给项目默认的那个团队（{d['to']} · {d['whoName']}）")
     ask(ctx, f"派{d['code']}")
@@ -180,8 +174,43 @@ def run(ctx, c):
       "一条跟进只派一次")
     shot(ctx, c, "steward-follow-up-sent", "应用：派出后的跟进画出来了（steward-follow-up-sent.png）", "open steward", "steward-tab followUps")
 
-    # The stand-in lead finishes every goal it is given (its go is still there): the ones not yet delivered are stopped.
-    # One still being set up answers 409 for a moment.
+    # Turned on for the project, what the person asks goes at once and once, with what went under
+    # the answer, to open and to stop; a temporary chat still waits, and so does the project once
+    # it is turned off.
+    press(ctx, f"steward-auto-dispatch {ws} on", "PUT", "/api/steward/settings", {"autoDispatch": {ws: True}})
+    c(auto() is True, "打开「派活不用我确认」，服务端存下了")
+    if app:
+        app.do(f"open project:{ws}", "shot steward-auto-project")
+        c(drawn(app.picture("steward-auto-project")), "应用：项目页的「管家」一节画出来了（steward-auto-project.png）")
+    # The lead keeps at this one, with its go taken away: it is still there to stop.
+    t.fake.remove("lead-go")
+    before = {x["id"] for x in runs()}
+    goal = {"project": ws, "goal": "页头加一个搜索框"}
+    reply = ask(ctx, "页头加个搜索框，直接做", call("dispatch", goal), call("dispatch", goal))
+    new = [x for x in runs() if x["id"] not in before]
+    c(len(new) == 1 and drafts(server()) == [], f"管家直接派出，没有草稿；同一句话派两次也只有一个任务（{len(new)} 个）")
+    mark = lambda a: next(m["kept"] for m in a["messages"] if m["id"] == reply["id"])
+    st = same_view(ctx, "应用的回答下面写着派了什么", mark, *page(""), want=lambda k: len(k) == 1)
+    k = mark(st["steward"])[0]
+    c(k["text"] == "交给「site」项目：页头加一个搜索框" and k["run"] == new[0]["id"] and k["open"] == "打开任务" and k["canUndo"] and k["undo"]["do"] == "停止",
+      f"回答下面写着派了什么、交给谁，能打开任务、能停止（{k['text']}）")
+    said = next(m["text"] for m in server()["messages"] if m["id"] == reply["id"])
+    c("已经派出，不是草稿" in said and "已经在这个项目里交给过团队了" in said, f"管家得知已经派出，第二次没有再派（{said[:60]}）")
+    shot(ctx, c, "steward-auto-sent", "应用：直接派出后的对话画出来了（steward-auto-sent.png）", "open steward", "steward-tab")
+    press(ctx, "steward-undo " + k["id"], "POST", f"/api/steward/activity/{k['id']}/undo")
+    wait(lambda: ctx.run(new[0]["id"]).status() == "cancelled", "停下直接派出的任务", 30)
+    st = same_view(ctx, "应用写着已停止", mark, *page(""), want=lambda k: k[0]["undone"])
+    c(mark(st["steward"])[0]["undo"]["done"] == "已停止", "点「停止」，任务停下，写着已停止")
+    ask(ctx, "查一下搜索框的做法", call("dispatch", {"goal": "调研搜索框", "who": t.member("m1")}))
+    c([d["project"] for d in drafts(server())] == [""], "临时对话不属于任何项目，仍先起草")
+    ask(ctx, "不派")
+    press(ctx, f"steward-auto-dispatch {ws} off", "PUT", "/api/steward/settings", {"autoDispatch": {ws: False}})
+    before = len(runs())
+    ask(ctx, "再加个返回顶部", call("dispatch", {"project": ws, "goal": "加返回顶部"}))
+    c(auto() is False and len(runs()) == before and [d["project"] for d in drafts(server())] == [ws], "关掉后又先起草，等用户确认")
+    ask(ctx, "不派")
+
+    # What has not ended is stopped. One still being set up answers 409 for a moment.
     def stopped(h):
         return h.status() not in ("queued", "starting", "running") or h.act_error("cancel")[0] == 200
     for x in runs():

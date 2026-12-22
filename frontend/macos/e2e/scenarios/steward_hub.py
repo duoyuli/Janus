@@ -1,18 +1,15 @@
 """The steward as the person's way into every project (docs/domains/20261206-steward_projects.md#teams):
-what a run it did not dispatch waits for comes into the conversation, is answered there while its
-project is on for the steward, says where to go once it is turned off, and stops coming with the switch off; a run
+what a run it did not dispatch waits for comes into the conversation and is answered there; a run
 waiting long on the queue is told as a fact, in the conversation and the inbox."""
-
-import time
 
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import ask, call, press, same_view, shot, stand_in_sidecar
+from scenarios.steward import ask, call, same_view, shot, stand_in_sidecar
 
 
 @scenario("steward_hub", own=True, budget=40)
 def steward_hub(ctx, c):
-    """管家看得到所有项目：设置 › 管家里有「其他任务的动静也告诉我」的开关，默认打开；用户自己在项目里提的任务，负责人提问时 Janus 也写成团队消息进对话，结尾写「回复时带上 #1」，管家的概况列出这个任务，用户只问现在怎样时管家替用户回答被拒绝，回复里点到 #1 后管家把回答转给负责人；项目关掉后，新的提问写明去 Mac 上的 Janus 里处理，管家替用户回答被拒绝；概况里这个任务写「（没让你派活：只能看）」；关掉这个开关后，新的提问不再写进对话，已写的留着；打开的项目的值班提问时，概况里写它是「值班的会话：管家只看，不推进」，不写没让管家派活；名额满了、排队的目标等得太久时，对话里写一条「还在排队」的团队消息、收件箱里有一条「排队 N 秒还没开始」，只写事实，开始后收件箱里的这一条消失；应用显示的每一块都和服务端的视图一致"""
+    """管家看得到所有项目：设置 › 管家的「微信」在连接之前就写明，不是管家派出的任务的内容也会经过微信；没连微信时用户自己在项目里提的任务，负责人提问时 Janus 也写成团队消息进对话，结尾写「回复时带上 #1」，管家的概况列出这个任务，用户只问现在怎样时管家替用户回答被拒绝，回复里点到 #1 后管家把回答转给负责人；不用先打开什么；值班提问时，概况里写它是「值班的会话：管家只看，不推进」；名额满了、排队的目标等得太久时，对话里写一条「还在排队」的团队消息、收件箱里有一条「排队 N 秒还没开始」，只写事实，开始后收件箱里的这一条消失；应用显示的每一块都和服务端的视图一致"""
     # One slot, and a wait on the queue told after 3 seconds instead of half an hour.
     with ctx.private("steward-hub", JANUS_MAX_RUNNING_RUNS="1", JANUS_WAIT_NOTICE_AFTER_MS="3000") as ctx:
         run(ctx, c)
@@ -30,12 +27,11 @@ def run(ctx, c):
     ws = t.project["id"]
     said = lambda answer: next(m["text"] for m in server()["messages"] if m["id"] == answer["id"])
 
-    # The switch in Settings › 管家, on from the start.
-    switch = lambda a: a["projects"]["otherRuns"]
-    st = same_view(ctx, "应用的开关和服务端一致", switch)
-    c(switch(st["steward"])["on"] is True and switch(st["steward"])["label"] == "其他任务的动静也告诉我",
-      "设置 › 管家里有「其他任务的动静也告诉我」，默认打开")
-    shot(ctx, c, "steward-hub-switch", "应用：设置 › 管家里的开关画出来了（steward-hub-switch.png）", "open settings:steward", "scroll-end")
+    # Settings › 管家 › 微信 says, before connecting, that these runs' words go there too.
+    st = same_view(ctx, "应用的微信说明和服务端一致", lambda a: a["wechat"]["intro"])
+    intro = st["steward"]["wechat"]["intro"]
+    c(any("不是它派出的任务" in x and "微信的服务器" in x for x in intro), f"连接微信之前写明其他任务的内容也会发到微信（{intro[1]}）")
+    shot(ctx, c, "steward-hub-wechat", "应用：设置 › 管家的微信一节画出来了（steward-hub-wechat.png）", "open settings:wechat")
     if app:
         app.do("close-sheet")
 
@@ -58,41 +54,14 @@ def run(ctx, c):
     answered = r.wait_event("question.answered")
     c("中文" in str(answered.get("data")), "用户的回答经管家转给负责人")
 
-    # Off: told where to go; not answered for the person.
-    press(ctx, "steward-project " + ws + " off", "PUT", "/api/steward/settings", {"projects": {ws: False}})
-    text, err = lead.call("ask_user", {"question": "要不要顺便改注册页？", "why": "范围要你定"})
-    c(not err, "项目关掉后，负责人又提一个问题")
-    st = same_view(ctx, "应用的对话里有第二个提问", notes, *talk, want=lambda n: len(n) == 2)
-    text, parts = notes(st["steward"])[1]
-    n = int(parts["src"].split("#")[1])
-    c(text.rstrip().endswith("在 Mac 上的 Janus 里处理。") and "回复时带上" not in text,
-      f"关掉的项目，提问的结尾写明去 Mac 处理（{text[-40:]}）")
-    shot(ctx, c, "steward-hub-off", "应用：关掉的项目的提问卡片画出来了（steward-hub-off.png）", "open steward", "steward-tab")
-    refused = said(ask(ctx, f"#{n} 改吧", call("answer_run", {"n": n, "answer": "改"})))
-    c("没有让你在「desk」项目里派活和推进" in refused and len(r.has("question.answered")) == 1, f"管家不能替用户回答（{refused[:50]}）")
-    # The overview says why it only looks: the project is turned off.
-    line = lambda seen, id: next((l for l in seen.splitlines() if f"- {id} · " in l), "")
-    off = line(said(ask(ctx, "现在怎样", call("overview", {}))), r.id)
-    c("（没让你派活：只能看）" in off, f"概况里关掉的项目的任务写「（没让你派活：只能看）」（{off[:80]}）")
-
-    # The switch off: nothing new comes; what came stays.
-    press(ctx, ["steward-project " + ws + " on", "steward-other-runs off"], "PUT", "/api/steward/settings", {"projects": {ws: True}, "otherRuns": False})
-    c(switch(server())["on"] is False, "关掉这个开关，服务端存下了")
-    text, err = lead.call("ask_user", {"question": "按钮用哪个颜色？", "why": "要看品牌"})
-    c(not err, "关掉开关后，负责人又提一个问题")
-    wait(lambda: len(r.has("question.escalated")) == 3, "第三个提问交给用户", 30)
-    time.sleep(2)
-    c(len(notes(server())) == 2, "关掉开关后新的提问不写进对话，已写的两条留着")
-    press(ctx, "steward-other-runs on", "PUT", "/api/steward/settings", {"otherRuns": True})
-
-    # A Loop's session of a project turned on is seen only for another reason: the steward does not
-    # move Loops' sessions on. The overview says that, not that the project is off.
+    # A Loop's session is seen only: the steward does not move Loops' sessions on. The overview says so.
     made = ctx.api("POST", f"/api/projects/{ws}/loops", {"prompt": "巡检", "schedule": None, "by": {"employee": "desk-lead"}, "to": None, "wakeNow": True})
     text, err = t.fake.board(made["solo"], "lead").call("ask_user", {"question": "要不要关掉旧的 issue？", "why": "你定"})
     c(not err, f"值班用 ask_user 提问（{text[:40]}）")
+    line = lambda seen, id: next((l for l in seen.splitlines() if f"- {id} · " in l), "")
     looped = line(said(ask(ctx, "现在怎样", call("overview", {}))), made["solo"])
-    c("（值班的会话：管家只看，不推进）" in looped and "没让你派活" not in looped,
-      f"概况里打开的项目的值班写「管家只看，不推进」，不写没让管家派活（{looped[:80]}）")
+    c("（值班的会话：管家只看，不推进）" in looped,
+      f"概况里值班的会话写「管家只看，不推进」（{looped[:80]}）")
     ctx.api("DELETE", f"/api/loops/{made['id']}")
 
     # A run waiting long on the queue: told as a fact, in the conversation and in the inbox.

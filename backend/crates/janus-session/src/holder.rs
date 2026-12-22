@@ -55,6 +55,10 @@ pub trait Holder {
     /// Its main session's agent waits in its own way for work still open (a goal's lead on its
     /// board): its quiet is not a sign the goal is done.
     fn waits_for_board(&self) -> bool;
+
+    /// Its sessions may operate this Mac where their agent can (`computer_use`): not those of a
+    /// consolidation, background work nobody follows.
+    fn operates_mac(&self) -> bool;
 }
 
 /// The holder's own state, as far as its sessions care.
@@ -115,6 +119,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
     fn waits_for_board(&self) -> bool {
         (**self).waits_for_board()
     }
+
+    fn operates_mac(&self) -> bool {
+        (**self).operates_mac()
+    }
 }
 
 impl<H: Holder + ?Sized> Holder for &H {
@@ -162,6 +170,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn waits_for_board(&self) -> bool {
         (**self).waits_for_board()
+    }
+
+    fn operates_mac(&self) -> bool {
+        (**self).operates_mac()
     }
 }
 

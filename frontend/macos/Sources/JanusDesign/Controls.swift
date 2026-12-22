@@ -2,6 +2,26 @@ import AppKit
 import JanusBase
 import SwiftUI
 
+/// How strong the words and marks of a thing that cannot be pressed now are, over its ground: quieter
+/// than one that can, and still at least 3:1 against what is under them, in both looks. Fading a
+/// whole button takes its words and its ground towards each other instead, until neither is seen.
+/// The system's `.plain` fades what it disables by more than half; a button here is `.bare`.
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
+private let offStrength = 0.75
+
+/// A button that is only what its label draws.
+package struct BareStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    package func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(!enabled || configuration.isPressed ? offStrength : 1)
+    }
+}
+
+extension ButtonStyle where Self == BareStyle {
+    package static var bare: BareStyle { BareStyle() }
+}
+
 /// Every button with a ground: `fill`, the one a page's actions use; `line` for the quieter ones
 /// beside it; `primary` for the one thing the place is for. `.controlSize(.small)` in a row.
 package struct FilledButtonStyle: ButtonStyle {
@@ -16,21 +36,27 @@ package struct FilledButtonStyle: ButtonStyle {
         configuration.label
             .font(small ? .ui(13, .medium) : .ui(14, .medium))
             .lineLimit(1)
-            .foregroundStyle(configuration.role == .destructive && look != .primary ? Color.del : look == .primary ? Color.onAccent : .ink)
+            .foregroundStyle(words(configuration.role))
             .padding(.horizontal, small ? 9 : 12)
             .frame(minHeight: small ? 24 : 30)
             .background(ground, in: shape)
             .overlay { if look == .line { shape.strokeBorder(Color.line2) } }
             .hoverable(Radius.control)
-            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(shape)
+    }
+
+    private func words(_ role: ButtonRole?) -> Color {
+        if !enabled { return .faint }
+        if look == .primary { return .onAccent }
+        return role == .destructive ? .del : .ink
     }
 
     private var ground: Color {
         switch look {
-        case .fill: .up2
+        case .fill: enabled ? .up2 : .up2.opacity(0.5)
         case .line: .clear
-        case .primary: .accent
+        case .primary: enabled ? .accent : .up2
         }
     }
 }
@@ -49,7 +75,7 @@ package struct TextLinkStyle: ButtonStyle {
     package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .underline(true, color: over ? Color.dim : Color.line2)
-            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.6 : 1)
+            .opacity(!enabled ? offStrength : configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
             .onHover { over = $0 }
     }
@@ -67,7 +93,7 @@ package struct OptionStyle: ButtonStyle {
         configuration.label
             .labelStyle(OptionLabel())
             .optionShape()
-            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.6 : 1)
+            .opacity(!enabled ? offStrength : configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -96,7 +122,7 @@ package struct FieldChoiceStyle: ButtonStyle {
         .background(configuration.isPressed ? Color.up2 : .up, in: shape)
         .overlay(shape.strokeBorder(Color.line2))
         .contentShape(shape)
-        .opacity(enabled ? 1 : 0.5)
+        .opacity(enabled ? 1 : offStrength)
     }
 }
 
@@ -142,7 +168,7 @@ package struct OptionMenu<Items: View>: View {
             }
             .optionShape()
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.bare).menuIndicator(.hidden).fixedSize()
         .help(help)
     }
 }
@@ -153,14 +179,14 @@ package struct JanusToggleStyle: ToggleStyle {
     @Environment(\.isEnabled) private var enabled
 
     package func makeBody(configuration: Configuration) -> some View {
-        Capsule().fill(configuration.isOn ? Color.accent : .up2)
+        // One that cannot be changed is grey where it would be the accent, and has no ground when off.
+        Capsule().fill(configuration.isOn ? (enabled ? Color.accent : .faint.opacity(offStrength)) : enabled ? .up2 : .clear)
             .overlay { Capsule().strokeBorder(configuration.isOn ? .clear : Color.line2) }
             .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                Circle().fill(configuration.isOn ? Color.onAccent : .faint).padding(3)
+                Circle().fill(configuration.isOn ? Color.onAccent : enabled ? .faint : .faint.opacity(offStrength)).padding(3)
             }
             .frame(width: 36, height: 21)
             .animation(Motion.quick, value: configuration.isOn)
-        .opacity(enabled ? 1 : 0.45)
         .contentShape(Rectangle())
         .onTapGesture { if enabled { configuration.isOn.toggle() } }
         .focusable()
@@ -180,7 +206,6 @@ package struct Segmented<T: Hashable>: View {
     @Binding var selection: T
     let label: String
     let title: (T) -> String
-    @Environment(\.isEnabled) private var enabled
     package init(_ items: [T], selection: Binding<T>, label: String, title: @escaping (T) -> String) {
         self.items = items
         _selection = selection
@@ -200,13 +225,12 @@ package struct Segmented<T: Hashable>: View {
                         .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.inside(Radius.field, gap: 2)))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bare)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(2)
         .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
-        .opacity(enabled ? 1 : 0.5)
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
@@ -249,11 +273,12 @@ package struct CloneStepper: View {
         Button(action: act) {
             Text(verbatim: sign).font(.note).foregroundStyle(Color.dim).frame(width: 24, height: 24).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).hoverable(Radius.chip).accessibilityLabel(label)
+        .buttonStyle(.bare).hoverable(Radius.chip).accessibilityLabel(label)
     }
 }
 
-/// The send button of a composer: an arrow on ink, and a spinner in its place while it goes.
+/// The send button of a composer: an arrow on the accent, and a spinner in its place while it goes.
+/// With nothing to send the arrow is grey on a quiet ground: seen at a glance, and not to be pressed.
 package struct SendButton: View {
     let label: String
     let enabled: Bool
@@ -267,19 +292,32 @@ package struct SendButton: View {
     }
 
     package var body: some View {
+        let live = enabled || busy
         Button(action: action) {
             Group {
-                if busy { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)) }
+                // The system's spinner is half clear, and is lost on the accent.
+                if busy {
+                    Image(systemName: "progress.indicator").font(.system(size: 15, weight: .semibold))
+                        .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeat(.continuous))
+                } else {
+                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold))
+                }
             }
-            .foregroundStyle(Color.onAccent)
+            .foregroundStyle(live ? Color.onAccent : .faint)
             .frame(width: 32, height: 32)
-            .background(Color.accent, in: RoundedRectangle(cornerRadius: Radius.field))
-            .opacity(enabled || busy ? 1 : 0.35)
+            .background(live ? Color.accent : .up2, in: RoundedRectangle(cornerRadius: Radius.field))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SendStyle())
         .disabled(!enabled)
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+/// Draws the button as it is, whether it can be pressed or not: its label already says which.
+private struct SendStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
 }

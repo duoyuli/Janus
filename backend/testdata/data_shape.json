@@ -1,5 +1,5 @@
 {
-  "dataVersion": 137,
+  "dataVersion": 139,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -127,12 +127,6 @@
       ],
       "optional": []
     },
-    "code_mode": {
-      "required": [
-        "enabled"
-      ],
-      "optional": []
-    },
     "library_settings": {
       "required": [
         "autoUpdate"
@@ -172,20 +166,17 @@
     "steward": [
       "aboutYou",
       "api",
+      "autoDispatch",
       "baseUrl",
       "briefAt",
       "briefWechat",
       "consentedAt",
       "keyVersion",
-      "library",
       "me",
       "model",
       "name",
       "organizeMinutes",
-      "otherRuns",
-      "projects",
       "revisitAt",
-      "shell",
       "thinking",
       "wikiRemote"
     ],

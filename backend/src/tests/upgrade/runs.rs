@@ -43,7 +43,8 @@ fn loop_rhythms_become_schedules() {
     assert_eq!(config(&conn, "loop", "manual")["schedule"], Value::Null);
 }
 
-/// Version 111: code mode and the library's settings move to the id every one-row setting has.
+/// Version 111: code mode and the library's settings move to the id every one-row setting has;
+/// 137 takes code mode's row away, turned off or not.
 #[test]
 fn app_settings_share_one_id() {
     let path = temp_path("app-settings-one-id");
@@ -62,9 +63,11 @@ fn app_settings_share_one_id() {
     drop(conn);
 
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(111, 2), (112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(111, 2), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
+    let code_mode: i64 =
+        conn.query_row("SELECT count(*) FROM configs WHERE kind = 'code_mode'", [], |r| r.get(0)).unwrap();
+    assert_eq!(code_mode, 0, "it has no switch any more");
     assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }

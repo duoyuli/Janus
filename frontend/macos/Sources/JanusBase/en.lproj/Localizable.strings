@@ -186,7 +186,7 @@
 "团队" = "Team";
 "图片 %@" = "Image %@";
 "在 %@ 没有找到 %@ 的配置。" = "Could not find settings for %2$@ at %1$@.";
-"在用户目录里选要挡住的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示" = "Pick folders or files in your home folder to hide; select several at once. Hidden items are shown.";
+"在用户目录里选不带给 Agent 的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示" = "Pick folders or files in your home folder not to share with agents; select several at once. Hidden items are shown.";
 "在 Finder 中显示" = "Show in Finder";
 "在 Finder 中显示 Janus" = "Show Janus in Finder";
 "去「系统设置 › 隐私与安全性 › %@」打开 Janus。列表里没有就点 + 添加当前的 Janus.app，回来会自动检测。" = "Turn on Janus in System Settings › Privacy & Security › %@. If it isn't listed, click + and add this Janus.app; Janus checks again when you come back.";
@@ -755,6 +755,11 @@
 "安装中…" = "Installing…";
 "安装没成功" = "Installation Didn't Finish";
 "安装没成功，查看原因" = "Installation didn't finish. See why.";
+
+/* Whether a Codex Agent can operate this Mac: the words come from the service. */
+"操作电脑" = "Computer Use";
+"操作电脑的程序日志" = "Computer Use Log";
+"没法重新准备操作电脑的程序" = "Couldn't get the computer use program again";
 "运行组件日志" = "Runtime Log";
 "没有更多信息" = "Nothing more to show";
 "已切到 %@，下个会话开始用" = "Switched to %@; the next session uses it";
@@ -831,12 +836,11 @@
 "%lld 件事" = "%lld Items";
 "%lld 项" = "%lld items";
 "等空位" = "Waiting for a Seat";
-"你加的" = "Yours";
-"挡住的路径" = "Hidden Paths";
+"你加的" = "Added by you";
+"不带给 Agent 的路径" = "Paths Not Shared with Agents";
 "恢复默认" = "Restore Defaults";
-"回到 Janus 默认挡住的路径：常见 Agent 的配置和敏感数据" = "Go back to the paths Janus hides by default: common Agents' settings and sensitive data";
-"挡住" = "Hide";
-"不再挡住这个路径" = "Stop hiding this path";
+"回到 Janus 默认的清单：常见 Agent 的配置和敏感数据" = "Go back to Janus's own list: common Agents' settings and sensitive data";
+"移除后，这个路径会带给 Agent" = "Once removed, this path is shared with agents";
 "试一条命令" = "Try a Command";
 "例如 gh auth status" = "For example, gh auth status";
 "正在试…" = "Trying…";
@@ -845,7 +849,7 @@
 "退出码 %lld" = "Exit Code %lld";
 "没有跑完" = "Did Not Finish";
 "（没有输出）" = "(No output)";
-"选择 Agent 不该看到的文件夹或文件" = "Choose the folders or files Agents should not see";
+"选择不带给 Agent 的文件夹或文件" = "Choose folders or files not to share with agents";
 
 /* Project memory: words shared with other pages */
 "删除记忆「%@」？" = "Delete the memory “%@”?";
@@ -935,7 +939,6 @@
 "加进刚才的队伍，接着开始" = "Add to Your Team and Continue";
 "我想做的事：%@\n现有的数字员工里没有合适的，帮我看看缺什么人。" = "What I want done: %@\nNone of my digital employees suits it. Who is missing?";
 "自动更新 GitHub 来源" = "Auto-Update GitHub Sources";
-"代码模式" = "Code Mode";
 "运行 %lld 条命令" = "Ran %lld commands";
 "读 %lld 个文件" = "Read %lld files";
 "改 %lld 个文件" = "Edited %lld files";
@@ -1049,7 +1052,6 @@
 "去打开" = "Choose Sources";
 "去掉" = "Remove";
 "去掉 %@" = "Remove %@";
-"只能看进展" = "Can only look";
 "同意之前，它不收集也不干活；读哪些地方，之后一个个打开。" = "Until you agree it collects nothing and does nothing; you then turn on each place it reads.";
 "同意，开始" = "Agree and Start";
 "同步到 Git 仓库" = "Sync to a Git repository";
@@ -1064,7 +1066,6 @@
 "存在这台 Mac 上，保存后不再显示。" = "Kept on this Mac, and not shown again once saved.";
 "它只读，不改这些地方的内容；你允许的文件夹，它会提方案帮你收拾。" = "It reads these places and changes nothing in them. For folders you allow, it proposes how to tidy them.";
 "它看你打开的信息源，记下要跟进的事，写每天的简报，也能替你把活派到项目里。" = "It reads the sources you turn on, notes what to follow up, writes a brief each day, and can start work in your projects for you.";
-"它能用什么" = "What it can use";
 "它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。" = "What it reads is sent to this endpoint. It does not use your Claude or Codex account.";
 "就这份问它" = "Ask About It";
 "已交给 %@" = "Handed to %@";
@@ -1073,7 +1074,7 @@
 "想收什么，收了什么" = "What to collect, and what came in";
 "打开今天、跟进、简报和 Wiki" = "Open today, follow-ups, briefs and the wiki";
 "打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。" = "Turn on a few places it can read: coding sessions, folders, notifications, your calendar or mail.";
-"收进来的内容只存在这台 Mac 上，不加密，随时能全部删掉。它能运行命令、用资源库里的工具，不想让它用就在设置里关掉；收拾你的文件夹要你先点头。" = "What comes in stays on this Mac, not encrypted, and can all be deleted at any time. It can run commands and use the library’s tools; turn those off in Settings if you would rather not. It tidies a folder only once you say so.";
+"收进来的内容只存在这台 Mac 上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this Mac, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
 "收集的 Agent 定时用这些工具看一遍，收你想要的" = "A collecting agent looks through these tools on a schedule and brings in what you want";
 "改好了" = "Done";
 "改目标" = "Edit Goal";
@@ -1081,7 +1082,7 @@
 "改这一页的 Markdown" = "Edit this page’s Markdown";
 "更早" = "Earlier";
 "更早的简报" = "Earlier briefs";
-"最近没有。对它说一件要做的事，它写成一份活给你确认。" = "Nothing lately. Tell it something that needs doing, and it drafts the work for your go.";
+"最近没有。对它说一件要做的事，它写好目标，交给合适的人。" = "Nothing lately. Tell it something to get done: it writes the goal and hands it to the right people.";
 "有什么在等我处理？" = "What is waiting on me?";
 "来自%@" = "From %@";
 "模型名" = "Model name";
@@ -1089,7 +1090,6 @@
 "正在写…" = "Writing…";
 "每天写简报" = "Write a brief each day";
 "每天几点写" = "Written each day at";
-"派活先问你，也能照你的话推进" = "Starts work after asking you, and moves it along as you say";
 "点「下一步」就是同意按上面的方式读，随时可以关掉或移除。" = "Next means you agree to reading as above. You can turn it off or remove it at any time.";
 "现在只查不收：回答你时用勾上的工具查" = "Looks things up only: the chosen tools are used while answering you";
 "看收拾方案" = "See the Plan";
@@ -1098,7 +1098,6 @@
 "管家之后不再用它；历史里还留着。" = "The steward no longer uses it; the history keeps it.";
 "管家做的每件事都记在这里，能撤销的在这里撤销。" = "Everything the steward does is recorded here; what can be undone is undone here.";
 "管家的设置" = "Steward Settings";
-"管家能动哪些项目" = "Projects It May Act In";
 "管家补充" = "Steward’s note";
 "管家靠它们分清你说的、你答应的和别人对你说的。连接的账号自动加上；工作邮箱、常用的称呼可以自己加。" = "The steward uses these to tell what you said and promised from what others said to you. Connected accounts are added by themselves; add a work address or a name you go by yourself.";
 "草稿 #%@" = "Draft #%@";
@@ -1260,7 +1259,7 @@
 
 /* Feedback */
 "遇到了什么问题，或者想要什么" = "What went wrong, or what you'd like";
-"附上版本和系统信息" = "Attach version and system info";
+"会附上：%@" = "Attached: %@";
 "去 GitHub 提交" = "Submit on GitHub";
 "先写点什么" = "Write something first";
 "在浏览器打开 GitHub 的新建 issue 页，内容已填好，登录后点提交" = "Opens GitHub's new-issue page in your browser, filled in: sign in and submit";
@@ -1518,8 +1517,6 @@
 "你做事的方式和偏好，来自管家的 Wiki" = "How you like to work, from the steward's wiki";
 "整理记忆时读提交记录" = "Read commits when tidying the memory";
 "把仓库里新的提交也读一遍，记下值得留的" = "Also reads the repository's new commits and keeps what matters";
-"管家能在这里派活和推进" = "The steward can hand out and move work here";
-"派活先问你" = "It asks you before handing out work";
 "移除项目…" = "Remove Project…";
 "文件夹不会动。值班会停掉，做过的事留在侧栏的「已移除」里，还能打开看。" = "The folder is not touched. Its Loops stop; what was done stays under Removed in the sidebar and can still be opened.";
 "产品是什么、有哪些约定、重要文件在哪。在 %@ 里做事的每个人开工时都会读到。" = "What the product is, its conventions, where the important files are. Everyone working in %@ reads it before starting.";
@@ -1581,9 +1578,12 @@
 "在 %@ 里做点什么" = "Do something in %@";
 "在 %@ 里做点什么，默认交给 %@" = "Do something in %@; it goes to %@ by default";
 "写一份" = "Write One";
-"能在这里派活和推进" = "Can hand out and move work here";
-"派活先问你；也能照你的话回复、停止、重试这里的任务" = "It asks before handing out work, and replies to, stops or retries tasks here on your word";
-"管家能往这里派活" = "The steward can hand out work here";
+"派活不用我确认" = "Dispatch without asking me";
+"你对它说了要做的事，它直接派出" = "What you ask it to do is dispatched at once";
+"它先写成草稿，你确认了才派出" = "It drafts first, and dispatches once you confirm";
+"让管家在「%@」里直接派活？" = "Let the steward dispatch work in %@ at once?";
+"它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。" = "It may mishear you, pick the wrong project or person, or be misled by words in an email or a web page, and work begins before you have looked.\n\nThe agents doing it change this project's files, run commands and use up your quota. Work done by one person, or in a folder that is not a Git repository, changes the project folder directly. A team in a Git repository changes a copy, merged automatically on delivery when nothing is left unresolved.\n\nStopping halfway does not take back what was done.";
+"允许直接派出" = "Dispatch Without Asking";
 "已移除的项目" = "Removed Project";
 "这个项目已经移除，做过的事还在这里。文件夹没有动，想接着用就再新建一次。" = "This project was removed; what was done is still here. The folder was not touched: add it again to keep working in it.";
 "等你" = "Waiting for You";
@@ -1777,16 +1777,16 @@
 "从文件夹导入" = "Import from Folder";
 "更新全部 %lld 个来源" = "Update All %lld Sources";
 "还没有 Skill。粘贴一个 GitHub 链接，或者从下面的推荐里挑。" = "No skills yet. Paste a GitHub link, or pick one of those recommended below.";
-"每 6 小时看一次，有新提交就更新导入的 Skill" = "Looks every 6 hours and updates the imported skills when there are new commits";
+"每 6 小时检查一次。关着时只提示有更新，由你来更新" = "Checks every 6 hours. When off, it only says there is an update, and you do the updating.";
 "在 Janus 里新建的" = "Written in Janus";
 "更新这个来源" = "Update";
 "打开仓库" = "Open Repository";
 "还有 %lld 个没导入" = "%lld not imported";
 "导入 %lld 个" = "Import %lld";
-"Agent 和 MCP 服务器用的是你用户目录的镜像，登录和工具直接能用。只有下面这些看不到，改了马上生效。" = "Agents and MCP servers use a mirror of your home folder, so sign-ins and tools just work. Only these are out of their sight; changes apply at once.";
-"Janus 自己的数据，一直挡住" = "Janus's own data, always hidden";
-"%@，这台 Mac 上没有" = "%@; not on this Mac";
-"不再挡住 %@" = "Stop hiding %@";
+"Agent 和 MCP 服务器能用你终端里的登录和工具，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置或用到敏感数据。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。" = "Agents and MCP servers use the sign-ins and tools of your terminal, and what they change is your real files. These are not shared with them, so your own Agent settings don't mix in and sensitive data isn't used. This is not a security boundary: an Agent can still read them by their full path. Changes apply at once.";
+"Janus 自己的数据（~/%@）也不带给 Agent，不能改。" = "Janus's own data (~/%@) is not shared either; that can't be changed.";
+"这台 Mac 上没有" = "Not on this Mac";
+"从清单移除 %@" = "Remove %@ from the list";
 "同一条命令在本机和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。" = "Runs one command on this Mac and in the Agents' environment, to see whether a tool works. Waits up to 20 seconds.";
 "小写字母、数字和 -" = "Lowercase letters, digits and -";
 "什么时候用" = "When to Use It";
@@ -1802,7 +1802,6 @@
 "Agent 只多看到一个入口 janus-tools，从那里查有哪些工具、调用它们。" = "Agents see just one more entry, janus-tools, to look up the tools and call them.";
 "第一次用到时服务器才启动，一起做事的几个人共用一份，闲置 10 分钟后停下。" = "A server starts on its first use, is shared by those working together, and stops after 10 idle minutes.";
 "填的值只存在这台 Mac 上，不进数据库、记录和日志。" = "The values you enter stay on this Mac, out of the database, the history and the logs.";
-"Agent 可以写一段脚本，一步调用多个工具" = "Agents may write a script that calls several tools in one step";
 "填地址或命令，也能粘贴 .mcp.json" = "Enter an address or a command, or paste a .mcp.json";
 "有新版本就下载好，空闲时装上" = "Downloads a new version and installs it when nothing is running";
 "现在检查" = "Check Now";
@@ -1820,7 +1819,7 @@
 "先收到还在测试的，可能不稳定；更新的稳定版也照样收到" = "Gets versions still being tested first, which may be unstable, and newer stable ones as well";
 "反馈问题" = "Report a Problem";
 "到 GitHub 上提。第一行做标题。" = "Goes to GitHub. The first line is the title.";
-"Agent 自己的配置" = "An Agent's own settings";
+"Agent 自己的配置" = "Agents' own settings";
 "敏感数据" = "Sensitive data";
 "保存后自动检查：运行组件、凭据、启动、会话，再真回一句话，进度在它那一行里看。" = "Checked once saved: the runtime, the credentials, the start, the session, then one real reply. Its row shows how it goes.";
 "哪一种" = "Kind";
