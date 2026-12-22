@@ -58,8 +58,8 @@ fn placed(app: &Agents, id: &str) -> Option<String> {
     let client = std::fs::read_to_string(copy.join(CLIENT)).ok()?;
     let version = std::fs::read_to_string(copy.join("Contents/Info.plist")).unwrap();
     assert_eq!(client, format!("program {version}"), "one version, whole");
-    let left: Vec<_> = std::fs::read_dir(app.computer_use_home(id)).unwrap().flatten().map(|e| e.file_name()).collect();
-    assert_eq!(left, [APP], "nothing beside it");
+    let left = std::fs::read_dir(app.computer_use_home(id)).unwrap().flatten().map(|e| e.file_name());
+    assert!(left.into_iter().all(|e| e == APP || e == NEXT), "nothing beside it but one that waits");
     Some(version)
 }
 
@@ -152,7 +152,26 @@ fn a_copy_left_halfway_is_made_anew() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A copy a session holds stays as it is; the next session has the new one.
+/// An agent saved while the program is downloaded gets its copy with the others, and is told.
+#[test]
+fn an_agent_saved_during_the_download_gets_its_copy_too() {
+    let dir = janus_base::testkit::scratch::dir("cu-late");
+    let app = agents(&dir);
+    publish(&dir, "26.1", &[]);
+    let mut job = PrepareGuard::begin(&app, &app.computer_users().unwrap()).unwrap();
+    app.k.db.put_config(ConfigKind::Agent, "late", &test_agent("late", "codex", json!({})), 1).unwrap();
+    app.check_computer_use();
+    assert!(placed(&app, "late").is_none(), "one at a time");
+    let got = app.get_computer_use(&mut job.ids);
+    assert_eq!(job.ids, ["cx", "cx-2", "late"]);
+    job.finish(got);
+    assert_eq!(placed(&app, "late").as_deref(), Some("26.1"));
+    assert!(standing(&app, "late").ready);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A copy a session holds stays as it is; the next session has the new one, made and checked
+/// before it opens.
 #[test]
 fn a_copy_in_use_is_not_replaced() {
     let dir = janus_base::testkit::scratch::dir("cu-held");
@@ -164,9 +183,13 @@ fn a_copy_in_use_is_not_replaced() {
     app.check_computer_use();
     assert_eq!(placed(&app, "cx").as_deref(), Some("26.1"), "a session has it");
     assert_eq!(placed(&app, "cx-2").as_deref(), Some("26.2"));
+    assert!(
+        app.computer_use_home("cx").join(NEXT).join(APP).is_dir() && !app.computer_use_home("cx-2").join(NEXT).exists()
+    );
     drop(held);
     let _held = app.hold_computer_use("cx", AgentKind::Codex).unwrap();
     assert_eq!(placed(&app, "cx").as_deref(), Some("26.2"), "brought up to date as the next session opens");
+    assert!(!app.computer_use_home("cx").join(NEXT).exists());
     assert!(app.hold_computer_use("cc", AgentKind::Claude).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
