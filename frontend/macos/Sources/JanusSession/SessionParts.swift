@@ -219,6 +219,8 @@ struct InlineDiff: View {
 /// last turn's tokens when the agent does not say. Its own numbers, apart from the run's total.
 struct ContextMeter: View {
     let usage: Served.Session.Usage
+    /// The ring alone, where the row is narrow; the numbers are in its help.
+    var ring = false
 
     var body: some View {
         let u = usage
@@ -230,7 +232,7 @@ struct ContextMeter: View {
                 }
                 .frame(width: 12, height: 12)
             }
-            Text(verbatim: u.meter)
+            if !ring || u.percent == nil { Text(verbatim: u.meter) }
         }
         .font(.mono(11.5)).foregroundStyle(Color.faint).lineLimit(1).fixedSize()
         .help(u.help)

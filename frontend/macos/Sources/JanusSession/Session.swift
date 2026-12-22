@@ -169,14 +169,16 @@ struct ComposerArea: View {
     }
 
     /// Under what is typed: the session's settings and whose it is, then the buttons as the server
-    /// works them out. Always one row; narrower than it needs, the settings scroll sideways, so
-    /// nothing pushes the conversation wider than its place.
+    /// works them out. Always one row; narrower than it needs, the context keeps only its ring, then
+    /// the settings scroll sideways, so nothing pushes the conversation wider than its place.
     private func footer(_ live: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) { settings(live); words.fixedSize(); Spacer(minLength: 8); buttons }
             HStack(spacing: 6) { settings(live); words; Spacer(minLength: 0); buttons }.frame(minWidth: 380)
+            HStack(spacing: 6) { settings(live); Spacer(minLength: 0); buttons.fixedSize() }
+            HStack(spacing: 6) { settings(live, narrow: true); Spacer(minLength: 0); buttons.fixedSize() }
             HStack(spacing: 6) {
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { settings(live) } }
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { settings(live, narrow: true) } }
                 buttons.fixedSize()
             }
         }
@@ -203,11 +205,11 @@ struct ComposerArea: View {
     }
 
     /// The session's own settings, as the server says to show them, and its context.
-    @ViewBuilder private func settings(_ live: Bool) -> some View {
+    @ViewBuilder private func settings(_ live: Bool, narrow: Bool = false) -> some View {
         if info.controlsState != .hidden {
             SessionControls(run: run, target: target, controls: info.controls, ready: live && info.controlsState == .ready)
         }
-        if let u = info.usage { ContextMeter(usage: u).padding(.horizontal, 4) }
+        if let u = info.usage { ContextMeter(usage: u, ring: narrow).padding(.horizontal, 4) }
     }
 
     private var buttons: some View {
