@@ -694,12 +694,14 @@ impl RunState {
             EventKind::RunStarting => self.run.move_to(RecordStatus::Starting),
             EventKind::RunRequeued => self.run.move_to(RecordStatus::Queued),
             EventKind::RunCreated => self.on_created(e, d),
-            EventKind::CritiqueOpened => self.on_board(d),
-            EventKind::OrchestrationAccepted => {
+            EventKind::CritiqueOpened | EventKind::OrchestrationAccepted => {
                 self.on_board(d);
-                self.member("lead").phase = MemberStatus::Coordinating;
-                // New work after a delivery: the run is running again until it is delivered anew,
-                // so the earlier delivery is not the one to look at meanwhile (FL-10).
+                if e.kind() == EventKind::OrchestrationAccepted {
+                    self.member("lead").phase = MemberStatus::Coordinating;
+                }
+                // New work after a delivery, or a look at what changed since: the run is running again
+                // until it is delivered anew, so the earlier delivery is not the one to look at
+                // meanwhile (FL-10).
                 if self.run.is_done() {
                     self.run.move_to(RecordStatus::Running);
                 }

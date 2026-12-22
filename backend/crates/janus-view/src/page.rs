@@ -333,7 +333,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
             .then(|| w.lang.pick("只读 · 这个任务已停止", "Read-only · This run was stopped").to_string()),
         unfinished: unfinished(st, view, w),
         review_line: match (result, review) {
-            (Some(_), Some(rv)) => review_line(rv.stage, w),
+            (Some(_), Some(rv)) => review_line(rv.stage, st, w),
             _ => None,
         },
         summary: result.map(|r| summary(st, r, review, &changes, &headings, title, w)),
@@ -416,7 +416,7 @@ fn unfinished(st: &RunState, view: &super::RecordView, w: &Words) -> Option<Stri
     }
 }
 
-fn review_line(stage: ReviewStage, w: &Words) -> Option<String> {
+fn review_line(stage: ReviewStage, st: &RunState, w: &Words) -> Option<String> {
     let l = w.lang;
     let line = match stage {
         ReviewStage::Delivered | ReviewStage::Blocked => return None,
@@ -429,6 +429,13 @@ fn review_line(stage: ReviewStage, w: &Words) -> Option<String> {
         ReviewStage::LeadWorking => {
             l.pick("负责人在处理你的消息。", "The lead is working on your message.").into()
         }
+        // What is left of the round is its critique, and what comes of that.
+        ReviewStage::ProjectWorking if st.subtasks.iter().all(|t| t.critique.is_some() || t.status.is_ended()) => l
+            .pick(
+                "这一轮的成果正在挑错和修改，之后再次交付。",
+                "This round's result is being critiqued and fixed; it is delivered again after that.",
+            )
+            .into(),
         ReviewStage::ProjectWorking => l
             .pick(
                 "负责人派了新的子任务，做完后再次交付。",
@@ -794,13 +801,14 @@ mod tests {
     #[test]
     fn a_delivery_past_review_says_who_it_waits_on() {
         let w = Words::of(janus_base::lang::Lang::En, &json!({}), jiff::tz::TimeZone::UTC);
-        let line = |stage: ReviewStage| review_line(stage, &w);
+        let st = RunState::default();
+        let line = |stage: ReviewStage| review_line(stage, &st, &w);
         assert_eq!(line(ReviewStage::Delivered), None);
         assert_eq!(line(ReviewStage::Blocked), None);
         let waits_on = [
             (ReviewStage::Resolving, "The lead is handling it"),
             (ReviewStage::LeadWorking, "working on your message"),
-            (ReviewStage::ProjectWorking, "new subtasks"),
+            (ReviewStage::ProjectWorking, "critiqued and fixed"),
             (ReviewStage::Asking, "in your conversation with the lead"),
             (ReviewStage::Held, "You interrupted the lead's turn"),
             (ReviewStage::Stopped, "The run stopped after this delivery"),

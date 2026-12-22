@@ -23,7 +23,8 @@ janus_base::wire_enum! {
         Blocked = "blocked",
         /// The lead works on what the person asked after the delivery.
         LeadWorking = "lead_working",
-        /// Subtasks the lead handed out after the delivery are at work.
+        /// Subtasks the lead handed out after the delivery are at work, or the round's result is being
+        /// critiqued.
         ProjectWorking = "project_working",
         /// Something waits for the person's answer (an approval, a form, a question).
         Asking = "asking",

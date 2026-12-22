@@ -48,6 +48,39 @@ fn a_delivery_is_reviewed_while_nothing_goes_on_after_it() {
     assert!(review.full && review.tone == Tone::Green && !review.merge_waits, "reviewed in full, in green");
 }
 
+/// What the lead changed after a delivery is critiqued before the next one: the run is running again
+/// meanwhile, not at its delivery with the lead on the person's message, and a critic that stops
+/// shows as anyone else does.
+#[test]
+fn a_critique_after_a_delivery_has_the_run_running() {
+    let mut log = start();
+    delivered(&mut log, done());
+    ask(&mut log, "再改一下");
+    log.add(ev("member.status").actor("lead").data(idle()));
+    log.add(ev("critique.opened").data(json!({ "outcome": "x", "subtasks": [
+        { "id": "C1", "title": "第 1 轮挑错", "member": "m1", "critique": { "round": 1 } },
+    ]})));
+    log.add(ev("attempt.started").to("m1").subtask("C1").attempt(1).data(json!({ "session": "s2" })));
+    let members =
+        json!({ "members": [{ "id": "lead", "name": "负责人", "lead": true }, { "id": "m1", "name": "甲" }] });
+    let view = |log: &Log| log.view_in(Lang::Zh, true, &members);
+    let v = view(&log);
+    assert_eq!(v.review.unwrap().stage, ReviewStage::ProjectWorking);
+    assert_eq!(v.capsule.text, "团队干活中");
+    let line = |log: &Log| page_of(log, Lang::Zh).review_line.unwrap();
+    assert_eq!(line(&log), "这一轮的成果正在挑错和修改，之后再次交付。");
+    log.add(ev("quota.ran_out").actor("janus").to("user").data(json!({
+        "key": "q-1", "agent": "cx", "agentName": "Codex", "members": ["m1"], "names": ["甲"], "error": "limit", "at": 1
+    })));
+    log.add(ev("attempt.failed").subtask("C1").attempt(1).data(json!({ "error": "limit", "next": "quota" })));
+    let v = view(&log);
+    assert_eq!((v.capsule.text.as_str(), v.members[1].pill.text.as_str()), ("1 件待处理", "额度用完了"));
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "T2", "title": "改", "member": "m2", "deps": [], "accept": ["好"] },
+    ]})));
+    assert_eq!(line(&log), "负责人派了新的子任务，做完后再次交付。");
+}
+
 #[test]
 fn after_a_delivery_the_page_says_who_it_waits_on() {
     let mut first = start();
