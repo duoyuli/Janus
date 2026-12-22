@@ -165,8 +165,8 @@ pub fn reopen_section(reopen: &Reopen, issues: &str, lang: Lang) -> String {
     if !issues.is_empty() {
         p.push_str(&tr!(
             lang,
-            "\n\n检查出来、还没解决的问题：\n{issues}\n逐条改好。不同意的、和任务范围冲突的不要硬改，交结果时在那段话里写明是哪一条、为什么，或请负责人决定。它们已经在问题清单里，没改的不用再写进 unresolved。",
-            "\n\nIssues found in this work and not resolved yet:\n{issues}\nFix each of them. Do not force a change for one you disagree with, or one that conflicts with the subtask's scope: say which and why in what you hand in, or ask the lead to decide. They are on the list already: do not repeat one you left in unresolved."
+            "\n\n检查出来、还没解决的问题：\n{issues}\n逐条改好。不同意的、和任务范围冲突的不要硬改，交结果时把编号写进 unchanged，在那段话里写明为什么，或请负责人决定。它们已经在问题清单里，没改的不用再写进 unresolved。",
+            "\n\nIssues found in this work and not resolved yet:\n{issues}\nFix each of them. Do not force a change for one you disagree with, or one that conflicts with the subtask's scope: put its id in unchanged when you hand in and say why in the summary, or ask the lead to decide. They are on the list already: do not repeat one you left in unresolved."
         ));
     }
     if let Reopen::Given { .. } = reopen {

@@ -10,6 +10,7 @@ use crate::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_model::json::texts;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -37,6 +38,8 @@ pub enum Handed {
 pub struct HandedIn {
     pub summary: String,
     pub unresolved: Vec<Found>,
+    /// The issues it was sent back with and left as they were, by id.
+    pub unchanged: Vec<String>,
 }
 
 impl HandedIn {
@@ -47,7 +50,7 @@ impl HandedIn {
             "用户在会话里直接结束了这个子任务，Agent 没有交结果；做到哪里以工作目录里的现状为准",
             "The user ended this subtask in its session before the agent handed in a result; what is in the working directory now is what was done",
         );
-        HandedIn { summary: summary.into(), unresolved: vec![] }
+        HandedIn { summary: summary.into(), ..HandedIn::default() }
     }
 }
 
@@ -132,6 +135,18 @@ impl Runs {
                 vec![]
             }),
         };
+        let unchanged = texts(&args["unchanged"]);
+        {
+            let critiques = run.critiques.lock().unwrap();
+            let unknown = unchanged.iter().filter(|id| !critiques.open_in(Some(subtask)).any(|i| i.id == **id));
+            wrong.extend(unknown.map(|id| {
+                tr!(
+                    lang,
+                    "unchanged 里的 {id} 不是这个子任务没解决的问题",
+                    "unchanged: {id} is not an open issue in this subtask's work"
+                )
+            }));
+        }
         if !wrong.is_empty() {
             let list = wrong.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n");
             return Err(tr!(lang, "结果没有收下：\n{list}", "The result was not taken:\n{list}"));
@@ -139,7 +154,7 @@ impl Runs {
         unresolved.iter_mut().for_each(|f| f.subtask = Some(subtask.to_string()));
         let taken = Handed::Result {
             attempt: attempt.clone(),
-            result: HandedIn { summary, unresolved },
+            result: HandedIn { summary, unresolved, unchanged },
             at: std::time::Instant::now(),
         };
         let before = run.hub.st.lock().unwrap().handed.insert(subtask.to_string(), taken);

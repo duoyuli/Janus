@@ -105,8 +105,6 @@ wire_enum! {
         // Finding fault with the work, and what was found (`run::critique`, `run::issues`)
         /// Janus put a critique on the board.
         CritiqueOpened = "critique.opened",
-        /// The rounds stopped getting anywhere: the lead decides.
-        CritiqueStalled = "critique.stalled",
         /// The rounds changed the work: the lead writes its conclusion again.
         CritiqueSettled = "critique.settled",
         IssueRaised = "issue.raised",
@@ -115,6 +113,8 @@ wire_enum! {
         IssueDeclined = "issue.declined",
         /// What a critique left to fix went to whoever did it.
         IssueSentBack = "issue.sent_back",
+        /// The work was changed because of issues, and nobody looked at it since.
+        IssueReworked = "issue.reworked",
         // Sessions
         MemberStatus = "member.status",
         /// A goal run's session has waited `wait_notice_after` for an agent seat, or (`resolved`)
@@ -308,6 +308,7 @@ mod tests {
             ("critique.opened", "critiques"),
             ("issue.raised", "critiques"),
             ("issue.sent_back", "critiques"),
+            ("issue.reworked", "critiques"),
             ("subtask.succeeded", "subtasks"),
             ("attempt.started", "subtasks"),
             ("run.created", "subtasks"),

@@ -9,7 +9,7 @@ use janus_base::text::{html, one_line};
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::json::list;
-use janus_model::run::issues::Issue;
+use janus_model::run::issues::{Issue, Standing};
 use janus_model::run::unfinished::{NotDone, Unfinished};
 use serde::Deserialize;
 
@@ -95,9 +95,17 @@ fn items(run: &Run, d: &Value) -> Vec<Item> {
     let lang = run.hub.lang;
     let reason = lang.pick("负责人不改的理由", "Why the lead leaves it");
     let issues = list(&d["issues"]).iter().filter_map(|i| Issue::deserialize(i).ok()).map(|i| Item {
+        answers: match i.standing() {
+            Standing::Reworked => [lang.pick("还要改", "Fix it further"), lang.pick("可以了", "It is fine now")],
+            Standing::Resolved | Standing::Accepted | Standing::Declined | Standing::Open => {
+                [lang.pick("要改", "Fix it"), lang.pick("可以不改", "Leave it")]
+            }
+        },
         name: format!("{} {}", i.id, one_line(&i.what, NAME_CHARS)),
         text: format!("{} {}", i.id, i.what),
         facts: [
+            (i.standing() == Standing::Reworked)
+                .then(|| (lang.pick("现在", "Now"), Issue::reworked_words(lang).to_string())),
             Some((lang.pick("依据", "Basis"), i.basis)),
             Some((lang.pick("谁发现的", "Found by"), found_by(run, &i.by))),
             i.declined.map(|why| (reason, why)),
@@ -105,7 +113,6 @@ fn items(run: &Run, d: &Value) -> Vec<Item> {
         .into_iter()
         .flatten()
         .collect(),
-        answers: [lang.pick("要改", "Fix it"), lang.pick("可以不改", "Leave it")],
     });
     let not_done = NotDone::of(d).into_iter().map(|n| Item {
         name: n.words(lang),

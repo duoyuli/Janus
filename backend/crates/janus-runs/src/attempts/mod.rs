@@ -879,7 +879,7 @@ impl Runs {
 
     /// Record the result the session handed in, as it was handed in.
     fn result_submitted(&self, run: &Run, ctx: &Ctx<'_>, attempt_id: &str, result: &HandedIn) {
-        let HandedIn { summary, unresolved } = result;
+        let HandedIn { summary, unresolved, .. } = result;
         let unresolved: Vec<Value> = unresolved.iter().map(|f| json!({ "what": f.what, "basis": f.basis })).collect();
         self.sessions.emit(
             run,
@@ -938,7 +938,7 @@ impl Runs {
         // The conclusion carries the result, so the app, the board and a resumed run read it from
         // this one event.
         let mut succeeded_data = json!({
-            "attemptId": attempt_id, "summary": result.summary, "issues": issues,
+            "attemptId": attempt_id, "summary": result.summary, "issues": issues, "unchanged": result.unchanged,
             "traceGaps": gaps, "traceNotes": notes,
         });
         self.add_cost(run, &mut succeeded_data, &sid, started_ms);

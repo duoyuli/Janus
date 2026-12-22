@@ -12,6 +12,11 @@ fn posts(v: &RecordView) -> Vec<&Post> {
     rows.iter().filter_map(|r| if let Row::Post { post, .. } = r { Some(post.as_ref()) } else { None }).collect()
 }
 
+/// What the audit page says of the last event of `kind`.
+fn said(log: &Log, kind: &str) -> String {
+    janus_model::record::said::said(log.events.iter().rfind(|e| e.kind == kind).unwrap(), Lang::Zh)
+}
+
 /// A round of `T1`'s critique, `C1`, that found two issues: one about `T1`, one about nothing in
 /// particular.
 fn critiqued() -> Log {
@@ -95,6 +100,54 @@ fn an_issue_shows_beside_the_work_and_the_critique_with_where_it_stands() {
     assert_eq!(posts(&v).last().map(|p| (p.title.as_str(), p.text.as_str())), Some(("I2 不改", "用户说过不用")));
     let handed_in = v.audit.iter().find(|r| r.text.starts_with("标记完成前")).unwrap();
     assert_eq!(handed_in.note, "1 次完成", "a critique hands in issues, not a result");
+}
+
+/// What was changed after the last round reads apart from what nobody touched, beside the work, in the
+/// audit and on the delivery.
+#[test]
+fn an_issue_changed_after_the_last_round_reads_as_not_confirmed() {
+    let mut log = critiqued();
+    found(&mut log);
+    log.add(ev("issue.reworked").actor("janus").data(json!({ "issues": ["I1"] })));
+    log.add(ev("run.delivered").data(json!({
+        "goalSeq": 1, "headline": "做好了",
+        "critique": { "rounds": 2, "sameKind": false },
+        "issues": [
+            { "id": "I1", "what": "漏了一处", "basis": "grep", "by": "implementer", "subtask": "T1", "reworked": true },
+            { "id": "I2", "what": "目标没写全", "basis": "grep", "by": "implementer" },
+        ],
+        "merge": { "state": "held", "note": "还没放进分支" },
+    })));
+    let read = |lang: Lang| {
+        let v = log.view_in(lang, false, &json!({}));
+        let page = fold(&log.events).page(&v, &Words::of(lang, &json!({}), jiff::tz::TimeZone::UTC), None);
+        let issues: Vec<(String, String)> =
+            page.subtasks["C1"].issues.iter().map(|i| (i.pill.text.clone(), i.detail.clone())).collect();
+        (issues, v)
+    };
+    let (issues, v) = read(Lang::Zh);
+    assert_eq!(issues.iter().map(|i| i.0.as_str()).collect::<Vec<_>>(), ["改过，没确认", "没解决"]);
+    assert!(issues[0].1.ends_with("已经改过，还没有人再确认") && !issues[1].1.contains("改过"), "{issues:?}");
+    assert_eq!(said(&log, "issue.reworked"), "I1 已经改过，还没有人再确认");
+    let review = v.review.unwrap();
+    assert_eq!(review.unresolved, "1 个问题没解决、1 个问题改过但还没有人确认");
+    assert_eq!((review.unfinished.issues, review.unfinished.unconfirmed, review.held), (1, 1, true));
+    let (issues, v) = read(Lang::En);
+    assert!(issues[0].1.ends_with("Changed since, and not confirmed by anyone yet"), "{issues:?}");
+    assert_eq!(v.review.unwrap().unresolved, "Issues still open: 1 · Issues changed but not confirmed: 1");
+}
+
+/// A record kept when the critiques could go on for five rounds: what it says of having got nowhere
+/// is the text it was written with.
+#[test]
+fn a_record_from_before_two_rounds_still_reads() {
+    let mut log = critiqued();
+    found(&mut log);
+    let stalled = json!({ "critique": "C4", "issues": ["I1"], "asMessage": true });
+    log.add(ev("critique.stalled").to("lead").text("连续两轮没有减少").data(stalled));
+    let v = log.view();
+    assert_eq!(said(&log, "critique.stalled"), "连续两轮没有减少");
+    assert_eq!(posts(&v).last().unwrap().title, "挑出 2 个问题");
 }
 
 /// What builds on a subtask waits for its critique too, and does not read as queued meanwhile.

@@ -3,6 +3,7 @@
 //! the lead.
 
 use crate::json::list;
+use crate::run::issues::{Issue, Standing};
 use crate::run::status::{MergeState, SubtaskStatus};
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -68,14 +69,16 @@ pub struct Unfinished {
     pub not_run: usize,
     /// Issues still open, those the lead leaves as they are among them.
     pub issues: usize,
-    /// The three in the person's words (`Unfinished::words`); empty when there is nothing.
+    /// Issues the work was changed because of, with nobody looking at it since (`Issue::reworked`).
+    pub unconfirmed: usize,
+    /// The four in the person's words (`Unfinished::words`); empty when there is nothing.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
 }
 
 impl Unfinished {
     pub fn any(&self) -> bool {
-        self.failed + self.not_run + self.issues > 0
+        self.failed + self.not_run + self.issues + self.unconfirmed > 0
     }
 
     /// What it left unfinished in words: 「1 个子任务失败、1 个问题没解决」;
@@ -85,6 +88,10 @@ impl Unfinished {
             (self.failed, tr!(l, "{} 个子任务失败", "Subtasks failed: {}", self.failed)),
             (self.not_run, tr!(l, "{} 个子任务没执行", "Subtasks not run: {}", self.not_run)),
             (self.issues, tr!(l, "{} 个问题没解决", "Issues still open: {}", self.issues)),
+            (
+                self.unconfirmed,
+                tr!(l, "{} 个问题改过但还没有人确认", "Issues changed but not confirmed: {}", self.unconfirmed),
+            ),
         ]
         .into_iter()
         .filter(|(n, _)| *n > 0)
@@ -96,13 +103,23 @@ impl Unfinished {
     /// From delivery `d` (`run.delivered`): the subtasks its round has no result of, and the issues
     /// it was delivered with.
     pub fn of(d: &serde_json::Value) -> Unfinished {
-        Unfinished::from(NotDone::of(d).iter().map(|u| u.status), list(&d["issues"]).len())
+        let issues: Vec<Issue> = list(&d["issues"]).iter().filter_map(|i| Issue::deserialize(i).ok()).collect();
+        Unfinished::from(NotDone::of(d).iter().map(|u| u.status), &issues)
     }
 
-    /// From the status of each subtask, and how many issues are open. A delivery counts its
+    /// From the status of each subtask and the open issues. A delivery counts its
     /// round's; bringing the result back counts every subtask since the last merge-back.
-    pub fn from(subtasks: impl IntoIterator<Item = SubtaskStatus>, issues: usize) -> Unfinished {
-        let mut u = Unfinished { issues, ..Unfinished::default() };
+    pub fn from<'a>(
+        subtasks: impl IntoIterator<Item = SubtaskStatus>,
+        issues: impl IntoIterator<Item = &'a Issue>,
+    ) -> Unfinished {
+        let mut u = Unfinished::default();
+        for i in issues {
+            match i.standing() {
+                Standing::Reworked => u.unconfirmed += 1,
+                Standing::Resolved | Standing::Accepted | Standing::Declined | Standing::Open => u.issues += 1,
+            }
+        }
         for status in subtasks {
             match status {
                 SubtaskStatus::Failed => u.failed += 1,

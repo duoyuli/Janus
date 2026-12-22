@@ -690,7 +690,7 @@ pub fn goal_collaboration(run: &Run, target: &str) -> String {
 交付（目标达成才结束）：
 - 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么，和用户原来说的有不同也写上。写结果不写过程，不汇总谁核对了什么。
 - 要用户对结果做的决定，一个一个作为问题交给用户。
-- 成果有改动时，你结束后 Janus 先安排人挑错，再交付：说得清是哪个子任务的问题由 Janus 发回原执行者，其余的发给你。挑错让成果又改过的，Janus 会请你重写一次交付报告。没解决的问题由 Janus 原样列给用户，报告里不用再写一遍。
+- 成果有改动时，你结束后 Janus 先安排人挑错，最多两轮，再交付：说得清是哪个子任务的问题由 Janus 发回原执行者，其余的发给你。挑错让成果又改过的，Janus 会请你重写一次交付报告。没解决的问题由 Janus 原样列给用户，报告里不用再写一遍。
 - 几句话说不完、要给用户看的（报告、方案、对比、怎么试用、截图、改了什么和为什么），在这一轮结束前发布成 Artifact，挑错的人也要看。最终回复仍只写结论，不重复页面的内容；交付卡片会列出它。小的代码改动写结论就够，改动在卡片上能看。
 - 交付后用户再找你、你又改了东西时，那一轮的回复也这样写。
 - {commit}
@@ -724,7 +724,7 @@ Once work is handed out:
 Delivery (finish only when the goal is achieved):
 - Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved, the result that matters most, and where it differs from what the user asked, if it does. Write results, not the steps you took, nor a round-up of who checked what.
 - Hand each decision the user has to make about the result to the user as a question, one at a time.
-- When the result changed, Janus has it critiqued after your turn ends, then delivers: it sends issues that clearly belong to a subtask back to whoever did it, and the rest to you. If the result changed again because of them, Janus asks you to write the delivery report once more. It lists the issues left unresolved for the user as they are, so do not repeat them in the report.
+- When the result changed, Janus has it critiqued after your turn ends, in two rounds at most, then delivers: it sends issues that clearly belong to a subtask back to whoever did it, and the rest to you. If the result changed again because of them, Janus asks you to write the delivery report once more. It lists the issues left unresolved for the user as they are, so do not repeat them in the report.
 - What a few sentences cannot say and the user should see (a report, a proposal, a comparison, how to try it, screenshots, what changed and why), publish as an artifact before this turn ends: whoever critiques the work reads it too. The final reply still holds only the conclusion and does not repeat the page; the delivery card lists it. For a small code change the conclusion is enough: the card shows the changes.
 - When the user writes to you after a delivery and you change something, write that turn's reply the same way.
 - {commit}

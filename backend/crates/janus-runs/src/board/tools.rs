@@ -185,7 +185,7 @@ impl LeadTool {
             }),
             LeadTool::Issues => json!({
                 "description": t(
-                    "问题清单：挑错的人、你和 Janus 发现的问题都在里面，整个任务一份。不带参数时列出全部。raise 把你自己发现的问题记进去；decline 写明某个问题为什么不改：它不再发回去改，你的理由只给用户看，它仍列为没解决，结果不会自动合并。问题不能删除或改写，下一轮挑错确认它不在了才算解决。",
+                    "问题清单：挑错的人、你和 Janus 发现的问题都在里面，整个任务一份。不带参数时列出全部。raise 把你自己发现的问题记进去；decline 写明某个问题为什么不改：它不再发回去改，你的理由只给用户看，它仍列为没解决，结果不会自动合并。问题不能删除或改写，之后挑错的人确认它不在了才算解决。",
                     "The list of issues: everything those who critique, you and Janus found, one list for the whole run. Without arguments it lists them all. raise adds ones you found yourself; decline says why one stays as it is: it is not sent back to be fixed any more, your reason goes to the user alone, and it still counts as unresolved, so the result is not merged by itself. No issue can be deleted or reworded; it is resolved once a later critique finds it gone."
                 ),
                 "inputSchema": {
@@ -443,6 +443,10 @@ impl MemberTool {
                         "unresolved": { "type": "array", "items": found_schema(lang, false), "description": t(
                             "没做到或没核实的，一条写一个，原样进这个任务的问题清单；没有就不填",
                             "What you did not do or could not check, one each; they go on the run's list of issues as you word them. Leave it out when there are none"
+                        ) },
+                        "unchanged": { "type": "array", "items": { "type": "string" }, "description": t(
+                            "发回来让你改的问题里没有改的，写编号，理由写在 summary 里；没有就不填",
+                            "Issues you were sent back to fix and left as they are, by id, with the reason in summary. Leave it out when there are none"
                         ) }
                     }
                 },

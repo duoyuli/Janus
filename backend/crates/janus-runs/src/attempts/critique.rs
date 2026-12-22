@@ -4,6 +4,7 @@
 use super::*;
 use crate::board::member::Report;
 use janus_library::project::{Wins, shared_context_section};
+use janus_model::json::texts;
 use janus_model::run::critique::{Critique, Scope};
 use janus_model::run::issues::{Found, Issue};
 use std::collections::BTreeMap;
@@ -63,21 +64,10 @@ impl Runs {
             EventKind::QuestionAnswered,
             EventKind::ArtifactPublished,
             EventKind::ToolCall,
+            EventKind::CritiqueOpened,
         ];
         let events = self.k.db.events_of_kinds(&run.hub.id, &kinds)?;
-        let round = critique.round;
-        let mut p = match scope {
-            Some(target) => tr!(
-                lang,
-                "第 {round} 轮挑错（{id}）：找出子任务 {target} 的成果哪里不对，只检查不改。其他子任务的成果不在这一轮里。",
-                "Critique, round {round} ({id}): find what is wrong with the work of subtask {target}; check only, change nothing. The work of other subtasks is not part of this round."
-            ),
-            None => tr!(
-                lang,
-                "第 {round} 轮挑错（{id}）：找出这个任务的成果哪里不对，只检查不改。",
-                "Critique, round {round} ({id}): find what is wrong with this run's work; check only, change nothing."
-            ),
-        };
+        let mut p = self.task_section(run, id, critique, &events);
         let goal = &run.goal;
         p.push_str(&tr!(lang, "\n\n目标：\n{goal}", "\n\nGoal:\n{goal}"));
         if !run.goal_images.is_empty() {
@@ -108,6 +98,57 @@ impl Runs {
             "\n\nWhen you are done, hand in with janus.report_issues, also when you found nothing, then end your turn.",
         ));
         Ok(p)
+    }
+
+    /// What this round is to do: find all that is wrong, or, once somebody has looked, check that what
+    /// they found is fixed and that fixing it broke nothing. One nobody handed in leaves the next one
+    /// to look for everything.
+    fn task_section(&self, run: &Run, id: &str, critique: &Critique, events: &[Event]) -> String {
+        let (lang, round) = (run.hub.lang, critique.round);
+        let whose = match &critique.target {
+            Some(target) => tr!(lang, "子任务 {target} 的成果", "the work of subtask {target}"),
+            None => lang.pick("这个任务的成果", "this run's work").to_string(),
+        };
+        let (looked_at, last) = {
+            let critiques = run.critiques.lock().unwrap();
+            let scope = critique.target.as_deref();
+            (critiques.looked_at(scope), !critiques.another(scope))
+        };
+        let mut p = match (looked_at, last) {
+            (false, false) => tr!(
+                lang,
+                "第 {round} 轮挑错（{id}）：找出{whose}哪里不对，只检查不改。这一轮全面检查，把问题一次找全：之后只再核对一次它们改好没有。",
+                "Critique, round {round} ({id}): find what is wrong with {whose}; check only, change nothing. Look at all of it and find everything at once: after this there is only one more check that it is fixed."
+            ),
+            (false, true) => tr!(
+                lang,
+                "第 {round} 轮挑错（{id}）：找出{whose}哪里不对，只检查不改。前一轮没有做成，这一轮全面检查；之后不再挑错。",
+                "Critique, round {round} ({id}): find what is wrong with {whose}; check only, change nothing. The round before came to nothing, so look at all of it; there is no critique after this one."
+            ),
+            (true, _) => tr!(
+                lang,
+                "第 {round} 轮挑错（{id}）：核对{whose}上一轮的问题改好没有，只检查不改。先逐条核对下面还没解决的问题，再看上一轮之后的改动有没有带来新问题。别的地方不再找新问题，除非它会让成果不能用。",
+                "Critique, round {round} ({id}): check whether what the round before found in {whose} is fixed; check only, change nothing. First check each unresolved issue below, then whether what was changed since that round brought new ones. Look for nothing new anywhere else, unless it makes the work unusable."
+            ),
+        };
+        if critique.target.is_some() {
+            p.push_str(
+                lang.pick("其他子任务的成果不在这一轮里。", " The work of other subtasks is not part of this round."),
+            );
+        }
+        let opened = |e: &&Event| {
+            e.kind() == EventKind::CritiqueOpened && e.data.as_ref().is_some_and(|d| d["subtasks"][0]["id"] == id)
+        };
+        let changed = events.iter().rfind(opened).and_then(|e| e.data.as_ref()).map(|d| texts(&d["changed"]));
+        if let Some(changed) = changed.filter(|c| looked_at && !c.is_empty()) {
+            let changed = changed.join(lang.list_sep());
+            p.push_str(&tr!(
+                lang,
+                "\n上一轮之后改过的文件：{changed}",
+                "\nFiles changed since the round before: {changed}"
+            ));
+        }
+        p
     }
 
     /// The criteria the work was to meet, and where it is: the directory, its changes, the files

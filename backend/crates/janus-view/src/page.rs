@@ -184,9 +184,11 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::ContextHandoff => "handoff",
         EventKind::QuestionAsked => "question",
         EventKind::QuestionEscalated => "escalate",
-        EventKind::QuestionAnswered | EventKind::InputRequested | EventKind::ResultAmended | EventKind::UserMessage => {
-            "write"
-        }
+        EventKind::QuestionAnswered
+        | EventKind::InputRequested
+        | EventKind::ResultAmended
+        | EventKind::IssueReworked
+        | EventKind::UserMessage => "write",
         EventKind::AnswerDelivered | EventKind::InputAnswered | EventKind::DecisionWithdrawn => "reply",
         EventKind::ApprovalRequested => "flag",
         EventKind::RunDelivered => "delivered",
@@ -203,7 +205,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::SessionTakenOver => "hand",
         EventKind::SessionInterrupted => "interrupt",
         EventKind::SubtaskConflict | EventKind::IssueRaised => "warning",
-        EventKind::LeadStalled | EventKind::SubtaskStalled | EventKind::CritiqueStalled => "stall",
+        EventKind::LeadStalled | EventKind::SubtaskStalled => "stall",
         EventKind::SubtaskSplitRequested => "split",
         _ => "dot",
     };
@@ -231,7 +233,6 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::SubtaskConflict
         | EventKind::LeadStalled
         | EventKind::SubtaskStalled
-        | EventKind::CritiqueStalled
         | EventKind::IssueRaised
         | EventKind::SubtaskSplitRequested => Some(Tone::Amber),
         EventKind::AttemptFailed

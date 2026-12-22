@@ -42,8 +42,7 @@ janus_base::wire_enum! {
         Lead = "lead",
         /// Two subtasks, or the lead and a subtask, edited the same files.
         Conflict = "conflict",
-        /// A subtask or the lead seems stuck, a subtask waits for a dependency that failed, or the
-        /// critiques stopped getting anywhere.
+        /// A subtask or the lead seems stuck, or a subtask waits for a dependency that failed.
         Stuck = "stuck",
         /// A collaborator's post on the board: progress or a note; or an issue somebody reported.
         Note = "note",
@@ -127,7 +126,6 @@ pub struct Feed {
 const KINDS: &[EventKind] = &[
     EventKind::OrchestrationAccepted,
     EventKind::CritiqueOpened,
-    EventKind::CritiqueStalled,
     EventKind::IssueRaised,
     EventKind::IssueDeclined,
     EventKind::IssueSentBack,
@@ -381,17 +379,6 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.tone = Some(Tone::Amber);
             p.title = l.pick("交给负责人处理的问题", "Issues for the lead to deal with").into();
             p.text = issue_lines(st, &ids, l);
-        }
-        EventKind::CritiqueStalled => {
-            p.kind = PostKind::Stuck;
-            p.group = true;
-            p.tone = Some(Tone::Amber);
-            let ids = texts(&d["issues"]).join(w.and());
-            p.text = tr!(
-                l,
-                "连续两轮挑错，要改的问题没有减少，由负责人决定：{ids}",
-                "Two rounds of critique in a row left as much to fix; the lead decides: {ids}"
-            );
         }
         EventKind::SubtaskSkippedByDecision => {
             subtask.as_ref()?;

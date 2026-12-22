@@ -1,9 +1,12 @@
 //! What is wrong with a run's work and who said so: one list for the whole run, read from its
 //! events. An issue is resolved by a later critique that finds it gone, never deleted: the lead can
-//! only say why it leaves one as it is, and the person sees both.
+//! only say why it leaves one as it is, and the person sees both. Fixed by whoever did the work is not
+//! resolved: that it was changed is on record, and that nobody confirmed it (`Issue::reworked`).
 
+use crate::json::texts;
 use crate::record::events::EventKind;
 use crate::record::log::Event;
+use crate::run::critique::Scope;
 use crate::run::merge::accepted_issues;
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -31,6 +34,9 @@ pub struct Issue {
     /// Why the lead leaves it as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declined: Option<String>,
+    /// The work was changed because of it, and nobody looked at it since (`Critiques::reworked`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reworked: bool,
     /// The critique that found it gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolved: Option<String>,
@@ -49,6 +55,8 @@ pub enum Standing {
     Accepted,
     /// Unresolved, and the lead leaves it as it is.
     Declined,
+    /// Unresolved as far as anyone confirmed: the work was changed because of it.
+    Reworked,
     /// Unresolved.
     Open,
 }
@@ -59,6 +67,7 @@ impl Issue {
             _ if self.resolved.is_some() => Standing::Resolved,
             _ if self.accepted => Standing::Accepted,
             _ if self.declined.is_some() => Standing::Declined,
+            _ if self.reworked => Standing::Reworked,
             _ => Standing::Open,
         }
     }
@@ -73,10 +82,29 @@ impl Issue {
         self.open() && self.declined.is_none()
     }
 
+    /// It is about the work of `scope`: the whole run's, or one subtask's.
+    pub fn in_scope(&self, scope: Scope<'_>) -> bool {
+        scope.is_none() || self.subtask.as_deref() == scope
+    }
+
+    /// What is said of one whose standing is `Reworked`.
+    pub fn reworked_words(lang: Lang) -> &'static str {
+        lang.pick("已经改过，还没有人再确认", "Changed since, and not confirmed by anyone yet")
+    }
+
     /// The issue as an agent reads it: its id, what is wrong and the basis.
     pub fn line(&self, lang: Lang) -> String {
         let Issue { id, what, basis, .. } = self;
         tr!(lang, "- {id}：{what}\n  依据：{basis}", "- {id}: {what}\n  Basis: {basis}")
+    }
+
+    /// The same for the lead, with that it was changed when it was.
+    pub fn line_for_lead(&self, lang: Lang) -> String {
+        let line = self.line(lang);
+        match self.standing() {
+            Standing::Reworked => format!("{line}\n  {}", Issue::reworked_words(lang)),
+            Standing::Resolved | Standing::Accepted | Standing::Declined | Standing::Open => line,
+        }
     }
 }
 
@@ -106,6 +134,7 @@ impl Issues {
                     subtask: text("subtask"),
                     critique: text("critique"),
                     declined: None,
+                    reworked: false,
                     resolved: None,
                     accepted: false,
                 });
@@ -119,6 +148,15 @@ impl Issues {
                 if let Some(issue) = self.named(d) {
                     issue.declined = d["reason"].as_str().map(str::to_owned);
                 }
+            }
+            EventKind::IssueReworked => {
+                let ids = texts(&d["issues"]);
+                self.0.iter_mut().filter(|i| ids.contains(&i.id)).for_each(|i| i.reworked = true);
+            }
+            // Whoever critiqued it answered for each open one, so those are still there.
+            EventKind::SubtaskSucceeded if d["critique"].is_object() && d["skipped"] != true => {
+                let scope = d["critique"]["target"].as_str();
+                self.0.iter_mut().filter(|i| i.open() && i.in_scope(scope)).for_each(|i| i.reworked = false);
             }
             EventKind::RunMerged | EventKind::RunMergeAsked => {
                 for id in accepted_issues(d).into_iter().flatten() {

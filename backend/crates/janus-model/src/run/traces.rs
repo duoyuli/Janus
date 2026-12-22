@@ -155,6 +155,11 @@ impl Traces {
         self.last_edit.iter().filter(|(_, (_, seq))| *seq > since).map(|(p, _)| p.clone()).collect()
     }
 
+    /// Who was the last to edit a file in the working directory, of those edited after `since`.
+    pub fn editors_since(&self, since: i64) -> BTreeSet<Actor> {
+        self.last_edit.values().filter(|(_, seq)| *seq > since).map(|(who, _)| who.clone()).collect()
+    }
+
     /// The lead edited `paths` after handing out subtasks: the ones not reported before.
     pub fn record_lead_after_plan(&mut self, paths: &[String]) -> Vec<String> {
         paths.iter().filter(|p| self.lead_after_plan.insert((*p).clone())).cloned().collect()

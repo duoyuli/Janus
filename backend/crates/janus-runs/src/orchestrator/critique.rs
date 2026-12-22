@@ -1,6 +1,6 @@
 //! Before a round is delivered: what the lead left on the board undone is told to it once, and
-//! what the team changed is looked at by someone else, round after round, until nothing is left to
-//! fix (`run::critique`). Janus arranges it: who looks, what goes back to whom, and when it stops.
+//! what the team changed is looked at by someone else, twice at most, and what they find is fixed
+//! (`run::critique`). Janus arranges it: who looks, what goes back to whom, and when it stops.
 //! What each round is told and how it hands in is an attempt like any other (`attempts::critique`).
 
 use super::lifecycle::round_subtasks;
@@ -12,6 +12,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::run::critique::{Critique, Critiques, Scope, Step, Summary};
 use janus_model::run::issues::Issue;
 use janus_model::run::subtasks::{MAX_ATTEMPTS, owns_clashes};
+use janus_model::run::traces::Actor as Editor;
 
 /// What a subtask of the round leaves undone, as the board has it.
 enum Undone {
@@ -73,7 +74,7 @@ fn pick<'a>(candidates: &'a [Candidate], did: &[AgentKind]) -> Option<(&'a Candi
 
 impl Runs {
     /// Deliver `run`'s round once nothing more comes of it: what the lead left undone was told to
-    /// it, and what the team changed was critiqued until there was nothing left to fix. Returns
+    /// it, and what the team changed was critiqued and what was found was fixed. Returns
     /// whether it delivered. The scheduler and a round after delivery both come here; recovering a
     /// delivery and settling a round without a report do not.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
@@ -139,10 +140,9 @@ impl Runs {
     /// Do what comes next in `scope`, whose files are `files` now.
     fn take_step(&self, run: &Run, scope: Scope<'_>, step: Step, files: &str) {
         match step {
-            Step::Critique(round) => self.open_critique(run, scope, round, files),
+            Step::Critique(round) => self.open_critique(run, scope, round),
             Step::SendBack => self.send_back(run, scope),
-            Step::Stalled => self.let_lead_decide(run, scope),
-            Step::Settle => self.conclude_again(run),
+            Step::Settle => self.conclude_again(run, files),
             Step::Wait | Step::Done => {}
         }
     }
@@ -182,12 +182,33 @@ impl Runs {
         if touched { String::new() } else { files.to_string() }
     }
 
+    /// Put on record which of the issues somebody was given to fix have had the work changed since,
+    /// with nobody looking at it again (`Critiques::reworked`): before someone does, or before the
+    /// lead or the person reads what is left. The files are `files` now.
+    pub(super) fn note_reworked(&self, run: &Run, files: &str) {
+        let ids = {
+            let st = run.hub.st.lock().unwrap();
+            let critic = |e: &Editor| match e {
+                Editor::Lead => false,
+                Editor::Subtask(id) => st.subtasks.iter().any(|t| t.def.id == *id && t.def.critique.is_some()),
+            };
+            let editors = |since| st.traces.editors_since(since).into_iter().filter(|e| !critic(e)).collect();
+            run.critiques.lock().unwrap().reworked(files, editors)
+        };
+        if !ids.is_empty() {
+            let title = format!("{} 已经改过，还没有人再确认", ids.join("、"));
+            self.sessions.emit(run, ev(EventKind::IssueReworked, Actor::Janus, title).data(json!({ "issues": ids })));
+        }
+    }
+
     /// Put round `round` of `scope`'s critique on the board, for whoever `pick` chooses.
-    fn open_critique(&self, run: &Run, scope: Scope<'_>, round: i64, files: &str) {
+    fn open_critique(&self, run: &Run, scope: Scope<'_>, round: i64) {
         // What it reads of the whole result is saved as the delivery would list it.
         if scope.is_none() {
             self.run_changes_after_turn(run);
         }
+        let files = self.files_print(run);
+        self.note_reworked(run, &files);
         let _one_at_a_time = run.orchestrating.lock().unwrap();
         let Some((member, same_kind)) = self.pick_critic(run, scope) else { return };
         let lang = run.hub.lang;
@@ -215,7 +236,6 @@ impl Runs {
             critiqued: false,
             critique: Some(Critique { round, target: scope.map(str::to_owned) }),
         };
-        let version = self.keep_version(run, &id);
         // On record first, as an orchestration is: a restart rebuilds the board from it.
         let opened = ev(
             EventKind::CritiqueOpened,
@@ -223,27 +243,12 @@ impl Runs {
             format!("安排 {} 做{}（{id}）", run.hub.member_name(&member), def.title),
         );
         let changed = self.changed_before(run, scope);
-        let mut data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind, "changed": changed });
-        if let Some(version) = version {
-            data["version"] = json!(version);
-        }
+        let data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind, "changed": changed });
         if self.sessions.emit_kept(run, opened.data(data)).is_none() {
             return;
         }
         run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, member));
         run.wake.notify_one();
-    }
-
-    /// Keep the result as it is before critique `id` of it, so that a change that makes it worse can
-    /// be undone: only in a worktree, never in the person's own folder. Returns where; one that
-    /// could not be kept is logged, and nobody is told there is any.
-    fn keep_version(&self, run: &Run, id: &str) -> Option<String> {
-        run.worktree.as_ref()?;
-        let _writing = self.worktree_writes.take();
-        janus_base::config::logged(
-            janus_model::worktrees::keep_version(&run.hub.workdir, &run.hub.id, id),
-            "keeping the result as it is before a critique",
-        )
     }
 
     /// The files edited since the round of `scope` before the one about to open, or since the last
@@ -351,8 +356,9 @@ impl Runs {
         // A lead still at work on the goal finds its own on the board; one that has ended its turn
         // is told.
         let tell = !for_lead.is_empty() && scope.is_none();
+        let last = !run.critiques.lock().unwrap().another(scope);
         let data = json!({
-            "critique": critique, "lead": for_lead, "asMessage": tell,
+            "critique": critique, "lead": for_lead, "asMessage": tell, "last": last,
             "subtasks": back.iter().map(|(id, ids)| json!({ "subtask": id, "issues": ids })).collect::<Vec<_>>(),
         });
         let title = format!("{critique} 发现的问题交给做的人去改：{}", ids_of(&issues).join("、"));
@@ -360,30 +366,29 @@ impl Runs {
         if tell {
             let words = [run.for_lead_words(&data), run.sent_back_words(&data)];
             let words = words.into_iter().flatten().collect::<Vec<_>>().join("\n");
-            self.tell_before_delivery(run, &words);
+            let next = match last {
+                true => run.hub.lang.pick(
+                    "这一轮结束后就交付，不再挑错。",
+                    "Janus delivers when this turn ends; it is not critiqued again.",
+                ),
+                false => run.hub.lang.pick(
+                    "这一轮结束后，Janus 再请人核对最后一次，然后交付。",
+                    "When this turn ends, Janus has it checked one last time, then delivers.",
+                ),
+            };
+            self.tell_before_delivery(run, &words, next);
         }
         run.wake.notify_one();
     }
 
-    /// The rounds of `scope` stopped getting anywhere: the lead decides.
-    fn let_lead_decide(&self, run: &Run, scope: Scope<'_>) {
-        let (critique, issues) = left(run, scope);
-        let tell = scope.is_none();
-        let data = json!({ "critique": critique, "issues": ids_of(&issues), "asMessage": tell });
-        let title = format!("连续两轮挑错，要改的问题没有减少，交给负责人决定：{}", ids_of(&issues).join("、"));
-        self.sessions.emit(run, ev(EventKind::CritiqueStalled, Actor::Janus, title).to(Actor::Lead).data(data.clone()));
-        if tell {
-            self.tell_before_delivery(run, &run.stalled_words(&data));
-        }
-    }
-
     /// The rounds are over and changed the work since the lead wrote its conclusion: it writes it
     /// again, given the facts alone.
-    fn conclude_again(&self, run: &Run) {
+    fn conclude_again(&self, run: &Run, files: &str) {
+        self.note_reworked(run, files);
         let lang = run.hub.lang;
         let (critique, since, open) = {
             let critiques = run.critiques.lock().unwrap();
-            let open: Vec<String> = critiques.issues.open().map(|i| i.line(lang)).collect();
+            let open: Vec<String> = critiques.issues.open().map(|i| i.line_for_lead(lang)).collect();
             (critiques.last(None).unwrap_or_default().to_string(), critiques.concluded_at(), open)
         };
         let changed: Vec<String> = run.hub.st.lock().unwrap().traces.edited_since(since).into_iter().collect();
@@ -414,20 +419,21 @@ impl Runs {
             run,
             &tr!(
                 lang,
-                "挑错结束了，成果在你上次写交付报告之后又改过。\n改过的文件：{changed}\n{open}\n内容过时了的，发布过的 Artifact 也跟着更新。",
-                "The critique is over, and the result changed after you last wrote your delivery report.\nFiles changed: {changed}\n{open}\nBring any artifact you published up to date too, if it no longer matches."
+                "挑错结束了，成果在你上次写交付报告之后又改过。\n改过的文件：{changed}\n{open}\n内容过时了的，发布过的 Artifact 也跟着更新。除此以外不要再改成果，改了也没有人再看。",
+                "The critique is over, and the result changed after you last wrote your delivery report.\nFiles changed: {changed}\n{open}\nBring any artifact you published up to date too, if it no longer matches. Change nothing else in the result: nobody looks at it again."
             ),
+            lang.pick("这一轮结束后就交付。", "Janus delivers when this turn ends."),
         );
     }
 
-    /// Tell the lead `words`, which its round waits on: the delivery follows the turn that answers, whose
-    /// last reply is the report. A session gone meanwhile hears nothing, and the round is
+    /// Tell the lead `words`, which its round waits on, and what comes once it has answered (`next`):
+    /// the last reply of the turn that answers is the report. A session gone meanwhile hears nothing, and the round is
     /// delivered as it is.
-    fn tell_before_delivery(&self, run: &Run, words: &str) {
+    fn tell_before_delivery(&self, run: &Run, words: &str, next: &str) {
         let text = tr!(
             run.hub.lang,
-            "[Janus] {words}\n这一轮结束后，成果需要再看时 Janus 再安排一轮挑错（一次交付最多 5 轮），然后交付。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写，说的是现在的成果。",
-            "[Janus] {words}\nWhen this turn ends, Janus has the result critiqued once more if it needs another look (at most 5 rounds a delivery), then delivers. The last reply of this turn is the delivery report, in the delivery format of your brief, about the result as it is now."
+            "[Janus] {words}\n{next}这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写，说的是现在的成果。",
+            "[Janus] {words}\n{next} The last reply of this turn is the delivery report, in the delivery format of your brief, about the result as it is now."
         );
         self.hold_for_lead(run, &text);
     }
@@ -579,10 +585,14 @@ impl Run {
             })
             .collect();
         let back = (!back.is_empty()).then(|| back.join(lang.list_sep()))?;
+        let next = match d["last"] == true {
+            true => lang.pick("改完不再挑错", "it is not critiqued again once fixed"),
+            false => lang.pick("改完再核对一次", "it is checked once more after that"),
+        };
         Some(tr!(
             lang,
-            "{critique} 发现的问题已经由 Janus 发回原来的执行者去改：{back}。不用你转交，改完再挑一轮。",
-            "Janus sent what {critique} found back to whoever did it: {back}. You need not pass it on; it is critiqued again once fixed."
+            "{critique} 发现的问题已经由 Janus 发回原来的执行者去改：{back}。不用你转交，{next}。",
+            "Janus sent what {critique} found back to whoever did it: {back}. You need not pass it on; {next}."
         ))
     }
 
@@ -596,34 +606,6 @@ impl Run {
             lang,
             "{critique} 发现的这些问题没有能直接发回的执行者，由你处理：\n{issues}\n你自己做的部分自己改，别人做的用 janus.retry 交给人改；不该改的用 janus.issues 写明为什么。",
             "Nobody could be sent these issues {critique} found, so they are yours to deal with:\n{issues}\nFix what you did yourself, and hand what others did to someone with janus.retry; for one that should stay, say why with janus.issues."
-        ))
-    }
-
-    /// `critique.stalled` (`d`) as the lead reads it.
-    pub fn stalled_words(&self, d: &Value) -> String {
-        let lang = self.hub.lang;
-        let issues = self.issue_text(&ids_in(&d["issues"]));
-        let kept = self.versions_text();
-        let kept = kept.as_deref().unwrap_or(lang.pick("原来那份先别覆盖。", "Do not overwrite the one there is."));
-        tr!(
-            lang,
-            "连续两轮挑错，要改的问题都没有减少，Janus 不再自动发回。还没解决的：\n{issues}\n由你决定：换一个思路重做（janus.retry，把新思路写进 note）；让人从头另做一份（janus.orchestrate 派一个新的子任务，不照着原来的改），做完和原来的比较，留下更好的那份；问用户（janus.ask_user）；或者写明为什么不改（janus.issues）。\n{kept}",
-            "Two rounds of critique in a row left as much to fix, so Janus no longer sends it back by itself. Still unresolved:\n{issues}\nYou decide: redo it another way (janus.retry, with the new approach in note); have someone make another one from scratch (a new subtask with janus.orchestrate, not built on this one), then compare the two and keep the better; ask the user (janus.ask_user); or say why it stays (janus.issues).\n{kept}"
-        )
-    }
-
-    /// Where the result as it was before each critique of this round is kept, as the lead reads it;
-    /// None when it is not.
-    fn versions_text(&self) -> Option<String> {
-        let lang = self.hub.lang;
-        let critiques = self.critiques.lock().unwrap();
-        let kept: Vec<String> =
-            critiques.versions().map(|(id, at)| tr!(lang, "{id} 之前 {at}", "before {id} {at}")).collect();
-        let kept = (!kept.is_empty()).then(|| kept.join(lang.list_sep()))?;
-        Some(tr!(
-            lang,
-            "每一轮挑错之前的成果都留着，是不在任何分支上的 Git 提交：{kept}。用 git diff 和现在的比，用 git restore --source 取回。",
-            "The result as it was before each critique is kept, as Git commits on no branch: {kept}. Compare with git diff, bring files back with git restore --source."
         ))
     }
 }

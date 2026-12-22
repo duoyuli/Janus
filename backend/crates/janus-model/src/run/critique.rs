@@ -1,23 +1,26 @@
-//! Having someone find fault with the work before it is delivered, round after round, until nothing
-//! is left to fix: where that stands (`Critiques`), read from the run's events, and what comes next
-//! (`Critiques::next`). The orchestrator folds every event in as it writes it and again after a
-//! restart, so both answer the same.
+//! Having someone find fault with the work before it is delivered, twice at most: once for all that is
+//! wrong with it, and once more for whether that is fixed. What the last round finds is fixed too, and
+//! nobody looks again (`Issue::reworked`). Here is where that stands (`Critiques`), read from the
+//! run's events, and what comes next (`Critiques::next`). The orchestrator folds every event in as it
+//! writes it and again after a restart, so both answer the same.
 //!
 //! A round is a subtask Janus puts on the board (`SubtaskDef::critique`), about the whole run's
 //! work or, for a subtask the lead asked to have critiqued (`SubtaskDef::critiqued`), about that
 //! one's. The two are counted apart (`Scope`).
 
+use crate::json::{list, texts};
 use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::run::issues::{Issue, Issues};
+use crate::run::traces::Actor as Editor;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-/// The most rounds before one delivery.
-pub const MAX_ROUNDS: i64 = 5;
+/// The most rounds before one delivery, those nobody handed in among them.
+pub const MAX_ROUNDS: i64 = 2;
 
 /// Which round a critique's subtask is, and what it looks at.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +40,7 @@ wire_enum! {
     pub enum Missing {
         /// The person ended the lead's turn, or its session was gone.
         LeadGone = "lead_gone",
-        /// Nobody handed one in, twice.
+        /// Nobody handed one in, in any round.
         Failed = "failed",
         /// The person ended the critique in its session.
         Skipped = "skipped",
@@ -83,19 +86,25 @@ struct Round {
     target: Option<String>,
     opened: i64,
     mark: Mark,
-    /// Where the result as it was then is kept, for a run in a worktree.
-    version: Option<String>,
     same_kind: bool,
     end: Option<End>,
-    /// How many issues were left to fix when it ended.
-    left: usize,
     sent: bool,
     /// The lead got some of them.
     to_lead: bool,
     /// It alone did: its reply comes after its own changes.
     lead_alone: bool,
-    stalled: bool,
     settled: bool,
+}
+
+/// An issue somebody was given to fix, until someone looks at the work again.
+#[derive(Clone, Debug)]
+struct Given {
+    issue: String,
+    /// Who got it: whoever does this subtask, or the lead.
+    to: Option<String>,
+    /// Where the log stood then, and what the result was when the issue was found.
+    at: i64,
+    mark: Mark,
 }
 
 /// What comes next in a scope.
@@ -107,8 +116,6 @@ pub enum Step {
     Critique(i64),
     /// What is left to fix goes to whoever did it.
     SendBack,
-    /// Two rounds in a row left as much to fix as the one before: the lead decides.
-    Stalled,
     /// The work changed since the lead wrote its conclusion: it writes it again.
     Settle,
     /// Nothing more comes of it.
@@ -121,6 +128,7 @@ pub struct Critiques {
     pub issues: Issues,
     /// Since the last delivery.
     rounds: Vec<Round>,
+    given: Vec<Given>,
     /// The result as it was delivered last, or as the run started: nothing changed while it is so.
     /// None when it was not recorded.
     base: Option<Mark>,
@@ -150,6 +158,7 @@ impl Critiques {
                 self.base = files().map(|files| Mark { files, artifact: self.artifact });
                 self.base_artifact = self.artifact;
                 self.rounds.clear();
+                self.given.clear();
                 self.delivered = e.seq;
             }
             // The merge that came with it may have moved the files on: what changes from here on is
@@ -162,14 +171,11 @@ impl Critiques {
                     target: def["critique"]["target"].as_str().map(str::to_owned),
                     opened: e.seq,
                     mark: Mark { files: files().unwrap_or_default(), artifact: self.artifact },
-                    version: d["version"].as_str().map(str::to_owned),
                     same_kind: d["sameKind"] == true,
                     end: None,
-                    left: 0,
                     sent: false,
                     to_lead: false,
                     lead_alone: false,
-                    stalled: false,
                     settled: false,
                 });
             }
@@ -178,6 +184,9 @@ impl Critiques {
                 let done = e.kind() == EventKind::SubtaskSucceeded;
                 if done {
                     self.succeeded.insert(id.to_string(), e.seq);
+                    // Whoever did it says it left these as they were.
+                    let left = texts(&d["unchanged"]);
+                    self.given.retain(|g| !(g.to.as_deref() == Some(id) && left.contains(&g.issue)));
                 }
                 let end = match done {
                     true if d["skipped"] == true => End::Skipped,
@@ -186,35 +195,75 @@ impl Critiques {
                 };
                 self.end_round(id, end);
             }
-            EventKind::IssueSentBack | EventKind::CritiqueStalled | EventKind::CritiqueSettled => {
+            EventKind::IssueSentBack | EventKind::CritiqueSettled => {
                 let id = d["critique"].as_str().unwrap_or_default();
                 let Some(r) = self.rounds.iter_mut().rfind(|r| r.id == id) else { return };
-                match e.kind() {
-                    EventKind::IssueSentBack => {
-                        r.sent = true;
-                        let some = |k: &str| d[k].as_array().is_some_and(|a| !a.is_empty());
-                        r.to_lead = some("lead");
-                        r.lead_alone = r.to_lead && !some("subtasks");
-                    }
-                    EventKind::CritiqueStalled => r.stalled = true,
-                    _ => r.settled = true,
+                if e.kind() == EventKind::CritiqueSettled {
+                    r.settled = true;
+                    return;
                 }
+                let lead = texts(&d["lead"]);
+                r.sent = true;
+                r.to_lead = !lead.is_empty();
+                let mut given: Vec<(Option<String>, String)> = lead.into_iter().map(|i| (None, i)).collect();
+                for s in list(&d["subtasks"]) {
+                    let to = s["subtask"].as_str().map(str::to_owned);
+                    given.extend(texts(&s["issues"]).into_iter().map(|i| (to.clone(), i)));
+                }
+                r.lead_alone = r.to_lead && given.iter().all(|(to, _)| to.is_none());
+                let mark = r.mark.clone();
+                self.given.extend(given.into_iter().map(|(to, issue)| Given {
+                    issue,
+                    to,
+                    at: e.seq,
+                    mark: mark.clone(),
+                }));
             }
             _ => {}
         }
     }
 
     fn end_round(&mut self, id: &str, end: End) {
-        let Some(i) = self.rounds.iter().rposition(|r| r.id == id) else { return };
-        let left = self.to_fix(self.rounds[i].target.as_deref()).count();
-        let r = &mut self.rounds[i];
+        let Some(r) = self.rounds.iter_mut().rfind(|r| r.id == id) else { return };
         r.end = Some(end);
-        r.left = left;
+        if end == End::Reported {
+            // It answered for each of these: what was changed before it is no news.
+            let target = r.target.clone();
+            let issues = &self.issues;
+            self.given.retain(|g| issues.get(&g.issue).is_some_and(|i| !i.in_scope(target.as_deref())));
+        }
     }
 
     /// The lead was handed issues to deal with: what it changes meanwhile is what it was asked to.
     pub fn with_lead(&self) -> bool {
-        self.rounds(None).next_back().is_some_and(|r| r.to_lead || r.stalled)
+        self.rounds(None).next_back().is_some_and(|r| r.to_lead)
+    }
+
+    /// The issues whose work was changed after somebody was given them to fix, and that nobody looked
+    /// at since: what whoever changed it says of them does not count (`issue.reworked`). The files are
+    /// `files` now; `editors` says who is on record as having edited one after a point of the log.
+    /// A change on nobody's record counts for everyone who has handed in since.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#issues
+    pub fn reworked(&self, files: &str, editors: impl Fn(i64) -> BTreeSet<Editor>) -> Vec<String> {
+        let changed = |g: &Given| {
+            let by = editors(g.at);
+            let unseen = by.is_empty() && !g.mark.files.is_empty() && g.mark.files != files;
+            match &g.to {
+                Some(id) => {
+                    self.succeeded.get(id).is_some_and(|at| *at > g.at) && (unseen || by.contains(&Editor::subtask(id)))
+                }
+                // It may have had somebody else change it, who was given none of these by Janus.
+                None => {
+                    let others = |e: &Editor| match e {
+                        Editor::Lead => true,
+                        Editor::Subtask(id) => !self.given.iter().any(|o| o.at == g.at && o.to.as_ref() == Some(id)),
+                    };
+                    unseen || self.artifact > g.at || by.iter().any(others)
+                }
+            }
+        };
+        let was = |i: &&Issue| self.given.iter().any(|g| g.issue == i.id && changed(g));
+        self.to_fix(None).filter(|i| !i.reworked).filter(was).map(|i| i.id.clone()).collect()
     }
 
     /// The issues of `scope` somebody is to deal with.
@@ -224,7 +273,7 @@ impl Critiques {
 
     /// The open issues of `scope`: a subtask's are the ones about it.
     pub fn open_in<'a>(&'a self, scope: Scope<'a>) -> impl Iterator<Item = &'a Issue> {
-        self.issues.open().filter(move |i| scope.is_none() || i.subtask.as_deref() == scope)
+        self.issues.open().filter(move |i| i.in_scope(scope))
     }
 
     fn rounds<'a>(&'a self, scope: Scope<'a>) -> impl DoubleEndedIterator<Item = &'a Round> {
@@ -241,9 +290,20 @@ impl Critiques {
         self.rounds(scope).next_back().map(|r| r.opened)
     }
 
-    /// Each critique since the last delivery whose result as it then was is kept, and where.
-    pub fn versions(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.rounds.iter().filter_map(|r| Some((r.id.as_str(), r.version.as_deref()?)))
+    /// Whether somebody looked at `scope` since the last delivery and handed in what they found: whoever
+    /// is next checks that it is fixed, instead of looking for all there is.
+    pub fn looked_at(&self, scope: Scope<'_>) -> bool {
+        self.rounds(scope).any(|r| r.end == Some(End::Reported))
+    }
+
+    /// Whether one more round may start in `scope` before the delivery. A subtask has none of its own
+    /// once the whole result, its work included, is being critiqued.
+    pub fn another(&self, scope: Scope<'_>) -> bool {
+        (self.rounds(scope).count() as i64) < MAX_ROUNDS && !self.part_of_whole(scope)
+    }
+
+    fn part_of_whole(&self, scope: Scope<'_>) -> bool {
+        scope.is_some() && self.rounds(None).next().is_some()
     }
 
     /// Whether what a delivery would bring is as `mark` has it, its files being `files` now.
@@ -268,7 +328,7 @@ impl Critiques {
             if fresh {
                 wrote = Some(&r.mark);
             }
-            fresh = r.settled || r.stalled || r.lead_alone;
+            fresh = r.settled || r.lead_alone;
         }
         fresh || wrote.is_none_or(|mark| !self.moved(files, mark))
     }
@@ -280,33 +340,22 @@ impl Critiques {
             if fresh {
                 at = r.opened;
             }
-            fresh = r.settled || r.stalled || r.lead_alone;
+            fresh = r.settled || r.lead_alone;
         }
         at
-    }
-
-    /// Whether the last three rounds with nothing decided between them left ever as much to fix.
-    fn stagnant(&self, scope: Scope<'_>) -> bool {
-        let mut left: Vec<usize> = vec![];
-        for r in self.rounds(scope).rev().take_while(|r| !r.stalled) {
-            if r.end == Some(End::Reported) {
-                left.push(r.left);
-            }
-        }
-        matches!(left[..], [c, b, a, ..] if c > 0 && a <= b && b <= c)
     }
 
     /// What comes next in `scope`, once nothing in it is at work. `files` is what the files are
     /// now. Only called with work to critique: a subtask that succeeded, or a changed result.
     // @project-doc docs/domains/20261031-run_lifecycle.md#critique_rounds
     pub fn next(&self, scope: Scope<'_>, files: &str) -> Step {
-        let Some(last) = self.rounds(scope).next_back() else { return Step::Critique(1) };
         let count = self.rounds(scope).count() as i64;
+        let again = self.another(scope).then_some(Step::Critique(count + 1));
+        let Some(last) = self.rounds(scope).next_back() else { return again.unwrap_or(Step::Done) };
         let moved = match scope {
             Some(target) => self.succeeded.get(target).is_some_and(|at| *at > last.opened),
             None => self.moved(files, &last.mark),
         };
-        let again = if count < MAX_ROUNDS { Some(Step::Critique(count + 1)) } else { None };
         // The lead's conclusion is the whole result's, never one subtask's.
         let over = || match scope.is_some() || self.concluded(files) {
             true => Step::Done,
@@ -315,11 +364,13 @@ impl Critiques {
         match last.end {
             None => return Step::Wait,
             Some(End::Skipped) => return over(),
-            Some(End::Failed) => {
-                let twice = self.rounds(scope).rev().nth(1).is_some_and(|r| r.end == Some(End::Failed));
-                return if twice { over() } else { again.unwrap_or_else(over) };
-            }
+            Some(End::Failed) => return again.unwrap_or_else(over),
             Some(End::Reported) => {}
+        }
+        // Its conclusion written again, the lead has the last word: a change it made with it is
+        // delivered as it is, and the delivery says that nobody looked at it since.
+        if last.settled {
+            return Step::Done;
         }
         if self.to_fix(scope).next().is_none() {
             return if moved { again.unwrap_or_else(over) } else { over() };
@@ -329,26 +380,16 @@ impl Critiques {
             // when. The whole result is looked at again as it is: they may have been wrong.
             return if scope.is_some() && !moved { Step::Wait } else { again.unwrap_or_else(over) };
         }
-        if last.stalled || last.settled {
-            return match (moved, scope) {
-                (true, _) => again.unwrap_or_else(over),
-                (false, Some(_)) => Step::Wait,
-                (false, None) => Step::Done,
-            };
-        }
-        if count >= MAX_ROUNDS {
-            over()
-        } else if self.stagnant(scope) {
-            Step::Stalled
-        } else {
-            Step::SendBack
-        }
+        // What the last round found goes back as well. What the critique of the whole result finds in a
+        // subtask is that one's to send.
+        if self.part_of_whole(scope) { over() } else { Step::SendBack }
     }
 
-    /// Whether what waits on `target` may start: it succeeded, and its critique is over.
+    /// Whether what waits on `target` may start: it succeeded, and its critique is over. Delivered
+    /// with, what is wrong with it was changed at least, or is left as it is.
     pub fn over(&self, target: &str) -> bool {
         match self.delivered_with(target) {
-            true => self.to_fix(Some(target)).next().is_none(),
+            true => self.to_fix(Some(target)).all(|i| i.reworked),
             false => self.next(Some(target), "") == Step::Done,
         }
     }
@@ -367,24 +408,20 @@ impl Critiques {
         match self.next(Some(target), "") {
             Step::Done => false,
             Step::Wait => self.rounds(Some(target)).next_back().is_some_and(|r| r.end.is_none()),
-            Step::Critique(_) | Step::SendBack | Step::Stalled | Step::Settle => true,
+            Step::Critique(_) | Step::SendBack | Step::Settle => true,
         }
     }
 
     /// What a delivery says of its critiques: how many rounds there were, whether those who
     /// critiqued ran on the same kind of agent as those who did the work, and what is missing.
     pub fn summary(&self, files: &str, changed: bool) -> Summary {
-        let of = |scope| self.rounds(scope).next_back();
-        let missing = match of(None) {
-            None if changed => Some(Missing::LeadGone),
-            None => None,
-            Some(r) => match r.end {
-                None => Some(Missing::LeadGone),
-                Some(End::Failed) => Some(Missing::Failed),
-                Some(End::Skipped) => Some(Missing::Skipped),
-                Some(End::Reported) if self.moved(files, &r.mark) => Some(Missing::ChangedSince),
-                Some(End::Reported) => None,
-            },
+        let ended = |end| self.rounds(None).rfind(|r| r.end == Some(end));
+        let missing = match (self.rounds(None).next_back(), ended(End::Reported)) {
+            (None, _) => changed.then_some(Missing::LeadGone),
+            (Some(last), _) if last.end == Some(End::Skipped) => Some(Missing::Skipped),
+            (_, Some(seen)) => self.moved(files, &seen.mark).then_some(Missing::ChangedSince),
+            (Some(last), None) if last.end == Some(End::Failed) => Some(Missing::Failed),
+            (Some(_), None) => Some(Missing::LeadGone),
         };
         Summary { rounds: self.rounds(None).count(), same_kind: self.rounds(None).any(|r| r.same_kind), missing }
     }
@@ -411,6 +448,7 @@ impl Summary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::issues::Standing;
     use crate::testkit::{Log, ev};
     use serde_json::json;
 
@@ -475,6 +513,26 @@ mod tests {
         fn next(&self, files: &str) -> Step {
             self.now().next(None, files)
         }
+
+        /// What the last round found goes back: `subtasks` of it to whoever does them, `lead` to the lead.
+        fn sent(&mut self, subtasks: &[(&str, &str)], lead: &[&str]) {
+            let id = format!("C{}", self.rounds);
+            let subtasks: Vec<Value> = subtasks.iter().map(|(t, i)| json!({ "subtask": t, "issues": [i] })).collect();
+            self.add("issue.sent_back", json!({ "critique": id, "subtasks": subtasks, "lead": lead }));
+        }
+
+        fn does(&mut self, subtask: &str, data: Value) {
+            self.log.add(ev("subtask.succeeded").subtask(subtask).data(data));
+        }
+
+        /// The issues that read as changed once `editors` edited files, which are `files` now.
+        fn reworked(&self, files: &str, editors: &[Editor]) -> Vec<String> {
+            self.now().reworked(files, |_| editors.iter().cloned().collect())
+        }
+
+        fn standing(&self, id: &str) -> Standing {
+            self.now().issues.get(id).unwrap().standing()
+        }
     }
 
     /// Nothing found the first time: delivered as it is, with no more words from the lead.
@@ -505,87 +563,114 @@ mod tests {
         assert_eq!(l.next("f2"), Step::Done);
     }
 
-    /// The lead changes the result again while it rewrites its conclusion: one more round, whose
-    /// result the conclusion it just wrote is about.
+    /// What the second round finds goes back too. Once that is changed the lead writes its conclusion,
+    /// and the result is delivered with nobody looking a third time, whatever either changed.
     #[test]
-    fn a_change_while_concluding_is_looked_at_once_more() {
-        let mut l = Loop::started();
-        l.round("f1", 1);
-        l.decided("issue.sent_back");
-        l.round("f2", 0);
-        l.decided("critique.settled");
-        assert_eq!(l.next("f3"), Step::Critique(3));
-        l.round("f3", 0);
-        assert_eq!(l.next("f3"), Step::Done);
-    }
-
-    /// Nobody looks a sixth time: what is left is delivered, and so is a change made after the
-    /// fifth, which the delivery says.
-    #[test]
-    fn five_rounds_are_the_most() {
-        let mut l = Loop::started();
-        for (i, left) in [5, 4, 3, 2].into_iter().enumerate() {
-            l.round(&format!("f{}", i + 1), left);
-            assert_eq!(l.next(&format!("f{}", i + 1)), Step::SendBack, "round {}", i + 1);
-            l.decided("issue.sent_back");
-        }
-        assert_eq!(l.next("f5"), Step::Critique(5));
-        l.round("f5", 1);
-        assert_eq!(l.next("f5"), Step::Settle);
-        l.decided("critique.settled");
-        assert_eq!(l.next("f6"), Step::Done, "no sixth round");
-        assert_eq!(l.now().summary("f6", true).missing, Some(Missing::ChangedSince));
-        assert_eq!(l.now().issues.open().count(), 1);
-    }
-
-    /// Two rounds in a row with no fewer than before: the lead decides. What it changed is looked
-    /// at again and the count starts over; nothing changed is delivered.
-    #[test]
-    fn no_progress_goes_to_the_lead() {
+    fn two_rounds_are_the_most() {
         let mut l = Loop::started();
         l.round("f1", 2);
         l.decided("issue.sent_back");
-        l.round("f2", 2);
-        assert_eq!(l.next("f2"), Step::SendBack, "one round is not enough");
+        assert_eq!(l.next("f2"), Step::Critique(2));
+        assert!(l.now().another(None) && l.now().looked_at(None));
+        l.round("f2", 1);
+        assert!(!l.now().another(None));
+        assert_eq!(l.next("f2"), Step::SendBack, "the last one's are fixed as well");
         l.decided("issue.sent_back");
-        l.round("f3", 2);
-        assert_eq!(l.next("f3"), Step::Stalled);
-        l.decided("critique.stalled");
-        assert_eq!(l.next("f3"), Step::Done);
-        l.round("f4", 3);
-        assert_eq!(l.next("f4"), Step::SendBack, "counted from the decision on");
+        assert_eq!(l.next("f2"), Step::Settle, "nothing came of it, and still no third round");
+        assert_eq!(l.next("f3"), Step::Settle);
+        l.decided("critique.settled");
+        for files in ["f3", "f4"] {
+            assert_eq!(l.next(files), Step::Done, "no third round");
+            assert_eq!(l.now().summary(files, true).missing, Some(Missing::ChangedSince));
+        }
+        assert_eq!(l.now().issues.open().count(), 1);
     }
 
-    /// An issue the lead leaves as it is, saying why, is neither sent back nor counted: two rounds
-    /// that only hold it are not a standstill. It stays open, and a round that finds it gone
-    /// resolves it as any other.
+    /// Somebody new took their turn with the first round's work and broke nothing, or the round
+    /// came to nothing: either way it is one of the two.
     #[test]
-    fn a_declined_issue_is_not_counted_as_no_progress() {
+    fn a_round_nobody_handed_in_counts() {
         let mut l = Loop::started();
         l.open("f1", None);
-        l.find(3, None);
-        l.done("subtask.succeeded", json!({}));
-        for id in ["I1", "I2"] {
-            l.add("issue.declined", json!({ "id": id, "reason": "on purpose" }));
-        }
-        assert_eq!(l.now().to_fix(None).map(|i| i.id.as_str()).collect::<Vec<_>>(), ["I3"]);
+        l.done("subtask.failed", json!({}));
+        assert_eq!(l.next("f1"), Step::Critique(2));
+        assert!(!l.now().looked_at(None), "the second one looks for everything");
+        l.round("f1", 1);
+        assert_eq!(l.next("f1"), Step::SendBack);
         l.decided("issue.sent_back");
-        for (round, fixed) in [("f2", "I3"), ("f3", "I4")] {
-            l.open(round, None);
-            l.add("issue.resolved", json!({ "id": fixed, "critique": "C" }));
-            if round == "f2" {
-                l.find(1, None);
-            }
-            l.done("subtask.succeeded", json!({}));
-            if round == "f2" {
-                assert_eq!(l.next(round), Step::SendBack);
+        assert_eq!(l.next("f2"), Step::Settle);
+
+        // The first one found something and the second came to nothing: someone did look.
+        let mut l = Loop::started();
+        l.round("f1", 1);
+        l.decided("issue.sent_back");
+        l.open("f2", None);
+        l.done("subtask.failed", json!({}));
+        assert_eq!(l.next("f2"), Step::Settle);
+        assert_eq!(l.now().summary("f2", true).missing, Some(Missing::ChangedSince));
+    }
+
+    /// A run an earlier Janus took past two rounds ends by the same rules, wherever it stopped: with a
+    /// round under way, its issues out, or the lead asked to decide (`critique.stalled`, no longer a
+    /// kind).
+    #[test]
+    fn a_run_past_two_rounds_is_brought_to_an_end() {
+        let past = || {
+            let mut l = Loop::started();
+            for files in ["f1", "f2", "f3"] {
+                l.round(files, 1);
                 l.decided("issue.sent_back");
             }
-        }
-        assert_eq!(l.next("f3"), Step::Settle, "only the declined ones are left");
-        assert_eq!(l.now().issues.open().count(), 2, "and they are still open");
-        l.add("issue.resolved", json!({ "id": "I1", "critique": "C3" }));
-        assert_eq!(l.now().issues.open().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["I2"]);
+            l
+        };
+        assert_eq!(past().next("f4"), Step::Settle, "its issues are out");
+        let mut l = past();
+        l.open("f4", None);
+        assert_eq!(l.next("f4"), Step::Wait);
+        l.done("subtask.succeeded", json!({}));
+        assert_eq!(l.next("f4"), Step::SendBack, "what is left is fixed once more");
+        l.decided("critique.stalled");
+        assert_eq!(l.next("f5"), Step::SendBack);
+        l.decided("issue.sent_back");
+        assert_eq!(l.next("f5"), Step::Settle);
+        l.decided("critique.settled");
+        assert_eq!(l.next("f6"), Step::Done);
+    }
+
+    /// Changed by whoever got it, an issue says so until somebody looks: found still there it is as
+    /// unresolved as before. One nobody touched, or that its assignee says it left, does not.
+    #[test]
+    fn an_issue_says_that_it_was_changed_and_nobody_looked() {
+        let mut l = Loop::started();
+        l.open("f1", None);
+        l.find(1, Some("T1"));
+        l.find(1, Some("T2"));
+        l.find(1, None);
+        l.done("subtask.succeeded", json!({}));
+        l.sent(&[("T1", "I1"), ("T2", "I2")], &["I3"]);
+        let t = Editor::subtask;
+        assert!(l.reworked("f2", &[t("T1")]).is_empty(), "not before it hands in");
+        l.does("T1", json!({}));
+        l.does("T2", json!({}));
+        assert_eq!(l.reworked("f2", &[t("T1")]), ["I1"], "T2 and the lead changed nothing");
+        assert_eq!(l.reworked("f2", &[t("T1"), Editor::Lead]), ["I1", "I3"]);
+        assert_eq!(l.reworked("f2", &[t("T9")]), ["I3"], "the lead had somebody else change it");
+        assert_eq!(l.reworked("f2", &[]), ["I1", "I2", "I3"], "changed by a command nobody recorded");
+        assert!(l.reworked("f1", &[]).is_empty(), "nothing changed at all");
+        l.add("issue.reworked", json!({ "issues": ["I1"] }));
+        assert_eq!((l.standing("I1"), l.standing("I2")), (Standing::Reworked, Standing::Open));
+        assert!(l.reworked("f2", &[t("T1")]).is_empty(), "said once");
+        assert!(l.now().issues.get("I1").unwrap().open(), "and it holds the merge like any other");
+
+        l.open("f2", None);
+        l.add("issue.resolved", json!({ "id": "I3", "critique": "C2" }));
+        l.done("subtask.succeeded", json!({ "critique": { "round": 2 }, "skipped": false }));
+        assert_eq!((l.standing("I1"), l.standing("I3")), (Standing::Open, Standing::Resolved));
+        assert!(l.reworked("f3", &[t("T1")]).is_empty(), "what it saw is no news");
+        l.sent(&[("T1", "I1"), ("T2", "I2")], &[]);
+        l.does("T1", json!({ "unchanged": ["I1"] }));
+        l.does("T2", json!({}));
+        assert_eq!(l.reworked("f3", &[t("T1"), t("T2")]), ["I2"], "T1 says it left I1");
     }
 
     /// All that is left declined: nothing more to look at.
@@ -648,6 +733,41 @@ mod tests {
         assert!(l.now().over("T1") && !l.now().going_on("T1"), "delivered: nothing looks at it again by itself");
         l.find(1, Some("T1"));
         assert!(!l.now().over("T1") && !l.now().going_on("T1"), "what waits on it waits for the lead");
+        l.add("issue.reworked", json!({ "issues": ["I3"] }));
+        assert!(l.now().over("T1"), "changed at least: nothing waits for that");
+    }
+
+    /// A subtask's critique has two rounds too: what waits on it starts once what the second found
+    /// was worked on. The critique of the whole result takes in its work, and starts it none of its own.
+    #[test]
+    fn a_subtask_has_two_rounds_and_none_beside_the_whole_result() {
+        let t1 = Some("T1");
+        let mut l = Loop::started();
+        l.does("T1", json!({}));
+        for round in 1..=2 {
+            assert_eq!(l.now().next(t1, ""), Step::Critique(round));
+            l.open("f1", t1);
+            l.find(1, t1);
+            l.done("subtask.succeeded", json!({}));
+            assert_eq!(l.now().next(t1, ""), Step::SendBack);
+            l.decided("issue.sent_back");
+            assert!(l.now().next(t1, "") == Step::Wait && !l.now().over("T1"));
+            l.does("T1", json!({}));
+        }
+        assert!(l.now().over("T1") && !l.now().going_on("T1"), "no third round");
+
+        let mut l = Loop::started();
+        l.does("T1", json!({}));
+        l.open("f1", t1);
+        l.done("subtask.succeeded", json!({}));
+        l.open("f1", None);
+        l.find(1, t1);
+        l.done("subtask.succeeded", json!({}));
+        assert_eq!((l.next("f1"), l.now().next(t1, "")), (Step::SendBack, Step::Done), "sent back once");
+        l.decided("issue.sent_back");
+        l.does("T1", json!({}));
+        assert!(l.now().over("T1") && !l.now().going_on("T1"));
+        assert_eq!(l.next("f2"), Step::Critique(2));
     }
 
     /// An artifact's new version changes the result with no file changed; a delivery starts the

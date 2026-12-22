@@ -284,7 +284,7 @@ impl Runs {
             let work = |t: &&Subtask| t.def.critique.is_none() && worked.contains(t.def.id.as_str());
             st.subtasks.iter().filter(work).map(Subtask::status).collect()
         };
-        let unfinished = Unfinished::from(worked, run.critiques.lock().unwrap().issues.open().count());
+        let unfinished = Unfinished::from(worked, run.critiques.lock().unwrap().issues.open());
         unfinished.any().then(|| unfinished.words(run.hub.lang))
     }
 

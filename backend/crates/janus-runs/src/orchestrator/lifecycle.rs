@@ -303,6 +303,7 @@ impl Runs {
         let since = self.last_delivery_seq(&run.hub.id);
         // As it was critiqued, before the merge below may bring in what others put on the branch.
         let files = self.files_print(run);
+        self.note_reworked(run, &files);
         let (issues, critique) = self.critiqued(run, &files, since);
         // Listed before the merge below takes them onto the branch.
         let unmerged = run.worktree.as_ref().map(|w| self.unmerged_files(&run.hub.id, w, &run.base_ref));

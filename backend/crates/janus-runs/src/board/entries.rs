@@ -30,7 +30,7 @@ pub fn wakes_board_wait(e: &Event) -> bool {
 }
 
 /// How a critique ended, or was given up: what it found is acted on by Janus first, and the lead
-/// hears what is left to it (`issue.sent_back`, `critique.stalled`).
+/// hears what is left to it (`issue.sent_back`).
 fn of_critique(e: &Event) -> bool {
     matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::SubtaskFailed)
         && e.data.as_ref().is_some_and(|d| d["critique"].is_object())
@@ -89,7 +89,6 @@ pub fn needs_lead(e: &Event) -> bool {
         EventKind::IssueSentBack => {
             field("lead").as_array().is_some_and(|l| !l.is_empty()) && field("asMessage") != true
         }
-        EventKind::CritiqueStalled => field("asMessage") != true,
         // The person's answer, to the lead's own question or to a collaborator's; not the lead's,
         // and not one the lead was sent as a message.
         EventKind::QuestionAnswered => e.actor() != Actor::Lead && field("asMessage") != true,
@@ -408,9 +407,6 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
             let parts = [run.sent_back_words(d), run.for_lead_words(d)];
             let parts: Vec<String> = parts.into_iter().flatten().collect();
             return Some(format!("- {}", parts.join("\n- ")));
-        }
-        EventKind::CritiqueStalled if d["asMessage"] != true => {
-            return Some(format!("- {}", run.stalled_words(d)));
         }
         _ => {}
     }

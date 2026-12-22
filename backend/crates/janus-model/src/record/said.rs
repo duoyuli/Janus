@@ -128,14 +128,6 @@ pub fn said(e: &Event, l: Lang) -> String {
                 }
             }
         }
-        EventKind::CritiqueStalled => {
-            let ids = texts(&d["issues"]).join(l.list_sep());
-            tr!(
-                l,
-                "连续两轮挑错，要改的问题没有减少，交给负责人决定：{ids}",
-                "Two rounds of critique in a row left as much to fix; the lead decides: {ids}"
-            )
-        }
         EventKind::CritiqueSettled => l
             .pick(
                 "挑错结束，负责人按改过的成果重写结论",
@@ -168,6 +160,10 @@ pub fn said(e: &Event, l: Lang) -> String {
             }
             let (critique, to) = (text(&d["critique"]), to.join(l.pick("；", "; ")));
             tr!(l, "{critique} 发现的问题发回去改：{to}", "What {critique} found goes back to be fixed: {to}")
+        }
+        EventKind::IssueReworked => {
+            let ids = texts(&d["issues"]).join(l.list_sep());
+            tr!(l, "{ids} 已经改过，还没有人再确认", "{ids}: changed since, and not confirmed by anyone yet")
         }
         _ => e.text.clone(),
     }

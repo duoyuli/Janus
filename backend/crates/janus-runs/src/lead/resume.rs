@@ -193,7 +193,7 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
         .collect();
     let mut board = lines.join("\n");
     let critiques = run.critiques.lock().unwrap();
-    let open: Vec<String> = critiques.issues.open().map(|i| i.line(lang)).collect();
+    let open: Vec<String> = critiques.issues.open().map(|i| i.line_for_lead(lang)).collect();
     if !open.is_empty() {
         let open = open.join("\n");
         board.push_str(&tr!(lang, "\n还没解决的问题：\n{open}", "\nIssues not resolved yet:\n{open}"));

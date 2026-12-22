@@ -1,6 +1,6 @@
 //! Flow tests of critiques (docs/domains/20261031-run_lifecycle.md#critique): what the team changed is
-//! looked at by someone else before it is delivered, round after round; what they find goes back to
-//! whoever did it or to the lead; and what is left keeps the result off the user's branch.
+//! looked at by someone else before it is delivered, twice at most; what they find goes back to
+//! whoever did it or to the lead; and what nobody confirmed gone keeps the result off the user's branch.
 
 use super::*;
 use janus_session::action::{By, RecordAction, SessionTarget};
@@ -169,6 +169,14 @@ async fn a_critique_sees_the_work_and_the_record_never_what_its_makers_say() {
     // The next round is told what the last one found.
     let p = prompt(&evs, "C2", 1);
     assert!(p.contains("还没解决的问题") && p.contains("- I2：C1 发现的第 1 个问题"), "{p}");
+    // The first looks for everything; the second checks that it is fixed and what fixing it changed.
+    let first = prompt(&evs, "C1", 1);
+    assert!(
+        first.starts_with("第 1 轮挑错（C1）：找出这个任务的成果哪里不对") && first.contains("全面检查"),
+        "{first}"
+    );
+    assert!(p.starts_with("第 2 轮挑错（C2）：核对这个任务的成果上一轮的问题改好没有"), "{p}");
+    assert!(p.contains("除非它会让成果不能用") && !p.contains("全面检查"), "{p}");
     over(&h, &run);
 }
 
@@ -184,7 +192,7 @@ async fn each_round_is_a_new_session_that_changes_nothing() {
     .await;
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
-    let sessions: Vec<Value> = ["T1", "C1", "C2", "C3"].map(|id| started(&evs, id, 1)["session"].clone()).to_vec();
+    let sessions: Vec<Value> = ["T1", "C1", "C2"].map(|id| started(&evs, id, 1)["session"].clone()).to_vec();
     for (i, s) in sessions.iter().enumerate() {
         assert!(!sessions[..i].contains(s), "{sessions:?}");
     }
@@ -423,50 +431,116 @@ async fn an_issue_of_someone_who_left_is_the_leads() {
     over(&h, &run);
 }
 
-/// Two rounds in a row that leave as much to fix hand it to the lead, once, with what it can do; it
-/// leaves the result as it is, so it is delivered with the issue and stays off the user's branch
-/// until they ask for it.
+/// What the second round finds is fixed as well, by whoever did it, and then delivered with no third.
+/// Nobody confirmed it, so it is listed, saying that it was changed, and stays off the user's branch until
+/// they ask for it.
 #[tokio::test(flavor = "multi_thread")]
-async fn rounds_that_get_nowhere_end_with_the_lead() {
-    let (h, run) =
-        changed("critique-stalled", THREE, json!({ "C1": ["find"], "C2": ["still"], "C3": ["still"] })).await;
+async fn what_the_last_round_finds_is_fixed_and_delivered_unconfirmed() {
+    let (h, run) = changed(
+        "critique-two",
+        THREE,
+        json!({ "T1": ["write:a.txt", "edit:a.txt"], "C1": ["find:T1 find:T1"], "C2": ["still:I1 find"] }),
+    )
+    .await;
     let tip = head(&h.repo);
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
-    assert_eq!((count(&evs, "critique.opened"), count(&evs, "critique.stalled")), (3, 1));
-    assert_eq!(data_of(&evs, "critique.stalled")[0]["critique"], "C3");
+    assert_eq!((count(&evs, "critique.opened"), count(&evs, "issue.sent_back")), (2, 2));
+    assert_eq!(data_of(&evs, "issue.resolved"), [json!({ "id": "I2", "critique": "C2" })]);
+    let last = &data_of(&evs, "issue.sent_back")[1];
+    assert_eq!((&last["last"], &last["lead"]), (&json!(true), &json!(["I3"])), "{last}");
+    assert_eq!(started(&evs, "T1", 3)["reopen"], json!({ "reason": "issues", "issues": ["I1"] }));
     let told = lead_told(&h);
-    let last = told.last().unwrap();
-    assert!(last.contains("连续两轮挑错") && last.contains("I1") && last.contains("janus.issues"), "{last}");
-    assert!(last.contains("从头另做一份") && last.contains("janus.orchestrate"), "{last}");
+    assert!(told[0].contains("改完不再挑错") && told[0].contains("这一轮结束后就交付，不再挑错"), "{}", told[0]);
+    let again = &told[1];
+    assert!(again.contains("- I1：") && again.contains("已经改过，还没有人再确认"), "{again}");
     let d = delivered(&evs);
-    assert_eq!(open(&d), ["I1"], "{d}");
+    assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec!["I1", "I3"], Some(2)), "{d}");
+    let reworked: Vec<bool> = d["issues"].as_array().unwrap().iter().map(|i| i["reworked"] == true).collect();
+    assert_eq!(reworked, [true, false], "T1 changed its own; the lead only said it would: {d}");
+    assert_eq!(d["critique"]["missing"], "changed_since", "{d}");
     let (state, note) = merge_of(&d);
-    assert!(state == "held" && note.contains("1 个问题没解决"), "{d}");
+    assert!(state == "held" && note.contains("1 个问题没解决、1 个问题改过但还没有人确认"), "{d}");
     assert_eq!(head(&h.repo), tip, "the branch did not move");
     over(&h, &run);
 }
 
-/// Each round leaves less to fix, and still there are at most five.
+/// Whoever is sent an issue back and leaves it says so when handing in: it does not read as changed,
+/// though something else was.
 #[tokio::test(flavor = "multi_thread")]
-async fn there_are_five_rounds_at_most() {
-    let (h, run) = changed(
-        "critique-five",
-        THREE,
-        json!({
-            "C1": ["find find find find find"], "C2": ["still:I1,I2,I3,I4"], "C3": ["still:I1,I2,I3"],
-            "C4": ["still:I1,I2"], "C5": ["still:I1"]
-        }),
-    )
-    .await;
+async fn an_issue_its_assignee_left_does_not_read_as_changed() {
+    let script = json!({ "T1": ["hold:t1-go", "leave:I2,a.txt"], "C1": ["find:T1 find:T1"], "C2": ["still"] });
+    let h = harness("critique-left-issue", THREE, script);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let unknown = json!({ "summary": "好", "unchanged": ["I9"] });
+    let (text, err) = tool(&h.runs, &run, "T1", "submit", unknown).await;
+    assert!(err && text.contains("I9"), "only an issue in its work: {text}");
+    std::fs::write(cwd_of(&h, &run).join("a.txt"), "T1\n").unwrap();
+    release(&h, "t1-go", "");
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let d = delivered(&events(&h.runs, &run));
+    let reworked: Vec<bool> = d["issues"].as_array().unwrap().iter().map(|i| i["reworked"] == true).collect();
+    assert_eq!((open(&d), reworked), (vec!["I1", "I2"], vec![true, false]), "{d}");
+    over(&h, &run);
+}
+
+/// The first round came to nothing: the second looks for everything, and what it finds is fixed once
+/// like what any last round finds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_nobody_handed_in_is_one_of_the_two() {
+    let (h, run) = changed("critique-first-mute", THREE, json!({ "C1": ["mute"], "C2": ["find:T1"] })).await;
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
-    assert_eq!((count(&evs, "critique.opened"), count(&evs, "critique.stalled")), (5, 0));
+    assert_eq!((count(&evs, "critique.opened"), count(&evs, "issue.sent_back")), (2, 1));
+    let p = prompt(&evs, "C2", 1);
+    assert!(p.contains("第 2 轮挑错（C2）：找出这个任务的成果哪里不对") && p.contains("全面检查"), "{p}");
     let d = delivered(&evs);
-    assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec!["I1"], Some(5)), "{d}");
-    assert_eq!(count(&evs, "issue.resolved"), 4);
-    assert_eq!(merge_of(&d).0, "held", "{d}");
+    assert_eq!((open(&d), &d["issues"][0]["reworked"]), (vec!["I1"], &json!(true)), "{d}");
+    assert_eq!((merge_of(&d).0.as_str(), &d["critique"]["missing"]), ("held", &json!("changed_since")), "{d}");
     over(&h, &run);
+}
+
+/// A run an earlier Janus left past two rounds, the lead at work on what the third found: started again
+/// it is brought to its delivery with no further round, and the kinds of event no longer written read
+/// back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_past_two_rounds_is_delivered_after_an_upgrade() {
+    let (h, run) =
+        changed("critique-upgrade", THREE, json!({ "C1": ["find"], "lead-told": ["hold:never", "write:b.txt"] })).await;
+    wait_logged(&h, "lead-told hold:never").await;
+    stop_runs(&h.runs).await;
+    let runs = served_runs(&h.dir, |_| {});
+    let add = |e: janus_model::testkit::E| {
+        runs.k.db.insert_event(&Event { record_id: run.clone(), ts: now_ms(), ..e.0 }).unwrap();
+    };
+    use janus_kernel::records::RecordsDb;
+    use janus_model::testkit::ev;
+    for n in 2..=3 {
+        let id = format!("C{n}");
+        let def = json!({ "id": id, "title": format!("第 {n} 轮挑错"), "description": "", "deps": [], "accept": [],
+            "member": "m2", "maxAttempts": 2, "critique": { "round": n } });
+        let opened = json!({ "subtasks": [def], "outcome": "git:old", "sameKind": true, "changed": [], "version": "refs/janus/x/C" });
+        add(ev("critique.opened").data(opened));
+        let ended = json!({ "critique": { "round": n }, "skipped": false, "summary": "没有发现新问题" });
+        add(ev("subtask.succeeded").subtask(&id).attempt(1).data(ended));
+    }
+    let stalled = json!({ "critique": "C3", "issues": ["I1"], "asMessage": true });
+    add(ev("critique.stalled").to("lead").data(stalled));
+    runs.recover().unwrap();
+    runs.sessions.recover().unwrap();
+    runs.resume_run(&run).await.unwrap();
+    wait_until(&runs, &run, "the delivery", |e| has(e, "run.delivered")).await;
+    let evs = events(&runs, &run);
+    assert_eq!(count(&evs, "critique.opened"), 3, "no fourth round");
+    let d = delivered(&evs);
+    assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec!["I1"], Some(3)), "{d}");
+    if let Some(run) = runs.run(&run) {
+        run.hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// Janus stops while a round is under way, and again while the lead is on what it found: each time
@@ -505,102 +579,24 @@ async fn the_rounds_go_on_after_a_restart() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A run that gets nowhere may have someone make another from scratch: the result as it was before each
-/// critique is there to compare with and to go back to, on no branch, and what replaces it is
-/// critiqued in turn. The user's checkout, index and branches do not change; deleting the run takes
-/// what was kept of it along.
+/// An issue the lead leaves as it is, saying why, is sent back no more, but it is still open: it keeps
+/// the result off the branch. Whoever critiques next is told only that it was not changed, not why; the
+/// user is told both.
 #[tokio::test(flavor = "multi_thread")]
-async fn another_one_is_made_and_the_earlier_ones_are_there_to_compare() {
-    let (h, run) = changed(
-        "critique-another",
-        THREE,
-        json!({ "C1": ["find:T1"], "C2": ["still"], "C3": ["still"], "T1": ["write:a.txt"], "T2": ["write:b.txt"],
-                "lead-told": ["hold:told-go", "ok"] }),
-    )
-    .await;
-    let refs = || git_out(&h.repo, &["for-each-ref", "--format=%(refname)", "refs/janus"]);
-    let theirs = || {
-        let of = |args: &[&str]| git_out(&h.repo, args);
-        (of(&["branch", "--all"]), of(&["status", "--porcelain"]), of(&["rev-parse", "HEAD"]))
-    };
-    let before = theirs();
-    wait_logged(&h, "lead-told hold:told-go").await;
-    let kept: Vec<String> = ["C1", "C2", "C3"].map(|c| format!("refs/janus/{run}/{c}")).to_vec();
-    assert_eq!(refs().lines().collect::<Vec<_>>(), kept);
-    assert_eq!(theirs(), before);
-    let versions: Vec<Value> =
-        data_of(&events(&h.runs, &run), "critique.opened").iter().map(|d| d["version"].clone()).collect();
-    assert_eq!(json!(versions), json!(kept));
-    let told = lead_told(&h).pop().unwrap();
-    assert!(kept.iter().all(|at| told.contains(at)) && told.contains("git restore --source"), "{told}");
-    let at = |version: &str, file: &str| git_out(&h.repo, &["show", &format!("{version}:{file}")]);
-    assert_eq!((at(&kept[0], "a.txt"), at(&kept[1], "a.txt")), ("T1\n".into(), "T1\nT1\n".into()));
-    let (detail, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "C2" })).await;
-    assert!(!err && detail.contains(&kept[1]), "{detail}");
-
-    let another = json!({ "subtasks": [subtask("T2", "m2", json!({}))] });
-    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", another).await;
-    assert!(!err, "{text}");
-    release(&h, "told-go", "");
-    wait_deliveries(&h, &run, 1).await;
-    let evs = events(&h.runs, &run);
-    assert!(subtask_event(&evs, "subtask.succeeded", "T2"));
-    assert_eq!(count(&evs, "critique.opened"), 4, "what replaces it is critiqued too");
-
-    lead_idle(&h.runs, &run).await;
-    h.runs.delete_goal(&run).await.map_err(|e| format!("{e:?}")).unwrap();
-    assert_eq!(refs(), "", "gone with the run");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A run that works in the user's own folder keeps no earlier result, and says of none.
-#[tokio::test(flavor = "multi_thread")]
-async fn without_a_worktree_no_earlier_result_is_promised() {
-    let script = json!({ "T1": ["write:a.txt"], "C1": ["find"], "C2": ["still"], "C3": ["still"] });
-    let h = harness("critique-no-versions", THREE, script);
-    std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
-    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
-    finish_lead(&h);
+async fn an_issue_left_with_a_reason_stays_open() {
+    let script = json!({ "C1": ["find find"], "C2": ["still"], "lead-told": ["decline:I1", "write:b.txt"] });
+    let (h, run) = changed("critique-declined", THREE, script).await;
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
-    assert!(data_of(&evs, "critique.opened").iter().all(|d| d["version"].is_null()));
-    let told = lead_told(&h).pop().unwrap();
-    assert!(told.contains("从头另做一份") && told.contains("原来那份先别覆盖"), "{told}");
-    assert!(!told.contains("refs/") && !told.contains("都留着") && !told.contains("git "), "{told}");
-    let (detail, _) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "C1" })).await;
-    assert!(!detail.contains("留在"), "{detail}");
-    over(&h, &run);
-}
-
-/// An issue the lead leaves as it is, saying why, is sent back no more and does not count towards
-/// getting nowhere, but it is still open: it keeps the result off the branch. Whoever critiques next is told only that it
-/// was not changed, not why; the user is told both.
-#[tokio::test(flavor = "multi_thread")]
-async fn an_issue_left_with_a_reason_stays_open_and_is_not_counted() {
-    let (h, run) = changed(
-        "critique-declined",
-        THREE,
-        json!({
-            "C1": ["find find"], "C2": ["still"], "C3": ["still"], "C4": ["still"],
-            "lead-told": ["decline:I1", "ok"]
-        }),
-    )
-    .await;
-    wait_delivered(&h.runs, &run).await;
-    let evs = events(&h.runs, &run);
-    // To fix: 2, then 1, 1, 1. Counting I1 too it would be 2, 2, 2 and end a round earlier.
-    let stalled = data_of(&evs, "critique.stalled");
-    assert_eq!((stalled.len(), &stalled[0]["critique"], &stalled[0]["issues"]), (1, &json!("C4"), &json!(["I2"])));
     let sent: Vec<Value> = data_of(&evs, "issue.sent_back").iter().map(|d| d["lead"].clone()).collect();
-    assert_eq!(sent, [json!(["I1", "I2"]), json!(["I2"]), json!(["I2"])], "I1 is not sent back again");
+    assert_eq!(sent, [json!(["I1", "I2"]), json!(["I2"])], "I1 is not sent back again");
     let p = prompt(&evs, "C2", 1);
     assert!(p.contains("- I1：") && p.contains("这条没有改。") && !p.contains("用户要的就是这样"), "{p}");
     let d = delivered(&evs);
     assert_eq!(open(&d), ["I1", "I2"], "{d}");
     assert_eq!(d["issues"][0]["declined"], "用户要的就是这样", "the user reads the reason: {d}");
-    let (state, note) = merge_of(&d);
-    assert!(state == "held" && note.contains("2 个问题没解决"), "{d}");
+    assert_eq!((&d["issues"][0]["reworked"], &d["issues"][1]["reworked"]), (&Value::Null, &json!(true)), "{d}");
+    assert_eq!(merge_of(&d).0, "held", "{d}");
     over(&h, &run);
 }
 
@@ -692,31 +688,10 @@ async fn the_lead_writes_its_conclusion_again_once_the_work_changed() {
     over(&h, &run);
 }
 
-/// Writing it again, the lead changes the result once more: that is looked at once more, and since
-/// its report came after its own change it is not asked again.
+/// Writing it again, the lead changes the result once more, a page it had published too: that starts no
+/// round, and the delivery says that nobody looked since. With no issue left it is merged.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_change_made_while_concluding_is_critiqued_too() {
-    let (h, run) = changed(
-        "critique-conclude-change",
-        THREE,
-        json!({ "T1": ["write:a.txt", "edit:a.txt"], "C1": ["find:T1"], "lead-told": ["write:late.txt", "ok"] }),
-    )
-    .await;
-    wait_delivered(&h.runs, &run).await;
-    let evs = events(&h.runs, &run);
-    assert_eq!((count(&evs, "critique.opened"), count(&evs, "critique.settled")), (3, 1));
-    assert_eq!(lead_told(&h).len(), 1);
-    let d = delivered(&evs);
-    assert!(d["headline"].as_str().unwrap().contains("按现在的成果重写"), "{d}");
-    assert!(d["critique"]["missing"].is_null(), "looked at as it is delivered: {d}");
-    assert_eq!(std::fs::read_to_string(h.repo.join("late.txt")).unwrap(), "lead\n");
-    over(&h, &run);
-}
-
-/// What was found changed the work under a page the lead had published: writing its conclusion again it
-/// brings the page up to date, and the new version is looked at before it is delivered.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_page_brought_up_to_date_while_concluding_is_critiqued_too() {
+async fn a_change_made_while_concluding_starts_no_round() {
     let script = json!({ "T1": ["write:a.txt", "edit:a.txt"], "C1": ["find:T1"], "lead-told": ["publish"] });
     let h = harness("critique-conclude-page", THREE, script);
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -726,32 +701,13 @@ async fn a_page_brought_up_to_date_while_concluding_is_critiqued_too() {
     let evs = events(&h.runs, &run);
     let versions: Vec<Value> = data_of(&evs, "artifact.published").iter().map(|d| d["version"].clone()).collect();
     assert_eq!(versions, [json!(1), json!(2)]);
-    assert_eq!((count(&evs, "critique.opened"), count(&evs, "critique.settled")), (3, 1));
-    let told = &lead_told(&h)[0];
-    assert!(told.contains("发布过的 Artifact 也跟着更新"), "{told}");
-    assert!(prompt(&evs, "C3", 1).contains("- Artifact「季度报告」v2："), "the version it is delivered with");
-    assert!(delivered(&evs)["critique"]["missing"].is_null());
-    over(&h, &run);
-}
-
-/// The lead changes the result again after the fifth round, the last there is: it is delivered, saying
-/// nobody looked since.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_change_after_the_last_round_is_said_in_the_delivery() {
-    let (h, run) = changed(
-        "critique-changed-since",
-        THREE,
-        json!({
-            "C1": ["find:T1 find:T1 find:T1 find:T1 find:T1"], "C2": ["still:I1,I2,I3,I4"], "C3": ["still:I1,I2,I3"],
-            "C4": ["still:I1,I2"], "C5": ["ok"], "lead-told": ["write:late.txt"]
-        }),
-    )
-    .await;
-    wait_delivered(&h.runs, &run).await;
-    let evs = events(&h.runs, &run);
-    assert_eq!((count(&evs, "critique.opened"), count(&evs, "critique.settled")), (5, 1));
+    assert_eq!((count(&evs, "critique.opened"), count(&evs, "critique.settled")), (2, 1));
+    let told = lead_told(&h);
+    assert_eq!(told.len(), 1);
+    assert!(told[0].contains("发布过的 Artifact 也跟着更新") && told[0].contains("改了也没有人再看"), "{}", told[0]);
     let d = delivered(&evs);
-    assert_eq!(d["critique"]["missing"], "changed_since", "{d}");
+    assert_eq!((&d["critique"]["missing"], &d["issues"]), (&json!("changed_since"), &json!([])), "{d}");
+    assert_eq!(merge_of(&d).0, "merged", "{d}");
     over(&h, &run);
 }
 
@@ -782,6 +738,37 @@ async fn what_builds_on_a_critiqued_subtask_waits_for_it() {
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     assert!(!has(&events(&h.runs, &run), "critique.settled"), "nothing in the result changed");
+    over(&h, &run);
+}
+
+/// A subtask's critique has two rounds as well: what the second finds is fixed, and then what builds on
+/// it starts, with the issue still listed. The critique of the whole result comes on top.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_critiqued_subtask_lets_go_after_two_rounds() {
+    let h = harness(
+        "critique-subtask-two",
+        THREE,
+        json!({ "T1": ["edit:a.txt"], "C1": ["find"], "C2": ["still"], "C3": ["still"] }),
+    );
+    let run = start(
+        &h,
+        json!([subtask("T1", "m1", json!({ "critique": true })), subtask("D1", "m1", json!({ "deps": ["T1"] }))]),
+    )
+    .await;
+    wait_until(&h.runs, &run, "D1", |e| subtask_event(e, "subtask.succeeded", "D1")).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!(count(&evs, "critique.opened"), 2);
+    assert_eq!(count(&evs, "attempt.started"), 6, "T1 three times, C1, C2, D1");
+    let p = prompt(&evs, "C2", 1);
+    assert!(p.contains("核对子任务 T1 的成果上一轮的问题改好没有") && p.contains("上一轮之后改过的文件：a.txt"), "{p}");
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    let targets: Vec<Value> =
+        data_of(&evs, "critique.opened").iter().map(|d| d["subtasks"][0]["critique"].clone()).collect();
+    assert_eq!(targets[2..], [json!({ "round": 1 }), json!({ "round": 2 })], "the whole result's own two");
+    let d = delivered(&evs);
+    assert_eq!((&d["critique"]["rounds"], merge_of(&d).0.as_str()), (&json!(2), "merged"), "{d}");
     over(&h, &run);
 }
 
@@ -844,6 +831,23 @@ async fn the_user_may_end_a_critique() {
     let evs = events(&h.runs, &run);
     assert_eq!(count(&evs, "critique.opened"), 1);
     assert_eq!(delivered(&evs)["critique"]["missing"], "skipped");
+    over(&h, &run);
+}
+
+/// Ending the second round leaves what the first found as it is known to be: changed since, and
+/// confirmed by nobody.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_may_end_the_second_round() {
+    let (h, run) = changed("critique-skipped-two", THREE, json!({ "C1": ["find:T1 a.txt"], "C2": ["slow"] })).await;
+    wait_logged(&h, "C2 slow").await;
+    act(&h, &run, json!({ "type": "finish", "subtask": "C2" }));
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!(count(&evs, "critique.opened"), 2);
+    let d = delivered(&evs);
+    assert_eq!(d["critique"]["missing"], "skipped");
+    assert_eq!((open(&d), &d["issues"][0]["reworked"]), (vec!["I1"], &json!(true)), "{d}");
+    assert_eq!(merge_of(&d).0, "held");
     over(&h, &run);
 }
 

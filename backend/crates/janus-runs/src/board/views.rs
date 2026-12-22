@@ -90,13 +90,6 @@ impl Runs {
         {
             let critiques = run.critiques.lock().unwrap();
             out.extend(issue_lines(&critiques, subtask, lang));
-            if let Some((_, at)) = critiques.versions().find(|(id, _)| *id == subtask) {
-                out.push(tr!(
-                    lang,
-                    "它挑错之前的成果留在：{at}",
-                    "The result as it was before this critique is kept at: {at}"
-                ));
-            }
         }
         if !t.amendments.is_empty() {
             let amendments = t.amendments.join(lang.item_sep());
@@ -266,6 +259,7 @@ pub fn stands(i: &Issue, lang: Lang) -> &'static str {
         Standing::Resolved => lang.pick("已解决", "resolved"),
         Standing::Accepted => lang.pick("用户已接受", "accepted by the user"),
         Standing::Declined => lang.pick("没解决，写明不改", "unresolved, stays as it is"),
+        Standing::Reworked => Issue::reworked_words(lang),
         Standing::Open => lang.pick("没解决", "unresolved"),
     }
 }

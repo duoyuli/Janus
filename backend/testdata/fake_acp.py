@@ -4,7 +4,7 @@
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
 "ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "think-fail" (thinks, then fails at once), "plan-fail" (writes a plan, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
-`locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "unresolved" (hands in its result with one
+`locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "leave:<issue>,<file>" (sent back with issues: edits the file and hands in that it left that issue as it was), "unresolved" (hands in its result with one
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
@@ -985,6 +985,11 @@ def prompt(msg):
                 "rawInput": {"file_path": name}}}})
         if wait_cancel(2):
             return {"stopReason": "cancelled"}
+    if outcome.startswith("leave:"):
+        issue, name = outcome.split(":", 1)[1].split(",")
+        edit(sid, name, subtask)
+        hand_in(sid, result(summary=f"{subtask} 改了别的，{issue} 不该改", unchanged=[issue]))
+        return {"stopReason": "end_turn"}
     if outcome.startswith("skill:"):
         # Like an agent using a library skill: it loads janus-skills from the bundle session/new
         # handed it (`BUNDLE`); the catalog there says where each skill's SKILL.md is; read both,
