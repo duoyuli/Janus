@@ -56,8 +56,10 @@ pub(super) static PROFILE: Profile = Profile {
     },
     runtime: &RUNTIME,
     home: "~/.grok",
-    // Grove is the part of it that keeps worktrees.
-    host_paths: &[".grok", ".config/grove", ".local/share/grove", ".agents"],
+    host_paths: &[".grok", ".agents"],
+    // Grove is the part of it that keeps worktrees. It loads skills, rules, MCP servers and hooks
+    // from Cursor's folder by itself, as it does from Claude Code's.
+    never_linked: &[".config/grove", ".local/share/grove", ".cursor"],
     driver: &Grok,
     // Its settings, sign-in, sessions and skills.
     config_dir: ConfigDir::Var("GROK_HOME"),

@@ -837,7 +837,7 @@
 "你加的" = "Added by you";
 "不带给 Agent 的路径" = "Paths Not Shared with Agents";
 "恢复默认" = "Restore Defaults";
-"回到 Janus 默认的清单：常见 Agent 的配置和敏感数据" = "Go back to Janus's own list: common Agents' settings and sensitive data";
+"回到 Janus 默认的清单：Agent 自己的配置" = "Go back to Janus's own list: Agents' own settings";
 "移除后，这个路径会带给 Agent" = "Once removed, this path is shared with agents";
 "试一条命令" = "Try a Command";
 "例如 gh auth status" = "For example, gh auth status";
@@ -1777,7 +1777,7 @@
 "打开仓库" = "Open Repository";
 "还有 %lld 个没导入" = "%lld not imported";
 "导入 %lld 个" = "Import %lld";
-"Agent 和 MCP 服务器能用你终端里的登录和工具，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置或用到敏感数据。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。" = "Agents and MCP servers use the sign-ins and tools of your terminal, and what they change is your real files. These are not shared with them, so your own Agent settings don't mix in and sensitive data isn't used. This is not a security boundary: an Agent can still read them by their full path. Changes apply at once.";
+"Agent 和 MCP 服务器能用你终端里的登录和工具，包括云服务的凭据，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置；想排除别的，可以自己添加。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。" = "Agents and MCP servers use the sign-ins and tools of your terminal, cloud credentials included, and what they change is your real files. These are not shared with them, so your own Agent settings don't mix in; add anything else you want to leave out. This is not a security boundary: an Agent can still read them by their full path. Changes apply at once.";
 "Janus 自己的数据（%@）也不带给 Agent，不能改。" = "Janus's own data (%@) is not shared either; that can't be changed.";
 "这台 Mac 上没有" = "Not on this Mac";
 "从清单移除 %@" = "Remove %@ from the list";
@@ -1814,7 +1814,6 @@
 "反馈问题" = "Report a Problem";
 "到 GitHub 上提。第一行做标题。" = "Goes to GitHub. The first line is the title.";
 "Agent 自己的配置" = "Agents' own settings";
-"敏感数据" = "Sensitive data";
 "保存后自动检查：运行组件、凭据、启动、会话，再真回一句话，进度在它那一行里看。" = "Checked once saved: the runtime, the credentials, the start, the session, then one real reply. Its row shows how it goes.";
 "哪一种" = "Kind";
 "停下的只是用它的人。换成别的以后，数字员工和团队预设不变。" = "Only those using it stop. Switching leaves the digital employees and team presets as they are.";

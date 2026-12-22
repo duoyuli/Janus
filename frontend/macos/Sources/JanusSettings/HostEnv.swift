@@ -16,9 +16,9 @@ package enum HostEnv {
     }
 
     /// Why a path is hidden (`why` of the list, from `Why` in `backend/crates/janus-agents/src/host_env.rs`):
-    /// an agent's own settings or something sensitive by default, or the person added it.
+    /// an agent's own settings by default, or the person added it.
     enum Why: String, CaseIterable {
-        case agent, sensitive, custom
+        case agent, custom
 
         /// Of entry `e`; one this app does not know reads as the person's.
         static func of(_ e: JSON) -> Why { Why(rawValue: e["why"].str) ?? .custom }
@@ -35,7 +35,6 @@ package enum HostEnv {
     static func title(_ why: Why) -> String {
         switch why {
         case .agent: L.text("Agent 自己的配置")
-        case .sensitive: L.text("敏感数据")
         case .custom: L.text("你加的")
         }
     }

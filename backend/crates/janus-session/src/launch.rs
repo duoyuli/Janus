@@ -24,7 +24,7 @@ impl Sessions {
         // typed can point the agent back at the host's own directories.
         // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
         let kind = c.kind;
-        let mut env = self.agents.sandbox_env(id)?;
+        let mut env = self.agents.sandbox_env(id, kind)?;
         env.extend(kind.profile().default_env.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
             let value = v

@@ -8,12 +8,12 @@ use anyhow::Result;
 
 impl Agents {
     /// A fresh user environment for one agent: its own HOME, XDG directories and temp dir
-    /// (`Layout::agent_sandbox`), so any lookup of `~/...` lands in the sandbox instead of the host.
-    pub fn sandbox_env(&self, id: &str) -> Result<Vec<(String, String)>> {
+    /// (`Layout::agent_sandbox`) as `kind` gets it, so any lookup of `~/...` lands in the sandbox instead of the host.
+    pub fn sandbox_env(&self, id: &str, kind: AgentKind) -> Result<Vec<(String, String)>> {
         let sandbox = self.k.cfg.layout.agent_sandbox(id);
         let mut env = sandbox_vars(&sandbox)?;
         // The person's home folder, but what is hidden (sign-ins, tool settings).
-        self.link_host(&sandbox)?;
+        self.link_host(&sandbox, Some(kind))?;
         env.push(("JANUS_AGENT_ID".into(), id.to_string()));
         Ok(env)
     }

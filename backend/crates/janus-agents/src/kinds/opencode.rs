@@ -59,15 +59,10 @@ pub(super) static PROFILE: Profile = Profile {
     },
     runtime: &RUNTIME,
     home: "~/.config/opencode",
-    // Its sign-in and sessions are in `.local/share`, the plugins and skills it downloaded in `.cache`.
-    host_paths: &[
-        ".config/opencode",
-        ".local/share/opencode",
-        ".local/state/opencode",
-        ".cache/opencode",
-        ".opencode",
-        ".agents",
-    ],
+    host_paths: &[".config/opencode", ".agents"],
+    // Its sign-in and sessions are in `.local/share`, where its background service answers in
+    // `.local/state`, the plugins and skills it downloaded in `.cache`.
+    never_linked: &[".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".opencode"],
     driver: &Opencode,
     config_dir: ConfigDir::Var("OPENCODE_CONFIG_DIR"),
     command_var: None,

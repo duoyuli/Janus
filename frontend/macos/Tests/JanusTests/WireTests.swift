@@ -106,14 +106,9 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-solos/src/loops/words.rs", "Shape")))
 }
 
-/// Why a path is hidden from agents: the defaults' reasons, or the person's own.
+/// Why a path is hidden from agents: by default, or the person's own.
 @Test func hiddenPathReasonsMatchTheBackend() throws {
-    let env = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-agents/src/host_env.rs").standardizedFileURL, encoding: .utf8)
-    var whys = Set(env.matches(of: try Regex(#"Why::\w+ => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
-    let own = try #require(env.firstMatch(of: try Regex(#"map_or\("(\w+)", \|\(_, w\)\| w\.as_str\(\)\)"#)))
-    whys.insert(String(try #require(own.output[1].substring)))
-    #expect(Set(HostEnv.Why.allCases.map(\.rawValue)) == whys)
+    #expect(Set(HostEnv.Why.allCases.map(\.rawValue)) == (try backendEnum("Why", in: "crates/janus-agents/src/host_env.rs")))
 }
 
 /// The places a problem's button opens.

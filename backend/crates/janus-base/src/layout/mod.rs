@@ -188,13 +188,10 @@ impl Layout {
         self.tmp().join("servers").join(id)
     }
 
-    /// The HOME of every sandbox there is: each agent's and each MCP server's.
-    pub fn sandbox_homes(&self) -> Vec<PathBuf> {
-        let dirs = |dir: PathBuf| -> Vec<PathBuf> {
-            std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()
-        };
-        let agents = dirs(self.agents()).into_iter().map(|a| a.join("home")).filter(|h| h.is_dir());
-        agents.chain(dirs(self.data().join("library").join("servers"))).collect()
+    /// The HOME of every MCP server there is one for.
+    pub fn server_homes(&self) -> Vec<PathBuf> {
+        let servers = std::fs::read_dir(self.data().join("library").join("servers"));
+        servers.into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()
     }
 
     /// Where a command tried from the settings runs as an agent would (`host_env`), mirrored

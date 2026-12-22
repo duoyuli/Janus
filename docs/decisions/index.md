@@ -75,7 +75,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 ### Agent、权限与数字员工
 
 - [每个 Agent 使用独立的配置目录](20261031-isolated_agent_homes.md)：修改运行环境、配置复制或凭据之前。
-- [Agent 的用户目录镜像用户自己的，只挡列出的路径](20261122-mirror_host_home.md)：修改 Agent 和 MCP 能用的本机内容之前。
+- [Agent 的用户目录镜像用户自己的，只挡列出的路径](20261122-mirror_host_home.md)（部分被取代：默认清单见[只有 8 个路径](20261222-hidden_paths_eight_defaults.md)）：修改 Agent 和 MCP 能用的本机内容之前。
+- [默认只有 8 个 Agent 配置的路径不带给 Agent，Agent 自己的数据始终隔离](20261222-hidden_paths_eight_defaults.md)：想改默认清单、把云服务凭据等再默认排除，或接入新 Agent 决定哪些路径不链接之前。
 - [权限交给 Agent 原生模式](20261031-agent_native_permissions.md)：想在 Janus 层加权限控制之前。
 - [Codex 和 Claude Code 默认不受限运行](20261118-unrestricted_default_mode.md)：修改权限模式默认值之前。
 - [Claude Code 的自定义 API 用环境变量设置](20261120-claude_env_auth.md)（部分被取代：私有变量见[全部显示](20261121-agent_env_visible.md)）：修改 Claude 的认证表单之前。

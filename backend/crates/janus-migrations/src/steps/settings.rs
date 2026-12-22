@@ -1,7 +1,7 @@
 //! Settings' data versions: a Loop's rhythm becoming a schedule (20), the per-path sharing of the
 //! person's home that the mirrored HOME replaced (21), phone access named as the app names it
 //! (96) and gone (131), the one-row settings under one id (111), and the paths hidden from agents
-//! kept as changes to the default list (139).
+//! kept as changes to the default list (139), which became eight paths (141).
 
 use super::super::edit_configs;
 use anyhow::{Context, Result};
@@ -140,9 +140,33 @@ pub fn hidden_paths_are_changes(tx: &Transaction) -> Result<usize> {
         o.insert("removed".into(), serde_json::json!(removed));
         true
     })?;
+    drop_unchanged_hidden_paths(tx)?;
+    Ok(changed)
+}
+
+/// The default list at data version 141.
+const EIGHT_PATHS: &[&str] =
+    &[".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".grok", ".pi"];
+
+/// Data version 141: the default list is where the agents Janus runs keep their setup, and nothing
+/// else. What the person took out of it that is no default any more is forgotten; what they added
+/// stays, and so does a default of now they took out.
+pub fn hidden_defaults_are_eight(tx: &Transaction) -> Result<usize> {
+    let changed = edit_configs(tx, "host_env", |_, o| {
+        let Some(removed) = o.get_mut("removed").and_then(Value::as_array_mut) else { return false };
+        let before = removed.len();
+        removed.retain(|p| p.as_str().is_some_and(|p| EIGHT_PATHS.contains(&p)));
+        removed.len() != before
+    })?;
+    drop_unchanged_hidden_paths(tx)?;
+    Ok(changed)
+}
+
+/// A person who changed nothing of the hidden paths has no row.
+fn drop_unchanged_hidden_paths(tx: &Transaction) -> Result<()> {
     tx.execute(
         "DELETE FROM configs WHERE kind = 'host_env' AND data ->> '$.added' = '[]' AND data ->> '$.removed' = '[]'",
         [],
     )?;
-    Ok(changed)
+    Ok(())
 }

@@ -76,7 +76,7 @@ private let reach: CGFloat = 220
     s.employees = [Employee(["id": "e1", "name": "张一鸣", "duty": "带队", "agent": "a", "lead": true, "group": "产品研发", "usageLine": "还没有用过"]),
                    Employee(["id": "e2", "name": "求伯君", "duty": "写代码", "agent": "a", "group": "产品研发"])]
     s.presets = [Preset(["id": "p", "name": "产品研发", "line": "2 人", "lead": ["employee": "e1"], "seats": [["employee": "e1"], ["employee": "e2"]]])]
-    stores.hostEnv.hostEnv = .loaded(["hidden": [["path": ".codex", "why": "agent", "here": true], ["path": ".aws", "why": "sensitive", "here": true]],
+    stores.hostEnv.hostEnv = .loaded(["hidden": [["path": ".codex", "why": "agent", "here": true], ["path": ".grok", "why": "agent", "here": true]],
                                       "defaults": true, "janus": [".janus"]])
     stores.library.library = ["resources": [["id": "s1", "kind": "skill", "name": "release-notes", "description": "写发布说明"],
                                             ["id": "m1", "kind": "mcp", "name": "linear", "description": "查 issue"]],

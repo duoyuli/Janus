@@ -9,7 +9,7 @@ from scenarios import scenario
 
 @scenario("host-env")
 def host_env(ctx, c):
-    """本机环境：你用户目录里的登录、钥匙串和工具配置链接给 Agent，列出的路径不带：默认是常见 Agent 的配置和敏感数据；只有本机应用能读写；权限页按来由分组，默认的收起；Janus 自己的数据总不带；每次打开这一页重新看本机有哪些；在应用里加一个路径，正在用的会话的用户目录里立刻没有它，移除后又有，本机的文件不动；同一条命令在本机和 Agent 环境里各跑一次，结果一致；恢复默认"""
+    """本机环境：你用户目录里的登录、钥匙串和工具配置链接给 Agent，列出的路径不带：默认正好是 Agent 自己的 8 项配置，云服务凭据照常带；一种 Agent 自己的登录和会话不链接给它，别的 Agent 照常链接；只有本机应用能读写；权限页按来由分组，默认的收起，没有「敏感数据」一组；Janus 自己的数据总不带；每次打开这一页重新看本机有哪些；在应用里加一个路径，正在用的会话的用户目录里立刻没有它，移除后又有，本机的文件不动；同一条命令在本机和 Agent 环境里各跑一次，结果一致；恢复默认"""
     host = ctx.host_home
     files = {".config/gh/hosts.yml": "github.com:\n  user: e2e\n", ".lark-cli/config.json": "{}",
              "Library/Application Support/lark-cli/user.enc": "token", "Library/Keychains/login.keychain-db": "",
@@ -26,13 +26,12 @@ def host_env(ctx, c):
         c(code in (401, 403), f"网页发来的 {method} {path} 被拒绝，只给本机的应用（{code}）")
     v = ctx.api("GET", "/api/host-env")
     hidden = {h["path"]: h for h in v["hidden"]}
-    own = (".codex", ".claude", ".claude.json", ".pi", ".config/opencode", ".local/share/opencode", ".gemini", ".grok")
-    c(all(p in hidden for p in own) and hidden[".claude.json"]["here"] and not hidden[".grok"]["here"],
-      "6 种 Agent 自己的目录都在默认清单里，不管本机有没有")
+    eight = {".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".grok", ".pi"}
+    c(set(hidden) == eight and hidden[".claude.json"]["here"] and not hidden[".grok"]["here"],
+      f"默认清单正好是 8 项，不管本机有没有（{sorted(hidden)}）")
     c(v["janus"] == [".janus"], f"Janus home 在别处，默认位置 ~/.janus 照样不带（{v['janus']}）")
-    c(v["defaults"] and hidden[".codex"]["why"] == "agent" and hidden[".codex"]["here"] and hidden[".agents"]["why"] == "agent"
-      and hidden[".aws"]["why"] == "sensitive" and ".ssh" not in hidden,
-      "清单默认是常见 Agent 的配置和敏感数据，没有 ~/.ssh")
+    c(v["defaults"] and hidden[".codex"]["here"] and {h["why"] for h in v["hidden"]} == {"agent"},
+      "默认的都是 Agent 自己的配置，没有别的来由")
 
     # A session opened now: its home folder is the person's, but what is hidden.
     t = ctx.team("hostenv", members=("m1",))
@@ -43,10 +42,25 @@ def host_env(ctx, c):
         p = os.path.join(home, rel)
         return os.path.islink(p) and os.path.realpath(p) == os.path.realpath(os.path.join(host, rel))
 
-    c(same(".config/gh") and same(".lark-cli") and same("Library/Application Support/lark-cli") and same("Library/Keychains")
+    c(same(".aws") and same(".config/gh") and same(".lark-cli") and same("Library/Application Support/lark-cli") and same("Library/Keychains")
       and same(".zshrc") and not os.path.lexists(os.path.join(home, ".codex")) and not os.path.lexists(os.path.join(home, ".agents"))
-      and not any(os.path.lexists(os.path.join(home, p)) for p in (".aws", ".claude.json", ".local/share/opencode", ".janus")),
-      "会话的用户目录里，登录、钥匙串和配置都链接到本机的同一份，Agent 的配置、~/.aws 和 ~/.janus 不在")
+      and not any(os.path.lexists(os.path.join(home, p)) for p in (".claude.json", ".janus")),
+      "会话的用户目录里，登录、钥匙串、~/.aws 和配置都链接到本机的同一份，Agent 的配置和 ~/.janus 不在")
+
+    # OpenCode's own sign-in, as an earlier version had linked it with this path off the list.
+    data = ".local/share/opencode"
+    c(same(data), "别的 Agent 的用户目录里照常有 OpenCode 的登录和会话")
+    oc = ctx.team("hostenvoc", members=("m1",), member_kind="opencode")
+    oc_home = os.path.join(ctx.home, "data", "agents", oc.member_agent["id"], "home")
+    own = os.path.join(oc_home, data)
+    os.makedirs(own + ".janus-own")
+    with open(os.path.join(own + ".janus-own", "auth.json"), "w") as f:
+        f.write("own")
+    os.symlink(os.path.join(host, data), own)
+    ctx.open_chat(oc.member("m1"), what="OpenCode 的会话打开")
+    with open(os.path.join(own, "auth.json")) as f, open(os.path.join(host, data, "auth.json")) as g:
+        c(not os.path.islink(own) and f.read() == "own" and g.read() == "{}" and not os.path.lexists(own + ".janus-own"),
+          "OpenCode 自己的用户目录里收回了指向本机登录的链接，放回它自己的，本机的文件不动")
 
     if ctx.app:
         st = ctx.app.until(lambda s: ".config/gh" in ((s.get("hostEnv") or {}).get("hidden") or []),
@@ -54,8 +68,8 @@ def host_env(ctx, c):
         c(st["hostEnv"]["defaults"] is False, "改过之后不再是默认列表")
         added, codex = "从清单移除 .config/gh", "从清单移除 .codex"
         st = ctx.app.until(lambda s: added in s["clickable"], "应用里「你加的」展开着，列出 ~/.config/gh")
-        c("Agent 自己的配置" in st["clickable"] and "敏感数据" in st["clickable"] and codex not in st["clickable"],
-          "Janus 默认放的两组收起，只写有几项")
+        c("Agent 自己的配置" in st["clickable"] and "敏感数据" not in st["clickable"] and codex not in st["clickable"],
+          "Janus 默认放的一组收起，只写有几项，没有「敏感数据」")
         st = ctx.app.until(lambda s: codex in s["clickable"], "点开「Agent 自己的配置」，能看到并移除 ~/.codex", "click Agent 自己的配置")
         grok = "从清单移除 .grok"
         c(grok not in st["clickable"], "本机没有的 ~/.grok 不列出")
@@ -68,9 +82,9 @@ def host_env(ctx, c):
     c(not os.path.lexists(os.path.join(home, ".config/gh")) and os.path.exists(os.path.join(host, ".config/gh/hosts.yml")),
       "加上后，正在用的会话的用户目录里立刻没有它，本机的文件不动")
 
-    tried = ctx.api("POST", "/api/host-env/try", {"command": "cat ~/.zshrc && cat ~/.aws/credentials"})
-    c(tried["host"]["code"] == 0 and "secret" in tried["host"]["output"] and tried["agent"]["code"] != 0,
-      f"同一条命令本机能读 ~/.aws，Agent 环境里读不到（{tried['host']['code']} / {tried['agent']['code']}）")
+    tried = ctx.api("POST", "/api/host-env/try", {"command": "cat ~/.zshrc && cat ~/.aws/credentials && cat ~/.codex/config.toml"})
+    c(tried["host"]["code"] == 0 and "secret" in tried["agent"]["output"] and tried["agent"]["code"] != 0,
+      f"同一条命令，Agent 环境里读得到 ~/.aws，读不到 ~/.codex（{tried['host']['code']} / {tried['agent']['code']}）")
     if ctx.app:
         st = ctx.app.until(lambda s: (s.get("hostTry") or {}).get("agent", {}).get("code") == 0, "应用里试一条命令，两边都成功",
                            "host-try cat ~/.lark-cli/config.json")

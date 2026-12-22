@@ -57,10 +57,9 @@ pub(super) static PROFILE: Profile = Profile {
     runtime: &RUNTIME,
     home: "~/.claude",
     // `.claude.json` holds the account and the person's MCP servers, and is beside `.claude`, not in it.
+    host_paths: &[".claude", ".claude.json"],
     // The last is the desktop app's, whose MCP servers Claude Code can take over.
-    host_paths: &[
-        ".claude",
-        ".claude.json",
+    never_linked: &[
         ".claude.json.backup",
         ".config/claude",
         "Library/Caches/claude-cli-nodejs",

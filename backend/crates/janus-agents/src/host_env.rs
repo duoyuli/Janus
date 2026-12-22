@@ -2,12 +2,13 @@
 //! its own (`Layout::agent_sandbox`, `Layout::server_sandbox`) that mirrors the person's: every
 //! entry of their home folder is linked there at the same place, so sign-ins (the macOS keychain,
 //! GitHub CLI, Lark CLI …), toolchains and settings work as in their terminal, and what a tool
-//! refreshes is written back to theirs. Only what is hidden stays out: agents' own settings
-//! (instructions, skills and MCP come from Janus alone) and what the person thinks too risky, in
-//! one list they edit in the settings; Janus's own data is always hidden.
+//! refreshes is written back to theirs. What stays out: the paths in one list the person edits in
+//! the settings, which starts as the agents' setup (instructions, skills and MCP come from Janus
+//! alone); Janus's own data, always; and, in the HOME of each kind of agent, what that kind would
+//! write to or load of the person's by itself (`Profile::never_linked`).
 
-use crate::Agents;
 use crate::kinds::AgentKind;
+use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
@@ -23,54 +24,22 @@ use std::time::Duration;
 /// The id of the one row that holds the person's `Changes`; there is none while they changed nothing.
 const ID: &str = "hidden";
 
-/// Why a path is hidden by default.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Why {
-    /// An agent's own settings: instructions, skills, MCP and sign-in.
-    Agent,
-    /// Credentials or personal data an agent at work has no business with.
-    Sensitive,
-}
-
-impl Why {
-    fn as_str(self) -> &'static str {
-        match self {
-            Why::Agent => "agent",
-            Why::Sensitive => "sensitive",
-        }
+janus_base::wire_enum! {
+    /// Why a path is on the list.
+    pub enum Why {
+        /// Hidden by default: where an agent keeps its instructions, skills, MCP and sign-in.
+        Agent = "agent",
+        /// The person added it.
+        Custom = "custom",
     }
 }
 
-/// What is hidden by default besides the agents Janus runs (`Profile::host_paths`): other agents'
-/// settings, and sensitive data.
-const OTHERS_HIDDEN: &[(&str, Why)] = &[
-    (".codeium", Why::Agent),
-    (".config/github-copilot", Why::Agent),
-    (".copilot", Why::Agent),
-    (".cursor", Why::Agent),
-    (".kiro", Why::Agent),
-    (".qwen", Why::Agent),
-    (".windsurf", Why::Agent),
-    ("Library/Application Support/Cursor", Why::Agent),
-    (".aws", Why::Sensitive),
-    (".azure", Why::Sensitive),
-    (".config/gcloud", Why::Sensitive),
-    (".gnupg", Why::Sensitive),
-    (".kube", Why::Sensitive),
-    (".password-store", Why::Sensitive),
-    ("Library/Application Support/1Password", Why::Sensitive),
-    ("Library/Application Support/Google/Chrome", Why::Sensitive),
-    ("Library/Application Support/Firefox", Why::Sensitive),
-    ("Library/Cookies", Why::Sensitive),
-    ("Library/Mail", Why::Sensitive),
-    ("Library/Messages", Why::Sensitive),
-];
-
-/// The paths hidden by default, whether or not they are on this Mac: what every kind of agent
-/// keeps in the home folder, then `OTHERS_HIDDEN`.
-pub fn default_hidden() -> Vec<(&'static str, Why)> {
-    let agents: BTreeSet<&str> = AgentKind::ALL.iter().flat_map(|k| k.profile().host_paths).copied().collect();
-    agents.into_iter().map(|p| (p, Why::Agent)).chain(OTHERS_HIDDEN.iter().copied()).collect()
+/// The paths hidden by default, whether or not they are on this Mac: where each kind of agent
+/// Janus runs keeps its setup.
+// @project-doc docs/operations/20261031-security.md#agent_paths
+pub fn default_hidden() -> Vec<&'static str> {
+    let paths: BTreeSet<&str> = AgentKind::ALL.iter().flat_map(|k| k.profile().host_paths).copied().collect();
+    paths.into_iter().collect()
 }
 
 /// How the person changed the default list, as stored: what they added and which defaults they took
@@ -85,8 +54,8 @@ impl Changes {
     /// Every path hidden, one inside another included.
     fn all(&self) -> Vec<String> {
         let defaults = default_hidden();
-        let kept = defaults.iter().map(|(p, _)| p.to_string()).filter(|p| !self.removed.contains(p));
-        let added = self.added.iter().filter(|a| !defaults.iter().any(|(p, _)| p == a) || self.removed.contains(a));
+        let kept = defaults.iter().map(|p| p.to_string()).filter(|p| !self.removed.contains(p));
+        let added = self.added.iter().filter(|a| !defaults.iter().any(|p| p == a) || self.removed.contains(a));
         kept.chain(added.cloned()).collect()
     }
 
@@ -101,7 +70,7 @@ impl Changes {
     /// that is now inside a wanted path was not taken out.
     fn to(&self, wanted: &[String]) -> Changes {
         let (defaults, shown) = (default_hidden(), self.shown());
-        let is_default = |p: &String| defaults.iter().any(|(d, _)| d == p);
+        let is_default = |p: &String| defaults.iter().any(|d| d == p);
         let unseen = self.added.iter().filter(|a| !shown.contains(a));
         let added: Vec<String> = wanted.iter().filter(|w| !is_default(w)).chain(unseen).cloned().collect();
         let gone = shown.iter().filter(|p| is_default(p) && !wanted.iter().any(|w| within(p, w)));
@@ -321,10 +290,12 @@ impl Agents {
         Ok(stored.map(serde_json::from_value).transpose().context("读取不带给 Agent 的路径失败")?.unwrap_or_default())
     }
 
-    /// The paths hidden from every sandbox: the person's list, and Janus's own data.
-    pub fn host_hidden(&self) -> Result<Vec<String>> {
+    /// The paths kept out of a sandbox: the person's list, Janus's own data, and in the sandbox of
+    /// an agent what its `kind` never gets linked.
+    fn hidden_from(&self, kind: Option<AgentKind>) -> Result<Vec<String>> {
         let mut hidden = self.hidden_changes()?.all();
         hidden.extend(self.janus_in_host());
+        hidden.extend(kind.into_iter().flat_map(|k| k.profile().never_linked).map(|p| p.to_string()));
         Ok(hidden)
     }
 
@@ -355,11 +326,12 @@ impl Agents {
         }
     }
 
-    /// Mirror the person's home into a sandbox about to be used. Entries that cannot be linked are
+    /// Mirror the person's home into a sandbox about to be used, an agent's of `kind` or, with none,
+    /// one that is no agent's (an MCP server's, the settings' try). Entries that cannot be linked are
     /// written to the log; the process starts without them.
     // @project-doc docs/operations/20261031-security.md#host_env
-    pub fn link_host(&self, sandbox: &Sandbox) -> Result<()> {
-        let hidden = self.host_hidden()?;
+    pub fn link_host(&self, sandbox: &Sandbox, kind: Option<AgentKind>) -> Result<()> {
+        let hidden = self.hidden_from(kind)?;
         let _one = self.host_mirror.0.take();
         for p in mirror(&sandbox.home, &self.k.cfg.host_home, hidden) {
             janus_base::config::log(format!("没能把 {p} 链接进 {}", sandbox.home.display()));
@@ -367,8 +339,8 @@ impl Agents {
         Ok(())
     }
 
-    /// The settings page's view: the hidden list, each path with why it is hidden by default
-    /// (`agent`, `sensitive`, or `custom` for one the person added) and whether it is on this Mac
+    /// The settings page's view: the hidden list, each path with why it is on it
+    /// (`Why`) and whether it is on this Mac
     /// right now; Janus's own data, hidden always; whether the list is still the defaults.
     pub fn host_env(&self) -> Result<Value> {
         let (changes, defaults) = (self.hidden_changes()?, default_hidden());
@@ -376,7 +348,7 @@ impl Agents {
             .shown()
             .iter()
             .map(|p| {
-                let why = defaults.iter().find(|(d, _)| d == p).map_or("custom", |(_, w)| w.as_str());
+                let why = if defaults.iter().any(|d| d == p) { Why::Agent } else { Why::Custom };
                 json!({ "path": p, "why": why, "here": present(&self.k.cfg.host_home.join(p)) })
             })
             .collect();
@@ -402,7 +374,7 @@ impl Agents {
             }
             let defaults = default_hidden();
             for a in &wanted {
-                let inside = |b: &&String| *b != a && within(b, a) && !defaults.iter().any(|(d, _)| d == b);
+                let inside = |b: &&String| *b != a && within(b, a) && !defaults.iter().any(|d| d == b);
                 if let Some(b) = wanted.iter().find(inside) {
                     bail!("~/{b} 在 ~/{a} 里面，加 ~/{a} 就够了");
                 }
@@ -414,15 +386,21 @@ impl Agents {
         } else {
             self.k.db.put_config(ConfigKind::HostEnv, ID, &serde_json::to_value(&changes)?, now_ms())?;
         }
-        for home in self.k.cfg.layout.sandbox_homes() {
-            let sandbox = Sandbox { home: home.clone(), tmp: PathBuf::new() };
-            self.link_host(&sandbox)?;
+        for agent in self.k.db.list::<Agent>()? {
+            let sandbox = self.k.cfg.layout.agent_sandbox(&agent.id);
+            // One that never ran has no HOME yet: its first start makes it.
+            if sandbox.home.is_dir() {
+                self.link_host(&sandbox, Some(agent.kind))?;
+            }
+        }
+        for home in self.k.cfg.layout.server_homes() {
+            self.link_host(&Sandbox { home, tmp: PathBuf::new() }, None)?;
         }
         self.host_env()
     }
 
     /// Run `command` (`/bin/sh -c`) twice: as this Mac's user (Janus's environment, in the home
-    /// folder) and as an agent would (a sandbox of its own, mirrored like an agent's), and say how
+    /// folder) and as an agent would (a sandbox of its own, without what is on the list), and say how
     /// each went, so the person sees whether a tool works for agents.
     pub async fn try_host_command(&self, command: &str) -> Result<Value> {
         if command.trim().is_empty() {
@@ -430,7 +408,7 @@ impl Agents {
         }
         let probe = self.k.cfg.layout.host_probe();
         let env = crate::sandbox::sandbox_vars(&probe)?;
-        self.link_host(&probe)?;
+        self.link_host(&probe, None)?;
         let mut mine: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "HOME").collect();
         mine.push(("HOME".into(), self.k.cfg.host_home.to_string_lossy().to_string()));
         let (host, agent) =
@@ -525,6 +503,17 @@ mod tests {
 
     const KEYCHAIN: &str = "Library/Keychains";
 
+    /// The default list, one by one: nothing more, nothing less.
+    const DEFAULTS: [&str; 8] =
+        [".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".grok", ".pi"];
+
+    /// An agent of `kind` as stored, and its sandbox.
+    fn stored(app: &Agents, id: &str, kind: AgentKind) -> Sandbox {
+        let agent = crate::testkit::test_agent(id, kind.as_str(), json!({}));
+        app.k.db.put_config(ConfigKind::Agent, id, &agent, 0).unwrap();
+        app.k.cfg.layout.agent_sandbox(id)
+    }
+
     /// The list starts as the defaults, is saved whole, changes every sandbox at once and launches
     /// mirror it; Janus home is always hidden; one path inside another is refused.
     #[test]
@@ -539,21 +528,33 @@ mod tests {
         assert_eq!(v["defaults"], true);
         let codex = v["hidden"].as_array().unwrap().iter().find(|h| h["path"] == ".codex").unwrap();
         assert_eq!((codex["why"].as_str(), codex["here"].as_bool()), (Some("agent"), Some(true)));
-        assert!(v["hidden"].as_array().unwrap().iter().any(|h| h["path"] == ".aws" && h["why"] == "sensitive"));
 
-        let agent = app.k.cfg.layout.agent_sandbox("a1");
-        app.link_host(&agent).unwrap();
-        assert!(ours(&agent.home.join(".config/gh"), &home.join(".config/gh")));
-        assert!(!present(&agent.home.join(".codex")) && !present(&agent.home.join(".aws")));
+        let agent = stored(&app, "a1", AgentKind::Codex);
+        app.link_host(&agent, Some(AgentKind::Codex)).unwrap();
+        let server = app.k.cfg.layout.server_sandbox("m1");
+        app.link_host(&server, None).unwrap();
+        for at in [&agent.home, &server.home] {
+            assert!(ours(&at.join(".config/gh"), &home.join(".config/gh")));
+            assert!(ours(&at.join(".aws"), &home.join(".aws")), "credentials are not hidden by default");
+            assert!(!present(&at.join(".codex")));
+        }
 
-        let v = app.save_host_env(&json!({ "paths": [".codex", "~/.config/gh", "notes"] })).unwrap();
+        let v = app.save_host_env(&json!({ "paths": [".codex", "~/.config/gh", ".aws", "notes"] })).unwrap();
         assert_eq!(v["defaults"], false);
         let list: Vec<_> =
             v["hidden"].as_array().unwrap().iter().map(|h| (h["path"].as_str(), h["why"].as_str())).collect();
         let of = |path, why| (Some(path), Some(why));
-        assert_eq!(list, [of(".codex", "agent"), of(".config/gh", "custom"), of("notes", "custom")]);
-        assert!(!present(&agent.home.join(".config/gh")), "hidden at once in a sandbox already there");
-        assert!(ours(&agent.home.join(".aws"), &home.join(".aws")), "no longer hidden");
+        assert_eq!(
+            list,
+            [of(".codex", "agent"), of(".config/gh", "custom"), of(".aws", "custom"), of("notes", "custom")]
+        );
+        for at in [&agent.home, &server.home] {
+            assert!(!present(&at.join(".config/gh")) && !present(&at.join(".aws")), "hidden at once in every sandbox");
+        }
+        app.save_host_env(&json!({ "paths": [] })).unwrap();
+        for at in [&agent.home, &server.home] {
+            assert!(ours(&at.join(".aws"), &home.join(".aws")) && ours(&at.join(".codex"), &home.join(".codex")));
+        }
 
         // A full path in the home folder, as the open panel picks it, is made relative.
         let full = home.join(".aws").to_string_lossy().to_string();
@@ -575,76 +576,115 @@ mod tests {
         v["hidden"].as_array().unwrap().iter().map(|h| h["path"].as_str().unwrap()).collect()
     }
 
-    /// What each kind of agent keeps in the home folder is hidden by default, named here one by one
-    /// so that none goes missing: a new kind has to be added to this list too.
+    /// The defaults are exactly eight paths. What each kind of agent never gets linked is named here
+    /// one by one, so that none goes missing: a new kind has to be added to this list too.
     #[test]
-    fn every_agents_own_paths_are_hidden_by_default() {
-        let own = |kind: AgentKind| -> &[&str] {
+    fn eight_paths_are_hidden_by_default_and_each_kind_never_gets_its_own() {
+        let never = |kind: AgentKind| -> &[&str] {
             match kind {
-                AgentKind::Codex => &[".codex", ".config/codex", ".agents"],
+                AgentKind::Codex => &[".config/codex"],
                 AgentKind::Claude => &[
-                    ".claude",
-                    ".claude.json",
                     ".claude.json.backup",
                     ".config/claude",
                     "Library/Caches/claude-cli-nodejs",
                     "Library/Application Support/Claude",
                 ],
-                AgentKind::Pi => &[".pi", ".agents"],
-                AgentKind::Opencode => &[
-                    ".config/opencode",
-                    ".local/share/opencode",
-                    ".local/state/opencode",
-                    ".cache/opencode",
-                    ".opencode",
-                    ".agents",
-                ],
-                AgentKind::Antigravity => &[".gemini"],
-                AgentKind::Grok => &[".grok", ".config/grove", ".local/share/grove", ".agents"],
+                AgentKind::Pi | AgentKind::Antigravity => &[],
+                AgentKind::Opencode => {
+                    &[".local/share/opencode", ".local/state/opencode", ".cache/opencode", ".opencode"]
+                }
+                AgentKind::Grok => &[".config/grove", ".local/share/grove", ".cursor"],
             }
         };
-        let defaults = default_hidden();
+        assert_eq!(default_hidden(), DEFAULTS);
         for kind in AgentKind::ALL.iter().copied() {
-            assert_eq!(kind.profile().host_paths, own(kind), "{kind:?}");
-            for p in own(kind) {
-                assert!(defaults.contains(&(p, Why::Agent)), "{kind:?}: ~/{p}");
+            assert_eq!(kind.profile().never_linked, never(kind), "{kind:?}");
+            for p in never(kind) {
+                assert_eq!(normalize(p).unwrap(), *p);
+                assert!(!DEFAULTS.iter().any(|d| within(p, d)), "{kind:?}: ~/{p} is on the list already");
             }
         }
-        for (p, _) in &defaults {
-            assert_eq!(normalize(p).unwrap(), *p);
-            assert!(!defaults.iter().any(|(o, _)| o != p && within(p, o)), "{p} is on the list once");
+        for p in DEFAULTS {
+            assert_eq!(normalize(p).unwrap(), p);
+            assert!(!DEFAULTS.iter().any(|o| *o != p && within(p, o)), "{p} is on the list once");
         }
         // In the home folder itself, not in `.claude`.
         assert!(!within(".claude.json", ".claude"));
     }
 
+    /// An agent never gets the person's own data of its kind, whatever the list says: it writes to
+    /// its own. An agent of another kind, and an MCP server, gets it like the rest of the home.
+    #[test]
+    fn an_agent_never_writes_to_the_persons_data_of_its_kind() {
+        let dir = janus_base::testkit::scratch::dir("an_agent_never_writes_to_the_persons_data_of_its_kind");
+        let app = crate::testkit::agents(&dir.join("janus"));
+        let home = app.k.cfg.host_home.clone();
+        let all: BTreeSet<&str> = AgentKind::ALL.iter().flat_map(|k| k.profile().never_linked).copied().collect();
+        for p in &all {
+            std::fs::create_dir_all(home.join(p)).unwrap();
+            std::fs::write(home.join(p).join("data"), "theirs").unwrap();
+        }
+        let server = app.k.cfg.layout.server_sandbox("m1");
+        app.link_host(&server, None).unwrap();
+        // Once as the list is by default, once with nothing on it, which every sandbox follows.
+        for list in [Value::Null, json!([])] {
+            app.save_host_env(&json!({ "paths": list })).unwrap();
+            for kind in AgentKind::ALL.iter().copied() {
+                let sandbox = stored(&app, kind.as_str(), kind);
+                app.sandbox_env(kind.as_str(), kind).unwrap();
+                for p in &all {
+                    let own = kind.profile().never_linked.contains(p);
+                    assert_eq!(reaches(&sandbox.home.join(p), &home.join(p)), !own, "{kind:?}: ~/{p} with {list}");
+                }
+                for p in kind.profile().never_linked {
+                    std::fs::create_dir_all(sandbox.home.join(p)).unwrap();
+                    std::fs::write(sandbox.home.join(p).join("data"), "own").unwrap();
+                }
+            }
+            for p in &all {
+                assert!(reaches(&server.home.join(p), &home.join(p)), "an MCP server: ~/{p}");
+                assert_eq!(std::fs::read_to_string(home.join(p).join("data")).unwrap(), "theirs", "~/{p}");
+            }
+        }
+        // A change of the list goes by the kind of each agent too.
+        app.save_host_env(&json!({ "paths": ["notes"] })).unwrap();
+        for kind in AgentKind::ALL {
+            let sandbox = app.k.cfg.layout.agent_sandbox(kind.as_str());
+            for p in kind.profile().never_linked {
+                assert_eq!(std::fs::read_to_string(sandbox.home.join(p).join("data")).unwrap(), "own", "{kind:?}: {p}");
+            }
+        }
+    }
+
+    /// Whether `at` is the same file or folder as `target`, linked itself or through a folder above.
+    fn reaches(at: &Path, target: &Path) -> bool {
+        at.canonicalize().is_ok_and(|a| a == target.canonicalize().unwrap())
+    }
+
     /// Someone who changed the list still gets the defaults they never saw, what they took out
-    /// stays out, and only `null` brings it back.
+    /// stays out, and only `null` brings it back, to the eight.
     #[test]
     fn a_changed_list_follows_the_defaults() {
         let dir = janus_base::testkit::scratch::dir("a_changed_list_follows_the_defaults");
         let app = crate::testkit::agents(&dir);
+        assert_eq!(paths(&app.host_env().unwrap()), DEFAULTS);
         // As if every other default had come since.
-        app.k.db.put_config(ConfigKind::HostEnv, ID, &json!({ "added": ["notes"], "removed": [".gnupg"] }), 0).unwrap();
+        app.k.db.put_config(ConfigKind::HostEnv, ID, &json!({ "added": ["notes"], "removed": [".pi"] }), 0).unwrap();
         let v = app.host_env().unwrap();
-        for p in [".grok", ".claude.json", ".local/share/opencode", ".aws", "notes"] {
-            assert!(paths(&v).contains(&p), "{p}");
-        }
-        assert!(!paths(&v).contains(&".gnupg"));
+        assert_eq!(paths(&v), [&DEFAULTS[..7], &["notes"]].concat());
         assert_eq!(v["defaults"], false);
         // Another change does not bring it back; adding it does.
-        let mut next: Vec<&str> = paths(&v).into_iter().filter(|p| *p != ".aws").collect();
+        let mut next: Vec<&str> = paths(&v).into_iter().filter(|p| *p != ".grok").collect();
         let v = app.save_host_env(&json!({ "paths": next })).unwrap();
-        assert!(!paths(&v).contains(&".gnupg") && !paths(&v).contains(&".aws"));
-        next.push(".gnupg");
+        assert_eq!(paths(&v), [&DEFAULTS[..6], &["notes"]].concat());
+        next.push(".pi");
         let v = app.save_host_env(&json!({ "paths": next })).unwrap();
-        assert!(paths(&v).contains(&".gnupg") && !paths(&v).contains(&".aws"));
+        assert!(paths(&v).contains(&".pi") && !paths(&v).contains(&".grok"));
         let v = app.save_host_env(&json!({ "paths": null })).unwrap();
-        assert!(paths(&v).contains(&".aws") && !paths(&v).contains(&"notes") && v["defaults"] == true);
+        assert_eq!((paths(&v), v["defaults"].as_bool()), (DEFAULTS.to_vec(), Some(true)));
         // Changed back by hand is the defaults too.
-        let all: Vec<&str> = paths(&v);
-        app.save_host_env(&json!({ "paths": all[1..] })).unwrap();
-        assert_eq!(app.save_host_env(&json!({ "paths": all })).unwrap()["defaults"], true);
+        app.save_host_env(&json!({ "paths": DEFAULTS[1..] })).unwrap();
+        assert_eq!(app.save_host_env(&json!({ "paths": DEFAULTS })).unwrap()["defaults"], true);
     }
 
     /// A folder the person adds over defaults stands for them on the list; taken out again, they
@@ -663,37 +703,52 @@ mod tests {
         assert_eq!((paths(&v), v["defaults"].as_bool()), (before, Some(true)));
     }
 
-    /// An agent's paths linked into a sandbox while they were not on the list go when it next
-    /// starts: only the link, never what it points to, and what the agent had there itself is back.
+    /// OpenCode's data linked into its sandbox while the person had it off the list goes when the
+    /// agent next starts: only the link, never what it points to, and what the agent had there
+    /// itself is back. An agent of another kind gets it now, its own kept aside.
     #[test]
-    fn links_to_agents_own_paths_are_taken_back() {
-        let dir = janus_base::testkit::scratch::dir("links_to_agents_own_paths_are_taken_back");
+    fn links_to_an_agents_own_data_are_taken_back() {
+        let dir = janus_base::testkit::scratch::dir("links_to_an_agents_own_data_are_taken_back");
         let app = crate::testkit::agents(&dir.join("janus"));
         let home = app.k.cfg.host_home.clone();
-        let sandbox = app.k.cfg.layout.agent_sandbox("oc");
-        let theirs = [".local/share/opencode/auth.json", ".local/state/opencode/model.json", ".grok/auth.json"];
-        for f in theirs.iter().chain(&["Library/Caches/claude-cli-nodejs/log", "Library/Caches/pip/x"]) {
+        let (opencode, codex) = (stored(&app, "oc", AgentKind::Opencode), stored(&app, "cx", AgentKind::Codex));
+        let theirs = [
+            ".local/share/opencode/auth.json",
+            ".local/state/opencode/service.json",
+            ".cache/opencode/models.json",
+            ".aws/credentials",
+        ];
+        for f in theirs {
             std::fs::create_dir_all(home.join(f).parent().unwrap()).unwrap();
             std::fs::write(home.join(f), "theirs").unwrap();
         }
-        let own = sandbox.home.join(".local/share/opencode/auth.json");
-        std::fs::create_dir_all(own.parent().unwrap()).unwrap();
-        std::fs::write(&own, "own").unwrap();
-        // The mirror as it was made without them on the list.
-        assert!(mirror(&sandbox.home, &home, vec![]).is_empty());
-        assert_eq!(std::fs::read_to_string(&own).unwrap(), "theirs");
-        assert!(ours(&sandbox.home.join("Library/Caches"), &home.join("Library/Caches")));
-
-        app.sandbox_env("oc").unwrap();
-        assert_eq!(std::fs::read_to_string(&own).unwrap(), "own", "signed in as it was in Janus");
-        for p in [".local/state/opencode", ".grok", "Library/Caches/claude-cli-nodejs"] {
-            assert!(!present(&sandbox.home.join(p)), "{p}");
+        let own = |s: &Sandbox| s.home.join(theirs[0]);
+        for s in [&opencode, &codex] {
+            std::fs::create_dir_all(own(s).parent().unwrap()).unwrap();
+            std::fs::write(own(s), "own").unwrap();
         }
-        assert!(ours(&sandbox.home.join("Library/Caches/pip"), &home.join("Library/Caches/pip")), "the rest stays");
-        std::fs::write(&own, "own, renewed").unwrap();
+        // The mirror as it was made with these three taken out of the list, and a session of then.
+        let eight: Vec<String> = DEFAULTS.iter().map(|p| p.to_string()).collect();
+        assert!(mirror(&opencode.home, &home, eight).is_empty());
+        assert_eq!(std::fs::read_to_string(own(&opencode)).unwrap(), "theirs");
+        std::fs::write(own(&opencode).with_file_name("opencode.db"), "a session of then").unwrap();
+
+        app.sandbox_env("oc", AgentKind::Opencode).unwrap();
+        assert_eq!(std::fs::read_to_string(own(&opencode)).unwrap(), "own", "signed in as it was in Janus");
+        assert!(!present(&aside(own(&opencode).parent().unwrap())), "put back, not copied");
+        for p in [".local/state/opencode", ".cache/opencode"] {
+            assert!(!present(&opencode.home.join(p)), "{p}");
+        }
+        assert!(ours(&opencode.home.join(".aws"), &home.join(".aws")), "the rest is linked");
+        std::fs::write(own(&opencode), "own, renewed").unwrap();
+        app.sandbox_env("cx", AgentKind::Codex).unwrap();
+        assert_eq!(std::fs::read_to_string(own(&codex)).unwrap(), "theirs", "another kind runs the person's");
+        assert_eq!(std::fs::read_to_string(aside(own(&codex).parent().unwrap()).join("auth.json")).unwrap(), "own");
         for f in theirs {
             assert_eq!(std::fs::read_to_string(home.join(f)).unwrap(), "theirs", "{f}");
         }
+        let session = home.join(".local/share/opencode/opencode.db");
+        assert_eq!(std::fs::read_to_string(session).unwrap(), "a session of then", "what it wrote there stays");
     }
 
     /// Janus's data is never mirrored: the default place, whichever home is in use, and the home in
@@ -713,7 +768,7 @@ mod tests {
             assert_eq!(app.host_env().unwrap()["janus"], json!(said), "{}", home.display());
             app.save_host_env(&json!({ "paths": [] })).unwrap();
             let agent = app.k.cfg.layout.agent_sandbox("a1");
-            app.link_host(&agent).unwrap();
+            app.link_host(&agent, Some(AgentKind::Codex)).unwrap();
             for p in &said {
                 assert!(!present(&agent.home.join(p)), "{p} with the home in {}", home.display());
                 let err = app.save_host_env(&json!({ "paths": [format!("{p}/data")] })).unwrap_err().to_string();
@@ -727,12 +782,12 @@ mod tests {
     async fn a_command_runs_as_the_person_and_as_an_agent() {
         let dir = janus_base::testkit::scratch::dir("a_command_runs_as_the_person_and_as_an_agent");
         let app = crate::testkit::agents(&dir);
-        std::fs::create_dir_all(app.k.cfg.host_home.join(".aws")).unwrap();
-        std::fs::write(app.k.cfg.host_home.join(".aws/config"), "aws").unwrap();
+        std::fs::create_dir_all(app.k.cfg.host_home.join(".codex")).unwrap();
+        std::fs::write(app.k.cfg.host_home.join(".codex/config.toml"), "codex").unwrap();
         std::fs::write(app.k.cfg.host_home.join(".gitconfig"), "git").unwrap();
-        let v = app.try_host_command("cat ~/.gitconfig && cat ~/.aws/config").await.unwrap();
-        assert_eq!((v["host"]["code"].as_i64(), v["host"]["output"].as_str()), (Some(0), Some("gitaws")));
-        assert_eq!(v["agent"]["code"].as_i64(), Some(1), "~/.aws is hidden by default: {v}");
+        let v = app.try_host_command("cat ~/.gitconfig && cat ~/.codex/config.toml").await.unwrap();
+        assert_eq!((v["host"]["code"].as_i64(), v["host"]["output"].as_str()), (Some(0), Some("gitcodex")));
+        assert_eq!(v["agent"]["code"].as_i64(), Some(1), "~/.codex is hidden by default: {v}");
         assert!(v["agent"]["output"].as_str().unwrap().starts_with("git"), "{v}");
         assert!(app.try_host_command("  ").await.is_err());
     }

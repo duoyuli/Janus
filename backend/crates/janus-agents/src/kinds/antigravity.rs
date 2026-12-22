@@ -68,6 +68,8 @@ pub(super) static PROFILE: Profile = Profile {
     runtime: &RUNTIME,
     home: "~/.gemini",
     host_paths: &[".gemini"],
+    // It reads other agents' settings only when the person has it import them.
+    never_linked: &[],
     driver: &Antigravity,
     config_dir: ConfigDir::Flag("--gemini-dir"),
     command_var: None,

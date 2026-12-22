@@ -877,6 +877,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::acceptances::deliveries_are_not_accepted),
         ],
     },
+    Migration {
+        version: 141,
+        name: "不带给 Agent 的路径默认只留 8 项（~/.agents、~/.claude、~/.claude.json、~/.codex、~/.config/opencode、~/.gemini、~/.grok、~/.pi），其他 Agent 的配置和敏感数据不再默认列入：去掉过的默认项（removed）里已经不是默认的删掉，自己加的（added）不变，没有改动的不再存",
+        steps: &[Step::Custom(steps::settings::hidden_defaults_are_eight)],
+    },
 ];
 
 /// The data version this build reads and writes.

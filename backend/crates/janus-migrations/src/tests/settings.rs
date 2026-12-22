@@ -89,17 +89,13 @@ fn hidden_paths_become_changes() {
         "Library/Mail",
         "Library/Messages",
     ];
-    let stored = |conn: &Connection| -> Option<Value> {
-        let row = conn.query_row("SELECT data FROM configs WHERE kind = 'host_env'", [], |r| r.get::<_, String>(0));
-        row.optional().unwrap().map(|t| serde_json::from_str(&t).unwrap())
-    };
     let but = |out: &[&str], more: &[&str]| -> Vec<String> {
         OTHERS.iter().filter(|p| !out.contains(p)).chain(more).map(|p| p.to_string()).collect()
     };
     let path = temp_path("hidden-paths");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(stored(&conn), None, "a new database: the defaults");
+    assert_eq!(hidden_changes(&conn), None, "a new database: the defaults");
 
     let changes = |added: &[&str], removed: &[&str]| Some(json!({ "added": added, "removed": removed }));
     for (what, paths, after) in [
@@ -175,11 +171,74 @@ fn hidden_paths_become_changes() {
             [json!({ "paths": paths }).to_string()],
         )
         .unwrap();
-        rewind(&conn, 138);
-        open_db(&path).unwrap();
-        assert_eq!(stored(&conn), after, "{what}");
-        rewind(&conn, 138);
-        open_db(&path).unwrap();
-        assert_eq!(stored(&conn), after, "{what}: a second run changes nothing");
+        // The step alone: version 141 forgets most of what it says was taken out.
+        for again in ["", ": a second run changes nothing"] {
+            let tx = conn.unchecked_transaction().unwrap();
+            steps::settings::hidden_paths_are_changes(&tx).unwrap();
+            tx.commit().unwrap();
+            assert_eq!(hidden_changes(&conn), after, "{what}{again}");
+        }
     }
+}
+
+/// Version 141: of what a person took out of the default list, only what is still a default is
+/// kept; what they added stays as it is; someone left with no change has no row. A list from before
+/// version 139 ends up the same way.
+#[test]
+fn defaults_that_went_leave_the_hidden_changes() {
+    let path = temp_path("eight-hidden-paths");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let changes = |added: &[&str], removed: &[&str]| json!({ "added": added, "removed": removed });
+    // Everything but the eight taken out by hand, as a list cut down to them in v2026.12.22.1-rc.8.
+    let cut = [
+        ".cache/opencode",
+        ".claude.json.backup",
+        ".config/claude",
+        ".config/codex",
+        ".config/grove",
+        ".local/share/grove",
+        ".local/share/opencode",
+        ".local/state/opencode",
+        ".opencode",
+        "Library/Application Support/Claude",
+        "Library/Caches/claude-cli-nodejs",
+        ".cursor",
+        ".aws",
+        ".gnupg",
+        ".kube",
+        "Library/Messages",
+    ];
+    for (what, from, before, after) in [
+        ("cut down to the eight", 140, changes(&[], &cut), None),
+        ("cut down, one added", 140, changes(&[".claude-third"], &cut), Some(changes(&[".claude-third"], &[]))),
+        ("only added", 140, changes(&["notes", ".ssh"], &[]), Some(changes(&["notes", ".ssh"], &[]))),
+        (
+            "a default of now taken out",
+            140,
+            changes(&["notes"], &[".aws", ".gemini", ".local/share/opencode"]),
+            Some(changes(&["notes"], &[".gemini"])),
+        ),
+        ("a whole list", 138, json!({ "paths": [".aws", ".codex", "notes"] }), Some(changes(&["notes"], &[]))),
+        ("a whole list of defaults only", 138, json!({ "paths": [".aws", ".codex"] }), None),
+    ] {
+        conn.execute("DELETE FROM configs WHERE kind = 'host_env'", []).unwrap();
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('host_env', 'hidden', ?1, 0)",
+            [before.to_string()],
+        )
+        .unwrap();
+        rewind(&conn, from);
+        open_db(&path).unwrap();
+        assert_eq!(hidden_changes(&conn), after, "{what}");
+        rewind(&conn, 140);
+        open_db(&path).unwrap();
+        assert_eq!(hidden_changes(&conn), after, "{what}: a second run changes nothing");
+    }
+}
+
+/// The stored changes to the hidden paths; none when there is no row.
+fn hidden_changes(conn: &Connection) -> Option<Value> {
+    let row = conn.query_row("SELECT data FROM configs WHERE kind = 'host_env'", [], |r| r.get::<_, String>(0));
+    row.optional().unwrap().map(|t| serde_json::from_str(&t).unwrap())
 }

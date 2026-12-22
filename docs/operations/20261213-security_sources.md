@@ -60,7 +60,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 - **配置和登录在隔离目录**：`GROK_HOME` 指向 Agent 自己的配置目录，`auth.json`、会话和缓存都在里面；隔离 HOME 里默认没有用户的 `~/.grok`。复制本机配置时，自定义模型的 Key 随 `config.toml` 进入这个目录，见[复制本机配置](20261031-security.md#local_config_import)。
 - **不询问，也不问用户问题**：Grok 在 ACP 里没有权限模式，每个会话以 `_meta.yoloMode` 运行（工具调用不询问），和 Codex、Claude Code 的默认模式一样不受限；它问用户问题的工具用 `_meta.askUserQuestion: false` 关掉。
 - **项目的文件夹信任**：没有终端时 Grok 默认不信任带 `AGENTS.md`、`.grok/` 等文件的项目，会跳过其中的指令、Skill 和 MCP。Janus 设 `GROK_FOLDER_TRUST=0`，项目自己的配置和其他 Agent 一样生效。
-- **兼容目录**：Grok 默认读 `~/.claude`、`~/.cursor`、`~/.agents` 中的 Skill、MCP 和指令，这些都在隐藏列表里；用户把它们移出隐藏列表时，Grok 会用上。
+- **兼容目录**：Grok 默认读 `~/.claude`、`~/.cursor`、`~/.agents` 中的 Skill、MCP 和指令。`~/.claude` 和 `~/.agents` 默认在「不带给 Agent 的路径」里，用户移出去时 Grok 会用上；`~/.cursor` 始终不链接进 Grok 的隔离 HOME，见[各 Agent 在本机的位置](20261031-security.md#agent_paths)。
 
 <a id="computer_use"></a>
 ## Codex 操作电脑

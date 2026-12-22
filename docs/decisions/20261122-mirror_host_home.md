@@ -1,6 +1,6 @@
 # ADR：Agent 的用户目录镜像用户自己的，只挡列出的路径
 
-- 状态：已采纳（accepted），记录于 2026-11-22。取代 [ADR：用户自己选择共享给 Agent 的本机登录和工具配置](20261122-share_host_env.md)；补充 [ADR：每个 Agent 使用独立的配置目录](20261031-isolated_agent_homes.md)。第 2 条和「后果」里清单的内容与存法已经改变：默认项取自每种 Agent 的 Profile，库里只存用户的增删，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
+- 状态：已采纳（accepted），记录于 2026-11-22。取代 [ADR：用户自己选择共享给 Agent 的本机登录和工具配置](20261122-share_host_env.md)；补充 [ADR：每个 Agent 使用独立的配置目录](20261031-isolated_agent_homes.md)。第 2 条的默认清单被 [ADR：默认只有 8 个 Agent 配置的路径不带给 Agent](20261222-hidden_paths_eight_defaults.md) 取代，云服务凭据等不再默认挡住；「后果」里的存法也已改变，库里只存用户的增删，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
 - 相关文档：[安全边界：本机环境](../operations/20261031-security.md#host_env)、[配置：传给 Agent 的变量](../interfaces/20261031-configuration.md#agent_env)、[macOS 应用：本机环境](../architecture/20261217-macos_settings.md#host_env)。
 
 ## 背景

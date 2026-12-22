@@ -6,8 +6,8 @@ import SwiftUI
 
 /// 不带给 Agent 的路径 and 试一条命令, in Settings › 权限: everything in the person's home folder is
 /// linked into every agent's and MCP server's HOME, so their sign-ins, toolchains and settings work
-/// there as in their terminal, except the paths in one list: agents' own settings and sensitive
-/// data to begin with, then whatever the person adds or takes out (each row's ×). It only decides
+/// there as in their terminal, except the paths in one list: agents' own settings to begin
+/// with, then whatever the person adds or takes out (each row's ×). It only decides
 /// where tools look, not what can be read. The list is under why each path is on it, what Janus put
 /// there folded; below, folded too, a command can be tried as the person and as an agent, to see
 /// whether a tool works for agents. Changes apply at once, sessions already running included.
@@ -23,7 +23,7 @@ struct HostEnvView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsBlock(L.text("不带给 Agent 的路径"), note: L.text("Agent 和 MCP 服务器能用你终端里的登录和工具，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置或用到敏感数据。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。")) {
+            SettingsBlock(L.text("不带给 Agent 的路径"), note: L.text("Agent 和 MCP 服务器能用你终端里的登录和工具，包括云服务的凭据，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置；想排除别的，可以自己添加。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。")) {
                 LoadableView(state: hostEnv.hostEnv, style: .note, store: store, retry: { await hostEnv.loadHostEnv() }) { list($0) }
             }
             // Open while it has something to show.
@@ -50,7 +50,7 @@ struct HostEnvView: View {
                     .help(L.text("在用户目录里选不带给 Agent 的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示"))
                 Button(L.text("恢复默认")) { Task { await hostEnv.hideFromAgents(nil) } }
                     .disabled(env["defaults"].bool == true)
-                    .help(L.text("回到 Janus 默认的清单：常见 Agent 的配置和敏感数据"))
+                    .help(L.text("回到 Janus 默认的清单：Agent 自己的配置"))
             }
             .buttonStyle(.line).controlSize(.small)
             .padding(.top, 14)
