@@ -76,7 +76,7 @@ impl LoopTool {
                 let (about, goal) = match dispatches {
                     Dispatches::Chats => (
                         t(
-                            "为会改变东西的事（代码、文档、配置）在这个项目里开一个对话，交给定好的那个人去做。一件事一个 key，不要换个 key 再派同一件事。用派出过的 key 再调用不会另开：goal 作为新情况转告到那个对话。对方回复时会唤醒你并带上回复；那是对话的回复，不是经过验收的交付，用户也可能在那个对话里接着说。",
+                            "为会改变东西的事（代码、文档、配置）在这个项目里开一个对话，交给定好的那个人去做。一件事一个 key，不要换个 key 再派同一件事。用派出过的 key 再调用不会另开：goal 作为新情况转告到那个对话。对方回复时会唤醒你并带上回复；那是对话的回复，没有人核对过，用户也可能在那个对话里接着说。",
                             "Open a chat in this project, with the person set to do it, for anything that changes things (code, documents, configuration). One key per thing: do not dispatch the same thing again under another key. A call with a key already dispatched opens nothing: goal goes to that chat as news. Their reply wakes you and comes with it; it is what the chat says, not a delivery anyone checked, and the person may go on talking in that chat.",
                         ),
                         t(

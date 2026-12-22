@@ -116,7 +116,7 @@ async fn a_loop_opens_one_chat_a_key_and_hears_its_reply() {
     let woke = events(&h.solos, &solo).into_iter().rfind(|e| e.kind.as_str() == "loop.woke").unwrap();
     assert_eq!(woke.data.unwrap()["reason"], "dispatch");
     let prompt = wake_prompts(&h.dir).pop().unwrap();
-    assert!(prompt.contains("不是经过验收的交付") && !prompt.contains("已交付"), "{prompt}");
+    assert!(prompt.contains("这是对话的回复，没有人核对过") && !prompt.contains("已交付"), "{prompt}");
     assert!(prompt.contains(&format!("- {chat}（key ci:1）：回复了\n  回复：")), "{prompt}");
     let end = ends(&h, &solo).pop().unwrap();
     assert_eq!((end["chat"].as_str(), end["end"].as_str()), (Some(chat.as_str()), Some("replied")));

@@ -215,10 +215,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     let prompt = wake_prompts(&h.dir).pop().unwrap();
     let delivered = events(&h.app, &a).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
     let summary = delivered.data.unwrap()["summary"].as_str().unwrap().to_string();
-    assert!(
-        prompt.contains(&format!("- {a}（key a）：已交付，用户在收件箱里验收\n  {}", clip(summary.trim(), 600))),
-        "{prompt}"
-    );
+    assert!(prompt.contains(&format!("- {a}（key a）：已交付\n  {}", clip(summary.trim(), 600))), "{prompt}");
     let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "还有", "key": "a" })).await;
     assert!(!err && text.contains("没有再派") && text.contains(summary.trim()), "{text}");
 

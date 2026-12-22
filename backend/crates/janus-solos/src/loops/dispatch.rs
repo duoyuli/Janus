@@ -201,8 +201,8 @@ impl Solos {
     }
 
     /// Where delivered run `run`'s last delivery left its result (`merge.state`); none for a run
-    /// that is not delivered, or once the person accepted it. `status` is what the caller saw; the
-    /// record says whether it is still so (a wake may bring an end noted before an acceptance).
+    /// that is not delivered. `status` is what the caller saw; the record says whether it is still so
+    /// (its lead may have gone on since the end was noted), and what was merged since counts.
     fn delivered_merge(&self, run: &str, status: RecordStatus) -> Option<MergeState> {
         let now = janus_base::config::logged(self.k.db.record(run), "reading a dispatched run").flatten();
         if status != RecordStatus::Delivered || now.is_none_or(|r| r.status != RecordStatus::Delivered) {
@@ -322,8 +322,8 @@ impl DispatchPause {
 pub(super) fn not_on_branch(merge: MergeState, lang: Lang) -> Option<&'static str> {
     match merge {
         MergeState::Held => Some(lang.pick(
-            "它有没做完的部分，结果还留在任务自己的副本里，没有放进项目的分支，用户验收后才放进去；你的副本里看不到这些修改，不要因此再派",
-            "it left work unfinished, so its result waits in the run's own copy, not on the project's branch, until the person accepts it; you do not see those changes in your copy, which is no reason to dispatch it again",
+            "它有没做完的部分，结果还留在任务自己的副本里，没有放进项目的分支，用户在那个任务的对话里要求了才合并；你的副本里看不到这些修改，不要因此再派",
+            "it left work unfinished, so its result waits in the run's own copy, not on the project's branch, until the person asks for it in that run's conversation; you do not see those changes in your copy, which is no reason to dispatch it again",
         )),
         MergeState::Resolving | MergeState::Conflict | MergeState::Blocked => Some(lang.pick(
             "结果还没放进项目的分支（合并没有完成，等负责人或用户处理）；你的副本里看不到这些修改，不要因此再派",

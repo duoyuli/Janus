@@ -54,7 +54,7 @@ Once you dispatch:
 
 派出之后：
 - 一件事一个对话。对方还没回复时，不要检查它进行中的工作，也不要为同一件事再开一个；它不知道的事转告给它。
-- 它回复后再判断。那是它自己说的，没有经过验收：看清做完了什么、还差什么，要它接着做就用同一个 key 再派。用户也可能在那个对话里直接接着说。",
+- 它回复后再判断。那是它自己说的，没有人核对过：看清做完了什么、还差什么，要它接着做就用同一个 key 再派。用户也可能在那个对话里直接接着说。",
                 "
 
 Once you dispatch:
@@ -169,9 +169,7 @@ pub(super) fn wake_prompt(def: &LoopDef, news: &WakeNews, lang: Lang) -> String 
             let what = match e.status {
                 RecordStatus::Delivered => match e.merge.and_then(|m| not_on_branch(m, lang)) {
                     Some(why) => tr!(lang, "已交付，{why}", "delivered; {why}"),
-                    None => lang
-                        .pick("已交付，用户在收件箱里验收", "delivered; the person accepts it from their inbox")
-                        .into(),
+                    None => lang.pick("已交付", "delivered").into(),
                 },
                 RecordStatus::Failed => lang.pick("失败", "failed").into(),
                 _ => lang
@@ -199,7 +197,7 @@ pub(super) fn wake_prompt(def: &LoopDef, news: &WakeNews, lang: Lang) -> String 
     }
     if !chats_ended.is_empty() {
         out.push_str(lang.pick(
-            "\n\n上次醒来后有了结果的、你开的对话（现在判断它们；这是对话的回复，不是经过验收的交付）：",
+            "\n\n上次醒来后有了结果的、你开的对话（现在判断它们；这是对话的回复，没有人核对过）：",
             "\n\nChats you opened that came to something since your last wake (judge them now; this is what the chat replied, not a delivery anyone checked):",
         ));
         for c in chats_ended {
@@ -367,7 +365,7 @@ mod tests {
             "- c1（key k）：进行中",
             "- c2（key k）：在等用户处理（批准命令: rm -rf dist）",
             "- c3（key k）：中断了，还没回复",
-            "这是对话的回复，不是经过验收的交付",
+            "这是对话的回复，没有人核对过",
             "- c4（key k）：回复了\n  修好了，还差文档",
             "- c5（key k）：会话中断了，这件事没有做完",
             "- c6（key k）：用户停止了它：这是用户的决定",
