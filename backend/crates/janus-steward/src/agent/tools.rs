@@ -23,7 +23,7 @@
 //!
 //! With the library and the shell off, none of its tools sends, publishes, deletes for good or pays
 //! (what the library's MCP tools do is up to the servers the person added; the shell can do what
-//! the person can in a terminal), nor accepts a run's work or runs a plan; a run's approval or form goes only as the person's own reply says (`answer_run`),
+//! the person can in a terminal), nor has a run's result merged or runs a plan; a run's approval or form goes only as the person's own reply says (`answer_run`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
