@@ -18,6 +18,18 @@ struct SetupTests {
         #expect(s.maxClones == 3, "the limit is the one served, not one the app keeps")
     }
 
+    /// Shared context that is over the limit already (put together from several teams) can be saved
+    /// as it is or shorter, and no longer; the rule the server refuses by.
+    @Test func sharedContextOverTheLimitMayOnlyShrink() {
+        let s = self.stores().root
+        s.setupLimits = ["sharedContext": 4]
+        let project = Project(["id": "p", "sharedContext": "123456"])
+        #expect(s.sharedContextLength("1234", of: project) == (false, true))
+        #expect(s.sharedContextLength("12345\n", of: project) == (true, true))
+        #expect(s.sharedContextLength("1234567", of: project) == (true, false))
+        #expect(s.sharedContextLength("12345", of: nil) == (true, false))
+    }
+
     /// The editors' lines about an Agent's check are the server's: a link that starts a check, or
     /// a line that only says how things stand; none where the check has read what they stand for.
     @Test func anAgentsCheckLinesReadAsServed() {

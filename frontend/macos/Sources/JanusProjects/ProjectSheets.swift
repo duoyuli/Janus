@@ -158,14 +158,14 @@ package struct ProjectSheet: View {
     }
 
     package var body: some View {
-        let long = context.count > store.sharedContextLimit
+        let length = store.sharedContextLength(context, of: project)
         SheetLayout(title: L.text("项目设置")) {
             VStack(alignment: .leading, spacing: 18) {
                 FormField(L.text("名字")) { TextField("", text: $name).field().accessibilityLabel(L.text("名字")) }
                 FolderField(store: store, label: L.text("文件夹"), path: $path, found: $folder, hint: L.text("换了以后，值班和新的事都在新文件夹里做。"))
                 FormField(L.text("默认交给谁")) { WhoField(store: store, who: $who, label: L.text("默认交给谁")) }
                 FormField(L.text("共享资料"), hint: L.text("在这里做事的每个人开工时都会读到。最多 \(store.sharedContextLimit) 字。")) {
-                    TextArea(text: $context, placeholder: L.text("写给每个人看的背景：产品是什么、有哪些约定。"), minHeight: 96, maxHeight: 220, invalid: long, label: L.text("共享资料"))
+                    TextArea(text: $context, placeholder: L.text("写给每个人看的背景：产品是什么、有哪些约定。"), minHeight: 96, maxHeight: 220, invalid: length.long, label: L.text("共享资料"))
                 }
                 FormField(L.text("谁来整理项目记忆")) {
                     WhoField(store: store, who: $keeper, teams: false, none: (L.text("跟着默认交给的人"), L.text("团队时是负责人")), label: L.text("谁来整理项目记忆"))
@@ -179,7 +179,7 @@ package struct ProjectSheet: View {
         } footer: {
             SheetDelete(title: L.text("移除项目…")) { Task { if await store.remove(project) { dismiss() } } }
             SheetActions(primary: L.text("保存"), dirty: body_ != project.body { _ in }, busy: saving,
-                         disabled: name.trimmingCharacters(in: .whitespaces).isEmpty || long || folder?["exists"].bool == false) { save() }
+                         disabled: name.trimmingCharacters(in: .whitespaces).isEmpty || !length.savable || folder?["exists"].bool == false) { save() }
         }
         .frame(width: 620).frame(minHeight: 480, idealHeight: 700)
         .onAppear {
@@ -244,14 +244,14 @@ package struct SharedContextSheet: View {
     }
 
     package var body: some View {
-        let long = text.count > store.sharedContextLimit, project = store.project(draft.project)
+        let project = store.project(draft.project), length = store.sharedContextLength(text, of: project)
         SheetLayout(title: L.text("共享资料"), subtitle: L.text("产品是什么、有哪些约定、重要文件在哪。在 \(project?.name ?? "") 里做事的每个人开工时都会读到。"), scrolls: false) {
             VStack(alignment: .trailing, spacing: 8) {
-                TextArea(text: $text, placeholder: L.text("写给每个人看的背景：产品是什么、有哪些约定。"), minHeight: 240, invalid: long, label: L.text("共享资料"))
-                Text(verbatim: "\(text.count) / \(store.sharedContextLimit)").font(.mono).foregroundStyle(long ? Color.del : .faint)
+                TextArea(text: $text, placeholder: L.text("写给每个人看的背景：产品是什么、有哪些约定。"), minHeight: 240, invalid: length.long, label: L.text("共享资料"))
+                Text(verbatim: "\(text.count) / \(store.sharedContextLimit)").font(.mono).foregroundStyle(length.long ? Color.del : .faint)
             }
         } footer: {
-            SheetActions(primary: L.text("保存"), dirty: text != project?.sharedContext, busy: saving, disabled: long || text == project?.sharedContext) {
+            SheetActions(primary: L.text("保存"), dirty: text != project?.sharedContext, busy: saving, disabled: !length.savable || text == project?.sharedContext) {
                 $saving.run {
                     await store.change(project: draft.project) { $0["sharedContext"] = JSON(text) }
                     if store.project(draft.project)?.sharedContext == text { dismiss() }
