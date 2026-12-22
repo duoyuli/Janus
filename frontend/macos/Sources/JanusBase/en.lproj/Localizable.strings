@@ -1947,7 +1947,7 @@
 "前面的对话都保留。%@ 已经了解情况，默认由它当负责人。" = "The conversation stays. %@ knows the work already and leads unless you pick another.";
 "加上评论" = "Add Comment";
 "加人或换人" = "Add or Change People";
-"发给 %@。要和别人说，点上面他的那一段" = "To %@. For someone else, click their row above";
+"发给 %@。要和别人说，点时间线上那个人的一段" = "To %@. For someone else, click their row above";
 "只读，当时的状态" = "Read only, as it was then";
 "同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。" = "As many tasks as allowed are running. This one starts by itself once one ahead finishes or is paused.";
 "告诉负责人" = "Tell the Lead";

@@ -21,7 +21,7 @@ package struct RunView: View {
             QueuedView(run: run)
         } else {
             let st = run.shown
-            SessionPage(run: run, plan: L.text("验收标准"), note: L.text("发给 \(run.who("lead").name)。要和别人说，点上面他的那一段")) {
+            SessionPage(run: run, plan: L.text("验收标准"), note: L.text("发给 \(run.who("lead").name)。要和别人说，点时间线上那个人的一段")) {
                 if run.isReplaying { ReplayBar(run: run) }
                 if let t = st.timeline { TimelinePane(run: run, st: st, timeline: t).tourSpot(.subtasks, run.store.tourStage) }
             } pane: { open in
