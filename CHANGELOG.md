@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.22.1-rc.4
+
+- 改进：浅色外观换成更柔和的配色：暖白的底、深灰的字，按钮和选中的地方用沉一点的蓝，看久了不刺眼。深色外观不变。
+- 改进：任务页上面的时间线可以收起，只留一行，每个人在做什么还能看个大概；应用会记住你的选择。
+- 修复：时间线最左边的时间少显示几个字。
+
+- Improved: softer colors for the light appearance: warm white pages, dark grey text, and a calmer blue for buttons and what is selected. The dark appearance is unchanged.
+- Improved: the timeline at the top of a task folds to one line that still shows roughly who did what when; the app remembers your choice.
+- Fixed: the first time on the timeline was cut off.
+
 ## 2026.12.22.1-rc.3
 
 - 改进：浅色外观重新配色。底色是清透的蓝到青，页面是纯白，主要按钮、开关、正在写的输入框和当前页用电光蓝，每个人的颜色也更鲜亮。深色外观不变。
