@@ -158,8 +158,14 @@ package enum Typeface {
         }
     }()
 
-    /// The text font for AppKit's own views and layers.
-    package static func ui(_ size: CGFloat) -> NSFont { NSFont(name: sans, size: size) ?? .systemFont(ofSize: size) }
+    /// The text font for AppKit's own views and layers. Chinese comes from the system's simplified
+    /// face, named here: left to itself, a text view on a Mac set to English drew the comma of the
+    /// traditional one, in the middle of its square.
+    package static func ui(_ size: CGFloat) -> NSFont {
+        let chinese = NSFontDescriptor(fontAttributes: [.name: "PingFangSC-Regular"])
+        let own = NSFontDescriptor(fontAttributes: [.name: sans, .cascadeList: [chinese]])
+        return NSFont(descriptor: own, size: size) ?? .systemFont(ofSize: size)
+    }
 }
 
 /// The folders JanusDesign brings: in Janus.app's Resources (package.sh copies them there), or in
