@@ -50,7 +50,8 @@ struct MainView: View {
                 .transition(.opacity)
             }
         }
-        .background(Color.base)
+        .background(WindowGround())
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { [side] in side.window = $0 }
         .ignoresSafeArea()
         .animation(Motion.quick(reduceMotion), value: store.showingSettings)
         .animation(Motion.quick(reduceMotion), value: side.open)

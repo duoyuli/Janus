@@ -54,7 +54,7 @@
 <a id="hierarchy"></a>
 ### 层级
 
-窗口分两栏：左边 268 宽的侧栏直接画在窗口底色上，右边是页面。没有系统工具栏，每个页面自己画两部分：
+窗口分两栏：左边的侧栏（宽 268，可以拖）直接画在窗口底色上，右边是页面。没有系统工具栏，每个页面自己画两部分：
 
 1. **标题栏**（`Bar`，高 34）：左边写这是哪里，在项目里的先写项目名（`Crumb`，点它回项目页），再写页面的名字；右边是这个页面的操作。侧栏收起时，最左边多一个打开它的按钮。
 2. **页面**（`.pane()`）：圆角的一块，四周留 8。会往下滚的页面用 `ScrollPage`：内容最宽 1040，先是大标题（`Font.display`），再是几段。会话页有不止一块时，块和块之间留 6。
@@ -218,5 +218,5 @@
 - `JSON.parse` 把字符串和对象的键复制成原生 UTF-8（`makeContiguousUTF8`）。`JSONSerialization` 返回的是延迟桥接的 NSString，之后的每次切分、比较和取键都要经过 Foundation，长对话的 Markdown 解析因此慢约十倍；复制在后台线程解析时做一次。
 - 随全局事件流重读的数据（Run 列表、收件箱）只在内容变化时赋值，否则每次重读都让侧栏和依赖它的页面重绘一次。
 - 读取数据的 `.task`、`.onAppear` 不挂在可能为空的容器上：`Group { if … }` 条件不成立时是空视图，不会出现在屏幕上，挂在它上面的 `.task` 不会执行。数据还没读到时也要放一个占位视图（例如高度为 0 的 `Color.clear`），否则「没读到就不显示、不显示就不去读」，列表永远是空的（`RecordsPart`）。
-- 本地只用 `UserDefaults` 记住开始页上次选的项目（`janus.startProject`）、侧栏的开合、折叠的组和分组方式（`janus.sidebarClosed`、`janus.sidebarFolded`、`janus.sidebarGrouping`）、设置里打开的那一栏（`janus.settingsTab`）、界面语言（`janus.language`）、应用外观（`janus.appearance`）、输入框的发送键（`janus.sendKey`）、会话的显示档位（`janus.sessionDensity`）、临时对话上次和谁聊（`janus.lastChat`）、删除任务时不再确认的选择（`janus.deleteRunNoConfirm`）、看没看过新手引导（`janus.guideSeen`）、自动更新开关（`janus.autoUpdate`）、跟随的更新渠道（`janus.updateChannel`）、资源库上次打开的标签（`janus.libraryKind`）以及用量选的区间（`janus.usagePeriod`）。收件箱的推迟和忽略记在服务端，见[收件箱](20261206-macos_screens.md#inbox)。
+- 本地只用 `UserDefaults` 记住开始页上次选的项目（`janus.startProject`）、侧栏的开合、宽度、折叠的组和分组方式（`janus.sidebarClosed`、`janus.sidebarWidth`、`janus.sidebarFolded`、`janus.sidebarGrouping`）、设置里打开的那一栏（`janus.settingsTab`）、界面语言（`janus.language`）、应用外观（`janus.appearance`）、输入框的发送键（`janus.sendKey`）、会话的显示档位（`janus.sessionDensity`）、临时对话上次和谁聊（`janus.lastChat`）、删除任务时不再确认的选择（`janus.deleteRunNoConfirm`）、看没看过新手引导（`janus.guideSeen`）、自动更新开关（`janus.autoUpdate`）、跟随的更新渠道（`janus.updateChannel`）、资源库上次打开的标签（`janus.libraryKind`）以及用量选的区间（`janus.usagePeriod`）。收件箱的推迟和忽略记在服务端，见[收件箱](20261206-macos_screens.md#inbox)。
 - 右侧面板开着什么（`panel`）、打开过的子任务或成员（`focus`）、收成一行的交付和子任务验收证据的折叠状态（`reviewOpen`、`subtaskOpen`）放在 `RecordModel`，只对当前打开的 Run 有效，不写 `UserDefaults`；回放时按回放位置的数据计算默认展开，只读 Run 的展开和收起与实时一致。

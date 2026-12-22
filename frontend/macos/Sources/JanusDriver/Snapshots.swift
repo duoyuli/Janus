@@ -246,13 +246,14 @@ package final class Snapshots {
         case "start-text": start.text = arg
         case "start-go": await start.start()
         case "try-chat": await start.chat(with: .employee(arg))
-        // The sidebar as the person keeps it: open or not, grouped by project or by state, a group
+        // The sidebar as the person keeps it: open or not, how wide, grouped by project or by state, a group
         // folded (or unfolded), everything of a group listed.
         case "sidebar":
             let p = arg.split(separator: " ").map(String.init)
             switch p.first {
             case "group": side.grouping = SidebarModel.Grouping(rawValue: p.last ?? "") ?? .project
             case "fold": side.fold(p.last ?? "")
+            case "width": side.resize(to: CGFloat(Double(p.last ?? "") ?? 0))
             case "all": await side.showAll(p.last == "loose" ? .loose : .project(p.last ?? ""))
             default: side.open = arg != "closed"
             }

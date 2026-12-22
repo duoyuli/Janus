@@ -1645,6 +1645,8 @@
 "其他" = "Everything Else";
 "还没有内容。在上面写一句就能开始。" = "Nothing yet. Write a line above to start.";
 "收起侧栏" = "Hide Sidebar";
+"拖动调整侧栏宽度，双击恢复默认" = "Drag to resize the sidebar; double-click to reset it";
+"侧栏宽度" = "Sidebar Width";
 "服务没有应答" = "The service isn't answering";
 "说一件要做的事（⌘N）" = "Say what needs doing (⌘N)";
 "项目" = "Projects";

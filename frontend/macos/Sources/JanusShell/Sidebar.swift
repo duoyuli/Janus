@@ -9,7 +9,7 @@ import JanusWire
 import Observation
 import SwiftUI
 
-/// How the person keeps the sidebar on this Mac: open or not, grouped by project or by state,
+/// How the person keeps the sidebar on this Mac: open or not, how wide, grouped by project or by state,
 /// which groups are folded, and which list everything that was done in them.
 @Observable @MainActor
 package final class SidebarModel: StreamListener {
@@ -30,6 +30,25 @@ package final class SidebarModel: StreamListener {
     package var open = !UserDefaults.janus.bool(forKey: "janus.sidebarClosed") {
         didSet { UserDefaults.janus.set(!open, forKey: "janus.sidebarClosed") }
     }
+    /// How wide the person made it; `shownWidth` is what the window leaves room for.
+    package var width = (UserDefaults.janus.object(forKey: "janus.sidebarWidth") as? Double).map { SidebarModel.widths.clamp(CGFloat($0)) } ?? SidebarModel.usualWidth {
+        didSet { UserDefaults.janus.set(Double(width), forKey: "janus.sidebarWidth") }
+    }
+    /// How wide the window is.
+    var window: CGFloat = .infinity
+    package var shownWidth: CGFloat { min(width, max(Self.widths.lowerBound, window - Self.pageLeast)) }
+
+    package static let usualWidth: CGFloat = 268
+    package static let widths: ClosedRange<CGFloat> = 220...560
+    /// What the page beside it keeps, however wide the sidebar was made.
+    package static let pageLeast: CGFloat = 640
+
+    /// The person drags its edge to `width`: never past what the window leaves room for, so the
+    /// edge comes back with the pointer.
+    package func resize(to width: CGFloat) {
+        self.width = Self.widths.clamp(min(width, window - Self.pageLeast))
+    }
+
     package var grouping = Grouping(rawValue: UserDefaults.janus.string(forKey: "janus.sidebarGrouping") ?? "") ?? .project {
         didSet { UserDefaults.janus.set(grouping.rawValue, forKey: "janus.sidebarGrouping") }
     }
@@ -99,11 +118,10 @@ struct Sidebar: View {
             .padding(.top, 6)
         }
         .padding(8)
-        .frame(width: Self.width)
+        .frame(width: model.shownWidth)
         .frame(maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .trailing) { SidebarEdge(model: model) }
     }
-
-    static let width: CGFloat = 268
 
     @ViewBuilder private var entries: some View {
         let steward = stores.steward
@@ -149,31 +167,32 @@ struct Sidebar: View {
 
     @ViewBuilder private func inside(_ p: SidebarView.Group) -> some View {
         if let l = p.loops {
-            SidebarRow(title: L.text("值班"), selected: store.screen == .loops(p.id), waiting: l.waiting, action: { store.open(.loops(p.id)) }) {
+            SidebarRow(title: L.text("值班"), selected: store.screen == .loops(p.id), waiting: l.waiting, inside: true, action: { store.open(.loops(p.id)) }) {
                 Image(systemName: "clock").font(.system(size: 13))
             } trail: {
                 Text(l.line)
             }
         }
         if p.records.isEmpty && p.more == 0 {
-            SidebarRow(title: L.text("还没有内容，从这里开始"), faint: true, action: { store.open(.start(.project(p.id))) }) { EmptyView() }
+            SidebarRow(title: L.text("还没有内容，从这里开始"), faint: true, inside: true, action: { store.open(.start(.project(p.id))) }) { EmptyView() }
         }
-        rows(p.records, more: p.more, all: .project(p.id))
+        rows(p.records, more: p.more, all: .project(p.id), inside: true)
     }
 
-    /// The records of a group: those the server lists, or every one once asked for, read on at the end.
-    @ViewBuilder private func rows(_ listed: [RecordRow], more: Int, all: SidebarModel.Whole) -> some View {
+    /// The records of a group: those the server lists, or every one once asked for, read on at the
+    /// end; `inside` a project's, set in under its name.
+    @ViewBuilder private func rows(_ listed: [RecordRow], more: Int, all: SidebarModel.Whole, inside: Bool = false) -> some View {
         if let pager = model.whole[all] {
-            ForEach(pager.records) { row($0) }
+            ForEach(pager.records) { row($0, inside: inside) }
             if let problem = pager.problem {
                 ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.vertical, 6)
             } else if pager.more {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6).onAppear { Task { await pager.loadMore() } }
             }
         } else {
-            ForEach(listed) { row($0) }
+            ForEach(listed) { row($0, inside: inside) }
             if more > 0 {
-                SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, action: { Task { await model.showAll(all) } }) { EmptyView() }
+                SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, inside: inside, action: { Task { await model.showAll(all) } }) { EmptyView() }
             }
         }
     }
@@ -197,12 +216,12 @@ struct Sidebar: View {
         } else {
             SidebarRow(title: r.title, selected: store.shownRun == r.id, bright: r.waiting > 0 || r.atWork,
                        help: [r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
-                       action: { store.open(.record(r.id, r.owner)) }) {
+                       inside: inside, action: { store.open(.record(r.id, r.owner)) }) {
                 PeopleDots(r.people, pace: r.pace)
             } trail: {
                 Text(r.time).fontWeight(r.waiting > 0 ? .semibold : .regular).foregroundStyle(r.waiting > 0 ? Color.you : .faint)
             }
-            .contextMenu { RecordMenu(store: store, record: r) }
+            .contextMenu { RecordMenu(store: store, record: r, list: .sidebar) }
         }
     }
 }
@@ -224,6 +243,27 @@ private struct StewardMark: View {
     }
 }
 
+/// The sidebar's edge: dragged, it makes the sidebar wider or narrower; a double click puts back
+/// its usual width.
+private struct SidebarEdge: View {
+    let model: SidebarModel
+    /// How wide the sidebar was when it was pressed.
+    @Local private var from: CGFloat = 0
+
+    var body: some View {
+        DragEdge(begin: { from = model.shownWidth }, drag: { model.resize(to: from + $0) }, reset: { model.width = SidebarModel.usualWidth })
+            .frame(width: 8)
+            .help(L.text("拖动调整侧栏宽度，双击恢复默认"))
+            .accessibilityElement()
+            .accessibilityLabel(L.text("侧栏宽度"))
+            .accessibilityValue(Text(verbatim: "\(Int(model.shownWidth))"))
+            .accessibilityAdjustableAction { model.resize(to: model.shownWidth + ($0 == .increment ? 20 : -20)) }
+    }
+}
+
+/// How far what is in a project is set in: its marks stand under the project's name.
+private let sidebarInset: CGFloat = 20
+
 /// One line of the sidebar: a mark, the words, a quiet end. The page it opens is lit.
 struct SidebarRow<Lead: View, Trail: View>: View {
     let title: String
@@ -234,6 +274,8 @@ struct SidebarRow<Lead: View, Trail: View>: View {
     var bright = false
     var faint = false
     var help = ""
+    /// It is in a project, set in under its name.
+    var inside = false
     let action: () -> Void
     @ViewBuilder var lead: Lead
     @ViewBuilder var trail: Trail
@@ -241,7 +283,7 @@ struct SidebarRow<Lead: View, Trail: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                lead.frame(width: 16).foregroundStyle(selected ? Color.ink : .dim)
+                lead.frame(width: 16).foregroundStyle(selected ? Color.accent : .dim)
                 Text(title).lineLimit(1).truncationMode(.tail)
                     .foregroundStyle(faint ? Color.faint : selected || bright ? Color.ink : .dim)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -263,8 +305,8 @@ struct SidebarRow<Lead: View, Trail: View>: View {
 }
 
 extension SidebarRow where Trail == EmptyView {
-    init(title: String, selected: Bool = false, waiting: Int = 0, bright: Bool = false, faint: Bool = false, help: String = "", action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
-        self.init(title: title, selected: selected, waiting: waiting, bright: bright, faint: faint, help: help, action: action, lead: lead, trail: { EmptyView() })
+    init(title: String, selected: Bool = false, waiting: Int = 0, bright: Bool = false, faint: Bool = false, help: String = "", inside: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
+        self.init(title: title, selected: selected, waiting: waiting, bright: bright, faint: faint, help: help, inside: inside, action: action, lead: lead, trail: { EmptyView() })
     }
 }
 
@@ -411,4 +453,8 @@ struct UpdateBadge: View {
             EmptyView()
         }
     }
+}
+
+private extension ClosedRange where Bound == CGFloat {
+    func clamp(_ v: CGFloat) -> CGFloat { Swift.min(Swift.max(v, lowerBound), upperBound) }
 }
