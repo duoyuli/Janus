@@ -15,7 +15,7 @@ package final class RecordPager {
     let pageSize: Int
     package private(set) var records: [RecordRow] = []
     /// The cursor of the next page; nil once the last page is in.
-    private(set) var next: String?
+    package private(set) var next: String?
     package private(set) var loaded = false
     /// Why the last read did not come back, until one does: shown where the list goes on, with
     /// 「重试」 (`retry`), instead of a spinner that never ends.
@@ -55,15 +55,19 @@ package final class RecordPager {
 
     /// Read the page after the last run shown, once at a time; nothing when all are in.
     package func loadMore() async {
-        guard let cursor = next, !loading else { return }
+        guard !loading else { return }
         loading = true
         defer { loading = false }
-        guard let page = await read(path(limit: pageSize, cursor: cursor)) else { return }
-        // A refresh in the meantime moved on; this page belongs to the old list.
-        guard cursor == next else { return }
-        let known = Set(records.map { $0.id })
-        records += page["records"].array.map(RecordRow.init).filter { !known.contains($0.id) }
-        next = page["next"].string
+        while let cursor = next {
+            guard let page = await read(path(limit: pageSize, cursor: cursor)) else { return }
+            // A refresh in the meantime moved on: this page belongs to the old list, and whoever
+            // asked for the new one's was turned away.
+            guard cursor == next else { continue }
+            let known = Set(records.map { $0.id })
+            records += page["records"].array.map(RecordRow.init).filter { !known.contains($0.id) }
+            next = page["next"].string
+            return
+        }
     }
 
     /// Read what failed again: the next page once the list is in, else the list.

@@ -203,7 +203,7 @@ struct Sidebar: View {
             if let problem = pager.problem {
                 ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.vertical, 6)
             } else if pager.more {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6).onAppear { Task { await pager.loadMore() } }
+                MoreRecords(pager: pager).padding(.vertical, 6)
             }
         } else {
             ForEach(listed) { row($0, project: project, inside: inside) }

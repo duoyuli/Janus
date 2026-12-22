@@ -1,22 +1,34 @@
-import Foundation
+import AppKit
 @testable import JanusBase
+@testable import JanusShell
 @testable import JanusState
+@testable import JanusWire
+import SwiftUI
 import Testing
 
-/// A stand-in for `GET /api/records?loose=1`: `total` records newest first, paged by the cursor the server gives.
+/// What `GET /api/records?loose=1` answers for `path` with the records `ids`, newest first, paged by
+/// the cursor the server gives.
+private func page(_ ids: [String], _ path: String) -> JSON {
+    let q = URLComponents(string: path)!.queryItems ?? []
+    let limit = Int(q.first { $0.name == "limit" }?.value ?? "50")!
+    let start = q.first { $0.name == "cursor" }?.value.flatMap { c in ids.firstIndex(of: String(c.split(separator: ":")[1])).map { $0 + 1 } } ?? 0
+    let page = Array(ids[start..<min(start + limit, ids.count)])
+    let next: JSON = start + limit < ids.count ? JSON("0:\(page.last!)") : .null
+    return ["records": .array(page.map { ["id": JSON($0), "owner": "solo", "title": JSON($0)] }), "next": next]
+}
+
+/// `total` records, newest first.
+private func records(_ total: Int) -> [String] { (0..<total).map { String(format: "r%03d", total - 1 - $0) } }
+
+/// A stand-in for the list of `total` records, which notes what is asked.
 @MainActor private final class FakeRecords {
     var ids: [String]
     var asked: [String] = []
-    init(_ total: Int) { ids = (0..<total).map { String(format: "r%03d", total - 1 - $0) } }
+    init(_ total: Int) { ids = records(total) }
 
     func get(_ path: String) async throws -> JSON {
         asked.append(path)
-        let q = URLComponents(string: path)!.queryItems ?? []
-        let limit = Int(q.first { $0.name == "limit" }?.value ?? "50")!
-        let start = q.first { $0.name == "cursor" }?.value.flatMap { c in ids.firstIndex(of: String(c.split(separator: ":")[1])).map { $0 + 1 } } ?? 0
-        let page = Array(ids[start..<min(start + limit, ids.count)])
-        let next: JSON = start + limit < ids.count ? JSON("0:\(page.last!)") : .null
-        return ["records": .array(page.map { ["id": JSON($0)] }), "next": next]
+        return page(ids, path)
     }
 }
 
@@ -72,4 +84,68 @@ import Testing
     down = false
     await pager.retry()
     #expect(pager.problem == nil && pager.records.count == 100)
+}
+
+/// A page that a refresh overtook is dropped, and the one that now comes next is read in its place.
+@MainActor @Test func aPageARefreshOvertookIsReadAgain() async {
+    let fake = FakeRecords(120)
+    var pager: RecordPager!
+    var overtaken = false
+    pager = RecordPager(list: "/api/records?loose=1", pageSize: 50) { path in
+        if path.contains("cursor"), !overtaken {
+            overtaken = true
+            fake.ids.insert(contentsOf: (0..<50).map { String(format: "s%03d", 49 - $0) }, at: 0)
+            await pager.refresh()
+        }
+        return try await fake.get(path)
+    }
+    await pager.refresh()
+    await pager.loadMore()
+    #expect(pager.records.map(\.id) == Array(fake.ids.prefix(100)))
+}
+
+/// A server with nothing but these records.
+private final class RecordsServer: ServedReplay {
+    let ids: [String]
+    init(_ ids: [String]) { self.ids = ids }
+    func answer(_ path: String) -> JSON { path.hasPrefix("/api/records") ? page(ids, path) : [:] }
+    func wrote(_ method: String, _ path: String, _ body: JSON) {}
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
+}
+
+/// A group of the sidebar that lists everything reads on for as long as its end is in view, not only
+/// when it comes into view: it stopped after the second page, turning for good. Out of view,
+/// nothing is read.
+@MainActor @Test func theSidebarReadsOnWhileTheEndIsInView() async throws {
+    let ids = records(400)
+    let stores = AppStores.forTests(API(replay: RecordsServer(ids)))
+    await stores.sidebar.showAll(.loose)
+    let pager = try #require(stores.sidebar.whole[.loose])
+    #expect(pager.records.count == 50)
+    // Taller than two pages.
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 4000), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = NSHostingView(rootView: HStack(spacing: 0) { Sidebar(stores: stores); Color.clear })
+    window.contentView = host
+    func settled() async throws -> Int {
+        var last = (count: 0, times: 0)
+        while last.times < 10 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+            last = pager.records.count == last.count ? (last.count, last.times + 1) : (pager.records.count, 0)
+        }
+        return last.count
+    }
+    let filled = try await settled()
+    #expect(filled > 100 && filled < 250, "it fills the view and stops there: \(filled)")
+
+    func scroller(_ v: NSView) -> NSScrollView? { v as? NSScrollView ?? v.subviews.lazy.compactMap(scroller).first }
+    let scroll = try #require(scroller(host))
+    for _ in 0..<12 where pager.more {
+        let end = (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.height
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: end))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        _ = try await settled()
+    }
+    #expect(pager.records.map(\.id) == ids, "scrolled to its end again and again, all of it is read")
 }
