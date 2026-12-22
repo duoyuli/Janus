@@ -133,7 +133,7 @@ struct EmployeeForm: View {
     private func control(_ x: JSON, named: Bool = false) -> some View {
         ChoiceField(x["name"].str, choices: x["options"].array.map { o in
             Choice(id: o["value"].str, title: named ? L.text("\(x["name"].str)：\(label(o))") : label(o),
-                   detail: o["value"] == x["default"] ? L.text("默认。\(o["desc"].str)") : o["desc"].str)
+                   detail: o["value"] == x["default"] ? L.text("默认。\(o["desc"].str)") : o["desc"].str, symbol: o["icon"].string, widens: o["widens"].truthy)
         }, chosen: x["value"].str) { set(x, JSON($0)) }
     }
 

@@ -15,12 +15,15 @@ extension View {
 }
 
 /// A choice in a `ChoiceField`: what it stands for, what it is called and a quieter line on it; an
-/// Agent's comes with its kind, for its mark.
+/// Agent's comes with its kind, for its mark, and a permission's with the server's icon, red when it
+/// lets the agent do more than the others (`widens`).
 struct Choice: Identifiable, Hashable {
     let id: String
     let title: String
     var detail = ""
     var agentKind: String?
+    var symbol: String?
+    var widens = false
 }
 
 /// One of many, as a form's field: what is chosen, and the list it is chosen from under it.
@@ -45,7 +48,7 @@ struct ChoiceField: View {
         let now = choices.first { $0.id == chosen }
         Button { open.toggle() } label: {
             HStack(spacing: 8) {
-                if let kind = now?.agentKind { AgentLogo(kind: kind, size: 15) }
+                if let now { mark(now, 15) }
                 Text(now?.title ?? placeholder).foregroundStyle(now == nil ? Color.faint : .ink)
             }
         }
@@ -55,9 +58,17 @@ struct ChoiceField: View {
         .picker(isPresented: $open, width: 300, upTo: 480) {
             ForEach(choices) { c in
                 PickRow(title: c.title, detail: c.detail, on: c.id == chosen) { open = false; pick(c.id) } lead: {
-                    if let kind = c.agentKind { AgentLogo(kind: kind, size: 16) }
+                    mark(c, 16)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func mark(_ c: Choice, _ size: CGFloat) -> some View {
+        if let kind = c.agentKind {
+            AgentLogo(kind: kind, size: size)
+        } else if let symbol = c.symbol {
+            Image(systemName: symbol).font(.system(size: size - 3)).foregroundStyle(c.widens ? Color.del : .dim).frame(width: size + 2)
         }
     }
 }
