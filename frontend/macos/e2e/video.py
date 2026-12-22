@@ -109,23 +109,23 @@ def record(s):
     for memory in t["memories"]:
         s.lead(run, "remember", memory)
     time.sleep(2)
-    reel.take("plan", 3.5, f"open run:{run}", "page workbench", "session-tab", "inspector subtasks")
+    reel.take("plan", 3.5, f"open run:{run}", "page plan")
     say(f"  {s.lang}：plan")
 
     # T1 at work, thinking and planning before its edits; T2 once it has edited and handed in.
-    reel.take("work", 2.5, "session-tab T1")
+    reel.take("work", 2.5, "page subtask:T1")
     wait(lambda: s.done(run, "T1"), "T1 完成", 120)
     wait(lambda: s.working(run, "T2"), "T2 改了文件", 120)
     time.sleep(2)
-    reel.take("work", 3.0, "session-tab T2")
+    reel.take("work", 3.0, "page subtask:T2")
     say(f"  {s.lang}：work")
 
     # T3 and V1 hold at work while V1 is pictured.
     wait(lambda: s.done(run, "T2"), "T2 完成", 180)
     wait(lambda: s.working(run, "T3", "V1"), "T3 和 V1 在干活", 120)
     time.sleep(2)
-    reel.take("verify", 3.0, "session-tab V1")
-    reel.take("verify", 2.5, "session-tab", "inspector subtasks")
+    reel.take("verify", 3.0, "page subtask:V1")
+    reel.take("verify", 2.5, "page plan")
     s.fake.touch("hold-T3")
     s.fake.touch("hold-V1")
     wait(lambda: s.done(run, "T3", "V1"), "T3 和 V1 完成", 120)
@@ -136,7 +136,7 @@ def record(s):
 
     def card(st):
         return next((c for c in (st.get("run") or {}).get("cards", []) if c["kind"] == "decision"), None)
-    key = card(app.until(card, "任务页列出负责人的提问", f"open run:{run}", "session-tab"))["key"]
+    key = card(app.until(card, "任务页列出负责人的提问", f"open run:{run}", "page talk"))["key"]
     time.sleep(1)
     reel.take("ask", 2.5)
     reel.take("ask", 1.5, f"card-pick {key} {t['ask']['options'][0]}")
@@ -146,7 +146,7 @@ def record(s):
 
     s.deliver(run, "main")
     time.sleep(2)
-    reel.take("delivery", 3.5, f"open run:{run}", "page workbench", "session-tab", "inspector subtasks", "mention")
+    reel.take("delivery", 3.5, f"open run:{run}", "page talk", "mention")
     reel.take("delivery", 3.5, "swipe -360")
     say(f"  {s.lang}：delivery")
 
@@ -156,7 +156,7 @@ def record(s):
     # The steward: what was said in Claude Code, and asked who is waiting.
     steward_setup(s.api, t, s.lines)
     said, _, _ = t["steward"]["talk"][0]
-    reel.take("steward", 1.5, "reload", "open steward", "steward-page home", "steward-draft ")
+    reel.take("steward", 1.5, "reload", "open steward", "steward-tab today", "steward-draft ")
     reel.typing("steward", "steward-draft", said, 5, 0.18, 1.0)
     s.api("POST", "/api/steward/messages", {"text": said}, 120)
     reel.take("steward", 4.0, "steward-draft ")
