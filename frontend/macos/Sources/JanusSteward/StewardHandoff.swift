@@ -39,7 +39,7 @@ struct DraftCard: View {
             sentence(choice).font(.ui(16)).padding(.vertical, 2)
             Labelled(rows: [(L.text("你的原话"), draft["words"].str), (L.text("管家补充"), draft["context"].str)].filter { !$0.1.isEmpty })
             HStack(spacing: 8) {
-                Button(L.text("派出去")) { $busy.run { await steward.dispatchStewardDraft(id) } }.buttonStyle(.primary).disabled(empty)
+                Button(L.text("派出")) { $busy.run { await steward.dispatchStewardDraft(id) } }.buttonStyle(.primary).disabled(empty)
                 Button(editing ? L.text("改好了") : L.text("改目标")) {
                     if editing { steward.stewardPanels.goalsOpen.remove(id) } else { steward.stewardPanels.goalsOpen.insert(id) }
                 }
@@ -165,7 +165,7 @@ package struct StewardFollowUpSendSheet: View {
                     }
                 }
             } footer: {
-                SheetActions(primary: L.text("派出去"), busy: busy, disabled: !send.ready) {
+                SheetActions(primary: L.text("派出"), busy: busy, disabled: !send.ready) {
                     $busy.run { await steward.confirmFollowUpSend() }
                 }
             }

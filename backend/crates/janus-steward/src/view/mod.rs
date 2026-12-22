@@ -17,7 +17,7 @@ use crate::store::wechat::WechatDelivery;
 use crate::store::{MessageKind, Via};
 use crate::wiki::store::Author;
 use crate::{Reads, Source, SourceKind};
-use activity::{kept, kind_label};
+use activity::kept;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
@@ -69,26 +69,6 @@ fn glance(enabled: usize, last: Option<i64>, c: &Clock, l: Lang) -> String {
         }
         (n, None) => tr!(l, "看着 {n} 个信息源", "Watching {n} sources"),
     }
-}
-
-/// The cards at the head of the context page, one line each: how many sources it reads, how many
-/// pages the wiki has, and how many things it did today (collections not counted, as the
-/// operations log does not list them).
-fn backstage_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Value {
-    json!({
-        "sources": match reading {
-            0 => tr!(l, "还没有在读的", "None read yet"),
-            n => tr!(l, "{n} 个在读", "{n} read"),
-        },
-        "wiki": match pages {
-            0 => tr!(l, "还没有", "None yet"),
-            n => tr!(l, "{n} 页", "{n} pages"),
-        },
-        "activity": match did_today {
-            0 => tr!(l, "今天还没有", "None today"),
-            n => tr!(l, "今天 {n} 次", "{n} today"),
-        },
-    })
 }
 
 impl Steward {
@@ -322,12 +302,9 @@ impl Steward {
         };
         // Briefs in WeChat are turned on only while connected; off, always.
         let brief_wechat_enabled = s.brief_wechat || self.k.db.wechat_link()?.is_some();
-        let (wiki, pages) = self.wiki_view(&c, l)?;
-        let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind(), l).is_some()).count();
-        let reading = sources.iter().filter(|s| s.enabled).count();
+        let wiki = self.wiki_view(&c, l)?;
         Ok(json!({
             "name": s.name(),
-            "backstage": backstage_lines(reading, pages, did_today, l),
             "look": look_button(self.state.collecting_now.is_up(), doing.back, l),
             "setup": {
                 "name": s.name,

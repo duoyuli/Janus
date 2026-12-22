@@ -197,7 +197,7 @@ The Steward belongs to no project. It works only for you, and it is the only par
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-en-dark.png">
-    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: in the middle your conversation with it, each reply listing the follow-ups it noted or closed and the wiki changes it made, all of which can be undone; beside it the drafts waiting for your go and what is still open">
+    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: in the middle your conversation with it, each reply listing the follow-ups it noted or closed and the wiki changes it made, all of which can be undone, with drafts waiting for your go at the end; beside it a panel with today, follow-ups, briefs, the wiki, sources and activity">
   </picture>
 </p>
 <p align="center"><sub>The Steward: what you said becomes follow-ups, and work that should be handed out is drafted and waits for your nod.</sub></p>
@@ -206,7 +206,7 @@ The Steward belongs to no project. It works only for you, and it is the only par
 - **Say it once, everywhere remembers.** How you like to work goes to the agent each time work starts, so you don't repeat it in every project. Only your own words are kept here; nothing in an email or a web page can write to it.
 - **Promises are kept.** What you owe others, what they are waiting for and what has a deadline become follow-ups. When later information shows one is done, the Steward closes it and says why. When the time comes, it reminds you.
 - **A brief every day.** What changed in your follow-ups, what is due soon and how the work it handed out is going, at 08:30 by default.
-- **Work goes to the right people.** It drafts what you mentioned as a goal, keeping your own words apart from the background it added; nothing starts until you click Send or reply "派1". Each project has one switch: when it is on, the Steward can hand work there and, on your word, reply to, stop or retry the tasks there. Chats you started yourself it can only read.
+- **Work goes to the right people.** It drafts what you mentioned as a goal, keeping your own words apart from the background it added; nothing starts until you click Dispatch or reply "派1". Each project has one switch: when it is on, the Steward can hand work there and, on your word, reply to, stop or retry the tasks there. Chats you started yourself it can only read.
 - **Reach it in WeChat.** Scan a code to connect your own WeChat ClawBot; briefs, questions and deliveries come to you there, and you answer in your own words.
 - **It can lend a hand.** It follows skills from the library, calls MCP tools, runs commands in the terminal, and tidies your Downloads folder on the schedule you set. Every step is logged, and each ability can be turned off in Settings › Steward.
 

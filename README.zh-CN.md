@@ -197,7 +197,7 @@ flowchart LR
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-zh-dark.png">
-    <img src="docs/assets/screenshots/steward-zh-light.png" width="880" alt="Janus 的管家：中间是和它的对话，每次回复下面列着这次记下或关掉的跟进和 Wiki 的修改，都能撤销；旁边是等你确认的草稿和还在跟进的事">
+    <img src="docs/assets/screenshots/steward-zh-light.png" width="880" alt="Janus 的管家：中间是和它的对话，每次回复下面列着这次记下或关掉的跟进和 Wiki 的修改，都能撤销，末尾是等你确认的草稿；右边一栏是今天、跟进、简报、Wiki、信息源和记录">
   </picture>
 </p>
 <p align="center"><sub>管家：说过的事记成跟进，看出该派的活先起草好，等你点头。</sub></p>
@@ -208,7 +208,7 @@ flowchart LR
 - **每天一份简报。** 跟进有什么变化、什么快到期了、派出去的活怎么样了，默认早上 08:30。
 - **把活派给对的人。** 它把你交代的事写成目标草稿，分开写着你的原话和它补充的背景，你点「派出」或回复「派1」才开始。每个项目一个开关：打开了，它能往那里派活，也能照你的话回复、停止、重试那里的任务；你自己开的对话，它只能看。
 - **微信里随时找它。** 扫码连上你自己的微信 ClawBot，简报、提问和交付都能发过来，你用自己的话回复就行。
-- **帮你动手。** 照资源库里的 Skill 做事、调用 MCP 工具、在终端里运行命令，按你定的周期收拾下载文件夹。每一步都记在操作记录里，不想让它碰的，在「设置 › 管家」里一项项关掉。
+- **帮你动手。** 照资源库里的 Skill 做事、调用 MCP 工具、在终端里运行命令，按你定的周期收拾下载文件夹。每一步都写进「记录」，不想让它碰的，在「设置 › 管家」里一项项关掉。
 
 <p align="center">
   <picture>

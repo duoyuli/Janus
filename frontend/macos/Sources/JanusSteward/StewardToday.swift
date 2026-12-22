@@ -55,7 +55,7 @@ struct StewardToday: View {
             TwoLines(d["title"].str, L.text("\(place)，\(choice.who.map(store.name) ?? d["whoName"].str)"))
         } trail: {
             Button(L.text("看看")) { steward.stewardPanels.draftSought = id }.buttonStyle(.line).controlSize(.small)
-            AsyncButton(L.text("派出去")) { await steward.dispatchStewardDraft(id) }.buttonStyle(.primary).controlSize(.small)
+            AsyncButton(L.text("派出")) { await steward.dispatchStewardDraft(id) }.buttonStyle(.primary).controlSize(.small)
         }
     }
 

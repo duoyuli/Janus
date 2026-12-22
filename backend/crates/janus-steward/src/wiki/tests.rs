@@ -584,8 +584,6 @@ async fn the_person_edits_pages_and_undoes_changes() {
     );
     app.delete_wiki_page("主题/跑步").unwrap();
     assert!(app.wiki().names().is_empty());
-    let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["backstage"]["wiki"], "还没有");
 }
 
 /// Before the wiki is made, the first look over what came in comes at once and goes a month back.

@@ -44,7 +44,6 @@
 <a id="steward_view_wiki"></a>
 #### 上下文：Wiki 和操作记录
 
-- `backstage`：信息源、Wiki 和记录各一行总数，`sources`（几个在读）、`wiki`（几页）、`activity`（今天做了几次，不算收集），没有时写「还没有…」。
 - `wiki`：Wiki 一栏：`path`（Wiki 文件夹的路径，应用用它在 Obsidian 或访达里打开）、`me`（「我」这一页的一行，还没有为 `null`）、`groups`（其余的页按种类，每组 `kind`、`label`、`count`、`top`（前 5 页）、`rest`（其余的）、`more`（「还有 N 个」，没有其余的为 `null`）；每页一行 `name`（文件的相对路径，不带 `.md`）、`title`（页名）、`unseen`（管家改过、用户还没打开）、`private`；一组里没看过的在前，其余按修改时间新的在前）、`status`（归纳的状态 `{line, busy, failure, action, note, revisitNote}`：`line` 是「HH:MM 归纳过 · 下次 HH:MM」（归纳过的时刻取操作记录里最近一行 `organized`，重启后还在，失败的不算），或「正在归纳新内容…」「正在回看 Wiki…」；后台有事在做或在排队时 `busy`，这时「现在归纳」（`action`）不可用；`failure` 是归纳、回看和合并冲突里最近的一次错（Problem），那件事下次做成后为 `null`；`note` 接在 Wiki 上归纳间隔菜单后面的说明：归纳做什么；`revisitNote` 接在回看时刻菜单后面的说明：回看做什么；管家没设置好为 `null`）、`empty`（一页都没有时的一行：第一次归纳时写正在看最近 30 天，其他时候写还没有页；有页时为 `null`）、`suggestions`（等用户决定的建议，每条 `id`、`page`（页的路径）、`action`（`update`、`retract`、`summary`）、`line`（写好的种类）、`was`（用户写的）、`text`（建议改成的，撤回为空）、`why`）、`kinds`（新建页时可选的种类 `[{kind, label}]`）、`remote`（同步到 Git 仓库：没连接时 `{connected: false, line, action, note, placeholder, test}`；连接了是 `connected`、`url`、`tone`（`green` 同步着、`blue` 等管家合并、`amber` 要你决定、`red` 没能同步）、`line`、`detail`、`ask`（要你决定的事 `{line, choices: [{choice, label}]}`，没有为 `null`）、`tidy`（两边都留着、请你自己合并的页，一页一行）、`sync`、`disconnect`、`disconnectNote`）。
 - `activity`：「记录」一栏，按天（`day`、`rows`），每行 `id`、`at`、`kind`（写好的种类）、`line`、`detail`（鼠标停上去显示的：运行的命令一行写不下时是整段命令，其他为 `null`）、`action`（`undo`（现在能撤销时）、`brief` 或 `null`）、`target`（撤销的那一行或简报的 id）、`undone`；含写简报的那一行（简报删了时写「（已删除）」，`action` 为 `null`），不含收集。
 

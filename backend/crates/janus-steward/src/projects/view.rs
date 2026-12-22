@@ -87,8 +87,8 @@ impl Steward {
                 )),
                 step(tr!(l, "你确认了才转交", "Handed off once you say so"), tr!(
                     l,
-                    "目标写成草稿列在对话上方，可以改目标、项目和谁来做；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。",
-                    "The goal is a draft above the conversation: you may edit it, its project and who does it. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it."
+                    "目标写成草稿列在对话末尾，可以改目标、项目和谁来做；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。",
+                    "The goal is a draft at the end of the conversation: you may edit it, its project and who does it. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it."
                 )),
                 step(tr!(l, "做完了，消息回到对话", "It works, and you hear back"), tr!(
                     l,

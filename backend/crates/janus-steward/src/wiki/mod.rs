@@ -706,9 +706,9 @@ impl Steward {
     }
 
     /// The wiki on the steward's context page: the person's own page, the other pages by kind
-    /// (the ones the steward changed and the person has not opened first, then the latest), how
-    /// the looks go, and how many pages there are.
-    pub(super) fn wiki_view(&self, c: &Clock, l: Lang) -> Result<(Value, usize)> {
+    /// (the ones the steward changed and the person has not opened first, then the latest) and
+    /// how the looks go.
+    pub(super) fn wiki_view(&self, c: &Clock, l: Lang) -> Result<Value> {
         let store = self.wiki();
         let pages = store.pages();
         let unseen = self.k.db.wiki_unseen()?;
@@ -768,7 +768,7 @@ impl Steward {
             "kinds": kinds,
             "remote": self.remote_view(&store, c, l)?,
         });
-        Ok((view, pages.len()))
+        Ok(view)
     }
 
     /// One page as the app shows it: its summary and items by section with their links, each
