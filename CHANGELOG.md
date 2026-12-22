@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.22.1-rc.5
+
+- 改进：任务中间长时间没有人干活时，时间线把这一段缩成一条窄带，写明空闲了多久，前后的活不再被挤成细条。
+- 修复：服务停下时还没做完的任务，「一共做了多久」把停下以后的时间也算了进去。
+
+- Improved: where nobody worked on a task for long, the timeline shows a narrow band saying how long it was idle, so the work before and after it is no longer squeezed.
+- Fixed: for a task still unfinished when the service stopped, the total time worked also counted the time after it stopped.
+
 ## 2026.12.22.1-rc.4
 
 - 改进：浅色外观换成更柔和的配色：暖白的底、深灰的字，按钮和选中的地方用沉一点的蓝，看久了不刺眼。深色外观不变。
