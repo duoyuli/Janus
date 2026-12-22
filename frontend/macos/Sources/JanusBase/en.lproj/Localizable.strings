@@ -803,6 +803,11 @@
 "安装中…" = "Installing…";
 "安装没成功" = "Installation Didn't Finish";
 "安装没成功，查看原因" = "Installation didn't finish. See why.";
+
+/* Whether a Codex Agent can operate this Mac: the words come from the service. */
+"操作电脑" = "Computer Use";
+"操作电脑的程序日志" = "Computer Use Log";
+"没法重新准备操作电脑的程序" = "Couldn't get the computer use program again";
 "运行组件日志" = "Runtime Log";
 "没有更多信息" = "Nothing more to show";
 "已切到 %@，下个会话开始用" = "Switched to %@; the next session uses it";

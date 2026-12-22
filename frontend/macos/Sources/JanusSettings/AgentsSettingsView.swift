@@ -130,6 +130,9 @@ struct AgentRow: View {
         return Facts {
             Fact(L.text("能当负责人"), store.canLead(.agent(agent["id"].str)) ? L.text("能") : L.text("不能，只做别人派的活和对话"))
             if let runtime { Fact(L.text("运行组件")) { RuntimeFact(store: store, agents: agents, a: runtime) } }
+            if agent["computerUse"].truthy {
+                Fact(L.text("操作电脑")) { ComputerUseFact(store: store, agents: agents, line: agent["computerUse"]) }
+            }
             Fact(L.text("谁在用")) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(using.isEmpty ? L.text("还没有数字员工用它") : using.map(\.name).joined(separator: L.text("、")))

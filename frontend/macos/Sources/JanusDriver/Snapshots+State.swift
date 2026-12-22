@@ -282,6 +282,12 @@ extension Snapshots {
                  }),
                  "reason": a["job"]["detail"], "recent": a["line"]["notes"]]
             }),
+            // Each Agent's 「操作电脑」 line as its details show it; none for one that has no such line.
+            "computerUse": JSON.array(store.agents.filter { $0["computerUse"].truthy }.map { a in
+                let line = a["computerUse"]
+                return ["id": a["id"], "text": line["text"], "note": line["note"], "retry": line["retry"],
+                        "problem": line["problem"]["title"]]
+            }),
             // The library's MCP tab as shown: each server's line on how preparing it went and the
             // tools it listed.
             "mcp": ["servers": JSON.array(library.libraryResources.filter { AppStore.LibraryKind.of($0) == .mcp }.map {
