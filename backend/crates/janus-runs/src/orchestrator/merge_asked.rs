@@ -5,7 +5,7 @@
 //! unresolved then counts as let be. It is merged the way a delivery is (`merge`).
 
 use super::actions::handed_back;
-use super::merge::{MergedBack, after, merged_data, on_branch};
+use super::merge::{MergedBack, after, merged_data, on_branch, the_branch};
 use super::*;
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -256,15 +256,15 @@ impl Runs {
         let mut data = merged_data(w, m);
         data["asked"] = basis["asked"].clone();
         data["acceptedIssues"] = basis["acceptedIssues"].clone();
-        let place = on_branch(w, branch, lang);
+        let place = the_branch(branch, lang);
         data["note"] = json!(if w.branch.as_deref() == Some(branch.as_str()) {
-            tr!(lang, "结果已合并到 {place}（提交 {at}）。{}", "The result is merged into {place} ({at}). {}", aside(lang))
+            tr!(lang, "结果已合并到{place}（提交 {at}）。{}", "The result is merged into {place} ({at}). {}", aside(lang))
         } else {
-            let (repo, look) = (w.repo.display(), janus_model::worktrees::look_at(branch));
+            let look = janus_model::worktrees::look_at(branch);
             tr!(
                 lang,
-                "结果放到了新分支 {branch}（提交 {at}），你原来的分支和目录都没有动。在 {repo} 里用 {look} 查看。",
-                "The result is on the new branch {branch} ({at}); your own branch and folder were left as they were. To see it, run {look} in {repo}."
+                "结果放到了新分支 {branch}（提交 {at}），你原来的分支和目录都没有动。在你的文件夹里用 {look} 查看。",
+                "The result is on the new branch {branch} ({at}); your own branch and folder were left as they were. To see it, run {look} in your folder."
             )
         }
         .trim_end());

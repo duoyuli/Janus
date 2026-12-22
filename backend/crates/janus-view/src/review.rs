@@ -48,8 +48,11 @@ pub struct Review {
     /// on (`blocked`, `held`), gray at the other stages.
     pub tone: Tone,
     /// The merge did not bring the result to the person's branch and the person decides what
-    /// happens next (`conflict`, `blocked`, `held`): the merge note is drawn as a warning.
+    /// happens next (`conflict`, `blocked`, `held`): the merge note's first line is drawn as a warning.
     pub merge_waits: bool,
+    /// Where the result is, as the delivery says it, a line each: for one on no branch, that it is
+    /// not and why, then what happens next.
+    pub merge_note: Vec<String>,
     /// The result waits in the run's worktree because the work since the last merge-back left
     /// something unfinished (`MergeState::Held`), until the person asks for it.
     pub held: bool,
@@ -123,6 +126,7 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         full,
         tone,
         merge_waits,
+        merge_note: text(&r.d["merge"]["note"]).lines().map(str::to_owned).collect(),
         held,
         asked: text(&r.d["merge"]["asked"]),
         settled,

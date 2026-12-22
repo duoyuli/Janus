@@ -81,7 +81,7 @@ import Testing
         "subtasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"]],
                   ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "member": "impl", "status": "pending", "deps": ["T1"], "accept": ["测试通过"]]],
         "deliveries": [["d": deliveredData, "seq": JSON(events.count), "n": 1, "since": 0]],
-        "review": ["stage": "delivered", "conflict": false, "full": true, "tone": "amber", "mergeWaits": true, "critiqueNote": "挑错的和做的是同一种 Agent",
+        "review": ["stage": "delivered", "conflict": false, "full": true, "tone": "amber", "mergeWaits": true, "mergeNote": ["结果还没合并进分支 main：1 个问题没解决。", "看过后在对话里说一声就合并，要改也直接说。"], "critiqueNote": "挑错的和做的是同一种 Agent",
                    "unresolved": "1 个问题没解决"],
         "page": ["headings": ["result": "成果", "decisions": "要你决定的事"],
                  "issuesPage": ["artifact": "a2", "version": 1, "title": "没解决的问题", "description": "第 1 次交付：1 个问题没解决", "meta": "v1 · 1 个文件 · 5 KB", "newest": 1],

@@ -461,7 +461,7 @@ extension Snapshots {
                     let stage = s.review?.stage
                     return ["stage": JSON(stage.map { String(describing: $0) }), "full": .bool(s.review?.full == true), "n": JSON(d.n),
                             "headline": JSON(d.headline), "decisions": strings(s.cards.filter(s.deliveryAsks).map(\.title)), "merge": JSON(d.merge?.rawValue),
-                            "mergeNote": JSON(d.mergeNote), "mergeWaits": .bool(s.review?.mergeWaits == true),
+                            "mergeNote": JSON((s.review?.mergeNote ?? []).joined(separator: "\n")), "mergeWaits": .bool(s.review?.mergeWaits == true),
                             "asked": JSON(s.review?.asked ?? ""),
                             "changed": strings(d.changed),
                             "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),

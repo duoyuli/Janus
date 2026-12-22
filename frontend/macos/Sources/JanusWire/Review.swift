@@ -34,7 +34,6 @@ package struct Delivery {
     package var headline: String { d["headline"].str }
     package var summary: String { d["summary"].str }
     package var merge: MergeState? { MergeState(rawValue: d["merge"]["state"].str) }
-    package var mergeNote: String { d["merge"]["note"].str }
     /// The files this round changed.
     package var changed: [String] { d["changed"].strings }
 
@@ -76,6 +75,8 @@ package struct ServedReview {
     package let tone: Tone
     /// The merge left the result off the branch and the person decides: the note is a warning.
     package let mergeWaits: Bool
+    /// Where the result is, a line each: for one on no branch, that it is not and why comes first.
+    package let mergeNote: [String]
     /// The person's words the result was merged by, as the server says it (「依据你说的：…」); empty
     /// for one the delivery merged by itself.
     package let asked: String
@@ -90,6 +91,7 @@ package struct ServedReview {
         full = j["full"].bool ?? false
         tone = j.tone()
         mergeWaits = j["mergeWaits"].bool ?? false
+        mergeNote = j["mergeNote"].strings
         asked = j["asked"].str
         unresolved = j["unresolved"].str
         critiqueNote = j["critiqueNote"].str

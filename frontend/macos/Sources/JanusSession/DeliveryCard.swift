@@ -80,13 +80,7 @@ struct ReviewBody: View {
             result
             unresolved
             decisions
-            if !d.mergeNote.isEmpty {
-                Text(d.mergeNote).foregroundStyle(st.review?.mergeWaits == true ? Color.you : .dim)
-                    .selectable().fixedSize(horizontal: false, vertical: true)
-            }
-            if let asked = st.review?.asked, !asked.isEmpty {
-                Text(verbatim: asked).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
-            }
+            merge
             if let note = st.review?.critiqueNote, !note.isEmpty { Text(verbatim: note).font(.note).foregroundStyle(Color.faint).selectable() }
             // The lead's whole report, folded.
             if !d.headline.isEmpty && !d.summary.isEmpty { Fold(L.text("负责人的完整报告")) { MarkdownText(text: d.summary) } }
@@ -127,6 +121,20 @@ struct ReviewBody: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Where the result is, the line that says it is on no branch in the colour of what waits for the
+    /// person, and whose words it was merged by.
+    @ViewBuilder private var merge: some View {
+        if let review = st.review, !review.mergeNote.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(review.mergeNote.indices, id: \.self) { i in
+                    Text(verbatim: review.mergeNote[i]).foregroundStyle(i == 0 && review.mergeWaits ? Color.you : .dim)
+                }
+                if !review.asked.isEmpty { Text(verbatim: review.asked).font(.note).foregroundStyle(Color.dim) }
+            }
+            .selectable().fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -34,7 +34,13 @@ async fn unfinished_work_stays_off_the_branch_until_asked_for() {
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     let (state, note) = merge_of(&d);
     assert_eq!(state, "held", "{d}");
-    assert!(note.contains("1 个子任务失败") && note.contains("没有放进") && note.contains("在对话里说一声"), "{note}");
+    assert!(
+        note.contains("1 个子任务失败")
+            && note.starts_with("结果还没合并进分支")
+            && note.lines().count() == 2
+            && note.contains("在对话里说一声"),
+        "{note}"
+    );
     assert!(!has(&evs, "run.merged"), "nothing merged");
     assert_eq!(head(&h.repo), tip, "the branch did not move");
     assert!(!h.repo.join("notes.md").exists(), "the checkout did not change");
@@ -74,7 +80,7 @@ async fn unfinished_work_stays_off_the_branch_until_asked_for() {
     assert_eq!(status(&h.app, &run), "delivered");
     // What a Loop or the memory reads of the run says where the result is now.
     let told = janus_ports::GoalRuns::last_delivery_text(&*h.app.runs, &run).unwrap();
-    assert!(told.contains("结果已合并到") && !told.contains("没有放进"), "{told}");
+    assert!(told.contains("结果已合并到") && !told.contains("还没合并进"), "{told}");
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n", "on the branch now");
     assert_ne!(head(&h.repo), tip);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -128,7 +134,7 @@ async fn a_held_result_goes_on_a_new_branch_when_the_person_asks() {
     assert!(git.to.starts_with(&format!("结果在新分支 {own}")), "{}", git.to);
     assert_eq!(git.look.unwrap().command, format!("git switch {own}"));
     let told = janus_ports::GoalRuns::last_delivery_text(&*h.app.runs, &run).unwrap();
-    assert!(told.contains(&format!("git switch {own}")) && !told.contains("没有放进"), "{told}");
+    assert!(told.contains(&format!("git switch {own}")) && !told.contains("还没合并进"), "{told}");
 
     // The person has it go back where it started.
     std::fs::remove_file(h.repo.join("draft.md")).unwrap();

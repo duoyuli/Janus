@@ -40,7 +40,7 @@ def unfinished(ctx, c):
       f"负责人回过核对之后照常交付，交付报告是它这一轮最后的回复（{delivered['headline']!r}）")
     c("不会放进用户的分支" in told[0], f"核对里告诉负责人结果不会放进用户的分支（{told[0][-80:]!r}）")
     merge = delivered["merge"]
-    c(merge["state"] == "held" and "1 个子任务失败" in merge["note"] and "没有放进" in merge["note"]
+    c(merge["state"] == "held" and "1 个子任务失败" in merge["note"] and merge["note"].startswith(f"结果还没合并进分支 {branch}：") and t.repo not in merge["note"]
       and not run.has("run.merged") and _head(t.repo) == start and not os.path.exists(f"{t.repo}/notes.md"),
       f"有没完成的：照常交付，结果留在任务的副本里，用户的分支和目录都没动（{merge}）")
     view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")

@@ -15,9 +15,9 @@ import Testing
     }
     // A stage this version does not know is kept as it came, not read as a stopped run.
     #expect(ReviewStage(served: "next_stage", conflict: false) == .unknown("next_stage"))
-    let r = ServedReview(["stage": "delivered", "conflict": false, "full": true, "tone": "green", "mergeWaits": false, "asked": "依据你说的：「合并吧」", "critiqueNote": "挑错的和做的是同一种 Agent", "unresolved": "2 个问题没解决"])
+    let r = ServedReview(["stage": "delivered", "conflict": false, "full": true, "tone": "green", "mergeWaits": false, "asked": "依据你说的：「合并吧」", "mergeNote": ["结果已合并到分支 main（提交 0123abcd）。"], "critiqueNote": "挑错的和做的是同一种 Agent", "unresolved": "2 个问题没解决"])
     #expect(r.full && r.tone == .green && !r.mergeWaits && r.critiqueNote == "挑错的和做的是同一种 Agent")
-    #expect(r.asked == "依据你说的：「合并吧」", "whose words it was merged by is the server's to say")
+    #expect(r.mergeNote == ["结果已合并到分支 main（提交 0123abcd）。"] && r.asked == "依据你说的：「合并吧」", "whose words it was merged by is the server's to say")
     #expect(MergeState(rawValue: "held") == .held)
     #expect(r.unresolved == "2 个问题没解决" && ServedReview(["stage": "delivered"]).unresolved.isEmpty)
 }

@@ -64,6 +64,11 @@ pub(super) fn on_branch(w: &WorktreeOf, branch: &str, l: Lang) -> String {
     tr!(l, "{} 的分支 {branch}", "branch {branch} of {}", w.repo.display())
 }
 
+/// Where a merge puts the result, as a delivery says it to the person: they know the folder.
+pub(super) fn the_branch(branch: &str, l: Lang) -> String {
+    tr!(l, "分支 {branch}", "branch {branch}")
+}
+
 impl Runs {
     /// Where the run's result goes: the branch the person chose for it (`run.merge_target`), else
     /// the one they were on when it started, else the run's own new branch.
@@ -341,15 +346,16 @@ impl Runs {
     }
 
     /// What a delivery says about where its result is, after `merge_at_delivery`; `again` when the
-    /// lead was already handed the same stop and its turn left it as it was.
+    /// lead was already handed the same stop and its turn left it as it was. A result that is on no
+    /// branch says so in the first line, and what happens next in the second (`Review::merge_note`).
     pub(super) fn delivery_note(&self, run_id: &str, w: &WorktreeOf, merge: &DeliveryMerge, again: bool) -> String {
         let target = janus_base::config::logged(self.merge_target(run_id, w), "reading where a delivery went");
         let l = self.k.run_lang(run_id);
-        let place = on_branch(w, &target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)), l);
+        let place = the_branch(&target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)), l);
         match merge {
             DeliveryMerge::Merged { data, set_aside, .. } => {
                 let at = short_sha(data["result"].as_str().unwrap_or_default());
-                let merged = tr!(l, "结果已合并到 {place}（提交 {at}）。", "The result is merged into {place} ({at}).");
+                let merged = tr!(l, "结果已合并到{place}（提交 {at}）。", "The result is merged into {place} ({at}).");
                 match set_aside {
                     Some(s) => format!("{merged}{}{}", l.pick("", " "), s.words(l)),
                     None => merged,
@@ -364,28 +370,26 @@ impl Runs {
                 {
                     Some(result) => tr!(
                         l,
-                        "结果已在 {place}（提交 {}），没有新的改动。",
+                        "结果已在{place}（提交 {}），没有新的改动。",
                         "The result is already on {place} ({}); nothing new to merge.",
                         short_sha(&result)
                     ),
-                    None => tr!(
-                        l,
-                        "这个任务没有改动，{place} 没有变化。",
-                        "This run changed nothing; {place} is as it was."
-                    ),
+                    None => {
+                        tr!(l, "这个任务没有改动，{place}没有变化。", "This run changed nothing; {place} is as it was.")
+                    }
                 }
             }
             DeliveryMerge::HandBack(h) if again => tr!(
                 l,
-                "{}负责人这一轮之后仍是这样，你的目录和分支都没有动：在对话里告诉负责人怎么处理。",
-                "{} It is still so after the lead's turn; your folder and branch were left as they were. Tell the lead in the conversation what to do.",
+                "{}\n负责人这一轮之后仍是这样，你的目录和分支都没有动：在对话里告诉负责人怎么处理。",
+                "{}\nIt is still so after the lead's turn; your folder and branch were left as they were. Tell the lead in the conversation what to do.",
                 h.why
             ),
             DeliveryMerge::HandBack(h) => {
                 tr!(
                     l,
-                    "{}你的目录和分支都没有动：负责人正在处理，需要你决定时会在对话里问你，处理完再次交付并合并。",
-                    "{} Your folder and branch were left as they were. The lead is on it; it asks you in the conversation when a decision is yours, then delivers and merges again.",
+                    "{}\n你的目录和分支都没有动：负责人正在处理，需要你决定时会在对话里问你，处理完再次交付并合并。",
+                    "{}\nYour folder and branch were left as they were. The lead is on it; it asks you in the conversation when a decision is yours, then delivers and merges again.",
                     h.why
                 )
             }
@@ -393,8 +397,8 @@ impl Runs {
             DeliveryMerge::Held(what) => {
                 tr!(
                     l,
-                    "结果没有放进 {place}：{what}。看过后在对话里说一声就合并，要改也直接说。",
-                    "The result is not on {place}: {what}. After a look, say so in the conversation to have it merged, or say what to change."
+                    "结果还没合并进{place}：{what}。\n看过后在对话里说一声就合并，要改也直接说。",
+                    "The result is not merged into {place} yet: {what}.\nAfter a look, say so in the conversation to have it merged, or say what to change."
                 )
             }
         }
