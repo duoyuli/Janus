@@ -177,6 +177,10 @@ package final class Snapshots {
         case "goal":
             guard let r = store.run else { return }
             if arg.isEmpty { store.show(.goal(r)) } else { await r.act(.goal(arg)) }
+        // What the bar of the open record opens: bringing people in or changing them (`crew`), and
+        // putting a temporary chat into a project (`move`); again closes it.
+        case "crew": store.run?.crewOpen.toggle()
+        case "move": store.run?.movingOpen.toggle()
         // To the next thing that waits on the person, as the bar's status goes there.
         case "mention": store.run?.nextMention()
         // Open or close the page's folded parts (`fold review|subtasks|all|T3 open|closed`),
