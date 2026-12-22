@@ -612,3 +612,10 @@ fn only_what_is_in_view_is_drawn_until_it_is_opened() {
     let detail = rows_of(&l, true, false, "/w");
     assert!(turns::in_view(&detail, &[]).contains(&test));
 }
+
+#[test]
+fn a_turn_counts_what_its_tools_did_as_each_language_writes_it() {
+    let s = crate::turns::Stats { commands: 1, reads: 2, board: 1, ..Default::default() };
+    assert_eq!(s.text(Lang::Zh), "运行 1 条命令 · 读 2 个文件 · 用看板 1 次");
+    assert_eq!(s.text(Lang::En), "Ran 1 command · Read 2 files · Used the board 1 time");
+}

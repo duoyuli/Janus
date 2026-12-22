@@ -156,7 +156,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             let first_line = {
                 let headline = janus_model::json::text(&r.d["headline"]);
                 let t = if headline.is_empty() { janus_model::json::text(&r.d["summary"]) } else { headline };
-                t.lines().next().unwrap_or("").to_string()
+                janus_base::text::plain(&t).lines().next().unwrap_or("").to_string()
             };
             match review.stage {
                 ReviewStage::Awaiting => {

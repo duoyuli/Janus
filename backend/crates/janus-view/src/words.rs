@@ -456,7 +456,7 @@ impl Words {
                     l,
                     "负责人等你拍板：{}",
                     "The lead needs your call: {}",
-                    janus_base::text::clip(&o.question, 40)
+                    janus_base::text::clip(&o.question, 160)
                 );
                 o.actions = self.answers(o, "", true);
             }

@@ -242,27 +242,20 @@ impl Stats {
     /// `运行 3 条命令 · 读 2 个文件 · 改 1 个文件`, only what happened.
     pub(super) fn text(&self, l: Lang) -> String {
         let mut parts = vec![];
-        if self.commands > 0 {
-            parts.push(tr!(l, "运行 {} 条命令", "Ran {} commands", self.commands));
-        }
-        if self.reads > 0 {
-            parts.push(tr!(l, "读 {} 个文件", "Read {} files", self.reads));
-        }
-        if self.searches > 0 {
-            parts.push(tr!(l, "搜索 {} 次", "Searched {} times", self.searches));
-        }
-        if self.edited > 0 {
-            parts.push(tr!(l, "改 {} 个文件", "Edited {} files", self.edited));
-        }
-        if self.board > 0 {
-            parts.push(tr!(l, "用看板 {} 次", "Used the board {} times", self.board));
-        }
-        if self.published > 0 {
-            parts.push(tr!(l, "发布 Artifact {} 次", "Published {} artifacts", self.published));
-        }
-        if self.other > 0 {
-            parts.push(tr!(l, "其他操作 {} 次", "{} other actions", self.other));
-        }
+        // A count and what was counted: `运行 3 条命令`, `Ran 3 commands`.
+        let mut add = |n: usize, zh: [&str; 2], en: [&str; 2]| {
+            if n > 0 {
+                let s = if n == 1 { "" } else { "s" };
+                parts.push(tr!(l, "{} {n} {}", "{}{n} {}{s}", l.pick(zh[0], en[0]), l.pick(zh[1], en[1])));
+            }
+        };
+        add(self.commands, ["运行", "条命令"], ["Ran ", "command"]);
+        add(self.reads, ["读", "个文件"], ["Read ", "file"]);
+        add(self.searches, ["搜索", "次"], ["Searched ", "time"]);
+        add(self.edited, ["改", "个文件"], ["Edited ", "file"]);
+        add(self.board, ["用看板", "次"], ["Used the board ", "time"]);
+        add(self.published, ["发布 Artifact", "次"], ["Published ", "artifact"]);
+        add(self.other, ["其他操作", "次"], ["", "other action"]);
         parts.join(" · ")
     }
 }
