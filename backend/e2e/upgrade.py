@@ -16,6 +16,8 @@ the current build on the same home. Then it checks what the upgrade promises:
 - each team became a project and a preset, the two of one folder one project with both teams'
   memories, and the folder a chat worked in a project of its own;
 - the settings and records written in the second start keep their values;
+- from a release that already has projects, the person's employees, presets, projects, chats and
+  Loops are as they were (`write_projects`);
 - a second start upgrades nothing and takes no new backup;
 - a database from a newer Janus is refused.
 
@@ -470,6 +472,58 @@ def check_old_settings(home, seeded, lead, project, folder):
               f"值班归这个项目，还是原来的负责人来做，发现要改的交给原来的团队（{loop.get('byName')} → {loop.get('toName')}）")
 
 
+def write_projects(ws, fake):
+    """Data of a release that has projects, written through its API the way the app writes it: an
+    agent, an edited default digital employee and one of the person's own, two presets, a project,
+    a chat in it and a loose one, and a Loop. How that release serves it (`projects_kept`)."""
+    api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
+                                      "envText": f"ANTHROPIC_API_KEY=sk-ant-e2e\nFAKE_DIR={fake.dir}"})
+    employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
+    api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent="claude"))
+    api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent="claude", prompt="我自己写的质量要求：先跑全部测试。"))
+    api("POST", "/api/setup/employees", {"id": "tester", "name": "测试员", "duty": "写测试", "agent": "claude", "prompt": "只写测试", "group": "我的"})
+    lead = {"employee": "zhang-yiming"}
+    api("POST", "/api/setup/presets", {"id": "p-e2e", "name": "e2e", "lead": lead, "seats": [lead, {"employee": "lei-jun"}, {"employee": "tester", "clones": 2}]})
+    api("POST", "/api/setup/presets", {"id": "p-agents", "name": "直接用 Agent", "lead": {"agent": "claude"}, "seats": [{"agent": "claude"}, {"employee": "tester"}]})
+    api("POST", "/api/setup/projects", {"id": "e2e", "name": "e2e", "path": ws, "who": {"preset": "p-e2e"}, "sharedContext": "共享资料", "readCommits": False})
+    for place in ({"project": "e2e"}, {}):
+        api("POST", "/api/start", dict({"who": {"employee": "tester"}}, **place))
+    api("POST", "/api/projects/e2e/loops", {"name": "早报", "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "by": lead,
+                                            "to": {"preset": "p-e2e"}, "wakeNow": False})
+    return projects_kept()
+
+
+def projects_kept():
+    """What of the person's own an upgrade leaves as it was, as the running service serves it."""
+    setup = api("GET", "/api/setup")
+    some = lambda rows, keys, ids=None: {x["id"]: {k: x.get(k) for k in keys} for x in rows if ids is None or x["id"] in ids}  # noqa: E731
+    return {
+        "数字员工": some(setup["employees"], ("name", "group", "prompt", "agent"), ("lei-jun", "tester")),
+        "团队预设": some(setup["presets"], ("name", "lead", "seats")),
+        "项目": some(setup["projects"], ("name", "path", "who", "sharedContext", "aboutYou", "readCommits")),
+        "项目里的对话": some(api("GET", "/api/records?project=e2e")["records"], ("kind", "title")),
+        "临时对话": some(api("GET", "/api/records?loose=1")["records"], ("kind", "title")),
+        "值班": some(api("GET", "/api/loops")["loops"], ("project", "name", "prompt", "schedule", "by", "to")),
+    }
+
+
+def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, log):
+    """The upgrade of a release that has projects keeps what `write_projects` wrote."""
+    say(f"  {tag} 的数据版本是 {old_version}，已经有项目")
+    check(all(wrote.values()), f"旧版本写了：{'、'.join(wrote)}")
+    check_preview(home, new_bin, old_version, latest)
+    new = Fresh(new_bin, home, log, env=QUIET)
+    meta = new.start()
+    try:
+        check_upgraded(meta, home, old_version, latest)
+        kept = projects_kept()
+        for what, was in wrote.items():
+            check(kept[what] == was, f"{what}升级后不变" + ("" if kept[what] == was else f"：\n{was}\n{kept[what]}"))
+    finally:
+        new.stop()
+    check_settled(tag, os.path.dirname(home), home, new, new_bin, old_version, latest)
+
+
 def dump_fixture(home, ws, path):
     db = sqlite3.connect(home_db(home))
     lines = ["-- Data written by an old release (data version 0), for the upgrade tests. Made by",
@@ -518,11 +572,18 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     old = Release(old_bin, home, log, env=QUIET)
     old.start()
     try:
-        conn, custom, tester, ids = write_old_data(ws, fake)
+        projects = "projects" in api("GET", "/api/setup")
+        if projects:
+            stand_in_runtimes(home, sys.executable)
+            wrote = write_projects(ws, fake)
+        else:
+            conn, custom, tester, ids = write_old_data(ws, fake)
         before = api("GET", "/api/setup")
     finally:
         old.stop()
     old_version = db_version(home)
+    if projects:
+        return check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, log)
     was = setup_names(before)
     teams = {t["name"]: t["id"] for t in before[was["teams"]]}
     insert_old_run(home, old_version, ws, ids, teams["e2e"])
@@ -541,21 +602,11 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     finally:
         old.stop()
 
-    env = dict(os.environ, JANUS_HOME=home)
-    preview = subprocess.run([new_bin, "migrate", "--dry-run"], env=env, capture_output=True, text=True)
-    expect = f"数据版本 {old_version} → {latest}" if upgrades else "已是最新"
-    check(preview.returncode == 0 and expect in preview.stdout and "所有数据都符合" in preview.stdout,
-          f"migrate --dry-run 预览（{expect}）且没有遗留问题：{preview.stdout.strip() or preview.stderr.strip()}")
-    check(db_version(home) == old_version and not backups(home), "预览没有改动数据")
-
+    check_preview(home, new_bin, old_version, latest)
     new = Fresh(new_bin, home, log, env=QUIET)
     meta = new.start()
     try:
-        check(meta.get("dataVersion") == latest, f"数据版本升到 {latest}（实际 {meta.get('dataVersion')}）")
-        if upgrades:
-            check(len(backups(home)) == 1 and backups(home)[0].startswith(f"janus-v{old_version}-"), f"升级前做了备份：{backups(home)}")
-        else:
-            check(not backups(home), "没有要升级的数据时不备份")
+        check_upgraded(meta, home, old_version, latest)
         setup = api("GET", "/api/setup")
         claude = next(c for c in setup["agents"] if c["id"] == "claude")
         check(claude["auth"] == "apikey" and "ANTHROPIC_API_KEY" in claude["env"] and claude["env"]["ANTHROPIC_API_KEY"] is None,
@@ -646,11 +697,34 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     finally:
         new.stop()
 
-    after = subprocess.run([new_bin, "migrate", "--dry-run"], env=env, capture_output=True, text=True)
+    check_settled(tag, tmp, home, new, new_bin, old_version, latest)
+
+
+def check_preview(home, new_bin, old_version, latest):
+    """`janus migrate --dry-run` says what would be upgraded, and changes nothing."""
+    preview = subprocess.run([new_bin, "migrate", "--dry-run"], env=dict(os.environ, JANUS_HOME=home), capture_output=True, text=True)
+    expect = f"数据版本 {old_version} → {latest}" if old_version < latest else "已是最新"
+    check(preview.returncode == 0 and expect in preview.stdout and "所有数据都符合" in preview.stdout,
+          f"migrate --dry-run 预览（{expect}）且没有遗留问题：{preview.stdout.strip() or preview.stderr.strip()}")
+    check(db_version(home) == old_version and not backups(home), "预览没有改动数据")
+
+
+def check_upgraded(meta, home, old_version, latest):
+    """The first start on the old data, which said `meta`, brought it to `latest` and backed it up."""
+    check(meta.get("dataVersion") == latest, f"数据版本升到 {latest}（实际 {meta.get('dataVersion')}）")
+    if old_version < latest:
+        check(len(backups(home)) == 1 and backups(home)[0].startswith(f"janus-v{old_version}-"), f"升级前做了备份：{backups(home)}")
+    else:
+        check(not backups(home), "没有要升级的数据时不备份")
+
+
+def check_settled(tag, tmp, home, new, new_bin, old_version, latest):
+    """Nothing is left to upgrade, a second start takes no backup, and newer data is refused."""
+    after = subprocess.run([new_bin, "migrate", "--dry-run"], env=dict(os.environ, JANUS_HOME=home), capture_output=True, text=True)
     check("已是最新" in after.stdout and "所有数据都符合" in after.stdout, f"升级后 migrate --dry-run 没有遗留问题：{after.stdout.strip()}")
     meta = new.start()
     new.stop()
-    check(meta.get("dataVersion") == latest and len(backups(home)) == (1 if upgrades else 0), "再次启动不重复升级、不再备份")
+    check(meta.get("dataVersion") == latest and len(backups(home)) == (1 if old_version < latest else 0), "再次启动不重复升级、不再备份")
 
     newer = os.path.join(tmp, "home-newer-" + tag)
     shutil.copytree(home, newer, ignore=shutil.ignore_patterns("janus.pid"))

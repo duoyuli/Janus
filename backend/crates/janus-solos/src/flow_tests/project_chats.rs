@@ -71,7 +71,9 @@ async fn put_in(h: &Harness, id: &str, project: &str) -> Result<ActionReply, Ref
 async fn a_temporary_chat_goes_on_in_the_project_it_is_put_in() {
     let h = harness("chat-into", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h.solos, "m1", "你好").await;
-    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    // The reply is on record before its turn is over, and a chat moves only between turns.
+    let over = |e: &[Event]| e.last().and_then(|e| e.data.as_ref()).is_some_and(|d| d["status"] == "waiting_for_input");
+    wait_until(&h.solos, &id, "the first reply's turn over", |e| replied(e, "你好") && over(e)).await;
     wrote(&h, &id, "草稿.md", "写好的");
     let folder = h.repo.canonicalize().unwrap();
     assert!(matches!(put_in(&h, &id, "ws").await, Ok(ActionReply::Done)));
