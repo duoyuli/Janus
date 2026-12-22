@@ -152,6 +152,38 @@ fn rows_that_cannot_be_read_stay_and_stop_nothing() {
     let _ = std::fs::remove_dir_all(home_of(&path));
 }
 
+/// The start of an MCP call says whose it is, as its end does; another call's start stays as it was.
+#[test]
+fn a_started_mcp_call_names_its_server() {
+    let (path, conn) = at_131("projects-started-calls");
+    run(&conn, "r", 1, json!({}), None);
+    let mcp = json!({ "server": "janus", "tool": "wait" });
+    let rows = [
+        ("tool.started", json!({ "callId": "a", "live": true }).to_string()),
+        ("tool.started", json!({ "callId": "b", "live": true }).to_string()),
+        ("tool.started", "{broken".into()),
+        ("tool.call", json!({ "callId": "a", "mcp": mcp }).to_string()),
+        ("tool.call", json!({ "callId": "b" }).to_string()),
+    ];
+    for (i, (kind, data)) in rows.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('r', ?1, 0, ?2, 'lead', '', ?3, 'run')",
+            rusqlite::params![i as i64 + 1, kind, data],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let data = |seq: i64| -> String {
+        conn.query_row("SELECT data FROM events WHERE record_id = 'r' AND seq = ?1", [seq], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(serde_json::from_str::<Value>(&data(1)).unwrap()["mcp"], mcp);
+    assert!(serde_json::from_str::<Value>(&data(2)).unwrap().get("mcp").is_none());
+    assert_eq!(data(3), "{broken");
+    let _ = std::fs::remove_dir_all(home_of(&path));
+}
+
 /// A chat in a team's folder is that project's; a folder no team had becomes a project whose work
 /// goes to whom the latest chat there was with; a chat in a directory of its own stays temporary.
 /// What the chat began with says the same.

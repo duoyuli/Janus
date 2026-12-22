@@ -8,10 +8,12 @@
 //! the screens name it (92), its events, states and the values they hold named as the
 //! screens name them (94), its record, outputs and folders named as the screens name them
 //! (95), chats, Loops' sessions and consolidations moved out to `solos` (97), and the logs and
-//! commands that are a run's or a Solo's naming the record they belong to (98).
+//! commands that are a run's or a Solo's naming the record they belong to (98), and the start of
+//! an MCP call naming its server (142).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// Data version 3.
@@ -66,6 +68,37 @@ pub const RECORD_HEADS: &str = "CREATE INDEX IF NOT EXISTS runs_heads
 /// Data version 142: the indexes of version 136 as a release candidate made them, before they minded
 /// a snapshot that is no JSON; `RECORD_HEADS` makes them again.
 pub const NO_RECORD_HEADS: &str = "DROP INDEX IF EXISTS runs_heads; DROP INDEX IF EXISTS solos_heads;";
+
+/// Data version 142: an agent's call of an MCP tool says whose it is from its start (`data.mcp`), as
+/// it says once it is over: the server of the call that ended under the same id.
+pub fn started_calls_name_their_server(tx: &Transaction) -> Result<usize> {
+    let of = |kind: &str, more: &str| -> Result<Vec<(i64, String, String)>> {
+        Ok(tx
+            .prepare(&format!(
+                "SELECT rowid, record_id, data FROM events WHERE type = ?1 AND CASE WHEN json_valid(data) THEN {more} ELSE 0 END"
+            ))?
+            .query_map([kind], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?)
+    };
+    let mut servers = std::collections::HashMap::new();
+    for (_, record, data) in of("tool.call", "json_type(data, '$.mcp') = 'object'")? {
+        let mut d: Value = serde_json::from_str(&data)?;
+        if let Some(id) = d["callId"].as_str().map(str::to_owned) {
+            servers.insert((record, id), d["mcp"].take());
+        }
+    }
+    let mut changed = 0;
+    for (rowid, record, data) in
+        of("tool.started", "json_extract(data, '$.live') = 1 AND json_type(data, '$.mcp') IS NULL")?
+    {
+        let mut d: Value = serde_json::from_str(&data)?;
+        let Some(id) = d["callId"].as_str().map(str::to_owned) else { continue };
+        let Some(mcp) = servers.get(&(record, id)) else { continue };
+        d["mcp"] = mcp.clone();
+        changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
+    }
+    Ok(changed)
+}
 
 /// Data version 78: a collaborator's `board_post` is progress or a note; what it has to wait on the
 /// lead for is a question. Blockers from before read as notes.

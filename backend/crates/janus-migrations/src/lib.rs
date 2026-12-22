@@ -886,8 +886,12 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 142,
-        name: "重建给侧栏用的索引（runs_heads、solos_heads）：快照读不懂的记录算作不属于任何项目，不再让升级停下。只有装过测试版的数据里索引会变，数据不变",
-        steps: &[Step::Sql(steps::runs::NO_RECORD_HEADS), Step::Sql(steps::runs::RECORD_HEADS)],
+        name: "重建给侧栏用的索引（runs_heads、solos_heads）：快照读不懂的记录算作不属于任何项目，不再让升级停下。只有装过测试版的数据里索引会变。Agent 开始调用一个 MCP 工具的记录（tool.started）写明是哪个服务的（mcp），取自同一次调用结束时的记录",
+        steps: &[
+            Step::Sql(steps::runs::NO_RECORD_HEADS),
+            Step::Sql(steps::runs::RECORD_HEADS),
+            Step::Custom(steps::runs::started_calls_name_their_server),
+        ],
     },
 ];
 

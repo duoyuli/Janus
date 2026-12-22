@@ -251,9 +251,14 @@ pub(crate) fn stopped_short(res: &Value) -> Option<Shown> {
     Some((EventKind::TurnStopped, text.into(), json!({ "reason": why })))
 }
 
-/// A tool call the agent just started, shown while it runs; `input` is its summary.
+/// A tool call the agent just started, shown while it runs; `input` is its summary. One of an MCP
+/// server says whose, as the finished call does.
 pub(crate) fn tool_started(id: &str, entry: &Value, input: &str) -> Value {
-    json!({ "callId": id, "tool": entry["kind"].as_str().unwrap_or("tool"), "input": input, "status": entry["status"].as_str().unwrap_or("pending"), "live": true })
+    let mut data = json!({ "callId": id, "tool": entry["kind"].as_str().unwrap_or("tool"), "input": input, "status": entry["status"].as_str().unwrap_or("pending"), "live": true });
+    if let Some(mcp) = crate::calls::mcp(entry) {
+        data["mcp"] = mcp;
+    }
+    data
 }
 
 /// The file changes a tool call reported (`diff` content), each side capped so one big rewrite

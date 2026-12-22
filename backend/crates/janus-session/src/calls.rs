@@ -180,7 +180,7 @@ pub(crate) fn on_server(call: &Value, server: &str) -> bool {
 /// through Janus's MCP router (`janus-tools`) is named by the tool it routed to (`via: router`): its
 /// `call_tool` argument `name` is `<server>__<tool>`.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router_calls
-fn mcp(call: &Value) -> Option<Value> {
+pub(crate) fn mcp(call: &Value) -> Option<Value> {
     let input = &call["rawInput"];
     let air = &call["_meta"]["jetbrains"]["air"]["mcp"];
     let codex = call["_meta"]["is_mcp_tool_call"] == true || (input["server"].is_string() && input["tool"].is_string());

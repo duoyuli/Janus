@@ -118,7 +118,8 @@ fn the_lead_works_between_its_waits() {
     // Its agent reports the same call too, and that is no work.
     log.add(ev("tool.call").actor("lead").data(json!({ "tool": "wait", "mcp": { "server": "janus" } }))); // 8
     assert_eq!(rows(&replayed(&log), "lead"), ["规划 1-5 done 做完"], "nothing says yet that it works");
-    lead_acts(&mut log); // 9
+    // Work, whatever its command names.
+    log.add(ev("tool.started").actor("lead").text("ls ~/.janus/work").data(json!({ "callId": "c", "live": true }))); // 9
     waits(&mut log); // 10
     succeeds(&mut log, "T2", 1); // 11
     wait_returns(&mut log); // 12

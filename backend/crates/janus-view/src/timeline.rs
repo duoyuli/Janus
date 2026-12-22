@@ -412,8 +412,7 @@ fn lead_event(st: &RunState, e: &Event, d: &Value) -> LeadEvent {
             LeadEvent::Stirs(person.then_some(LeadWork::Reply))
         }
         // An agent reports its calls of the `janus` server too, `wait` among them.
-        EventKind::ToolStarted if by_lead && d["live"] == true && e.text.contains("janus") => LeadEvent::Other,
-        EventKind::ToolCall if by_lead && d["mcp"]["server"] == "janus" => LeadEvent::Other,
+        EventKind::ToolStarted | EventKind::ToolCall if by_lead && d["mcp"]["server"] == "janus" => LeadEvent::Other,
         EventKind::ToolStarted | EventKind::ToolCall | EventKind::OrchestrationAccepted if by_lead => LeadEvent::Acts,
         _ => LeadEvent::Other,
     }
