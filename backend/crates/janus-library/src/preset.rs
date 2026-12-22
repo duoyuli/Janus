@@ -4,6 +4,7 @@
 //! makes of one (`members_for`, at the session layer).
 
 use crate::Library;
+use crate::clone::{ProjectClone, going_in};
 use crate::employee::Employee;
 use crate::loops::{LoopDef, kept_by_a_loop};
 use crate::project::Project;
@@ -13,8 +14,10 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::{check_id, new_id, now_ms};
 use janus_kernel::records::chats::ChatsDb;
+use janus_kernel::records::give_waiting_runs_in;
+use janus_kernel::told::Happened;
 use janus_model::who::{MAX_CLONES, One, Seat, Team, Who};
-use janus_store::{ConfigKind, Setting};
+use janus_store::{ConfigKind, Db, Setting};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -104,19 +107,70 @@ impl Library {
         Ok(preset)
     }
 
-    /// Delete a preset, unless a project's work goes to it by default or a Loop hands it what it
-    /// finds: the person gives that someone else first. The runs it did keep its name.
+    /// Delete a preset. Whatever goes to it (a project's work, one still being cloned too, what a
+    /// Loop finds, a run that waits to start) goes to the same people from now on, as a team put
+    /// together, in the same write: nothing names a preset that is gone. The runs it did keep its name.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#preset_delete
     pub fn delete_preset(&self, id: &str) -> Result<()> {
-        if let Some(p) = self.projects_and_to_come()?.into_iter().find(|p| p.who == Who::Preset(id.to_string())) {
-            bail!("项目「{}」默认用它，先给项目换一个", p.name);
-        }
-        let handed = |def: &LoopDef| matches!(&def.to, Some(Who::Preset(p)) if p == id);
-        if let Some(why) = kept_by_a_loop(&self.loop_defs()?, &self.projects()?, handed) {
-            bail!(why);
-        }
-        self.k.db.delete_config(ConfigKind::Preset, id)?;
+        let was = Who::Preset(id.to_string());
+        let people = {
+            let mut conn = self.k.db.conn();
+            let tx = conn.transaction()?;
+            let Some(preset) = Db::list_in::<Preset>(&tx)?.into_iter().find(|p| p.id == id) else { return Ok(()) };
+            let people = Who::Team(Team { preset: None, ..preset.team() });
+            let now = now_ms();
+            for mut p in Db::list_in::<Project>(&tx)?.into_iter().filter(|p| p.who == was) {
+                p.who = people.clone();
+                self.k.db.put_in(&tx, &p, now)?;
+            }
+            for mut c in going_in(&tx)?.into_iter().filter(|c: &ProjectClone| c.project.who == was) {
+                c.project.who = people.clone();
+                self.k.db.put_in(&tx, &c, now)?;
+            }
+            for mut def in Db::list_in::<LoopDef>(&tx)?.into_iter().filter(|def| def.to.as_ref() == Some(&was)) {
+                def.to = Some(people.clone());
+                self.k.db.put_in(&tx, &def, now)?;
+            }
+            give_waiting_runs_in(&tx, &was, &people)?;
+            Db::delete_config_in(&tx, ConfigKind::Preset, id)?;
+            tx.commit()?;
+            people
+        };
         let _ = self.k.changes.send(janus_kernel::Change::Projects);
+        self.k.tell(Happened::PresetGone { was: &was, people: &people });
         Ok(())
+    }
+
+    /// What deleting a preset (by its id) does, for the confirmation: who uses it now, and that
+    /// their work still goes to the same people.
+    pub fn preset_delete_notes(&self, l: Lang) -> Result<impl Fn(&str) -> String + use<>> {
+        let (projects, loops) = (self.projects_and_to_come()?, self.loop_defs()?);
+        Ok(move |id: &str| {
+            let was = Who::Preset(id.to_string());
+            let quoted = |name: &str| tr!(l, "「{name}」", "“{name}”");
+            let by_default: Vec<_> = projects.iter().filter(|p| p.who == was).map(|p| quoted(&p.name)).collect();
+            let handed: Vec<_> =
+                loops.iter().filter(|def| def.to.as_ref() == Some(&was)).map(|def| quoted(&def.title())).collect();
+            let past = l.pick("做过的事不受影响。", "Work already done is not affected.");
+            let mut uses = vec![];
+            if !by_default.is_empty() {
+                let names = by_default.join(l.pick("", ", "));
+                uses.push(tr!(l, "项目{names}默认交给它。", "Projects that use it by default: {names}."));
+            }
+            if !handed.is_empty() {
+                let names = handed.join(l.pick("", ", "));
+                uses.push(tr!(l, "值班{names}把发现交给它。", "Loops that hand it what they find: {names}."));
+            }
+            if uses.is_empty() {
+                return past.to_string();
+            }
+            let after = l.pick(
+                "删了以后还是交给这几个人，只是不再跟着预设变。",
+                "After you delete it, that work still goes to the same people; it just no longer follows the preset.",
+            );
+            uses.push(format!("{after}{}{past}", l.pick("", " ")));
+            uses.join("\n")
+        })
     }
 
     /// Who `who` is now: the person, or the team's people (a preset's as it is saved now).
@@ -343,7 +397,7 @@ mod tests {
     }
 
     /// A preset is known by its name wherever its people are the same, by its name and that it was
-    /// changed where they are not; it stays while a project's work goes to it, and so does everyone in it.
+    /// changed where they are not; everyone in it stays while it does.
     #[test]
     fn a_preset_names_its_team_until_someone_else_is_in_it() {
         let dir = janus_base::testkit::scratch::dir("preset-names");
@@ -365,11 +419,72 @@ mod tests {
 
         let project = json!({ "name": "官网", "path": dir.to_string_lossy(), "who": { "preset": preset.id } });
         let project = app.save_project(&janus_base::testkit::input(project)).unwrap();
-        assert!(app.delete_preset(&preset.id).unwrap_err().to_string().contains("项目「官网」"));
         assert!(app.delete_employee("dev").unwrap_err().to_string().contains("团队预设「研发」"));
-        app.delete_project(&project.id).unwrap();
         app.delete_preset(&preset.id).unwrap();
+        assert!(
+            app.delete_employee("dev").unwrap_err().to_string().contains("项目「官网」"),
+            "the project has them now"
+        );
+        app.delete_project(&project.id).unwrap();
         app.delete_employee("dev").unwrap();
         assert_eq!(name(&Who::Preset(preset.id)), "临时队伍", "a deleted preset's team is one put together");
+    }
+
+    /// A preset that is used is deleted, and the confirmation says who uses it: the project, the Loop
+    /// and the clone on its way go to the same people under the same lead, who can still start. What
+    /// went to another preset stays as it is.
+    #[test]
+    fn whatever_went_to_a_deleted_preset_goes_to_its_people() {
+        let dir = janus_base::testkit::scratch::dir("preset-deleted");
+        let app = library(&dir);
+        people(&app, &[("pm", true), ("dev", false), ("qa", false)]);
+        let preset = |name: &str, who: &str| {
+            let seats = json!([{ "employee": "pm" }, { "employee": who, "clones": 3 }]);
+            let input = json!({ "name": name, "lead": { "employee": "pm" }, "seats": seats });
+            app.save_preset(&janus_base::testkit::input(input)).unwrap()
+        };
+        let (gone, stays) = (preset("研发", "dev"), preset("测试", "qa"));
+        let project = |name: &str, preset: &Preset| {
+            let at = dir.join(name);
+            std::fs::create_dir_all(&at).unwrap();
+            let input = json!({ "name": name, "path": at.to_string_lossy(), "who": { "preset": preset.id } });
+            app.save_project(&janus_base::testkit::input(input)).unwrap()
+        };
+        let (site, docs) = (project("官网", &gone), project("文档", &stays));
+        let def = |id: &str, to: &Preset| {
+            let def: LoopDef = serde_json::from_value(json!({
+                "id": id, "project": site.id, "name": id, "by": { "agent": "codex-1" }, "prompt": "看 CI",
+                "schedule": null, "to": { "preset": to.id }, "state": "active", "solo": id,
+            }))
+            .unwrap();
+            app.k.db.put(&def, now_ms()).unwrap();
+        };
+        def("看 CI", &gone);
+        def("看文档", &stays);
+        let coming = ProjectClone {
+            project: Project { id: "w-coming".into(), name: "克隆中".into(), ..site.clone() },
+            url: "https://host/x.git".into(),
+            started_at: 1,
+            failure: None,
+        };
+        app.k.db.put(&coming, now_ms()).unwrap();
+
+        let note = |id: &str, l: Lang| app.preset_delete_notes(l).unwrap()(id);
+        let said = note(&gone.id, Lang::Zh);
+        assert!(said.contains("项目「官网」「克隆中」默认交给它。") && said.contains("值班「看 CI」"), "{said}");
+        assert!(said.contains("还是交给这几个人") && !said.contains("文档"), "{said}");
+        assert!(note(&gone.id, Lang::En).contains("“官网”, “克隆中”"));
+
+        app.delete_preset(&gone.id).unwrap();
+        assert!(app.find_preset(&gone.id).unwrap().is_none());
+        let people = Who::Team(Team { preset: None, ..gone.team() });
+        assert_eq!(app.project(&site.id).unwrap().who, people);
+        assert_eq!(app.checked_who(&people).unwrap(), people, "they can still be given work");
+        assert_eq!(going_in(&app.k.db.conn()).unwrap()[0].project.who, people);
+        let to = |id: &str| app.loop_defs().unwrap().into_iter().find(|def| def.id == id).unwrap().to.unwrap();
+        assert_eq!(to("看 CI"), people);
+        let other = Who::Preset(stays.id.clone());
+        assert_eq!((app.project(&docs.id).unwrap().who, to("看文档")), (other.clone(), other));
+        assert_eq!(note("nobody's", Lang::Zh), "做过的事不受影响。");
     }
 }

@@ -798,6 +798,10 @@ mod tests {
         let twin = json!({ "id": "bob2", "name": "Bob", "duty": "", "agent": "codex-1" });
         app.library.save_employee(&janus_base::testkit::input(twin)).unwrap();
         assert!(refused("Site", "Bob").contains("写 id（"));
+        // The preset gone, its draft is for the same people.
+        let first = app.k.db.drafts().unwrap()[0].id.clone();
+        app.library.delete_preset(&preset.id).unwrap();
+        assert_eq!(to(&first).who, Who::Team(janus_model::who::Team { preset: None, ..preset.team() }));
         // The project gone, what it wrote there waits no more; the temporary chat's draft still does.
         app.library.delete_project(&site.id).unwrap();
         let open = app.open_drafts().unwrap();

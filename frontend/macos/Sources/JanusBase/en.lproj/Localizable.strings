@@ -1523,8 +1523,6 @@
 "选人" = "Choose People";
 "删除预设…" = "Delete Preset…";
 "已保存「%@」" = "Saved “%@”";
-"做过的事不受影响。" = "Work already done is not affected.";
-"%@默认交给它，删了以后要另选。" = "Work in %@ goes to it by default; choose someone else after deleting it.";
 "队伍里要有一位能当负责人的。" = "The team needs someone who can lead.";
 "这次负责什么？不写就由负责人安排" = "What are they responsible for? Left empty, the lead decides";
 "%@这次负责什么" = "What %@ is responsible for this time";

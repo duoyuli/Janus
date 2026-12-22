@@ -165,6 +165,7 @@ impl Listener for Holding {
             | Happened::ConsolidationUndone(_)
             | Happened::ProjectSaved(_)
             | Happened::ProjectGone(_)
+            | Happened::PresetGone { .. }
             | Happened::AgentGone(_)
             | Happened::TimeZoneChanged
             | Happened::Opened

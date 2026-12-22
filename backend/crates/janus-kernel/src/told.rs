@@ -9,6 +9,7 @@ use crate::Kernel;
 use crate::records::RecordRow;
 use janus_model::record::LogOwner;
 use janus_model::record::status::RecordStatus;
+use janus_model::who::Who;
 use std::sync::{Arc, OnceLock, Weak};
 
 /// Something that happened, as a part tells it.
@@ -36,6 +37,8 @@ pub enum Happened<'a> {
     ProjectSaved(&'a str),
     /// Project `id` was deleted.
     ProjectGone(&'a str),
+    /// Preset `was` was deleted: what went to it goes to `people`, the team it was.
+    PresetGone { was: &'a Who, people: &'a Who },
     /// Agent `id` was deleted.
     AgentGone(&'a str),
     /// Library item `id` changed or was deleted.

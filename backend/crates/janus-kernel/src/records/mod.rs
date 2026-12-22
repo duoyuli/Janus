@@ -9,6 +9,7 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_model::who::Who;
 use janus_store::{Db, sql_status, wire};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -288,6 +289,17 @@ pub fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, Option<S
 pub fn with_data(mut e: Event, data: Option<String>) -> Event {
     e.data = data.and_then(|s| serde_json::from_str(&s).ok());
     e
+}
+
+/// The runs for `was` that were not set up yet (queued, or failed before they were) are for `people`
+/// now: they start with those, whoever `was` is by then.
+pub fn give_waiting_runs_in(conn: &Connection, was: &Who, people: &Who) -> Result<()> {
+    conn.execute(
+        "UPDATE runs SET snapshot = json_set(snapshot, '$.who', json(?2))
+         WHERE json_extract(snapshot, '$.who') = json(?1) AND json_type(snapshot, '$.members') IS NULL",
+        params![serde_json::to_string(was)?, serde_json::to_string(people)?],
+    )?;
+    Ok(())
 }
 
 /// The queries of the records: goal runs and Solos as every part reads them (a row, its status) and

@@ -271,6 +271,9 @@ pub trait StewardProjectsDb {
     /// for the person's go when it is not (`reopen_draft`). Only while no draft is being sent.
     fn settle_sending_drafts(&self, since: i64) -> Result<()>;
 
+    /// The drafts for preset `was`, deleted, are for `people` now: whether there was any.
+    fn give_drafts(&self, was: &Who, people: &Who) -> Result<bool>;
+
     /// Draft `d` does not go: whether it was still waiting.
     fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool>;
 
@@ -408,6 +411,14 @@ impl StewardProjectsDb for Db {
                 DispatchState::Draft.as_str(),
                 run
             ],
+        )?;
+        Ok(n > 0)
+    }
+
+    fn give_drafts(&self, was: &Who, people: &Who) -> Result<bool> {
+        let n = self.conn().execute(
+            "UPDATE steward_dispatches SET who = ?2 WHERE who = ?1 AND state = ?3",
+            params![serde_json::to_string(was)?, serde_json::to_string(people)?, DispatchState::Draft.as_str()],
         )?;
         Ok(n > 0)
     }

@@ -475,6 +475,7 @@ pub fn setup(
     usage: impl Fn(&str) -> Usage,
     projects: Vec<ProjectWho>,
     presets: Vec<Preset>,
+    preset_delete_note: impl Fn(&str) -> String,
     lang: Lang,
 ) -> Value {
     let listed: Vec<SetupEmployee> = employees
@@ -521,6 +522,7 @@ pub fn setup(
                     .filter(|p| p.project.who == Who::Preset(preset.id.clone()))
                     .map(|p| p.project.name.as_str())
                     .collect(),
+                delete_note: preset_delete_note(&preset.id),
                 preset,
             }
         })
@@ -593,7 +595,7 @@ struct SetupProject<'a> {
 }
 
 /// A team preset as `GET /api/setup` lists it: the record, its people in a line, what keeps them
-/// from working, and the projects it is the default of.
+/// from working, the projects it is the default of, and what deleting it does, for the confirmation.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetupPreset<'a> {
@@ -602,6 +604,7 @@ struct SetupPreset<'a> {
     line: String,
     problems: Vec<readiness::Problem>,
     used_by: Vec<&'a str>,
+    delete_note: String,
 }
 
 /// What the project editor shows about a folder (`GET /api/projects/inspect`): whether it exists, its

@@ -310,8 +310,7 @@ package struct PresetSheet: View {
     }
 
     private func remove() {
-        let used = store.preset(original.id)?.usedBy ?? []
-        guard confirm(L.text("删除「\(original.name)」？"), used.isEmpty ? L.text("做过的事不受影响。") : L.text("\(used.joined(separator: L.text("、")))默认交给它，删了以后要另选。"), ok: L.text("删除")) else { return }
+        guard confirm(L.text("删除「\(original.name)」？"), store.preset(original.id)?.deleteNote ?? "", ok: L.text("删除")) else { return }
         Task {
             do {
                 try await store.delete(.presets, original.id)

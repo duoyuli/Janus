@@ -1,6 +1,7 @@
 //! A project's Loops as they are stored: who watches (`by`), what to, when, and who gets what it
 //! finds (`to`). They are kept here, beside the people and presets they name, so that taking one of
-//! those away can say which Loop still needs it (`Library::used_by`); what a Loop does is above
+//! those away can say which Loop still needs it (`Library::used_by`), or give the Loop the people of
+//! a preset that goes (`Library::delete_preset`); what a Loop does is above
 //! (`janus_solos::loops`).
 
 use crate::Library;
@@ -129,8 +130,8 @@ mod tests {
     use serde_json::{Value, json};
 
     /// Whoever a Loop needs stays until the person gives it someone else, and the refusal says which
-    /// Loop: the one who watches, whoever gets what it finds, alone, in a team put together for it or
-    /// by the preset's name. An Agent of the same id as an employee is someone else.
+    /// Loop: the one who watches, whoever gets what it finds, alone or in a team put together for it,
+    /// as the people of a deleted preset are. An Agent of the same id as an employee is someone else.
     #[test]
     fn who_a_loop_needs_is_not_deleted() {
         let dir = janus_base::testkit::scratch::dir("loop-needs");
@@ -161,12 +162,12 @@ mod tests {
             assert!(err.contains("项目「官网」的值班「看 CI」还在用它"), "{err}");
         }
         put(agent.clone(), json!({ "preset": preset.id }));
-        let err = app.delete_preset(&preset.id).unwrap_err().to_string();
+        app.delete_preset(&preset.id).unwrap();
+        let err = app.delete_employee("qa").unwrap_err().to_string();
         assert!(err.contains("值班「看 CI」"), "{err}");
 
         put(json!({ "agent": "dev" }), Value::Null);
         app.delete_employee("dev").unwrap();
-        app.delete_preset(&preset.id).unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 }

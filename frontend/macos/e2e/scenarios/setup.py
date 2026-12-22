@@ -161,12 +161,26 @@ def setup(ctx, c):
     c(gone.get("exists") is False and gone.get("text") == "Directory does not exist", f"不存在的目录按语言说明：{gone}")
     code, _ = ctx.api_error("DELETE", "/api/setup/employees/qiu-bojun")
     c(code == 400, "团队预设里的数字员工不能删除")
-    code, text = ctx.api_error("DELETE", "/api/setup/presets/setup")
-    c(code == 400 and "默认项目" in text, f"项目默认用着的团队预设不能删除，写明是哪个项目（{text.strip()[:80]}）")
+    # A preset the project and a Loop use goes; they keep its people, and the goal below starts with them.
+    squad = ctx.api("POST", "/api/setup/presets", {"name": "研发小队", "lead": preset["lead"], "seats": preset["seats"]})
+    ctx.api("POST", "/api/setup/projects", {"id": "setup", "who": {"preset": squad["id"]}})
+    watch = ctx.api("POST", "/api/projects/setup/loops", {"name": "看 CI", "by": {"agent": "setup-codex"}, "prompt": "看看 CI",
+                                                          "schedule": None, "to": {"preset": squad["id"]}})
+    note = next(p for p in ctx.api("GET", "/api/setup?lang=zh")["presets"] if p["id"] == squad["id"])["deleteNote"]
+    c("「默认项目」" in note and "「看 CI」" in note and "还是交给这几个人" in note, f"删除预设的确认写明谁在用它、删了以后交给谁：{note}")
+    ctx.api("DELETE", f"/api/setup/presets/{squad['id']}")
+    after = ctx.api("GET", "/api/setup?lang=zh")
+    kept = next(p for p in after["projects"] if p["id"] == "setup")
+    people = {"team": {"lead": preset["lead"], "seats": preset["seats"]}}
+    c(all(p["id"] != squad["id"] for p in after["presets"]) and kept["who"] == people and kept["whoName"] == "临时队伍" and not kept["problems"],
+      f"正在用的预设能删，项目改成直接记下这几个人（{kept['whoName']}：{kept['who']}）")
+    watching = next(x for x in ctx.api("GET", "/api/loops?project=setup")["loops"] if x["id"] == watch["id"])
+    c(watching["to"] == people, f"值班把发现交给同样的几个人（{watching['to']}）")
+    ctx.api("DELETE", f"/api/loops/{watch['id']}")
 
     team = Team(ctx, "setup", fake, repo, project, preset, {"qiu-bojun": "qiu-bojun", "lei-jun": "lei-jun"}, cs["setup-codex"], cs["setup-claude"])
     fake.script({"T1": ["write:hello.py"], "T2": ["ok"]})
-    run = team.run("写一个 hello.py")
+    run = team.run("写一个 hello.py", who=kept["who"])
     fake.wait_call("goal 写一个 hello.py")
     c(True, "负责人（Codex 替身）收到 /goal")
     run.orchestrate(subtask("T1", "qiu-bojun", owns=["hello.py"]), subtask("T2", "lei-jun", deps=["T1"]))
@@ -216,6 +230,7 @@ def setup(ctx, c):
     c("共享资料：用 Python 3。" in detail, "项目的共享资料进入负责人说明")
     run.finish("hello.py 写好了")
     c(run.status() == "delivered", "负责人结束后 Run 交付")
+    ctx.api("POST", "/api/setup/projects", {"id": "setup", "who": {"preset": preset["id"]}})
 
 
 # The app's side of the first setup, in three parts that run side by side with everything else:

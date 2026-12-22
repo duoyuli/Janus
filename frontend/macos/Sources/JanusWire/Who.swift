@@ -166,6 +166,8 @@ package struct Preset: Hashable, Identifiable {
     package let problems: [Fix]
     /// The projects whose work goes to it by default, by name.
     package let usedBy: [String]
+    /// What deleting it does, for the confirmation.
+    package let deleteNote: String
 
     package init(_ j: JSON) {
         id = j["id"].str
@@ -174,6 +176,7 @@ package struct Preset: Hashable, Identifiable {
         line = j["line"].str
         problems = j["problems"].array.map(Fix.init)
         usedBy = j["usedBy"].strings
+        deleteNote = j["deleteNote"].str
     }
 }
 

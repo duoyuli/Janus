@@ -56,7 +56,7 @@
 | `backend/crates/janus-session/src/member.rs` 的 `members_for_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人；协作者的分身各自成为成员、id 不相撞；成员的 id 不用日志里指别人的词 |
 | `backend/crates/janus-library/src/project.rs` 的 `project_tests` | 建议的共享资料加在末尾；带 `~` 的文件夹在用户的主目录下；一个文件夹只有一个项目，没写的字段保持原值；项目还在用的数字员工不能删；新建空文件夹时名字不对、已有文件、被别的项目占用都拒绝，被拒绝时什么都不建 |
 | `backend/crates/janus-library/src/clone.rs` 的 `tests` | 克隆完成为项目；地址、文件夹、接手的人不对时开始之前就拒绝，带密码的地址不出现在原因里；失败、取消、重启后不留文件夹，也不碰别人的；位置被占时不覆盖 |
-| `backend/crates/janus-library/src/preset.rs`、`backend/crates/janus-model/src/who.rs` 的 `tests` | `Who` 的四种写法；团队的核对（负责人、每人一次、分身数、至少两人）；预设的名字和「（改过）」、项目还在用的预设不能删 |
+| `backend/crates/janus-library/src/preset.rs`、`backend/crates/janus-model/src/who.rs` 的 `tests` | `Who` 的四种写法；团队的核对（负责人、每人一次、分身数、至少两人）；预设的名字和「（改过）」、删掉还在用的预设时项目、值班和克隆改成直接记下它的人 |
 | `backend/crates/janus-assets/src/lib.rs` 的 `tests` | `employees/` 中每个文件都加进了 `EMPLOYEE_FILES`；Pi 的启动器和它运行的脚本说明了 Janus 怎样启动 Pi（不要求批准、带 MCP 服务器和自定义 API 的网关）；管家 sidecar 的 `context.mjs` 通过它自己的测试（`node --test context.test.mjs`） |
 | `backend/crates/janus-library/src/employee/mod.rs` 的 `seed_tests`、`id_tests` | 每个默认数字员工的文件格式正确、`id` 与文件名一致、头像是 PNG，格式错的文件说明缺什么；头像只收大小合适的 PNG，编辑数字员工不丢图片，删除数字员工时图片一起删；没有图片的数字员工新建时和启动时都分到用得最少的默认头像；默认数字员工的头像首次启动写入，升级时没换过的跟着更新，自己换的保持不变；首次启动写入默认数字员工并记录来源；删掉的默认数字员工不会恢复；新版本只替换用户没改过的默认职责和指令，改过的保留并提示新版，可以采用或保留；编辑器不能改写来源；会离开自己目录的数字员工和团队 id 在保存时被拒，按这样的 id 删除数字员工碰不到目录以外的东西 |
 | `backend/crates/janus-library/src/employee/groups.rs` 的 `tests` | 数字员工按设置里的分组列出：有名字的分组按名字（数字按大小），未分组的在最后 |

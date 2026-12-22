@@ -29,7 +29,6 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
         .projects()?
         .into_iter()
         .map(|project| {
-            // None when its preset is gone: the page asks for someone else.
             let people = library.crew(&project.who).map(|c| c.people()).unwrap_or_default();
             Ok(ProjectWho { name: library.who_name(&project.who, lang)?, people, project })
         })
@@ -41,6 +40,7 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
         |id| usages.of(id),
         projects,
         library.presets()?,
+        library.preset_delete_notes(lang)?,
         lang,
     );
     view["defaultWho"] = json!({ "temporary": library.temporary_who()?, "project": library.new_project_who()? });

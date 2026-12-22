@@ -158,6 +158,11 @@ impl Db {
         self.put_config(T::KIND, setting.id(), &serde_json::to_value(setting)?, now)
     }
 
+    /// `put` on a connection or transaction already held (from `conn()`).
+    pub fn put_in<T: Setting>(&self, conn: &Connection, setting: &T, now: i64) -> Result<()> {
+        self.put_config_in(conn, T::KIND, setting.id(), &serde_json::to_value(setting)?, now)
+    }
+
     /// Store a typed setting only if it is still there; whether it was comes back. An edit that
     /// raced a removal does not bring the setting back.
     pub fn replace<T: Setting>(&self, setting: &T, now: i64) -> Result<bool> {

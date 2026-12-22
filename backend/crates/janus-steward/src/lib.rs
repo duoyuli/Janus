@@ -67,6 +67,7 @@ mod view;
 pub mod wechat;
 pub mod wiki;
 use crate::store::StewardDb;
+use crate::store::projects::StewardProjectsDb;
 use crate::store::wechat::WechatDb;
 pub use agent::work::MessageAsk;
 use janus_kernel::records::RecordsDb;
@@ -782,6 +783,11 @@ impl Listener for Steward {
                 app.forget_project(id);
                 true
             }
+            Happened::PresetGone { was, people } => janus_base::config::logged(
+                app.k.db.give_drafts(was, people),
+                "giving a deleted preset's drafts to its people",
+            )
+            .unwrap_or_default(),
             // A library item changed or went: its server stops, and runs as it is now next time.
             Happened::ItemChanged(id) => {
                 app.state.router.stop_item(id);

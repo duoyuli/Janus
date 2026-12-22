@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
+use janus_model::who::Who;
 
 fn people(lead: &str, others: &[&str]) -> Value {
     let seats: Vec<Value> = [lead].iter().chain(others).map(|id| json!({ "employee": id })).collect();
@@ -245,6 +246,26 @@ async fn a_queued_run_changes_its_whole_team() {
     let row = runs.k.db.record(&second).unwrap().unwrap();
     let who: Vec<&Value> = row.snapshot["members"].as_array().unwrap().iter().map(|m| &m["employee"]).collect();
     assert_eq!(who, [&json!("m2"), &json!("m3")]);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The preset a run waits to start with is deleted: the run starts with the people it had.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_run_of_a_deleted_preset_starts_with_its_people() {
+    let h = crew("crew-preset-gone", &["m1"], json!({}));
+    let runs = served_runs(&h.dir, |c| c.runs.max_running_runs = 1);
+    let seats = json!([{ "employee": "lead" }, { "employee": "m2" }]);
+    let preset = json!({ "name": "研发", "lead": { "employee": "lead" }, "seats": seats });
+    let preset = runs.library.save_preset(&janus_base::testkit::input(preset)).unwrap();
+    let first = new_run(&runs, "占着位置").await;
+    let who = Some(Who::Preset(preset.id.clone()));
+    let project = runs.library.projects().unwrap()[0].id.clone();
+    let second = runs.enqueue(NewGoal { goal: "发布".into(), project, who, ..NewGoal::default() }).await.unwrap();
+    runs.library.delete_preset(&preset.id).unwrap();
+    assert_eq!(status(&runs, &second), "queued");
+    runs.act_on_run(&first, &action_of(json!({ "type": "cancel" }))).await.unwrap();
+    wait_live(&runs, &second).await;
+    assert_eq!(members(&runs, &second), ["lead", "m2"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
