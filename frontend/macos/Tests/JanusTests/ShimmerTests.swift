@@ -5,9 +5,8 @@ import Testing
 /// The brightness of the color `ShimmerView` hands its `index`th text layer, read outside any
 /// appearance: what the layer draws with, whatever appearance it draws in.
 @MainActor private func brightness(_ view: ShimmerView, layer index: Int) throws -> CGFloat {
-    let layer = try #require(view.layer?.sublayers?[index] as? CATextLayer)
-    let string = try #require(layer.string as? NSAttributedString)
-    let color = try #require(string.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+    let layer = try #require(view.layer?.sublayers?[index] as? LineLayer)
+    let color = try #require(layer.string.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
     return try #require(NSColor(cgColor: color.cgColor)?.usingColorSpace(.sRGB)).brightnessComponent
 }
 

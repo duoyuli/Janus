@@ -70,8 +70,9 @@ package final class PulseView: NSView {
         restart()
     }
 
-    package override func layout() {
-        super.layout()
+    /// SwiftUI sizes the view without asking it to lay out: the layer follows here.
+    package override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         paint.frame = bounds
@@ -90,7 +91,7 @@ package final class PulseView: NSView {
         paint.removeAllAnimations()
         switch kind {
         case .blink(let after):
-            paint.colors = [fill, fill]
+            paint.backgroundColor = fill
             guard !still, window != nil else { return }
             let a = CAKeyframeAnimation(keyPath: "opacity")
             a.values = [1, 0.25, 1, 1]

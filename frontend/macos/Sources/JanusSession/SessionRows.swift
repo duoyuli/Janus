@@ -117,10 +117,44 @@ private struct ShimmerLabel: NSViewRepresentable {
     }
 }
 
+/// One line of text, cut with an ellipsis where it does not fit. `CATextLayer` draws nothing at
+/// all for an attributed string it has to cut.
+final class LineLayer: CALayer {
+    var string = NSAttributedString() {
+        didSet { setNeedsDisplay() }
+    }
+
+    override init() {
+        super.init()
+        needsDisplayOnBoundsChange = true
+    }
+
+    /// Core Animation copies a layer to show it.
+    override init(layer: Any) {
+        super.init(layer: layer)
+        if let l = layer as? LineLayer { string = l.string }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func draw(in ctx: CGContext) {
+        guard string.length > 0 else { return }
+        let whole = CTLineCreateWithAttributedString(string)
+        let dots = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: string.attributes(at: 0, effectiveRange: nil)))
+        let line = CTLineCreateTruncatedLine(whole, bounds.width, .end, dots) ?? whole
+        var (up, down) = (CGFloat.zero, CGFloat.zero)
+        CTLineGetTypographicBounds(line, &up, &down, nil)
+        // Centered on the place of the unseen text, whose height is this font's.
+        ctx.textPosition = CGPoint(x: 0, y: (bounds.height - up - down) / 2 + down)
+        CTLineDraw(line, ctx)
+    }
+}
+
 /// Layers this view owns (a layer-hosting view): the text twice, and the mask on the second.
 final class ShimmerView: NSView {
-    private let base = CATextLayer()
-    private let lit = CATextLayer()
+    private let base = LineLayer()
+    private let lit = LineLayer()
     private let band = CAGradientLayer()
     /// How long the light takes to cross (seconds).
     static let period: CFTimeInterval = 1.6
@@ -133,12 +167,8 @@ final class ShimmerView: NSView {
         super.init(frame: .zero)
         layer = CALayer()
         wantsLayer = true
-        for t in [base, lit] {
-            t.truncationMode = .end
-            t.isWrapped = false
-            t.alignmentMode = .left
-            layer?.addSublayer(t)
-        }
+        layer?.addSublayer(base)
+        layer?.addSublayer(lit)
         band.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
         band.startPoint = CGPoint(x: 0, y: 0.5)
         band.endPoint = CGPoint(x: 1, y: 0.5)
