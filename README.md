@@ -83,7 +83,7 @@ One person makes it a chat; several make it a team. The box is the same. Under i
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/start-en-dark.png">
-    <img src="docs/assets/screenshots/start-en-light.png" width="880" alt="The start page of Janus: the heading says in ledger, handed to Product team; below it are the box to write in and the three people of the team with what each does; the sidebar lists past work by project">
+    <img src="docs/assets/screenshots/start-en-light.png" width="880" alt="The start page of Janus: the heading reads In ledger for Product dev; below it are the box to write in and the three people of the team with what each does; the sidebar lists past work by project">
   </picture>
 </p>
 <p align="center"><sub>Starting something: which project and who does it are in the heading; click either to change it.</sub></p>
@@ -153,7 +153,7 @@ The timeline has one row per person: who is working, who is waiting, what came b
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/session-en-dark.png">
-    <img src="docs/assets/screenshots/session-en-light.png" width="880" alt="A team task in progress in Janus: the timeline on top has a row per person, with the subtasks each has done drawn in their color; below is the conversation with the lead, and beside it the subtasks and how far each is">
+    <img src="docs/assets/screenshots/session-en-light.png" width="880" alt="A team task in progress in Janus: the timeline on top has a row per person, with the subtasks each has done drawn in their color; below is the conversation with the lead, and beside it the session of the person verifying the result">
   </picture>
 </p>
 <p align="center"><sub>A task in progress: color belongs to people, and each block is one thing they did.</sub></p>

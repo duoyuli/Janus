@@ -153,7 +153,7 @@ flowchart LR
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/session-zh-dark.png">
-    <img src="docs/assets/screenshots/session-zh-light.png" width="880" alt="Janus 里一个进行中的团队任务：上面的时间线每人一行，按颜色画出各自做过的子任务；下面是和负责人的对话，右边是子任务和它们的进展">
+    <img src="docs/assets/screenshots/session-zh-light.png" width="880" alt="Janus 里一个进行中的团队任务：上面的时间线每人一行，按颜色画出各自做过的子任务；下面是和负责人的对话，右边是正在独立验证的那个人的会话">
   </picture>
 </p>
 <p align="center"><sub>一个进行中的任务：颜色属于人，每一段是他做的一件事。</sub></p>

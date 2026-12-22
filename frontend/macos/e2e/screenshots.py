@@ -34,9 +34,6 @@ from scenarios.steward import stand_in_sidecar  # noqa: E402
 BASE = "/tmp/demo"
 MARK = os.path.join(BASE, ".janus-screenshots")
 SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
-# The English delivery stops under "To Look At": the merge line below it is written by the server and
-# is still Chinese in the English interface. Pixel rows kept, the last 40 fading out.
-CUT = {("delivery", "en"): 880}
 PAGES = ("start", "project", "session", "delivery", "inbox", "steward")
 
 EXPORT_PY = '''"""Invoices as CSV rows."""
@@ -254,6 +251,9 @@ TEXTS = {
                 ("I'm in Berlin Tuesday to Thursday next week",
                  [("edit_page", {"page": time.strftime("%Y-%m-%d"), "kind": "journal", "add": [{"section": "What happened", "text": "Said they'll be in Berlin Tuesday to Thursday next week"}]})],
                  "Noted."),
+                ("Have someone fix the stale links in the on-call guide too",
+                 [("dispatch", {"goal": "Fix the stale links in the on-call guide; the link check passes", "project": "handbook"})],
+                 "Drafted for handbook. It starts when you say go."),
             ],
         },
     },
@@ -366,6 +366,9 @@ TEXTS = {
                 ("下周二到周四我在上海出差",
                  [("edit_page", {"page": time.strftime("%Y-%m-%d"), "kind": "journal", "add": [{"section": "发生了什么", "text": "说下周二到周四在上海出差"}]})],
                  "记下了。"),
+                ("值班手册里的旧链接也找人修一下",
+                 [("dispatch", {"goal": "修好值班手册里的失效链接，链接检查不再报错", "project": "handbook"})],
+                 "写好了草稿，放在 handbook。你点头它就开工。"),
             ],
         },
     },
@@ -589,7 +592,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         wait(lambda: s.done(main_run, "T2"), "T2 完成", 180)
         wait(lambda: s.working(main_run, "T3", "V1"), "T3 和 V1 在干活", 120)
         time.sleep(2)
-        shoot("session", f"open run:{main_run}", "page workbench", "session-tab V1")
+        shoot("session", f"open run:{main_run}", "page subtask:V1")
         s.fake.touch("hold-T3")
         s.fake.touch("hold-V1")
         wait(lambda: s.done(main_run, "T3", "V1"), "T3 和 V1 完成", 120)
@@ -600,7 +603,11 @@ def stage(lang, server_bin, app_bin, node, raw):
         s.loops()
         time.sleep(3)
 
-        shoot("delivery", f"open run:{main_run}", "page workbench", "session-tab", "inspector subtasks", "mention")
+        # Two things wait on it, the question and the delivery: the second is where the card starts.
+        # Taller than the others, for the whole card and its buttons.
+        app.do("size 1280x880")
+        shoot("delivery", f"open run:{main_run}", "page plan", "mention", "mention")
+        app.do("size 1280x800")
         shoot("project", "open project:ledger")
         shoot("start", "open start:ledger")
         shoot("inbox", "open inbox")
@@ -608,7 +615,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         steward_setup(s.api, t, s.lines)
         for said, _, _ in t["steward"]["talk"]:
             s.api("POST", "/api/steward/messages", {"text": said}, 120)
-        shoot("steward", "open steward", "steward-page home")
+        shoot("steward", "open steward", "steward-tab today")
 
 
 def publish(raw, out, lang):
@@ -622,16 +629,7 @@ def publish(raw, out, lang):
             if not size.isdigit() or int(size) < 1000:
                 raise Failure(f"{name} 只有 {size or '?'} 像素宽，窗口没有截下来；重跑 just screenshots")
             cmd = ["magick", os.path.join(raw, name), "-profile", SRGB]
-            rows = CUT.get((page, lang))
-            if rows:
-                w = subprocess.run(["magick", "identify", "-format", "%w", os.path.join(raw, name)], capture_output=True, text=True).stdout.strip()
-                # Kept in full colour: 256 colours would turn the fade into stripes.
-                cmd += ["-crop", f"{w}x{rows}+0+0", "+repage", "-write", "mpr:picture", "-alpha", "extract",
-                        "(", "-size", f"{w}x{rows - 40}", "xc:white", "-size", f"{w}x40", "gradient:white-black", "-append", ")",
-                        "-compose", "Multiply", "-composite", "-write", "mpr:mask", "+delete",
-                        "mpr:picture", "mpr:mask", "-alpha", "off", "-compose", "CopyOpacity", "-composite", "-strip"]
-            else:
-                cmd += ["-strip", "-dither", "None", "-colors", "256"]
+            cmd += ["-strip", "-dither", "None", "-colors", "256"]
             done = subprocess.run(cmd + ["-define", "png:compression-level=9", os.path.join(out, name)], capture_output=True, text=True)
             if done.returncode != 0:
                 raise Failure(f"magick 处理 {name} 失败：{done.stderr.strip()[-400:]}")
