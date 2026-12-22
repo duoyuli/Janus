@@ -4,7 +4,7 @@
 
 ## 导航
 
-- [页面](#screens)：找某个页面上有什么时阅读；按页面分成子章节：侧栏、团队首页、团队设置与共享资料、值班、值班页、和值班说话、项目记忆、任务页。
+- [页面](#screens)：找某个页面上有什么时阅读；按页面分成子章节：侧栏、团队首页、团队设置与共享资料、值班、值班页、和值班说话、项目记忆、整理页、任务页。
 - [收件箱](#inbox)：修改「待处理」的来源和已读时阅读。
 - [文档查看](#markdown_viewer)：修改 Run 的文档入口和阅读器时阅读。
 
@@ -14,7 +14,7 @@
 界面把 Run 称为「任务」，把 Run 里的 subtask 称为「子任务」；下文的 Run 指实现里的对象。各页面分在下面几个子章节：
 
 - [侧栏与入口](#screens_sidebar)：侧栏，以及对话、管家和收件箱的入口。
-- 团队：[团队首页](#screens_team_home)、[团队设置与共享资料](#screens_team_forms)、[值班](#loops)、[值班页](#loops_page)和[和值班说话](#loop_session)、[项目记忆](#team_memory)。
+- 团队：[团队首页](#screens_team_home)、[团队设置与共享资料](#screens_team_forms)、[值班](#loops)、[值班页](#loops_page)和[和值班说话](#loop_session)、[项目记忆](#project_memory)和[整理页](#consolidation_page)。
 - 任务：[任务页](#screens_run)、[任务页的标题行和服务端写好的部分](#run_page)、[排队中的任务](#queued_run)。
 
 <a id="screens_sidebar"></a>
@@ -51,7 +51,7 @@
 <a id="screens_project"></a>
 ### 项目页
 
-项目页（`Screen.project`，`JanusShell/ProjectView.swift`）把一个项目里的东西放在一起：标题、文件夹和分支，下面一条「在 ledger 里做点什么，默认交给 产品研发」，点它进开始页。再往下分两栏：左边是等你的和其他做过的事，按页读取（`RecordPager`）；右边是[值班](#loops)、[项目记忆](#team_memory)最近的三条、[共享资料](../domains/20261031-agents_and_employees.md#shared_context)，以及管家能不能在这里派活的开关。窗口窄时右边一栏落到下面。
+项目页（`Screen.project`，`JanusShell/ProjectView.swift`）把一个项目里的东西放在一起：标题、文件夹和分支，下面一条「在 ledger 里做点什么，默认交给 产品研发」，点它进开始页。再往下分两栏：左边是等你的和其他做过的事，按页读取（`RecordPager`）；右边是[值班](#loops)、[项目记忆](#project_memory)最近的三条、[共享资料](../domains/20261031-agents_and_employees.md#shared_context)，以及管家能不能在这里派活的开关。窗口窄时右边一栏落到下面。
 
 <a id="screens_project_forms"></a>
 ### 项目、共享资料和预设的表单
@@ -98,15 +98,26 @@
 - **任务记录**：值班派出的任务，标题后面有一个灰色小标签（`LoopMark`）写来自哪个值班，悬停看 key 和来源链接。[管家](20261206-macos_steward_pages.md#steward)派的任务用同一个位置的小标签。
 - **收件箱**：值班的 `ask_user` 问题、审批和表单照常出现。另有两类只属于值班的事项，都可以推迟，下一次开工时撤下：「值班改了文件」（`loop.touched`）和「值班没能开工」（`loop.failed`）。值班的会话不论状态（取消的除外）都作为候选，所以服务重启后会话还没打开时，它的问题和开不了工的提醒也在收件箱里。
 
-<a id="team_memory"></a>
+<a id="project_memory"></a>
 ### 项目记忆
 
-[项目记忆](../domains/20261123-project_memory.md)（`JanusSolos/MemoryPanel.swift`、`JanusSolos/MemoryStore.swift`）：
+[项目记忆](../domains/20261123-project_memory.md)（`JanusSolos/MemoryView.swift`、`MemoryEditor.swift`、`MemoryStore.swift`）：
 
-- **从哪里看到**：团队首页头部右边、共享资料旁的「项目记忆」按钮（`KnowledgeTile`，青色）：它和共享资料都是这个团队的任务知道的东西，所以放在一起、用同样的按钮，颜色和图标不同；区别是共享资料由用户写、每个任务都带上，项目记忆由 Agent 写、Agent 需要时检索，按钮第二行写着这一点和记忆的条数。点按弹出记忆（`MemoryPanel`）：标题旁是条数（有记忆时）和「?」（点开说明项目记忆怎么工作）。没有记忆时只有一行「还没有记忆。Agent 在任务里记下的会出现在这里。」；有记忆时每条一行：类型胶囊（事实、决定、坑、做法、偏好，坑用琥珀色、偏好用紫色，颜色是服务端的 `kindTone`，`MemoryText.tone`；有颜色的画成圆点加字，没颜色的是灰底胶囊，两种宽度不同，所以类型一栏取画出的最宽的那个，各行标题从同一处开始）和标题，标题下面一行小字是服务端的 `usage`（「被检索 3 次，最近 2026-12-17」），需要关注的记忆行尾是原因胶囊（服务端的 `attentionLabel` 和 `attentionTone`，`MemoryText.needsAttention`、`MemoryText.attentionTone`），写的时候读过外部内容的行尾有地球图标；悬停显示摘要、来源（`MemoryText.source`：「谁 · 哪个任务 · 时刻」，用户改过的是「你 · 时刻」，来自被取消的任务的写明）和服务端写好的几行（`MemoryText.facts`：`origin`、`usage`、`refsLine`、`externalLabel`，空的不显示），点按打开记忆表单。列表和它的行一样高，记忆多时在弹出框里滚动（最高 360），默认列 5 条，多了底部有「展开全部（N）」；有需要关注的记忆时底部有「需要关注的（N）」，点了只列它们（再点「看全部记忆」回来），列表跟着变矮，按服务端的 `attentionLabel` 筛（不需要关注的为空），不另算。弹出框开在哪个团队、是否只列需要关注的记在 `MemoryStore.memoryPanel`，关上弹出框或离开团队页就清掉，回到列全部、回来时也不会自己弹出，测试用快照命令 `memory-panel` 打开、筛选并读出它列的行；有整理删掉、还能恢复的记忆时底部有「整理删掉的（N）」，点开在列表下面列出它们（`TakenOutMemories`：标题、哪次整理怎样删掉，「恢复」按钮悬停写着哪天前可以恢复，`POST /api/memories/{id}/restore`）；有过整理时底部右边是「上次整理：<时刻>」链接。标题行右边：正在整理时是「整理中」胶囊（点开是整理页），否则能整理时（服务端的 `canStart`）是「现在整理」图标按钮。团队目录是 Git 仓库时（`repository`）标题行下面是开关「整理时读仓库的提交记录」（`TeamSwitch`，和「关于你」一格的开关一样经 `AppStore.setTeamSwitch` 保存整个团队），悬停写明读什么不读什么。团队页出现时读一次（`GET /api/teams/{id}/memories`），之后全局事件流的 `memory` 通知只让读过的团队重读。全局事件流的 `library` 通知（Agent 用 `run_code` 的 `save_as` 存下了 Skill）只在读过资源库时让它重读 `GET /api/library`。
-- **记忆表单**（`MemoryEditor`）：点一条记忆打开。标题「项目记忆」，下面一行是来源；类型菜单、标题、摘要（占位写明之后的任务检索到这条时先看到这一行）和正文；正文下面是 `MemoryText.facts` 的几行（从哪来、最初来源、检索次数、依据、外部内容标记），再一句说明这是 Agent 记下的记忆、要团队必须遵守就加入共享资料。底部是「删除…」（确认后删除）、「历史版本…」（弹出 `MemoryHistory`：打开时读 `GET /api/memories/{id}/history`，更早的版本最近的在前，每版写着哪天谁怎样结束了它、标题、正文和来源，「恢复这一版」恢复后关掉表单，因为表单里的还是旧内容）、「加入共享资料…」（关掉这个表单，打开共享资料表单并把这条以「标题：正文」作为一行加在末尾，算作未保存）、「取消」和「保存」（有改动且没有空字段时可用）。
-- **整理页**：`RecordPage` 看到 `kind` 为 `consolidation` 时显示 `ConsolidationView`：标题「整理项目记忆」（视图的 `page.title`），下面写负责人和团队，右边「打开团队」；整理完了有一行绿色提示（改了几条、删了几条和它的总结，来自 `memory.consolidated`），没完成时是服务端写的那句（`page.unfinished`）：失败带原话时那句在上、原话读成的问题在下，否则是琥珀色提示；下面是「改了的记忆」（`ConsolidationChanges`：页面出现时读 `GET /api/memories/consolidations/{run}`，存在 `MemoryStore.consolidationChanges`，全局事件流的 `memory` 通知和切换语言时重读）：每条一行，胶囊写做了什么（删掉和并进的红色，其余蓝色，颜色是服务端的 `tone`）、标题和原因，之后又改过的在右边写明；展开是之前和之后两栏；能撤销时标题行右边有「撤销这次整理…」（确认后 `POST .../undo`，结果用提示显示），撤销过的在列表上方写撤销的结果；再下面是和对话同一个会话卡片，系统层写「怎么整理项目记忆」，开头的分隔线写「整理项目记忆 · 时刻」。整理结束后输入框不可用，提示要再整理就到团队页点「现在整理」。
-- **收件箱**：整理作为候选（`GET /api/solos?kind=consolidation&attention=1`）。进行中时它的审批和表单照常出现；结束后只看 Run 的状态：已交付是「项目记忆整理好了」，失败或中断是「项目记忆没整理完」，都可以推迟，也可以忽略。
+- **从哪里看到**：项目页右边的「项目记忆」一栏（`ProjectMemories`）列最近三条的类型和标题，「全部 N 条」打开项目记忆页（`Screen.memory`）；还没有记忆时是一句说明。
+- **怎么整理**（页面上面几行，`MemoryTidying`）：由谁整理（项目的 `keeper`，不选时跟着项目默认交给的人）；从提交记录里学（`readCommits`，项目文件夹在 Git 仓库里时才有）；正在整理的，或上次整理是什么时候，点开是[整理页](#consolidation_page)。标题栏的「现在整理」留在这一页，不能整理时（服务端的 `canStart`）不可用。标题旁的「?」说明项目记忆怎么工作。
+- **列表**（`MemoryList`）：按类型和「需要核对」筛，按关键词找（标题、摘要和正文里都要有每个词），筛选条件是 `MemoryStore.filter`，离开页面就清掉。需要核对的由服务端判断，应用只看 `attentionLabel` 是不是空的。每条写着类型、标题、需要核对的原因、摘要，最后一行是有多大把握、来自哪件事（点按打开，`recordOwner` 说明是任务还是 Solo）和依据的文件；悬停看其余的（`MemoryText.facts`）。每行右边是「修改」「加进共享资料」「删除」。
+- **整理删掉的**：列在下面，30 天内可以恢复，写着怎样删掉的，悬停看哪天前可以恢复。
+- **表单**（`MemoryEditor`）：类型、标题、一句话摘要、正文，下面是来源、检索次数和依据。「历史版本…」列出更早的版本，恢复一版后关掉表单，因为表单里的还是旧内容。「加进共享资料…」先保存改动，再打开共享资料的表单，把这条加在末尾，还要用户保存。
+- **什么时候重读**：页面出现时读一次（`GET /api/projects/{id}/memories`），之后全局事件流的 `memory` 通知只让读过的项目重读。
+
+<a id="consolidation_page"></a>
+### 整理页
+
+一次整理的记录（`JanusSolos/ConsolidationView.swift`）：左边是做整理的会话，和对话同一个会话卡片；右边是结果：
+
+- 整理完了是改了几条、删了几条和它的总结（`memory.consolidated`）；没完成时是服务端写的那句（`page.unfinished`），失败带原话时原话在下面；还在整理时是一句说明。
+- 改了的记忆（`ConsolidationChanges`，`GET /api/memories/consolidations/{solo}`）：每条写做了什么、标题和原因，之后又改过的写明撤销时不动它，点开看之前和之后。能撤销时有「撤销这次整理…」，撤销过的写撤销的结果。
+- **收件箱**：进行中时它的审批和表单照常出现；结束后是「项目记忆整理好了」或「项目记忆没整理完」，都可以推迟，也可以忽略。
 
 <a id="screens_run"></a>
 ### 任务页

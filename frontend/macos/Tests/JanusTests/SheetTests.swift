@@ -15,7 +15,7 @@ struct SheetTests {
         let stores = AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!))
         let s = stores.root
         let memory = stores.memory
-        memory.editingMemory = ["id": "m1", "team": "t1"]
+        memory.editingMemory = ["id": "m1", "project": "p1"]
         #expect(s.sheet?.id == "memory:m1")
         s.editingSharedContext = ["id": "t1"]
         #expect(s.sheet?.id == "shared-context:t1" && memory.editingMemory == nil, "no wait for the first to close")

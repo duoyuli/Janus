@@ -14,7 +14,7 @@ import Testing
 /// text sizes to its content) and the conversation, which takes the rest.
 @MainActor private func consolidationLike(_ summary: String) -> some View {
     VStack(alignment: .leading, spacing: 14) {
-        Text(verbatim: "整理团队记忆").font(.title3)
+        Text(verbatim: "整理项目记忆").font(.title3)
         Note(text: summary, tone: .green)
         ScrollView { Text(verbatim: summary) }
             .frame(maxHeight: .infinity)
@@ -24,7 +24,7 @@ import Testing
 
 /// The summary a consolidation that changed nothing wrote, with a run of characters that cannot
 /// break, a path and JSON in it.
-private let longSummary = "整理完了：改了 0 条，删了 0 条。这次没有改动：团队记忆仍为空（0 条）。没有可合并、改正或删除的记忆；"
+private let longSummary = "整理完了：改了 0 条，删了 0 条。这次没有改动：项目记忆仍为空（0 条）。没有可合并、改正或删除的记忆；"
     + String(repeating: "x", count: 160) + " /Users/someone/projects/a/very/long/path/that/goes/on/and/on/and/on.swift "
     + #"{"memories": [], "consolidation": {"running": null, "last": null, "deliveredSince": 0, "canStart": false}}"#
 

@@ -4,25 +4,24 @@ import JanusDesign
 import JanusState
 import JanusWire
 
-/// A team memory: the memories its runs' agents keep for the runs after them, and their
-/// consolidation (`/api/teams/{id}/memories`). Read when the team's page shows, and
-/// again when the global stream says that team's memory changed.
+/// A project's memory: what whoever works in it keeps for whoever does next, and its consolidation
+/// (`/api/projects/{id}/memories`). Read when a page shows it, and again when the global stream says
+/// that project's memory changed.
 // @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 @Observable @MainActor
 package final class MemoryStore {
     let root: AppStore
     let api: API
 
-    /// Each team memory whose page has shown (`loadMemories`): its memories and its
-    /// consolidation, read again when the global stream says it changed.
+    /// Each project's memory that has shown (`loadMemories`): its memories and its consolidation,
+    /// read again when the global stream says it changed.
     package var memories: [String: JSON] = [:]
     /// What each consolidation whose page has shown changed, memory by memory (`loadConsolidationChanges`),
-    /// read again when the team memory changes.
+    /// read again when the project's memory changes.
     package var consolidationChanges: [String: JSON] = [:]
-    /// The team page whose memory popover is open, if any, and whether it lists only the memories
-    /// that need a look.
-    package var memoryPanel: MemoryPanelPlace?
-    /// A team memory's entry read or changed in the sheet.
+    /// Which memories the page lists, and the words they must have.
+    package var filter = MemoryFilter()
+    /// A project memory's entry read or changed in the sheet.
     package var editingMemory: JSON? {
         get { root.sheet { if case .memory(let m) = $0 { m } else { nil } } }
         set { root.setSheet(newValue, AppSheet.memory) { if case .memory(let m) = $0 { m } else { nil } } }
@@ -33,21 +32,26 @@ package final class MemoryStore {
         api = root.api
     }
 
-    package func loadMemories(_ team: String) async {
-        guard !team.isEmpty else { return }
-        await root.refresh(self, \.memories[team], "/api/teams/\(API.q(team))/memories", context: L.text("读取团队记忆失败")) { $0 }
+    package func loadMemories(_ project: String) async {
+        guard !project.isEmpty else { return }
+        await root.refresh(self, \.memories[project], "/api/projects/\(API.q(project))/memories", context: L.text("读取项目记忆失败")) { $0 }
     }
 
-    package func memoryList(of team: String) -> [JSON] { memories[team]?["memories"].array ?? [] }
+    package func memoryList(of project: String) -> [JSON] { memories[project]?["memories"].array ?? [] }
 
     /// The person rewrites a memory; `false` when the server refused.
     func saveMemory(_ memory: JSON, _ body: JSON) async -> Bool {
-        await root.mutate(.put, "/api/memories/\(API.q(memory["id"].str))", body, failed: L.text("保存记忆失败")) { await self.loadMemories(memory["team"].str) } != nil
+        await root.mutate(.put, "/api/memories/\(API.q(memory["id"].str))", body, failed: L.text("保存记忆失败")) { await self.loadMemories(memory["project"].str) } != nil
     }
 
     func deleteMemory(_ memory: JSON) async -> Bool {
-        guard confirm(L.text("删除记忆「\(memory["title"].str)」？"), L.text("之后的任务不会再读到它。"), ok: L.text("删除")) else { return false }
-        return await root.mutate(.delete, "/api/memories/\(API.q(memory["id"].str))") { await self.loadMemories(memory["team"].str) } != nil
+        guard confirm(L.text("删除记忆「\(memory["title"].str)」？"), L.text("它和以前的版本一起删掉，找不回来，之后做事的人不会再读到。"), ok: L.text("删除")) else { return false }
+        return await root.mutate(.delete, "/api/memories/\(API.q(memory["id"].str))") { await self.loadMemories(memory["project"].str) } != nil
+    }
+
+    /// Open the project's shared context with a memory added as a line, as the server writes it.
+    func addToSharedContext(_ memory: JSON) async {
+        await root.editSharedContext(of: memory["project"].str, adding: [memory["sharedContextLine"].str])
     }
 
     /// The versions of a memory, newest first (`GET /api/memories/{id}/history`): as it is now, and
@@ -57,13 +61,15 @@ package final class MemoryStore {
     }
 
     /// Put version `seq` of a memory back, or with none bring back a memory a consolidation took out.
-    func restoreMemory(_ id: String, team: String, seq: Int? = nil) async -> Bool {
-        await root.mutate(.post, "/api/memories/\(API.q(id))/restore", seq.map { ["seq": JSON($0)] } ?? [:], failed: L.text("恢复记忆失败")) { await self.loadMemories(team) } != nil
+    func restoreMemory(_ memory: JSON, seq: Int? = nil) async -> Bool {
+        await root.mutate(.post, "/api/memories/\(API.q(memory["id"].str))/restore", seq.map { ["seq": JSON($0)] } ?? [:], failed: L.text("恢复记忆失败")) {
+            await self.loadMemories(memory["project"].str)
+        } != nil
     }
 
     /// What consolidation `run` changed, memory by memory, and whether it can be undone
-    /// (`GET /api/memories/consolidations/{solo}`); read when its page shows, and again when the team
-    /// memory changes.
+    /// (`GET /api/memories/consolidations/{solo}`); read when its page shows, and again when the
+    /// project's memory changes.
     func loadConsolidationChanges(_ run: String) async {
         await root.refresh(self, \.consolidationChanges[run], "/api/memories/consolidations/\(API.q(run))", context: L.text("读取整理的改动失败")) { $0 }
     }
@@ -74,33 +80,54 @@ package final class MemoryStore {
         if let r = await root.mutate(.post, "/api/memories/consolidations/\(API.q(run))/undo", then: { await self.loadConsolidationChanges(run) }) { root.show(r["text"].str) }
     }
 
-    /// Consolidate a team's memories now, and open the consolidation.
-    package func consolidate(_ team: String) async {
-        do {
-            let r = try await api.post("/api/teams/\(API.q(team))/memories/consolidate", [:])
-            await loadMemories(team)
-            await root.loadRuns()
-            root.open(.solo(r["solo"].str))
-        } catch { root.fail(error) }
+    /// Consolidate a project's memory now.
+    package func consolidate(_ project: String) async {
+        await root.mutate(.post, "/api/projects/\(API.q(project))/memories/consolidate", failed: L.text("开始整理失败")) { await self.loadMemories(project) }
     }
 }
 
 extension MemoryStore: StreamListener {
-    /// A team memory changed: read it again if its page has shown, and what each consolidation
+    /// A project's memory changed: read it again if it has shown, and what each consolidation
     /// shown changed.
     package func heard(_ notice: StreamNotice) async {
-        guard case .memory(let team) = notice else { return }
-        if memories[team] != nil { await loadMemories(team) }
+        guard case .memory(let project) = notice else { return }
+        if memories[project] != nil { await loadMemories(project) }
         for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
     }
 
     package func readAll() async {
-        for team in memories.keys { await loadMemories(team) }
+        for project in memories.keys { await loadMemories(project) }
         for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
     }
 }
 
-/// What the app says about team memory, as the server words it (`GET /api/teams/{id}/memories`).
+/// Which of a project's memories the page lists: all, the ones that need checking, or those of a
+/// kind, with every word typed in the search in them.
+package struct MemoryFilter: Equatable {
+    package enum Part: Hashable { case all, attention, kind(String) }
+
+    package var part = Part.all
+    package var query = ""
+
+    package init(part: Part = .all, query: String = "") {
+        self.part = part
+        self.query = query
+    }
+
+    package func listed(_ memories: [JSON]) -> [JSON] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        return memories.filter { m in
+            let there = switch part {
+            case .all: true
+            case .attention: MemoryText.needsAttention(m)
+            case .kind(let kind): m["kind"].str == kind
+            }
+            return there && words.allSatisfy { w in ["title", "hook", "body"].contains { m[$0].str.localizedCaseInsensitiveContains(w) } }
+        }
+    }
+}
+
+/// What the app says about a project's memory, as the server words it (`GET /api/projects/{id}/memories`).
 package enum MemoryText {
     /// Who wrote a memory last and where (`source`), and when.
     package static func source(_ m: JSON) -> String { "\(m["source"].str) · \(L.dateTime(m["updatedAt"].double ?? 0))" }
@@ -112,27 +139,7 @@ package enum MemoryText {
         ["basisLabel", "origin", "usage", "refsLine", "externalLabel"].map { m[$0].str }.filter { !$0.isEmpty }
     }
 
-    /// Whether a memory needs a look, as the server judges it: the server words why
+    /// Whether a memory needs checking, as the server judges it: the server words why
     /// (`attentionLabel`) only for one that does.
     package static func needsAttention(_ m: JSON) -> Bool { !m["attentionLabel"].str.isEmpty }
-
-    /// The colour of why a memory needs a look, as the server picks it (`attentionTone`).
-    package static func attentionTone(_ m: JSON) -> Tone { Tone(rawValue: m["attentionTone"].str) ?? .gray }
-
-    /// The colour of a memory's kind, as the server picks it (`kindTone`).
-    package static func tone(_ m: JSON) -> Tone { Tone(rawValue: m["kindTone"].str) ?? .gray }
-
-    /// The colour of what a consolidation did to memory change `c`, as the server picks it (`tone`).
-    package static func didTone(_ c: JSON) -> Tone { c.tone(.blue) }
-}
-
-/// The team page whose memory popover is open, and whether it lists only the memories that need a look.
-package struct MemoryPanelPlace: Equatable {
-    package let team: String
-    package var onlyAttention = false
-
-    package init(team: String, onlyAttention: Bool = false) {
-        self.team = team
-        self.onlyAttention = onlyAttention
-    }
 }

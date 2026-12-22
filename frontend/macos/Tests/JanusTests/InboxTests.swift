@@ -52,7 +52,7 @@ import Testing
     #expect(two.symbol == "tray.full.fill" && two.tone == .red)
 }
 
-/// Where a memory came from: who and which run as the server says it, then when.
+/// Where a memory came from: who and in which piece of work as the server says it, then when.
 @Test func aMemorySaysWhoWroteItWhere() {
     let byLead: JSON = ["source": "PMO · 修复导出", "updatedAt": 0]
     #expect(MemoryText.source(byLead).hasPrefix("PMO · 修复导出 · "))

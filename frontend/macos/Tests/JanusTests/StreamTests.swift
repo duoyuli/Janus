@@ -21,12 +21,12 @@ struct StreamTests {
         let library = stores.library
         let memory = stores.memory
         library.library = ["resources": [["id": "old"]]]
-        memory.memories["t1"] = ["memories": [["id": "m1"]]]
+        memory.memories["p1"] = ["memories": [["id": "m1"]]]
         memory.consolidationChanges["c1"] = ["changes": [["id": "m1"]]]
         s.employees = [Employee(["id": "e1"])]
         await s.readAll()
         #expect(library.library == [:], "the library shown")
-        #expect(memory.memories["t1"] == [:], "a team memory shown")
+        #expect(memory.memories["p1"] == [:], "a project memory shown")
         #expect(memory.consolidationChanges["c1"] == [:], "a consolidation's changes shown")
         #expect(s.employees.isEmpty, "the setup")
     }
