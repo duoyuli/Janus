@@ -178,8 +178,9 @@ pub trait MemoryDb {
     /// The titles of the memories of a project the person deleted since its last consolidation.
     fn user_deleted_memories(&self, project: &str) -> Result<Vec<String>>;
 
-    /// A consolidation was told what the person deleted: the titles go.
-    fn forget_user_deleted_memories(&self, project: &str) -> Result<()>;
+    /// A consolidation that began at `before` was told what the person had deleted by then, and went
+    /// well: those titles go.
+    fn forget_user_deleted_memories(&self, project: &str, before: i64) -> Result<()>;
 
     /// Drop the memories taken out before `before` that nobody brought back, with their versions.
     fn purge_taken_out_memories(&self, before: i64) -> Result<usize>;
@@ -374,10 +375,10 @@ impl MemoryDb for Db {
         )
     }
 
-    fn forget_user_deleted_memories(&self, project: &str) -> Result<()> {
+    fn forget_user_deleted_memories(&self, project: &str, before: i64) -> Result<()> {
         self.conn().execute(
-            "DELETE FROM memory_revisions WHERE project = ?1 AND change = ?2",
-            params![project, MemoryChange::UserDeleted.as_str()],
+            "DELETE FROM memory_revisions WHERE project = ?1 AND change = ?2 AND changed_at <= ?3",
+            params![project, MemoryChange::UserDeleted.as_str(), before],
         )?;
         Ok(())
     }

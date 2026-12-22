@@ -55,6 +55,7 @@ mod memory;
 mod memory_commits;
 mod memory_follow_up;
 mod memory_history;
+mod memory_made_up;
 mod messages;
 mod native_wait;
 mod pi;
