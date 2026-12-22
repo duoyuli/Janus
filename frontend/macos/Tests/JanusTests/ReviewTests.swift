@@ -52,9 +52,11 @@ import Testing
     review.edit(4)
     review.type("这里不对", on: 4)
     #expect(run.reviewed([new, piece]) == old)
-    run.changesOf = piece.path
+    run.showChanges(of: piece)
     #expect(run.reviewed([new, piece]) == piece, "one piece's, when asked for")
-    run.changesOf = nil
+    run.panel = nil
+    run.showChanges()
+    #expect(run.panel == .changes && run.reviewed([new, piece]) == old, "the whole task's again")
     review.removeComment(4)
     #expect(run.reviewed([new, piece]) == new)
 }

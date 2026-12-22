@@ -216,6 +216,11 @@ package final class RecordModel {
     package private(set) var focus: RunPanel?
     /// Which changes the panel shows, by their diff's path: the whole task's until one piece's are asked for.
     package var changesOf: String?
+    /// Opens the panel at the changes: the whole task's, or `output`'s when one piece's are asked for.
+    package func showChanges(of output: Output? = nil) {
+        changesOf = output?.path
+        panel = .changes
+    }
     // Drafts: answers chosen per request key, notes, form fields, session messages.
     package var picks: [String: String] = [:]
     package var notes: [String: String] = [:]

@@ -397,7 +397,7 @@ struct EditsCard: View {
                 Text(verbatim: L.text("改了 \(files.count) 个文件")).font(.note).foregroundStyle(Color.dim)
                 Counts(added: added, removed: removed)
                 Spacer(minLength: 8)
-                Button(L.text("看改动")) { run.panel = .changes }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
+                Button(L.text("看改动")) { run.showChanges() }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
             }
             .padding(.vertical, 7)
             ForEach(Array((all ? files : Array(files.prefix(4))).enumerated()), id: \.offset) { _, f in

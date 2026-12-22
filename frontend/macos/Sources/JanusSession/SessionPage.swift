@@ -159,8 +159,7 @@ package struct OutputRow: View {
     package var body: some View {
         DocRow(name: output.name, detail: [output.subtask, output.desc].filter { !$0.isEmpty }.joined(separator: " · "), symbol: output.isDiff ? "plusminus" : "doc.text") {
             if output.isDiff {
-                run.changesOf = output.path
-                run.panel = .changes
+                run.showChanges(of: output)
             } else {
                 DocumentWindow.open(run: run, path: output.path, title: output.name)
             }

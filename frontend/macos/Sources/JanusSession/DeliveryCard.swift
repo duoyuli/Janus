@@ -117,7 +117,7 @@ struct ReviewBody: View {
                 if !page.changedFiles.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(verbatim: page.changedFiles).selectable().fixedSize(horizontal: false, vertical: true)
-                        Button(L.text("看改动")) { run.panel = .changes }.buttonStyle(.textLink).help(d.changed.joined(separator: "\n"))
+                        Button(L.text("看改动")) { run.showChanges() }.buttonStyle(.textLink).help(d.changed.joined(separator: "\n"))
                     }
                 }
             }
