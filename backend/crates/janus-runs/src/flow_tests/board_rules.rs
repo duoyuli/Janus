@@ -3,6 +3,7 @@
 //! pause before a failed attempt is tried again (`docs/review/20261120-agent_team_collaboration.md`).
 
 use super::*;
+use janus_base::lang::Lang;
 
 /// Two orchestrations submitted at once with the same subtask id: one goes on the board, the other is
 /// refused, and the board never holds the id twice (AT-05). A dependency written twice is one
@@ -507,4 +508,83 @@ async fn a_wait_from_a_session_gone_takes_nothing() {
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A field `orchestrate` does not name refuses the whole orchestration, wherever it is, saying which
+/// subtask it is in and which fields there are, along with everything else wrong; no subtask starts.
+/// The schema agents are given names the same fields and closes both levels.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unknown_field_refuses_the_orchestration() {
+    let h = harness("orch-fields", &[("lead", false), ("m1", true), ("m2", true)], json!({}));
+    let run = start(&h, json!([subtask("T0", "m1", json!({}))])).await;
+    let args = json!({
+        "subtasks": [
+            subtask("T1", "m1", json!({})),
+            subtask("T2", "m2", json!({ "dependsOn": ["T1"], "accept": [] })),
+            { "title": "无名", "description": "d", "member": "m1", "accept": ["a"], "after": null }
+        ],
+        "note": "先做 T1"
+    });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", args).await;
+    let fields = "`id`、`title`、`description`、`member`、`deps`、`accept`、`owns`、`verifies`、`continues`";
+    assert!(err, "{text}");
+    for want in [
+        "- 整份编排：不认识的字段 `note`，可用的字段：`subtasks`\n",
+        &format!("- 子任务 T2：不认识的字段 `dependsOn`，可用的字段：{fields}\n"),
+        "- 子任务 T2：缺少 accept\n",
+        &format!("- 第 3 个子任务：不认识的字段 `after`，可用的字段：{fields}\n"),
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({ "tasks": [] })).await;
+    assert!(err && text.contains("不认识的字段 `tasks`") && text.contains("subtasks 必须是非空数组"), "{text}");
+    let evs = events(&h.runs, &run);
+    assert_eq!(count(&evs, "orchestration.accepted"), 1, "only the one that started the run");
+    assert_eq!(count(&evs, "orchestration.rejected"), 2);
+    assert_eq!(h.runs.run(&run).unwrap().hub.st.lock().unwrap().subtasks.len(), 1, "nothing went on the board");
+    assert!(evs.iter().all(|e| e.subtask.as_deref().is_none_or(|t| t == "T0")), "no subtask of it started");
+
+    let tools = mcp_as(&h.runs, &run, &SessionKey::Lead, "tools/list", json!({})).await;
+    let schema =
+        &tools["tools"].as_array().unwrap().iter().find(|t| t["name"] == "orchestrate").unwrap()["inputSchema"];
+    let item = &schema["properties"]["subtasks"]["items"];
+    assert_eq!((&schema["additionalProperties"], &item["additionalProperties"]), (&json!(false), &json!(false)));
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What `orchestrate` answers names each subtask's assignee and the dependencies in effect: those
+/// `verifies` and `continues` add are among them, and a subtask with none says so. In the run's
+/// language.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_accepted_orchestration_says_what_each_subtask_waits_for() {
+    let subtasks = || {
+        json!({ "subtasks": [
+            subtask("T1", "m1", json!({})),
+            subtask("T2", "m2", json!({ "deps": ["T1", "T0"] })),
+            subtask("V2", "m1", json!({ "verifies": "T2" })),
+            subtask("T3", "m1", json!({ "continues": "T1", "deps": ["T2"] }))
+        ] })
+    };
+    for (lang, name, want) in [
+        (
+            Lang::Zh,
+            "orch-says-zh",
+            "编排已写入看板：T1→m1（没有依赖）；T2→m2（依赖 T1、T0）；V2→m1（依赖 T2）；T3→m1（依赖 T2、T1）。",
+        ),
+        (
+            Lang::En,
+            "orch-says-en",
+            "The orchestration is on the board: T1→m1 (no dependencies); T2→m2 (depends on T1, T0); V2→m1 (depends on T2); T3→m1 (depends on T2, T1).",
+        ),
+    ] {
+        let h = harness(name, &[("lead", false), ("m1", true), ("m2", true)], json!({}));
+        h.runs.k.save_language(&json!({ "language": lang.pick("zh", "en") })).unwrap();
+        let run = start(&h, json!([subtask("T0", "m1", json!({}))])).await;
+        let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", subtasks()).await;
+        assert!(!err, "{text}");
+        assert_eq!(text, want);
+        finish_lead(&h);
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
 }

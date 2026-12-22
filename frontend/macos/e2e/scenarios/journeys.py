@@ -38,8 +38,11 @@ def goal_codex(ctx, c):
         {"id": "T2", "title": "定名", "description": "定", "member": m2, "deps": ["T9"]}]})
     c(err and "nobody" in text and "T9" in text and "accept" in text, "不合格的编排一次列出全部问题")
     c(run.has("orchestration.rejected") and not run.has("subtask.assigned"), "被拒绝的编排一个任务都不启动")
-    run.orchestrate(subtask("T1", m1, instructions="在 notes.md 写笔记", owns=["notes.md"]),
-                    subtask("T2", m2, deps=["T1"], instructions="给笔记定个名字"))
+    text, err = lead.call("orchestrate", {"subtasks": [subtask("T1", m1), subtask("T2", m2, dependsOn=["T1"])]})
+    c(err and "子任务 T2：不认识的字段 `dependsOn`" in text and "`deps`" in text and not run.has("subtask.assigned"),
+      f"编排里有不认识的字段时整份不通过，写明是哪个子任务的哪个字段和可用的字段（{text[:120]}）")
+    run.orchestrate(subtask("T1", m1, description="在 notes.md 写笔记", owns=["notes.md"]),
+                    subtask("T2", m2, deps=["T1"], description="给笔记定个名字"))
     text, err = lead.call("orchestrate", {"subtasks": [subtask("T1", m1)]})
     c(err and "重复" in text, "任务 id 在多次编排之间不能重复")
 

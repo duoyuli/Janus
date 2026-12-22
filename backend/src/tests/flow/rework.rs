@@ -11,11 +11,8 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
         &[("lead", false), ("m1", true)],
         json!({ "T1": ["high-ctx"], "T2": ["unmet", "unmet", "ok"] }),
     );
-    let run = start(
-        &h,
-        json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "continues": "T1", "max_attempts": 1 }))]),
-    )
-    .await;
+    let run =
+        start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "continues": "T1" }))])).await;
     wait_until(&h.app, &run, "T2 failed verification", |e| subtask_event(e, "subtask.failed", "T2")).await;
 
     let evs = events(&h.app, &run);

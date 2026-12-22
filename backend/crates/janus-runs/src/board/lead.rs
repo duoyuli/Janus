@@ -203,8 +203,8 @@ impl Runs {
         // After delivery the scheduler has returned; new work written in a conversation starts it again.
         self.ensure_driver(run);
         run.wake.notify_one();
-        let started =
-            defs.iter().map(|d| format!("{}→{}", d.id, d.member)).collect::<Vec<_>>().join(run.hub.lang.list_sep());
+        let started = defs.iter().map(|d| started(d, run.hub.lang)).collect::<Vec<_>>();
+        let started = started.join(run.hub.lang.item_sep());
         Ok(tr!(run.hub.lang, "编排已写入看板：{started}。", "The orchestration is on the board: {started}."))
     }
 
@@ -1098,6 +1098,19 @@ impl Runs {
         self.sessions.escalate(&**run, args)?;
         Ok(tr!(run.hub.lang, "已交给用户。", "Handed to the user."))
     }
+}
+
+/// A subtask just put on the board, as `orchestrate` answers: who has it and what it waits for.
+/// Its dependencies are the ones in effect, with those `verifies` and `continues` added, so a lead
+/// that left one out sees it at once.
+fn started(d: &SubtaskDef, lang: Lang) -> String {
+    let deps = if d.deps.is_empty() {
+        lang.pick("没有依赖", "no dependencies").to_string()
+    } else {
+        let deps = d.deps.join(lang.list_sep());
+        tr!(lang, "依赖 {deps}", "depends on {deps}")
+    };
+    tr!(lang, "{}→{}（{deps}）", "{}→{} ({deps})", d.id, d.member)
 }
 
 /// A session's context share `ratio` and the limit for continuing in it, as percentages.

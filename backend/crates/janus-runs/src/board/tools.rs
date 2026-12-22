@@ -87,52 +87,7 @@ impl LeadTool {
                     "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务。一个任务同时最多进行 {attempts} 个子任务，依赖已满足的子任务超出上限或执行者正忙时排队：就绪的独立验证（verifies）先开始，其余按看板顺序。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
                     "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time. The run has at most {attempts} subtasks in progress at once: a subtask whose dependencies are met queues while that many are in progress or its assignee is busy. Ready independent verifications (verifies) start first, the rest in board order. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
                 ),
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["subtasks"],
-                    "properties": {
-                        "subtasks": {
-                            "type": "array",
-                            "minItems": 1,
-                            "items": {
-                                "type": "object",
-                                "required": ["id", "title", "description", "member", "accept"],
-                                "properties": {
-                                    "id": { "type": "string", "description": t(
-                                        "子任务 id：字母、数字、- 和 _，最长 32 个字符，在整个看板里唯一，例如 T1",
-                                        "Subtask id: letters, digits, - and _, at most 32 characters, unique across the board, e.g. T1"
-                                    ) },
-                                    "title": { "type": "string" },
-                                    "description": { "type": "string", "description": t(
-                                        "给执行者的完整描述：背景、要做什么、注意什么。执行者看不到你的对话。工作目录里已有的资料写路径，不要整段抄进来。",
-                                        "A complete description for the assignee: context, what to do, what to watch for. The assignee cannot see your conversation. Point to material already in the working directory by its path instead of copying it in."
-                                    ) },
-                                    "member": { "type": "string", "description": t("协作者 id", "Collaborator id") },
-                                    "deps": { "type": "array", "items": { "type": "string" }, "description": t(
-                                        "必须先成功完成的子任务 id",
-                                        "Ids of subtasks that must succeed first"
-                                    ) },
-                                    "accept": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": t(
-                                        "可核对的验收标准：做到什么、怎样算做到。执行者自己决定怎么验证，逐条回报是否达到和证据",
-                                        "Checkable acceptance criteria: the outcome and how to tell it is reached. The assignee chooses how to verify and reports, per criterion, whether it is met and the evidence"
-                                    ) },
-                                    "owns": { "type": "array", "items": { "type": "string" }, "description": t(
-                                        "这个子任务负责修改的文件或目录（相对工作目录，目录包含其下所有文件）。可能同时执行的子任务不能重叠",
-                                        "Files or directories this subtask is responsible for changing (relative to the working directory; a directory covers every file below it). Subtasks that may run at the same time must not overlap"
-                                    ) },
-                                    "verifies": { "type": "string", "description": t(
-                                        "独立验证：被验证子任务的 id。交给另一个协作者，在被验证的子任务完成后优先开始，只检查不改文件，给出判定 approved、rejected 或 inconclusive；判定保留到它重新验证为止",
-                                        "Independent verification: the id of the subtask to verify. Give it to another collaborator; it starts ahead of other queued subtasks once that subtask finishes, checks it without changing files and returns a verdict, approved, rejected or inconclusive, which stands until it verifies again"
-                                    ) },
-                                    "continues": { "type": "string", "description": t(
-                                        "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖）。那个会话的上下文已超过 75% 时编排被拒绝；它还没开过会话、开始时才超过 75%，或 Agent 不支持加载时改为新会话。不填则新开会话",
-                                        "Continue a session: the id of an earlier subtask of the same collaborator, for new work that needs that subtask's context (added to deps automatically). The orchestration is refused when that session's context is already over 75%; when it has no session yet and is over 75% by the time this starts, or the agent cannot load sessions, a new session is opened instead. Leave it out for a fresh session"
-                                    ) }
-                                }
-                            }
-                        }
-                    }
-                },
+                "inputSchema": orchestration_schema(lang),
                 "annotations": act_hints()
             }),
             LeadTool::Wait => json!({
@@ -236,6 +191,76 @@ impl LeadTool {
         d["name"] = json!(self.as_str());
         d
     }
+}
+
+/// What `orchestrate` takes: `tools/list` says it, and `validate_orchestration` refuses any field it
+/// does not name.
+// @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
+fn orchestration_schema(lang: Lang) -> Value {
+    let t = |zh, en| lang.pick(zh, en);
+    json!({
+        "type": "object",
+        "required": ["subtasks"], "additionalProperties": false,
+        "properties": {
+            "subtasks": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": ["id", "title", "description", "member", "accept"], "additionalProperties": false,
+                    "properties": {
+                        "id": { "type": "string", "description": t(
+                            "子任务 id：字母、数字、- 和 _，最长 32 个字符，在整个看板里唯一，例如 T1",
+                            "Subtask id: letters, digits, - and _, at most 32 characters, unique across the board, e.g. T1"
+                        ) },
+                        "title": { "type": "string" },
+                        "description": { "type": "string", "description": t(
+                            "给执行者的完整描述：背景、要做什么、注意什么。执行者看不到你的对话。工作目录里已有的资料写路径，不要整段抄进来。",
+                            "A complete description for the assignee: context, what to do, what to watch for. The assignee cannot see your conversation. Point to material already in the working directory by its path instead of copying it in."
+                        ) },
+                        "member": { "type": "string", "description": t("协作者 id", "Collaborator id") },
+                        "deps": { "type": "array", "items": { "type": "string" }, "description": t(
+                            "必须先成功完成的子任务 id",
+                            "Ids of subtasks that must succeed first"
+                        ) },
+                        "accept": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": t(
+                            "可核对的验收标准：做到什么、怎样算做到。执行者自己决定怎么验证，逐条回报是否达到和证据",
+                            "Checkable acceptance criteria: the outcome and how to tell it is reached. The assignee chooses how to verify and reports, per criterion, whether it is met and the evidence"
+                        ) },
+                        "owns": { "type": "array", "items": { "type": "string" }, "description": t(
+                            "这个子任务负责修改的文件或目录（相对工作目录，目录包含其下所有文件）。可能同时执行的子任务不能重叠",
+                            "Files or directories this subtask is responsible for changing (relative to the working directory; a directory covers every file below it). Subtasks that may run at the same time must not overlap"
+                        ) },
+                        "verifies": { "type": "string", "description": t(
+                            "独立验证：被验证子任务的 id。交给另一个协作者，在被验证的子任务完成后优先开始，只检查不改文件，给出判定 approved、rejected 或 inconclusive；判定保留到它重新验证为止",
+                            "Independent verification: the id of the subtask to verify. Give it to another collaborator; it starts ahead of other queued subtasks once that subtask finishes, checks it without changing files and returns a verdict, approved, rejected or inconclusive, which stands until it verifies again"
+                        ) },
+                        "continues": { "type": "string", "description": t(
+                            "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖）。那个会话的上下文已超过 75% 时编排被拒绝；它还没开过会话、开始时才超过 75%，或 Agent 不支持加载时改为新会话。不填则新开会话",
+                            "Continue a session: the id of an earlier subtask of the same collaborator, for new work that needs that subtask's context (added to deps automatically). The orchestration is refused when that session's context is already over 75%; when it has no session yet and is over 75% by the time this starts, or the agent cannot load sessions, a new session is opened instead. Leave it out for a fresh session"
+                        ) }
+                    }
+                }
+            }
+        }
+    })
+}
+
+/// The fields of `given` that `schema` does not name, as an error on `label` saying which there are.
+/// Passed over, a dependency under another name would start its subtask at once.
+fn unknown_fields(given: &Value, schema: &Value, label: &str, lang: Lang) -> Option<String> {
+    let known = schema["properties"].as_object()?;
+    let quoted = |names: Vec<&String>| names.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(lang.list_sep());
+    let extra: Vec<&String> = given.as_object()?.keys().filter(|k| !known.contains_key(*k)).collect();
+    if extra.is_empty() {
+        return None;
+    }
+    let (extra, known) = (quoted(extra), quoted(known.keys().collect()));
+    Some(tr!(
+        lang,
+        "{label}：不认识的字段 {extra}，可用的字段：{known}",
+        "{label}: unknown field {extra}; the fields are {known}"
+    ))
 }
 
 /// What `wait` does: how long a call holds, at most what the lead's agent allows.
@@ -433,10 +458,13 @@ pub fn validate_orchestration(
     args: &Value,
 ) -> std::result::Result<Vec<SubtaskDef>, Vec<String>> {
     let lang = run.hub.lang;
-    let mut errors = vec![];
+    let schema = orchestration_schema(lang);
+    let whole = lang.pick("整份编排", "The orchestration");
+    let mut errors: Vec<String> = unknown_fields(args, &schema, whole, lang).into_iter().collect();
     let existing: Vec<String> = board.iter().map(|(d, _)| d.id.clone()).collect();
     let Some(items) = args["subtasks"].as_array().filter(|a| !a.is_empty()) else {
-        return Err(vec![tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array")]);
+        errors.push(tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array"));
+        return Err(errors);
     };
     let members: Vec<&str> = run.hub.members.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
     let mut ids: Vec<String> = vec![];
@@ -449,6 +477,7 @@ pub fn validate_orchestration(
         } else {
             tr!(lang, "子任务 {id}", "Subtask {id}")
         };
+        errors.extend(unknown_fields(t, &schema["properties"]["subtasks"]["items"], &label, lang));
         if id.is_empty() || id.len() > 32 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
             errors.push(tr!(
                 lang,
