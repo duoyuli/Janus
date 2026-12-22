@@ -1318,7 +1318,7 @@
 
 /* Feedback */
 "遇到了什么问题，或者想要什么" = "What went wrong, or what you'd like";
-"附上版本和系统信息" = "Attach version and system info";
+"会附上：%@" = "Attached: %@";
 "去 GitHub 提交" = "Submit on GitHub";
 "先写点什么" = "Write something first";
 "在浏览器打开 GitHub 的新建 issue 页，内容已填好，登录后点提交" = "Opens GitHub's new-issue page in your browser, filled in: sign in and submit";

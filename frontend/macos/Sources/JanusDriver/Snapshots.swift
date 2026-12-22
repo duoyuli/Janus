@@ -428,7 +428,7 @@ package final class Snapshots {
         case "guide-language": if let l = AppLanguage(rawValue: arg) { await store.chooseLanguage(l) }
         // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).
         case "agent-setup": agents.agentSetupOpen = AgentSetupPlace(rawValue: arg)
-        case "feedback-send": store.sendFeedback(arg, withInfo: true)
+        case "feedback-send": store.sendFeedback(arg)
         // The newest problem shown, or the newest saying what was being done (`problem-close 改时区失败`:
         // another card may have come in after it): reported (GitHub's new-issue page with its logs,
         // kept and not opened) or closed.

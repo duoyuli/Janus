@@ -12,8 +12,7 @@ private func query(_ url: URL) -> [String: String] {
     let long = String(repeating: "长", count: 100)
     #expect(Feedback.title(long).count == Feedback.titleLength)
     #expect(Feedback.title(long).hasSuffix("…"))
-    #expect(Feedback.body(" 点了没反应 \n", info: nil) == "点了没反应")
-    #expect(Feedback.body("点了没反应", info: "Janus 1 · macOS 15.0.0 · zh") == "点了没反应\n\n---\nJanus 1 · macOS 15.0.0 · zh")
+    #expect(Feedback.body(" 点了没反应 \n", info: "Janus 1 · macOS 15.0.0 · zh") == "点了没反应\n\n---\nJanus 1 · macOS 15.0.0 · zh")
     #expect(Feedback.info(version: "2026.12.04", system: OperatingSystemVersion(majorVersion: 15, minorVersion: 2, patchVersion: 1), language: "en")
             == "Janus 2026.12.04 · macOS 15.2.1 · en")
 }
