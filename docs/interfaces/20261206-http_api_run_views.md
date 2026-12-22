@@ -51,6 +51,9 @@
   "readOnly": false,
   "feed": { "topics": { "T1": [{ "seq": 4, "ts": 0, "kind": "start", "by": "m1", "subtask": "T1", "group": true, "text": "研究员 开始 T1", "you": false }] },
     "mentions": [] },
+  "timeline": { "from": 0, "to": 150000, "now": 90000, "line": "2 个人同时在做", "ticks": [{ "at": 0, "label": "00:00" }, { "at": 30000, "label": "00:30" }],
+    "tracks": [{ "member": "m1", "name": "研究员", "person": { "color": "#2563eb", "initials": "研", "avatar": "", "employee": "researcher" }, "kind": "codex",
+      "segments": [{ "subtask": "T1", "attempt": 1, "title": "调研", "startedAt": 4000, "endedAt": null, "state": "working", "pill": { "text": "干活中", "tone": "blue" } }] }] },
   "auditLine": { "ok": true, "text": "系统规则全部满足", "note": "5 条，基于 31 条事件" },
   "page": { "title": "给 divide 增加除零保护", "subtitle": null, "unfinished": null, "headings": { "changes": "改了什么", "subtasks": "子任务" }, "reviewLine": null, "summary": "已完成：…", "progress": "子任务 1 / 2", "changes": { "diff": null, "others": [], "reports": [], "reportOnly": false }, "earlier": [], "inspector": { "diffs": [], "files": [], "delivered": [] }, "subtasks": { "T1": { "trace": [3, 4], "downstream": ["T2"], "structure": "", "env": [{ "label": "Agent", "value": "Codex" }] } }, "git": null }
 }
@@ -92,6 +95,19 @@
 - 团队动态（`backend/crates/janus-view/src/feed.rs`）每条是 `{seq, ts, kind, by, subtask, other, group, title, text, lines, meta, subtasks, key, settled, n, you, tone}`，文字都按 `lang` 写好：`kind` 是 `dispatch`（负责人派出子任务，`subtasks` 每项是 `{id, scope}`，`scope` 是「负责 … · 依赖 …」或「独立验证 …」）、`start`（一次尝试开始，`text` 写谁开始、第几次、收到谁的交接）、`result`（交了结果或验证判定，`title` 是「交了结果」「验证通过 T2」等，`text` 是总结，`meta` 是「验收 3/3 · 测试 2 条」，`lines` 是交接、风险和对不上的地方，验证的每条 check 在 `checks` 的同一个 `seq`）、`failed`、`rework`（负责人返工，`title` 写按谁的意见）、`lead`（负责人取消、修订结论或自己接受结果）、`conflict`、`stuck`（可能卡住、等的上游失败了）、`note`（协作者在看板上写的进展和备注，`title` 是哪一种）、`question`（协作者问负责人、提议拆分）、`message`（你或负责人发给协作者的话、对提问的回答）、`ask`（等你处理的提问、审批和表单，`key` 是 `cards` 里那张卡片；不再等你时 `settled` 写怎样了结的）、`delivery`（第 `n` 次交付，`text` 是结论的第一行）。`by` 是成员 id、`user` 或 `janus`；`subtask` 是它说的子任务，冲突另有 `other`；`group` 为真的也插进和负责人的对话（派工、开工、结果、返工、冲突、卡住、你发的话、等你处理的和交付），其余只在子任务的话题里；`you` 是它现在在等你（还开着的 `ask`、等你验收的那次交付）；`tone` 是卡片边框的颜色。
 - `feed` 是对话旁边的东西：`topics` 按子任务 id 给出每个话题的团队动态（和它有关的全部，冲突两边的话题都有），`mentions` 是负责人对话里等你处理的消息的行 `id`，「@你」按顺序跳过去。
 - `capsule` 是运行卡片的状态胶囊 `{text, tone}`（`tone`：`gray`、`blue`、`green`、`amber`、`red`、`violet`）；`members` 按团队快照的顺序给出每个成员一行 `{id, name, displayInitials, setup, lead, phase, pill, line, beat, stats, progress}`：`name` 是快照里的名字，`displayInitials` 是头像上的文字（规则同数字员工的 `displayInitials`），`setup` 是它怎样运行的一行（Agent、模型或「默认模型」、推理强度、权限模式或「Agent 没有权限模式」），没有进行中子任务的协作者 `phase` 是 `idle`，`pill` 是 `phase` 按 `lang` 写的文字和色调（`{text, tone}`），`line` 是在做什么或下一步等什么，`beat` 是干活时最新事件的时刻，`stats` 是协作者本次的首次通过率，`progress` 是进行中子任务报告的进度。
+
+<a id="run_view_timeline"></a>
+### 时间线
+
+`timeline` 是每个成员什么时候在做什么（`backend/crates/janus-view/src/timeline.rs`），随事件增量折叠，`until` 回放时停在那个位置。只有目标 Run 有，Solo 和还没开始的 Run 为 `null`。时刻都是毫秒时间戳。
+
+- `from`、`to` 是横轴的两头。进行中时 `to` 比现在多留一成，最短两分半；结束后停在最后一段的末尾。`now` 是现在（回放时是那个位置的时刻），没有人会再动时为 `null`。客户端在两次读取之间自己把「现在」往后推，推过 `to` 时画在 `to`。
+- `line` 是标题旁那句：「3 个人同时在做」「小研 在做，1 个人在等你」「已暂停」，结束后是「3 个人一共做了 12 分钟」（几个人同时做的时间只算一遍）。`ticks` 是刻度，每个 `{at, label}`，`label` 是从开始算起的时间。
+- `tracks` 按团队快照的顺序，每个成员一行，分身各一行，负责人在最前，没做过事的成员也有一行（`segments` 为空）。`person` 是头像要的东西，`avatar` 是数字员工现在的头像，数字员工删掉后为空；`kind` 是它的 Agent 类型。
+- 段是 `{subtask, attempt, title, startedAt, endedAt, state, pill}`，还在继续的 `endedAt` 为 `null`。`state` 是 `working`、`waiting`、`done`、`failed`、`cancelled`（用户停止，或负责人不要了）、`interrupted`（随服务或任务断掉）；`pill` 是它按 `lang` 写的文字和色调，等待的写明在等什么。
+- 协作者的段来自它的尝试。等审批、等输入、等回答、你接管后等你的消息、等负责人回答时，尝试从那里切开，中间是 `waiting`；切开前的一截是 `done`，尝试最后怎样结束写在最后一截上。尝试开始前等空位也是 `waiting`，`attempt` 为 `null`。
+- 负责人的段来自它的轮次，`subtask`、`attempt` 为 `null`，`title` 是「规划」「看结果」「收尾」「自己做」（没有派子任务）「处理你的消息」「处理合并」。它在 `wait` 里、或一轮结束后等看板叫醒时不画，`wait` 返回后真的做了什么才从返回那一刻起画。「收尾」和「自己做」到交付时才知道，交付后改写这一轮的段。
+- 暂停后不派新的尝试，手上的做完就没有段了，所以暂停的时间不画成在干活。服务重启时才发现中断的，段停在断之前最后一条事件。
 
 <a id="run_view_evidence"></a>
 ### 审计和验收证据

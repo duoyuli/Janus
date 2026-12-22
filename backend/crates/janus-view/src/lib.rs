@@ -45,6 +45,7 @@ pub mod suggest;
 pub mod testkit;
 #[cfg(test)]
 mod tests;
+pub mod timeline;
 mod turns;
 mod words;
 
@@ -92,6 +93,8 @@ pub struct Fold {
     consolidated: Option<Value>,
     /// The events the group's posts are made from.
     feed: feed::FeedFold,
+    /// Who worked when.
+    timeline: timeline::TimelineFold,
     /// The usage ledger, kept up to date with the events (`/usage`).
     pub usage: janus_agents::usage::Running,
 }
@@ -128,6 +131,7 @@ impl Fold {
         self.docs.apply(e, d);
         self.traces.apply(e, d);
         self.feed.apply(e);
+        self.timeline.apply(&self.state, e, d);
         if e.kind() == EventKind::MemoryConsolidated {
             self.consolidated = Some(d.clone());
         }
@@ -273,6 +277,7 @@ impl Fold {
             .filter(|_| !replaying)
             .map(|o| words.paused_problem(&o.data));
         let clock = janus_base::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
+        let timeline = self.timeline.view(&self.state, words, &timeline::At { live, replaying, now: clock.now });
         let lines = lines::lines(&lines::Ctx {
             st: &self.state,
             words,
@@ -332,6 +337,7 @@ impl Fold {
             token_note: None,
             consolidated: self.consolidated.as_ref().map(|d| Consolidated::of(d, words)),
             page: page::Page::default(),
+            timeline,
             feed,
             events,
         }
@@ -522,6 +528,8 @@ pub struct RecordView {
     pub consolidated: Option<Consolidated>,
     /// The run page's lines and lists around the board (`page`).
     pub page: page::Page,
+    /// Who worked on what, when: one track for each member; `null` for a record that is no goal run.
+    pub timeline: Option<timeline::Timeline>,
     /// The group's topics and who is at work (`feed`); the group itself is the lead's
     /// conversation in `sessions`.
     pub feed: feed::Feed,

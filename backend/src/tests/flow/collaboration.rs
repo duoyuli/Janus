@@ -5,7 +5,9 @@
 //! targeted context, warm session continuation) are in `rework.rs`.
 
 use super::*;
+use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
+use janus_library::employee::Employee;
 
 /// Editing one file again and again, or editing and testing in turn, with a different diff or
 /// output each time is work going on, not a loop.
@@ -200,5 +202,71 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
 
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The run's tracks, from a real run's events: who worked on what, and what cut it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_timeline_shows_who_worked_and_who_waited() {
+    let h = harness(
+        "collab-timeline",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["ask", "ok"], "T2": ["ok"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asks and T2 is done", |e| {
+        subtask_event(e, "question.asked", "T1") && subtask_event(e, "subtask.succeeded", "T2")
+    })
+    .await;
+    // The picture is the digital employee's as it is now, not a copy in the run.
+    let mut m1 = h.app.k.db.get::<Employee>("m1").unwrap().unwrap();
+    m1.avatar = "abc123".into();
+    h.app.k.db.put(&m1, now_ms()).unwrap();
+    let read = |until: Option<i64>| {
+        let view = h.app.pages.record_view(&run, until, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+        json!(view.timeline)
+    };
+    let states = |t: &Value, member: &str| -> Vec<String> {
+        let track = t["tracks"].as_array().unwrap().iter().find(|x| x["member"] == member).unwrap();
+        let segments = track["segments"].as_array().unwrap().iter();
+        segments
+            .map(|s| {
+                format!(
+                    "{} {} {}",
+                    s["title"].as_str().unwrap(),
+                    s["state"].as_str().unwrap(),
+                    s["pill"]["text"].as_str().unwrap()
+                )
+            })
+            .collect()
+    };
+    let asked = read(None);
+    assert_eq!(asked["tracks"][0]["member"], "lead", "{asked}");
+    let m1 = asked["tracks"].as_array().unwrap().iter().find(|t| t["member"] == "m1").unwrap();
+    assert_eq!((m1["person"]["avatar"].as_str(), m1["person"]["employee"].as_str()), (Some("abc123"), Some("m1")));
+    assert!(m1["kind"].as_str().is_some_and(|k| !k.is_empty()), "{m1}");
+    assert_eq!(states(&asked, "m1"), ["T1 done 做完", "T1 waiting 等负责人回答"], "{asked}");
+    assert_eq!(states(&asked, "m2"), ["T2 done 做完"], "{asked}");
+    assert_eq!(states(&asked, "lead").last().unwrap(), "规划 working 干活中", "{asked}");
+    let at = events(&h.app, &run).last().unwrap().seq;
+
+    let (_, err) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(!err);
+    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "alpha" })).await;
+    assert!(!err);
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let done = read(None);
+    assert_eq!(states(&done, "m1"), ["T1 done 做完", "T1 waiting 等负责人回答", "T1 done 做完"], "{done}");
+    let lead = states(&done, "lead");
+    assert_eq!((lead[0].as_str(), lead.last().unwrap().as_str()), ("规划 done 做完", "收尾 done 做完"), "{done}");
+    assert_eq!(done["now"], Value::Null, "{done}");
+    assert!(done["line"].as_str().unwrap().starts_with("3 个人一共做了"), "{done}");
+    // Played back to where T1 asked, it is what it was then.
+    let back = read(Some(at));
+    for member in ["lead", "m1", "m2"] {
+        assert_eq!(states(&back, member), states(&asked, member), "{member}: {back}");
+    }
     let _ = std::fs::remove_dir_all(&h.dir);
 }

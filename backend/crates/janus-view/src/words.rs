@@ -5,6 +5,7 @@
 
 use super::board::BoardFacts;
 use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind};
+use super::timeline::Person;
 use super::{PermissionKind, RunState, text, truthy};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
@@ -24,8 +25,10 @@ pub struct Words {
     names: HashMap<String, String>,
     /// Each member's Agent by name (`agentName`).
     agent_names: HashMap<String, String>,
-    /// What each member's tile shows without a picture (`setup_view::initials`).
-    initials: HashMap<String, String>,
+    /// Each member's tile, but for its picture, which is its employee's as it is now.
+    people: HashMap<String, Person>,
+    /// What each member's Agent is (`AgentKind`).
+    kinds: HashMap<String, String>,
     /// How each member runs: its Agent, model, effort and permission mode, in one line.
     setups: HashMap<String, String>,
     /// The version of its digital employee each member was made from, in words: 「数字员工第 3 版」.
@@ -48,10 +51,15 @@ impl Words {
         let names = listed.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
         let agent_names = listed.iter().map(|m| (text(&m["id"]), text(&m["agentName"]))).collect();
         let members = listed.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
-        let initials = listed
+        let people = listed
             .iter()
-            .map(|m| (text(&m["id"]), janus_library::employee::initials(&text(&m["initials"]), &text(&m["name"]))))
+            .map(|m| {
+                let initials = janus_library::employee::initials(&text(&m["initials"]), &text(&m["name"]));
+                let (color, employee) = (text(&m["color"]), text(&m["employee"]));
+                (text(&m["id"]), Person { color, initials, avatar: String::new(), employee })
+            })
             .collect();
+        let kinds = listed.iter().map(|m| (text(&m["id"]), text(&m["kind"]))).collect();
         let setups = listed.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
         let versions = listed
             .iter()
@@ -64,7 +72,8 @@ impl Words {
             lang,
             names,
             agent_names,
-            initials,
+            people,
+            kinds,
             setups,
             versions,
             members,
@@ -76,7 +85,17 @@ impl Words {
 
     /// What member `id`'s tile shows without a picture.
     pub fn initials(&self, id: &str) -> String {
-        self.initials.get(id).cloned().unwrap_or_default()
+        self.people.get(id).map(|p| p.initials.clone()).unwrap_or_default()
+    }
+
+    /// Member `id`'s tile (`Pages::record_view` adds the picture).
+    pub fn person(&self, id: &str) -> Person {
+        self.people.get(id).cloned().unwrap_or_default()
+    }
+
+    /// What member `id`'s Agent is.
+    pub fn kind(&self, id: &str) -> String {
+        self.kinds.get(id).cloned().unwrap_or_default()
     }
 
     /// How member `id` runs, in one line.

@@ -15,6 +15,7 @@ mod page;
 mod resources;
 mod review;
 mod sessions;
+mod timeline;
 mod turns;
 
 use super::*;
@@ -563,9 +564,10 @@ fn a_kept_fold_brought_up_to_date_equals_a_fresh_one() {
     assert_eq!(first.seq(), 2);
     let all = views.current("r1", |after| Ok(log.events[after as usize..].to_vec()), Fold::clone).unwrap();
     assert_eq!(all.seq(), log.events.len() as i64);
+    // Both stand at the last event: a live view also says where now is on the timeline.
     let fresh = serde_json::to_value(fold(&log.events).view(
         true,
-        false,
+        true,
         &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
         Layout::default(),
     ))
@@ -573,7 +575,7 @@ fn a_kept_fold_brought_up_to_date_equals_a_fresh_one() {
     assert_eq!(
         serde_json::to_value(all.view(
             true,
-            false,
+            true,
             &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
             Layout::default()
         ))

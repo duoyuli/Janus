@@ -11,6 +11,7 @@ use janus_base::lang::Lang;
 use janus_kernel::Kernel;
 use janus_kernel::records::RecordsDb;
 use janus_library::Library;
+use janus_library::employee::Employee;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::ops;
@@ -75,6 +76,12 @@ impl Pages {
             Some(until) => show(&self.views.fold_until(id, until)?, true),
             None => self.views.current(id, |f| show(f, false))?,
         };
+        if let Some(timeline) = &mut view.timeline {
+            for person in timeline.tracks.iter_mut().map(|t| &mut t.person).filter(|p| !p.employee.is_empty()) {
+                // One deleted since shows its initials.
+                person.avatar = self.k.db.get::<Employee>(&person.employee)?.map(|e| e.avatar).unwrap_or_default();
+            }
+        }
         view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
         Ok(Some(view))
     }
