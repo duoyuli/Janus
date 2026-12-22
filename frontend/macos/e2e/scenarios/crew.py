@@ -4,10 +4,12 @@
 (docs/domains/20261120-chats.md#bring_in), and an Agent out of quota handed over to another
 (docs/domains/20261031-run_lifecycle.md#quota)."""
 
+import json
 import os
 
+from app import drawn
 from lib import git_repo, subtask, wait
-from scenarios import scenario
+from scenarios import listed, scenario
 
 
 def member_of(row, **seat):
@@ -50,6 +52,12 @@ def temporary_team(ctx, c):
     c([m["name"] for m in changed["data"]["joined"]] == ["temporary-team m1"] and changed["data"]["left"] == [], f"记录里写着谁加进来（{changed['text']}）")
     t.fake.wait_call("改了这个任务的队伍")
     c(True, "负责人在自己的会话里得知队伍改了")
+    if ctx.app:
+        members = [m["id"] for m in r.detail()["run"]["snapshot"]["members"]]
+        ctx.app.until(lambda s: (s.get("run") or {}).get("id") == r.id and [m["id"] for m in s["run"]["members"]] == members, "任务页列出新加的人",
+                      f"open run:{r.id}")
+        ctx.app.do("crew", "shot temporary-team-crew", "crew")
+        c(drawn(ctx.app.picture("temporary-team-crew")), f"应用：任务的成员里有新加的人（{members}），改队伍的弹层画出来了（temporary-team-crew.png）")
     r.orchestrate(subtask("T2", member_of(r.detail()["run"], employee=t.member("m1"))))
     r.wait_event("subtask.succeeded", subtask="T2")
     r.finish("两个文件写好了")
@@ -74,15 +82,24 @@ def bring_in(ctx, c):
     r.wait_status("running")
     code, why = r.act_error("crew", team=team)
     c(code == 400 and "先放进项目" in why, f"临时对话要先放进项目才能拉人（{code}：{why[:60]}）")
+    if ctx.app:
+        ctx.app.until(lambda s: (s.get("run") or {}).get("id") == r.id and r.id in [x["id"] for x in s["sidebar"]["loose"]], "侧栏把它列为临时对话",
+                      f"open solo:{r.id}")
+        ctx.app.do("move", "shot bring-in-move", "move")
+        c(drawn(ctx.app.picture("bring-in-move")), "应用：「放进项目」的弹层画出来了（bring-in-move.png）")
     # The turn's end is told a moment after its words; until then the chat is busy (409).
     wait(lambda: r.act_error("project", project=pid)[0] == 200, "对话放进项目", 30)
-    listed = lambda: {p["id"]: [(x["id"], x["kind"]) for x in p["records"]] for p in ctx.api("GET", "/api/sidebar")["projects"]}[pid]  # noqa: E731
-    c(listed() == [(r.id, "chat")], "放进项目后，侧栏把这个对话列在项目下")
+    under = lambda: {p["id"]: [(x["id"], x["kind"]) for x in p["records"]] for p in ctx.api("GET", "/api/sidebar")["projects"]}[pid]  # noqa: E731
+    c(under() == [(r.id, "chat")], "放进项目后，侧栏把这个对话列在项目下")
 
     said = wait(lambda: r.act("crew", team=team), "拉一个 Agent 进来", 30)
     ctx.owners.pop(r.id)
-    c(said == {"ok": True, "owner": "run"} and ctx.api_error("GET", f"/api/solos/{r.id}")[0] == 404 and listed() == [(r.id, "goal")],
+    c(said == {"ok": True, "owner": "run"} and ctx.api_error("GET", f"/api/solos/{r.id}")[0] == 404 and under() == [(r.id, "goal")],
       "对话变成了同一个 id 的任务，从任务的接口读，侧栏里也写成任务")
+    if ctx.app:
+        ctx.app.until(lambda s: listed(s, pid).get(r.id, {}).get("owner") == "run" and r.id not in [x["id"] for x in s["sidebar"]["loose"]]
+                      and s["screen"] == f"run:{r.id}", "对话变成任务后，应用跟着打开任务", f"open run:{r.id}", "shot bring-in-task")
+        c(drawn(ctx.app.picture("bring-in-task")), "应用：侧栏把它从临时对话移到项目下，任务页带着之前说的（bring-in-task.png）")
     c(r.has("run.crew") and ctx.replied(r.id, "税额差一分"), "之前说的还在，记着什么时候拉了人")
     r.fake = t.fake
     r.wait_event("session.prompt", data__channel="goal")
@@ -140,6 +157,13 @@ def run_quota(ctx, c):
     d = ctx.api("POST", "/api/start/draft?lang=zh", {"who": {"employee": m1}})
     c([(q["agent"]["id"], q["instead"]["agent"]) for q in d["quota"]] == [(out, spare)] and d["swap"] == {out: spare} and d["quota"][0]["line"],
       f"开始之前写明谁的额度用完了，默认换掉（{d['quota'][0]['line']}）")
+    if ctx.app:
+        line = d["quota"][0]["line"]
+        st = ctx.app.until(lambda s: [(q["agent"], q["swapped"], q["line"]) for q in s["start"]["quota"]] == [(out, spare, line)], "开始页写明谁的额度用完、换成谁",
+                           "open start:loose", f'start-who {json.dumps({"employee": m1})}', "shot quota-start", show=lambda s: s["start"])
+        c(st["start"]["problems"] == [] and drawn(ctx.app.picture("quota-start")), f"应用：开始页写着「{line}」，默认换掉，能不能开始看换成的那个（quota-start.png）")
+        ctx.app.do(f"start-swap {out} own")
+        ctx.app.until(lambda s: s["start"]["quota"] and s["start"]["quota"][0]["swapped"] is None, "也可以照用原来的", show=lambda s: s["start"])
     chat = ctx.api("POST", "/api/start", {"who": {"employee": m1}, "text": "你好", "swap": d["swap"]})["id"]
     wait(lambda: ctx.replied(chat, "你好"), "换了 Agent 的对话回复", 60)
     c([m["agent"] for m in ctx.api("GET", ctx.at(chat))["run"]["snapshot"]["members"]] == [spare], "照着开始的对话用换成的 Agent")

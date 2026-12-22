@@ -4,6 +4,7 @@ it), and removed with what was done in it kept."""
 
 import os
 
+from app import drawn
 from lib import git_repo, wait
 from scenarios import scenario
 
@@ -41,6 +42,10 @@ def run(ctx, c):
     gone = ctx.api(*make({"git": {"url": "file:///nowhere/gone.git", "into": into}}))["cloning"]["id"]
     row = wait(lambda: next((r for r in sidebar()["cloning"] if r["id"] == gone and r["state"] == "failed"), None), "克隆不了的写明原因", 60)
     c(row["line"] == "没克隆下来" and row["why"], f"克隆不了的留在侧栏，写明原因（{row['line']}：{row['why'][:60]}）")
+    if ctx.app:
+        ctx.app.until(lambda s: [(x["id"], x["failed"], x["line"], x["why"]) for x in s["sidebar"]["cloning"]] == [(gone, True, row["line"], row["why"])]
+                      and said["id"] in [g["id"] for g in s["sidebar"]["projects"]], "侧栏写着哪个没克隆下来", "open start", "shot new-projects-failed")
+        c(drawn(ctx.app.picture("new-projects-failed")), "应用：不用刷新，克隆好的项目列在侧栏，没克隆下来的写着原因（new-projects-failed.png）")
     ctx.api("DELETE", f"/api/setup/clones/{gone}")
     c(sidebar()["cloning"] == [] and sorted(os.listdir(into)) == ["calc", "账本"], "去掉后不再列出，没留下文件夹")
     code, text = ctx.api_error(*make({"git": {"url": "ext::sh -c whoami", "into": into}}))
@@ -57,6 +62,12 @@ def run(ctx, c):
       and pid not in [p["id"] for p in bar["projects"]] and chat not in [r["id"] for r in bar["loose"]],
       f"移除项目后，它的对话在侧栏的「已移除」里（{removed.get('name')}）")
     c([r["id"] for r in ctx.api("GET", f"/api/records?project={pid}")["records"]] == [chat] and ctx.replied(chat, "记一笔"), "记录还能按这个项目读到、打开")
+    if ctx.app:
+        st = ctx.app.until(lambda s: [(g["id"], g["name"], [r["id"] for r in g["records"]]) for g in s["sidebar"]["removed"]] == [(pid, "账本", [chat])]
+                           and s["sidebar"]["cloning"] == [] and (s.get("run") or {}).get("id") == chat, "侧栏的「已移除」里有它的对话，还能打开",
+                           f"open solo:{chat}", "shot new-projects-removed")
+        c(pid not in [g["id"] for g in st["sidebar"]["projects"]] and drawn(ctx.app.picture("new-projects-removed")),
+          "应用：移除的项目归在侧栏的「已移除」里，它的对话还能打开（new-projects-removed.png）")
     c(os.path.isdir(folder), "项目的文件夹不动")
     code, text = ctx.api_error("POST", "/api/start", {"project": pid, "who": who, "text": "再记一笔"})
     c(code == 400, f"移除的项目里不能再开始（{code}：{text[:60]}）")
