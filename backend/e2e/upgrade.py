@@ -422,15 +422,15 @@ def check_records(project, rows, teams):
               f"两个团队的记忆都成了这个项目的记忆，内容和来自哪个任务不变：{sorted(kept)}")
 
 
-def check_steward_projects(home, closed):
+def check_steward_projects(home, closed, auto=None):
     """The steward works in every project, `closed` (one the old release had closed to it) too, and
-    what it dispatches waits for the person in each."""
+    what it dispatches waits for the person in each but `auto`, the one the person had let it."""
     db = sqlite3.connect(home_db(home))
     row = json.loads(db.execute("SELECT data FROM configs WHERE kind = 'steward'").fetchone()[0])
     db.close()
     rows = {p["id"]: p for p in api("GET", "/api/steward")["projects"]["rows"]}
-    check("projects" not in row and row["autoDispatch"] == [] and rows and not any(p["autoDispatch"] for p in rows.values()),
-          f"「管家能不能动这个项目」的开关升级后没有了，「派活不用我确认」每个项目都是关（{sorted(rows)}）")
+    check("projects" not in row and row["autoDispatch"] == ([auto] if auto else []) and rows and all(p["autoDispatch"] == (id_ == auto) for id_, p in rows.items()),
+          f"「管家能不能动这个项目」的开关升级后没有了，「派活不用我确认」" + (f"只有打开过的 {auto} 开着" if auto else "每个项目都是关") + f"（{sorted(rows)}）")
     if closed:
         check(closed in rows and "on" not in rows[closed], f"关掉过的 {closed} 和别的项目一样，管家能在里面起草和推进")
 
@@ -501,7 +501,9 @@ def check_old_settings(home, seeded, lead, project, folder):
 def write_projects(ws, fake):
     """Data of a release that has projects, written through its API the way the app writes it: an
     agent, an edited default digital employee and one of the person's own, two presets, a project
-    closed to the steward, a chat in it and a loose one, and a Loop. How that release serves it (`projects_kept`)."""
+    (closed to the steward where the release has that switch, else dispatched to without asking), a
+    chat in it and a loose one, and a Loop. How that release serves it (`projects_kept`), and what
+    `check_steward_projects` is told of the project."""
     api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
                                       "envText": f"ANTHROPIC_API_KEY=sk-ant-e2e\nFAKE_DIR={fake.dir}"})
     employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
@@ -514,10 +516,12 @@ def write_projects(ws, fake):
     api("POST", "/api/setup/projects", {"id": "e2e", "name": "e2e", "path": ws, "who": {"preset": "p-e2e"}, "sharedContext": "共享资料", "readCommits": False})
     for place in ({"project": "e2e"}, {}):
         api("POST", "/api/start", dict({"who": {"employee": "tester"}}, **place))
-    api("PUT", "/api/steward/settings", {"projects": {"e2e": False}})
+    closed = tried("关掉管家在这个项目里做事", "PUT", "/api/steward/settings", {"projects": {"e2e": False}}) is not None
+    if not closed:
+        api("PUT", "/api/steward/settings", {"autoDispatch": {"e2e": True}})
     api("POST", "/api/projects/e2e/loops", {"name": "早报", "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "by": lead,
                                             "to": {"preset": "p-e2e"}, "wakeNow": False})
-    return projects_kept()
+    return projects_kept(), {"closed": "e2e" if closed else None, "auto": None if closed else "e2e"}
 
 
 def projects_kept():
@@ -534,7 +538,7 @@ def projects_kept():
     }
 
 
-def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, log):
+def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, log):
     """The upgrade of a release that has projects keeps what `write_projects` wrote."""
     say(f"  {tag} 的数据版本是 {old_version}，已经有项目")
     check(all(wrote.values()), f"旧版本写了：{'、'.join(wrote)}")
@@ -546,7 +550,7 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, log):
         kept = projects_kept()
         for what, was in wrote.items():
             check(kept[what] == was, f"{what}升级后不变" + ("" if kept[what] == was else f"：\n{was}\n{kept[what]}"))
-        check_steward_projects(home, "e2e")
+        check_steward_projects(home, **steward)
     finally:
         new.stop()
     check_settled(tag, os.path.dirname(home), home, new, new_bin, old_version, latest)
@@ -603,7 +607,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         projects = "projects" in api("GET", "/api/setup")
         if projects:
             stand_in_runtimes(home, sys.executable)
-            wrote = write_projects(ws, fake)
+            wrote, steward = write_projects(ws, fake)
         else:
             conn, custom, tester, ids = write_old_data(ws, fake)
         before = api("GET", "/api/setup")
@@ -611,7 +615,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         old.stop()
     old_version = db_version(home)
     if projects:
-        return check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, log)
+        return check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, log)
     was = setup_names(before)
     teams = {t["name"]: t["id"] for t in before[was["teams"]]}
     insert_old_run(home, old_version, ws, ids, teams["e2e"])
