@@ -1,7 +1,8 @@
 //! The library's data versions: items no longer saying who may use them (11), command servers no
 //! longer saying how the MCP router runs them (29), and code mode's settings and the library's
 //! resources named as the app names them (96), and a source's failed update kept apart from its
-//! failed check (108), and code mode without a switch (137).
+//! failed check (108), and code mode without a switch and
+//! sources kept updating themselves (137).
 
 use anyhow::Result;
 use serde_json::Value;
@@ -41,6 +42,16 @@ pub fn code_mode_is_named_so(tx: &rusqlite::Transaction) -> Result<usize> {
 /// Data version 137: code mode has no switch, so its one row of settings goes, on or off.
 pub fn code_mode_has_no_switch(tx: &rusqlite::Transaction) -> Result<usize> {
     Ok(tx.execute("DELETE FROM configs WHERE kind = 'code_mode'", [])?)
+}
+
+/// Data version 137: a source no longer updates itself unless the person turns that on. Where it
+/// was never set it was on, so that is written down for the data already there.
+pub fn sources_keep_updating_themselves(tx: &rusqlite::Transaction) -> Result<usize> {
+    Ok(tx.execute(
+        "INSERT OR IGNORE INTO configs (kind, id, data, updated_at)
+         VALUES ('library_settings', 'app', '{\"autoUpdate\":true}', ?1)",
+        [janus_base::util::now_ms()],
+    )?)
 }
 
 /// Data version 96: a resource of the library is stored as one, as the app's 「资源」 names it: the

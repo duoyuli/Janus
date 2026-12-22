@@ -752,7 +752,7 @@ fn steward_settings_share_the_app_id() {
     drop(conn);
 
     let (db, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2), (132, 2), (137, 1)]);
     assert_eq!(db.app_setting::<janus_steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");

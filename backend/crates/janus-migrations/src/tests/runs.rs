@@ -926,7 +926,8 @@ fn solos_leave_runs() {
             (128, 1),
             (129, 1),
             (132, 3),
-            (134, 1)
+            (134, 1),
+            (137, 1)
         ],
         "a Loop and two rows, then four columns"
     );
@@ -980,7 +981,7 @@ fn records_name_their_record() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT record_id || ' ' || owner FROM events"), "c1 solo");
@@ -1018,7 +1019,7 @@ fn memories_say_what_they_rest_on() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT basis FROM memories"), "inferred");
@@ -1093,7 +1094,7 @@ fn sources_keep_update_errors_apart() {
     drop(conn);
 
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
         let v = config(&conn, "library_source", id);
@@ -1116,7 +1117,7 @@ fn dispatch_keys_are_unique_by_origin() {
 
     let (_, report) = open_db(&path).unwrap();
     assert_eq!(report.applied.first().map(|a| a.0), Some(110));
-    assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2), (132, 2)]);
+    assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
@@ -1159,7 +1160,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1199,7 +1200,7 @@ fn messages_withdraw_no_questions() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1247,7 +1248,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1289,7 +1290,7 @@ fn merge_handbacks_say_where() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")

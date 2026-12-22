@@ -4,9 +4,9 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// The library's skills: the ways to add one (a GitHub link pasted or dropped, a folder, the
-/// editor), then the skills under where they came from. A GitHub source keeps up with its
-/// repository, on its own or when asked.
+/// The library's skills: how the GitHub sources keep up, once there are any; then only choosing
+/// skills: the ways to add one (a GitHub link pasted or dropped, a folder, the editor), and the
+/// skills under where they came from.
 // @project-doc docs/domains/20261116-resource_library.md#sources
 struct SkillTab: View {
     let store: AppStore
@@ -42,6 +42,7 @@ struct SkillTab: View {
         let groups = Library.skillGroups(library.library, skills: library.items(.skill))
         let shown = groups.filter { g in query.isEmpty || g.items.contains { $0.found(query) } }
         VStack(alignment: .leading, spacing: 0) {
+            if !library.librarySources.isEmpty { keepingUp.padding(.bottom, 20) }
             HStack(spacing: 8) {
                 TextField(L.text("粘贴 GitHub 链接：仓库，或其中一个目录"), text: $link)
                     .field().accessibilityLabel(L.text("GitHub 链接"))
@@ -54,12 +55,6 @@ struct SkillTab: View {
             HStack(spacing: 8) {
                 Button(L.text("从文件夹导入")) { scanFolder() }.disabled(folder.busy)
                 Button(L.text("新建 Skill")) { store.show(.skill(["name": "", "description": "", "content": ""])) }
-                if !library.librarySources.isEmpty {
-                    Button(checking ? L.text("正在检查…") : L.text("检查更新")) { $checking.run { await library.checkSources() } }.disabled(checking)
-                }
-                if library.sourceUpdates.count > 1 {
-                    Button(L.text("更新全部 \(library.sourceUpdates.count) 个来源")) { Task { await library.updateSources() } }
-                }
                 if folder.busy { ProgressView().controlSize(.small) }
             }
             .buttonStyle(.line).controlSize(.small)
@@ -81,11 +76,6 @@ struct SkillTab: View {
                     .padding(.horizontal, 8).padding(.top, 20)
             }
             ForEach(shown) { group($0) }
-            if !library.librarySources.isEmpty {
-                SwitchRow(L.text("自动更新 GitHub 来源"), L.text("每 6 小时看一次，有新提交就更新导入的 Skill"),
-                          isOn: Binding(get: { library.autoUpdateSources }, set: { on in Task { await library.setAutoUpdateSources(on) } }))
-                    .padding(.top, 20)
-            }
         }
         .background { if dropping { RoundedRectangle(cornerRadius: Radius.pane).fill(Color.up).padding(-12) } }
         .dropDestination(for: URL.self) { urls, _ in
@@ -94,6 +84,22 @@ struct SkillTab: View {
             addSource()
             return true
         } isTargeted: { dropping = $0 }
+    }
+
+    /// Whether the sources update on their own, and looking for updates now.
+    private var keepingUp: some View {
+        let title = L.text("自动更新 GitHub 来源")
+        return SettingsRow(title, L.text("每 6 小时看一次有没有新提交。关着时只告诉你有更新，由你决定更不更新")) {
+            HStack(spacing: 8) {
+                if library.sourceUpdates.count > 1 {
+                    Button(L.text("更新全部 \(library.sourceUpdates.count) 个来源")) { Task { await library.updateSources() } }
+                }
+                Button(checking ? L.text("正在检查…") : L.text("检查更新")) { $checking.run { await library.checkSources() } }.disabled(checking)
+                Toggle(title, isOn: Binding(get: { library.autoUpdateSources }, set: { on in Task { await library.setAutoUpdateSources(on) } }))
+                    .padding(.leading, 6)
+            }
+            .buttonStyle(.line).controlSize(.small)
+        }
     }
 
     // MARK: Groups

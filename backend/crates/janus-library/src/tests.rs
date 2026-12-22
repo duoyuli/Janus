@@ -326,8 +326,7 @@ async fn git_sources_offer_import_and_update() {
     skill_folder(&upstream.join("skills/lint"), "lint", "v1");
     sh(&upstream, &["add", "-A"]);
     sh(&upstream, &["commit", "-q", "-m", "next"]);
-    // With auto-update off, a check only says the source moved on.
-    app.save_library_settings(&json!({ "autoUpdate": false })).unwrap();
+    // With auto-update off, as it starts, a check only says the source moved on.
     let checked = app.check_sources().await.unwrap();
     assert_eq!(checked["sources"][0]["updateAvailable"], true, "{checked}");
     assert_eq!(checked["autoUpdated"], json!([]));
@@ -349,7 +348,7 @@ async fn git_sources_offer_import_and_update() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Auto-update is on unless turned off: a check that finds news fetches the source and its
+/// Auto-update is off until turned on. On, a check that finds news fetches the source and its
 /// imported skills follow; one that cannot be fetched keeps the update waiting, with the error.
 /// Turned back on, the updates waiting are made without another check.
 #[tokio::test]
@@ -364,7 +363,8 @@ async fn sources_with_news_update_on_their_own() {
     let src = app.add_source_at(at, &format!("file://{}", upstream.display())).await.unwrap();
     let id = src["id"].as_str().unwrap().to_string();
     let pdf = app.import_from_source(&id, &["skills/pdf".into()]).await.unwrap().remove(0);
-    assert_eq!(app.library_view().unwrap()["autoUpdate"], true, "on by default");
+    assert_eq!(app.library_view().unwrap()["autoUpdate"], false, "off by default");
+    app.save_library_settings(&json!({ "autoUpdate": true })).unwrap();
     let commit = |dir: &Path| {
         let out = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(dir).output().unwrap();
         String::from_utf8(out.stdout).unwrap().trim().to_string()

@@ -34,7 +34,7 @@ pub fn home_of(db: &Path) -> &Path {
 /// What a step run on its own is given: `home`, and today's defaults
 /// (`janus_model::testkit::default_employees`).
 pub fn given(home: Option<&Path>) -> Given<'_> {
-    Given { home, defaults: default_employees() }
+    Given { home, defaults: default_employees(), fresh: false }
 }
 
 /// Open the database the way the service does, upgrading it.

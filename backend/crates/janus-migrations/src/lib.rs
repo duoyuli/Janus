@@ -46,20 +46,24 @@ pub enum Step {
     /// today's text, `steps::employees::seed_once_named`), and may also reach files in Janus home
     /// as `Home` does: it gets both (`Given`).
     Defaults(fn(&Transaction, &Given) -> Result<usize>),
+    /// A change only data already there needs, which a new database must not get: keeping what a
+    /// setting's old default did for those who never set it, when the default changes.
+    Existing(fn(&Transaction) -> Result<usize>),
     /// Nothing any more: what the version did was undone whole by the later version named here,
     /// and nothing in between read it. The version keeps its number and name.
     UndoneBy(u32),
 }
 
 /// What a step is given besides its transaction: the home it may move files in, as that data
-/// version laid it out (none for the dry run and a database in memory, which change no file), and
-/// today's default digital employees. The service passes the defaults built into it
+/// version laid it out (none for the dry run and a database in memory, which change no file),
+/// today's default digital employees, and whether the database is a new one. The service passes the defaults built into it
 /// (`janus_assets::EMPLOYEE_FILES`): the data upgrades do not build them in, so a change to one
 /// rebuilds the service, not the migrations.
 #[derive(Clone, Copy)]
 pub struct Given<'a> {
     pub home: Option<&'a Path>,
     pub defaults: &'a [EmployeeSeed],
+    pub fresh: bool,
 }
 
 /// Where a field step applies.
@@ -842,12 +846,13 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 137,
-        name: "几个开关去掉了，关掉过的也按打开算：管家始终能用资源库（library）、能运行命令（shell），不是它派出的任务的动静始终写进它的对话（otherRuns）；代码模式始终开着（设置种类 code_mode 删掉）",
+        name: "几个开关去掉了，关掉过的也按打开算：管家始终能用资源库（library）、能运行命令（shell），不是它派出的任务的动静始终写进它的对话（otherRuns）；代码模式始终开着（设置种类 code_mode 删掉）。GitHub 来源的自动更新改为默认关，已有的数据没有存过这一项的写成开（library_settings），和原来一样",
         steps: &[
             Step::Drop { at: Target::Config("steward"), field: "library" },
             Step::Drop { at: Target::Config("steward"), field: "shell" },
             Step::Drop { at: Target::Config("steward"), field: "otherRuns" },
             Step::Custom(steps::library::code_mode_has_no_switch),
+            Step::Existing(steps::library::sources_keep_updating_themselves),
         ],
     },
 ];
@@ -1006,7 +1011,8 @@ pub fn open(layout: &Layout, defaults: &[EmployeeSeed]) -> Result<(janus_store::
 /// refused: this build does not know what that data means and could damage it.
 // @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[EmployeeSeed]) -> Result<Report> {
-    let fresh: i64 = conn.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0))?;
+    let fresh =
+        conn.query_row("SELECT count(*) = 0 FROM sqlite_master WHERE type = 'table'", [], |r| r.get::<_, bool>(0))?;
     let from: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     // Only a database at version 0 (new, or from before migrations) still needs the baseline:
     // later ones have it already, and running it again would bring back tables a migration dropped.
@@ -1024,12 +1030,10 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
     if from == to {
         return Ok(report);
     }
-    if fresh > 0
-        && let Some(layout) = layout
-    {
+    if !fresh && let Some(layout) = layout {
         report.backup = Some(backup(conn, layout, from)?);
     }
-    let given = Given { home: layout.map(Layout::home), defaults };
+    let given = Given { home: layout.map(Layout::home), defaults, fresh };
     for m in MIGRATIONS.iter().filter(|m| m.version > from) {
         let tx = conn.transaction()?;
         let mut changed = 0;
@@ -1082,6 +1086,13 @@ pub fn apply(tx: &Transaction, step: &Step, given: &Given) -> Result<usize> {
         Step::Custom(f) => f(tx),
         Step::Home(f) => f(tx, given.home),
         Step::Defaults(f) => f(tx, given),
+        Step::Existing(f) => {
+            if given.fresh {
+                Ok(0)
+            } else {
+                f(tx)
+            }
+        }
         Step::UndoneBy(_) => Ok(0),
     }
 }

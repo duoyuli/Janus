@@ -51,7 +51,7 @@ wire_enum! {
         /// The language the app is used in (`lang`), one row; none means Chinese.
         Language = "language",
         /// The library's settings (`autoUpdate`: whether a source with news is fetched on its own),
-        /// one row; none means auto-update on.
+        /// one row; none means auto-update off.
         LibrarySettings = "library_settings",
         /// The time zone Janus keeps time in (`zone`), one row; none follows the system.
         TimeZone = "time_zone",

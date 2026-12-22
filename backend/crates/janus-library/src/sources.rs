@@ -65,18 +65,12 @@ impl Source {
     }
 }
 
-/// The library's settings: whether a source with news is updated on its own; on until the person
-/// turns it off.
-#[derive(Serialize, Deserialize)]
+/// The library's settings: whether a source with news is updated on its own; off until the person
+/// turns it on: what others changed would reach the agents unseen.
+#[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LibrarySettings {
     auto_update: bool,
-}
-
-impl Default for LibrarySettings {
-    fn default() -> Self {
-        LibrarySettings { auto_update: true }
-    }
 }
 
 impl janus_store::AppSetting for LibrarySettings {
@@ -356,8 +350,8 @@ impl Library {
         Ok(json!({ "source": self.source_json(&s)?, "updated": updated, "missing": missing }))
     }
 
-    /// Whether a source the check finds news in is updated on its own; on until the person turns
-    /// it off.
+    /// Whether a source the check finds news in is updated on its own; off until the person turns
+    /// it on.
     pub fn auto_update_sources(&self) -> bool {
         self.k.db.app_setting_or_default::<LibrarySettings>().auto_update
     }

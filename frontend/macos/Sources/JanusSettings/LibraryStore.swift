@@ -48,8 +48,8 @@ package final class LibraryStore {
     /// Sources whose remote moved on since the last fetch (the server checks every few hours).
     package var sourceUpdates: [JSON] { librarySources.filter { $0["updateAvailable"].truthy } }
 
-    /// Whether a GitHub source with new commits is updated on its own; on unless turned off.
-    package var autoUpdateSources: Bool { library?["autoUpdate"].bool ?? true }
+    /// Whether a GitHub source with new commits is updated on its own; off until turned on.
+    package var autoUpdateSources: Bool { library?["autoUpdate"].truthy ?? false }
 
     /// Turn auto-update on or off; turned on, the server updates the sources already waiting.
     // @project-doc docs/domains/20261116-resource_library.md#sources
