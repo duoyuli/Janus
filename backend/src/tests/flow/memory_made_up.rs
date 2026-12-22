@@ -130,6 +130,37 @@ async fn a_consolidation_cut_off_is_made_up_for_once_with_the_same_runs() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A memory the person deletes while a consolidation is being set up is among those it is told of:
+/// the title goes once it went well.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_memory_deleted_as_a_consolidation_starts_is_told_of() {
+    let h = harness("memory-deleted-at-start", &[("lead", false), ("m1", true)], json!({}));
+    delivered(&h, 2);
+    write_memory(&h.app.k.db, "ws", "m-d", "旧的部署方式");
+    // Deleted right before the consolidation is on record.
+    h.app
+        .k
+        .db
+        .conn()
+        .execute_batch(
+            "CREATE TRIGGER deleted_meanwhile BEFORE INSERT ON solos BEGIN
+               INSERT INTO memory_revisions (memory_id, project, kind, title, hook, body, refs, external, who, author,
+                                             created_at, written_at, change, changed_at, reason)
+               SELECT id, project, kind, title, hook, body, refs, external, who, author,
+                      created_at, created_at, 'user_deleted', NEW.created_at - 1, '' FROM memories WHERE id = 'm-d';
+               DELETE FROM memories WHERE id = 'm-d';
+             END;",
+        )
+        .unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
+    let prompt = prompt_of(&h.app, &id).await;
+    assert_eq!(h.app.k.db.user_deleted_memories("ws").unwrap(), ["旧的部署方式"]);
+    assert!(prompt.contains("旧的部署方式"), "{prompt}");
+    release(&h, "consolidation-go", "没有要改的");
+    wait_until(&h.app, &id, "it ends", |_| status(&h.app, &id) == "delivered").await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The person stops a consolidation's turn: that one is stopped, not done, and the next is told the
 /// same runs and titles.
 #[tokio::test(flavor = "multi_thread")]

@@ -454,7 +454,10 @@ impl Solos {
         let run =
             self.new_solo((SoloKind::Consolidation, RecordOrigin::User), &id, member, workdir, "整理项目记忆", config)?;
         // The next is told what is delivered from here on, so what was while this one was set up is
-        // read again for this one.
+        // read again for this one. So is what the person deleted: those titles go once it went well.
+        let deleted =
+            janus_base::config::logged(self.k.db.user_deleted_memories(project_id), "reading the deleted memories")
+                .unwrap_or(deleted);
         let runs = janus_base::config::logged(
             self.memories.delivered_runs_since(project_id, last_done(&consolidations)),
             "reading the runs delivered",
