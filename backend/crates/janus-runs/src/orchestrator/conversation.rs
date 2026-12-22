@@ -52,6 +52,10 @@ impl Conversant for Run {
         Ok((runs.collaboration(self, events)?, String::new()))
     }
 
+    fn changed_since(&self, _events: &[Event]) -> Option<String> {
+        None
+    }
+
     fn about_you(&self) -> Option<janus_model::session::AboutYou> {
         let runs = self.runs()?;
         runs.sessions.about_you(runs.sessions.run_project(&self.hub.id).as_deref(), self.hub.lang)

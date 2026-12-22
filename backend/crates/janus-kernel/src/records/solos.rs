@@ -6,6 +6,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_store::Db;
 use rusqlite::params;
+use serde_json::Value;
 
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 /// The queries of a Solo's own columns.
@@ -26,6 +27,9 @@ pub trait SolosDb {
 
     /// Its directory changed (a Loop's session follows its project).
     fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()>;
+
+    /// It works in `project` (its snapshot of it) from now on, in folder `workdir`.
+    fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value) -> Result<()>;
 
     /// Solos a previous process left open: their sessions ended with it.
     fn unfinished_solos(&self) -> Result<Vec<String>>;
@@ -58,6 +62,14 @@ impl SolosDb for Db {
 
     fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()> {
         self.conn().execute("UPDATE solos SET workdir = ?2 WHERE id = ?1", params![id, workdir])?;
+        Ok(())
+    }
+
+    fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value) -> Result<()> {
+        self.conn().execute(
+            "UPDATE solos SET workdir = ?2, snapshot = json_set(snapshot, '$.project', json(?3)) WHERE id = ?1",
+            params![id, workdir, project.to_string()],
+        )?;
         Ok(())
     }
 

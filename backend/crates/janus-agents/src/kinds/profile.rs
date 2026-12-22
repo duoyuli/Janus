@@ -77,6 +77,10 @@ pub struct Profile {
     /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config, so
     /// Janus records the trust in the agent's isolated config first.
     pub trusts_workspaces: bool,
+    /// `session/load` takes a session on in another folder than the one it ran in. Off for one
+    /// that refuses, stays in the old folder (Pi) or was not tried.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#load_elsewhere
+    pub loads_elsewhere: bool,
     /// When a session reaches HTTP MCP servers, the board's and the library router's.
     pub http_mcp: HttpMcp,
 

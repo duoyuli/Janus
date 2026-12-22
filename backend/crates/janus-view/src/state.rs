@@ -947,6 +947,8 @@ impl RunState {
             }
             // A delivery brought the result to the person's branch.
             EventKind::RunMerged => self.run.merged_back(d),
+            // Its chat works in the project's folder from here on.
+            EventKind::RunInProject => self.run.workdir = text(&d["workdir"]),
             EventKind::RunMergeTarget => self.run.target = text(&d["branch"]),
             _ => {}
         }

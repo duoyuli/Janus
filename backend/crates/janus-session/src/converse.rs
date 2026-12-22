@@ -34,6 +34,10 @@ pub trait Conversant: Holder + Send + Sync + 'static {
     /// possibly empty.
     fn system(&self, events: &[Event]) -> Result<(String, String)>;
 
+    /// What its session has to be told when it is loaded again, since it keeps the system layer it
+    /// had: what changed around it that no prompt since has said (`moved_note`).
+    fn changed_since(&self, events: &[Event]) -> Option<String>;
+
     /// 「关于你」 for its new session, when the person shares it with this holder's work
     /// (`Sessions::about_you`).
     fn about_you(&self) -> Option<AboutYou>;
@@ -180,6 +184,16 @@ pub fn last_lead_session(events: &[Event]) -> Option<String> {
         }
         e.data.as_ref()?.get("session")?.as_str().map(str::to_owned)
     })
+}
+
+/// Whether the main session's folder changed since a session last ran in it (its chat was put in a
+/// project, its Loop's project moved).
+fn moved_since_session(events: &[Event]) -> bool {
+    events
+        .iter()
+        .rev()
+        .take_while(|e| last_lead_session(std::slice::from_ref(e)).is_none())
+        .any(|e| matches!(e.kind(), EventKind::RunInProject | EventKind::LoopMoved))
 }
 
 /// The session `sid` to go back into, if any, with the system layer it last opened with
@@ -602,7 +616,10 @@ impl Sessions {
         let about = h.about_you();
         let about_text = about.as_ref().map(|a| a.text.as_str()).unwrap_or_default();
         let fresh = system_layer(&[&guide, about_text, &history, &standing]);
-        let old = previous_system(&events, old_session.as_deref(), &standing);
+        // One whose agent cannot take its session to another folder starts a new one there.
+        let loadable =
+            old_session.as_deref().filter(|_| lead.kind.profile().loads_elsewhere || !moved_since_session(&events));
+        let old = previous_system(&events, loadable, &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let opened = self
             .open_conversation(
@@ -670,6 +687,14 @@ impl Sessions {
                 }
             } else {
                 h.notes_taken(&prompt);
+            }
+            if let Some(changed) = h.changed_since(&events).filter(|_| loaded) {
+                // A slash command goes alone, as typed: it waits for this to be said first.
+                let commands = |m: &Msg| janus_base::text::is_command(&m.text);
+                if prompt.first().is_some_and(commands) {
+                    ctl.queued.splice(0..0, prompt.drain(..));
+                }
+                prompt.insert(0, Msg { id: "changed".into(), text: changed, from: Sender::Janus });
             }
             let next = prompt.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };

@@ -6,6 +6,7 @@
 pub mod actions;
 pub mod conversation;
 pub mod create;
+pub mod in_project;
 pub mod kind;
 
 use crate::Solos;
@@ -13,6 +14,7 @@ use janus_model::record::SoloKind;
 
 use janus_base::lang::Lang;
 use janus_base::layout::{Layout, RecordDirs};
+use janus_kernel::records::RecordRow;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
@@ -33,6 +35,8 @@ pub struct Solo {
     /// Its one session's hub: its id and log, language, working directory and its one member.
     pub hub: Hub<SoloState>,
     pub kind: SoloKind,
+    /// The project it works in; none for a temporary chat. Moving into one opens it anew.
+    pub project: Option<String>,
 }
 
 /// What a Solo keeps beside its session, under its hub's lock.
@@ -48,6 +52,7 @@ pub struct SoloState {
 pub struct SoloRecord {
     pub id: String,
     pub kind: SoloKind,
+    pub project: Option<String>,
     pub workdir: PathBuf,
     pub member: Member,
     pub lang: Lang,
@@ -73,6 +78,7 @@ impl Solo {
                 SoloState { status: r.status },
             ),
             kind: r.kind,
+            project: r.project,
         }
     }
 
@@ -89,7 +95,13 @@ impl Solo {
 
     /// What the action rule reads about it live, from its state `st`, held by the caller.
     pub fn facts(&self, st: &HubState<SoloState>) -> SoloFacts {
-        SoloFacts { kind: self.kind, status: st.status, live: true }
+        SoloFacts {
+            kind: self.kind,
+            status: st.status,
+            live: true,
+            in_project: self.project.is_some(),
+            busy: st.main.idle_since().is_none() && !st.main.parking(),
+        }
     }
 }
 
@@ -97,6 +109,13 @@ impl Solos {
     /// The live Solo `id` names.
     pub fn solo(&self, id: &str) -> Option<Arc<Solo>> {
         self.registry.get(id)
+    }
+
+    /// What the action rule reads about Solo `row` when it is not live.
+    pub fn stored_facts(&self, row: &RecordRow) -> SoloFacts {
+        let kind = row.kind.solo().expect("asked of the Solos' own records");
+        let in_project = janus_session::project_of(row).is_some();
+        SoloFacts { kind, status: row.status, live: false, in_project, busy: false }
     }
 }
 

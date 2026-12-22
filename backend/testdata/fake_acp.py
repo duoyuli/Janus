@@ -1313,17 +1313,20 @@ for line in STDIN:
             log_layer("new", res["sessionId"], msg["params"])
             if chat:
                 CHATS.add(res["sessionId"])
+                open(os.path.join(DIR, f"chat-{res['sessionId']}"), "w").close()
         elif method == "session/load":
             if os.path.exists(os.path.join(DIR, "fail-load")):
                 raise RuntimeError("session load failed")
             sid = msg["params"]["sessionId"]
             msg["params"] = as_kind(msg["params"])
             log(f"load {sid}")
+            log(f"loaded in {msg['params'].get('cwd', '')}")
             SYSTEM[sid] = system_layer(msg["params"])
             BUNDLE[sid] = bundles(msg["params"])
             remember_janus(sid, msg["params"])
             log_layer("load", sid, msg["params"])
-            if log_collaboration(msg["params"]):
+            # A chat put in a project is loaded outside its own directory and is still one.
+            if log_collaboration(msg["params"]) or os.path.exists(os.path.join(DIR, f"chat-{sid}")):
                 CHATS.add(sid)
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
             if os.path.exists(os.path.join(DIR, "commands")):

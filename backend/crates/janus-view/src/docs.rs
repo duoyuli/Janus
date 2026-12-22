@@ -64,8 +64,34 @@ impl DocsFold {
         }
     }
 
+    /// The chat was put in a project (`run.in_project`): what it named in its own directory is
+    /// where its files went, under the name each got there.
+    fn moved(&mut self, d: &Value) {
+        let (from, to) = (text(&d["from"]), text(&d["workdir"]));
+        let names: Vec<(String, String)> =
+            super::list(&d["files"]).iter().map(|f| (text(&f["name"]), text(&f["to"]))).collect();
+        let at = |raw: &str| {
+            let rel = match raw.strip_prefix(&format!("{from}/")) {
+                Some(rel) => rel,
+                None if raw.starts_with(['/', '~']) => return raw.to_string(),
+                None => raw.trim_start_matches("./"),
+            };
+            let (top, rest) = rel.split_once('/').map_or((rel, String::new()), |(t, r)| (t, format!("/{r}")));
+            let top = names.iter().find(|(name, _)| name == top).map_or(top, |(_, to)| to.as_str());
+            format!("{to}/{top}{rest}")
+        };
+        for (raw, f) in std::mem::take(&mut self.found) {
+            let of = f.of.iter().map(|p| at(p)).collect();
+            self.found.insert(at(&raw), Found { of, ..f });
+        }
+    }
+
     pub(super) fn apply(&mut self, e: &Event, d: &Value) {
         match e.kind() {
+            EventKind::RunInProject => {
+                self.moved(d);
+                return;
+            }
             EventKind::RunDelivered => {
                 for a in super::list(&d["deliverables"]) {
                     self.add(&text(&a["path"]), Source::Deliverable, e.seq, None);

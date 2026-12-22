@@ -209,8 +209,8 @@ impl Runs {
             RecordAction::Accept => self.accept(&run.hub.id, Some(run)),
             // The rule above refuses both for a live run.
             RecordAction::Start | RecordAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
-            // Refused before a run is chosen (`run_action`).
-            RecordAction::Open | RecordAction::Rename { .. } => {
+            // Refused before a run is chosen (`run_action`), or by the rule above.
+            RecordAction::Open | RecordAction::Rename { .. } | RecordAction::Project { .. } => {
                 unreachable!("{} does not go through a live run", action.name())
             }
             RecordAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),

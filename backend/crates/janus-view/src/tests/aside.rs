@@ -476,6 +476,26 @@ fn documents_of_a_gone_worktree_are_read_in_the_repository() {
     assert!(Moved::of(workdir, "/Users/me/src/app", work, |_| true).is_none(), "a worktree still there is read as is");
 }
 
+/// What a chat named in its own directory is found where putting it in a project moved it, under
+/// its new name there; a file named after that is the project's own.
+#[test]
+fn documents_of_a_chat_put_in_a_project_are_read_where_they_went() {
+    let mut log = Log::default();
+    log.add(ev("member.message").actor("lead").text("写好了 a.md，还有 /own/notes/b.md"));
+    log.add(ev("run.in_project").data(json!({ "from": "/own", "workdir": "/p", "files": [
+        { "name": "a.md", "to": "a 2.md", "what": "file" }, { "name": "notes", "to": "notes", "what": "folder" },
+    ] })));
+    log.add(ev("member.message").actor("lead").text("项目里的 README.md 也改了"));
+    let mut docs = DocsFold::default();
+    for e in &log.events {
+        docs.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
+    }
+    let mut found: Vec<String> =
+        docs.existing("/p", Path::new("/h"), None, |_| true).into_iter().map(|d| d.path).collect();
+    found.sort();
+    assert_eq!(found, ["/p/README.md", "/p/a 2.md", "/p/notes/b.md"]);
+}
+
 /// Paths are found in prose the way people write them.
 #[test]
 fn markdown_paths_are_found_in_prose() {

@@ -83,6 +83,7 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::System,
     launch_opening: None,
     trusts_workspaces: false,
+    loads_elsewhere: false,
     http_mcp: HttpMcp::Declared,
     skills_dir: ".agents/skills",
     bundle_is_plugin: false,

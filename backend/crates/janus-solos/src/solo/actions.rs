@@ -16,7 +16,6 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::record::ops::{Common, RecordOp, Why};
 use janus_model::record::status::{AfterRestart, RecordStatus};
-use janus_model::solo::ops::SoloFacts;
 use janus_session::acp::client::AcpConn;
 use janus_session::action::{RecordAction, Refused, Said, SessionAction};
 use serde_json::json;
@@ -54,8 +53,8 @@ impl Solos {
             | RecordAction::ResumeRun => {
                 unreachable!("the rule refuses {} for a live Solo", action.name())
             }
-            // Answered from the chat's record before a Solo is chosen (`open_chat`, `Sessions::rename`).
-            RecordAction::Open | RecordAction::Rename { .. } => {
+            // Done to the chat's record before a Solo is chosen (`act_on_solo`).
+            RecordAction::Open | RecordAction::Rename { .. } | RecordAction::Project { .. } => {
                 unreachable!("{} does not go through a live Solo", action.name())
             }
             RecordAction::Session(a) => self.sessions.session_action(&**solo, a, ""),
@@ -74,6 +73,9 @@ impl Solos {
         if let RecordAction::Rename { title } = action {
             return Ok(self.sessions.rename(&self.registry, row, title)?);
         }
+        if let RecordAction::Project { project } = action {
+            return self.put_in_project(row, project).await;
+        }
         match self.solo(&row.id) {
             Some(solo) => Ok(self.solo_action(&solo, action)?),
             None => self.dispatch_stored_solo(row, action).await,
@@ -83,9 +85,8 @@ impl Solos {
     /// An action on a Solo that is not live: continuing it, or a message or an answer, which
     /// bring it back first; taking a message back needs nothing running.
     async fn dispatch_stored_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
-        let kind = row.kind.solo().ok_or_else(|| anyhow!("这不是对话、值班或整理"))?;
         if let Some(op) = action.op() {
-            SoloFacts { kind, status: row.status, live: false }.allowed(op)?;
+            self.stored_facts(row).allowed(op)?;
         }
         let solo = match action {
             RecordAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),

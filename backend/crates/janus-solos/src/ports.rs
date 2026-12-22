@@ -12,11 +12,9 @@ use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
-use janus_model::record::RecordKind;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::RunOrigin;
 use janus_model::session::SessionKey;
-use janus_model::solo::ops::SoloFacts;
 use janus_model::tools::Tools;
 use janus_ports::{Boxed, Holds, ProjectMemory, SoloStarts};
 use janus_session::action::{RecordAction, Refused};
@@ -68,10 +66,7 @@ impl Holds for Solos {
     fn facts(&self, row: &RecordRow) -> OpFacts {
         let facts = match self.solo(&row.id) {
             Some(solo) => solo.facts(&solo.hub.st.lock().unwrap()),
-            None => match row.kind {
-                RecordKind::Solo(kind) => SoloFacts { kind, status: row.status, live: false },
-                RecordKind::Goal => unreachable!("holding asks the Solos of their own records"),
-            },
+            None => self.stored_facts(row),
         };
         OpFacts::Solo(facts)
     }

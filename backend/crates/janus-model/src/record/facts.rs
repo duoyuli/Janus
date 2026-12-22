@@ -55,6 +55,7 @@ mod tests {
             GoalWhy::NotQueued,
             GoalWhy::NotResumable,
             GoalWhy::StillWorking,
+            GoalWhy::OnlyChats,
         ];
         let solo = [
             SoloWhy::OnLoopPage,
@@ -63,6 +64,9 @@ mod tests {
             SoloWhy::OnlyGoals(RecordOp::Accept),
             SoloWhy::OneTurn,
             SoloWhy::Cancelled,
+            SoloWhy::OnlyChats,
+            SoloWhy::InProject,
+            SoloWhy::Busy,
         ];
         let all: Vec<&dyn Reason> = common
             .iter()

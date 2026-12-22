@@ -2,6 +2,7 @@
 //! opened when the Solo is created or brought back, closed when it is idle, the person stops it
 //! or it breaks off. Its status follows the session.
 
+use super::in_project::moved_note;
 use super::{Solo, SoloKind, SoloRecord};
 use crate::Solos;
 use anyhow::{Context, Result};
@@ -75,6 +76,7 @@ impl Solos {
         let solo = Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,
+            project: snapshot.project_id().map(str::to_owned),
             workdir: PathBuf::from(row.workdir.as_str()),
             member,
             lang: snapshot.language,
@@ -121,6 +123,11 @@ impl Conversant for Solo {
     fn system(&self, events: &[Event]) -> Result<(String, String)> {
         let solos = self.solos().context("Janus is stopping")?;
         Ok((solos.kinds.of(self.kind).collaboration(&solos, self), said_so_far(events, self.hub.lang)))
+    }
+
+    fn changed_since(&self, events: &[Event]) -> Option<String> {
+        let solos = self.solos()?;
+        moved_note(events, &solos.kinds.of(self.kind).collaboration(&solos, self), self.hub.lang)
     }
 
     fn about_you(&self) -> Option<AboutYou> {

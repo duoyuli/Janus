@@ -91,6 +91,10 @@ pub enum RecordAction {
         #[serde(default)]
         title: String,
     },
+    /// Put a temporary chat in project `project` (`Solos::put_in_project`).
+    Project {
+        project: String,
+    },
     /// Where the result goes from the next merge-back on (`Runs::set_merge_target`).
     MergeTarget {
         branch: String,
@@ -189,6 +193,7 @@ impl RecordAction {
             RecordAction::Cancel => Some(RecordOp::Cancel),
             RecordAction::Accept => Some(RecordOp::Accept),
             RecordAction::ResumeRun => Some(RecordOp::ResumeRun),
+            RecordAction::Project { .. } => Some(RecordOp::Project),
             _ => None,
         }
     }
@@ -217,6 +222,7 @@ impl RecordAction {
             RecordAction::Open => "open",
             RecordAction::Rename { .. } => "rename",
             RecordAction::MergeTarget { .. } => "mergeTarget",
+            RecordAction::Project { .. } => "project",
             RecordAction::Session(a) => a.name(),
         }
     }

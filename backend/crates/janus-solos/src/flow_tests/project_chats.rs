@@ -1,8 +1,10 @@
 //! Chats with an Agent itself and chats in a project (`NewChat::who`, `NewChat::project`, docs/domains/20261120-chats.md): what a chat needs to start.
 
 use super::*;
+use crate::testkit::chat;
 use janus_model::chat::NewChat;
 use janus_model::who::One;
+use janus_session::action::{ActionReply, Refused};
 
 /// A chat names a digital employee or an Agent that is there, and a project whose folder is; otherwise
 /// nothing is created.
@@ -49,5 +51,86 @@ async fn a_chat_offers_the_effort_of_the_model_it_takes() {
         "default",
         "a level it lacks is not taken"
     );
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Write a file where the chat works, as its agent would.
+fn wrote(h: &Harness, id: &str, name: &str, text: &str) {
+    let row = h.solos.k.db.record(id).unwrap().unwrap();
+    std::fs::write(Path::new(&row.workdir).join(name), text).unwrap();
+}
+
+async fn put_in(h: &Harness, id: &str, project: &str) -> Result<ActionReply, Refused> {
+    request(h, id, &req(json!({ "type": "project", "project": project }))).await
+}
+
+/// A temporary chat put in a project works in its folder from then on, in the session it had: the
+/// agent is told once, with the person's next message, and its files are there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_temporary_chat_goes_on_in_the_project_it_is_put_in() {
+    let h = harness("chat-into", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h.solos, "m1", "你好").await;
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    wrote(&h, &id, "草稿.md", "写好的");
+    let folder = h.repo.canonicalize().unwrap();
+    assert!(matches!(put_in(&h, &id, "ws").await, Ok(ActionReply::Done)));
+    wait_until(&h.solos, &id, "the session in the project", |_| h.calls().contains("loaded in")).await;
+    assert!(h.calls().contains(&format!("loaded in {}", folder.display())), "{}", h.calls());
+    assert_eq!(std::fs::read_to_string(folder.join("草稿.md")).unwrap(), "写好的");
+    let row = h.solos.k.db.record(&id).unwrap().unwrap();
+    assert_eq!((Path::new(&row.workdir), janus_session::project_of(&row).as_deref()), (folder.as_path(), Some("ws")));
+
+    let prompts = |e: &[Event]| -> Vec<String> {
+        e.iter()
+            .filter(|e| e.kind() == EventKind::SessionPrompt)
+            .filter_map(|e| e.data.as_ref().filter(|d| !d["via"].is_string())?["prompt"].as_str().map(str::to_owned))
+            .collect()
+    };
+    for text in ["接着说", "再说一句"] {
+        act(&h, &id, json!({ "type": "message", "member": "lead", "text": text }));
+        wait_until(&h.solos, &id, text, |e| prompts(e).iter().any(|p| p.contains(text))).await;
+    }
+    let told: Vec<String> = prompts(&events(&h.solos, &id)).into_iter().filter(|p| p.contains("放进了项目")).collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("接着说") && told[0].contains("项目记忆"), "with the message and the memory: {}", told[0]);
+
+    // Once in a project it stays there.
+    assert!(matches!(put_in(&h, &id, "ws").await, Err(Refused::Conflict(_))));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// An agent that cannot take its session to another folder starts a new one there, told what was
+/// said; a project that is gone moves nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_whose_agent_stays_in_its_folder_starts_anew_in_the_project() {
+    let h = harness("chat-into-new", &[("lead", false), ("m1", true)], json!({}));
+    let mut c = h.solos.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    c["kind"] = json!("antigravity");
+    h.solos.k.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
+    let id = chat(&h.solos, "m1", "你好").await;
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    wrote(&h, &id, "草稿.md", "写好的");
+    assert!(matches!(put_in(&h, &id, "gone").await, Err(Refused::Invalid(_))));
+    assert!(h.solos.solo(&id).unwrap().project.is_none() && !h.repo.join("草稿.md").exists());
+
+    assert!(matches!(put_in(&h, &id, "ws").await, Ok(ActionReply::Done)));
+    let history = |e: &[Event]| {
+        let said = |e: &&Event| e.data.as_ref().is_some_and(|d| d["channel"] == "history");
+        e.iter().rfind(said).and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
+    };
+    wait_until(&h.solos, &id, "a new session", |e| history(e).is_some()).await;
+    assert!(history(&events(&h.solos, &id)).unwrap().contains("你好"));
+    assert!(!h.calls().contains("loaded in"), "its old session was not loaded: {}", h.calls());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A chat in a turn is not moved from under its agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_at_work_is_not_put_in_a_project() {
+    let h = harness("chat-into-busy", &[("lead", false), ("m1", true)], json!({}));
+    std::fs::write(h.dir.join("fake").join("start-hold"), "").unwrap();
+    let id = chat(&h.solos, "m1", "你好").await;
+    assert!(matches!(put_in(&h, &id, "ws").await, Err(Refused::Conflict(_))));
+    std::fs::remove_file(h.dir.join("fake").join("start-hold")).unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }

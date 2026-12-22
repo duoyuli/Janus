@@ -12,6 +12,7 @@
 - [会话设置](#session_setup)：修改会话打开后的设置时阅读。
 - [会话中能看到什么](#session_view)：修改会话更新怎样变成事件时阅读。
 - [实时帧](#live_frames)：修改会话输出在写成事件之前的预览时阅读。
+- [换了文件夹的会话](#load_elsewhere)：修改会话换文件夹后怎样接上，或新增一种 Agent 时阅读。
 - [会话中切换控制项](#session_controls)：修改中途切换模型或模式时阅读。
 - [目标状态](#goal_status)：修改 `/goal` 的状态跟随时阅读。
 - [插话](#steering)：修改插话时阅读。
@@ -170,6 +171,20 @@ Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system`
 负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话、值班、整理和交付后负责人的对话在这里带上之前的对话（`said_so_far`、`conversation_collaboration`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_collaboration`）。Codex、Pi 和 OpenCode 的系统层在运行组件启动时就定了（`Profile::system_at_launch`），所以 `open_conversation` 先用原会话的系统层启动运行组件去加载；Agent 不支持加载或加载失败要新开、而新系统层和原来不同时，关掉这个运行组件，用新的系统层重新启动。Claude Code 和 Antigravity 的系统层随 `session/new` 传入，用同一个运行组件新开即可。子任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层不提它们，见[资源库](../domains/20261116-resource_library.md#delivery)。
+
+<a id="load_elsewhere"></a>
+### 换了文件夹的会话
+
+临时对话放进项目、值班的项目搬了位置之后，会话要在另一个文件夹里接着用。`session/load` 的 `cwd` 换成新文件夹时，各家的表现（2026-12-22 用真实的 Agent 试过）：
+
+| Agent | 换 `cwd` 加载原会话 |
+| --- | --- |
+| Codex、Claude Code | 接着原来的会话，在新文件夹里干活 |
+| OpenCode | 报错，加载不了 |
+| Pi | 不报错，但仍在原来的文件夹里干活 |
+| Antigravity、Grok | 没有试过，按不能处理 |
+
+`Profile::loads_elsewhere` 记着这件事。不能的 Agent 在文件夹变过之后不加载原会话，直接在新文件夹里新开一个，带上最近的对话（`moved_since_session`，`backend/crates/janus-session/src/converse.rs`）。
 
 <a id="session_setup"></a>
 ## 会话设置

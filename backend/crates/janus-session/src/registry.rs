@@ -67,6 +67,20 @@ impl<T: Holder> Registry<T> {
         tokio::time::timeout(PARK_WAIT, wait).await.map_err(|_| anyhow!("上一个会话还没关好，请稍后再试"))
     }
 
+    /// Wait until holder `id` left memory; the caller asked it to close.
+    pub async fn gone(&self, id: &str) {
+        loop {
+            let left = self.left.notified();
+            tokio::pin!(left);
+            // Listening before looking, so a removal in between is not missed.
+            left.as_mut().enable();
+            if self.get(id).is_none() {
+                return;
+            }
+            left.await;
+        }
+    }
+
     /// Every live holder, as it is now; the map is not held while the caller looks at them.
     pub fn all(&self) -> Vec<Arc<T>> {
         self.live.lock().unwrap().values().cloned().collect()

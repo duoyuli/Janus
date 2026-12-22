@@ -1,5 +1,6 @@
 //! What the person may do to a whole record (a goal run or a Solo): pause or go on, stop, start a
-//! queued run now, accept, continue where it stopped, delete; and how a refusal reads. Each kind
+//! queued run now, accept, continue where it stopped, put a temporary chat in a project, delete;
+//! and how a refusal reads. Each kind
 //! states which it allows now, and why not: a goal run in `crate::run::ops`, a Solo in
 //! `crate::solo::ops`; whoever holds a record asks the rule of the kind it is (`super::facts`). The
 //! same answer carries the action out and goes to the clients,
@@ -24,6 +25,8 @@ wire_enum! {
         Accept = "accept",
         ResumeRun = "resumeRun",
         Delete = "delete",
+        /// Put a temporary chat in a project.
+        Project = "project",
     }
 }
 

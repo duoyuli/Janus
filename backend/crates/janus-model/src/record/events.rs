@@ -28,6 +28,8 @@ wire_enum! {
         /// The person gave a goal run or a chat its title (`rename`): its goal or its first message no
         /// longer names it.
         RunRenamed = "run.renamed",
+        /// A temporary chat was put in a project: from here on it works in the project's folder.
+        RunInProject = "run.in_project",
         /// The lead's round was about to be delivered with failures or rejections it left
         /// unresolved: Janus told it once and holds the delivery for its next turn.
         RunDeliveryHeld = "run.delivery_held",
@@ -178,6 +180,7 @@ impl EventKind {
                 | RunMerged
                 | RunMergeTarget
                 | RunRenamed
+                | RunInProject
                 | RunPaused
                 | RunResumed
                 | RunCancelled

@@ -82,6 +82,7 @@ pub(super) static PROFILE: Profile = Profile {
     // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch
     launch_opening: Some(launch_opening),
     trusts_workspaces: false,
+    loads_elsewhere: false,
     http_mcp: HttpMcp::Declared,
     skills_dir: "skills",
     bundle_is_plugin: false,

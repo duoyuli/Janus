@@ -95,6 +95,7 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
     trusts_workspaces: false,
+    loads_elsewhere: false,
     // Its MCP servers reach it at launch, through Janus's launcher.
     http_mcp: HttpMcp::Always,
     skills_dir: "skills",

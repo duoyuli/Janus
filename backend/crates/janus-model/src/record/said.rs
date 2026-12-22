@@ -37,6 +37,10 @@ pub fn said(e: &Event, l: Lang) -> String {
             let title = text(&d["title"]);
             tr!(l, "改名为「{title}」", "Renamed to “{title}”")
         }
+        EventKind::RunInProject => {
+            let name = text(&d["project"]["name"]);
+            tr!(l, "放进项目「{name}」", "Put in the project “{name}”")
+        }
         // Janus's own pause: who broke off again; the person's own reads as written.
         EventKind::RunPaused if e.actor() == Actor::Janus => {
             let raw = clip(&text(&d["error"]), 120);

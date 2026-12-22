@@ -63,6 +63,7 @@ impl Solos {
         Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,
+            project: janus_session::RecordSnapshot::project_in(&config).map(|p| p.id),
             workdir,
             member,
             lang,

@@ -43,6 +43,8 @@ pub enum GoalWhy {
     NotQueued,
     NotResumable,
     StillWorking,
+    /// A goal run is made in its project.
+    OnlyChats,
     Common(Common),
 }
 
@@ -112,6 +114,9 @@ impl Reason for GoalWhy {
             GoalWhy::StillWorking => {
                 l.pick("任务还在进行，先停止任务再删除", "This run is still at work; stop it before deleting it").into()
             }
+            GoalWhy::OnlyChats => {
+                l.pick("只有临时对话能放进项目", "Only a temporary chat can be put in a project").into()
+            }
             GoalWhy::Common(c) => c.text(lang),
         }
     }
@@ -156,6 +161,9 @@ impl GoalFacts {
     }
 
     fn rule(&self, op: RecordOp) -> Result<(), GoalWhy> {
+        if op == RecordOp::Project {
+            return Err(GoalWhy::OnlyChats);
+        }
         if op == RecordOp::Delete {
             // Its sessions and attempts would keep writing.
             return if self.status.is_active() { Err(GoalWhy::StillWorking) } else { Ok(()) };
@@ -197,7 +205,7 @@ impl GoalFacts {
             RecordOp::Accept => Ok(()),
             RecordOp::Start => Err(GoalWhy::NotQueued),
             RecordOp::ResumeRun => Err(Common::Live.into()),
-            RecordOp::Delete => unreachable!("answered above"),
+            RecordOp::Delete | RecordOp::Project => unreachable!("answered above"),
         }
     }
 }

@@ -454,6 +454,24 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
     match kind {
         EventKind::AttemptStarted => attempt_line(c, e, d),
         EventKind::RunCreated => created_line(c, e, d),
+        EventKind::RunInProject => {
+            let (name, at) = (text(&d["project"]["name"]), when(e.ts));
+            let folder = super::docs::tilde(&text(&d["workdir"]));
+            let files = match list(&d["files"]).len() {
+                0 => String::new(),
+                n => tr!(l, "，{n} 个文件一起搬了过来", "; {n} files moved with it"),
+            };
+            Some(Line::Divider {
+                text: tr!(l, "放进项目「{name}」 · {at}", "Put in the project “{name}” · {at}"),
+                sub: Some(tr!(
+                    l,
+                    "从这里起在 {folder} 里直接改，不另建副本{files}",
+                    "Works in {folder} itself from here on, no copy{files}"
+                )),
+                git: None,
+                images: vec![],
+            })
+        }
         EventKind::MemberMessage => None,
         // The title is the lists' and the page's, not something said in the conversation.
         EventKind::RunRenamed => None,

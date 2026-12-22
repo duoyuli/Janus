@@ -91,6 +91,7 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::Developer,
     launch_opening: None,
     trusts_workspaces: false,
+    loads_elsewhere: true,
     http_mcp: HttpMcp::Declared,
     // Codex reads `.agents/skills` under each additional root.
     skills_dir: ".agents/skills",
