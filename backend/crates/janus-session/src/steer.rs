@@ -3,9 +3,13 @@
 
 use super::Owner;
 use super::holder::Holder;
+use janus_base::lang::Lang;
 use janus_base::wire_enum;
-use serde::Serialize;
-use serde_json::Value;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::{Ev, ev};
+use janus_model::session::status::Parked;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 /// What a person can do inside a running attempt's ACP session.
@@ -142,44 +146,18 @@ pub enum Hold {
     Finish,
 }
 
-/// Why a session was parked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Parked {
-    /// It waited idle for `idle_after`.
-    Idle,
-    /// Every seat was taken and it was the idlest.
-    Full,
-    /// More than `max_open_chats` chats were open and it was used longest ago.
-    Chats,
-    /// Its chat was put in a project, whose folder it opens in next.
-    Project,
-    /// Others were brought into its chat: it opens next as their lead's.
-    Crew,
-}
-
 impl crate::Sessions {
-    /// What the record says of a main session closing for `why`.
-    pub fn parked_text(&self, why: Parked) -> String {
-        match why {
-            Parked::Idle => {
-                format!(
-                    "闲置了 {} 分钟，先关掉 Agent 进程；发消息时重新打开",
-                    self.cfg.idle_after.as_secs().div_ceil(60)
-                )
-            }
-            Parked::Full => {
-                format!("同时开着的 Agent 满了（{} 个），先关掉闲得最久的这个会话；发消息时重新打开", self.seats.cap())
-            }
-            Parked::Project => "关掉会话，在项目的文件夹里重新打开".into(),
-            Parked::Crew => "关掉会话，作为负责人重新打开".into(),
-            Parked::Chats => {
-                format!(
-                    "同时开着的对话满了（{} 个），先关掉最久没用的这个；打开对话时重新打开",
-                    self.cfg.max_open_chats
-                )
-            }
-        }
+    /// The record of a main session closing for `why`.
+    pub fn parked_ev(&self, why: Parked) -> Ev {
+        let n = match why {
+            Parked::Idle => self.cfg.idle_after.as_secs().div_ceil(60),
+            Parked::Full => self.seats.cap() as u64,
+            Parked::Chats => self.cfg.max_open_chats as u64,
+            Parked::Project | Parked::Crew => 0,
+        };
+        ev(EventKind::SessionParked, Actor::Janus, why.text(Lang::Zh, n))
+            .to(Actor::Lead)
+            .data(json!({ "reason": why.as_str(), "n": n }))
     }
 }
 

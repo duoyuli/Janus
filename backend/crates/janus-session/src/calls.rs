@@ -5,6 +5,7 @@
 
 use super::turn::{summarize_input, summarize_output};
 use janus_base::text::{clip, tail};
+use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -13,16 +14,6 @@ use std::path::Path;
 /// Code at 30000 characters); 16000 keeps a test run's failures and summary in a few kilobytes per
 /// call.
 pub(crate) const FULL: usize = 16_000;
-
-janus_base::wire_enum! {
-    /// How a tool call ended (`tool.call` and `tool.completed`, `data.status`).
-    pub enum CallEnd {
-        Completed = "completed",
-        Failed = "failed",
-        /// Stopped with its turn before it came back.
-        Cancelled = "cancelled",
-    }
-}
 
 /// How the call ended, once it did. A call Claude Code stopped because the turn was interrupted
 /// comes back as failed with `_meta.claudeCode.nonExecutionKind`; ACP v2 says `cancelled` itself.

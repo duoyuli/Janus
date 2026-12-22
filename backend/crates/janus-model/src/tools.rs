@@ -179,3 +179,13 @@ impl MemoryAccess {
         }
     }
 }
+
+janus_base::wire_enum! {
+    /// How a tool call ended (`tool.call` and `tool.completed`, `data.status`).
+    pub enum CallEnd {
+        Completed = "completed",
+        Failed = "failed",
+        /// Stopped with its turn before it came back.
+        Cancelled = "cancelled",
+    }
+}

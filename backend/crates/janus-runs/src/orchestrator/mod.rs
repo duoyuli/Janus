@@ -33,6 +33,7 @@ use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::run::traces::Overlap;
 use janus_model::seats::Asker;
+use janus_model::session::status::Parked;
 use janus_model::session::status::StatusNote;
 use janus_session::acp::client::AcpConn;
 use serde::{Deserialize, Serialize};
@@ -84,7 +85,7 @@ use janus_model::session::SessionKey;
 use janus_session::RecordSnapshot;
 use janus_session::converse::*;
 use janus_session::{Cancelled, Msg, Sender, Steer};
-use janus_session::{Ctx, Holder, Hub, HubState, Member, Own, Parked};
+use janus_session::{Ctx, Holder, Hub, HubState, Member, Own};
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
 pub struct NewOutput<'a> {

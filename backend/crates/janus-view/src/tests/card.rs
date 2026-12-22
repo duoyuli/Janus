@@ -91,8 +91,17 @@ fn the_leads_line_reads_janus_notes_in_the_readers_language() {
     let lead = |log: &Log, l: Lang| log.view_in(l, true, &snapshot()).members[0].line.clone();
     assert_eq!(lead(&log, Lang::Zh), "开始推进目标");
     assert_eq!(lead(&log, Lang::En), "Working on the goal");
-    log.add(ev("goal.status").actor("lead").text("在看测试结果"));
-    assert_eq!(lead(&log, Lang::En), "在看测试结果", "the lead's own words replace Janus's note");
+    let call = json!({ "callId": "c1", "tool": "janus.remember", "status": "pending" });
+    log.add(ev("tool.started").actor("lead").text("调用 janus.remember，等待返回").data(call));
+    assert_eq!(lead(&log, Lang::Zh), "调用 janus.remember，等待返回");
+    assert_eq!(lead(&log, Lang::En), "Called janus.remember, waiting for the result");
+    log.add(ev("goal.status").actor("lead").text("目标已暂停（paused）").data(json!({ "status": "paused" })));
+    assert_eq!(lead(&log, Lang::En), "Goal paused (paused)");
+    let parked = json!({ "reason": "idle", "n": 30 });
+    log.add(ev("session.parked").actor("janus").text("闲置了 30 分钟").data(parked));
+    assert_eq!(lead(&log, Lang::En), "Idle for 30 minutes, so its agent is closed; a message opens it again");
+    log.add(ev("member.status").actor("lead").text("在看测试结果").data(json!({ "status": "thinking" })));
+    assert_eq!(lead(&log, Lang::En), "在看测试结果", "the lead's own words are shown as it wrote them");
 }
 
 /// Every status a client draws comes worded and coloured from the view, in the reader's language:

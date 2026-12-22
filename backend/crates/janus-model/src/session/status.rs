@@ -2,7 +2,7 @@
 //! stopped short, and Janus's own notes on it.
 
 use janus_base::lang::Lang;
-use janus_base::wire_enum;
+use janus_base::{tr, wire_enum};
 
 wire_enum! {
     /// What an agent's session is doing, as `member.status` events report it. The app maps unknown
@@ -106,6 +106,50 @@ impl StatusNote {
                 Lang::Zh => format!("同时开着的 Agent 已满（{seats} 个），等空位"),
                 Lang::En => format!("All {seats} agent seats are taken, waiting for one"),
             },
+        }
+    }
+}
+
+wire_enum! {
+    /// Why Janus closed a session between its turns (`session.parked`'s `data.reason`).
+    pub enum Parked {
+        /// It waited idle for `idle_after`.
+        Idle = "idle",
+        /// Every seat was taken and it was the idlest.
+        Full = "full",
+        /// More than `max_open_chats` chats were open and it was used longest ago.
+        Chats = "chats",
+        /// Its chat was put in a project, whose folder it opens in next.
+        Project = "project",
+        /// Others were brought into its chat: it opens next as their lead's.
+        Crew = "crew",
+    }
+}
+
+impl Parked {
+    /// What the record says of it in `l`; `n` (`data.n`) is the minutes it was idle, or how many
+    /// may be open at once.
+    pub fn text(self, l: Lang, n: u64) -> String {
+        match self {
+            Parked::Idle => tr!(
+                l,
+                "闲置了 {n} 分钟，先关掉 Agent 进程；发消息时重新打开",
+                "Idle for {n} minutes, so its agent is closed; a message opens it again"
+            ),
+            Parked::Full => tr!(
+                l,
+                "同时开着的 Agent 满了（{n} 个），先关掉闲得最久的这个会话；发消息时重新打开",
+                "All {n} agent seats are taken, so this session, idle the longest, is closed; a message opens it again"
+            ),
+            Parked::Chats => tr!(
+                l,
+                "同时开着的对话满了（{n} 个），先关掉最久没用的这个；打开对话时重新打开",
+                "{n} chats are open at once, so this one, unused the longest, is closed; it opens again with the chat"
+            ),
+            Parked::Project => {
+                l.pick("关掉会话，在项目的文件夹里重新打开", "Closed, to open again in the project's folder").into()
+            }
+            Parked::Crew => l.pick("关掉会话，作为负责人重新打开", "Closed, to open again as the lead's").into(),
         }
     }
 }

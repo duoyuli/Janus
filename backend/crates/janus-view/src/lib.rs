@@ -60,7 +60,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
 use janus_model::run::evidence::Verdict;
 use janus_model::session::delivery::{Delivery, PromptChannel};
-use janus_model::session::status::{MemberStatus, StatusNote};
+use janus_model::session::status::MemberStatus;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};

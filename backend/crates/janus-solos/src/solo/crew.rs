@@ -5,9 +5,9 @@ use crate::Solos;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::record::ops::{RecordOp, Why};
 use janus_model::record::quota::open;
+use janus_model::session::status::Parked;
 use janus_model::solo::ops::SoloWhy;
 use janus_model::who::Team;
-use janus_session::Parked;
 use janus_session::action::Refused;
 
 impl Solos {

@@ -22,7 +22,7 @@ use janus_model::record::log::ev;
 use janus_model::session::AboutYou;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::{Delivery, PromptChannel};
-use janus_model::session::status::{MemberStatus, StatusNote};
+use janus_model::session::status::{MemberStatus, Parked, StatusNote};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::sync::mpsc;

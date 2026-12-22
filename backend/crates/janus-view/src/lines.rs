@@ -19,7 +19,6 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
-use janus_model::session::status::StatusNote;
 use janus_model::tools::CalledTool;
 use janus_session::acp::updates::StopReason;
 use serde::{Deserialize, Serialize};
@@ -268,7 +267,7 @@ janus_base::wire_enum! {
 impl CallState {
     /// The state of call `e` (`tool.started`, or its record) with data `d`.
     fn of(e: &Event, d: &Value) -> CallState {
-        use janus_session::calls::CallEnd;
+        use janus_model::tools::CallEnd;
         match (e.kind(), d["status"].as_str().and_then(CallEnd::parse)) {
             (EventKind::ToolStarted, _) if truthy(&d["live"]) => CallState::Running,
             (EventKind::ToolStarted, _) => CallState::Waiting,
@@ -671,8 +670,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
         EventKind::MemberStatus => {
-            let said = StatusNote::parse(&text(&d["note"]))
-                .map_or_else(|| e.text.clone(), |n| n.text(l, d["seats"].as_u64().unwrap_or(0)));
+            let said = janus_model::record::said::said(e, l);
             note(format!("◌ {said}"), Some(Tone::Amber))
         }
         // A Loop's wake: when it started and why, then when it ended and when the next one is.

@@ -64,7 +64,7 @@ pub use log::{Log, status_ev};
 pub use member::Member;
 pub use snapshot::{LeadPicks, ProjectOf, RecordSnapshot, TeamOf, project_of, row_title};
 pub use state::{HubState, OpenSession};
-pub use steer::{Control, Hold, Note, Parked, SendTo};
+pub use steer::{Control, Hold, Note, SendTo};
 pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};
 pub use turn::STEER_TIMEOUT;
 pub use watch::{LOOP_REPEAT, Watch};

@@ -5,7 +5,6 @@
 
 use crate::Holder;
 use crate::Sessions;
-use crate::calls::CallEnd;
 use crate::turn::summarize_input;
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
@@ -17,6 +16,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
+use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 

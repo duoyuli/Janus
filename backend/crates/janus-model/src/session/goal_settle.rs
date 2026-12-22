@@ -38,14 +38,14 @@ impl<'a> GoalState<'a> {
         }
     }
 
-    /// The `goal.status` event's text.
-    pub fn text(self) -> String {
+    /// What a `goal.status` event says in `l`.
+    pub fn text(self, l: janus_base::lang::Lang) -> String {
         match self {
-            GoalState::Active => "目标进行中".into(),
-            GoalState::Cleared => "目标已清除".into(),
-            GoalState::Complete => "目标已完成".into(),
-            GoalState::Paused(s) => format!("目标已暂停（{s}）"),
-            GoalState::Other(s) => format!("目标状态：{s}"),
+            GoalState::Active => l.pick("目标进行中", "Working on the goal").into(),
+            GoalState::Cleared => l.pick("目标已清除", "Goal cleared").into(),
+            GoalState::Complete => l.pick("目标已完成", "Goal done").into(),
+            GoalState::Paused(s) => janus_base::tr!(l, "目标已暂停（{s}）", "Goal paused ({s})"),
+            GoalState::Other(s) => janus_base::tr!(l, "目标状态：{s}", "Goal: {s}"),
         }
     }
 }

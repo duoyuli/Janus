@@ -9,7 +9,10 @@ use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::record::quota::{Moved, RanOut, Settled};
 use crate::record::status::{AfterRestart, RecordFailure};
+use crate::session::goal_settle::GoalState;
+use crate::session::status::{Parked, StatusNote};
 use crate::session::withdrawal::Withdrawal;
+use crate::tools::{CallEnd, CalledTool};
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
@@ -18,7 +21,9 @@ use serde_json::Value;
 
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
 /// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
-/// restart interrupted, a run or a chat the person renamed, an Agent out of quota. Any other event says its own text.
+/// restart interrupted, a run or a chat the person renamed, an Agent out of quota, a call of the
+/// `janus` server, a session closed between turns, what Janus says of a session. Any other event says
+/// its own text.
 pub fn said(e: &Event, l: Lang) -> String {
     let null = Value::Null;
     let d = e.data.as_ref().unwrap_or(&null);
@@ -77,6 +82,30 @@ pub fn said(e: &Event, l: Lang) -> String {
         EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
             Some(why) => why.text(l).to_string(),
             None => e.text.clone(),
+        },
+        EventKind::MemberStatus => StatusNote::parse(&text(&d["note"]))
+            .map_or_else(|| e.text.clone(), |n| n.text(l, d["seats"].as_u64().unwrap_or(0))),
+        EventKind::ToolStarted if d["live"] != true => match d["tool"].as_str() {
+            Some(tool) if CalledTool::janus_call(tool).is_some() => {
+                tr!(l, "调用 {tool}，等待返回", "Called {tool}, waiting for the result")
+            }
+            _ => e.text.clone(),
+        },
+        EventKind::ToolCompleted => match d["tool"].as_str() {
+            Some(tool) if d["status"].as_str().and_then(CallEnd::parse) == Some(CallEnd::Failed) => {
+                tr!(l, "{tool} 失败", "{tool} failed")
+            }
+            Some(tool) => tr!(l, "{tool} 返回结果", "{tool} returned"),
+            None => e.text.clone(),
+        },
+        // The goal the lead confirmed done, which Janus then ended.
+        EventKind::GoalStatus if d["by"] == "janus" => l
+            .pick("负责人确认目标已完成，Janus 结束了目标", "The lead confirmed the goal is done, so Janus ended it")
+            .into(),
+        EventKind::GoalStatus => GoalState::of(d["status"].as_str()).text(l),
+        EventKind::SessionParked => match (d["reason"].as_str().and_then(Parked::parse), d["n"].as_u64()) {
+            (Some(why), Some(n)) => why.text(l, n),
+            _ => e.text.clone(),
         },
         _ => e.text.clone(),
     }

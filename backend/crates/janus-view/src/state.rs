@@ -387,11 +387,12 @@ impl SubtaskView {
 #[serde(rename_all = "camelCase")]
 pub struct MemberView {
     pub phase: MemberStatus,
-    pub note: String,
-    /// What Janus said of it in its latest status (`data.note`) and the seat count with it, so
-    /// the member line reads in the reader's language; none once something else is noted.
+    /// The event that last said what it is doing, read in the reader's language (`note_in`).
     #[serde(skip)]
-    pub said: Option<(StatusNote, u64)>,
+    pub said: Option<Box<Event>>,
+    /// The error its last attempt ended with, instead of an event's words.
+    #[serde(skip)]
+    pub error: String,
     pub progress: Option<f64>,
     /// The time of its newest event.
     pub beat: i64,
@@ -399,15 +400,22 @@ pub struct MemberView {
 }
 
 impl MemberView {
-    /// What it is doing now, as an event put it.
-    pub(super) fn say(&mut self, text: String) {
-        self.note = text;
-        self.said = None;
+    /// What it is doing now, as `e` puts it.
+    pub(super) fn say(&mut self, e: &Event) {
+        self.said = Some(Box::new(e.clone()));
+        self.error.clear();
     }
 
-    /// Its note in `lang`: Janus's own words in the reader's language, an agent's as it wrote them.
+    /// Nothing more to say of it.
+    pub(super) fn hush(&mut self) {
+        self.said = None;
+        self.error.clear();
+    }
+
+    /// What it is doing in `lang`: Janus's own words in the reader's language, an agent's as it
+    /// wrote them.
     pub fn note_in(&self, lang: Lang) -> String {
-        self.said.map_or_else(|| self.note.clone(), |(n, seats)| n.text(lang, seats))
+        self.said.as_ref().map_or_else(|| self.error.clone(), |e| janus_model::record::said::said(e, lang))
     }
 }
 
@@ -699,7 +707,7 @@ impl RunState {
                     self.run.move_to(RecordStatus::Running);
                 }
             }
-            EventKind::GoalStatus => self.member("lead").say(e.text.clone()),
+            EventKind::GoalStatus => self.member("lead").say(e),
             EventKind::DecisionWithdrawn => {
                 let key = text(&d["key"]);
                 if let Some(why) = d["reason"].as_str().and_then(Withdrawal::parse) {
@@ -789,7 +797,7 @@ impl RunState {
                 } else {
                     MemberStatus::RunningTool
                 };
-                a.say(e.text.clone());
+                a.say(e);
             }
             EventKind::ToolCompleted => {
                 let called = CalledTool::of(&text(&d["tool"]));
@@ -797,7 +805,7 @@ impl RunState {
                     let lead = e.actor() == Actor::Lead;
                     let a = self.member(&e.actor);
                     a.phase = if lead { MemberStatus::Coordinating } else { MemberStatus::Thinking };
-                    a.say(e.text.clone());
+                    a.say(e);
                 }
             }
             EventKind::SessionTakenOver | EventKind::SessionInterrupted => {
@@ -910,7 +918,7 @@ impl RunState {
                 }
                 let a = self.member("lead");
                 a.phase = MemberStatus::Idle;
-                a.say(e.text.clone());
+                a.say(e);
             }
             EventKind::RunRecovered => {
                 self.run.status = RecordStatus::parse(&text(&d["status"]));
@@ -944,7 +952,8 @@ impl RunState {
                     let member = x.member.clone();
                     let a = self.member(&member);
                     a.phase = MemberStatus::Error;
-                    a.say(text(&d["error"]));
+                    a.hush();
+                    a.error = text(&d["error"]);
                     a.progress = None;
                 }
             }
@@ -1051,7 +1060,7 @@ impl RunState {
             let a = self.member(&member);
             a.session = session;
             a.phase = MemberStatus::Thinking;
-            a.say(String::new());
+            a.hush();
             a.progress = Some(5.0);
         }
     }
@@ -1061,8 +1070,7 @@ impl RunState {
         let single = self.run.kind.solo().is_some();
         let a = self.member(&e.actor);
         a.phase = MemberStatus::parse(&text(&d["status"])).unwrap_or_default();
-        a.say(e.text.clone());
-        a.said = StatusNote::parse(&text(&d["note"])).map(|n| (n, d["seats"].as_u64().unwrap_or(0)));
+        a.say(e);
         a.progress = d["progress"].as_f64();
         if !d["session"].is_null() {
             a.session = d["session"].as_str().map(str::to_owned);
@@ -1157,7 +1165,7 @@ impl RunState {
             });
             let a = self.member(&e.actor);
             a.phase = MemberStatus::WaitingForInput;
-            a.say(e.text.clone());
+            a.say(e);
         }
     }
 
@@ -1201,7 +1209,7 @@ impl RunState {
         });
         let a = self.member(&e.actor);
         a.phase = if approval { MemberStatus::WaitingForApproval } else { MemberStatus::WaitingForInput };
-        a.say(e.text.clone());
+        a.say(e);
     }
 
     /// The run stopping with Janus, and what it waits for.
@@ -1301,7 +1309,7 @@ impl RunState {
             let member = x.member.clone();
             let a = self.member(&member);
             a.phase = if Actor::of(&member) == Actor::Lead { MemberStatus::Coordinating } else { MemberStatus::Idle };
-            a.say(String::new());
+            a.hush();
             a.progress = None;
         }
     }
@@ -1320,7 +1328,7 @@ impl RunState {
         self.run.move_to(RecordStatus::Delivered);
         let a = self.member("lead");
         a.phase = MemberStatus::Idle;
-        a.say(String::new());
+        a.hush();
         self.drop_session(SessionTarget::Member("lead".into()));
     }
 

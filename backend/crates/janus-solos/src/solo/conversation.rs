@@ -19,12 +19,12 @@ use janus_model::seats::Asker;
 use janus_model::session::AboutYou;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
+use janus_model::session::status::Parked;
 use janus_model::session::status::{MemberStatus, StatusNote};
 use janus_session::SendTo;
 use janus_session::converse::{Conversant, Next};
 use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
-use janus_session::{Ask, Cancelled, Member, Msg, Owner, Parked, Steer, status_ev};
-use serde_json::json;
+use janus_session::{Ask, Cancelled, Member, Msg, Owner, Steer, status_ev};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -267,12 +267,7 @@ impl Conversant for Solo {
     fn park(&self, why: Parked) {
         let Some(solos) = self.solos() else { return };
         self.hub.st.lock().unwrap().main.park();
-        solos.sessions.emit(
-            self,
-            ev(EventKind::SessionParked, Actor::Janus, solos.sessions.parked_text(why))
-                .to(Actor::Lead)
-                .data(json!({ "reason": why })),
-        );
+        solos.sessions.emit(self, solos.sessions.parked_ev(why));
         janus_base::config::logged(solos.sessions.set_status(self, RecordStatus::Interrupted), "parking a Solo");
     }
 }

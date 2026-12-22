@@ -3,11 +3,11 @@
 
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
-use crate::calls::CallEnd;
 use crate::*;
 use crate::{open::*, requests::*};
 use anyhow::{Result, bail};
 use janus_agents::kinds::GoalClear;
+use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
@@ -16,6 +16,7 @@ use janus_model::record::log::ev;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::session::goal_settle::GoalState;
 use janus_model::session::status::*;
+use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
@@ -443,7 +444,7 @@ impl Sessions {
                 h.hub().st.lock().unwrap().main.set_goal_active(state == GoalState::Active);
                 self.emit(
                     h,
-                    ev(EventKind::GoalStatus, Actor::of(ctx.member), state.text())
+                    ev(EventKind::GoalStatus, Actor::of(ctx.member), state.text(Lang::Zh))
                         .data(json!({ "status": status, "objective": goal["objective"] })),
                 );
             }
