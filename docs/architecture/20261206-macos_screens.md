@@ -1,10 +1,10 @@
 # macOS 应用的页面
 
-本文记录 macOS 应用的侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、项目记忆、任务页，以及跨 Run 的收件箱和文档查看。设置的各栏（含本机环境和数字员工的权限编辑）见 [macOS 应用的设置](20261217-macos_settings.md)，新手引导和演示见 [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)，任务页和会话见 [macOS 应用的任务页](20261206-macos_run_page.md)，管家的页面见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，标题层级、弹出层和交互约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)，应用的进程、源码结构和同步方式见 [macOS 应用](20261031-frontend.md)。
+本文记录 macOS 应用的侧栏和项目这一侧的页面：开始页、项目页、项目和预设的表单、值班、项目记忆、任务页，以及跨项目的收件箱和文档查看。设置的各栏（含本机环境和数字员工的权限编辑）见 [macOS 应用的设置](20261217-macos_settings.md)，新手引导和演示见 [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)，任务页和会话见 [macOS 应用的任务页](20261206-macos_run_page.md)，管家的页面见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，标题层级、弹出层和交互约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)，应用的进程、源码结构和同步方式见 [macOS 应用](20261031-frontend.md)。
 
 ## 导航
 
-- [页面](#screens)：找某个页面上有什么时阅读；按页面分成子章节：侧栏、团队首页、团队设置与共享资料、值班、值班页、和值班说话、项目记忆、整理页、任务页。
+- [页面](#screens)：找某个页面上有什么时阅读；按页面分成子章节：侧栏、开始页、项目页、项目和预设的表单、值班、值班页、和值班说话、项目记忆、整理页、任务页。
 - [收件箱](#inbox)：修改「待处理」的来源和已读时阅读。
 - [文档查看](#markdown_viewer)：修改 Run 的文档入口和阅读器时阅读。
 
@@ -14,7 +14,7 @@
 界面把 Run 称为「任务」，把 Run 里的 subtask 称为「子任务」；下文的 Run 指实现里的对象。各页面分在下面几个子章节：
 
 - [侧栏与入口](#screens_sidebar)：侧栏，以及对话、管家和收件箱的入口。
-- 团队：[团队首页](#screens_team_home)、[团队设置与共享资料](#screens_team_forms)、[值班](#loops)、[值班页](#loops_page)和[和值班说话](#loop_session)、[项目记忆](#project_memory)和[整理页](#consolidation_page)。
+- 项目：[开始页](#screens_start)、[项目页](#screens_project)、[项目、共享资料和预设的表单](#screens_project_forms)、[值班](#loops)、[值班页](#loops_page)和[和值班说话](#loop_session)、[项目记忆](#project_memory)和[整理页](#consolidation_page)。
 - 任务：[任务页](#screens_run)、[任务页的标题行和服务端写好的部分](#run_page)、[排队中的任务](#queued_run)。
 
 <a id="screens_sidebar"></a>
