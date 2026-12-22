@@ -136,12 +136,14 @@ struct RecordsPart: View {
             }
             if !rest.isEmpty {
                 BlockTitle(waiting.isEmpty ? L.text("全部") : L.text("其他")).padding(.top, waiting.isEmpty ? 0 : 26).padding(.bottom, 6)
-                LazyVStack(spacing: 0) { ForEach(rest) { RecordLine(store: store, record: $0) } }
+            }
+            LazyVStack(spacing: 0) {
+                ForEach(rest) { RecordLine(store: store, record: $0) }
+                // Lazy with the rows: it reads on once it is scrolled to, not all pages at once.
+                if pager.more, pager.problem == nil { MoreRecords(pager: pager).padding(.vertical, 12) }
             }
             if let problem = pager.problem {
                 ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.top, 10)
-            } else if pager.more {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 12).onAppear { Task { await pager.loadMore() } }
             } else if pager.records.isEmpty, pager.loaded {
                 Text(L.text("还没有内容。在上面写一句就能开始。")).foregroundStyle(Color.dim)
             }

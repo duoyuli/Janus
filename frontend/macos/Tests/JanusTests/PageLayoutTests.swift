@@ -257,3 +257,45 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     #expect(asked == (typed == nil ? 0 : 1))
     #expect(kept == (keep ? typed : nil))
 }
+
+/// 170 records, a page at a time by the cursor given.
+private final class ManyRecords: ServedReplay, @unchecked Sendable {
+    func answer(_ path: String) -> JSON {
+        let query = URLComponents(string: path)?.queryItems ?? []
+        let value = { (name: String) in query.first { $0.name == name }?.value.flatMap { Int($0) } }
+        let from = value("cursor") ?? 0, to = min(170, from + (value("limit") ?? 50))
+        return ["records": .array((from..<to).map { ["id": JSON("r\($0)"), "title": "修复导出", "owner": "run"] }), "next": to < 170 ? JSON("\(to)") : .null]
+    }
+    func wrote(_ method: String, _ path: String, _ body: JSON) {}
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
+}
+
+/// A project's page reads its records on each time its end is scrolled to, page after page until all
+/// are in, and none before that.
+@Test @MainActor func aProjectsRecordsAreReadToTheEnd() async throws {
+    let store = AppStores.forTests(API(replay: ManyRecords())).root
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: ScrollPage {
+        AdaptiveColumns(side: 334, minMain: 460, spacing: 40) {
+            RecordsPart(store: store, list: "/api/records?project=p", split: true)
+            Color.clear.frame(height: 10)
+        }
+    })
+    func scroller(_ view: NSView?) -> NSScrollView? { (view as? NSScrollView) ?? view?.subviews.lazy.compactMap(scroller).first }
+    func height() -> CGFloat { window.contentView?.layoutSubtreeIfNeeded(); return scroller(window.contentView)?.documentView?.frame.height ?? 0 }
+    func settle() async throws {
+        for _ in 0..<20 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
+    }
+    try await settle()
+    let first = height()
+    #expect(first > 600, "the first page is in")
+    var heights = [first]
+    for _ in 0..<8 {
+        let scroll = try #require(scroller(window.contentView)), doc = try #require(scroll.documentView)
+        doc.scroll(CGPoint(x: 0, y: doc.isFlipped ? doc.frame.height : 0))
+        try await settle()
+        heights.append(height())
+    }
+    #expect(heights.last! > first * 3, "all 170 of them: \(heights)")
+}
