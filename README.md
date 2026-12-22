@@ -47,7 +47,7 @@ Agents have no ego. They don't fight for credit or defend their work, and they w
 | "Done" means the agent said so | Every subtask has acceptance criteria, and someone who did none of it looks for what misses them; whatever is left unresolved is listed for you, and nobody can take it off |
 | Checking your own work only confirms it | Someone else finds fault with it before delivery, ideally on another model: Claude Code leads, Codex writes, Grok critiques |
 | Two agents edit the same file | Subtasks that run together cannot own the same files, and an out-of-scope edit is reported at once |
-| Starting over damages your code | A team works in a copy and merges back on delivery; if something is unfinished, it waits for your acceptance |
+| Starting over damages your code | A team works in a copy and merges back on delivery; if something is unfinished, it waits until you say so |
 | It asks about everything, or nothing | Technical trade-offs are the lead's. Only approvals, questions only you can answer and deliveries reach your inbox |
 | No memory | The project remembers its decisions and pitfalls, the Steward remembers you and your promises, and whoever works next can look them up |
 
@@ -143,7 +143,7 @@ flowchart LR
     critic -->|"issues to fix"| board
     critic -->|"nothing left to fix, or the limit reached"| inbox[["Your inbox"]]
     lead -.->|"decisions only you can make"| inbox
-    inbox -->|"accept, or ask for changes"| lead
+    inbox -->|"go on in the conversation: change it, or merge it"| lead
 ```
 
 ### See who is doing what
@@ -176,19 +176,19 @@ The delivery card holds a sentence or two of conclusion and the changes. What ta
 
 ### Only your decisions come to you
 
-The lead settles technical choices itself. Approvals, questions only you can answer and deliveries waiting for review land in one inbox, whichever project they come from. Answer multiple-choice ones in place, snooze what nobody is waiting on, ignore what you don't care about.
+The lead settles technical choices itself. Approvals, questions only you can answer and finished deliveries land in one inbox, whichever project they come from. Answer multiple-choice ones in place, snooze what nobody is waiting on, ignore what you don't care about; a delivery leaves the inbox once you have seen it.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/inbox-en-dark.png">
-    <img src="docs/assets/screenshots/inbox-en-light.png" width="880" alt="The Janus inbox: a command an agent asks to run, a question with two answers to choose from and a delivery to accept, each naming its project and answerable in place">
+    <img src="docs/assets/screenshots/inbox-en-light.png" width="880" alt="The Janus inbox: a command an agent asks to run, a question with two answers to choose from and a new delivery, each naming its project and answerable in place">
   </picture>
 </p>
-<p align="center"><sub>The inbox: a command waiting for approval, a question only you can answer, and a delivery to accept.</sub></p>
+<p align="center"><sub>The inbox: a command waiting for approval, a question only you can answer, and a new delivery.</sub></p>
 
 ### Your working copy stays yours
 
-In a Git repository, every team task starts from your `HEAD` in a copy of its own (a worktree). On delivery your branch is fast-forwarded to the result, or the result goes to a new branch if you prefer. If a subtask failed or an issue is unresolved, merging waits for your acceptance. When it will not merge, the lead tries to resolve it first and asks you only if it can't; your folder and your uncommitted changes are never touched.
+In a Git repository, every team task starts from your `HEAD` in a copy of its own (a worktree). On delivery your branch is fast-forwarded to the result, or the result goes to a new branch if you prefer. If a subtask failed or an issue is unresolved, it is not merged yet: look at it, then say so in the conversation, and say there if it should be pushed too. Without your word the lead cannot merge it. When it will not merge, the lead tries to resolve it first and asks you only if it can't; your folder and your uncommitted changes are never touched.
 
 ## The Steward
 
@@ -274,7 +274,7 @@ Agents have no ego. Point out a problem and they fix it at once, with no face to
 
 ### Can I rely on the results?
 
-Janus does not take an agent's word for its own work. When something changed, someone who did none of it looks for what is wrong before delivery, without seeing what its makers say of it. Every issue has a basis, nobody can take one off the list, and what is left unresolved comes to you as it is. Whether to accept is up to you.
+Janus does not take an agent's word for its own work. When something changed, someone who did none of it looks for what is wrong before delivery, without seeing what its makers say of it. Every issue has a basis, nobody can take one off the list, and what is left unresolved comes to you as it is; whether it goes into your branch is up to you.
 
 ### Will it change my code?
 
@@ -341,11 +341,11 @@ The repository holds only code. Janus's data, runtimes, configuration and logs a
 The few words this README uses; the full list and how they differ are in the [glossary](docs/domains/20261213-glossary.md).
 
 - **Project**: a folder on your computer, with who its work goes to by default, its shared context, project memory and Loops.
-- **Chat / task**: what you hand to one person is a chat; what you hand to several is a task, from goal to acceptance.
+- **Chat / task**: what you hand to one person is a chat; what you hand to several is a task, from goal to delivery.
 - **Lead / collaborator**: the lead moves the goal forward with the team; collaborators do the subtasks it assigns.
 - **Digital employee**: an agent with a name, a duty, instructions, a model and a permission mode.
 - **Team preset**: a saved team, usable in any project.
-- **Inbox**: everything in every project waiting for your approval, answer or acceptance.
+- **Inbox**: everything in every project waiting for your approval or answer, and what was just delivered.
 
 ## Documentation
 

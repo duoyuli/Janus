@@ -169,11 +169,11 @@
 <a id="markdown_viewer"></a>
 ## 文档查看
 
-团队交付的大多是 Markdown 文档（PRD、调研报告、发布说明、验收记录），应用内置渲染，不用切到别的编辑器。
+团队交付的大多是 Markdown 文档（PRD、调研报告、发布说明、测试记录），应用内置渲染，不用切到别的编辑器。
 
 | 入口 | 行为 |
 | --- | --- |
-| 会话页面板的「产出」 | 只列这个任务改出来的东西，Agent 只读过或提到的文件不列。交付物、Agent 写的文档、改动和各子任务的输出，点「查看」打开。清单由服务端给出（视图的 `page.inspector`：`delivered`、`written`、`diffs`、`files`）：交付物（`run.delivered` 的 `deliverables`，以及它的 `changed` 里的 Markdown 文件）；Agent 写的文档是工具调用改过或新建的 Markdown 文件（工具调用事件的 `data.paths`，`docs` 里 `source` 为 `written`），还没交付的，只在不是 Git 仓库时列出：Git 仓库里改了什么由下面的改动（子任务完成后的 diff、整个任务的 diff）给出，不在干活途中逐个列文件；子任务的输出（`output.created`）。视图的 `docs` 另有 Agent 提到或读过的文档（`mentioned`），只用来打开会话里点到的路径：从事件的文本和 `data` 中找绝对路径和相对于 Run 目录的路径（`docs::mentions`），不看 `session.prompt` 和 `member.status`；以 `cd <目录> &&` 开头的命令里的相对路径从那个目录算；中文目录名后面的 `/` 是路径的一部分（「南山铝业/FINAL_REPORT.md」整个是一条相对路径）；从长路径末尾读出的文件名（为「生成README.md」这种粘在中文后面的名字准备的）只在长路径不存在时才算，不然会指到工作目录里同名的旧文件；只列出存在的文件，每组按最近一次提到排序，每个文档带菜单上的名字（Run 目录里的写相对路径，其余用 `~`）。服务端随折叠逐事件收集候选，读视图时检查文件是否存在；worktree 已经移除的 Run（例如验收后重启），worktree 里的路径改到它合并回的仓库里找（`docs::Moved`） |
+| 会话页面板的「产出」 | 只列这个任务改出来的东西，Agent 只读过或提到的文件不列。交付物、Agent 写的文档、改动和各子任务的输出，点「查看」打开。清单由服务端给出（视图的 `page.inspector`：`delivered`、`written`、`diffs`、`files`）：交付物（`run.delivered` 的 `deliverables`，以及它的 `changed` 里的 Markdown 文件）；Agent 写的文档是工具调用改过或新建的 Markdown 文件（工具调用事件的 `data.paths`，`docs` 里 `source` 为 `written`），还没交付的，只在不是 Git 仓库时列出：Git 仓库里改了什么由下面的改动（子任务完成后的 diff、整个任务的 diff）给出，不在干活途中逐个列文件；子任务的输出（`output.created`）。视图的 `docs` 另有 Agent 提到或读过的文档（`mentioned`），只用来打开会话里点到的路径：从事件的文本和 `data` 中找绝对路径和相对于 Run 目录的路径（`docs::mentions`），不看 `session.prompt` 和 `member.status`；以 `cd <目录> &&` 开头的命令里的相对路径从那个目录算；中文目录名后面的 `/` 是路径的一部分（「南山铝业/FINAL_REPORT.md」整个是一条相对路径）；从长路径末尾读出的文件名（为「生成README.md」这种粘在中文后面的名字准备的）只在长路径不存在时才算，不然会指到工作目录里同名的旧文件；只列出存在的文件，每组按最近一次提到排序，每个文档带菜单上的名字（Run 目录里的写相对路径，其余用 `~`）。服务端随折叠逐事件收集候选，读视图时检查文件是否存在；worktree 已经移除的 Run（例如合并后很久没有动静），worktree 里的路径改到它合并回的仓库里找（`docs::Moved`） |
 | 交付卡片、面板里子任务的「结果」 | 打开对应的交付物或输出 |
 | 会话和交付总结中的链接 | 指向本机 `.md` 文件的链接在 Janus 中打开（`DocLinks`），其他链接交给系统 |
 | 文件 > 打开 Markdown 文件…（⌘O） | 选择任意 Markdown 文件打开 |

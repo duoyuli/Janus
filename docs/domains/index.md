@@ -43,7 +43,7 @@
 <a id="collaboration"></a>
 ## 协作三方
 
-一次 Run 中三方各自能做什么：负责人和协作者经看板 MCP 调用的工具，以及编排器（Janus 自己）在后台自动做的事。工具的参数和校验见[看板 MCP 工具](../interfaces/20261031-board_mcp.md)，流程细节见 [Run 生命周期](20261031-run_lifecycle.md)和[目标模式与共享看板](20261031-goal_mode.md)，用户自己的操作（暂停、停止、接管、发消息、审批、验收）见[用户操作](20261031-run_lifecycle.md#user_actions)。
+一次 Run 中三方各自能做什么：负责人和协作者经看板 MCP 调用的工具，以及编排器（Janus 自己）在后台自动做的事。工具的参数和校验见[看板 MCP 工具](../interfaces/20261031-board_mcp.md)，流程细节见 [Run 生命周期](20261031-run_lifecycle.md)和[目标模式与共享看板](20261031-goal_mode.md)，用户自己的操作（暂停、停止、接管、发消息、审批）见[用户操作](20261031-run_lifecycle.md#user_actions)。
 
 <a id="division"></a>
 ### 分工
