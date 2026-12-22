@@ -29,6 +29,10 @@ def run(ctx, c):
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     t = ctx.team("steward-chats", members=("m1",))
     m1 = t.member("m1")
+    # A temporary chat is by default with an agent that passed its check.
+    agent = t.member_agent["id"]
+    ctx.api("POST", f"/api/agents/{agent}/check")
+    wait(lambda: any(a["id"] == agent and a.get("phase") == "ok" for a in ctx.api("GET", "/api/setup")["agents"]), "Agent 的配置检查", 60)
     chats = lambda: [r for r in ctx.api("GET", "/api/records?limit=500")["records"] if r["kind"] == "chat" and r.get("origin") == "steward"]
     drafts = lambda a: a["projects"]["drafts"]
 

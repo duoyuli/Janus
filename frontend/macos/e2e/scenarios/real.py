@@ -85,7 +85,7 @@ def real(ctx, c):
         api("POST", "/api/setup/projects", {"id": "calc", "name": "calc", "path": repo, "who": {"preset": "calc"}, "readCommits": False})
         # Outside the working directory and the agent's own temp dir: a sandboxed lead would have to ask.
         mark = os.path.join(ctx.path("real", "outside"), "lead-ran")
-        run = api("POST", "/api/start", {"project": "calc", "text": GOAL.format(mark=mark)})["id"]
+        run = api("POST", "/api/start", {"project": "calc", "who": {"preset": "calc"}, "text": GOAL.format(mark=mark)})["id"]
         c(True, f"提交目标（Run {run}）")
         status = _drive(api, run, c, timeout=30 * 60)
         c.must(status == "delivered", f"Run 交付（状态 {status}）")
