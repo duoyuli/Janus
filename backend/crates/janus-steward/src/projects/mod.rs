@@ -745,7 +745,7 @@ mod tests {
         assert_eq!(
             listed,
             format!(
-                "Site ({}) · folder site · you may start work here and move its runs on\nWork goes to: Ad-hoc team (a team)\n\
+                "Site ({}) · folder site · you may start work here and move its runs on\nWork goes to: One-off team (a team)\n\
                  Shared context: Deploy on Fridays\nLoops:\n  (none)\nLatest goals:\n  (none)\n\n\
                  Secret ({}) · folder secret · you may only look\nWork goes to: Bob\n\
                  Shared context: (none)\nLoops:\n  (none)\nLatest goals:\n  (none)",

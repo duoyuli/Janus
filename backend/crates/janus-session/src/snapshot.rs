@@ -114,7 +114,7 @@ impl TeamOf {
     /// What the pages call it.
     pub fn words(&self, l: Lang) -> String {
         match (self.name.as_str(), self.changed) {
-            ("", _) => l.pick("临时队伍", "Ad-hoc team").to_string(),
+            ("", _) => l.pick("临时队伍", "One-off team").to_string(),
             (name, false) => name.to_string(),
             (name, true) => tr!(l, "{name}（改过）", "{name} (changed)"),
         }

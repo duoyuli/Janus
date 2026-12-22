@@ -1756,7 +1756,7 @@
 "还没有能干活的 Agent。" = "No agent can work yet.";
 "接入一个" = "Connect One";
 "%@，这次改过" = "%@, changed this time";
-"临时队伍" = "Team for this once";
+"临时队伍" = "One-off Team";
 "更新预设" = "Update Preset";
 "另存为新预设" = "Save as New Preset";
 "存为预设" = "Save as Preset";

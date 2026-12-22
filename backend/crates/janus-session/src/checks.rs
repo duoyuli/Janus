@@ -76,7 +76,7 @@ impl Sessions {
     }
 
     /// Agents whose passing check an older Janus made (`Agent::outdated`), such as one before
-    /// checks read each model's effort: the new-chat page would offer no effort on a model that
+    /// checks read each model's effort: the start page would offer no effort on a model that
     /// has one. Each is checked again, once, in the background.
     pub fn check_outdated_agents(self: &Arc<Self>) -> Result<()> {
         for c in self.k.db.list::<Agent>()?.into_iter().filter(Agent::outdated) {

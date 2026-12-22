@@ -210,7 +210,7 @@ impl Library {
     /// What `who` is called: the person's name, the preset's (said to be changed when this team has
     /// other people), or a team put together. Someone deleted since is called by their id.
     pub fn who_name(&self, who: &Who, lang: Lang) -> Result<String> {
-        let ad_hoc = || lang.pick("临时队伍", "Ad-hoc team").to_string();
+        let ad_hoc = || lang.pick("临时队伍", "One-off team").to_string();
         Ok(match who {
             Who::Employee(id) => self.employee(id).map_or_else(|_| id.clone(), |e| e.name),
             Who::Agent(id) => self.person(&One::Agent(id.clone())).map_or_else(|_| id.clone(), |p| p.name),

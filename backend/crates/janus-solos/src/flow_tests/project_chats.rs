@@ -25,7 +25,7 @@ async fn a_chat_needs_one_to_talk_with_and_a_project_that_is_there() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The effort the new-chat page offers is the picked model's (`effortByModel`, read by the check):
+/// The effort the start page offers is the picked model's (`effortByModel`, read by the check):
 /// a level only another model has is not taken, and a model with none offers none.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_offers_the_effort_of_the_model_it_takes() {

@@ -1,4 +1,4 @@
-//! The groups digital employees are listed under, the same in the settings, the new-chat page and
+//! The groups digital employees are listed under, the same in the settings, the start page and
 //! the project editor.
 
 use super::Employee;
@@ -17,7 +17,7 @@ pub struct EmployeeGroup {
 }
 
 /// The groups digital employees are listed under: named ones by name (numbers by value, case
-/// ignored), then the employees in no group. Settings, the new-chat page and the project editor
+/// ignored), then the employees in no group. Settings, the start page and the project editor
 /// list them this way.
 // @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
 pub fn employee_groups(employees: &[impl AsRef<Employee>], lang: Lang) -> Vec<EmployeeGroup> {
