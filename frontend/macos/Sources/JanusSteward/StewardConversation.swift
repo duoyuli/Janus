@@ -102,8 +102,23 @@ package struct StewardConversation: View {
                         images: Binding(get: { steward.stewardImages }, set: { steward.stewardImages = $0 }),
                         placeholder: L.text("问它知道的事，或说一件要做的事"),
                         disabled: !talkable, minHeight: 42, focus: steward.stewardPanels.writes, large: true) { send() } footer: {
+            if !view["messages"].array.isEmpty { clearing }
             Spacer(minLength: 10)
             SendButton(label: L.text("发送"), enabled: drafting && talkable) { send() }
+        }
+    }
+
+    /// Next to where the next thing is written: a new subject is when to start afresh.
+    private var clearing: some View {
+        let working = view["working"].string != nil
+        return Button { clear() } label: { Label(L.text("清空对话"), systemImage: "eraser") }
+            .buttonStyle(.option).disabled(working)
+            .help(working ? L.text("它正在做事，做完才能清空") : L.text("聊完一件事、要换个话题时用：之后问它时不再带上前面的对话，它记下的都留着"))
+    }
+
+    private func clear() {
+        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
+            Task { await steward.clearStewardMessages() }
         }
     }
 

@@ -1242,7 +1242,8 @@
 "之后还没有别的动静。" = "Nothing else has happened since.";
 "关于%@：" = "About %@: ";
 "微信 · %@" = "WeChat · %@";
-"清空对话…" = "Clear Conversation…";
+"它正在做事，做完才能清空" = "It is at work; clear the conversation once it is done";
+"聊完一件事、要换个话题时用：之后问它时不再带上前面的对话，它记下的都留着" = "For when you are done with one thing and on to another: it no longer goes by what was said before, and keeps what it noted";
 "要跟进的" = "To follow up";
 "处理过的" = "Settled";
 "最近 30 天完成、撤销的，和管家关掉的" = "Done or taken back in the last 30 days, and closed by the steward";

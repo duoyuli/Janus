@@ -53,23 +53,12 @@ package struct StewardView: View {
                 }
                 .buttonStyle(.option)
                 .foregroundStyle(WechatState.of(wechat) == .lapsed ? Color.you : .dim)
-                MoreMenu {
-                    Button(L.text("清空对话…")) { clear() }
-                        .disabled(a["working"].string != nil || a["messages"].array.isEmpty)
-                    Button(L.text("管家的设置")) { store.openSettings(.steward) }
-                }
                 IconButton(symbol: "sidebar.right", label: store.stewardTab == nil ? L.text("打开今天、跟进、简报和 Wiki") : L.text("关上右边一栏"),
                            color: store.stewardTab == nil ? .dim : .ink) {
                     store.stewardTab = store.stewardTab == nil ? .today : nil
                 }
                 IconButton(symbol: "gearshape", label: L.text("管家的设置"), color: .dim) { store.openSettings(.steward) }
             }
-        }
-    }
-
-    private func clear() {
-        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
-            Task { await steward.clearStewardMessages() }
         }
     }
 }
