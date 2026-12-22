@@ -4,6 +4,34 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.22.1
+
+- 新功能：先有项目，再选谁来做。项目就是电脑上的一个文件夹，在里面交给一个人是对话，交给几个人是团队任务，两种都列在侧栏的项目下面。新建项目可以选已有的文件夹、新建一个空文件夹，或者克隆一个 Git 仓库。不想放进项目的，开一个临时对话，之后要动手时再放进项目。
+- 新功能：团队变成预设，哪个项目都能用；也可以为这一次临时拉一支队伍，直接把 Agent 放进去，不用先建数字员工。项目只记默认交给谁。
+- 新功能：对话聊到一半可以拉人进来变成团队任务，原来的 Agent 接着当负责人，不用重讲一遍；任务进行中也能加人、换人。
+- 新功能：记忆和共享资料跟着项目走，对话、团队和值班都读得到、记得进。记忆由谁整理默认跟着项目交给的人，可以改。
+- 新功能：任何一个数字员工或 Agent 都能值班，另外选好发现了要改的交给谁：一个人、一支团队，或者只告诉你。值班页按一天的时间线列出每次看了什么、派出了什么。
+- 新功能：团队里有人的 Agent 额度用完时，只停下用那个 Agent 的人，先问你换成谁，同一种 Agent 的另一个账号排在最前；也可以在「设置 › Agent」里提前定好用完时换成谁。
+- 新功能：数字员工多了以后，招聘顾问可以看一遍名单，建议把职责重复的合并、把用不上的归档，每一条由你决定。归档的随时能恢复。
+- 改进：窗口整个重新设计。界面只用灰阶，颜色留给人；每种 Agent 用它自己的图标；任务页的右栏是计划、时间线、文件和审计。
+- 改进：管家页左边是对话，右边是今天、跟进、简报、Wiki、信息源和记录。能不能派活改成每个项目一个开关：打开了，它能往那里派活，也能照你的话推进那里的任务；你自己开的对话它只能看。
+- 改进：设置铺满窗口，左上角「返回」。「数字员工」和「团队预设」合成一栏，数字员工就在名单旁边编辑。
+- 去掉：手机访问和手机上的网页。升级时会删掉已配对的设备；手机上要跟进，可以把管家连到微信。
+- 数据升级：数据版本升到 136。每个团队变成一个项目和一个团队预设，同一个文件夹的几个团队合成一个项目；以前在文件夹里开的对话归到那个文件夹的项目。任务、对话、值班和记忆都保留。升级前照常自动备份。
+
+- New: projects come first, then who does the work. A project is a folder on your Mac; hand something to one person there and it is a chat, to several and it is a team task, and both are listed under the project in the sidebar. A new project can be a folder you have, a new empty one, or a Git repository to clone. For anything that belongs to no project, start a temporary chat, and move it into a project once there is work to do.
+- New: teams are now presets that any project can use, and you can put a team together for one task, with agents in it directly, no digital employees needed. A project only keeps whom its work goes to by default.
+- New: bring people into a chat midway and it becomes a team task; the agent you were talking to goes on as the lead, with nothing to explain again. You can add or change people while a task is running, too.
+- New: memory and shared context belong to the project, and chats, teams and Loops all read and add to them. Whoever the project's work goes to tidies its memory by default; you can change that.
+- New: any digital employee or agent can keep watch, and you choose separately who gets what it finds: a person, a team, or only you. The Loops page shows a day as a timeline, with what each look saw and handed out.
+- New: when an agent on a team runs out of quota, only the people using it stop, and you are asked who takes over, with another account of the same agent first. You can also set who stands in ahead of time in Settings › Agents.
+- New: once you have many digital employees, the recruiter can go through the list and suggest merging those with the same duty and archiving those no longer used. You decide on each, and anyone archived can be brought back.
+- Improved: the whole window is redesigned. The interface is in greys and color is for people; each agent has its own logo; beside a task are its plan, timeline, files and audit.
+- Improved: the Steward's page has the conversation on the left, and today, follow-ups, briefs, the wiki, sources and activity on the right. Where it may hand out work is now one switch per project: when on, it can start work there and, on your word, move its tasks along; chats you started yourself it can only read.
+- Improved: Settings fills the window, with Back at the top left. Digital employees and team presets share a page, and an employee is edited right beside the list.
+- Removed: phone access and the web client. Upgrading deletes the paired devices; to keep up from your phone, connect the Steward to WeChat.
+- Data upgrade: the data version goes to 136. Each team becomes a project and a team preset, and several teams on one folder become one project; chats started in a folder go to that folder's project. Tasks, chats, Loops and memory are all kept, and a backup is made before upgrading as usual.
+
 ## 2026.12.22
 
 - 改进：团队任务里的页面（Artifact）改由负责人发布。协作者不再带发布页面的工具，它把 HTML 写进工作目录，由负责人发布；你在页面上写的评论和提交的表单交给负责人，由它安排修改。协作者以前发布的页面照常能打开，之后的评论也交给负责人。
