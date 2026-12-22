@@ -166,6 +166,76 @@ pub fn has_branch(repo: &Path, name: &str) -> bool {
     rev(repo, &format!("refs/heads/{name}")).is_some()
 }
 
+/// Why a new branch cannot be made under a name (`check_new_branch`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BranchRefused {
+    /// Not a name git takes for a branch.
+    Invalid(String),
+    /// A branch of that name is there; `0` as it is spelled (a Mac's disk tells no `Main` from
+    /// `main`, so another case is the same branch).
+    Exists(String),
+    /// Git keeps branches as files and folders: branch `by` and branch `name` cannot both be there
+    /// when one is the folder of the other.
+    InTheWay { name: String, by: String },
+}
+
+impl BranchRefused {
+    pub fn text(&self, lang: janus_base::lang::Lang) -> String {
+        match self {
+            BranchRefused::Invalid(name) if name.is_empty() => {
+                lang.pick("新分支要有名字", "The new branch needs a name").into()
+            }
+            BranchRefused::Invalid(name) => janus_base::tr!(
+                lang,
+                "「{name}」不能用作分支名：git 不接受空格、~ ^ : ? * [ 这些字符，也不接受以 - 或 / 开头、以 / 或 .lock 结尾的名字",
+                "“{name}” is not a branch name git takes: no spaces, no ~ ^ : ? * [, no - or / at the start, no / or .lock at the end"
+            ),
+            BranchRefused::Exists(name) => janus_base::tr!(
+                lang,
+                "已经有分支 {name} 了，换一个名字。Janus 不改你已有的分支",
+                "There is a branch {name} already; choose another name. Janus leaves the branches you have as they are"
+            ),
+            BranchRefused::InTheWay { name, by } => janus_base::tr!(
+                lang,
+                "已经有分支 {by}，git 不能同时有分支 {name}，换一个名字",
+                "There is a branch {by}, and git cannot have {name} beside it; choose another name"
+            ),
+        }
+    }
+}
+
+/// The command that shows branch `name` in the person's checkout, quoted for a shell where its
+/// name needs it.
+pub fn look_at(name: &str) -> String {
+    let plain = name.chars().all(|c| c.is_alphanumeric() || "/._-+@".contains(c));
+    match plain {
+        true => format!("git switch {name}"),
+        false => format!("git switch '{}'", name.replace('\'', "'\\''")),
+    }
+}
+
+/// Whether branch `name` can be made in `repo`: a name git takes, and no branch there has it or
+/// stands in its way. Nothing is changed.
+pub fn check_new_branch(repo: &Path, name: &str) -> std::result::Result<(), BranchRefused> {
+    // `check-ref-format` reads a whole ref: `git branch` itself also refuses these two.
+    let taken = !name.starts_with('-') && name != "HEAD";
+    if !taken || read(repo, &["check-ref-format", &format!("refs/heads/{name}")]).is_none() {
+        return Err(BranchRefused::Invalid(name.to_string()));
+    }
+    let all = read(repo, &["for-each-ref", "--format=%(refname:strip=2)", "refs/heads/"]).unwrap_or_default();
+    let new = name.to_lowercase();
+    for branch in all.lines() {
+        let old = branch.to_lowercase();
+        if old == new {
+            return Err(BranchRefused::Exists(branch.to_string()));
+        }
+        if old.starts_with(&format!("{new}/")) || new.starts_with(&format!("{old}/")) {
+            return Err(BranchRefused::InTheWay { name: name.to_string(), by: branch.to_string() });
+        }
+    }
+    Ok(())
+}
+
 /// Where an accepted result goes: the branch's tip it builds on, and what moves to bring it there.
 struct Source {
     branch: String,
@@ -336,7 +406,7 @@ fn put_back(dir: &Path, saved: &str) -> std::result::Result<(), SetAside> {
 /// The checkout (the person's directory or another worktree of theirs) that has `branch` checked
 /// out. Janus's own worktrees are detached, so never one of them; a worktree whose directory is
 /// gone (removed by hand, not pruned) has nothing checked out.
-fn checked_out_at(repo: &Path, branch: &str) -> Option<PathBuf> {
+pub fn checked_out_at(repo: &Path, branch: &str) -> Option<PathBuf> {
     let list = read(repo, &["worktree", "list", "--porcelain"])?;
     let want = format!("branch refs/heads/{branch}");
     list.split("\n\n").find_map(|entry| {
@@ -1398,6 +1468,33 @@ mod tests {
         let mut changed = uncommitted(&r);
         changed.sort();
         assert_eq!(changed, vec!["README.md", "说明.md"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A new branch needs a name git takes that no branch has or stands in the way of; asking
+    /// changes nothing.
+    #[test]
+    fn a_new_branch_is_refused_a_name_it_cannot_have() {
+        use janus_base::lang::Lang;
+        let dir = repo("new-branch");
+        let r = dir.join("repo");
+        git(&r, &["branch", "topic/one"]);
+        git(&r, &["branch", "taken"]);
+        for ok in ["janus/run-1", "支付页", "topic/two", "a.b_c"] {
+            assert_eq!(check_new_branch(&r, ok), Ok(()), "{ok}");
+        }
+        for bad in ["", " ", "a b", "-x", "HEAD", "a..b", "/a", "a/", "x.lock", "a~1", "a:b", "@{-1}", "a\nb"] {
+            assert_eq!(check_new_branch(&r, bad), Err(BranchRefused::Invalid(bad.into())), "{bad}");
+        }
+        assert_eq!(check_new_branch(&r, "taken"), Err(BranchRefused::Exists("taken".into())));
+        assert_eq!(check_new_branch(&r, "Taken"), Err(BranchRefused::Exists("taken".into())), "one file on a Mac");
+        let by = |name: &str, by: &str| Err(BranchRefused::InTheWay { name: name.into(), by: by.into() });
+        assert_eq!(check_new_branch(&r, "topic"), by("topic", "topic/one"));
+        assert_eq!(check_new_branch(&r, "taken/more"), by("taken/more", "taken"));
+        assert!(BranchRefused::Exists("taken".into()).text(Lang::Zh).contains("已经有分支 taken"));
+        assert_eq!(read(&r, &["branch", "--list", "janus/*"]).unwrap().trim(), "", "nothing was made");
+        assert_eq!(look_at("janus/run-1"), "git switch janus/run-1");
+        assert_eq!(look_at("it's&co"), r"git switch 'it'\''s&co'");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

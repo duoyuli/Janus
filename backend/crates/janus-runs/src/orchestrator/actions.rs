@@ -69,7 +69,7 @@ impl Runs {
                 || e.kind() == EventKind::RunDelivered
                     && e.data
                         .as_ref()
-                        .and_then(|d| MergeState::parse(d["merge"]["state"].as_str()?))
+                        .and_then(MergeState::of_delivery)
                         .is_some_and(|s| matches!(s, MergeState::Merged | MergeState::Nothing))
         };
         let from = events.iter().rposition(brought).map_or(0, |i| i + 1);
@@ -99,8 +99,11 @@ impl Runs {
 
     async fn run_action(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
         // Only a record of where the result goes: the run needs no session for it.
-        if let RecordAction::MergeTarget { branch } = action {
-            return Ok(self.set_merge_target(run_id, branch)?);
+        if let RecordAction::MergeTarget { branch, now } = action {
+            return match now {
+                true => self.put_on_branch(run_id, branch).await,
+                false => Ok(self.set_merge_target(run_id, branch)?),
+            };
         }
         if let RecordAction::Open = action {
             return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
@@ -210,10 +213,12 @@ impl Runs {
             // The rule above refuses both for a live run.
             RecordAction::Start | RecordAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
             // Refused before a run is chosen (`run_action`), or by the rule above.
-            RecordAction::Open | RecordAction::Rename { .. } | RecordAction::Project { .. } => {
+            RecordAction::Open
+            | RecordAction::Rename { .. }
+            | RecordAction::MergeTarget { .. }
+            | RecordAction::Project { .. } => {
                 unreachable!("{} does not go through a live run", action.name())
             }
-            RecordAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
             RecordAction::Session(a) => self.sessions.session_action(&**run, a, &self.assignee(run, a.subtask())),
         }
     }

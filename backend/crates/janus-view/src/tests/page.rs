@@ -155,6 +155,22 @@ fn the_project_page_says_where_the_code_comes_from_and_goes() {
         { "id": "T9", "title": "再改", "member": "m1", "deps": [], "accept": ["好"] },
     ]})));
     assert_eq!(git(&held).to, "结果已合并到 main（e3ec3842）");
+    // The person puts a held one on a new branch of a name they chose: it is there, with how to
+    // see it, and that branch is among the choices.
+    let mut put = log.clone();
+    put.add(ev("run.delivered").data(json!({ "headline": "h", "merge": { "state": "held", "note": "n" } })));
+    put.add(ev("run.merge_target").actor("user").data(json!({ "branch": "pay page" })));
+    put.add(
+        ev("run.merged")
+            .actor("user")
+            .data(json!({ "branch": "pay page", "commit": "f1f2f3f4", "result": "f1f2f3f4", "note": "在新分支上" })),
+    );
+    let g = git(&put);
+    assert_eq!(g.to, "结果在新分支 pay page（f1f2f3f4）");
+    let look = g.look.unwrap();
+    assert!(look.command == "git switch 'pay page'" && look.text.contains("/code/app"), "{look:?}");
+    assert_eq!(g.targets.iter().map(|t| t.chosen).collect::<Vec<_>>(), [false, false, true]);
+    assert!(git(&log).look.is_none(), "the branch it started on needs no telling");
     log.add(ev("run.merge_target").actor("user").data(json!({ "branch": "janus/r1" })));
     let g = git(&log);
     assert_eq!(g.to, "交付时放到新分支 janus/r1", "the last merge-back went elsewhere");

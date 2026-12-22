@@ -102,9 +102,17 @@ fn push_rule(w: &WorktreeOf, target: &str, lang: Lang) -> String {
 }
 
 /// What the lead is told when the person sends the result somewhere else from the next merge-back
-/// on (`Runs::set_merge_target`).
-pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> String {
+/// on (`Runs::set_merge_target`), or `put` this delivery's result there already
+/// (`Runs::put_on_branch`).
+pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, put: bool, lang: Lang) -> String {
     let (home, push) = (result_home(w, target, lang), push_rule(w, target, lang));
+    if put {
+        return tr!(
+            lang,
+            "[Janus] 用户把这次交付的结果放到了{home}，之后的交付也合并到那里。用户要求推送时，{push}。",
+            "[Janus] The user put this delivery's result on {home}; later deliveries go there too. When the user asks to push, {push}."
+        );
+    }
     tr!(
         lang,
         "[Janus] 用户改了这个任务结果的去向：从下一次交付起，Janus 把结果合并到{home}。用户要求推送时，{push}。",

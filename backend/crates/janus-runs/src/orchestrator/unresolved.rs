@@ -57,8 +57,8 @@ impl Runs {
             }
         }
         let since = self.last_delivery_seq(&run.hub.id);
-        let from = match run.worktree {
-            Some(_) => self.last_merge_back_seq(&run.hub.id).min(since),
+        let from = match &run.worktree {
+            Some(w) => self.last_brought_seq(&run.hub.id, w).min(since),
             None => since,
         };
         let Some(events) =

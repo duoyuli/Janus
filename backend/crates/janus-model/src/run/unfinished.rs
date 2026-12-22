@@ -100,5 +100,5 @@ impl Unfinished {
 /// branch: what turns a delivery waiting for acceptance amber (`Review::left_unfinished`), for a
 /// list that reads the delivery alone.
 pub fn left_unfinished(d: &serde_json::Value) -> bool {
-    Unfinished::of(d).any() || MergeState::parse(&text(&d["merge"]["state"])) == Some(MergeState::Held)
+    Unfinished::of(d).any() || MergeState::of_delivery(d) == Some(MergeState::Held)
 }

@@ -20,7 +20,6 @@ use janus_kernel::told::{Happened, Listener};
 use janus_kernel::{Change, Kernel};
 use janus_library::Library;
 use janus_model::record::LogOwner;
-use janus_model::record::events::EventKind;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::RecordStatus;
 use janus_ports::{GoalRuns, Holds, RecordViews, SoloStarts};
@@ -144,7 +143,7 @@ impl Holding {
     /// Whether run `run_id`'s latest delivery left work unfinished or its result held off the
     /// branch (`left_unfinished`). Unreadable, it does not.
     fn delivery_left_unfinished(&self, run_id: &str) -> bool {
-        janus_base::config::logged(self.k.db.latest_event(run_id, EventKind::RunDelivered), "reading a run's delivery")
+        janus_base::config::logged(self.k.db.last_delivery(run_id), "reading a run's delivery")
             .flatten()
             .and_then(|e| e.data)
             .is_some_and(|d| janus_model::run::unfinished::left_unfinished(&d))

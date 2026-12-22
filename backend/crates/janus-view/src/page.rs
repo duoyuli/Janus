@@ -282,8 +282,18 @@ pub struct GitPlace {
     /// 「交付时合并到 main」, where the last merge-back put it, or that the latest delivery's
     /// result is held off it for work left unfinished.
     pub to: String,
-    /// The branch it started on and its own new one, the one in use chosen; empty when only one.
+    /// How to see a result that is on a new branch; none for one on the branch it started on.
+    pub look: Option<Look>,
+    /// The branch it started on, its own new one and the other new one the person named, the one
+    /// in use chosen; empty when only one.
     pub targets: Vec<TargetChoice>,
+}
+
+/// How to see a result on a new branch: `text` says it, `command` is what to run.
+#[derive(Clone, Debug, Serialize)]
+pub struct Look {
+    pub text: String,
+    pub command: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -712,13 +722,17 @@ fn git_place(r: &super::RunInfo, held: bool, w: &Words) -> GitPlace {
         from += &tr!(l, "，带上了 {n} 个没提交的文件", ", with {n} uncommitted files");
     }
     let target = r.merge_target();
-    let own = target == r.own_branch;
+    let new = target != r.branch;
+    let last = r.last_merge.as_ref().filter(|m| !held && m.branch == target);
     let to = if held {
         tr!(l, "结果还没放进 {target}：有没完成的", "Result not on {target} yet: work left unfinished")
-    } else if let Some(last) = r.last_merge.as_ref().filter(|m| m.branch == target) {
+    } else if let Some(last) = last {
         let at = short_sha(&last.result);
-        tr!(l, "结果已合并到 {target}（{at}）", "Result merged into {target} ({at})")
-    } else if own {
+        match new {
+            true => tr!(l, "结果在新分支 {target}（{at}）", "Result on the new branch {target} ({at})"),
+            false => tr!(l, "结果已合并到 {target}（{at}）", "Result merged into {target} ({at})"),
+        }
+    } else if new {
         tr!(l, "交付时放到新分支 {target}", "Goes to the new branch {target} on delivery")
     } else {
         tr!(l, "交付时合并回 {target}", "Merged back into {target} on delivery")
@@ -731,13 +745,24 @@ fn git_place(r: &super::RunInfo, held: bool, w: &Words) -> GitPlace {
     let targets = if r.branch.is_empty() {
         vec![]
     } else {
-        let (b, o) = (&r.branch, &r.own_branch);
-        vec![
-            choice(b, tr!(l, "合并回原分支 {b}", "Back into branch {b}")),
-            choice(o, tr!(l, "放到新分支 {o}", "Onto the new branch {o}")),
-        ]
+        let b = &r.branch;
+        let onto = |o: &str| choice(o, tr!(l, "放到新分支 {o}", "Onto the new branch {o}"));
+        let mut all = vec![choice(b, tr!(l, "合并回原分支 {b}", "Back into branch {b}")), onto(&r.own_branch)];
+        if new && target != r.own_branch {
+            all.push(onto(target));
+        }
+        all
     };
-    GitPlace { from, to, targets }
+    let look = last.filter(|_| new).map(|_| {
+        let (repo, command) = (&r.repo, janus_model::worktrees::look_at(target));
+        let text = tr!(
+            l,
+            "你现在的分支和目录没有动。要看结果，在 {repo} 里运行 {command}",
+            "Your own branch and folder were left as they are. To see the result, run {command} in {repo}"
+        );
+        Look { text, command }
+    });
+    GitPlace { from, to, look, targets }
 }
 
 /// One event of a subtask's trace, as the subtask page shows it.

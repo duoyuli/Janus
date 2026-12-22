@@ -95,9 +95,13 @@ pub enum RecordAction {
     Project {
         project: String,
     },
-    /// Where the result goes from the next merge-back on (`Runs::set_merge_target`).
+    /// Where the result goes from the next merge-back on (`Runs::set_merge_target`); with `now`,
+    /// a delivered result that is not on a branch yet also goes there at once
+    /// (`Runs::put_on_branch`).
     MergeTarget {
         branch: String,
+        #[serde(default)]
+        now: bool,
     },
     /// One of the record's sessions, done the same way for a run and a Solo.
     #[serde(untagged)]

@@ -503,9 +503,18 @@ impl Sessions {
             tokio::select! {
                 cmd = ctl.rx.recv() => match cmd {
                     None => return Err(Cancelled.into()),
-                    Some(Steer::Message(m) | Steer::Goal(m)) => {
+                    Some(Steer::Goal(m)) => {
                         self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
                         return Ok(Some(m.text));
+                    }
+                    Some(Steer::Message(m)) => {
+                        self.route_message(h, "lead", "", 0, &m.id, Delivery::Prompt);
+                        // A slash command goes alone; what was left meanwhile waits for words.
+                        let notes = match janus_base::text::is_command(&m.text) {
+                            true => String::new(),
+                            false => self.take_notes(h, "lead", None),
+                        };
+                        return Ok(Some(m.text + &notes));
                     }
                     Some(Steer::Control(c)) => self.apply_control(h, conn, sid, c, ctx).await,
                     Some(Steer::Retract(id)) => self.retract_between_turns(h, ctl, ctx, &id),

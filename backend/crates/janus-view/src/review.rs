@@ -1,12 +1,13 @@
 //! Reviewing a delivery: where the run stands after its latest one (`ReviewStage`), what in it
 //! the person should look at before accepting (`Signal`), and what they asked for in its round.
 
-use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
+use super::{DeliveryView, RequestKind, RunInfo, RunState, SessionTurn, list, text, texts, truthy};
 use janus_base::pill::Tone;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::status::MergeState;
 use janus_model::run::unfinished::Unfinished;
 use serde::Serialize;
+use serde_json::{Value, json};
 
 janus_base::wire_enum! {
     /// Where a run stands after a delivery: the delivery is reviewed in full only while it waits
@@ -102,6 +103,19 @@ pub struct AcceptButton {
     pub help: String,
 }
 
+/// Putting a result that is on no branch on a new one now, in the person's words (`words`): what
+/// the person can do besides accepting it or leaving it with the lead.
+#[derive(Clone, Debug, Serialize)]
+pub struct NewBranch {
+    /// The branch offered: the run's own new one, or the one its result went to before.
+    pub branch: String,
+    pub label: String,
+    pub help: String,
+    /// The request body of `POST /api/runs/{id}/actions` that does it; another name may take the
+    /// place of `branch` in it.
+    pub body: Value,
+}
+
 /// A request the person made in a delivery's round.
 #[derive(Clone, Debug, Serialize)]
 pub struct Asked {
@@ -133,6 +147,8 @@ pub struct Review {
     pub held: bool,
     /// The accept button in the person's words (`words`): what accepting does at this stage.
     pub accept: AcceptButton,
+    /// Offered while the delivery waits for the person with its result on no branch.
+    pub new_branch: Option<NewBranch>,
     /// What the person should look at, in order: the lead's questions first, then what Janus
     /// found, what the delivery left unfinished before the rest. The executors' own risks stay
     /// with their subtasks.
@@ -168,30 +184,36 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         ReviewStage::Blocked | ReviewStage::Held => Tone::Amber,
         _ => Tone::Gray,
     };
+    let full = matches!(stage, ReviewStage::Awaiting | ReviewStage::Blocked);
     let merge_waits = r.accepted.is_none()
-        && matches!(
-            MergeState::parse(&text(&r.d["merge"]["state"])),
-            Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held)
-        );
+        && matches!(MergeState::of_delivery(&r.d), Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held));
     Some(Review {
         stage,
         conflict,
-        full: matches!(stage, ReviewStage::Awaiting | ReviewStage::Blocked),
+        full,
         tone,
         merge_waits,
         held,
         accept: AcceptButton::default(),
+        new_branch: (full && merge_waits).then(|| new_branch(&s.run)),
         signals: signals(r, &unfinished),
         unfinished,
         requests,
     })
 }
 
+fn new_branch(r: &RunInfo) -> NewBranch {
+    let used = r.last_merge.as_ref().map(|m| m.branch.as_str()).filter(|b| *b == r.target && *b != r.branch);
+    let branch = used.unwrap_or(&r.own_branch).to_string();
+    let body = json!({ "type": "mergeTarget", "branch": branch, "now": true });
+    NewBranch { branch, label: String::new(), help: String::new(), body }
+}
+
 /// Delivery `r`'s result waits in the worktree for what was left unfinished
 /// (`MergeState::Held`), and the person has not accepted it since: accepting brought it back,
 /// whatever the run does after. The one rule for the review, the run page and its Git line.
 pub(super) fn held_off_branch(r: &DeliveryView) -> bool {
-    r.accepted.is_none() && MergeState::parse(&text(&r.d["merge"]["state"])) == Some(MergeState::Held)
+    r.accepted.is_none() && MergeState::of_delivery(&r.d) == Some(MergeState::Held)
 }
 
 fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
@@ -214,7 +236,7 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     if asking(false) {
         return (ReviewStage::Asking, false);
     }
-    let merge = MergeState::parse(&text(&r.d["merge"]["state"]));
+    let merge = MergeState::of_delivery(&r.d);
     if merge == Some(MergeState::Resolving) {
         return (ReviewStage::Resolving, false);
     }

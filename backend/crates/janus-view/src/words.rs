@@ -704,6 +704,15 @@ impl Words {
             _ => (l.pick("看过了，验收", "Reviewed, Accept"), ""),
         };
         r.accept = AcceptButton { label: label.into(), help: help.into() };
+        if let Some(n) = &mut r.new_branch {
+            let b = &n.branch;
+            n.label = l.pick("先放到新分支", "Put on a New Branch").into();
+            n.help = tr!(
+                l,
+                "现在就把结果放到新分支 {b}，你现在的分支和目录都不动；放好之后仍等你验收",
+                "Put the result on the new branch {b} now, leaving your own branch and folder as they are; it still waits for you to accept it"
+            );
+        }
     }
 
     /// What a delivery asks the person to look at, in words.

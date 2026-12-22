@@ -63,6 +63,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md)（部分被取代：时机见[交付时合并](20261123-merge_back_on_delivery.md)，失败处理见[冲突](20261123-lead_resolves_accept_conflicts.md)、[合并不下去](20261128-lead_handles_merge_back.md)、[未提交](20261128-merge_over_uncommitted_changes.md)）：修改写用户分支的方式之前。
 - [验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md)（部分被取代：第 4 条见[合并不下去](20261128-lead_handles_merge_back.md)）：修改变基冲突的处理之前。
 - [交付时把结果合并回分支](20261123-merge_back_on_delivery.md)（部分被取代：第 2 条见[合并不下去](20261128-lead_handles_merge_back.md)，第 1 条在有没完成的事时见[先不放进分支](20261217-hold_unfinished_off_branch.md)）：修改交付或写分支的时机之前。
+- [结果没进分支时，用户可以先放到新分支](20261222-put_result_on_new_branch.md)：修改「先放到新分支」、新分支的名字，或想自动放到新分支之前。
 - [交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)：修改交付时合并的条件、想加「总是先不合并」的设置或另做「确认合并」「丢弃」按钮之前。
 - [合并不下去时由负责人处理](20261128-lead_handles_merge_back.md)：修改合并失败的处理或 `janus/<run>` 之前。
 - [新建任务时可以带上未提交的改动](20261128-start_with_uncommitted_changes.md)：修改任务从哪里开始或创建前的提醒之前。

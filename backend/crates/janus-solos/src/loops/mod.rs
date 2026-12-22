@@ -1175,9 +1175,9 @@ Decisions:
         if status != RecordStatus::Delivered || now.is_none_or(|r| r.status != RecordStatus::Delivered) {
             return None;
         }
-        janus_base::config::logged(self.k.db.latest_event(run, EventKind::RunDelivered), "reading a delivery")
+        janus_base::config::logged(self.k.db.last_delivery(run), "reading a delivery")
             .flatten()
-            .and_then(|e| e.data?["merge"]["state"].as_str().and_then(MergeState::parse))
+            .and_then(|e| MergeState::of_delivery(e.data.as_ref()?))
     }
 }
 

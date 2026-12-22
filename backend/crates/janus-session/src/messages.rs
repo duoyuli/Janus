@@ -269,6 +269,14 @@ impl Sessions {
         self.emit(h, retracted_event(member, name, subtask, n, taken));
     }
 
+    /// Leave message `m` for `member` to read with what it is told next, without opening a turn for
+    /// it: the next message to an open session takes it along, a session opened later starts with it.
+    pub fn leave_note<H: Holder + ?Sized>(&self, h: &H, member: &str, m: Msg) {
+        let id = m.id.clone();
+        h.hub().st.lock().unwrap().notes.entry(member.to_string()).or_default().push(Note::new(m, ""));
+        self.route_message(h, member, "", 0, &id, Delivery::Next);
+    }
+
     /// Take the notes for an agent's session working on `subtask`; notes about its other subtasks stay.
     pub fn take_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, subtask: Option<&str>) -> String {
         let notes = self.take_notes_where(h, member, |n| n.goes_with(subtask));

@@ -31,12 +31,15 @@ impl GoalRuns for Runs {
     /// Accepted since, the acceptance says where the result is, not the delivery's merge note (one
     /// held off the branch is on it now).
     fn last_delivery_text(&self, run_id: &str) -> Option<String> {
-        let latest = |kind| {
-            janus_base::config::logged(self.k.db.latest_event(run_id, kind), "reading the last delivery").flatten()
-        };
-        let delivery = latest(EventKind::RunDelivered)?;
+        let delivery =
+            janus_base::config::logged(self.k.db.last_delivery(run_id), "reading the last delivery").flatten()?;
         let mut d = delivery.data?;
-        if let Some(accepted) = latest(EventKind::RunAccepted).filter(|a| a.seq > delivery.seq) {
+        let accepted = janus_base::config::logged(
+            self.k.db.latest_event(run_id, EventKind::RunAccepted),
+            "reading whether the last delivery was accepted",
+        )
+        .flatten();
+        if let Some(accepted) = accepted.filter(|a| a.seq > delivery.seq) {
             d["merge"]["note"] = serde_json::json!(accepted.text);
         }
         Some(delivery_text(&d))

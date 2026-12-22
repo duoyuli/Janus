@@ -137,8 +137,8 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The person chooses where the result goes: the branch the run started on or its own new branch,
-/// nothing else. The lead hears of it, with where to push now. With the new branch chosen, the
+/// The person chooses where the result goes: the branch the run started on or a new branch, never
+/// another one they have. The lead hears of it, with where to push now. With the new branch chosen, the
 /// delivery puts the result there and leaves their branch and checkout as they were.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_person_chooses_where_the_result_goes() {
@@ -146,7 +146,16 @@ async fn the_person_chooses_where_the_result_goes() {
     let start_at = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let choose = |branch: &str| req(json!({ "type": "mergeTarget", "branch": branch }));
-    assert!(request_action(&h.runs, &run, &choose("elsewhere")).await.is_err(), "only its own two places");
+    sh(&h.repo, &["branch", "theirs"]);
+    for (name, why) in
+        [("theirs", "已经有分支 theirs"), ("no good", "不能用作分支名"), ("theirs/x", "已经有分支 theirs")]
+    {
+        let said = refusal(&h.runs, &run, json!({ "type": "mergeTarget", "branch": name })).await;
+        assert!(said.contains(why), "{said}");
+    }
+    let said = refusal(&h.runs, &run, json!({ "type": "mergeTarget", "branch": "ahead", "now": true })).await;
+    assert!(said.contains("只有交付了"), "at work, nothing to put there yet: {said}");
+    assert!(!has(&events(&h.runs, &run), "run.merge_target"), "a refusal records nothing");
     let own = format!("janus/{run}");
     request_action(&h.runs, &run, &choose(&own)).await.ok().unwrap();
     let chosen = events(&h.runs, &run).into_iter().rfind(|e| e.kind.as_str() == "run.merge_target").unwrap();
@@ -172,6 +181,67 @@ async fn the_person_chooses_where_the_result_goes() {
     assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), start_at, "their branch did not move");
     assert!(!h.repo.join("notes.md").exists(), "nor their checkout");
     assert_eq!(git_out(&h.repo, &["show", &format!("{own}:notes.md")]), "T1\n", "the result is on the new branch");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What the service says when it refuses the person's action `a` on `run`.
+async fn refusal(runs: &Arc<Runs>, run: &str, a: Value) -> String {
+    match request_action(runs, run, &req(a.clone())).await {
+        Err(Refused::Invalid(err) | Refused::Conflict(err)) => format!("{err:#}"),
+        Err(Refused::NotFound) => "not found".into(),
+        Ok(_) => panic!("{a} was not refused"),
+    }
+}
+
+/// A new branch the person named is made at the delivery, and later deliveries move it on. One
+/// somebody made under that name meanwhile stays as it is: the delivery says so, and the person
+/// can put the result somewhere else at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chosen_name_taken_before_the_delivery_is_left_alone() {
+    let h = harness("worktree-named", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
+    let tip = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    let choose = |branch: &str, now: bool| req(json!({ "type": "mergeTarget", "branch": branch, "now": now }));
+    request_action(&h.runs, &run, &choose("pay-page", false)).await.ok().unwrap();
+    sh(&h.repo, &["branch", "pay-page"]);
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    wait_status(&h.runs, &run, "delivered").await;
+    let evs = events(&h.runs, &run);
+    let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    assert_eq!(d["merge"]["state"], "blocked", "{d}");
+    assert!(d["merge"]["note"].as_str().unwrap().contains("pay-page"), "{d}");
+    assert_eq!(git_out(&h.repo, &["rev-parse", "pay-page"]).trim(), tip, "theirs did not move");
+    lead_idle(&h.runs, &run).await;
+    request_action(&h.runs, &run, &choose("pay-page-2", true)).await.ok().unwrap();
+    assert_eq!(git_out(&h.repo, &["show", "pay-page-2:notes.md"]), "T1\n");
+
+    // The next delivery goes on the same branch by itself.
+    request_action(&h.runs, &run, &req(json!({ "type": "message", "member": "lead", "text": "[write lead.md]" })))
+        .await
+        .ok()
+        .unwrap();
+    wait_until(&h.runs, &run, "delivered again", |evs| {
+        evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    assert!(git_out(&h.repo, &["ls-tree", "--name-only", "pay-page-2"]).contains("lead.md"), "moved on");
+    assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), tip, "their branch did not");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Outside Git a run changes the folder itself: there is no branch to choose, now or later.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_outside_git_has_no_branch_to_put_its_result_on() {
+    let h = harness("worktree-none", &[("lead", false), ("m1", true)], json!({}));
+    std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    for now in [false, true] {
+        let said = refusal(&h.runs, &run, json!({ "type": "mergeTarget", "branch": "x", "now": now })).await;
+        assert!(said.contains("不在 Git 仓库"), "{said}");
+    }
+    h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

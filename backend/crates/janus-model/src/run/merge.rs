@@ -3,6 +3,7 @@
 //! uncommitted, and the runs a commit message names. The project memory's consolidation reads them to
 //! tell Janus's commits from the person's.
 
+use crate::run::status::MergeState;
 use serde_json::Value;
 
 /// One merge-back that left a result on a branch (an acceptance outside a worktree records none).
@@ -60,6 +61,12 @@ pub fn runs_named(message: &str) -> Vec<&str> {
             (end > 0).then(|| &rest[..end])
         })
         .collect()
+}
+
+/// Delivery `d` (`run.delivered` `data`) once the person put its result on a branch themselves
+/// (`put`, that `run.merged`'s `data`): it says it is there, for whoever reads the delivery.
+pub fn put_by_person(d: &mut Value, put: &Value) {
+    d["merge"] = serde_json::json!({ "state": MergeState::Merged, "note": put["note"] });
 }
 
 /// A delivery (`run.delivered` `data`) as one text for an agent that reads it later (the lead

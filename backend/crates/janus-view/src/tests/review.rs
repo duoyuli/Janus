@@ -104,6 +104,39 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert_eq!(stage(&stopped, true), Some(ReviewStage::Stopped));
 }
 
+/// A delivery whose result is on no branch offers a new one; put there by the person, it waits
+/// for acceptance like any other, its note says where it is, and a replay to before still shows
+/// it waiting. A merge-back of Janus's before the next delivery says nothing about this one.
+#[test]
+fn a_result_on_no_branch_is_offered_a_new_one() {
+    for state in ["held", "conflict", "blocked"] {
+        let mut log = Log::default();
+        log.add(ev("run.created").actor("user").data(json!({
+            "mode": "goal", "goal": "g", "git": true, "worktree": { "repo": "/code/app", "branch": "main" },
+        })));
+        delivered(&mut log, json!({ "headline": "h", "merge": { "state": state, "note": "没进分支" } }));
+        let waits = log.view().review.unwrap();
+        let offered = waits.new_branch.as_ref().unwrap();
+        assert!(waits.merge_waits && offered.label == "先放到新分支", "{state}");
+        assert!(offered.help.contains(&offered.branch) && offered.body["now"] == true, "{offered:?}");
+        let mut by_janus = log.clone();
+        by_janus.add(ev("run.merged").data(json!({ "branch": "main", "commit": "aa", "result": "aa" })));
+        assert!(by_janus.view().review.unwrap().merge_waits, "{state}: the next delivery says it");
+        log.add(
+            ev("run.merged")
+                .actor("user")
+                .data(json!({ "branch": offered.branch, "commit": "aa", "result": "aa", "note": "在新分支上" })),
+        );
+        let v = log.view();
+        let r = v.review.unwrap();
+        assert!(r.stage == ReviewStage::Awaiting && !r.merge_waits && !r.held && r.new_branch.is_none(), "{state}");
+        assert_eq!(v.state.result().unwrap().d["merge"], json!({ "state": "merged", "note": "在新分支上" }));
+    }
+    let mut merged = start();
+    delivered(&mut merged, done());
+    assert!(merged.view().review.unwrap().new_branch.is_none(), "nothing waits");
+}
+
 /// A result held off the branch for work left unfinished is reviewed like any delivery, in amber
 /// even when the delivery's own round left nothing unfinished, and its accept button says that
 /// accepting puts the result on the branch; the page's Git line says it is not there yet.

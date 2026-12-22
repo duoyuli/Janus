@@ -4,11 +4,13 @@
 //! that part's module.
 
 use anyhow::Result;
+use janus_model::record::actor::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_model::run::status::MergeState;
 use janus_store::{Db, sql_status, wire};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -308,6 +310,23 @@ pub trait RecordsDb {
 
     /// The latest event of type `kind` in a run, without reading the rest of its log.
     fn latest_event(&self, record_id: &str, kind: EventKind) -> Result<Option<Event>>;
+
+    /// Run `record_id`'s last delivery, with where its result is now: one that was on no branch
+    /// says so until the person puts it on one (`run.merged` by the person).
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
+    fn last_delivery(&self, record_id: &str) -> Result<Option<Event>> {
+        let Some(mut delivery) = self.latest_event(record_id, EventKind::RunDelivered)? else { return Ok(None) };
+        if let Some(d) = delivery.data.as_mut()
+            && MergeState::of_delivery(d).is_some_and(MergeState::off_branch)
+            && let Some(put) = self.latest_event(record_id, EventKind::RunMerged)?
+            && put.seq > delivery.seq
+            && put.actor() == Actor::User
+            && let Some(put) = &put.data
+        {
+            janus_model::run::merge::put_by_person(d, put);
+        }
+        Ok(Some(delivery))
+    }
 
     fn max_seq(&self, record_id: &str) -> Result<i64>;
 

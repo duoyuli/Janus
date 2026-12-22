@@ -133,6 +133,18 @@ wire_enum! {
     }
 }
 
+impl MergeState {
+    /// Where delivery `d` (`run.delivered` `data`) says its result is.
+    pub fn of_delivery(d: &serde_json::Value) -> Option<MergeState> {
+        MergeState::parse(d["merge"]["state"].as_str()?)
+    }
+
+    /// The run has a result that is on no branch: it waits in the run's worktree.
+    pub fn off_branch(self) -> bool {
+        matches!(self, MergeState::Resolving | MergeState::Conflict | MergeState::Blocked | MergeState::Held)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

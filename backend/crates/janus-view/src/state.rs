@@ -447,7 +447,8 @@ pub(super) enum SessionTarget {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeliveryView {
-    /// The delivery as recorded.
+    /// The delivery as recorded, with where its result is now (`merge`: the person may have put
+    /// it on a branch since).
     pub d: Value,
     pub seq: i64,
     pub ts: i64,
@@ -945,10 +946,18 @@ impl RunState {
                 }
                 self.run.merged_back(d);
             }
-            // A delivery brought the result to the person's branch.
-            EventKind::RunMerged => self.run.merged_back(d),
             // Its chat works in the project's folder from here on.
             EventKind::RunInProject => self.run.workdir = text(&d["workdir"]),
+            // A delivery brought the result to its branch, or the person put it on one after a
+            // delivery that could not: that delivery says so from then on.
+            EventKind::RunMerged => {
+                self.run.merged_back(d);
+                if e.actor() == Actor::User
+                    && let Some(r) = self.deliveries.last_mut()
+                {
+                    janus_model::run::merge::put_by_person(&mut r.d, d);
+                }
+            }
             EventKind::RunMergeTarget => self.run.target = text(&d["branch"]),
             _ => {}
         }
