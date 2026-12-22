@@ -4,7 +4,7 @@
 
 On the screenshots' demonstration data (screenshots.py), with the scripted agent doing the work,
 the steward notes a promise made in Claude Code as a follow-up for the ledger project; it goes to
-its team, the lead breaks it down, the collaborators work and verify, the lead asks one question, the
+its team, the lead breaks it down, the collaborators work and one looks for what is wrong with it, the lead asks one question, the
 team delivers and the delivery is accepted. At each of these moments the app reads every page the
 demonstration shows, and keeps what the server answered (`tour-mark`, `tour-seal`); the recording,
 `tour-<lang>.json`, is what the app plays back when someone watches the demonstration, with no
@@ -105,14 +105,13 @@ def record(s, out):
     time.sleep(2)
     frame(app, "planned", *run_pages(run), *AROUND)
 
-    # T1 and T2 done, T3 and V1 at work, held there while they are read.
+    # T1 and T2 done, the critique of T2 at work, held there while it is read.
     wait(lambda: s.done(run, "T1", "T2"), "T1 和 T2 完成", 240)
-    wait(lambda: s.working(run, "T3", "V1"), "T3 和 V1 在干活", 120)
+    wait(lambda: s.working(run, "C1"), "C1 在挑错", 120)
     time.sleep(2)
-    frame(app, "working", *run_pages(run, "T1", "T2", "T3", "V1"))
-    s.fake.touch("hold-T3")
-    s.fake.touch("hold-V1")
-    wait(lambda: s.done(run, "T3", "V1"), "T3 和 V1 完成", 120)
+    frame(app, "working", *run_pages(run, "T1", "T2", "T3", "C1"))
+    s.fake.touch("hold-C1")
+    wait(lambda: s.done(run, "C2", "T3"), "T2 改好，T3 完成", 180)
 
     # The lead's question, waiting on the person.
     s.lead(run, "ask_user", t["ask"])
@@ -120,7 +119,7 @@ def record(s, out):
     def card(st):
         return next((c for c in (st.get("run") or {}).get("cards", []) if c["kind"] == "decision"), None)
     key = card(app.until(card, "任务页列出负责人的提问", f"open run:{run}", "page talk"))["key"]
-    frame(app, "asking", *run_pages(run, "V1"), ["open inbox"])
+    frame(app, "asking", *run_pages(run, "C1"), ["open inbox"])
 
     # Answered as the person would, then delivered.
     app.do(f"open run:{run}", f"card-pick {key} {t['ask']['options'][0]}", f"card-send {key}")

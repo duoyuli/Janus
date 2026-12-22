@@ -69,7 +69,7 @@ package struct TourStep: Equatable {
                      text: L.text("团队的负责人接下目标，拆成子任务，每个都写明验收标准，再派给合适的数字员工。")),
             TourStep(id: .work, chapter: .team, frame: "working", target: .session, action: nil,
                      title: L.text("数字员工各自动手"),
-                     text: L.text("每名数字员工的计划、思考和每一处改动都看得见。写代码的不给自己打分：另一名数字员工独立验证。")),
+                     text: L.text("每名数字员工的计划、思考和每一处改动都看得见。写代码的不给自己打分：交付之前，另一名数字员工先来挑错。")),
             TourStep(id: .ask, chapter: .team, frame: "asking", target: .question, action: .actOnRun,
                      title: L.text("只有该你拍板的事才来找你"),
                      text: L.text("负责人能定的自己定，遇到只有你能回答的才问你。点一个选项，就是你的回答。")),

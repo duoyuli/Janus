@@ -97,7 +97,7 @@ package final class Tour {
         case .plan, .work, .ask, .accept:
             if store.screen != .run(stage.run) { store.present(.run(stage.run)) }
             guard let run = store.run else { return }
-            // The verifier at work, beside the conversation; otherwise the conversation alone, which
+            // Whoever critiques the work, beside the conversation; otherwise the conversation alone, which
             // ends with what waits on the person (the question, the delivery's card).
             if s.id == .work, let working = await until({ run.shown.orderedSubtasks.last }) {
                 run.panel = .subtask(working.id)
