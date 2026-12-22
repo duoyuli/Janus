@@ -14,12 +14,12 @@ import Testing
 /// and its one-click answers with the request body to send.
 @Test func anEntryReadsBackAsServed() {
     let e = InboxEntry([
-        "key": "r1/o5question", "run": "r1", "runKind": "goal", "goal": "上线支付页", "team": "w1", "teamName": "商城",
+        "key": "r1/o5question", "run": "r1", "owner": "run", "runTitle": "上线支付页", "project": "w1", "projectName": "商城",
         "kind": "question", "label": "等你拍板", "title": "负责人等你拍板：先上哪个地区？", "text": "", "sub": "", "ts": 1_005_000,
         "canWait": true, "snoozedUntil": 2_000_000,
         "actions": [["label": "海外", "help": "负责人建议", "prominent": true, "body": ["type": "answer", "key": "q-lead-1", "subtask": "", "answer": "海外", "note": ""]]],
     ])
-    #expect(e.teamName == "商城" && e.kind == .question && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
+    #expect(e.projectName == "商城" && e.runTitle == "上线支付页" && e.owner == .run && e.kind == .question && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
     #expect(e.actions.first?.prominent == true && e.actions.first?.body["key"] == "q-lead-1")
     #expect(e.actions.first?.disabled == false && e.actions.first?.deny == false, "an answer is pickable and no refusal unless the server says")
 }
@@ -35,22 +35,6 @@ import Testing
     #expect(card.kind == .approval && card.text == "会删掉 build/" && card.warning == "有看不见的字符" && card.actions == a)
 }
 
-
-/// A team's 「待处理」 row draws what it waits on: a glyph for the one thing's kind or a stack
-/// for several, in the colour the server gives the row.
-@Test func aWaitingRowShowsWhatItWaitsOn() {
-    func e(_ key: String, _ kind: String, wait: Bool = true) -> InboxEntry {
-        InboxEntry(["key": JSON(key), "run": "g", "title": JSON(key), "ts": 0, "canWait": JSON(wait), "kind": JSON(kind)])
-    }
-    func row(_ entries: [InboxEntry], tone: Tone = .amber) -> WaitingRow {
-        WaitingRow(id: "g", owner: .run, run: .null, loop: nil, title: "上线", label: "", tone: tone, entries: entries)
-    }
-    #expect(row([e("q", "question")]).symbol == "questionmark.bubble.fill")
-    #expect(row([e("d", "delivered")]).symbol == "checkmark.seal.fill")
-    #expect(row([e("i", "interrupted")]).symbol == "pause.circle.fill")
-    let two = row([e("a", "approval", wait: false), e("q", "question")], tone: .red)
-    #expect(two.symbol == "tray.full.fill" && two.tone == .red)
-}
 
 /// Where a memory came from: who and in which piece of work as the server says it, then when.
 @Test func aMemorySaysWhoWroteItWhere() {

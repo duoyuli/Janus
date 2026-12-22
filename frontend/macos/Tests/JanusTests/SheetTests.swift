@@ -17,11 +17,11 @@ struct SheetTests {
         let memory = stores.memory
         memory.editingMemory = ["id": "m1", "project": "p1"]
         #expect(s.sheet?.id == "memory:m1")
-        s.editingSharedContext = ["id": "t1"]
-        #expect(s.sheet?.id == "shared-context:t1" && memory.editingMemory == nil, "no wait for the first to close")
+        s.show(.sharedContext(SharedContextDraft(project: "p1", text: "")))
+        #expect(s.sheet?.id == "shared-context:p1" && memory.editingMemory == nil, "no wait for the first to close")
         memory.editingMemory = nil
-        #expect(s.editingSharedContext != nil, "closing another kind closes nothing")
-        s.editingSharedContext = nil
+        #expect(s.sheet?.id == "shared-context:p1", "closing another kind closes nothing")
+        s.closeSheet()
         #expect(s.sheet == nil)
     }
 

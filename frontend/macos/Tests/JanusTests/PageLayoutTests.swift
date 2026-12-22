@@ -107,15 +107,17 @@ private let smallestWindow = CGSize(width: 980, height: 640)
 /// Every kind of form sheet. The switch has no default: a new kind does not compile here until it is
 /// named, and `everySheetFitsTheSmallestWindow` fails until it has a sample.
 private enum SheetKind: CaseIterable {
-    case guide, team, sharedContext, loop, memory, employee, agent, skill, mcp, proposal
+    case guide, newProject, project, sharedContext, preset, loop, memory, employee, agent, skill, mcp, proposal
     case followUpSend, wikiPage, connect
 }
 
 private func kind(_ sheet: AppSheet) -> SheetKind {
     switch sheet {
     case .guide: .guide
-    case .team: .team
+    case .newProject: .newProject
+    case .project: .project
     case .sharedContext: .sharedContext
+    case .preset: .preset
     case .loop: .loop
     case .memory: .memory
     case .employee: .employee
@@ -136,10 +138,13 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     let s = stores.root
     let long = JSON(longSummary)
     let record: JSON = ["id": long, "name": long, "title": long, "text": long, "summary": long, "body": long,
-                        "source": long, "at": long, "path": long, "team": "t1"]
+                        "source": long, "at": long, "path": long, "project": "p1", "sharedContext": long, "who": ["preset": "d1"], "whoName": long]
+    s.projects = [Project(["id": "p1", "name": long, "path": long])]
+    let crew = Crew(["lead": ["agent": "a"], "seats": [["agent": "a"], ["agent": "b"]]])
     let proposal = AppStore.ProposalSheet(chat: "c", proposal: Proposal(["proposal": 1, "employees": [["n": "1", "name": long, "duty": long, "prompt": long]]])!, agent: "a")
     let sheets: [AppSheet] = [
-        .guide, .team(record), .sharedContext(record), .loop(record), .memory(record), .employee(record), .agent(record), .skill(record),
+        .guide, .newProject, .project(Project(record)), .sharedContext(SharedContextDraft(project: "p1", text: longSummary)),
+        .preset(PresetDraft(id: "d1", name: longSummary, crew: crew)), .loop(record), .memory(record), .employee(record), .agent(record), .skill(record),
         .mcp(.init(edit: McpEdit(["draft": record, "line": long, "text": long]), item: record, note: longSummary)), .proposal(proposal),
         .followUpSend(FollowUpSend(id: "f1", project: longSummary, who: .preset(longSummary), goal: longSummary)), .wikiPage(record),
         .connect(StewardConnect(preset: ["preset": "github", "title": long, "lead": long, "steps": [["key": "about"], ["key": "login"]]])),
@@ -159,10 +164,6 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 /// The sidebar column, measured at zero width like the detail column, with long names in it.
 @Test @MainActor func theSidebarDoesNotSetTheWindowsMinimumSize() {
     let stores = AppStores.forTests()
-    let s = stores.root
-    let teams = stores.teams
-    let chats = stores.chats
-    let steward = stores.steward
-    s.teams = [Team(["id": "t1", "name": JSON(longSummary), "path": JSON("/" + longSummary)])]
-    #expect(smallest(Sidebar(store: s, teams: teams, library: stores.library, loops: stores.loops, chats: chats, steward: steward)).height <= smallestWindow.height)
+    stores.root.projects = [Project(["id": "p1", "name": JSON(longSummary), "path": JSON("/" + longSummary)])]
+    #expect(smallest(Sidebar(stores: stores)).height <= smallestWindow.height)
 }

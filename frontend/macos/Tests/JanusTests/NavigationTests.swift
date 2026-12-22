@@ -14,11 +14,11 @@ struct NavigationTests {
         let stores = self.stores()
         let s = stores.root
         s.open(.inbox)
-        s.open(.newChat)
-        s.open(.newTeam)
+        s.open(.start(.anywhere))
+        s.open(.steward)
         #expect(s.canGoBack)
         s.back()
-        #expect(s.screen == .newChat)
+        #expect(s.screen == .start(.anywhere))
         s.back()
         #expect(s.screen == .inbox)
         #expect(!s.canGoBack)
@@ -26,9 +26,9 @@ struct NavigationTests {
         s.back()
         #expect(s.screen == .inbox)
         s.goForward()
-        #expect(s.screen == .newChat)
+        #expect(s.screen == .start(.anywhere))
         s.goForward()
-        #expect(s.screen == .newTeam)
+        #expect(s.screen == .steward)
         #expect(s.forwardStack.isEmpty)
     }
 
@@ -83,10 +83,10 @@ struct NavigationTests {
         let stores = self.stores()
         let s = stores.root
         s.open(.inbox)
-        s.open(.newChat)
+        s.open(.start(.anywhere))
         s.back()
-        #expect(s.forwardStack == [.newChat])
-        s.open(.newTeam)
+        #expect(s.forwardStack == [.start(.anywhere)])
+        s.open(.steward)
         #expect(s.forwardStack.isEmpty)
         #expect(s.backStack == [.inbox])
     }
@@ -104,16 +104,16 @@ struct NavigationTests {
         let stores = self.stores()
         let s = stores.root
         s.open(.inbox)
-        s.open(.newChat)
+        s.open(.start(.anywhere))
         s.open(.inbox)
-        s.open(.newTeam)
+        s.open(.steward)
         s.back()
-        // On the inbox, with the chats page behind it and the new team ahead.
-        s.leave(.newChat)
-        // inbox, (chats gone), inbox: the two inboxes in a row are one step, and that step is the
+        // On the inbox, with the start page behind it and the steward ahead.
+        s.leave(.start(.anywhere))
+        // inbox, (start gone), inbox: the two inboxes in a row are one step, and that step is the
         // page shown, so there is nowhere back.
         #expect(s.backStack.isEmpty)
-        #expect(s.forwardStack == [.newTeam])
+        #expect(s.forwardStack == [.steward])
         #expect(s.screen == .inbox)
     }
 
@@ -121,8 +121,8 @@ struct NavigationTests {
         let stores = self.stores()
         let s = stores.root
         s.open(.inbox)
-        s.open(.newChat)
-        s.leave(.newChat)
+        s.open(.start(.anywhere))
+        s.leave(.start(.anywhere))
         #expect(s.screen == .inbox)
         #expect(s.backStack.isEmpty)
     }
@@ -130,7 +130,7 @@ struct NavigationTests {
     @Test func theHistoryStaysShort() {
         let stores = self.stores()
         let s = stores.root
-        for i in 0..<(AppStore.historyLimit + 10) { s.open(i.isMultiple(of: 2) ? .inbox : .newChat) }
+        for i in 0..<(AppStore.historyLimit + 10) { s.open(i.isMultiple(of: 2) ? .inbox : .start(.anywhere)) }
         #expect(s.backStack.count == AppStore.historyLimit)
     }
 }

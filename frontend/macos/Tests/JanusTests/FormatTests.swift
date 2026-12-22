@@ -32,10 +32,10 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     #expect(L.dateTime(ms(now.addingTimeInterval(-400 * 86400)), now: now).contains("2025"))
 }
 
-/// A team's problems and an employee's reason it cannot run read as the server wrote them.
-@Test func teamProblemsAndEmployeeReasonsReadAsServed() {
-    let team = Team(["id": "w", "problems": [["text": "还没绑 Agent：文档", "action": "打开数字员工设置", "tab": "employees"]]])
-    #expect(team.problems.map(\.text) == ["还没绑 Agent：文档"] && team.problems.first?.tab == .employees)
+/// A project's problems and an employee's reason it cannot run read as the server wrote them.
+@Test func projectProblemsAndEmployeeReasonsReadAsServed() {
+    let project = Project(["id": "w", "problems": [["text": "还没绑 Agent：文档", "action": "打开数字员工设置", "tab": "employees"]]])
+    #expect(project.problems.map(\.text) == ["还没绑 Agent：文档"] && project.problems.first?.tab == .employees)
     #expect(Employee(["id": "r", "unavailable": "还没有绑定 Agent"]).unavailable == "还没有绑定 Agent")
     #expect(Employee(["id": "r", "unavailable": .null]).unavailable == nil)
 }
