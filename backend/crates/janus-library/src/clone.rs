@@ -10,7 +10,8 @@ use janus_base::git::{self, CloneError};
 use janus_base::lang::Lang;
 use janus_base::util::{new_id, now_ms};
 use janus_base::wire_enum;
-use janus_store::{ConfigKind, Setting};
+use janus_store::{ConfigKind, Db, Setting};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -141,7 +142,7 @@ impl Library {
     /// is made.
     pub(crate) fn projects_and_to_come(&self) -> Result<Vec<Project>> {
         let mut projects = self.projects()?;
-        projects.extend(self.clones()?.into_iter().filter(|c| c.failure.is_none()).map(|c| c.project));
+        projects.extend(going_in(&self.k.db.conn())?.into_iter().map(|c| c.project));
         Ok(projects)
     }
 
@@ -230,15 +231,24 @@ impl Library {
         if let Err(err) = std::fs::rename(staging, folder) {
             return Err(if folder.exists() { CloneFailure::Taken } else { CloneFailure::Said(err.to_string()) });
         }
-        if let Err(err) = self.keep_project(&clone.project, true) {
+        if let Err(err) = self.turn_into_project(&clone.project.id) {
             let _ = std::fs::rename(folder, staging);
             return Err(CloneFailure::Said(format!("{err:#}")));
         }
-        janus_base::config::logged(
-            self.k.db.delete_config(ConfigKind::ProjectClone, &clone.project.id),
-            "a finished clone not forgotten",
-        );
-        self.projects_changed();
+        self.told_of_project(&clone.project.id, true);
+        Ok(())
+    }
+
+    /// Put the project of clone `id` in the clone's place, in one write: as it is stored now, whom it
+    /// is given to having maybe changed since it started (`accept_in`).
+    fn turn_into_project(&self, id: &str) -> Result<()> {
+        let mut conn = self.k.db.conn();
+        let tx = conn.transaction()?;
+        let clone = going_in(&tx)?.into_iter().find(|c| c.project.id == id).context("克隆的记录不在了")?;
+        let project = serde_json::to_value(&clone.project)?;
+        self.k.db.put_config_in(&tx, ConfigKind::Project, id, &project, now_ms())?;
+        Db::delete_config_in(&tx, ConfigKind::ProjectClone, id)?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -259,18 +269,19 @@ impl Library {
 
     /// At start: a clone Janus did not see the end of leaves nothing in the person's folder.
     pub fn settle_clones(&self) -> Result<()> {
-        for mut clone in self.clones()?.into_iter().filter(|c| c.failure.is_none()) {
-            // Its project was made, and Janus ended before it forgot the clone.
-            if self.find_project(&clone.project.id)?.is_some() {
-                self.k.db.delete_config(ConfigKind::ProjectClone, &clone.project.id)?;
-                continue;
-            }
+        let going = going_in(&self.k.db.conn())?;
+        for mut clone in going {
             remove_staging(&clone.staging());
             clone.failure = Some(CloneFailure::Restarted);
             self.k.db.put(&clone, now_ms())?;
         }
         Ok(())
     }
+}
+
+/// The clones going on, as `conn` has them.
+pub(crate) fn going_in(conn: &Connection) -> Result<Vec<ProjectClone>> {
+    Ok(Db::list_in::<ProjectClone>(conn)?.into_iter().filter(|c| c.failure.is_none()).collect())
 }
 
 /// Remove the folder a clone was made in. What git started may write there for a moment more, so
@@ -291,7 +302,7 @@ fn remove_staging(staging: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::testkit::{library, library_with, people};
     use janus_base::testkit::git;
@@ -323,6 +334,14 @@ mod tests {
         let mut input = json!({ "from": { "git": { "url": url, "into": "~/code" } }, "who": { "employee": "dev" } });
         input.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
         app.clone_project(&janus_base::testkit::input(input), Lang::Zh)
+    }
+
+    /// `clone` ends with its folder there.
+    pub(crate) fn ended_well(app: &Library, clone: ProjectClone) {
+        std::fs::create_dir(clone.staging()).unwrap();
+        app.state.clones.lock().unwrap().insert(clone.project.id.clone(), oneshot::channel().0);
+        app.end_clone(clone, Ok(())).unwrap();
+        assert!(app.clones().unwrap().is_empty());
     }
 
     async fn until(what: &str, done: impl Fn() -> bool) {

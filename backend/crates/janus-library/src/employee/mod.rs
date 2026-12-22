@@ -87,7 +87,7 @@ pub struct EmployeeView {
     #[serde(flatten)]
     pub employee: Employee,
     #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
-    seed_updates: serde_json::Map<String, Value>,
+    pub seed_updates: serde_json::Map<String, Value>,
 }
 
 impl AsRef<Employee> for EmployeeView {

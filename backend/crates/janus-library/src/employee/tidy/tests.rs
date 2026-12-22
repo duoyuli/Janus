@@ -100,6 +100,30 @@ fn an_accepted_merge_takes_over_every_place() {
     assert!(app.tidy(Lang::Zh).unwrap().suggestions.is_empty(), "decided");
 }
 
+/// A project still being cloned keeps whom it is given to from being archived, and a merge puts the
+/// other there: what comes of the clone is given to them.
+#[test]
+fn a_merge_reaches_a_project_being_cloned() {
+    let (app, dir) = app("cloning");
+    let project = Project {
+        id: "w1".into(),
+        name: "官网".into(),
+        path: dir.join("site").to_string_lossy().into_owned(),
+        who: Who::Employee("web".into()),
+        ..Default::default()
+    };
+    let clone = ProjectClone { project, url: "https://h/site".into(), started_at: 1, failure: None };
+    app.k.db.put(&clone, 1).unwrap();
+    let kept = app.archive_employee("web").unwrap_err().to_string();
+    assert!(kept.contains("项目「官网」还在用它"), "{kept}");
+    suggest(&app, json!([{ "merge": { "from": ["web"], "into": "dev" }, "why": "x" }])).unwrap();
+    app.decide_tidy(app.tidy(Lang::Zh).unwrap().suggestions[0].n, true, Lang::Zh).unwrap();
+    assert!(app.employee("web").unwrap().archived() && app.projects().unwrap().is_empty());
+    // The clone ends with what it began with in hand.
+    crate::clone::tests::ended_well(&app, clone);
+    assert_eq!(app.project("w1").unwrap().who, Who::Employee("dev".into()));
+}
+
 /// A lead merged into someone who may lead hands the team over, as one seat with one clone; into
 /// someone who may not, the merge is refused with why, where it is suggested.
 #[test]

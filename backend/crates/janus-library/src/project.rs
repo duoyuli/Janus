@@ -199,26 +199,25 @@ impl Library {
         if let Some(folder) = new_folder {
             std::fs::create_dir(folder).with_context(|| format!("建不了文件夹 {}", folder.display()))?;
         }
-        if let Err(err) = self.keep_project(&project, made) {
+        if let Err(err) = self.k.db.put(&project, now_ms()) {
             if let Some(folder) = new_folder {
                 let _ = std::fs::remove_dir(folder);
             }
             return Err(err);
         }
+        self.told_of_project(&project.id, made);
         Ok(project)
     }
 
-    /// Write a checked project and tell the app (`Change::Projects`): one made by another client is
+    /// Project `id` was written: tell the app (`Change::Projects`): one made by another client is
     /// otherwise not in its list until it reconnects. A new one (`made`) is told
     /// (`Happened::ProjectMade`): the steward opens it to drafts.
-    pub(crate) fn keep_project(&self, project: &Project, made: bool) -> Result<()> {
-        self.k.db.put(project, now_ms())?;
+    pub(crate) fn told_of_project(&self, id: &str, made: bool) {
         self.projects_changed();
         if made {
-            self.k.tell(Happened::ProjectMade(&project.id));
+            self.k.tell(Happened::ProjectMade(id));
         }
-        self.k.tell(Happened::ProjectSaved(&project.id));
-        Ok(())
+        self.k.tell(Happened::ProjectSaved(id));
     }
 
     /// Tell the app its projects changed.

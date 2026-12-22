@@ -4,8 +4,10 @@
 //! they were when it started.
 
 use crate::Library;
+use crate::clone::going_in;
 use crate::employee::Employee;
 use crate::preset::used_in;
+use crate::project::Project;
 use anyhow::{Context, Result, bail};
 use janus_base::util::now_ms;
 use janus_model::who::One;
@@ -59,11 +61,13 @@ impl Library {
 }
 
 /// Archive digital employee `id` in `tx` (`Library::archive_employee`), checked against the presets,
-/// projects and Loops as `tx` has them.
+/// projects, those being cloned with them, and Loops as `tx` has them.
 pub(crate) fn archive_in(db: &Db, tx: &Transaction<'_>, id: &str, now: i64) -> Result<Employee> {
     let mut employee = employee_in(tx, id)?;
     let one = One::Employee(id.to_string());
-    if let Some(why) = used_in(&one, &Db::list_in(tx)?, &Db::list_in(tx)?, &Db::list_in(tx)?) {
+    let mut projects = Db::list_in::<Project>(tx)?;
+    projects.extend(going_in(tx)?.into_iter().map(|c| c.project));
+    if let Some(why) = used_in(&one, &Db::list_in(tx)?, &projects, &Db::list_in(tx)?) {
         bail!("「{}」不能归档：{why}", employee.name);
     }
     if !employee.archived() {

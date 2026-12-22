@@ -203,7 +203,12 @@ impl Db {
     }
 
     pub fn delete_config(&self, kind: ConfigKind, id: &str) -> Result<()> {
-        self.conn().execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", params![kind.as_str(), id])?;
+        Db::delete_config_in(&self.conn(), kind, id)
+    }
+
+    /// `delete_config` in a transaction of the caller's.
+    pub fn delete_config_in(conn: &Connection, kind: ConfigKind, id: &str) -> Result<()> {
+        conn.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", params![kind.as_str(), id])?;
         Ok(())
     }
 

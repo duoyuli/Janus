@@ -7,6 +7,7 @@ use super::history::store::keep_version;
 use super::history::{Edit, Editor};
 use super::{Employee, Face};
 use crate::Library;
+use crate::clone::{ProjectClone, going_in};
 use crate::loops::LoopDef;
 use crate::preset::{Preset, used_in};
 use crate::project::Project;
@@ -334,7 +335,7 @@ struct Places {
 #[derive(Default)]
 struct Done {
     text: String,
-    /// The projects whose people changed.
+    /// The projects whose people changed, but those still being cloned.
     projects: Vec<String>,
     /// The Loops someone else watches in, or that hand what they find to someone else.
     loops: Vec<String>,
@@ -357,14 +358,22 @@ fn accept_in(db: &Db, tx: &Transaction<'_>, o: Open, cannot_lead: Option<String>
     if into.archived() {
         bail!("「{}」已归档，先恢复再把别人并进去", into.name);
     }
-    let places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)?, loops: Db::list_in(tx)? };
+    let clones = going_in(tx)?;
+    let mut places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)?, loops: Db::list_in(tx)? };
+    places.projects.extend(clones.iter().map(|c| c.project.clone()));
     let Places { presets, projects, loops } = merged(&m, &employees, places, cannot_lead)?;
     let put = |kind, id: &str, data: serde_json::Value| db.put_config_in(tx, kind, id, &data, now);
     for p in &presets {
         put(Preset::KIND, &p.id, serde_json::to_value(p)?)?;
     }
     for p in &projects {
-        put(Project::KIND, &p.id, serde_json::to_value(p)?)?;
+        // One still being cloned is written where its clone is, and becomes a project from there.
+        match clones.iter().find(|c| c.project.id == p.id) {
+            Some(c) => {
+                put(ProjectClone::KIND, &p.id, serde_json::to_value(ProjectClone { project: p.clone(), ..c.clone() })?)?
+            }
+            None => put(Project::KIND, &p.id, serde_json::to_value(p)?)?,
+        }
     }
     for l in &loops {
         put(LoopDef::KIND, &l.id, serde_json::to_value(l)?)?;
@@ -386,7 +395,7 @@ fn accept_in(db: &Db, tx: &Transaction<'_>, o: Open, cannot_lead: Option<String>
             "Merged into {into}. Archived: {names}. Restore any time."
         ),
         places_changed: !(presets.is_empty() && projects.is_empty()),
-        projects: projects.into_iter().map(|p| p.id).collect(),
+        projects: projects.into_iter().map(|p| p.id).filter(|id| !clones.iter().any(|c| c.project.id == *id)).collect(),
         loops: loops.into_iter().map(|l| l.id).collect(),
     })
 }
