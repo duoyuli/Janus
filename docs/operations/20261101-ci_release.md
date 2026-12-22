@@ -76,7 +76,7 @@
 
 每一版都要写 change log：小节标题是「`## <版本>`」，内容和标签里的版本一致；内容写用户能看到的变化，以及缺陷修复、性能优化和稳定性改进，内部的也写（用户看不到，但会影响他们的使用体验）；不涉及这些的纯内部重构不写。每节中英双语：先写中文条目，空一行，再写对应的英文条目；节内不用二级标题，工作流读到下一个「`## `」就停。工作流按标签取这一节作为 Release 说明，应用内更新的「更新内容」也读它，所以缺少这一节时不允许发布。
 
-`CHANGELOG.md` 只留当月的版本，更早的按月归档在 `docs/changelog/CHANGELOG-<年>-<月>.md`。每月第一次写 change log 时，先把上个月的小节原样移进那个月的归档（开头一句写明是哪个月，链接回 `CHANGELOG.md`），再在 `CHANGELOG.md` 开头的说明里加上它的链接。工作流只读 `CHANGELOG.md`，所以要发布的版本和要合并的 RC 小节都要在这里，不在归档里。
+`CHANGELOG.md` 只留最近 10 个版本（RC 的小节不算），更早的合成最后一节「更早的版本」，按功能归纳它们加起来做了什么，不按版本列。每次写 change log 时，把第 11 个版本的小节原样移到它那个月的归档 `docs/changelog/CHANGELOG-<年>-<月>.md` 的最上面（没有这个文件就新建，开头写明是哪个月，链接回 `CHANGELOG.md`），再把其中还在的新功能并进「更早的版本」对应的那一条，改掉那一节里写的截止版本；后来去掉的功能从那一节删掉。工作流只读 `CHANGELOG.md`，所以要发布的版本和要合并的 RC 小节都要在这里，不在归档里。
 
 在 GitHub 的 Actions 页面手动运行 Release 工作流（填写版本号，或 `gh workflow run release.yml -f version=0.0.0-dev`）只在[本机运行器](#local_runner)上构建、签名 DMG 并作为工作流产物上传，不创建 Release，用来试打包。只有推标签的运行有 `publish`，在标签上手动运行也不发布。
 
@@ -122,7 +122,7 @@
 
 3. **审查**：对这次要发的改动（`origin/main` 之后的提交）运行 Claude Code 内置的 `/code-review medium`。它起新的子 Agent 审查，写代码的会话不审自己的代码；审什么、怎么报按仓库根目录的 [`REVIEW.md`](../../REVIEW.md)。修掉它确认的问题，再做下一步的验证。修完只看修的那几处，不再整轮重审，一轮接一轮地审下去只会在 Nit 上打转。跑不了 `/code-review` 的 Agent 照 `REVIEW.md` 自己审一遍。
 4. **验证**：`just e2e` 必须通过。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
-5. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)，每月第一次时先归档上个月），单独一个提交，提交说明是 `Write the change log for <版本>`。
+5. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)，同时把第 11 个版本归档并进「更早的版本」），单独一个提交，提交说明是 `Write the change log for <版本>`。
 6. **先推提交，再打标签**：推送前再 `git fetch`，main 动过就先 rebase。标签所在提交只改了 `.claude/` 时没有 CI，Release 等不到它，不要只为这样的提交打标签。打完标签后别的会话照常可以推 main：推送到 main 的 CI 互不取消（见[持续集成](#ci)）。
 7. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（本机运行器先跑完 CI，再打包，最后读 CI 的结论并发布），用 `gh release view <标签>` 确认附件齐全（5 个）。本机运行器离线时两条工作流都在排队，等它回来。
 
