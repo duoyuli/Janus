@@ -95,6 +95,13 @@ fn an_accepted_merge_takes_over_every_place() {
     assert!(matches!(&l.to, Some(Who::Team(t)) if t.has(&One::Employee("dev".into())) && t.seats.len() == 2));
     assert!(app.employee("web").unwrap().archived());
     assert_eq!(app.employee("dev").unwrap().duty, "写前后端代码");
+    // Someone who had the Loop open from before does not put web back.
+    let stale = LoopDef { name: "改名".into(), ..def.clone() };
+    assert!(app.save_loop(Some(&def), &stale, || panic!("nothing is done first")).is_err());
+    assert_eq!(app.loop_defs().unwrap(), [l.clone()]);
+    let back = LoopDef { by: One::Employee("web".into()), ..l.clone() };
+    assert!(app.save_loop(Some(&l), &back, || Ok(())).is_err(), "nor name one who is archived");
+    app.save_loop(Some(&l), &LoopDef { name: "改名".into(), ..l.clone() }, || Ok(())).unwrap();
     let kept = app.k.db.employee_revisions("dev").unwrap().pop().unwrap();
     assert_eq!((kept.by, kept.reason.as_str()), (Editor::Proposal { chat: "c1".into() }, "都在写代码"));
     assert!(app.tidy(Lang::Zh).unwrap().suggestions.is_empty(), "decided");

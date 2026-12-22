@@ -5,9 +5,11 @@
 
 use crate::Library;
 use crate::project::Project;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use janus_base::text::clip;
+use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_kernel::Change;
 use janus_model::schedule::Schedule;
 use janus_model::tools::Dispatches;
 use janus_model::who::{One, Who};
@@ -24,7 +26,7 @@ wire_enum! {
 
 /// A Loop as stored (`configs`, kind `loop`).
 // @project-doc docs/domains/20261121-loops.md#loop_model
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LoopDef {
     pub id: String,
     pub project: String,
@@ -80,6 +82,28 @@ impl LoopDef {
 }
 
 impl Library {
+    /// Save Loop `def`, made from `was` (`None`: a new one). Refused, with nothing done, when the Loop
+    /// is not as `was` any more (the person merged digital employees meanwhile, which puts someone
+    /// else in it), or when whom it newly names has been taken away. `first` is what is to be done
+    /// just before it is written.
+    // @project-doc docs/domains/20261121-loops.md#handing_over
+    pub fn save_loop(&self, was: Option<&LoopDef>, def: &LoopDef, first: impl FnOnce() -> Result<()>) -> Result<()> {
+        let _one_at_a_time = self.placing();
+        if self.k.db.get::<LoopDef>(&def.id)?.as_ref() != was {
+            bail!("这个值班刚刚变了，重新打开再改");
+        }
+        if was.is_none_or(|was| was.by != def.by) {
+            self.person(&def.by)?;
+        }
+        if let Some(to) = def.to.as_ref().filter(|to| was.is_none_or(|was| was.to.as_ref() != Some(to))) {
+            self.checked_who(to)?;
+        }
+        first()?;
+        self.k.db.put(def, now_ms())?;
+        let _ = self.k.changes.send(Change::Loop(def.id.clone()));
+        Ok(())
+    }
+
     pub fn loop_defs(&self) -> Result<Vec<LoopDef>> {
         self.k.db.list::<LoopDef>()
     }

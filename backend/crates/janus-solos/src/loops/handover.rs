@@ -55,18 +55,20 @@ impl Solos {
         if self.solo(&def.solo).is_some() {
             bail!("值班的会话又打开了，稍后再改");
         }
-        let why = match member {
-            Some(member) => {
-                let mut row = self.k.db.record(&def.solo)?.context("值班的会话不存在")?;
-                self.bundle_watcher(&row, &member)?;
-                self.keep_watcher(&mut row, member)?;
-                HandedOverFor::Watcher
-            }
-            None => HandedOverFor::Dispatches,
-        };
-        let handed = HandedOver { by: def.by.clone(), name: watcher.name, to: def.to.clone(), why };
-        self.sessions.record(&def.solo, handed.event())?;
-        self.save_loop(def)
+        self.library.save_loop(Some(was), def, || {
+            let why = match member {
+                Some(member) => {
+                    let mut row = self.k.db.record(&def.solo)?.context("值班的会话不存在")?;
+                    self.bundle_watcher(&row, &member)?;
+                    self.keep_watcher(&mut row, member)?;
+                    HandedOverFor::Watcher
+                }
+                None => HandedOverFor::Dispatches,
+            };
+            let handed = HandedOver { by: def.by.clone(), name: watcher.name, to: def.to.clone(), why };
+            self.sessions.record(&def.solo, handed.event())?;
+            Ok(())
+        })
     }
 
     /// Whether the session of Loop `def` is to open again before what comes next: who watches, or how

@@ -184,12 +184,6 @@ impl Solos {
         self.k.db.get::<LoopDef>(id)?.with_context(|| format!("值班 {id} 不存在"))
     }
 
-    fn save_loop(&self, def: &LoopDef) -> Result<()> {
-        self.k.db.put(def, now_ms())?;
-        let _ = self.k.changes.send(Change::Loop(def.id.clone()));
-        Ok(())
-    }
-
     /// The Loop whose session run `run_id` is.
     pub fn loop_of(&self, run_id: &str) -> Option<LoopDef> {
         self.k.db.list::<LoopDef>().ok()?.into_iter().find(|d| d.solo == run_id)
@@ -327,7 +321,7 @@ impl Solos {
         )?;
         {
             let _edits = self.loops.edits.lock().await;
-            self.save_loop(&def)?;
+            self.library.save_loop(None, &def, || Ok(()))?;
         }
         // Its project may have been deleted meanwhile, after it listed its Loops to delete.
         if self.library.project(project_id).is_err() {
@@ -356,7 +350,7 @@ impl Solos {
         if def.by != was.by || def.dispatches() != was.dispatches() {
             self.hand_over(&was, &def).await?;
         } else {
-            self.save_loop(&def)?;
+            self.library.save_loop(Some(&was), &def, || Ok(()))?;
         }
         self.k.db.set_solo_title(&def.solo, &def.title())?;
         self.k.tell(Happened::Relisted(&def.solo));
@@ -373,9 +367,9 @@ impl Solos {
     /// asks it to (or answers it).
     pub async fn pause_loop(&self, id: &str, pause: bool) -> Result<Value> {
         let _edits = self.loops.edits.lock().await;
-        let mut def = self.loop_def(id)?;
-        def.state = if pause { LoopState::Paused } else { LoopState::Active };
-        self.save_loop(&def)?;
+        let was = self.loop_def(id)?;
+        let def = LoopDef { state: if pause { LoopState::Paused } else { LoopState::Active }, ..was.clone() };
+        self.library.save_loop(Some(&was), &def, || Ok(()))?;
         janus_base::config::logged(
             self.sessions.note(
                 &self.registry,
