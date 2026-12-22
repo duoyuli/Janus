@@ -121,14 +121,14 @@ pub struct Files {
     /// The commit checked out; empty outside a repository.
     head: String,
     /// In a repository, a hash of each file that differs from `head`; outside one, every file.
-    files: BTreeMap<String, String>,
+    /// None when there are too many to name.
+    files: Option<BTreeMap<String, String>>,
 }
 
 impl Files {
     pub fn of(dir: &Path, repo: bool) -> Files {
         let head = repo.then(|| git::read(dir, &["rev-parse", "HEAD"])).flatten().unwrap_or_default();
-        let files = if repo { differing(dir) } else { walk(dir) };
-        let files = if files.len() > NAMED { BTreeMap::new() } else { files };
+        let files = if repo { differing(dir) } else { Some(walk(dir)).filter(|f| f.len() <= NAMED) };
         Files { print: print(dir, repo), head: head.trim().to_string(), files }
     }
 
@@ -142,8 +142,9 @@ impl Files {
         if self.print == earlier.print {
             return None;
         }
-        let now = self.files.iter().filter(|(p, h)| earlier.files.get(*p) != Some(*h)).map(|(p, _)| p.clone());
-        let gone = earlier.files.keys().filter(|p| !self.files.contains_key(*p)).cloned();
+        let (Some(files), Some(were)) = (&self.files, &earlier.files) else { return Some(vec![]) };
+        let now = files.iter().filter(|(p, h)| were.get(*p) != Some(*h)).map(|(p, _)| p.clone());
+        let gone = were.keys().filter(|p| !files.contains_key(*p)).cloned();
         let mut paths: Vec<String> = now.chain(gone).collect();
         if self.head != earlier.head {
             let listed = git::read(dir, &["diff", "--name-only", "--relative", "-z", &earlier.head, &self.head]);
@@ -156,18 +157,19 @@ impl Files {
     }
 }
 
-/// A hash of every file that differs from the commit checked out or is not tracked.
-fn differing(dir: &Path) -> BTreeMap<String, String> {
+/// A hash of every file that differs from the commit checked out or is not tracked; none when
+/// there are too many to name.
+fn differing(dir: &Path) -> Option<BTreeMap<String, String>> {
     let args = ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"];
     let listed = git::read(dir, &args).unwrap_or_default();
     let staged = git::read(dir, &["diff-index", "-z", "--name-only", "--relative", "--cached", "HEAD"]);
     let paths: std::collections::BTreeSet<&str> =
         listed.split('\0').chain(staged.iter().flat_map(|s| s.split('\0'))).filter(|p| !p.is_empty()).collect();
     if paths.len() > NAMED {
-        return BTreeMap::new();
+        return None;
     }
     let hash = |p: &str| git::file_hash(&dir.join(p)).unwrap_or_else(|| "deleted".to_string());
-    paths.into_iter().map(|p| (p.to_string(), hash(p))).collect()
+    Some(paths.into_iter().map(|p| (p.to_string(), hash(p))).collect())
 }
 
 #[cfg(test)]
@@ -248,5 +250,13 @@ mod tests {
         assert_eq!(Files::of(&dir, false).changed_since(&before, &dir), None);
         write(&dir, "notes/b.md", "b");
         assert_eq!(Files::of(&dir, false).changed_since(&before, &dir).unwrap(), ["notes/b.md"]);
+
+        // Past what is named on either side, none is: not every file there was.
+        for i in 0..NAMED {
+            write(&dir, &format!("made/{i}"), "");
+        }
+        let many = Files::of(&dir, false);
+        assert_eq!(many.changed_since(&before, &dir).unwrap(), Vec::<String>::new());
+        assert_eq!(before.changed_since(&many, &dir).unwrap(), Vec::<String>::new());
     }
 }
