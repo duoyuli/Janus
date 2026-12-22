@@ -982,3 +982,19 @@ async fn a_round_after_delivery_has_one_driver() {
     assert_eq!((count(&evs, "critique.opened"), count(&evs, "run.delivered")), (6, 6));
     over(&h, &run);
 }
+
+/// Outside Git a result only in a folder of what is built, which is no part of the print otherwise,
+/// is seen by who is on record as having written it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_in_a_build_folder_outside_git_is_critiqued() {
+    let h = harness("critique-dist", THREE, json!({ "T1": ["edit:dist/page.html"] }));
+    std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
+    std::fs::create_dir_all(h.repo.join("dist")).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!(delivered(&evs)["critique"], json!({ "rounds": 1, "sameKind": true }));
+    over(&h, &run);
+}

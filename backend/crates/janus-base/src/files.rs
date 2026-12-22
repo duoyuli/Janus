@@ -3,7 +3,7 @@
 //! the repository it is in.
 
 use crate::git;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The most changed files (in a repository) or files (outside one) that are told apart by name.
@@ -18,10 +18,28 @@ const BUILT: [&str; 3] = ["target", "dist", "build"];
 
 /// A print of the files in `dir`: two equal ones are the same files. In a repository (`repo`) it is
 /// the tree Git would commit of them, ignored files left out, whatever is committed already; else,
-/// or when Git cannot tell, it is made of every file's path, size and time.
+/// or when Git cannot tell, it is made of every file's path, size and time. Those of `edited`, paths
+/// in `dir` somebody is on record as having edited, count there wherever they are: work handed over
+/// in a folder of what is built is no less work.
 // @project-doc docs/domains/20261031-run_lifecycle.md#critique
-pub fn print(dir: &Path, repo: bool) -> String {
-    repo.then(|| tree(dir)).flatten().map_or_else(|| walked_print(&walk(dir)), |t| format!("git:{t}"))
+pub fn print(dir: &Path, repo: bool, edited: &BTreeSet<String>) -> String {
+    if let Some(tree) = repo.then(|| tree(dir)).flatten() {
+        return format!("git:{tree}");
+    }
+    let mut files = walk(dir);
+    for path in edited.iter().filter(|p| !cached(p)) {
+        if !files.contains_key(path)
+            && let Some(meta) = dir.join(path).symlink_metadata().ok().filter(|m| !m.is_dir())
+        {
+            files.insert(path.clone(), state(&meta));
+        }
+    }
+    walked_print(&files)
+}
+
+/// Whether the file at `path` is in a folder of `CACHES`.
+fn cached(path: &str) -> bool {
+    path.split('/').any(|part| CACHES.contains(&part))
 }
 
 /// The print the files of commit `commit` have, checked out with nothing changed.
@@ -83,11 +101,16 @@ fn walk(dir: &Path) -> BTreeMap<String, String> {
             }
             let path = entry.path();
             let rel = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().into_owned();
-            let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
-            files.insert(rel, format!("{}:{}", meta.len(), time.map_or(0, |t| t.as_nanos())));
+            files.insert(rel, state(&meta));
         }
     }
     files
+}
+
+/// A file's size and time.
+fn state(meta: &std::fs::Metadata) -> String {
+    let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    format!("{}:{}", meta.len(), time.map_or(0, |t| t.as_nanos()))
 }
 
 fn walked_print(files: &BTreeMap<String, String>) -> String {
@@ -114,7 +137,7 @@ impl Files {
     pub fn of(dir: &Path, repo: bool) -> Files {
         let head = repo.then(|| git::read(dir, &["rev-parse", "HEAD"])).flatten().unwrap_or_default();
         let files = if repo { differing(dir) } else { Some(walk(dir)).filter(|f| f.len() <= NAMED) };
-        Files { print: print(dir, repo), head: head.trim().to_string(), files }
+        Files { print: print(dir, repo, &BTreeSet::new()), head: head.trim().to_string(), files }
     }
 
     pub fn print(&self) -> &str {
@@ -135,7 +158,7 @@ impl Files {
             let listed = git::read(dir, &["diff", "--name-only", "--relative", "-z", &earlier.head, &self.head]);
             paths.extend(listed.iter().flat_map(|l| l.split('\0')).filter(|p| !p.is_empty()).map(str::to_owned));
         }
-        paths.retain(|p| !p.split('/').any(|part| CACHES.contains(&part)));
+        paths.retain(|p| !cached(p));
         paths.sort();
         paths.dedup();
         Some(paths)
@@ -148,7 +171,7 @@ fn differing(dir: &Path) -> Option<BTreeMap<String, String>> {
     let args = ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"];
     let listed = git::read(dir, &args).unwrap_or_default();
     let staged = git::read(dir, &["diff-index", "-z", "--name-only", "--relative", "--cached", "HEAD"]);
-    let paths: std::collections::BTreeSet<&str> =
+    let paths: BTreeSet<&str> =
         listed.split('\0').chain(staged.iter().flat_map(|s| s.split('\0'))).filter(|p| !p.is_empty()).collect();
     if paths.len() > NAMED {
         return None;
@@ -178,26 +201,27 @@ mod tests {
         write(&dir, ".gitignore", "made.log\n");
         git(&["add", "-A"]);
         git(&["commit", "-q", "-m", "init"]);
-        let clean = print(&dir, true);
+        let none = BTreeSet::new();
+        let clean = print(&dir, true, &none);
         assert_eq!(print_of_commit(&dir, "HEAD"), Some(clean.clone()));
 
         write(&dir, "made.log", "x");
         write(&dir, "sub/__pycache__/a.pyc", "x");
-        assert_eq!(print(&dir, true), clean, "ignored, and a cache nobody ignores");
+        assert_eq!(print(&dir, true, &none), clean, "ignored, and a cache nobody ignores");
         std::fs::remove_dir_all(dir.join("sub")).unwrap();
         let objects = || walk(&dir.join(".git/objects")).len();
         let (index, before) = (std::fs::read(dir.join(".git/index")).unwrap(), objects());
         write(&dir, "sub/new.txt", "n\n");
-        let changed = print(&dir, true);
+        let changed = print(&dir, true, &none);
         assert!(changed != clean && changed.starts_with("git:"), "{changed}");
         assert_eq!((std::fs::read(dir.join(".git/index")).unwrap(), objects()), (index, before), "nothing written");
 
         git(&["add", "-A"]);
-        assert_eq!(print(&dir, true), changed, "staged");
+        assert_eq!(print(&dir, true, &none), changed, "staged");
         git(&["commit", "-q", "-m", "more"]);
-        assert_eq!(print(&dir, true), changed, "committed");
+        assert_eq!(print(&dir, true, &none), changed, "committed");
         std::fs::remove_file(dir.join("sub/new.txt")).unwrap();
-        assert_eq!(print(&dir, true), clean, "taken back");
+        assert_eq!(print(&dir, true, &none), clean, "taken back");
     }
 
     /// Which files changed is told by name, also when they were staged or committed meanwhile.
@@ -243,5 +267,23 @@ mod tests {
         let many = Files::of(&dir, false);
         assert_eq!(many.changed_since(&before, &dir).unwrap(), Vec::<String>::new());
         assert_eq!(before.changed_since(&many, &dir).unwrap(), Vec::<String>::new());
+    }
+
+    /// Outside a repository what somebody edited counts where the walk does not look, but not in a
+    /// cache; with nothing there, the print is the one of the walk.
+    #[test]
+    fn what_was_edited_counts_in_any_folder() {
+        let dir = crate::testkit::scratch::dir("files-edited");
+        write(&dir, "a.md", "a");
+        write(&dir, "dist/built.js", "x");
+        write(&dir, "node_modules/x/i.js", "x");
+        let print = |edited: &[&str]| print(&dir, false, &edited.iter().map(|p| p.to_string()).collect());
+        let walked = print(&[]);
+        assert_eq!(print(&["a.md", "node_modules/x/i.js", "dist/gone.js", "dist"]), walked);
+        let edited = print(&["dist/built.js"]);
+        assert_ne!(edited, walked);
+        write(&dir, "dist/built.js", "longer");
+        assert_eq!(print(&[]), walked, "nobody is on record as having edited it");
+        assert_ne!(print(&["dist/built.js"]), edited);
     }
 }

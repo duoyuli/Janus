@@ -169,7 +169,8 @@ impl Runs {
 
     /// What the files of `run`'s working directory are now, in a line: equal for equal files.
     pub(crate) fn files_print(&self, run: &Run) -> String {
-        janus_base::files::print(&run.hub.workdir, run.git)
+        let edited = run.hub.st.lock().unwrap().traces.edited_since(0);
+        janus_base::files::print(&run.hub.workdir, run.git, &edited)
     }
 
     /// The files' print (`files_print`) as `run`'s round started, when no event recorded it: in Git
