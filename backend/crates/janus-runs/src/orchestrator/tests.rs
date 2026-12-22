@@ -495,6 +495,28 @@ fn the_lead_is_told_each_collaborator() {
     assert_eq!(crate::lead::member_lines(&run), "- m1: 成员1 · Duty: 独立检查变更，寻找风险与反例");
 }
 
+/// An Agent itself with nothing said of what it is there for can be given anything, and the lead is told
+/// so; what was said of it, or an employee with no duty yet, reads as it is.
+#[test]
+fn an_agent_with_no_duty_can_be_given_anything() {
+    let mut run = test_run(2);
+    let mut line = |employee: &str, duty: &str, lang: Lang| {
+        let mut members = run.hub.members();
+        let m = Arc::make_mut(&mut members[1]);
+        (m.employee, m.duty) = (employee.into(), duty.into());
+        run.hub.set_members(members);
+        run.hub.lang = lang;
+        crate::lead::member_lines(&run)
+    };
+    assert_eq!(line("", "", Lang::Zh), "- m1：成员1 · 职责：通用，各类工作都能承担");
+    assert_eq!(line("", " ", Lang::En), "- m1: 成员1 · Duty: general-purpose, can take on any kind of work");
+    assert_eq!(line("", "写测试", Lang::Zh), "- m1：成员1 · 职责：写测试");
+    assert_eq!(line("", "Writes tests", Lang::En), "- m1: 成员1 · Duty: Writes tests");
+    assert_eq!(line("dev", "", Lang::Zh), "- m1：成员1 · 职责：未填写");
+    assert_eq!(line("dev", "", Lang::En), "- m1: 成员1 · Duty: Unspecified");
+    assert!(run.hub.members()[1].duty.is_empty(), "it is said when told, not written into the snapshot");
+}
+
 /// Events written at the same time from several threads reach the stream in seq order;
 /// the app treats a gap as missed events.
 #[test]

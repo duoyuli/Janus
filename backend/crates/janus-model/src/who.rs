@@ -4,6 +4,7 @@
 //! default, whoever starts something says who does it, and a Loop says who watches and who gets
 //! what it finds: all in these words.
 
+use janus_base::lang::Lang;
 use serde::{Deserialize, Serialize};
 
 /// The most sessions one collaborator may have at once.
@@ -31,6 +32,18 @@ impl One {
             One::Employee(id) => Some(id),
             One::Agent(_) => None,
         }
+    }
+}
+
+/// What somebody is for, as whoever hands out the work is told it (`written` on the employee or on the
+/// seat). An Agent itself with nothing written is there for whatever comes up; an employee with
+/// nothing written (`employee`) has yet to be described.
+// @project-doc docs/domains/20261031-agents_and_employees.md#teams
+pub fn duty(written: &str, employee: bool, lang: Lang) -> &str {
+    match written.trim() {
+        "" if employee => lang.pick("未填写", "Unspecified"),
+        "" => lang.pick("通用，各类工作都能承担", "general-purpose, can take on any kind of work"),
+        written => written,
     }
 }
 

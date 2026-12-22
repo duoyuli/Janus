@@ -120,6 +120,20 @@ mod tests {
     use crate::testkit::steward;
     use janus_library::testkit::people;
 
+    /// An Agent can be given anything, and an employee nobody described says so.
+    #[test]
+    fn everyone_listed_says_what_they_are_for() {
+        let app = steward(&janus_base::testkit::scratch::dir("steward-duties"));
+        people(&app.library, &[("ada", false)]);
+        for (lang, employee, agent) in [
+            (Lang::Zh, "（ada）：未填写", "（codex-1）：通用，各类工作都能承担"),
+            (Lang::En, "(ada): Unspecified", "(codex-1): general-purpose, can take on any kind of work"),
+        ] {
+            let listed = app.list_people(lang).unwrap();
+            assert!(listed.contains(employee) && listed.contains(agent), "{listed}");
+        }
+    }
+
     /// Someone archived is not among the people the steward may give work to; named, they are
     /// refused with what to do, unless someone at work has the same name.
     #[test]

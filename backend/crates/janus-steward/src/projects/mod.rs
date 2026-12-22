@@ -344,7 +344,7 @@ impl Steward {
             .into_iter()
             .filter(|e| !e.agent.is_empty())
             .map(|e| {
-                let duty = janus_base::text::one_line(&e.duty, 120);
+                let duty = janus_base::text::one_line(janus_model::who::duty(&e.duty, true, l), 120);
                 tr!(l, "  - {}（{}）：{duty}", "  - {} ({}): {duty}", e.name, e.id)
             })
             .collect();
@@ -354,7 +354,10 @@ impl Steward {
             .list::<Agent>()?
             .into_iter()
             .filter(|a| self.sessions.spec_for(&a.id).is_ok())
-            .map(|a| tr!(l, "  - {}（{}）", "  - {} ({})", a.name, a.id))
+            .map(|a| {
+                let duty = janus_model::who::duty("", false, l);
+                tr!(l, "  - {}（{}）：{duty}", "  - {} ({}): {duty}", a.name, a.id)
+            })
             .collect();
         let presets: Vec<String> = self
             .library

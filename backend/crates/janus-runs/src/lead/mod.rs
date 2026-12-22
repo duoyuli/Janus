@@ -833,8 +833,7 @@ pub fn member_lines(run: &Run) -> String {
 
 /// A collaborator as the lead is told about it.
 pub fn member_line(m: &Member, lang: Lang) -> String {
-    let duty = m.duty.trim();
-    let duty = if duty.is_empty() { lang.pick("未填写", "Unspecified") } else { duty };
+    let duty = janus_model::who::duty(&m.duty, !m.employee.is_empty(), lang);
     tr!(lang, "- {}：{} · 职责：{duty}", "- {}: {} · Duty: {duty}", m.id, m.name)
 }
 
