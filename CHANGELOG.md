@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.22
+
+- 改进：团队任务里的页面（Artifact）改由负责人发布。协作者不再带发布页面的工具，它把 HTML 写进工作目录，由负责人发布；你在页面上写的评论和提交的表单交给负责人，由它安排修改。协作者以前发布的页面照常能打开，之后的评论也交给负责人。
+- 改进：Agent 的四个 Artifact 工具合成两个：`publish_artifact` 发布新页面，也能只改已发布页面里的几处；`read_artifact` 读一个页面，不写是哪个时列出全部。对话、值班和负责人每次开会话时读到的工具说明少了约七分之一。
+- 改进：团队交付时除了发布的页面还有子任务或改动的文件，交付卡片会同时显示负责人的结论和页面；只交付一份报告时仍用报告代替结论。
+- 修复：Agent 改已发布的页面时修改没有传进来，以前会悄悄发布一个和上一版一样的新版本；现在不发布，并告诉 Agent 原因。
+- 修复：负责人编排子任务时写了 Janus 不认识的字段，以前会被悄悄忽略，依赖因此可能丢掉，子任务提前开始。现在整份编排不通过，并告诉负责人哪个子任务的哪个字段不认识、有哪些字段可用；编排通过后，返回里写明每个子任务由谁做、依赖哪些子任务。
+- 数据升级：数据版本升到 130，以前「列出 Artifact」的调用记录改用新的工具名，会话里的统计不变。
+
+- Improved: in a team's task, pages (Artifacts) are now published by the lead. Collaborators no longer have the tools for it: they write the HTML into the working directory and the lead publishes it. Comments and forms you send from a page go to the lead, who arranges the changes. Pages a collaborator published before still open, and new comments on them go to the lead too.
+- Improved: the agents' four Artifact tools are now two. `publish_artifact` publishes a new page and can also change just a few passages of a published one; `read_artifact` reads a page, or lists them all when none is named. The tool descriptions that chats, Loops and leads read at the start of a session are about a seventh shorter.
+- Improved: when a team delivers subtasks or changed files along with a published page, the delivery card shows both the lead's conclusion and the page; a round that delivers only a report still shows the report in place of the conclusion.
+- Fixed: when an agent changed a published page but its change didn't come through, a new version identical to the last was published without a word. It is no longer published, and the agent is told why.
+- Fixed: when a lead planned subtasks with a field Janus doesn't know, the field was silently ignored, so a dependency could be lost and a subtask start too early. The whole plan is now refused, and the lead is told which field of which subtask is unknown and which fields there are. When a plan is accepted, the answer says who does each subtask and which subtasks it depends on.
+- Data upgrade: the data version goes to 130; recorded calls that listed Artifacts take the new tool's name, and the counts in a session stay the same.
+
 ## 2026.12.20.3
 
 - 开发：Mac 应用拆完模块。除了上一版的几个底层模块，状态、会话、目标 Run、对话和值班、管家、设置、窗口骨架和端到端测试的驱动各成一个模块，可执行程序只负责装配；原来一个总的状态对象按功能拆成各自的 store，全局事件流把通知交给登记过的 store。改一处页面后带测试的构建从约 240 MiB、8 秒降到约 190 MiB、2～3 秒。
