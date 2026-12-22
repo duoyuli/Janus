@@ -24,7 +24,7 @@ Open a project, say what needs doing, and hand it to one agent, or to a team tha
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo/demo-en-dark.gif">
-    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into four subtasks with acceptance criteria; two digital employees work while a third verifies independently, and the timeline shows who is doing what; the lead asks you one question; the delivery card shows the evidence for every criterion; the inbox gathers what every project needs from you; the Steward notes what you promised as follow-ups">
+    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into four subtasks with acceptance criteria; two digital employees work and a third looks for what is wrong, and the timeline shows who is doing what; the lead asks you one question; the delivery card shows the evidence for every criterion; the inbox gathers what every project needs from you; the Steward notes what you promised as follow-ups">
   </picture>
 </p>
 <p align="center"><sub>One piece of work from start to finish: you write the goal and answer one question; the team does the rest and delivers evidence for every criterion.</sub></p>
@@ -45,7 +45,7 @@ Agents have no ego. They don't fight for credit or defend their work, and they w
 | --- | --- |
 | Nobody owns the result | The lead owns the goal: it breaks it down, assigns, sends back, reassigns, and delivers |
 | "Done" means the agent said so | Every subtask has acceptance criteria, each answered with evidence; miss one and it goes back |
-| Checking your own work only confirms it | Someone else verifies independently, on another model if you like: Claude Code leads, Codex writes, Grok verifies |
+| Checking your own work only confirms it | Someone else finds fault with it before delivery, ideally on another model: Claude Code leads, Codex writes, Grok critiques |
 | Two agents edit the same file | Subtasks that run together cannot own the same files, and an out-of-scope edit is reported at once |
 | Starting over damages your code | A team works in a copy and merges back on delivery; if something is unfinished, it waits for your acceptance |
 | It asks about everything, or nothing | Technical trade-offs are the lead's. Only approvals, questions only you can answer and deliveries reach your inbox |
@@ -92,7 +92,7 @@ One person makes it a chat; several make it a team. The box is the same. Under i
 Pick an agent, or a digital employee, and start. It edits the folder directly, with all of its native abilities and permission modes. Janus only replaces the terminal: the plan, the thinking, every tool call and how full the context is are in plain view, screenshots paste straight in, and the model, effort and permissions change right in the box.
 
 **Hand it to several · you only set the goal**<br>
-Choose a saved team or put one together on the spot. The lead breaks the goal down, assigns subtasks and arranges independent verification. The team works in a copy and merges back into your branch on delivery. You stop watching four terminals and step in only when a decision is yours.
+Choose a saved team or put one together on the spot. The lead breaks the goal down and assigns subtasks. The team works in a copy, someone who did none of the work finds fault with it, and it merges back into your branch on delivery. You stop watching four terminals and step in only when a decision is yours.
 
 **Halfway through, one isn't enough · bring people in**<br>
 A chat that grew too big becomes a team task with one click. The agent you were talking to stays on as the lead, so nothing has to be explained again. People can join or leave while a task is under way too; whatever someone leaves unfinished, the lead reassigns.
@@ -137,11 +137,11 @@ flowchart LR
     lead -->|"subtasks and acceptance criteria"| board[("Shared board")]
     board --> a["Collaborator"]
     board --> b["Collaborator"]
-    board --> v["Independent verification"]
     a -->|"result and evidence"| lead
     b -->|"result and evidence"| lead
-    v -->|verdict| lead
-    lead -->|delivery| inbox[["Your inbox"]]
+    lead -->|result| critic["A critique by someone who did none of it"]
+    critic -->|"issues to fix"| board
+    critic -->|"nothing left to fix, or the limit reached"| inbox[["Your inbox"]]
     lead -.->|"decisions only you can make"| inbox
     inbox -->|"accept, or ask for changes"| lead
 ```
@@ -153,16 +153,18 @@ The timeline has one row per person: who is working, who is waiting, what came b
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/session-en-dark.png">
-    <img src="docs/assets/screenshots/session-en-light.png" width="880" alt="A team task in progress in Janus: the timeline on top has a row per person, with the subtasks each has done drawn in their color; below is the conversation with the lead, and beside it the session of the person verifying the result">
+    <img src="docs/assets/screenshots/session-en-light.png" width="880" alt="A team task in progress in Janus: the timeline on top has a row per person, with the subtasks each has done drawn in their color; below is the conversation with the lead, and beside it the session of the person checking the result">
   </picture>
 </p>
 <p align="center"><sub>A task in progress: color belongs to people, and each block is one thing they did.</sub></p>
 
 ### Checked before it lands
 
-Whoever does the work answers each acceptance criterion with evidence and says where it comes from: a test run, a command, reading the code, or only inference. Miss one and Janus sends it back. The lead can also ask someone else to verify the diff independently, ideally on another model.
+Whoever does the work answers each acceptance criterion with evidence and says where it comes from: a test run, a command, reading the code, or only inference. Miss one and Janus sends it back.
 
-The delivery card gets to the point: the conclusion first, then one line separating the criteria that were actually verified from those only claimed, then what needs your eyes, including what Janus found itself: criteria that failed, subtasks that changed files without independent verification, and files the lead edited personally.
+When something changed, Janus has a team member who did none of it find fault with it before delivery, on another model if the team has one. They see your own words and the work itself, not what its makers say of it, and every issue needs a basis. Issues go back to be fixed and a new session looks again, up to five rounds. Whatever is left unresolved is listed for you as it was found; nobody can take it off the list.
+
+The delivery card gets to the point: the conclusion first, then one line separating the criteria that were actually verified from those only claimed, then what needs your eyes, including what Janus found itself: criteria that failed, issues still unresolved, and files the lead edited personally.
 
 <p align="center">
   <picture>
@@ -186,7 +188,7 @@ The lead settles technical choices itself. Approvals, questions only you can ans
 
 ### Your working copy stays yours
 
-In a Git repository, every team task starts from your `HEAD` in a copy of its own (a worktree). On delivery your branch is fast-forwarded to the result, or the result goes to a new branch if you prefer. If a subtask failed or a verification did not pass, merging waits for your acceptance. When it will not merge, the lead tries to resolve it first and asks you only if it can't; your folder and your uncommitted changes are never touched.
+In a Git repository, every team task starts from your `HEAD` in a copy of its own (a worktree). On delivery your branch is fast-forwarded to the result, or the result goes to a new branch if you prefer. If a subtask failed or an issue is unresolved, merging waits for your acceptance. When it will not merge, the lead tries to resolve it first and asks you only if it can't; your folder and your uncommitted changes are never touched.
 
 ## The Steward
 
@@ -266,7 +268,7 @@ Your existing setup is unaffected. Janus never writes to an agent's own configur
 
 ### Isn't one agent enough? Why a team?
 
-For something small it is: pick one and work through it. What is hard about something big is not ability but checking. An agent reviewing its own output mostly confirms it. Someone else, ideally on another model, reading the diff sees what it missed.
+For something small it is: pick one and work through it. What is hard about something big is not ability but checking. An agent reviewing its own output mostly confirms it. Someone else, ideally on another model, is more likely to see what it missed.
 
 Agents have no ego. Point out a problem and they fix it at once, with no face to save. But someone has to point it out, and that is what the team is for.
 
