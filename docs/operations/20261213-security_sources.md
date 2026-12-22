@@ -107,7 +107,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 
 用户新建项目时可以填一个 Git 仓库，Janus 把它克隆到用户选的文件夹下。决策见 [ADR：新建项目时 Janus 可以建文件夹、克隆仓库](../decisions/20261222-new_project_folders.md)，行为见[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from)。
 
-- **只认 https 和 SSH**（`git::address`，和[管家的 Wiki 同步](20261206-security_steward.md#steward_wiki_remote)同一份检查）：不接受 `http://`、`file:`、本机路径、`ext::`、以 `-` 开头的地址或主机，也不接受空白和控制字符。运行时另设 `GIT_ALLOW_PROTOCOL=https:ssh`，它盖过用户 Git 配置里的 `protocol.*`，所以地址改写（`insteadOf`）和重定向也走不到别的传输上。地址放在 `--` 之后。本机文件夹只在 `JANUS_WIKI_LOCAL_REMOTES=1`（测试用）时放开。
+- **只认 https 和 SSH**（`git::address`，和[管家的 Wiki 同步](20261206-security_steward.md#steward_wiki_remote)同一份检查）：不接受 `http://`、`file:`、本机路径、`ext::`、以 `-` 开头的地址或主机，也不接受空白和控制字符。运行时另设 `GIT_ALLOW_PROTOCOL=https:ssh`，它盖过用户 Git 配置里的 `protocol.*`，所以地址改写（`insteadOf`）和重定向也走不到别的传输上。地址放在 `--` 之后。本机文件夹只在 `JANUS_LOCAL_REMOTES=1`（测试用）时放开。
 - **凭据**：带用户名或密码的 https 地址和带密码的 SSH 地址直接拒绝，拒绝的原因里不重复地址。登录用这台 Mac 上 Git 已有的凭据助手和 SSH 密钥，不能提示输入（`GIT_TERMINAL_PROMPT=0`，SSH 用 `BatchMode=yes`）。Git 的报错存进数据库并显示给用户之前，去掉其中地址里的用户名和密码（用户的 `insteadOf` 可能写了令牌），最多 400 字。
 - **不执行仓库里的东西**：关掉钩子（`core.hooksPath=/dev/null`），不拉子模块。用户 Git 配置里的过滤器照常运行，装了 Git LFS 时会从仓库指定的 LFS 服务器下载大文件，和用户自己克隆一样。仓库的内容之后由 Agent 读取和运行，这和用户选一个已有的文件夹相同。
 - **只写自己建的文件夹**：克隆在目标旁边由 Janus 新建的 `.<名字>.janus-<id>` 里进行，成功后改名到目标；目标有文件时改名会失败，不会覆盖。没成功、取消、超过 30 分钟，或服务退出后再启动时，只删这一个文件夹。

@@ -2,7 +2,7 @@
 (docs/domains/20261206-steward_wiki.md#remote): an address tested line by line before it is kept,
 the wiki pushed with its history, a change from another device brought in as the person's, the
 same line changed on both sides merged by the steward, and the repository left as it is on
-disconnecting. The repository is a bare one in the scenario's folder (`JANUS_WIKI_LOCAL_REMOTES`)
+disconnecting. The repository is a bare one in the scenario's folder (`JANUS_LOCAL_REMOTES`)
 and "another device" a clone of it, so nothing leaves this Mac. The server's steward minute is the
 short one, so the merge wake comes in seconds."""
 
@@ -31,7 +31,7 @@ def push_from(clone, email, what):
 @scenario("steward-wiki-sync", own=True, budget=45)
 def steward_wiki_sync(ctx, c):
     """管家的 Wiki 同步到自己的 Git 仓库：Wiki 页上写着只在这台 Mac 上、能点「同步到 Git 仓库…」；连不上的地址逐项写明哪一步没过，什么都不存；空仓库测试通过就连上，Wiki 和历史推上去；别的设备推来的改动点「立即同步」后进来，算你写的；同一行两边都改了由管家合并，日志写明选了哪边；仓库的历史被改写时问以哪边为准，重启后还问，选这台 Mac 后覆盖仓库；断开后仓库里的不动；应用显示的每一块都和服务端的视图一致"""
-    with ctx.private("steward-wiki-sync", JANUS_WIKI_LOCAL_REMOTES="1", **ctx.short_waits) as ctx:
+    with ctx.private("steward-wiki-sync", JANUS_LOCAL_REMOTES="1", **ctx.short_waits) as ctx:
         run(ctx, c)
 
 

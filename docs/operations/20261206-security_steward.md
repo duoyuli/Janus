@@ -104,7 +104,7 @@
 用户可以在 Wiki 页上填一个自己的 Git 仓库，Wiki 和它的历史一直同步过去。决策和取舍见 [ADR：管家的 Wiki 同步到用户自己的 Git 仓库](../decisions/20261207-wiki_git_remote.md)，行为见[管家的 Wiki：同步到 Git 仓库](../domains/20261206-steward_wiki.md#remote)。
 
 - **发到哪里**：只发到用户填的地址，Wiki 的全部文件和历史，私有页也在其中。`citations` 的原文、条目、建议和跟进在数据库里，不进仓库。
-- **只认 https 和 SSH**：地址只能是 `https://`、`ssh://` 或 `用户@主机:路径`，不能以 `-` 开头，不能含 `::`、空白或控制字符，不能带密码（https 连用户名也不带）。运行 Git 时用 `GIT_ALLOW_PROTOCOL` 只放开 `https` 和 `ssh`（`git::remote`），`ext::`、`file` 等传输都用不了；本机文件夹只在 `JANUS_WIKI_LOCAL_REMOTES=1`（测试用）时放开。
+- **只认 https 和 SSH**：地址只能是 `https://`、`ssh://` 或 `用户@主机:路径`，不能以 `-` 开头，不能含 `::`、空白或控制字符，不能带密码（https 连用户名也不带）。运行 Git 时用 `GIT_ALLOW_PROTOCOL` 只放开 `https` 和 `ssh`（`git::remote`），`ext::`、`file` 等传输都用不了；本机文件夹只在 `JANUS_LOCAL_REMOTES=1`（测试用）时放开。
 - **凭据**：Janus 不保存密码，用这台 Mac 上 Git 已有的登录（凭据助手、SSH 密钥和配置）。Git 不能提示输入（`GIT_TERMINAL_PROMPT=0`，SSH 用 `BatchMode=yes`，用户自己设了 `core.sshCommand` 或 `GIT_SSH_COMMAND` 时用他们的），登不上就报错。Git 的报错原样显示在 Wiki 页上，最多 400 字；地址里不会有密码。
 - **不能公开读**：连接前匿名再读一次（隔离的 Git 配置，不带凭据助手，SSH 地址换成同主机的 https 地址），读到了就拒绝；读不到但看不出原因时提示用户自己确认。
 - **外面来的提交是数据**：拉下来的提交不执行任何钩子（`core.hooksPath=/dev/null`），合并只在 Wiki 的文件夹里做；连接时把 Wiki 仓库设成 `core.symlinks=false`，仓库里的符号链接取下来是写着目标路径的普通文件，读页时不会顺着它读到 Wiki 之外的文件。外面写的行按用户的算（不是 Janus 写的提交），管家只能提建议。合并时管家看到的冲突文字和条目一样是资料，它只能在两边原文里选，不能写新的内容；私有页的冲突不给它看。

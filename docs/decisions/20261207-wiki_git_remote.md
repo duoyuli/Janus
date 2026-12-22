@@ -36,4 +36,4 @@ Wiki 本来就是一个 Git 仓库，每次改动是一个提交、作者说是�
 - 新增 Wiki 提交作者 `sync@janus.local`（同步），新增唤醒 `Merge` 和工具 `resolve_conflicts`。
 - 新增接口 `POST`、`DELETE /api/steward/wiki/remote`，`POST /api/steward/wiki/remote/sync`、`/api/steward/wiki/remote/answer`，和管家的其他接口一样只回答本机应用。
 - 撤销只看一页沿主线的最新提交：合并带进来的改动不能在页上当作上一次修改撤销。
-- 新增只给测试用的设置 `JANUS_WIKI_LOCAL_REMOTES`：允许本机文件夹做仓库，后端测试和端到端测试用一个本地的裸仓库代替远端。
+- 新增只给测试用的设置 `JANUS_LOCAL_REMOTES`：允许本机文件夹做仓库，后端测试和端到端测试用一个本地的裸仓库代替远端。
