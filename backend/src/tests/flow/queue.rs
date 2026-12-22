@@ -44,20 +44,17 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.holding.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
-    // A list shows the snapshot's project and who its members are, not each member's setup.
+    // A row shows the snapshot's project and who does the work, not each member's setup.
     let full = app.k.db.record(&first).unwrap().unwrap().snapshot;
     let shown = &listed[0].row.snapshot;
     assert_eq!(shown["project"]["id"], full["project"]["id"]);
     let named = app.library.projects().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].project.as_ref());
-    assert_eq!(listed[0].project_name, named.map(|w| w.name), "the row names its project for the web client");
+    assert_eq!(listed[0].project_name, named.map(|w| w.name));
     assert!(listed[0].project_name.as_deref().is_some_and(|n| !n.is_empty()));
-    assert_eq!(shown["members"].as_array().map(Vec::len), full["members"].as_array().map(Vec::len));
-    let keys: Vec<&String> = shown["members"][0].as_object().unwrap().keys().collect();
-    assert!(
-        keys.iter().all(|k| ["id", "name", "employee", "color", "initials", "lead"].contains(&k.as_str())),
-        "{keys:?}"
-    );
-    assert!(full["members"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
+    assert!(shown["members"].is_null(), "{shown}");
+    let lead = full["members"].as_array().unwrap().iter().find(|m| m["lead"] == true).unwrap();
+    assert_eq!(listed[0].people.len(), full["members"].as_array().unwrap().len());
+    assert_eq!(json!(listed[0].people[0].name), lead["name"], "the lead comes first");
     let queued = app.holding.listed(vec![app.k.db.record(&second).unwrap().unwrap()], Lang::En).unwrap();
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));
     assert_eq!(

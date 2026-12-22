@@ -32,16 +32,8 @@ impl Records for Holding {
     }
 
     fn listed(&self, rows: Vec<RecordRow>, l: Lang) -> Result<Vec<RecordGlance>> {
-        Ok(Holding::listed(self, rows, l)?
-            .into_iter()
-            .map(|r| RecordGlance {
-                id: r.row.id,
-                title: r.title,
-                label: r.label,
-                project: r.project,
-                project_name: r.project_name,
-            })
-            .collect())
+        let projects = self.library.projects()?;
+        Ok(rows.iter().map(|row| self.glance(row, &projects, l)).collect())
     }
 
     fn inbox(&self, l: Lang, now: i64) -> Result<InboxLists> {

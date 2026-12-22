@@ -18,6 +18,8 @@ pub struct LoopGlance {
     pub paused: bool,
     /// Whether its session is at work on a wake now.
     pub awake: bool,
+    /// When it wakes next by itself (ms); `None` while it only wakes when called.
+    pub next: Option<i64>,
 }
 
 wire_enum! {

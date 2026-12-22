@@ -1,5 +1,5 @@
 //! The HTTP routes of where goal runs and Solos meet (docs/interfaces/20261213-http_api_routes.md#routes):
-//! the lists, the inbox and what the person did with an entry, deleting an agent, and the pages
+//! the list of the records, the sidebar, the inbox and what the person did with an entry, deleting an agent, and the pages
 //! of a record that only this part answers (the record, an action on it, deleting it, its log
 //! exported). The service nests the record pages under the goal runs' prefix and the Solos' and
 //! checks each serves only its own records.
@@ -7,16 +7,16 @@
 use crate::Holding;
 use crate::inbox::NotInInbox;
 use crate::inbox::marks::InboxMark;
-use crate::store::HoldingDb;
+use crate::lists::ListQuery;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post};
 use janus_kernel::Kernel;
-use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, ok, reply};
-use janus_kernel::records::{RecordsDb, RecordsPage};
-use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, blocking, ok, reply};
+use janus_kernel::records::{RecordsDb, Within};
+use janus_model::record::LogOwner;
 use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use serde::Deserialize;
 use serde_json::json;
@@ -28,14 +28,13 @@ impl HasKernel for Holding {
     }
 }
 
-/// The lists, the inbox and deleting an agent.
+/// The records, the sidebar, the inbox and deleting an agent.
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Holding>> {
     Router::new()
         .route("/api/setup/agents/{id}", delete(delete_agent))
-        .route("/api/runs", get(list))
-        .route("/api/solos", get(list_solos))
-        .route("/api/runs/projects", get(projects))
+        .route("/api/records", get(records))
+        .route("/api/sidebar", get(sidebar))
         .route("/api/inbox", get(inbox))
         .route("/api/inbox/marks", post(mark))
 }
@@ -55,63 +54,33 @@ async fn delete_agent(State(holding): State<Arc<Holding>>, UrlPath(id): UrlPath<
     ok()
 }
 
-/// Where a list page starts and how long it is. (Each query names these fields itself: a
-/// flattened struct reads every value of a query as a string.)
-struct Paging {
-    /// `1`: only what may need the person (working, delivered, stopped part-way), however old.
-    attention: Option<u8>,
+#[derive(Deserialize)]
+struct RecordsQuery {
+    /// Only what was done in this project, also one removed since.
+    project: Option<String>,
+    /// `1`: only the temporary chats.
+    loose: Option<u8>,
+    /// Only what this Loop dispatched.
+    r#loop: Option<String>,
     /// `next` of the previous page.
     cursor: Option<String>,
     limit: Option<usize>,
 }
 
-#[derive(Deserialize)]
-struct RunsQuery {
-    project: Option<String>,
-    /// Only the runs this Loop dispatched.
-    r#loop: Option<String>,
-    attention: Option<u8>,
-    cursor: Option<String>,
-    limit: Option<usize>,
-}
-
-/// Goal runs, newest first, a page at a time: of one project with `?project=`, dispatched by one Loop
-/// with `?loop=`. A page has `limit` runs (50 by default, at most 500) and `next`, the cursor of
-/// the page after it (`null` on the last page).
+/// The goal runs and the chats together, newest first, a page at a time. A page has `limit` of them
+/// (50 by default, at most 500) and `next`, the cursor of the page after it (`null` on the last).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
-async fn list(State(holding): State<Arc<Holding>>, Params(q): Params<RunsQuery>, Wording(lang): Wording) -> ApiResult {
-    let paging = Paging { attention: q.attention, cursor: q.cursor, limit: q.limit };
-    listed(&holding, RecordKind::Goal, q.project, q.r#loop, paging, lang)
-}
-
-#[derive(Deserialize)]
-struct SolosQuery {
-    kind: SoloKind,
-    attention: Option<u8>,
-    cursor: Option<String>,
-    limit: Option<usize>,
-}
-
-/// Solos of one kind (`?kind=chat`, `loop` or `consolidation`), newest first, paged as the runs
-/// are.
-async fn list_solos(
+async fn records(
     State(holding): State<Arc<Holding>>,
-    Params(q): Params<SolosQuery>,
+    Params(q): Params<RecordsQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let paging = Paging { attention: q.attention, cursor: q.cursor, limit: q.limit };
-    listed(&holding, RecordKind::Solo(q.kind), None, None, paging, lang)
-}
-
-/// One page of the records of `kind`, as the lists show them.
-fn listed(
-    holding: &Holding,
-    kind: RecordKind,
-    project: Option<String>,
-    loop_id: Option<String>,
-    q: Paging,
-    lang: janus_base::lang::Lang,
-) -> ApiResult {
+    let within = match (q.project, q.loose == Some(1)) {
+        (Some(_), true) => return Err(ApiError::bad_request("project 和 loose 只能选一个")),
+        (Some(id), false) => Some(Within::Project(id)),
+        (None, true) => Some(Within::Loose),
+        (None, false) => None,
+    };
     let before = match q.cursor.as_deref() {
         None => None,
         Some(c) => Some(
@@ -120,28 +89,21 @@ fn listed(
                 .ok_or_else(|| ApiError::bad_request(format!("cursor 不对：{c}")))?,
         ),
     };
-    let statuses = (q.attention == Some(1)).then(|| janus_model::record::status::RecordStatus::ASKING.to_vec());
-    let page = RecordsPage { kind, project, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
-    let (runs, more) = holding.k.db.records_page(&page)?;
-    let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
-    reply(json!({ "runs": holding.listed(runs, lang)?, "next": next }))
+    let q = ListQuery { within, loop_id: q.r#loop, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
+    reply(blocking(move || Ok(holding.records(q, lang)?)).await?)
 }
 
-/// Every project that goal runs were made in, as their snapshots name it, deleted ones included
-/// and marked (`deleted`), and the projects with something at work now (`working`).
-async fn projects(State(holding): State<Arc<Holding>>) -> ApiResult {
-    let current = holding.library.projects()?;
-    let mut listed = holding.k.db.run_projects()?;
-    for w in listed.iter_mut() {
-        w["deleted"] = json!(!current.iter().any(|c| w["id"] == c.id.as_str()));
-    }
-    reply(json!({ "projects": listed, "working": holding.working_projects()? }))
+/// The sidebar: the projects with what was last done in each, the temporary chats, what is left of
+/// removed projects, and all of it by state.
+// @project-doc docs/interfaces/20261206-http_api_runs.md#sidebar
+async fn sidebar(State(holding): State<Arc<Holding>>, Wording(lang): Wording) -> ApiResult {
+    reply(blocking(move || Ok(holding.sidebar(lang)?)).await?)
 }
 
 /// Everything that waits on the person, across runs.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 async fn inbox(State(holding): State<Arc<Holding>>, Wording(lang): Wording) -> ApiResult {
-    reply(janus_kernel::http::blocking(move || Ok(json!(holding.inbox(lang, janus_base::util::now_ms())?))).await?)
+    reply(blocking(move || Ok(json!(holding.inbox(lang, janus_base::util::now_ms())?))).await?)
 }
 
 #[derive(Deserialize)]
@@ -166,7 +128,7 @@ async fn mark(State(holding): State<Arc<Holding>>, Body(b): Body<MarkBody>) -> A
         (None, true) => Some(InboxMark::Ignored),
         (None, false) => None,
     };
-    janus_kernel::http::blocking(move || match holding.mark_inbox(&b.key, mark) {
+    blocking(move || match holding.mark_inbox(&b.key, mark) {
         Err(err) if err.is::<NotInInbox>() => Err(ApiError::not_found(err.to_string())),
         r => Ok(r?),
     })

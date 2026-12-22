@@ -53,7 +53,7 @@ impl Steward {
         let at = |kind: RecordKind, statuses: Vec<RecordStatus>| -> Result<_> {
             let page = RecordsPage {
                 kind,
-                project: None,
+                within: None,
                 statuses: Some(statuses),
                 loop_id: None,
                 before: None,

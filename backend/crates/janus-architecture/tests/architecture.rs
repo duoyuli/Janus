@@ -1319,7 +1319,6 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("lead-role", "lead-employee", false),
     // A project, and who does the work in it.
     ("/api/workspaces", "/api/projects", false),
-    ("/api/runs/workspaces", "/api/runs/projects", false),
     ("ConfigKind::Workspace", "ConfigKind::Project", false),
     ("Workspace", "Project", true),
     ("WorkspaceMember", "Seat", false),

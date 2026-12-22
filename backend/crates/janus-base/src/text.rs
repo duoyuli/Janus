@@ -219,6 +219,18 @@ impl Clock {
         }
     }
 
+    /// A moment past or to come at the end of a row, in as little as says it: the time today,
+    /// 「昨天」 or how many days ago this week, else the day. It says nothing that ages within the
+    /// day (「刚刚」, 「5 分钟前」): a list is read again when something changes, not as time passes.
+    pub fn brief(&self, ms: i64, lang: Lang) -> String {
+        match self.days_ago(ms) {
+            0 => self.time(ms),
+            n @ 2..=6 => tr!(lang, "{n} 天", "{n}d"),
+            n if n < 0 => self.date_time(ms, lang),
+            _ => self.day(ms, lang),
+        }
+    }
+
     /// Midnight of today in the zone, and the minute of the day now.
     pub fn today(&self) -> (i64, i64) {
         let Ok(now) = jiff::Timestamp::from_millisecond(self.now) else { return (0, 0) };
@@ -479,6 +491,17 @@ mod tests {
         assert_eq!(excerpt(&code, 200).as_deref(), Some("- 第一项说明了很多事情\n- 第二项"));
         assert_eq!(excerpt(&format!("{body}\n\n补一句。"), 200), None, "nearly all of it");
         assert_eq!(excerpt("## 只有标题\n\n| a |\n|---|", 200), None);
+    }
+
+    /// A row's time says the time today and the day before that, never an age of minutes.
+    #[test]
+    fn a_rows_time_is_as_short_as_says_it() {
+        let day = 86_400_000;
+        let clock = Clock { now: 20 * day + 3_600_000, zone: jiff::tz::TimeZone::UTC };
+        let said: Vec<String> =
+            [1, 0, -1, -2, -6, -7].iter().map(|d| clock.brief((20 + d) * day + 60_000, Lang::Zh)).collect();
+        assert_eq!(said, ["明天 00:01", "00:01", "昨天", "2 天", "6 天", "1月14日"]);
+        assert_eq!(clock.brief(18 * day, Lang::En), "2d");
     }
 
     #[test]

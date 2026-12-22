@@ -5,7 +5,7 @@
 use super::archive::{archive_in, employee_in, put_in};
 use super::history::store::keep_version;
 use super::history::{Edit, Editor};
-use super::{Employee, initials};
+use super::{Employee, Face};
 use crate::Library;
 use crate::loops::LoopDef;
 use crate::preset::{Preset, used_in};
@@ -113,28 +113,6 @@ pub struct SuggestionView {
 pub enum ChangeView {
     Merge { from: Vec<Face>, into: Face, duty: Option<String> },
     Archive { who: Face },
-}
-
-/// A digital employee as its tile shows it.
-#[derive(Serialize)]
-pub struct Face {
-    pub id: String,
-    pub name: String,
-    pub color: String,
-    pub initials: String,
-    pub avatar: String,
-}
-
-impl From<&Employee> for Face {
-    fn from(e: &Employee) -> Face {
-        Face {
-            id: e.id.clone(),
-            name: e.name.clone(),
-            color: e.color.clone(),
-            initials: initials(&e.initials, &e.name),
-            avatar: e.avatar.clone(),
-        }
-    }
 }
 
 impl Library {

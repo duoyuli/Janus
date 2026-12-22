@@ -54,6 +54,7 @@ impl Solos {
         LoopGlance {
             awake: self.loop_awake(&d),
             paused: d.state == LoopState::Paused,
+            next: self.next_wake_at(&d),
             title: d.title(),
             id: d.id,
             project: d.project,

@@ -36,9 +36,8 @@ wire_enum! {
 }
 
 impl RecordStatus {
-    /// The statuses of the runs that may ask the person something: the ones the inbox reads, the
-    /// run list's 「需要关注」 (`GET /api/records?attention=1`), and the other runs whose asks the
-    /// steward's conversation is told of. A queued run asks nothing until it has waited long.
+    /// The statuses of the runs that may ask the person something: the ones the inbox reads, and
+    /// the other runs whose asks the steward's conversation is told of. A queued run asks nothing until it has waited long.
     pub const ASKING: [RecordStatus; 6] = [
         RecordStatus::Queued,
         RecordStatus::Starting,

@@ -48,12 +48,13 @@ async fn a_retry_without_progress_pauses_the_run() {
     // The lists say so too, and do not count it as at work (D1).
     let listed = h.app.holding.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!((listed[0].label.text.as_str(), listed[0].at_work), ("已暂停", false));
-    assert!(h.app.holding.working_projects().unwrap().is_empty(), "the sidebar does not mark its project at work");
+    let working = |h: &Harness| h.app.holding.sidebar(Lang::Zh).unwrap().projects[0].working;
+    assert_eq!(working(&h), 0, "the sidebar does not count it as at work in its project");
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(started(&events(&h.app, &run), "T1").len(), 2, "paused: no attempt starts");
     act(&h, &run, json!({ "type": "resume" }));
     let listed = h.app.holding.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
-    assert_eq!((listed[0].label.text.as_str(), listed[0].at_work), ("干活中", true));
+    assert_eq!((listed[0].label.text.as_str(), listed[0].at_work, working(&h)), ("干活中", true, 1));
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let opened = started(&events(&h.app, &run), "T1");
     assert_eq!(opened.len(), 3);

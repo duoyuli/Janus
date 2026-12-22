@@ -42,7 +42,7 @@ use janus_base::text::{Clock, clip};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
-use janus_kernel::records::{RecordRow, RecordsPage};
+use janus_kernel::records::{RecordRow, RecordsPage, Within};
 use janus_library::employee::Employee;
 use janus_library::project::Project;
 use janus_model::record::RecordKind;
@@ -325,7 +325,7 @@ impl Steward {
                 .collect();
             let page = RecordsPage {
                 kind: RecordKind::Goal,
-                project: Some(p.id.clone()),
+                within: Some(Within::Project(p.id.clone())),
                 statuses: None,
                 loop_id: None,
                 before: None,

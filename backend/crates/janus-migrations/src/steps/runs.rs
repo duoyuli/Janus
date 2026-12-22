@@ -54,6 +54,14 @@ pub const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT 
 /// Data version 35.
 pub const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
              CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);";
+
+/// Data version 136: the sidebar sorts every goal run and chat by project from these alone
+/// (`RecordsDb::record_heads`).
+pub const RECORD_HEADS: &str = "CREATE INDEX IF NOT EXISTS runs_heads
+               ON runs (json_extract(snapshot, '$.project.id'), created_at, id, status);
+             CREATE INDEX IF NOT EXISTS solos_heads
+               ON solos (kind, json_extract(snapshot, '$.project.id'), created_at, id, status);";
+
 /// Data version 78: a collaborator's `board_post` is progress or a note; what it has to wait on the
 /// lead for is a question. Blockers from before read as notes.
 pub const BOARD_POSTS_HAVE_NO_BLOCKER: &str = "UPDATE events SET data = json_set(data, '$.kind', 'note')

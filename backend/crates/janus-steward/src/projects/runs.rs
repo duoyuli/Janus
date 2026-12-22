@@ -694,6 +694,7 @@ mod tests {
             title: name.into(),
             paused: false,
             awake: false,
+            next: None,
         };
         let defs =
             || vec![def("l0", "t3", "巡检"), def("l1", "t1", "巡检"), def("l2", "t2", "巡检"), def("l3", "t3", "周报")];

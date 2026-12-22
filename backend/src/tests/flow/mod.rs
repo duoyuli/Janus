@@ -62,6 +62,7 @@ mod quota;
 mod retract;
 mod rework;
 mod seats;
+mod sidebar;
 mod start;
 mod steward;
 mod steward_catch_up;

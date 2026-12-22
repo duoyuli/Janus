@@ -201,10 +201,5 @@ async fn runs_and_solos_are_each_reached_under_their_own_prefix() {
     let deleted = mac(&h.app).delete(format!("http://{}/api/runs/{chat}", h.app.k.cfg.addr)).send().await.unwrap();
     assert_eq!(deleted.status(), 404, "a chat is not deleted as a run");
     assert!(h.app.k.db.record(&chat).unwrap().is_some());
-    let (_, goals) = get(&h.app, "/api/runs").await;
-    let (_, chats) = get(&h.app, "/api/solos?kind=chat").await;
-    assert!(goals.contains(&run) && !goals.contains(&chat), "{goals}");
-    assert!(chats.contains(&chat) && !chats.contains(&run), "{chats}");
-    assert_eq!(get(&h.app, "/api/solos").await.0, 400, "a Solo list names its kind");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

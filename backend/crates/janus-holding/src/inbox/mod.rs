@@ -103,7 +103,7 @@ impl Holding {
         for kind in KINDS {
             let page = RecordsPage {
                 kind,
-                project: None,
+                within: None,
                 statuses: Some(RecordStatus::ASKING.to_vec()),
                 loop_id: None,
                 before: None,
@@ -307,7 +307,7 @@ impl std::fmt::Display for NotInInbox {
 impl std::error::Error for NotInInbox {}
 
 /// How pressing a colour of the inbox is, to pick a project row's from its entries'.
-fn pressing(t: janus_base::pill::Tone) -> u8 {
+pub(crate) fn pressing(t: janus_base::pill::Tone) -> u8 {
     use janus_base::pill::Tone::*;
     match t {
         Red => 4,

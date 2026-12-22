@@ -1,4 +1,5 @@
-//! Where goal runs and Solos meet for the person (`Holding`): the lists (`lists`), the inbox,
+//! Where goal runs and Solos meet for the person (`Holding`): the lists (`lists`), the
+//! sidebar (`sidebar`), the inbox,
 //! where an action on either goes (`dispatch`), deleting one or an agent (`delete`), and closing
 //! the idlest session when someone waits for a seat. Each kind answers
 //! for its own records through `janus_ports::Holds`, and serves its own sessions' MCP servers
@@ -9,7 +10,7 @@ mod delete;
 mod dispatch;
 pub mod inbox;
 mod lists;
-mod store;
+mod sidebar;
 
 use janus_agents::Agents;
 use janus_base::lang::Lang;

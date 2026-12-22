@@ -19,10 +19,20 @@ use serde_json::Value;
 pub mod chats;
 pub mod solos;
 
+/// Where the records a list asks for were made.
+#[derive(Clone, Debug)]
+pub enum Within {
+    /// This project, by id, also when it was removed since.
+    Project(String),
+    /// No project: the temporary chats.
+    Loose,
+}
+
 /// Which records a list asks for (`Db::records_page`).
 pub struct RecordsPage {
     pub kind: RecordKind,
-    pub project: Option<String>,
+    /// Only those made there; `None` for anywhere.
+    pub within: Option<Within>,
     /// Only runs in one of these states; `None` for any.
     pub statuses: Option<Vec<RecordStatus>>,
     /// Only the runs or the chats this Loop dispatched.
@@ -237,6 +247,16 @@ pub struct DispatchedRecord {
     pub owner: LogOwner,
 }
 
+/// A goal run or a chat as far as its place in the lists goes (`RecordsDb::record_heads`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordHead {
+    pub id: String,
+    pub owner: LogOwner,
+    /// The project it was made in, by id; `None` for a temporary chat.
+    pub project: Option<String>,
+    pub status: RecordStatus,
+}
+
 /// Event kinds as a SQL list, `'a', 'b'`: queries name kinds through `EventKind`, never as text.
 pub fn sql_kinds(kinds: &[EventKind]) -> String {
     kinds.iter().map(|k| format!("'{}'", k.as_str())).collect::<Vec<_>>().join(", ")
@@ -364,6 +384,14 @@ pub trait RecordsDb {
     /// repeats a run, however many were created in the same millisecond.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)>;
+
+    /// Every goal run and chat there is, newest first, in the order `records_page` pages them; read
+    /// from the indexes `runs_heads` and `solos_heads` alone, so none of their snapshots is opened.
+    fn record_heads(&self) -> Result<Vec<RecordHead>>;
+
+    /// When each record of `ids` last logged anything (ms), by id: the end of each log, one lookup
+    /// each.
+    fn last_logged(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, i64>>;
 
     /// The runs and Solos still working (starting or running) in directory `workdir`, oldest first.
     fn active_in(&self, workdir: &str) -> Result<Vec<RecordRow>>;
@@ -557,37 +585,34 @@ impl RecordsDb for Db {
 
     fn records(&self, kind: RecordKind) -> Result<Vec<RecordRow>> {
         Ok(self
-            .records_page(&RecordsPage { kind, project: None, statuses: None, loop_id: None, before: None, limit: 50 })?
+            .records_page(&RecordsPage { kind, within: None, statuses: None, loop_id: None, before: None, limit: 50 })?
             .0)
     }
 
     fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)> {
         let conn = self.conn();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
+        let project = "json_extract(snapshot, '$.project.id')";
+        let (within, project) = match &page.within {
+            None => ("?2 IS NULL".to_string(), None),
+            Some(Within::Project(id)) => (format!("{project} = ?2"), Some(id)),
+            Some(Within::Loose) => (format!("?2 IS NULL AND COALESCE({project}, '') = ''"), None),
+        };
         // A run's kind is always a goal (?1 named there only so both take the same parameters).
+        let of_kind = match page.kind {
+            RecordKind::Goal => "?1 IS NOT NULL",
+            RecordKind::Solo(_) => "kind = ?1",
+        };
+        let rest = format!(
+            "WHERE {of_kind} AND {within}
+               AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
+               AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
+               AND (?7 IS NULL OR loop_id = ?7)
+             ORDER BY created_at DESC, id DESC LIMIT ?5"
+        );
         let (sql, row): (String, fn(&rusqlite::Row<'_>) -> rusqlite::Result<RecordRow>) = match page.kind {
-            RecordKind::Goal => (
-                select_runs(
-                    "WHERE ?1 IS NOT NULL
-                       AND (?2 IS NULL OR json_extract(snapshot, '$.project.id') = ?2)
-                       AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
-                       AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
-                       AND (?7 IS NULL OR loop_id = ?7)
-                     ORDER BY created_at DESC, id DESC LIMIT ?5",
-                ),
-                run_row,
-            ),
-            RecordKind::Solo(_) => (
-                select_solos(
-                    "WHERE kind = ?1
-                       AND (?2 IS NULL OR json_extract(snapshot, '$.project.id') = ?2)
-                       AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
-                       AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
-                       AND (?7 IS NULL OR loop_id = ?7)
-                     ORDER BY created_at DESC, id DESC LIMIT ?5",
-                ),
-                solo_row,
-            ),
+            RecordKind::Goal => (select_runs(&rest), run_row),
+            RecordKind::Solo(_) => (select_solos(&rest), solo_row),
         };
         let mut stmt = conn.prepare(&sql)?;
         let statuses = page
@@ -595,13 +620,37 @@ impl RecordsDb for Db {
             .as_ref()
             .map(|s| serde_json::to_string(&s.iter().map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default());
         let rows = stmt.query_map(
-            params![page.kind.as_str(), page.project, time, id, page.limit as i64 + 1, statuses, page.loop_id],
+            params![page.kind.as_str(), project, time, id, page.limit as i64 + 1, statuses, page.loop_id],
             row,
         )?;
         let mut runs: Vec<RecordRow> = rows.collect::<rusqlite::Result<_>>()?;
         let more = runs.len() > page.limit;
         runs.truncate(page.limit);
         Ok((runs, more))
+    }
+
+    fn record_heads(&self) -> Result<Vec<RecordHead>> {
+        self.rows(
+            RECORD_HEADS,
+            params![LogOwner::Run.as_str(), LogOwner::Solo.as_str(), SoloKind::Chat.as_str()],
+            |r| {
+                Ok(RecordHead {
+                    id: r.get(0)?,
+                    owner: wire(r, 1, LogOwner::parse)?,
+                    project: r.get::<_, Option<String>>(2)?.filter(|id| !id.is_empty()),
+                    status: wire(r, 3, RecordStatus::parse)?,
+                })
+            },
+        )
+    }
+
+    fn last_logged(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, i64>> {
+        self.rows(
+            "SELECT value, (SELECT ts FROM events WHERE record_id = value ORDER BY seq DESC LIMIT 1) AS at
+             FROM json_each(?1) WHERE at IS NOT NULL",
+            params![serde_json::to_string(ids)?],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
     }
 
     fn active_in(&self, workdir: &str) -> Result<Vec<RecordRow>> {
@@ -723,9 +772,16 @@ impl RecordsDb for Db {
     }
 }
 
-/// Run `?1`'s events that also match `filter`, oldest first. The rows are read under the
-/// connection's lock and their JSON parsed after it is let go: a long run's log took the one
-/// connection for as long as it took to parse every event, and held every other query up.
+/// `RecordsDb::record_heads`. The expression is the one the two indexes are on, so SQLite takes it
+/// from them; left to choose, it takes the indexes in order of time and opens every snapshot.
+const RECORD_HEADS: &str = "
+    SELECT id, ?1 AS owner, json_extract(snapshot, '$.project.id') AS project, status, created_at
+    FROM runs INDEXED BY runs_heads
+    UNION ALL
+    SELECT id, ?2, json_extract(snapshot, '$.project.id'), status, created_at
+    FROM solos INDEXED BY solos_heads WHERE kind = ?3
+    ORDER BY created_at DESC, id DESC";
+
 /// The table a record of `owner` is a row of.
 fn table_of(owner: LogOwner) -> &'static str {
     match owner {
@@ -734,6 +790,9 @@ fn table_of(owner: LogOwner) -> &'static str {
     }
 }
 
+/// Run `?1`'s events that also match `filter`, oldest first. The rows are read under the
+/// connection's lock and their JSON parsed after it is let go: a long run's log took the one
+/// connection for as long as it took to parse every event, and held every other query up.
 fn read_events(db: &Db, filter: &str, params: impl rusqlite::Params) -> Result<Vec<Event>> {
     let raw: Vec<(Event, Option<String>)> = {
         let conn = db.conn();
@@ -777,7 +836,7 @@ mod tests {
             loop {
                 let page = RecordsPage {
                     kind: RecordKind::Goal,
-                    project: project.map(str::to_owned),
+                    within: project.map(|id| Within::Project(id.into())),
                     statuses: None,
                     loop_id: None,
                     before,
@@ -804,7 +863,7 @@ mod tests {
         db.set_run_status("r000", RecordStatus::Interrupted).unwrap();
         let waiting = RecordsPage {
             kind: RecordKind::Goal,
-            project: None,
+            within: None,
             statuses: Some(vec![RecordStatus::Interrupted, RecordStatus::Delivered]),
             loop_id: None,
             before: None,
@@ -812,6 +871,56 @@ mod tests {
         };
         let (runs, _) = db.records_page(&waiting).unwrap();
         assert_eq!(runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["r000"]);
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// The heads are the goal runs and the chats, newest first, each with its project, and are read
+    /// from the indexes alone: a snapshot is long, and there may be thousands.
+    #[test]
+    fn heads_are_read_without_opening_a_snapshot() {
+        let (db, path) = temp_db("record-heads");
+        let own = |id: &str| json!({ "project": { "id": id } });
+        db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &own("w1"), 1).unwrap();
+        db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &own("w1"), 2).unwrap();
+        db.insert_record("c2", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &json!({}), 3).unwrap();
+        db.insert_record("l1", RecordKind::Solo(SoloKind::Loop), "", "/tmp", &own("w1"), 4).unwrap();
+        db.insert_record("m1", RecordKind::Solo(SoloKind::Consolidation), "", "/tmp", &own("w1"), 5).unwrap();
+        let heads: Vec<_> =
+            db.record_heads().unwrap().into_iter().map(|h| (h.id, h.owner.as_str(), h.project)).collect();
+        let w1 = Some("w1".to_string());
+        assert_eq!(
+            heads,
+            [("c2".into(), "solo", None), ("c1".into(), "solo", w1.clone()), ("r1".to_string(), "run", w1)],
+            "no Loop's session, no consolidation"
+        );
+        let plan: Vec<String> = db
+            .rows(&format!("EXPLAIN QUERY PLAN {RECORD_HEADS}"), params!["run", "solo", "chat"], |r| r.get(3))
+            .unwrap();
+        for index in ["runs_heads", "solos_heads"] {
+            assert!(plan.iter().any(|p| p.contains(&format!("COVERING INDEX {index}"))), "{index}: {plan:?}");
+        }
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// The temporary chats are a list of their own; when a record last logged anything is the end
+    /// of its log, and a record with none has no time.
+    #[test]
+    fn loose_chats_page_apart_and_a_log_ends_at_its_last_event() {
+        let (db, path) = temp_db("loose-page");
+        let chat = RecordKind::Solo(SoloKind::Chat);
+        db.insert_record("in", chat, "", "/tmp", &json!({ "project": { "id": "w" } }), 2).unwrap();
+        db.insert_record("out", chat, "", "/tmp", &json!({}), 1).unwrap();
+        let ids = |within| {
+            let page = RecordsPage { kind: chat, within, statuses: None, loop_id: None, before: None, limit: 9 };
+            db.records_page(&page).unwrap().0.into_iter().map(|r| r.id).collect::<Vec<_>>()
+        };
+        assert_eq!((ids(None), ids(Some(Within::Loose))), (vec!["in".into(), "out".to_string()], vec!["out".into()]));
+        assert_eq!(ids(Some(Within::Project("w".into()))), ["in"]);
+        for ts in [5, 7] {
+            let e = janus_model::record::log::ev(EventKind::RunRenamed, Actor::User, "");
+            db.insert_event(&Event { ts, ..e.into_event("in", LogOwner::Solo) }).unwrap();
+        }
+        assert_eq!(db.last_logged(&["in", "out"]).unwrap(), [("in".to_string(), 7)].into());
         let _ = std::fs::remove_dir_all(path);
     }
 

@@ -214,7 +214,11 @@ CREATE INDEX memory_revisions_project ON memory_revisions (project, change);
 CREATE INDEX solos_loop ON solos (loop_id, created_at) WHERE loop_id IS NOT NULL;
 CREATE UNIQUE INDEX solos_dispatch_key
            ON solos (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
+CREATE INDEX runs_heads
+               ON runs (json_extract(snapshot, '$.project.id'), created_at, id, status);
+CREATE INDEX solos_heads
+               ON solos (kind, json_extract(snapshot, '$.project.id'), created_at, id, status);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 135;
+PRAGMA user_version = 136;
 COMMIT;

@@ -290,7 +290,7 @@ impl Memories {
     fn memory_facts(&self, project: &str) -> Result<MemoryFacts> {
         let (delivered, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
             kind: RecordKind::Goal,
-            project: Some(project.to_string()),
+            within: Some(janus_kernel::records::Within::Project(project.to_string())),
             statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
             loop_id: None,
             before: None,
@@ -312,7 +312,7 @@ impl Memories {
             .db
             .records_page(&janus_kernel::records::RecordsPage {
                 kind: RecordKind::Solo(SoloKind::Consolidation),
-                project: Some(project.to_string()),
+                within: Some(janus_kernel::records::Within::Project(project.to_string())),
                 statuses: None,
                 loop_id: None,
                 before: None,
@@ -342,7 +342,7 @@ impl Memories {
         let since = last.map_or(0, |d| d.created_at);
         let (runs, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
             kind: RecordKind::Goal,
-            project: Some(project.to_string()),
+            within: Some(janus_kernel::records::Within::Project(project.to_string())),
             statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
             loop_id: None,
             before: None,

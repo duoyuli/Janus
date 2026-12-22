@@ -51,7 +51,7 @@ async fn sent(app: &Arc<App>, words: &str, goal: &str) -> String {
 fn dispatched_run(app: &App) -> String {
     let page = janus_kernel::records::RecordsPage {
         kind: RecordKind::Goal,
-        project: Some("ws".into()),
+        within: Some(janus_kernel::records::Within::Project("ws".into())),
         statuses: None,
         loop_id: None,
         before: None,

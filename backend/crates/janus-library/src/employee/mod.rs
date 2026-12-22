@@ -17,6 +17,7 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_agents::kinds::AgentKind;
 use janus_agents::session_options::employee_session;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
@@ -24,6 +25,7 @@ use janus_base::util::now_ms;
 use janus_kernel::told::{Happened, Listener};
 use janus_model::employee::file::EmployeeFile;
 use janus_model::employee::seeds::EmployeeSeed;
+use janus_model::who::One;
 use janus_store::ConfigKind;
 use janus_store::Setting;
 use serde::{Deserialize, Serialize};
@@ -583,6 +585,53 @@ impl Listener for Library {
     fn heard(&self, what: Happened<'_>) {
         if let Happened::AgentGone(agent) = what {
             janus_base::config::logged(self.unbind_agent(agent), "unbinding a deleted agent's employees");
+        }
+    }
+}
+
+/// Someone as their tile shows them: a digital employee, or an Agent itself.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Face {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub initials: String,
+    /// The hash of its picture; empty shows the initials.
+    pub avatar: String,
+    /// What an Agent itself runs on, whose logo is its tile; left out for a digital employee.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_kind: Option<AgentKind>,
+}
+
+impl From<&Employee> for Face {
+    fn from(e: &Employee) -> Face {
+        Face {
+            id: e.id.clone(),
+            name: e.name.clone(),
+            color: e.color.clone(),
+            initials: initials(&e.initials, &e.name),
+            avatar: e.avatar.clone(),
+            agent_kind: None,
+        }
+    }
+}
+
+impl Library {
+    /// `one` as their tile shows them; someone deleted since goes by their id.
+    pub fn face(&self, one: &One) -> Face {
+        let gone = || Face::from(&Employee { id: one.id().into(), name: one.id().into(), ..Employee::default() });
+        match one {
+            One::Employee(id) => self.employee(id).map_or_else(|_| gone(), |e| Face::from(&e)),
+            One::Agent(id) => match self.agents.agent(id) {
+                Ok(agent) => Face {
+                    name: agent.name.clone(),
+                    initials: initials("", &agent.name),
+                    agent_kind: Some(agent.kind),
+                    ..gone()
+                },
+                Err(_) => gone(),
+            },
         }
     }
 }

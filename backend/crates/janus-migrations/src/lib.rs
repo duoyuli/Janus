@@ -835,6 +835,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config("agent"), field: "outOfQuotaAt", default: || serde_json::Value::Null },
         ],
     },
+    Migration {
+        version: 136,
+        name: "任务和对话加一条给侧栏用的索引（runs_heads、solos_heads：项目、创建时间、id、状态），排侧栏时不用打开每条记录的快照。已有的数据不变",
+        steps: &[Step::Sql(steps::runs::RECORD_HEADS)],
+    },
 ];
 
 /// The data version this build reads and writes.

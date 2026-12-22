@@ -173,6 +173,11 @@ impl Solos {
         def.state != LoopState::Paused && self.loop_at_work(def)
     }
 
+    /// When Loop `def` wakes next by itself (ms), if its clock is set.
+    pub(crate) fn next_wake_at(&self, def: &LoopDef) -> Option<i64> {
+        self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| t.next).map(|(at, _)| at)
+    }
+
     /// Whether a wake of Loop `def` is under way, paused or not.
     fn loop_at_work(&self, def: &LoopDef) -> bool {
         self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some())
@@ -216,20 +221,10 @@ impl Solos {
         };
         let mut view = serde_json::to_value(def)?;
         view["title"] = json!(def.title());
-        let person = self.library.person(&def.by).ok();
-        let name = person.as_ref().map_or(def.by.id(), |p| p.name.as_str());
-        view["byName"] = json!(name);
-        // Who watches, as its picture is drawn; an Agent itself by what it runs.
-        view["byPerson"] = json!({
-            "name": name,
-            "color": person.as_ref().map(|p| p.color.as_str()).unwrap_or_default(),
-            "initials": janus_library::employee::initials(person.as_ref().map_or("", |p| p.initials.as_str()), name),
-            "avatar": person.as_ref().map(|p| p.avatar.as_str()).unwrap_or_default(),
-            "agentKind": match &def.by {
-                One::Agent(id) => self.agents.agent(id).ok().map(|a| a.kind),
-                One::Employee(_) => None,
-            },
-        });
+        // Who watches, as its picture is drawn.
+        let face = self.library.face(&def.by);
+        view["byName"] = json!(face.name);
+        view["byPerson"] = json!(face);
         view["day"] = json!(self.loop_day(def, next)?);
         view["status"] = json!({
             "phase": phase.as_str(),
