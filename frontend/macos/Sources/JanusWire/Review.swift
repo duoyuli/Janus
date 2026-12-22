@@ -41,8 +41,7 @@ package struct Delivery {
     package var mergeNote: String { d["merge"]["note"].str }
     /// The files this round changed.
     package var changed: [String] { d["changed"].strings }
-    /// What Janus found: unfinished subtasks, independent verifications that did not confirm a subtask,
-    /// library tools the lead called after delegating; each with the subtask it is about, if any.
+    /// What Janus found: unfinished subtasks, files changed outside the working directory, library tools the lead called after delegating; each with the subtask it is about, if any.
     var risks: [(subtask: String?, text: String)] { d["risks"].array.map { ($0["subtask"].string, $0["text"].str) }.filter { !$0.text.isEmpty } }
     package var evidence: [JSON] { d["evidence"].array }
 

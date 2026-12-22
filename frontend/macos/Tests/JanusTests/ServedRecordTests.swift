@@ -83,29 +83,26 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(st.session(.subtask("T1")).quiet == nil, "a busy turn waiting on the person is not quiet")
 }
 
-/// A subtask's evidence reads as the server pairs and counts it, its independent verifier apart with
-/// its own conclusion; a completed negative review is not an approval.
-@Test func aSubtasksEvidenceAndItsVerifierReadAsServed() throws {
-    // Each line once, by place; the rows, the verification and the result's checks name them.
+/// A subtask's evidence reads as the server pairs and counts it, the issues found with it as
+/// the server words them.
+@Test func aSubtasksEvidenceAndItsIssuesReadAsServed() throws {
+    // Each line once, by place; the rows and the result's checks name them.
     let st = Served.Record(["subtasks": [servedSubtask("T2", status: "succeeded", ["checks": [["criterion": "测试通过", "passed": true, "method": "test", "evidence": "ok"]], "risks": ["没有覆盖负数"]])],
                        "checkMethods": [["text": "测试", "tone": "green", "icon": "checkmark.seal", "help": "h"],
-                                        ["text": "未核对", "tone": "gray", "icon": "minus.circle", "help": "h"],
-                                        ["text": "命令", "tone": "blue", "icon": "terminal", "help": "h"]],
+                                        ["text": "未核对", "tone": "gray", "icon": "minus.circle", "help": "h"]],
                        "checkLines": [["mark": "passed", "method": 0, "criterion": "测试通过", "evidence": "", "noEvidence": "没有给出证据", "folds": false, "voice": "v"],
-                                      ["mark": "unchecked", "method": 1, "criterion": "有保护", "evidence": "", "folds": false, "voice": "v"],
-                                      ["mark": "failed", "method": 2, "criterion": "边界通过", "evidence": "panic", "folds": false, "voice": "v"]],
+                                      ["mark": "unchecked", "method": 1, "criterion": "有保护", "evidence": "", "folds": false, "voice": "v"]],
                        "checks": ["4": [0]],
                        "evidence": ["T2": ["criteria": 2, "passed": 1, "counts": "测试 1 条", "reminders": [],
                                            "rows": [["n": 1, "line": 0], ["n": 2, "line": 1]],
-                                           "verifications": [["subtask": "V1", "status": "succeeded", "verdict": "rejected", "verdictPill": ["text": "判定：需要修改", "tone": "red"], "passed": false, "lines": [2]]]]]],
+                                           "issues": [["id": "I1", "what": "负数会崩", "basis": "传 -1 会 panic", "by": "小周", "pill": ["text": "负责人不改", "tone": "amber"], "reason": "用户只传正数"]]]]],
                       events: [])
     #expect(st.subtasks["T2"]?.checks.first?["method"].str == "test" && st.subtasks["T2"]?.risks == ["没有覆盖负数"])
     let e = try #require(st.evidence["T2"])
     #expect(e.rows.map(\.n) == [1, 2] && e.rows[1].line.mark == .unchecked, "a criterion nothing answered keeps its row")
     #expect(e.rows[0].line.method == CheckView.Method(text: "测试", tone: .green, icon: "checkmark.seal", help: "h") && e.rows[0].line.noEvidence == "没有给出证据")
-    let v = try #require(e.verifications.first)
-    #expect(v.subtask == "V1" && v.verdictPill?.0 == "判定：需要修改" && v.verdictPill?.1 == .red && !v.passed, "completed negative review is not an approval, its verdict shown as the server words it")
-    #expect(v.checks.first?.method.text == "命令" && v.checks.first?.mark == .failed, "a verifier's checks are the lines the server wrote")
+    let i = try #require(e.issues.first)
+    #expect(i.id == "I1" && i.what == "负数会崩" && i.basis == "传 -1 会 panic" && i.by == "小周" && i.pill == ("负责人不改", .amber) && i.reason == "用户只传正数")
     #expect(st.checks[4] == [e.rows[0].line], "the result's checks and the subtask's first row are the same line")
 }
 
@@ -183,7 +180,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 
 @Test func everyStatusTheServerSendsIsACase() {
     let scheduler = ["pending", "running", "blocked", "succeeded", "failed", "cancelled", "skipped_by_decision"]
-    let derived = ["ready", "assigned", "verifying", "verification_failed", "waiting_for_input", "waiting_for_approval"]
+    let derived = ["ready", "assigned", "waiting_for_input", "waiting_for_approval"]
     for s in scheduler + derived { #expect(SubtaskStatus(rawValue: s) != nil, "\(s)") }
     let runs = ["queued", "starting", "running", "delivered", "accepted", "cancelled", "failed", "interrupted"]
     for s in runs { #expect(RunStatus(s) != .unknown, "\(s)") }

@@ -100,10 +100,9 @@ package struct PostRow: View {
         .padding(.top, 6)
     }
 
-    /// A result or a verdict in a line: whose it is and what they say; all of it, with its numbers
-    /// and the checks a verification ran, once opened.
+    /// A result, or what a critique found, in a line: whose it is and what they say; all of it,
+    /// with its numbers, once opened.
     private var result: some View {
-        let t = post.subtask.flatMap { st.subtasks[$0] }
         let w = run.who(post.by)
         // Nothing folded: whole where there is more to it than the line says.
         let more = post.text.contains("\n") || !post.lines.isEmpty || !post.meta.isEmpty
@@ -120,7 +119,6 @@ package struct PostRow: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if !post.text.isEmpty { MarkdownText(text: post.text) }
                     if !post.meta.isEmpty { Text(verbatim: post.meta).font(.note).foregroundStyle(Color.faint) }
-                    if let t, !t.verifies.isEmpty { CheckLines(lines: st.checks[post.seq] ?? []) }
                     lines
                     if !inTopic, let subtask = post.subtask {
                         Button(L.text("打开 \(subtask)")) { run.showSubtask(subtask) }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)

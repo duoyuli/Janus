@@ -178,7 +178,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../../backend/crates/janus-view/src/page.rs").standardizedFileURL, encoding: .utf8)
     let fn = try #require(page.firstMatch(of: try Regex(#"(?s)pub fn event_mark\(.*?EventMark \{ icon"#)))
-    let icons = Set(page[fn.range].matches(of: try Regex(#"=> "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
+    let icons = Set(page[fn.range].matches(of: try Regex(#"=> (?:\{\s*)?"(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(EventMark.Icon.allCases.map(\.rawValue)) == icons)
 }
 

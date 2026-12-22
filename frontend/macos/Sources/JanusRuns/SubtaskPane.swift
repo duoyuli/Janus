@@ -101,7 +101,7 @@ struct SubtaskBrief: View {
 }
 
 /// What came of it: each try and why it ended, the result in the executor's words, what was checked
-/// and how, those who verified it, what it left behind.
+/// and how, the issues found with it (those it found, for a critique), what it left behind.
 struct SubtaskResult: View {
     let run: RecordModel
     let st: Served.Record
@@ -128,10 +128,9 @@ struct SubtaskResult: View {
                 Note(text: L.text("最近一次核对没有通过：\n\(t.verificationFailures.map { "· \($0)" }.joined(separator: "\n"))"), tone: .red)
             }
             if !t.summary.isEmpty { MarkdownText(text: t.summary) }
-            if !t.accept.isEmpty || !t.checks.isEmpty {
-                PartTitle(L.text("验收标准"))
-                EvidenceBody(st.evidence[t.id] ?? SubtaskEvidence(), of: t)
-            }
+            let evidence = st.evidence[t.id] ?? SubtaskEvidence()
+            if !t.accept.isEmpty || !t.checks.isEmpty { PartTitle(L.text("验收标准")) }
+            if !t.accept.isEmpty || !t.checks.isEmpty || !evidence.issues.isEmpty { EvidenceBody(evidence, of: t) }
             if !t.evidence.isEmpty {
                 PartTitle(L.text("做的人交的其他证据"))
                 ForEach(t.evidence.indices, id: \.self) { i in
@@ -235,6 +234,7 @@ struct TraceLine: View {
         case .handoff: "arrow.left.arrow.right"
         case .question: "questionmark"
         case .escalate: "arrow.up"
+        case .write: "pencil"
         case .reply: "arrowshape.turn.up.left"
         case .flag: "flag"
         case .delivered: "shippingbox"

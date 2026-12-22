@@ -161,9 +161,7 @@ package struct SubtaskState {
     package let evidence: [String]
     /// The risks the executor reported with its result.
     package let risks: [String]
-    package let verifies: String
     let handoff: String
-    package let verdict: Verdict?
     /// Where the finished result disagrees with what the subtask left in the working directory.
     package let traceGaps: [String]
     /// What else its traces showed, no mismatch (files changed outside the working directory),
@@ -188,9 +186,7 @@ package struct SubtaskState {
         summary = j["summary"].str
         evidence = j["evidence"].strings
         risks = j["risks"].strings
-        verifies = j["verifies"].str
         handoff = j["handoff"].str
-        verdict = j["verdict"].string.flatMap(Verdict.init(rawValue:))
         traceGaps = j["traceGaps"].strings
         traceNotes = j["traceNotes"].strings
     }
@@ -382,7 +378,7 @@ extension Served {
         package var timeline: ServedTimeline?
         /// The run page's own lines and lists around the board, as the server writes them.
         package var page = ServedPage()
-        /// The checks events carry (a result, a verification), by seq, as the server writes them
+        /// The checks events carry (a result), by seq, as the server writes them
         /// (the view's `checks`, lines of its `checkLines`).
         package var checks: [Int: [CheckView]] = [:]
         /// Each subtask's topic, who is at work and what waits on the person, beside the lead's conversation.
@@ -728,7 +724,7 @@ package struct EventMark {
     /// The symbol's name (`event_mark` in `backend/crates/janus-view/src/page.rs`).
     package enum Icon: String, CaseIterable {
         case created, stop, pause, start, next, assign, fail, retry, reopen, submit, done, output, handoff
-        case question, escalate, reply, flag, delivered, blocked, forward, waiting, tool, route, quote
+        case question, escalate, write, reply, flag, delivered, blocked, forward, waiting, tool, route, quote
         case hand, interrupt, warning, stall, split, dot
     }
 

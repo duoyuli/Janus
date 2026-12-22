@@ -5,7 +5,7 @@ import JanusWire
 import SwiftUI
 
 // How acceptance evidence is shown: each criterion with how it was checked and the evidence, then the
-// independent verification, the trace gaps and the risks apart from it. Marks repeat what the text
+// issues found, the trace gaps and the risks apart from it. Marks repeat what the text
 // already says, so dark mode, VoiceOver and a black-and-white screenshot keep the meaning
 // (docs/architecture/20261206-macos_run_page.md#evidence_methods).
 
@@ -61,23 +61,23 @@ package struct CheckLines: View {
 }
 
 /// Everything recorded about whether a piece of work holds: what it was checked against and how, what
-/// disagrees with the working directory, those who verified it, and the risks its executor named.
+/// disagrees with the working directory, the issues found with it, and the risks its executor named.
 package struct EvidenceBody: View {
     let checks: [CheckView]
     /// 「测试 1 条、命令 2 条」.
     let counts: String
     let reminders: [String]
-    let verifications: [VerificationRecord]
+    let issues: [IssueLine]
     let gaps: [String]
     let notes: [String]
     let risks: [String]
 
-    /// As the delivery recorded it.
-    package init(_ record: DeliveryAcceptance) {
+    /// As the delivery recorded it, with the issues as they stand now.
+    init(_ record: DeliveryAcceptance, issues: [IssueLine]) {
         checks = record.checks
         counts = record.counts
         reminders = record.reminders
-        verifications = record.verifications
+        self.issues = issues
         gaps = record.traceGaps
         notes = record.traceNotes
         risks = record.risks
@@ -88,7 +88,7 @@ package struct EvidenceBody: View {
         checks = evidence.rows.map(\.line)
         counts = t.checks.isEmpty ? "" : evidence.counts
         reminders = evidence.reminders
-        verifications = evidence.verifications
+        issues = evidence.issues
         gaps = t.traceGaps
         notes = t.traceNotes
         risks = t.risks
@@ -101,9 +101,9 @@ package struct EvidenceBody: View {
             if !counts.isEmpty { Text(verbatim: L.text("证据：\(counts)")).font(.note).foregroundStyle(Color.faint).selectable() }
             if !reminders.isEmpty { Note(text: list(L.text("提醒（不影响是否通过）："), reminders)) }
             if !notes.isEmpty { Note(text: notes.joined(separator: "\n")) }
-            if !verifications.isEmpty {
-                PartTitle(L.text("独立验证"))
-                VerificationList(records: verifications)
+            if !issues.isEmpty {
+                PartTitle(L.text("问题"))
+                IssueList(issues: issues)
             }
             if !risks.isEmpty {
                 PartTitle(L.text("做的人说的风险"))
@@ -127,25 +127,23 @@ package struct PartTitle: View {
     }
 }
 
-/// The subtasks that verified a subtask independently, each with its own conclusion, checks, evidence and
-/// risks, kept apart from what the executor reported.
-struct VerificationList: View {
-    let records: [VerificationRecord]
+/// Issues, each with where it stands, what it rests on, who found it and why it stays when it does.
+struct IssueList: View {
+    let issues: [IssueLine]
 
     var body: some View {
-        ForEach(records) { v in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    SubtaskId(v.subtask)
-                    Text(verbatim: [v.label, v.verdictPill?.0].compactMap { $0 }.joined(separator: " · ")).font(.note)
-                        .foregroundStyle(v.passed ? Color.dim : .you)
+        ForEach(issues) { i in
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    SubtaskId(i.id)
+                    Text(verbatim: i.pill.0).font(.note).foregroundStyle(i.pill.1.needsPerson ? Color.you : .faint)
                 }
-                if !v.summary.isEmpty { Text(MD.inline(v.summary)).selectable().fixedSize(horizontal: false, vertical: true) }
-                CheckLines(lines: v.checks)
-                ForEach(v.evidence.indices, id: \.self) { i in
-                    Text(MD.inline(v.evidence[i])).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
+                Text(MD.inline(i.what)).selectable().fixedSize(horizontal: false, vertical: true)
+                Text(MD.inline(L.text("依据：\(i.basis)"))).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: L.text("\(i.by) 发现")).font(.note).foregroundStyle(Color.faint)
+                if !i.reason.isEmpty {
+                    Text(MD.inline(L.text("负责人不改：\(i.reason)"))).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
                 }
-                RiskList(risks: v.risks)
             }
         }
     }
@@ -206,7 +204,7 @@ package struct AcceptanceRow: View {
             .accessibilityLabel(record?.voice(open: open) ?? "\(task.id) \(task.title) \(metrics)")
             if open {
                 Group {
-                    if let record { EvidenceBody(record) } else { EvidenceBody(now, of: task) }
+                    if let record { EvidenceBody(record, issues: now.issues) } else { EvidenceBody(now, of: task) }
                 }
                 .padding(.leading, 17).padding(.bottom, 6)
             }

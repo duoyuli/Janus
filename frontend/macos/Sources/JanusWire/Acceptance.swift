@@ -3,8 +3,8 @@ import JanusBase
 
 // Acceptance evidence as the server groups it (`evidence` and `delivery` of the run's view,
 // `backend/crates/janus-view/src/evidence.rs`): each subtask's checks against its criteria with the method
-// counts and reminders, its independent verifications, and the delivery's per-subtask rows. The app
-// decodes and draws them; whether a subtask passed stays with `subtask.succeeded` and `verification.*`
+// counts and reminders, the issues found with its work, and the delivery's per-subtask rows. The app
+// decodes and draws them; whether a subtask passed stays with `subtask.succeeded`
 // (docs/architecture/20261206-macos_run_page.md#evidence_methods).
 
 /// A criterion with the check that answered it, as the server writes it (`CheckLine`,
@@ -66,34 +66,27 @@ package struct CriterionCheck: Identifiable {
     }
 }
 
-/// An independent verifier's judgment on the target subtask (`verdict` in `evidence.rs`).
-package enum Verdict: String {
-    case approved, rejected, inconclusive
-}
+/// Something found wrong with the work, as the server words it (`IssueView`,
+/// `backend/crates/janus-view/src/issues.rs`).
+package struct IssueLine: Identifiable {
+    package let id: String
+    /// What is wrong, in the words of whoever found it.
+    package let what: String
+    package let basis: String
+    /// Who found it, by name.
+    package let by: String
+    /// Where it stands.
+    package let pill: (String, Tone)
+    /// Why the lead leaves it as it is; empty when it did not say so.
+    package let reason: String
 
-/// One independent verification of a subtask: a subtask whose `verifies` names it, with its own result,
-/// as the server gives it (now, or as the delivery recorded it).
-package struct VerificationRecord: Identifiable {
-    package let subtask: String
-    package let label: String
-    /// The verdict as the server words it, in its colour (`verdictPill`); none before it gave one.
-    package let verdictPill: (String, Tone)?
-    package let passed: Bool
-    package let summary: String
-    package let checks: [CheckView]
-    package let evidence: [String]
-    package let risks: [String]
-    package var id: String { subtask }
-
-    init(_ j: JSON, lines: [CheckView]) {
-        subtask = j["subtask"].str
-        label = j["label"].str
-        verdictPill = j["verdictPill"].exists ? servedPill(j["verdictPill"]) : nil
-        passed = j["passed"].bool ?? false
-        summary = j["summary"].str
-        checks = CheckView.list(j["lines"], in: lines)
-        evidence = j["evidence"].strings
-        risks = j["risks"].strings
+    init(_ j: JSON) {
+        id = j["id"].str
+        what = j["what"].str
+        basis = j["basis"].str
+        by = j["by"].str
+        pill = servedPill(j["pill"])
+        reason = j["reason"].str
     }
 }
 
@@ -105,7 +98,8 @@ package struct SubtaskEvidence {
     package var counts = ""
     package var reminders: [String] = []
     package var rows: [CriterionCheck] = []
-    package var verifications: [VerificationRecord] = []
+    /// The issues found with its work; for a critique, those it found.
+    package var issues: [IssueLine] = []
 
     package init() {}
 
@@ -116,7 +110,7 @@ package struct SubtaskEvidence {
         counts = j["counts"].str
         reminders = j["reminders"].strings
         rows = j["rows"].array.compactMap { CriterionCheck($0, lines: lines) }
-        verifications = j["verifications"].array.map { VerificationRecord($0, lines: lines) }
+        issues = j["issues"].array.map(IssueLine.init)
     }
 }
 
@@ -152,14 +146,12 @@ package struct DeliveryAcceptance: Identifiable {
     package let strength: EvidenceStrength
     /// 「通过 4 / 5 条 · 测试 1 条、命令 2 条、推理判断 1 条」.
     package let metrics: String
-    /// Inline text, not colour: the status when it is not success, and risks, trace gaps and
-    /// reminders when there are any.
+    /// Inline text, not colour: the status when it is not success, and open issues, risks, trace
+    /// gaps and reminders when there are any.
     package let markers: [String]
-    /// Starts open when a criterion failed, a trace gap exists, or an independent verification did
-    /// not pass.
+    /// Starts open when a criterion failed, a trace gap exists, or an issue with it is still open.
     package let needsAttention: Bool
     package let checks: [CheckView]
-    package let verifications: [VerificationRecord]
     package let traceGaps: [String]
     /// What its traces showed that is no mismatch, in the server's words: listed, never a marker.
     package let traceNotes: [String]
@@ -179,7 +171,6 @@ package struct DeliveryAcceptance: Identifiable {
         markers = j["markers"].strings
         needsAttention = j["needsAttention"].bool ?? false
         checks = CheckView.list(j["lines"], in: lines)
-        verifications = j["verifications"].array.map { VerificationRecord($0, lines: lines) }
         traceGaps = j["traceGaps"].strings
         traceNotes = j["traceNotes"].strings
         risks = j["risks"].strings

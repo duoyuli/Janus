@@ -1,10 +1,8 @@
 /* Swift localization keys. Interpolated values use Foundation format specifiers. */
 " · 上下文 %@" = " · Context: %@";
 " · 峰值 %@" = " · Peak: %@";
-" · 独立验证：" = " · Independent verification: ";
 " · 负责人" = " · Lead";
 " · 负责人：%@" = " · Lead: %@";
-" · 验证没通过 %lld" = " · Verification failures: %lld";
 "%@\n选项：%@" = "%@\nOptions: %@";
 "%@ %@：%@" = "%@ %@: %@";
 "%@ %lld 条" = "%@: %lld";
@@ -16,7 +14,6 @@
 "%@ · %lld 个会话" = "%@ · Sessions: %lld";
 "%@ · 尝试 %lld · sha256 %@…" = "%@ · Attempt %lld · SHA-256 %@…";
 "%@ 失败：%@" = "%@ failed: %@";
-"%@ 未确认（%@）" = "%@ unconfirmed (%@)";
 "%@ 没有权限模式：工具直接执行，不经审批，能改工作目录里的文件。" = "%@ has no permission modes: tools run without approval and can change files in the working directory.";
 "%@ 的校验和不符，可能下载不完整" = "The checksum for %@ does not match. The download may be incomplete.";
 "%@ 轮" = "%@";
@@ -374,7 +371,6 @@
 "查找 Skill" = "Find Skills";
 "查看" = "View";
 "忽略" = "Ignore";
-"核对中" = "Verifying";
 "根据推理或自我判断得到的结果，不是运行得到的结果" = "Result based on reasoning or judgment without an executed check";
 "检查" = "Inspection";
 "检查 Janus 的系统权限" = "Review Janus Permissions";
@@ -425,8 +421,6 @@
 "源文本" = "Source";
 "满足" = "Satisfied";
 "独立检查变更，寻找风险与反例" = "Independently review changes for risks and counterexamples";
-"独立验证" = "Independent Verification";
-"独立验证 %@" = "Independently verifies %@";
 "环境变量" = "Environment Variables";
 "现在" = "Now";
 "现在处理" = "Handle Now";
@@ -592,7 +586,6 @@
 "问题" = "Question";
 "阻塞" = "Blocked";
 "隔离方式" = "Isolation";
-"需要修改" = "Changes Requested";
 "项目目录" = "Project Directory";
 "预览" = "Preview";
 "风险" = "Risks";
@@ -602,8 +595,6 @@
 "首次通过 %@" = "Passed first time: %@";
 "验收标准" = "Acceptance Criteria";
 "验收通过" = "Accept Delivery";
-"验证没通过" = "Verification failed";
-"验证没通过 %@" = "Verification failures: %@";
 "高级设置" = "Advanced Settings";
 "默认模型" = "Default Model";
 "（%@）" = " (%@)";
@@ -660,10 +651,7 @@
 "正在运行的是另一个版本的 Janus 服务（%@），应用是 %@。停掉它，应用就启动这个版本自带的服务。" = "The running Janus service is version %@ and this app is %@. Stop it, and the app will start the service it ships with.";
 "重新打开 Janus" = "Reopen Janus";
 "测不出来" = "Can't Detect";
-"依据 %@ 的意见" = "On %@'s findings";
 "负责人的说明：%@" = "Lead's note: %@";
-"没有独立验证" = "No independent verification";
-" · 没有独立验证" = " · No independent verification";
 "%@的记录、子任务、输出和日志都会删除，找不回来。还没合并回分支的改动先存成补丁；你的目录和已合并的结果不受影响。" = "The records, subtasks, outputs, and logs of %@ are deleted for good. Changes not merged back to the branch are saved as a patch first; your folder and merged results stay as they are.";
 "Git 仓库 %@" = "Git repository %@";
 "分支 %@" = "branch %@";
@@ -958,9 +946,7 @@
 "现在更新 Janus？" = "Update Janus now?";
 "还有任务或对话在跑。更新会重开 Janus 并中断它们，重开后任务自动接着做。" = "Runs or chats are still going. Updating reopens Janus and interrupts them; runs pick up on their own after it reopens.";
 "执行 %@" = "work %@";
-"验证 %@" = "verification %@";
 "返工 %@" = "rework %@";
-"每次尝试从开始到结束的时间相加；同时进行的尝试各算各的。验证是独立验证的尝试，返工是失败后或负责人发回后的再次尝试" = "Each attempt's time from start to end, added up; attempts that ran side by side each count. Verification is the attempts of Independent Verification; rework is any attempt after a failure or one the lead sent back.";
 
 /* Digital employees by group, employee files, 招聘顾问 */
 "创建 %@" = "Create %@";
@@ -1490,7 +1476,7 @@
 "负责人拆解目标" = "The lead breaks the goal down";
 "团队的负责人接下目标，拆成子任务，每个都写明验收标准，再派给合适的数字员工。" = "The team's lead takes the goal, splits it into subtasks, each with its acceptance criteria, and assigns them to the right digital employees.";
 "数字员工各自动手" = "Digital employees get to work";
-"每名数字员工的计划、思考和每一处改动都看得见。写代码的不给自己打分：另一名数字员工独立验证。" = "You can see every digital employee's plan, thinking and every change. Whoever writes the code doesn't grade it: another digital employee verifies it independently.";
+"每名数字员工的计划、思考和每一处改动都看得见。写代码的不给自己打分：交付之前，另一名数字员工先来挑错。" = "You can see every digital employee's plan, thinking and every change. Whoever writes the code doesn't grade it: before it is delivered, another digital employee looks for what is wrong with it.";
 "只有该你拍板的事才来找你" = "Only your calls come to you";
 "负责人能定的自己定，遇到只有你能回答的才问你。点一个选项，就是你的回答。" = "The lead decides what it can and asks you only what only you can answer. Click an option, and that is your answer.";
 "等你的事都在收件箱" = "Everything waiting for you is in the Inbox";
@@ -1950,6 +1936,9 @@
 "以后 %@ 额度用完都这样换，不再问我" = "Always switch this way when %@ runs out, without asking";
 "做的人交的其他证据" = "Other evidence it handed in";
 "做的人说的风险" = "Risks it named";
+"依据：%@" = "Basis: %@";
+"%@ 发现" = "Found by %@";
+"负责人不改：%@" = "The lead leaves it as it is: %@";
 "前面的内容都保留。负责人会知道谁来了、谁走了；走的人做完的事都在。" = "Everything so far stays. The lead is told who joined and who left; what they finished stays too.";
 "前面的对话都保留。%@ 不能当负责人，要选一位能当的。" = "The conversation stays. %@ can’t lead, so pick someone who can.";
 "前面的对话都保留。%@ 已经了解情况，默认由它当负责人。" = "The conversation stays. %@ knows the work already and leads unless you pick another.";

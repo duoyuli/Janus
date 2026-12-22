@@ -69,10 +69,14 @@ package enum EventKind: String {
     case subtaskSplitRequested = "subtask.split_requested"
     case subtaskSkippedByDecision = "subtask.skipped_by_decision"
     case subtaskReopened = "subtask.reopened"
-    // Verification
-    case verificationStarted = "verification.started"
-    case verificationPassed = "verification.passed"
-    case verificationFailed = "verification.failed"
+    // Critiques and what they found
+    case critiqueOpened = "critique.opened"
+    case critiqueStalled = "critique.stalled"
+    case critiqueSettled = "critique.settled"
+    case issueRaised = "issue.raised"
+    case issueResolved = "issue.resolved"
+    case issueDeclined = "issue.declined"
+    case issueSentBack = "issue.sent_back"
     // Sessions
     case memberStatus = "member.status"
     case memberSeatWaited = "member.seat_waited"

@@ -26,14 +26,14 @@ package struct UsageScope: Equatable {
 }
 
 /// Where the collaborators' time went (`TimeSplit` in the server): each attempt's wall-clock time
-/// as work, verification or rework.
+/// as work, critique or rework.
 package struct UsageTime: Equatable {
     package var workMs = 0
-    package var verifyMs = 0
+    package var critiqueMs = 0
     package var reworkMs = 0
 
     static func server(_ j: JSON) -> UsageTime {
-        UsageTime(workMs: j["workMs"].int ?? 0, verifyMs: j["verifyMs"].int ?? 0, reworkMs: j["reworkMs"].int ?? 0)
+        UsageTime(workMs: j["workMs"].int ?? 0, critiqueMs: j["critiqueMs"].int ?? 0, reworkMs: j["reworkMs"].int ?? 0)
     }
 }
 

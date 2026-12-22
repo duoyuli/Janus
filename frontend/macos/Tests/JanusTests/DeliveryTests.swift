@@ -35,9 +35,8 @@ import Testing
     let row = DeliveryAcceptance(["subtask": "T3", "title": "清理旧构建", "status": "succeeded", "criteria": 5, "passed": 4,
                                   "counts": "测试 1 条、命令 2 条", "metrics": "通过 4 / 5 条 · 测试 1 条、命令 2 条",
                                   "markers": ["提醒 1 条"], "needsAttention": true,
-                                  "strength": ["ran": 3, "read": 0, "said": 1, "text": "运行 3 · 只是说法 1"],
-                                  "verifications": [["subtask": "V1", "status": "succeeded", "verdict": "rejected", "passed": false]]], lines: [])
-    #expect(row.needsAttention && row.strength.total == 4 && row.verifications.first?.passed == false)
+                                  "strength": ["ran": 3, "read": 0, "said": 1, "text": "运行 3 · 只是说法 1"]], lines: [])
+    #expect(row.needsAttention && row.strength.total == 4)
     #expect(row.voice(open: true) == expectedCopy("T3，清理旧构建，通过 4 / 5 条，测试 1 条、命令 2 条，已展开，提醒 1 条", "T3, 清理旧构建, Passed 4 of 5, 测试 1 条、命令 2 条, Expanded, 提醒 1 条"))
 }
 
@@ -74,12 +73,11 @@ import Testing
                          "checks": [check(1, "调用方列全", "test", passed: true), check(2, "测试通过", "test", passed: true),
                                     check(3, "构建通过", "command", passed: true), check(4, "类型检查通过", "command", passed: true),
                                     check(5, "没有警告", "command", passed: true)],
-                         "verifications": [], "traceGaps": [], "risks": []]
-    let accept2: JSON = ["subtask": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "status": "verification_failed",
+                         "traceGaps": [], "risks": []]
+    let accept2: JSON = ["subtask": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "status": "failed",
                          "criteria": 3, "passed": 1, "methods": [["method": "inspection", "label": "检查", "count": 1], ["method": "reasoning", "label": "推理判断", "count": 1]],
                          "checks": [check(1, "新接口有测试", "test", passed: false), check(2, "旧调用方迁移", "inspection", passed: true),
                                     check(3, "性能不变", "reasoning", passed: false)],
-                         "verifications": [["subtask": "V1", "label": "验收没通过", "passed": false, "summary": "没有独立复现", "checks": [], "evidence": [], "risks": []]],
                          "traceGaps": ["T2 声称改了 shared.swift，但 diff 里没有"], "risks": ["没有跑集成测试"]]
     func served(_ record: JSON, _ extra: [String: JSON]) -> JSON {
         var j = record
@@ -106,7 +104,7 @@ import Testing
         "headline": "工作台按新密度拆好了，两个子任务都核对过。",
         "summary": "运行卡片一行摘要，账本和逐条验收页内展开。",
         "decisions": ["旧截图要不要按新折叠位置重拍？"],
-        "risks": ["T2：独立验证 V2 判定为「需要修改」，结论没有得到确认"],
+        "risks": ["T2 自己报告的风险：没有在真机上试过"],
         "changed": ["frontend/macos/Sources/JanusRuns/RunView.swift", "docs/architecture/20261031-frontend.md"],
         "leadEdits": ["docs/architecture/20261031-frontend.md"],
         "merge": ["state": "merged", "note": "结果已合并到 /tmp/repo 的分支 main（提交 3f2a91c）。"],
@@ -133,16 +131,16 @@ import Testing
         ]],
         "review": ["stage": "awaiting", "conflict": false, "full": true, "tone": "green", "requests": [], "signals": [
             ["source": "lead", "kind": "decision", "text": "旧截图要不要按新折叠位置重拍？"],
-            ["source": "janus", "kind": "risk", "text": "T2：独立验证 V2 判定为「需要修改」，结论没有得到确认", "subtask": "T2"],
+            ["source": "janus", "kind": "risk", "text": "T2 自己报告的风险：没有在真机上试过", "subtask": "T2"],
             ["source": "janus", "kind": "failed_checks", "text": "T2 有 2 条验收标准没通过", "subtask": "T2"],
             ["source": "janus", "kind": "trace_gaps", "text": "T2 的结果和工作目录对不上 1 处", "detail": "T2 声称改了 shared.swift，但 diff 里没有", "subtask": "T2"],
-            ["source": "janus", "kind": "lead_edits", "text": "负责人自己改了 1 个文件，没有子任务验收和独立验证", "detail": "docs/architecture/20261031-frontend.md"],
+            ["source": "janus", "kind": "lead_edits", "text": "负责人自己改了 1 个文件，没有经过子任务的验收", "detail": "docs/architecture/20261031-frontend.md"],
         ]],
     ], events: events)
     #expect(st.delivery?.subtasks.count == 2)
     try render("delivery-light", dark: false, width: 760, DeliveryCard(run: run, st: st))
     try render("delivery-dark", dark: true, width: 760, DeliveryCard(run: run, st: st))
-    // In the panel's width: folded, then every check, verification, trace gap and risk.
+    // In the panel's width: folded, then every check, issue, trace gap and risk.
     let rows = VStack(spacing: 0) { ForEach(st.orderedSubtasks, id: \.id) { AcceptanceRow(run: run, st: st, task: $0) } }
     for t in ["T1", "T2"] { run.subtaskOpen[t] = false }
     try render("criteria-folded-light", dark: false, width: 480, rows)

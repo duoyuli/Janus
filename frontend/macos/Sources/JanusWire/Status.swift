@@ -15,11 +15,10 @@ package enum RunStatus: String {
 }
 
 /// A subtask as the app shows it: the scheduler's states (`backend/crates/janus-model/src/run/status.rs`, `SubtaskStatus`)
-/// and the steps the app reads from events on the way (ready, assigned, verifying, waiting on
+/// and the steps the app reads from events on the way (ready, assigned, waiting on
 /// the person).
 package enum SubtaskStatus: String {
-    case pending, ready, assigned, running, verifying
-    case verificationFailed = "verification_failed"
+    case pending, ready, assigned, running
     case waitingForInput = "waiting_for_input"
     case waitingForApproval = "waiting_for_approval"
     case blocked, succeeded, failed, cancelled

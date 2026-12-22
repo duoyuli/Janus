@@ -468,21 +468,21 @@ extension Snapshots {
                             "rows": JSON.array((s.delivery?.subtasks ?? []).map { ["subtask": JSON($0.subtask), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]
                 } ?? .null,
                 // The check lines as the app holds them where they show: each event's (a result
-                // card, the audit page, a subtask's trace), each subtask page's rows and its independent
-                // verifications', and each delivery row's (docs/interfaces/20261206-http_api_run_views.md#run_view).
+                // card, the audit page, a subtask's trace), each subtask page's rows, and each delivery row's (docs/interfaces/20261206-http_api_run_views.md#run_view).
                 "checkLines": [
                     "byEvent": .object(Dictionary(uniqueKeysWithValues: s.checks.map { (String($0.key), JSON.array($0.value.map(check))) })),
-                    "evidence": .object(s.evidence.mapValues { e in
-                        ["rows": JSON.array(e.rows.map { check($0.line) }),
-                         "verifications": JSON.array(e.verifications.map { JSON.array($0.checks.map(check)) })] as JSON
-                    }),
+                    "evidence": .object(s.evidence.mapValues { e in JSON.array(e.rows.map { check($0.line) }) }),
                     "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.subtasks ?? []).map { ($0.subtask, JSON.array($0.checks.map(check))) })),
                 ],
+                // The issues each subtask's page lists, as it words them.
+                "issues": .object(s.evidence.filter { !$0.value.issues.isEmpty }.mapValues { e in
+                    JSON.array(e.issues.map { ["id": JSON($0.id), "what": JSON($0.what), "pill": JSON($0.pill.0), "reason": JSON($0.reason)] })
+                }),
                 "subtasks": JSON.array(s.orderedSubtasks.map { t in
                     ["id": JSON(t.id), "status": JSON(t.status.rawValue), "pill": JSON(t.pill.0), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
                      "attemptLabel": JSON(t.attemptLabel),
                      "problem": t.attempts.last?.problem?.json ?? .null,
-                     "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
+                     "question": JSON(t.question?.question),
                      "traceGaps": JSON.array(t.traceGaps.map { JSON($0) }),
                      "traceNotes": JSON.array(t.traceNotes.map { JSON($0) }),
                      "git": JSON(s.session(.subtask(t.id)).git)]
@@ -491,7 +491,7 @@ extension Snapshots {
                 "tokens": r.usage.run.tokens.total.map { JSON($0) } ?? .null,
                 // The collaborators' time as the usage section words it, and the numbers behind it.
                 "subtaskTime": JSON(r.usage.words.rows.first { $0.label == L.text("子任务") }?.value),
-                "subtaskMs": ["work": JSON(r.usage.time.workMs), "verify": JSON(r.usage.time.verifyMs), "rework": JSON(r.usage.time.reworkMs)],
+                "subtaskMs": ["work": JSON(r.usage.time.workMs), "critique": JSON(r.usage.time.critiqueMs), "rework": JSON(r.usage.time.reworkMs)],
                 // The run's wall-clock time right now, from the same displayed ledger and
                 // live judgement as the view: the end-to-end test checks it advances by the
                 // second without new events (docs/operations/20261213-e2e_scenarios.md#scenarios_runs).
