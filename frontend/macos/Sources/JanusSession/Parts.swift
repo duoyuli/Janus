@@ -147,7 +147,7 @@ package struct UserBubble: View {
                     if !text.isEmpty { Text(text).selectable().fixedSize(horizontal: false, vertical: true) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.pane))
+                .background(Color.said, in: RoundedRectangle(cornerRadius: Radius.pane))
                 if !via.isEmpty { Text(via).font(.fine).foregroundStyle(Color.faint) }
             }
             .frame(maxWidth: 560, alignment: .trailing)

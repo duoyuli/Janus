@@ -119,7 +119,7 @@ struct StewardWiki: View {
                 }
                 Spacer(minLength: 0)
                 if p["unseen"].truthy {
-                    Circle().fill(Color.ink).frame(width: 6, height: 6)
+                    Circle().fill(Color.accent).frame(width: 6, height: 6)
                         .accessibilityLabel(L.text("管家改过，你还没看"))
                 }
             }

@@ -175,7 +175,7 @@ private struct StewardMessage: View {
                 if !message["text"].str.isEmpty { Text(message["text"].str).selectable() }
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.pane))
+            .background(Color.said, in: RoundedRectangle(cornerRadius: Radius.pane))
             .help(message["at"].str)
             if let via = message["viaLabel"].string {
                 Text(L.text("来自\(via)")).font(.fine).foregroundStyle(Color.faint)

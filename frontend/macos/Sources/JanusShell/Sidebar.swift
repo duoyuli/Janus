@@ -297,8 +297,8 @@ struct SidebarRow<Lead: View, Trail: View>: View {
                         .accessibilityLabel(L.text("\(waiting) 件待处理"))
                 }
             }
-            .padding(.leading, 9).padding(.trailing, 8).frame(minHeight: 32)
-            .background(selected ? Color.ink.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .padding(.leading, inside ? 9 + sidebarInset : 9).padding(.trailing, 8).frame(minHeight: 32)
+            .background(selected ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -369,7 +369,7 @@ private struct ProjectHead: View {
                 }
         }
         .padding(.trailing, 2)
-        .background(on ? Color.ink.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(on ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         .hoverable(Radius.control)
         .padding(.top, 4)
         .contextMenu { if let p = store.project(group.id) { ProjectMenu(stores: stores, project: p) } }

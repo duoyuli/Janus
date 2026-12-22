@@ -147,7 +147,7 @@ package struct SessionBar: View {
     private func toggle(_ panel: RunPanel, _ symbol: String, _ label: String) -> some View {
         let on = run.panel == panel
         return IconButton(symbol: symbol, label: label, color: on ? .ink : .dim) { run.toggle(panel) }
-            .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(on ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .accessibilityAddTraits(on ? .isSelected : [])
     }
 

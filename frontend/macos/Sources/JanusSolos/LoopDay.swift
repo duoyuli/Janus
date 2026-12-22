@@ -58,7 +58,7 @@ struct LoopDays: View {
 
     private var present: some View {
         GeometryReader { g in
-            Color.ink.frame(width: 1, height: g.size.height).offset(x: Self.names + (g.size.width - Self.names) / 2)
+            Color.accent.frame(width: 1, height: g.size.height).offset(x: Self.names + (g.size.width - Self.names) / 2)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

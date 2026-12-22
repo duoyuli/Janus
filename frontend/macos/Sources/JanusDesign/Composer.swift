@@ -72,7 +72,7 @@ package struct Composer<Footer: View>: View {
         }
         .padding(large ? EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 14) : EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
         .background(Color.up, in: RoundedRectangle(cornerRadius: radius))
-        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.line2))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(editing ? Color.lineOn : .line2))
     }
 
     private var field: some View {

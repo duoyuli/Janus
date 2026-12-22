@@ -186,7 +186,7 @@ private struct EmployeeList: View {
             }
             .foregroundStyle(employee.archived ? Color.faint : .ink)
             .padding(.horizontal, 9).padding(.vertical, 6)
-            .background(on ? Color.ink.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

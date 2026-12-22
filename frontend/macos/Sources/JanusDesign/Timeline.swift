@@ -125,7 +125,7 @@ package struct Timeline: View {
                 }
                 Color.line.frame(width: 1, height: CGFloat(rows.count) * Self.height)
                 if let present {
-                    Color.ink.frame(width: 1, height: CGFloat(rows.count) * Self.height).offset(x: scale.x(present))
+                    Color.accent.frame(width: 1, height: CGFloat(rows.count) * Self.height).offset(x: scale.x(present))
                         .allowsHitTesting(false)
                 }
                 ForEach(ticks, id: \.self) { tick in

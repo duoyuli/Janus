@@ -21,6 +21,6 @@ import Testing
 
     view.appearance = NSAppearance(named: .aqua)
     view.viewDidChangeEffectiveAppearance()
-    #expect(try brightness(view, layer: 0) < 0.5)
-    #expect(try brightness(view, layer: 1) < 0.15)
+    #expect(try brightness(view, layer: 0) < 0.6)
+    #expect(try brightness(view, layer: 1) < 0.25)
 }

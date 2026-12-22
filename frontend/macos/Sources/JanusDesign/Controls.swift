@@ -16,7 +16,7 @@ package struct FilledButtonStyle: ButtonStyle {
         configuration.label
             .font(small ? .ui(13, .medium) : .ui(14, .medium))
             .lineLimit(1)
-            .foregroundStyle(configuration.role == .destructive && look != .primary ? Color.del : look == .primary ? Color.onInk : .ink)
+            .foregroundStyle(configuration.role == .destructive && look != .primary ? Color.del : look == .primary ? Color.onAccent : .ink)
             .padding(.horizontal, small ? 9 : 12)
             .frame(minHeight: small ? 24 : 30)
             .background(ground, in: shape)
@@ -30,7 +30,7 @@ package struct FilledButtonStyle: ButtonStyle {
         switch look {
         case .fill: .up2
         case .line: .clear
-        case .primary: .ink
+        case .primary: .accent
         }
     }
 }
@@ -153,10 +153,10 @@ package struct JanusToggleStyle: ToggleStyle {
     @Environment(\.isEnabled) private var enabled
 
     package func makeBody(configuration: Configuration) -> some View {
-        Capsule().fill(configuration.isOn ? Color.ink : .up2)
+        Capsule().fill(configuration.isOn ? Color.accent : .up2)
             .overlay { Capsule().strokeBorder(configuration.isOn ? .clear : Color.line2) }
             .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                Circle().fill(configuration.isOn ? Color.onInk : .faint).padding(3)
+                Circle().fill(configuration.isOn ? Color.onAccent : .faint).padding(3)
             }
             .frame(width: 36, height: 21)
             .animation(Motion.quick, value: configuration.isOn)
@@ -271,9 +271,9 @@ package struct SendButton: View {
             Group {
                 if busy { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)) }
             }
-            .foregroundStyle(Color.onInk)
+            .foregroundStyle(Color.onAccent)
             .frame(width: 32, height: 32)
-            .background(Color.ink, in: RoundedRectangle(cornerRadius: Radius.field))
+            .background(Color.accent, in: RoundedRectangle(cornerRadius: Radius.field))
             .opacity(enabled || busy ? 1 : 0.35)
             .contentShape(Rectangle())
         }

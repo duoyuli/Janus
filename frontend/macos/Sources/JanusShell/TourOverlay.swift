@@ -67,7 +67,7 @@ private struct TourLayer: View {
                     .onTapGesture {}
                 if let hole {
                     RoundedRectangle(cornerRadius: Radius.pane)
-                        .strokeBorder(Color.ink, lineWidth: step.action == nil ? 1.5 : 2.5)
+                        .strokeBorder(Color.accent, lineWidth: step.action == nil ? 1.5 : 2.5)
                         .frame(width: hole.width, height: hole.height)
                         .offset(x: hole.minX, y: hole.minY)
                         .allowsHitTesting(false)

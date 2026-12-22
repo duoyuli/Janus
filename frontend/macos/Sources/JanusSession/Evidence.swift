@@ -226,7 +226,7 @@ struct StrengthBar: View {
         if strength.total > 0 {
             let w: CGFloat = 56
             HStack(spacing: 0) {
-                Color.ink.frame(width: w * CGFloat(strength.ran) / CGFloat(strength.total))
+                Color.accent.frame(width: w * CGFloat(strength.ran) / CGFloat(strength.total))
                 Color.faint.frame(width: w * CGFloat(strength.read) / CGFloat(strength.total))
                 Color.line2.frame(width: w * CGFloat(strength.said) / CGFloat(strength.total))
             }

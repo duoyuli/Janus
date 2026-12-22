@@ -33,7 +33,7 @@ package struct SettingsView<StewardPane: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding([.top, .trailing, .bottom], 8)
         }
-        .background(Color.base)
+        .background(WindowGround())
         .onExitCommand { store.showingSettings = false }
     }
 
@@ -105,14 +105,14 @@ private struct NavRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 16)
+                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 16).foregroundStyle(on ? Color.accent : .dim)
                 Text(title).lineLimit(1)
                 Spacer(minLength: 0)
                 if waiting > 0 { Text(verbatim: "\(waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you) }
             }
             .foregroundStyle(on ? Color.ink : .dim)
             .padding(.horizontal, 8).frame(minHeight: 33)
-            .background(on ? Color.ink.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(on ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

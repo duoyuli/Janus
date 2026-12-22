@@ -3,39 +3,48 @@ import CoreText
 import JanusBase
 import SwiftUI
 
-// The look of Janus, light and dark (docs/architecture/20261206-macos_ui_conventions.md#design_tokens):
-// the interface itself is greys only, and color belongs to people, a digital employee's face, their
-// row of the timeline, the dots of who is at work. Two things besides people have a color: what waits
-// on the person (`you`) and a diff (`add`, `del`).
+// The look of Janus, light and dark (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).
+// Dark is quiet: greys, and color only for people, a digital employee's face, their row of the
+// timeline, the dots of who is at work. Light is clear and bright: its greys lean blue, and one
+// electric blue (`accent`) marks what to press and where one is; dark draws the same in `ink`.
+// In both, what waits on the person (`you`) and a diff (`add`, `del`) have a color of their own.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
 extension Color {
-    /// The window behind the panes: the sidebar, the bar over a page.
-    package static let base = Color(light: "#e7e8ea", dark: "#18191b")
+    /// The window behind the panes: the sidebar, the bar over a page (`WindowGround`).
+    package static let base = Color(light: "#e9eefc", dark: "#18191b")
     /// A page's own surface, on the base.
-    package static let pane = Color(light: "#fcfcfd", dark: "#212225")
+    package static let pane = Color(light: "#ffffff", dark: "#212225")
     /// What stands on a pane: a composer, a card, a field.
-    package static let up = Color(light: "#f0f1f3", dark: "#2a2b2f")
+    package static let up = Color(light: "#f4f7ff", dark: "#2a2b2f")
     /// What stands on `up`, and what is picked: a button, a tag, the chosen segment, code.
-    package static let up2 = Color(light: "#e3e4e7", dark: "#35363b")
+    package static let up2 = Color(light: "#e6ecfd", dark: "#35363b")
     /// A hairline.
-    package static let line = Color(light: "#0000001a", dark: "#ffffff14")
+    package static let line = Color(light: "#2a409a1f", dark: "#ffffff14")
     /// A line that has to be seen: round a composer, a field, a floating panel.
-    package static let line2 = Color(light: "#00000030", dark: "#ffffff26")
-    /// Text, and the ground of the main action.
-    package static let ink = Color(light: "#17181b", dark: "#eeeef0")
+    package static let line2 = Color(light: "#2a409a3d", dark: "#ffffff26")
+    /// The line round the composer being typed in.
+    package static let lineOn = Color(light: "#2f5bffb3", dark: "#ffffff26")
+    /// Text.
+    package static let ink = Color(light: "#0f1530", dark: "#eeeef0")
     /// Text beside the main text.
-    package static let dim = Color(light: "#55575f", dark: "#a9aab1")
+    package static let dim = Color(light: "#46507a", dark: "#a9aab1")
     /// Text that is there when looked for: times, hints, placeholders.
-    package static let faint = Color(light: "#6d6f78", dark: "#8b8c94")
-    /// Text on `ink`.
-    package static let onInk = Color(light: "#ffffff", dark: "#18191b")
+    package static let faint = Color(light: "#5a6485", dark: "#8b8c94")
+    /// The ground of the main action, a switch that is on, the present on a timeline.
+    package static let accent = Color(light: "#2f5bff", dark: "#eeeef0")
+    /// Text on `accent`.
+    package static let onAccent = Color(light: "#ffffff", dark: "#18191b")
+    /// The row of the page one is on, on the window.
+    package static let picked = Color(light: "#ffffff", dark: "#eeeef01c")
+    /// What the person said.
+    package static let said = Color(light: "#dfe7ff", dark: "#35363b")
     /// What waits on the person, or went wrong and needs them.
-    package static let you = Color(light: "#c93c1d", dark: "#ff7a5c")
+    package static let you = Color(light: "#c7330f", dark: "#ff7a5c")
     /// The ground under what waits on the person.
-    package static let youGround = Color(light: "#c93c1d14", dark: "#ff7a5c1f")
+    package static let youGround = Color(light: "#ff5a2a17", dark: "#ff7a5c1f")
     /// Lines added and removed.
-    package static let add = Color(light: "#0c7d4a", dark: "#4fc98a")
-    package static let del = Color(light: "#c22a3c", dark: "#ff7f8c")
+    package static let add = Color(light: "#067a47", dark: "#4fc98a")
+    package static let del = Color(light: "#cc2238", dark: "#ff7f8c")
 
     package init(hex: String) {
         self.init(nsColor: NSColor(hex: hex))
@@ -71,7 +80,7 @@ package enum Hue: Int, CaseIterable {
 
     package var color: Color { Self.colors[rawValue] }
 
-    private static let light = ["#5a5c64", "#2462d6", "#0c8450", "#b9590c", "#7440d2", "#087d8e", "#bb3370", "#7c7000"]
+    private static let light = ["#56608a", "#1f6bff", "#06965a", "#e06a0c", "#7d3cf5", "#0594ab", "#dd3a82", "#a89400"]
     private static let dark = ["#b9bac1", "#6fa8ff", "#55cf92", "#f29b52", "#b795ff", "#4cc9da", "#f388b5", "#d0c455"]
     private static let colors = zip(light, dark).map { Color(light: $0, dark: $1) }
 
@@ -188,6 +197,6 @@ extension View {
             .foregroundStyle(Color.ink, Color.dim, Color.faint)
             .buttonStyle(.fill)
             .toggleStyle(.janus)
-            .tint(Color.ink)
+            .tint(Color.accent)
     }
 }
