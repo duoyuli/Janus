@@ -40,6 +40,11 @@ package final class StartStore: StartsWork {
     /// What the server says of all that.
     package private(set) var draft: StartDraft?
     package private(set) var starting = false
+    /// The chat with 招聘顾问 opened from this page, and the page as it was left.
+    struct Recruiting {
+        let chat: String, place: StartPlace, project: String?, who: Who?
+    }
+    var recruiting: Recruiting?
 
     package init(root: AppStore) { self.root = root }
 
@@ -147,7 +152,14 @@ package final class StartStore: StartsWork {
         if let u = draft?.uncommitted, u.canCarry { body["carry"] = JSON(carry) }
         // As shown: a stand-in the page never mentioned is not used.
         if let shown = draft?.swap { body["swap"] = .object(shown.mapValues { JSON($0) }) }
-        guard await send(body, images: !images.isEmpty) else { return }
+        guard await send(body, images: !images.isEmpty) != nil else { return }
+        started()
+    }
+
+    /// What was put together here is under way: the page is empty again, and nobody recruited
+    /// later joins it.
+    func started() {
+        if recruiting?.place == place { recruiting = nil }
         text = ""
         images = []
         controls = [:]
@@ -161,21 +173,52 @@ package final class StartStore: StartsWork {
         _ = await send(["who": Who.one(one).json], images: false)
     }
 
+    package func recruit(with one: One) async {
+        let from = (place: place, project: project?.id, who: pickedWho)
+        guard let id = await send(["who": Who.one(one).json], images: false) else { return }
+        recruiting = Recruiting(chat: id, place: from.place, project: from.project, who: from.who)
+        // What it is wanted for, to go on from; the person sends it.
+        let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !wanted.isEmpty, let run = root.run, run.id == id, (run.sessionDrafts[.member("lead")] ?? "").isEmpty {
+            run.sessionDrafts[.member("lead")] = L.text("我想做的事：\(wanted)\n现有的数字员工里没有合适的，帮我看看缺什么人。")
+        }
+    }
+
+    package func recruits(_ id: String) -> Bool { recruiting?.chat == id }
+
+    package func join(_ ids: [String]) {
+        guard let from = recruiting else { return }
+        recruiting = nil
+        root.open(.start(from.place))
+        enter(from.place)
+        if from.place == .anywhere { pick(project: from.project) }
+        pickedWho = from.who
+        let new = ids.map(One.employee)
+        guard project != nil else {
+            if let one = new.first { pick(.one(one)) }
+            return
+        }
+        var crew = team ?? Crew(lead: nil, seats: who?.one.map { [Seat(who: $0)] } ?? [])
+        crew.seats += new.filter { !crew.has($0) }.map { Seat(who: $0) }
+        pick(root.settled(crew))
+    }
+
     package func prepare(_ who: Who, in project: String?) {
         if let project { root.open(.start(.project(project))) } else { root.open(.start(.anywhere)) }
         enter(project.map(StartPlace.project) ?? .anywhere)
         pick(who)
     }
 
-    private func send(_ body: JSON, images: Bool) async -> Bool {
+    /// The id of what it started, shown now; nil when it did not start.
+    private func send(_ body: JSON, images: Bool) async -> String? {
         do {
             let r = try await root.api.post("/api/start", body, timeout: images ? 120 : nil)
             await root.loadRuns()
             root.open(.record(r["id"].str, Owner(r["owner"].str)))
-            return true
+            return r["id"].str
         } catch {
             root.fail(error, context: L.text("没有开始"))
-            return false
+            return nil
         }
     }
 }

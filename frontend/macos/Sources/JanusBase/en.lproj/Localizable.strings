@@ -990,6 +990,9 @@
 "可以在对话里提议数字员工" = "Can propose digital employees in a chat";
 "不知道怎么写职责和指令？和招聘顾问聊聊你要做的事，它帮你设计好，你确认后创建。" = "Not sure what Duty and Instructions to write? Tell the Recruiter what you need done; it designs them and you create the ones you approve.";
 "找招聘顾问" = "Ask the Recruiter";
+"没有合适的人？找招聘顾问" = "Nobody suits? Ask the Recruiter";
+"加进刚才的队伍，接着开始" = "Add to Your Team and Continue";
+"我想做的事：%@\n现有的数字员工里没有合适的，帮我看看缺什么人。" = "What I want done: %@\nNone of my digital employees suits it. Who is missing?";
 "自动更新 GitHub 来源" = "Auto-Update GitHub Sources";
 "代码模式" = "Code Mode";
 "运行 %lld 条命令" = "Ran %lld commands";

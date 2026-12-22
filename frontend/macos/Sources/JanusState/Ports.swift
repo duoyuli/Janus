@@ -14,4 +14,12 @@ package protocol StartsWork: AnyObject {
     func chat(with one: One) async
     /// Show the start page set to `who`, in `project` when given.
     func prepare(_ who: Who, in project: String?)
+    /// Open a loose chat with 招聘顾问 (`one`) from the start page, where someone was missing: who
+    /// it creates can then join what was being put together there.
+    func recruit(with one: One) async
+    /// Whether chat `id` is that one.
+    func recruits(_ id: String) -> Bool
+    /// Back to the start page as it was, with employees `ids` in the team (the first of them, where
+    /// it is with one person).
+    func join(_ ids: [String])
 }

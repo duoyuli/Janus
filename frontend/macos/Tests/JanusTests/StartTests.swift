@@ -67,4 +67,32 @@ struct StartTests {
         await start.start()
         #expect(start.text == "加个除法" && !start.starting && !stores.root.problems.isEmpty)
     }
+
+    /// Whoever 招聘顾问 creates for a team put together here joins it: the page is back as it was
+    /// left, even when another project's was opened in between.
+    @Test func whoWasRecruitedJoinsTheTeam() {
+        let stores = self.stores(), start = stores.start, s = stores.root
+        s.employees = [Employee(["id": "new", "name": "新人", "agent": "a"])]
+        start.enter(.project("p1"))
+        start.recruiting = .init(chat: "c1", place: .project("p1"), project: "p1", who: .one(.agent("a")))
+        #expect(start.recruits("c1") && !start.recruits("c2"))
+        start.enter(.project("p2"))
+        start.join(["new"])
+        #expect(start.project?.id == "p1" && s.screen == .start(.project("p1")))
+        #expect(start.team?.seats.map(\.who) == [.agent("a"), .employee("new")])
+        #expect(!start.recruits("c1"), "once")
+    }
+
+    /// The team went ahead without waiting: whoever is created later has nothing left to join. A
+    /// start from another page leaves it.
+    @Test func whoIsRecruitedAfterTheStartJoinsNothing() {
+        let start = self.stores().start
+        start.recruiting = .init(chat: "c1", place: .project("p1"), project: "p1", who: .one(.agent("a")))
+        start.enter(.project("p2"))
+        start.started()
+        #expect(start.recruits("c1"))
+        start.enter(.project("p1"))
+        start.started()
+        #expect(!start.recruits("c1"))
+    }
 }

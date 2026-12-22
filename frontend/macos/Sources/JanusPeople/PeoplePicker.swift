@@ -5,7 +5,8 @@ import JanusWire
 import SwiftUI
 
 /// Everyone who may be picked, to search by name or by what they do: the Agents, then the digital
-/// employees most at work lately, the rest behind one click.
+/// employees most at work lately, the rest behind one click. When nobody suits, 招聘顾问 designs who
+/// is missing.
 package struct PeopleList: View {
     let store: AppStore
     let picked: (One) -> Bool
@@ -31,6 +32,17 @@ package struct PeopleList: View {
             if store.everyone.count > Self.first {
                 TextField(L.text("找人：名字或职责"), text: $query).field().focused($searching).padding(.horizontal, 3).padding(.bottom, 2)
             }
+            if store.hasRecruiter {
+                Button(action: recruit) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "person.badge.plus").foregroundStyle(Color.dim).frame(width: 24)
+                        Text(L.text("没有合适的人？找招聘顾问"))
+                    }
+                    .pickRow()
+                }
+                .buttonStyle(.plain).hoverable(Radius.control)
+                .help(L.text("说说你要做的事，它设计好数字员工，你确认后创建"))
+            }
             if !agents.isEmpty {
                 PickSection("Agent")
                 ForEach(agents, id: \.self, content: row)
@@ -51,6 +63,12 @@ package struct PeopleList: View {
             }
         }
         .onAppear { searching = true }
+    }
+
+    /// A form this list is in gives way to the chat.
+    private func recruit() {
+        guard store.sheet == nil || confirmDiscard() else { return }
+        Task { await store.chatWithRecruiter() }
     }
 
     private func found(_ people: [One]) -> [One] {

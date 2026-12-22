@@ -17,7 +17,7 @@ struct PeopleSettingsView: View {
         SettingsPage(L.text("数字员工和团队"), width: 1000) {
             switch store.settingsPeople {
             case .employees:
-                if store.employee(AppStore.recruiter)?.archived == false {
+                if store.hasRecruiter {
                     Menu(L.text("找招聘顾问")) {
                         Button(L.text("聊聊要做的事，设计一组人")) { Task { await store.chatWithRecruiter() } }
                         Button(L.text("看看名单，该合并谁、归档谁")) { Task { await agents.askTidy() } }

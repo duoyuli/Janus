@@ -367,6 +367,11 @@ package final class Snapshots {
             if store.proposalSheet?.picked.contains(arg) == true { store.proposalSheet?.picked.remove(arg) } else { store.proposalSheet?.picked.insert(arg) }
         case "proposal-agent": store.proposalSheet?.agent = arg
         case "proposal-create": await store.createProposed()
+        // The created card's 「加进刚才的队伍，接着开始」, where the chat was opened from the start page.
+        case "proposal-join":
+            if let r = store.run, let start = store.startsWork, start.recruits(r.id) {
+                for case .proposal(let p) in r.shown.lines.values where !p.created.isEmpty { start.join(p.created.map(\.id)) }
+            }
         case "proposal-decline": if let r = store.run, let open = openProposal(r) { await store.declineProposal(r, proposal: open) }
         // A group's menu: `group-bind <group>|<agent>`, `group-rename <from>|<to>`.
         case "group-bind":

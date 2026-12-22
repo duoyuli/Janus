@@ -251,6 +251,10 @@ struct ProposalCard: View {
                     }
                 }
                 .font(.note)
+                // They were missing from what was about to start: on with that, with them in it.
+                if !card.created.isEmpty, let start = run.store.startsWork, start.recruits(run.id) {
+                    Button(L.text("加进刚才的队伍，接着开始")) { start.join(card.created.map(\.id)) }.buttonStyle(.primary)
+                }
             }
         }
         .slab(waits: open)

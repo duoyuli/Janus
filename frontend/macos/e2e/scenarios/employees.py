@@ -77,7 +77,7 @@ def history(ctx, c, t):
 
 @scenario("employees")
 def employees(ctx, c):
-    """数字员工按分组列出：默认数字员工各在自己的组；整组改名和换 Agent、导出成文件；招聘顾问在对话里用工具交出团队，用户在对话里勾选后创建，或者不要这一批"""
+    """数字员工按分组列出：默认数字员工各在自己的组；整组改名和换 Agent、导出成文件；招聘顾问在对话里用工具交出团队，用户在对话里勾选后创建，从开始页去找的一键加进刚才的队伍，或者不要这一批"""
     t = ctx.team("employees", members=("m1",))
     setup = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     groups = {rid: setup[rid]["group"] for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", t.member("m1"))}
@@ -145,8 +145,12 @@ def employees(ctx, c):
         # A chat starts only on an agent that passed its check, as in Settings.
         ctx.api("POST", f"/api/agents/{t.member_agent['id']}/check")
         wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(t.member_agent["id"]) == "ok", "Agent 检查通过", 90)
-        st = ctx.app.until(lambda s: (s.get("run") or {}).get("chat"), "应用打开和招聘顾问的对话", "reload", "recruiter-chat")
+        # From the start page, where nobody in the list suits: what was written goes along.
+        ctx.app.until(lambda s: (s["start"]["team"] or {}).get("seats"), "开始页选好项目和队伍", "reload", f"open start:{t.project['id']}",
+                      f'start-who {json.dumps({"preset": t.preset["id"]})}', "start-text 开一家网店", show=lambda s: s["start"])
+        st = ctx.app.until(lambda s: (s.get("run") or {}).get("chat"), "应用打开和招聘顾问的对话", "recruiter-chat")
         chat = st["run"]["id"]
+        c("开一家网店" in st["run"]["drafts"].get("member:lead", ""), f"应用：开始页写的目标带进输入框，等用户发出（{st['run']['drafts']}）")
     else:
         chat = ctx.open_chat("recruiter", opened=False).id
     c([m["employee"] for m in ctx.api("GET", ctx.at(chat))["run"]["snapshot"]["members"]] == ["recruiter"], "对话的数字员工是招聘顾问")
@@ -201,6 +205,11 @@ def employees(ctx, c):
               f"应用：卡片的结果和服务端一致（{mine['status']}）")
             ctx.app.do(f"shot {chat}-proposal-created")
             c(drawn(ctx.app.picture(f"{chat}-proposal-created")), f"应用：创建后的卡片画出来了（{chat}-proposal-created.png）")
+            ids = {x["id"] for x in after["created"]}
+            st = ctx.app.until(lambda s: ids <= {x.get("employee") for x in s["start"]["team"]["seats"]}, "从卡片把创建的人加进刚才的队伍，回到开始页",
+                               "proposal-join", "shot start-joined", show=lambda s: s["start"])
+            c(st["start"]["project"] == t.project["id"] and t.member("m1") in {x.get("employee") for x in st["start"]["team"]["seats"]}
+              and st["start"]["text"] == "开一家网店", "应用：原来的项目、队伍和写的目标都还在（start-joined.png）")
     else:
         lead = next(r for r in proposal["employees"] if r["n"] == "1")
         change = {k: lead[k] for k in ("name", "duty", "group", "color", "initials", "lead", "prompt")} | edited

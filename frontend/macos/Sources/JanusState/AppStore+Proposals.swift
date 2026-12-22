@@ -97,7 +97,7 @@ extension AppStore {
 
     /// Talk with 招聘顾问 about the team to build; it proposes the digital employees it designs,
     /// which the chat shows for the person to create. Without an agent it opens the employee to
-    /// pick one.
+    /// pick one. From the start page, whoever is created can join the team put together there.
     package func chatWithRecruiter() async {
         guard let recruiter = employee(Self.recruiter) else { return }
         if let why = recruiter.unavailable {
@@ -105,14 +105,19 @@ extension AppStore {
             editEmployee(recruiter.json)
             return
         }
-        // From the sheet of a new employee: the chat takes its place.
-        if editingEmployee != nil { sheet = nil }
-        await startsWork?.chat(with: .employee(recruiter.id))
+        var starting = false
+        if case .start = screen { starting = sheet == nil && !showingSettings }
+        // From a sheet: the chat takes its place.
+        sheet = nil
+        if starting { await startsWork?.recruit(with: .employee(recruiter.id)) } else { await startsWork?.chat(with: .employee(recruiter.id)) }
     }
+
+    /// Whether 招聘顾问 is there to ask when nobody suits.
+    package var hasRecruiter: Bool { employee(Self.recruiter)?.archived == false }
 
     /// Whether adding a digital employee by hand (`draft`, the editor's) offers 招聘顾问 instead:
     /// only for a new one, while 招聘顾问 is still around.
     package func offersRecruiter(_ draft: JSON) -> Bool {
-        !draft["id"].truthy && employee(Self.recruiter) != nil
+        !draft["id"].truthy && hasRecruiter
     }
 }
