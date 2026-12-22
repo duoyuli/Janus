@@ -76,7 +76,7 @@ impl Runs {
     /// Deliver `run`'s round once nothing more comes of it: what the lead left undone was told to
     /// it, and what the team changed was critiqued and what was found was fixed. Returns
     /// whether it delivered. The scheduler and a round after delivery both come here; recovering a
-    /// delivery and settling a round without a report do not.
+    /// delivery does not.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     // @project-doc docs/domains/20261031-run_lifecycle.md#critique
     pub fn deliver_once_sound(&self, run: &Run) -> bool {

@@ -269,10 +269,9 @@ impl Runs {
                 }
                 Outcome::Settled => {
                     let status = run.hub.st.lock().unwrap().status;
-                    if status != RecordStatus::Delivered {
-                        self.deliver(run);
+                    if status == RecordStatus::Delivered || self.deliver_once_sound(run) {
+                        return Ok(());
                     }
-                    return Ok(());
                 }
                 Outcome::LeadFailed(err) => {
                     // Like any failed run: continuing it rebuilds the board and restarts the lead.

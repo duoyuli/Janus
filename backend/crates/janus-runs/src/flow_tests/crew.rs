@@ -333,3 +333,23 @@ async fn who_leaves_no_longer_waits_for_quota() {
     wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Someone the delivery waited for is back in the team and does what was theirs: that is critiqued before
+/// it is delivered and brought to the branch, though the lead had no turn of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_done_by_someone_back_in_the_team_is_critiqued() {
+    let h = crew("crew-back", &["m1", "m2"], json!({ "T1": ["hold:never", "write:a.txt"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    assert!(settle(&h.runs, Duration::from_secs(20), || h.calls().contains("T1 hold:never")).await);
+    change(&h.runs, &run, people("lead", &["m2"])).await.unwrap();
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
+    change(&h.runs, &run, people("lead", &["m1", "m2"])).await.unwrap();
+    wait_until(&h.runs, &run, "delivered again", |e| e.iter().filter(|e| e.kind == "run.delivered").count() == 2).await;
+    let evs = events(&h.runs, &run);
+    let d = data_of(&evs, "run.delivered").pop().unwrap();
+    assert_eq!((&d["critique"]["rounds"], &d["critique"]["missing"]), (&json!(1), &Value::Null), "{d}");
+    assert_eq!(d["merge"]["state"], "merged", "{d}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
