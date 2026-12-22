@@ -14,6 +14,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::log::ev;
+use janus_model::record::ops::Why;
 use janus_model::record::status::{RecordFailure, RecordStatus};
 use janus_model::seats::Asker;
 use janus_model::session::AboutYou;
@@ -21,6 +22,7 @@ use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::status::Parked;
 use janus_model::session::status::{MemberStatus, StatusNote};
+use janus_model::solo::ops::SoloWhy;
 use janus_session::SendTo;
 use janus_session::converse::{Conversant, Next};
 use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
@@ -86,7 +88,8 @@ impl Solos {
             return Ok(solo);
         }
         let mut row = self.k.db.record(id)?.context("run not found")?;
-        let kind = row.kind.solo().context("这不是对话、值班或整理")?;
+        // Others may have been brought into the chat while this waited.
+        let kind = row.kind.solo().ok_or(Why::from(SoloWhy::BecameRun))?;
         janus_model::solo::ops::resumes_after(kind, row.status)?;
         self.kinds.of(kind).reopening(self, &mut row)?;
         self.revive(&row, asker, |_| Ok(()))

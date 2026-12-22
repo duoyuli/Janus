@@ -16,14 +16,16 @@ use janus_model::record::SoloKind;
 
 use janus_base::lang::Lang;
 use janus_base::layout::{Layout, RecordDirs};
-use janus_kernel::records::RecordRow;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_model::record::log::Event;
+use janus_model::record::ops::Why;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
-use janus_model::solo::ops::SoloFacts;
+use janus_model::solo::ops::{SoloFacts, SoloWhy};
+use janus_session::action::Refused;
 use janus_session::{Ctx, Holder, Hub, HubState, Log, Member, Own};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -116,6 +118,16 @@ impl Solos {
     /// The live Solo `id` names.
     pub fn solo(&self, id: &str) -> Option<Arc<Solo>> {
         self.registry.get(id)
+    }
+
+    /// The record of Solo `id`, read again after a wait: refused when others were brought into the
+    /// chat meanwhile, since it is a goal run then.
+    pub(super) fn solo_row(&self, id: &str) -> Result<RecordRow, Refused> {
+        let row = self.k.db.record(id)?.ok_or(Refused::NotFound)?;
+        match row.kind {
+            RecordKind::Solo(_) => Ok(row),
+            RecordKind::Goal => Err(Why::from(SoloWhy::BecameRun).into()),
+        }
     }
 
     /// What the action rule reads about Solo `row` when it is not live.

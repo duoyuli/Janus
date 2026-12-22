@@ -8,8 +8,8 @@ use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_kernel::records::RecordRow;
 use janus_kernel::records::solos::SolosDb;
-use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::RecordKind;
@@ -88,8 +88,9 @@ impl Solos {
     /// turn); whether it was open.
     pub(super) async fn close_between_turns(&self, id: &str, op: RecordOp, why: Parked) -> Result<bool, Refused> {
         let Some(solo) = self.solo(id) else {
-            // Asked again under the lock: it may have moved or stopped since the request came.
-            let row = self.k.db.record(id)?.ok_or(Refused::NotFound)?;
+            // Asked again under the lock: it may have moved, stopped or become a run since the
+            // request came.
+            let row = self.solo_row(id)?;
             self.stored_facts(&row).allowed(op)?;
             return Ok(false);
         };

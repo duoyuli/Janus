@@ -43,6 +43,8 @@ pub enum SoloWhy {
     OutOfQuota,
     /// Its session has to be between turns.
     Busy(RecordOp),
+    /// Others were brought into it while this was asked: it is a goal run now, and no Solo.
+    BecameRun,
     Common(Common),
 }
 
@@ -56,7 +58,7 @@ impl Reason for SoloWhy {
     fn conflict(&self) -> bool {
         match self {
             SoloWhy::Common(c) => c.conflict(),
-            SoloWhy::Busy(_) | SoloWhy::InProject | SoloWhy::OutOfQuota => true,
+            SoloWhy::Busy(_) | SoloWhy::InProject | SoloWhy::OutOfQuota | SoloWhy::BecameRun => true,
             _ => false,
         }
     }
@@ -108,6 +110,12 @@ impl Reason for SoloWhy {
                 .into(),
             SoloWhy::Busy(_) => l
                 .pick("它还在忙，等这一轮说完再放进项目", "It is still at work; put it in a project once its turn ends")
+                .into(),
+            SoloWhy::BecameRun => l
+                .pick(
+                    "这段对话刚拉了人进来，已经是任务了，请在任务里再做一次",
+                    "Others were just brought into this chat and it is a run now; do this again there",
+                )
                 .into(),
             SoloWhy::Common(c) => c.text(lang),
         }

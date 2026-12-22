@@ -91,8 +91,8 @@ impl Solos {
         match self.solo(&row.id) {
             Some(solo) => Ok(self.solo_action(&solo, action)?),
             None => {
-                // It may have closed since the request read it.
-                let row = self.k.db.record(&row.id)?.ok_or(Refused::NotFound)?;
+                // It may have closed, or become a run, since the request read it.
+                let row = self.solo_row(&row.id)?;
                 self.dispatch_stored_solo(&row, action).await
             }
         }

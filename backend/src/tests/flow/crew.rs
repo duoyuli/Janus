@@ -136,6 +136,45 @@ async fn another_lead_reads_what_was_said() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What comes for the chat while others are brought into it finds a goal run: asked again and sent
+/// again there, it is refused with that, and the run has what the chat had.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_becoming_a_run_refuses_what_comes_meanwhile() {
+    let h = harness("crew-meanwhile", &[("lead", false), ("m1", true)], json!({}));
+    let (project, _) = ledger(&h);
+    let id = talked(&h, "lead", &project).await;
+    // Its session is closed: a message would open it again.
+    janus_solos::testkit::restart(&h.app.solos, &id).await;
+    let turn = h.app.solos.registry.revival().await;
+    let asked = |body: Value| {
+        let (app, path) = (h.app.clone(), format!("/api/solos/{id}/actions"));
+        tokio::spawn(async move { post(&app, &path, body).await })
+    };
+    // One after another they wait for the chat.
+    let mut waiting = vec![];
+    for body in [
+        json!({ "type": "crew", "team": pair("lead") }),
+        json!({ "type": "crew", "team": pair("lead") }),
+        json!({ "type": "message", "member": "lead", "text": "还有一件事" }),
+    ] {
+        waiting.push(asked(body));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    drop(turn);
+    let mut said = vec![];
+    for answer in waiting {
+        said.push(answer.await.unwrap());
+    }
+    assert_eq!(said[0].0, 200, "{said:?}");
+    for (status, why) in &said[1..] {
+        assert!(*status == 409 && why.to_string().contains("已经是任务了"), "{said:?}");
+    }
+    assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().kind, RecordKind::Goal);
+    let evs = events(&h.app, &id);
+    assert_eq!(count(&evs, "run.crew"), 1);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Refused, the chat stays as it was, its session open: a temporary chat, one nothing was said in,
 /// a team with no one but the lead or a lead who cannot. A goal run already gets another team, not
 /// another lead.
