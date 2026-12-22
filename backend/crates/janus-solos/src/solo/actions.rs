@@ -126,7 +126,7 @@ impl Solos {
 
     /// The person stops a live Solo the rule lets stop: its session ends and nothing opens it
     /// again.
-    fn cancel_solo(&self, solo: &Solo) -> Result<()> {
+    pub(crate) fn cancel_solo(&self, solo: &Solo) -> Result<()> {
         let (conns, moved) = {
             // Asked and changed under one lock: a move of its own (failed, interrupted) comes
             // wholly before, and the rule sees it, or after, and is dropped.

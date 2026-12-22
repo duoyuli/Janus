@@ -627,9 +627,14 @@ When you finish: send a message whose first line says what you changed (how many
     }
 
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
-    /// person to look at. Its session closes after it.
+    /// person to look at. Its session closes after it. One whose turn the person stopped is stopped
+    /// with it: it did not read all it was told, so the next is told the same.
+    // @project-doc docs/domains/20261123-project_memory.md#consolidation_not_done
     pub fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
         let events = self.k.db.events(&run.hub.id, 0)?;
+        if events.iter().any(|e| e.kind() == EventKind::SessionInterrupted) {
+            return self.cancel_solo(run);
+        }
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemoryRemembered), count(EventKind::MemoryForgotten));
         let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches('#').trim();

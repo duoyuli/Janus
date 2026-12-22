@@ -130,6 +130,34 @@ async fn a_consolidation_cut_off_is_made_up_for_once_with_the_same_runs() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The person stops a consolidation's turn: that one is stopped, not done, and the next is told the
+/// same runs and titles.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_consolidation_whose_turn_is_stopped_is_not_done() {
+    let h = harness("memory-turn-stopped", &[("lead", false), ("m1", true)], json!({}));
+    write_memory(&h.app.k.db, "ws", "m-d", "旧的部署方式");
+    h.app.solos.memories.delete_memory("m-d").unwrap();
+    let runs = delivered(&h, 2);
+    let first = h.app.solos.consolidate("ws").await.unwrap();
+    wait_until(&h.app, &first, "its turn", |e| has(e, "session.prompt")).await;
+    let stop = req(json!({ "type": "interrupt", "member": "lead" }));
+    assert!(h.app.holding.request_action(&first, &stop).await.is_ok());
+    let over = || h.app.solos.solo(&first).is_none();
+    assert!(settle(&h.app, Duration::from_secs(20), over).await, "its session closes");
+    assert_eq!(status(&h.app, &first), "cancelled");
+    let evs = events(&h.app, &first);
+    assert!(has(&evs, "run.cancelled") && !has(&evs, "memory.consolidated"), "{evs:?}");
+    let last = h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"]["last"]["label"].clone();
+    assert_eq!(last, "上次整理中途停下了，没整理的留给下一次");
+
+    let second = h.app.solos.consolidate("ws").await.unwrap();
+    let prompt = prompt_of(&h.app, &second).await;
+    assert!(runs.iter().all(|r| prompt.contains(r.as_str())) && prompt.contains("旧的部署方式"), "{prompt}");
+    release(&h, "consolidation-go", "没有要改的");
+    wait_until(&h.app, &second, "it ends", |_| status(&h.app, &second) == "delivered").await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// One Janus started and failed is made up for when the Mac wakes; until Janus is opened it is not
 /// tried again, and one the person started or stopped is left at that.
 #[tokio::test(flavor = "multi_thread")]
