@@ -30,7 +30,7 @@ package struct MenuBarLabel: View {
                 model.stores?.endTour()
                 model.store?.open(.record(run, owner))
             }
-            model.services.notifier.shown = { model.store?.shownRun }
+            model.services.notifier.shown = { model.stores?.runInView }
             model.services.notifier.onFront = {
                 guard let store = model.store else { return }
                 Task { await store.inbox.see(store) }

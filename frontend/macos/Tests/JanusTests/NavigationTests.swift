@@ -145,3 +145,17 @@ struct NavigationTests {
         #expect(s.backStack.count == AppStore.historyLimit)
     }
 }
+
+/// A page under the settings or the demonstration is not looked at: a delivery that comes meanwhile
+/// is not taken as seen.
+@Test @MainActor func aCoveredPageIsNotInView() {
+    let stores = AppStores.forTests()
+    stores.root.open(.run("r1"))
+    #expect(stores.runInView == "r1")
+    stores.root.showingSettings = true
+    #expect(stores.runInView == nil)
+    stores.root.showingSettings = false
+    #expect(stores.startTour() && stores.runInView == nil)
+    stores.endTour()
+    #expect(stores.runInView == "r1")
+}

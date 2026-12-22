@@ -121,5 +121,10 @@ package final class AppStores {
         tour?.close()
         tour = nil
         if setUp { root.show(.guide) }
+        // The page under it is in view again, with the delivery that came meanwhile.
+        Task { await root.inbox.see(root) }
     }
+
+    /// The task or chat the person looks at: none while the settings or the demonstration cover its page.
+    var runInView: String? { tour == nil && !root.showingSettings ? root.shownRun : nil }
 }

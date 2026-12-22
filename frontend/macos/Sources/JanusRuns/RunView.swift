@@ -33,8 +33,8 @@ package struct RunView: View {
                 case .changes, .files: EmptyView()
                 }
             }
-            // Its delivery is on this page: looked at, it leaves the inbox.
-            .task(id: run.loaded ? run.store.inbox.delivery(of: run.id)?.key : nil) { await run.store.inbox.see(run.store) }
+            // Its delivery is on this page: looked at, it leaves the inbox. Not under the settings.
+            .task(id: run.loaded && !run.store.showingSettings ? run.store.inbox.delivery(of: run.id)?.key : nil) { await run.store.inbox.see(run.store) }
         }
     }
 }

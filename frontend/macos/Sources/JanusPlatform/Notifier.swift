@@ -62,7 +62,7 @@ package final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// The run shown in front, if Janus is. An app a test drives never comes to the front: what its
     /// window shows is in front.
-    package var inFront: String? { NSApp.isActive || !posts ? shown?() : nil }
+    package var inFront: String? { NSApplication.shared.isActive || !posts ? shown?() : nil }
 
     /// The alerts as they stand now: post the new ones, take back the ones gone.
     package func update(_ alerts: [InboxAlert]) {
