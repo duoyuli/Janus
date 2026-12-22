@@ -1118,7 +1118,7 @@ impl Solos {
             }
             Happened::ChatBrokeOff { id, error } => {
                 janus_base::config::logged(
-                    solos.chat_cut_off(id, ChatEnd::Failed, error),
+                    solos.chat_broke_off(id, error),
                     "telling a Loop that a chat it opened broke off",
                 );
             }

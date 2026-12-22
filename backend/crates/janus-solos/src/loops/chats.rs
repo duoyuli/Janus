@@ -18,11 +18,12 @@ use janus_model::loops::ChatEnd;
 use janus_model::pending::PendingKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
+use janus_model::record::quota::open;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, goal_title};
 use janus_model::seats::Asker;
 use janus_model::who::One;
-use janus_session::{SendTo, Sender, Steer};
+use janus_session::{RecordSnapshot, SendTo, Sender, Steer};
 use serde_json::json;
 
 /// How much of a chat's reply its Loop is told.
@@ -41,6 +42,8 @@ pub(super) enum ChatState {
     Working,
     /// What it asked the person for, each in a line.
     WaitsForPerson(Vec<String>),
+    /// Its Agent is out of quota, and it goes on once the person said how.
+    OutOfQuota,
     /// Its session closed before it answered (a restart), and nobody opened it since.
     BrokeOff,
 }
@@ -117,7 +120,13 @@ impl Solos {
                 "Key {key} was already dispatched: chat {id}, which the person stopped. Nothing was opened or passed on: their decision, so do not dispatch it again unless they ask."
             ));
         }
-        self.pass_to_chat(def, id, handed).await?;
+        if self.pass_to_chat(def, id, handed).await? == Passed::Left {
+            return Ok(tr!(
+                lang,
+                "key {key} 已经有对话 {id}，没有另开。它的 Agent 额度用完了，在等用户决定怎么接着做：goal 已留在那里，用户处理之后它会读到。不要因此再派。",
+                "There is a chat for key {key} already, {id}, so nothing was opened. Its Agent is out of quota and it waits for the person to say how it goes on: goal is left there, and it reads it then. No reason to dispatch it again."
+            ));
+        }
         let waits = match self.waits_for_person(&row, lang).join(lang.pick("；", "; ")) {
             w if w.is_empty() => w,
             w => tr!(
@@ -134,21 +143,30 @@ impl Solos {
     }
 
     /// Send chat `id` the Loop's words, opening its session again when it is closed: a schedule
-    /// waits for a seat behind the person.
-    async fn pass_to_chat(&self, def: &LoopDef, id: &str, handed: &Handed<'_>) -> Result<()> {
+    /// waits for a seat behind the person. A closed one that waits for quota stays closed, since it
+    /// would only fail again: the words are left there for when it goes on.
+    async fn pass_to_chat(&self, def: &LoopDef, id: &str, handed: &Handed<'_>) -> Result<Passed> {
         let solos = self.me.upgrade().context("Janus is stopping")?;
-        let chat = solos.resume_solo_by(id, Asker::Schedule).await?;
-        let l = chat.hub.lang;
-        let mut words = from_loop(&def.title(), handed.goal, l);
-        if let Some(source) = handed.source {
-            words.push_str(&tr!(l, "\n来源：{source}", "\nSource: {source}"));
+        {
+            // Nothing settles the wait or opens the chat while the words are left.
+            let _turn = self.registry.revival().await;
+            if self.solo(id).is_none() && self.waits_for_quota_of(id)? {
+                let row = self.k.db.record(id)?.context("没有这个对话")?;
+                let lang = RecordSnapshot::of(&row.snapshot)?.language;
+                self.sessions.record_message(id, Actor::Janus, "lead", &loops_words(def, handed, lang))?;
+                return Ok(Passed::Left);
+            }
         }
-        words.push_str(l.pick(
-            "\n\n你这一轮的回复会转给这个值班：写清做完了什么、还差什么。",
-            "\n\nYour reply to this goes back to the Loop: say what is done and what is missing.",
-        ));
+        let chat = solos.resume_solo_by(id, Asker::Schedule).await?;
+        let words = loops_words(def, handed, chat.hub.lang);
         let m = self.sessions.post_message(&*chat, Sender::Janus, "lead", "", &words, &[]);
-        self.sessions.send_steer(&*chat, SendTo::LEAD, Steer::Message(m))
+        self.sessions.send_steer(&*chat, SendTo::LEAD, Steer::Message(m))?;
+        Ok(Passed::Sent)
+    }
+
+    /// Whether chat `id` waits for the person to say how it goes on without quota.
+    fn waits_for_quota_of(&self, id: &str) -> Result<bool> {
+        Ok(!open(&self.k.db.events(id, 0)?).is_empty())
     }
 
     /// The Loop's last message to chat `id`, given the ends on the Loop's record (`ended`,
@@ -192,6 +210,15 @@ impl Solos {
         Ok(())
     }
 
+    /// Chat `id`'s session broke off on `why` before it answered its Loop. One out of quota waits for
+    /// the person (`Solos::waits_for_quota`) and then goes on, so nothing came of it yet.
+    pub(super) fn chat_broke_off(&self, id: &str, why: &str) -> Result<()> {
+        if janus_base::problem::agent::out_of_quota(why) {
+            return Ok(());
+        }
+        self.chat_cut_off(id, ChatEnd::Failed, why)
+    }
+
     /// A chat's session ended before it answered its Loop: it broke off on `why`, or the person
     /// stopped it.
     pub(super) fn chat_cut_off(&self, id: &str, end: ChatEnd, why: &str) -> Result<()> {
@@ -231,6 +258,7 @@ impl Solos {
             }
             let waits = self.waits_for_person(row, lang);
             let state = match self.solo(&row.id) {
+                _ if self.waits_for_quota_of(&row.id)? => ChatState::OutOfQuota,
                 Some(_) if waits.is_empty() => ChatState::Working,
                 Some(_) => ChatState::WaitsForPerson(waits),
                 None => ChatState::BrokeOff,
@@ -253,6 +281,27 @@ impl Solos {
             )
             .collect()
     }
+}
+
+/// What became of the Loop's words to a chat (`pass_to_chat`).
+#[derive(PartialEq)]
+enum Passed {
+    Sent,
+    /// The chat waits for quota: they are there for when it goes on.
+    Left,
+}
+
+/// What the Loop hands over, as its chat reads it.
+fn loops_words(def: &LoopDef, handed: &Handed<'_>, l: Lang) -> String {
+    let mut words = from_loop(&def.title(), handed.goal, l);
+    if let Some(source) = handed.source {
+        words.push_str(&tr!(l, "\n来源：{source}", "\nSource: {source}"));
+    }
+    words.push_str(l.pick(
+        "\n\n你这一轮的回复会转给这个值班：写清做完了什么、还差什么。",
+        "\n\nYour reply to this goes back to the Loop: say what is done and what is missing.",
+    ));
+    words
 }
 
 /// Whether message `e` of a chat a Loop opened is the Loop's.

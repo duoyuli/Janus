@@ -132,6 +132,37 @@ async fn a_loop_does_not_hear_the_persons_turn_that_went_on() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A chat a Loop opened that is out of quota waits for the person: the Loop is not woken to dispatch
+/// it again, and what it dispatches there meanwhile is left for when the chat goes on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loops_chat_out_of_quota_waits_for_the_person() {
+    let h = scene_of("quota-loop-waits");
+    super::loop_hands::chats_in_project(&h);
+    let (id, solo) = super::loop_hands::slept_loop(&h, json!({ "prompt": "看看 CI", "to": { "agent": "cx" } })).await;
+    quota_out(&h, "cx", true);
+    super::loop_hands::dispatch(&h, &solo, "k", "修好 lint").await;
+    let chat = h.solos.k.db.dispatched_by(&id, 0, 10).unwrap()[0].id.clone();
+    wait_until(&h.solos, &chat, "it asks", |e| has(e, "quota.ran_out")).await;
+    let text = super::loop_hands::dispatch(&h, &solo, "k", "还差一处").await;
+    assert!(text.contains("额度用完了") && text.contains("不要因此再派"), "{text}");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(count(&events(&h.solos, &chat), "quota.ran_out"), 1, "not tried again");
+    assert!(h.solos.solo(&chat).is_none(), "nor opened");
+    assert_eq!(count(&events(&h.solos, &solo), "loop.woke"), 1, "nothing came of it yet");
+    h.solos.wake_loop_now(&id).unwrap();
+    wait_until(&h.solos, &solo, "a wake by hand", |e| count(e, "loop.slept") == 2).await;
+    let prompt = wake_prompts(&h.dir).pop().unwrap();
+    assert!(prompt.contains(&format!("- {chat}（key k）：它的 Agent 额度用完了")), "{prompt}");
+
+    quota_out(&h, "cx", false);
+    answer(&h, &chat, json!({})).await.unwrap();
+    wait_until(&h.solos, &solo, "the reply's wake", |e| count(e, "loop.slept") == 3).await;
+    let ended = data_of(&events(&h.solos, &solo), "loop.dispatch_ended");
+    assert_eq!((ended.len(), ended[0]["end"].as_str()), (1, Some("replied")), "{ended:?}");
+    assert!(ended[0]["text"].as_str().unwrap().contains("还差一处"), "what was left was read: {ended:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A Loop's wake goes on on the stand-in with its prompt; without one it fails with the reason,
 /// and asks nobody.
 #[tokio::test(flavor = "multi_thread")]

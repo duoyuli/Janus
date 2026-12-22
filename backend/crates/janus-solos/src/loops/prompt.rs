@@ -243,6 +243,12 @@ fn chat_state(state: &ChatState, lang: Lang) -> String {
                 "waits for the person ({asks}) and goes on once they have dealt with it; no reason to dispatch it again"
             )
         }
+        ChatState::OutOfQuota => lang
+            .pick(
+                "它的 Agent 额度用完了，在等用户决定怎么接着做；不要因此再派",
+                "its Agent is out of quota and it waits for the person to say how it goes on; no reason to dispatch it again",
+            )
+            .into(),
         ChatState::BrokeOff => lang
             .pick(
                 "中断了，还没回复；要它接着做，用同一个 key 再派",
