@@ -374,6 +374,29 @@ fn new_work_after_a_delivery_runs_again() {
     assert_eq!(log.state().run.status, Some(RecordStatus::Delivered));
 }
 
+/// Someone leaving after a delivery puts back what they had not begun; nobody works on it, so the
+/// delivery stays the one to look at.
+#[test]
+fn who_leaves_after_a_delivery_starts_nothing() {
+    let mut log = goal_run();
+    log.add(ev("run.delivered").data(json!({ "summary": "第一次" })));
+    let id = log.state().subtasks[0].id.clone();
+    log.add(ev("subtask.reopened").actor("janus").subtask(&id).data(json!({ "reason": "member.left" })));
+    let s = log.state();
+    assert_eq!((s.run.status, status(&s, &id)), (Some(RecordStatus::Delivered), SubtaskShown::Pending));
+}
+
+/// A second clone taken out before the start has the id of the one who stays: they are in the team.
+#[test]
+fn who_was_taken_out_before_the_start_never_left() {
+    let mut log = Log::default();
+    log.add(ev("run.queued").actor("user").data(json!({ "goal": "g" })));
+    let one = json!({ "joined": [], "left": [{ "id": "dev", "name": "开发 #2" }] });
+    log.add(ev("run.crew_changed").actor("user").to("lead").data(one));
+    log.add(ev("run.created").actor("user").data(json!({ "goal": "g", "workdir": "/tmp/x" })));
+    assert!(log.state().left.is_empty());
+}
+
 /// Rework that revises the criteria shows the new ones, and a run resumed after a restart is no
 /// longer paused; replaying to before the rework still shows the old criteria.
 #[test]

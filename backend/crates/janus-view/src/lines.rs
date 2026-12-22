@@ -837,8 +837,8 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             RecordKind::Goal => (
                 tr!(l, "团队协作说明 · {via}", "Team Collaboration · {via}"),
                 l.pick(
-                    "团队任务专属：分工、看板、派工和验证规则。",
-                    "Team runs only: employees, the board, dispatching, and verification rules.",
+                    "团队任务专属：分工、看板、派工和挑错规则。",
+                    "Team runs only: employees, the board, dispatching, and how work is critiqued.",
                 ),
             ),
         },

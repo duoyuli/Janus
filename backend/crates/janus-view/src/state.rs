@@ -978,6 +978,8 @@ impl RunState {
     /// The run as it was created: its goal, kind, project and settings.
     fn on_created(&mut self, e: &Event, d: &Value) {
         self.run.move_to(RecordStatus::Running);
+        // Whoever was taken out before the start never was in it: the members come from here.
+        self.left.clear();
         self.run.goal = text(&d["goal"]);
         self.run.images = image_paths(d);
         self.run.start = e.ts;
@@ -1246,7 +1248,9 @@ impl RunState {
                 x.member = member.into();
                 x.continues.clear();
             }
-            if self.run.is_done() {
+            // Its member leaving starts nothing: a delivery stays the one to look at.
+            let left = d["reason"].as_str().and_then(ReopenReason::parse) == Some(ReopenReason::MemberLeft);
+            if self.run.is_done() && !left {
                 self.run.move_to(RecordStatus::Running);
             }
         }
