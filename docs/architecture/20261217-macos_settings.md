@@ -1,6 +1,6 @@
 # macOS 应用的设置
 
-本文记录 macOS 应用的设置：左边一栏和通用、关于、权限三页，Agent，数字员工和团队预设，资源库和 MCP 编辑器，服务端为设置页写好的文字和本机环境。「设置 › 管家」见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，时间段用量见 [macOS 应用的任务页](20261206-macos_run_page.md#usage_summary)，其他页面见 [macOS 应用的页面](20261206-macos_screens.md)，各页面共用的约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)。
+本文记录 macOS 应用的设置：左边一栏和通用、关于、权限三页，Agent，数字员工和团队预设，资源库和 MCP 编辑器，服务端为设置页写好的文字和本机环境。「设置 › 管家」见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，时间段用量见 [macOS 应用的会话页](20261206-macos_run_page.md#usage_summary)，其他页面见 [macOS 应用的页面](20261206-macos_screens.md)，各页面共用的约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)。
 
 ## 导航
 
