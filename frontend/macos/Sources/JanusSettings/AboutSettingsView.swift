@@ -39,7 +39,9 @@ struct UpdatesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 16) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56).accessibilityHidden(true)
+                // An app's icon has a clear margin all round, a tenth of its canvas (scripts/make-icon.swift):
+                // out by it, what is seen of the icon starts on the page's line.
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56).padding(.leading, -5.6).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: "Janus").font(.ui(20, .semibold))
                     HStack(spacing: 8) {

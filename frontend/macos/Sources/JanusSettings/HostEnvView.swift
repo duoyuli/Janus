@@ -162,6 +162,7 @@ private struct PathRow: View {
         SettingsRow("~/" + path, here ? "" : L.text("这台 Mac 上没有"), mono: true) {
             IconButton(symbol: "xmark", label: label, size: 11, help: L.text("移除后，这个路径会带给 Agent")) { remove(path) }
                 .probedButton(label, id: id) { remove(path) }
+                .atRowEnd()
         }
     }
 }
