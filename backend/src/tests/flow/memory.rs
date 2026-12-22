@@ -444,6 +444,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
         let id = format!("r-done-{i}");
         let config = json!({ "project": { "id": "ws", "name": "ws" } });
         h.app.k.db.insert_record(&id, RecordKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
+        h.app.sessions.record(&id, ev(EventKind::RunDelivered, Actor::Janus, "交付")).unwrap();
         h.app.k.db.set_run_status(&id, RecordStatus::Delivered).unwrap();
         id
     };

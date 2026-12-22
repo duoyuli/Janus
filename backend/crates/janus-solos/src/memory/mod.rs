@@ -312,22 +312,15 @@ impl Memories {
         self.created_data(run).and_then(|d| d["commits"].as_u64()).unwrap_or(0) as usize
     }
 
-    /// The goal runs of a project delivered (or accepted) since consolidation `last` began.
+    /// The goal runs of a project delivered since consolidation `last` began, whenever they were
+    /// made: one made before it and delivered while it ran, or later, is told to the next.
     pub fn delivered_runs_since(
         &self,
         project: &str,
         last: Option<&janus_kernel::records::RecordRow>,
     ) -> Result<Vec<janus_kernel::records::RecordRow>> {
         let since = last.map_or(0, |d| d.created_at);
-        let (runs, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
-            kind: RecordKind::Goal,
-            within: Some(janus_kernel::records::Within::Project(project.to_string())),
-            statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
-            loop_id: None,
-            before: None,
-            limit: 50,
-        })?;
-        Ok(runs.into_iter().filter(|r| r.created_at > since).collect())
+        self.k.db.delivered_after(project, since, 50)
     }
 
     /// What a session of the project is told about its project memory. A working session is told

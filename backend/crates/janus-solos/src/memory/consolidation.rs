@@ -453,6 +453,13 @@ impl Solos {
         let config = json!({ "project": { "id": project.id, "name": project.name } });
         let run =
             self.new_solo((SoloKind::Consolidation, RecordOrigin::User), &id, member, workdir, "整理项目记忆", config)?;
+        // The next is told what is delivered from here on, so what was while this one was set up is
+        // read again for this one.
+        let runs = janus_base::config::logged(
+            self.memories.delivered_runs_since(project_id, last_done(&consolidations)),
+            "reading the runs delivered",
+        )
+        .unwrap_or(runs);
         let mut data = crate::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
         // The runs it is told of (`consolidation_prompt`), for the follow-up it may leave.
