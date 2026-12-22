@@ -3,16 +3,18 @@
 
 For each release tag (default: the three newest `v*` tags) this builds that release's server from
 the tag's source, starts it on a scratch Janus home, writes data through its API the way the app
-does (agents, default and custom digital employees, an edited default, a team) plus a
+does (agents, default and custom digital employees, an edited default, two teams of one folder) plus a
 finished run with that release's member snapshot, and starts it again to write what its API
 supports of the settings and records later migrations rewrote (the steward's settings, code mode,
-the library's automatic update, inbox marks, follow-ups, a chat, a Loop). It stops it and starts
+the library's automatic update, inbox marks, follow-ups, chats, a Loop), and the teams' memories. It stops it and starts
 the current build on the same home. Then it checks what the upgrade promises:
 
 - the data version is the latest, a backup was taken, and `janus migrate --dry-run` finds every
   stored object in the latest shape;
 - untouched default digital employees carry the current default text; an edited one keeps the
   person's text and offers the new one; custom data is unchanged apart from the migrated fields;
+- each team became a project and a preset, the two of one folder one project with both teams'
+  memories, and the folder a chat worked in a project of its own;
 - the settings and records written in the second start keep their values;
 - a second start upgrades nothing and takes no new backup;
 - a database from a newer Janus is refused.
@@ -36,6 +38,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import quote
 
 # Imports from e2e/ must not leave __pycache__ in the checkout (AGENTS.md rule 9).
 sys.dont_write_bytecode = True
@@ -270,11 +273,16 @@ def write_old_data(ws, fake):
         "name": "e2e", "path": ws, "lead": ids["coordinator"], n["sharedContext"]: "共享资料",
         "members": [{e: ids["coordinator"]}, {e: ids["implementer"]}, {e: ids["reviewer"]}, {e: tester["id"], n["clones"]: 2}],
     })
+    # A second team of the same folder, which nothing was given to yet.
+    api("POST", f"/api/setup/{n['teams']}", {
+        "name": "e2e two", "path": ws, "lead": ids["coordinator"], n["sharedContext"]: "二队的共享资料",
+        "members": [{e: ids["coordinator"]}, {e: ids["implementer"]}],
+    })
     return conn, custom, tester, ids
 
 
-def insert_old_run(home, version, ws, ids):
-    """A delivered run working in place, and one in a worktree of `ws`. Written in the shape of
+def insert_old_run(home, version, ws, ids, of):
+    """A delivered run of team `of` working in place, and one in a worktree of `ws`. Written in the shape of
     data version `version`: before version 10 a worktree has no record of the branch it started on,
     before version 81 the snapshot keeps its members under `team`, before 88 its team under `workspace`,
     and before 95 the columns `workdir` and `snapshot` are `cwd` and `config`."""
@@ -291,23 +299,24 @@ def insert_old_run(home, version, ws, ids):
     db = sqlite3.connect(home_db(home))
     db.execute(
         f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES ('run-old', '旧目标', '/tmp', ?, 'delivered', 1)",
-        (json.dumps({key: team, "git": False, "baseRef": None, team_key: {"id": "e2e", "name": "e2e"}, "goalImages": []}),),
+        (json.dumps({key: team, "git": False, "baseRef": None, team_key: {"id": of, "name": "e2e"}, "goalImages": []}),),
     )
     db.execute(
         f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES ('run-wt', '旧目标', '/tmp/wt', ?, 'delivered', 2)",
-        (json.dumps({key: team, "git": True, "baseRef": head, team_key: {"id": "e2e", "name": "e2e"}, "goalImages": [], "worktree": worktree}),),
+        (json.dumps({key: team, "git": True, "baseRef": head, team_key: {"id": of, "name": "e2e"}, "goalImages": [], "worktree": worktree}),),
     )
     db.commit()
     db.close()
 
 
-def insert_asking_rows(home, version):
-    """What the inbox and the steward's follow-ups list, which no route writes: an interrupted and
+def insert_unwritable_rows(home, version, teams):
+    """What the inbox, the steward's follow-ups and the memories of `teams` list, which no route writes: an interrupted and
     a failed goal run (each an inbox entry, `<id>/interrupted` and `<id>/failed`, in the shape of
     data version `version` as `insert_old_run` writes them), and, in a release with a steward, two
     open follow-ups the steward would have noted (`fu-open`, `fu-done`). The follow-ups' columns are
-    the ones every version has; `state`, from data version 104, takes its default. The names of
-    what was written."""
+    the ones every version has; `state`, from data version 104, takes its default. In a release
+    whose memories are in the shape of data version 88 on, each team has one (`m-<team>`), noted by
+    the lead in `run-old`. The names of what was written."""
     workdir, snapshot = ("workdir", "snapshot") if version >= 95 else ("cwd", "config")
     db = sqlite3.connect(home_db(home))
     snap = db.execute(f"SELECT {snapshot} FROM runs WHERE id = 'run-old'").fetchone()[0]
@@ -319,6 +328,11 @@ def insert_asking_rows(home, version):
         for id_, text in (("fu-open", "周五前回复王总的报价"), ("fu-done", "下周一交季度总结")):
             db.execute("INSERT INTO steward_follow_ups (id, text, created_at) VALUES (?, ?, ?)", (id_, text, int(time.time() * 1000)))
         written.add("follow-ups")
+    if {"team", "record_id"} <= {row[1] for row in db.execute("PRAGMA table_info(memories)")}:
+        for team in teams:
+            db.execute("INSERT INTO memories (id, team, kind, title, hook, body, record_id, who, author, created_at, updated_at)"
+                       " VALUES (?, ?, 'fact', ?, '部署时', '先停掉旧的服务。', 'run-old', 'lead', 'PMO', 5, 5)", ("m-" + team, team, f"{team} 的部署"))
+        written.add("memories")
     db.commit()
     db.close()
     return written
@@ -334,11 +348,11 @@ def tried(what, method, path, body=None):
         return None
 
 
-def write_old_settings(team, lead, rows):
+def write_old_settings(team, lead, rows, folder):
     """Through the old release's API, what it supports of: the steward's settings and consent, code
     mode off, the library's automatic update off, an ignored and a snoozed inbox entry, the
-    follow-up `fu-done` marked done (when `rows` has follow-ups), a chat with `lead` and a Loop of
-    `team` that waits for its schedule. What was written, by name."""
+    follow-up `fu-done` marked done (when `rows` has follow-ups), a chat with `lead`, another in
+    `folder` and a Loop of `team` that waits for its schedule. What was written, by name."""
     seeded = {}
     steward = {"name": "小管", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": "", "key": STEWARD_KEY}
     if tried("管家的设置", "PUT", "/api/steward/settings", steward) is not None and tried("管家的同意", "POST", "/api/steward/consent", {"agree": True}):
@@ -357,14 +371,53 @@ def write_old_settings(team, lead, rows):
     chat = tried("对话", "POST", "/api/chats", {"employee": lead})
     if chat:
         seeded["chat"] = chat["id"]
+    # A release whose chats cannot work in a folder of the person's has no such route.
+    if tried("文件夹里的对话", "GET", "/api/chats/project?path=" + quote(folder)) and (there := tried("文件夹里的对话", "POST", "/api/chats", {"employee": lead, "project": folder})):
+        seeded["folderChat"] = there["id"]
     loop = tried("值班", "POST", f"/api/teams/{team}/loops",
                  {"name": "早报", "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False})
     if loop:
-        seeded["loop"] = {k: loop[k] for k in ("id", "team", "name", "prompt", "schedule", "state")}
+        seeded["loop"] = {k: loop[k] for k in ("id", "name", "prompt", "schedule", "state")}
     return seeded
 
 
-def check_old_settings(home, seeded, lead):
+def check_teams(before, was, setup, ws):
+    """Each old team is a preset with the same people, and the two teams' one folder is one
+    project, which keeps the id of the team last used."""
+    # A server before 2026.12.09.13 serves a member's employee as `role` (data version 86), their
+    # clones as `slots` (82) and the shared context as `brief` (85).
+    teams = {t["name"]: t for t in before[was["teams"]]}
+    one, two = teams["e2e"], teams["e2e two"]
+    seat = lambda m: dict({"employee": current_id(m[was["employee"]])}, **({"clones": m[was["clones"]]} if m.get(was["clones"], 1) > 1 else {}))  # noqa: E731
+    stored = lambda kind, keys: {x["id"]: {k: x[k] for k in keys if k in x} for x in setup[kind]}  # noqa: E731
+    presets = {f"p-{t['id']}": {"id": f"p-{t['id']}", "name": t["name"], "lead": {"employee": current_id(t["lead"])}, "seats": [seat(m) for m in t["members"]]}
+               for t in (one, two)}
+    got = stored("presets", ("id", "name", "lead", "seats"))
+    check(got == presets, f"每个团队成为一个团队预设，名字、负责人、成员和分身数不变：{sorted(got)}" + ("" if got == presets else f"\n{got}\n{presets}"))
+    # About you (data version 102) and reading the commits (117) were on unless turned off.
+    want = {"id": one["id"], "name": "e2e", "path": one["path"], "who": {"preset": f"p-{one['id']}"}, "sharedContext": "共享资料\n\n二队的共享资料",
+            "aboutYou": True, "readCommits": True}
+    project = stored("projects", want).get(one["id"])
+    check(project == want and two["id"] not in {p["id"] for p in setup["projects"]},
+          f"同一个文件夹的两个团队合成一个项目，用上次用的那个团队的 id，默认交给它的预设，共享资料接在一起：{project}")
+    check([p["id"] for p in setup["projects"] if os.path.realpath(p["path"]) == os.path.realpath(ws)] == [one["id"]], "这个文件夹只有一个项目")
+
+
+def check_records(project, rows, teams):
+    """The old runs are the project's, and so are both teams' memories."""
+    listed = {r["id"]: r for r in api("GET", f"/api/records?project={project}")["records"]}
+    want = {"run-old", "run-wt", "run-int", "run-fail"}
+    check(want <= set(listed) and {listed[r]["kind"] for r in want} == {"goal"}, f"旧任务都在这个项目下：{sorted(listed)}")
+    snap = api("GET", "/api/runs/run-old")["run"]["snapshot"]
+    check((snap["project"]["id"], snap["who"], snap["team"]["name"]) == (project, {"preset": f"p-{project}"}, "e2e"),
+          f"旧任务记着项目、交给了哪个预设和队伍的名字（{snap['project']}，{snap['who']}）")
+    if "memories" in rows:
+        kept = {m["id"]: m for m in api("GET", f"/api/projects/{project}/memories")["memories"]}
+        check(set(kept) == {"m-" + t for t in teams} and all((m["body"], m["recordId"]) == ("先停掉旧的服务。", "run-old") for m in kept.values()),
+              f"两个团队的记忆都成了这个项目的记忆，内容和来自哪个任务不变：{sorted(kept)}")
+
+
+def check_old_settings(home, seeded, lead, project, folder):
     """What `write_old_settings` wrote is there after the upgrade, with the same values."""
     say(f"  旧版本写了：{', '.join(seeded) or '（这些都没有）'}")
     if "steward" in seeded:
@@ -399,14 +452,22 @@ def check_old_settings(home, seeded, lead):
         got = {x["id"]: x["state"] for x in f["open"] + f["settled"] if x["id"] in seeded["followUps"]}
         check(got == seeded["followUps"], f"管家的跟进升级后状态不变：{got}")
     if "chat" in seeded:
-        chats = {r["id"]: r for r in api("GET", "/api/solos?kind=chat")["runs"]}
-        chat = chats.get(seeded["chat"]) or {}
-        check(chat.get("kind") == "chat" and chat["snapshot"]["members"][0].get("employee") == lead,
-              f"旧版本开的对话升级后还在对话列表里，和 {lead} 对话")
+        loose = {r["id"]: r for r in api("GET", "/api/records?loose=1")["records"]}
+        chat = loose.get(seeded["chat"]) or {}
+        check(chat.get("kind") == "chat" and [p["id"] for p in chat["people"]] == [lead] and set(loose) == {seeded["chat"]},
+              f"旧版本开的对话升级后是临时对话，和 {lead} 对话")
+    if "folderChat" in seeded:
+        there = [p for p in api("GET", "/api/setup")["projects"] if os.path.realpath(p["path"]) == os.path.realpath(folder)]
+        check([(p["name"], p["who"]) for p in there] == [(os.path.basename(folder), {"employee": lead})],
+              f"开过对话的文件夹成为项目，用文件夹的名字，默认交给对话里的人（{[(p['name'], p['who']) for p in there]}）")
+        listed = {p["id"]: [r["id"] for r in p["records"]] for p in api("GET", "/api/sidebar")["projects"]}
+        check(bool(there) and listed.get(there[0]["id"]) == [seeded["folderChat"]], "文件夹里的对话在侧栏列在这个项目下")
     if "loop" in seeded:
         loops = {x["id"]: x for x in api("GET", "/api/loops")["loops"]}
         loop = loops.get(seeded["loop"]["id"]) or {}
         check({k: loop.get(k) for k in seeded["loop"]} == seeded["loop"], f"值班升级后名字、提示、时间表和状态不变：{loop.get('scheduleText')}")
+        check((loop.get("project"), loop.get("by"), loop.get("to")) == (project, {"employee": lead}, {"preset": f"p-{project}"}),
+              f"值班归这个项目，还是原来的负责人来做，发现要改的交给原来的团队（{loop.get('byName')} → {loop.get('toName')}）")
 
 
 def dump_fixture(home, ws, path):
@@ -447,7 +508,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     # Compared by the ids the digital employees have after upgrading.
     old_seeds = {current_id(k): v for k, v in old_seeds.items()}
     home, ws = os.path.join(tmp, "home-" + tag), os.path.join(tmp, "ws-" + tag)
+    folder = os.path.join(tmp, "notes-" + tag)  # A folder a chat works in, no team's.
     os.makedirs(ws)
+    os.makedirs(folder)
     run(["git", "init", "-q", ws])
     run(["git", "-C", ws, "-c", "user.name=e2e", "-c", "user.email=e2e@e2e", "commit", "-q", "--allow-empty", "-m", "init"])
     log = os.path.join(tmp, f"janus-{tag}.log")
@@ -460,7 +523,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     finally:
         old.stop()
     old_version = db_version(home)
-    insert_old_run(home, old_version, ws, ids)
+    was = setup_names(before)
+    teams = {t["name"]: t["id"] for t in before[was["teams"]]}
+    insert_old_run(home, old_version, ws, ids, teams["e2e"])
     upgrades = old_version < latest
     say(f"  {tag} 的数据版本是 {old_version}" + ("" if upgrades else "，已是最新，没有要升级的"))
     if dump:
@@ -468,12 +533,11 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     # The rest needs what the routes cannot write in place first (the runs the inbox lists, the
     # steward's follow-ups) and, for a chat, a runtime: the stand-in, where this release's layout
     # keeps runtimes (an older layout has none there, and its chat is not seeded).
-    rows = insert_asking_rows(home, old_version)
+    rows = insert_unwritable_rows(home, old_version, list(teams.values()))
     stand_in_runtimes(home, sys.executable)
     old.start()
     try:
-        team = before[setup_names(before)["teams"]][0]["id"]
-        seeded = write_old_settings(team, ids["coordinator"], rows)
+        seeded = write_old_settings(teams["e2e"], ids["coordinator"], rows, folder)
     finally:
         old.stop()
 
@@ -522,7 +586,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
               f"升级后默认数字员工只在「产品研发」和「对话」两个组，自己建的不分组（{groups}）")
         # The general digital employee left the defaults: gone when nothing used it, else the person's own.
         general = employees.get("generalist")
-        used = any(m["employee"] == "generalist" or w["lead"] == "generalist" for w in setup["teams"] for m in w["members"])
+        used = any(s.get("employee") == "generalist" for p in setup["presets"] for s in p["seats"] + [p["lead"]])
         check(general is None and not used or general is not None and "seed" not in general and general.get("group") != "通用",
               f"通用数字员工不再是默认：没人用就删掉，团队在用的留给用户（{'保留' if general else '删除'}，团队{'在用' if used else '没用'}）")
         proposes = {rid: r.get("proposeEmployees") for rid, r in employees.items()}
@@ -538,7 +602,6 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         else:
             check("seedUpdates" not in rv, "默认指令没有新版本时 reviewer 不提示")
         t = employees[tester["id"]]
-        was = setup_names(before)
         b = dict({r["id"]: r for r in before[was["employees"]]}[tester["id"]])
         # Data version 96 named the duty, the initials and proposing employees as the screens do.
         for was_key, key in (("desc", "duty"), ("init", "initials")):
@@ -549,38 +612,22 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent
         # `agent` (it was `connection`; checked below). `unavailable`, `permLabel`, `setupLine`,
         # `leadChoice` (an older service's `canLead`), `memberChoice`, `displayInit` (`displayInitials`
-        # from 96), `line` and `modelLine` are not stored: the service says why the employee cannot run
-        # now, whether a team can take it in, and writes its lines.
+        # from 96), `line`, `modelLine`, `usage` and `presets` are not stored: the service says why the
+        # employee cannot run now, whether a team can take it in and which do, how much it is used,
+        # and writes its lines. `archived` came with projects: nobody is.
         changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "unavailable", "permLabel",
-                   "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine")
-        check({k: v for k, v in t.items() if k not in changed} == {k: v for k, v in b.items() if k not in changed},
-              "自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变")
-        check("resources" not in t and t.get("avatar") == "", "数字员工不再带选的资源，没有头像（显示文字）")
+                   "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets", "archived")
+        differ = {k: (b.get(k), t.get(k)) for k in {**b, **t} if k not in changed and b.get(k) != t.get(k)}
+        check(not differ, f"自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变{differ or ''}")
+        check("resources" not in t and t.get("avatar") == "" and t.get("archived") is False, "数字员工不再带选的资源，没有头像（显示文字），没有归档")
         agents = {c["id"]: c for c in setup["agents"]}
         if custom:
             check(t["agent"] == "", "绑定「自定义命令」Agent 的数字员工改为没有绑定 Agent")
             check(agents[conn["id"]]["name"] == "Claude" and custom["id"] not in agents, "Claude Code Agent 不变，「自定义命令」的 Agent 已删除")
         else:
             check(t["agent"] == conn["id"] and agents[conn["id"]]["name"] == "Claude", "数字员工和绑定的 Claude Code Agent 不变")
-        # `problems`, `teamLine`, `sharedContextStatus` and `aboutYouStatus` are not stored: the
-        # service works them out when asked, so they are left out on both sides (a version from
-        # 2026.11.27 on serves the first three too, the third as `briefStatus`).
-        served = ("problems", "teamLine", "sharedContextStatus", "briefStatus", "aboutYouStatus")
-        # A server before 2026.12.09.13 serves its teams as `workspaces`, a member's employee as
-        # `role` (data version 86), their clones as `slots` (82) and the shared context as `brief` (85).
-        renamed = [{k: v for k, v in w.items() if k not in served} for w in json.loads(json.dumps(before[was["teams"]]))]
-        for w in renamed:
-            w["lead"] = current_id(w["lead"])
-            for m in w["members"]:
-                m["employee"] = current_id(m.pop(was["employee"]))
-                if was["clones"] in m:
-                    m["clones"] = m.pop(was["clones"])
-            if was["sharedContext"] in w:
-                w["sharedContext"] = w.pop(was["sharedContext"])
-            w.setdefault("aboutYou", True)  # Data version 102: every team takes About you.
-            w.setdefault("readCommits", True)  # Data version 117: consolidations read the commits.
-        stored = [{k: v for k, v in w.items() if k not in served} for w in setup["teams"]]  # Data version 88: `teams`.
-        check(stored == renamed, "团队除了默认数字员工的新 id、分身数、共享资料的名字、带上「关于你」和读提交记录外不变")
+        check_teams(before, was, setup, ws)
+        check_records(teams["e2e"], rows, teams.values())
         db = sqlite3.connect(home_db(home))
         members = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
         worktree = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]
@@ -592,7 +639,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         made = [m.get("employeeVersion", "缺") for m in members]
         check(made == ([1, 1] if old_version >= 120 else [None, None]),
               f"Run 快照的成员记下数字员工的版本，有员工历史之前的记为空（{made}）")
-        check_old_settings(home, seeded, current_id(ids["coordinator"]))
+        check_old_settings(home, seeded, current_id(ids["coordinator"]), teams["e2e"], folder)
         kept = api("POST", "/api/employees/lei-jun/seed", {"field": "prompt", "adopt": False})
         check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["employees"]}["lei-jun"],
               "选择「保留我的」后不再提示")
