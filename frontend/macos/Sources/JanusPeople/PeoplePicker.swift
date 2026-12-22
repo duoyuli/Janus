@@ -95,7 +95,6 @@ package struct PickRow<Lead: View>: View {
     let on: Bool
     let action: () -> Void
     @ViewBuilder var lead: Lead
-    @Environment(\.isEnabled) private var enabled
     package init(title: String, detail: String = "", on: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
         self.title = title
         self.detail = detail
@@ -117,9 +116,8 @@ package struct PickRow<Lead: View>: View {
             }
             .pickRow()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bare)
         .hoverable(Radius.control)
-        .opacity(enabled ? 1 : 0.45)
         .help(detail)
         .accessibilityAddTraits(on ? .isSelected : [])
     }

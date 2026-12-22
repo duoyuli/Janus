@@ -253,6 +253,7 @@ package struct IconButton: View {
     var color: Color = .secondary
     var help: String?
     let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
     package init(symbol: String, label: String, size: CGFloat = 13, color: Color = .secondary, help: String? = nil, action: @escaping () -> Void) {
         self.symbol = symbol
         self.label = label
@@ -269,8 +270,8 @@ package struct IconButton: View {
                 .frame(width: size + 11, height: size + 11)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(color)
+        .buttonStyle(.bare)
+        .foregroundStyle(enabled ? color : .faint)
         .hoverable(Radius.control)
         .help(help ?? label)
         .accessibilityLabel(label)

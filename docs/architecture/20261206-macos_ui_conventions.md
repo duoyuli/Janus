@@ -152,6 +152,7 @@
 - **字体**：界面用随应用带的 Funnel Sans（中文回落到系统的苹方），路径、分支、时间、数字和代码用 Geist Mono，由 `Typeface.register()` 在第一个窗口出现前注册。字号只用 `Font` 上的几档：`display` 28（页面标题、开始页的那一句）、`paneTitle` 19（表单标题）、`heading` 16（交付这样的卡片标题）、`section` 15（段落标题）、`text` 14（正文）、`strong`（正文加粗）、`note` 13、`fine` 12、`mono` 12.5。页面不用系统的语义字号（`.body`、`.callout`、`.caption`），也不写 `.system(size:)`，图标除外。
 - **圆角**（`Radius`）：输入框和卡片 `box` 14，页面 `pane` 12，输入栏 `field` 8，按钮 `control` 7，小标签 `chip` 5。画在另一个圆角形状里的东西取外层圆角减去间距（`Radius.inside`）。
 - **按钮**：`.primary` 是强调色底，一个地方只有一个；`.fill` 是普通按钮，`.line` 是它旁边更轻的；写在句子里的操作是 `.textLink`（下划线）；输入框底栏和标题栏里的选项是 `.option` 和 `OptionMenu`；只有图标的是 `IconButton`。列表行里的按钮加 `.controlSize(.small)`。
+- **现在按不了的控件**：比能按的安静，但字和图标与底的对比度在两种外观下都不低于 3:1（`DisabledControlTests`）。不把整个按钮调成半透明，那样字和底一起变淡，两样都看不清：有底色的按钮换成浅灰底、`faint` 的字（没写字时的发送按钮、`.primary`、`.fill`），没有底色的只把字调淡一点。系统的 `.plain` 在禁用时会再淡一半多，可能被禁用的按钮用 `.bare`。发送中的转圈画成 `onAccent` 的符号，系统自带的是半透明的，在强调色上看不清。
 - **不用阴影和描边来分层**：层次靠底色，列表靠行间细线（`Line`）。同一块内容不同时用底色和边框。页面里不套卡片：一段内容是 `BlockTitle` 加几行 `Line`。
 - **数字等宽**：主窗口的根视图加了 `.monospacedDigit()`，计时和计数跳动时一行不抖。
 
