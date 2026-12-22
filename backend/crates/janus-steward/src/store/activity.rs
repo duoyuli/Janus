@@ -18,6 +18,7 @@ wire_enum! {
         FollowUpClosed = "follow_up_closed",
         Organized = "organized",
         NothingNew = "nothing_new",
+        Tried = "tried",
         Revisited = "revisited",
         Collected = "collected",
         Brief = "brief",
@@ -108,6 +109,26 @@ pub struct OrganizedLog {
 /// (`StewardDb::note_nothing_new`), and where the next look reads from stays `OrganizedLog::until`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NothingNewLog {}
+
+wire_enum! {
+    /// What the steward does when it is due, each with a time of its own.
+    pub enum Timed {
+        Organize = "organize",
+        Brief = "brief",
+        Revisit = "revisit",
+    }
+}
+
+/// The steward began something because it was due (`janus_kernel::when::Try`, begun at the row's
+/// time): what is due after a restart goes by it, whatever came of it. Only the newest of each is
+/// kept (`StewardDb::note_tried`), and the page does not list it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TriedLog {
+    pub what: Timed,
+    pub slot: i64,
+    pub made_up: bool,
+}
 
 /// The steward revisited the wiki at night; the row is what says tonight's revisit was done.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -372,6 +393,7 @@ activity_data! {
     FollowUpClosed(FollowUpClosedLog),
     Organized(OrganizedLog),
     NothingNew(NothingNewLog),
+    Tried(TriedLog),
     Revisited(RevisitedLog),
     Collected(CollectedLog),
     Brief(BriefLog),

@@ -10,9 +10,10 @@ pub mod tidy;
 pub mod wechat;
 pub mod wiki;
 
-use crate::store::activity::{Activity, ActivityData, ActivityKind, NothingNewLog, activity_of};
+use crate::store::activity::{Activity, ActivityData, ActivityKind, NothingNewLog, Timed, TriedLog, activity_of};
 use anyhow::Result;
 use janus_base::wire_enum;
+use janus_kernel::when::Try;
 use janus_model::record::{Actor, RecordKind};
 use janus_store::Db;
 use janus_store::wire;
@@ -309,6 +310,12 @@ pub trait StewardDb {
     /// When a look over what came in was last made, whether it found anything (`Organized`) or
     /// not (`NothingNew`); none before the first.
     fn last_look(&self) -> Result<Option<i64>>;
+
+    /// Note that `what` began because it was due (`t`), in place of the time before.
+    fn note_tried(&self, what: Timed, t: &Try) -> Result<()>;
+
+    /// The last time `what` began because it was due.
+    fn last_tried(&self, what: Timed) -> Result<Option<Try>>;
 
     /// Items that match `words` (`janus_base::search`), best first: a term in an item's title counts
     /// most, then in its summary, then in its text; among equals, the newest. With no words, the
@@ -617,6 +624,34 @@ impl StewardDb for Db {
             params![ActivityKind::Organized.as_str(), ActivityKind::NothingNew.as_str()],
             |r| r.get(0),
         )?)
+    }
+
+    fn note_tried(&self, what: Timed, t: &Try) -> Result<()> {
+        let e = Activity::new(ActivityData::Tried(TriedLog { what, slot: t.slot, made_up: t.made_up }), None, t.at);
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM steward_activity WHERE kind = ?1 AND json_extract(data, '$.what') = ?2",
+            params![e.kind().as_str(), what.as_str()],
+        )?;
+        add_activity_in(&tx, &e)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn last_tried(&self, what: Timed) -> Result<Option<Try>> {
+        let conn = self.conn();
+        let row = conn
+            .query_row(
+                "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1 AND json_extract(data, '$.what') = ?2",
+                params![ActivityKind::Tried.as_str(), what.as_str()],
+                activity_of,
+            )
+            .optional()?;
+        Ok(row.and_then(|e| match e.data {
+            ActivityData::Tried(t) => Some(Try { slot: t.slot, at: e.at, made_up: t.made_up }),
+            _ => None,
+        }))
     }
 
     fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
@@ -934,8 +969,13 @@ impl StewardDb for Db {
 
     fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         self.rows(
-            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2) ORDER BY at DESC, id DESC LIMIT ?3",
-            params![ActivityKind::Organized.as_str(), ActivityKind::NothingNew.as_str(), limit as i64],
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2, ?3) ORDER BY at DESC, id DESC LIMIT ?4",
+            params![
+                ActivityKind::Organized.as_str(),
+                ActivityKind::NothingNew.as_str(),
+                ActivityKind::Tried.as_str(),
+                limit as i64
+            ],
             activity_of,
         )
     }

@@ -34,6 +34,11 @@ pub fn kernel(name: &str) -> Arc<Kernel> {
     Kernel::new(db, cfg, Box::leak(Box::default()))
 }
 
+/// `ms` go by for `k`: Janus was opened that much longer ago. A test moves what is on record itself.
+pub fn time_passes(k: &Kernel, ms: i64) {
+    k.opening.opened_earlier(ms);
+}
+
 /// The record-log writes only a test makes.
 pub trait TestRecords {
     /// A record that starts now: a goal run into `runs`, a Solo the person started into `solos`.

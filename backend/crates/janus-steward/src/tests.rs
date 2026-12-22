@@ -637,11 +637,12 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     app.state.failure.lock().unwrap().remove(&crate::agent::work::Job::Reply);
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("写简报没做成：404"), "the brief's, named as the brief's: {failure}");
-    // An answer that goes well shows the model works again: the brief's goes, and today's brief
-    // is due once more.
+    // An answer that goes well writes no brief: the brief's stays until one is written.
     say(&app, "好了吗").await;
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
+    assert!(failure.contains("写简报没做成：404"), "{failure}");
+    app.steward_brief().await.unwrap();
     assert!(app.steward_view(Lang::Zh, None).unwrap()["failure"].is_null());
-    assert!(!app.state.failure.lock().unwrap().contains_key(&crate::agent::work::Job::Brief));
     assert!(!app.steward_view(Lang::Zh, None).unwrap().to_string().contains("sk-secret-key-123"));
 }
 
@@ -820,15 +821,6 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     app.steward_tick_done().await.unwrap();
     assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
-    // A brief that failed today is not tried again every minute; one that failed yesterday is.
-    let failed = |at: i64| {
-        let f = crate::Failure { at, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) };
-        app.state.failure.lock().unwrap().insert(crate::agent::work::Job::Brief, f);
-    };
-    failed(janus_base::util::now_ms());
-    app.steward_tick_done().await.unwrap();
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
-    failed(app.k.clock().today().0 - 1);
     app.steward_tick_done().await.unwrap();
     janus_base::testkit::until("the brief", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
     let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
@@ -845,6 +837,85 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
     let row = &view["activity"][0]["rows"][0];
     assert!(row["line"].as_str().unwrap().ends_with("（已删除）") && row["action"].is_null(), "{row}");
+}
+
+/// A brief that failed (no network in the morning) is not asked for again every minute, nor after
+/// each answer that goes well, but once when Janus is opened again that day; failed then too, it
+/// waits for tomorrow, however often Janus is opened. The page says which. The person writing one
+/// by hand is never held back.
+#[tokio::test]
+async fn a_brief_that_failed_is_made_up_for_once_when_janus_opens() {
+    let (app, _d) = ready("brief-again");
+    let brief_at = |at: &str| app.save_steward_settings(typed(json!({ "briefAt": at }))).unwrap();
+    let written = || app.k.db.brief_before(i64::MAX).unwrap().is_some();
+    let asked = || app.k.db.last_tried(crate::store::activity::Timed::Brief).unwrap();
+    let fix = |l| app.steward_view(l, None).unwrap()["failure"]["fix"].as_str().unwrap().to_string();
+    // The runtime cannot start, as without a network: the brief comes to nothing.
+    let sidecar =
+        app.k.cfg.layout.steward_sidecar().join(crate::sidecar::version(&app.k.assets.sidecar)).join("sidecar.mjs");
+    let runs = std::fs::read(&sidecar).unwrap();
+    std::fs::write(&sidecar, "raise SystemExit(1)").unwrap();
+    brief_at("00:00");
+    app.k.opened();
+    let failing = || async {
+        app.steward_tick_done().await.unwrap();
+        janus_base::testkit::until("the brief's try is over", || !app.state.briefing.is_up()).await;
+    };
+    // Janus was open at its time.
+    janus_kernel::testkit::time_passes(&app.k, 2 * 24 * 3600 * 1000);
+    failing().await;
+    let first = asked().unwrap();
+    assert!(!first.made_up && !written());
+    assert!(fix(Lang::Zh).contains("下次打开 Janus") && fix(Lang::Zh).contains("补写一次"), "{}", fix(Lang::Zh));
+    assert!(fix(Lang::En).contains("once more the next time you open Janus"), "{}", fix(Lang::En));
+    failing().await;
+    assert_eq!(asked().unwrap(), first, "not every minute");
+
+    restart(&app);
+    failing().await;
+    let second = asked().unwrap();
+    assert!(second.made_up && second.at > first.at && !written(), "once more: {second:?}");
+    assert!(fix(Lang::Zh).contains("明天 00:00 照常写"), "{}", fix(Lang::Zh));
+    for _ in 0..3 {
+        restart(&app);
+        failing().await;
+    }
+    assert_eq!(asked().unwrap(), second, "and no more, however often Janus opens");
+
+    // By hand it is written all the same, and it is today's.
+    std::fs::write(&sidecar, &runs).unwrap();
+    say(&app, "好了吗").await;
+    failing().await;
+    assert!(!written(), "an answer does not start it");
+    app.steward_brief().await.unwrap();
+    assert!(written());
+}
+
+/// Back online and Janus opened again: the day's brief comes, once.
+#[tokio::test]
+async fn a_brief_missed_or_failed_comes_when_janus_opens() {
+    use crate::store::activity::Timed;
+    let (app, _d) = ready("brief-back");
+    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
+    let midnight = app.k.clock().today().0;
+    // It was tried at its time and Janus was killed half way.
+    let cut_off = janus_kernel::when::Try { slot: midnight, at: midnight + 1, made_up: false };
+    app.k.db.note_tried(Timed::Brief, &cut_off).unwrap();
+    for _ in 0..3 {
+        restart(&app);
+        app.steward_tick_done().await.unwrap();
+        janus_base::testkit::until("the brief", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    }
+    assert_eq!(app.k.db.messages(0).unwrap().len(), 1, "once");
+    // The consent withdrawn, nothing is made up for.
+    app.k.db.note_tried(Timed::Brief, &cut_off).unwrap();
+    let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
+    app.k.db.conn().execute("DELETE FROM steward_activity WHERE kind = 'brief'", []).unwrap();
+    app.k.db.drop_brief(&brief.id).unwrap();
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
+    restart(&app);
+    app.steward_tick_done().await.unwrap();
+    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none());
 }
 
 /// How many looks over what came in went well.
@@ -864,19 +935,22 @@ fn with_an_item(name: &str, text: &str) -> (Arc<Steward>, PathBuf) {
     (app, d)
 }
 
-/// `m` minutes go by: the looks made and tried are that much older.
+/// `m` minutes go by: what the steward made and tried is that much older.
 fn minutes_pass(app: &Steward, m: i64) {
     let ms = m * 60 * 1000;
-    let looks = "UPDATE steward_activity SET at = at - ?1 WHERE kind IN ('organized', 'nothing_new')";
-    app.k.db.conn().execute(looks, rusqlite::params![ms]).unwrap();
-    if let Some(tried) = app.state.look_tried.lock().unwrap().as_mut() {
-        *tried -= ms;
-    }
+    let made =
+        "UPDATE steward_activity SET at = at - ?1 WHERE kind IN ('organized', 'nothing_new', 'revisited', 'tried')";
+    app.k.db.conn().execute(made, rusqlite::params![ms]).unwrap();
+    let slots = "UPDATE steward_activity SET data = json_set(data, '$.slot', json_extract(data, '$.slot') - ?1) WHERE kind = 'tried'";
+    app.k.db.conn().execute(slots, rusqlite::params![ms]).unwrap();
+    janus_kernel::testkit::time_passes(&app.k, ms);
 }
 
-/// Janus starts again: what it kept in memory is gone.
+/// Janus starts again, as far as what is due goes: what is on record stays. A moment later, as a
+/// real one is.
 fn restart(app: &Steward) {
-    *app.state.look_tried.lock().unwrap() = None;
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    app.k.opened();
 }
 
 /// When the next look is due, in whole minutes from now; none for at once.
@@ -927,16 +1001,24 @@ async fn a_restart_does_not_move_the_next_look_and_a_missed_one_is_made_up_for_o
     }
 }
 
-/// A look cut off half way leaves nothing that says it was made: made again once Janus starts.
+/// A look cut off half way is made again once Janus starts, once, however often it starts.
 #[tokio::test]
 async fn a_look_cut_off_is_made_again_after_a_restart() {
     let (app, d) = with_an_item("look-cut-off", "值得记下的一条");
     assert!(tick_wakes(&app).await);
     std::fs::write(d.join("inbox/new.md"), "周五前回复王总的报价").unwrap();
     minutes_pass(&app, 31);
-    // It began, and Janus was killed before it ended.
-    *app.state.look_tried.lock().unwrap() = Some(janus_base::util::now_ms());
-    restart(&app);
+    // It began, and Janus was killed before it ended; so was the one that made up for it.
+    let s = app.steward_settings().unwrap();
+    for once_more in [true, false] {
+        let due = app.look_due(&s).unwrap().unwrap();
+        app.k.db.note_tried(crate::store::activity::Timed::Organize, &due).unwrap();
+        assert!(!tick_wakes(&app).await, "not again while Janus runs");
+        restart(&app);
+        assert_eq!(app.look_due(&s).unwrap().is_some(), once_more);
+    }
+    // Then at its next time.
+    minutes_pass(&app, 31);
     assert!(tick_wakes(&app).await);
     assert_eq!(looks(&app), 2);
 }
@@ -962,8 +1044,8 @@ async fn a_look_that_found_nothing_counts() {
     assert_eq!(listed(&app), before);
 }
 
-/// A look that failed is tried again an interval after it began, not each minute; once more when
-/// Janus starts again. It is not one made, so the next still reads what it did not.
+/// A look that failed is tried again an interval after it began, not each minute, or before that
+/// once when Janus starts again. It is not one made, so the next still reads what it did not.
 #[tokio::test]
 async fn a_failed_look_is_tried_again_at_the_interval() {
     let (app, d) = with_an_item("look-failed", "值得记下的一条");

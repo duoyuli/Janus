@@ -30,14 +30,6 @@ pub struct Try {
     pub made_up: bool,
 }
 
-/// What is due is done now: at its time, or making up for a time missed or a try that came to
-/// nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Due {
-    OnTime,
-    MadeUp,
-}
-
 /// When the person last opened Janus: it started, or the Mac woke and stayed awake.
 pub struct Opening(Mutex<Clocks>);
 
@@ -84,14 +76,19 @@ impl Opening {
         self.0.lock().unwrap().opened_at
     }
 
+    /// Janus was opened `ms` earlier than it was (`testkit::time_passes`).
+    pub(crate) fn opened_earlier(&self, ms: i64) {
+        self.0.lock().unwrap().opened_at -= ms;
+    }
+
     /// Whether `t`, which came to nothing, is made up for now: Janus was opened since, and it made
     /// up for nothing itself.
     pub fn makes_up(&self, t: &Try) -> bool {
         makes_up(t, self.at())
     }
 
-    /// `due` as Janus was last opened, now.
-    pub fn due(&self, slot: i64, done: Option<i64>, tried: Option<&Try>) -> Option<Due> {
+    /// `due` as Janus was last opened, now: the try to begin.
+    pub fn due(&self, slot: i64, done: Option<i64>, tried: Option<&Try>) -> Option<Try> {
         due(slot, done, tried, self.at(), now_ms())
     }
 
@@ -105,18 +102,19 @@ fn makes_up(t: &Try, opened_at: i64) -> bool {
     !t.made_up && t.at < opened_at
 }
 
-/// Whether what is to be done at `slot` is due `now`: it was `done` last at that time, `tried` is
-/// its latest try, done or not, and Janus was last opened at `opened_at`.
+/// The try to begin `now` for what is to be done at `slot`, when it is due: it was `done` last at
+/// that time, `tried` is its latest try, done or not, and Janus was last opened at `opened_at`.
 // @project-doc docs/domains/20261222-on_its_own.md#made_up_once
-fn due(slot: i64, done: Option<i64>, tried: Option<&Try>, opened_at: i64, now: i64) -> Option<Due> {
+fn due(slot: i64, done: Option<i64>, tried: Option<&Try>, opened_at: i64, now: i64) -> Option<Try> {
     if slot > now || done.is_some_and(|at| at >= slot) {
         return None;
     }
-    match tried.filter(|t| t.slot == slot) {
-        Some(t) => makes_up(t, opened_at).then_some(Due::MadeUp),
-        None if slot < opened_at => Some(Due::MadeUp),
-        None => Some(Due::OnTime),
-    }
+    let made_up = match tried.filter(|t| t.slot == slot) {
+        Some(t) if !makes_up(t, opened_at) => return None,
+        Some(_) => true,
+        None => slot < opened_at,
+    };
+    Some(Try { slot, at: now, made_up })
 }
 
 /// The slot of what is done `every` ms: that of a try that came to nothing while it is still made
@@ -169,6 +167,16 @@ mod tests {
     use super::*;
 
     const HOUR: i64 = 3_600_000;
+    const ON_TIME: Option<bool> = Some(false);
+    const MADE_UP: Option<bool> = Some(true);
+
+    /// Whether it is due, and whether that makes it up.
+    fn due(slot: i64, done: Option<i64>, tried: Option<&Try>, opened_at: i64, now: i64) -> Option<bool> {
+        super::due(slot, done, tried, opened_at, now).map(|t| {
+            assert_eq!((t.slot, t.at), (slot, now));
+            t.made_up
+        })
+    }
 
     /// Done at its time once; missed, made up for once Janus opens; and not again after it was
     /// done, however often Janus opens.
@@ -176,10 +184,10 @@ mod tests {
     fn what_is_missed_is_made_up_once() {
         let slot = 9 * HOUR;
         assert_eq!(due(slot, None, None, 8 * HOUR, slot - 1), None, "not yet");
-        assert_eq!(due(slot, None, None, 8 * HOUR, slot), Some(Due::OnTime));
-        assert_eq!(due(slot, None, None, 10 * HOUR, 10 * HOUR), Some(Due::MadeUp), "opened after it");
+        assert_eq!(due(slot, None, None, 8 * HOUR, slot), ON_TIME);
+        assert_eq!(due(slot, None, None, 10 * HOUR, 10 * HOUR), MADE_UP, "opened after it");
         assert_eq!(due(slot, Some(slot + 5), None, 10 * HOUR, 10 * HOUR), None, "done");
-        assert_eq!(due(slot, Some(slot - HOUR), None, 8 * HOUR, slot), Some(Due::OnTime), "the one before was");
+        assert_eq!(due(slot, Some(slot - HOUR), None, 8 * HOUR, slot), ON_TIME, "the one before was");
     }
 
     /// Failed, it waits for Janus to open again, and is tried only once more: opening it a third
@@ -189,11 +197,11 @@ mod tests {
         let slot = 9 * HOUR;
         let first = Try { slot, at: slot + 1, made_up: false };
         assert_eq!(due(slot, None, Some(&first), 8 * HOUR, slot + HOUR), None, "Janus was not opened since");
-        assert_eq!(due(slot, None, Some(&first), 10 * HOUR, 10 * HOUR), Some(Due::MadeUp));
+        assert_eq!(due(slot, None, Some(&first), 10 * HOUR, 10 * HOUR), MADE_UP);
         let second = Try { slot, at: 10 * HOUR, made_up: true };
         assert_eq!(due(slot, None, Some(&second), 11 * HOUR, 11 * HOUR), None, "made up for already");
         let next = slot + 24 * HOUR;
-        assert_eq!(due(next, None, Some(&second), 11 * HOUR, next), Some(Due::OnTime));
+        assert_eq!(due(next, None, Some(&second), 11 * HOUR, next), ON_TIME);
     }
 
     /// By an interval, it counts from the last time it was done or tried, not from when Janus

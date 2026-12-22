@@ -14,8 +14,11 @@
 use crate::Steward;
 use crate::agent::work::{Task, Wake};
 use crate::held::{Flag, Raised};
+use crate::store::StewardDb;
+use crate::store::activity::Timed;
 use anyhow::Result;
 use janus_kernel::auto::{Place, Side, Work};
+use janus_kernel::when::Try;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -30,8 +33,8 @@ pub(crate) enum BackJob {
     FoldCopies,
     /// Look over what came in, then ask the conversation's agent for today's brief.
     Brief,
-    /// The nightly revisit, of what changed since `since` first.
-    Revisit { since: i64 },
+    /// The nightly revisit, of what changed since the last one first.
+    Revisit,
     /// Look over what came in since the last look, with folder source `folder`'s tidy plan
     /// (none: the first folder due).
     Organize { folder: Option<String> },
@@ -44,7 +47,7 @@ impl BackJob {
             BackJob::Merge => Some(Work::Merge),
             BackJob::FoldCopies => None,
             BackJob::Brief => Some(Work::Brief),
-            BackJob::Revisit { .. } => Some(Work::Revisit),
+            BackJob::Revisit => Some(Work::Revisit),
             BackJob::Organize { .. } => Some(Work::Organize),
         }
     }
@@ -188,11 +191,10 @@ impl Steward {
     async fn back_job(self: &Arc<Self>, Ready { job, place }: Ready) -> Result<()> {
         // Queued before the person withdrew their consent, or before the model was taken away.
         let Ok(s) = self.steward_set_up() else { return Ok(()) };
-        // Janus's own waited for its place, and may be done by now.
-        if place.is_some() && !self.still_due(&job, &s)? {
-            return Ok(());
-        }
+        // Janus's own waited for its place and may be done by now, so it is looked at again. It is
+        // on record as tried once it begins, or a restart half way would begin it again and again.
         match job {
+            BackJob::Merge if !self.merge_due() => Ok(()),
             BackJob::Merge => self.steward_merge().await,
             BackJob::FoldCopies => {
                 let _one = self.state.busy.lock().await;
@@ -200,24 +202,27 @@ impl Steward {
                 Ok(())
             }
             BackJob::Brief => {
+                let Some(t) = self.brief_due(&s)? else { return Ok(()) };
+                self.k.db.note_tried(Timed::Brief, &t)?;
+                self.k.db.note_tried(Timed::Organize, &Try { slot: t.at, ..t })?;
                 // The brief reads what the look made of what came in; a look that fails holds it
                 // back no longer than this once.
                 janus_base::config::logged(self.organize_since_last(None).await, "organize before the brief");
                 // Its place is kept until the brief is written.
                 self.ask_brief(place)
             }
-            BackJob::Revisit { since } => self.steward_revisit(since).await,
-            BackJob::Organize { folder } => self.organize_since_last(folder).await,
-        }
-    }
-
-    /// Whether `job`, which the minute's check queued, is still to be done.
-    fn still_due(&self, job: &BackJob, s: &crate::Settings) -> Result<bool> {
-        match job {
-            BackJob::Merge => Ok(self.merge_due()),
-            BackJob::Brief => self.brief_due(s),
-            BackJob::Organize { .. } => Ok(self.next_look(s)?.is_none_or(|at| at <= janus_base::util::now_ms())),
-            BackJob::FoldCopies | BackJob::Revisit { .. } => Ok(true),
+            BackJob::Revisit => {
+                let Some((t, since)) = self.revisit_due(&s)? else { return Ok(()) };
+                self.k.db.note_tried(Timed::Revisit, &t)?;
+                self.steward_revisit(since).await
+            }
+            BackJob::Organize { folder } => {
+                if place.is_some() {
+                    let Some(t) = self.look_due(&s)? else { return Ok(()) };
+                    self.k.db.note_tried(Timed::Organize, &t)?;
+                }
+                self.organize_since_last(folder).await
+            }
         }
     }
 

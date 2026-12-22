@@ -880,7 +880,7 @@ async fn a_look_writes_its_log() {
     assert_eq!(std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap().matches("## ").count(), 2);
 }
 
-/// The nightly revisit: due once a night when the wiki changed before it, looked into once; what
+/// The nightly revisit: due once a night when the wiki changed before it, made up for once; what
 /// it changed goes in `log.md` and the steward's activity, and the next night has nothing to do when
 /// nothing changed since.
 #[tokio::test]
@@ -889,12 +889,25 @@ async fn the_night_revisits_what_changed() {
     let now = janus_base::util::now_ms();
     assert_eq!(app.revisit_due_for(now - 1).unwrap(), None, "no wiki, nothing to revisit");
     app.steward_organize(0, false, None).await.unwrap();
-    // Its 03:00 after the look: what the look wrote is for that night.
-    let night = janus_base::util::now_ms() + 60_000;
-    let since = app.revisit_due_for(night).unwrap().expect("the wiki changed before that night");
+    // Its time comes after the look: what the look wrote is for that night. Commits are timed in
+    // seconds.
+    let a_moment = std::time::Duration::from_millis(1100);
+    tokio::time::sleep(a_moment).await;
+    let night = janus_base::util::now_ms();
+    assert_eq!(app.revisit_due_for(night + 60_000).unwrap(), None, "not before its time");
+    let (due, since) = app.revisit_due_for(night).unwrap().expect("the wiki changed before that night");
     assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first revisit");
-    assert_eq!(app.revisit_due_for(night).unwrap(), None, "looked into once a night");
+    // Begun and cut off, or failed: not again while Janus runs, once more when it opens, no more.
+    for made_up in [false, true] {
+        let t = janus_kernel::when::Try { made_up, ..due };
+        app.k.db.note_tried(crate::store::activity::Timed::Revisit, &t).unwrap();
+        assert_eq!(app.revisit_due_for(night).unwrap(), None);
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+        app.k.opened();
+        assert_eq!(app.revisit_due_for(night).unwrap().map(|(t, _)| t.made_up), (!made_up).then_some(true));
+    }
     app.steward_revisit(since).await.unwrap();
+    assert_eq!(app.revisit_due_for(night).unwrap(), None, "done");
     let page = app.wiki_page_view("看过的新内容", Lang::Zh).unwrap();
     assert_eq!(page["summary"], "回看时补上的摘要", "{page}");
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
@@ -903,7 +916,8 @@ async fn the_night_revisits_what_changed() {
     let rows = view["activity"][0]["rows"].as_array().unwrap();
     assert!(rows.iter().any(|r| r["kind"] == "回看" && r["line"] == "回看了 Wiki：改了 1 处"), "{rows:?}");
     // The next night: nothing changed since the revisit (its log and index do not count).
-    assert_eq!(app.revisit_due_for(night + 24 * 3600 * 1000).unwrap(), None);
+    tokio::time::sleep(a_moment).await;
+    assert_eq!(app.revisit_due_for(janus_base::util::now_ms()).unwrap(), None);
     let prompt = crate::agent::prompts::revisit(Lang::Zh, "2026-12-05 03:00", "我", "");
     assert!(prompt.starts_with("回看 Wiki") && prompt.contains("不新建页"), "{prompt}");
 }

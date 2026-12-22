@@ -562,12 +562,8 @@ pub struct StewardState {
     /// The thinking levels the model takes, as the sidecar says (`sidecar::levels`).
     pub(crate) levels: Mutex<sidecar::levels::ModelLevels>,
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
-    /// well: a brief that failed one day is asked for the next.
+    /// well.
     pub(crate) failure: Mutex<HashMap<agent::work::Job, Failure>>,
-    /// When it last began to look over what came in since the service started: a look that failed
-    /// leaves nothing else, and is tried again an interval after this (`next_look`). When the last
-    /// look was made and where the next starts reading are in the activity, kept over a restart.
-    pub(crate) look_tried: Mutex<Option<i64>>,
     /// The background's jobs, one at a time (`agent::back`).
     pub(crate) back: agent::back::Back,
     /// Whether the copies named with their kind were folded back since the service started
@@ -602,9 +598,8 @@ pub struct StewardState {
     /// Held while a goal is handed off or a draft is decided, from the check to the record: a
     /// draft sent and declined at once, or a follow-up sent twice, does one of them.
     pub(crate) dispatching: Mutex<()>,
-    /// The night (its 03:00) whose revisit was last looked into: done, not needed, or failed, it
-    /// is not looked into again before the next night.
-    pub(crate) revisit_checked: Mutex<Option<i64>>,
+    /// The night (its revisit time) found to have nothing to revisit: git is not asked again.
+    pub(crate) revisit_needless: Mutex<Option<i64>>,
     /// The connectors' sign-ins under way and what they keep between their requests.
     pub(crate) connectors: connectors::ConnectorState,
     /// Held while a plan is run or undone: one change of the person's folders at a time.
@@ -995,8 +990,7 @@ impl Steward {
         self.state.failure.lock().unwrap().clear();
         self.state.wiki_sync.forget();
         // Set up again, it starts afresh: the first look a month back, tonight's revisit.
-        *self.state.look_tried.lock().unwrap() = None;
-        *self.state.revisit_checked.lock().unwrap() = None;
+        *self.state.revisit_needless.lock().unwrap() = None;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }

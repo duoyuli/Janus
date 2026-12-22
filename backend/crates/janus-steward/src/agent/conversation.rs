@@ -411,8 +411,6 @@ impl Steward {
                 {
                     janus_base::config::log(format!("管家的回答没有存下：{e:#}"));
                 }
-                // The answer's noted before the brief's: an answer going well clears an earlier
-                // brief's failure, not the one of this run.
                 if asked_person {
                     self.note_failure(Job::Reply, None);
                 }

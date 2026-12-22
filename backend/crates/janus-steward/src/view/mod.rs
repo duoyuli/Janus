@@ -431,7 +431,61 @@ impl Steward {
         let p = Problem::of_error(&f.error, l);
         let why = &p.title;
         let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
-        Some(Problem { title, ..p }.logs(janus_base::problem::Logs::Steward))
+        let fix = match self.tried_again(job, c, l) {
+            Some(again) if p.fix.is_empty() => again,
+            Some(again) => tr!(l, "{}{again}", "{} {again}", p.fix),
+            None => p.fix.clone(),
+        };
+        Some(Problem { title, fix, ..p }.logs(janus_base::problem::Logs::Steward))
+    }
+}
+
+impl Steward {
+    /// When background work `job` that failed is tried again, as the page says after what went
+    /// wrong: once when Janus is opened, unless that was used up, then at its next time
+    /// (`janus_kernel::when`). None for what the person asks for.
+    fn tried_again(&self, job: Job, c: &Clock, l: Lang) -> Option<String> {
+        use crate::store::activity::Timed;
+        let (what, s) = (job.timed()?, self.steward_settings().ok()?);
+        let tried = janus_base::config::logged(self.k.db.last_tried(what), "reading what the steward tried")?;
+        // Tried for its time and not made up for yet.
+        let once_more = tried.is_some_and(|t| !t.made_up);
+        let next = |at: crate::DayMinute| {
+            let (midnight, minute) = c.today();
+            let day = if minute < at.get() { 0 } else { 24 * 3600 * 1000 };
+            c.date_time(midnight + day + at.get() * 60 * 1000, l)
+        };
+        Some(match (what, once_more) {
+            (Timed::Brief, true) => tr!(
+                l,
+                "下次打开 Janus，或 Mac 从睡眠中醒来时，会补写一次；也可以现在点「现在写」。",
+                "It is written once more the next time you open Janus or the Mac wakes; or click Write Now."
+            ),
+            (Timed::Brief, false) => match s.brief_at {
+                Some(at) => {
+                    let at = next(at);
+                    tr!(l, "{at} 照常写；也可以现在点「现在写」。", "The next is written {at}; or click Write Now.")
+                }
+                None => tr!(l, "可以点「现在写」再写一次。", "Click Write Now to write it again."),
+            },
+            (Timed::Revisit, true) => tr!(
+                l,
+                "下次打开 Janus，或 Mac 从睡眠中醒来时，会补看一次。",
+                "It is done once more the next time you open Janus or the Mac wakes."
+            ),
+            (Timed::Revisit, false) => {
+                let at = next(s.revisit_at);
+                tr!(l, "{at} 照常回看。", "The next is {at}.")
+            }
+            (Timed::Organize, true) => tr!(
+                l,
+                "没看完的留到下次一起看：下次打开 Janus、Mac 从睡眠中醒来，或到了下次的时间。",
+                "What it did not get to waits for the next look: when you open Janus, when the Mac wakes, or at its next time."
+            ),
+            (Timed::Organize, false) => {
+                tr!(l, "没看完的留到下次的时间一起看。", "What it did not get to waits for the next look, at its time.")
+            }
+        })
     }
 }
 
@@ -521,7 +575,6 @@ mod tests {
         use crate::store::activity::FollowUpClosedLog;
         use crate::store::activity::FollowUpLog;
         use crate::store::activity::FollowUpWas;
-        use crate::store::activity::NothingNewLog;
         use crate::store::activity::OrganizedLog;
         use crate::store::activity::PassedTo;
         use crate::store::activity::RelayedLog;
@@ -531,6 +584,7 @@ mod tests {
         use crate::store::activity::TidiedLog;
         use crate::store::activity::TidyLookedLog;
         use crate::store::activity::WikiLog;
+        use crate::store::activity::{NothingNewLog, Timed, TriedLog};
         let row = |data: ActivityData| {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };
@@ -572,6 +626,7 @@ mod tests {
             ),
             (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
             (ActivityData::NothingNew(NothingNewLog {}), "Looked: nothing new"),
+            (ActivityData::Tried(TriedLog { what: Timed::Brief, slot: 0, made_up: false }), "Began on time"),
             (ActivityData::Revisited(RevisitedLog { changed: 0 }), "Revisited the wiki: nothing needed changing"),
             (ActivityData::Revisited(RevisitedLog { changed: 2 }), "Revisited the wiki: 2 changes"),
             (
