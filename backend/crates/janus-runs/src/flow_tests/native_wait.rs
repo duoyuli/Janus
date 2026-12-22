@@ -43,9 +43,11 @@ async fn a_codex_lead_sleeps_until_the_board_wakes_it() {
     assert!(!has(&events(&h.runs, &run), "lead.stalled"), "a sleeping lead is not silent");
 
     release(&h, "t1-go", "");
-    wait_until(&h.runs, &run, "the finish pushed", |_| pushes(&h.runs, &run).iter().any(|p| p.contains("[完成] T1")))
-        .await;
-    assert!(h.calls().contains("steer [Janus 看板推送]"), "{}", h.calls());
+    // The push is on record before the agent has it.
+    wait_until(&h.runs, &run, "the finish pushed", |_| {
+        pushes(&h.runs, &run).iter().any(|p| p.contains("[完成] T1")) && h.calls().contains("steer [Janus 看板推送]")
+    })
+    .await;
     let (after, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(!after.contains("[完成] T1"), "a pushed entry does not come again: {after}");
 
