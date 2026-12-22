@@ -4,6 +4,30 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.22.1-rc.2
+
+- 改进：浅色外观重新配色。底色是清透的蓝到青，页面是纯白，主要按钮、开关、正在写的输入框和当前页用电光蓝，每个人的颜色也更鲜亮。深色外观不变。
+- 改进：侧栏里项目下面的任务和对话往里缩一级，和项目名分得开。侧栏的宽度可以拖，双击边线恢复。
+- 改进：管家页和任务页的右侧面板可以铺满页面，把对话收起来：点面板右上角的按钮，或按 ⌃⌘P。
+- 改进：管家的「清空对话」放到输入框左下角，不用再到菜单里找；标题栏上重复的设置入口去掉一个。
+- 改进：任务的「目标」放到标题旁边，点开就能看整段或者改；点标题只改名字。
+- 改进：改名时点别处就结束，改过的会先问要不要保存；以前只能按 Esc 才能放弃。
+- 改进：选人的名单里有「没有合适的人？找招聘顾问」。它设计的人创建好以后，一键加进刚才的队伍，接着开始。
+- 改进：每个数字员工都有头像。新建的和以前没有头像的，自动分到一张；「换头像」里有 28 张可以挑，也可以用自己的图片。
+- 修复：输入法的拼音还没上屏时，输入框的提示文字和拼音叠在一起。
+- 修复：任务和对话的「…」菜单里有一行是空的，它是「显示全部过程」。
+
+- Improved: new colors for the light appearance. The window is a clear blue going into cyan, pages are white, and the main buttons, switches, the box you are typing in and the current page are an electric blue; people's colors are brighter too. The dark appearance is unchanged.
+- Improved: tasks and chats in the sidebar are set in under their project's name. Drag the sidebar's edge to change its width; double-click it to put it back.
+- Improved: the panel on the right of the Steward's page and of a task can fill the page, with the conversation out of the way: use the button at its top right, or ⌃⌘P.
+- Improved: the Steward's Clear Conversation is now at the bottom left of the box you type in, no longer inside a menu; the title bar's second way into its settings is gone.
+- Improved: a task's Goal is now next to its title, to read in full or change; clicking the title only renames it.
+- Improved: clicking elsewhere ends a rename, and asks whether to keep a title you changed; Esc used to be the only way to drop it.
+- Improved: the list you pick people from has “Nobody suits? Ask the Recruiter”. Once the people it designs are created, one click adds them to the team you were putting together.
+- Improved: every digital employee has a face. New ones, and those that had none, are given one; Change Avatar offers 28 to pick from, or use a picture of your own.
+- Fixed: a box's hint showed through what an input method was still composing.
+- Fixed: one line of the “…” menu of tasks and chats was blank; it is Show Everything It Did.
+
 ## 2026.12.22.1-rc.1
 
 - 新功能：先有项目，再选谁来做。项目就是电脑上的一个文件夹，在里面交给一个人是对话，交给几个人是团队任务，两种都列在侧栏的项目下面。新建项目可以选已有的文件夹、新建一个空文件夹，或者克隆一个 Git 仓库。不想放进项目的，开一个临时对话，之后要动手时再放进项目。
