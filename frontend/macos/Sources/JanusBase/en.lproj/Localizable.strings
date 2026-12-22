@@ -2024,3 +2024,6 @@
 "保存新标题？" = "Save the new title?";
 "改成「%@」。" = "It becomes “%@”.";
 "不保存" = "Don’t Save";
+"展开时间线" = "Show Timeline";
+"收起时间线" = "Fold Timeline";
+"时间线" = "Timeline";

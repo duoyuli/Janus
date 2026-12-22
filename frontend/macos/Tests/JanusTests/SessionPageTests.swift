@@ -57,6 +57,13 @@ private let served: JSON = [
     #expect(rows[1].blocks[0].title == "T1 写接口" && rows[0].blocks[0].title == "规划")
 }
 
+/// Folded, the timeline is as tall for one person as for ten, and shorter than for one unfolded.
+@Test @MainActor func aFoldedTimelineIsOneLine() {
+    #expect(Timeline.height(rows: 1, folded: true) == Timeline.height(rows: 10, folded: true))
+    #expect(Timeline.height(rows: 1, folded: true) < Timeline.height(rows: 1, folded: false))
+    #expect(Timeline.height(rows: 1, folded: false) < Timeline.height(rows: 2, folded: false))
+}
+
 @Test func theClockReadsAsAClock() {
     #expect(L.elapsed(0) == "00:00" && L.elapsed(175_000) == "02:55" && L.elapsed(3_775_000) == "1:02:55")
     #expect(L.elapsed(-5) == "00:00")

@@ -43,12 +43,16 @@ struct TimelinePane: View {
     let run: RecordModel
     let st: Served.Record
     let timeline: ServedTimeline
+    /// Folded for every task, until opened again.
+    @AppStorage("janus.timelineFolded", store: .janus) private var folded = false
 
     var body: some View {
         let rows = Self.rows(timeline) { run.who($0).person }
+        // The tour points at someone's stretch.
+        let folded = folded && run.store.tourStage == nil
         ScrollView {
             Timeline(rows: rows, ticks: timeline.ticks.map { Timeline.Tick(at: $0.at, label: $0.label) }, from: timeline.from, to: timeline.to,
-                     live: timeline.live && !run.isReplaying, selected: selected(rows)) { row, block in
+                     live: timeline.live && !run.isReplaying, selected: selected(rows), folded: folded, fold: { withAnimation(Motion.quick) { self.folded.toggle() } }) { row, block in
                 if let id = subtask(of: block, in: row) { run.showSubtask(id) } else { seek(block.from) }
             } pickRow: { row in
                 run.panel = .member(row.id)
@@ -56,7 +60,7 @@ struct TimelinePane: View {
         }
         // A big team's scrolls in its place: the conversation keeps most of the page.
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(CGFloat(rows.count) * 28 + 32, 232))
+        .frame(height: min(Timeline.height(rows: rows.count, folded: folded), 232))
         .pane()
         .accessibilityValue(timeline.line)
     }

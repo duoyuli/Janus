@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Who worked on what, when: a row for each person with their stretches of work as blocks in their
 /// color, a line down from the lead at each hand-out, the present as a line across them all, and
-/// the time under it. The mark of a team's session, kept over it while the team works.
+/// the time over it. Folded, the time's line stays, with everyone's stretches drawn small on it. The
+/// mark of a team's session, kept over it while the team works.
 package struct Timeline: View {
     package struct Block: Identifiable, Hashable {
         package enum Look { case working, waiting, asking, done, cut }
@@ -57,27 +58,50 @@ package struct Timeline: View {
     /// Whether time goes on: the present is drawn and moves.
     let live: Bool
     let selected: String?
+    let folded: Bool
+    let fold: () -> Void
     let pickBlock: (Row, Block) -> Void
     let pickRow: (Row) -> Void
     package init(rows: [Row], ticks: [Tick], from: Double, to: Double, live: Bool, selected: String?,
-                 pickBlock: @escaping (Row, Block) -> Void, pickRow: @escaping (Row) -> Void) {
+                 folded: Bool, fold: @escaping () -> Void, pickBlock: @escaping (Row, Block) -> Void, pickRow: @escaping (Row) -> Void) {
         self.rows = rows
         self.ticks = ticks
         self.from = from
         self.to = to
         self.live = live
         self.selected = selected
+        self.folded = folded
+        self.fold = fold
         self.pickBlock = pickBlock
         self.pickRow = pickRow
     }
 
     static let names: CGFloat = 132
     static let height: CGFloat = 28
+    /// The line with the time, and the padding round it all.
+    static let head: CGFloat = 22, inset: CGFloat = 6
+
+    /// How high it is with `rows` people.
+    package static func height(rows: Int, folded: Bool) -> CGFloat {
+        head + inset * 2 + (folded ? 0 : CGFloat(rows) * height)
+    }
 
     package var body: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(rows) { row in
+                Button(action: fold) {
+                    HStack(spacing: 8) {
+                        DisclosureChevron(open: !folded)
+                        Text(L.text("时间线")).font(.note).foregroundStyle(Color.dim)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: Self.names, height: Self.head)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(folded ? L.text("展开时间线") : L.text("收起时间线"))
+                .accessibilityLabel(folded ? L.text("展开时间线") : L.text("收起时间线"))
+                ForEach(folded ? [] : rows) { row in
                     Button { pickRow(row) } label: {
                         HStack(spacing: 8) {
                             Face(row.person, size: 18)
@@ -97,7 +121,7 @@ package struct Timeline: View {
                 lanes(now: nil)
             }
         }
-        .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 6)
+        .padding(.horizontal, 14).padding(.vertical, Self.inset)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L.text("谁在什么时候做什么"))
     }
@@ -107,6 +131,41 @@ package struct Timeline: View {
             let scale = Scale(from: from, to: to, width: g.size.width)
             // Past the end of what was read, the present waits there for the next read.
             let present = now.map { min(max($0, from), to) }
+            if folded {
+                small(scale, present).contentShape(Rectangle()).onTapGesture(perform: fold).accessibilityHidden(true)
+            } else {
+                full(scale, present)
+            }
+        }
+        .frame(height: Self.height(rows: rows.count, folded: folded) - Self.inset * 2)
+        .clipped()
+    }
+
+    /// Everyone's stretches on the one line that is left, each person's at their own height.
+    private func small(_ scale: Scale, _ present: Double?) -> some View {
+        Canvas { context, size in
+            let step = min((size.height - 4) / CGFloat(max(rows.count, 1)), 5)
+            let top = (size.height - step * CGFloat(rows.count)) / 2
+            for (i, row) in rows.enumerated() {
+                for block in row.blocks {
+                    let x = scale.x(block.from), end = scale.x(block.to ?? present ?? to)
+                    let bar = CGRect(x: x, y: top + CGFloat(i) * step, width: max(3, end - x - 1), height: max(1.5, step - 1))
+                    let color = block.look == .asking ? Color.you : Hue.of(row.person).color.opacity(block.look == .waiting ? 0.35 : 0.8)
+                    context.fill(Path(bar), with: .color(color))
+                }
+            }
+            if let present { context.fill(Path(CGRect(x: scale.x(present), y: 0, width: 1, height: size.height)), with: .color(.accent)) }
+        }
+    }
+
+    private func full(_ scale: Scale, _ present: Double?) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(ticks, id: \.self) { tick in
+                // As wide as its figures, so the first and the last stay whole at the edges.
+                let wide = CGFloat(tick.label.count) * 6.8 + 2
+                Text(tick.label).font(.mono(11)).foregroundStyle(Color.faint).fixedSize()
+                    .frame(width: wide).offset(x: min(max(scale.x(tick.at) - wide / 2, 0), scale.width - wide), y: 3)
+            }
             ZStack(alignment: .topLeading) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                     let top = CGFloat(i) * Self.height
@@ -128,15 +187,9 @@ package struct Timeline: View {
                     Color.accent.frame(width: 1, height: CGFloat(rows.count) * Self.height).offset(x: scale.x(present))
                         .allowsHitTesting(false)
                 }
-                ForEach(ticks, id: \.self) { tick in
-                    Text(tick.label).font(.mono(11)).foregroundStyle(Color.faint).fixedSize()
-                        // The first and the last stay whole at the edges.
-                        .frame(width: 36).offset(x: min(max(scale.x(tick.at) - 18, 0), g.size.width - 36), y: CGFloat(rows.count) * Self.height + 2)
-                }
             }
+            .offset(y: Self.head)
         }
-        .frame(height: CGFloat(rows.count) * Self.height + 18)
-        .clipped()
     }
 
     /// From the lead's row down to the one who got it, ending in a dot.

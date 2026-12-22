@@ -51,6 +51,8 @@ extension Snapshots {
             "history": ["back": JSON.array(store.backStack.map { JSON($0.driverName) }),
                         "forward": JSON.array(store.forwardStack.map { JSON($0.driverName) }), "canGoBack": JSON(store.canGoBack)],
             "settingsTab": JSON(store.settingsTab.rawValue),
+            // Whether a task's timeline is folded to one line (`page timeline`).
+            "timelineFolded": JSON(UserDefaults.janus.bool(forKey: "janus.timelineFolded")),
             // The demonstration over the window, if it shows (`tourState`).
             "tour": tourState(stores),
             // The form sheet open, by what it opens on (`AppSheet.id`), and the shared context in it.
