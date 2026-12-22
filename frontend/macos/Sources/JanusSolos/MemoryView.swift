@@ -220,7 +220,6 @@ private struct MemoryRow: View {
 }
 
 /// A project's memory as a part of its page: the last few, and the way to them all.
-// @project-doc docs/architecture/20261206-macos_screens.md#project_memory
 package struct ProjectMemories: View {
     let store: AppStore
     let memory: MemoryStore

@@ -67,13 +67,13 @@ pub struct ChangeBy<'a> {
 }
 
 const SELECT: &str = "SELECT m.id, m.project, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.record_id, m.who,
-        m.author, m.created_at, m.updated_at, r.goal, r.status, m.basis, r.owner
-   FROM memories m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status, 'run' AS owner FROM runs UNION ALL SELECT id, title, status, 'solo' FROM solos) r ON r.id = m.record_id";
+        m.author, m.created_at, m.updated_at, r.goal, r.status, m.basis, r.solo
+   FROM memories m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status, FALSE AS solo FROM runs UNION ALL SELECT id, title, status, TRUE FROM solos) r ON r.id = m.record_id";
 
 const SELECT_REVISION: &str = "SELECT m.memory_id, m.project, m.kind, m.title, m.hook, m.body, m.refs, m.external,
-        m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status, m.basis, r.owner,
+        m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status, m.basis, r.solo,
         m.seq, m.change, m.changed_at, m.changed_in, m.reason, m.into_id
-   FROM memory_revisions m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status, 'run' AS owner FROM runs UNION ALL SELECT id, title, status, 'solo' FROM solos) r ON r.id = m.record_id";
+   FROM memory_revisions m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status, FALSE AS solo FROM runs UNION ALL SELECT id, title, status, TRUE FROM solos) r ON r.id = m.record_id";
 
 fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
     Ok(Memory {
@@ -91,7 +91,7 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
         author: r.get(10)?,
         created_at: r.get(11)?,
         updated_at: r.get(12)?,
-        record_owner: r.get::<_, Option<String>>(16)?.as_deref().and_then(LogOwner::parse),
+        record_owner: r.get::<_, Option<bool>>(16)?.map(|solo| if solo { LogOwner::Solo } else { LogOwner::Run }),
         record_title: r.get(13)?,
         record_status: r.get::<_, Option<String>>(14)?.as_deref().and_then(RecordStatus::parse),
     })

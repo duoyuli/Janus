@@ -80,7 +80,6 @@ extension JSON {
 }
 
 /// The MCP servers, whether agents may script them, and the way to add one.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
 private struct McpTab: View {
     let store: AppStore
     let library: LibraryStore
