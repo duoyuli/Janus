@@ -426,7 +426,7 @@ package final class RecordModel {
     package var isChat: Bool { kind == .chat }
     /// A Loop's session (`solos.kind` `loop`), shown as the Loop's page.
     package var isLoop: Bool { kind == .loop }
-    /// A consolidation of a team memory (`solos.kind` `consolidation`), shown as its own page.
+    /// A consolidation of a project memory (`solos.kind` `consolidation`), shown as its own page.
     package var isConsolidation: Bool { kind == .consolidation }
     var kind: RecordKind { RecordKind(runJSON["kind"].str) }
 

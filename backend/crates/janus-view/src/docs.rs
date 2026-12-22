@@ -1,7 +1,7 @@
 //! The Markdown files of a run: what the lead delivered, the outputs Janus saved, files the
 //! agents' tool calls wrote, and files the agents only mentioned or read (absolute paths, paths
 //! relative to the run's directory, or to where a command `cd`s first). Lists of the run's files
-//! (the Mac app's 文件 page, the web client's 文档 menu) leave out what was only mentioned; those
+//! (the Mac app's 文件 page) leave out what was only mentioned; those
 //! stay openable from the conversation that names them. The fold only collects candidates as events go by; the view lists those
 //! that exist. These are also the only files of the working directory a client may read through the run
 //! (`GET /api/runs/{id}/doc`).

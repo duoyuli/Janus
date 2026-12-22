@@ -1,6 +1,6 @@
 [package]
 name = "janus-solos"
-description = "Solos: chats, team Loops and their sessions, team memory and its consolidation, each a record of a single session with no board, and what the other parts ask of them through their ports."
+description = "Solos: chats, project Loops and their sessions, project memory and its consolidation, each a record of a single session with no board, and what the other parts ask of them through their ports."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

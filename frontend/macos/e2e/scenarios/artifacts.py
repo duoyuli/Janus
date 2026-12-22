@@ -20,7 +20,7 @@ def page_html(ctx, run, card):
 
 @scenario("artifacts")
 def artifacts(ctx, c):
-    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，只开这一版；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片和旧外壳都写着已有新版本；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论（浏览器里的评论和表单见 Web 端到端测试的 artifact）"""
+    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，只开这一版；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片和旧外壳都写着已有新版本；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论（浏览器里的评论和表单见 Artifact 页面测试）"""
     t = ctx.team("artifacts", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id

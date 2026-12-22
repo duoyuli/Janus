@@ -67,7 +67,7 @@
 <a id="agent_tools"></a>
 ### 负责人和协作者的工具
 
-- **负责人**用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent 能担任，见[能担任负责人的 Agent](20261031-agents_and_employees.md#lead_capable)。它有 9 个看板工具：看（`board`、`wait`）、派活（`orchestrate`）、跟进进行中的子任务（`reply`）、处理结束的子任务（`retry`、`amend`、`cancel`）和找用户（`ask_user`，用户在对话里答了时用 `settle_questions` 撤回），见[负责人的工具](../interfaces/20261031-board_mcp.md#lead_tools)。看板消息还会推送进它当前这一轮（[看板推送](20261031-goal_mode.md#board_push)），交付摘要写在最后的回复里（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。向用户发布页面的 [Artifacts 的工具](../interfaces/20261031-board_mcp.md#artifact_tools)只有它有，协作者做的页面也由它发布。
+- **负责人**用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent 能担任，见[能担任负责人的 Agent](20261031-agents_and_employees.md#lead_capable)。它有 11 个看板工具：看（`board`、`wait`）、派活（`orchestrate`）、跟进进行中的子任务（`reply`）、处理结束的子任务（`retry`、`amend`、`cancel`）、处理挑出的问题（`issues`）、照用户的话合并结果（`merge`）和找用户（`ask_user`，用户在对话里答了时用 `settle_questions` 撤回），见[负责人的工具](../interfaces/20261031-board_mcp.md#lead_tools)。看板消息还会推送进它当前这一轮（[看板推送](20261031-goal_mode.md#board_push)），交付摘要写在最后的回复里（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。向用户发布页面的 [Artifacts 的工具](../interfaces/20261031-board_mcp.md#artifact_tools)只有它有，协作者做的页面也由它发布。
 - **协作者**在自己的 ACP 会话中做一个子任务，协作约定在会话的系统层中（[协作者的约定](20261031-goal_mode.md#collaborator_rules)）。它有 4 个看板工具：报告进展（`board_post`，不停下）、看别人（`board`）、交结果（`submit`）和提问（`ask`，结束这一轮等负责人回答），见[协作者的工具](../interfaces/20261031-board_mcp.md#member_tools)。
 - 两者在看板工具之外还有[项目记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)，以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见[权限模式](20261031-agents_and_employees.md#permission_modes)。
 

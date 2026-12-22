@@ -783,8 +783,8 @@ mod tests {
         serde_json::from_str(include_str!("../../../testdata/agents.json")).unwrap()
     }
 
-    /// The record reads into `Agent` and writes back as the same JSON, so the app and the web
-    /// client, which read it by key, see what they saw before.
+    /// The record reads into `Agent` and writes back as the same JSON, so the app, which
+    /// reads it by key, sees what it saw before.
     #[test]
     fn a_stored_agent_writes_back_as_it_was_read() {
         let stored = written_as_json();

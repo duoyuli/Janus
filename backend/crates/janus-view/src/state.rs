@@ -520,8 +520,8 @@ pub struct RunState {
     pub msgs: Vec<MsgView>,
     /// Every delivery, oldest first; the last is the one under review.
     pub deliveries: Vec<DeliveryView>,
-    /// The lead's newest reply in its own conversation, for a page that shows where the lead is
-    /// without its whole conversation (the web client's run page).
+    /// The lead's newest reply in its own conversation, for what shows where the lead is without its
+    /// whole conversation.
     pub lead_reply: Option<LeadReply>,
     /// What became of each proposal of digital employees, for its card in the conversation.
     #[serde(skip)]

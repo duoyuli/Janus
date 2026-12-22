@@ -31,7 +31,7 @@ package enum EventKind: String {
     case loopFailed = "loop.failed"
     case loopPaused = "loop.paused"
     case loopResumed = "loop.resumed"
-    // Team memory
+    // Project memory
     case memoryRemembered = "memory.remembered"
     case memoryRecalled = "memory.recalled"
     case memoryForgotten = "memory.forgotten"

@@ -254,7 +254,7 @@ package struct RunInfo {
     /// its one member is not a lead.
     // @project-doc docs/domains/20261120-chats.md#chat_app
     var chat: Bool { kind == .chat }
-    /// A team Loop's session (`kind` `loop`): one member like a chat, woken on a rhythm.
+    /// A project Loop's session (`kind` `loop`): one member like a chat, woken on a rhythm.
     var loop: Bool { kind == .loop }
     package var kind = RecordKind.goal
 
@@ -340,7 +340,7 @@ extension Served {
         package var readOnly = false
         /// At work at this position (its lead starting, or running), as the server says (`atWork`).
         package var atWork = false
-        /// A finished consolidation of the team memory, as the server says it (`saved`, `forgotten`, `text`); `null` before.
+        /// A finished consolidation of the project memory, as the server says it (`saved`, `forgotten`, `text`); `null` before.
         package var consolidated: JSON = .null
         /// Above the run card while it stopped short and can go on.
         package var resumeNote: String?

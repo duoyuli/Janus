@@ -1,6 +1,6 @@
 //! What the person may do to a Solo now, and why not (`SoloFacts::allowed`): the Solo's part of the
-//! action rule (`crate::record::ops`). A Solo is stopped and continued; it has no queue, no pause
-//! and no result to accept, and a Loop's session is paused and deleted with its Loop.
+//! action rule (`crate::record::ops`). A Solo is stopped and continued; it has no queue and no
+//! pause, and a Loop's session is paused and deleted with its Loop.
 
 use crate::record::SoloKind;
 use crate::record::ops::{Common, Reason, RecordOp, Why};
@@ -167,8 +167,7 @@ mod tests {
         SoloFacts { kind, status, live, in_project: false, busy: false }
     }
 
-    /// A chat or a consolidation is stopped, never paused, and has no result to accept, live or
-    /// not; only a goal does.
+    /// A chat or a consolidation is stopped, never paused, live or not; only a goal is.
     #[test]
     fn only_a_goal_pauses() {
         let chat = facts(SoloKind::Chat, RecordStatus::Running, true);

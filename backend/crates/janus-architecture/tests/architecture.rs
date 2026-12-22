@@ -743,7 +743,7 @@ struct Layered {
     levels: &'static [&'static [&'static str]],
 }
 
-/// The Solos' parts: the team memory at the bottom (`Memories`, which holds no `Solos`), what every
+/// The Solos' parts: the project memory at the bottom (`Memories`, which holds no `Solos`), what every
 /// Solo shares above it, and the kinds above that, a Loop above the chats it opens.
 const SOLOS: Layered = Layered {
     src: "backend/crates/janus-solos/src",
@@ -1256,7 +1256,7 @@ fn the_service_does_not_list_the_kinds_by_hand() {
     assert!(found.is_empty(), "name the kinds from their profiles (kinds::names):\n{}", found.join("\n"));
 }
 
-/// Each Chinese key of the Mac app's English table (which the web client shares) is written once:
+/// Each Chinese key of the Mac app's English table is written once:
 /// a key written twice takes whichever line the system reads last, so two places that say the
 /// same Chinese say one English, and a text that needs its own English gets its own Chinese key.
 #[test]
@@ -1280,7 +1280,7 @@ fn localized_keys_are_written_once() {
 /// (the dispatch queue has slots), `Task` (Swift and tokio have tasks) or `Connection` (rusqlite
 /// and ACP have connections), but the forms only the old names took. `true`: a whole word only.
 const RETIRED_NAMES: &[(&str, &str, bool)] = &[
-    // A run is a Run in English, and the web client lists runs at `/runs`.
+    // A run is a Run in English, listed at `/runs`.
     ("/tasks", "/runs", false),
     ("New Task", "New Run", false),
     // A run's members (`members_for`).
@@ -1418,7 +1418,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("EmployeeField::Look", "EmployeeField::Avatar", false),
     ("Caller::Hiring", "Toolset::Proposer", false),
     ("Responsibilities", "Duty", false),
-    // One entry of a team memory is a memory, not a note; the page's comments are comments.
+    // One entry of a project memory is a memory, not a note; the page's comments are comments.
     ("NoteRef", "MemoryRef", true),
     ("NoteFacts", "MemoryFacts", true),
     ("note_view", "memory_view", true),

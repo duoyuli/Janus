@@ -1,4 +1,4 @@
-//! How the lead structures its project when it orchestrates: which files each subtask owns, and what
+//! How the lead divides the work when it orchestrates: which files each subtask owns, and what
 //! waits on what.
 //!
 //! Collaborators all work in the same directory. Ownership is declared up front (`owns`), so two

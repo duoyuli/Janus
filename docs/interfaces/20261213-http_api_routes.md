@@ -28,7 +28,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算）和管家是不是正在做事（`stewardAtWork`）；应用自动更新等前一个为空、后一个为 `false` 再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)。还有审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
+| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算；另加正在克隆的项目的 id）和管家是不是正在做事（`stewardAtWork`）；应用自动更新等前一个为空、后一个为 `false` 再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)。还有审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
 | GET | `/api/language` | 应用当前的语言 `{"language": ...}`，取 `zh` 或 `en`：之后创建的 Run 给 Agent 的文字用这种语言，没有设置过时为 `zh`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language) |
 | GET | `/api/time-zone?lang=` | Janus 的时区和可选的时区，见[时区](20261031-http_api.md#time_zone) |
 | PUT | `/api/time-zone` | 选时区 `{"zone": "Asia/Shanghai"}`，空字符串跟随系统，见[时区](20261031-http_api.md#time_zone) |
@@ -179,7 +179,7 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET / DELETE | `/api/steward?lang=&brief=` | 管家的视图；删除管家的全部数据，见[管家](20261206-http_api_steward.md#steward) |
-| PUT | `/api/steward/settings` | 管家的设置：模型、简报和归纳的时间、能在哪些项目里派活等，只改带上的几项 |
+| PUT | `/api/steward/settings` | 管家的设置：模型、简报和归纳的时间、哪些项目里派活不用确认等，只改带上的几项 |
 | GET | `/api/steward/images/{message}/{n}` | 对话里一条消息的第 n 张图片 |
 | POST | `/api/steward/consent`、`/api/steward/test`、`/api/steward/collect`、`/api/steward/brief`、`/api/steward/organize`、`/api/steward/messages` | 同意或撤回、试连模型、现在收集（「现在收一遍」）、现在写简报、现在归纳、发消息 |
 | DELETE | `/api/steward/messages`、`/api/steward/briefs/{id}` | 清空对话；删掉一份简报 |

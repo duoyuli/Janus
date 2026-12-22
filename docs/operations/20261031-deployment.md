@@ -259,7 +259,7 @@ just install
 | --- | --- |
 | Janus 本身（服务） | 更新仓库代码后执行 `just install`，再执行 `just restart` |
 | Janus 本身（macOS 应用） | 默认自动更新（见 [macOS 应用](#macos_app)）；关掉自动更新时在「设置 › 关于 › 更新」中点「更新到 <版本>」，侧栏底部的「可以更新」和菜单栏 Janus 图标菜单中的「检查更新…」都打开这一节。上一个版本保留在 `~/.janus/cache/updates/previous/Janus.app`，需要退回时退出应用、把它拖回「应用程序」。也可以下载 DMG 覆盖安装 |
-| 运行组件 | Codex 和 Claude Code 的运行组件自动检查并升级，不需要操作；要回旧版本时在「设置 › Agent」里点开它，「切回历史版本」，切换并固定，选「恢复自动更新」回到最新。不需要重启 Janus。Pi 的运行组件固定为这个 Janus 测过的版本，随 Janus 升级，不能切换。见 [运行组件管理](../architecture/20261031-runtimes.md) |
+| 运行组件 | Codex 和 Claude Code 的运行组件自动检查并升级，不需要操作；要回旧版本时在「设置 › Agent」里点开它，在「历史版本」里选一个，切换并固定，选「恢复自动更新」回到最新。不需要重启 Janus。Pi 的运行组件固定为这个 Janus 测过的版本，随 Janus 升级，不能切换。见 [运行组件管理](../architecture/20261031-runtimes.md) |
 | Agent CLI | 用它自己的方式升级（例如 Homebrew），然后在「设置 › Agent」重新检查 |
 
 数据随版本自动升级：新版本的服务第一次启动时，先把 `data/janus.db` 备份到 `backups/`，再把表结构、设置对象、Run 快照和默认数字员工升级到这个版本的数据版本，日志 `logs/janus.log` 写明升级了什么和备份位置。不需要单独运行升级脚本；想先看看会改什么，执行 `janus migrate --dry-run`（在副本上执行，不修改数据）。详见[数据升级](../architecture/20261213-data_migrations.md#migrations)。

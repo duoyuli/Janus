@@ -35,7 +35,7 @@ enum AttemptStatus: String {
 
 /// What a record is (`backend/crates/janus-model/src/record/mod.rs`, `RecordKind`): a goal run the lead pursues with
 /// its collaborators (`runs`), or a Solo (`solos.kind`): a chat with one digital employee, a team
-/// Loop's session, or a team memory consolidation. A value this app does not know reads as a goal.
+/// Loop's session, or a project memory consolidation. A value this app does not know reads as a goal.
 package enum RecordKind: String, CaseIterable {
     case goal, chat, loop, consolidation
 

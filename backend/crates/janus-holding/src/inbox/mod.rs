@@ -258,10 +258,9 @@ impl Holding {
         });
     }
 
-    /// What waits in each project: `pending` folded into one row per goal of the project (its
-    /// record names the project, or works in its folder) or per Loop of it, newest first, so the
-    /// project's page, its count in the sidebar and the inbox agree. Chats and consolidations
-    /// are not a project's rows.
+    /// What waits in each project: `pending` folded into one row per goal or chat of the project (its
+    /// record names the project) or per Loop of it, newest first, so the project's page, its count
+    /// in the sidebar and the inbox agree. A consolidation is not a project's row.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens_project
     fn waiting_by_project(
         &self,
