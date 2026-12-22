@@ -75,18 +75,23 @@ pub fn taken_back(events: &[Event]) -> HashSet<&str> {
 /// Whether the person's message `id` reached its agent according to the events after it: joined
 /// into a turn (steer / prompt) or delivered with a session. One that did not is still waiting.
 pub fn reached_agent(id: &str, later: &[Event]) -> bool {
-    let routed = later
+    reached_at(id, later).is_some()
+}
+
+/// Where in `later`, the events after message `id`, it reached its agent (`reached_agent`).
+pub fn reached_at(id: &str, later: &[Event]) -> Option<usize> {
+    let joined = later
         .iter()
-        .rev()
-        .find(|x| x.kind() == EventKind::MessageRouted && x.data.as_ref().is_some_and(|x| x["id"] == id));
-    let joined = routed.is_some_and(|x| {
-        x.data.as_ref().unwrap()["delivery"].as_str().and_then(Delivery::parse).is_some_and(Delivery::reached_turn)
+        .rposition(|x| x.kind() == EventKind::MessageRouted && x.data.as_ref().is_some_and(|x| x["id"] == id))
+        .filter(|i| {
+            let delivery = later[*i].data.as_ref().and_then(|x| x["delivery"].as_str());
+            delivery.and_then(Delivery::parse).is_some_and(Delivery::reached_turn)
+        });
+    let delivered = later.iter().position(|x| {
+        x.kind() == EventKind::MessageDelivered
+            && x.data.as_ref().is_some_and(|x| x["ids"].as_array().is_some_and(|ids| ids.iter().any(|v| v == id)))
     });
-    joined
-        || later.iter().any(|x| {
-            x.kind() == EventKind::MessageDelivered
-                && x.data.as_ref().is_some_and(|x| x["ids"].as_array().is_some_and(|ids| ids.iter().any(|v| v == id)))
-        })
+    joined.into_iter().chain(delivered).min()
 }
 
 /// The messages in run `events` that never reached their agent, queued for it again, with the

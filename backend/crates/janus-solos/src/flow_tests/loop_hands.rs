@@ -216,6 +216,30 @@ async fn a_loop_hears_that_its_chat_failed_or_was_stopped() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The Loop's news waits behind a turn of the person's, who stops that turn: what they stopped is
+/// theirs, and the reply to the Loop is a reply.
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_a_turn_before_the_loops_message_does_not_stop_it() {
+    let h = harness("loops-chat-queued", &[("lead", false), ("m1", true)], json!({}));
+    chats_in_project(&h);
+    let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI", "to": { "employee": "m1" } })).await;
+    dispatch(&h, &solo, "k", "修好 lint").await;
+    wait_until(&h.solos, &solo, "the first reply's wake", |e| count(e, "loop.slept") == 2).await;
+    let chat = dispatched(&h, &id)[0].id.clone();
+    act(&h, &chat, json!({ "type": "message", "member": "lead", "text": "[slow] 先看这个" }));
+    let slow =
+        |e: &Event| e.kind.as_str() == "session.prompt" && e.data.as_ref().unwrap()["prompt"] == "[slow] 先看这个";
+    wait_until(&h.solos, &chat, "the person's turn", |e| e.iter().any(slow)).await;
+    dispatch(&h, &solo, "k", "还差一处").await;
+    let queued = |e: &Event| e.kind.as_str() == "message.routed" && e.data.as_ref().unwrap()["delivery"] == "queued";
+    wait_until(&h.solos, &chat, "the news waits", |e| e.iter().any(queued)).await;
+    act(&h, &chat, json!({ "type": "interrupt", "member": "lead" }));
+    wait_until(&h.solos, &solo, "the second reply's wake", |e| count(e, "loop.slept") == 3).await;
+    let ended = ends(&h, &solo);
+    assert_eq!((ended.len(), ended[1]["end"].as_str()), (2, Some("replied")), "{ended:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Someone else takes a Loop over: the next wake opens a session of theirs, told what was said
 /// before and with the tools that go with whom it now hands to. Not in the middle of a wake.
 #[tokio::test(flavor = "multi_thread")]

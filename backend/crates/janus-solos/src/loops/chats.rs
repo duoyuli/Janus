@@ -184,11 +184,9 @@ impl Solos {
             return Ok(());
         }
         let later = self.k.db.events(id, asked.seq)?;
-        // Its message waits for the next turn.
-        if !janus_session::history::reached_agent(&asked.msg, &later) {
-            return Ok(());
-        }
-        let stopped = later.iter().any(|e| e.kind() == EventKind::SessionInterrupted);
+        // Its message waits for the next turn: stopping one before it was not about the Loop.
+        let Some(read) = janus_session::history::reached_at(&asked.msg, &later) else { return Ok(()) };
+        let stopped = later[read..].iter().any(|e| e.kind() == EventKind::SessionInterrupted);
         self.chat_ended(&def, id, &key, &asked, if stopped { ChatEnd::Stopped } else { ChatEnd::Replied }, text);
         Ok(())
     }
