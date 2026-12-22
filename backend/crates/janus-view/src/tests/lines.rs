@@ -768,6 +768,50 @@ fn session_switches_and_loop_failures_read_in_the_readers_language() {
     assert!(note_of(&en, loop_failed).ends_with("The Loop couldn't start: no agent"), "{}", note_of(&en, loop_failed));
 }
 
+/// Why a Loop's session is a new one, or goes on with another model, reads in the reader's language
+/// from its data; one from before it said why reads as written.
+#[test]
+fn a_loops_changed_watcher_reads_in_the_readers_language() {
+    use janus_model::loops::{HandedOver, HandedOverFor, Retuned, WatcherSetting};
+    use janus_model::record::log::Ev;
+    use janus_model::who::One;
+    let (by, name) = (One::Employee("li".into()), "李雷".to_string());
+    // As the orchestrator records it.
+    let said = |e: Ev| ev(e.kind.as_str()).actor(e.actor.as_str()).text(&e.text).data(e.data.unwrap());
+    let handed = |why| said(HandedOver { by: by.clone(), name: name.clone(), to: None, why }.event());
+    let changed = vec![WatcherSetting::Model, WatcherSetting::Effort];
+    let mut log = chat_opened();
+    let first = log.events.len() as i64 + 1;
+    log.add(handed(HandedOverFor::Settings(vec![WatcherSetting::Agent, WatcherSetting::Instructions])));
+    log.add(said(Retuned { by: by.clone(), name: name.clone(), changed }.event()));
+    log.add(handed(HandedOverFor::Watcher));
+    log.add(handed(HandedOverFor::Dispatches));
+    log.add(ev("loop.handed_over").actor("user").text("改由 李雷 值班").data(json!({ "name": "李雷" })));
+
+    let (zh, en) = (log.view(), log.view_in(Lang::En, true, &json!({})));
+    let read = |v: &RecordView| (first..first + 5).map(|seq| note_of(v, seq)).collect::<Vec<_>>();
+    assert_eq!(
+        read(&zh),
+        [
+            "↪ Janus：李雷 的设置改过（Agent、指令），用新的会话，带上之前的对话",
+            "↪ Janus：李雷 的设置改过（模型、推理强度），接着原来的会话用新的",
+            "↪ 你：改由 李雷 值班，用新的会话，带上之前的对话",
+            "↪ 你：改了发现之后交给谁，用新的会话，带上之前的对话",
+            "↪ 你：改由 李雷 值班",
+        ]
+    );
+    assert_eq!(
+        read(&en),
+        [
+            "↪ Janus: 李雷's settings changed (Agent, instructions): a new session, told what was said before",
+            "↪ Janus: 李雷's settings changed (model, effort): the same session goes on with them",
+            "↪ You: 李雷 watches from now on, in a new session told what was said before",
+            "↪ You: Who gets what it finds changed: a new session, told what was said before",
+            "↪ You: 改由 李雷 值班",
+        ]
+    );
+}
+
 /// A switch names the control and its choice as the session offered them, else by their ids.
 #[test]
 fn a_switch_names_what_the_session_offered() {

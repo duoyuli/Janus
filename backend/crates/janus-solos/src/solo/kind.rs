@@ -7,6 +7,7 @@
 use super::Solo;
 use crate::Solos;
 use anyhow::Result;
+use janus_kernel::records::RecordRow;
 use janus_model::record::SoloKind;
 use janus_model::session::AboutYou;
 use janus_session::converse::Next;
@@ -38,6 +39,18 @@ pub trait KindHooks: Send + Sync {
     /// Its session broke off for its Agent's quota, and it goes on in `solo`, on the stand-in or as
     /// the person settled it.
     fn went_on(&self, _solos: &Solos, _solo: &Arc<Solo>) {}
+
+    /// Whether its open session is no longer as the person set it up, so it opens again before what
+    /// comes next (`Solos::close_outdated`).
+    fn outdated(&self, _solos: &Solos, _id: &str) -> Result<bool> {
+        Ok(false)
+    }
+
+    /// Its session, `row`'s, is about to open again: what the person changed about it since goes
+    /// into its record, and into `row`. Nothing else opens it meanwhile.
+    fn reopening(&self, _solos: &Solos, _row: &mut RecordRow) -> Result<()> {
+        Ok(())
+    }
 
     /// The person answered a question its session asked.
     fn answered(&self, _solos: &Solos, _solo: &Solo) {}

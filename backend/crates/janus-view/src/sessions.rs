@@ -66,8 +66,8 @@ const SHOWN: &[EventKind] = &[
 ];
 
 /// Janus's own events that belong in the lead's conversation: the run it works on, where a chat
-/// went on (in a project, with others brought in), its team changed, a Loop's wakes, and an Agent of the record out of
-/// quota until its members go on.
+/// went on (in a project, with others brought in), its team changed, a Loop's wakes and who or what its
+/// session goes on with, and an Agent of the record out of quota until its members go on.
 const LEAD_MARKS: &[EventKind] = &[
     EventKind::RunCreated,
     EventKind::RunInProject,
@@ -76,6 +76,8 @@ const LEAD_MARKS: &[EventKind] = &[
     EventKind::LoopWoke,
     EventKind::LoopSlept,
     EventKind::LoopFailed,
+    EventKind::LoopHandedOver,
+    EventKind::LoopRetuned,
     EventKind::QuotaRanOut,
     EventKind::QuotaSettled,
 ];

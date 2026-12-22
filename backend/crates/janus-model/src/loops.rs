@@ -2,8 +2,15 @@
 //! one, find its project and say whether it sleeps; and why a Loop wakes, which its record says and
 //! the views word.
 
+use crate::record::Actor;
+use crate::record::events::EventKind;
+use crate::record::log::{Ev, ev};
+use crate::who::{One, Who};
 use janus_base::lang::Lang;
+use janus_base::tr;
 use janus_base::wire_enum;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 /// A Loop as another part sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +54,121 @@ wire_enum! {
         Failed = "failed",
         /// The person stopped the turn, or the chat.
         Stopped = "stopped",
+    }
+}
+
+wire_enum! {
+    /// What of how the one who watches a Loop works the person changed since its session was set up.
+    pub enum WatcherSetting {
+        Agent = "agent",
+        Model = "model",
+        Effort = "effort",
+        /// The permission mode and the other session controls.
+        Session = "session",
+        /// The digital employee's instructions.
+        Instructions = "instructions",
+        /// The custom prompt of the Agent it runs on.
+        AgentPrompt = "agentPrompt",
+    }
+}
+
+impl WatcherSetting {
+    fn words(self, l: Lang) -> &'static str {
+        match self {
+            WatcherSetting::Agent => "Agent",
+            WatcherSetting::Model => l.pick("模型", "model"),
+            WatcherSetting::Effort => l.pick("推理强度", "effort"),
+            WatcherSetting::Session => l.pick("权限和会话选项", "permissions and session options"),
+            WatcherSetting::Instructions => l.pick("指令", "instructions"),
+            WatcherSetting::AgentPrompt => l.pick("Agent 的自定义提示词", "Agent's custom prompt"),
+        }
+    }
+
+    fn list(settings: &[WatcherSetting], l: Lang) -> String {
+        settings.iter().map(|s| s.words(l)).collect::<Vec<_>>().join(l.list_sep())
+    }
+}
+
+/// Why a Loop's next session is a new one (`loop.handed_over`, `data.why`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum HandedOverFor {
+    /// Someone else watches.
+    Watcher,
+    /// What it finds goes to another kind of who: nobody, one person, a team.
+    Dispatches,
+    /// The one who watches was set up another way.
+    Settings(Vec<WatcherSetting>),
+}
+
+/// A Loop's next session is a new one, told what was said before (`loop.handed_over`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HandedOver {
+    /// Who watches, what they are called, and who gets what it finds.
+    pub by: One,
+    pub name: String,
+    pub to: Option<Who>,
+    pub why: HandedOverFor,
+}
+
+impl HandedOver {
+    pub fn text(&self, l: Lang) -> String {
+        let name = &self.name;
+        match &self.why {
+            HandedOverFor::Watcher => tr!(
+                l,
+                "改由 {name} 值班，用新的会话，带上之前的对话",
+                "{name} watches from now on, in a new session told what was said before"
+            ),
+            HandedOverFor::Dispatches => l
+                .pick(
+                    "改了发现之后交给谁，用新的会话，带上之前的对话",
+                    "Who gets what it finds changed: a new session, told what was said before",
+                )
+                .into(),
+            HandedOverFor::Settings(changed) => {
+                let what = WatcherSetting::list(changed, l);
+                tr!(
+                    l,
+                    "{name} 的设置改过（{what}），用新的会话，带上之前的对话",
+                    "{name}'s settings changed ({what}): a new session, told what was said before"
+                )
+            }
+        }
+    }
+
+    pub fn event(&self) -> Ev {
+        let who = match self.why {
+            HandedOverFor::Watcher | HandedOverFor::Dispatches => Actor::User,
+            HandedOverFor::Settings(_) => Actor::Janus,
+        };
+        ev(EventKind::LoopHandedOver, who, self.text(Lang::Zh)).data(json!(self))
+    }
+}
+
+/// The one who watches a Loop was set to another model or effort, which its session goes on with
+/// (`loop.retuned`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Retuned {
+    pub by: One,
+    pub name: String,
+    pub changed: Vec<WatcherSetting>,
+}
+
+impl Retuned {
+    pub fn text(&self, l: Lang) -> String {
+        let (name, what) = (&self.name, WatcherSetting::list(&self.changed, l));
+        tr!(
+            l,
+            "{name} 的设置改过（{what}），接着原来的会话用新的",
+            "{name}'s settings changed ({what}): the same session goes on with them"
+        )
+    }
+
+    pub fn event(&self) -> Ev {
+        ev(EventKind::LoopRetuned, Actor::Janus, self.text(Lang::Zh)).data(json!(self))
     }
 }
 

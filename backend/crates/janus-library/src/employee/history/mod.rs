@@ -78,6 +78,16 @@ impl VersionField {
     }
 }
 
+impl Employee {
+    /// Whether it works as `other` does: on the same Agent, with the same model, effort, session
+    /// controls and instructions. What it is called, looks like or is listed under changes nothing.
+    pub fn works_as(&self, other: &Employee) -> bool {
+        const HOW: [VersionField; 4] =
+            [VersionField::Agent, VersionField::Model, VersionField::Effort, VersionField::Session];
+        self.prompt == other.prompt && !HOW.iter().any(|f| f.differs(self, other))
+    }
+}
+
 impl Library {
     /// Digital employee `id`'s versions, the newest first, as its history lists them: when, who,
     /// why and what changed from the one before. The newest is what it is now.

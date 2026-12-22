@@ -97,6 +97,7 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: Some(launch_opening),
     trusts_workspaces: false,
     loads_elsewhere: false,
+    loads_with_options: true,
     // Its MCP servers reach it at launch, through Janus's launcher.
     http_mcp: HttpMcp::Always,
     computer_use: None,

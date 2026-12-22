@@ -53,8 +53,11 @@ wire_enum! {
         LoopNextWake = "loop.next_wake",
         LoopDispatchEnded = "loop.dispatch_ended",
         LoopMoved = "loop.moved",
-        /// Someone else watches from now on, or what it dispatches changed: its next session opens anew.
+        /// Someone else watches from now on, the one who does was set up another way, or what it
+        /// dispatches changed: its next session opens anew.
         LoopHandedOver = "loop.handed_over",
+        /// The one who watches was set to another model or effort: its session goes on with it.
+        LoopRetuned = "loop.retuned",
         LoopTouched = "loop.touched",
         LoopFailed = "loop.failed",
         LoopPaused = "loop.paused",

@@ -257,7 +257,7 @@ lead: false
 - **删除**：删除数字员工时历史一起删除。数字员工的 id 由名字生成，删掉后新建的同名数字员工会拿到同一个 id，留着旧历史会被当成它的；已有的 Run 在成员快照里带着当时的整份副本，不靠历史回看。
 - **对比**：`GET /api/employees/{id}/history` 列出每一版（新的在前），服务端写好标题（「第 N 版」）、时间、谁改的和改了哪些项；`GET /api/employees/{id}/history/{version}` 给出这一版和上一版的对比：除指令以外改了的字段写好改前改后（`fields`），指令按行对比（`prompt`，`history::diff::lines`：每行标出没变、新增或删除，连续的没变的行只留前后各两行，其余合成一句「…… N 行没变」）。第 1 版和空的数字员工比。
 - **恢复**：`POST /api/employees/{id}/history/{version}/restore` 把那一版的配置保存成新的一版，谁改的记为恢复，算在用户名下；头像保持现在的，那一版绑定的 Agent 已经删除时恢复成未绑定。
-- **任务记下版本**：`employee_member` 把数字员工最新的版本号写进成员快照的 `employeeVersion`，任务页的成员卡片上显示「数字员工第 N 版」。数据版本 120 之前创建的 Run 这一项为空，不显示。
+- **任务记下版本**：`employee_member` 把数字员工最新的版本号写进成员快照的 `employeeVersion`，任务页的成员卡片上显示「数字员工第 N 版」。值班拿它找到当时的那一版（`Db::employee_at`），看这个人[怎样做事改过没有](20261121-loops.md#watcher_settings)。数据版本 120 之前创建的 Run 这一项为空，不显示。
 
 <a id="archived_employees"></a>
 ### 归档
@@ -398,9 +398,10 @@ lead: false
 - 有分身的席位展开为多个独立的成员（`<id>-1`、`<id>-2`，被占用时再加后缀），各有自己的看板身份和资源快照目录，但记着同一个 `employee`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
 - Agent 本身没有 `employee` 和版本，职责是席位上的 `job`。
 
-快照写好以后，只有两件事会改成员：
+快照写好以后，只有三件事会改成员：
 
 - [额度用完](20261031-run_lifecycle.md#quota)时换 Agent：Agent、类型、模型、强度、控制项和自定义提示词换成新 Agent 的，这个人的名字、职责、指令和资源不变。Agent 本身换过以后，`ownAgent` 记着加入时是哪一个。
 - 任务[改队伍](20261031-run_lifecycle.md#crew_change)：加上新来的人，离开的标为 `left`，其他人不变。
+- [值班](20261121-loops.md#watcher_settings)的人换了，或他的设置改了：下次打开会话之前，按现在的设置重新做这个成员。任务和对话不跟着设置变。
 
 这些字段同时用于：打开会话时设置控制项、负责人说明中的协作者名单、应用里成员头像的悬停提示。

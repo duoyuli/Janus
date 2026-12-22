@@ -139,6 +139,9 @@ pub trait EmployeeHistoryDb {
     /// Digital employee `id`'s versions, the oldest first.
     fn employee_revisions(&self, id: &str) -> Result<Vec<Revision>>;
 
+    /// Digital employee `id` as its version `version` has it; `None` when there is no such version.
+    fn employee_at(&self, id: &str, version: i64) -> Result<Option<Employee>>;
+
     /// Its latest version's number: what it is now, as a run's member records it.
     fn employee_version(&self, id: &str) -> Result<Option<i64>>;
 
@@ -189,6 +192,12 @@ impl EmployeeHistoryDb for Db {
 
     fn employee_revisions(&self, id: &str) -> Result<Vec<Revision>> {
         self.rows(&format!("{SELECT} WHERE employee_id = ?1 ORDER BY version"), params![id], revision_row)
+    }
+
+    fn employee_at(&self, id: &str, version: i64) -> Result<Option<Employee>> {
+        let sql = format!("{SELECT} WHERE employee_id = ?1 AND version = ?2");
+        let found: Vec<Revision> = self.rows(&sql, params![id, version], revision_row)?;
+        Ok(found.into_iter().next().map(|r| r.employee))
     }
 
     fn employee_version(&self, id: &str) -> Result<Option<i64>> {

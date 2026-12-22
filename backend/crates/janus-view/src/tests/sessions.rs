@@ -185,6 +185,12 @@ fn a_loop_and_a_consolidation_are_conversations() {
         assert!(s.chat && s.converse, "{kind}");
         assert_eq!(s.events, [1, 2, 3, 4, 5], "{kind}: the run's start and each wake are in the lead's conversation");
     }
+    // Why its next session is a new one, or goes on otherwise, is in it too.
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "kind": "loop", "workdir": "/repo", "git": false })));
+    log.add(ev("loop.handed_over").actor("janus").text("换了"));
+    log.add(ev("loop.retuned").actor("janus").text("接着"));
+    assert_eq!(session(&log, "member:lead", true, false).events, [1, 2, 3]);
 }
 
 /// After delivery the lead's session is a regular conversation, not a closed one; other agents

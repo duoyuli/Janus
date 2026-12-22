@@ -2,6 +2,7 @@
 //! shared context and memory, and others can be brought in. What was said stays; the files it
 //! wrote in its own directory move to the project's folder with it.
 
+use super::CLOSING;
 use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
@@ -22,10 +23,6 @@ use janus_session::{ProjectOf, SendTo, Steer};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-
-/// How long an idle session gets to close.
-const CLOSING: Duration = Duration::from_secs(20);
 
 /// A file or folder at the top of the chat's own directory, and where in the project it went.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

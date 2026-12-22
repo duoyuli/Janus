@@ -19,7 +19,7 @@ use janus_base::wire_enum;
 use janus_kernel::Change;
 use janus_kernel::auto::{Place, Work};
 use janus_kernel::records::solos::SolosDb;
-use janus_kernel::records::{RecordOrigin, RecordsDb};
+use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_kernel::when::Try;
 use janus_library::loops::{LoopDef, LoopState};
@@ -72,6 +72,10 @@ type Clocked = (i64, WakeReason);
 /// The longest the clock sleeps (ms): its wait stands still while the Mac sleeps, so a time that
 /// came meanwhile is found within this once it is awake.
 const LOOK_EVERY_MS: i64 = 60_000;
+
+/// How long the turn before a wake gets for its last steps, when who watches was changed: a wake that
+/// waited behind another begins as that one's turn ends. A longer one is the person talking to it.
+const TURN_ENDS: Duration = Duration::from_secs(1);
 
 /// What `next_wake` may ask for, in seconds.
 const NEXT_WAKE_RANGE: std::ops::RangeInclusive<i64> = 60..=24 * 60 * 60;
@@ -576,7 +580,9 @@ impl Solos {
         self.loops.bell.notify_one();
         let _ = self.k.changes.send(Change::Loop(id.to_string()));
         let woke = async {
-            self.follow_watcher(&def).await?;
+            // Who watches may have been changed since: an open session closes, and opens below with them
+            // as they are now.
+            self.close_outdated(&def.solo, SoloKind::Loop, TURN_ENDS).await?;
             let project = self.library.project(&def.project)?;
             let place = self.loop_place(&def, Path::new(&project.path)).await?;
             self.follow_project(&def, &place.workdir).await?;
@@ -1157,6 +1163,14 @@ impl KindHooks for LoopHooks {
             solos.sessions.watch_session(solo, &SessionKey::Lead, 0);
             solos.watch_wake(solo, &def.id);
         }
+    }
+
+    fn outdated(&self, solos: &Solos, id: &str) -> Result<bool> {
+        solos.loop_of(id).map_or(Ok(false), |def| solos.watcher_outdated(&def))
+    }
+
+    fn reopening(&self, solos: &Solos, row: &mut RecordRow) -> Result<()> {
+        solos.loop_of(&row.id).map_or(Ok(()), |def| solos.follow_watcher(&def, row))
     }
 
     /// A Loop does not wait for the answer to its question: the answer wakes it.

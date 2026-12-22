@@ -24,6 +24,7 @@ use harness::*;
 
 mod chats;
 mod loop_hands;
+mod loop_settings;
 mod loop_times;
 mod loops;
 mod memory;

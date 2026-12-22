@@ -2,6 +2,7 @@
 //! lists, the inbox, the lead's board and the steward's messages read it the same way.
 
 use crate::json::{list, text, texts};
+use crate::loops::{HandedOver, Retuned};
 use crate::pending::Approval;
 use crate::record::Actor;
 use crate::record::crew::CrewChanged;
@@ -21,10 +22,10 @@ use serde_json::Value;
 
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
 /// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
-/// restart interrupted, a run or a chat the person renamed, an Agent out of quota, a call of the
-/// `janus` server, a session closed between turns, what Janus says of a session, a round of critique,
-/// what it found and what became of it. Any other event says
-/// its own text.
+/// restart interrupted, a run or a chat the person renamed, an Agent out of quota, a Loop's session
+/// changed, a call of the `janus` server, a session closed between turns, what Janus says of a
+/// session, a round of critique, what it found and what became of it. Any other event says its own
+/// text.
 pub fn said(e: &Event, l: Lang) -> String {
     let null = Value::Null;
     let d = e.data.as_ref().unwrap_or(&null);
@@ -80,6 +81,9 @@ pub fn said(e: &Event, l: Lang) -> String {
         EventKind::QuotaRanOut => RanOut::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
         EventKind::QuotaSettled => Settled::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
         EventKind::SessionMoved => Moved::deserialize(d).map_or_else(|_| e.text.clone(), |m| m.text(l)),
+        // One from before it said why reads as written.
+        EventKind::LoopHandedOver => HandedOver::deserialize(d).map_or_else(|_| e.text.clone(), |h| h.text(l)),
+        EventKind::LoopRetuned => Retuned::deserialize(d).map_or_else(|_| e.text.clone(), |r| r.text(l)),
         EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
             Some(why) => why.text(l).to_string(),
             None => e.text.clone(),

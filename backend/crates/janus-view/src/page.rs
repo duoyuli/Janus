@@ -194,7 +194,11 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::SubtaskSkippedByDecision | EventKind::SessionPrompt => "forward",
         EventKind::SessionParked => "waiting",
         EventKind::ToolCall | EventKind::ToolStarted => "tool",
-        EventKind::MessageRouted | EventKind::MessageDelivered | EventKind::SessionMoved => "route",
+        EventKind::MessageRouted
+        | EventKind::MessageDelivered
+        | EventKind::SessionMoved
+        | EventKind::LoopHandedOver
+        | EventKind::LoopRetuned => "route",
         EventKind::MemberMessage => "quote",
         EventKind::SessionTakenOver => "hand",
         EventKind::SessionInterrupted => "interrupt",

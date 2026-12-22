@@ -158,7 +158,7 @@ impl crate::Sessions {
             Parked::Idle => self.cfg.idle_after.as_secs().div_ceil(60),
             Parked::Full => self.seats.cap() as u64,
             Parked::Chats => self.cfg.max_open_chats as u64,
-            Parked::Project | Parked::Crew => 0,
+            Parked::Project | Parked::Crew | Parked::Settings => 0,
         };
         ev(EventKind::SessionParked, Actor::Janus, why.text(Lang::Zh, n))
             .to(Actor::Lead)

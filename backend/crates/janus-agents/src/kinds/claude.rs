@@ -108,6 +108,7 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     trusts_workspaces: true,
     loads_elsewhere: true,
+    loads_with_options: true,
     http_mcp: HttpMcp::Declared,
     computer_use: None,
     skills_dir: "skills",

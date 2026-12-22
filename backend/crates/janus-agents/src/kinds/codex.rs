@@ -94,6 +94,7 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     trusts_workspaces: false,
     loads_elsewhere: true,
+    loads_with_options: true,
     http_mcp: HttpMcp::Declared,
     computer_use: Some(bundled_cli),
     // Codex reads `.agents/skills` under each additional root.

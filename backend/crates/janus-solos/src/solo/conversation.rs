@@ -3,7 +3,7 @@
 //! or it breaks off. Its status follows the session.
 
 use super::in_project::moved_note;
-use super::{Solo, SoloKind, SoloRecord};
+use super::{CLOSING, Solo, SoloKind, SoloRecord};
 use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
@@ -27,6 +27,19 @@ use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, re
 use janus_session::{Ask, Cancelled, Member, Msg, Owner, Steer, status_ev};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// Whether `ok` comes true within `limit`, looked at every 20 ms.
+async fn within(limit: Duration, ok: impl Fn() -> bool) -> bool {
+    let until = tokio::time::Instant::now() + limit;
+    while !ok() {
+        if tokio::time::Instant::now() >= until {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    true
+}
 
 impl Solos {
     /// A new or revived Solo goes live: its session opens, and takes the message left for it or
@@ -72,10 +85,35 @@ impl Solos {
         if let Some(solo) = self.solo(id) {
             return Ok(solo);
         }
-        let row = self.k.db.record(id)?.context("run not found")?;
+        let mut row = self.k.db.record(id)?.context("run not found")?;
         let kind = row.kind.solo().context("这不是对话、值班或整理")?;
         janus_model::solo::ops::resumes_after(kind, row.status)?;
+        self.kinds.of(kind).reopening(self, &mut row)?;
         self.revive(&row, asker, |_| Ok(()))
+    }
+
+    /// Close Solo `id`'s open session when it is no longer as the person set it up
+    /// (`KindHooks::outdated`): what comes next opens it again as it is now. One in a turn that does
+    /// not end within `turn_ends` stays, and what changed waits for the next time.
+    // @project-doc docs/domains/20261121-loops.md#watcher_settings
+    pub async fn close_outdated(&self, id: &str, kind: SoloKind, turn_ends: Duration) -> Result<()> {
+        let Some(solo) = self.solo(id) else { return Ok(()) };
+        if !self.kinds.of(kind).outdated(self, id)? {
+            return Ok(());
+        }
+        let gone = || self.solo(id).is_none_or(|s| !Arc::ptr_eq(&s, &solo));
+        let at_rest = || {
+            let st = solo.hub.st.lock().unwrap();
+            st.main.idle_since().is_some() || st.main.parking()
+        };
+        if !within(turn_ends, || at_rest() || gone()).await {
+            return Ok(());
+        }
+        // Ignored by a session closing already, and by one a message got to first: that one is in a
+        // turn now. One whose agent does not let go is refused where it opens again.
+        let _ = self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Park(Parked::Settings));
+        within(CLOSING, || gone() || solo.hub.st.lock().unwrap().main.in_turn()).await;
+        Ok(())
     }
 
     /// Solo `row`, not live, goes live again as its log left it, `first` done to it before its

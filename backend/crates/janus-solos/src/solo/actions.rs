@@ -20,6 +20,7 @@ use janus_session::acp::client::AcpConn;
 use janus_session::action::{RecordAction, Refused, Reply, Said, SessionAction};
 use serde_json::json;
 use std::sync::Arc;
+use std::time::Duration;
 
 impl Solos {
     /// An action on a live Solo.
@@ -83,9 +84,17 @@ impl Solos {
         if let RecordAction::Quota { key, to, always } = action {
             return Ok(self.answer_quota(&row.id, key, to.as_deref(), *always).await?);
         }
+        // A message to one whose settings changed meets it as it is now, as its next wake would.
+        if let (RecordAction::Message { .. }, Some(kind)) = (action, row.kind.solo()) {
+            self.close_outdated(&row.id, kind, Duration::ZERO).await?;
+        }
         match self.solo(&row.id) {
             Some(solo) => Ok(self.solo_action(&solo, action)?),
-            None => self.dispatch_stored_solo(row, action).await,
+            None => {
+                // It may have closed since the request read it.
+                let row = self.k.db.record(&row.id)?.ok_or(Refused::NotFound)?;
+                self.dispatch_stored_solo(&row, action).await
+            }
         }
     }
 

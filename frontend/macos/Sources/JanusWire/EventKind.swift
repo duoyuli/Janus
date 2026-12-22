@@ -25,6 +25,8 @@ package enum EventKind: String {
     case loopNextWake = "loop.next_wake"
     case loopDispatchEnded = "loop.dispatch_ended"
     case loopMoved = "loop.moved"
+    case loopHandedOver = "loop.handed_over"
+    case loopRetuned = "loop.retuned"
     case loopTouched = "loop.touched"
     case loopFailed = "loop.failed"
     case loopPaused = "loop.paused"

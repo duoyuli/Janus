@@ -28,6 +28,10 @@ use janus_session::{Ctx, Holder, Hub, HubState, Log, Member, Own};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// How long an idle session gets to close.
+const CLOSING: Duration = Duration::from_secs(20);
 
 /// One agent working on its own: a chat, a Loop's session or a consolidation.
 // @project-doc docs/architecture/20261213-module_files_records.md#files_solo_view

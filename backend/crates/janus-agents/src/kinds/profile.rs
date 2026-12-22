@@ -88,6 +88,10 @@ pub struct Profile {
     /// that refuses, stays in the old folder (Pi) or was not tried.
     // @project-doc docs/interfaces/20261031-acp_integration.md#load_elsewhere
     pub loads_elsewhere: bool,
+    /// `session/load` answers with the session's options, so the loaded session can be switched to
+    /// another model or effort (`configure_session`). Off for one that was not tried.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
+    pub loads_with_options: bool,
     /// When a session reaches HTTP MCP servers, the board's and the library router's.
     pub http_mcp: HttpMcp,
 

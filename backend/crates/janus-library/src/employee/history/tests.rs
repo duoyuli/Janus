@@ -173,6 +173,37 @@ fn an_earlier_version_is_put_back_as_a_new_one() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What it was at a version tells whether it works another way since: its Agent, model, effort,
+/// session controls and instructions do; what it is called, looks like or is listed under does not.
+#[test]
+fn a_version_tells_whether_it_works_another_way_since() {
+    let (app, dir) = app("works-as");
+    let first = app.save_employee(&input(json!({ "id": "a", "name": "A", "agent": "cc", "prompt": "一" }))).unwrap();
+    let looks = Employee {
+        name: "B".into(),
+        duty: "审合同".into(),
+        group: "律所".into(),
+        color: "#123456".into(),
+        initials: "乙".into(),
+        archived_at: Some(1),
+        ..first.clone()
+    };
+    app.k.db.put_employee(&looks, &Edit::user(), 2).unwrap();
+    let then = app.k.db.employee_at("a", 1).unwrap().unwrap();
+    assert_eq!((then.name.as_str(), then.works_as(&app.employee("a").unwrap())), ("A", true));
+    for other in [
+        Employee { agent: "cx".into(), ..first.clone() },
+        Employee { model: "m".into(), ..first.clone() },
+        Employee { effort: "high".into(), ..first.clone() },
+        Employee { session: [("mode".to_string(), json!("ask"))].into_iter().collect(), ..first.clone() },
+        Employee { prompt: "二".into(), ..first.clone() },
+    ] {
+        assert!(!then.works_as(&other) && !other.works_as(&then));
+    }
+    assert!(app.k.db.employee_at("a", 9).unwrap().is_none() && app.k.db.employee_at("n", 1).unwrap().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Saving several together and taking them back: the new ones go with their history, the changed
 /// ones are as they were without the versions the change made.
 #[test]
