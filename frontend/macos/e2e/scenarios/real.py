@@ -8,6 +8,7 @@ runtimes from npm, a lead on the agent the person's own lead uses and Claude Cod
 examples/calc, and the result is checked by running its tests.
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -18,7 +19,6 @@ import time
 from lib import Failure, ROOT, Server, free_addr, git_repo, home_db, http, wait
 from scenarios import scenario
 
-ADDR = free_addr()
 # The goal is small enough for the lead alone, which would then do it itself; this smoke test is
 # about a real lead working with real collaborators, so the goal asks for delegation.
 GOAL = ("给 calc.py 增加 mod(a, b)：返回 a 除以 b 的余数，b 为 0 时抛出 ZeroDivisionError；"
@@ -44,27 +44,7 @@ CONVENTIONS = {
 @scenario("real", own=True, real=True, budget=None)
 def real(ctx, c):
     """真实 Agent 冒烟：负责人用你本机负责人的 Agent（Codex 或 Claude Code），带 Claude Code 协作者，在 examples/calc 的副本上完成一个小目标并通过测试；默认的最高权限在 /goal 里真的生效（不进沙箱、不弹审批）"""
-    home = ctx.path("real", "home")
-    src = os.path.join(ROOT, "examples", "calc")
-    files = {n: open(os.path.join(src, n)).read() for n in ("calc.py", "test_calc.py", "README.md", ".gitignore")}
-    repo = git_repo(ctx.path("real", "calc"), files)
-    # Real agents work in the person's own environment (logins, keychain): the real home folder.
-    server = Server(ctx.server_bin, home, os.path.join(ctx.report, "janus-real.log"), addr=ADDR, env={"JANUS_NODE": ctx.node},
-                    host_home=os.path.expanduser("~"))
-    server.start()
-    api = lambda method, path, body=None: http(ADDR, method, path, body, timeout=60)  # noqa: E731
-    try:
-        lead = _lead_kind(ctx.real_from)
-        label = {"codex": "Codex", "claude": "Claude Code"}[lead]
-        c(True, f"负责人用你本机负责人的 Agent：{label}")
-        # Only the agents this run uses are copied and checked: Codex only when it leads.
-        ids = _copy_agents(ctx.real_from, home, api, c, kinds=sorted({lead, "claude"}))
-        def checked():
-            cs = {x["id"]: x for x in api("GET", "/api/setup")["agents"]}
-            return cs if all(cs[i].get("phase") in ("ok", "error") for i in ids.values()) else None
-        cs = wait(checked, "真实 Agent 的配置检查（含从 npm 安装运行组件）", 600, every=2)
-        for i in ids.values():
-            c.must(cs[i]["phase"] == "ok", f"{i} 配置检查通过（{cs[i].get('error') or 'ok'}）")
+    with real_team(ctx, c, "real") as (api, repo, lead, label, ids):
         runtimes = {a["id"]: a for a in api("GET", "/api/runtimes")["runtimes"]}
         c(all(runtimes[k]["current"] for k in ids), "Janus 从 npm 安装了运行组件：" + "，".join(f"{k} {runtimes[k]['current']}" for k in ids))
 
@@ -75,19 +55,11 @@ def real(ctx, c):
             api("POST", "/api/library/skills", {"name": name, "description": f"端到端测试用的 Skill {name}", "content": "只在被要求时使用。"})
         conventions = api("POST", "/api/library/skills", CONVENTIONS)
 
-        employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
-        api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent=ids[lead], lead=True))
-        api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], agent=ids["claude"]))
-        api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent=ids["claude"]))
-        # No first consolidation from the commits beside the run: it would take a real agent too.
-        api("POST", "/api/setup/presets", {"id": "calc", "name": "calc", "lead": {"employee": "zhang-yiming"},
-                                           "seats": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
-        api("POST", "/api/setup/projects", {"id": "calc", "name": "calc", "path": repo, "who": {"preset": "calc"}, "readCommits": False})
         # Outside the working directory and the agent's own temp dir: a sandboxed lead would have to ask.
         mark = os.path.join(ctx.path("real", "outside"), "lead-ran")
         run = api("POST", "/api/start", {"project": "calc", "who": {"preset": "calc"}, "text": GOAL.format(mark=mark)})["id"]
         c(True, f"提交目标（Run {run}）")
-        status = _drive(api, run, c, timeout=30 * 60)
+        status = drive(api, run, c, timeout=30 * 60)
         c.must(status == "delivered", f"Run 交付（状态 {status}）")
         events = api("GET", f"/api/runs/{run}")["events"]
         done = {e.get("subtask") for e in events if e["type"] == "subtask.succeeded"}
@@ -139,6 +111,43 @@ def real(ctx, c):
         usage = api("GET", f"/api/runs/{run}/usage")
         c(usage["run"]["tokens"]["total"], f"真实 Agent 上报了用量：{usage['run']['tokens']}")
         c("def mod" in open(os.path.join(repo, "calc.py")).read(), "交付时结果合并回项目文件夹所在的分支")
+
+
+@contextlib.contextmanager
+def real_team(ctx, c, name):
+    """A service of its own with the person's real agents, checked, and the preset and project
+    `calc` on a copy of examples/calc: led on the agent the person's own lead uses, with two
+    Claude Code collaborators. Yields (api, the project's folder, the lead's kind, its name, {kind: agent id})."""
+    home, addr = ctx.path(name, "home"), free_addr()
+    src = os.path.join(ROOT, "examples", "calc")
+    files = {n: open(os.path.join(src, n)).read() for n in ("calc.py", "test_calc.py", "README.md", ".gitignore")}
+    repo = git_repo(ctx.path(name, "calc"), files)
+    # Real agents work in the person's own environment (logins, keychain): the real home folder.
+    server = Server(ctx.server_bin, home, os.path.join(ctx.report, f"janus-{name}.log"), addr=addr, env={"JANUS_NODE": ctx.node},
+                    host_home=os.path.expanduser("~"))
+    server.start()
+    api = lambda method, path, body=None: http(addr, method, path, body, timeout=60)  # noqa: E731
+    try:
+        lead = _lead_kind(ctx.real_from)
+        label = {"codex": "Codex", "claude": "Claude Code"}[lead]
+        c(True, f"负责人用你本机负责人的 Agent：{label}")
+        # Only the agents this run uses are copied and checked: Codex only when it leads.
+        ids = _copy_agents(ctx.real_from, home, api, c, kinds=sorted({lead, "claude"}))
+        def checked():
+            cs = {x["id"]: x for x in api("GET", "/api/setup")["agents"]}
+            return cs if all(cs[i].get("phase") in ("ok", "error") for i in ids.values()) else None
+        cs = wait(checked, "真实 Agent 的配置检查（含从 npm 安装运行组件）", 600, every=2)
+        for i in ids.values():
+            c.must(cs[i]["phase"] == "ok", f"{i} 配置检查通过（{cs[i].get('error') or 'ok'}）")
+        employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
+        api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent=ids[lead], lead=True))
+        for e in ("qiu-bojun", "lei-jun"):
+            api("POST", "/api/setup/employees", dict(employees[e], agent=ids["claude"]))
+        # No first consolidation from the commits beside the run: it would take a real agent too.
+        api("POST", "/api/setup/presets", {"id": "calc", "name": "calc", "lead": {"employee": "zhang-yiming"},
+                                           "seats": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
+        api("POST", "/api/setup/projects", {"id": "calc", "name": "calc", "path": repo, "who": {"preset": "calc"}, "readCommits": False})
+        yield api, repo, lead, label, ids
     finally:
         server.stop()
         # The copied credentials do not outlive the test, even with --keep.
@@ -221,7 +230,7 @@ def _copy_agents(src_home, home, api, c, kinds):
     return ids
 
 
-def _drive(api, run, c, timeout):
+def drive(api, run, c, timeout):
     """Wait for the run to settle, answering what reaches the person the way a cautious person
     would: the recommended or first option, approvals allowed once."""
     end, answered = time.time() + timeout, set()
