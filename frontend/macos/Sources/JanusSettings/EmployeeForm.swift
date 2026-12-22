@@ -215,14 +215,8 @@ private struct GroupField: View {
     @Local private var new = ""
 
     var body: some View {
-        Button { open.toggle() } label: {
-            HStack(spacing: 8) {
-                Text(AppStore.groupTitle(group))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.faint)
-            }
-            .fieldGround()
-        }
-        .buttonStyle(.plain)
+        Button(AppStore.groupTitle(group)) { open.toggle() }
+        .buttonStyle(.fieldChoice)
         .help(L.text("只用来归类，负责人看不到"))
         .accessibilityLabel(L.text("分组")).accessibilityValue(AppStore.groupTitle(group))
         .picker(isPresented: $open, width: 240) {

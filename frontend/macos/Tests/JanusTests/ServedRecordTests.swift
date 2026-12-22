@@ -1,6 +1,7 @@
 import Foundation
 @testable import JanusBase
 @testable import JanusDesign
+@testable import JanusPeople
 @testable import JanusPlatform
 @testable import JanusSolos
 @testable import JanusState

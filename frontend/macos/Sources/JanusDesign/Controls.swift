@@ -80,6 +80,30 @@ private struct OptionLabel: LabelStyle {
     }
 }
 
+/// A button that opens a list to pick from, drawn as a form's field: what is chosen, and the sign
+/// that a list opens under it.
+package struct FieldChoiceStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    package init() {}
+
+    package func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.field)
+        HStack(spacing: 8) {
+            configuration.label.lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.faint)
+        }
+        .padding(.horizontal, 11).frame(minHeight: 34)
+        .background(configuration.isPressed ? Color.up2 : .up, in: shape)
+        .overlay(shape.strokeBorder(Color.line2))
+        .contentShape(shape)
+        .opacity(enabled ? 1 : 0.5)
+    }
+}
+
+extension ButtonStyle where Self == FieldChoiceStyle {
+    package static var fieldChoice: FieldChoiceStyle { FieldChoiceStyle() }
+}
+
 extension ButtonStyle where Self == OptionStyle {
     package static var option: OptionStyle { OptionStyle() }
 }

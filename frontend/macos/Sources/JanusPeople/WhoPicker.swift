@@ -72,14 +72,9 @@ package struct WhoField: View {
             HStack(spacing: 8) {
                 if let who { Faces(store.people(who), size: 20, most: 4) }
                 Text(who.map(store.name) ?? none?.title ?? L.text("选一个"))
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.faint)
             }
-            .padding(.horizontal, 11).frame(minHeight: 34)
-            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
-            .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.line2))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.fieldChoice)
         .accessibilityLabel(label)
         .accessibilityValue(who.map(store.name) ?? none?.title ?? "")
         .picker(isPresented: $open, width: 330) {

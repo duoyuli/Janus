@@ -1,5 +1,6 @@
 import JanusBase
 import JanusDesign
+import JanusPeople
 import JanusState
 import SwiftUI
 
@@ -167,7 +168,7 @@ private struct StewardSchedule: View {
             HStack {
                 Text(L.text("每天几点写")).font(.strong)
                 Spacer(minLength: 12)
-                ClockPicker(hour: $hour, minute: $minute)
+                TimeFields(hour: $hour, minute: $minute)
             }
             Text(L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)）")).font(.note).foregroundStyle(Color.faint)
             ForEach(setup["briefTo"].array, id: \.["field"].str) { c in

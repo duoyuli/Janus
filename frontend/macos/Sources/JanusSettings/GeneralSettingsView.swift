@@ -80,14 +80,8 @@ struct TimeZoneRow: View {
         let chosen = tz["zone"].str
         let label = chosen.isEmpty ? tz["system"].str : tz["zones"].array.first { $0["id"].str == chosen }?["label"].str ?? chosen
         SettingsRow(L.text("时区"), L.text("值班、简报和界面上的时间都按它")) {
-            Button { store.timeZonePick.open = true } label: {
-                HStack(spacing: 8) {
-                    Text(verbatim: label).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.faint)
-                }
-                .fieldGround()
-            }
-            .buttonStyle(.plain)
+            Button { store.timeZonePick.open = true } label: { Text(verbatim: label) }
+            .buttonStyle(.fieldChoice)
             .disabled(store.timeZone == nil)
             .accessibilityLabel(L.text("时区")).accessibilityValue(label)
             .popover(isPresented: Bindable(store).timeZonePick.open, width: Popover.width) { TimeZoneSearch(store: store, zone: tz) }

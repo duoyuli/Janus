@@ -50,7 +50,7 @@ struct Choice: View {
             if look == .option {
                 Button { open = true } label: { Picked(title) }.buttonStyle(.option)
             } else {
-                Button { open = true } label: { Picked(title) }.buttonStyle(FieldButtonStyle())
+                Button(title) { open = true }.buttonStyle(.fieldChoice)
             }
         }
         .fixedSize()
@@ -77,17 +77,6 @@ struct Picked: View {
             Text(title).lineLimit(1)
             Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.8)
         }
-    }
-}
-
-/// A choice that stands among fields, drawn as one.
-struct FieldButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.horizontal, 11).frame(minHeight: 34)
-            .background(configuration.isPressed ? Color.up2 : .up, in: RoundedRectangle(cornerRadius: Radius.field))
-            .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.line2))
-            .contentShape(Rectangle())
     }
 }
 

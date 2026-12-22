@@ -149,8 +149,8 @@ package struct StewardFollowUpSendSheet: View {
                         TextArea(text: Binding(get: { send.goal }, set: { steward.stewardSend?.goal = $0 }), minHeight: 110, label: L.text("要做的事"))
                     }
                     FormField(L.text("在哪个项目")) {
-                        Button { placing = true } label: { Picked(place) }
-                            .buttonStyle(FieldButtonStyle())
+                        Button(place) { placing = true }
+                            .buttonStyle(.fieldChoice)
                             .accessibilityLabel(L.text("在哪里：\(place)"))
                             .picker(isPresented: $placing, width: 290) {
                                 ProjectList(store: store, steward: steward, project: send.project) { p in

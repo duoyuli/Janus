@@ -160,7 +160,6 @@ struct ChoiceField: View {
     var placeholder = ""
     let pick: (String) -> Void
     @Local private var open = false
-    @Environment(\.isEnabled) private var enabled
 
     init(_ label: String, choices: [Choice], chosen: String, placeholder: String = "", pick: @escaping (String) -> Void) {
         self.label = label
@@ -175,13 +174,10 @@ struct ChoiceField: View {
         Button { open.toggle() } label: {
             HStack(spacing: 8) {
                 if let kind = now?.agentKind { AgentLogo(kind: kind, size: 15) }
-                Text(now?.title ?? placeholder).lineLimit(1).foregroundStyle(now == nil ? Color.faint : .ink)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.faint)
+                Text(now?.title ?? placeholder).foregroundStyle(now == nil ? Color.faint : .ink)
             }
-            .fieldGround()
         }
-        .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.5)
+        .buttonStyle(.fieldChoice)
         .accessibilityLabel(label)
         .accessibilityValue(now?.title ?? placeholder)
         .picker(isPresented: $open, width: 300) {
@@ -191,16 +187,6 @@ struct ChoiceField: View {
                 }
             }
         }
-    }
-}
-
-extension View {
-    /// The ground of a button that opens a list, drawn as a field.
-    func fieldGround() -> some View {
-        padding(.horizontal, 11).frame(minHeight: 32)
-            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
-            .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.line2))
-            .contentShape(Rectangle())
     }
 }
 
