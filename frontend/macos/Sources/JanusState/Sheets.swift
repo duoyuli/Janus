@@ -24,9 +24,7 @@ package enum AppSheet: Identifiable {
     case mcp(AppStore.McpEditing)
     /// The digital employees a chat proposed, as the person ticks and changes them.
     case proposal(AppStore.ProposalSheet)
-    /// A goal the steward drafted for a project, a tidying plan (by id), a follow-up going to one.
-    case stewardDraft(String)
-    case stewardPlan(String)
+    /// A steward's follow-up going to a project or a chat.
     case followUpSend(FollowUpSend)
     /// A wiki page's Markdown, as it was when opened.
     case wikiPage(JSON)
@@ -48,8 +46,6 @@ package enum AppSheet: Identifiable {
         case .skill(let s): "skill:\(s["id"].str)"
         case .mcp(let e): "mcp:\(e.id)"
         case .proposal(let p): "proposal:\(p.chat):\(p.proposal.id)"
-        case .stewardDraft(let id): "steward-draft:\(id)"
-        case .stewardPlan(let id): "steward-plan:\(id)"
         case .followUpSend(let s): "follow-up:\(s.id)"
         case .wikiPage(let p): "wiki:\(p["name"].str)"
         case .connect(let c): "connect:\(c.preset["preset"].str)"

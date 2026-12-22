@@ -1,8 +1,10 @@
 import Foundation
 import JanusBase
 import JanusDesign
+import JanusPeople
 import JanusState
 import JanusWire
+import SwiftUI
 
 /// The steward (`/api/steward`): everything its page shows comes in one view the
 /// server writes in the app's language; the app reads it when the page first shows, and again
@@ -19,13 +21,13 @@ package final class StewardStore {
     package var read: Loadable<JSON> = .idle
     /// The steward's view as last read; none before one came.
     package var view: JSON? { read.value }
-    /// The wiki page open on the context page (its name), and the page as the server last wrote it
+    /// The wiki page open in the panel (its name), and the page as the server last wrote it
     /// (`GET /api/steward/wiki/page`), read again with the steward's view.
     package var stewardWikiName: String?
     package var stewardWikiPage: JSON?
     /// What the steward's pages have open.
     package let stewardPanels = StewardPanels()
-    /// The brief the steward's page shows; none for the latest.
+    /// The brief the panel shows; none for the latest.
     var stewardBrief: String?
     /// The wiki's Git repository being connected, while its form shows.
     package var stewardWikiRemote: WikiRemoteForm?
@@ -37,22 +39,12 @@ package final class StewardStore {
     /// (`ok`, `text`), shown beside the button.
     var stewardTesting: Date?
     package var stewardTest: JSON?
-    /// The apps Notification Center has notifications of, by notifications source, as its card
-    /// last read them (`GET /api/steward/sources/{id}/apps`): `apps`, or why they can't be read
-    /// (`error`).
+    /// The apps Notification Center has notifications of, by notifications source, as last read
+    /// (`GET /api/steward/sources/{id}/apps`): `apps` with what collecting one means, or why they
+    /// can't be read (`problem`).
     package var notificationApps: [String: JSON] = [:]
 
-    /// The goal the steward drafted for a team, opened to edit before it goes.
-    package var stewardGoalDraft: String? {
-        get { root.sheet { if case .stewardDraft(let id) = $0 { id } else { nil } } }
-        set { root.setSheet(newValue, AppSheet.stewardDraft) { if case .stewardDraft(let id) = $0 { id } else { nil } } }
-    }
-    /// The tidying plan open in its sheet.
-    package var stewardPlan: String? {
-        get { root.sheet { if case .stewardPlan(let id) = $0 { id } else { nil } } }
-        set { root.setSheet(newValue, AppSheet.stewardPlan) { if case .stewardPlan(let id) = $0 { id } else { nil } } }
-    }
-    /// A follow-up's goal opened to read and edit before it goes to a team.
+    /// A follow-up opened to pass on: its goal, where it goes and who does it.
     package var stewardSend: FollowUpSend? {
         get { root.sheet { if case .followUpSend(let s) = $0 { s } else { nil } } }
         set { root.setSheet(newValue, AppSheet.followUpSend) { if case .followUpSend(let s) = $0 { s } else { nil } } }
@@ -128,6 +120,12 @@ package final class StewardStore {
         await saveStewardSettings(["revisitAt": JSON(at)])
     }
 
+    /// Put `text` into the box, for the person to finish and send.
+    package func write(_ text: String) {
+        stewardDraft = text
+        stewardPanels.write()
+    }
+
     /// Look over what came in now, not at the next interval: the server starts it and the page
     /// follows it through the steward's events.
     func organizeStewardNow() async {
@@ -178,7 +176,7 @@ package final class StewardStore {
         await root.mutate(.put, "/api/steward/sources/\(API.q(id))", body, failed: L.text("没改成"), then: loadSteward)
     }
 
-    /// Add a folder of agent sessions to `source`, its agent left to the server; the card opens
+    /// Add a folder of agent sessions to `source`, its agent left to the server; the source opens
     /// with the folders the server made of it marked a moment.
     func addSessionFolder(_ source: JSON, _ path: String) async {
         let id = source["id"].str
@@ -234,32 +232,60 @@ package final class StewardStore {
     func loadNotificationApps(_ source: String) async {
         let r: JSON
         do {
-            r = ["apps": .array(try await api.get("/api/steward/sources/\(API.q(source))/apps")["apps"].array)]
+            r = try await api.get("/api/steward/sources/\(API.q(source))/apps")
         } catch {
             r = ["problem": Problem.of(error).json]
         }
         if notificationApps[source] != r { notificationApps[source] = r }
     }
 
-    /// What the steward may do with team `id`: `off` or `ask`.
-    package func setStewardTeam(_ id: String, access: String) async {
-        await saveStewardSettings(["teams": [id: JSON(access)]])
+    // MARK: Projects and handing work off
+
+    /// The steward's switch for project `id` (`projects.rows`): on, it may start work there once the
+    /// person says so, and answer, stop or retry the runs there as they say; off, it only looks. Nil
+    /// while the steward is not set up, or for a project it does not list yet.
+    // @project-doc docs/domains/20261206-steward_projects.md#teams
+    package func mayDispatch(_ project: String) -> Binding<Bool>? {
+        guard let view, StewardSetupStage.of(view)?.holdsPages != true,
+              view["projects"]["rows"].array.contains(where: { $0["id"].str == project }) else { return nil }
+        return Binding(get: { self.view?["projects"]["rows"].array.first { $0["id"].str == project }?["on"].truthy ?? false },
+                       set: { on in Task { await self.setStewardProject(project, on) } })
     }
 
-    /// Send a goal the steward drafted, with the goal as the person edited it (none: as written),
-    /// and for a chat the folder it works in (empty for a new empty one) and who it is with.
-    package func dispatchStewardDraft(_ id: String, goal: String? = nil, chat: (project: String, with: ChatWith)? = nil) async {
-        var body: JSON = goal.map { ["goal": JSON($0)] } ?? [:]
-        if let chat {
-            body["project"] = JSON(chat.project)
-            switch chat.with {
-            case .agent(let id): body["agent"] = JSON(id)
-            case .employee(let id): body["employee"] = JSON(id)
-            case .none: break
-            }
-        }
+    package func setStewardProject(_ id: String, _ on: Bool) async {
+        await saveStewardSettings(["projects": [id: JSON(on)]])
+    }
+
+    /// Draft `d` (a row of `projects.drafts`) as it goes when sent: as the steward wrote it, but for
+    /// what the person changed on it.
+    package func draftChoice(_ d: JSON) -> DraftChoice { stewardPanels.drafts[d["id"].str] ?? DraftChoice(d) }
+
+    package func changeDraft(_ d: JSON, _ change: (inout DraftChoice) -> Void) {
+        var c = draftChoice(d)
+        change(&c)
+        stewardPanels.drafts[d["id"].str] = c == DraftChoice(d) ? nil : c
+    }
+
+    /// Who does a piece of work once it moves to `project` (nil: a temporary chat, which only one
+    /// person can do): whom the project's work goes to; in a chat whoever it was, when one person,
+    /// else the Agent the person last chatted with.
+    package func whoIn(_ project: String?, was who: Who?) -> Who? {
+        if let project { return root.project(project)?.who ?? who }
+        if let who, who.one != nil { return who }
+        return view.flatMap { Who($0["followUps"]["temporaryWho"]) } ?? root.anyone
+    }
+
+    /// Send draft `id` as it stands, with only what the person changed.
+    package func dispatchStewardDraft(_ id: String) async {
+        guard let d = view?["projects"]["drafts"].array.first(where: { $0["id"].str == id }) else { return }
+        let to = draftChoice(d), was = DraftChoice(d)
+        var body: JSON = [:]
+        if to.goal != was.goal { body["goal"] = JSON(to.goal) }
+        if to.project != was.project { body["project"] = JSON(to.project ?? "") }
+        if to.who != was.who, let who = to.who { body["who"] = who.json }
         if await root.mutate(.post, "/api/steward/dispatches/\(API.q(id))/send", body, failed: L.text("没派出"), then: loadSteward) != nil {
-            root.show(L.text("已派出"))
+            stewardPanels.drafts[id] = nil
+            root.show(L.text("已交给 \(to.who.map(root.name) ?? d["whoName"].str)"))
         }
     }
 
@@ -280,11 +306,13 @@ package final class StewardStore {
         await root.mutate(.post, "/api/steward/sources/\(API.q(source))/tidy", failed: L.text("没开始收拾"), then: loadSteward)
     }
 
-    /// Run a waiting plan but for the changes at `skip`; the toast says what was done and what
-    /// was skipped and why.
-    package func runStewardPlan(_ id: String, skip: [Int]) async {
+    /// Run a waiting plan but for the changes the person left out; the toast says what was done and
+    /// what was skipped and why.
+    package func runStewardPlan(_ id: String) async {
+        let skip = (stewardPanels.changesLeft[id] ?? []).sorted()
         guard let r = await root.mutate(.post, "/api/steward/tidy-plans/\(API.q(id))/run", ["skip": .array(skip.map { JSON($0) })], timeout: 120,
                                       failed: L.text("没收拾成"), then: loadSteward) else { return }
+        stewardPanels.changesLeft[id] = nil
         let skipped = r["skipped"].array.map(\.str)
         root.show(skipped.isEmpty ? r["line"].str : "\(r["line"].str)：\(skipped.joined(separator: "；"))")
     }
@@ -294,7 +322,7 @@ package final class StewardStore {
         await root.mutate(.post, "/api/steward/tidy-plans/\(API.q(id))/dismiss", failed: L.text("没存上"), then: loadSteward)
     }
 
-    /// Delete a brief; the page goes on with the latest. The button asks first.
+    /// Delete a brief; the panel goes on with the latest. The button asks first.
     package func dropStewardBrief(_ id: String) async {
         if stewardBrief == id { stewardBrief = nil }
         await root.mutate(.delete, "/api/steward/briefs/\(API.q(id))", failed: L.text("没删掉"), then: loadSteward)
@@ -305,9 +333,10 @@ package final class StewardStore {
         await root.mutate(.delete, "/api/steward/messages", failed: L.text("没清空"), then: loadSteward)
     }
 
-    /// Show brief `id` (none: the latest) on the briefs page.
+    /// Show brief `id` (none: the latest) in the panel.
     package func showStewardBrief(_ id: String?) async {
         stewardBrief = id
+        root.stewardTab = .briefs
         await loadSteward()
     }
 
@@ -321,40 +350,31 @@ package final class StewardStore {
         await root.mutate(.delete, "/api/steward/follow-ups/\(API.q(id))", failed: L.text("没删掉"), then: loadSteward)
     }
 
-    /// Open the goal of follow-up `row` (a row of `followUps.open` or `brief.send`) to read and
-    /// edit before it goes to `to`: a team, or a chat, whose folder and who it is with may still
-    /// be changed on the sheet.
-    package func prepareFollowUpSend(_ row: JSON, to: FollowUpTo) {
-        stewardSend = FollowUpSend(id: row["id"].str, to: to, goal: row["goal"].str)
+    /// Open follow-up `row` (a row of `followUps.open` or `brief.send`) to pass on: in the project it
+    /// is about, to whom Janus suggests, else to whoever that project's work goes to.
+    package func prepareFollowUpSend(_ row: JSON) {
+        let project = row["project"]["id"].string
+        let suggested = row["suggest"]["employee"].string.map { Who.one(.employee($0)) }
+        stewardSend = FollowUpSend(id: row["id"].str, project: project, who: suggested ?? whoIn(project, was: nil), goal: row["goal"].str)
     }
 
-    /// Send the follow-up opened by `prepareFollowUpSend` with its goal and where it goes as they
-    /// stand; it closes once the server took it.
+    /// Send the follow-up opened by `prepareFollowUpSend` as it stands; its sheet closes once the
+    /// server took it.
     package func confirmFollowUpSend() async {
-        guard let s = stewardSend else { return }
-        var body: JSON = ["goal": JSON(s.goal)]
-        switch s.to {
-        case .team(let id, _):
-            body["to"] = "team"; body["team"] = JSON(id)
-        case .chat(let project, .agent(let id)):
-            body["to"] = "agent"; body["agent"] = JSON(id); body["project"] = JSON(project)
-        case .chat(let project, .employee(let id)):
-            body["to"] = "employee"; body["employee"] = JSON(id); body["project"] = JSON(project)
-        case .chat(_, .none):
-            return
-        }
+        guard let s = stewardSend, s.ready else { return }
+        var body: JSON = ["goal": JSON(s.goal), "project": JSON(s.project ?? "")]
+        if let who = s.who { body["who"] = who.json }
         if await root.mutate(.post, "/api/steward/follow-ups/\(API.q(s.id))/send", body, failed: L.text("没交出"), then: loadSteward) != nil {
             if stewardSend?.id == s.id { stewardSend = nil }
-            root.show(L.text("已交出"))
+            root.show(s.who.map { L.text("已交给 \(root.name($0))") } ?? L.text("已交出"))
         }
     }
 
-    /// Show page `name` of the wiki on the backstage page.
+    /// Show page `name` of the wiki in the panel.
     package func openWikiPage(_ name: String) async {
         if stewardWikiName != name { stewardWikiPage = nil }
         stewardWikiName = name
-        root.stewardBackstage = .wiki
-        root.stewardPage = .backstage
+        root.stewardTab = .wiki
         await loadWikiPage()
     }
 
@@ -437,8 +457,7 @@ package final class StewardStore {
     func forgetSteward() async {
         guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
         await root.mutate(.delete, "/api/steward", failed: L.text("没删掉"), then: loadSteward)
-        root.stewardPage = .conversation
-        root.stewardBackstage = .wiki
+        root.stewardTab = .today
         stewardBrief = nil
         stewardWikiName = nil
         stewardWikiPage = nil
@@ -471,21 +490,59 @@ package struct WikiRemoteForm: Equatable {
     }
 }
 
-/// What the steward's pages have open: kept by the store so a page keeps it while the person looks
-/// elsewhere (and a test can open it). Only the pages' own state; nothing the server knows.
+/// A goal the steward drafted, as the person has it.
+package struct DraftChoice: Equatable {
+    package var goal: String
+    /// Nil for a temporary chat.
+    package var project: String?
+    package var who: Who?
+
+    /// As the steward wrote it (a row of `projects.drafts`).
+    package init(_ d: JSON) {
+        goal = d["goal"].str
+        project = d["project"].string.flatMap { $0.isEmpty ? nil : $0 }
+        who = Who(d["who"])
+    }
+}
+
+extension FollowUpSend {
+    /// It says what to do, and in no project also who with: a project has someone its work goes to.
+    var ready: Bool { !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (project != nil || who != nil) }
+}
+
+/// What the steward's page has open and not sent yet: kept by the store so the page keeps it while
+/// the person looks elsewhere (and a test can open it). Only the page's own state; nothing the
+/// server knows.
 @Observable @MainActor
 package final class StewardPanels {
-    /// The source cards on the backstage page opened to their settings, by source id.
+    /// The page has been laid out once: from then on only the person closes and opens the panel.
+    var placed = false
+    /// The drafts the person changed and has not sent, by id.
+    var drafts: [String: DraftChoice] = [:]
+    /// The drafts whose goal is being edited, by id.
+    package var goalsOpen: Set<String> = []
+    /// The draft to bring into view in the conversation, cleared once it is.
+    package var draftSought: String?
+    /// Counts up when something was put into the box for the person to finish: the box takes the
+    /// keyboard, and a panel over the conversation steps aside.
+    package private(set) var writes = 0
+    /// The tidying plans opened to their changes, by id.
+    package var plansOpen: Set<String> = []
+    /// The changes of a plan the person left out, by plan.
+    package var changesLeft: [String: Set<Int>] = [:]
+    /// The sources opened to what they read and brought in, by id.
     package var sourcesOpen: Set<String> = []
     /// The session folders just added, shown a moment where they went: each with the mark that
     /// clears it, so a later add of the same folder keeps it shown for its own moment.
     private(set) var freshFolders: [String: UUID] = [:]
     /// How long a folder just added stays marked.
     @ObservationIgnored var freshFor: Duration = .seconds(4)
-    /// The connector cards showing what they left aside today, by source id.
+    /// The connectors showing what they left aside today, by source id.
     package var skippedOpen: Set<String> = []
-    /// The panel of when the daily brief is written, on the briefs page, is open.
+    /// When the daily brief is written and where it goes, open over the briefs.
     package var scheduleOpen = false
+
+    func write() { writes += 1 }
 
     /// Mark `paths` as just added for `freshFor`. Each add clears only its own marks, so two adds
     /// in a row both show.
@@ -506,24 +563,6 @@ package enum FollowUpState: String, CaseIterable {
 
     /// Of follow-up `f`; nil for one this app does not know.
     static func of(_ f: JSON) -> FollowUpState? { FollowUpState(rawValue: f["state"].str) }
-}
-
-/// What a wiki page is about (`PageKind` in `backend/crates/janus-steward/src/wiki/page.rs`).
-enum WikiPageKind: String, CaseIterable {
-    case me, project, person, org, topic, journal, other
-
-    /// Its icon on the wiki's list.
-    var symbol: String {
-        switch self {
-        case .me: "person.crop.circle"
-        case .project: "folder"
-        case .person: "person"
-        case .org: "building.2"
-        case .topic: "lightbulb"
-        case .journal: "calendar"
-        case .other: "doc.text"
-        }
-    }
 }
 
 /// What a row of the steward's activity offers (`action` of `backend/crates/janus-steward/src/view/activity.rs`):
@@ -569,7 +608,7 @@ enum StewardSetupStage: String {
     /// Of the steward's view; nil once set up (or a step this app does not know).
     static func of(_ view: JSON) -> StewardSetupStage? { StewardSetupStage(rawValue: view["setup"]["step"].str) }
 
-    /// The setup page shows instead of the steward's pages: it has no model yet, or no consent.
-    /// The sources are added on their own page.
+    /// The start page shows instead of the conversation: it has no model yet, or no consent. The
+    /// sources are added on their own tab.
     var holdsPages: Bool { self != .sources }
 }

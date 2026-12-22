@@ -1,0 +1,336 @@
+import JanusBase
+import JanusDesign
+import JanusState
+import JanusWire
+import SwiftUI
+
+/// The conversation with the steward: the person's messages and its replies by day, each reply with
+/// what it noted (to take back right there), what Janus wrote between them (a run's question, the
+/// day's brief, a follow-up come due), then the drafts waiting for the person's go, and the box to
+/// write in. A reply takes as long as the steward's work; the box stays open meanwhile, and what is
+/// sent then goes into that work.
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_chat
+package struct StewardConversation: View {
+    let store: AppStore
+    let steward: StewardStore
+    let view: JSON
+
+    /// What the conversation says while the steward is at work, and for how long so far, counted
+    /// from when the server says it began; none while it is at nothing.
+    package static func workingLine(_ view: JSON, now: Date) -> String? {
+        guard let w = view["working"].string else { return nil }
+        guard let since = view["workingSince"].double else { return w }
+        return "\(w) · \(L.dur(now.timeIntervalSince1970 * 1000 - since))"
+    }
+
+    package var body: some View {
+        VStack(spacing: 0) {
+            thread
+            VStack(alignment: .leading, spacing: 8) {
+                if view["messages"].array.isEmpty { examples }
+                composer
+            }
+            .frame(maxWidth: 752)
+            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
+        }
+    }
+
+    private var thread: some View {
+        let messages = view["messages"].array
+        let drafts = view["projects"]["drafts"].array
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if view["sources"].array.isEmpty {
+                        EmptyState(title: L.text("还没有信息源"), detail: L.text("打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。")) {
+                            Button(L.text("去打开")) { store.stewardTab = .sources }.buttonStyle(.primary)
+                        }
+                    }
+                    ForEach(Array(messages.enumerated()), id: \.element["id"].str) { i, m in
+                        if i == 0 || messages[i - 1]["day"] != m["day"] { DaySplit(day: m["day"].str) }
+                        StewardMessage(store: store, steward: steward, message: m)
+                    }
+                    ForEach(drafts, id: \.["id"].str) { d in
+                        DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
+                            .id("draft-" + d["id"].str)
+                    }
+                    if view["working"].string != nil {
+                        HStack(spacing: 8) {
+                            StewardFace(size: 20)
+                            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                                Text(verbatim: Self.workingLine(view, now: ctx.date) ?? "").font(.note.monospacedDigit()).foregroundStyle(Color.dim)
+                            }
+                            ProgressView().controlSize(.mini)
+                        }
+                    } else if let f = Problem(view["failure"]) {
+                        ProblemNote(problem: f, store: store)
+                    }
+                }
+                .frame(maxWidth: 720, alignment: .leading)
+                .padding(.horizontal, 24).padding(.top, 22).padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                Color.clear.frame(height: 1).id("end")
+            }
+            // A long conversation opens at its end; a short one starts at the top.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .onChange(of: messages.count + drafts.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
+            .task(id: steward.stewardPanels.draftSought) {
+                guard let id = steward.stewardPanels.draftSought else { return }
+                withAnimation(Motion.quick) { proxy.scrollTo("draft-" + id, anchor: .center) }
+                try? await Task.sleep(for: .seconds(1.2))
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.quick) { steward.stewardPanels.draftSought = nil }
+            }
+        }
+    }
+
+    /// Before the first message, the kinds of thing to say to it. One picked goes into the box, to
+    /// be made the person's own before it is sent.
+    private var examples: some View {
+        FlowLayout(spacing: 6) {
+            ForEach([L.text("这周我答应过谁什么？"), L.text("有什么在等我处理？"), L.text("记一下：周五下午不安排会")], id: \.self) { e in
+                Button(e) { steward.write(e) }
+                .buttonStyle(.line).controlSize(.small)
+            }
+        }
+    }
+
+    private var composer: some View {
+        let talkable = view["talkable"].truthy
+        return Composer(text: Binding(get: { steward.stewardDraft }, set: { steward.stewardDraft = $0 }),
+                        images: Binding(get: { steward.stewardImages }, set: { steward.stewardImages = $0 }),
+                        placeholder: L.text("问它知道的事，或说一件要做的事"),
+                        disabled: !talkable, minHeight: 42, focus: steward.stewardPanels.writes, large: true) { send() } footer: {
+            Spacer(minLength: 10)
+            SendButton(label: L.text("发送"), enabled: drafting && talkable) { send() }
+        }
+    }
+
+    private var drafting: Bool {
+        !steward.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !steward.stewardImages.isEmpty
+    }
+
+    private func send() {
+        let text = steward.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let images = steward.stewardImages
+        guard !text.isEmpty || !images.isEmpty else { return }
+        steward.stewardDraft = ""
+        steward.stewardImages = []
+        Task {
+            // Not answered: what was written comes back to the box, unless something new is there.
+            if !(await steward.askSteward(text, images: images)) && steward.stewardDraft.isEmpty && steward.stewardImages.isEmpty {
+                steward.stewardDraft = text
+                steward.stewardImages = images
+            }
+        }
+    }
+}
+
+private struct DaySplit: View {
+    let day: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Color.line2.frame(height: 1)
+            Text(day).font(.note).foregroundStyle(Color.dim).fixedSize()
+            Color.line2.frame(height: 1)
+        }
+    }
+}
+
+/// One message: the person's in a bubble on the right; a reply under the steward's name, across the
+/// conversation; what a run or a chat said back; the day's brief and a follow-up come due as a line;
+/// the older conversation folded into one.
+private struct StewardMessage: View {
+    let store: AppStore
+    let steward: StewardStore
+    let message: JSON
+
+    var body: some View {
+        switch StewardMessageKind.of(message) {
+        case .summary: SummaryRow(message: message)
+        case .team where !message["parts"].isNull: NewsCard(store: store, message: message).help(message["at"].str)
+        case .brief, .due: notice
+        case .user: mine
+        case .reply, .team, nil: reply
+        }
+    }
+
+    @ViewBuilder private var images: some View {
+        let images = message["images"].array
+        if !images.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(Array(images.enumerated()), id: \.offset) { i, img in
+                    ServedImage(url: img["url"].str, size: 96, label: L.text("第 \(i + 1) 张图片")) { [store, url = img["url"].str] in await store.picture(url) }
+                }
+            }
+        }
+    }
+
+    private var mine: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            VStack(alignment: .trailing, spacing: 6) {
+                images
+                if !message["text"].str.isEmpty { Text(message["text"].str).selectable() }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.pane))
+            .help(message["at"].str)
+            if let via = message["viaLabel"].string {
+                Text(L.text("来自\(via)")).font(.fine).foregroundStyle(Color.faint)
+            }
+            DeliveryLine(delivery: message["delivery"])
+        }
+        .frame(maxWidth: 560, alignment: .trailing)
+        .padding(.leading, 60)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var reply: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                StewardFace(size: 20)
+                Text(verbatim: steward.stewardName).font(.note).foregroundStyle(Color.dim)
+            }
+            .help(message["at"].str)
+            images
+            if !message["text"].str.isEmpty { MarkdownText(text: message["text"].str) }
+            let kept = message["kept"].array, looked = message["looked"].array, pages = message["pages"]["pages"].array
+            if !kept.isEmpty {
+                FlowLayout(spacing: 6) { ForEach(kept, id: \.["id"].str, content: noted) }
+            }
+            if !looked.isEmpty || !pages.isEmpty {
+                FlowLayout(spacing: 6) {
+                    // Where it looked while answering: 「查了 GitHub 2 次」.
+                    ForEach(looked, id: \.self) { x in
+                        HStack(spacing: 6) {
+                            SourceMark(kind: .connector, preset: ConnectorPreset(rawValue: x["preset"].str), size: 13)
+                            Text(x["line"].str)
+                        }
+                        .mark()
+                    }
+                    // The wiki pages it was given by the names the person said: 「参考了 张三」.
+                    if !pages.isEmpty {
+                        HStack(spacing: 6) {
+                            Text(message["pages"]["line"].str)
+                            ForEach(pages, id: \.self) { WikiPageLink(steward: steward, name: $0["page"].str) }
+                        }
+                        .mark()
+                        .help(message["pages"]["help"].str)
+                    }
+                }
+            }
+            DeliveryLine(delivery: message["delivery"])
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Something the steward noted while answering, to take back where it stands.
+    private func noted(_ k: JSON) -> some View {
+        let undone = k["undone"].truthy
+        return HStack(spacing: 8) {
+            Text(verbatim: "\(k["label"].str) · \(k["text"].str)").strikethrough(undone).lineLimit(2)
+            if undone {
+                Text(L.text("已撤销"))
+            } else if k["canUndo"].truthy {
+                AsyncButton(L.text("撤销")) { await steward.undoSteward(k["id"].str) }.buttonStyle(.textLink).foregroundStyle(Color.ink)
+            }
+        }
+        .mark()
+        .opacity(undone ? 0.6 : 1)
+        // The whole command where the mark shows part of it.
+        .help(k["detail"].str)
+    }
+
+    /// A line Janus wrote without the model: the day's brief, which opens in the panel, or a
+    /// follow-up whose time came.
+    private var notice: some View {
+        let due = StewardMessageKind.of(message) == .due
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: due ? "alarm" : "doc.text").foregroundStyle(due ? Color.you : .faint).accessibilityHidden(true)
+            Text(message["text"].str).selectable().fixedSize(horizontal: false, vertical: true)
+            if let open = message["parts"]["open"].string {
+                Button(open) { Task { await steward.showStewardBrief(message["parts"]["brief"].str) } }.buttonStyle(.textLink).foregroundStyle(Color.ink).fixedSize()
+            }
+        }
+        .font(.note).foregroundStyle(due ? Color.ink : .faint)
+        .help(message["at"].str)
+    }
+}
+
+/// How a message went back to WeChat, in the server's words.
+private struct DeliveryLine: View {
+    let delivery: JSON
+
+    var body: some View {
+        if let text = delivery["text"].string {
+            Text(text).font(.fine).foregroundStyle(delivery["ok"].truthy ? Color.faint : .you)
+        }
+    }
+}
+
+/// What a run or a chat the steward passes on asked, delivered or said, written by Janus: what it is
+/// about over the card, a way to it, and its words. Several caught up at once in one message have no
+/// one title, nor one page to open.
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_handoffs
+private struct NewsCard: View {
+    let store: AppStore
+    let message: JSON
+
+    var body: some View {
+        let parts = message["parts"]
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(parts["head"].str).fixedSize()
+                if let open = parts["open"].string {
+                    Button(parts["title"].str) { store.openHandedOff(parts) }.buttonStyle(.textLink).help(open).lineLimit(1)
+                }
+            }
+            .font(.note).foregroundStyle(Color.faint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(parts["src"].str).font(.strong)
+                if !parts["words"].str.isEmpty {
+                    Text(parts["words"].str).selectable().fixedSize(horizontal: false, vertical: true)
+                }
+                DeliveryLine(delivery: parts["delivery"])
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+        }
+    }
+}
+
+extension AppStore {
+    /// Open what the steward handed off (`run` or `solo` of `row`): the task, or the chat.
+    func openHandedOff(_ row: JSON) {
+        if let solo = row["solo"].string { open(.solo(solo)) } else { open(.run(row["run"].str)) }
+    }
+}
+
+/// Where the conversation was folded into a summary: one quiet line across it, opening into what
+/// the service wrote about it (`detail`) and the summary itself.
+private struct SummaryRow: View {
+    let message: JSON
+    @Local private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FoldButton(open: open) { withAnimation(Motion.quick) { open.toggle() } } label: {
+                Text(message["line"].str).font(.note).foregroundStyle(Color.dim)
+            }
+            .help(open ? L.text("收起摘要") : L.text("展开摘要"))
+            .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+            if open {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(message["detail"].str).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
+                    MarkdownText(text: message["text"].str)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+            }
+        }
+    }
+}

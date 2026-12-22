@@ -29,7 +29,7 @@
 | `steward_wechat` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `steward_wechat_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `steward_wechat_outbox` | 发到微信的一条：回答、简报、团队消息或到期提醒，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，其余记在自己身上）、`kind`（`answer`、`brief`、`team`、`due`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WechatDelivery`，三种同一套，只有 `answer` 用 `sending`：回答已写进 `reply`、还没发出）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |
-| `steward_dispatches` | 派活：管家为用户的一句话写的目标，交给团队或一个对话，和用户从跟进页交给对话的跟进开的对话 | `source`（为什么开：用户的消息 `message`，或交出的跟进 `follow_up`，跟进的 id 在 `follow_up`；数据版本 123 加，已有的都是消息）、`said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在；跟进开的这四列为空，不读）、`project`（在哪个项目做，项目的 id，空为临时对话）、`who`（谁来做，`Who` 的 JSON；是团队任务还是对话由它推出，不另存。这两列数据版本 132 加，代替 `team`、`target`、`employee`、`agent` 和文件夹的路径）、`goal`、`context`（管家补充的背景）、`state`（`draft`、`sending`、`dispatched`、`declined`；`sending` 是认领了、Run 或对话正在建）、`code`（草稿的编号，「派N」的 N，派出或不派后保留，用来告诉再说「派N」的人它怎样了；之前处理过的为空）、`run_id`（派出的 Run 或对话，认领时就写下）；作废和过期不存，由时间和设置推出 |
+| `steward_dispatches` | 派活：管家为用户的一句话写的目标，交给团队或一个对话，和用户从「跟进」交给对话的跟进开的对话 | `source`（为什么开：用户的消息 `message`，或交出的跟进 `follow_up`，跟进的 id 在 `follow_up`；数据版本 123 加，已有的都是消息）、`said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在；跟进开的这四列为空，不读）、`project`（在哪个项目做，项目的 id，空为临时对话）、`who`（谁来做，`Who` 的 JSON；是团队任务还是对话由它推出，不另存。这两列数据版本 132 加，代替 `team`、`target`、`employee`、`agent` 和文件夹的路径）、`goal`、`context`（管家补充的背景）、`state`（`draft`、`sending`、`dispatched`、`declined`；`sending` 是认领了、Run 或对话正在建）、`code`（草稿的编号，「派N」的 N，派出或不派后保留，用来告诉再说「派N」的人它怎样了；之前处理过的为空）、`run_id`（派出的 Run 或对话，认领时就写下）；作废和过期不存，由时间和设置推出 |
 | `steward_team_messages` | 一条团队消息的组成 | `message`（`team` 消息的 id；补读时合成的一条消息有几行，数据版本 126 起不唯一，有索引）、`run_id`、`seq`（事件的序号，`run_id` 加 `seq` 是主键，一个事件只写一次）、`kind`（`question`、`approval`、`input`、`delivered`、`failed`、`stopped`、`replied`、`quiet`、`queued`、`seat_wait`、`paused`）；派出的 Run 和「其他任务的动静也告诉我」开着时的其他目标 Run 都写在这里、`n`（对话里的编号）、`key`（提问和请求的 key）；发到微信的结果在 `steward_wechat_outbox`（`team`），不发到微信时没有那一行；随对话一起删 |
 | `steward_team_watch` | 任务的事件读到了什么时候 | 一行（`id` 为 1）：`read_to`（毫秒），Janus 再启动时从这里补读团队消息，见[项目和团队](20261206-steward_projects.md#teams)；数据版本 126 加上，升级的从升级的那一刻算起；删除管家的数据时不删 |
 
@@ -47,7 +47,7 @@
 | `follow_up_closed` | `followUp`、`text`、`why` | 能：重新打开，只在跟进还在、没有交出去、仍是管家关掉的（用户没重新打开或自己勾过）时 |
 | `revisited` | `changed`（这次回看改了几次）；这一晚回看过就靠它判断；数据版本 75 把原来的 `inspected` 改成回看的这一种 | 不能（改了的页各有自己的 `wiki` 一行） |
 | `collected` | `source`、`name`（当时信息源的名字）、`kept`、`skipped`：收集的 Agent 这一轮在一个账号里收了几条、跳过几条；两样都没有时不写 | 不能 |
-| `brief` | `brief`（简报消息的 id）、`collected`（上一份简报以来每个信息源收进了多少条，`[{source, name, count}]`）；今天写过简报就靠它判断，简报删了这一行也留着 | 不能（简报在简报页上删） |
+| `brief` | `brief`（简报消息的 id）、`collected`（上一份简报以来每个信息源收进了多少条，`[{source, name, count}]`）；今天写过简报就靠它判断，简报删了这一行也留着 | 不能（简报在「简报」上删） |
 | `dispatched` | `run`、`to`（交给了谁：团队任务是 `team` 带 `project`，对话是 `chat` 带 `with`，都是当时的名字，`PassedTo`）、`goal`，另有二者之一（`DispatchedFrom`）：管家替用户的话写的带 `dispatch`，用户派出的跟进带 `followUp` | 团队任务能：停止这个 Run，只在它还没交付时；对话不能 |
 | `drafted` | `dispatch`、`to`（同 `dispatched`）、`goal`、`code` | 不能（草稿在对话上方的条里处理） |
 | `relayed` | `run`、`to`、`text` | 不能 |

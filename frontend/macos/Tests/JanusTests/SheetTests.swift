@@ -30,7 +30,7 @@ struct SheetTests {
         let stores = AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!))
         let s = stores.root
         let steward = stores.steward
-        steward.stewardSend = FollowUpSend(id: "f1", to: .team(id: "t1", name: "A"), goal: "x")
+        steward.stewardSend = FollowUpSend(id: "f1", project: "p1", who: .preset("a"), goal: "x")
         steward.stewardSend?.goal = "y"
         #expect(steward.stewardSend?.goal == "y" && s.sheet?.id == "follow-up:f1")
     }

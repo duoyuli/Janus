@@ -1,11 +1,10 @@
-import AppKit
 import JanusBase
 import JanusDesign
 import JanusState
 import SwiftUI
 
 // Connecting accounts to the steward: the sheet that goes through a preset's steps, and what a
-// connector's card shows once it is there. Every line, choice, check and count is the server's
+// connected account shows once it is there. Every line, choice, check and count is the server's
 // (`setup.presets`, the connection's view, the source's `connector`); the app only lays them out.
 
 /// The sheet that connects an account, step by step as its preset lists them (`steps[].key`).
@@ -22,7 +21,7 @@ package struct StewardConnectSheet: View {
     package var body: some View {
         if let c = steward.stewardConnect {
             SheetLayout(title: c.flow?["title"].string ?? c.preset["title"].str, subtitle: c.preset["lead"].str, lead: {
-                SourceMarkView(kind: "connector", preset: c.preset["preset"].str, size: 30)
+                SourceMark(kind: "connector", preset: c.preset["preset"].str, size: 24)
             }, content: {
                 VStack(alignment: .leading, spacing: 16) {
                     ConnectSteps(steps: c.steps.map { $0["label"].str }, at: c.step)
@@ -65,7 +64,6 @@ package struct StewardConnectSheet: View {
         if c.flow?["source"].string != nil { return L.text("保存") }
         return c.preset["preset"].str == "custom" ? L.text("添加") : L.text("开始收")
     }
-
 }
 
 /// Where the sheet is, as its steps' names with the current one marked.
@@ -76,11 +74,11 @@ private struct ConnectSteps: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                if i > 0 { Image(systemName: "chevron.right").font(.fine).foregroundStyle(.tertiary).accessibilityHidden(true) }
-                Text(verbatim: "\(i + 1) \(s)").font(.fine.weight(i == at ? .semibold : .regular))
-                    .foregroundStyle(i == at ? Color.ink : i < at ? Color.dim : Color.dim.opacity(0.6))
+                if i > 0 { Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(Color.faint).accessibilityHidden(true) }
+                Text(verbatim: "\(i + 1) \(s)").foregroundStyle(i == at ? Color.ink : .faint)
             }
         }
+        .font(.note)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L.text("第 \(at + 1) 步，共 \(steps.count) 步：\(steps.indices.contains(at) ? steps[at] : "")"))
     }
@@ -91,15 +89,10 @@ private struct ConnectAbout: View {
     let say: [JSON]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(say, id: \.self) { row in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(row["k"].str).font(.note).foregroundStyle(row["no"].truthy ? Color.del : .secondary).frame(width: 52, alignment: .leading)
-                    Text(row["v"].str).font(.note).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Text(L.text("点「下一步」就是同意按上面的方式读。随时可以在卡片上暂停或移除。"))
-                .font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 14) {
+            Labelled(rows: say.map { ($0["k"].str, $0["v"].str) })
+            Text(L.text("点「下一步」就是同意按上面的方式读，随时可以关掉或移除。")).foregroundStyle(Color.faint)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -113,13 +106,13 @@ private struct ConnectAppPassword: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L.text("Gmail 用「应用专用密码」登录：在 Google 账号里生成一个 16 位的密码，和邮箱一起填到这里。"))
-                .font(.note).fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: false, vertical: true)
             Button(L.text("在浏览器里打开 Google 的应用专用密码页")) {
                 openURL(URL(string: "https://myaccount.google.com/apppasswords")!)
             }
-            .buttonStyle(.link)
+            .buttonStyle(.line)
             Text(L.text("名字随便起，比如 Janus。打不开这一页，是因为还没开两步验证：先在 Google 账号的「安全性」里打开。"))
-                .font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
             FormField(L.text("邮箱")) {
                 TextField("you@gmail.com", text: Binding(get: { c.address }, set: { steward.stewardConnect?.address = $0 }))
                     .field().disabled(c.signed)
@@ -143,21 +136,21 @@ private struct ConnectAllow: View {
     var body: some View {
         let allow = c.flow?["allow"] ?? .null
         VStack(alignment: .leading, spacing: 12) {
-            Text(allow["lead"].str).font(.note).fixedSize(horizontal: false, vertical: true)
+            Text(allow["lead"].str).fixedSize(horizontal: false, vertical: true)
             if let note = allow["note"].string {
-                Text(note).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
             }
             if !c.signed {
                 if c.busy {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(allow["waiting"].str).font(.note).foregroundStyle(.secondary)
+                        Text(allow["waiting"].str).foregroundStyle(Color.dim)
                     }
                 } else {
                     HStack(spacing: 8) {
-                        Button(allow["line"].str) { Task { await steward.connectAllow() } }
+                        Button(allow["line"].str) { Task { await steward.connectAllow() } }.buttonStyle(.line)
                         if let url = URL(string: allow["settings"]["url"].str), !allow["settings"].isNull {
-                            Button(allow["settings"]["line"].str) { openURL(url) }
+                            Button(allow["settings"]["line"].str) { openURL(url) }.buttonStyle(.line)
                         }
                     }
                 }
@@ -180,7 +173,7 @@ private struct ConnectLogin: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(flow["checks"].array, id: \.self) { check in
                         Label(check["line"].str, systemImage: check["ok"].truthy ? "checkmark.circle" : "exclamationmark.circle")
-                            .font(.note).foregroundStyle(check["ok"].truthy ? Color.ink : Color.you)
+                            .foregroundStyle(check["ok"].truthy ? Color.ink : Color.you)
                     }
                 }
             }
@@ -191,15 +184,15 @@ private struct ConnectLogin: View {
                     if flow["signed"].str == "waiting" {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text(L.text("等你在浏览器里完成…")).font(.note).foregroundStyle(.secondary)
+                            Text(L.text("等你在浏览器里完成…")).foregroundStyle(Color.dim)
                         }
                     }
                     Button(flow["loginLine"].str) { Task { await steward.connectLogin() } }
-                        .disabled(c.busy)
+                        .buttonStyle(.line).disabled(c.busy)
                 case "token":
                     Text(L.text("没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在本机。"))
-                        .font(.note).fixedSize(horizontal: false, vertical: true)
-                    HStack {
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
                         TextField("Authorization", text: Binding(get: { c.header }, set: { steward.stewardConnect?.header = $0 }))
                             .field().frame(width: 160)
                         SecureField(L.text("值"), text: Binding(get: { c.token }, set: { steward.stewardConnect?.token = $0 }))
@@ -207,7 +200,7 @@ private struct ConnectLogin: View {
                         Button(L.text("验证")) {
                             Task { await steward.connectSend(["token": JSON(c.token), "header": JSON(c.header)]) }
                         }
-                        .disabled(c.token.isEmpty || c.busy)
+                        .buttonStyle(.line).disabled(c.token.isEmpty || c.busy)
                     }
                 default:
                     if c.busy { ProgressView().controlSize(.small) }
@@ -224,7 +217,7 @@ private struct SignedLine: View {
 
     var body: some View {
         if let line = c.flow?["signedLine"].string {
-            Label(line, systemImage: "checkmark.circle.fill").font(.note).foregroundStyle(Color.add)
+            Label(line, systemImage: "checkmark.circle.fill").foregroundStyle(Color.add)
         }
     }
 }
@@ -242,7 +235,6 @@ private struct ConnectWant: View {
             }
             WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { steward.stewardConnect?.want = $0 }))
             if !(c.flow?["tools"].array.isEmpty ?? true) {
-                Divider()
                 ConnectTools(steward: steward, c: c)
             }
         }
@@ -269,22 +261,28 @@ private struct ConnectTools: View {
 
     var body: some View {
         let tools = c.flow?["tools"].array ?? []
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L.text("回答时能查")).font(.note.weight(.semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L.text("回答时能查")).font(.strong)
             ForEach(tools, id: \.["name"].str) { t in
-                Toggle(isOn: Binding(get: { c.tools.contains(t["name"].str) }, set: { on in
-                    if on { steward.stewardConnect?.tools.insert(t["name"].str) } else { steward.stewardConnect?.tools.remove(t["name"].str) }
-                })) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(verbatim: t["name"].str).font(.mono)
-                        Pill(t["readOnly"].truthy ? L.text("只读") : L.text("会改东西"), t["readOnly"].truthy ? .green : .red)
-                        Text(t["description"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
+                let name = t["name"].str, only = t["readOnly"].truthy, on = c.tools.contains(name)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    CheckBox(on: on, label: name) {
+                        if on { steward.stewardConnect?.tools.remove(name) } else { steward.stewardConnect?.tools.insert(name) }
+                    }
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 4 }
+                    .disabled(!only)
+                    .opacity(only ? 1 : 0.45)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 8) {
+                            Text(verbatim: name).font(.mono)
+                            Tag(only ? L.text("只读") : L.text("会改东西"))
+                        }
+                        Text(t["description"].str).font(.note).foregroundStyle(Color.faint).lineLimit(2)
                     }
                 }
-                .disabled(!t["readOnly"].truthy)
             }
             if let locked = c.flow?["lockedLine"].string {
-                Text(locked).font(.fine).foregroundStyle(.secondary)
+                Text(locked).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -298,30 +296,23 @@ private struct ConnectPreview: View {
         if let p = c.preview {
             VStack(alignment: .leading, spacing: 12) {
                 Text(p["line"].str).font(.strong)
-                if !p["samples"].array.isEmpty {
-                    Text(L.text("会收进的，举几条")).font(.note.weight(.semibold))
-                    ForEach(p["samples"].array, id: \.self) { s in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(s["title"].str).font(.note)
-                            Text(s["meta"].str).font(.fine).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                if !p["skipped"].array.isEmpty {
-                    Text(L.text("会跳过的，举几条")).font(.note.weight(.semibold))
-                    ForEach(p["skipped"].array, id: \.self) { k in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(k["title"].str).font(.note)
-                            Text(k["reason"].str).font(.fine).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Text(p["note"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                examples(L.text("会收进的，举几条"), p["samples"].array.map { ($0["title"].str, $0["meta"].str) })
+                examples(L.text("会跳过的，举几条"), p["skipped"].array.map { ($0["title"].str, $0["reason"].str) })
+                Text(p["note"].str).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
             }
         } else {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(L.text("正在看最近 7 天…")).font(.note).foregroundStyle(.secondary)
+                Text(L.text("正在看最近 7 天…")).foregroundStyle(Color.dim)
+            }
+        }
+    }
+
+    @ViewBuilder private func examples(_ title: String, _ rows: [(String, String)]) -> some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).foregroundStyle(Color.dim)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in TwoLines(row.0, row.1) }
             }
         }
     }
@@ -334,11 +325,9 @@ private struct ConnectAddress: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("", selection: Binding(get: { c.pasting }, set: { steward.stewardConnect?.pasting = $0 })) {
-                Text(L.text("填地址")).tag(false)
-                Text(L.text("粘贴配置")).tag(true)
+            Segmented([false, true], selection: Binding(get: { c.pasting }, set: { steward.stewardConnect?.pasting = $0 }), label: L.text("怎么加")) {
+                $0 ? L.text("粘贴配置") : L.text("填地址")
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
             if c.pasting {
                 FormField(L.text("Claude 的 .mcp.json、VS Code 的 servers，或单个服务器"), hint: L.text("只认 http 和 sse；在本机用命令启动的服务器暂时不支持。")) {
                     TextArea(text: Binding(get: { c.config }, set: { steward.stewardConnect?.config = $0 }),
@@ -365,11 +354,9 @@ private struct ConnectUse: View {
             FormField(L.text("名字")) {
                 TextField("", text: Binding(get: { c.name }, set: { steward.stewardConnect?.name = $0 })).field()
             }
-            Picker("", selection: Binding(get: { c.collects }, set: { steward.stewardConnect?.collects = $0 })) {
-                Text(L.text("只查不收：回答你时用勾上的工具查")).tag(false)
-                Text(L.text("也收：收集的 Agent 定时用这些工具看一遍，收你想要的")).tag(true)
+            SettingLine(title: L.text("也收"), detail: c.collects ? L.text("收集的 Agent 定时用这些工具看一遍，收你想要的") : L.text("现在只查不收：回答你时用勾上的工具查")) {
+                Toggle(L.text("也收"), isOn: Binding(get: { c.collects }, set: { steward.stewardConnect?.collects = $0 }))
             }
-            .pickerStyle(.radioGroup).labelsHidden()
             if c.collects {
                 WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { steward.stewardConnect?.want = $0 }))
             }
@@ -377,158 +364,125 @@ private struct ConnectUse: View {
     }
 }
 
-/// What a connector's card shows once opened: how it is used, what it collects, what the person wants of it and
-/// how often it is collected, today's count and what the collecting agent left aside, the latest it collected, what goes to
-/// the model, its tools, and its account.
+/// What opens under a connected account: how it is used, what the person wants of it, today's count
+/// with what the collecting agent left aside, the latest it brought in, what goes to the model, its
+/// tools, and its sign-in.
 struct ConnectorDetails: View {
     let steward: StewardStore
     let source: JSON
     @Environment(\.openURL) private var openURL
 
+    private var id: String { source["id"].str }
+
     var body: some View {
         let c = source["connector"]
-        let id = source["id"].str
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             if !c["use"].isNull {
                 // A server of the person's own: only looked into, or collected from too, at a switch.
-                row(L.text("怎么用")) {
-                    Text(c["use"]["line"].str).font(.note).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
+                HStack(spacing: 12) {
+                    TwoLines(c["use"]["label"].str, c["use"]["line"].str)
+                    Spacer(minLength: 0)
                     Toggle(c["use"]["label"].str, isOn: Binding(get: { c["use"]["collect"].truthy }, set: { on in
                         Task { await steward.updateStewardSource(id, ["uses": JSON(on ? "collect" : "lookup")]) }
                     }))
-                    .toggleStyle(.switch).controlSize(.small)
                 }
             }
-            if let collects = c["collects"].string {
-                row(L.text("收什么")) {
-                    Text(collects).font(.note).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if !c["want"].isNull {
-                ConnectorWant(steward: steward, id: id, want: c["want"])
-            }
-            if !c["every"].isNull {
-                // How often the collecting agent reads it: the server's choices and words.
-                let e = c["every"]
-                row(e["label"].str) {
-                    Picker(e["label"].str, selection: Binding(get: { e["every"].str }, set: { every in
-                        Task { await steward.updateStewardSource(id, ["every": JSON(every)]) }
-                    })) {
-                        ForEach(e["choices"].array, id: \.["every"].str) { x in Text(x["label"].str).tag(x["every"].str) }
-                    }
-                    .labelsHidden().pickerStyle(.menu).fixedSize().controlSize(.small)
-                    Text(e["note"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if !c["today"].isNull {
-                let open = steward.stewardPanels.skippedOpen.contains(id)
-                let skipped = c["today"]["skipped"].array
-                row(L.text("今天")) {
-                    Text(c["today"]["line"].str).font(.note)
-                    Spacer(minLength: 8)
-                    if !skipped.isEmpty {
-                        Button(open ? L.text("收起跳过的") : L.text("看跳过的")) {
-                            if open { steward.stewardPanels.skippedOpen.remove(id) } else { steward.stewardPanels.skippedOpen.insert(id) }
-                        }
-                        .buttonStyle(.link)
-                    }
-                }
-                if open {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(c["today"]["skippedNote"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        ForEach(skipped, id: \.self) { k in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(k["title"].str).font(.note).lineLimit(1)
-                                    Text(verbatim: [k["reason"].str, k["when"].str].filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.fine).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 8)
-                                Button(k["collectKind"].str) { Task { await steward.collectKind(id, key: k["key"].str) } }.buttonStyle(.link)
-                            }
-                        }
-                    }
-                    .padding(.leading, 84)
-                }
-            }
+            if !c["want"].isNull { ConnectorWant(steward: steward, id: id, want: c["want"]) }
+            if !c["today"].isNull { today(c["today"]) }
             if !c["recent"].array.isEmpty {
-                row(L.text("最近收进")) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(c["recent"].array, id: \.self) { r in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(r["title"].str).font(.note).lineLimit(1)
-                                Text(r["meta"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
-                                Spacer(minLength: 8)
-                                if let link = URL(string: r["link"].str), !r["link"].str.isEmpty {
-                                    Button(L.text("原文 ↗")) { openURL(link) }.buttonStyle(.link)
-                                }
+                part(L.text("最近收进")) {
+                    ForEach(c["recent"].array, id: \.self) { r in
+                        HStack(spacing: 10) {
+                            TwoLines(r["title"].str, r["meta"].str)
+                            Spacer(minLength: 6)
+                            if let link = URL(string: r["link"].str), !r["link"].str.isEmpty {
+                                Button(L.text("原文")) { openURL(link) }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.faint)
                             }
                         }
                     }
                 }
             }
-            row(L.text("发给模型")) {
-                Text(verbatim: [c["egress"].str, c["model"].str].filter { !$0.isEmpty }.joined(separator: " → "))
-                    .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            if !c["tools"]["on"].array.isEmpty || c["tools"]["offLine"].string != nil {
-                row(L.text("回答时能查")) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: c["tools"]["on"].strings.joined(separator: L.text("、"))).font(.mono)
-                        if let off = c["tools"]["offLine"].string { Text(off).font(.fine).foregroundStyle(.secondary) }
-                    }
-                    Spacer(minLength: 8)
-                    if c["preset"].str == "custom" {
-                        Button(L.text("选工具…")) { Task { await steward.connectAgain(source, at: "tools") } }.buttonStyle(.link)
-                    }
+            Labelled(rows: [
+                (L.text("收什么"), c["collects"].str),
+                (L.text("发给模型"), [c["egress"].str, c["model"].str].filter { !$0.isEmpty }.joined(separator: " → ")),
+                (L.text("回答时能查"), (c["tools"]["on"].strings + [c["tools"]["offLine"].str]).filter { !$0.isEmpty }.joined(separator: L.text("、"))),
+                (L.text("账号"), c["signed"].str),
+            ].filter { !$0.1.isEmpty })
+            .font(.note)
+            HStack(spacing: 8) {
+                if c["preset"].str == "custom", !c["tools"].isNull {
+                    Button(L.text("选工具…")) { Task { await steward.connectAgain(source, at: "tools") } }
+                }
+                if c["signedIn"].truthy, c["status"]["kind"].str != "login" {
+                    if c["canSignOut"].truthy { Button(L.text("退出登录")) { signOut() } }
+                } else {
+                    Button(c["signInAgain"].str) { Task { await steward.connectAgain(source, at: "login") } }
                 }
             }
-            row(L.text("账号")) {
-                Text(c["signed"].str).font(.note).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                if c["signedIn"].truthy, c["status"]["kind"].str != "login" {
-                    if c["canSignOut"].truthy {
-                    Button(L.text("退出登录")) {
-                        guard confirm(L.text("退出「\(source["name"].str)」的登录？"),
-                                      L.text("收进来的内容留着，重新登录后接着收。") + " " + source["connector"]["revoke"].str,
-                                      ok: L.text("退出登录")) else { return }
-                        Task { await steward.signOutConnector(source) }
-                    }.buttonStyle(.link)
+            .buttonStyle(.line).controlSize(.small)
+        }
+    }
+
+    private func signOut() {
+        guard confirm(L.text("退出「\(source["name"].str)」的登录？"),
+                      L.text("收进来的内容留着，重新登录后接着收。") + " " + source["connector"]["revoke"].str,
+                      ok: L.text("退出登录")) else { return }
+        Task { await steward.signOutConnector(source) }
+    }
+
+    private func today(_ t: JSON) -> some View {
+        let open = steward.stewardPanels.skippedOpen.contains(id)
+        let skipped = t["skipped"].array
+        return part(t["line"].str) {
+            if !skipped.isEmpty {
+                Button(open ? L.text("收起跳过的") : L.text("看跳过的")) {
+                    if open { steward.stewardPanels.skippedOpen.remove(id) } else { steward.stewardPanels.skippedOpen.insert(id) }
+                }
+                .buttonStyle(.textLink).font(.note).foregroundStyle(Color.faint)
+            }
+            if open {
+                Text(t["skippedNote"].str).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
+                ForEach(skipped, id: \.self) { k in
+                    HStack(spacing: 10) {
+                        TwoLines(k["title"].str, [k["reason"].str, k["when"].str].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Spacer(minLength: 6)
+                        AsyncButton(k["collectKind"].str) { await steward.collectKind(id, key: k["key"].str) }.buttonStyle(.textLink).font(.note)
                     }
-                } else {
-                    Button(c["signInAgain"].str) { Task { await steward.connectAgain(source, at: "login") } }.buttonStyle(.link)
                 }
             }
         }
     }
 
-    private func row<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).font(.note).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
+    private func part<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).foregroundStyle(Color.dim)
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The buttons a connector's status calls for, beside its line: sign in or allow again, try again,
-/// see the new tools.
+/// What a connector's status calls for, beside its line: sign in or allow again, try again, see the
+/// new tools.
 struct ConnectorStatusAction: View {
     let steward: StewardStore
     let source: JSON
 
     var body: some View {
-        switch source["connector"]["status"]["kind"].str {
-        case "login": Button(source["connector"]["signInAgain"].str) { Task { await steward.connectAgain(source, at: "login") } }
-        case "down": Button(L.text("再试一次")) { Task { await steward.collectSteward() } }
-            .disabled(steward.view?["look"]["busy"].truthy ?? false)
-        case "newTools": Button(L.text("看看")) { Task { await steward.connectAgain(source, at: "tools") } }
-        default: EmptyView()
+        Group {
+            switch source["connector"]["status"]["kind"].str {
+            case "login": Button(source["connector"]["signInAgain"].str) { Task { await steward.connectAgain(source, at: "login") } }
+            case "down": Button(L.text("再试一次")) { Task { await steward.collectSteward() } }
+                .disabled(steward.view?["look"]["busy"].truthy ?? false)
+            case "newTools": Button(L.text("看看")) { Task { await steward.connectAgain(source, at: "tools") } }
+            default: EmptyView()
+            }
         }
+        .buttonStyle(.textLink).fixedSize()
     }
 }
 
-/// What the person wants of a connected account, changed in place on its card; saved as a whole.
+/// What the person wants of a connected account, changed in place; saved as a whole.
 private struct ConnectorWant: View {
     let steward: StewardStore
     let id: String
@@ -537,21 +491,19 @@ private struct ConnectorWant: View {
 
     var body: some View {
         let saved = want["text"].str
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             WantField(want: want, text: Binding(get: { text ?? saved }, set: { text = $0 }))
             if let t = text, t != saved {
-                HStack {
-                    Spacer()
-                    Button(L.text("还原")) { text = nil }
-                    Button(L.text("保存")) {
-                        Task {
-                            await steward.setConnectorWant(id, t)
-                            text = nil
-                        }
+                HStack(spacing: 8) {
+                    AsyncButton(L.text("保存")) {
+                        await steward.setConnectorWant(id, t)
+                        text = nil
                     }
                     .buttonStyle(.primary)
                     .disabled(t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(L.text("还原")) { text = nil }.buttonStyle(.line)
                 }
+                .controlSize(.small)
             }
         }
     }

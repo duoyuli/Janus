@@ -5,119 +5,98 @@ import SwiftUI
 
 // The wiki's Git repository: whether the wiki syncs to one, and how it goes
 // (docs/domains/20261206-steward_wiki.md#remote). Every word, tone and choice is the server's
-// (`wiki.remote`, the lines of `POST /api/steward/wiki/remote`); this lays them out and sends what
+// (`wiki.remote`, the lines of `POST /api/steward/wiki/remote`); these lay them out and send what
 // the person does.
 
-/// Under the wiki's header: not connected, one line and a way to connect (an address, tested line
-/// by line before it is kept; the form is the store's, `stewardWikiRemote`); connected, how the sync goes with 「立即同步」 and 「断开」 (asked
-/// inline), what only the person can decide, and the pages whose both sides were kept for them.
+/// In the steward's settings: not connected, what it is for and a way to connect (an address, tested
+/// line by line before it is kept; the form is the store's, `stewardWikiRemote`); connected, how
+/// the sync goes, with a way to sync now and to disconnect.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 struct StewardWikiRemote: View {
     let store: AppStore
     let steward: StewardStore
     let remote: JSON
-    @Local private var disconnecting = false
-    @Local private var syncing = false
 
     var body: some View {
-        if remote["connected"].truthy {
-            connected
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(remote["line"].str).foregroundStyle(.secondary)
-                    if steward.stewardWikiRemote == nil {
-                        Button(remote["action"].str) { steward.stewardWikiRemote = WikiRemoteForm() }
-                            .buttonStyle(.link)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 20) {
+                TwoLines(L.text("同步到 Git 仓库"), remote["line"].str)
+                Spacer(minLength: 0)
+                if remote["connected"].truthy {
+                    HStack(spacing: 8) {
+                        AsyncButton(remote["sync"].str) { await steward.syncWikiNow() }.disabled(!remote["ask"].isNull)
+                        Button(remote["disconnect"].str) { disconnect() }
                     }
+                    .buttonStyle(.line).controlSize(.small)
+                } else if steward.stewardWikiRemote == nil {
+                    Button(remote["action"].str) { steward.stewardWikiRemote = WikiRemoteForm() }.buttonStyle(.line).controlSize(.small)
                 }
-                .font(.fine)
-                if let f = steward.stewardWikiRemote { form(f) }
+            }
+            if remote["connected"].truthy {
+                if !remote["detail"].str.isEmpty, Problem(remote["problem"]) == nil {
+                    Text(remote["detail"].str).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
+                }
+                WikiSyncNotes(store: store, steward: steward, remote: remote)
+            } else if let f = steward.stewardWikiRemote {
+                form(f)
             }
         }
+        .settingLine()
+    }
+
+    private func disconnect() {
+        guard confirm(L.text("不再同步 Wiki？"), remote["disconnectNote"].str, ok: remote["disconnect"].str) else { return }
+        Task { await steward.disconnectWikiRemote() }
     }
 
     private func form(_ f: WikiRemoteForm) -> some View {
         let url = Binding(get: { steward.stewardWikiRemote?.url ?? "" }, set: { steward.stewardWikiRemote?.url = $0 })
-        let test = { Task { await steward.testWikiRemote() } }
-        return Card(padding: 12, spacing: 10) {
-            Text(remote["note"].str).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(remote["note"].str).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
                 TextField(remote["placeholder"].str, text: url)
-                    .field()
                     .font(.mono)
-                    .onSubmit { _ = test() }
+                    .field()
+                    .onSubmit { Task { await steward.testWikiRemote() } }
                     .accessibilityLabel(remote["action"].str)
                 if f.testing { ProgressView().controlSize(.small) }
-                Button(remote["test"].str) { _ = test() }.buttonStyle(.primary)
+                Button(remote["test"].str) { Task { await steward.testWikiRemote() } }.buttonStyle(.primary)
                     .disabled(f.testing || f.url.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button(L.text("取消")) { steward.stewardWikiRemote = nil }
-                    .disabled(f.testing)
+                Button(L.text("取消")) { steward.stewardWikiRemote = nil }.disabled(f.testing)
             }
-            if !f.checks.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(f.checks.enumerated()), id: \.offset) { _, c in checkRow(c) }
+            ForEach(Array(f.checks.enumerated()), id: \.offset) { _, c in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(c.tone().color).frame(width: 7, height: 7).accessibilityHidden(true)
+                    TwoLines(c["line"].str, c["detail"].str).selectable()
                 }
+                .accessibilityElement(children: .combine)
             }
         }
     }
+}
 
-    private func checkRow(_ c: JSON) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Circle().fill(c.tone().color).frame(width: 7, height: 7).accessibilityHidden(true)
-            Text(c["line"].str)
-            if !c["detail"].str.isEmpty {
-                Text(c["detail"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            }
-        }
-        .font(.note)
-        .accessibilityElement(children: .combine)
-    }
+/// What about the sync needs the person: that it failed, what only they can decide, and the pages
+/// whose both sides were kept for them. Nothing while it goes well.
+struct WikiSyncNotes: View {
+    let store: AppStore
+    let steward: StewardStore
+    let remote: JSON
 
-    private var connected: some View {
-        let tone = remote.tone()
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(tone.color).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(remote["line"].str).foregroundStyle(tone == .red ? tone.color : .secondary)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                Spacer(minLength: 8)
-                if syncing { ProgressView().controlSize(.mini) }
-                Button(remote["sync"].str) {
-                    $syncing.run {
-                        await steward.syncWikiNow()
+    var body: some View {
+        let problem = Problem(remote["problem"]), tidy = remote["tidy"].strings
+        if problem != nil || !remote["ask"].isNull || !tidy.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                if let problem { ProblemNote(problem: problem, store: store) { await steward.syncWikiNow() } }
+                if !remote["ask"].isNull {
+                    Note(text: remote["ask"]["line"].str, tone: .amber) {
+                        ForEach(remote["ask"]["choices"].array, id: \.["choice"].str) { c in
+                            AsyncButton(c["label"].str) { await steward.answerWikiRemote(c["choice"].str) }
+                        }
                     }
                 }
-                .buttonStyle(.link)
-                .disabled(syncing || remote["ask"] != .null)
-                Button(remote["disconnect"].str) { disconnecting = true }.buttonStyle(.link)
+                ForEach(tidy, id: \.self) { Note(text: $0, tone: .amber) }
             }
-            .font(.fine)
-            if let p = Problem(remote["problem"]) {
-                ProblemNote(problem: p, store: store) { await steward.syncWikiNow() }
-            } else if !remote["detail"].str.isEmpty {
-                Text(remote["detail"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            if disconnecting {
-                Note(text: remote["disconnectNote"].str) {
-                    Button(L.text("取消")) { disconnecting = false }
-                    Button(remote["disconnect"].str) {
-                        disconnecting = false
-                        Task { await steward.disconnectWikiRemote() }
-                    }
-                    .buttonStyle(.primary)
-                }
-            }
-            if remote["ask"] != .null {
-                Note(text: remote["ask"]["line"].str, tone: .amber) {
-                    ForEach(remote["ask"]["choices"].array, id: \.["choice"].str) { c in
-                        Button(c["label"].str) { Task { await steward.answerWikiRemote(c["choice"].str) } }
-                    }
-                }
-            }
-            ForEach(remote["tidy"].strings, id: \.self) { line in
-                Note(text: line, tone: .amber)
-            }
+            .padding(.bottom, 12)
         }
     }
 }

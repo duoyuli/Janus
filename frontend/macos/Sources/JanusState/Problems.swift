@@ -63,11 +63,11 @@ extension AppStore: ProblemHost {
         case .stewardSources:
             showingSettings = false
             open(.steward)
-            showStewardBackstage(.sources)
+            stewardTab = .sources
         case .stewardWiki:
             showingSettings = false
             open(.steward)
-            showStewardBackstage(.wiki)
+            stewardTab = .wiki
         }
     }
 }

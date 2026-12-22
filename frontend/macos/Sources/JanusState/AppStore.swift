@@ -56,12 +56,14 @@ package enum SettingsSection: String, Hashable {
     case stewardLibrary = "steward-library"
     /// 管家 › Shell: whether the steward may run commands.
     case stewardShell = "steward-shell"
+    /// 管家 › Wiki: how often it organizes, and the Git repository the wiki syncs to.
+    case stewardWiki = "steward-wiki"
 
     var tab: AppStore.SettingsTab {
         switch self {
         case .updates, .feedback: .about
         case .hostEnv: .permissions
-        case .wechat, .privacy, .stewardLibrary, .stewardShell: .steward
+        case .wechat, .privacy, .stewardLibrary, .stewardShell, .stewardWiki: .steward
         }
     }
 }
@@ -87,11 +89,9 @@ package final class AppStore {
     package var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
     package var timeZonePick = TimeZonePick()
-    /// The part of the steward's page shown, and of its context page: where other pages and the
-    /// demonstration take the person (`showStewardBackstage`).
-    package var stewardPage: StewardPage = .conversation
-    /// The part of the context page shown.
-    package var stewardBackstage: StewardBackstage = .wiki
+    /// The tab of the panel beside the steward's conversation, nil while the panel is closed: other
+    /// pages and the demonstration take the person to one.
+    package var stewardTab: StewardTab? = .today
     package var employeeStats: JSON = .null
     package var runtimes: JSON = .null
     /// The page the window shows.

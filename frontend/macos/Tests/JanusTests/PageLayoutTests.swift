@@ -108,7 +108,7 @@ private let smallestWindow = CGSize(width: 980, height: 640)
 /// named, and `everySheetFitsTheSmallestWindow` fails until it has a sample.
 private enum SheetKind: CaseIterable {
     case guide, team, sharedContext, loop, memory, employee, agent, skill, mcp, proposal
-    case stewardDraft, stewardPlan, followUpSend, wikiPage, connect
+    case followUpSend, wikiPage, connect
 }
 
 private func kind(_ sheet: AppSheet) -> SheetKind {
@@ -123,8 +123,6 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     case .skill: .skill
     case .mcp: .mcp
     case .proposal: .proposal
-    case .stewardDraft: .stewardDraft
-    case .stewardPlan: .stewardPlan
     case .followUpSend: .followUpSend
     case .wikiPage: .wikiPage
     case .connect: .connect
@@ -136,20 +134,14 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 @Test @MainActor func everySheetFitsTheSmallestWindow() {
     let stores = AppStores.forTests()
     let s = stores.root
-    let steward = stores.steward
     let long = JSON(longSummary)
     let record: JSON = ["id": long, "name": long, "title": long, "text": long, "summary": long, "body": long,
                         "source": long, "at": long, "path": long, "team": "t1"]
-    steward.read = .loaded([
-        "teams": ["drafts": [["id": "d1", "sheetTitle": long, "at": long, "goal": long]]],
-        "today": ["tidyPlans": [["id": "p1", "title": long, "source": long, "at": long]]],
-    ])
     let proposal = AppStore.ProposalSheet(chat: "c", proposal: Proposal(["proposal": 1, "employees": [["n": "1", "name": long, "duty": long, "prompt": long]]])!, agent: "a")
     let sheets: [AppSheet] = [
         .guide, .team(record), .sharedContext(record), .loop(record), .memory(record), .employee(record), .agent(record), .skill(record),
         .mcp(.init(edit: McpEdit(["draft": record, "line": long, "text": long]), item: record, note: longSummary)), .proposal(proposal),
-        .stewardDraft("d1"), .stewardDraft("gone"), .stewardPlan("p1"), .stewardPlan("gone"),
-        .followUpSend(FollowUpSend(id: "f1", to: .team(id: "t1", name: longSummary), goal: longSummary)), .wikiPage(record),
+        .followUpSend(FollowUpSend(id: "f1", project: longSummary, who: .preset(longSummary), goal: longSummary)), .wikiPage(record),
         .connect(StewardConnect(preset: ["preset": "github", "title": long, "lead": long, "steps": [["key": "about"], ["key": "login"]]])),
     ]
     #expect(Set(sheets.map(kind)) == Set(SheetKind.allCases), "a sample of every kind of sheet")
