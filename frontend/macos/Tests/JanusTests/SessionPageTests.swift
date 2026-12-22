@@ -64,6 +64,23 @@ private let served: JSON = [
     #expect(Timeline.height(rows: 1, folded: false) < Timeline.height(rows: 2, folded: false))
 }
 
+/// Sixty idle hours between two of work take the room they are given; the time on either side
+/// keeps one scale, and no word over it lies on another.
+@Test @MainActor func aLongIdleTimeIsDrawnShort() {
+    let hour = 3_600_000.0
+    let gap = Timeline.Gap(from: hour, to: 61 * hour, shown: hour / 5, label: "空闲 60 小时")
+    let scale = Timeline.Scale(from: 0, to: 62 * hour, gaps: [gap], width: 1100)
+    let near = { (a: CGFloat, b: CGFloat) in abs(a - b) < 0.01 }
+    #expect(near(scale.x(hour / 2), 250) && near(scale.x(hour), 500) && near(scale.x(31 * hour), 550))
+    #expect(near(scale.x(61 * hour), 600) && near(scale.x(61.5 * hour), 850) && near(scale.x(62 * hour), 1100))
+    let ticks = [0, 0.5, 1, 61, 61.5, 62].map { Timeline.Tick(at: $0 * hour, label: "\(Int($0)):00:00") }
+    let labels = Timeline.labels(ticks: ticks, gaps: [gap], scale: scale)
+    #expect(labels.map(\.text) == ["空闲 60 小时", "0:00:00", "0:00:00", "61:00:00", "62:00:00"])
+    // Too narrow for its words, the gap says nothing and the time beside it stays.
+    let small = Timeline.Scale(from: 0, to: 62 * hour, gaps: [gap], width: 400)
+    #expect(!Timeline.labels(ticks: ticks, gaps: [gap], scale: small).map(\.text).contains(gap.label))
+}
+
 @Test func theClockReadsAsAClock() {
     #expect(L.elapsed(0) == "00:00" && L.elapsed(175_000) == "02:55" && L.elapsed(3_775_000) == "1:02:55")
     #expect(L.elapsed(-5) == "00:00")

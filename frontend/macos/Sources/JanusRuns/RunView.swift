@@ -51,7 +51,8 @@ struct TimelinePane: View {
         // The tour points at someone's stretch.
         let folded = folded && run.store.tourStage == nil
         ScrollView {
-            Timeline(rows: rows, ticks: timeline.ticks.map { Timeline.Tick(at: $0.at, label: $0.label) }, from: timeline.from, to: timeline.to,
+            Timeline(rows: rows, ticks: timeline.ticks.map { Timeline.Tick(at: $0.at, label: $0.label) },
+                     gaps: timeline.gaps.map { Timeline.Gap(from: $0.from, to: $0.to, shown: $0.shown, label: $0.label) }, from: timeline.from, to: timeline.to,
                      live: timeline.live && !run.isReplaying, selected: selected(rows), folded: folded, fold: { withAnimation(Motion.quick) { self.folded.toggle() } }) { row, block in
                 if let id = subtask(of: block, in: row) { run.showSubtask(id) } else { seek(block.from) }
             } pickRow: { row in

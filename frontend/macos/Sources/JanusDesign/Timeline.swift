@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Who worked on what, when: a row for each person with their stretches of work as blocks in their
 /// color, a line down from the lead at each hand-out, the present as a line across them all, and
-/// the time over it. Folded, the time's line stays, with everyone's stretches drawn small on it. The
+/// the time over it. Where nobody worked for long, a band stands for all of it. Folded, the time's line stays, with everyone's stretches drawn small on it. The
 /// mark of a team's session, kept over it while the team works.
 package struct Timeline: View {
     package struct Block: Identifiable, Hashable {
@@ -51,8 +51,22 @@ package struct Timeline: View {
         }
     }
 
+    /// A long stretch in which nobody worked, as wide as `shown` of the time beside it.
+    package struct Gap: Hashable {
+        package let from, to, shown: Double
+        /// How long it was.
+        package let label: String
+        package init(from: Double, to: Double, shown: Double, label: String) {
+            self.from = from
+            self.to = to
+            self.shown = shown
+            self.label = label
+        }
+    }
+
     let rows: [Row]
     let ticks: [Tick]
+    let gaps: [Gap]
     let from: Double
     let to: Double
     /// Whether time goes on: the present is drawn and moves.
@@ -62,10 +76,11 @@ package struct Timeline: View {
     let fold: () -> Void
     let pickBlock: (Row, Block) -> Void
     let pickRow: (Row) -> Void
-    package init(rows: [Row], ticks: [Tick], from: Double, to: Double, live: Bool, selected: String?,
+    package init(rows: [Row], ticks: [Tick], gaps: [Gap], from: Double, to: Double, live: Bool, selected: String?,
                  folded: Bool, fold: @escaping () -> Void, pickBlock: @escaping (Row, Block) -> Void, pickRow: @escaping (Row) -> Void) {
         self.rows = rows
         self.ticks = ticks
+        self.gaps = gaps
         self.from = from
         self.to = to
         self.live = live
@@ -128,7 +143,7 @@ package struct Timeline: View {
 
     private func lanes(now: Double?) -> some View {
         GeometryReader { g in
-            let scale = Scale(from: from, to: to, width: g.size.width)
+            let scale = Scale(from: from, to: to, gaps: gaps, width: g.size.width)
             // Past the end of what was read, the present waits there for the next read.
             let present = now.map { min(max($0, from), to) }
             if folded {
@@ -144,6 +159,9 @@ package struct Timeline: View {
     /// Everyone's stretches on the one line that is left, each person's at their own height.
     private func small(_ scale: Scale, _ present: Double?) -> some View {
         Canvas { context, size in
+            for gap in gaps {
+                context.fill(Path(CGRect(x: scale.x(gap.from), y: 0, width: scale.x(gap.to) - scale.x(gap.from), height: size.height)), with: .color(.up2))
+            }
             let step = min((size.height - 4) / CGFloat(max(rows.count, 1)), 5)
             let top = (size.height - step * CGFloat(rows.count)) / 2
             for (i, row) in rows.enumerated() {
@@ -160,13 +178,15 @@ package struct Timeline: View {
 
     private func full(_ scale: Scale, _ present: Double?) -> some View {
         ZStack(alignment: .topLeading) {
-            ForEach(ticks, id: \.self) { tick in
-                // As wide as its figures, so the first and the last stay whole at the edges.
-                let wide = CGFloat(tick.label.count) * 6.8 + 2
-                Text(tick.label).font(.mono(11)).foregroundStyle(Color.faint).fixedSize()
-                    .frame(width: wide).offset(x: min(max(scale.x(tick.at) - wide / 2, 0), scale.width - wide), y: 3)
+            ForEach(Self.labels(ticks: ticks, gaps: gaps, scale: scale), id: \.self) { label in
+                Text(label.text).font(.mono(11)).foregroundStyle(Color.faint).fixedSize()
+                    .frame(width: label.width).offset(x: label.x, y: 3)
             }
             ZStack(alignment: .topLeading) {
+                ForEach(gaps, id: \.self) { gap in
+                    Color.up2.frame(width: scale.x(gap.to) - scale.x(gap.from), height: CGFloat(rows.count) * Self.height)
+                        .offset(x: scale.x(gap.from)).help(gap.label)
+                }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                     let top = CGFloat(i) * Self.height
                     Color.line.frame(height: 1).offset(y: top + Self.height / 2)
@@ -206,10 +226,48 @@ package struct Timeline: View {
 
     struct Scale {
         let from, to: Double
+        let gaps: [Gap]
         let width: CGFloat
+
         func x(_ at: Double) -> CGFloat {
-            to > from ? CGFloat(min(max((at - from) / (to - from), 0), 1)) * width : 0
+            let whole = length(to)
+            return whole > 0 ? CGFloat(min(max(length(at) / whole, 0), 1)) * width : 0
         }
+
+        /// The time from the start to `at` as drawn: of a gap, only what it shows.
+        private func length(_ at: Double) -> Double {
+            gaps.reduce(at - from) { sum, gap in
+                guard at > gap.from, gap.to > gap.from else { return sum }
+                let inside = min(at, gap.to) - gap.from
+                return sum - inside * (1 - gap.shown / (gap.to - gap.from))
+            }
+        }
+    }
+
+    /// A word over the lanes, `width` wide from `x`.
+    struct Label: Hashable {
+        let text: String
+        let x, width: CGFloat
+    }
+
+    /// The time over the lanes: how long each gap was where that fits in it, and each tick that
+    /// touches nothing already there.
+    static func labels(ticks: [Tick], gaps: [Gap], scale: Scale) -> [Label] {
+        // As wide as its figures, so the first and the last stay whole at the edges.
+        func label(_ text: String, at x: CGFloat) -> Label {
+            let wide = text.reduce(2) { $0 + ($1.isASCII ? 6.8 : 11) }
+            return Label(text: text, x: min(max(x - wide / 2, 0), scale.width - wide), width: wide)
+        }
+        var placed = gaps.compactMap { gap in
+            let from = scale.x(gap.from), to = scale.x(gap.to)
+            let said = label(gap.label, at: (from + to) / 2)
+            return said.width <= to - from ? said : nil
+        }
+        for tick in ticks {
+            let next = label(tick.label, at: scale.x(tick.at))
+            if placed.allSatisfy({ next.x >= $0.x + $0.width + 6 || next.x + next.width + 6 <= $0.x }) { placed.append(next) }
+        }
+        return placed
     }
 
     private struct BlockView: View {

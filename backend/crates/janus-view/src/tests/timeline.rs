@@ -245,6 +245,7 @@ fn a_run_out_of_the_services_memory_has_nobody_at_work() {
     let t = drawn(&log.events, false, false, Lang::Zh);
     assert_eq!(rows(&t, "implementer"), ["T2#1 实现 4-5 interrupted 中断"]);
     assert_eq!((t.now, t.to), (None, t.from + 5000));
+    assert_eq!(t.line, "3 个人一共做了 4 秒", "nothing left open counts past the log's end");
     let live = drawn(&log.events, true, false, Lang::En);
     assert!(live.now.is_some() && live.to > live.now.unwrap(), "a live run's axis runs past now");
     assert_eq!(live.line, "2 people working at once");
@@ -294,6 +295,55 @@ fn the_axis_is_marked_in_even_steps() {
         assert_eq!(labels(&t)[1], step);
         assert!(t.ticks.len() <= 9 && t.ticks.iter().all(|k| k.at >= t.from && k.at <= t.to), "{:?}", labels(&t));
     }
+}
+
+/// Everything from the event at `i` on happened `ms` later.
+fn put_off(log: &mut Log, i: usize, ms: i64) {
+    for e in &mut log.events[i..] {
+        e.ts += ms;
+    }
+}
+
+const HOUR: i64 = 3_600_000;
+
+/// Long idle time is drawn short, so the work round it stays readable, and has no marks inside.
+#[test]
+fn long_idle_time_is_drawn_short() {
+    let mut log = Log::default();
+    created(&mut log); // 0, 1
+    lead_acts(&mut log); // 2
+    delivered(&mut log, json!({ "headline": "好了", "summary": "s" })); // 3
+    ask(&mut log, "再加个测试");
+    lead_acts(&mut log);
+    // An hour's work, sixty hours until the person writes, and another hour's.
+    put_off(&mut log, 3, HOUR);
+    assert!(replayed(&log).gaps.is_empty(), "somebody worked all along");
+    put_off(&mut log, 4, 60 * HOUR);
+    let last = log.events.len() - 1;
+    put_off(&mut log, last, HOUR);
+    let t = replayed(&log);
+    let [gap] = t.gaps.as_slice() else { panic!("one gap: {:?}", t.gaps) };
+    assert_eq!((gap.from, gap.label.as_str()), (log.events[3].ts, "空闲 60 小时"));
+    let long = t.to - t.from - (gap.to - gap.from) + gap.shown;
+    assert!(gap.shown * 8 < long && long < 3 * HOUR, "{} of {long}", gap.shown);
+    assert!(t.ticks.iter().all(|k| k.at <= gap.from || k.at >= gap.to), "{:?}", t.ticks);
+    assert!(t.ticks.iter().any(|k| k.at > gap.to && k.label.starts_with("61:")), "{:?}", t.ticks);
+    assert_eq!(drawn(&log.events, true, true, Lang::En).gaps[0].label, "60 hr idle");
+}
+
+/// Waiting is no work: the axis is short there too, up to now, and so is the room after now.
+#[test]
+fn waiting_for_long_is_drawn_short() {
+    let mut log = Log::default();
+    created(&mut log); // 0, 1
+    log.add(ev("approval.requested").actor("lead").data(json!({ "key": "a1", "title": "跑命令" }))); // 2
+    log.add(ev("goal.status")); // 3
+    put_off(&mut log, 3, 20 * HOUR);
+    let t = replayed(&log);
+    assert_eq!(rows(&t, "lead").last().unwrap(), "规划 2- waiting 等你审批");
+    let [gap] = t.gaps.as_slice() else { panic!("one gap: {:?}", t.gaps) };
+    assert_eq!((gap.from, Some(gap.to), gap.label.as_str()), (log.events[2].ts, t.now, "空闲 20 小时"));
+    assert!(t.to - gap.to <= 150_000, "not a tenth of twenty hours");
 }
 
 /// A long log adds nothing to the tracks but the segments it says.

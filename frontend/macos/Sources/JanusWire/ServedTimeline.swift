@@ -9,6 +9,12 @@ package struct ServedTimeline: Equatable {
         package let label: String
     }
 
+    /// A long stretch in which nobody worked: it takes `shown` of the axis, not its whole length.
+    package struct Gap: Equatable {
+        package let from, to, shown: Double
+        package let label: String
+    }
+
     /// A stretch of someone's work, or of their waiting.
     package struct Segment: Equatable {
         package enum State: String, CaseIterable { case working, waiting, done, failed, cancelled, interrupted }
@@ -40,6 +46,7 @@ package struct ServedTimeline: Equatable {
     /// Who is at work, or how long they were, in words.
     package let line: String
     package let ticks: [Tick]
+    package let gaps: [Gap]
     package let tracks: [Track]
 
     init?(_ j: JSON) {
@@ -49,6 +56,7 @@ package struct ServedTimeline: Equatable {
         live = j["now"].double != nil
         line = j["line"].str
         ticks = j["ticks"].array.map { Tick(at: $0["at"].double ?? 0, label: $0["label"].str) }
+        gaps = j["gaps"].array.map { Gap(from: $0["from"].double ?? 0, to: $0["to"].double ?? 0, shown: $0["shown"].double ?? 0, label: $0["label"].str) }
         tracks = j["tracks"].array.map { t in
             Track(member: t["member"].str, name: t["name"].str, segments: t["segments"].array.map { s in
                 Segment(subtask: s["subtask"].string, attempt: s["attempt"].int, title: s["title"].str, from: s["startedAt"].double ?? 0,

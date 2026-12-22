@@ -433,6 +433,8 @@ pub struct Timeline {
     /// Who is at work, in a sentence, beside the title.
     pub line: String,
     pub ticks: Vec<Tick>,
+    /// Where nobody worked for long, in order: the axis is drawn shorter there.
+    pub gaps: Vec<Gap>,
     pub tracks: Vec<Track>,
 }
 
@@ -440,6 +442,17 @@ pub struct Timeline {
 #[derive(Clone, Debug, Serialize)]
 pub struct Tick {
     pub at: i64,
+    pub label: String,
+}
+
+/// A long stretch in which nobody worked, whatever anyone waited for.
+#[derive(Clone, Debug, Serialize)]
+pub struct Gap {
+    pub from: i64,
+    pub to: i64,
+    /// How much of the axis it takes, in the milliseconds the rest is drawn by.
+    pub shown: i64,
+    /// How long it was, in words.
     pub label: String,
 }
 
@@ -490,6 +503,9 @@ pub(super) struct At {
 /// The axis shows at least this much while the run is at work, so a first minute does not fill it.
 const SHORTEST: i64 = 150_000;
 
+/// Nobody at work for less than this is never drawn shorter.
+const LONG_IDLE: i64 = 600_000;
+
 impl TimelineFold {
     /// The tracks for the reader; none for a record that is no goal run, or before it starts.
     pub(super) fn view(&self, st: &RunState, words: &Words, at: &At) -> Option<Timeline> {
@@ -502,9 +518,11 @@ impl TimelineFold {
         let cut = (!at.live && !at.replaying).then_some(st.run.now);
         let going = cut.is_none() && (at_work(st) || self.tracks.values().flatten().any(|p| p.end.is_none()));
         let last = self.tracks.values().flatten().map(|p| p.end.map_or(cut.unwrap_or(now), |(at, _)| at)).max();
-        let to = match going {
-            true => (now + (now - from) / 10).max(from + SHORTEST),
-            false => last.unwrap_or(st.run.now).max(from + 1000),
+        let end = if going { now } else { last.unwrap_or(st.run.now).max(from + 1000) };
+        let gaps = gaps(from, end, &self.work(cut.unwrap_or(now)), words.lang);
+        let to = match drawn(from, end, &gaps) {
+            long if going => end + (long / 10).max(SHORTEST - long),
+            _ => end,
         };
         // One who left is there for what they did.
         let shown = |id: &String| !st.left.contains(id) || self.tracks.contains_key(id);
@@ -518,7 +536,8 @@ impl TimelineFold {
             to,
             now: going.then_some(now),
             line: self.line(st, words, now, cut),
-            ticks: ticks(from, to),
+            ticks: ticks(from, to, &gaps),
+            gaps,
             tracks,
         })
     }
@@ -577,7 +596,7 @@ impl TimelineFold {
                 true => l.pick("还没有人开始", "Nobody has started yet").into(),
                 false => l.pick("现在没有人在做", "Nobody is working now").into(),
             },
-            [] => self.worked(now, l),
+            [] => self.worked(cut.unwrap_or(now), l),
         };
         if waiting > 0 {
             let waits = match waiting {
@@ -591,26 +610,28 @@ impl TimelineFold {
 
     /// How many worked, and for how long somebody did: time several worked at once counts once.
     fn worked(&self, now: i64, l: Lang) -> String {
-        let mut worked: Vec<(i64, i64)> = vec![];
-        let mut people = 0;
-        for pieces in self.tracks.values() {
-            let before = worked.len();
-            let work = pieces.iter().filter(|p| p.doing == Doing::Work);
-            worked.extend(work.map(|p| (p.start, p.end.map_or(now, |(at, _)| at))));
-            people += usize::from(worked.len() > before);
-        }
-        worked.sort_unstable();
-        let (mut total, mut upto) = (0, i64::MIN);
-        for (start, end) in worked {
-            total += (end - start.max(upto)).max(0);
-            upto = upto.max(end);
-        }
-        let took = duration(total, l);
+        let people = self.tracks.values().filter(|ps| ps.iter().any(|p| p.doing == Doing::Work)).count();
+        let took = duration(self.work(now).iter().map(|(start, end)| end - start).sum(), l);
         match people {
             0 => l.pick("没有人开始做", "Nobody started").into(),
             1 => tr!(l, "1 个人做了 {took}", "1 person worked for {took}"),
             n => tr!(l, "{n} 个人一共做了 {took}", "{n} people worked for {took} in all"),
         }
+    }
+
+    /// When somebody worked, up to `now`: the stretches in order, none touching the next.
+    fn work(&self, now: i64) -> Vec<(i64, i64)> {
+        let work = self.tracks.values().flatten().filter(|p| p.doing == Doing::Work);
+        let mut all: Vec<(i64, i64)> = work.map(|p| (p.start, p.end.map_or(now, |(at, _)| at))).collect();
+        all.sort_unstable();
+        let mut apart: Vec<(i64, i64)> = vec![];
+        for (start, end) in all {
+            match apart.last_mut() {
+                Some(last) if start <= last.1 => last.1 = last.1.max(end),
+                _ => apart.push((start, end)),
+            }
+        }
+        apart
     }
 }
 
@@ -647,17 +668,56 @@ fn pill(doing: Doing, state: SegmentState, l: Lang) -> Pill {
     Pill { text: text.into(), tone }
 }
 
-/// The marks between `from` and `to`: even steps people count time in, at most eight after the start.
-fn ticks(from: i64, to: i64) -> Vec<Tick> {
+/// Where nobody worked between `from` and `end` for so long that it would leave the work (`work`)
+/// too little of the axis. Each takes a tenth of what the rest does, less when there are many.
+fn gaps(from: i64, end: i64, work: &[(i64, i64)], l: Lang) -> Vec<Gap> {
+    let long = LONG_IDLE.max(work.iter().map(|(start, end)| end - start).sum::<i64>() / 4);
+    let ends = std::iter::once(from).chain(work.iter().map(|w| w.1));
+    let starts = work.iter().map(|w| w.0).chain([end]);
+    let idle: Vec<(i64, i64)> = ends.zip(starts).filter(|(from, to)| to - from > long).collect();
+    let rest = end - from - idle.iter().map(|(from, to)| to - from).sum::<i64>();
+    let each = (rest / 10).min(rest * 2 / 5 / (idle.len() as i64).max(1)).max(10_000);
+    idle.into_iter()
+        .map(|(from, to)| Gap { from, to, shown: each.min(to - from), label: idle_for(to - from, l) })
+        .collect()
+}
+
+/// How long nobody worked, no finer than it matters: minutes, then hours, past three days days.
+fn idle_for(ms: i64, l: Lang) -> String {
+    let of = |unit: i64| (ms + unit * 30_000) / (unit * 60_000);
+    match of(1) {
+        n @ 0..60 => tr!(l, "空闲 {n} 分", "{n} min idle"),
+        60..4320 => {
+            let n = of(60);
+            tr!(l, "空闲 {n} 小时", "{n} hr idle")
+        }
+        _ => {
+            let n = of(1440);
+            tr!(l, "空闲 {n} 天", "{n} days idle")
+        }
+    }
+}
+
+/// How long the axis from `from` to `to` is as drawn.
+fn drawn(from: i64, to: i64, gaps: &[Gap]) -> i64 {
+    to - from - gaps.iter().map(|g| g.to - g.from - g.shown).sum::<i64>()
+}
+
+/// The marks between `from` and `to`, none inside a gap: even steps people count time in, at most
+/// eight to the length of the axis as drawn.
+fn ticks(from: i64, to: i64, gaps: &[Gap]) -> Vec<Tick> {
     const STEPS: [i64; 13] = [10, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200, 14_400, 21_600, 43_200];
-    let span = to - from;
+    let span = drawn(from, to, gaps);
     let step = STEPS.iter().map(|s| s * 1000).find(|s| span / s <= 8);
     // Past four days, whole days, as many as it takes.
     let step = step.unwrap_or_else(|| (span / 8 / 86_400_000 + 1) * 86_400_000);
-    (0..=span / step).map(|i| Tick { at: from + i * step, label: elapsed(i * step, span) }).collect()
+    let starts = std::iter::once(from).chain(gaps.iter().map(|g| g.to));
+    let ends = gaps.iter().map(|g| g.from).chain([to]);
+    let marks = starts.zip(ends).flat_map(|(start, end)| (start - from + step - 1) / step..=(end - from) / step);
+    marks.map(|i| Tick { at: from + i * step, label: elapsed(i * step, to - from) }).collect()
 }
 
-/// `ms` after the start as a clock counts it, with hours once the axis (`span`) has any.
+/// `ms` after the start as a clock counts it, with hours once the whole time (`span`) has any.
 fn elapsed(ms: i64, span: i64) -> String {
     let s = ms / 1000;
     match span >= 3_600_000 {
