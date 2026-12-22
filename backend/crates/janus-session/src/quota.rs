@@ -345,9 +345,14 @@ impl Sessions {
     }
 
     /// A turn of `ctx`'s session that began at `started` ended with `text`: its Agent answered, so
-    /// it has quota. What an agent says about its quota instead of failing is no answer.
+    /// it has quota. What an agent says about its quota instead of failing is no answer: a line of
+    /// it, not an answer that mentions a quota.
     pub(crate) fn turn_answered<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, started: i64, text: &str) {
-        if text.trim().is_empty() || janus_base::problem::agent::out_of_quota(text) {
+        /// Longer than any agent's notice of its quota, in characters.
+        const NOTICE: usize = 300;
+        let text = text.trim();
+        let notice = text.chars().count() <= NOTICE && janus_base::problem::agent::out_of_quota(text);
+        if text.is_empty() || notice {
             return;
         }
         let Some(m) = h.hub().member(ctx.member) else { return };

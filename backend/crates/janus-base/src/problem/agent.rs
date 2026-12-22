@@ -98,20 +98,42 @@ pub fn out_of_quota(raw: &str) -> bool {
         && !program_missing(raw)
         // What git and the system say of a full disk is no account's.
         && !says(raw, &["disk quota"])
-        && says(
+        && (window_used_up(raw) || says(
             raw,
             &[
                 "credit balance is too low",
+                "insufficient balance",
+                "insufficient credits",
                 "insufficient_quota",
                 "usage limit",
                 "usage_limit",
                 "hit your limit",
                 "quota exceeded",
                 "exceeded your current quota",
-                "billing",
+                "billing_hard_limit",
+                "billing hard limit",
                 "额度",
             ],
-        )
+        ))
+}
+
+/// Whether a subscription's window is used up, by its name: 「You've hit your weekly limit」,
+/// 「5-hour limit reached」, 「You've reached your Opus limit」. A rate limit is worded the same way
+/// and is none.
+fn window_used_up(raw: &str) -> bool {
+    let lower = raw.to_lowercase();
+    if lower.contains("rate limit") {
+        return false;
+    }
+    let named = |after: &str| {
+        lower.split(after).skip(1).any(|rest| {
+            // Close by, as one phrase: a name of a word or two.
+            rest.split_whitespace().take(4).any(|w| w.trim_matches(|c: char| !c.is_alphanumeric()) == "limit")
+        })
+    };
+    named("hit your ")
+        || named("reached your ")
+        || ["hour", "daily", "weekly", "session"].iter().any(|w| lower.contains(&format!("{w} limit reached")))
 }
 
 /// Whether `raw` says the Agent is not signed in, or its credentials are no good any more.
@@ -195,6 +217,11 @@ mod tests {
             "You've hit your usage limit. Upgrade to Pro or try again at 5:14 PM.",
             "Claude AI usage limit reached|1767225600",
             "You've hit your limit · resets 3pm (Asia/Shanghai)",
+            "You've hit your weekly limit · resets Dec 25, 3pm (Asia/Shanghai)",
+            "You've hit your session limit · resets 3pm",
+            "You've reached your Opus limit",
+            "5-hour limit reached ∙ resets 3pm",
+            "402 Insufficient Balance",
             "Your credit balance is too low to access the Anthropic API",
             "429 {\"error\":{\"code\":\"insufficient_quota\",\"message\":\"You exceeded your current quota\"}}",
         ] {
@@ -204,6 +231,9 @@ mod tests {
         for raw in [
             "429 Too Many Requests",
             "rate limit reached, try again in 20s",
+            "You've hit your rate limit, try again in 20s",
+            "Rate limit reached for gpt-5 on tokens per min. You can increase your rate limit by adding a \
+             payment method to your account at https://platform.openai.com/account/billing",
             "fatal: sha1 file write error: Disk quota exceeded",
             "401 Unauthorized: check your billing account",
             "启动 codex-acp 失败: No such file or directory (os error 2)",
