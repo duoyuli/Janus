@@ -412,6 +412,7 @@ async fn rounds_that_get_nowhere_end_with_the_lead() {
     let told = lead_told(&h);
     let last = told.last().unwrap();
     assert!(last.contains("连续两轮挑错") && last.contains("I1") && last.contains("janus.issues"), "{last}");
+    assert!(last.contains("从头另做一份") && last.contains("janus.orchestrate"), "{last}");
     let d = delivered(&evs);
     assert_eq!(open(&d), ["I1"], "{d}");
     let (state, note) = merge_of(&d);

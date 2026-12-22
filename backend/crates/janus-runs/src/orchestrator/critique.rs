@@ -588,8 +588,8 @@ impl Run {
         let issues = self.issue_text(&ids_in(&d["issues"]));
         tr!(
             lang,
-            "连续两轮挑错，要改的问题都没有减少，Janus 不再自动发回。还没解决的：\n{issues}\n由你决定：换一个思路重做（janus.retry，把新思路写进 note），问用户（janus.ask_user），或者写明为什么不改（janus.issues）。",
-            "Two rounds of critique in a row left as much to fix, so Janus no longer sends it back by itself. Still unresolved:\n{issues}\nYou decide: redo it another way (janus.retry, with the new approach in note), ask the user (janus.ask_user), or say why it stays (janus.issues)."
+            "连续两轮挑错，要改的问题都没有减少，Janus 不再自动发回。还没解决的：\n{issues}\n由你决定：换一个思路重做（janus.retry，把新思路写进 note）；让人从头另做一份（janus.orchestrate 派一个新的子任务，不照着原来的改），做完和原来的比较，留下更好的那份；问用户（janus.ask_user）；或者写明为什么不改（janus.issues）。\n原来那份先别覆盖。",
+            "Two rounds of critique in a row left as much to fix, so Janus no longer sends it back by itself. Still unresolved:\n{issues}\nYou decide: redo it another way (janus.retry, with the new approach in note); have someone make another one from scratch (a new subtask with janus.orchestrate, not built on this one), then compare the two and keep the better; ask the user (janus.ask_user); or say why it stays (janus.issues).\nDo not overwrite the one there is."
         )
     }
 }
