@@ -1,6 +1,7 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
+use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::status::MergeState;
@@ -473,7 +474,7 @@ impl Runs {
             let merge = match &merge {
                 Some((merge, _)) => merge.clone(),
                 None => {
-                    json!({ "state": MergeState::InPlace, "note": format!("改动直接在工作目录 {} 中，Janus 没有提交。", run.hub.workdir.display()) })
+                    json!({ "state": MergeState::InPlace, "note": tr!(run.hub.lang, "改动直接在工作目录 {} 中，Janus 没有提交。", "The changes are in the working folder {} itself; Janus committed nothing.", run.hub.workdir.display()) })
                 }
             };
             // The questions the lead handed the person and nobody answered yet: they stay open,

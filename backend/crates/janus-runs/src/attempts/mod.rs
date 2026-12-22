@@ -738,7 +738,7 @@ impl Runs {
                 name: &format!("{id}-a{n}-report{suffix}.md"),
                 kind: OutputKind::Report,
                 bytes: text.as_bytes(),
-                desc: "Agent 这一轮的最终回复",
+                desc: run.hub.lang.pick("Agent 这一轮的最终回复", "The Agent's last reply of this turn"),
             },
         )?;
         Ok(())

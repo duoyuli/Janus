@@ -12,7 +12,9 @@
 
 use anyhow::{Context, Result, bail};
 use janus_base::git::{read, write};
+use janus_base::lang::Lang;
 use janus_base::text::short_sha;
+use janus_base::tr;
 use janus_base::turn::Turns;
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
@@ -291,7 +293,7 @@ impl Source {
             Err(err) => {
                 let err = err.context(format!("没有合并到分支 {}，任务的结果在提交 {}", self.branch, short_sha(head)));
                 Err(match left {
-                    Some(left) => err.context(left.to_string()),
+                    Some(left) => err.context(left.words(Lang::Zh)),
                     None => err,
                 })
             }
@@ -334,13 +336,14 @@ pub struct SetAside {
     pub stash: String,
 }
 
-impl std::fmt::Display for SetAside {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let short = short_sha(&self.stash);
-        write!(
-            f,
-            "{} 里你没提交的改动在合并前暂存了起来，但没能放回去，还在 git 的 stash 列表里（{short}）：在那个目录运行 git stash apply {short} 取回。",
-            self.dir.display()
+impl SetAside {
+    /// Where the changes are and how to take them back.
+    pub fn words(&self, lang: Lang) -> String {
+        let (dir, short) = (self.dir.display(), short_sha(&self.stash));
+        tr!(
+            lang,
+            "{dir} 里你没提交的改动在合并前暂存了起来，但没能放回去，还在 git 的 stash 列表里（{short}）：在那个目录运行 git stash apply {short} 取回。",
+            "Your uncommitted changes in {dir} were put away before the merge and could not be put back; they are in git's stash list ({short}): run git stash apply {short} there to take them back."
         )
     }
 }
@@ -1229,7 +1232,7 @@ mod tests {
         assert_eq!(head(&r), done.result, "the result is on the branch");
         let left = done.set_aside.expect("the changes did not go back");
         assert_eq!(read(&r, &["stash", "list", "--format=%H"]).unwrap().trim(), left.stash, "still in the stash list");
-        let text = left.to_string();
+        let text = left.words(Lang::Zh);
         assert!(text.contains(&format!("git stash apply {}", short_sha(&left.stash))), "{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }

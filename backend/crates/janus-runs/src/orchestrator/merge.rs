@@ -22,7 +22,7 @@ pub enum DeliveryMerge {
     Nothing,
     /// The result is on the branch now: what `run.merged` records. `set_aside` says where the
     /// person's uncommitted changes are when they could not go back after it.
-    Merged { text: String, data: Value, set_aside: Option<String> },
+    Merged { text: String, data: Value, set_aside: Option<SetAside> },
     /// Stopped on something that takes judgement (`janus_model::worktrees::Stop`): the lead deals with it
     /// in the worktree, asking the person where the choice is theirs; nothing changed on the
     /// person's side.
@@ -52,16 +52,17 @@ impl DeliveryMerge {
 
 use super::lifecycle::round_subtasks;
 use crate::store::merge_backs::MergeBacksDb;
+use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::MergeState;
 use janus_model::run::unfinished::Unfinished;
-use janus_model::worktrees::{check_new_branch, checked_out_at, has_branch, look_at, own_branch};
+use janus_model::worktrees::{SetAside, check_new_branch, checked_out_at, has_branch, look_at, own_branch};
 
 /// A branch of the repository, as the person reads it in a message.
-fn on_branch(w: &WorktreeOf, branch: &str) -> String {
-    format!("{} 的分支 {branch}", w.repo.display())
+fn on_branch(w: &WorktreeOf, branch: &str, l: Lang) -> String {
+    tr!(l, "{} 的分支 {branch}", "branch {branch} of {}", w.repo.display())
 }
 
 impl Runs {
@@ -224,7 +225,7 @@ impl Runs {
         }
         let m = MergedBack { since, branch: branch.to_string(), accepted };
         let at = short_sha(&m.accepted.result);
-        let (place, repo, look) = (on_branch(w, branch), w.repo.display(), look_at(branch));
+        let (place, repo, look) = (on_branch(w, branch, Lang::Zh), w.repo.display(), look_at(branch));
         let lang = self.k.run_lang(run_id);
         let mut data = merged_data(w, &m);
         data["note"] = json!(tr!(
@@ -403,8 +404,8 @@ impl Runs {
         match self.merge_back(run_id, w, base_ref, &janus_model::run::merge::commit_message(goal, run_id), false) {
             Ok(m) if m.accepted.result == m.since => DeliveryMerge::Nothing,
             Ok(m) => {
-                let (a, place) = (&m.accepted, on_branch(w, &m.branch));
-                let set_aside = a.set_aside.as_ref().map(ToString::to_string);
+                let (a, place) = (&m.accepted, on_branch(w, &m.branch, Lang::Zh));
+                let set_aside = a.set_aside.clone();
                 let text = if a.brought {
                     format!("交付时把结果合并到 {place}（提交 {}）{}", short_sha(&a.result), after(&set_aside))
                 } else {
@@ -423,14 +424,16 @@ impl Runs {
     /// lead was already handed the same stop and its turn left it as it was.
     pub(super) fn delivery_note(&self, run_id: &str, w: &WorktreeOf, merge: &DeliveryMerge, again: bool) -> String {
         let target = janus_base::config::logged(self.merge_target(run_id, w), "reading where a delivery went");
-        let place = on_branch(w, &target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)));
+        let l = self.k.run_lang(run_id);
+        let place = on_branch(w, &target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)), l);
         match merge {
             DeliveryMerge::Merged { data, set_aside, .. } => {
-                format!(
-                    "结果已合并到 {place}（提交 {}）。{}",
-                    short_sha(data["result"].as_str().unwrap_or_default()),
-                    set_aside.as_deref().unwrap_or_default()
-                )
+                let at = short_sha(data["result"].as_str().unwrap_or_default());
+                let merged = tr!(l, "结果已合并到 {place}（提交 {at}）。", "The result is merged into {place} ({at}).");
+                match set_aside {
+                    Some(s) => format!("{merged}{}{}", l.pick("", " "), s.words(l)),
+                    None => merged,
+                }
             }
             DeliveryMerge::Nothing => {
                 match janus_base::config::logged(
@@ -439,25 +442,37 @@ impl Runs {
                 )
                 .flatten()
                 {
-                    Some(result) => format!("结果已在 {place}（提交 {}），没有新的改动。", short_sha(&result)),
-                    None => format!("这个任务没有改动，{place} 没有变化。"),
+                    Some(result) => tr!(
+                        l,
+                        "结果已在 {place}（提交 {}），没有新的改动。",
+                        "The result is already on {place} ({}); nothing new to merge.",
+                        short_sha(&result)
+                    ),
+                    None => tr!(
+                        l,
+                        "这个任务没有改动，{place} 没有变化。",
+                        "This run changed nothing; {place} is as it was."
+                    ),
                 }
             }
-            DeliveryMerge::HandBack(h) if again => format!(
+            DeliveryMerge::HandBack(h) if again => tr!(
+                l,
                 "{}负责人这一轮之后仍是这样，你的目录和分支都没有动：在对话里告诉负责人怎么处理，或者点验收让它再处理一次。",
+                "{} It is still so after the lead's turn; your folder and branch were left as they were. Tell the lead in the conversation what to do, or accept to have it try again.",
                 h.why
             ),
             DeliveryMerge::HandBack(h) => {
-                format!(
+                tr!(
+                    l,
                     "{}你的目录和分支都没有动：负责人正在处理，需要你决定时会在对话里问你，处理完再次交付并合并。",
+                    "{} Your folder and branch were left as they were. The lead is on it; it asks you in the conversation when a decision is yours, then delivers and merges again.",
                     h.why
                 )
             }
             DeliveryMerge::Failed(err) => err.clone(),
             DeliveryMerge::Held(what) => {
-                let lang = self.k.run_lang(run_id);
                 tr!(
-                    lang,
+                    l,
                     "这次交付有没完成的（{what}），结果还在任务的副本里，没有放进 {place}：看过后验收就放进去；要负责人接着做，在对话里告诉它；不要这个结果，删除任务。负责人按你的要求推送过的，远端已经有了。",
                     "This delivery left work unfinished ({what}), so its result is still in the run's copy, not on {place}: accept it after a look to put it there; tell the lead in the conversation to go on with it; or delete the run if you do not want it. What the lead pushed when you asked is on the remote already."
                 )
@@ -481,13 +496,9 @@ impl Runs {
             return Ok(("核对证据后验收通过".into(), json!({})));
         };
         let m = self.merge_back(run_id, w, base_ref, &janus_model::run::merge::commit_message(goal, run_id), remove)?;
-        let (a, place) = (&m.accepted, on_branch(w, &m.branch));
+        let (a, place) = (&m.accepted, on_branch(w, &m.branch, Lang::Zh));
         let text = if a.brought {
-            format!(
-                "核对证据后验收通过，结果已合并到 {place}（提交 {}）{}",
-                short_sha(&a.result),
-                after(&a.set_aside.as_ref().map(ToString::to_string))
-            )
+            format!("核对证据后验收通过，结果已合并到 {place}（提交 {}）{}", short_sha(&a.result), after(&a.set_aside))
         } else if a.result == base_ref {
             "核对证据后验收通过，这个任务没有改动，没有提交".into()
         } else {
@@ -615,8 +626,8 @@ impl Runs {
 
 /// A merge-back's text goes on with what the person hears when their uncommitted changes, set
 /// aside for it, could not go back (`janus_model::worktrees::SetAside`).
-fn after(set_aside: &Option<String>) -> String {
-    set_aside.as_ref().map(|s| format!("。{s}")).unwrap_or_default()
+fn after(set_aside: &Option<SetAside>) -> String {
+    set_aside.as_ref().map(|s| format!("。{}", s.words(Lang::Zh))).unwrap_or_default()
 }
 
 /// What a merge-back records: where it went, what it brought (`commit`, `null` when the source had

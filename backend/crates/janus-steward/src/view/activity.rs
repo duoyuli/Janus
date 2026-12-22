@@ -207,7 +207,9 @@ pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, 
             let (text, detail) = match &e.data {
                 ActivityData::Ran(_) if Some(i) != first_ran => return None,
                 ActivityData::Ran(_) => ran_chip(&ran, l),
-                ActivityData::Wiki(w) => (format!("「{}」{}", crate::wiki::store::title(&w.page), w.line), None),
+                ActivityData::Wiki(w) => {
+                    (tr!(l, "「{}」{}", "{}: {}", crate::wiki::store::title(&w.page), w.line), None)
+                }
                 ActivityData::Suggested(g) => (tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text), None),
                 ActivityData::FollowUp(f) => (f.text.clone(), None),
                 ActivityData::FollowUpChanged(c) => (tr!(l, "改了：{}", "Changed: {}", c.text), None),
