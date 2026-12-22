@@ -317,6 +317,25 @@ async fn a_loop_from_before_versions_follows() {
     s.done();
 }
 
+/// Janus stopped as a change was being taken in: the next wake finds it changed still, and opens the
+/// new session it takes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_half_taken_in_is_taken_in_by_the_next_wake() {
+    let s = Scene::new("loop-settings-half").await;
+    save(&s.h, |e| e.prompt = "只看红的".into());
+    let db = &s.h.solos.k.db;
+    let half = "CREATE TRIGGER half BEFORE INSERT ON events WHEN NEW.type = 'loop.handed_over'
+                BEGIN SELECT RAISE(ABORT, 'stopped here'); END;";
+    db.conn().execute_batch(half).unwrap();
+    s.h.solos.wake_loop_now(&s.id).unwrap();
+    wait_until(&s.h.solos, &s.solo, "the wake fails", |e| has(e, "loop.failed")).await;
+    db.conn().execute_batch("DROP TRIGGER half").unwrap();
+    s.wake().await;
+    assert_eq!((s.opened().len(), s.followed().0), (2, vec![json!(["instructions"])]));
+    assert!(s.told().contains("只看红的"));
+    s.done();
+}
+
 /// Changed before it ever woke, there is no session to tell apart: its first one has what they are.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_wake_has_what_changed_since_the_loop_was_made() {

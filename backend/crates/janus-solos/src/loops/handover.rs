@@ -58,7 +58,8 @@ impl Solos {
         let why = match member {
             Some(member) => {
                 let mut row = self.k.db.record(&def.solo)?.context("值班的会话不存在")?;
-                self.set_watcher(&mut row, member)?;
+                self.bundle_watcher(&row, &member)?;
+                self.keep_watcher(&mut row, member)?;
                 HandedOverFor::Watcher
             }
             None => HandedOverFor::Dispatches,
@@ -103,11 +104,14 @@ impl Solos {
                 Some(HandedOver { by, name, to: def.to.clone(), why: HandedOverFor::Settings(changed) }.event())
             }
         };
-        self.set_watcher(row, member)?;
+        self.bundle_watcher(row, &member)?;
+        // Said first: that is what the session opens by (`last_lead_session`). Were Janus to stop
+        // before the snapshot has the member, they are found changed once more; the other way round
+        // the old session would go on, with what they were told before.
         if let Some(said) = said {
             self.sessions.record(&def.solo, said)?;
         }
-        Ok(())
+        self.keep_watcher(row, member)
     }
 
     /// Who watches Loop `def` now, when that is not `was`, whom its session was set up with, any
@@ -150,11 +154,15 @@ impl Solos {
         Ok(Some(Now { member, what }))
     }
 
-    /// `member` is who watches in Loop session `row` from now on: in its snapshot, its skills bundled.
-    fn set_watcher(&self, row: &mut RecordRow, member: Member) -> Result<()> {
+    /// Bundle the skills of `member`, who is to watch in Loop session `row`.
+    fn bundle_watcher(&self, row: &RecordRow, member: &Member) -> Result<()> {
         let lang = RecordSnapshot::of(&row.snapshot)?.language;
         let dirs = RecordKind::Solo(SoloKind::Loop).dirs(&self.k.cfg.layout, &row.id);
-        self.sessions.bundle_members(&dirs, std::slice::from_ref(&member), lang)?;
+        self.sessions.bundle_members(&dirs, std::slice::from_ref(member), lang).map(drop)
+    }
+
+    /// `member` is who watches in Loop session `row` from now on: in its snapshot.
+    fn keep_watcher(&self, row: &mut RecordRow, member: Member) -> Result<()> {
         row.snapshot["members"] = json!([member]);
         self.k.db.set_solo_snapshot(&row.id, &row.snapshot)
     }
