@@ -7,18 +7,17 @@ use super::*;
 
 impl Runs {
     /// The lead's conversation after its goal was delivered, in the background
-    /// (`hold_conversation`). When it cannot open or its session breaks off, the run leaves the
-    /// live map, so the next message reopens it.
+    /// (`hold_conversation`). When it cannot open, or its session ends with no round going on that needs
+    /// it (`follow_lead`), the run leaves the live map, so the next message reopens it.
     pub fn spawn_conversation(self: &Arc<Self>, run: Arc<Run>) {
         let runs = self.clone();
         tokio::spawn(async move {
             let agent = run.lead_agent();
-            let Err(err) = runs.sessions.hold_conversation(&run).await else { return };
-            if err.downcast_ref::<Cancelled>().is_some() || run.hub.st.lock().unwrap().cancelled() {
-                return;
+            let ended = runs.sessions.hold_conversation(&run).await;
+            if let Err(err) = &ended {
+                janus_base::config::log(format!("conversation {} ended: {err:#}", run.hub.id));
             }
-            janus_base::config::log(format!("conversation {} ended: {err:#}", run.hub.id));
-            runs.conversation_broke_off(&run, &agent, &format!("{err:#}"));
+            runs.follow_lead(&run, agent, ended.map(|()| String::new())).await;
         });
     }
 
@@ -73,6 +72,7 @@ impl Conversant for Run {
 
     /// Its turns hear about the board as the first goal's did.
     fn session_opened(self: &Arc<Self>) {
+        self.hub.st.lock().unwrap().lead.followed();
         let Some(runs) = self.runs() else { return };
         let run = self.clone();
         tokio::spawn(async move { runs.push_loop(&run).await });
@@ -96,17 +96,8 @@ impl Conversant for Run {
     /// The lead's session after delivery waits quietly for the person.
     fn waits_first(&self) {}
 
-    /// Without a live session the run is read-only again; the next message reopens it. While the
-    /// scheduler is still running subtasks, it stays reachable until they finish.
-    fn leave(self: &Arc<Self>, opened: bool) {
-        let Some(runs) = self.runs() else { return };
-        if opened && self.hub.driving.active() {
-            let run = self.clone();
-            tokio::spawn(async move { runs.forget_once_idle(&run).await });
-        } else {
-            runs.forget_run(self);
-        }
-    }
+    /// Whoever follows the session has it leave memory, unless a round goes on (`follow_lead`).
+    fn leave(self: &Arc<Self>, _opened: bool) {}
 
     fn speaker(&self, _lead: &Member) -> String {
         "负责人".into()
@@ -179,6 +170,14 @@ impl Conversant for Run {
     fn off_turn(&self) {
         let Some(runs) = self.runs() else { return };
         runs.lead_off_turn(self);
+    }
+
+    /// A round that goes on waits for it to come back to what it was in the middle of.
+    fn cut_off(&self) {
+        let mut st = self.hub.st.lock().unwrap();
+        if st.lead.phase().ended() && self.hub.driving.active() {
+            st.lead.told();
+        }
     }
 
     /// Whoever waits on the lead hears.

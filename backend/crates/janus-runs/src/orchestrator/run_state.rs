@@ -468,6 +468,21 @@ pub struct LeadState {
     /// undone, what a critique came to); the turn that answers ends it (`ready`). Memory only: what
     /// it was told comes from its events, so a restart does not tell it again.
     answering: bool,
+    session: LeadSession,
+}
+
+/// Who sees to the lead's main session once it ends (`Runs::follow_lead`): a round that goes on waits
+/// for it to come back, instead of being delivered with what it was in the middle of.
+// @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum LeadSession {
+    /// Nobody: none was opened yet, or it does not come back.
+    #[default]
+    Gone,
+    /// It is open, or it just ended and what comes next is being decided.
+    Followed,
+    /// It ended between turns: it is opened again once the round has something for it.
+    Resting,
 }
 
 /// A goal run's state under its hub's lock: its own, and its sessions'.
@@ -511,15 +526,15 @@ impl LeadPhase {
     }
 
     /// Whether the lead may go from `self` to `to`: its goal is (re)started on a run that has not
-    /// delivered, a turn ends it once, a later round's report follows a delivery, and only a
-    /// report waiting is delivered.
+    /// delivered, a turn ends it once, a later round's report follows a delivery, only a report
+    /// waiting is delivered, and a round it was needed for fails without it.
     fn can_go(&self, to: &LeadPhase) -> bool {
         use LeadPhase::*;
         matches!(
             (self, to),
             (Pursuing | Failed(_), Pursuing)
                 | (Pursuing, Ready(_) | Failed(_))
-                | (Ready(_) | Delivered(_), Ready(_))
+                | (Ready(_) | Delivered(_), Ready(_) | Failed(_))
                 | (Ready(_), Delivered(_))
         )
     }
@@ -571,6 +586,33 @@ impl LeadState {
     /// until that turn ends.
     pub fn answering(&self) -> bool {
         self.answering
+    }
+
+    /// Its session opened, and what ends it is followed.
+    pub fn followed(&mut self) {
+        self.session = LeadSession::Followed;
+    }
+
+    /// Its session ended between turns, with a round going on that may still have something for it.
+    pub fn rests(&mut self) {
+        self.session = LeadSession::Resting;
+    }
+
+    /// Its session does not come back: the round goes on without it.
+    pub fn gone(&mut self) {
+        self.session = LeadSession::Gone;
+    }
+
+    /// Its session comes back, or is open: what is said to it is read.
+    pub fn comes_back(&self) -> bool {
+        self.session != LeadSession::Gone
+    }
+
+    /// Its session is gone for good in the middle of a round that needs it, for `error`.
+    pub fn give_up(&mut self, error: String) {
+        self.go(LeadPhase::Failed(error));
+        self.answering = false;
+        self.gone();
     }
 
     /// The report waiting was delivered; nothing when none waits.
@@ -714,7 +756,19 @@ impl Run {
     /// so questions go to the person and nothing is pushed.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub fn lead_on_duty(&self, st: &RunSt) -> bool {
-        !st.lead.phase().ended() || st.main.in_turn() || self.lead_waits_for_critique(st)
+        !st.lead.phase().ended()
+            || st.main.in_turn()
+            || (st.lead.answering() && st.lead.comes_back())
+            || self.lead_waits_for_critique(st)
+    }
+
+    /// The lead is on something the delivery waits for, or was when its session broke off and goes back
+    /// to it; also while it is not decided yet whether it does.
+    pub fn lead_at_work(&self, st: &RunSt) -> bool {
+        match st.main.sid() {
+            Some(_) => st.lead.answering() || st.main.in_turn(),
+            None => st.lead.comes_back() && (st.lead.answering() || st.lead.session == LeadSession::Followed),
+        }
     }
 
     /// Its report waits for the critique of the work, and its session is there to hear of it.
@@ -959,6 +1013,9 @@ mod tests {
         assert_eq!(lead.phase(), &Delivered("r1".into()), "nothing waits");
         lead.ready("r2".into());
         assert_eq!(lead.phase(), &Ready("r2".into()));
+        lead.told();
+        lead.give_up("gone".into());
+        assert_eq!((lead.phase(), lead.answering()), (&Failed("gone".into()), false));
         for (from, to, ok) in [
             (Pursuing, Pursuing, true),
             (Failed("x".into()), Pursuing, true),

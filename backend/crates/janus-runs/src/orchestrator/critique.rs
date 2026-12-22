@@ -88,10 +88,13 @@ impl Runs {
     }
 
     /// Start what comes before the delivery of `run`'s round, if anything does: `false` when it can be
-    /// delivered. A lead whose session is gone, or whose turn the person ended, is asked nothing.
+    /// delivered. A lead whose session is gone for good, or whose turn the person ended, is asked nothing.
     fn hold_for_critique(&self, run: &Run) -> bool {
-        if run.hub.st.lock().unwrap().main.sid().is_none() {
-            return false;
+        {
+            let st = run.hub.st.lock().unwrap();
+            if st.main.sid().is_none() && !st.lead.comes_back() {
+                return false;
+            }
         }
         let since = self.last_delivery_seq(&run.hub.id);
         let Some(this_round) =
@@ -427,8 +430,8 @@ impl Runs {
     }
 
     /// Tell the lead `words`, which its round waits on, and what comes once it has answered (`next`):
-    /// the last reply of the turn that answers is the report. A session gone meanwhile hears nothing, and the round is
-    /// delivered as it is.
+    /// the last reply of the turn that answers is the report. A session that ended meanwhile is opened again
+    /// for it (`Runs::follow_lead`).
     fn tell_before_delivery(&self, run: &Run, words: &str, next: &str) {
         let text = tr!(
             run.hub.lang,

@@ -869,3 +869,84 @@ async fn an_open_issue_keeps_only_later_work_off_the_branch() {
     assert!(!h.repo.join("more.md").exists());
     over(&h, &run);
 }
+
+/// The lead's agent exits halfway through fixing what a round found: what it had changed is not
+/// delivered. It goes back into its session as it does before its goal is met, and the rounds go on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_cut_off_while_fixing_goes_back_to_it() {
+    let (h, run) = changed("critique-lead-dies", THREE, json!({ "C1": ["find"], "lead-told": ["die:b.txt"] })).await;
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    assert!(h.calls().contains("lead resumed "), "{}", h.calls());
+    assert_eq!(data_of(&evs, "lead.failed")[0]["next"], "reopen");
+    let d = delivered(&evs);
+    assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec![], Some(2)), "{d}");
+    assert_eq!(count(&evs, "run.delivered"), 1);
+    over(&h, &run);
+}
+
+/// Its agent exits between turns, while a round is under way: it is opened again once there is something
+/// for it, not before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_gone_between_turns_comes_back_for_an_issue() {
+    let script = json!({ "C1": ["hold:c1-go find"], "lead-told": ["write:b.txt"] });
+    let (h, run) = changed("critique-lead-rests", THREE, script).await;
+    wait_logged(&h, "C1 hold:c1-go find").await;
+    let live = h.runs.run(&run).unwrap();
+    let conn = live.hub.st.lock().unwrap().sessions[&SessionKey::Lead].conn.clone();
+    conn.kill().await;
+    assert!(settle(&h.runs, Duration::from_secs(10), || live.hub.st.lock().unwrap().main.sid().is_none()).await);
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert!(live.hub.st.lock().unwrap().main.sid().is_none(), "nothing for it yet");
+    release(&h, "c1-go", "");
+    wait_delivered(&h.runs, &run).await;
+    let told = lead_told(&h);
+    assert!(told.len() == 1 && told[0].contains("会话中断了") && told[0].contains("I1"), "{told:?}");
+    let d = delivered(&events(&h.runs, &run));
+    assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec![], Some(2)), "{d}");
+    over(&h, &run);
+}
+
+/// The same after an earlier delivery, in the conversation a restart opened.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_cut_off_in_a_later_round_goes_back_to_it() {
+    let script = json!({ "C2": ["find"], "lead-told": ["die:b.txt"] });
+    let (h, run) = changed("critique-later-dies", THREE, script).await;
+    wait_delivered(&h.runs, &run).await;
+    stop_runs(&h.runs).await;
+    let runs = served_runs(&h.dir, |_| {});
+    runs.recover().unwrap();
+    runs.sessions.recover().unwrap();
+    let h = Harness { runs, dir: h.dir.clone(), repo: h.repo.clone() };
+    h.runs
+        .act_on_run(
+            &run,
+            &action_of(json!({ "type": "message", "member": "lead", "text": "再写一份 [write more.md]" })),
+        )
+        .await
+        .unwrap();
+    wait_deliveries(&h, &run, 2).await;
+    let evs = events(&h.runs, &run);
+    assert!(h.calls().contains("lead resumed "), "{}", h.calls());
+    let d = delivered(&evs);
+    assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec![], Some(2)), "{d}");
+    over(&h, &run);
+}
+
+/// Its Agent runs out of quota instead: the run waits for the person with the report held, and goes
+/// on from there once that is dealt with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_out_of_quota_while_fixing_is_waited_for() {
+    let (h, run) = changed("critique-lead-quota", THREE, json!({ "C1": ["find"], "lead-told": ["limit:b.txt"] })).await;
+    wait_until(&h.runs, &run, "the lead stopped", |e| has(e, "lead.failed")).await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let evs = events(&h.runs, &run);
+    assert!(!has(&evs, "run.delivered") && !has(&evs, "run.merged"), "half of it is not delivered");
+    assert_eq!(data_of(&evs, "lead.failed")[0]["next"], "quota");
+    let key = data_of(&evs, "quota.ran_out")[0]["key"].clone();
+    h.runs.act_on_run(&run, &action_of(json!({ "type": "quota", "key": key }))).await.unwrap();
+    wait_delivered(&h.runs, &run).await;
+    let d = delivered(&events(&h.runs, &run));
+    assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec![], Some(2)), "{d}");
+    over(&h, &run);
+}

@@ -103,127 +103,189 @@ impl Runs {
             if !runs.until_quota(&r).await {
                 return;
             }
-            let mut agent = r.lead_agent();
-            let mut outcome = runs.lead_goal(&r, board).await;
-            // A lead whose session broke off before the goal was done goes back into it, as after a
-            // restart, after a pause for whatever made it fail (a dropped connection, an error from
-            // the provider). Broken off again without having done anything since, it is not reopened
-            // on its own: Janus pauses the run for the person (a quota, credentials, a gateway), and
-            // the lead goes back once they continue it. An agent that refused `/goal` stops.
-            // @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
-            // Only thinking before breaking off again counts as getting somewhere a few times in
-            // a row, not forever (`ReopenStreak`).
-            let mut since = None;
-            let mut streak = ReopenStreak::default();
-            while let Err(err) = &outcome {
-                if r.hub.st.lock().unwrap().cancelled() || err.downcast_ref::<Cancelled>().is_some() {
-                    return;
+            let agent = r.lead_agent();
+            let ended = runs.lead_goal(&r, board).await;
+            runs.follow_lead(&r, agent, ended).await;
+        });
+        self.execute(run).await
+    }
+
+    /// See to the lead after its session, on Agent `agent`, ended with `outcome`, until it does not
+    /// come back.
+    ///
+    /// A session that broke off before the goal was done goes back into it, as after a restart, after
+    /// a pause for whatever made it fail (a dropped connection, an error from the provider). Broken off
+    /// again without having done anything since, it is not reopened on its own: Janus pauses the run for
+    /// the person (a quota, credentials, a gateway), and the lead goes back once they continue it. An
+    /// agent that refused `/goal` stops.
+    ///
+    /// With its goal ended, a round may still need it: one cut off in the middle of it goes back
+    /// the same way, one between turns once the round has something for it. Nothing is delivered meanwhile
+    /// (`Run::lead_at_work`).
+    // @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
+    pub(crate) async fn follow_lead(self: &Arc<Self>, r: &Arc<Run>, mut agent: String, mut outcome: Result<String>) {
+        // Only thinking before breaking off again counts as getting somewhere a few times in
+        // a row, not forever (`ReopenStreak`).
+        let mut since = None;
+        let mut streak = ReopenStreak::default();
+        loop {
+            let error = outcome.as_ref().err().map(|err| format!("{err:#}")).unwrap_or_default();
+            let cancelled = outcome.as_ref().is_err_and(|err| err.downcast_ref::<Cancelled>().is_some());
+            if cancelled || r.hub.st.lock().unwrap().cancelled() {
+                return self.forget_ended(r).await;
+            }
+            let refused = outcome.as_ref().is_err_and(|err| err.downcast_ref::<GoalRefused>().is_some());
+            let work = since.map(|seq| self.lead_work_since(r, seq));
+            let worked = work.is_none_or(|w| streak.worked(w));
+            let mut waits = None;
+            let next = {
+                let mut st = r.hub.st.lock().unwrap();
+                let needed = !st.lead.phase().ended() || st.lead.answering();
+                if outcome.is_ok() || !needed {
+                    None
+                } else if refused {
+                    Some(LeadNext::Stop)
+                } else if janus_base::problem::agent::out_of_quota(&error) {
+                    waits = self.sessions.stop_for_quota(&**r, &mut st, &agent, &error);
+                    Some(LeadNext::Quota)
+                } else if worked {
+                    Some(LeadNext::Reopen)
+                } else if st.status.holds_pause() {
+                    Some(LeadNext::Pause)
+                } else {
+                    Some(LeadNext::Stop)
                 }
-                let work = since.map(|seq| runs.lead_work_since(&r, seq));
-                let worked = work.is_none_or(|w| streak.worked(w));
-                let error = format!("{err:#}");
-                let mut waits = None;
-                let next = {
-                    let mut st = r.hub.st.lock().unwrap();
-                    if err.downcast_ref::<GoalRefused>().is_some() || st.lead.phase().ended() {
-                        LeadNext::Stop
-                    } else if janus_base::problem::agent::out_of_quota(&error) {
-                        waits = runs.sessions.stop_for_quota(&*r, &mut st, &agent, &error);
-                        LeadNext::Quota
-                    } else if worked {
-                        LeadNext::Reopen
-                    } else if st.status.holds_pause() {
-                        LeadNext::Pause
-                    } else {
-                        LeadNext::Stop
+            };
+            if let Some(next) = next {
+                self.say_lead_failed(r, next, &error, work);
+            }
+            match next {
+                Some(LeadNext::Reopen) => tokio::time::sleep(self.cfg.retry_after).await,
+                Some(LeadNext::Pause) => {
+                    // Checked under the lock above; a pause that could not be set is a stop.
+                    if !self.janus_pause(r, &mut r.hub.st.lock().unwrap(), None, "lead", &error) {
+                        return self.lead_left(r, &agent, outcome).await;
                     }
-                };
-                let text = match next {
-                    LeadNext::Reopen => format!(
-                        "负责人的会话异常结束：{}。{} 秒后回到它的会话继续推进目标",
-                        clip(&error, 120),
-                        runs.cfg.retry_after.as_secs()
-                    ),
-                    LeadNext::Pause if work == Some(LeadWork::Thought) => format!(
-                        "负责人重新打开会话后连续 {THOUGHT_ONLY_REOPENS} 次只思考、没有动手就断了：{}。任务暂停，你点「继续」后它回到原来的会话",
-                        clip(&error, 120)
-                    ),
-                    LeadNext::Pause => format!(
-                        "负责人重新打开会话后没有任何进展又断了：{}。任务暂停，你点「继续」后它回到原来的会话",
-                        clip(&error, 120)
-                    ),
-                    LeadNext::Quota => {
-                        format!("负责人用的 Agent 额度用完了：{}。处理好以后它接着推进目标", clip(&error, 120))
+                    self.after_janus_pause(r);
+                    if !self.until_continued(r).await {
+                        return;
                     }
-                    LeadNext::Stop => format!("负责人的会话异常结束：{}", clip(&error, 120)),
-                };
-                runs.sessions.emit(
-                    &r,
-                    ev(EventKind::LeadFailed, Actor::Janus, text).data(json!({ "error": error, "next": next })),
-                );
-                match next {
-                    LeadNext::Stop => break,
-                    LeadNext::Reopen => tokio::time::sleep(runs.cfg.retry_after).await,
-                    LeadNext::Pause => {
-                        // Checked under the lock above; a pause that could not be set is a stop.
-                        if !runs.janus_pause(&r, &mut r.hub.st.lock().unwrap(), None, "lead", &error) {
-                            break;
-                        }
-                        runs.after_janus_pause(&r);
-                        if !runs.until_continued(&r).await {
-                            return;
-                        }
-                        streak.reset();
+                    streak.reset();
+                }
+                Some(LeadNext::Quota) => {
+                    self.after_quota(r, &agent, waits.as_ref());
+                    if !self.until_quota(r).await {
+                        return;
                     }
-                    LeadNext::Quota => {
-                        runs.after_quota(&r, &agent, waits.as_ref());
-                        if !runs.until_quota(&r).await {
-                            return;
-                        }
-                        streak.reset();
+                    streak.reset();
+                }
+                Some(LeadNext::Stop) => return self.lead_left(r, &agent, outcome).await,
+                None => {
+                    if outcome.is_ok() || !self.lead_needed_later(r).await {
+                        return self.lead_left(r, &agent, outcome).await;
                     }
                 }
-                if r.hub.st.lock().unwrap().cancelled() {
-                    return;
-                }
-                since = Some(r.hub.log.last_seq());
-                agent = r.lead_agent();
-                // It is told where the board stands now; `wait` and the pushes go on from where it
-                // last read, so what came in while it was away still reaches it.
-                outcome = match runs.k.db.events(&r.hub.id, 0) {
-                    Ok(events) => {
-                        let board = board_on_resume(&r, &events);
-                        runs.lead_goal(&r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await
-                    }
-                    Err(err) => Err(err),
-                };
             }
             if r.hub.st.lock().unwrap().cancelled() {
                 return;
             }
-            let done = match outcome {
-                Ok(text) => LeadPhase::Ready(runs.lead_report(&r, &text)),
-                Err(err) if err.downcast_ref::<Cancelled>().is_some() => return,
-                Err(err) => LeadPhase::Failed(format!("{err:#}")),
-            };
-            // The lead sets this when its first goal completes, while the session stays open for
-            // conversation. Do not replace the delivered summary with a later chat reply.
-            let first = r.hub.st.lock().unwrap().lead.end_goal(done.clone());
-            if first {
-                runs.lead_off_turn(&r);
-            } else {
-                // The conversation after delivery ended (the agent exited): nothing listens in
-                // this run any more, so it leaves memory once no driver is left, and the next
-                // message reopens it as a conversation (`resume_run`) with what waited for it.
-                if let LeadPhase::Failed(error) = &done {
-                    runs.conversation_broke_off(&r, &agent, error);
+            since = Some(r.hub.log.last_seq());
+            agent = r.lead_agent();
+            // It is told where the board stands now; `wait` and the pushes go on from where it
+            // last read, so what came in while it was away still reaches it.
+            outcome = match self.k.db.events(&r.hub.id, 0) {
+                Ok(events) => {
+                    let board = board_on_resume(r, &events);
+                    self.lead_goal(r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await
                 }
-                runs.forget_once_idle(&r).await;
+                Err(err) => Err(err),
+            };
+        }
+    }
+
+    /// Put on record that the lead's session broke off with `error`, having done `work` since it was last
+    /// opened again, and what follows.
+    fn say_lead_failed(&self, run: &Run, next: LeadNext, error: &str, work: Option<LeadWork>) {
+        let short = clip(error, 120);
+        let text = match next {
+            LeadNext::Reopen => format!(
+                "负责人的会话异常结束：{short}。{} 秒后回到它的会话继续推进目标",
+                self.cfg.retry_after.as_secs()
+            ),
+            LeadNext::Pause if work == Some(LeadWork::Thought) => format!(
+                "负责人重新打开会话后连续 {THOUGHT_ONLY_REOPENS} 次只思考、没有动手就断了：{short}。任务暂停，你点「继续」后它回到原来的会话"
+            ),
+            LeadNext::Pause => {
+                format!("负责人重新打开会话后没有任何进展又断了：{short}。任务暂停，你点「继续」后它回到原来的会话")
             }
-            r.lead_nudge.notify_one();
-            r.wake.notify_one();
-        });
-        self.execute(run).await
+            LeadNext::Quota => format!("负责人用的 Agent 额度用完了：{short}。处理好以后它接着推进目标"),
+            LeadNext::Stop => format!("负责人的会话异常结束：{short}"),
+        };
+        self.sessions
+            .emit(run, ev(EventKind::LeadFailed, Actor::Janus, text).data(json!({ "error": error, "next": next })));
+    }
+
+    /// The lead's session ended between turns with its goal ended: wait until the round going on has
+    /// something for it, a word of Janus's or of the person's; `false` once no round does.
+    async fn lead_needed_later(&self, run: &Run) -> bool {
+        run.hub.st.lock().unwrap().lead.rests();
+        run.wake.notify_one();
+        while run.hub.driving.active() {
+            {
+                let st = run.hub.st.lock().unwrap();
+                if st.cancelled() {
+                    return false;
+                }
+                if st.lead.answering() || st.notes.get("lead").is_some_and(|n| !n.is_empty()) {
+                    return true;
+                }
+            }
+            tokio::select! {
+                () = run.hub.driving.idle() => {}
+                () = tokio::time::sleep(std::time::Duration::from_millis(500)) => {}
+            }
+        }
+        false
+    }
+
+    /// The lead's session, on Agent `agent`, ended with `outcome` and does not come back.
+    async fn lead_left(&self, r: &Arc<Run>, agent: &str, outcome: Result<String>) {
+        let done = match outcome {
+            Ok(text) => LeadPhase::Ready(self.lead_report(r, &text)),
+            Err(err) => LeadPhase::Failed(format!("{err:#}")),
+        };
+        // The lead sets this when its first goal completes, while the session stays open for
+        // conversation. Do not replace the delivered summary with a later chat reply.
+        let first = {
+            let mut st = r.hub.st.lock().unwrap();
+            let first = st.lead.end_goal(done.clone());
+            match &done {
+                // The round needs it and it cannot go back: the run fails, for the person to continue.
+                LeadPhase::Failed(error) if !first && st.lead.answering() => st.lead.give_up(error.clone()),
+                _ => st.lead.gone(),
+            }
+            first
+        };
+        r.lead_nudge.notify_one();
+        r.wake.notify_one();
+        if first {
+            self.lead_off_turn(r);
+            return;
+        }
+        // The conversation after delivery ended (the agent exited): nothing listens in
+        // this run any more, so it leaves memory once no driver is left, and the next
+        // message reopens it as a conversation (`resume_run`) with what waited for it.
+        if let LeadPhase::Failed(error) = &done {
+            self.conversation_broke_off(r, agent, error);
+        }
+        self.forget_once_idle(r).await;
+    }
+
+    /// The run was stopped with its lead's session: a conversation of it is over too.
+    async fn forget_ended(&self, run: &Run) {
+        if run.hub.st.lock().unwrap().lead.phase().ended() {
+            self.forget_once_idle(run).await;
+        }
     }
 
     /// A delivered run in a worktree that has work since its last merge-back: a turn of
@@ -557,6 +619,7 @@ impl Runs {
             {
                 let mut st = run.hub.st.lock().unwrap();
                 st.main.opened(&sid);
+                st.lead.followed();
                 // The agent keeps its goal with the session (Claude Code restores it from the
                 // transcript): follow it as before when it was active when Janus stopped.
                 if loaded {

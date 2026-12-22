@@ -95,6 +95,9 @@ pub trait Conversant: Holder + Send + Sync + 'static {
     /// The main session left its turn, finished or ended.
     fn off_turn(&self);
 
+    /// The main session ended in the middle of a turn; before `off_turn` and `main_ended`.
+    fn cut_off(&self) {}
+
     /// The main session ended.
     fn main_ended(&self);
 
@@ -350,7 +353,15 @@ impl Sessions {
     /// A run's main session ended, however it did: nothing is in it any more, what it waited for
     /// is withdrawn, its agent stops, and whoever waits on the lead hears.
     pub async fn end_main_session<H: Conversant + ?Sized>(&self, h: &H, owner: &Owner, conn: &Arc<AcpConn>) {
-        h.hub().st.lock().unwrap().main.closed();
+        let in_turn = {
+            let mut st = h.hub().st.lock().unwrap();
+            let in_turn = st.main.in_turn();
+            st.main.closed();
+            in_turn
+        };
+        if in_turn {
+            h.cut_off();
+        }
         self.close_session(h, owner, Some(conn), "负责人的会话已结束，撤回这个请求").await;
         h.off_turn();
         h.main_ended();

@@ -25,7 +25,8 @@ particular), "find:<subtask>" (one in that subtask's work), "still" (every earli
 and the like, as for a subtask. What it handed in is logged ("critique C1 taken|refused").
 What Janus tells the lead before delivery (issues for it, rounds that got nowhere, a conclusion to write again) is logged
 ("lead told <json>") and answered with a report at once, by the script's outcomes for "lead-told": "ok",
-"write:<file>" (changes the result first), "hold:<file>", "decline:<issue>" (says with janus.issues why it stays), "publish" (a new version of its artifact).
+"write:<file>" (changes the result first), "hold:<file>", "decline:<issue>" (says with janus.issues why it stays), "publish" (a new version of its artifact), "die:<file>" (changes the result
+and exits before it answers), "limit:<file>" (changes it and fails as an account with nothing left does).
 Usage outcomes (for the read-only ledger): "usage" reports three context snapshots and a cost, and its prompt response
 carries 1200 input / 300 output / 1500 total for the main loop plus `_meta.quota.model_usage` rows for the main model
 (1500) and a subagent (500), the shape the Claude Code and Codex runtimes send; "usage-quiet" reports a context snapshot
@@ -315,6 +316,12 @@ def lead_told(sid, text):
                 return {"stopReason": "cancelled"}
     if name == "write":
         edit(sid, arg, "lead")
+    if name in ("die", "limit"):
+        edit(sid, arg, "half")
+        time.sleep(0.5)
+        if name == "die":
+            os._exit(1)
+        raise RuntimeError(LIMIT)
     if name == "publish":
         publish_artifact(sid)
     if name == "decline":
@@ -450,11 +457,14 @@ def ask_client(method, params):
     sys.exit(0)
 
 
+LIMIT = "Internal error: You've hit your usage limit. Try again later."
+
+
 def check_quota():
     """Fail as an account with nothing left does, while FAKE_DIR/quota-<FAKE_ACCOUNT> exists."""
     if os.path.exists(os.path.join(DIR, "quota-" + ACCOUNT)):
         log("quota " + ACCOUNT)
-        raise RuntimeError("Internal error: You've hit your usage limit. Try again later.")
+        raise RuntimeError(LIMIT)
 
 
 def transcript(sid):

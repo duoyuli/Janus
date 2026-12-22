@@ -197,12 +197,12 @@ impl Runs {
                 // A round after delivery is the lead's turn to end: it delivers it (`Ready`).
                 // A lead answering what Janus told it of its round, or at work on something it heard
                 // while its report waits, is let finish: the delivery waits for that turn, unless its
-                // session is gone.
-                let answering = st.main.sid().is_some() && (st.lead.answering() || st.main.in_turn());
+                // session is gone for good.
+                let answering = run.lead_at_work(&st);
                 let outcome = match (st.lead.phase(), finished) {
                     (LeadPhase::Failed(err), true) => Outcome::LeadFailed(err.clone()),
                     (LeadPhase::Ready(_), true) if !answering => Outcome::Deliver,
-                    (LeadPhase::Delivered(_), true) if !st.main.in_turn() => Outcome::Settled,
+                    (LeadPhase::Delivered(_), true) if !answering => Outcome::Settled,
                     _ if !active && starts.is_empty() && st.paused() => Outcome::Paused,
                     _ => Outcome::Running,
                 };
