@@ -91,7 +91,7 @@ Janus 现在只有 macOS 版。要在 Windows 上测，得先做出 Windows 版�
 - **界面**：Mac 应用用 SwiftUI 写成，有 268 个 Swift 文件，不能在 Windows 上运行，要另做一套。
 - **服务**：后端有 37 个 Rust 文件（含测试）用到 Unix 专用的接口或 `/bin/sh`，涉及进程、信号、文件权限和本机通信，要逐个换成 Windows 的做法。钥匙串、开机启动和安装包也要另做。
 
-[竞争定位报告](20261218-competitive_positioning.md)把 Windows 和 Linux 列为目前不做，先验证只支持 macOS 是不是致命的限制。写这份方案时，仓库里没有提到 Windows 的 issue。
+[竞争定位报告](20261218-competitive_positioning.md)把 Windows 和 Linux 列为目前不做，先验证只支持 macOS 是不是致命的限制。已经有用户提出想要 Windows 版。维护者 2026-12-22 决定：先把 macOS 版打磨稳定，再做 Windows 版。
 
 ### 在哪里跑
 
@@ -115,8 +115,8 @@ Windows 的界面测试也要一个没锁屏的桌面。微软给自建测试机
 
 ### 建议
 
-1. 现在不为 Windows 装任何东西，先做 macOS 虚拟机的试验。
-2. 决定做 Windows 版后，先用 GitHub 托管的 Windows 机器检查编译和不开界面的测试，这一步不花钱，也最早暴露移植的问题。
+1. macOS 版稳定之前，不为 Windows 装任何东西，先做 macOS 虚拟机的试验。
+2. 开始做 Windows 版后，先用 GitHub 托管的 Windows 机器检查编译和不开界面的测试，这一步不花钱，也最早暴露移植的问题。
 3. 有了界面再用 Parallels 虚拟机跑界面测试。
 4. 正式发布前，在一台 x64 的 Windows 电脑上完整走一遍。
 
@@ -133,4 +133,3 @@ Windows 的界面测试也要一个没锁屏的桌面。微软给自建测试机
 
 1. 是否同意安装 Tart，并下载约 31 GB 的镜像来做小试验。
 2. 用第三方镜像，还是用 Apple 的 IPSW 自己做。建议试验用第三方镜像，接进发版流程前再决定要不要换成自己做的。
-3. 要不要做 Windows 版。不做的话，Windows 这部分只留作参考。
