@@ -31,6 +31,20 @@ struct StreamTests {
         #expect(s.employees.isEmpty, "the setup")
     }
 
+    /// Who waits and who is at work in the sidebar follow from a record's events, so any news reads
+    /// it again; the pages that list records of their own read again only when it changed, or the
+    /// server told that a record's line did.
+    @Test func anyNewsReadsTheSidebarAndThePagesFollowWhenItChanged() async throws {
+        let s = try stores().root
+        s.sidebar = SidebarView(["loose": [["id": "c1", "owner": "solo", "waiting": 1]]])
+        await s.loadSidebar(told: false)
+        #expect(s.sidebar.loose.isEmpty && s.listsReads == 1, "it changed")
+        await s.loadSidebar(told: false)
+        #expect(s.listsReads == 1, "it did not")
+        await s.loadSidebar(told: true)
+        #expect(s.listsReads == 2, "a record's line did")
+    }
+
     /// The service unreachable is told by its kind, not by the words of its title.
     @Test func theServiceGoneIsKnownByItsKind() {
         #expect(Problem.of(APIError(status: 0, message: "refused")).kind == .unreachable)

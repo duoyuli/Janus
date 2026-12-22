@@ -65,7 +65,9 @@ extension AppStore {
             await loadSetup()
             note(lists: true)
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
-        case .inbox: await inbox.refresh(self)
+        case .inbox:
+            await loadSidebar(told: false)
+            await inbox.refresh(self)
         case .timeZone: await timeZoneChanged()
         case .event(let n):
             services.updater.runNews()
@@ -73,7 +75,7 @@ extension AppStore {
             if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
                 await openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str, version: version)
             }
-            // What the lists show changes with a `run` notice of its own.
+            // A record's own line changes with a `run` notice; who waits or is at work, with any.
             note(lists: false)
         // What the features' stores read again.
         case .loop, .memory, .steward: break
@@ -148,7 +150,7 @@ extension AppStore {
             let lists = self.listsChanged
             self.listsChanged = false
             self.batch = nil
-            if lists { await self.loadRuns() }
+            await self.loadSidebar(told: lists)
             await self.inbox.refresh(self)
         }
     }

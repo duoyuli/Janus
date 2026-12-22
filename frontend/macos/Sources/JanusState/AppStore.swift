@@ -210,9 +210,16 @@ package final class AppStore {
     /// How many times the lists were read: a page that lists records of its own reads them again with these.
     package private(set) var listsReads = 0
 
-    package func loadRuns() async {
-        // Read again when the global stream says a record changed: an unchanged list leaves the sidebar alone.
+    package func loadRuns() async { await loadSidebar(told: true) }
+
+    /// Read the sidebar again: who waits and who is at work in it follow from what happens in a
+    /// record, with no `run` notice of its own. An unchanged one leaves the sidebar alone, and
+    /// the pages that list records of their own unless the server told of a change (`told`).
+    // @project-doc docs/architecture/20261031-frontend.md#server_sync
+    func loadSidebar(told: Bool) async {
+        let before = sidebar
         await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }, SidebarView.init)
+        guard told || sidebar != before else { return }
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
         if let r = run, r.state.run.status == .queued { await r.read() }

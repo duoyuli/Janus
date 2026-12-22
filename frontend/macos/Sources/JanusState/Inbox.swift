@@ -143,6 +143,7 @@ package final class InboxModel {
             wakeTask = Task { [weak self, weak store] in
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000) + 500_000_000)
                 guard !Task.isCancelled, let self, let store else { return }
+                await store.loadSidebar(told: false)
                 await self.refresh(store)
             }
         }
