@@ -93,8 +93,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         .unwrap();
     let names: Vec<&str> =
         member["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-    let artifacts = ["publish_artifact", "read_artifact"];
-    assert_eq!(names, [&["board_post", "board", "submit", "ask", "recall", "remember"][..], &artifacts].concat());
+    assert_eq!(names, ["board_post", "board", "submit", "ask", "recall", "remember"], "no artifacts");
     // Posting progress is a collaborator's: the lead has no subtask to post for.
     let (text, err) = tool(&h.app, &run, "lead", "board_post", json!({ "text": "x" })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");

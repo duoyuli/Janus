@@ -62,7 +62,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/steering.rs` | 用户对进行中的一轮做的事：插话、打断、接管和交还、以当前结果完成，以及切换会话控制项 |
 | `backend/crates/janus-session/src/requests.rs` | Agent 在一轮中向客户端发的请求（权限请求、填写信息）：交给用户，按请求自己的格式回答，没人能处理时撤回 |
 | `backend/crates/janus-session/src/serve.rs` | 一种持有者怎样服务自己会话的 MCP 服务（`SessionServers`）：目标 Run 和 Solo 各自在 `/mcp/run/…`、`/mcp/solo/…` 下服务，路由的处理函数在这里（`janus`、`routed`）；各种持有者的会话都有的工具：团队记忆的经上层的 `Caller` 调用（`Calling` 把一个持有者交给它），Artifact 的在 `artifact_tool`；`tool_list`、`tool_instructions` 把自己的、记忆的和 Artifact 的工具排成一个顺序 |
-| `backend/crates/janus-session/src/artifact_tool/mod.rs` | `janus` 服务上的 Artifact 工具（`ArtifactTool`：发布、改版、列出、读），目标 Run 和 Solo 的会话都有（`Sessions::artifact_call`）；用户在页面上留下的评论和表单合成一条消息交回发布它的会话（`Sessions::artifact_comments`）。存储在 `janus-library` 的 `artifacts/`，页面的外壳在服务的 `api/artifacts.rs` |
+| `backend/crates/janus-session/src/artifact_tool/mod.rs` | `janus` 服务上的 Artifact 工具（`ArtifactTool`：发布和改版、列出和读），目标 Run 的负责人和 Solo 的会话有（`Sessions::artifact_call`）；用户在页面上留下的评论和表单合成一条消息交给负责人或 Solo 的会话（`Sessions::artifact_comments`）。存储在 `janus-library` 的 `artifacts/`，页面的外壳在服务的 `api/artifacts.rs` |
 | `backend/crates/janus-session/src/recover.rs` | 重启后所有记录共有的恢复（`Sessions::recover`）：没做完的命令记为中断，撤回没人再等的请求；在目标 Run 和 Solo 各自恢复之后 |
 | `backend/crates/janus-session/src/records.rs` | 一轮提示进行时每 20 秒、结束时再一次读这个会话的会话记录（`agent_records`），记为 `session.usage`；读取位置在会话的多轮之间保留在 Run 的内存里 |
 | `backend/crates/janus-session/src/open.rs` | 为成员打开 ACP 会话：启动 Agent 并登记会话（`open_session`），会话结束时撤销登记、撤回它等待的决定并停止 Agent（`close_session`），以及会话打开时的参数（`opening`：成员的资源、看板和系统层）和数字员工要求的控制项。负责人和每个子任务的会话用 `SessionKey` 区分，子任务 id 可以取任何看板允许的值 |

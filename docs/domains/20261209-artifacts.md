@@ -1,6 +1,6 @@
 # Artifacts
 
-Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型、对比表这类要看、要点的东西，也可以是要用户填的表单。Agent 用工具发布，Mac 应用随即在用户的浏览器里打开它，对话里在发布处出现一张卡片。页面外面是 Janus 的外壳：用户在页面上点选位置写评论、填页面里的表单，攒好后一次发给 Agent，作为一条消息回到发布它的会话。为什么这样做、页面的脚本为什么能运行，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)、[ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md) 和 [ADR：在浏览器的页面上评论 Artifact](../decisions/20261209-artifact_page_comments.md)。
+Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型、对比表这类要看、要点的东西，也可以是要用户填的表单。Agent 用工具发布，Mac 应用随即在用户的浏览器里打开它，对话里在发布处出现一张卡片。页面外面是 Janus 的外壳：用户在页面上点选位置写评论、填页面里的表单，攒好后一次发给 Agent，作为一条消息回到发布的会话；团队的任务里只有负责人发布，协作者做的页面也由它发布。为什么这样做、页面的脚本为什么能运行，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)、[ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md)、[ADR：在浏览器的页面上评论 Artifact](../decisions/20261209-artifact_page_comments.md) 和 [ADR：Artifact 的工具并成两个，只由负责人发布](../decisions/20261222-two_artifact_tools.md)。
 
 ## 导航
 
@@ -15,13 +15,14 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 <a id="who_publishes"></a>
 ## 谁能发布
 
-`janus` 服务器上的每个调用者都有这组工具（`ArtifactTool`），只有整理团队记忆的负责人没有：
+`janus` 服务器上，直接和用户打交道的会话有这组工具（`ArtifactTool`，会话的 `Tools::artifacts`）：
 
 | 调用者 | 发布在哪个会话 |
 | --- | --- |
 | 对话（提议数字员工的和其余的） | 对话的主会话 |
 | 目标 Run 的负责人、值班 | 负责人的会话 |
-| 协作者 | 它的子任务的会话（事件带子任务） |
+
+协作者和整理团队记忆的负责人没有：工具清单和服务器的说明里都不列，按名字调用返回「没有这个工具」。协作者做的页面写进工作目录（任务的所有会话共用一个），由负责人用 `files` 的 `from` 发布，用户在页面上说的也就回到负责人那里；负责人的说明里写着这一条。
 
 所以每个对话都有 `janus` 服务器；没有看板的对话只有这两个工具，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#artifact_tools)。
 
@@ -52,7 +53,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 
 - `publish_artifact`：存成新版本，在发布的会话里记 `artifact.published`（`data` 是 `artifact`、`version`、`title`、`description`、`files`、`size`），返回 `<artifact> v<n>` 和文件列表，并告诉 Agent 下次改时 `base_version` 写几、评论和表单会怎样回来。工具说明写明页面在外壳里能用什么：`<form data-janus>`、`janus.submit`、`janus.save` 和 `janus.load`（见[外壳和页面](#page_frame)），以及沙箱里 `localStorage` 用不了。
   - 出新版本只改几处文字时，那个文件给 `edits`，不给整份内容：读 `base_version` 那一版的这个文件，按顺序做每一处 `old_text` → `new_text` 替换（`artifacts::edited`）。每处 `old_text` 在当时的文本里必须恰好出现一次，否则整次退回，说明是哪个文件的第几处、找不到还是出现了几次。同一次发布里可以用 `edits` 改一个文件，另一个文件给整份。
-- `read_artifact`：不写 `artifact` 时列出这个 Run 里每个 Artifact 的最新版本，最近发布的在前，整个 Run 共用一份；没写 `artifact` 却写了 `version`、`path` 等参数时返回错误，免得把清单当成要读的那一版。写了 `artifact` 时先是标题、这是第几版、最新的是哪一版、每个文件的大小，再是一个文本文件（默认是最新版本的 `index.html`）从 `offset` 行起的内容，最多 `limit` 行、20 万字；没读完时写明还有几行、下次 `offset` 写几。
+- `read_artifact`：不写 `artifact` 时列出这个 Run 里每个 Artifact 的最新版本，最近发布的在前，整个 Run 共用一份；没写 `artifact` 却写了 `version`、`path` 等参数时返回错误，免得把清单当成要读的那一版。负责人也列得到、读得到、改得了协作者以前发布的。写了 `artifact` 时先是标题、这是第几版、最新的是哪一版、每个文件的大小，再是一个文本文件（默认是最新版本的 `index.html`）从 `offset` 行起的内容，最多 `limit` 行、20 万字；没读完时写明还有几行、下次 `offset` 写几。
 
 `initialize` 的说明里，`publish_artifact` 一行先写什么时候用（要交给用户能看、能点的东西，或者要用户填表单时），再写做什么：Agent 开局只读到这几行，触发的场景写在前面它才想得起这个工具。
 
@@ -124,4 +125,4 @@ Web 客户端不显示 Artifacts。
 
 评论按发来的顺序编号，表单的内容按填写的顺序写成 JSON。一批最多 50 条，一条评论最多 4000 字，一份表单的 JSON 最多 64 KB，超过或一条也没有时退回。
 
-消息像 `message` 操作一样发给发布它的会话：事件带子任务的发给那个子任务，否则发给发布它的席位。会话关着时先恢复，和用户在对话里发消息相同。
+消息像 `message` 操作一样发给这条记录里发布 Artifact 的会话：目标 Run 的负责人，或 Solo 唯一的会话。协作者以前发布的页面（事件带子任务），评论也发给负责人：协作者已经不能再出新版本。会话关着时先恢复，和用户在对话里发消息相同。

@@ -136,11 +136,13 @@ impl Listener for Runs {
 }
 
 /// The `janus` tools of the session in `seat`: the board, the lead's or a collaborator's, with
-/// the team memory and the artifacts.
+/// the team memory. Only the lead publishes artifacts: what the person says of a page comes back to
+/// the one who answers for the goal.
+// @project-doc docs/domains/20261209-artifacts.md#who_publishes
 pub fn tools(seat: &SessionKey) -> Tools {
-    let own = match seat {
-        SessionKey::Lead => Toolset::Lead,
-        SessionKey::Subtask(_) => Toolset::Member,
+    let (own, artifacts) = match seat {
+        SessionKey::Lead => (Toolset::Lead, true),
+        SessionKey::Subtask(_) => (Toolset::Member, false),
     };
-    Tools { own: Some(own), memory: Some(MemoryAccess::Write), artifacts: true }
+    Tools { own: Some(own), memory: Some(MemoryAccess::Write), artifacts }
 }

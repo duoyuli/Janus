@@ -147,7 +147,8 @@ fn the_instructions_name_every_listed_tool() {
 }
 
 /// Each caller of the `janus` server lists its own tools, the memory tools it may use and the
-/// artifacts, every name once; a chat has only the artifacts, and a consolidation no artifacts.
+/// artifacts, every name once; a chat has only the artifacts, and a collaborator and a
+/// consolidation have none.
 #[test]
 fn each_caller_lists_its_own_tools_once() {
     let app = app("each");
@@ -169,7 +170,9 @@ fn each_caller_lists_its_own_tools_once() {
         let consolidation = kind == RecordKind::Solo(SoloKind::Consolidation);
         assert_eq!(listed.contains(&"forget".to_string()), consolidation, "{c:?}");
         assert!(listed.contains(&"recall".to_string()), "{c:?}");
-        assert_eq!(listed.contains(&"publish_artifact".to_string()), !consolidation, "{c:?}");
+        for tool in ["publish_artifact", "read_artifact"] {
+            assert_eq!(listed.contains(&tool.to_string()), !consolidation && seat == &lead, "{tool}: {c:?}");
+        }
     }
     assert_eq!(
         names(

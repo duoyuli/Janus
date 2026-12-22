@@ -1,9 +1,11 @@
 //! Artifacts in a run: a chat's agent publishes a page and new versions of it, finds and reads
-//! them, and what the person leaves on a version's page comes back to it as one message.
+//! them, and what the person leaves on a version's page comes back to it as one message. In a goal
+//! run only the lead does, collaborators' pages too.
 
 use super::chats::tool_chat;
 use super::*;
 use janus_kernel::records::RecordsDb;
+use janus_library::artifacts::{self as store, NewFile, Publish};
 use janus_session::action::{By, RecordAction};
 use janus_session::artifact_tool::PageComment;
 
@@ -301,4 +303,85 @@ async fn a_chat_publishes_files_from_its_working_directory() {
     let page = get("index.html").await.unwrap().text().await.unwrap();
     assert!(page.ends_with(&html[html.len() - 200..]) && page.len() > 700_000, "the whole page");
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A collaborator has no artifact tools: they are not listed, the server's instructions do not name
+/// them, and calling one by name with its own credential is refused and publishes nothing. The page
+/// it wrote in the working directory is published by the lead, by path, and what the person says on
+/// the page comes to the lead.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_publishes_the_page_a_collaborator_wrote() {
+    let h = harness("lead-artifact", &[("lead", false), ("m1", true)], json!({ "T1": ["write:report.html"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let (token, t1) = client_mcp_cred(&h, "T1").await;
+    let ask = |method: &str| {
+        let req = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": {} });
+        h.app.runs.janus(&run, &token, &t1, req)
+    };
+    let list = ask("tools/list").await.unwrap().unwrap().to_string();
+    let init = ask("initialize").await.unwrap().unwrap().to_string();
+    assert!(list.contains("submit") && !list.contains("_artifact"), "{list}");
+    assert!(init.contains("submit") && !init.contains("_artifact"), "{init}");
+    let files = json!([{ "path": "index.html", "from": "report.html" }]);
+    let page = json!({ "title": "报告", "files": files });
+    for (name, args) in [("publish_artifact", page.clone()), ("read_artifact", json!({}))] {
+        let (text, err) = call_with_cred(&h.app, &run, &token, &t1, name, args).await.unwrap();
+        assert!(err && text.contains("没有这个工具"), "{name}: {text}");
+    }
+    assert!(!has(&events(&h.app, &run), "artifact.published"));
+
+    let (text, err) = tool(&h.app, &run, "lead", "publish_artifact", page).await;
+    assert!(!err && text.contains("v1"), "{text}");
+    let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
+    let (text, _) = tool(&h.app, &run, "lead", "read_artifact", json!({ "artifact": artifact })).await;
+    assert!(text.ends_with("\nT1"), "what the collaborator wrote: {text}");
+    comment(&h, &run, &artifact, 1, "标题再大一点").await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A page a collaborator published before only the lead did: it has its card in the subtask's
+/// conversation, the lead lists it, reads it and publishes its next version, and what the person
+/// says on it comes to the lead, who can act on it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_a_collaborator_published_before_is_the_leads_to_change() {
+    let h = harness("member-artifact", &[("lead", false), ("m1", true)], json!({}));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let live = h.app.runs.run(&run).unwrap();
+    let root = h.app.sessions.dirs(&*live).artifacts();
+    let files = vec![NewFile::whole(store::ENTRY, "<h1>one</h1>")];
+    let p = Publish { artifact: None, base: None, title: "旧报告", description: "", files, remove: vec![] };
+    let v = store::publish(&root, p, janus_base::lang::Lang::Zh).unwrap().unwrap();
+    let data = json!({ "artifact": v.artifact, "version": 1, "title": v.title, "description": "", "files": 1, "size": v.size });
+    let t1 = SessionKey::Subtask("T1".into());
+    let e = ev(EventKind::ArtifactPublished, Actor::of("T1"), "发布了 Artifact「旧报告」v1").data(data).in_session(&t1);
+    h.app.sessions.emit_kept(&*live, e).unwrap();
+
+    let link = format!("http://{}/api/runs/{run}/artifacts/{}/1/link", h.app.k.cfg.addr, v.artifact);
+    let r = crate::api::as_this_mac(&h.app.k.cfg.layout).get(link).send().await.unwrap();
+    assert_eq!(r.status(), 200, "it still opens");
+    let (text, _) = tool(&h.app, &run, "lead", "read_artifact", json!({})).await;
+    assert!(text.starts_with(&format!("- {} v1「旧报告」", v.artifact)), "{text}");
+    comment(&h, &run, &v.artifact, 1, "改成 two").await;
+    let edits = json!([{ "path": "index.html", "edits": [{ "old_text": "one", "new_text": "two" }] }]);
+    let next = json!({ "artifact": v.artifact, "base_version": 1, "files": edits });
+    let (text, err) = tool(&h.app, &run, "lead", "publish_artifact", next).await;
+    assert!(!err && text.contains("v2「旧报告」"), "{text}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The person comments `text` on version `version` of `artifact`'s page in goal run `run`: it is
+/// on record as a message to the lead, and to no subtask.
+async fn comment(h: &Harness, run: &str, artifact: &str, version: u32, text: &str) {
+    let said: Vec<PageComment> = serde_json::from_value(json!([{ "kind": "comment", "text": text }])).unwrap();
+    let sent = h.app.sessions.artifact_comments(run, artifact, version, &said).unwrap();
+    h.app.runs.action(&h.app.runs.run(run).unwrap(), &sent.action).unwrap();
+    let to_lead = |e: &Event| {
+        e.kind.as_str() == "user.message"
+            && e.to.as_deref() == Some("lead")
+            && e.subtask.is_none()
+            && e.data.as_ref().is_some_and(|d| d["text"].as_str().is_some_and(|t| t.contains(text)))
+    };
+    wait_until(&h.app, run, "the comments to the lead", |e| e.iter().any(to_lead)).await;
 }

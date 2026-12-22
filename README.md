@@ -286,7 +286,7 @@ Before it collects anything, it explains that this information is sent to your m
 
 **What you need to see, click or fill in, as a web page.**
 
-Reports, charts, clickable prototypes, comparison tables: instead of a long reply, chats, a team's lead and collaborators, and Loops can publish them as an artifact. Each version opens in your browser as soon as it is published, and the conversation keeps a card with its title and version, marked when a newer one exists.
+Reports, charts, clickable prototypes, comparison tables: instead of a long reply, chats, a team's lead and Loops can publish them as an artifact; a page a collaborator makes is published by the lead, so your comments go to the one answering for the goal. Each version opens in your browser as soon as it is published, and the conversation keeps a card with its title and version, marked when a newer one exists.
 
 - **Comment on the page itself.** Press Comment, then click the spot or select the text you want changed and write right there; the page shows a number for each. Comments and overall notes wait under To send, through reloads and closed tabs, and Send to Agent sends them all at once. The agent's message says where on the page each comment sits, and it makes the changes and publishes the next version.
 - **Forms for what you need to fill in.** What needs your decision or your details, the agent can put in a form on the page; it goes back with your comments. The page also remembers your ticks and counts, across versions.

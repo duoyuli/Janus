@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 impl Runs {
     /// Every tool a session of a goal run with `tools` has (`tools/list`), described in `lang`:
-    /// its board, the memory tools (the lead's suggest what to keep for the team), the artifacts.
+    /// its board, the memory tools (the lead's suggest what to keep for the team), the lead's artifacts.
     /// `wait` is how the lead waits for the board; the lead's `orchestrate` states how many
     /// subtasks a run works on at once.
     pub fn tool_list(&self, tools: Tools, lang: Lang, wait: &BoardWait) -> Vec<Value> {

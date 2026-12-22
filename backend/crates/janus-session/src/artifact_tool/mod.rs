@@ -1,7 +1,7 @@
 //! Artifacts on the `janus` server: an agent publishes a page for the person
 //! (`publish_artifact`), finds and reads what was published in its run (`read_artifact`), and what the person leaves on a version's page (comments
-//! and forms) comes back to the session that published it as one message. Every holder's sessions
-//! have them, a goal run's and a Solo's alike, served beside its own tools (`artifact_call`). What
+//! and forms) comes back to the holder's main session as one message. A goal run's lead and a Solo's
+//! session have them, served beside their own tools (`artifact_call`); a collaborator does not. What
 //! is stored, and how, is `janus_library::artifacts`; the page's frame is the service's
 //! (`api::artifacts`).
 
@@ -35,7 +35,7 @@ use serde_json::json;
 use std::path::Path;
 
 wire_enum! {
-    /// A tool every caller but a consolidation has: publishing pages for the person.
+    /// A tool for publishing pages for the person: a goal run's lead has it, a chat and a Loop.
     pub enum ArtifactTool {
         PublishArtifact = "publish_artifact",
         ReadArtifact = "read_artifact",
@@ -485,8 +485,8 @@ impl Sessions {
     }
 
     /// What the person left on version `version` of `artifact`'s page (`POST /artifact/…`): their
-    /// comments and the forms they filled in, as one message to the session that published it,
-    /// the same as a message typed in its conversation; the caller sends it as the person's action.
+    /// comments and the forms they filled in, as one message to the session that publishes here (a
+    /// goal run's lead, a Solo's one session), whoever published this version, the same as a message typed in its conversation; the caller sends it as the person's action.
     // @project-doc docs/domains/20261209-artifacts.md#comments
     pub fn artifact_comments(
         &self,
@@ -510,10 +510,7 @@ impl Sessions {
         let title = e.data.as_ref().and_then(|d| d["title"].as_str()).unwrap_or("");
         let lang = Lang::of_snapshot(&row.snapshot);
         let text = comments_message(title, artifact, version, comments, lang);
-        let to = match &e.subtask {
-            Some(subtask) => SessionTarget { member: String::new(), subtask: subtask.clone() },
-            None => SessionTarget { member: e.actor.clone(), subtask: String::new() },
-        };
+        let to = SessionTarget { member: SessionKey::Lead.who().into(), subtask: String::new() };
         let message = RecordAction::Message { text, images: vec![], to, by: By::Page };
         Ok(ActionRequest { command_id: None, expected_sequence: None, action: message })
     }

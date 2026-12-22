@@ -89,7 +89,7 @@ Agent 用 `publish_artifact` 发布的页面（HTML 和它用到的文件）在�
 - **读**：`/artifact/` 不要令牌和 cookie，地址就是钥匙；`janus_devices::guard` 只在回环监听上、只对本机地址放行，局域网的监听返回 404。地址不对、路径不是普通的相对路径、解析符号链接后不在版本目录里时一律 404。响应带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads`（不给 `allow-same-origin`，页面是不透明的源，读不到 Janus 源下的 cookie 和存储）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`（加载 CDN 时不把地址带出去）、`Access-Control-Allow-Origin: *`（页面的脚本读同一版的文件）和 `Cache-Control: no-store`。
 - **外壳**：外壳是 Janus 自己的页面，在 Janus 的源上，不调用 `/api/`、不用设备 cookie，不加载任何外部资源。响应的 CSP 是 `default-src 'none'`，脚本和样式只认这次响应的 nonce，只能嵌同源的 `<iframe>`、只能请求同源，`frame-ancestors 'none'` 让别的页面嵌不了它。Agent 的页面在它的 `<iframe>` 里（带同样的 `sandbox`），是不透明的源，读不到外壳的 DOM、存储和 cookie，也不能让外壳跳转。外壳的 `localStorage` 存着没发出的评论和页面用 `janus.save` 存的状态。
 - **放进页面的脚本**：服务 HTML 文件时 Janus 在页面开头放进一段脚本，它和页面在同一个沙箱里，权限不比页面多；它只用 `postMessage` 和外壳来往，外壳只认来自那个 `<iframe>` 的消息。页面的脚本可以改它、伪造评论的位置，最坏是位置写错；评论的文字只在外壳里写。页面交上来的表单和 `janus.submit` 的数据先列在外壳的待发送里，用户点「发给 Agent」才发出。
-- **发评论**：`POST` 到外壳的地址，地址就是钥匙，另外要求 `Origin` 是 `http://<Host>`，也就是外壳自己：页面在 `<iframe>` 里发的请求带 `Origin: null`，别的网站带它自己的源，都返回 403。消息像用户在对话里发的一样进入发布它的会话。
+- **发评论**：`POST` 到外壳的地址，地址就是钥匙，另外要求 `Origin` 是 `http://<Host>`，也就是外壳自己：页面在 `<iframe>` 里发的请求带 `Origin: null`，别的网站带它自己的源，都返回 403。消息像用户在对话里发的一样进入目标 Run 的负责人或 Solo 的会话。
 - **页面碰不到 Janus**：页面没有本机令牌；它向 `/api/` 发的请求被浏览器当作别的网站发的：设备 cookie 是 `SameSite=Strict`，不会带上，`/api/` 不给跨源读取，改动类请求带 `Origin: null` 被拒；`/mcp/` 的地址要令牌。
 - **打开**：Agent 发布后应用自动在系统浏览器里打开，卡片的「打开」也是。应用里没有内嵌的网页视图，Agent 的脚本不在应用进程里运行。
-- **明确接受**：页面可以加载外部的脚本、样式和图片，也可以向外部地址发请求；这和 Agent 本身能联网是同一类风险，外壳写明页面可能联网。拿到地址的人能读那一版页面、往发布它的会话里发评论，直到本机令牌换掉；地址只在本机的浏览器历史里。
+- **明确接受**：页面可以加载外部的脚本、样式和图片，也可以向外部地址发请求；这和 Agent 本身能联网是同一类风险，外壳写明页面可能联网。拿到地址的人能读那一版页面、往负责人或 Solo 的会话里发评论，直到本机令牌换掉；地址只在本机的浏览器历史里。

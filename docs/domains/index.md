@@ -13,7 +13,7 @@
 - [词汇表](20261213-glossary.md)：Janus 领域名字的唯一来源：Agent 与团队、任务、收件箱和设置、管家四张表列出每个概念的中英文界面叫法和代码、存储、路由里的名字，另有容易混的名字怎样区分。阅读时机：给新概念起名、改名或删除一个概念，在代码、存储、路由、文档或界面文字里拿不准用哪个词，或检索退役的旧名（`RETIRED_NAMES`）。
 - [Agent、数字员工与团队](20261031-agents_and_employees.md)：Agent 类型、配置检查、会话控制项与权限模式、数字员工和团队规则、分组与数字员工文件（默认和导出）、提议数字员工的开关、数字员工的历史版本、成员快照。阅读时机：修改 `backend/crates/janus-agents/src/` 或 `backend/crates/janus-library/src/employee/`、`employee_revisions` 表、数字员工编辑器或团队设置，或新增一种 Agent。
 - [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器的资源模型、内容存储、凭据、Git 来源与更新、Run 的资源包，以及会话怎样只经 Skill 路由和 MCP 路由拿到全部资源。阅读时机：修改 `backend/crates/janus-library/src/`、`members_for` 中的资源、会话的 `_meta` 和 `mcpServers`，或应用的资源库页面和数字员工的资源选择。
-- [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、文件随调用传或从工作目录读）、两个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），以及评论和表单怎样回到发布它的会话。阅读时机：修改 `artifacts.rs`、`orchestrator/artifacts.rs`、`api/artifacts.rs`、`janus-assets/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
+- [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、文件随调用传或从工作目录读）、两个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），以及评论和表单怎样回到发布的会话。阅读时机：修改 `artifacts.rs`、`orchestrator/artifacts.rs`、`api/artifacts.rs`、`janus-assets/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
 - [Janus 的时区](20261202-time_zone.md)：设置 › 通用里选的时区（默认跟随系统），值班按时间表开工、管家写简报、界面上的时刻都按它；换时区时值班重排下次开工。阅读时机：修改 `prefs.rs` 的时区、`schedule.rs`、`text::Clock`，或任何按钟点算时间的地方。
 
 ### 任务与协作
@@ -66,9 +66,9 @@
 <a id="agent_tools"></a>
 ### 负责人和协作者的工具
 
-- **负责人**用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent 能担任，见[能担任负责人的 Agent](20261031-agents_and_employees.md#lead_capable)。它有 9 个看板工具：看（`board`、`wait`）、派活（`orchestrate`）、跟进进行中的子任务（`reply`）、处理结束的子任务（`retry`、`amend`、`cancel`）和找用户（`ask_user`，用户在对话里答了时用 `settle_questions` 撤回），见[负责人的工具](../interfaces/20261031-board_mcp.md#lead_tools)。看板消息还会推送进它当前这一轮（[看板推送](20261031-goal_mode.md#board_push)），交付摘要写在最后的回复里（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。
+- **负责人**用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent 能担任，见[能担任负责人的 Agent](20261031-agents_and_employees.md#lead_capable)。它有 9 个看板工具：看（`board`、`wait`）、派活（`orchestrate`）、跟进进行中的子任务（`reply`）、处理结束的子任务（`retry`、`amend`、`cancel`）和找用户（`ask_user`，用户在对话里答了时用 `settle_questions` 撤回），见[负责人的工具](../interfaces/20261031-board_mcp.md#lead_tools)。看板消息还会推送进它当前这一轮（[看板推送](20261031-goal_mode.md#board_push)），交付摘要写在最后的回复里（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。向用户发布页面的 [Artifacts 的工具](../interfaces/20261031-board_mcp.md#artifact_tools)只有它有，协作者做的页面也由它发布。
 - **协作者**在自己的 ACP 会话中做一个子任务，协作约定在会话的系统层中（[协作者的约定](20261031-goal_mode.md#collaborator_rules)）。它有 4 个看板工具：报告进展（`board_post`，不停下）、看别人（`board`）、交结果（`submit`）和提问（`ask`，结束这一轮等负责人回答），见[协作者的工具](../interfaces/20261031-board_mcp.md#member_tools)。
-- 两者在看板工具之外还有[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[Artifacts 的工具](../interfaces/20261031-board_mcp.md#artifact_tools)，以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见[权限模式](20261031-agents_and_employees.md#permission_modes)。
+- 两者在看板工具之外还有[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)，以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见[权限模式](20261031-agents_and_employees.md#permission_modes)。
 
 <a id="orchestrator"></a>
 ### 编排器
