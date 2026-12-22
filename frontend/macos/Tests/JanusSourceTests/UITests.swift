@@ -25,11 +25,10 @@ private func pageLines(containing text: String) throws -> [String] {
     #expect(found.isEmpty, "use Card: \(found)")
 }
 
-/// A short inline label is `.chip` on a tinted ground (one shape, one strength of tint) or `Tag`
-/// (in Surfaces) on the quiet one.
-@Test func chipsAreDrawnByChip() throws {
-    let found = try lines(containing: "in: RoundedRectangle(cornerRadius: Radius.chip)", except: ["Components.swift", "Surfaces.swift"])
-    #expect(found.isEmpty, "use .chip() or Tag: \(found)")
+/// A short inline label is a `Tag`: one shape, one ground.
+@Test func labelsAreDrawnByTag() throws {
+    let found = try lines(containing: "in: RoundedRectangle(cornerRadius: Radius.chip)", except: ["Surfaces.swift"])
+    #expect(found.isEmpty, "use Tag: \(found)")
 }
 
 /// Text is one of `Font`'s own sizes (docs/architecture/20261206-macos_ui_conventions.md#design_tokens), in the
@@ -47,7 +46,6 @@ private func pageLines(containing text: String) throws -> [String] {
     var found: [String] = []
     for digit in 0...9 {
         found += try lines(containing: "cornerRadius: \(digit)", except: ["Components.swift"])
-        found += try lines(containing: "hoverGround(\(digit)", except: ["Components.swift"])
         // `hoverable(0)`: a row flush with the list it is in.
         if digit > 0 { found += try lines(containing: "hoverable(\(digit)", except: ["Components.swift"]) }
     }

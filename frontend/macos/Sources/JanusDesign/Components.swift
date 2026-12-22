@@ -65,31 +65,6 @@ package struct Dot: View {
     }
 }
 
-/// What a thing is, as a glyph on a tile of its tint (a group's source, a server's transport, the
-/// shared context, a Loop); `neutral` keeps the tile grey so only the glyph carries the tint (the
-/// kinds in the inbox).
-package struct IconTile: View {
-    let symbol: String
-    var tint: Color = .dim
-    var size: CGFloat = 28
-    var neutral = false
-    package init(symbol: String, tint: Color = .dim, size: CGFloat = 28, neutral: Bool = false) {
-        self.symbol = symbol
-        self.tint = tint
-        self.size = size
-        self.neutral = neutral
-    }
-
-    package var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.5, weight: .medium))
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background((neutral ? Color.dim : tint).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.25))
-            .accessibilityHidden(true)
-    }
-}
-
 /// The one card: a neutral surface, `Radius.pane` and one hairline round it
 /// (docs/architecture/20261206-macos_ui_conventions.md#design_tokens). Its parts stack `spacing` apart inside
 /// `padding`; a list of rows that bring their own insets and dividers uses `padding: 0, spacing: 0`
@@ -248,15 +223,6 @@ struct Hoverable: ViewModifier {
 extension View {
     package func hoverable(_ cornerRadius: CGFloat = Radius.control) -> some View { modifier(Hoverable(cornerRadius: cornerRadius)) }
 
-    /// A short label inline with text (an event's number, a subtask's id, an evidence method, a file
-    /// name): on a ground of its tint, in that tint unless `text` says otherwise. The label keeps
-    /// its own font; the shape and the strength of the tint are the same everywhere.
-    package func chip(_ tint: Color = .secondary, text: Color? = nil) -> some View {
-        padding(.horizontal, 5).padding(.vertical, 1)
-            .foregroundStyle(text ?? tint)
-            .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.chip))
-    }
-
     /// Text the person can select, once the pointer has come over it. Selectable text lays out
     /// about three times slower than plain text (a long reply: 37 ms against 12), and a run page
     /// is mostly text: drawn plain, it opens in a fraction of the time, and the first time the
@@ -366,23 +332,6 @@ package struct Toast: View {
             .onAppear { AccessibilityNotification.Announcement(text).post() }
             .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
     }
-}
-
-/// A light rounded ground while the pointer is over it, for a menu drawn as plain text.
-struct HoverGround: ViewModifier {
-    var radius: CGFloat = Radius.control
-    @Local private var over = false
-
-    func body(content: Content) -> some View {
-        content
-            .background(over ? Color.ink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: radius))
-            .contentShape(RoundedRectangle(cornerRadius: radius))
-            .onHover { over = $0 }
-    }
-}
-
-extension View {
-    package func hoverGround(_ radius: CGFloat = Radius.control) -> some View { modifier(HoverGround(radius: radius)) }
 }
 
 private struct AvatarImageKey: EnvironmentKey {

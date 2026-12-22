@@ -119,9 +119,6 @@ package final class InboxModel {
     /// Who is in run `id`, the lead first, while something waits there.
     package func people(run id: String) -> [Person] { byRun[id]?["people"].array.map(Person.init) ?? [] }
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
-    /// The folded sections of the inbox page; runs at work start folded every time.
-    package var showLater = false
-    package var showWorking = false
 
     /// Read the inbox again: on news of any run, a mark from another client, and when the next
     /// entry put off comes back.
