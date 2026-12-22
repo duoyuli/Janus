@@ -5,9 +5,9 @@
 use anyhow::{Result, bail};
 use janus_base::wire_enum;
 use janus_model::memory::{Memory, MemoryBasis, MemoryKind, MemoryRef};
-use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
+use janus_model::record::{Actor, LogOwner};
 use janus_store::Db;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Serialize;
@@ -67,13 +67,13 @@ pub struct ChangeBy<'a> {
 }
 
 const SELECT: &str = "SELECT m.id, m.project, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.record_id, m.who,
-        m.author, m.created_at, m.updated_at, r.goal, r.status, m.basis
-   FROM memories m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
+        m.author, m.created_at, m.updated_at, r.goal, r.status, m.basis, r.owner
+   FROM memories m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status, 'run' AS owner FROM runs UNION ALL SELECT id, title, status, 'solo' FROM solos) r ON r.id = m.record_id";
 
 const SELECT_REVISION: &str = "SELECT m.memory_id, m.project, m.kind, m.title, m.hook, m.body, m.refs, m.external,
-        m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status, m.basis,
+        m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status, m.basis, r.owner,
         m.seq, m.change, m.changed_at, m.changed_in, m.reason, m.into_id
-   FROM memory_revisions m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
+   FROM memory_revisions m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status, 'run' AS owner FROM runs UNION ALL SELECT id, title, status, 'solo' FROM solos) r ON r.id = m.record_id";
 
 fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
     Ok(Memory {
@@ -91,6 +91,7 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
         author: r.get(10)?,
         created_at: r.get(11)?,
         updated_at: r.get(12)?,
+        record_owner: r.get::<_, Option<String>>(16)?.as_deref().and_then(LogOwner::parse),
         record_title: r.get(13)?,
         record_status: r.get::<_, Option<String>>(14)?.as_deref().and_then(RecordStatus::parse),
     })
@@ -99,12 +100,12 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
 fn revision_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRevision> {
     Ok(MemoryRevision {
         memory: memory_row(r)?,
-        seq: r.get(16)?,
-        change: MemoryChange::parse(&r.get::<_, String>(17)?).unwrap_or(MemoryChange::Rewritten),
-        changed_at: r.get(18)?,
-        changed_in: r.get(19)?,
-        reason: r.get(20)?,
-        into_id: r.get(21)?,
+        seq: r.get(17)?,
+        change: MemoryChange::parse(&r.get::<_, String>(18)?).unwrap_or(MemoryChange::Rewritten),
+        changed_at: r.get(19)?,
+        changed_in: r.get(20)?,
+        reason: r.get(21)?,
+        into_id: r.get(22)?,
     })
 }
 
@@ -483,12 +484,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// A memory says whose the record it was written in is, so a client opens the right page: a goal
+    /// run's or a Solo's; one that is gone, or none, says nothing.
+    #[test]
+    fn a_memory_says_whose_record_it_was_written_in() {
+        use janus_model::record::{RecordKind, SoloKind};
+        let home = janus_base::testkit::scratch::dir("db-memory-owner");
+        let db = crate::testkit::db(&janus_base::layout::Layout::new(&home));
+        db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &serde_json::json!({}), 1).unwrap();
+        db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "c", "/tmp", &serde_json::json!({}), 1).unwrap();
+        let owner = |record_id| {
+            let write = MemoryWrite {
+                kind: MemoryKind::Fact,
+                title: "t",
+                hook: "",
+                body: "",
+                refs: &[],
+                external: false,
+                basis: MemoryBasis::Inferred,
+                record_id,
+                who: Actor::Lead,
+                author: "Ada",
+            };
+            let id = record_id.unwrap_or("none");
+            db.insert_memory(id, "w", &write, 1).unwrap();
+            db.memory(id).unwrap().unwrap().record_owner
+        };
+        assert_eq!(owner(Some("r1")), Some(LogOwner::Run));
+        assert_eq!(owner(Some("c1")), Some(LogOwner::Solo));
+        assert_eq!((owner(Some("gone")), owner(None)), (None, None));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     /// How often a memory was found counts the `memory.recalled` events of its own project's runs and
     /// Solos only: another project's events, and other kinds of events, are not read.
     #[test]
     fn recalls_count_the_projects_own_runs() {
         use janus_model::record::log::Event;
-        use janus_model::record::{LogOwner, RecordKind, SoloKind};
+        use janus_model::record::{RecordKind, SoloKind};
         let home = janus_base::testkit::scratch::dir("db-memory-recalls");
         let db = crate::testkit::db(&janus_base::layout::Layout::new(&home));
         let in_project = |id: &str| serde_json::json!({ "project": { "id": id, "name": id, "path": "/tmp/x" } });

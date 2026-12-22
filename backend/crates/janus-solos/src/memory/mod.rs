@@ -599,6 +599,7 @@ mod tests {
             author: "lead".into(),
             created_at: 0,
             updated_at: 0,
+            record_owner: None,
             record_title: None,
             record_status: None,
         }
