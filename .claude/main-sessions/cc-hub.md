@@ -22,6 +22,9 @@ claude --bg -n fix-delivery-retry -w fix-delivery-retry --permission-mode bypass
 # 等它停下：用 Monitor 运行，带回状态、sessionId 和最后一条回复
 python3 -I .claude/main-sessions/watch_agents.py fix-delivery-retry
 
+# 补充或改要求：还在跑时用，这是工具调用，不是命令
+SendMessage({to: "fix-delivery-retry", message: "再补一条：重试次数写进日志，验收加一个测试"})
+
 # 续跑：先停再续，不带别的参数，否则会另起副本
 claude stop <编号>
 claude --bg --resume <sessionId> "用第二种做法，继续"
