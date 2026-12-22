@@ -77,8 +77,8 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 }
 
 /// The kinds the app tells apart by name: an agent's phase, sign-in method and check steps, a
-/// field's and a session control's type, a runtime line's state, an inbox entry's kind, a Loop's state and its
-/// schedule's shape.
+/// field's and a session control's type, a runtime line's state, an inbox entry's kind, a Loop's state, what its
+/// wakes came to and its schedule's shape.
 @Test func comparedKindsMatchTheBackend() throws {
     #expect(Set(AgentPhase.allCases.map(\.rawValue)) == (try backendEnum("AgentPhase")))
     #expect(Set(AuthMethod.allCases.map(\.rawValue)) == (try backendEnum("AuthMethod")))
@@ -96,6 +96,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(ControlType.allCases.map(\.rawValue)) == Set([kept.output[1].substring, kept.output[2].substring].compactMap { $0.map(String.init) }))
     #expect(Set(RuntimeText.State.allCases.map(\.rawValue)) == (try backendEnum("CardState")))
     #expect(Set(LoopState.allCases.map(\.rawValue)) == (try backendEnum("LoopState")))
+    #expect(Set(WakeState.allCases.map(\.rawValue)) == (try backendEnum("WakeState", in: "crates/janus-solos/src/loops/log.rs")))
     #expect(Set(LoopAction.allCases.map(\.rawValue)) == (try backendEnum("LoopAction")))
     // An entry's own kinds are written in `InboxKind::as_str`, the rest are what an item waits on.
     // A kind with fields is matched as `InboxKind::Delivered { .. }`.

@@ -4,21 +4,39 @@ import JanusDesign
 import JanusState
 import JanusWire
 
-/// Team Loops: reading them, making and changing them, waking, pausing and deleting them
-/// (`/api/loops`). The Loop's session is a run of kind `loop`, opened like any run.
+/// Project Loops: reading them, making and changing them, waking, pausing and deleting them, and what
+/// each did (`/api/loops`). A Loop's session is a Solo of kind `loop`, opened like any record.
 // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 @Observable @MainActor
 package final class LoopsStore {
     let root: AppStore
     let api: API
 
-    /// Every team's Loops with what each is doing now (`GET /api/loops`), read again when the
+    /// Every project's Loops with what each is doing now (`GET /api/loops`), read again when the
     /// global stream says one changed.
     package var loops: [JSON] = []
+    /// The Loop a project's Loops page shows under the timeline, by id: set before opening the page
+    /// from another. The first one stands in when it is not the project's.
+    package var picked: String?
+    /// What the Loop on the page did, wake by wake; nil while no page shows one.
+    package var log: Log?
     /// Loop made or edited in the sheet (empty id for a new one).
     package var editingLoop: JSON? {
         get { root.sheet { if case .loop(let l) = $0 { l } else { nil } } }
         set { root.setSheet(newValue, AppSheet.loop) { if case .loop(let l) = $0 { l } else { nil } } }
+    }
+
+    /// The last wakes of a Loop, newest first (`GET /api/loops/{id}/log`).
+    package struct Log: Equatable {
+        package let loop: String
+        /// How many were asked for: as many as that came, there may be more.
+        let limit: Int
+        package let wakes: [JSON]
+
+        static let first = 20
+        /// The most the server gives.
+        static let most = 200
+        var more: Bool { wakes.count == limit && limit < Self.most }
     }
 
     package init(root: AppStore) {
@@ -26,10 +44,10 @@ package final class LoopsStore {
         api = root.api
     }
 
-    package static func blankLoop(_ team: String) -> JSON {
-        ["id": "", "team": JSON(team), "name": "", "prompt": "",
-         "schedule": ["cron": JSON(LoopSchedule.daily(hour: 9, minute: 0).cron)],
-         "scheduleShape": ["kind": JSON(LoopSchedule.Kind.daily.rawValue), "hour": 9, "minute": 0]]
+    /// Open the form for a new Loop in project `project`: whoever is in charge there watches every
+    /// morning and hands what it finds to whom the project's work goes to, until the person says otherwise.
+    package func newLoop(in project: String) {
+        editingLoop = ["id": "", "project": JSON(project)]
     }
 
     /// When a schedule comes round next, as the server reads it in Janus's time zone and words it
@@ -52,19 +70,38 @@ package final class LoopsStore {
         await root.refresh(self, \.loops, "/api/loops", context: L.text("读取值班失败")) { $0["loops"].array }
     }
 
-    package func loops(of team: String) -> [JSON] { loops.filter { $0["team"].str == team } }
+    package func loops(of project: String) -> [JSON] { loops.filter { $0["project"].str == project } }
 
-    /// The Loop whose session is run `id`.
+    /// The Loop project `project`'s page shows: the one picked, else the first.
+    package func shown(in project: String) -> JSON? {
+        let list = loops(of: project)
+        return list.first { $0["id"].str == picked } ?? list.first
+    }
+
+    /// The Loop whose session is Solo `id`.
     package func loop(ofRun id: String) -> JSON? { loops.first { $0["solo"].str == id } }
 
-    /// Make a Loop (`original` without an id) or change one; `false` when the server refused.
+    /// Go to a project's Loops page, on Loop `loop`.
+    package func open(_ loop: JSON) {
+        picked = loop["id"].str
+        root.open(.loops(loop["project"].str))
+    }
+
+    /// Read the last `limit` wakes of Loop `loop`.
+    func loadLog(_ loop: String, limit: Int = Log.first) async {
+        await root.refresh(self, \.log, "/api/loops/\(API.q(loop))/log?limit=\(limit)", context: L.text("读取值班的记录失败")) {
+            Log(loop: loop, limit: limit, wakes: $0.array)
+        }
+    }
+
+    /// Make a Loop (`original` without an id) and go to it, or change one; `false` when the server refused.
     func saveLoop(_ original: JSON, _ body: JSON) async -> Bool {
         do {
             if original["id"].str.isEmpty {
-                let made = try await api.post("/api/teams/\(API.q(original["team"].str))/loops", body)
+                let made = try await api.post("/api/projects/\(API.q(original["project"].str))/loops", body)
                 await loadLoops()
                 await root.loadRuns()
-                root.open(.solo(made["solo"].str))
+                open(made)
             } else {
                 _ = try await api.put("/api/loops/\(API.q(original["id"].str))", body)
                 await loadLoops()
@@ -81,9 +118,9 @@ package final class LoopsStore {
         await root.mutate(.post, "/api/loops/\(API.q(loop["id"].str))/\(action.rawValue)", then: loadLoops)
     }
 
-    /// Delete a Loop with its session; the runs it dispatched stay.
+    /// Delete a Loop with its session; what it dispatched stays.
     package func deleteLoop(_ loop: JSON) async {
-        guard confirm(L.text("删除值班「\(loop["title"].str)」？"), L.text("它的会话和记录一起删掉，找不回来；派出的任务保留。"), ok: L.text("删除")) else { return }
+        guard confirm(L.text("删除值班「\(loop["title"].str)」？"), L.text("时间表、它的会话和记录一起删掉，找不回来；派出去的事都留着。"), ok: L.text("删除")) else { return }
         do {
             try await api.delete("/api/loops/\(API.q(loop["id"].str))")
             root.leave(.solo(loop["solo"].str))
@@ -91,33 +128,20 @@ package final class LoopsStore {
             await root.loadRuns()
         } catch { root.fail(error) }
     }
-
-    /// A page of the runs a Loop dispatched, newest first, and where the next page starts; nil
-    /// when it did not come back (said as a problem).
-    func dispatched(by loop: String, before: String? = nil) async -> (runs: [JSON], next: String?)? {
-        guard !loop.isEmpty else { return ([], nil) }
-        let cursor = before.map { "&cursor=\(API.q($0))" } ?? ""
-        do {
-            let r = try await api.get("/api/runs?loop=\(API.q(loop))&limit=100\(cursor)")
-            return (r["runs"].array, r["next"].string)
-        } catch {
-            if !Task.isCancelled { root.fail(error, context: L.text("读取派出的任务失败")) }
-            return nil
-        }
-    }
 }
 
 extension LoopsStore: StreamListener {
-    /// A Loop changed, or a run one dispatched did: its counts and list did too.
+    /// A Loop changed, or something one dispatched did: its counts, its place in the list and its log did too.
     package func heard(_ notice: StreamNotice) async {
         switch notice {
-        case .loop, .run(_, .some): await loadLoops()
+        case .loop, .run(_, .some): await readAll()
         default: break
         }
     }
 
     package func readAll() async {
         await loadLoops()
+        if let log, loops.contains(where: { $0["id"].str == log.loop }) { await loadLog(log.loop, limit: log.limit) }
     }
 }
 
@@ -145,7 +169,6 @@ enum LoopSchedule: Equatable {
 
     static let minuteChoices = [5, 10, 15, 20, 30]
     static let hourChoices = [1, 2, 3, 4, 6, 8, 12]
-
 
     var cron: String {
         switch self {
@@ -177,4 +200,27 @@ enum LoopState: String, CaseIterable {
 /// What the person can do to a Loop from its page (`POST /api/loops/{id}/<action>`).
 enum LoopAction: String, CaseIterable {
     case wake, pause, resume
+}
+
+/// What a wake came to (`WakeState` in `backend/crates/janus-solos/src/loops/log.rs`): it handed
+/// nothing out, it did, it could not look, or it is at it now.
+enum WakeState: String, CaseIterable {
+    case quiet, dispatched, failed, awake
+}
+
+/// What the app says about a Loop, as the server words it (`GET /api/loops`,
+/// `backend/crates/janus-solos/src/loops/words.rs`). Its times are written there in Janus's time
+/// zone; the app converts none of them through this Mac's.
+package enum LoopText {
+    /// When it looks, and when it does next, or what it is doing instead: 「每小时，今天 05:00 开工」, 「每小时，已暂停」.
+    package static func when(_ l: JSON) -> String { L.text("\(l["scheduleText"].str)，\(l["wakes"].string ?? l["pill"]["text"].str)") }
+
+    /// The time it asked for itself (`next_wake`) and why, when that is what wakes it next.
+    package static func asked(_ l: JSON) -> String? { l["asked"]["text"].string }
+
+    /// Who gets what it finds, in words: only the person, whoever watches, or 「交给 …」.
+    package static func to(_ l: JSON) -> String {
+        guard let to = Who(l["to"]), to.one == nil || to.one != One(l["by"]) else { return l["toName"].str }
+        return L.text("交给 \(l["toName"].str)")
+    }
 }

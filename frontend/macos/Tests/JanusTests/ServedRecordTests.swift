@@ -114,19 +114,22 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(runLabel([:]).1 == .gray)
 }
 
-/// A Loop's schedule, phase and times read as the server words them, times included: the app
-/// writes none of them in this Mac's time zone.
-@Test func aLoopsScheduleAndPhaseReadAsShown() {
-    let loop: JSON = ["scheduleText": "每 2 小时", "pill": ["text": "已暂停", "tone": "gray"], "phaseLine": "已暂停"]
-    #expect(LoopText.schedule(loop) == "每 2 小时")
-    #expect(LoopText.phase(loop) == ("已暂停", .gray))
-    let asked: JSON = ["pill": ["text": "摸鱼中", "tone": "gray"], "phaseLine": "摸鱼中 · 明天 09:00 开工",
-                       "asked": ["at": 1, "why": "等 CI", "text": "它约了 明天 09:00 再看一次：等 CI"]]
+/// When a Loop looks, what it asked for and who gets what it finds read as the server words them,
+/// times included: the app writes none of them in this Mac's time zone.
+@Test func aLoopReadsAsTheServerWordsIt() {
+    let paused: JSON = ["scheduleText": "每 2 小时", "pill": ["text": "已暂停", "tone": "gray"], "wakes": .null,
+                        "by": ["employee": "a"], "to": .null, "toName": "只告诉我"]
+    #expect(LoopText.when(paused) == L.text("\("每 2 小时")，\("已暂停")"), "with no next time, what it is doing instead")
+    #expect(LoopText.asked(paused) == nil)
+    #expect(LoopText.to(paused) == "只告诉我")
+    let asked: JSON = ["scheduleText": "每小时", "pill": ["text": "摸鱼中", "tone": "gray"], "wakes": "明天 09:00 开工",
+                       "asked": ["at": 1, "why": "等 CI", "text": "它约了 明天 09:00 再看一次：等 CI"],
+                       "by": ["employee": "a"], "to": ["preset": "dev"], "toName": "产品研发"]
+    #expect(LoopText.when(asked) == L.text("\("每小时")，\("明天 09:00 开工")"))
     #expect(LoopText.asked(asked) == "它约了 明天 09:00 再看一次：等 CI")
-    #expect(LoopText.asked(loop) == nil)
-    // The narrow column's pill keeps to the state; when it wakes goes on the line below.
-    #expect(LoopText.phase(asked).0 == "摸鱼中 · 明天 09:00 开工")
-    #expect(LoopText.phase(asked, short: true).0 == "摸鱼中")
+    #expect(LoopText.to(asked) == L.text("交给 \("产品研发")"))
+    let own: JSON = ["by": ["employee": "a"], "to": ["employee": "a"], "toName": "值班的人自己开一个"]
+    #expect(LoopText.to(own) == "值班的人自己开一个", "whoever watches is not named again")
 }
 
 
@@ -247,9 +250,9 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(LoopSchedule.weekdays(hour: 9, minute: 0).cron == "0 9 * * 1-5")
     #expect(LoopSchedule.weekly(day: 0, hour: 20, minute: 5).cron == "5 20 * * 0")
     #expect(LoopSchedule.monthly(day: 1, hour: 8, minute: 0).cron == "0 8 1 * *")
-    // The time menu offers every five minutes and keeps a minute a Loop already has.
-    #expect(ClockPicker.minuteMarks(keeping: 0) == Array(stride(from: 0, to: 60, by: 5)))
-    #expect(ClockPicker.minuteMarks(keeping: 7) == [0, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
+    // The time fields offer every five minutes and keep a minute a Loop already has.
+    #expect(TimeFields.minutes(keeping: 0) == Array(stride(from: 0, to: 60, by: 5)))
+    #expect(TimeFields.minutes(keeping: 7) == [0, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
 }
 
 /// The run page reads its conversation's events from the view, not the run's whole log: they are
