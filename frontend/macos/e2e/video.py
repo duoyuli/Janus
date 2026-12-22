@@ -2,8 +2,8 @@
 """The demonstration video in docs/assets/demo (docs/operations/20261206-e2e_tests.md#demo_video).
 
 On the screenshots' demonstration data (screenshots.py), the app goes through one run from
-start to finish, as the person would: a goal typed into the ledger team's goal box and handed to
-the lead, the lead's subtasks, the collaborators at work, the independent verification, the
+start to finish, as the person would: a goal written on the ledger project's start page and handed to
+its team, the lead's subtasks, the collaborators at work, the independent verification, the
 lead's question answered on the run page, the delivery, the inbox and the steward. The app
 pictures its own window at each step, in the dark and the light appearance; ImageMagick puts a
 caption under each picture and joins them, each held as long as it takes to read, into an
@@ -40,24 +40,24 @@ ICON = os.path.join(ROOT, "docs", "assets", "icon.png")
 # The captions, by step; each says what the picture shows, not how Janus is built.
 CAPTIONS = {
     "en": {
-        "goal": "Give a team a goal",
+        "goal": "In a project, say what needs doing and who does it",
         "plan": "The lead breaks it down into subtasks, each with acceptance criteria",
         "work": "Each digital employee works in view: plan, thinking, every edit",
         "verify": "Another employee verifies the work independently",
         "ask": "Only the decisions that are yours come to you",
         "delivery": "The delivery shows the evidence for every criterion",
-        "inbox": "What every team needs from you, in one inbox",
+        "inbox": "What every project needs from you, in one inbox",
         "steward": "The Steward keeps track of what you promised",
         "end": ("One person, a team of agents", "github.com/duoyuli/Janus"),
     },
     "zh": {
-        "goal": "给团队一个目标",
+        "goal": "在项目里说一件要做的事，交给一支团队",
         "plan": "负责人拆解目标、分派子任务，每个子任务都带验收标准",
         "work": "数字员工各自动手：计划、思考、每一处改动都看得见",
         "verify": "另一名数字员工独立验证",
         "ask": "只有需要你拍板的事，才来找你",
         "delivery": "交付时，每条验收标准都拿出证据",
-        "inbox": "各个团队等你处理的事，都在收件箱",
+        "inbox": "各个项目等你处理的事，都在收件箱",
         "steward": "管家记得你答应过什么",
         "end": ("一个人，一支 Agent 团队", "github.com/duoyuli/Janus"),
     },
@@ -83,7 +83,7 @@ class Reel:
         self.frames.append((name, step, hold))
 
     def typing(self, step, command, text, steps, hold, final):
-        """The draft written by `command` (`goal-draft`, `steward-draft`) as it is typed."""
+        """The draft written by `command` (`start-text`, `steward-draft`) as it is typed."""
         for i, part in enumerate(typed(text, steps)):
             self.take(step, final if i == steps - 1 else hold, f"{command} {part}", settle=0.3)
 
@@ -96,11 +96,11 @@ def record(s):
     app = s.open_app()
     reel = Reel(s)
 
-    # The goal, typed into the ledger's goal box and handed to the lead.
-    reel.take("goal", 1.5, "open home:ledger", "goal-draft ")
-    reel.typing("goal", "goal-draft", t["goal"], 7, 0.18, 1.6)
+    # The goal, written on the ledger's start page and handed to its team.
+    reel.take("goal", 1.5, "open start:ledger", "start-text ")
+    reel.typing("goal", "start-text", t["goal"], 7, 0.18, 1.6)
     app.do("press command-return")
-    run = wait(lambda: next((r["id"] for r in s.api("GET", "/api/runs?team=ledger")["runs"]
+    run = wait(lambda: next((r["id"] for r in s.api("GET", "/api/records?project=ledger")["records"]
                              if t["goal"] in json.dumps(r, ensure_ascii=False)), None), "应用交给负责人的任务", 60)
     s.fake.wait_call("goal " + t["goal"], 90)
     say(f"  {s.lang}：goal")

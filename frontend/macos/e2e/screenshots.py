@@ -2,9 +2,8 @@
 """The screenshots in docs/assets/screenshots (docs/operations/20261206-e2e_tests.md#screenshots).
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
-and in Chinese, and pictures five pages of the app in the light and the dark appearance: the
-inbox, a delivered run's conversation with the lead with its subtasks beside it, a collaborator's session while it works,
-with its topic beside it, a team, and the steward's home.
+and in Chinese, and pictures six pages of the app in the light and the dark appearance: the start
+page, a project, a task while its team works, the same one delivered, the inbox, and the steward.
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
 The pictures are converted to sRGB and reduced to 256 colours with ImageMagick.
@@ -38,7 +37,7 @@ SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
 # The English delivery stops under "To Look At": the merge line below it is written by the server and
 # is still Chinese in the English interface. Pixel rows kept, the last 40 fading out.
 CUT = {("delivery", "en"): 880}
-PAGES = ("inbox", "delivery", "session", "team", "steward")
+PAGES = ("start", "project", "session", "delivery", "inbox", "steward")
 
 EXPORT_PY = '''"""Invoices as CSV rows."""
 import csv
@@ -431,7 +430,7 @@ def steward_setup(api, t, lines):
 
 class Stage:
     """The demonstration data of one language on a scratch Janus home under `BASE`: a server,
-    the scripted agent, two agents, the default digital employees bound to them and three teams.
+    the scripted agent, two agents, the default digital employees bound to them, a preset and three projects.
     A context manager; leaving it quits the app and stops the server. The screenshots and the
     demonstration video (video.py) stage the same world and differ in what they picture."""
 
@@ -456,7 +455,7 @@ class Stage:
     def __enter__(self):
         try:
             self.server.start()
-            self._teams()
+            self._projects()
         except BaseException:
             self.server.stop()
             raise
@@ -467,7 +466,7 @@ class Stage:
             self.app.quit()
         self.server.stop()
 
-    def _teams(self):
+    def _projects(self):
         t = self.t
         self.fake = Fake(os.path.join(BASE, "agent"))
         given = content(t)
@@ -524,7 +523,7 @@ class Stage:
         wait(lambda: any(e["type"] == "run.delivered" for e in self.events(run)), f"{key} 交付", 120)
 
     def history(self):
-        """What the other teams have going: an accepted run in the ledger's history, the handbook's
+        """What the other projects have going: an accepted run in the ledger's history, the handbook's
         delivery with nothing to look at, and the storefront's approval and question from the lead,
         both waiting for the person (its run is `self.store`)."""
         t = self.t
@@ -541,7 +540,7 @@ class Stage:
         wait(lambda: any(e["type"] == "approval.requested" for e in self.events(self.store)), "storefront 的审批请求", 90)
 
     def loops(self):
-        """Two Loops in the ledger team; the first has dispatched a run that is at work."""
+        """Two Loops in the ledger project; the first has dispatched a run that is at work."""
         for i, (name, prompt, cron, _) in enumerate(self.t["loops"]):
             made = self.api("POST", "/api/projects/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron}, "wakeNow": True,
                                                                    "by": {"employee": "zhang-yiming"}, "to": {"preset": "dev"}})
@@ -602,7 +601,8 @@ def stage(lang, server_bin, app_bin, node, raw):
         time.sleep(3)
 
         shoot("delivery", f"open run:{main_run}", "page workbench", "session-tab", "inspector subtasks", "mention")
-        shoot("team", "open home:ledger")
+        shoot("project", "open project:ledger")
+        shoot("start", "open start:ledger")
         shoot("inbox", "open inbox")
 
         steward_setup(s.api, t, s.lines)
@@ -656,7 +656,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", action="append", choices=sorted(TEXTS), help="only these languages (repeatable)")
     p.add_argument("--out", default=os.path.join(ROOT, "docs", "assets", "screenshots"), help="where the pictures go")
-    p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home, teams and logs)")
+    p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home, projects and logs)")
     a = p.parse_args()
     if not shutil.which("magick"):
         sys.exit("需要 ImageMagick（brew install imagemagick）：截图用它转成 sRGB 并压缩")

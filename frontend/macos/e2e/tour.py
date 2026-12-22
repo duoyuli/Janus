@@ -3,8 +3,8 @@
 (docs/operations/20261206-e2e_tests.md#tour).
 
 On the screenshots' demonstration data (screenshots.py), with the scripted agent doing the work,
-the steward notes a promise made in Claude Code as a follow-up for the ledger team; it goes to the
-team, the lead breaks it down, the collaborators work and verify, the lead asks one question, the
+the steward notes a promise made in Claude Code as a follow-up for the ledger project; it goes to
+its team, the lead breaks it down, the collaborators work and verify, the lead asks one question, the
 team delivers and the delivery is accepted. At each of these moments the app reads every page the
 demonstration shows, and keeps what the server answered (`tour-mark`, `tour-seal`); the recording,
 `tour-<lang>.json`, is what the app plays back when someone watches the demonstration, with no
@@ -28,22 +28,22 @@ sys.path.insert(0, HERE)
 from screenshots import BASE, TEXTS, Stage, each_language, steward_setup  # noqa: E402
 from lib import ROOT, Failure, say, wait  # noqa: E402
 
-TEAM = "ledger"
+PROJECT = "ledger"
 # What was said in Claude Code, what the person asks the steward, and the follow-up it notes for
-# the ledger team: the same work as the ledger's goal in the screenshots.
+# the ledger project: the same work as the ledger's goal in the screenshots.
 STEWARD = {
     "en": {
         "said": ["I promised Maria the invoice CSV export by Friday, with tests and API docs"],
         "ask": "Who is waiting on me this week?",
         "follow_up": "Add CSV export for invoices, with tests and API docs (Maria is waiting)",
         "reply": "**Maria** is waiting on the invoice CSV export; you promised it by Friday. "
-                 "It is ledger's work, so I noted it for that team: send it from your follow-ups.\n\nBased on: Agent sessions, 1 item",
+                 "It is ledger's work, so I noted it for that project: send it from your follow-ups.\n\nBased on: Agent sessions, 1 item",
     },
     "zh": {
         "said": ["我答应王总周五前给发票加上 CSV 导出，测试和接口文档也要补上"],
         "ask": "这周谁在等我？",
         "follow_up": "给发票加上 CSV 导出，补上测试和接口文档（王总在等）",
-        "reply": "**王总**在等发票的 CSV 导出，你答应了周五前给他。这是 ledger 团队的活，我记成了它的跟进，在跟进页一键就能派过去。\n\n依据：Agent 会话，1 条",
+        "reply": "**王总**在等发票的 CSV 导出，你答应了周五前给他。这是 ledger 的活，我记成了它的跟进，点一下就能派过去。\n\n依据：Agent 会话，1 条",
     },
 }
 
@@ -57,12 +57,12 @@ def friday():
 
 
 def steward(s):
-    """The steward set up on the stage, with the promise noted as a follow-up for the ledger team;
+    """The steward set up on the stage, with the promise noted as a follow-up for the ledger project;
     the follow-up's row as the steward's page lists it."""
     a = STEWARD[s.lang]
     t = copy.deepcopy(s.t)
     t["steward"]["said"] = a["said"]
-    t["steward"]["talk"] = [(a["ask"], [("add_follow_up", {"text": a["follow_up"], "due": friday(), "team": TEAM})], a["reply"])]
+    t["steward"]["talk"] = [(a["ask"], [("add_follow_up", {"text": a["follow_up"], "due": friday(), "project": PROJECT})], a["reply"])]
     steward_setup(s.api, t, s.lines)
     s.api("POST", "/api/steward/messages", {"text": a["ask"]}, 120)
     return wait(lambda: next(iter(s.api("GET", "/api/steward")["followUps"]["open"]), None), "管家记下的跟进", 60)
@@ -79,8 +79,8 @@ def frame(app, name, *pages):
     say(f"  {name}")
 
 
-# The pages every frame reads: the steward's, the inbox and the ledger team's home.
-AROUND = [["open steward", "steward-page conversation"], ["steward-page followUps"], ["open inbox"], [f"open home:{TEAM}"]]
+# The pages every frame reads: the steward's, the inbox and the ledger project's.
+AROUND = [["open steward", "steward-page conversation"], ["steward-page followUps"], ["open inbox"], [f"open project:{PROJECT}"]]
 
 
 def run_pages(run, *tabs):
@@ -97,7 +97,7 @@ def record(s, out):
     frame(app, "start", *AROUND)
 
     # The follow-up goes to the team as the person sends it from its sheet.
-    run = s.api("POST", f"/api/steward/follow-ups/{row['id']}/send", {"to": "team", "team": TEAM, "goal": row["goal"]})["run"]
+    run = s.api("POST", f"/api/steward/follow-ups/{row['id']}/send", {"goal": row["goal"], "project": PROJECT, "who": {"preset": "dev"}})["run"]
     s.lead(run, "orchestrate", {"subtasks": t["subtasks"]})
     for memory in t["memories"]:
         s.lead(run, "remember", memory)
