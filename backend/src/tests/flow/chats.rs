@@ -473,6 +473,13 @@ async fn a_chat_is_deleted_with_its_directory() {
     std::fs::create_dir_all(config.join("session-env").join(&sid)).unwrap();
     std::fs::write(&transcript, "{}").unwrap();
     std::fs::write(&other, "{}").unwrap();
+    // The session moved here from another account, which kept its copy.
+    let before = janus_agents::testkit::test_agent("before", "claude", json!({}));
+    h.app.k.db.put_config(ConfigKind::Agent, "before", &before, now_ms()).unwrap();
+    let left_behind = h.app.k.cfg.layout.agent_config("before");
+    let left_behind = left_behind.join("projects/-chat").join(format!("{sid}.jsonl"));
+    std::fs::create_dir_all(left_behind.parent().unwrap()).unwrap();
+    std::fs::write(&left_behind, "{}").unwrap();
 
     assert!(h.app.holding.delete_record(&id).await.is_ok(), "an open chat can be deleted");
     for (path, what) in [(&dirs.work, "its directory"), (&dirs.data, "its bundle"), (&dirs.logs, "its logs")] {
@@ -482,6 +489,7 @@ async fn a_chat_is_deleted_with_its_directory() {
         !transcript.exists() && !config.join("session-env").join(&sid).exists(),
         "the agent's record of it goes too"
     );
+    assert!(!left_behind.exists(), "and what the account before kept");
     assert!(other.exists(), "another session's record stays");
     assert!(h.app.k.db.record(&id).unwrap().is_none());
     assert!(h.app.solos.solo(&id).is_none());
