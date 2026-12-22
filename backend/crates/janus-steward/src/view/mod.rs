@@ -347,8 +347,8 @@ impl Steward {
                 // What it does without asking, which the person reads before they consent.
                 "actsNote": tr!(
                     l,
-                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；派活先写成草稿，你确认了才开始，除非你在项目页上打开「派活不用我确认」。",
-                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: the paths not shared with agents do not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; work is drafted first and starts once you confirm, unless you turn that off for a project."
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away."
                 ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {

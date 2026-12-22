@@ -12,7 +12,7 @@ from scenarios.steward import ask, call, press, same_view, shot, stand_in_sideca
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给项目的团队：管家页的「今天」按五步说明怎样交活，写明管家看到什么、发给谁；新建的项目不用打开什么，管家就能在里面起草，「派活不用我确认」默认关着；对话里和「今天」列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；「今天」列出最近交出去的任务；管家记下的跟进认出是哪个项目的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；在项目页打开「派活不用我确认」后，管家直接派出，不留草稿，同一句话只派一次，回答下面写着派了什么、能打开和停止那个任务，点「停止」任务就停下；临时对话仍先起草；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给项目的团队：管家页的「今天」按五步说明怎样交活，写明管家看到什么、发给谁；新建的项目不用打开什么，管家就能在里面起草，「让管家直接开工」默认关着；对话里和「今天」列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你审批 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，对话里随即写一句派给了哪个任务，再回「派N」说它已经派出，「不派」不派；「今天」列出最近交出去的任务；管家记下的跟进认出是哪个项目的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；在项目页打开「让管家直接开工」后，管家直接派出，不留草稿，同一句话只派一次，回答下面写着派了什么、能打开和停止那个任务，点「停止」任务就停下；临时对话仍先起草；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -178,10 +178,13 @@ def run(ctx, c):
     # the answer, to open and to stop; a temporary chat still waits, and so does the project once
     # it is turned off.
     press(ctx, f"steward-auto-dispatch {ws} on", "PUT", "/api/steward/settings", {"autoDispatch": {ws: True}})
-    c(auto() is True, "打开「派活不用我确认」，服务端存下了")
+    c(auto() is True, "打开「让管家直接开工」，服务端存下了")
     if app:
         app.do(f"open project:{ws}", "shot steward-auto-project")
         c(drawn(app.picture("steward-auto-project")), "应用：项目页的「管家」一节画出来了（steward-auto-project.png）")
+        app.do("guide-language en", f"open project:{ws}", "shot steward-auto-project-en")
+        c(drawn(app.picture("steward-auto-project-en")), "应用：英文的这一节也画出来了（steward-auto-project-en.png）")
+        app.do("guide-language zh-Hans")
     # The lead keeps at this one, with its go taken away: it is still there to stop.
     t.fake.remove("lead-go")
     before = {x["id"] for x in runs()}

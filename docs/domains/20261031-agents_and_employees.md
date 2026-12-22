@@ -315,7 +315,7 @@ lead: false
 
 - 保存项目时没有带的字段保持原值，所以客户端可以只改一项。新项目必须有 `who`，和一个文件夹（`path`）或[文件夹从哪里来](#project_from)（`from`）。
 - 移除项目时（`delete_project`）它的值班和记忆一起删除，由各自的监听者处理 `Happened::ProjectGone`。做过的任务和对话留下，它们的快照记着项目当时的 id、名字和文件夹。文件夹不动。
-- 项目的值班、记忆和管家派活要不要确认不存在项目里，各自按项目 id 记着：见[值班](20261121-loops.md)、[项目记忆](20261123-project_memory.md)和[派活不用确认](20261206-steward_projects.md#auto_dispatch)。
+- 项目的值班、记忆和管家派活要不要确认不存在项目里，各自按项目 id 记着：见[值班](20261121-loops.md)、[项目记忆](20261123-project_memory.md)和[让管家直接开工](20261206-steward_projects.md#auto_dispatch)。
 
 <a id="project_from"></a>
 ### 新项目的文件夹从哪里来

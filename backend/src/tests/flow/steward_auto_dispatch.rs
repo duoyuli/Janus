@@ -63,7 +63,7 @@ async fn turned_on_what_the_person_asks_goes_at_once_and_once() {
     assert_eq!(row.origin, RunOrigin::Steward);
     assert!(row.goal.starts_with("修好白屏\n\n用户的原话") && row.goal.contains("「修白屏"), "{}", row.goal);
     let system = std::fs::read_to_string(h.app.k.cfg.layout.steward_tmp().join("start.json")).unwrap();
-    assert!(system.contains("ws（ws）：派活不用确认"), "{system}");
+    assert!(system.contains("ws（ws）：直接开工"), "{system}");
 
     // Under the answer: what went, to open and to stop.
     let mark = |kept: usize| {

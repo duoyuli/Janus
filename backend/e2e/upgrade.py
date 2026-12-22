@@ -446,7 +446,7 @@ def check_steward_projects(home, closed, auto=None):
     db.close()
     rows = {p["id"]: p for p in api("GET", "/api/steward")["projects"]["rows"]}
     check("projects" not in row and row["autoDispatch"] == ([auto] if auto else []) and rows and all(p["autoDispatch"] == (id_ == auto) for id_, p in rows.items()),
-          f"「管家能不能动这个项目」的开关升级后没有了，「派活不用我确认」" + (f"只有打开过的 {auto} 开着" if auto else "每个项目都是关") + f"（{sorted(rows)}）")
+          f"「管家能不能动这个项目」的开关升级后没有了，「让管家直接开工」" + (f"只有打开过的 {auto} 开着" if auto else "每个项目都是关") + f"（{sorted(rows)}）")
     if closed:
         check(closed in rows and "on" not in rows[closed], f"关掉过的 {closed} 和别的项目一样，管家能在里面起草和推进")
 

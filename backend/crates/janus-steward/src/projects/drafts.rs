@@ -222,8 +222,8 @@ impl Steward {
                     let line = self.dispatch_line(&d, l)?;
                     return Ok(tr!(
                         l,
-                        "这个项目的活用户设了不用确认：已经派出，不是草稿。{line}告诉用户派了什么、交给谁、在「今天」的「交出去的」里能打开它，要停就跟你说。",
-                        "The person lets work in this project go without asking them: it went, and is no draft. {line} Tell the person what went and to whom, that it opens from \"Handed off\" in Today, and that they can tell you to stop it."
+                        "用户让你在这个项目里直接开工：已经派出，不是草稿。{line}告诉用户派了什么、交给谁、在「今天」的「交出去的」里能打开它，要停就跟你说。",
+                        "The person lets you start work directly in this project: it went, and is no draft. {line} Tell the person what went and to whom, that it opens from \"Handed off\" in Today, and that they can tell you to stop it."
                     ));
                 }
             }

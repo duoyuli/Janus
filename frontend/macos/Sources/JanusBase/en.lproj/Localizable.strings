@@ -1571,12 +1571,11 @@
 "在 %@ 里做点什么" = "Do something in %@";
 "在 %@ 里做点什么，默认交给 %@" = "Do something in %@; it goes to %@ by default";
 "写一份" = "Write One";
-"派活不用我确认" = "Dispatch without asking me";
-"你对它说了要做的事，它直接派出" = "What you ask it to do is dispatched at once";
-"它先写成草稿，你确认了才派出" = "It drafts first, and dispatches once you confirm";
-"让管家在「%@」里直接派活？" = "Let the steward dispatch work in %@ at once?";
+"让管家直接开工" = "Let the steward start work directly";
+"打开：你让它做的事马上开始。关着：先给你看草稿，你点「派出」才开始。" = "On: what you ask for starts right away. Off: you see a draft first, and it starts when you click Dispatch.";
+"让管家在「%@」里直接开工？" = "Let the steward start work directly in %@?";
 "它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。" = "It may mishear you, pick the wrong project or person, or be misled by words in an email or a web page, and work begins before you have looked.\n\nThe agents doing it change this project's files, run commands and use up your quota. Work done by one person, or in a folder that is not a Git repository, changes the project folder directly. A team in a Git repository changes a copy, merged automatically on delivery when nothing is left unresolved.\n\nStopping halfway does not take back what was done.";
-"允许直接派出" = "Dispatch Without Asking";
+"允许直接开工" = "Let It Start Directly";
 "已移除的项目" = "Removed Project";
 "这个项目已经移除，做过的事还在这里。文件夹没有动，想接着用就再新建一次。" = "This project was removed; what was done is still here. The folder was not touched: add it again to keep working in it.";
 "等你" = "Waiting for You";

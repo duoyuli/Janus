@@ -88,8 +88,8 @@ impl Steward {
                 )),
                 step(tr!(l, "先写成草稿，等你确认", "Drafted first, for your go"), tr!(
                     l,
-                    "目标写成草稿列在对话末尾，可以改目标、项目和谁来做；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。项目页上打开了「派活不用我确认」的项目，直接转交，不停在草稿。",
-                    "The goal is a draft at the end of the conversation: you may edit it, its project and who does it. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it. In a project whose page has \"Dispatch without asking me\" on, it is handed off at once, with no draft."
+                    "目标写成草稿列在对话末尾，可以改目标、项目和谁来做；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。项目页上打开了「让管家直接开工」的项目，马上开始，不停在草稿。",
+                    "The goal is a draft at the end of the conversation: you may edit it, its project and who does it. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it. In a project whose page has \"Let the steward start work directly\" on, it starts right away, with no draft."
                 )),
                 step(tr!(l, "做完了，消息回到对话", "It works, and you hear back"), tr!(
                     l,

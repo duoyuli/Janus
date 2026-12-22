@@ -79,23 +79,23 @@ struct ProjectView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     BlockTitle(L.text("管家"))
                     Line {
-                        TwoLines(L.text("派活不用我确认"), auto ? L.text("你对它说了要做的事，它直接派出") : L.text("它先写成草稿，你确认了才派出"))
+                        TwoLines(L.text("让管家直接开工"), L.text("打开：你让它做的事马上开始。关着：先给你看草稿，你点「派出」才开始。"))
                     } trail: {
-                        Toggle(L.text("派活不用我确认"), isOn: Binding(get: { auto }, set: autoDispatch)).toggleStyle(.janus)
+                        Toggle(L.text("让管家直接开工"), isOn: Binding(get: { auto }, set: autoDispatch)).toggleStyle(.janus)
                     }
                 }
             }
         }
     }
 
-    /// Turn the project's switch for work that goes without asking: on only once the person read
+    /// Turn the project's switch for work the steward starts directly: on only once the person read
     /// what that risks, off at once.
     // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
     private func autoDispatch(_ on: Bool) {
         if on, !confirm(
-            L.text("让管家在「\(project.name)」里直接派活？"),
+            L.text("让管家在「\(project.name)」里直接开工？"),
             L.text("它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。"),
-            ok: L.text("允许直接派出")
+            ok: L.text("允许直接开工")
         ) { return }
         Task { await stores.steward.setAutoDispatch(project.id, on) }
     }

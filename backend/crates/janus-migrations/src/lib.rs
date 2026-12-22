@@ -859,7 +859,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 138,
-        name: "去掉逐个项目「管家能不能在这里派活和推进」的开关（projects）：管家在每个项目里都能起草和推进，关掉过的也一样。每个项目改存「派活不用我确认」（autoDispatch，打开了的项目的 id），已有的项目都是关：派活仍先写成草稿，用户确认了才派出",
+        name: "去掉逐个项目「管家能不能在这里派活和推进」的开关（projects）：管家在每个项目里都能起草和推进，关掉过的也一样。每个项目改存「让管家直接开工」（autoDispatch，打开了的项目的 id），已有的项目都是关：派活仍先写成草稿，用户确认了才派出",
         steps: &[
             Step::Drop { at: Target::Config("steward"), field: "projects" },
             Step::Add { at: Target::Config("steward"), field: "autoDispatch", default: || serde_json::json!([]) },
