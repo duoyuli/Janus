@@ -13,7 +13,7 @@ def by_id(rows, id_):
 
 @scenario("memory")
 def memory(ctx, c):
-    """项目记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、从哪来（用户说的、核对过、推断的）、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在项目里的对话和任务一样能查能记，临时对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的项目的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理由负责人（可以改成别人）开一个整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「项目记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；记忆写着被检索几次，依据的文件没了的标成需要关注；应用的项目页（记忆、来源、检索次数、需要关注的原因、整理删掉的、整理）、项目记忆的弹出框和它的「需要关注的（N）」筛选、记忆的表单和整理页都与服务端一致"""
+    """项目记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、从哪来（用户说的、核对过、推断的）、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在项目里的对话和任务一样能查能记，临时对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的项目的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理由负责人（可以改成别人）开一个整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「项目记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；记忆写着被检索几次，依据的文件没了的标成需要关注；应用的记忆页（记忆、来源、检索次数、需要关注的原因、整理删掉的、整理，和「需要关注的」、种类、搜索几种筛选）、记忆的表单和整理页都与服务端一致"""
     t = ctx.team("memory", members=("m1",), script={"T1": ["hold:t1-go"]})
     other = ctx.team("memory-b", members=("m1",))
     ws = t.project["id"]
@@ -178,48 +178,37 @@ def memory(ctx, c):
         def shown(s):
             return ((s.get("memories") or {}).get(ws) or {}).get("memories") or []
         server = memories()
-        st = ctx.app.until(lambda s: [n["id"] for n in shown(s)] == [m["id"] for m in server], "项目页列出项目记忆", "reload", f"open home:{ws}")
+        st = ctx.app.until(lambda s: [n["id"] for n in shown(s)] == [m["id"] for m in server], "项目页读到项目记忆", f"open project:{ws}", "shot memory-project")
         rows = {n["id"]: n for n in shown(st)}
         c(all(rows[m["id"]]["facts"] == [m[k] for k in ("basisLabel", "origin", "usage", "refsLine", "externalLabel") if m[k]] for m in server),
           "应用：每条记忆旁的来源、检索次数、依据和外部内容标记与服务端一致")
         c(all(rows[m["id"]]["title"] == m["title"] and rows[m["id"]]["hook"] == m["hook"] for m in server)
           and rows[pitfall["id"]]["kind"] in ("坑", "Pitfall") and rows[pitfall["id"]]["source"].startswith(("你 · ", "You · "))
           and "memory 负责人" in rows[howto["id"]]["source"],
-          "应用：项目页的记忆（类型、标题、摘要、来源）与服务端一致")
-        c(all(rows[m["id"]]["tone"] == m["kindTone"] for m in server) and rows[pitfall["id"]]["tone"] == "amber",
-          "应用：记忆类型的颜色是服务端给的（坑是 amber）")
-        c(all(rows[m["id"]]["usage"] == m["usage"] and rows[m["id"]]["attention"] == m["attentionLabel"]
-              and rows[m["id"]]["attentionTone"] == m["attentionTone"] for m in server)
-          and rows[deploy["id"]]["attention"] in ("依据的文件没了", "Its files are gone") and rows[deploy["id"]]["attentionTone"] == "red"
+          "应用：记忆的类型、标题、摘要和来源与服务端一致")
+        c(all(rows[m["id"]]["usage"] == m["usage"] and rows[m["id"]]["attention"] == m["attentionLabel"] for m in server)
+          and rows[deploy["id"]]["attention"] in ("依据的文件没了", "Its files are gone")
           and rows[howto["id"]]["attention"] == "" and rows[pitfall["id"]]["attention"] == "",
-          f"应用：每条记忆写着被检索几次、需要关注的原因和颜色，与服务端一致（{rows[deploy['id']]['attention']}）")
-        st = ctx.app.do(f"open home:{ws}", "shot memory-home")
-        c(st.get("screen") == f"home:{ws}"
-          and [n["id"] for n in shown(st)] == [m["id"] for m in server]
-          and (st.get("home") or {}).get("memory") in (f"{len(server)} 条记忆", f"{len(server)} memories")
-          and drawn(ctx.app.picture("memory-home")),
-          f"应用：项目首页名称旁的项目记忆写着 {len(server)} 条记忆，记忆与服务端一致（memory-home.png）")
-        # The popover of the memory tile: each row's count and reason as the server words and colours
-        # them, and 「需要关注的（N）」 leaving only those memories.
-        def panel(s):
-            return s.get("memoryPanel") or {}
-        attention = [m for m in server if m["attentionLabel"]]
-        rows_of = lambda listed: [(n["id"], n["usage"], n["attention"], n["attentionTone"]) for n in listed]
-        expect = lambda ms: [(m["id"], m["usage"], m["attentionLabel"], m["attentionTone"]) for m in ms]
-        st = ctx.app.do(f"open home:{ws}", f"memory-panel {ws}", "shot memory-panel")
-        c(panel(st).get("shown") is True and rows_of(panel(st)["listed"]) == expect(server)
-          and panel(st)["filter"] in (f"需要关注的（{len(attention)}）", f"Needs Attention ({len(attention)})")
-          and drawn(ctx.app.picture("memory-panel")),
-          f"应用：项目记忆的弹出框逐条写着被检索几次、需要关注的原因和颜色，与服务端一致，底下是「需要关注的（{len(attention)}）」（memory-panel.png）")
-        st = ctx.app.do(f"open home:{ws}", f"memory-panel {ws} attention", "shot memory-panel-attention")
-        c(panel(st).get("shown") is True and panel(st)["onlyAttention"] is True and rows_of(panel(st)["listed"]) == expect(attention)
-          and [n["id"] for n in panel(st)["listed"]] == [deploy["id"]] and panel(st)["listed"][0]["attentionTone"] == "red"
-          and panel(st)["filter"] in ("看全部记忆", "Show All Memories") and drawn(ctx.app.picture("memory-panel-attention")),
-          f"应用：点「需要关注的」后弹出框只剩需要关注的记忆，链接换成「看全部记忆」（{panel(st).get('filter')}，memory-panel-attention.png）")
-        st = ctx.app.do("open inbox", f"open home:{ws}")
-        c(st.get("memoryPanel") is None, "应用：离开项目页弹出框就关了，回来时不会自己再弹出")
+          f"应用：每条记忆写着被检索几次和需要核对的原因，与服务端一致（{rows[deploy['id']]['attention']}）")
+        c(drawn(ctx.app.picture("memory-project")), "应用：项目页的项目记忆一节画出来了（memory-project.png）")
+        # The memory page: everything, only what needs a check, a kind, and words to look for.
+        attention = [m["id"] for m in server if m["attentionLabel"]]
+        st = ctx.app.do(f"open memory:{ws}", "memory-filter all", "shot memory-page")
+        c(st["memoryListed"] == [m["id"] for m in server] and drawn(ctx.app.picture("memory-page")),
+          f"应用：项目记忆页列出全部 {len(server)} 条（memory-page.png）")
+        st = ctx.app.do(f"open memory:{ws}", "memory-filter attention", "shot memory-page-attention")
+        c(st["memoryListed"] == attention == [deploy["id"]] and drawn(ctx.app.picture("memory-page-attention")),
+          "应用：选「需要核对」后只剩依据的文件没了的那条（memory-page-attention.png）")
+        st = ctx.app.do(f"open memory:{ws}", "memory-filter pitfall")
+        c(st["memoryListed"] == [pitfall["id"]], "应用：选「坑」后只剩这一类")
+        st = ctx.app.do(f"open memory:{ws}", "memory-filter all 7878")
+        c(st["memoryListed"] == [m["id"] for m in server if "7878" in m["title"] + m["hook"] + m["body"]] and pitfall["id"] in st["memoryListed"],
+          f"应用：按「7878」找到写着它的记忆（{len(st['memoryListed'])} 条）")
+        ctx.app.do("open inbox")
+        st = ctx.app.do(f"open memory:{ws}")
+        c(st["memoryListed"] == [m["id"] for m in server], "应用：离开记忆页再回来，又列出全部")
         # One batch: scenarios running beside this one move the app between batches.
-        st = ctx.app.do(f"open home:{ws}", f"memory {howto['id']}", "shot memory-editor")
+        st = ctx.app.do(f"open memory:{ws}", f"memory {howto['id']}", "shot memory-editor")
         c(st["editingMemory"] == howto["id"] and drawn(ctx.app.picture("memory-editor")), "应用：记忆的表单打开了这条记忆（memory-editor.png）")
         ctx.app.do("close-sheet")
 
@@ -274,7 +263,7 @@ def memory(ctx, c):
         c(entry["canWait"] and entry["title"] in ("项目记忆整理好了", "Project memory consolidated"), "应用：收件箱里是「项目记忆整理好了」，可以推迟，看过可以忽略")
         # The project page lays the window out as every page should: the sidebar and the page fill
         # its height, side by side.
-        home = ctx.app.do(f"open home:{ws}")["mainLayout"]
+        home = ctx.app.do(f"open project:{ws}")["mainLayout"]
         st = ctx.ui(c, consolidation, lambda run, s: run["consolidation"] and (run.get("consolidated") or {}).get("forgotten") == 1, "整理页显示整理的结果")
         st = ctx.app.do(f"open {ctx.owner(consolidation)}:{consolidation}", "shot memory-consolidation")
         c(drawn(ctx.app.picture("memory-consolidation")), "应用：整理页画出来了（memory-consolidation.png）")
@@ -286,15 +275,14 @@ def memory(ctx, c):
         st = ctx.app.until(lambda s: [x["id"] for x in ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("changes", [])] == [howto["id"], extra]
                            and ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("canUndo") is True,
                            "整理页列出改了的记忆", f"open {ctx.owner(consolidation)}:{consolidation}")
-        drawn_tones = [x["tone"] for x in st["consolidationChanges"][consolidation]["changes"]]
-        c(drawn_tones == [x["tone"] for x in changes["changes"]] == ["blue", "red"],
-          f"应用：整理页逐条列出改了的记忆，可以撤销，与服务端一致；改写是蓝色、并掉的是红色（{drawn_tones}）")
+        did = [x["did"] for x in st["consolidationChanges"][consolidation]["changes"]]
+        c(did == [x["did"] for x in changes["changes"]], f"应用：整理页逐条列出改了的记忆和改了什么，可以撤销，与服务端一致（{did}）")
         server = memories()
         st = ctx.app.until(lambda s: ((s.get("memories") or {}).get(ws) or {}).get("last") == consolidation
                            and [n["id"] for n in ((s.get("memories") or {}).get(ws) or {}).get("memories", [])] == [m["id"] for m in server]
                            and ((s.get("memories") or {}).get(ws) or {}).get("takenOut") == [extra],
-                           "项目页跟上整理的结果", f"open home:{ws}")
-        c(True, "应用：项目页的记忆、整理删掉的和上次整理跟上了服务端")
+                           "记忆页跟上整理的结果", f"open memory:{ws}")
+        c(True, "应用：记忆页的记忆、整理删掉的和上次整理跟上了服务端")
 
     # Undoing the consolidation: the memory it rewrote goes back, once only.
     undone = ctx.api("POST", f"/api/memories/consolidations/{consolidation}/undo")

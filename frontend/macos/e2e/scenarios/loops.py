@@ -4,12 +4,12 @@ import json
 
 from app import drawn
 from lib import Failure, Mcp, wait
-from scenarios import scenario
+from scenarios import listed, scenario
 
 
 @scenario("loops")
 def loops(ctx, c):
-    """项目的值班：谁来值班、发现要改的交给谁都要选；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒、删除；移除项目时它的值班一起删除、派出的任务留在「已移除」里；应用的项目页（待处理里的值班、不重复的记录）、侧栏的数字和值班页（派出的任务和数量、会话里每次开工和收工的时刻）都与服务端一致"""
+    """项目的值班：谁来值班、发现要改的交给谁都要选；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒、删除；移除项目时它的值班一起删除、派出的任务留在「已移除」里；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
     t = ctx.team("loops", members=("m1",))
     ws = t.project["id"]
     preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5")
@@ -102,28 +102,27 @@ def loops(ctx, c):
     c(not err and told and "来自项目的值班" in told[-1]["data"]["text"] and "全角空格" in told[-1]["data"]["text"],
       f"同一个 key 再派时，值班的补充转给进行中的派出任务的负责人，写明来自值班（{text[:40]}）")
     if ctx.app:
-        def row(s):
-            return next((r for r in (s.get("histories") or {}).get(ws, []) if r["id"] == dispatched), None)
-        ctx.app.until(lambda s: (row(s) or {}).get("origin") == "loop", "项目的记录标出来自值班", "reload", f"open home:{ws}")
-        st = ctx.app.until(lambda s: any(l["id"] == loop_id and l["wakes"] == view()["status"]["wakes"] and l["schedule"] in ("每小时", "Every hour")
-                                         for l in s.get("loops", [])), "项目页列出值班和它的时间表", f"open home:{ws}")
-        c(loop_id in ((st.get("home") or {}).get("loops") or []), "应用：值班列在项目页右边的值班一栏")
-        ctx.app.do("shot loops-home")
-        c(drawn(ctx.app.picture("loops-home")), "应用：项目页的值班一节和来自值班的记录画出来了（loops-home.png）")
+        ctx.app.until(lambda s: listed(s, ws)[dispatched]["origin"] == "loop", "侧栏里派出的任务标出来自值班", f"open project:{ws}")
+        ctx.app.until(lambda s: any(l["id"] == loop_id and l["wakes"] == view()["status"]["wakes"] and "每小时" in l["when"] for l in s["loops"])
+                      and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["count"] == 1,
+                      "应用读到值班和它的时间表，侧栏的项目下有值班一行")
+        ctx.app.do(f"open project:{ws}", "shot loops-project")
+        c(drawn(ctx.app.picture("loops-project")), "应用：项目页的值班一节和来自值班的记录画出来了（loops-project.png）")
         ctx.app.do(f"loop-new {ws}", "shot loop-editor", "close-sheet")
         c(drawn(ctx.app.picture("loop-editor")), "应用：新建值班的表单画出来了（loop-editor.png）")
-        # Its page lists what it dispatched as the server has it, with the count in its header.
-        listed = [{"id": r["id"], "key": r["dispatchKey"], "status": r["status"]} for r in ctx.api("GET", f"/api/records?loop={loop_id}")["records"]]
-        page = ctx.app.until(lambda s: ((s.get("run") or {}).get("loop") or {}).get("dispatched") == listed
-                             and s["run"]["loop"]["dispatchedCount"] == len(listed), "值班页列出派出的任务", f"open {ctx.owner(run)}:{run}")
-        c(page["run"]["loop"]["title"] == v["title"], "应用：值班页的派出任务、数量和名字与服务端一致")
+        # The project's Loops page, on this one: what each wake did as the server has it.
+        served = ctx.api("GET", f"/api/loops/{loop_id}/log?limit=20&lang=zh")
+        page = ctx.app.until(lambda s: s["loopLog"] == {"loop": loop_id, "wakes": served}, "值班页逐次列出它做了什么", f"loop {loop_id}", "shot loops-page")
+        c(page["screen"] == f"loops:{ws}" and served and drawn(ctx.app.picture("loops-page")),
+          f"应用：项目的值班页逐次列出它做了什么，和服务端一致（{len(served)} 次；loops-page.png）")
         # Each wake is marked in its session where the server recorded it: which one, when and why it
         # started; when it ended, how long it took and when the next one is.
         def marked(s):
             server = [e for e in events() if e["type"] in ("loop.woke", "loop.slept")]
             got = ((s.get("run") or {}).get("loop") or {}).get("marks") or []
             return [(m["seq"], m["type"]) for m in got] == [(e["seq"], e["type"]) for e in server] and (server, got)
-        page = ctx.app.until(marked, "值班页的会话标出每次开工和收工", f"open {ctx.owner(run)}:{run}")
+        page = ctx.app.until(marked, "值班的会话标出每次开工和收工", f"open {ctx.owner(run)}:{run}")
+        c(page["run"]["loop"]["title"] == v["title"], f"应用：值班的会话写着值班的名字（{v['title']}）")
         server, got = marked(page)
         woke, slept = server[0], server[1]
         lines = ctx.api("GET", f"{ctx.at(run)}/view")["lines"]
@@ -136,7 +135,7 @@ def loops(ctx, c):
         drawn_rows = {r["id"] for r in page["run"]["conversation"]["rows"]}
         c(any(m["seq"] in drawn_rows for m in got), "应用：开工和收工的行画在会话里")
         ctx.app.do("shot loop-session")
-        c(drawn(ctx.app.picture("loop-session")), "应用：值班页的会话画出来了（loop-session.png）")
+        c(drawn(ctx.app.picture("loop-session")), "应用：值班的会话画出来了（loop-session.png）")
 
     # A question goes to the inbox; the answer wakes the Loop.
     text, err = janus.call("ask_user", {"question": "先修哪个？", "why": "只有你知道优先级", "options": ["导出", "设置"]})
@@ -145,23 +144,17 @@ def loops(ctx, c):
     if ctx.app:
         s = ctx.app.until(lambda s: any(e["run"] == run and e["kind"] == "question" for e in s["pending"]), "问题进了收件箱", "open inbox")
         c(True, "应用：值班的问题在收件箱里")
-        # The project page lists it under 待处理 as the Loop's row, the sidebar counts it, and no
-        # run is listed both there and in the run records.
+        # The sidebar counts it on the project's Loops line and in the project's number.
         mine = [e for e in s["pending"] if e["run"] == run]
-        home = ctx.app.until(lambda h: any(w["loop"] == loop_id for w in ((h.get("home") or {}).get("waiting") or [])),
-                             "项目页的待处理列出值班", "reload", f"open home:{ws}")
-        w = next(w for w in home["home"]["waiting"] if w["loop"] == loop_id)
-        c(w["run"] == run and w["items"] == len(mine) and (len(mine) > 1 or w["label"] in ("等你拍板", "Your Call")),
-          f"应用：项目页的待处理有值班这一行，写它在等什么（{w['label']}）")
-        here = sum(x["items"] for x in home["home"]["waiting"])
-        c(home["sidebar"].get(ws) == here == len([e for e in home["pending"] if e["run"] in {x["run"] for x in home["home"]["waiting"]}]),
-          f"应用：侧栏的项目数字算上值班的事，和项目页一致（{here}）")
-        c(not {x["run"] for x in home["home"]["waiting"]} & set(home["home"]["records"]), "应用：待处理的任务不在记录里重复列出")
-        ctx.app.do("shot loops-waiting")
-        c(drawn(ctx.app.picture("loops-waiting")), "应用：项目页待处理里的值班画出来了（loops-waiting.png）")
+        group = lambda h: next(g for g in h["sidebar"]["projects"] if g["id"] == ws)
+        served = lambda: next(p for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] if p["id"] == ws)
+        side = ctx.app.until(lambda h: group(h)["loops"]["waiting"] == len(mine) and group(h)["waiting"] == served()["waiting"],
+                             "侧栏的值班一行和项目的数字算上这个问题", f"open project:{ws}", "shot loops-waiting")
+        c(group(side)["waiting"] >= len(mine) and drawn(ctx.app.picture("loops-waiting")),
+          f"应用：侧栏的值班一行写着有几件等你（{group(side)['loops']}），项目的数字也算上它（{group(side)['waiting']}，loops-waiting.png）")
         ctx.app.until(lambda s: any(i["key"] == asked["data"]["key"] for i in (s.get("run") or {}).get("inbox", [])),
-                      "值班页也能回答这个问题", f"open {ctx.owner(run)}:{run}")
-        c(True, "应用：值班页列出待回答的问题")
+                      "值班的会话里也能回答这个问题", f"open {ctx.owner(run)}:{run}")
+        c(True, "应用：值班的会话里列出待回答的问题")
         # Answer with the inbox's first quick answer, as the person would.
         s = ctx.app.do("open inbox")
         key = next(e["key"] for e in s["pending"] if e["run"] == run and e["kind"] == "question")
@@ -179,7 +172,7 @@ def loops(ctx, c):
     c(paused["state"] == "paused" and paused["status"]["phase"] == "paused" and paused["status"]["nextWakeAt"] is None, "暂停后没有下次醒来的时刻")
     if ctx.app:
         ctx.ui(c, run, lambda r, s: any(l["id"] == loop_id and l["phase"] == "paused" for l in s.get("loops", [])),
-               "值班页显示已暂停", pages=("workbench",))
+               "值班的会话显示已暂停", pages=("talk",))
     mark = last_seq()
     ctx.api("POST", f"/api/loops/{loop_id}/wake", {})
     wake_for("manual", mark, "暂停时手动唤醒")
@@ -207,14 +200,15 @@ def loops(ctx, c):
     other = ctx.api("POST", f"/api/projects/{ws}/loops", {"prompt": "每天早上看一眼", "schedule": {"cron": "0 9 * * *"}, "by": by, "to": None})
     c(other["toName"] == "只告诉我", f"发现了只告诉用户的值班也写明（{other['toName']}）")
     if ctx.app:
-        ctx.app.until(lambda s: any(l["id"] == other["id"] for l in s["loops"]) and ws in [w["id"] for w in s["teams"]],
+        ctx.app.until(lambda s: any(l["id"] == other["id"] for l in s["loops"]) and ws in [p["id"] for p in s["projects"]],
                       "应用列出项目和它的第二个值班", "open inbox")
     ctx.api("DELETE", f"/api/setup/projects/{ws}")
     if ctx.app:
         # Only read: the global stream's `projects` and `loop` are what the app follows.
-        ctx.app.until(lambda s: ws not in [w["id"] for w in s["teams"]] and not any(l["team"] == ws for l in s["loops"]),
-                      "移除项目后，应用不刷新就不再列出它和它的值班")
-        c(True, "应用：移除项目后，不用刷新，项目和它的值班从应用里消失")
+        ctx.app.until(lambda s: ws not in [p["id"] for p in s["projects"]] and not any(l["project"] == ws for l in s["loops"])
+                      and [r["id"] for g in s["sidebar"]["removed"] if g["id"] == ws for r in g["records"]] == [dispatched],
+                      "移除项目后，应用不刷新就不再列出它和它的值班，派出的任务归在「已移除」里")
+        c(True, "应用：移除项目后，不用刷新，项目和它的值班从应用里消失，派出的任务归在侧栏的「已移除」里")
     wait(lambda: not ctx.api("GET", f"/api/loops?project={ws}")["loops"] and ctx.api_error("GET", f"/api/solos/{other['solo']}")[0] == 404,
          "移除项目后它的值班和值班的会话被删掉", 30)
     c(True, "移除项目，它的值班和值班的会话一起删除")

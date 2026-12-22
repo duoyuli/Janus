@@ -3,7 +3,7 @@
 import os
 
 from lib import paths_with, subtask, wait
-from scenarios import scenario
+from scenarios import listed, scenario
 
 
 @scenario("controls")
@@ -71,7 +71,7 @@ def controls(ctx, c):
     c(t2 and t2[-1]["state"] == "cancelled", f"用量账本把进行中的 T2 尝试记为已取消：{[a['state'] for a in t2]}")
     code, _ = run.act_error("cancel")
     c(code == 400, f"已取消的 Run 不能再取消（{code}）")
-    ctx.ui(c, run.id, lambda r, s: r["status"] == "cancelled", "Run 显示已停止", pages=("workbench",))
+    ctx.ui(c, run.id, lambda r, s: r["status"] == "cancelled", "Run 显示已停止", pages=("talk",))
     # Its sessions wrote nothing: no patch, and the answer says none (the patch is in worktrees).
     gone = ctx.api("DELETE", ctx.at(run.id))
     patch = os.path.join(ctx.home, "data", "deleted-runs", f"{run.id}.patch")
@@ -83,7 +83,8 @@ def controls(ctx, c):
     left = [p for p in paths_with(ctx.home, run.id) if os.sep + os.path.join("data", "deleted-runs") + os.sep not in p]
     c(not left, f"删除后 Janus home 中没有留下这个 Run 的任何东西（输出、日志、资源包、worktree）：{left}")
     if ctx.app:
-        ctx.app.until(lambda s: run.id not in [x["id"] for x in s["runs"]], "应用的 Run 列表不再有它", "reload", f"open home:{t.project['id']}")
+        ctx.app.until(lambda s: any(p["id"] == t.project["id"] for p in s["sidebar"]["projects"]) and run.id not in listed(s, t.project["id"]),
+                      "应用侧栏的项目里不再有它", "reload", f"open project:{t.project['id']}")
         c(True, "应用：删除的 Run 不再出现")
 
     # Delivered while paused: the delivery ends the pause, so the card shows the delivery and
@@ -101,4 +102,4 @@ def controls(ctx, c):
       and not ok["pause"] and not ok["resume"] and ok["accept"],
       f"暂停中交付的 Run 显示已交付、等你验收，不再暂停（{view['capsule']['text']}，{ok}）")
     ctx.ui(c, held.id, lambda r, s: r["status"] == "delivered" and not r["paused"] and r["capsule"] == view["capsule"]["text"],
-           "暂停中交付的任务显示已交付、等你验收，不显示已暂停", pages=("workbench",))
+           "暂停中交付的任务显示已交付、等你验收，不显示已暂停", pages=("talk",))

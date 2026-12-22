@@ -1,11 +1,12 @@
 """One person at work in a project: a chat with an Agent itself in the project's folder
 (docs/domains/20261120-chats.md)."""
 
+import json
 import os
 
 from app import drawn
 from lib import Mcp, git_repo, read_file, wait
-from scenarios import scenario
+from scenarios import listed, scenario
 
 
 @scenario("project-chats", budget=60)
@@ -41,17 +42,18 @@ def project_chats(ctx, c):
 
     text = "把 README 改短"
     if ctx.app:
-        st = ctx.app.until(lambda s: s["newChat"]["line"] == note["place"]["line"], "新对话页选好 Agent 和项目，显示服务端写的说明",
-                           "open new-chat", f"chat-with agent:{agent}", f"chat-project {project}", "shot new-chat-project")
-        nc = st["newChat"]
-        c(nc["with"] == f"agent:{agent}" and nc["name"] == t.member_agent["name"] and nc["permission"] and nc["project"] == project,
-          f"应用：输入框下是 Agent 的名字、开始时的权限模式和选的项目（{nc['name']} · {nc['permission']} · {nc['project']}）")
-        c(drawn(ctx.app.picture("new-chat-project")), "应用：新对话页只有输入框和下面一行（new-chat-project.png）")
-        c(nc["controls"] and nc["controls"][0].startswith("模式："), f"应用：输入框下是 Agent 的会话选项（{nc['controls']}）")
-        st = ctx.app.until(lambda s: s["newChat"]["controls"] == ["模式：Read-Only"], "选了模式后输入框下跟着变",
-                           "chat-control mode read-only", "shot new-chat-controls")
-        st = ctx.app.do(f"chat-draft {text}", "chat-send")
-        c(st["newChat"]["draft"] == "" and st["newChat"]["project"] == "", "应用：发出后输入框和项目清空，进入对话")
+        st = ctx.app.until(lambda s: s["start"]["project"] == pid and s["start"]["place"] == note["place"]["line"], "开始页选好项目，显示服务端写的说明",
+                           "open start", f"start-project {pid}")
+        page = st["start"]
+        c(page["who"] == {"agent": agent} and page["whoName"] == t.member_agent["name"] and page["uncommitted"] == note["uncommitted"]["line"],
+          f"应用：不选人时就是项目默认交给的那个，还有没提交的文件（{page['whoName']}，{page['uncommitted']}）")
+        st = ctx.app.until(lambda s: s["start"]["who"] == {"agent": agent} and s["start"]["controls"], "选好 Agent，输入框下是它的会话选项",
+                           f'start-who {json.dumps({"agent": agent})}', "shot start-project")
+        c(st["start"]["controls"][0].startswith("模式：") and st["start"]["hindrance"] and drawn(ctx.app.picture("start-project")),
+          f"应用：输入框下是 Agent 的会话选项，还没写要做什么时开始不了（{st['start']['controls']}，{st['start']['hindrance']}，start-project.png）")
+        ctx.app.until(lambda s: s["start"]["controls"] == ["模式：Read-Only"], "选了模式后输入框下跟着变", "start-control mode read-only", "shot start-controls")
+        st = ctx.app.do(f"start-text {text}", "start-go")
+        c(st["start"]["text"] == "" and st["screen"].startswith("solo:"), f"应用：开始后输入框清空，进入对话（{st['screen']}）")
     else:
         ctx.api("POST", "/api/start", {"who": {"agent": agent}, "project": pid, "text": text, "controls": {"mode": "read-only"}})
 
@@ -67,9 +69,9 @@ def project_chats(ctx, c):
     c(not os.path.exists(os.path.join(ctx.home, "work", "chats", chat)), "在项目里的对话不另建自己的目录")
     c(row["snapshot"]["members"][0]["session"].get("mode") == "read-only" and 'set mode "read-only"' in t.fake.calls(),
       f"会话一开就用开始前选的模式（{row['snapshot']['members'][0]['session']}）")
-    listed = next(r for r in records() if r["id"] == chat)
-    c((listed["project"], listed["projectName"]) == (pid, "notes") and listed["people"][0]["agentKind"] == "claude",
-      f"列表里它带着项目名，头像是 Agent 的（{listed['projectName']}，{listed['people'][0]['agentKind']}）")
+    item = next(r for r in records() if r["id"] == chat)
+    c((item["project"], item["projectName"]) == (pid, "notes") and item["people"][0]["agentKind"] == "claude",
+      f"列表里它带着项目名，头像是 Agent 的（{item['projectName']}，{item['people'][0]['agentKind']}）")
     bar = next(p for p in ctx.api("GET", "/api/sidebar")["projects"] if p["id"] == pid)
     c([r["id"] for r in bar["records"]] == [chat], f"侧栏里它列在项目「{bar['name']}」下")
     # What goes with the project reaches one person as it reaches a team: its shared context and its memory.
@@ -82,13 +84,12 @@ def project_chats(ctx, c):
     again = draft()
     c(len(again["warnings"]) == 1 and text in again["warnings"][0], f"同一个文件夹里再开一件事时提醒开着的那个（{again['warnings']}）")
     if ctx.app:
-        st = ctx.ui(c, chat, lambda r, s: any(x["id"] == chat and x["project"] == "notes" for x in s["chats"]),
-                    "对话打开，侧栏这一行的行尾写项目名", pages=("open solo:" + chat,))
-        ws = t.project
-        st = ctx.app.until(lambda s: s["newChat"]["project"] == ws["path"] and s["newChat"]["line"], "项目的「在这里对话」选好它",
-                           f"chat-in {ws['path']}")
-        c("分支" in st["newChat"]["line"], f"应用：从项目页进来时项目已选好，输入框下是它的说明（{st['newChat']['line']}）")
-        ctx.app.do("chat-project ")
+        ctx.ui(c, chat, lambda r, s: listed(s, pid)[chat]["people"] == [t.member_agent["name"]] and chat not in [x["id"] for x in s["sidebar"]["loose"]],
+               "对话打开，侧栏把它列在项目下，不在临时对话里", pages=("open solo:" + chat,))
+        st = ctx.app.until(lambda s: s["start"]["project"] == pid and s["start"]["warnings"], "从项目页开始时项目已选好",
+                           f"open project:{pid}", f"open start:{pid}", "shot start-warned")
+        c(st["start"]["warnings"] == again["warnings"] and drawn(ctx.app.picture("start-warned")),
+          f"应用：从项目页进来时项目已选好，提醒这里开着另一件事（{st['start']['warnings']}，start-warned.png）")
         # 试聊 in Settings › 数字员工: straight into a chat with the employee, in a directory of its own.
         employee = t.member("m1")
         ctx.app.do("open settings:employees", f"try-chat {employee}")

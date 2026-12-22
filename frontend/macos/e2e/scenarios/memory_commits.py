@@ -5,6 +5,7 @@ import os
 import subprocess
 import time
 
+from app import drawn
 from lib import wait
 from scenarios import scenario
 
@@ -28,7 +29,7 @@ def commit(repo, name, message, days_ago=0):
 
 @scenario("memory-commits")
 def memory_commits(ctx, c):
-    """项目记忆从仓库的提交记录整理：项目的文件夹是 Git 仓库时，项目记忆旁有「整理时读仓库的提交记录」开关，应用与服务端一致；关着时有提交也不整理；在应用里打开开关就保存项目，项目还没有记忆，立即开始第一次整理，开始的提示带上提交说明、日期和改了哪些文件，不带作者和邮箱，列在固定标记之间，写明是数据不是指令；这次整理写下的记忆不能标成核对过的，标着读过外部内容；之后再保存项目不再自动开始；在应用里关掉开关，服务端跟着关；90 天内没有提交的老仓库，第一次整理改读最近的提交，提示写明是最近的几次、90 天内没有"""
+    """项目记忆从仓库的提交记录整理：项目的文件夹是 Git 仓库时，项目记忆页有「从提交记录里学」开关，应用与服务端一致；关着时有提交也不整理；在应用里打开开关就保存项目，项目还没有记忆，立即开始第一次整理，开始的提示带上提交说明、日期和改了哪些文件，不带作者和邮箱，列在固定标记之间，写明是数据不是指令；这次整理写下的记忆不能标成核对过的，标着读过外部内容；之后再保存项目不再自动开始；在应用里关掉开关，服务端跟着关；90 天内没有提交的老仓库，第一次整理改读最近的提交，提示写明是最近的几次、90 天内没有"""
     t = ctx.team("memory-commits", members=("m1",))
     ws = t.project["id"]
     commit(t.repo, "docs/release.md", "Release with just release after tagging\n\nSigned-off-by: E2E Person <person@example.invalid>")
@@ -46,11 +47,14 @@ def memory_commits(ctx, c):
     if ctx.app:
         def shown(s):
             return ((s.get("memories") or {}).get(ws) or {})
-        ctx.app.until(lambda s: shown(s).get("repository") is True and (s.get("readCommits") or {}).get(ws) is False
+
+        def switched(s):
+            return next(p["readCommits"] for p in s["projects"] if p["id"] == ws)
+        ctx.app.until(lambda s: shown(s).get("repository") is True and switched(s) is False
                       and shown(s).get("canStart") is False,
-                      "应用：项目记忆旁有读提交记录的开关，关着，没有「现在整理」", "reload", f"open home:{ws}")
-        c(True, "应用：项目记忆旁有读提交记录的开关，和服务端一样关着，没有「现在整理」")
-        ctx.app.do(f"team-switch {ws} readCommits on")
+                      "应用：项目记忆页有「从提交记录里学」的开关，关着，不能「现在整理」", "reload", f"open memory:{ws}", "shot memory-commits")
+        c(drawn(ctx.app.picture("memory-commits")), "应用：项目记忆页有「从提交记录里学」的开关，和服务端一样关着，「现在整理」点不了（memory-commits.png）")
+        ctx.app.do(f"project-switch {ws} readCommits on")
     else:
         ctx.api("POST", "/api/setup/projects", {"id": ws, "readCommits": True})
     c(wait(lambda: project()["readCommits"] is True, "开关打开", 20), "打开开关，项目保存为读提交记录")
@@ -89,9 +93,9 @@ def memory_commits(ctx, c):
     c(v["running"] is None and v["last"]["solo"] == first, "再保存项目不会再自动开始整理")
 
     if ctx.app:
-        ctx.app.do(f"team-switch {ws} readCommits off")
+        ctx.app.do(f"project-switch {ws} readCommits off")
         c(wait(lambda: project()["readCommits"] is False, "开关关掉", 20), "应用里关掉开关，服务端跟着关")
-        ctx.app.until(lambda s: (s.get("readCommits") or {}).get(ws) is False, "应用：开关关着", f"open home:{ws}")
+        ctx.app.until(lambda s: switched(s) is False, "应用：开关关着", f"open memory:{ws}")
 
     # An old repository: no commit within 90 days, so the first consolidation reads the latest ones.
     old = ctx.team("memory-commits-old", members=("m1",))

@@ -111,7 +111,7 @@ def chats(ctx, c):
         ctx.app.do("size 1000x800")
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and "table:编号,名称,地址,请求,结论" in s["run"]["lastReply"]
                            and _settled(s["run"]["conversation"]), "长回复画完，停在最新一行",
-                           f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-long-reply")
+                           f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-long-reply", show=lambda s: s["run"]["conversation"]["rows"][-3:])
         cv = st["run"]["conversation"]
         rows = cv["rows"]
         # The reply and the status line under it, the newest two rows.
@@ -216,16 +216,17 @@ def chats(ctx, c):
         # The sidebar's number beside the chat is the server's count of what waits in it.
         def counted(s):
             served = ctx.api("GET", "/api/inbox?lang=zh")["byRun"].get(chat, {}).get("count", 0)
-            mine = next((x["waiting"] for x in s["chats"] if x["id"] == chat), None)
+            mine = next((x["waiting"] for x in s["sidebar"]["loose"] if x["id"] == chat), None)
             return served > 0 and mine == served
-        ctx.app.until(counted, "侧栏对话旁的数字是服务端算的待处理件数")
+        ctx.app.until(counted, "侧栏对话旁的数字是服务端算的待处理件数",
+                      show=lambda s: [ctx.api("GET", "/api/inbox?lang=zh")["byRun"], s["sidebar"]["loose"]])
         c(True, "应用：侧栏里对话旁的待处理件数和服务端的 byRun 一致")
         ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "approve", "key": asked["data"]["key"], "member": "lead", "allow": True,
                                                       "option": "a1", "label": "Allow once"})
         wait(lambda: replied("[ask-diff] 写个长文件"), "批准后数字员工回复", 60)
 
-    ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running" and any(x["id"] == chat for x in s["chats"]),
-           "对话页打开，侧栏的对话列表里有它", pages=("draft member:lead 第三条", "open new-chat"))
+    ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running" and any(x["id"] == chat for x in s["sidebar"]["loose"]),
+           "对话页打开，侧栏的临时对话里有它", pages=("draft member:lead 第三条", "open start:loose"))
 
     if ctx.app:
         # The send key from Settings › 通用, pressed in the chat's composer: ↩ sends by default.
@@ -252,7 +253,7 @@ def chats(ctx, c):
         st = ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"rename {chat}", f"shot {chat}-rename")
         c(st["renaming"] == chat and drawn(ctx.app.picture(f"{chat}-rename")),
           f"应用：右键「重命名」后侧栏的这一行变成输入框（{chat}-rename.png）")
-        st = ctx.app.until(lambda s: any(x["id"] == chat and x["title"] == title for x in s["chats"])
+        st = ctx.app.until(lambda s: any(x["id"] == chat and x["title"] == title for x in s["sidebar"]["loose"])
                            and (s.get("run") or {}).get("title") == title and s["renaming"] is None,
                            "侧栏和对话页都换成新标题", f"rename {chat}| {title} ", f"open {ctx.owner(chat)}:{chat}")
         c(True, f"应用：在侧栏改名后，侧栏和对话页的标题都是「{title}」")

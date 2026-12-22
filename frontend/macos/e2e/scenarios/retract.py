@@ -50,11 +50,12 @@ def retract(ctx, c):
     shown = [view["lines"].get(str(r["seq"]), {}) for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "item"]
     served = [i for line in shown if line.get("kind") == "bubbles" for i in line["items"]]
     c([i["via"] for i in served] == ["已撤回"], f"服务端：撤回的消息标着「已撤回」（{[i['via'] for i in served]}）")
+    titled = lambda s: next(r["title"] for r in s["sidebar"]["loose"] if r["id"] == chat)
     if ctx.app:
         st = ctx.ui(c, chat, lambda r, s: r["conversations"]["member:lead"]["retract"] is None
                     and [b["via"] for b in r["conversations"]["member:lead"]["bubbles"]] == [i["via"] for i in served],
                     "撤回的消息在会话里标着「已撤回」，和服务端一致")
-        st = ctx.app.until(lambda s: s["chatTitles"].get(chat) == "", "侧栏的对话标题跟着撤回", f"open {ctx.owner(chat)}:{chat}")
+        st = ctx.app.until(lambda s: titled(s) == "新对话", "侧栏的对话标题跟着撤回", f"open {ctx.owner(chat)}:{chat}")
         c(True, "应用：第一条消息撤回后，侧栏的对话标题回到「新对话」，和服务端一致")
         ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-retracted")
         c(drawn(ctx.app.picture(f"{chat}-retracted")), f"应用：撤回后的会话和输入框画出来了（{chat}-retracted.png）")
@@ -72,7 +73,7 @@ def retract(ctx, c):
     c(not ctx.app or len(sent[0]["data"].get("images", [])) == 1, "应用：撤回时放回输入框的图片随改好的消息一起发出")
     c(ctx.api("GET", ctx.at(chat))["run"]["goal"] == "改好的", "改好的消息成为对话的标题")
     if ctx.app:
-        ctx.app.until(lambda s: s["chatTitles"].get(chat) == "改好的", "侧栏的对话标题换成改好的消息")
+        ctx.app.until(lambda s: titled(s) == "改好的", "侧栏的对话标题换成改好的消息")
         c(True, "应用：侧栏的对话标题换成改好的消息")
     h.act("interrupt", member="lead")
     ctx.api("DELETE", ctx.at(chat))

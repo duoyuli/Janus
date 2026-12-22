@@ -69,13 +69,15 @@ def run(ctx, c):
     r.finish()
     def project():
         return next(x for x in ctx.api("GET", "/api/setup?lang=zh")["projects"] if x["id"] == ws)
+    def shows(on):
+        return lambda s: next(p["aboutYou"] for p in s["projects"] if p["id"] == ws) is on
     c(project()["aboutYou"] is True and project()["aboutYouStatus"] == "带上", f"项目默认带上「关于你」（{project()['aboutYouStatus']}）")
     me = ctx.api("GET", f"/api/steward/wiki/page?name={quote('我')}&lang=zh")
     c(me["aboutYou"] == "现在会带 2 条。", f"「我」页上写着现在带几条（{me['aboutYou']}）")
     if app:
-        st = app.until(lambda s: (s.get("home") or {}).get("aboutYou") == "带上", "项目页的「关于你」写着带上",
-                       f"open home:{ws}", "shot about-you-team")
-        c(drawn(app.picture("about-you-team")), "应用：项目页有「关于你」一块（about-you-team.png）")
+        app.until(shows(True), "项目设置里的「带上关于你」开着", f"open project:{ws}", f"project {ws}", "shot about-you-project")
+        c(drawn(app.picture("about-you-project")), "应用：项目设置里「带上关于你」的开关开着（about-you-project.png）")
+        app.do("close-sheet")
 
     # The project turns it off: what is done in it goes without, alone or as a team; a temporary
     # chat still gets it.
@@ -94,8 +96,11 @@ def run(ctx, c):
     ctx.chat(t.member("m1"), "还在吗")
     c("关于你（" in layers(t.fake)[-1], "项目关掉不影响临时对话")
     if app:
-        app.until(lambda s: (s.get("home") or {}).get("aboutYou") == "已关闭", "项目页的「关于你」写着已关闭",
-                  "reload", f"open home:{ws}")
+        app.until(shows(False), "关掉后应用不刷新也跟着变")
+        app.do(f"project-switch {ws} aboutYou on")
+        wait(lambda: project()["aboutYou"] is True, "在应用里打开，服务端跟着开", 20)
+        app.do(f"project-switch {ws} aboutYou off")
+        c(wait(lambda: project()["aboutYou"] is False, "在应用里关掉，服务端跟着关", 20), "应用：项目设置里的「带上关于你」开关和服务端互相跟着变")
 
     # Settings › 管家 › 隐私: on by default, saying where it goes; off, a new chat goes without.
     setting = ctx.api("GET", "/api/steward?lang=zh")["setup"]["aboutYou"]
