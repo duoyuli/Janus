@@ -56,8 +56,13 @@ impl Solos {
             let _moving = self.registry.revival().await;
             let was_open = self.close_between_turns(&row.id, RecordOp::Project, Parked::Project).await?;
             let own = RecordKind::dirs(row.kind, &self.k.cfg.layout, &row.id).work;
-            let moved = move_files(&own, &folder)?;
-            self.k.db.put_solo_in_project(&row.id, &folder.to_string_lossy(), &json!(ProjectOf::of(&project)))?;
+            let brought = Brought::all(&own, &folder)?;
+            let there = json!(ProjectOf::of(&project));
+            if let Err(err) = self.k.db.put_solo_in_project(&row.id, &folder.to_string_lossy(), &there) {
+                brought.back();
+                return Err(err.into());
+            }
+            let moved = brought.settled(&own);
             self.sessions.record(
                 &row.id,
                 ev(EventKind::RunInProject, Actor::User, format!("放进项目「{}」", project.name)).to(Actor::Lead).data(
@@ -104,25 +109,66 @@ impl Solos {
     }
 }
 
-/// Move what is in `own` into `folder`, top level by top level. A name already taken there is
-/// never overwritten nor merged into: it gets a number (「报告 2.md」). The chat's own `.git` stays
-/// behind, since it would turn the project into another repository.
-fn move_files(own: &Path, folder: &Path) -> Result<Vec<MovedFile>> {
-    let Ok(entries) = std::fs::read_dir(own) else { return Ok(vec![]) };
-    let mut names: Vec<_> = entries.filter_map(|e| Some(e.ok()?.file_name())).filter(|n| n != ".git").collect();
-    names.sort();
-    let mut moved = vec![];
-    for name in names {
-        let (from, name) = (own.join(&name), name.to_string_lossy().into_owned());
-        let what = if from.is_dir() && !from.is_symlink() { Entry::Folder } else { Entry::File };
-        let to = free_place(folder, &name, what);
-        move_entry(&from, &to).with_context(|| format!("「{name}」没能移到 {}", folder.display()))?;
-        let to = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        moved.push(MovedFile { name, to, what });
+/// A chat's files brought into a project's folder, until the chat is there too: all of them, or
+/// none.
+struct Brought(Vec<BroughtFile>);
+
+struct BroughtFile {
+    file: MovedFile,
+    from: PathBuf,
+    to: PathBuf,
+    /// The folder is on another volume: a copy, the original still in its place.
+    copied: bool,
+}
+
+impl Brought {
+    /// Bring what is in `own` into `folder`, top level by top level; when one cannot be, those before
+    /// it go back. A name already taken there is never overwritten nor merged into: it gets a number
+    /// (「报告 2.md」). The chat's own `.git` stays behind, since it would turn the project into
+    /// another repository.
+    fn all(own: &Path, folder: &Path) -> Result<Brought> {
+        let mut brought = Brought(vec![]);
+        let Ok(entries) = std::fs::read_dir(own) else { return Ok(brought) };
+        let mut names: Vec<_> = entries.filter_map(|e| Some(e.ok()?.file_name())).filter(|n| n != ".git").collect();
+        names.sort();
+        for name in names {
+            let (from, name) = (own.join(&name), name.to_string_lossy().into_owned());
+            let what = if from.is_dir() && !from.is_symlink() { Entry::Folder } else { Entry::File };
+            let to = free_place(folder, &name, what);
+            let copied = match bring(&from, &to) {
+                Ok(copied) => copied,
+                Err(err) => {
+                    brought.back();
+                    return Err(err).with_context(|| format!("「{name}」没能移到 {}", folder.display()));
+                }
+            };
+            let called = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            brought.0.push(BroughtFile { file: MovedFile { name, to: called, what }, from, to, copied });
+        }
+        Ok(brought)
     }
-    // Only when nothing stayed behind.
-    let _ = std::fs::remove_dir(own);
-    Ok(moved)
+
+    /// The chat stays where it was: so do its files.
+    fn back(self) {
+        for f in self.0 {
+            let done = if f.copied { remove(&f.to) } else { std::fs::rename(&f.to, &f.from) };
+            janus_base::config::logged(done.map_err(Into::into), "a chat's file not put back");
+        }
+    }
+
+    /// The chat is in the project: nothing of what was brought stays in `own`, nor `own` when
+    /// nothing else is in it. What moved.
+    fn settled(self, own: &Path) -> Vec<MovedFile> {
+        let mut moved = vec![];
+        for f in self.0 {
+            if f.copied {
+                janus_base::config::logged(remove(&f.from).map_err(Into::into), "a chat's moved file not removed");
+            }
+            moved.push(f.file);
+        }
+        let _ = std::fs::remove_dir(own);
+        moved
+    }
 }
 
 /// `name` in `folder`, numbered when it is taken.
@@ -141,14 +187,24 @@ fn free_place(folder: &Path, name: &str, what: Entry) -> PathBuf {
         .expect("a free number")
 }
 
-/// Rename `from` to `to`, or copy it and then remove it when they are on different volumes.
-fn move_entry(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Rename `from` to `to`, or copy it when they are on different volumes; whether it was copied. A
+/// copy that fails leaves nothing at `to`.
+fn bring(from: &Path, to: &Path) -> std::io::Result<bool> {
     match std::fs::rename(from, to) {
         Err(err) if err.kind() == std::io::ErrorKind::CrossesDevices => {}
-        done => return done,
+        done => return done.map(|()| false),
     }
-    copy(from, to)?;
-    if from.is_dir() && !from.is_symlink() { std::fs::remove_dir_all(from) } else { std::fs::remove_file(from) }
+    copy_whole(from, to).map(|()| true)
+}
+
+fn copy_whole(from: &Path, to: &Path) -> std::io::Result<()> {
+    copy(from, to).inspect_err(|_| {
+        let _ = remove(to);
+    })
+}
+
+fn remove(path: &Path) -> std::io::Result<()> {
+    if path.is_dir() && !path.is_symlink() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) }
 }
 
 fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -220,7 +276,7 @@ mod tests {
         {
             std::fs::write(dir.join(at), text).unwrap();
         }
-        let moved = move_files(&own, &folder).unwrap();
+        let moved = Brought::all(&own, &folder).unwrap().settled(&own);
         let went: Vec<(&str, &str)> = moved.iter().map(|m| (m.name.as_str(), m.to.as_str())).collect();
         assert_eq!(went, vec![("a.md", "a 2.md"), ("b.md", "b.md"), ("notes", "notes 2")]);
         let read = |at: &str| std::fs::read_to_string(folder.join(at)).unwrap();
@@ -229,6 +285,40 @@ mod tests {
             ("project".into(), "chat".into(), "chat".into())
         );
         assert!(own.join(".git").exists() && !folder.join(".git").exists(), "its own repository stays behind");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// One file that cannot be brought leaves the chat's directory as it was, and nothing in the
+    /// project; so does a chat that could not be put there after its files were.
+    #[test]
+    fn a_move_that_fails_puts_everything_back() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch::dir("chat-files-back");
+        let (own, folder) = (dir.join("own"), dir.join("project"));
+        std::fs::create_dir_all(own.join("locked")).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        for at in ["a.md", "locked/in.md"] {
+            std::fs::write(own.join(at), "chat").unwrap();
+        }
+        let mode = |at: &Path, mode| std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).unwrap();
+        let whole = || {
+            assert_eq!(std::fs::read_to_string(own.join("a.md")).unwrap(), "chat");
+            assert_eq!(std::fs::read_to_string(own.join("locked/in.md")).unwrap(), "chat");
+            assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "nothing is left in the project");
+        };
+        // A folder nobody may write to is not moved: its own `..` would change.
+        mode(&own.join("locked"), 0o500);
+        let failed = Brought::all(&own, &folder).map(drop).unwrap_err();
+        mode(&own.join("locked"), 0o700);
+        assert!(format!("{failed:#}").contains("「locked」没能移到"), "{failed:#}");
+        whole();
+        Brought::all(&own, &folder).unwrap().back();
+        whole();
+        // Between volumes, half a copy goes too.
+        mode(&own.join("locked/in.md"), 0o000);
+        assert!(copy_whole(&own.join("locked"), &folder.join("locked")).is_err());
+        mode(&own.join("locked/in.md"), 0o600);
+        whole();
         let _ = std::fs::remove_dir_all(dir);
     }
 }
