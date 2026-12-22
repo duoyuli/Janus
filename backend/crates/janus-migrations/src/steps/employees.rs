@@ -555,3 +555,15 @@ pub fn members_record_their_employee_version(tx: &rusqlite::Transaction) -> Resu
     }
     Ok(changed)
 }
+
+/// Data version 133: what the recruiter suggests to tidy the digital employees up (`employee_tidy`),
+/// one row until the person decides on it: what it does (`change`, JSON: `{"merge": {from, into,
+/// duty?}}` or `{"archive": {who}}`), why, and the chat it was suggested in. A number is never given
+/// twice: a page opened on a set since replaced cannot decide on one of the new set.
+pub const EMPLOYEE_TIDY: &str = "CREATE TABLE IF NOT EXISTS employee_tidy (
+       n INTEGER PRIMARY KEY AUTOINCREMENT,
+       change TEXT NOT NULL,
+       why TEXT NOT NULL,
+       chat TEXT NOT NULL,
+       created_at INTEGER NOT NULL
+     );";

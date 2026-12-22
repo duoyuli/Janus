@@ -817,6 +817,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "团队拆成项目和团队预设：文件夹、共享资料和记忆归项目（沿用团队的 id），成员归预设；同一个文件夹的几个团队合成一个项目；在文件夹里开的对话归到那个文件夹的项目，没有就建一个；任务、值班、对话、记忆和管家的记录都改记项目",
         steps: &[Step::Custom(steps::projects::teams_become_projects_and_presets)],
     },
+    Migration {
+        version: 133,
+        name: "招聘顾问整理数字员工名单的建议存进 employee_tidy，一条一行（合并或归档、为什么、在哪次对话里提的），等用户逐条决定；没有要改的数据",
+        steps: &[Step::Sql(steps::employees::EMPLOYEE_TIDY)],
+    },
 ];
 
 /// The data version this build reads and writes.

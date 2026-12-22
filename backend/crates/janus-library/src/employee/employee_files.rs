@@ -110,11 +110,13 @@ impl Library {
     }
 
     /// `base`, or `base-2`, `base-3`, … when a saved digital employee or one of `also` has it, or
-    /// it is a word the log uses for someone else (`Actor::RESERVED`).
+    /// it is a word the log uses for someone else (`Actor::RESERVED`), or the one that stands where
+    /// an id would in the routes of the suggestions (`/api/employees/tidy/{n}`).
     fn free_employee_id(&self, base: &str, also: &[Employee]) -> Result<String> {
         for n in 1.. {
             let id = if n == 1 { base.to_string() } else { format!("{base}-{n}") };
             if !Actor::RESERVED.contains(&id.as_str())
+                && id != "tidy"
                 && !also.iter().any(|employee| employee.id == id)
                 && self.k.db.get::<Employee>(&id)?.is_none()
             {
@@ -144,13 +146,14 @@ impl Library {
         Ok(moved)
     }
 
-    /// Put every digital employee of `group` (empty: those in no group) on the agent
-    /// `agent`, as if each were saved with it: one already on it keeps its model and
+    /// Put every digital employee of `group` (empty: those in no group) that is not archived on the
+    /// agent `agent`, as if each were saved with it: one already on it keeps its model and
     /// options, the others take the agent's defaults.
     pub fn bind_employee_group(&self, group: &str, agent: &str) -> Result<Vec<Employee>> {
         self.agents.agent(agent)?;
         let mut out = vec![];
-        for employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == group) {
+        let listed = self.k.db.list::<Employee>()?.into_iter().filter(|e| !e.archived() && e.group == group);
+        for employee in listed {
             out.push(self.save_employee(&on_agent(&employee, agent))?);
         }
         Ok(out)

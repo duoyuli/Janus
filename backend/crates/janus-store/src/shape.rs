@@ -38,8 +38,9 @@ pub const SHAPES: &[Shape] = &[
             // The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
             "avatar",
         ],
-        // Default employees remember which default they came from (see `agents::sync_seeds`).
-        optional: &["seed"],
+        // Default employees remember which default they came from (see `agents::sync_seeds`); an
+        // archived one, since when.
+        optional: &["seed", "archivedAt"],
     },
     Shape {
         kind: ConfigKind::Project,

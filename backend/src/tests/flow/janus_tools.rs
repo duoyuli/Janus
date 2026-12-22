@@ -199,7 +199,7 @@ fn each_caller_lists_its_own_tools_once() {
     );
     assert_eq!(
         names(RecordKind::Solo(SoloKind::Chat), tools_of(RecordKind::Solo(SoloKind::Chat), &lead, true)),
-        [&["list_employees", "propose_employees"][..], &artifacts].concat(),
+        [&["list_employees", "propose_employees", "propose_tidy"][..], &artifacts].concat(),
         "nor project memory"
     );
 }

@@ -123,11 +123,13 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     assert_eq!((row["source"].as_str(), row["sourceLabel"].as_str()), (Some("consolidation"), Some("项目记忆整理")));
     assert_eq!(row["suggest"], json!({ "employee": "recruiter", "name": "招聘顾问", "label": "交给 招聘顾问" }));
     let goal = row["goal"].as_str().unwrap().to_string();
-    // A recruiter with no Agent to run on is suggested to none.
-    let mut idle = recruiter.clone();
-    idle["agent"] = json!("");
-    h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &idle, now_ms()).unwrap();
-    assert!(h.app.steward.steward_view(Lang::Zh, None).unwrap()["followUps"]["open"][0]["suggest"].is_null());
+    // A recruiter with no Agent to run on, or archived, is suggested to none.
+    for (field, value) in [("agent", json!("")), ("archivedAt", json!(1))] {
+        let mut idle = recruiter.clone();
+        idle[field] = value;
+        h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &idle, now_ms()).unwrap();
+        assert!(h.app.steward.steward_view(Lang::Zh, None).unwrap()["followUps"]["open"][0]["suggest"].is_null());
+    }
     h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
     assert!(goal.starts_with(&f.text) && goal.contains(detail) && goal.ends_with("拿不准的地方问用户。"), "{goal}");
     assert!(goal.chars().count() <= 2000, "it can be sent as it is");

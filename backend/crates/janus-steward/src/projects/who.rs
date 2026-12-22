@@ -38,12 +38,20 @@ impl Steward {
     }
 
     /// Who the model calls `name`: a digital employee, an Agent or a team preset, by id or name.
+    /// Someone archived is meant only where no one at work has the name, and refused then.
     pub(super) fn who_named(&self, name: &str) -> Result<Who> {
         let name = name.trim();
-        let employees = self.k.db.list::<Employee>()?.into_iter().map(|e| (e.id.clone(), e.name, Who::Employee(e.id)));
+        let (archived, at_work): (Vec<Employee>, Vec<Employee>) =
+            self.k.db.list::<Employee>()?.into_iter().partition(Employee::archived);
+        let employee = |e: Employee| (e.id.clone(), e.name, Who::Employee(e.id));
+        let employees = at_work.into_iter().map(employee);
         let agents = self.k.db.list::<Agent>()?.into_iter().map(|a| (a.id.clone(), a.name, Who::Agent(a.id)));
         let presets = self.library.presets()?.into_iter().map(|p| (p.id.clone(), p.name, Who::Preset(p.id)));
         let mut all: Vec<(String, String, Who)> = employees.chain(agents).chain(presets).collect();
+        let known = all.iter().any(|(id, called, _)| id == name || called == name);
+        if !known {
+            all.extend(archived.into_iter().map(employee));
+        }
         let who = match all.iter().position(|(id, ..)| id == name) {
             Some(i) => all.swap_remove(i).2,
             None => {
@@ -98,5 +106,29 @@ impl Steward {
         }
         let found = janus_base::config::logged(self.library.find_project(id), "reading a project").flatten();
         found.map_or_else(|| id.to_string(), |p| p.name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::steward;
+    use janus_library::testkit::people;
+
+    /// Someone archived is not among the people the steward may give work to; named, they are
+    /// refused with what to do, unless someone at work has the same name.
+    #[test]
+    fn someone_archived_is_given_no_work() {
+        let app = steward(&janus_base::testkit::scratch::dir("steward-archived"));
+        people(&app.library, &[("ada", false), ("bob", false)]);
+        app.library.archive_employee("ada").unwrap();
+        let listed = app.list_people(Lang::Zh).unwrap();
+        assert!(listed.contains("（bob）") && !listed.contains("（ada）"), "{listed}");
+        let refused = app.who_named("ada").unwrap_err().to_string();
+        assert!(refused.contains("「ada」已归档，先恢复再用"), "{refused}");
+        assert!(app.who_named("nobody").unwrap_err().to_string().contains("没有叫「nobody」"));
+        let namesake = json!({ "id": "ada-2", "name": "ada", "agent": "codex-1" });
+        app.library.save_employee(&janus_base::testkit::input(namesake)).unwrap();
+        assert_eq!(app.who_named("ada").unwrap(), Who::Employee("ada-2".into()));
     }
 }

@@ -229,7 +229,8 @@ pub fn by_agent(lang: Lang) -> Value {
     })
 }
 
-/// The answer of `GET /api/setup-status`. `agents` and `employees` are as `App` lists them;
+/// The answer of `GET /api/setup-status`. `agents` and `employees` are as `App` lists them, and
+/// the archived employees are left out: there is nothing to set up of them;
 /// `steward` is the `setup` part of the steward's view.
 // @project-doc docs/interfaces/20261205-cli.md#status
 pub fn status(
@@ -240,6 +241,7 @@ pub fn status(
     lang: Lang,
 ) -> Value {
     let catalog = janus_agents::catalog::kinds();
+    let employees: Vec<EmployeeView> = employees.into_iter().filter(|v| !v.employee.archived()).collect();
     let left = left(&agents, &employees, steward, projects, lang);
     let listed: Vec<Value> = employees
         .iter()

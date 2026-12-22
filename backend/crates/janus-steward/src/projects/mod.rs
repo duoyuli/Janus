@@ -361,9 +361,8 @@ impl Steward {
     /// Agents that can run, and the team presets with their people, the lead first.
     fn list_people(&self, l: Lang) -> Result<String> {
         let employees: Vec<String> = self
-            .k
-            .db
-            .list::<Employee>()?
+            .library
+            .employees_at_work()?
             .into_iter()
             .filter(|e| !e.agent.is_empty())
             .map(|e| {

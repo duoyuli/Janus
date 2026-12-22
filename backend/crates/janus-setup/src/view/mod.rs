@@ -9,6 +9,7 @@ use janus_agents::AgentView;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
+use janus_library::employee::usage::Usage;
 use janus_library::employee::{Employee, EmployeeView};
 use janus_library::preset::Preset;
 use janus_library::project::Project;
@@ -401,9 +402,10 @@ pub fn employee_lines(employee: &Employee, agents: &[AgentView], lang: Lang) -> 
 /// what its tile shows without a picture, whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
 /// Code, not Pi, `Profile::can_lead`) and the line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
-/// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
+/// draft leaves it open); and the one of `employees` whose duty reads much the same (`similar`),
+/// for the person to use instead. A select left with one option (Codex's Collaboration mode once Plan is
 /// taken out) offers no choice and is not shown, as in a session's controls.
-pub fn employee_draft(draft: &Value, agents: &[AgentView], lang: Lang) -> Value {
+pub fn employee_draft(draft: &Value, agents: &[AgentView], employees: &[impl AsRef<Employee>], lang: Lang) -> Value {
     let c = agents.iter().find(|c| !s(&draft["agent"]).is_empty() && c.agent.id == s(&draft["agent"]));
     let with_value = |x: &&Value| {
         let mut x = (*x).clone();
@@ -435,7 +437,23 @@ pub fn employee_draft(draft: &Value, agents: &[AgentView], lang: Lang) -> Value 
         },
         "permissions": permissions,
         "others": others,
+        "similar": janus_library::employee::similar::similar(s(&draft["id"]), s(&draft["duty"]), employees)
+            .map(|e| SimilarEmployee {
+                line: tr!(lang, "和「{}」很像：{}", "Much like {}: {}", e.name, e.duty),
+                id: &e.id,
+                name: &e.name,
+                duty: &e.duty,
+            }),
     })
+}
+
+/// Someone who already does much what the draft is for, and that in a line.
+#[derive(Serialize)]
+struct SimilarEmployee<'a> {
+    id: &'a str,
+    name: &'a str,
+    duty: &'a str,
+    line: String,
 }
 
 /// A project with who its work goes to by default, looked up (`Library::crew`, `who_name`): the
@@ -447,12 +465,14 @@ pub struct ProjectWho {
 }
 
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
-/// cannot run, each project and team preset with what keeps its people from working, the lead and
-/// members a new team starts with, the first steps still to take and the employee groups.
+/// cannot run and how much it is used (`usage`, by id), each project and team preset with what keeps its people from working, the lead and
+/// members a new team starts with, the first steps still to take and the employee groups, none of
+/// which has anyone archived.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(
     agents: Vec<AgentView>,
     employees: Vec<EmployeeView>,
+    usage: impl Fn(&str) -> Usage,
     projects: Vec<ProjectWho>,
     presets: Vec<Preset>,
     lang: Lang,
@@ -468,6 +488,13 @@ pub fn setup(
                 lead_choice: readiness::lead_choice(employee, &agents),
                 member_choice: readiness::member_choice(employee, &agents),
                 lines: employee_lines(employee, &agents, lang),
+                usage: usage(&employee.id),
+                presets: presets
+                    .iter()
+                    .filter(|p| p.seats.iter().any(|s| s.who.employee() == Some(&employee.id)))
+                    .map(|p| Named { id: &p.id, name: &p.name })
+                    .collect(),
+                archived: employee.archived(),
                 employee: view,
             }
         })
@@ -513,11 +540,12 @@ pub fn setup(
             c
         })
         .collect();
+    let at_work: Vec<&Employee> = employees.iter().map(AsRef::as_ref).filter(|e: &&Employee| !e.archived()).collect();
     json!({
         "agents": agent_views, "employees": listed, "projects": project_views, "presets": preset_views,
-        "newTeam": readiness::new_team(&employees, &agents),
-        "getStarted": readiness::get_started(&agents, &employees, projects.len(), lang),
-        "employeeGroups": janus_library::employee::groups::employee_groups(&employees, lang),
+        "newTeam": readiness::new_team(&at_work, &agents),
+        "getStarted": readiness::get_started(&agents, &at_work, projects.len(), lang),
+        "employeeGroups": janus_library::employee::groups::employee_groups(&at_work, lang),
         "limits": {
             "clones": janus_model::who::MAX_CLONES,
             "sharedContext": janus_library::project::SHARED_CONTEXT_LIMIT,
@@ -526,7 +554,8 @@ pub fn setup(
 }
 
 /// A digital employee as `GET /api/setup` lists it: the record, why it cannot run, its permission
-/// and setup lines, whether it can lead and be taken into a team, and what the lists show of it.
+/// and setup lines, whether it can lead and be taken into a team, what the lists show of it, how
+/// much it is used, the team presets it is in and whether it is archived.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetupEmployee<'a> {
@@ -539,6 +568,15 @@ struct SetupEmployee<'a> {
     member_choice: bool,
     #[serde(flatten)]
     lines: EmployeeLines,
+    usage: Usage,
+    presets: Vec<Named<'a>>,
+    archived: bool,
+}
+
+#[derive(Serialize)]
+struct Named<'a> {
+    id: &'a str,
+    name: &'a str,
 }
 
 /// A project as `GET /api/setup` lists it: the record, what its default is called, what keeps those

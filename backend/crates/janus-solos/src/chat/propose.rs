@@ -183,6 +183,14 @@ impl Solos {
                             "No digital employee has the id {id}; list_employees shows who there is"
                         )));
                     };
+                    if employee.archived() {
+                        return Err(at(tr!(
+                            lang,
+                            "「{}」已归档，用户恢复后才能改",
+                            "“{}” is archived; it can be changed once the person restores it",
+                            employee.name
+                        )));
+                    }
                     if employees.iter().any(|p| p.changes.as_deref() == Some(id)) {
                         return Err(at(tr!(lang, "{id} 在这一批里出现了两次", "{id} is in this set twice")));
                     }
@@ -246,15 +254,28 @@ impl Solos {
         ))
     }
 
-    /// `list_employees`: the saved digital employees, for a chat that changes some of them; with
-    /// `ids`, only those, with their instructions.
+    /// `list_employees`: the saved digital employees, for a chat that changes or tidies up some of
+    /// them: each with how much it is used and where it is; with `ids`, only those, with their
+    /// instructions.
     pub fn list_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let saved = self.k.db.list::<Employee>().map_err(|e| e.to_string())?;
+        let read = || {
+            let library = &self.library;
+            let saved = self.k.db.list::<Employee>()?;
+            Ok::<_, anyhow::Error>((saved, library.employee_usages(lang)?, library.presets()?, library.projects()?))
+        };
+        let (saved, usages, presets, projects) = read().map_err(|e| e.to_string())?;
         let one = |employee: &Employee, full: bool| {
+            let who = One::Employee(employee.id.clone());
+            let presets: Vec<&str> = presets.iter().filter(|p| p.team().has(&who)).map(|p| p.name.as_str()).collect();
+            let projects: Vec<&str> = projects.iter().filter(|p| p.has(&who)).map(|p| p.name.as_str()).collect();
             let mut v = json!({
                 "id": employee.id, "name": employee.name, "duty": employee.duty, "group": employee.group, "color": employee.color, "initials": employee.initials, "lead": employee.lead,
+                "usage": usages.of(&employee.id).line, "presets": presets, "projects": projects,
             });
+            if employee.archived() {
+                v["archived"] = json!(true);
+            }
             if full {
                 v["instructions"] = json!(employee.prompt);
             }
@@ -442,6 +463,7 @@ wire_enum! {
     pub enum ChatTool {
         ListEmployees = "list_employees",
         ProposeEmployees = "propose_employees",
+        ProposeTidy = "propose_tidy",
     }
 }
 
@@ -449,12 +471,16 @@ impl ChatTool {
     /// What the `janus` server's `instructions` say of these tools, one line each.
     pub const LINES: &[(&str, &str)] = &[
         (
-            "list_employees：看用户已有的数字员工，修改之前先看。",
-            "list_employees: see the person's digital employees, before changing any.",
+            "list_employees：看用户已有的数字员工、各自用得多不多，修改或整理之前先看。",
+            "list_employees: see the person's digital employees and how much each is used, before changing or tidying any.",
         ),
         (
             "propose_employees：把你为用户设计的一批数字员工（新的人，或对已有的人的修改）交给用户，由用户挑选后保存。",
             "propose_employees: hand the person a set of digital employees you designed (new ones, or changes to ones they have); they pick which to save.",
+        ),
+        (
+            "propose_tidy：建议合并职责重复的数字员工、归档用不上的，由用户逐条决定。",
+            "propose_tidy: suggest merging digital employees who do the same and archiving unused ones; the person decides on each.",
         ),
     ];
 
@@ -466,8 +492,8 @@ impl ChatTool {
         let mut d = match self {
             ChatTool::ListEmployees => json!({
                 "description": t(
-                    "列出用户已有的数字员工：每位的 id、名字、职责、分组、颜色、头像字、能不能当负责人。给了 ids 时只列这几位，并附上指令全文。要修改已有的人之前先用它看看。",
-                    "List the person's digital employees: each one's id, name, duty, group, avatar color and initials, and whether it may lead. With ids, only those, with their full instructions. Use it before changing anyone."
+                    "列出用户已有的数字员工：每位的 id、名字、职责、分组、颜色、头像字、能不能当负责人，最近用得多不多（usage），在哪些团队预设和项目里（presets、projects）；已归档的带 archived，恢复前不能用。给了 ids 时只列这几位，并附上指令全文。要修改或整理已有的人之前先用它看看。",
+                    "List the person's digital employees: each one's id, name, duty, group, avatar color and initials, whether it may lead, how much it is used lately (usage), and the team presets and projects it is in; an archived one says archived and cannot be used until restored. With ids, only those, with their full instructions. Use it before changing or tidying anyone."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "ids": { "type": "array", "items": { "type": "string" }, "description": t("要看指令全文的数字员工的 id。", "The ids of the digital employees whose instructions to read.") }
@@ -492,6 +518,26 @@ impl ChatTool {
                         "reason": s("一句话写为什么这样设计或这样改。保存后记进这位数字员工的历史版本。", "One sentence on why you designed it or changed it this way. Once saved, it is kept in the employee's history.")
                     } } }
                 }, "required": ["employees"] },
+                "annotations": act_hints()
+            }),
+            ChatTool::ProposeTidy => json!({
+                "description": t(
+                    "把整理数字员工名单的建议交给用户，一条写 merge 或 archive 中的一个。用户在数字员工页逐条接受或不要，不接受就什么都不动。merge 被接受后，from 的人在团队预设和项目里的位置都换成 into，然后归档；archive 只归档没有预设和项目在用的人。归档的人随时能恢复，做过的事都留着。还没决定时再调用，新的一批替换它。",
+                    "Hand the person suggestions to tidy their digital employees up, each with one of merge and archive. They accept or turn down each on the digital employees page; nothing changes until they accept. Accepting a merge puts into wherever those in from are, in team presets and projects, then archives them; archive is only for someone no preset or project uses. Someone archived can be restored any time, and what they did is kept. Calling again before they decide replaces these."
+                ),
+                "inputSchema": { "type": "object", "properties": {
+                    "suggestions": { "type": "array", "items": { "type": "object", "properties": {
+                        "merge": { "type": "object", "properties": {
+                            "from": { "type": "array", "items": { "type": "string" }, "description": t("要并走的人的 id。", "The ids of those merged away.") },
+                            "into": s("留下来的人的 id。它们里有人在带队时，它也要能当负责人。", "The id of the one who stays. If any of them leads a team, it must be able to lead."),
+                            "duty": s("留下来的人合并后的职责，不用改就不写。", "What the one who stays is for from then on. Leave out if it stays the same.")
+                        }, "required": ["from", "into"], "additionalProperties": false },
+                        "archive": { "type": "object", "properties": {
+                            "who": s("要归档的人的 id。", "The id of the one to archive.")
+                        }, "required": ["who"], "additionalProperties": false },
+                        "why": s("一句话写为什么，用户凭它决定。", "One sentence on why: what the person decides by.")
+                    }, "required": ["why"], "additionalProperties": false } }
+                }, "required": ["suggestions"], "additionalProperties": false },
                 "annotations": act_hints()
             }),
         };

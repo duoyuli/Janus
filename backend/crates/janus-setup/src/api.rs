@@ -34,8 +34,15 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
             Ok(ProjectWho { name: library.who_name(&project.who, lang)?, people, project })
         })
         .collect::<anyhow::Result<_>>()?;
-    let mut view =
-        crate::view::setup(library.agents.agents()?, library.employees()?, projects, library.presets()?, lang);
+    let usages = library.employee_usages(lang)?;
+    let mut view = crate::view::setup(
+        library.agents.agents()?,
+        library.employees()?,
+        |id| usages.of(id),
+        projects,
+        library.presets()?,
+        lang,
+    );
     view["byAgent"] = crate::view::status::by_agent(lang);
     reply(view)
 }
@@ -54,12 +61,12 @@ async fn inspect(
     reply(crate::view::folder(&expand_home(q.path.trim(), &library.k.cfg.host_home), lang).await)
 }
 
-/// What the digital employee editor shows of the draft it edits: whether it may lead, and its
-/// Agent's controls with the draft's values (`view::employee_draft`).
+/// What the digital employee editor shows of the draft it edits: whether it may lead, its Agent's
+/// controls with the draft's values, and who already does much the same (`view::employee_draft`).
 async fn employee_draft(
     State(library): State<Arc<Library>>,
     Wording(lang): Wording,
     Body(draft): Body<Value>,
 ) -> ApiResult {
-    reply(crate::view::employee_draft(&draft, &library.agents.agents()?, lang))
+    reply(crate::view::employee_draft(&draft, &library.agents.agents()?, &library.employees()?, lang))
 }

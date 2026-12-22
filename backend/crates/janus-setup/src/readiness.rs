@@ -59,9 +59,12 @@ fn passed(c: &AgentView) -> bool {
     c.phase == AgentPhase::Ok
 }
 
-/// Why `employee` cannot run: no Agent bound, or its Agent has not passed its check.
+/// Why `employee` cannot run: it is archived, no Agent bound, or its Agent has not passed its check.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn unavailable(employee: &Employee, agents: &[AgentView], lang: Lang) -> Option<String> {
+    if employee.archived() {
+        return Some(lang.pick("已归档，恢复后才能用", "Archived. Restore it to use it").into());
+    }
     let Some(c) = agent(agents, &employee.agent) else {
         return Some(lang.pick("还没有绑定 Agent", "No Agent bound yet").into());
     };
@@ -230,10 +233,10 @@ pub fn lead_choice(employee: &Employee, agents: &[AgentView]) -> bool {
     employee.lead && member_choice(employee, agents)
 }
 
-/// Whether `employee` can be taken into a team: bound to an Agent Janus knows. The team editor
-/// offers only these.
+/// Whether `employee` can be taken into a team: not archived, and bound to an Agent Janus knows.
+/// The team editor offers only these.
 pub fn member_choice(employee: &Employee, agents: &[AgentView]) -> bool {
-    agent(agents, &employee.agent).is_some()
+    !employee.archived() && agent(agents, &employee.agent).is_some()
 }
 
 /// Which step of 「开始使用 Janus」 (Get Started) one is: the app takes the person where it is done
@@ -420,6 +423,17 @@ mod tests {
         );
         assert_eq!(unavailable(&employees[2], &agents(), Lang::Zh).as_deref(), Some("还没有绑定 Agent"));
         assert_eq!(unavailable(&employees[3], &agents(), Lang::Zh), None);
+    }
+
+    /// Someone archived is offered nowhere, and says why.
+    #[test]
+    fn someone_archived_cannot_be_picked() {
+        let on = json!({ "id": "pm", "agent": "c1", "lead": true });
+        let mut pm: Employee = with(on);
+        assert!(lead_choice(&pm, &agents()) && unavailable(&pm, &agents(), Lang::Zh).is_none());
+        pm.archived_at = Some(1);
+        assert!(!lead_choice(&pm, &agents()) && !member_choice(&pm, &agents()));
+        assert_eq!(unavailable(&pm, &agents(), Lang::Zh).as_deref(), Some("已归档，恢复后才能用"));
     }
 
     #[test]

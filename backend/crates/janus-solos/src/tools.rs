@@ -59,6 +59,7 @@ impl Solos {
             Toolset::Proposer => Some(match ChatTool::parse(name)? {
                 ChatTool::ListEmployees => self.list_employees(solo, args),
                 ChatTool::ProposeEmployees => self.propose_employees(solo, args),
+                ChatTool::ProposeTidy => self.propose_tidy(solo, args),
             }),
             Toolset::Loop => Some(self.loop_tool(solo, LoopTool::parse(name)?, args).await),
             Toolset::Lead | Toolset::Member => None,

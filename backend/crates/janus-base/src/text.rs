@@ -151,6 +151,11 @@ impl Clock {
         Some((at, now, days))
     }
 
+    /// How many days ago a moment was, by the calendar in the zone: 0 for any time today.
+    pub fn days_ago(&self, ms: i64) -> i64 {
+        self.local(ms).map_or(0, |(_, _, days)| -i64::from(days))
+    }
+
     /// A day as the person reads it: 「今天」, 「昨天」, 「明天」, else the date (with the year when
     /// it is not this year).
     pub fn day(&self, ms: i64, lang: Lang) -> String {

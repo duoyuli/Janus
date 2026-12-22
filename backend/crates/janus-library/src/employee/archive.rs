@@ -1,0 +1,139 @@
+//! Archiving a digital employee and bringing it back. An archived one is chosen for nothing new
+//! (`Library::person` refuses it) and leaves the lists people are picked from; its record, its
+//! versions and what it did stay, and what it already works on goes on: a run has its members as
+//! they were when it started.
+
+use crate::Library;
+use crate::employee::Employee;
+use crate::preset::{Preset, used_in};
+use crate::project::Project;
+use anyhow::{Context, Result, bail};
+use janus_base::util::now_ms;
+use janus_model::who::One;
+use janus_store::{ConfigKind, Db};
+use rusqlite::Transaction;
+
+impl Employee {
+    pub fn archived(&self) -> bool {
+        self.archived_at.is_some()
+    }
+}
+
+impl Library {
+    /// The digital employees people are picked from: those not archived.
+    pub fn employees_at_work(&self) -> Result<Vec<Employee>> {
+        Ok(self.k.db.list::<Employee>()?.into_iter().filter(|e| !e.archived()).collect())
+    }
+
+    /// Archive digital employee `id`, unless a preset or a project still has it: the person puts
+    /// someone else there first. One archived already stays as it is.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#archived_employees
+    pub fn archive_employee(&self, id: &str) -> Result<Employee> {
+        self.set_archived(id, |db, tx, now| archive_in(db, tx, id, now))
+    }
+
+    /// Bring digital employee `id` back as it was when it was archived.
+    pub fn unarchive_employee(&self, id: &str) -> Result<Employee> {
+        self.set_archived(id, |db, tx, now| {
+            let employee = Employee { archived_at: None, ..employee_in(tx, id)? };
+            put_in(db, tx, &employee, now)?;
+            Ok(employee)
+        })
+    }
+
+    fn set_archived(
+        &self,
+        id: &str,
+        change: impl FnOnce(&Db, &Transaction<'_>, i64) -> Result<Employee>,
+    ) -> Result<Employee> {
+        self.employee(id)?;
+        let employee = {
+            let mut conn = self.k.db.conn();
+            let tx = conn.transaction()?;
+            let employee = change(&self.k.db, &tx, now_ms())?;
+            tx.commit()?;
+            employee
+        };
+        let _ = self.k.changes.send(janus_kernel::Change::Employees);
+        Ok(employee)
+    }
+}
+
+/// Archive digital employee `id` in `tx` (`Library::archive_employee`), checked against the presets
+/// and projects as `tx` has them.
+pub(crate) fn archive_in(db: &Db, tx: &Transaction<'_>, id: &str, now: i64) -> Result<Employee> {
+    let mut employee = employee_in(tx, id)?;
+    let one = One::Employee(id.to_string());
+    if let Some(why) = used_in(&one, &Db::list_in::<Preset>(tx)?, &Db::list_in::<Project>(tx)?) {
+        bail!("「{}」不能归档：{why}", employee.name);
+    }
+    if !employee.archived() {
+        employee.archived_at = Some(now);
+        put_in(db, tx, &employee, now)?;
+    }
+    Ok(employee)
+}
+
+pub(crate) fn employee_in(tx: &Transaction<'_>, id: &str) -> Result<Employee> {
+    Db::list_in::<Employee>(tx)?.into_iter().find(|e| e.id == id).with_context(|| format!("数字员工 {id} 不存在"))
+}
+
+pub(crate) fn put_in(db: &Db, tx: &Transaction<'_>, employee: &Employee, now: i64) -> Result<()> {
+    db.put_config_in(tx, ConfigKind::Employee, &employee.id, &serde_json::to_value(employee)?, now)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::employee::history::store::EmployeeHistoryDb;
+    use crate::testkit::{library, people};
+    use janus_base::lang::Lang;
+    use janus_base::testkit::input;
+    use janus_model::who::Who;
+    use serde_json::json;
+
+    /// An archived employee is given nothing new, alone or in a team, and keeps its name and its
+    /// history; editing it does not bring it back, restoring it does.
+    #[test]
+    fn an_archived_employee_is_given_nothing_until_restored() {
+        let app = library(&janus_base::testkit::scratch::dir("archive"));
+        people(&app, &[("pm", true), ("dev", false)]);
+        let dev = One::Employee("dev".into());
+        let versions = app.k.db.employee_revisions("dev").unwrap().len();
+        assert!(app.archive_employee("dev").unwrap().archived());
+        let since = app.employee("dev").unwrap().archived_at;
+        assert_eq!(app.archive_employee("dev").unwrap().archived_at, since, "archived once");
+        let refused = |r: Result<()>| {
+            let err = r.unwrap_err().to_string();
+            assert!(err.contains("已归档，先恢复再用"), "{err}");
+        };
+        refused(app.person(&dev).map(drop));
+        refused(app.checked_who(&Who::Employee("dev".into())).map(drop));
+        let team = json!({ "name": "队", "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }, { "employee": "dev" }] });
+        refused(app.save_preset(&input(team.clone())).map(drop));
+        assert_eq!(app.who_name(&Who::Employee("dev".into()), Lang::Zh).unwrap(), "dev");
+        app.save_employee(&input(json!({ "id": "dev", "name": "dev", "agent": "codex-1" }))).unwrap();
+        assert_eq!(app.employee("dev").unwrap().archived_at, since, "an edit does not restore it");
+        assert_eq!(app.k.db.employee_revisions("dev").unwrap().len(), versions, "no version of its own");
+        assert!(!app.unarchive_employee("dev").unwrap().archived());
+        assert!(app.save_preset(&input(team)).is_ok());
+        assert!(app.archive_employee("nobody").is_err());
+    }
+
+    /// Someone a preset or a project still has is not archived; the refusal names it.
+    #[test]
+    fn an_employee_in_use_is_not_archived() {
+        let dir = janus_base::testkit::scratch::dir("archive-used");
+        let app = library(&dir);
+        people(&app, &[("pm", true), ("dev", false), ("qa", false)]);
+        let team = json!({ "name": "队", "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }, { "employee": "dev" }] });
+        app.save_preset(&input(team)).unwrap();
+        app.save_project(&input(json!({ "name": "官网", "path": dir.to_string_lossy(), "who": { "agent": "codex-1" }, "keeper": { "employee": "qa" } })))
+            .unwrap();
+        for (id, place) in [("dev", "团队预设「队」"), ("qa", "项目「官网」")] {
+            let err = app.archive_employee(id).unwrap_err().to_string();
+            assert!(err.contains(place), "{err}");
+            assert!(!app.employee(id).unwrap().archived());
+        }
+    }
+}

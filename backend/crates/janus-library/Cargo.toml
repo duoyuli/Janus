@@ -29,3 +29,6 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "process", "sync", "time"] }
+
+[dev-dependencies]
+jiff.workspace = true

@@ -58,6 +58,10 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/setup/projects/{id}", axum::routing::delete(delete_project))
         .route("/api/setup/presets", post(save_preset))
         .route("/api/setup/presets/{id}", axum::routing::delete(delete_preset))
+        .route("/api/employees/{id}/archive", post(archive_employee))
+        .route("/api/employees/{id}/unarchive", post(unarchive_employee))
+        .route("/api/employees/tidy", get(tidy))
+        .route("/api/employees/tidy/{n}", post(decide_tidy))
         .route("/api/employees/{id}/history", get(employee_history))
         .route("/api/employees/{id}/history/{version}", get(employee_revision))
         .route("/api/employees/{id}/seed", post(seed_choice))
@@ -99,6 +103,41 @@ async fn save_preset(State(library): State<Arc<Library>>, Body(input): Body<Pres
 async fn delete_preset(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     library.delete_preset(&id)?;
     ok()
+}
+
+/// Archive a digital employee, refused while a preset or a project has it. Returns the employee.
+async fn archive_employee(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    reply(library.archive_employee(&id)?)
+}
+
+/// Bring an archived digital employee back. Returns the employee.
+async fn unarchive_employee(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    reply(library.unarchive_employee(&id)?)
+}
+
+/// What the recruiter suggests to tidy the digital employees up, not decided on yet.
+// @project-doc docs/domains/20261031-agents_and_employees.md#tidy
+async fn tidy(State(library): State<Arc<Library>>, Wording(lang): Wording) -> ApiResult {
+    reply(library.tidy(lang)?)
+}
+
+/// The person's decision on one suggestion.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Decision {
+    accept: bool,
+}
+
+/// Accept a suggestion or turn it down; `text` says what was done, `null` for one turned down.
+async fn decide_tidy(
+    State(library): State<Arc<Library>>,
+    UrlPath(n): UrlPath<i64>,
+    Wording(lang): Wording,
+    Body(d): Body<Decision>,
+) -> ApiResult {
+    reply(json!({ "text": library.decide_tidy(n, d.accept, lang)? }))
 }
 
 /// A digital employee's versions, the newest first: when, who, why and what changed.

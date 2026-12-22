@@ -31,6 +31,7 @@ impl HasKernel for Solos {
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Solos>> {
     Router::new()
+        .route("/api/employees/tidy/ask", post(ask_tidy))
         .route("/api/chats/{id}/proposal", get(proposal).post(create_proposed))
         .route("/api/chats/{id}/proposal/decline", post(decline_proposed))
         .route("/api/loops", get(loops))
@@ -52,6 +53,12 @@ pub fn routes() -> Router<Arc<Solos>> {
 }
 
 // Chats.
+
+/// Start a chat that looks the digital employees over and suggests what to tidy up; its id.
+// @project-doc docs/domains/20261031-agents_and_employees.md#tidy
+async fn ask_tidy(State(solos): State<Arc<Solos>>) -> ApiResult {
+    reply(json!({ "id": solos.ask_tidy()? }))
+}
 
 /// Solo `id` is on record: a goal run's id, or one that does not exist, is not found, as under
 /// `/api/solos/`.

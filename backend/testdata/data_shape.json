@@ -1,5 +1,5 @@
 {
-  "dataVersion": 132,
+  "dataVersion": 133,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -26,6 +26,7 @@
     "CREATE TABLE \"commands\" ( record_id TEXT NOT NULL, command_id TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'done', PRIMARY KEY (record_id, command_id) )",
     "CREATE TABLE configs ( kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (kind, id) )",
     "CREATE TABLE employee_revisions ( employee_id TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL, editor TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (employee_id, version) )",
+    "CREATE TABLE employee_tidy ( n INTEGER PRIMARY KEY AUTOINCREMENT, change TEXT NOT NULL, why TEXT NOT NULL, chat TEXT NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE \"events\" ( record_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, actor TEXT NOT NULL, to_member TEXT, subtask TEXT, attempt INTEGER, text TEXT NOT NULL, data TEXT, owner TEXT NOT NULL, PRIMARY KEY (record_id, seq) )",
     "CREATE TABLE \"inbox_marks\" ( key TEXT PRIMARY KEY, run TEXT NOT NULL, state TEXT NOT NULL, snoozed_until INTEGER )",
     "CREATE TABLE memories ( id TEXT PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0, basis TEXT NOT NULL DEFAULT 'inferred')",
@@ -33,6 +34,7 @@
     "CREATE TABLE \"outputs\" ( run_id TEXT NOT NULL REFERENCES runs(id), subtask TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE runs ( id TEXT PRIMARY KEY, goal TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '')",
     "CREATE TABLE solos ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user')",
+    "CREATE TABLE sqlite_sequence(name,seq)",
     "CREATE TABLE \"steward_activity\" ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
     "CREATE TABLE \"steward_citations\" ( id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_conversation\" ( id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, summary TEXT, upto_at INTEGER, upto_id TEXT, summarized_at INTEGER)",
@@ -77,7 +79,8 @@
         "avatar"
       ],
       "optional": [
-        "seed"
+        "seed",
+        "archivedAt"
       ]
     },
     "project": {

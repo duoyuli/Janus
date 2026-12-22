@@ -198,3 +198,5 @@
 | 129 | `runs` 加 `title`：用户给任务起的标题，列表和任务页用它，目标不变；已有的任务为空，照旧用目标（`runs_take_a_title`），见[改名](../domains/20261031-run_lifecycle.md#record_title) |
 | 130 | 列出 Artifacts 并进 `read_artifact`：`tool.started` 和 `tool.completed` 记下的 `janus.list_artifacts`（`data.tool`）改为 `janus.read_artifact`，一轮的汇总照旧算作其他操作。`janus.edit_artifact` 的调用不改：视图不认识它，照旧算作用看板；改成 `janus.publish_artifact` 会让以前的轮次多出发布的次数（`LISTING_ARTIFACTS_IS_READING`），见 [Artifacts：工具](../domains/20261209-artifacts.md#artifact_tools) |
 | 131 | 去掉手机访问：删掉它的开关（设置种类 `phone_access`）和 Janus home 里已配对设备的文件（`data/secrets/devices/`）（`phone_access_is_gone`），见 [ADR：去掉手机访问](../decisions/20261222-remove_phone_access.md) |
+| 132 | 团队拆成项目和团队预设（`teams_become_projects_and_presets`）：同一个文件夹的几个团队合成一个项目，留最近用过的那个的 id，共享资料依次接在一起，记忆合在一起，有一个关着的开关就关着；每个团队的人存成一支预设，用新的 id。对话选过的文件夹归到那里的项目，没有就建一个。任务、对话、值班、记忆、管家的派发和跟进都改成记 `project` 和 `who`，见 [ADR：先有项目，再选一个人或几个人来做](../decisions/20261222-projects.md) |
+| 133 | 新表 `employee_tidy`：招聘顾问整理名单的建议，等用户决定；已有的数据不改（`EMPLOYEE_TIDY`），见[整理名单](../domains/20261031-agents_and_employees.md#tidy) |

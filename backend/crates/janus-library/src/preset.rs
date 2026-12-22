@@ -5,6 +5,7 @@
 
 use crate::Library;
 use crate::employee::Employee;
+use crate::project::Project;
 use anyhow::{Result, anyhow, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -182,12 +183,18 @@ impl Library {
         Ok(None)
     }
 
-    /// The person `one` is: the digital employee, or the Agent itself as an employee named after it
+    /// The person `one` is, for work to be given to: the digital employee, unless it is archived, or the Agent itself as an employee named after it
     /// with no id, instructions, model or controls of its own, so it runs on the Agent's defaults.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub fn person(&self, one: &One) -> Result<Employee> {
         match one {
-            One::Employee(id) => self.employee(id),
+            One::Employee(id) => {
+                let employee = self.employee(id)?;
+                if employee.archived() {
+                    bail!("数字员工「{}」已归档，先恢复再用", employee.name);
+                }
+                Ok(employee)
+            }
             One::Agent(id) => {
                 let agent = self.agents.agent(id)?;
                 Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
@@ -200,7 +207,7 @@ impl Library {
     pub fn who_name(&self, who: &Who, lang: Lang) -> Result<String> {
         let ad_hoc = || lang.pick("临时队伍", "Ad-hoc team").to_string();
         Ok(match who {
-            Who::Employee(id) => self.person(&One::Employee(id.clone())).map_or_else(|_| id.clone(), |p| p.name),
+            Who::Employee(id) => self.employee(id).map_or_else(|_| id.clone(), |e| e.name),
             Who::Agent(id) => self.person(&One::Agent(id.clone())).map_or_else(|_| id.clone(), |p| p.name),
             Who::Preset(id) => self.find_preset(id)?.map_or_else(ad_hoc, |p| p.name),
             Who::Team(team) => match &team.preset {
@@ -217,16 +224,16 @@ impl Library {
     /// Where digital employee or Agent `one` is used, in words, for the refusal to take it away:
     /// the presets it is in, the projects whose work goes to it or whose memory it consolidates.
     pub fn used_by(&self, one: &One) -> Result<Option<String>> {
-        if let Some(p) = self.presets()?.into_iter().find(|p| p.team().has(one)) {
-            return Ok(Some(format!("团队预设「{}」里还有它，先从预设里换掉", p.name)));
-        }
-        let uses = |p: &crate::project::Project| {
-            p.who.one().as_ref() == Some(one)
-                || p.keeper.as_ref() == Some(one)
-                || matches!(&p.who, Who::Team(t) if t.has(one))
-        };
-        Ok(self.projects()?.into_iter().find(uses).map(|p| format!("项目「{}」还在用它，先给项目换一个", p.name)))
+        Ok(used_in(one, &self.presets()?, &self.projects()?))
     }
+}
+
+/// `Library::used_by` among `presets` and `projects`.
+pub(crate) fn used_in(one: &One, presets: &[Preset], projects: &[Project]) -> Option<String> {
+    if let Some(p) = presets.iter().find(|p| p.team().has(one)) {
+        return Some(format!("团队预设「{}」里还有它，先从预设里换掉", p.name));
+    }
+    projects.iter().find(|p| p.has(one)).map(|p| format!("项目「{}」还在用它，先给项目换一个", p.name))
 }
 
 #[cfg(test)]

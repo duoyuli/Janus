@@ -94,8 +94,9 @@ fn says_when(about: &str) -> bool {
 }
 
 /// The words of a description: English words of three letters or more, and pairs of adjacent
-/// Chinese characters (Chinese has no spaces between words).
-fn words(about: &str) -> HashSet<String> {
+/// Chinese characters (Chinese has no spaces between words). Digital employees' duties are compared
+/// by them too (`employee::similar`).
+pub(crate) fn words(about: &str) -> HashSet<String> {
     let about = about.to_lowercase();
     let mut out = HashSet::new();
     for w in about.split(|c: char| !c.is_ascii_alphanumeric()) {

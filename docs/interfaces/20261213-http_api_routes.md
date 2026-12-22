@@ -48,6 +48,10 @@
 | GET | `/api/setup-status?lang=` | 只有本机应用：`janus status` 打印的设置和还差的事，见[命令行：现状](20261205-cli.md#status) |
 | POST | `/api/setup/agents`、`/api/setup/employees`、`/api/setup/projects`、`/api/setup/presets` | 新建或更新设置对象，见[设置对象](20261031-http_api.md#setup) |
 | DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/projects/{id}`、`/api/setup/presets/{id}` | 删除设置对象。还有 Run 或 Solo 占着的 Agent 不能删；项目或预设还在用的数字员工、项目默认交给的预设也不能删，提示里写明是哪个 |
+| POST | `/api/employees/{id}/archive`、`/api/employees/{id}/unarchive` | 归档、恢复数字员工，返回保存后的数字员工；预设或项目还在用的不能归档，提示里写明是哪个；数字员工不存在返回 404。见[归档](../domains/20261031-agents_and_employees.md#archived_employees) |
+| GET | `/api/employees/tidy?lang=` | 招聘顾问整理名单的建议，还没决定的：`{title, line, suggestions: [{n, title, why, action, merge 或 archive}]}`，`merge` 是 `{from: [人], into: 人, duty}`（`duty` 是 `into` 的新职责，不改为空），`archive` 是 `{who: 人}`，人是 `{id, name, color, initials, avatar}`；`title` 和 `line` 写在这块上面，没有建议时为空，`action` 是接受按钮的文字。见[整理名单](../domains/20261031-agents_and_employees.md#tidy) |
+| POST | `/api/employees/tidy/{n}?lang=` | 决定一条建议：body 是 `{accept}`。返回 `{text}`，做了什么的一句话，不要时为 `null`；已经处理过、被新的一批替换或做不成时返回 400，什么都不改 |
+| POST | `/api/employees/tidy/ask` | 请招聘顾问看看名单：开一个和它的临时对话，返回 `{id}`；没有能整理名单的数字员工时返回 400 |
 | GET | `/api/employees/{id}/avatar` | 数字员工的头像，`image/png`；没有头像时 404。见[头像](../domains/20261031-agents_and_employees.md#avatars) |
 | PUT | `/api/employees/{id}/avatar` | 换上头像：body 是 `{"data": "<图片文件的 base64>"}`（可以带 `data:image/…;base64,` 前缀），PNG、JPEG、GIF、WebP 或 BMP，最大 20 MB；服务端从中间裁成正方形、缩到 256 像素、存成 PNG，返回保存后的数字员工（`avatar` 是图片的哈希） |
 | DELETE | `/api/employees/{id}/avatar` | 移除头像，回到文字；返回保存后的数字员工 |
@@ -55,7 +59,7 @@
 | GET | `/api/employees/{id}/history/{version}?lang=` | 一版和上一版的对比：列表里的字段加上 `fields`（`[{field, label, before, after}]`，指令以外改了的项，改前改后都写好）和 `prompt`（指令按行对比，`[{change, text}]`，`change` 是 `same`、`added`、`removed` 或 `skipped`）；没有这一版返回 404 |
 | POST | `/api/employees/{id}/history/{version}/restore` | 恢复到这一版：保存成新的一版，谁改的记为恢复，返回保存后的数字员工；和现在一样时不另记一版；没有这一版返回 404 |
 | GET | `/api/employees/{id}/file` | 数字员工的文件（`text/markdown`），导出用，见[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files) |
-| POST | `/api/employees/draft?lang=` | 数字员工编辑器的草稿算出的显示内容（`canLead`、权限模式等），见[设置对象](20261031-http_api.md#setup) |
+| POST | `/api/employees/draft?lang=` | 数字员工编辑器的草稿算出的显示内容（`canLead`、权限模式、职责相近的人等），见[设置对象](20261031-http_api.md#setup) |
 | POST | `/api/employee-groups/rename` | 整组改名：`{from, to}`，返回 `{moved}`。见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | POST | `/api/employees/{id}/bind` | 改一个数字员工用的 Agent（`janus employee bind`）：`{agent?, model?, effort?, permission?, controls?, lead?}`，只改给出的项；换 Agent 时清空模型、强度和控制项；数字员工不存在返回 404，返回保存后的数字员工 |
 | POST | `/api/employee-groups/bind` | 整组改用一个 Agent：`{group, agent}`（`group` 为空表示未分组的），返回保存后的数字员工 |

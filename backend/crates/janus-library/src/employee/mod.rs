@@ -1,10 +1,14 @@
 //! Digital employees: saving and deleting them, the library items they use, and the default
 //! employees a first start creates.
 
+pub(crate) mod archive;
 pub mod employee_files;
 pub mod groups;
 pub mod history;
+pub mod similar;
 pub(crate) mod stats;
+pub mod tidy;
+pub mod usage;
 
 use crate::Library;
 use crate::employee::history::store::EmployeeHistoryDb;
@@ -26,6 +30,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::json;
 use std::path::Path;
+
+/// The default digital employee that designs and tidies up the others.
+pub const RECRUITER: &str = "recruiter";
 
 /// A digital employee, as stored (`configs` kind `employee`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -55,6 +62,10 @@ pub struct Employee {
     pub initials: String,
     /// The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
     pub avatar: String,
+    /// When the person archived it: it is chosen for nothing until it is restored
+    /// (`Library::archive_employee`). `None` for one at work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<i64>,
     /// The default it came from and the text it was given, for a default employee.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<SeedMark>,
@@ -316,6 +327,8 @@ impl Library {
             initials,
             // The picture changes through `set_employee_avatar`.
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
+            // It is archived and restored by the person's own action, not by an edit.
+            archived_at: prev.as_ref().and_then(|p| p.archived_at),
             seed: prev.and_then(|p| p.seed),
         };
         Ok(employee)

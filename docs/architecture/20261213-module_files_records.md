@@ -185,4 +185,4 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-holding/src/inbox/marks.rs` | 收件箱条目的推迟和忽略（`InboxMark`、`InboxMarksDb`，`inbox_marks` 表） |
 | `backend/crates/janus-holding/src/inbox/ports.rs` | 管家和记录页经端口 `Records` 问的记录（`Holding` 实现）：在不在内存里、操作规则读到的事实、现在要用户处理什么、状态胶囊、列表的一行、收件箱，以及像页面上的按钮一样做操作；由组合根交给管家的 `StewardPorts` 和记录页的 `Pages` |
 | `backend/crates/janus-model/src/chat.rs` | 要开始的一个对话（`NewChat`，用户和管家都用它），和文件夹没起名时怎样称呼（`project_name`） |
-| `backend/crates/janus-solos/src/chat/mod.rs` | 和一个 Agent 或一名数字员工的对话：开始对话（`start_chat`，用 `solo/create.rs` 建 Solo）、它的工作目录（项目的文件夹，临时对话是自己的目录）、开始时的会话选项（`chat_options`）；`propose.rs` 是对话里提议数字员工的工具和提议，见[对话](../domains/20261120-chats.md) |
+| `backend/crates/janus-solos/src/chat/mod.rs` | 和一个 Agent 或一名数字员工的对话：开始对话（`start_chat`，用 `solo/create.rs` 建 Solo）、它的工作目录（项目的文件夹，临时对话是自己的目录）、开始时的会话选项（`chat_options`）；`propose.rs` 是对话里提议数字员工的工具和提议，`tidy.rs` 是建议整理名单的工具和请招聘顾问来看的对话（`ask_tidy`），见[对话](../domains/20261120-chats.md) |

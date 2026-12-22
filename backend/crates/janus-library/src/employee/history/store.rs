@@ -18,7 +18,8 @@ pub enum Editor {
     /// The person, in the app: the employee editor, a group's menu, its picture, or deleting the
     /// Agent it was on.
     User,
-    /// The person saved what the digital employee of chat `chat` proposed (`propose_employees`).
+    /// The person saved what the digital employee of chat `chat` proposed (`propose_employees`,
+    /// `propose_tidy`).
     Proposal { chat: String },
     /// A terminal agent, with `janus employee bind`.
     Cli,
@@ -62,13 +63,15 @@ pub struct Revision {
     pub at: i64,
 }
 
-/// What a version keeps of an employee: every field but its id (the row's) and `seed`, which is
-/// Janus's record of where a default came from, not what the person set.
+/// What a version keeps of an employee: every field but its id (the row's), `seed`, which is
+/// Janus's record of where a default came from, not what the person set, and whether it is
+/// archived, which changes nothing of how it works.
 pub(crate) fn content(employee: &Employee) -> Result<Value> {
     let mut v = serde_json::to_value(employee)?;
     if let Some(o) = v.as_object_mut() {
         o.remove("id");
         o.remove("seed");
+        o.remove("archivedAt");
     }
     Ok(v)
 }
@@ -97,7 +100,7 @@ const SELECT: &str = "SELECT employee_id, version, data, editor, reason, created
 
 /// Keep `employee` as its next version in `tx`, unless it is what its latest version holds
 /// already; the version it made, if any.
-fn keep_version(tx: &Transaction<'_>, employee: &Employee, edit: &Edit, now: i64) -> Result<Option<i64>> {
+pub(crate) fn keep_version(tx: &Transaction<'_>, employee: &Employee, edit: &Edit, now: i64) -> Result<Option<i64>> {
     let data = content(employee)?;
     let latest: Option<(i64, String)> = tx
         .query_row(

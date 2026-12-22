@@ -9,6 +9,7 @@
 use crate::Solos;
 use janus_kernel::records::chats::ChatsDb;
 mod propose;
+mod tidy;
 
 pub use propose::*;
 

@@ -44,6 +44,16 @@ pub struct Project {
     pub keeper: Option<One>,
 }
 
+impl Project {
+    /// Whether its work goes to `one`, alone or in a team put together, or `one` consolidates its
+    /// memory. Someone in the preset it uses is the preset's.
+    pub fn has(&self, one: &One) -> bool {
+        self.who.one().as_ref() == Some(one)
+            || self.keeper.as_ref() == Some(one)
+            || matches!(&self.who, Who::Team(t) if t.has(one))
+    }
+}
+
 impl Setting for Project {
     const KIND: ConfigKind = ConfigKind::Project;
     fn id(&self) -> &str {

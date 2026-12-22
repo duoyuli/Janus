@@ -3,6 +3,8 @@ use janus_agents::AgentPhase;
 use janus_base::lang::Lang::{En, Zh};
 use janus_base::testkit::laid_over;
 
+const NOBODY: &[Employee] = &[];
+
 /// An Agent that passed its check, with session `options`.
 fn view(id: &str, kind: &str, options: Value) -> AgentView {
     janus_agents::testkit::test_view(id, kind, AgentPhase::Ok, json!({ "options": options }))
@@ -153,33 +155,33 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
           "options": [{ "value": "default" }] },
     ] }),
     )];
-    let open = employee_draft(&json!({ "agent": "cx", "session": {} }), &agents, Zh);
+    let open = employee_draft(&json!({ "agent": "cx", "session": {} }), &agents, NOBODY, Zh);
     assert_eq!(open["canLead"].as_bool(), Some(true));
     assert_eq!(open["permissions"][0]["value"], "agent-full-access");
     assert_eq!(open["others"][0]["id"], "verbose");
     assert_eq!(open["others"].as_array().map(Vec::len), Some(1), "a select with one option offers no choice");
     let chosen =
-        employee_draft(&json!({ "agent": "cx", "session": { "mode": "agent", "verbose": true } }), &agents, En);
+        employee_draft(&json!({ "agent": "cx", "session": { "mode": "agent", "verbose": true } }), &agents, NOBODY, En);
     assert_eq!(
         (chosen["permissions"][0]["value"].as_str(), chosen["others"][0]["value"].as_bool()),
         (Some("agent"), Some(true))
     );
     // Pi has no /goal: bound to it, the employee only collaborates and chats.
     let pi = [view("pi", "pi", json!({ "controls": [] }))];
-    let on_pi = employee_draft(&json!({ "agent": "pi" }), &pi, Zh);
+    let on_pi = employee_draft(&json!({ "agent": "pi" }), &pi, NOBODY, Zh);
     assert_eq!(
         (on_pi["canLead"].as_bool(), on_pi["leadNote"].as_str()),
         (Some(false), Some("这个 Agent 不支持 /goal，不能担任负责人，只做协作者和对话"))
     );
-    let unbound = employee_draft(&json!({ "agent": "" }), &agents, Zh);
+    let unbound = employee_draft(&json!({ "agent": "" }), &agents, NOBODY, Zh);
     assert_eq!(
         (unbound["canLead"].as_bool(), unbound["leadNote"].as_str()),
         (Some(false), Some("绑定 Agent 后才能担任负责人"))
     );
     assert!(unbound["permissions"].as_array().unwrap().is_empty());
     // The tile of the draft being typed: its initials, or the first letters of its name.
-    let named = employee_draft(&json!({ "agent": "", "name": "data eng", "initials": "" }), &agents, Zh);
-    let given = employee_draft(&json!({ "agent": "", "name": "data eng", "initials": "数" }), &agents, Zh);
+    let named = employee_draft(&json!({ "agent": "", "name": "data eng", "initials": "" }), &agents, NOBODY, Zh);
+    let given = employee_draft(&json!({ "agent": "", "name": "data eng", "initials": "数" }), &agents, NOBODY, Zh);
     assert_eq!((named["displayInitials"].as_str(), given["displayInitials"].as_str()), (Some("DA"), Some("数")));
 }
 
@@ -198,7 +200,7 @@ fn an_agent_says_how_a_chat_with_it_runs() {
         ),
         janus_agents::testkit::test_view("cc", "claude", AgentPhase::Unchecked, json!({ "name": "Claude Code" })),
     ];
-    let out = setup(agents, vec![], vec![], vec![], Zh);
+    let out = setup(agents, vec![], |_| Usage::default(), vec![], vec![], Zh);
     let (cx, cc) = (&out["agents"][0], &out["agents"][1]);
     assert_eq!((cx["permLabel"].as_str(), &cx["unavailable"]), (Some("Full access"), &Value::Null));
     assert_eq!(cc["unavailable"], "Agent「Claude Code」还没通过检查");
@@ -282,4 +284,21 @@ fn the_editors_lines_follow_the_check_and_the_sign_in() {
     let mut api = json!({ "id": "c2", "kind": "claude", "auth": "apikey", "phase": "ok" });
     dress_agent(&mut api, &kinds, Zh);
     assert!(api["loginLine"].is_null(), "no account sign-in");
+}
+
+/// The draft is told of someone who already does much the same; with a duty of its own, of no one.
+#[test]
+fn a_draft_is_told_of_someone_like_it() {
+    let dev = Employee {
+        id: "dev".into(),
+        name: "顾远".into(),
+        duty: "写方案、写代码、补测试".into(),
+        ..Employee::default()
+    };
+    let draft = |duty: &str| employee_draft(&json!({ "agent": "", "duty": duty }), &[], std::slice::from_ref(&dev), Zh);
+    assert_eq!(
+        draft("写前端代码、补测试")["similar"],
+        json!({ "id": "dev", "name": "顾远", "duty": "写方案、写代码、补测试", "line": "和「顾远」很像：写方案、写代码、补测试" })
+    );
+    assert!(draft("中英互译").as_object().unwrap()["similar"].is_null());
 }

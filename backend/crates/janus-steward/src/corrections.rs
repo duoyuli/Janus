@@ -14,13 +14,10 @@ use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
+use janus_library::employee::RECRUITER;
 use janus_model::memory::{Corrections, kind_label};
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
-
-/// The digital employee such a follow-up is suggested to: the default one who designs digital
-/// employees and changes the ones there are (`assets/employees/recruiter.md`).
-const RECRUITER: &str = "recruiter";
 
 /// How much of the goal what Janus writes of a consolidation may take, in characters: the rest is
 /// the follow-up's words and where it came from.
@@ -97,7 +94,7 @@ impl Steward {
             .get::<janus_library::employee::Employee>(RECRUITER)
             .ok()
             .flatten()
-            .filter(|e| !e.agent.is_empty())?;
+            .filter(|e| !e.agent.is_empty() && !e.archived())?;
         let name = &e.name;
         Some(json!({ "employee": e.id, "name": name, "label": tr!(l, "交给 {name}", "Pass to {name}") }))
     }

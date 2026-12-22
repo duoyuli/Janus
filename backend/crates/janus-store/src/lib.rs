@@ -145,7 +145,12 @@ impl Db {
 
     /// Every setting of a type, oldest first.
     pub fn list<T: Setting>(&self) -> Result<Vec<T>> {
-        self.list_config(T::KIND)?.into_iter().map(|v| Ok(serde_json::from_value(v)?)).collect()
+        Self::list_in(&self.conn())
+    }
+
+    /// `list` on a connection or transaction already held (from `conn()`).
+    pub fn list_in<T: Setting>(conn: &Connection) -> Result<Vec<T>> {
+        configs_in(conn, T::KIND)?.into_iter().map(|v| Ok(serde_json::from_value(v)?)).collect()
     }
 
     /// Store a typed setting under its own id.
@@ -191,10 +196,7 @@ impl Db {
     }
 
     pub fn list_config(&self, kind: ConfigKind) -> Result<Vec<Value>> {
-        let conn = self.conn();
-        let mut stmt = conn.prepare("SELECT data FROM configs WHERE kind = ?1 ORDER BY rowid")?;
-        let rows = stmt.query_map(params![kind.as_str()], |r| r.get::<_, String>(0))?;
-        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+        configs_in(&self.conn(), kind)
     }
 
     pub fn delete_config(&self, kind: ConfigKind, id: &str) -> Result<()> {
@@ -209,6 +211,12 @@ impl Db {
             assert!(problems.is_empty(), "{kind} {id} 的字段不符合登记的数据结构：{problems:?}");
         }
     }
+}
+
+fn configs_in(conn: &Connection, kind: ConfigKind) -> Result<Vec<Value>> {
+    let mut stmt = conn.prepare("SELECT data FROM configs WHERE kind = ?1 ORDER BY rowid")?;
+    let rows = stmt.query_map(params![kind.as_str()], |r| r.get::<_, String>(0))?;
+    rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
 }
 
 /// A status as SQL writes it (`'queued'`), from its enum: no query names a status by hand

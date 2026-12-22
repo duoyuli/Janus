@@ -181,6 +181,13 @@ CREATE TABLE "steward_team_messages" (
                n INTEGER NOT NULL, key TEXT, PRIMARY KEY (run_id, seq)
              );
 CREATE TABLE steward_team_watch (id INTEGER PRIMARY KEY CHECK (id = 1), read_to INTEGER NOT NULL);
+CREATE TABLE employee_tidy (
+       n INTEGER PRIMARY KEY AUTOINCREMENT,
+       change TEXT NOT NULL,
+       why TEXT NOT NULL,
+       chat TEXT NOT NULL,
+       created_at INTEGER NOT NULL
+     );
 CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL;
 CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq);
 CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in);
@@ -206,5 +213,5 @@ CREATE INDEX memories_project ON memories (project, updated_at);
 CREATE INDEX memory_revisions_project ON memory_revisions (project, change);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 132;
+PRAGMA user_version = 133;
 COMMIT;
