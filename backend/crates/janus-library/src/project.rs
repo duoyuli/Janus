@@ -186,6 +186,7 @@ impl Library {
         if matches!(input.from, Some(ProjectFrom::Git { .. })) {
             bail!("克隆的项目克隆完才保存");
         }
+        let one_at_a_time = self.placing();
         let project = self.checked_project(input)?;
         // Made last, so that a project refused leaves nothing behind.
         let new_folder = Some(std::path::Path::new(&project.path)).filter(|f| input.from.is_some() && !f.exists());
@@ -198,6 +199,7 @@ impl Library {
             }
             return Err(err);
         }
+        drop(one_at_a_time);
         self.told_of_project(&project.id);
         Ok(project)
     }
@@ -288,6 +290,7 @@ impl Library {
     /// Delete a digital employee, unless a preset, a project or a Loop still has it: the person puts
     /// someone else there first.
     pub fn delete_employee(&self, id: &str) -> Result<()> {
+        let _one_at_a_time = self.placing();
         if let Some(why) = self.used_by(&One::Employee(id.to_string()))? {
             bail!(why);
         }
@@ -299,7 +302,11 @@ impl Library {
     /// consolidations; the runs its Loops dispatched are the person's work. A Loop made meanwhile
     /// deletes itself when it finds its project gone (`create_loop`).
     pub fn delete_project(&self, id: &str) -> Result<()> {
-        self.k.db.delete_config(ConfigKind::Project, id)?;
+        {
+            // A save under way does not write it back.
+            let _one_at_a_time = self.placing();
+            self.k.db.delete_config(ConfigKind::Project, id)?;
+        }
         self.projects_changed();
         self.k.tell(Happened::ProjectGone(id));
         Ok(())

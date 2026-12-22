@@ -80,15 +80,22 @@ impl Library {
     }
 
     /// Save digital employees `saving`, new ones and changes, together: a write that fails takes
-    /// back the ones before it, so it is all or none. What each save did comes back, for
-    /// `take_back_employees`.
+    /// back the ones before it, so it is all or none. One changed since `saving` was made of it is
+    /// not written over. What each save did comes back, for `take_back_employees`.
     pub fn put_employees(&self, saving: &[Saving]) -> Result<Vec<Saved>> {
+        let _one_at_a_time = self.placing();
+        for s in saving {
+            let now = self.k.db.get::<Employee>(&s.employee.id)?;
+            if now != s.before {
+                bail!("「{}」刚被改过，请重新确认一次", now.as_ref().unwrap_or(&s.employee).name);
+            }
+        }
         let mut saved = vec![];
         for s in saving {
             match self.put_employee(&s.employee, &s.edit) {
                 Ok(version) => saved.push(Saved { id: s.employee.id.clone(), before: s.before.clone(), version }),
                 Err(err) => {
-                    self.take_back_employees(&saved);
+                    self.take_back(&saved);
                     return Err(err);
                 }
             }
@@ -99,6 +106,11 @@ impl Library {
     /// Undo `put_employees`: the new ones go, the changed ones are as they were, without the
     /// versions their change made. What fails here is logged.
     pub fn take_back_employees(&self, saved: &[Saved]) {
+        let _one_at_a_time = self.placing();
+        self.take_back(saved);
+    }
+
+    fn take_back(&self, saved: &[Saved]) {
         for s in saved {
             let taken = match &s.before {
                 None => self.remove_employee(&s.id),
@@ -138,6 +150,7 @@ impl Library {
             bail!("分组需要一个名字");
         }
         let mut moved = 0;
+        let _one_at_a_time = self.placing();
         for mut employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == from) {
             employee.group = to.clone();
             self.put_employee(&employee, &Edit::user())?;
@@ -152,9 +165,10 @@ impl Library {
     pub fn bind_employee_group(&self, group: &str, agent: &str) -> Result<Vec<Employee>> {
         self.agents.agent(agent)?;
         let mut out = vec![];
+        let _one_at_a_time = self.placing();
         let listed = self.k.db.list::<Employee>()?.into_iter().filter(|e| !e.archived() && e.group == group);
         for employee in listed {
-            out.push(self.save_employee(&on_agent(&employee, agent))?);
+            out.push(self.write_employee(&on_agent(&employee, agent), &Edit::user())?);
         }
         Ok(out)
     }
@@ -164,6 +178,7 @@ impl Library {
     /// saved now; what is not given stays.
     // @project-doc docs/interfaces/20261205-cli.md#commands
     pub fn bind_employee(&self, id: &str, b: &Binding) -> Result<Employee> {
+        let _one_at_a_time = self.placing();
         let employee = self.employee(id)?;
         let mut input = match b.agent.as_deref() {
             Some(agent) => {
@@ -203,7 +218,7 @@ impl Library {
         if let Some(lead) = b.lead {
             input.lead = lead;
         }
-        self.save_employee_as(&input, &Edit::by(Editor::Cli))
+        self.write_employee(&input, &Edit::by(Editor::Cli))
     }
 }
 

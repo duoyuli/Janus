@@ -96,6 +96,7 @@ impl Library {
                 id.to_string()
             }
         };
+        let _one_at_a_time = self.placing();
         let team = self.checked_team(&Team { lead: input.lead.clone(), seats: input.seats.clone(), preset: None })?;
         let preset = Preset { id, name: name.to_string(), lead: team.lead, seats: team.seats };
         self.k.db.put(&preset, now_ms())?;

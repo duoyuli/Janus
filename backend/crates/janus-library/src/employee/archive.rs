@@ -49,6 +49,7 @@ impl Library {
     ) -> Result<Employee> {
         self.employee(id)?;
         let employee = {
+            let _one_at_a_time = self.placing();
             let mut conn = self.k.db.conn();
             let tx = conn.transaction()?;
             let employee = change(&self.k.db, &tx, now_ms())?;
@@ -121,6 +122,35 @@ mod tests {
         assert!(!app.unarchive_employee("dev").unwrap().archived());
         assert!(app.save_preset(&input(team)).is_ok());
         assert!(app.archive_employee("nobody").is_err());
+    }
+
+    /// A picture takes a while to make: whoever is archived meanwhile stays archived, and a save of
+    /// an employee as they were before is refused.
+    #[test]
+    fn a_save_under_way_does_not_bring_back_who_was_archived() {
+        use crate::employee::employee_files::Saving;
+        use crate::employee::history::Edit;
+        use base64::Engine;
+        let app = library(&janus_base::testkit::scratch::dir("archive-race"));
+        people(&app, &[("dev", false)]);
+        let before = app.employee("dev").unwrap();
+        // Holding the write stands for the archive that comes first; the picture waits behind it.
+        let archiving = app.placing();
+        let png = base64::engine::general_purpose::STANDARD.encode(&app.faces()[0].png);
+        std::thread::scope(|s| {
+            let picture = s.spawn(|| app.set_employee_avatar("dev", &png).unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let mut conn = app.k.db.conn();
+            let tx = conn.transaction().unwrap();
+            archive_in(&app.k.db, &tx, "dev", 1).unwrap();
+            tx.commit().unwrap();
+            drop(conn);
+            drop(archiving);
+            assert!(picture.join().unwrap().archived());
+        });
+        assert!(app.employee("dev").unwrap().archived());
+        let stale = Saving { employee: before.clone(), before: Some(before), edit: Edit::user() };
+        assert!(app.put_employees(&[stale]).err().unwrap().to_string().contains("刚被改过"));
     }
 
     /// Someone a preset or a project still has is not archived; the refusal names it.

@@ -155,6 +155,7 @@ impl Library {
     /// must be free; what fails after this is said in the clone's row.
     pub fn clone_project(self: &Arc<Self>, input: &ProjectInput, l: Lang) -> Result<CloneRow> {
         let Some(ProjectFrom::Git { url, .. }) = &input.from else { bail!("缺少 from.git") };
+        let _one_at_a_time = self.placing();
         let mut project = self.checked_project(input)?;
         project.id = new_id("w");
         let clone = ProjectClone { project, url: url.trim().into(), started_at: now_ms(), failure: None };
@@ -242,6 +243,7 @@ impl Library {
     /// Put the project of clone `id` in the clone's place, in one write: as it is stored now, whom it
     /// is given to having maybe changed since it started (`accept_in`).
     fn turn_into_project(&self, id: &str) -> Result<()> {
+        let _one_at_a_time = self.placing();
         let mut conn = self.k.db.conn();
         let tx = conn.transaction()?;
         let clone = going_in(&tx)?.into_iter().find(|c| c.project.id == id).context("克隆的记录不在了")?;

@@ -300,6 +300,7 @@ impl Library {
         };
         let mut done = Done::default();
         {
+            let _one_at_a_time = self.placing();
             let mut conn = self.k.db.conn();
             let tx = conn.transaction()?;
             let decided =

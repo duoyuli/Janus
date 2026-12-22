@@ -150,6 +150,7 @@ impl Library {
                 ..input
             };
         }
+        let _one_at_a_time = self.placing();
         let employee = self.employee_of(&input)?;
         self.put_employee(&employee, &Edit::by(Editor::Restore { version }))?;
         Ok(Some(employee))

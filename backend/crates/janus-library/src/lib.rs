@@ -63,12 +63,22 @@ impl Library {
     pub fn new(k: Arc<Kernel>, agents: Arc<Agents>) -> Arc<Library> {
         Arc::new(Library { k, agents, state: Default::default() })
     }
+
+    /// Digital employees and where they are put to work change one write at a time: a save goes by
+    /// who is there and writes the whole object, so one that overlapped an archive or a merge would
+    /// put back who had just left. Not taken again by whoever holds it.
+    pub(crate) fn placing(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.state.placing.lock().unwrap()
+    }
 }
 
 /// Library edits happen one at a time, from any page or the background check.
 #[derive(Default)]
 pub(crate) struct LibraryState {
     lock: tokio::sync::Mutex<()>,
+    /// Held by every write of a digital employee, a preset or a project from reading what it goes
+    /// by to writing it (`Library::placing`).
+    placing: std::sync::Mutex<()>,
     /// How preparing each MCP server went, by item id, since this service started.
     pub(crate) warm: std::sync::Mutex<HashMap<String, Warming>>,
     /// The clones going on, by id: dropping one's sender stops it (`clone`).

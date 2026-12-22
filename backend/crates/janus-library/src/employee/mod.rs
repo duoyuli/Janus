@@ -38,7 +38,7 @@ use std::path::Path;
 pub const RECRUITER: &str = "recruiter";
 
 /// A digital employee, as stored (`configs` kind `employee`).
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Employee {
     pub id: String,
@@ -106,7 +106,7 @@ impl Setting for Employee {
 
 /// Which default an employee came from, and the hashes of the text and picture it was given, so a
 /// later build can tell what the person changed (`sync_seeds`).
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct SeedMark {
     pub id: String,
     pub duty: String,
@@ -259,6 +259,7 @@ impl Library {
     /// Unbind the employees bound to agent `agent`: each comes out as an employee saved without an
     /// agent, nothing chosen for one, by the person who deleted the agent.
     fn unbind_agent(&self, agent: &str) -> Result<()> {
+        let _one_at_a_time = self.placing();
         for employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == agent) {
             let unbound = Employee {
                 agent: String::new(),
@@ -283,7 +284,13 @@ impl Library {
     }
 
     /// Save the digital employee `input`, by whom `edit` says.
-    pub(crate) fn save_employee_as(&self, input: &EmployeeInput, edit: &Edit) -> Result<Employee> {
+    fn save_employee_as(&self, input: &EmployeeInput, edit: &Edit) -> Result<Employee> {
+        let _one_at_a_time = self.placing();
+        self.write_employee(input, edit)
+    }
+
+    /// `save_employee_as` for one that holds `placing`.
+    pub(crate) fn write_employee(&self, input: &EmployeeInput, edit: &Edit) -> Result<Employee> {
         let employee = self.employee_of(input)?;
         self.put_employee(&employee, edit)?;
         self.employee(&employee.id)
@@ -352,7 +359,7 @@ impl Library {
         Ok(())
     }
 
-    /// Take a digital employee away with its history and its files. Whether something still uses
+    /// Take a digital employee away with its history and its files, holding `placing`. Whether something still uses
     /// it is asked first by the caller, which knows the users (`delete_employee`, with the projects).
     pub(crate) fn remove_employee(&self, id: &str) -> Result<()> {
         check_id(id)?;
@@ -372,7 +379,7 @@ impl Library {
     pub fn set_employee_avatar(&self, id: &str, image: &str) -> Result<Employee> {
         use base64::Engine;
         check_id(id)?;
-        let mut employee = self.employee(id)?;
+        self.employee(id)?;
         let data = image.split_once(";base64,").map_or(image, |(_, d)| d).trim();
         let mut bytes = base64::engine::general_purpose::STANDARD.decode(data).context("头像不是有效的 base64")?;
         if bytes.len() > MAX_AVATAR_SOURCE_BYTES {
@@ -381,6 +388,9 @@ impl Library {
         if !self.faces().iter().any(|f| f.png == bytes) {
             bytes = square_png(&bytes)?;
         }
+        // Read only now: making the picture takes a while, and they may have been changed meanwhile.
+        let _one_at_a_time = self.placing();
+        let mut employee = self.employee(id)?;
         janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(id), &bytes)?;
         employee.avatar = picture_hash(&bytes);
         self.put_employee(&employee, &Edit::user())?;
