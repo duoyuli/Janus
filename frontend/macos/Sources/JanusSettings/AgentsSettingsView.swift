@@ -130,7 +130,7 @@ struct AgentRow: View {
     private var facts: some View {
         let using = store.employees.filter { $0.agent == id && !$0.archived }
         return Facts {
-            Fact(L.text("能当负责人"), agent["leadChoice"].truthy ? L.text("能") : L.text("不能，只做别人派的活和对话"))
+            Fact(L.text("能当负责人"), store.canLead(.agent(agent["id"].str)) ? L.text("能") : L.text("不能，只做别人派的活和对话"))
             if let runtime { Fact(L.text("运行组件")) { RuntimeFact(store: store, agents: agents, a: runtime) } }
             Fact(L.text("谁在用")) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {

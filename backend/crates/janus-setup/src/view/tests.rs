@@ -206,6 +206,24 @@ fn an_agent_says_how_a_chat_with_it_runs() {
     assert_eq!(cc["unavailable"], "Agent「Claude Code」还没通过检查");
 }
 
+/// Who can lead is said once, in the order they take over a team with no lead: a digital employee
+/// marked for it before the Agents themselves, and no one archived.
+#[test]
+fn a_digital_employee_leads_before_an_agent_itself() {
+    let view = |id: &str, kind: &str| janus_agents::testkit::test_view(id, kind, AgentPhase::Ok, json!({}));
+    let agents = vec![view("cx", "codex"), view("pi", "pi")];
+    let employees: Vec<EmployeeView> = [
+        json!({ "id": "dev", "agent": "cx" }),
+        json!({ "id": "pm", "agent": "cx", "lead": true }),
+        json!({ "id": "was", "agent": "cx", "lead": true, "archivedAt": 1 }),
+    ]
+    .into_iter()
+    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default() })
+    .collect();
+    let out = setup(agents, employees, |_| Usage::default(), vec![], vec![], Zh);
+    assert_eq!(out["leads"], json!([{ "employee": "pm" }, { "agent": "cx" }]));
+}
+
 /// The card's note follows the phase: a sign-in under way, signed out, never checked; the check's
 /// own steps and failure say the rest.
 #[test]

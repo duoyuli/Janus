@@ -10,7 +10,7 @@ use janus_base::util::expand_home;
 use janus_kernel::http::{ApiResult, Body, Params, Wording, reply};
 use janus_library::Library;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// The setup screens' routes, over the library (and its agents); the service merges them with the
@@ -43,6 +43,7 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
         library.presets()?,
         lang,
     );
+    view["defaultWho"] = json!({ "temporary": library.temporary_who()?, "project": library.new_project_who()? });
     view["byAgent"] = crate::view::status::by_agent(lang);
     reply(view)
 }

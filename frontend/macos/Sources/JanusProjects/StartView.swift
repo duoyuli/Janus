@@ -252,13 +252,6 @@ private struct CrewPart: View {
             ForEach(start.draft?.warnings ?? [], id: \.self) { w in line(w).padding(.top, 6) }
             ForEach(start.draft?.quota ?? []) { q in quota(q).padding(.top, 10) }
             ForEach(start.draft?.problems ?? [], id: \.self) { FixLine(store: store, fix: $0).padding(.top, 10) }
-            if start.who == nil {
-                HStack(spacing: 12) {
-                    line(L.text("还没有能干活的 Agent。"))
-                    Button(L.text("接入一个")) { store.openSettings(.agents) }.buttonStyle(.textLink)
-                }
-                .padding(.top, 10)
-            }
         }
         .font(.note)
     }

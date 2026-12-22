@@ -75,9 +75,9 @@ impl Steward {
         Ok(who)
     }
 
-    /// Who a temporary chat is with unless someone is named (`Sessions::temporary_who`).
+    /// Who a temporary chat is with unless someone is named (`Library::temporary_who`).
     pub(crate) fn temporary_who(&self) -> Result<One> {
-        self.sessions.temporary_who()?.context("还没有能用的 Agent：请用户先在设置里添加一个")
+        self.library.temporary_who()?.context("还没有能用的 Agent：请用户先在设置里添加一个")
     }
 
     /// Whether the steward may start work in project `project` (its id, empty for none) and move on

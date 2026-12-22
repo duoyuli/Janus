@@ -181,6 +181,15 @@ pub fn lead_choice(employee: &Employee, agents: &[AgentView]) -> bool {
     employee.lead && member_choice(employee, agents)
 }
 
+/// Everyone who can be chosen to lead a team, in the order the app puts them in charge of one that
+/// has no lead: the digital employees, whose instructions are written for it, then the Agents
+/// themselves.
+pub fn leads(employees: &[impl AsRef<Employee>], agents: &[AgentView]) -> Vec<One> {
+    let employees = employees.iter().map(AsRef::as_ref).filter(|e| lead_choice(e, agents));
+    let agents = agents.iter().filter(|a| a.agent.kind.profile().can_lead());
+    employees.map(|e| One::Employee(e.id.clone())).chain(agents.map(|a| One::Agent(a.agent.id.clone()))).collect()
+}
+
 /// Whether `employee` can be taken into a team: not archived, and bound to an Agent Janus knows.
 /// The team editor offers only these.
 pub fn member_choice(employee: &Employee, agents: &[AgentView]) -> bool {

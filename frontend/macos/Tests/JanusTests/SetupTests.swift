@@ -30,6 +30,18 @@ struct SetupTests {
         #expect(s.sharedContextLength("12345", of: nil) == (true, false))
     }
 
+    /// A team with no lead is led by the first the server lists of those in it, and one who can lead
+    /// already goes on.
+    @Test func whoLeadsATeamIsTheServersOrder() {
+        let s = self.stores().root
+        s.leads = [.employee("pm"), .agent("a"), .agent("b")]
+        let crew = Crew(lead: nil, seats: [Seat(who: .agent("b")), Seat(who: .agent("a")), Seat(who: .employee("dev"))])
+        #expect(s.settled(crew).lead == .agent("a"))
+        #expect(s.toggled(.employee("pm"), in: s.settled(crew)).lead == .agent("a"))
+        #expect(s.settled(Crew(lead: .employee("dev"), seats: crew.seats + [Seat(who: .employee("pm"))])).lead == .employee("pm"))
+        #expect(s.settled(Crew(lead: nil, seats: [Seat(who: .employee("dev"))])).lead == nil)
+    }
+
     /// The editors' lines about an Agent's check are the server's: a link that starts a check, or
     /// a line that only says how things stand; none where the check has read what they stand for.
     @Test func anAgentsCheckLinesReadAsServed() {

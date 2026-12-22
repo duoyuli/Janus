@@ -54,15 +54,15 @@ package final class StartStore: StartsWork {
         }
     }
 
-    /// Who it goes to: who was picked while they are still there, else the project's own, else
-    /// whoever can work. A loose chat is with one person only.
+    /// Who it goes to: who was picked while they are still there, else the project's own. A loose
+    /// chat is with one person only: the last one's, else whom the server says.
     package var who: Who? {
         if let project {
             if let pickedWho, there(pickedWho) { return pickedWho }
-            return project.who.flatMap { there($0) ? $0 : nil } ?? root.anyone
+            return project.who
         }
         if let one = pickedWho?.one, there(.one(one)) { return .one(one) }
-        return lastChat.map(Who.one).flatMap { there($0) && root.unavailable($0.one!) == nil ? $0 : nil } ?? root.anyone
+        return lastChat.map(Who.one).flatMap { there($0) && root.unavailable($0.one!) == nil ? $0 : nil } ?? root.temporaryWho.map(Who.one)
     }
 
     private func there(_ who: Who) -> Bool {
@@ -110,26 +110,25 @@ package final class StartStore: StartsWork {
 
     // MARK: What the server says
 
-    /// What is about to start, as the draft and the start itself read it; nil while there is no one to do it.
-    package var body: JSON? {
-        guard let who else { return nil }
-        var b: JSON = ["who": who.json]
+    /// What is about to start, as the draft and the start itself read it.
+    package var body: JSON {
+        var b: JSON = [:]
+        if let who { b["who"] = who.json }
         if let project { b["project"] = JSON(project.id) }
-        if who.one != nil, !controls.isEmpty { b["controls"] = .object(controls.mapValues { JSON($0) }) }
+        if who?.one != nil, !controls.isEmpty { b["controls"] = .object(controls.mapValues { JSON($0) }) }
         if let swap { b["swap"] = .object(swap.mapValues { JSON($0) }) }
         return b
     }
 
     package func readDraft() async {
-        guard let body else { draft = nil; return }
         let read = try? await root.api.post("/api/start/draft", body)
         guard !Task.isCancelled, let read else { return }
         draft = StartDraft(read)
     }
 
-    /// Why it can't start as it stands; nil when it can.
+    /// Why it can't start as it stands, nil when it can: what is left to pick or write here, and
+    /// what the server says of the rest.
     package var hindrance: String? {
-        guard who != nil else { return L.text("先在设置里接入一个 Agent") }
         if let team, team.lead == nil { return L.text("队伍里要有一位能当负责人的") }
         if let problem = draft?.problems.first { return problem.text }
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty { return L.text("先写下想做的事") }
@@ -139,7 +138,8 @@ package final class StartStore: StartsWork {
     // MARK: Starting
 
     package func start() async {
-        guard var body, hindrance == nil, !starting else { return }
+        guard who != nil, hindrance == nil, !starting else { return }
+        var body = body
         starting = true
         defer { starting = false }
         body["text"] = JSON(text)

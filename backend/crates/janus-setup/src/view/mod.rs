@@ -485,7 +485,6 @@ pub fn setup(
                 unavailable: readiness::unavailable(employee, &agents, lang),
                 perm_label: readiness::perm_label(employee, &agents, lang),
                 setup_line: readiness::setup_line(employee, &agents, lang),
-                lead_choice: readiness::lead_choice(employee, &agents),
                 member_choice: readiness::member_choice(employee, &agents),
                 lines: employee_lines(employee, &agents, lang),
                 usage: usage(&employee.id),
@@ -536,13 +535,13 @@ pub fn setup(
             dress_agent(&mut c, &kinds, lang);
             c["unavailable"] = json!(readiness::unavailable(&bare, &agents, lang));
             c["permLabel"] = json!(readiness::perm_label(&bare, &agents, lang));
-            c["leadChoice"] = json!(view.agent.kind.profile().can_lead());
             c["deleteNote"] = json!(delete_note(&view.agent.id, &employees, lang));
             c
         })
         .collect();
     let at_work: Vec<&Employee> = employees.iter().map(AsRef::as_ref).filter(|e: &&Employee| !e.archived()).collect();
     json!({
+        "leads": readiness::leads(&employees, &agents),
         "agents": agent_views, "employees": listed, "projects": project_views, "presets": preset_views,
         "getStarted": readiness::get_started(&agents, &at_work, projects.len(), lang),
         "employeeGroups": janus_library::employee::groups::employee_groups(&at_work, lang),
@@ -554,7 +553,7 @@ pub fn setup(
 }
 
 /// A digital employee as `GET /api/setup` lists it: the record, why it cannot run, its permission
-/// and setup lines, whether it can lead and be taken into a team, what the lists show of it, how
+/// and setup lines, whether it can be taken into a team, what the lists show of it, how
 /// much it is used, the team presets it is in and whether it is archived.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -564,7 +563,6 @@ struct SetupEmployee<'a> {
     unavailable: Option<String>,
     perm_label: String,
     setup_line: String,
-    lead_choice: bool,
     member_choice: bool,
     #[serde(flatten)]
     lines: EmployeeLines,

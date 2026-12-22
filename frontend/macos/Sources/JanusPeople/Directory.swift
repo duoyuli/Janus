@@ -19,7 +19,7 @@ extension AppStore {
     /// What they are for, under their name.
     package func duty(_ one: One) -> String {
         switch one {
-        case .agent(let id): (agent(id)?["leadChoice"].truthy ?? true) ? L.text("Agent 本身，不带额外指令") : L.text("Agent 本身，不能当负责人")
+        case .agent(let id): agent(id) == nil || canLead(one) ? L.text("Agent 本身，不带额外指令") : L.text("Agent 本身，不能当负责人")
         case .employee(let id): employee(id)?.duty ?? ""
         }
     }
@@ -32,12 +32,7 @@ extension AppStore {
         }
     }
 
-    package func canLead(_ one: One) -> Bool {
-        switch one {
-        case .agent(let id): agent(id)?["leadChoice"].truthy ?? false
-        case .employee(let id): employee(id)?.json["leadChoice"].truthy ?? false
-        }
-    }
+    package func canLead(_ one: One) -> Bool { leads.contains(one) }
 
     /// Everyone who may be picked: the Agents, then the digital employees, the ones most at work
     /// lately first.
@@ -73,14 +68,10 @@ extension AppStore {
             crew.preset.flatMap(preset).map { L.text("\($0.name)（改过）") } ?? L.text("临时队伍")
         }
     }
-
-    /// Who work goes to where nothing says otherwise: the first Agent that can work, else the first
-    /// digital employee that can.
-    package var anyone: Who? { everyone.first { unavailable($0) == nil }.map(Who.one) }
 }
 
 /// Changes to a team as it is put together. Whoever leads is kept while they are in it and can;
-/// otherwise a digital employee who can takes it over, else an Agent itself.
+/// otherwise the first of those the server says can (`leads`) takes it over.
 extension AppStore {
     /// `crew` with `one` added, or taken out when in it.
     package func toggled(_ one: One, in crew: Crew) -> Crew {
@@ -93,8 +84,7 @@ extension AppStore {
     package func settled(_ crew: Crew) -> Crew {
         var crew = crew
         if crew.lead.map({ !crew.has($0) || !canLead($0) }) ?? true {
-            let able = crew.seats.map(\.who).filter(canLead)
-            crew.lead = able.first { if case .employee = $0 { true } else { false } } ?? able.first
+            crew.lead = leads.first(where: crew.has)
         }
         for i in crew.seats.indices where crew.seats[i].who == crew.lead { crew.seats[i].clones = 1 }
         return crew

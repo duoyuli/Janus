@@ -60,7 +60,7 @@ package struct NewProjectSheet: View {
                          disabled: missing != nil, help: missing ?? "") { save() }
         }
         .frame(width: 620).frame(minHeight: 400, idealHeight: 470)
-        .onAppear { who = store.presets.first.map { .preset($0.id) } ?? store.anyone }
+        .onAppear { who = store.newProjectWho }
     }
 
     /// What is still to fill in; nil when it can be made.

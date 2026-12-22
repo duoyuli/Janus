@@ -1530,8 +1530,6 @@
 "在一个单独的空文件夹里聊。聊到要动手时，可以放进项目，再拉人一起做。" = "This chat has an empty folder of its own. When there is work to do, put it in a project and bring people in.";
 "%@ 一个人做，你们直接对话。" = "%@ works alone; you talk directly.";
 "拉人一起做" = "Bring People In";
-"还没有能干活的 Agent。" = "No agent can work yet.";
-"接入一个" = "Connect One";
 "%@，这次改过" = "%@, changed this time";
 "临时队伍" = "One-off Team";
 "更新预设" = "Update Preset";
@@ -1541,7 +1539,6 @@
 "已更新「%@」" = "Updated “%@”";
 "还是用 %@" = "Use %@ Anyway";
 "改用 %@" = "Use %@ Instead";
-"先在设置里接入一个 Agent" = "Connect an agent in Settings first";
 "队伍里要有一位能当负责人的" = "The team needs someone who can lead";
 "没有开始" = "Did not start";
 "新建项目" = "New Project";

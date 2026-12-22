@@ -34,13 +34,18 @@ struct StartTests {
 
     /// A temporary chat is with one person: a team picked before does not come along.
     @Test func aLooseChatIsWithOnePerson() {
-        let start = self.stores().start
+        // The last chat is remembered between launches, and so between runs of these tests.
+        UserDefaults.janus.removeObject(forKey: "janus.lastChat")
+        let stores = self.stores()
+        let start = stores.start
         start.enter(.loose)
-        #expect(start.project == nil)
+        #expect(start.project == nil && start.who == nil && start.body == [:], "the server says why no one can")
+        stores.root.temporaryWho = .agent("a")
+        #expect(start.who == .one(.agent("a")), "whom the server says")
         start.pick(.preset("dev"))
         #expect(start.who?.one != nil)
         start.pick(.one(.agent("b")))
-        #expect(start.body?["who"] == ["agent": "b"] && start.body?["project"] == .null)
+        #expect(start.body["who"] == ["agent": "b"] && start.body["project"] == .null)
     }
 
     @Test func itSaysWhyItCannotStart() {

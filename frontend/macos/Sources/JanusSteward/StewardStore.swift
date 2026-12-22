@@ -272,7 +272,7 @@ package final class StewardStore {
     package func whoIn(_ project: String?, was who: Who?) -> Who? {
         if let project { return root.project(project)?.who ?? who }
         if let who, who.one != nil { return who }
-        return view.flatMap { Who($0["followUps"]["temporaryWho"]) } ?? root.anyone
+        return view.flatMap { Who($0["followUps"]["temporaryWho"]) }
     }
 
     /// Send draft `id` as it stands, with only what the person changed.

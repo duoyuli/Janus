@@ -8,9 +8,11 @@ use crate::employee::Employee;
 use crate::loops::{LoopDef, kept_by_a_loop};
 use crate::project::Project;
 use anyhow::{Result, anyhow, bail};
+use janus_agents::AgentPhase;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::{check_id, new_id, now_ms};
+use janus_kernel::records::chats::ChatsDb;
 use janus_model::who::{MAX_CLONES, One, Seat, Team, Who};
 use janus_store::{ConfigKind, Setting};
 use serde::{Deserialize, Serialize};
@@ -226,6 +228,25 @@ impl Library {
         })
     }
 
+    /// Who a temporary chat is with unless someone is named: the Agent the person chatted with
+    /// last, else the first Agent that passed its check; `None` when none did.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#start_draft
+    pub fn temporary_who(&self) -> Result<Option<One>> {
+        let works: Vec<String> =
+            self.agents.agents()?.into_iter().filter(|a| a.phase == AgentPhase::Ok).map(|a| a.agent.id).collect();
+        let last = self.k.db.last_chat_agent()?.filter(|id| works.contains(id));
+        Ok(last.or_else(|| works.into_iter().next()).map(One::Agent))
+    }
+
+    /// Who a new project's work goes to unless the person picks: the first team preset, else
+    /// whoever a temporary chat is with.
+    pub fn new_project_who(&self) -> Result<Option<Who>> {
+        Ok(match self.presets()?.into_iter().next() {
+            Some(preset) => Some(Who::Preset(preset.id)),
+            None => self.temporary_who()?.map(Who::from),
+        })
+    }
+
     /// Where digital employee or Agent `one` is used, in words, for the refusal to take it away:
     /// the presets it is in, the projects whose work goes to it or whose memory it consolidates, the
     /// Loops it watches in or that hand it what they find.
@@ -254,6 +275,29 @@ mod tests {
 
     fn team(v: Value) -> Team {
         serde_json::from_value(v).unwrap()
+    }
+
+    /// A temporary chat is with an Agent that can work: never one whose check has not passed. A new
+    /// project starts with the first preset there is, else the same.
+    #[test]
+    fn work_nobody_was_named_for_goes_to_someone_who_can() {
+        let app = library(&janus_base::testkit::scratch::dir("default-who"));
+        let put = |id: &str, status: &str| {
+            let agent = test_agent(id, "codex", json!({ "status": status }));
+            app.k.db.put_config(ConfigKind::Agent, id, &agent, now_ms()).unwrap();
+        };
+        for agent in app.agents.agents().unwrap() {
+            put(&agent.agent.id, "error");
+        }
+        assert_eq!((app.temporary_who().unwrap(), app.new_project_who().unwrap()), (None, None));
+        put("cx", "ok");
+        assert_eq!(app.temporary_who().unwrap(), Some(One::Agent("cx".into())));
+        assert_eq!(app.new_project_who().unwrap(), Some(Who::Agent("cx".into())));
+        people(&app, &[("pm", true), ("dev", false)]);
+        let seats = json!([{ "employee": "pm" }, { "employee": "dev" }]);
+        let preset = json!({ "name": "队", "lead": { "employee": "pm" }, "seats": seats });
+        let preset = app.save_preset(&janus_base::testkit::input(preset)).unwrap();
+        assert_eq!(app.new_project_who().unwrap(), Some(Who::Preset(preset.id)));
     }
 
     /// A team has a lead who can lead, someone else, and each person once; the lead has one session

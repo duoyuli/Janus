@@ -176,7 +176,7 @@ impl App {
         let who = match (d.who, &project) {
             (Some(who), _) => Some(who),
             (None, Some(p)) => Some(p.who.clone()),
-            (None, None) => self.sessions.temporary_who()?.map(Who::from),
+            (None, None) => self.library.temporary_who()?.map(Who::from),
         };
         let team = who.as_ref().is_some_and(|w| w.one().is_none());
         // Someone deleted since is said in the problems.
