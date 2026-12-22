@@ -9,13 +9,14 @@ use axum::extract::State;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiResult, Body, Wording, reply};
+use janus_library::employee::Employee;
 use janus_library::project::Project;
 use janus_library::quota::QuotaHint;
 use janus_model::chat::NewChat;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::origin::{NewGoal, Origin};
-use janus_model::who::Who;
+use janus_model::who::{One, Who};
 use janus_ports::SoloStarts;
 use janus_setup::readiness;
 use serde::{Deserialize, Serialize};
@@ -187,6 +188,7 @@ impl App {
         .unwrap_or_default();
         let instead = |h: &QuotaHint| h.instead.as_ref().map(|c| (h.agent.id.clone(), c.agent.clone()));
         let swap = d.swap.unwrap_or_else(|| quota.iter().filter_map(instead).collect());
+        let problems = self.start_problems(project.as_ref(), who.as_ref(), &swap, l)?;
         let mut out = Drafted {
             who_name: who.as_ref().map(|w| self.library.who_name(w, l)).transpose()?.unwrap_or_default(),
             team,
@@ -196,7 +198,7 @@ impl App {
             quota,
             swap,
             warnings: vec![],
-            problems: self.start_problems(project.as_ref(), who.as_ref(), l)?,
+            problems,
             who,
         };
         // Someone deleted since has no controls to offer; the problems say so.
@@ -211,8 +213,15 @@ impl App {
         Ok(out)
     }
 
-    /// What keeps `who` from starting in `project`, each in words.
-    fn start_problems(&self, project: Option<&Project>, who: Option<&Who>, l: Lang) -> Result<Vec<Problem>> {
+    /// What keeps `who` from starting in `project`, each in words. Whoever's Agent is swapped works
+    /// on the other one (`swap`), so that is the one that has to be able to.
+    fn start_problems(
+        &self,
+        project: Option<&Project>,
+        who: Option<&Who>,
+        swap: &BTreeMap<String, String>,
+        l: Lang,
+    ) -> Result<Vec<Problem>> {
         let said = |text: String| Problem { text, action: None, tab: None };
         let mut out = vec![];
         if let Some(p) = project
@@ -229,8 +238,17 @@ impl App {
         if project.is_none() && who.one().is_none() {
             out.push(said(l.pick("临时对话只能和一个人聊", "A temporary chat is with one person only").to_string()));
         }
-        let people = self.library.crew(who).map(|c| c.people()).unwrap_or_default();
-        let (employees, agents) = (self.library.employees()?, self.agents.agents()?);
+        let now_on = |agent: String| swap.get(&agent).cloned().unwrap_or(agent);
+        let people = self.library.crew(who).map(|c| c.people()).unwrap_or_default().into_iter();
+        let people: Vec<One> = people
+            .map(|one| match one {
+                One::Agent(id) => One::Agent(now_on(id)),
+                one => one,
+            })
+            .collect();
+        let employees = self.library.employees()?.into_iter().map(|e| e.employee);
+        let employees: Vec<Employee> = employees.map(|e| Employee { agent: now_on(e.agent.clone()), ..e }).collect();
+        let agents = self.agents.agents()?;
         let ready = readiness::problems(&people, &employees, &agents, l);
         let unready = !ready.is_empty();
         out.extend(ready.into_iter().map(|p| Problem { text: p.text, action: Some(p.action), tab: Some(p.tab) }));

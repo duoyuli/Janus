@@ -79,6 +79,17 @@ async fn something_starts_on_another_agent_than_the_one_out_of_quota() {
     assert_eq!(d["quota"][0]["members"].as_array().unwrap().len(), 2, "both are on it");
     assert_eq!(d["swap"], json!({ "fake": "other" }));
     assert_eq!(draft(json!({ "project": "ws", "who": one, "swap": {} })).await["swap"], json!({}), "their own");
+    // Only the Agent they work on now has to pass its check: an account with nothing left may not.
+    let mut out = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    out["status"] = json!("error");
+    h.app.k.db.put_config(ConfigKind::Agent, "fake", &out, now_ms()).unwrap();
+    for who in [&one, &json!({ "agent": "fake" }), &team] {
+        let on = async |swap: Value| {
+            let d = draft(json!({ "project": "ws", "who": who, "swap": swap })).await;
+            d["problems"].as_array().unwrap().len()
+        };
+        assert_eq!((on(json!({})).await, on(json!({ "fake": "other" })).await), (1, 0), "{who}");
+    }
 
     let agents = |id: &str| -> Vec<String> {
         let row = h.app.k.db.record(id).unwrap().unwrap();

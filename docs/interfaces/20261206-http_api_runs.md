@@ -49,7 +49,7 @@ Content-Type: application/json
 | `uncommitted` | `{files, line, canCarry}`，文件夹里没提交的改动；没有时为 `null`。`canCarry` 为真时可以选择带上 |
 | `controls` | `[{id, name, via, current, options, value, label}]`，一个人时的模型、推理强度和模式，和对话里输入框下的控件同一个形状。`current` 是开始时会用的值：这次选的，否则数字员工自己的（Agent 本身是上次聊时用的），否则 Agent 的默认值。只有一个可选值的不列；Agent 还没通过检查时为空 |
 | `quota` | 这次要用、但上次用到时额度用完了的 Agent，每个是 `{agent: {id, name}, members, instead, line, swappedLine}`：谁在用它，建议换成谁（没有能换的为 `null`），照旧用它和换掉时各写什么。都没有用完时为空 |
-| `swap` | 这次换掉的 Agent，`{原来的 id: 换成的 id}`。请求没写 `swap` 时就是建议的那些；写 `{}` 表示都用自己的。`controls` 按换掉以后的 Agent 给 |
+| `swap` | 这次换掉的 Agent，`{原来的 id: 换成的 id}`。请求没写 `swap` 时就是建议的那些；写 `{}` 表示都用自己的。`controls` 和 `problems` 按换掉以后的 Agent 给 |
 | `warnings` | 正在同一个文件夹里干活的对话和任务，每个一句。只是提醒，不阻止开始。在副本里做时没有 |
 | `problems` | `[{text, action, tab}]`，现在开始不了的原因：人被删除、没绑 Agent、Agent 没通过检查、团队不合规则、文件夹不在了。`action` 和 `tab` 是修好它的按钮和设置页，没有对应的设置页时为 `null` |
 
