@@ -1512,8 +1512,12 @@
 "你做事的方式和偏好，来自管家的 Wiki" = "How you like to work, from the steward's wiki";
 "整理记忆时读提交记录" = "Read commits when tidying the memory";
 "把仓库里新的提交也读一遍，记下值得留的" = "Also reads the repository's new commits and keeps what matters";
-"移除项目…" = "Remove Project…";
-"文件夹不会动。值班会停掉，做过的事留在侧栏的「已移除」里，还能打开看。" = "The folder is not touched. Its Loops stop; what was done stays under Removed in the sidebar and can still be opened.";
+"删除项目…" = "Delete Project…";
+"已删除项目「%@」" = "Deleted project \"%@\"";
+"以前移除的项目留下的" = "Left from Removed Projects";
+"以前移除项目时，做过的事会留下来。不需要了可以全部删除。" = "Removing a project used to leave what was done in it. Delete all of it once you no longer need it.";
+"已全部删除" = "All deleted";
+"已折叠" = "Collapsed";
 "产品是什么、有哪些约定、重要文件在哪。在 %@ 里做事的每个人开工时都会读到。" = "What the product is, its conventions, where the important files are. Everyone working in %@ reads it before starting.";
 "至少要有两个人" = "At least two people";
 "新建预设" = "New Preset";
@@ -1576,8 +1580,8 @@
 "让管家在「%@」里直接开工？" = "Let the steward start work directly in %@?";
 "它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。" = "It may mishear you, pick the wrong project or person, or be misled by words in an email or a web page, and work begins before you have looked.\n\nThe agents doing it change this project's files, run commands and use up your quota. Work done by one person, or in a folder that is not a Git repository, changes the project folder directly. A team in a Git repository changes a copy, merged automatically on delivery when nothing is left unresolved.\n\nStopping halfway does not take back what was done.";
 "允许直接开工" = "Let It Start Directly";
-"已移除的项目" = "Removed Project";
-"这个项目已经移除，做过的事还在这里。文件夹没有动，想接着用就再新建一次。" = "This project was removed; what was done is still here. The folder was not touched: add it again to keep working in it.";
+"项目不在了" = "Project Not There";
+"它已经从 Janus 里删除，项目文件夹没有动。想接着用，就用这个文件夹再新建一个项目。" = "It was deleted from Janus; its folder was not touched. To keep working there, add a project with that folder again.";
 "等你" = "Waiting for You";
 "其他" = "Everything Else";
 "还没有内容。在上面写一句就能开始。" = "Nothing yet. Write a line above to start.";
@@ -1594,7 +1598,6 @@
 "按状态" = "By Status";
 "改为按状态分组" = "Group by Status";
 "改为按项目分组" = "Group by Project";
-"%@（已移除）" = "%@ (removed)";
 "还没有内容，从这里开始" = "Nothing yet. Start here";
 "更早的 %lld 个" = "%lld Earlier";
 "更早的在各个项目里" = "Earlier ones are in their projects";
@@ -1940,7 +1943,7 @@
 "还没有发生什么。" = "Nothing has happened yet.";
 "还没有结果。" = "No result yet.";
 "还没有项目，先在侧栏新建一个。" = "No projects yet. Make one in the sidebar first.";
-"这个项目已经移除" = "This project was removed";
+"这个项目已经不在了" = "This project is no longer there";
 "这支临时队伍以后还用？" = "Use this team again?";
 "采纳后，之后在这个项目里做事的每个人都能看到。" = "Once taken, everyone who works in this project sees it.";
 "关闭面板（esc）" = "Close Panel (esc)";

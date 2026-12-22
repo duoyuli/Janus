@@ -12,7 +12,7 @@ package enum Screen: Hashable {
     case start(StartPlace)       // say what to do, and who does it
     case inbox                   // what everything waits on the person for
     case steward                 // the steward, apart from the projects
-    case project(String)         // a project's page, a removed one's too
+    case project(String)         // a project's page
     case loops(String)           // a project's Loops
     case memory(String)          // a project's memory
     case run(String)             // goal run id
@@ -447,14 +447,19 @@ package final class AppStore {
             fail(error, context: L.text("删除失败"))
             return
         }
+        await loadRuns()
+        await inbox.refresh(self)
+        forget(id, owner)
+        show(reply["note"].string ?? done)
+    }
+
+    /// Record `id` is deleted: its open page closes and the history forgets it.
+    package func forget(_ id: String, _ owner: Owner) {
         if run?.id == id {
             run?.close()
             run = nil
         }
-        await loadRuns()
-        await inbox.refresh(self)
         leave(.record(id, owner))
-        show(reply["note"].string ?? done)
     }
 
     // MARK: Toast

@@ -8,11 +8,13 @@ use crate::Holding;
 use crate::inbox::NotInInbox;
 use crate::inbox::marks::InboxMark;
 use crate::lists::ListQuery;
+use crate::projects::Doomed;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post};
+use janus_base::lang::Lang;
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, blocking, ok, reply};
 use janus_kernel::records::{RecordsDb, Within};
@@ -28,11 +30,15 @@ impl HasKernel for Holding {
     }
 }
 
-/// The records, the sidebar, the inbox and deleting an agent.
+/// The records, the sidebar, the inbox and deleting an agent or a project.
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Holding>> {
     Router::new()
         .route("/api/setup/agents/{id}", delete(delete_agent))
+        .route("/api/setup/projects/{id}", delete(delete_project))
+        .route("/api/setup/projects/{id}/deletion", get(project_deletion))
+        .route("/api/leftovers", delete(delete_leftovers))
+        .route("/api/leftovers/deletion", get(leftovers_deletion))
         .route("/api/records", get(records))
         .route("/api/sidebar", get(sidebar))
         .route("/api/inbox", get(inbox))
@@ -54,12 +60,57 @@ async fn delete_agent(State(holding): State<Arc<Holding>>, UrlPath(id): UrlPath<
     ok()
 }
 
+/// What deleting project `id` does, for the person to confirm.
+async fn project_deletion(
+    State(holding): State<Arc<Holding>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    confirmation(&holding, Doomed::Project(id), lang).await
+}
+
+/// Delete project `id` with everything Janus kept for it; it is done when this answers.
+async fn delete_project(
+    State(holding): State<Arc<Holding>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    discard(holding, Doomed::Project(id), lang).await
+}
+
+/// What deleting everything left of removed projects does, for the person to confirm.
+async fn leftovers_deletion(State(holding): State<Arc<Holding>>, Wording(lang): Wording) -> ApiResult {
+    confirmation(&holding, Doomed::Leftovers, lang).await
+}
+
+/// Delete everything left of projects removed before removing one deleted it.
+async fn delete_leftovers(State(holding): State<Arc<Holding>>, Wording(lang): Wording) -> ApiResult {
+    discard(holding, Doomed::Leftovers, lang).await
+}
+
+async fn confirmation(holding: &Arc<Holding>, what: Doomed, lang: Lang) -> ApiResult {
+    let asked = holding.deletion(&what, lang).await?;
+    reply(asked.ok_or_else(|| nothing_there(lang))?)
+}
+
+/// Delete `what` on a task of its own: the client that asked may go away.
+async fn discard(holding: Arc<Holding>, what: Doomed, lang: Lang) -> ApiResult {
+    let done = detached(async move { holding.delete_all_of(&what).await }).await??;
+    reply(json!({ "ok": true, "note": done.ok_or_else(|| nothing_there(lang))?.note(lang) }))
+}
+
+fn nothing_there(lang: Lang) -> ApiError {
+    ApiError::not_found(lang.pick("已经删除了", "Already deleted"))
+}
+
 #[derive(Deserialize)]
 struct RecordsQuery {
-    /// Only what was done in this project, also one removed since.
+    /// Only what was done in this project.
     project: Option<String>,
     /// `1`: only the temporary chats.
     loose: Option<u8>,
+    /// `1`: only what is left of projects removed long ago.
+    leftovers: Option<u8>,
     /// Only what this Loop dispatched.
     r#loop: Option<String>,
     /// `next` of the previous page.
@@ -75,11 +126,12 @@ async fn records(
     Params(q): Params<RecordsQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let within = match (q.project, q.loose == Some(1)) {
-        (Some(_), true) => return Err(ApiError::bad_request("project 和 loose 只能选一个")),
-        (Some(id), false) => Some(Within::Project(id)),
-        (None, true) => Some(Within::Loose),
-        (None, false) => None,
+    let within = match (q.project, q.loose == Some(1), q.leftovers == Some(1)) {
+        (Some(id), false, false) => Some(Within::Project(id)),
+        (None, true, false) => Some(Within::Loose),
+        (None, false, true) => Some(Within::Leftovers),
+        (None, false, false) => None,
+        _ => return Err(ApiError::bad_request("project、loose 和 leftovers 只能选一个")),
     };
     let before = match q.cursor.as_deref() {
         None => None,

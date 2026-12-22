@@ -461,6 +461,30 @@ impl Runs {
         Ok(Deleted { patch })
     }
 
+    /// Delete goal run `id` because its project is deleted: one at work is stopped first, and one
+    /// being set up is waited for, then stopped.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#project_delete
+    pub async fn discard_goal(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
+        for _ in 0..DISCARD_TRIES {
+            if let Some(run) = self.run(id) {
+                self.end_for_project(&run).await?;
+            }
+            match self.delete_goal(id).await {
+                Err(Refused::Conflict(_)) => tokio::time::sleep(Duration::from_millis(200)).await,
+                done => return done,
+            }
+        }
+        self.delete_goal(id).await
+    }
+
+    /// Whether goal run `row` has changes that are not on its branch yet: what deleting it would
+    /// keep as a patch.
+    pub fn left_unmerged(&self, row: &RecordRow) -> bool {
+        let Ok(snapshot) = RecordSnapshot::of(&row.snapshot) else { return false };
+        WorktreeOf::of_snapshot(&snapshot)
+            .is_some_and(|w| !self.unmerged_files(&row.id, &w, &snapshot.base_ref).is_empty())
+    }
+
     /// A goal run being deleted takes its worktree with it; what the branch does not have of it
     /// (`changes_from`: commits after its last merge-back, or since it started, and changes never
     /// committed) is kept as a patch first, whose path is returned. So do the versions kept of its
@@ -499,6 +523,9 @@ impl Runs {
         });
     }
 }
+
+/// How often a run being set up is looked at before its deletion gives up, a fifth of a second apart.
+const DISCARD_TRIES: usize = 150;
 
 /// This round's subtasks: every one handed out, started or settled after `since` (the last
 /// delivery). A note about an older subtask (a stall reminder, a message) leaves it out.

@@ -1,17 +1,19 @@
 """Where a project comes from and goes to (docs/domains/20261031-agents_and_employees.md#project_from):
 a new empty folder, a repository cloned (one on this Mac, `JANUS_LOCAL_REMOTES`, so nothing leaves
-it), and removed with what was done in it kept."""
+it), and deleted with everything done in it (#project_delete)."""
 
+import json
 import os
+import sqlite3
 
 from app import drawn
-from lib import git_repo, wait
+from lib import git_repo, home_db, wait
 from scenarios import scenario
 
 
 @scenario("new-projects", own=True, budget=40)
 def new_projects(ctx, c):
-    """新建项目：新建空文件夹做项目，文件夹建好、名字就是它的名字，放的位置不存在、同名文件夹已经有了时拒绝，什么都不建；从 Git 仓库克隆时马上返回，克隆完变成同一个 id 的项目，文件和历史都在；克隆不了的写明原因，去掉后不再列出；不认的地址拒绝；移除项目后它的任务和对话留在侧栏的「已移除」里，还能打开，文件夹不动"""
+    """新建项目：新建空文件夹做项目，文件夹建好、名字就是它的名字，放的位置不存在、同名文件夹已经有了时拒绝，什么都不建；从 Git 仓库克隆时马上返回，克隆完变成同一个 id 的项目，文件和历史都在；克隆不了的写明原因，去掉后不再列出；不认的地址拒绝；删除项目前写明会删掉什么、有什么还在做，取消就不删；删除后它和它的对话从侧栏的两种分组里消失、读不到，页面关掉，别的项目和临时对话一条不少，文件夹不动；以前移除的项目留下的记录在侧栏最下面单独一组，默认折起，能打开看，也能一次全部删除；删到一半时服务退出，重启后接着删完"""
     with ctx.private("new-projects", JANUS_LOCAL_REMOTES="1") as ctx:
         run(ctx, c)
 
@@ -51,23 +53,80 @@ def run(ctx, c):
     code, text = ctx.api_error(*make({"git": {"url": "ext::sh -c whoami", "into": into}}))
     c(code == 400, f"会运行命令的地址拒绝（{code}：{text[:60]}）")
 
-    # Removed: what was done in it stays, under 「已移除」, and its folder is left alone.
-    pid = made["id"]
+    # Deleted, once the person agrees: it goes with everything done in it, and its folder stays.
+    pid, other = made["id"], said["id"]
     chat = ctx.api("POST", "/api/start", {"project": pid, "who": who, "text": "记一笔"})["id"]
-    wait(lambda: ctx.replied(chat, "记一笔"), "对话回复", 60)
-    ctx.api("DELETE", f"/api/setup/projects/{pid}")
-    bar = sidebar()
-    removed = next((p for p in bar["removed"] if p["id"] == pid), {})
-    c(removed.get("name") == "账本" and [r["id"] for r in removed["records"]] == [chat]
-      and pid not in [p["id"] for p in bar["projects"]] and chat not in [r["id"] for r in bar["loose"]],
-      f"移除项目后，它的对话在侧栏的「已移除」里（{removed.get('name')}）")
-    c([r["id"] for r in ctx.api("GET", f"/api/records?project={pid}")["records"]] == [chat] and ctx.replied(chat, "记一笔"), "记录还能按这个项目读到、打开")
+    theirs = ctx.api("POST", "/api/start", {"project": other, "who": who, "text": "算一下"})["id"]
+    loose = ctx.api("POST", "/api/start", {"project": "", "who": who, "text": "随口问一句"})["id"]
+    for id_, words in ((chat, "记一笔"), (theirs, "算一下"), (loose, "随口问一句")):
+        wait(lambda id_=id_, words=words: ctx.replied(id_, words), f"对话回复 {words}", 60)
+    with open(os.path.join(folder, "账.md"), "w", encoding="utf-8") as f:
+        f.write("一笔\n")
+    asked = ctx.api("GET", f"/api/setup/projects/{pid}/deletion?lang=zh")
+    c(asked["title"] == "删除项目「账本」？" and "会删除 1 个对话" in asked["text"] and "不能恢复" in asked["text"] and "项目文件夹" in asked["text"] and asked["warnings"] == [],
+      f"删除之前写明会删掉什么、不能恢复、文件夹不动（{asked['text']!r}）")
+    everywhere = lambda s: json.dumps([s["sidebar"][k] for k in ("projects", "loose", "byState", "leftovers")])  # noqa: E731
+    busy = ctx.api("POST", "/api/start", {"project": pid, "who": who, "text": "慢慢记 [slow]"})["id"]
+    asked = wait(lambda: next((a for a in [ctx.api("GET", f"/api/setup/projects/{pid}/deletion?lang=zh")] if a["warnings"]), None), "有事在做时单独写出来", 60)
+    c("会删除 2 个对话" in asked["text"] and len(asked["warnings"]) == 1 and "1 件事还在进行，会先停下再删" in asked["warnings"][0] and "慢慢记" in asked["warnings"][0],
+      f"还有对话在做时单独写出来（{asked['warnings']}）")
     if ctx.app:
-        st = ctx.app.until(lambda s: [(g["id"], g["name"], [r["id"] for r in g["records"]]) for g in s["sidebar"]["removed"]] == [(pid, "账本", [chat])]
-                           and s["sidebar"]["cloning"] == [] and (s.get("run") or {}).get("id") == chat, "侧栏的「已移除」里有它的对话，还能打开",
-                           f"open solo:{chat}", "shot new-projects-removed")
-        c(pid not in [g["id"] for g in st["sidebar"]["projects"]] and drawn(ctx.app.picture("new-projects-removed")),
-          "应用：移除的项目归在侧栏的「已移除」里，它的对话还能打开（new-projects-removed.png）")
-    c(os.path.isdir(folder), "项目的文件夹不动")
+        st = ctx.app.until(lambda s: (s["asked"] or {}).get("title") == asked["title"] and chat in everywhere(s), "应用先问一句，答「取消」就不删",
+                           f"open solo:{chat}", "answer no", f"delete-project {pid}", "shot-asked new-projects-asked")
+        c((st["asked"]["text"], st["asked"]["warnings"], st["asked"]["ok"]) == (asked["text"], asked["warnings"], "删除") and pid in [p["id"] for p in ctx.api("GET", "/api/setup")["projects"]]
+          and drawn(ctx.app.picture("new-projects-asked")), "应用：确认框里是服务端写的话，按钮是「删除」，取消后项目还在（new-projects-asked.png）")
+        ctx.app.do(f"open project:{pid}", "answer yes", f"delete-project {pid}", timeout=60)
+        for grouping in ("state", "project"):
+            st = ctx.app.until(lambda s: s["sidebar"]["grouping"] == grouping and chat not in everywhere(s) and busy not in everywhere(s) and pid not in everywhere(s)
+                               and theirs in everywhere(s) and loose in everywhere(s), f"按{grouping}分组的侧栏里没有它", f"sidebar group {grouping}")
+        c(st["problems"] == [] and st["sidebar"]["leftovers"] is None and st["screen"] not in (f"project:{pid}", f"solo:{chat}")
+          and not {f"project:{pid}", f"solo:{chat}"} & set(st["history"]["back"] + st["history"]["forward"]),
+          f"应用：删除后，侧栏两种分组里都没有它和它的对话，它的页面关掉了，返回也回不去（{st['screen']}）")
+    else:
+        ctx.api("DELETE", f"/api/setup/projects/{pid}")
+    bar = sidebar()
+    c(chat not in json.dumps(bar) and pid not in json.dumps(bar) and [r["id"] for r in bar["loose"]] == [loose]
+      and [r["id"] for p in bar["projects"] if p["id"] == other for r in p["records"]] == [theirs],
+      "删除项目后，侧栏里没有它的对话，别的项目和临时对话一条不少")
+    c(all(ctx.api_error("GET", f"/api/solos/{id_}")[0] == 404 for id_ in (chat, busy)) and ctx.replied(theirs, "算一下") and ctx.replied(loose, "随口问一句"), "它的对话读不到了，正在做的也停下删掉了，别的还在")
+    c(open(os.path.join(folder, "账.md"), encoding="utf-8").read() == "一笔\n", "项目的文件夹不动")
     code, text = ctx.api_error("POST", "/api/start", {"project": pid, "who": who, "text": "再记一笔"})
-    c(code == 400, f"移除的项目里不能再开始（{code}：{text[:60]}）")
+    c(code == 400, f"删除的项目里不能再开始（{code}：{text[:60]}）")
+
+    # A project removed by an older Janus left what was done in it: only its row went.
+    db = sqlite3.connect(home_db(ctx.home), timeout=10)
+    with db:
+        db.execute("DELETE FROM configs WHERE kind = 'project' AND id = ?", (other,))
+    db.close()
+    left = sidebar()["leftovers"]
+    c([r["id"] for r in left["records"]] == [theirs], "以前移除的项目留下的归成单独一组")
+    if ctx.app:
+        folded = lambda s: s["sidebar"]["leftovers"] and [r["id"] for r in s["sidebar"]["leftovers"]["records"]] == [theirs]  # noqa: E731
+        st = ctx.app.until(folded, "应用列出这一组", "reload", "shot new-projects-leftovers-folded")
+        c(st["sidebar"]["leftoversOpen"] is False and theirs not in json.dumps(st["sidebar"]["loose"]) and drawn(ctx.app.picture("new-projects-leftovers-folded")),
+          "应用：侧栏最下面一组「以前移除的项目留下的」默认折起，不在临时对话里（new-projects-leftovers-folded.png）")
+        ctx.app.until(lambda s: s["sidebar"]["leftoversOpen"] and (s.get("run") or {}).get("id") == theirs, "展开后能打开看", "sidebar leftovers open", f"open solo:{theirs}", "shot new-projects-leftovers")
+        c(drawn(ctx.app.picture("new-projects-leftovers")), "应用：展开后能打开它的对话（new-projects-leftovers.png）")
+        st = ctx.app.until(lambda s: s["sidebar"]["leftovers"] is None and loose in everywhere(s), "全部删除", "delete-leftovers")
+        c(st["asked"]["title"] == "删除以前移除的项目留下的全部记录？" and st["problems"] == [] and st["screen"] != f"solo:{theirs}",
+          f"应用：确认后全部删除，这一组不再出现（{st['asked']['text']!r}）")
+    else:
+        ctx.api("DELETE", "/api/leftovers")
+    c(sidebar()["leftovers"] is None and ctx.api_error("GET", f"/api/solos/{theirs}")[0] == 404 and ctx.replied(loose, "随口问一句"), "一次删干净，临时对话还在")
+
+    # Janus stops right after the project itself went, its mark in its place: the start finishes it.
+    team = next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] not in (pid, other))
+    left = ctx.api("POST", "/api/start", {"project": team["id"], "who": who, "text": "没删完的"})["id"]
+    wait(lambda: any(e["type"] == "member.message" for e in ctx.api("GET", f"/api/solos/{left}")["events"]), "对话的第一轮", 60)
+    ctx.server.stop()
+    db = sqlite3.connect(home_db(ctx.home), timeout=10)
+    with db:
+        db.execute("DELETE FROM configs WHERE kind = 'project' AND id = ?", (team["id"],))
+        mark = json.dumps({"id": team["id"], "name": team["name"], "startedAt": 1})
+        db.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('project_deletion', ?, ?, 1)", (team["id"], mark))
+    db.close()
+    ctx.server.start()
+    wait(lambda: ctx.api_error("GET", f"/api/solos/{left}")[0] == 404, "接着删完", 30)
+    bar = sidebar()
+    c(bar["projects"] == [] and bar["leftovers"] is None and [r["id"] for r in bar["loose"]] == [loose] and ctx.replied(loose, "随口问一句"),
+      "删到一半时服务退出，下次启动接着删完，临时对话还在")

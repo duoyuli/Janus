@@ -167,8 +167,8 @@ impl Steward {
         Ok(Held { row, whose })
     }
 
-    /// The project run `row` is one of, by name, and whether it is still there: one removed since
-    /// goes by the name the run has.
+    /// The project run `row` is one of, by name, and whether it is still there: one removed
+    /// before removing one deleted what was done in it goes by the name the run has.
     pub(super) fn project_of_run(&self, row: &RecordRow) -> Result<(String, bool)> {
         let found = match janus_session::project_of(row) {
             Some(id) => self.library.find_project(&id)?,

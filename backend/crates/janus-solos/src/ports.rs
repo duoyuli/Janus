@@ -4,6 +4,7 @@
 
 use crate::Solos;
 use crate::memory::Memories;
+use crate::memory::store::MemoryDb;
 use crate::solo::Solo;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
@@ -17,7 +18,7 @@ use janus_model::record::status::RunOrigin;
 use janus_model::session::SessionKey;
 use janus_model::session::status::Parked;
 use janus_model::tools::Tools;
-use janus_ports::{Boxed, Holds, ProjectMemory, SoloStarts};
+use janus_ports::{Boxed, Holds, KeptMemories, ProjectMemory, SoloStarts};
 use janus_session::action::{RecordAction, Refused};
 use janus_session::converse::Conversant;
 use janus_session::serve::Caller;
@@ -96,6 +97,16 @@ impl Holds for Solos {
         })
     }
 
+    /// A Solo goes while it talks: nothing has to be stopped first.
+    fn discard<'a>(&'a self, id: &'a str) -> Boxed<'a, Result<Deleted, Refused>> {
+        self.delete(id)
+    }
+
+    /// A Solo has no result to bring anywhere: it works in the person's folder, or in its own.
+    fn unmerged(&self, _: &RecordRow) -> bool {
+        false
+    }
+
     fn idlest(&self) -> Option<(i64, String)> {
         let idle_since = |s: &Arc<Solo>| s.hub.st.lock().unwrap().main.idle_since();
         let solos = self.all().into_iter().filter(|s| s.parkable());
@@ -114,6 +125,16 @@ impl Holds for Solos {
 
     fn holds_agent(&self, agent: &str) -> bool {
         self.all().iter().any(|s| s.hub.members().iter().any(|m| m.agent == agent) && s.holds_agents())
+    }
+}
+
+impl KeptMemories for Memories {
+    fn count(&self, project: &str) -> Result<usize> {
+        Ok(self.k.db.memories(project)?.len())
+    }
+
+    fn forget(&self, project: &str) -> Result<()> {
+        self.k.db.delete_project_memories(project)
     }
 }
 

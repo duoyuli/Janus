@@ -10,7 +10,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::who::Who;
-use janus_store::{Db, sql_status, wire};
+use janus_store::{ConfigKind, Db, sql_status, wire};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -21,10 +21,32 @@ pub mod solos;
 /// Where the records a list asks for were made.
 #[derive(Clone, Debug)]
 pub enum Within {
-    /// This project, by id, also when it was removed since.
+    /// This project, by id.
     Project(String),
     /// No project: the temporary chats.
     Loose,
+    /// A project removed before removing one deleted what was done in it (`orphaned`).
+    Leftovers,
+}
+
+/// Whether the project of a record (`project`: its id, an SQL expression) is gone while the record
+/// stayed: no project has the id, and none being deleted has it.
+fn orphaned(project: &str) -> String {
+    let (there, going) = (ConfigKind::Project.as_str(), ConfigKind::ProjectDeletion.as_str());
+    format!(
+        "COALESCE({project}, '') != '' AND {project} NOT IN (SELECT id FROM configs WHERE kind IN ('{there}', '{going}'))"
+    )
+}
+
+/// Refuse a record in a project that is not there any more: one deleted between the check that it
+/// was there and this write takes nothing in. `snapshot` names the project; one without is in none.
+pub fn in_open_project(conn: &Connection, snapshot: &Value) -> Result<()> {
+    let Some(id) = snapshot["project"]["id"].as_str().filter(|id| !id.is_empty()) else { return Ok(()) };
+    let there = "SELECT 1 FROM configs WHERE kind = ?1 AND id = ?2";
+    if conn.query_row(there, params![ConfigKind::Project.as_str(), id], |_| Ok(())).optional()?.is_none() {
+        anyhow::bail!("项目 {id} 已经删除");
+    }
+    Ok(())
 }
 
 /// Which records a list asks for (`Db::records_page`).
@@ -306,8 +328,9 @@ pub fn give_waiting_runs_in(conn: &Connection, was: &Who, people: &Who) -> Resul
 /// their events. Each part's own tables and columns are that part's (`janus_runs::store`, `chat::store`, …).
 pub trait RecordsDb {
     /// A Solo that starts now, with who it was started by (the person, or for a chat the steward
-    /// that handed work off to it or the Loop that dispatched it) in the same row. An error when
-    /// the project already has a chat for the same dispatch key (`solos_dispatch_key`).
+    /// that handed work off to it or the Loop that dispatched it) in the same row. An error when its
+    /// project is gone (`in_open_project`), or already has a chat for the same dispatch key
+    /// (`solos_dispatch_key`).
     fn insert_solo(
         &self,
         id: &str,
@@ -397,6 +420,14 @@ pub trait RecordsDb {
     /// from the indexes `runs_heads` and `solos_heads` alone, so none of their snapshots is opened.
     fn record_heads(&self) -> Result<Vec<RecordHead>>;
 
+    /// The records of every kind that belong to `project`, its Loops' sessions and consolidations
+    /// included, each with who holds it.
+    fn records_in(&self, project: &str) -> Result<Vec<(LogOwner, String)>>;
+
+    /// The projects that are gone while records of theirs stayed (`Within::Leftovers`, and those the
+    /// lists leave out), by id, with what the latest record of each calls it.
+    fn orphaned_projects(&self) -> Result<Vec<(String, String)>>;
+
     /// When each record of `ids` last logged anything (ms), by id: the end of each log, one lookup
     /// each.
     fn last_logged(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, i64>>;
@@ -450,7 +481,9 @@ impl RecordsDb for Db {
         snapshot: &Value,
         now: i64,
     ) -> Result<()> {
-        self.conn().execute(
+        let conn = self.conn();
+        in_open_project(&conn, snapshot)?;
+        conn.execute(
             "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
@@ -609,6 +642,7 @@ impl RecordsDb for Db {
             None => ("?2 IS NULL".to_string(), None),
             Some(Within::Project(id)) => (format!("{project} = ?2"), Some(id)),
             Some(Within::Loose) => (format!("?2 IS NULL AND COALESCE({project}, '') = ''"), None),
+            Some(Within::Leftovers) => (format!("?2 IS NULL AND {}", orphaned(project)), None),
         };
         // A run's kind is always a goal (?1 named there only so both take the same parameters).
         let of_kind = match page.kind {
@@ -654,6 +688,28 @@ impl RecordsDb for Db {
                 })
             },
         )
+    }
+
+    fn records_in(&self, project: &str) -> Result<Vec<(LogOwner, String)>> {
+        self.rows(
+            "SELECT ?2, id FROM solos WHERE json_extract(snapshot, '$.project.id') = ?1
+             UNION ALL SELECT ?3, id FROM runs WHERE json_extract(snapshot, '$.project.id') = ?1",
+            params![project, LogOwner::Solo.as_str(), LogOwner::Run.as_str()],
+            |r| Ok((wire(r, 0, LogOwner::parse)?, r.get(1)?)),
+        )
+    }
+
+    fn orphaned_projects(&self) -> Result<Vec<(String, String)>> {
+        let sql = format!(
+            "SELECT project, name, MAX(created_at) FROM (
+               SELECT json_extract(snapshot, '$.project.id') AS project, json_extract(snapshot, '$.project.name') AS name,
+                      created_at FROM runs
+               UNION ALL
+               SELECT json_extract(snapshot, '$.project.id'), json_extract(snapshot, '$.project.name'), created_at FROM solos
+             ) WHERE {} GROUP BY project ORDER BY MAX(created_at) DESC",
+            orphaned("project")
+        );
+        self.rows(&sql, [], |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))
     }
 
     fn last_logged(&self, ids: &[&str]) -> Result<std::collections::HashMap<String, i64>> {
@@ -1001,6 +1057,9 @@ mod tests {
     #[test]
     fn a_loops_key_names_one_chat_of_a_project() {
         let (db, path) = temp_db("loop-chats");
+        for project in ["w", "x"] {
+            db.put_config(ConfigKind::Project, project, &json!({ "id": project }), 1).unwrap();
+        }
         let insert = |id: &str, project: &str, loop_id: &str, key: &str, now: i64| {
             let origin =
                 RecordOrigin::Loop { loop_id: loop_id.into(), dispatch_key: key.into(), source_url: Some("u".into()) };

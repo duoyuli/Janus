@@ -1390,7 +1390,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     assert_eq!(app.k.db.next_team_message().unwrap(), top);
 
     // Of a project removed since, nothing of what it sent there is noted.
-    app.library.delete_project("ws").unwrap();
+    app.library.begin_deletion("ws").unwrap();
     passed("r-gone", Via::App);
     app.note_team_event(&delivered("r-gone", 5)).unwrap();
     assert!(note_of("r-gone").is_none());

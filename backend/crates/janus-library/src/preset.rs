@@ -114,6 +114,8 @@ impl Library {
     pub fn delete_preset(&self, id: &str) -> Result<()> {
         let was = Who::Preset(id.to_string());
         let people = {
+            // A save under way does not put the preset back where it was.
+            let _one_at_a_time = self.placing();
             let mut conn = self.k.db.conn();
             let tx = conn.transaction()?;
             let Some(preset) = Db::list_in::<Preset>(&tx)?.into_iter().find(|p| p.id == id) else { return Ok(()) };
@@ -425,7 +427,7 @@ mod tests {
             app.delete_employee("dev").unwrap_err().to_string().contains("项目「官网」"),
             "the project has them now"
         );
-        app.delete_project(&project.id).unwrap();
+        app.begin_deletion(&project.id).unwrap();
         app.delete_employee("dev").unwrap();
         assert_eq!(name(&Who::Preset(preset.id)), "临时队伍", "a deleted preset's team is one put together");
     }

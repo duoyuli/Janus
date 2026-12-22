@@ -320,23 +320,6 @@ async fn loops_wake_by_janus_time_zone() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Deleting a project is told (`Happened::ProjectGone`): its Loop goes with its session, and its project
-/// memory with it, each by the part it belongs to.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_deleted_projects_loop_and_memories_go_with_it() {
-    let h = harness("loops-project-gone", &[("lead", false), ("m1", false)], json!({}));
-    let (id, solo) = new_loop(&h.solos, "看看有什么新 issue", Value::Null, false).await;
-    crate::testkit::write_memory(&h.solos.k.db, "ws", "n1", "先装依赖");
-    h.solos.library.delete_project("ws").unwrap();
-    assert!(h.solos.k.db.memories("ws").unwrap().is_empty(), "the memories go at once");
-    let gone = settle(&h.solos, Duration::from_secs(10), || {
-        h.solos.loop_def(&id).is_err() && h.solos.k.db.record(&solo).unwrap().is_none()
-    })
-    .await;
-    assert!(gone, "the Loop and its session go");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
 /// After a restart, a Loop wakes when its last `loop.scheduled` said; one whose time passed while
 /// Janus was down wakes once, in a session reopened from its log.
 #[tokio::test(flavor = "multi_thread")]

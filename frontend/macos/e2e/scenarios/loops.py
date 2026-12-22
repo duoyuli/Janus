@@ -9,7 +9,7 @@ from scenarios import listed, scenario
 
 @scenario("loops")
 def loops(ctx, c):
-    """项目的值班：谁来值班、发现要改的交给谁都要选；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒；给值班的人换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；删除；移除项目时它的值班一起删除、派出的任务留在「已移除」里；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
+    """项目的值班：谁来值班、发现要改的交给谁都要选；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒；给值班的人换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；删除；删除项目时它的值班和派出的任务一起删除；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
     t = ctx.team("loops", members=("m1",))
     ws = t.project["id"]
     preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5")
@@ -213,7 +213,7 @@ def loops(ctx, c):
     c(code == 404, "值班的会话一起删除")
     c(ctx.api("GET", ctx.at(dispatched))["run"]["origin"] == "loop", "它派出的任务保留")
 
-    # Removing the project takes its Loops along; the runs they dispatched stay, with the project they recorded.
+    # Deleting the project takes its Loops along, and the runs they dispatched.
     other = ctx.api("POST", f"/api/projects/{ws}/loops", {"prompt": "每天早上看一眼", "schedule": {"cron": "0 9 * * *"}, "by": by, "to": None})
     c(other["toName"] == "只告诉我", f"发现了只告诉用户的值班也写明（{other['toName']}）")
     if ctx.app:
@@ -223,15 +223,7 @@ def loops(ctx, c):
     if ctx.app:
         # Only read: the global stream's `projects` and `loop` are what the app follows.
         ctx.app.until(lambda s: ws not in [p["id"] for p in s["projects"]] and not any(l["project"] == ws for l in s["loops"])
-                      and [r["id"] for g in s["sidebar"]["removed"] if g["id"] == ws for r in g["records"]] == [dispatched],
-                      "移除项目后，应用不刷新就不再列出它和它的值班，派出的任务归在「已移除」里")
-        c(True, "应用：移除项目后，不用刷新，项目和它的值班从应用里消失，派出的任务归在侧栏的「已移除」里")
-    wait(lambda: not ctx.api("GET", f"/api/loops?project={ws}")["loops"] and ctx.api_error("GET", f"/api/solos/{other['solo']}")[0] == 404,
-         "移除项目后它的值班和值班的会话被删掉", 30)
-    c(True, "移除项目，它的值班和值班的会话一起删除")
-    kept = ctx.api("GET", ctx.at(dispatched))["run"]
-    c(kept["origin"] == "loop" and kept["snapshot"]["project"]["id"] == ws and kept["snapshot"]["project"]["name"] == t.project["name"],
-      f"移除项目后，值班派出的任务还在，记着原来的项目（{kept['snapshot']['project']['name']}）")
-    removed = next(p for p in ctx.api("GET", "/api/sidebar")["removed"] if p["id"] == ws)
-    c(removed["name"] == t.project["name"] and [r["id"] for r in removed["records"]] == [dispatched], "侧栏把它归在「已移除」的这个项目里")
-    ctx.ui(c, dispatched, lambda r, s: r["status"] == "cancelled", "移除项目后，值班派出的任务在应用里仍能打开")
+                      and dispatched not in json.dumps(s["sidebar"]), "删除项目后，应用不刷新就不再列出它、它的值班和派出的任务")
+        c(True, "应用：删除项目后，不用刷新，项目、它的值班和派出的任务从应用里消失")
+    c(not ctx.api("GET", f"/api/loops?project={ws}")["loops"] and ctx.api_error("GET", f"/api/solos/{other['solo']}")[0] == 404
+      and ctx.api_error("GET", ctx.at(dispatched))[0] == 404, "删除项目，它的值班、值班的会话和派出的任务一起删除")

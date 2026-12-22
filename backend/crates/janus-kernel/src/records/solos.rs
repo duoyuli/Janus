@@ -28,7 +28,8 @@ pub trait SolosDb {
     /// Its directory changed (a Loop's session follows its project).
     fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()>;
 
-    /// It works in `project` (its snapshot of it) from now on, in folder `workdir`.
+    /// It works in `project` (its snapshot of it) from now on, in folder `workdir`; an error when the
+    /// project is gone meanwhile (`in_open_project`).
     fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value) -> Result<()>;
 
     /// Its snapshot changed (a Loop's session was handed to someone else).
@@ -69,7 +70,9 @@ impl SolosDb for Db {
     }
 
     fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value) -> Result<()> {
-        self.conn().execute(
+        let conn = self.conn();
+        super::in_open_project(&conn, &serde_json::json!({ "project": project }))?;
+        conn.execute(
             "UPDATE solos SET workdir = ?2, snapshot = json_set(snapshot, '$.project', json(?3)) WHERE id = ?1",
             params![id, workdir, project.to_string()],
         )?;

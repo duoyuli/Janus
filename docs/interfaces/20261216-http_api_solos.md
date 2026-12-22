@@ -40,7 +40,7 @@ Content-Type: application/json
 
 `GET /api/loops/schedule?cron=<表达式>` 按新建时的规则检查一个时间表，返回 `{"cron", "tz", "next", "upcoming", "shape", "words"}`：整理过空白的表达式、用的时区、接下来三次到点的时刻（毫秒）、这三次按 Janus 的时区和 `?lang=` 写好的一行（「接下来：今天 09:00 · …」）、表单里的样子（同 `scheduleShape`）和按 `?lang=` 写的说法；不对时返回 400 和原因。客户端的表单显示 `upcoming`，不自己解析 cron，也不自己写时刻。
 
-`PUT` 带同样的字段（没有 `wakeNow`），时间表变了从现在重新排（它约的还没到的时间保留）；换了值班的人，或 `to` 换成另一类时，下次开工用新的会话，正在干活或正在说话时返回 400，见[换人和换去处](../domains/20261121-loops.md#handing_over)。`wake` 立即醒来（暂停时也可以），正醒着时等这一轮结束再醒；`pause`、`resume` 返回值班。`DELETE` 删除值班和它的会话，派出的 Run 和对话保留，删到一半失败时可以重试；移除项目时它的值班一并删除。`status` 另有 `watchesFiles`：项目文件夹在 Git 仓库里、能看出值班改了哪些文件时为真，还没醒过时为 `null`。
+`PUT` 带同样的字段（没有 `wakeNow`），时间表变了从现在重新排（它约的还没到的时间保留）；换了值班的人，或 `to` 换成另一类时，下次开工用新的会话，正在干活或正在说话时返回 400，见[换人和换去处](../domains/20261121-loops.md#handing_over)。`wake` 立即醒来（暂停时也可以），正醒着时等这一轮结束再醒；`pause`、`resume` 返回值班。`DELETE` 删除值班和它的会话，派出的 Run 和对话保留，删到一半失败时可以重试；删除项目时它的值班和派出的 Run、对话一并删除。`status` 另有 `watchesFiles`：项目文件夹在 Git 仓库里、能看出值班改了哪些文件时为真，还没醒过时为 `null`。
 
 值班的会话是 `kind` 为 `loop` 的 Solo（`solo` 字段是它的 id），`GET /api/solos/{id}`、事件流、`message`、`interrupt`、`answer` 等操作都和对话一样，`pause`、`resume`、`cancel` 返回 400（值班在值班的接口暂停或删除）。值班派出的任务和对话用 `GET /api/records?loop=<Loop id>` 列出，日志里也列着。
 

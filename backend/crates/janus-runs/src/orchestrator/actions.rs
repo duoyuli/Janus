@@ -340,28 +340,46 @@ impl Runs {
     /// Stop a live run the rule lets stop (`GoalFacts::allowed`).
     fn cancel(&self, run: &Run) -> Result<()> {
         let on_branch = self.result_brought(&run.hub.id, run.worktree.is_some());
+        for c in self.end_at_once(run, |st| Ok(facts_in(st, on_branch).allowed(RecordOp::Cancel)?))? {
+            tokio::spawn(async move { c.kill().await });
+        }
+        Ok(())
+    }
+
+    /// End a live run at work because its project is deleted, whatever the rule says (one whose
+    /// result is on the branch goes on and could not be stopped), and wait for its agents to go.
+    pub(super) async fn end_for_project(&self, run: &Run) -> Result<()> {
+        if !run.hub.st.lock().unwrap().status.is_active() {
+            return Ok(());
+        }
+        for c in self.end_at_once(run, |_| Ok(()))? {
+            c.kill().await;
+        }
+        Ok(())
+    }
+
+    /// Put live run `run` in `cancelled`, if `may` lets it go there, and wake everyone who waits on
+    /// it; the connections of its sessions come back, to be closed.
+    fn end_at_once(&self, run: &Run, may: impl FnOnce(&RunSt) -> Result<()>) -> Result<Vec<Arc<AcpConn>>> {
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
             // Stored first: a cancel that could not be stored stops nothing, so a restart does
             // not find the run unfinished and carry on with it.
             let mut st = run.hub.st.lock().unwrap();
-            facts_in(&st, on_branch).allowed(RecordOp::Cancel)?;
+            may(&st)?;
             let moved = self.sessions.move_status(run, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.sessions.emit(run, ev(EventKind::RunCancelled, Actor::User, "取消这个目标"));
             (conns, moved)
         };
-        for c in conns {
-            tokio::spawn(async move { c.kill().await });
-        }
         self.sessions.status_moved(run, RecordStatus::Cancelled, moved);
         run.board_wake.notify_waiters();
         run.unpaused.notify_waiters();
         run.lead_nudge.notify_one();
         run.wake.notify_one();
-        Ok(())
+        Ok(conns)
     }
 
     /// Whether goal run `id` is paused now (by the person or by Janus): the service's memory, as

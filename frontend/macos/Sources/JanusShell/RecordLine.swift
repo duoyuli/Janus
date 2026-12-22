@@ -81,6 +81,6 @@ struct ProjectMenu: View {
         Button(L.text("项目记忆")) { store.open(.memory(project.id)) }
         Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: project.path)) }
         Divider()
-        Button(L.text("移除项目…"), role: .destructive) { Task { _ = await store.remove(project) } }
+        Button(L.text("删除项目…"), role: .destructive) { Task { _ = await store.delete(project) } }
     }
 }

@@ -210,7 +210,7 @@ struct SharedContextSuggestions: View {
                     .disabled(run.isReplaying)
                     .help(L.text("打开共享资料，把这些内容加到末尾，确认后保存"))
             } else {
-                Text(L.text("这个项目已经移除")).font(.note).foregroundStyle(Color.faint)
+                Text(L.text("这个项目已经不在了")).font(.note).foregroundStyle(Color.faint)
             }
         }
     }

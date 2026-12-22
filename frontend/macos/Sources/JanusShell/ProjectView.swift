@@ -101,20 +101,14 @@ struct ProjectView: View {
     }
 }
 
-/// A project that was removed: what was done in it, to open or delete.
-struct RemovedProjectView: View {
-    let store: AppStore
-    /// Its id.
-    let project: String
-
+/// The page of a project that is not there: deleted since, or removed long ago.
+struct GoneProjectView: View {
     var body: some View {
-        let name = store.sidebar.removed.first { $0.id == project }?.name ?? L.text("已移除的项目")
         VStack(spacing: 6) {
-            Bar { Text(name).font(.strong) }
+            Bar { Text(L.text("项目不在了")).font(.strong) }
             ScrollPage(width: 760) {
-                Text(name).font(.display)
-                Text(L.text("这个项目已经移除，做过的事还在这里。文件夹没有动，想接着用就再新建一次。")).foregroundStyle(Color.dim).padding(.top, 6)
-                RecordsPart(store: store, list: "/api/records?project=\(API.q(project))", split: false).padding(.top, 26)
+                Text(L.text("项目不在了")).font(.display)
+                Text(L.text("它已经从 Janus 里删除，项目文件夹没有动。想接着用，就用这个文件夹再新建一个项目。")).foregroundStyle(Color.dim).padding(.top, 6)
             }
         }
     }

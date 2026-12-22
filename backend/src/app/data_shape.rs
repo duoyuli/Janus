@@ -25,6 +25,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::LibrarySource
         | ConfigKind::Project
         | ConfigKind::ProjectClone
+        | ConfigKind::ProjectDeletion
         | ConfigKind::Preset
         | ConfigKind::Loop
         | ConfigKind::Employee
@@ -116,6 +117,11 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
                 },
                 "url": "https://h/n.git", "startedAt": 1, "failure": { "said": "w" },
             })],
+        ),
+        (
+            ConfigKind::ProjectDeletion,
+            back::<janus_library::deletion::ProjectDeletion>,
+            vec![json!({ "id": "w", "name": "n", "startedAt": 1 })],
         ),
         (
             ConfigKind::Preset,

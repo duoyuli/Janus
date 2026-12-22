@@ -105,8 +105,9 @@ package struct SidebarView: Equatable {
     package let projects: [Group]
     package let loose: [RecordRow]
     package let looseMore: Int
-    /// Projects removed since, whose work stays.
-    package let removed: [Group]
+    /// What is left of projects removed before removing one deleted what was done in it; nil when
+    /// nothing is.
+    package let leftovers: Group?
     package let byState: [Group]
 
     package init(_ j: JSON = .null) {
@@ -114,12 +115,12 @@ package struct SidebarView: Equatable {
         projects = j["projects"].array.map(Group.init)
         loose = j["loose"].array.map(RecordRow.init)
         looseMore = j["looseMore"].int ?? 0
-        removed = j["removed"].array.map(Group.init)
+        leftovers = j["leftovers"] == .null ? nil : Group(j["leftovers"])
         byState = j["byState"].array.map(Group.init)
     }
 
     /// Every row it lists, wherever.
-    package var rows: [RecordRow] { projects.flatMap(\.records) + loose + removed.flatMap(\.records) }
+    package var rows: [RecordRow] { projects.flatMap(\.records) + loose + (leftovers?.records ?? []) }
 }
 
 /// What the start page shows of what is about to start (`POST /api/start/draft`).

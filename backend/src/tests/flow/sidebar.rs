@@ -46,8 +46,8 @@ async fn read(h: &Harness, path: &str) -> Value {
 }
 
 /// A project lists its five latest records and every one that waits on the person, the rest
-/// counted; a removed project's records stay under the name it had; the temporary chats are apart;
-/// and all of them are there by state. A Loop's own session and a consolidation are in none.
+/// counted; the temporary chats are apart; and all of them are there by state. What is of a project
+/// being deleted, a Loop's own session and a consolidation are in none.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_sidebar_sorts_everything_done_by_project_and_by_state() {
     let h = harness("sidebar", &[("lead", false), ("m1", true)], json!({}));
@@ -70,7 +70,7 @@ async fn the_sidebar_sorts_everything_done_by_project_and_by_state() {
     .unwrap();
     db.insert_record("old", CHAT, "以前的事", "/tmp", &snapshot(Some(&side.id), false), 1).unwrap();
     let (_, watch) = new_loop(&h.app.solos, "看看有什么新 issue", cron("0 * * * *"), false).await;
-    h.app.library.delete_project(&side.id).unwrap();
+    h.app.library.begin_deletion(&side.id).unwrap();
 
     let sidebar = read(&h, "/api/sidebar?lang=zh").await;
     let ws = at(&sidebar, "projects", "ws");
@@ -92,17 +92,15 @@ async fn the_sidebar_sorts_everything_done_by_project_and_by_state() {
     assert_eq!(ids(&sidebar["loose"]), ["talk"]);
     assert_eq!((&sidebar["loose"][0]["owner"], &sidebar["loose"][0]["project"]), (&json!("solo"), &Value::Null));
     assert!(sidebar["loose"][0]["time"].as_str().unwrap().contains(':'), "it moved today");
-    let gone = at(&sidebar, "removed", &side.id);
-    assert_eq!((ids(&gone["records"]), &gone["name"]), (vec!["old"], &json!(format!("{} 当时的名字", side.id))));
-    assert_eq!(*at(&sidebar, "projects", &side.id), Value::Null);
+    assert_eq!((at(&sidebar, "projects", &side.id), &sidebar["leftovers"]), (&Value::Null, &Value::Null));
 
     let states: Vec<_> = sidebar["byState"].as_array().unwrap().iter().map(|g| (&g["key"], &g["label"])).collect();
     assert_eq!(states, [(&json!("waiting"), &json!("等你")), (&json!("other"), &json!("其他"))]);
     assert_eq!(ids(&sidebar["byState"][0]["records"]), ["g0"]);
     let other = ids(&sidebar["byState"][1]["records"]);
-    assert_eq!((other.len(), other[0]), (9, "talk"));
+    assert_eq!((other.len(), other[0]), (8, "talk"));
     let all = sidebar.to_string();
-    assert!(!all.contains("\"tidy\"") && !all.contains(&watch), "{all}");
+    assert!(!all.contains("\"tidy\"") && !all.contains("\"old\"") && !all.contains(&watch), "{all}");
 
     // Let go, the failed one is old like the rest.
     h.app.holding.mark_inbox("g0/failed", Some(janus_holding::inbox::marks::InboxMark::Ignored)).unwrap();

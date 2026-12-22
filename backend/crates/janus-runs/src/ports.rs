@@ -82,6 +82,17 @@ impl Holds for Runs {
         })
     }
 
+    fn discard<'a>(&'a self, id: &'a str) -> Boxed<'a, Result<Deleted, Refused>> {
+        Box::pin(async move {
+            let runs = self.me.upgrade().ok_or_else(|| anyhow::anyhow!("Janus is stopping"))?;
+            runs.discard_goal(id).await
+        })
+    }
+
+    fn unmerged(&self, row: &RecordRow) -> bool {
+        self.left_unmerged(row)
+    }
+
     fn idlest(&self) -> Option<(i64, String)> {
         Runs::idlest(self).map(|(since, run)| (since, run.hub.id.clone()))
     }

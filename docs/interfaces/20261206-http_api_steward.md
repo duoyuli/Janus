@@ -93,7 +93,7 @@
 <a id="steward_dispatch_api"></a>
 ### 转交和跟进
 
-- `POST /api/steward/dispatches/{id}/send` 带 `{"goal", "project", "who"}` 派出管家起草的目标，三项都可选，只带用户改过的：`goal` 是目标，`project` 是在哪个项目做（项目的 id，空字符串为临时对话），`who` 是谁来做（`{"employee"}`、`{"agent"}`、`{"preset"}`、`{"team"}` 中的一个）。任何项目都能选；做成任务还是对话由 `who` 决定。返回 `{"run"}`（派出的 Run 或开的对话的 id），并在对话里写一句「草稿 N 已在应用里派出：……」；`POST /api/steward/dispatches/{id}/decline` 不派。草稿已经处理过、过期（24 小时）、所在的项目移除了，选的项目或人不存在、数字员工没绑定 Agent、临时对话交给团队、目标超过 2000 字、带了别的字段时返回 400，草稿还在等的照样等。见[管家：项目和团队](../domains/20261206-steward_projects.md#teams)和[对话](../domains/20261206-steward_projects.md#chats)。
+- `POST /api/steward/dispatches/{id}/send` 带 `{"goal", "project", "who"}` 派出管家起草的目标，三项都可选，只带用户改过的：`goal` 是目标，`project` 是在哪个项目做（项目的 id，空字符串为临时对话），`who` 是谁来做（`{"employee"}`、`{"agent"}`、`{"preset"}`、`{"team"}` 中的一个）。任何项目都能选；做成任务还是对话由 `who` 决定。返回 `{"run"}`（派出的 Run 或开的对话的 id），并在对话里写一句「草稿 N 已在应用里派出：……」；`POST /api/steward/dispatches/{id}/decline` 不派。草稿已经处理过、过期（24 小时）、所在的项目删除了，选的项目或人不存在、数字员工没绑定 Agent、临时对话交给团队、目标超过 2000 字、带了别的字段时返回 400，草稿还在等的照样等。见[管家：项目和团队](../domains/20261206-steward_projects.md#teams)和[对话](../domains/20261206-steward_projects.md#chats)。
 - `PUT /api/steward/follow-ups/{id}` 带 `{"state": "done"|"dismissed"|"open"}` 标完成、撤销（不算跟进）或重新打开，不带 `state` 或是别的值时 400；`DELETE` 删除（不再列出，管家也不能再记它）。删除过的跟进两者都 400。`POST /api/steward/follow-ups/{id}/send` 带 `{"goal", "project", "who"}` 把这条跟进交出去，返回 `{"run"}`（Run 或对话的 id）：`goal` 必填；`project` 是项目的 id，空或不写是临时对话；`who` 和派出草稿的相同，不写时交给项目默认的，临时对话是用户上次对话的 Agent。不是开着的、交出的 Run 或对话还在、项目或人不存在、数字员工没绑定 Agent、临时对话交给团队、目标为空或超过 2000 字、带了别的字段时 400（Run 或对话停止、失败或删掉后可以再交）。
 
 <a id="steward_wiki_api"></a>

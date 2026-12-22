@@ -253,6 +253,11 @@
       "startedAt",
       "url"
     ],
+    "project_deletion": [
+      "id",
+      "name",
+      "startedAt"
+    ],
     "preset": [
       "id",
       "lead",

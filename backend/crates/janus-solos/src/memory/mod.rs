@@ -23,7 +23,6 @@ use janus_base::util::now_ms;
 use janus_base::wire_enum;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
-use janus_kernel::told::Happened;
 use janus_model::memory::said::{Said, SaidTo, Speaker};
 use janus_model::memory::{CorrectedIn, Corrections, Memory, MemoryBasis, MemoryKind, MemoryRef, kind_label};
 use janus_model::record::events::EventKind;
@@ -248,19 +247,6 @@ impl Memories {
     /// Project memory over the session layer and the library.
     pub fn new(sessions: Arc<janus_session::Sessions>, library: Arc<janus_library::Library>) -> Arc<Memories> {
         Arc::new(Memories { k: sessions.k.clone(), sessions, library })
-    }
-}
-
-impl Memories {
-    /// What project memory does on what happened (`Happened`, heard by `Solos`): a deleted project takes
-    /// its memories and their versions with it.
-    pub(crate) fn heard(&self, what: Happened<'_>) {
-        if let Happened::ProjectGone(project) = what {
-            janus_base::config::logged(
-                self.k.db.delete_project_memories(project),
-                "deleting a deleted project's memories",
-            );
-        }
     }
 }
 

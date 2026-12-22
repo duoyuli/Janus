@@ -23,6 +23,8 @@ package protocol SystemEffects: AnyObject {
     func copy(_ text: String)
     /// Reads `text` out to VoiceOver.
     func announce(_ text: String)
+    /// Asks the person `alert` and waits for the answer: whether they chose its first button.
+    func ask(_ alert: NSAlert) -> Bool
     /// Brings the app forward (a click on the menu bar icon or a notification).
     func activate()
     /// Whether system notifications are posted.
@@ -45,6 +47,7 @@ package final class LiveEffects: SystemEffects {
     package func signIn(at url: URL) async { NSWorkspace.shared.open(url) }
     package func copy(_ text: String) { copyText(text) }
     package func announce(_ text: String) { AccessibilityNotification.Announcement(text).post() }
+    package func ask(_ alert: NSAlert) -> Bool { alert.runModal() == .alertFirstButtonReturn }
     package func activate() { NSApp.activate(ignoringOtherApps: true) }
     package var notifies: Bool { true }
     package var updates: Bool { true }

@@ -54,7 +54,6 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/setup/employees", post(save_employee))
         .route("/api/setup/employees/{id}", axum::routing::delete(delete_employee))
         .route("/api/setup/projects", post(save_project))
-        .route("/api/setup/projects/{id}", axum::routing::delete(delete_project))
         .route("/api/setup/clones/{id}", axum::routing::delete(drop_clone))
         .route("/api/setup/presets", post(save_preset))
         .route("/api/setup/presets/{id}", axum::routing::delete(delete_preset))
@@ -104,11 +103,6 @@ async fn drop_clone(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<St
         true => ok(),
         false => Err(ApiError::not_found("没有这个克隆，可能已经克隆完了")),
     }
-}
-
-async fn delete_project(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    library.delete_project(&id)?;
-    ok()
 }
 
 async fn save_preset(State(library): State<Arc<Library>>, Body(input): Body<PresetInput>) -> ApiResult {

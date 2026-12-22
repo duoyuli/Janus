@@ -16,13 +16,14 @@ import SwiftUI
 ///
 ///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|replay:<n>
 ///     start-project <id>|loose | start-who <who, as JSON> | start-control <id> <value> | start-carry on|off | start-swap <agent> <instead>|own | start-text <text> | start-go (the start page) | try-chat <employee>
-///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar all <project>|loose
+///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar all <project>|loose|leftovers | sidebar leftovers open|closed (what removed projects left)
 ///     new-project | project <id> | shared-context <id> | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
 ///     loop <id> (its project's page, on it) | loop-new <project> | loop-edit <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     memory <id> (its sheet) | memory-filter all|attention|<kind> [words] | consolidate <project>
 ///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold review|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
+///     delete-project <id> | delete-leftovers (删除项目… and 全部删除…, asked first) | answer yes|no (what every such question gets from now on, no at first) | shot-asked <name> (the last question)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
@@ -251,7 +252,8 @@ package final class Snapshots {
             case "group": side.grouping = SidebarModel.Grouping(rawValue: p.last ?? "") ?? .project
             case "fold": side.fold(p.last ?? "")
             case "width": side.resize(to: CGFloat(Double(p.last ?? "") ?? 0))
-            case "all": await side.showAll(p.last == "loose" ? .loose : .project(p.last ?? ""))
+            case "all": await side.showAll(p.last == "loose" ? .loose : p.last == "leftovers" ? .leftovers : .project(p.last ?? ""))
+            case "leftovers": side.leftoversOpen = p.last == "open"
             default: side.open = arg != "closed"
             }
         case "steward-draft": steward.stewardDraft = arg
@@ -397,6 +399,17 @@ package final class Snapshots {
         // By key: scenarios side by side share the inbox, so the first entry may be another's.
         case "snooze": await store.inbox.snooze(arg, until: Date().addingTimeInterval(3600), store: store)
         case "wake": await store.inbox.wake(arg, store: store)
+        // A project's menu › 删除项目…, and 全部删除… of what removed projects left; each asks first,
+        // and gets the answer `answer` gave.
+        case "delete-project": if let project = store.project(arg) { _ = await store.delete(project) }
+        case "delete-leftovers": await store.deleteLeftovers()
+        case "answer": effects.answer = arg == "yes"
+        case "shot-asked":
+            guard let alert = effects.asked else { return }
+            alert.layout()
+            guard let v = alert.window.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? opaque(rep, as: alert.window.effectiveAppearance).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(arg).png"))
         case "delete-run":
             // The person who ticked 「不再提醒」 is not asked; the setting is put back after.
             let key = "janus.deleteRunNoConfirm", was = UserDefaults.janus.object(forKey: key)

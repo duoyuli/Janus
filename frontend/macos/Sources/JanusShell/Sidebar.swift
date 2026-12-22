@@ -17,12 +17,13 @@ package final class SidebarModel: StreamListener {
 
     /// A group whose records can all be listed.
     package enum Whole: Hashable {
-        case project(String), loose
+        case project(String), loose, leftovers
 
         var list: String {
             switch self {
             case .project(let id): "/api/records?project=\(API.q(id))"
             case .loose: "/api/records?loose=1"
+            case .leftovers: "/api/records?leftovers=1"
             }
         }
     }
@@ -54,6 +55,10 @@ package final class SidebarModel: StreamListener {
     }
     package private(set) var folded = Set(UserDefaults.janus.stringArray(forKey: "janus.sidebarFolded") ?? []) {
         didSet { UserDefaults.janus.set(folded.sorted(), forKey: "janus.sidebarFolded") }
+    }
+    /// Whether what projects removed long ago left is unfolded: nobody looks for it, so it starts folded.
+    package var leftoversOpen = UserDefaults.janus.bool(forKey: "janus.sidebarLeftovers") {
+        didSet { UserDefaults.janus.set(leftoversOpen, forKey: "janus.sidebarLeftovers") }
     }
     /// What the groups asked to list everything have read, a page at a time.
     package private(set) var whole: [Whole: RecordPager] = [:]
@@ -103,9 +108,10 @@ struct Sidebar: View {
                     case .project: byProject
                     case .state: byState
                     }
+                    if let left = store.sidebar.leftovers { leftovers(left) }
                 }
                 .padding(.bottom, 10)
-                .animation(still ? nil : Motion.quick, value: store.sidebar.rows.map(\.id) + model.folded.sorted())
+                .animation(still ? nil : Motion.quick, value: store.sidebar.rows.map(\.id) + model.folded.sorted() + [model.leftoversOpen ? "leftovers" : ""])
             }
             .scrollIndicators(.never)
             SidebarNotices(stores: stores)
@@ -159,9 +165,19 @@ struct Sidebar: View {
             IconButton(symbol: "plus", label: L.text("新建临时对话"), color: .faint) { store.open(.start(.loose)) }
         }
         rows(side.loose, more: side.looseMore, all: .loose)
-        ForEach(side.removed) { p in
-            SidebarHead(title: L.text("\(p.name)（已移除）")) {}
-            rows(p.records, more: p.more, all: .project(p.id))
+    }
+
+    // MARK: Leftovers
+
+    /// What is left of projects removed before removing one deleted it, under a line of its own at
+    /// the very end, whichever way the rest is grouped.
+    @ViewBuilder private func leftovers(_ left: SidebarView.Group) -> some View {
+        Rectangle().fill(Color.line).frame(height: 1).padding(.horizontal, 8).padding(.top, 18)
+        LeftoversHead(model: model, waiting: left.waiting) { Task { await store.deleteLeftovers() } }
+        if model.leftoversOpen {
+            Text(L.text("以前移除项目时，做过的事会留下来。不需要了可以全部删除。")).font(.note).foregroundStyle(Color.faint)
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 8).padding(.bottom, 4)
+            rows(left.records, more: left.more, all: .leftovers, project: true)
         }
     }
 
@@ -181,16 +197,16 @@ struct Sidebar: View {
 
     /// The records of a group: those the server lists, or every one once asked for, read on at the
     /// end; `inside` a project's, set in under its name.
-    @ViewBuilder private func rows(_ listed: [RecordRow], more: Int, all: SidebarModel.Whole, inside: Bool = false) -> some View {
+    @ViewBuilder private func rows(_ listed: [RecordRow], more: Int, all: SidebarModel.Whole, inside: Bool = false, project: Bool = false) -> some View {
         if let pager = model.whole[all] {
-            ForEach(pager.records) { row($0, inside: inside) }
+            ForEach(pager.records) { row($0, project: project, inside: inside) }
             if let problem = pager.problem {
                 ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.vertical, 6)
             } else if pager.more {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6).onAppear { Task { await pager.loadMore() } }
             }
         } else {
-            ForEach(listed) { row($0, inside: inside) }
+            ForEach(listed) { row($0, project: project, inside: inside) }
             if more > 0 {
                 SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, inside: inside, action: { Task { await model.showAll(all) } }) { EmptyView() }
             }
@@ -327,6 +343,36 @@ struct SidebarHead<Actions: View>: View {
         }
         .padding(.leading, 8).padding(.trailing, 2)
         .frame(minHeight: 26).padding(.top, 14).padding(.bottom, 2)
+    }
+}
+
+/// The name of what projects removed long ago left: a click folds it, and all of it can go at once.
+private struct LeftoversHead: View {
+    let model: SidebarModel
+    let waiting: Int
+    let delete: () -> Void
+
+    var body: some View {
+        let open = model.leftoversOpen
+        HStack(spacing: 0) {
+            Button { model.leftoversOpen.toggle() } label: {
+                HStack(spacing: 0) {
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 0 : -90)).frame(width: 26, height: 26)
+                    Text(L.text("以前移除的项目留下的")).font(.note).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(Color.faint).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L.text("以前移除的项目留下的"))
+            .accessibilityValue(open ? L.text("已展开") : L.text("已折叠"))
+            if !open, waiting > 0 {
+                Text(verbatim: "\(waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
+                    .accessibilityLabel(L.text("\(waiting) 件待处理"))
+            }
+            IconButton(symbol: "trash", label: L.text("全部删除…"), size: 11, color: .faint, action: delete)
+        }
+        .padding(.trailing, 2).hoverable(Radius.control).padding(.top, 6)
+        .contextMenu { Button(L.text("全部删除…"), role: .destructive, action: delete) }
     }
 }
 

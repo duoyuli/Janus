@@ -1,6 +1,6 @@
 //! Where goal runs and Solos meet for the person (`Holding`): the lists (`lists`), the
 //! sidebar (`sidebar`), the inbox,
-//! where an action on either goes (`dispatch`), deleting one or an agent (`delete`), and closing
+//! where an action on either goes (`dispatch`), deleting one or an agent (`delete`) or a project with all that was done in it (`projects`), and closing
 //! the idlest session when someone waits for a seat. Each kind answers
 //! for its own records through `janus_ports::Holds`, and serves its own sessions' MCP servers
 //! (`janus_session::serve::SessionServers`).
@@ -10,6 +10,7 @@ mod delete;
 mod dispatch;
 pub mod inbox;
 mod lists;
+pub mod projects;
 mod sidebar;
 
 use janus_agents::Agents;
@@ -23,7 +24,7 @@ use janus_library::Library;
 use janus_model::record::LogOwner;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::RecordStatus;
-use janus_ports::{GoalRuns, Holds, RecordViews, SoloStarts};
+use janus_ports::{GoalRuns, Holds, KeptMemories, RecordViews, SoloStarts};
 use janus_session::Sessions;
 use std::sync::Arc;
 
@@ -46,6 +47,10 @@ pub struct Holding {
     pub(crate) loops: Arc<dyn SoloStarts>,
     /// The records' views, for what each asks of the person.
     pub(crate) views: Arc<dyn RecordViews>,
+    /// The project memory, for what goes with a deleted project.
+    pub(crate) memories: Arc<dyn KeptMemories>,
+    /// Held while projects are deleted, one at a time.
+    pub(crate) deleting: tokio::sync::Mutex<()>,
 }
 
 /// What `Holding` asks through, handed to it by the composition root.
@@ -55,6 +60,7 @@ pub struct HoldingPorts {
     pub goals: Arc<dyn GoalRuns>,
     pub loops: Arc<dyn SoloStarts>,
     pub views: Arc<dyn RecordViews>,
+    pub memories: Arc<dyn KeptMemories>,
 }
 
 impl Holding {
@@ -65,8 +71,20 @@ impl Holding {
         sessions: Arc<Sessions>,
         ports: HoldingPorts,
     ) -> Arc<Holding> {
-        let HoldingPorts { runs, solos, goals, loops, views } = ports;
-        Arc::new(Holding { k, agents, library, sessions, runs, solos, goals, loops, views })
+        let HoldingPorts { runs, solos, goals, loops, views, memories } = ports;
+        Arc::new(Holding {
+            k,
+            agents,
+            library,
+            sessions,
+            runs,
+            solos,
+            goals,
+            loops,
+            views,
+            memories,
+            deleting: Default::default(),
+        })
     }
 
     /// The part that holds records of `owner`.

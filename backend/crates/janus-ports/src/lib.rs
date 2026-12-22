@@ -98,6 +98,16 @@ pub trait ProjectMemory: Send + Sync {
     fn corrections(&self, id: &str) -> Result<Option<Corrections>>;
 }
 
+/// What holding asks of the project memory when a project is deleted: how much there is, and to
+/// forget it all. The project memory answers it.
+pub trait KeptMemories: Send + Sync {
+    /// How many memories project `project` keeps.
+    fn count(&self, project: &str) -> Result<usize>;
+
+    /// Forget every memory of `project`, their earlier versions too.
+    fn forget(&self, project: &str) -> Result<()>;
+}
+
 /// What the steward asks of the Solos: start a chat, see the projects' Loops, wake one. The Solo
 /// kinds (chats, Loops) answer it.
 pub trait SoloStarts: Send + Sync {
@@ -133,6 +143,14 @@ pub trait Holds: Send + Sync {
     /// Delete record `id` and everything Janus kept for it, as the person asked; what to tell
     /// them of what stayed.
     fn delete<'a>(&'a self, id: &'a str) -> Boxed<'a, std::result::Result<Deleted, Refused>>;
+
+    /// Delete record `id` because its project is deleted: like `delete`, but what still works is
+    /// stopped first instead of refused.
+    fn discard<'a>(&'a self, id: &'a str) -> Boxed<'a, std::result::Result<Deleted, Refused>>;
+
+    /// Whether record `row` has a result that is not on the person's branch yet, which deleting it
+    /// only keeps as a patch. Runs git.
+    fn unmerged(&self, row: &RecordRow) -> bool;
 
     /// The idlest main session that could close to free a seat: since when it is idle (ms) and
     /// whose it is.

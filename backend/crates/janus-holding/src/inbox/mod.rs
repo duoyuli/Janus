@@ -111,7 +111,8 @@ impl Holding {
         }
         let marks = self.k.db.inbox_marks()?;
         let seen = self.seen_deliveries(&marks)?;
-        candidates.retain(|row| !seen.contains_key(&row.id));
+        let going = self.going()?;
+        candidates.retain(|row| !seen.contains_key(&row.id) && project_of(row).is_none_or(|id| !going.contains(&id)));
         let projects = self.library.projects()?;
         let names: HashMap<String, String> =
             projects.iter().map(|project| (project.id.clone(), project.name.clone())).collect();

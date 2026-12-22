@@ -185,8 +185,7 @@ async fn what_is_called_off_leaves_the_line() {
 
     h.app.solos.pause_loop(&id, true).await.unwrap();
     assert!(!waits());
-    h.app.k.db.delete_config(ConfigKind::Project, "p1").unwrap();
-    h.app.k.tell(janus_kernel::told::Happened::ProjectGone("p1"));
+    h.app.library.begin_deletion("p1").unwrap();
     h.app.steward.steward_consent(typed(json!({ "agree": false }))).unwrap();
     drop((project, steward));
     tokio::time::sleep(Duration::from_millis(500)).await;

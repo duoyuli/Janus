@@ -1,5 +1,6 @@
 import AppKit
 import JanusBase
+import SwiftUI
 
 /// Asks before something that cannot be undone. With `dontAskAgainFor`, the alert offers a
 /// "不再提醒" checkbox whose state is remembered in the given `UserDefaults` key; once set, the
@@ -10,14 +11,7 @@ package func confirm(
     dontAskAgainFor key: String? = nil
 ) -> Bool {
     if let key, UserDefaults.janus.bool(forKey: key) { return true }
-    let a = NSAlert()
-    a.messageText = title
-    a.informativeText = message
-    a.alertStyle = destructive ? .warning : .informational
-    a.addButton(withTitle: ok)
-    // A Chinese "取消" is not recognized as Cancel, so give it Esc (and ⌘.) explicitly.
-    a.addButton(withTitle: no).keyEquivalent = "\u{1b}"
-    if destructive { a.buttons.first?.hasDestructiveAction = true }
+    let a = question(title, message, ok: ok, no: no, destructive: destructive)
     if key != nil {
         a.showsSuppressionButton = true
         a.suppressionButton?.title = L.text("不再提醒")
@@ -27,6 +21,38 @@ package func confirm(
         UserDefaults.janus.set(true, forKey: key)
     }
     return confirmed
+}
+
+/// The alert `confirm` asks with. `warnings` are what to look at twice before a yes: each stands out
+/// in red between the text and the buttons.
+@MainActor
+package func question(_ title: String, _ message: String, warnings: [String] = [], ok: String, no: String = L.text("取消"), destructive: Bool = true) -> NSAlert {
+    let a = NSAlert()
+    a.messageText = title
+    a.informativeText = message
+    a.alertStyle = destructive ? .warning : .informational
+    if !warnings.isEmpty { a.accessoryView = QuestionWarnings(warnings) }
+    a.addButton(withTitle: ok)
+    // A Chinese "取消" is not recognized as Cancel, so give it Esc (and ⌘.) explicitly.
+    a.addButton(withTitle: no).keyEquivalent = "\u{1b}"
+    if destructive { a.buttons.first?.hasDestructiveAction = true }
+    return a
+}
+
+/// What an alert says in red over its buttons.
+package final class QuestionWarnings: NSTextField {
+    package private(set) var warnings: [String] = []
+
+    convenience init(_ warnings: [String]) {
+        self.init(wrappingLabelWithString: warnings.map { "⚠︎ \($0)" }.joined(separator: "\n\n"))
+        self.warnings = warnings
+        font = .boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+        textColor = NSColor(Color.del)
+        isSelectable = false
+        // As wide as the text over it, and as tall as that takes.
+        preferredMaxLayoutWidth = 240
+        frame.size = NSSize(width: 240, height: fittingSize.height)
+    }
 }
 
 /// A question with more than one way to go on: the index of the option chosen (the first is the

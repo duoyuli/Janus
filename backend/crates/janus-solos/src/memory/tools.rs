@@ -66,8 +66,8 @@ impl Memories {
         }
     }
 
-    /// The project of a session's record, or why it has no project memory. A session goes on after
-    /// its project is removed; what it wrote then would come back with no project to show it in.
+    /// The project of a session's record, or why it has no project memory. A session may
+    /// still talk while its project is being deleted: what it wrote then would stay behind.
     fn session_project(&self, c: &dyn Caller) -> std::result::Result<String, String> {
         let project = self.sessions.run_project(c.id()).ok_or_else(|| {
             tr!(
@@ -80,8 +80,8 @@ impl Memories {
             Some(_) => Ok(project),
             None => Err(tr!(
                 c.lang(),
-                "用户已经移除这个项目，项目记忆也一起删掉了",
-                "The user removed this project, and its project memory went with it"
+                "用户已经删除这个项目，项目记忆也一起删掉了",
+                "The user deleted this project, and its project memory went with it"
             )),
         }
     }

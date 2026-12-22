@@ -61,6 +61,7 @@ mod messages;
 mod native_wait;
 mod pi;
 mod project_chats;
+mod project_deletion;
 mod queue;
 mod quota;
 mod retract;

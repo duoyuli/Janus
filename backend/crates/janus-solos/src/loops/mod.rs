@@ -421,14 +421,6 @@ impl Solos {
         Ok(())
     }
 
-    /// Delete every Loop of `project`.
-    pub async fn delete_loops_of(self: &Arc<Self>, project: &str) -> Result<()> {
-        for l in self.loops(Some(project))? {
-            self.delete_loop(l["id"].as_str().unwrap_or("")).await?;
-        }
-        Ok(())
-    }
-
     /// Set when Loop `def` wakes by itself next, and record it (`loop.scheduled`): the clock comes
     /// back from these records after a restart.
     fn set_timer(&self, def: &LoopDef, next: Option<Clocked>) {
@@ -1118,15 +1110,6 @@ impl Solos {
             }
             Happened::TimeZoneChanged => solos.reschedule_loops(),
             Happened::Opened => solos.make_up_wakes(),
-            Happened::ProjectGone(project) => {
-                let project = project.to_string();
-                tokio::spawn(async move {
-                    janus_base::config::logged(
-                        solos.delete_loops_of(&project).await,
-                        "deleting a deleted project's Loops",
-                    );
-                });
-            }
             _ => {}
         }
     }

@@ -60,8 +60,9 @@ Content-Type: application/json
 
 | 参数 | 说明 |
 | --- | --- |
-| `project` | 只列这个项目的（快照中的 `snapshot.project.id`），项目移除以后仍可以用原来的 id 查 |
-| `loose` | `1` 时只列临时对话，不能和 `project` 一起写 |
+| `project` | 只列这个项目的（快照中的 `snapshot.project.id`） |
+| `loose` | `1` 时只列临时对话 |
+| `leftovers` | `1` 时只列[以前移除的项目留下的](../domains/20261031-agents_and_employees.md#project_delete)。`project`、`loose` 和 `leftovers` 只能写一个 |
 | `loop` | 只列这个值班派出的 |
 | `limit` | 每页几个，默认 50，最多 500 |
 | `cursor` | 上一页返回的 `next`，读它后面的一页；格式不对返回 400 |
@@ -80,7 +81,7 @@ Content-Type: application/json
 | `waiting` | 收件箱里有它的几条；大于 0 时行首是琥珀色的点 |
 | `time` | 行尾的一小段字。等用户的写收件箱里最急那一条的说法（如「等你回答」「失败了」）；在进行的写「进行中」；排队、暂停、停止、失败的写状态；其余写最后有动静的时间：今天写时刻，昨天写「昨天」，一周内写「3 天」，再早写日期 |
 | `atWork` | 现在在干活：任务正在开始或进行、没有暂停，或对话正在一轮里。客户端不自己按状态判断 |
-| `project`、`projectName` | 属于哪个项目，和项目现在的名字；项目移除后是快照里的名字；临时对话都是 `null` |
+| `project`、`projectName` | 属于哪个项目，和项目现在的名字；以前移除的项目是快照里的名字；临时对话都是 `null` |
 | `delete` | 现在能不能删除它（`{ok, why}`），和[视图](20261206-http_api_run_views.md#run_view_page)的 `actions.delete` 是同一条规则 |
 | `queuePosition` | 排队中的任务排在第几（1 是下一个），和状态在同一条查询里算出，按全局队列计；其余为 `null`。`GET /api/runs/{id}` 的 `run` 也带它和 `label` |
 | `loopId`、`dispatchKey`、`sourceUrl` | 值班派出的才有 `loopId`（哪个值班）；`dispatchKey` 和 `sourceUrl` 是派发时给的，管家派的只有 `dispatchKey`（`steward:<用户消息>` 或 `follow-up:<跟进>`） |
@@ -99,10 +100,12 @@ Content-Type: application/json
 | `projects` | 每个项目一组，新建的在前：`id`、`name`、`waiting`（收件箱里属于它的条数，含值班的）、`working`（在干活的任务、对话和值班数）、`loops`、`records`、`more` |
 | `projects[].loops` | 项目的值班合成的一行：`{count, waiting, line}`，`waiting` 是项目的 `waiting` 里属于值班的条数，`line` 是行尾的字：「进行中」、最早一次开工的时间、「等你叫它」或「已暂停」。没有值班时为 `null` |
 | `loose`、`looseMore` | 临时对话，和没有列出的个数 |
-| `removed` | 已移除的项目里做过的事：`[{id, name, records, more}]`，按快照里项目的 id 归组，名字取其中最新一条记录里的，最近做过事的在前 |
-| `byState` | 同一批记录按状态分组：`[{key, label, records, more}]`，依次是 `waiting`（等你）、`working`（进行中，含排队中的）和 `other`（其他），空的组不出现 |
+| `leftovers` | 以前移除的项目留下的，不分项目合成一组：`{waiting, records, more}`；没有时为 `null` |
+| `byState` | 项目里的记录和临时对话按状态分组：`[{key, label, records, more}]`，依次是 `waiting`（等你）、`working`（进行中，含排队中的）和 `other`（其他），空的组不出现 |
 
-列多少由服务端定：项目列最近 5 个，临时对话、每个已移除的项目和「其他」列最近 30 个，「等你」和「进行中」全列。收件箱里有的记录不论多旧都列出。`more` 是没有列出的个数，点开后用[列表](#run_list)按项目读。
+正在删除的项目和它的记录哪里都不列。
+
+列多少由服务端定：项目列最近 5 个，临时对话、以前移除的项目留下的和「其他」列最近 30 个，「等你」和「进行中」全列。收件箱里有的记录不论多旧都列出。`more` 是没有列出的个数，点开后用[列表](#run_list)按项目读。
 
 应用在每次通知后重读侧栏，所以它不打开每条记录的快照，也不扫事件日志：先用索引读全部记录的开头几列（`RecordsDb::record_heads`）分组和计数，只为列出的那几行读快照和日志的最后一条；等用户的事取自收件箱，和收件箱共用视图的缓存。
 
@@ -121,7 +124,7 @@ Content-Type: application/json
 | `library` | `{}` | 资源库在应用之外变了：Agent 用 MCP 路由 `run_code` 的 `save_as` 存下了一个 Skill，一个 MCP 服务器准备完（成功或失败），或 Git 来源的检查有了结果；应用只在读过资源库时重读它（`GET /api/library`） |
 | `agents` | `{"agent"}` | 某个 Agent 的记录变了：配置检查走到下一步或结束、登录开始或结束；应用重读设置（`GET /api/setup`），检查结束时提示结果 |
 | `employees` | `{}` | 有数字员工保存、换组、绑定 Agent 或删除了，不论来自哪个客户端还是 [`janus` 命令](20261205-cli.md)；应用重读设置（`GET /api/setup`） |
-| `projects` | `{}` | 有项目或团队预设保存或移除了，不论来自哪个客户端，或一个克隆开始、结束或取消了；应用重读设置（`GET /api/setup`）和侧栏 |
+| `projects` | `{}` | 有项目或团队预设保存或删除了，一个项目删完了，不论来自哪个客户端，或一个克隆开始、结束或取消了；应用重读设置（`GET /api/setup`）和侧栏 |
 | `runtimes` | `{}` | 某个运行组件开始或结束安装、升级，切换了版本，或查到了更新的版本；应用只在读过运行组件时重读它们（`GET /api/runtimes`） |
 | `inbox` | `{}` | 用户在某个客户端推迟、拿回或忽略了收件箱的一条；各客户端重读收件箱 |
 | `steward` | `{}` | [管家](20261206-http_api_steward.md#steward)变了：设置、信息源、收集的结果（收进了新内容、出错或恢复，以及没收进新内容但页面上写的收集时刻换了一分钟）、唤醒开始或结束、消息、Wiki、跟进、日志；应用只在打开过管家页时重读它（`GET /api/steward`） |

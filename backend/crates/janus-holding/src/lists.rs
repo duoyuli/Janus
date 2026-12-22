@@ -45,7 +45,7 @@ pub struct ListedRecord {
     pub delete: ops::OpAnswer,
     /// At work now (`Holding::working`).
     pub at_work: bool,
-    /// The project it was made in (`project_of`), by id, also when the project was removed since;
+    /// The project it was made in (`project_of`), by id, also of one left from a removed project;
     /// `None` for a temporary chat.
     pub project: Option<String>,
     /// That project's name now, or as the record keeps it when the project is gone; `None`
@@ -111,6 +111,8 @@ impl Holding {
         more |= rows.len() > limit;
         rows.truncate(limit);
         let next = rows.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id));
+        let going = self.going()?;
+        rows.retain(|r| project_of(r).is_none_or(|id| !going.contains(&id)));
         Ok(Listed { records: self.listed(rows, lang)?, next })
     }
 

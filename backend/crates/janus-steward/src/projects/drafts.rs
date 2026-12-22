@@ -376,7 +376,7 @@ impl Steward {
             }
             (DispatchState::Declined, _) => tr!(l, "草稿 {code} 已经不派了。", "Draft {code} was dropped."),
             _ if !self.place_there(&d.to.project) => {
-                tr!(l, "草稿 {code} 的项目已经移除，不能派了。", "Draft {code} cannot go: its project was removed.")
+                tr!(l, "草稿 {code} 的项目已经删除，不能派了。", "Draft {code} cannot go: its project was deleted.")
             }
             _ => tr!(
                 l,

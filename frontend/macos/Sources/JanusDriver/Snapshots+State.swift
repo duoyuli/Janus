@@ -45,6 +45,8 @@ extension Snapshots {
         var j: JSON = [
             "screen": JSON(store.screen?.driverName), "settings": JSON(store.showingSettings),
             "toast": store.toast.map { JSON($0) } ?? .null,
+            // The last question the app asked before going on (`SystemEffects.ask`).
+            "asked": effects.asked.map { ["title": JSON($0.messageText), "text": JSON($0.informativeText), "warnings": JSON.array(($0.accessoryView as? QuestionWarnings)?.warnings.map { JSON($0) } ?? []), "ok": JSON($0.buttons[0].title)] } ?? .null,
             // What went wrong, shown until closed (`AppStore.fail`).
             "problems": JSON.array(store.problems.map(\.json)),
             // 返回 and 前进: the pages each way, as the screen above is written.
@@ -102,7 +104,7 @@ extension Snapshots {
             }),
             // The sidebar: how the person keeps it, and what it lists.
             "sidebar": ["open": JSON(side.open), "grouping": JSON(side.grouping.rawValue), "folded": JSON.array(side.folded.sorted().map { JSON($0) }),
-                        "projects": groups(store.sidebar.projects), "removed": groups(store.sidebar.removed), "byState": groups(store.sidebar.byState),
+                        "projects": groups(store.sidebar.projects), "leftovers": store.sidebar.leftovers.map { groups([$0])[0] } ?? .null, "leftoversOpen": JSON(side.leftoversOpen), "byState": groups(store.sidebar.byState),
                         "loose": records(store.sidebar.loose), "looseMore": JSON(store.sidebar.looseMore),
                         "cloning": JSON.array(store.sidebar.cloning.map { ["id": JSON($0.id), "name": JSON($0.name), "failed": JSON($0.failed), "line": JSON($0.line), "why": JSON($0.why)] }),
                         // The groups asked to list everything, with what they read.
@@ -512,7 +514,7 @@ extension Snapshots {
 
     /// A group of the sidebar as the `sidebar` command names it: a project's id, or `loose`.
     private func sidebarGroup(_ g: SidebarModel.Whole) -> String {
-        switch g { case .project(let id): id; case .loose: "loose" }
+        switch g { case .project(let id): id; case .loose: "loose"; case .leftovers: "leftovers" }
     }
 
     /// The panel's part as the `page` command names it.

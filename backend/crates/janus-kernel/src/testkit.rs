@@ -2,7 +2,6 @@
 //! writes only a test makes (a record that starts as it likes, a status set without the legal
 //! moves), and a part's routes served as the service serves them (`serve`).
 
-use crate::records::{RecordOrigin, RecordsDb};
 use crate::{Config, Kernel};
 use anyhow::Result;
 use janus_base::layout::Layout;
@@ -72,9 +71,10 @@ impl TestRecords for Db {
                 "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![id, goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
             )?,
-            RecordKind::Solo(kind) => {
-                return self.insert_solo(id, (kind, &RecordOrigin::User), goal, workdir, snapshot, now);
-            }
+            RecordKind::Solo(kind) => self.conn().execute(
+                "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![id, kind.as_str(), goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
+            )?,
         };
         Ok(())
     }

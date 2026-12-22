@@ -143,6 +143,7 @@ impl App {
                 goals: runs.clone(),
                 loops: solos.clone(),
                 views: views.clone(),
+                memories: memories.clone(),
             },
         );
         let pages =

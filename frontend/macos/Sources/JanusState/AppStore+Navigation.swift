@@ -60,6 +60,17 @@ extension AppStore {
         else { present(.start(.anywhere)) }
     }
 
+    /// The pages of each project `gone` says is gone leave too: its own, its Loops, its memory and
+    /// where something starts in it.
+    package func leavePages(of gone: (String) -> Bool) {
+        for s in Set(backStack + forwardStack + [screen].compactMap { $0 }) {
+            switch s {
+            case .project(let id), .loops(let id), .memory(let id), .start(.project(let id)): if gone(id) { leave(s) }
+            default: continue
+            }
+        }
+    }
+
     /// Open the agent editor over Settings › Agent: on a new agent, or on one by id.
     package func editAgent(_ request: AgentEditorRequest) {
         openSettings(.agents)

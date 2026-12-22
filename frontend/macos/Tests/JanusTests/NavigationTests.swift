@@ -32,6 +32,17 @@ struct NavigationTests {
         #expect(s.forwardStack.isEmpty)
     }
 
+    /// A project deleted leaves the history with all of its pages, and the one shown gives way to the
+    /// page before it; another project's pages stay.
+    @Test func aDeletedProjectsPagesLeaveTheHistory() {
+        let s = self.stores().root
+        for page in [Screen.project("q"), .project("p"), .memory("p"), .inbox, .loops("p"), .start(.project("p"))] { s.open(page) }
+        s.back()
+        s.leavePages { $0 == "p" }
+        #expect(s.screen == .inbox)
+        #expect(s.backStack == [.project("q")] && s.forwardStack.isEmpty)
+    }
+
     /// Settings fill the window: going to a page from them (试聊, a notification, a new start)
     /// closes them, so the page is what the person sees.
     @Test func goingToAPageClosesTheSettings() {

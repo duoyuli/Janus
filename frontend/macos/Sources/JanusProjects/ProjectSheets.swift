@@ -173,7 +173,7 @@ package struct ProjectSheet: View {
                 }
             }
         } footer: {
-            SheetDelete(title: L.text("移除项目…")) { Task { if await store.remove(project) { dismiss() } } }
+            SheetDelete(title: L.text("删除项目…")) { Task { if await store.delete(project) { dismiss() } } }
             SheetActions(primary: L.text("保存"), dirty: body_ != project.body { _ in }, busy: saving,
                          disabled: name.trimmingCharacters(in: .whitespaces).isEmpty || !length.savable || folder?["exists"].bool == false) { save() }
         }
@@ -202,25 +202,6 @@ package struct ProjectSheet: View {
                 await store.loadRuns()
                 dismiss()
             } catch { store.fail(error) }
-        }
-    }
-}
-
-extension AppStore {
-    /// Take project `project` out of the list, once the person agrees: its folder is not touched,
-    /// and what was done in it stays. True when it went.
-    package func remove(_ project: Project) async -> Bool {
-        guard confirm(L.text("移除「\(project.name)」？"), L.text("文件夹不会动。值班会停掉，做过的事留在侧栏的「已移除」里，还能打开看。"), ok: L.text("移除")) else { return false }
-        do {
-            try await delete(.projects, project.id)
-            await loadRuns()
-            leave(.start(.project(project.id)))
-            leave(.loops(project.id))
-            leave(.project(project.id))
-            return true
-        } catch {
-            fail(error)
-            return false
         }
     }
 }

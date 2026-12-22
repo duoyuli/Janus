@@ -8,7 +8,6 @@ use janus_library::project::{Project, ProjectInput};
 use janus_model::chat::NewChat;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::who::{One, Who};
-use janus_solos::memory::store::MemoryDb;
 use janus_solos::testkit::{chat, remember, with_library_server};
 
 /// A second project, 「笔记」, with a file in it, outside Git. The scripted agent answers
@@ -133,34 +132,6 @@ async fn a_chat_in_a_project_reads_and_keeps_what_the_project_knows() {
     assert!(!told.contains("一行一件事") && !told.contains("项目记忆："), "{told}");
     let (text, err) = tool(&h.app, &alone, "lead", "remember", remember("没处可记")).await;
     assert!(err, "a chat outside every project has no memory to keep: {text}");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// Removing a project takes its memory with it, also from a session still open in it: what that one
-/// would keep then belongs to nothing. The chat and the folder with the person's files stay.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_removed_projects_open_chat_keeps_nothing_for_it() {
-    let h = harness("chat-removed", &[("lead", false), ("m1", true)], json!({}));
-    let project = notes(&h);
-    let req = NewChat {
-        who: One::Employee("m1".into()),
-        project: project.id.clone(),
-        text: "你好".into(),
-        ..NewChat::default()
-    };
-    let id = h.app.solos.create_chat(req).await.unwrap();
-    wait_until(&h.app, &id, "the reply to the first message", |e| replied(e, "你好")).await;
-    let (text, err) = tool(&h.app, &id, "lead", "remember", remember("买菜前先看清单")).await;
-    assert!(!err, "{text}");
-    h.app.library.delete_project(&project.id).unwrap();
-    for (name, args) in [("remember", remember("清单在冰箱上")), ("recall", json!({}))] {
-        let (text, err) = tool(&h.app, &id, "lead", name, args).await;
-        assert!(err && text.contains("已经移除这个项目"), "{name}: {text}");
-    }
-    assert!(h.app.k.db.memories(&project.id).unwrap().is_empty());
-    assert!(std::path::Path::new(&project.path).join("todo.md").is_file(), "the person's files stay");
-    let removed = h.app.holding.sidebar(Lang::Zh).unwrap().removed;
-    assert_eq!((removed[0].name.as_str(), removed[0].records[0].row.id.as_str()), ("笔记", id.as_str()));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

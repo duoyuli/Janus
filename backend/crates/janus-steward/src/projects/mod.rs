@@ -235,7 +235,7 @@ impl Steward {
             }
             Ok(())
         })();
-        janus_base::config::logged(kept, "taking a removed project out of the steward's settings");
+        janus_base::config::logged(kept, "taking a deleted project out of the steward's settings");
     }
 
     /// Call project tool `tool` for the wake answering the person.
@@ -754,7 +754,7 @@ mod tests {
         let prompt = app.projects_prompt(&app.steward_settings().unwrap(), Lang::En).unwrap();
         assert!(prompt.contains(&format!("- Quick ({}): starts directly\n", quick.id)), "{prompt}");
         assert!(prompt.contains(&format!("- Site ({})\n", seen.id)), "{prompt}");
-        app.library.delete_project(&quick.id).unwrap();
+        app.library.begin_deletion(&quick.id).unwrap();
         assert!(!on(&quick.id), "gone, its switch goes too");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -803,7 +803,7 @@ mod tests {
         app.library.delete_preset(&preset.id).unwrap();
         assert_eq!(to(&first).who, Who::Team(janus_model::who::Team { preset: None, ..preset.team() }));
         // The project gone, what it wrote there waits no more; the temporary chat's draft still does.
-        app.library.delete_project(&site.id).unwrap();
+        app.library.begin_deletion(&site.id).unwrap();
         let open = app.open_drafts().unwrap();
         assert_eq!(open.iter().map(|d| d.to.project.as_str()).collect::<Vec<_>>(), [""]);
         let _ = std::fs::remove_dir_all(&dir);
@@ -863,7 +863,7 @@ mod tests {
         let acts =
             || ["r-goal", "r-chat", "r-temp", "r-mine"].map(|run| app.held(run).is_ok() && app.acting_on(run).is_ok());
         assert_eq!(acts(), [true, true, true, false]);
-        app.library.delete_project(&site.id).unwrap();
+        app.library.begin_deletion(&site.id).unwrap();
         assert_eq!(acts(), [false, false, true, false]);
         for run in ["r-goal", "r-chat"] {
             let why = app.acting_on(run).err().unwrap().to_string();
@@ -908,7 +908,7 @@ mod tests {
             matches!(noted, Some(Noted::Dispatched(_)))
         };
         assert!(told("r-put") && told("r-team"));
-        app.library.delete_project(&site.id).unwrap();
+        app.library.begin_deletion(&site.id).unwrap();
         assert!(!told("r-put") && !told("r-team"));
         let why = app.acting_on("r-put").err().unwrap().to_string();
         assert!(why.contains("项目已经移除"), "{why}");

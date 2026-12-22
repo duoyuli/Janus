@@ -41,6 +41,8 @@ wire_enum! {
         /// A project on its way from a Git repository, or why it never came
         /// (`janus_library::clone::ProjectClone`).
         ProjectClone = "project_clone",
+        /// A project being deleted, until nothing of it is left (`janus_library::deletion::ProjectDeletion`).
+        ProjectDeletion = "project_deletion",
         /// A team the person named, for any project to use (`janus_library::preset::Preset`).
         Preset = "preset",
         Loop = "loop",

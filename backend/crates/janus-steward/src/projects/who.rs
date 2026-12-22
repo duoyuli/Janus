@@ -103,13 +103,14 @@ impl Steward {
         }
     }
 
-    /// What project `id` is called: its name, its id once it is gone, or a temporary chat for none.
+    /// What project `id` is called: its name, that it was deleted once it is gone, or a temporary
+    /// chat for none.
     pub(crate) fn project_name(&self, id: &str, l: Lang) -> String {
         if id.is_empty() {
             return tr!(l, "临时对话", "Temporary chat");
         }
         let found = janus_base::config::logged(self.library.find_project(id), "reading a project").flatten();
-        found.map_or_else(|| id.to_string(), |p| p.name)
+        found.map_or_else(|| tr!(l, "已删除的项目", "a deleted project"), |p| p.name)
     }
 }
 

@@ -3,6 +3,7 @@
 //! above are checked by the service (`app::data_shape`).
 
 use crate::clone::ProjectClone;
+use crate::deletion::ProjectDeletion;
 use crate::loops::LoopDef;
 use crate::preset::Preset;
 use crate::project::Project;
@@ -23,6 +24,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
             problems
         }
         ConfigKind::ProjectClone => round_trip::<ProjectClone>(data),
+        ConfigKind::ProjectDeletion => round_trip::<ProjectDeletion>(data),
         ConfigKind::Preset => {
             let mut problems = janus_agents::shape::check(kind, data);
             problems.extend(round_trip::<Preset>(data));

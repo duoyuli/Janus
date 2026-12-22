@@ -13,6 +13,9 @@ package final class DriverEffects: SystemEffects {
     private(set) var revealed: [URL] = []
     /// What the app last put on the clipboard for the person.
     private(set) var copied: String?
+    /// The last question the app asked (`ask`), and what the test answers: no, until it says yes.
+    private(set) var asked: NSAlert?
+    var answer = false
     /// Whether the app is out of the person's way (`QuietWindows`): then it never comes forward.
     let quiet: Bool
 
@@ -24,6 +27,10 @@ package final class DriverEffects: SystemEffects {
     package func signIn(at url: URL) async { _ = try? await URLSession.shared.data(from: url) }
     package func copy(_ text: String) { copied = text }
     package func announce(_ text: String) {}
+    package func ask(_ alert: NSAlert) -> Bool {
+        asked = alert
+        return answer
+    }
     package func activate() { if !quiet { NSApp.activate(ignoringOtherApps: true) } }
     package var notifies: Bool { false }
     package var updates: Bool { false }

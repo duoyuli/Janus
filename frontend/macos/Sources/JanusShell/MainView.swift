@@ -95,11 +95,11 @@ struct MainView: View {
         case .steward:
             StewardView(store: store, steward: stores.steward)
         case .project(let id):
-            if let p = store.project(id) { ProjectView(stores: stores, project: p).id(id) } else { RemovedProjectView(store: store, project: id).id(id) }
+            if let p = store.project(id) { ProjectView(stores: stores, project: p).id(id) } else { GoneProjectView() }
         case .loops(let id):
-            if let p = store.project(id) { LoopsView(store: store, loops: stores.loops, project: p).id(id) } else { RemovedProjectView(store: store, project: id).id(id) }
+            if let p = store.project(id) { LoopsView(store: store, loops: stores.loops, project: p).id(id) } else { GoneProjectView() }
         case .memory(let id):
-            if let p = store.project(id) { MemoryView(store: store, memory: stores.memory, project: p).id(id) } else { RemovedProjectView(store: store, project: id).id(id) }
+            if let p = store.project(id) { MemoryView(store: store, memory: stores.memory, project: p).id(id) } else { GoneProjectView() }
         case .run, .solo:
             if let run = store.run { RecordPage(run: run, loops: stores.loops, memory: stores.memory) }
         case nil:

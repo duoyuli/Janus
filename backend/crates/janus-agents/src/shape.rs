@@ -39,6 +39,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         ConfigKind::Resource
         | ConfigKind::LibrarySource
         | ConfigKind::ProjectClone
+        | ConfigKind::ProjectDeletion
         | ConfigKind::Loop
         | ConfigKind::Meta
         | ConfigKind::Steward

@@ -93,8 +93,9 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-holding/src/dispatch.rs` | 用户的操作请求经会话层检查后，按属主交给目标 Run（`act_on_run`）或 Solo（`act_on_solo`） |
 | `backend/crates/janus-model/src/tools.rs` | 一个会话在 `janus` 服务上有哪些工具（`Tools`）：自己的一组工具 `Toolset`（负责人、协作者、值班、提议数字员工）、对项目记忆的权限 `MemoryAccess`、能否发布 Artifact；由目标的席位（`janus_runs::tools`）或 Solo 的种类（`SoloKind::tools`）给出。还有各组工具共用的提示（`read_hints`、`act_hints`、`remove_hints`）和负责人与值班共用的 `ask_user` 参数；视图读的调用记录是哪个 `janus` 工具的（`CalledTool`、`JanusTool`，记录名是 `janus.<工具名>`） |
 | `backend/crates/janus-holding/src/lists.rs` | 任务和对话合在一起的列表（`Holding::records`）和它的一行（`ListedRecord`：标题、谁在做、状态、等用户的几条、行尾的字、能不能删），以及什么算在干活（`Holding::working`） |
-| `backend/crates/janus-holding/src/sidebar.rs` | 侧栏（`Holding::sidebar`）：按项目、临时对话、已移除的项目和状态分组，值班合成的一行 |
-| `backend/crates/janus-holding/src/api.rs` | 这部分的路由：列表、侧栏、收件箱和它的标记、删除 Agent（`routes()`），以及记录页的读取、操作、删除和导出（`record_pages()`，由服务挂在 `/api/runs`、`/api/solos` 两个前缀下）；操作在自己的任务里跑完，客户端中途断开也不丢（`detached`） |
+| `backend/crates/janus-holding/src/sidebar.rs` | 侧栏（`Holding::sidebar`）：按项目、临时对话和状态分组，值班合成的一行，以前移除的项目留下的单独一组 |
+| `backend/crates/janus-holding/src/projects.rs` | 删除项目（`Holding::delete_all_of`）和它的确认框（`Holding::deletion`），没删完的接着删（`finish_deletions`），见[删除项目](../domains/20261031-agents_and_employees.md#project_delete) |
+| `backend/crates/janus-holding/src/api.rs` | 这部分的路由：列表、侧栏、收件箱和它的标记、删除 Agent 和项目（`routes()`），以及记录页的读取、操作、删除和导出（`record_pages()`，由服务挂在 `/api/runs`、`/api/solos` 两个前缀下）；操作在自己的任务里跑完，客户端中途断开也不丢（`detached`） |
 | `backend/crates/janus-holding/src/delete.rs` | 删除一条记录（`Holding::delete_record`）：按属主经 `Holds::delete` 交给目标 Run（`delete_goal`：先离开队列、做事时拒绝、去掉 worktree）或 Solo（`delete_solo`，值班的会话随值班一起删）；删除 Agent（`delete_agent`）：有 Run 或 Solo 还占着它时拒绝（`Holds::holds_agent`），否则交给 Agent 自己删（`remove_agent`） |
 
 <a id="files_solo_view"></a>

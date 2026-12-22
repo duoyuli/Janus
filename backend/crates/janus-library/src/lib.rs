@@ -16,6 +16,7 @@ use crate::store::LibraryDb;
 pub mod api;
 pub mod artifacts;
 pub mod clone;
+pub mod deletion;
 mod deliver;
 pub mod employee;
 pub mod loops;

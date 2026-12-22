@@ -281,6 +281,15 @@ pub async fn main() -> Result<()> {
         janus_base::util::write_whole(&app.k.cfg.layout.addr_file(), bound.as_bytes()),
         "address not written down",
     );
+    // A project whose deletion was cut short goes on being deleted before anything in it could go on.
+    janus_base::config::logged(app.holding.finish_deletions().await, "finishing the deletion of projects");
+    periodic(
+        &app,
+        "deletion of projects not finished",
+        janus_holding::projects::RETRY,
+        janus_holding::projects::RETRY,
+        |app| async move { app.holding.finish_deletions().await },
+    );
     // Only once nothing can stop the start: goals the restart broke off go on by themselves, and
     // runs queued before the restart start when slots are free, as they did before it.
     app.runs.continue_after_restart();

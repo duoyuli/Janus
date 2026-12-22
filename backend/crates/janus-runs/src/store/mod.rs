@@ -7,7 +7,7 @@
 pub mod merge_backs;
 
 use anyhow::Result;
-use janus_kernel::records::{RecordRow, insert_event_in, run_row, select_runs, sql_statuses};
+use janus_kernel::records::{RecordRow, in_open_project, insert_event_in, run_row, select_runs, sql_statuses};
 use janus_model::record::log::Event;
 use janus_model::record::status::{AttemptStatus, RecordStatus, RunOrigin};
 use janus_model::record::{LogOwner, SoloKind};
@@ -138,6 +138,7 @@ impl RunsDb for Db {
     ) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
+        in_open_project(&tx, snapshot)?;
         tx.execute(
             "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
              VALUES (?1, ?2, ?3, ?4, ?10, ?5, ?6, ?7, ?8, ?9)",
@@ -162,6 +163,7 @@ impl RunsDb for Db {
     fn adopt_chat(&self, a: Adopted<'_>) -> Result<[Event; 2]> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
+        in_open_project(&tx, a.snapshot)?;
         let made = tx.execute(
             "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url, title)
              SELECT id, ?2, ?3, ?4, ?5, ?6, origin, loop_id, dispatch_key, source_url, title FROM solos WHERE id = ?1 AND kind = ?7",

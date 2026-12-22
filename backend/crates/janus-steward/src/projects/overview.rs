@@ -46,7 +46,7 @@ impl Steward {
         use RecordStatus::*;
         let projects = self.library.projects()?;
         let known: HashSet<&str> = projects.iter().map(|p| p.id.as_str()).collect();
-        // Of a project removed since, the runs are only seen.
+        // What is left of a project removed long ago is only seen.
         let there = |project: &str| known.contains(project);
         // The first `PART_MAX` of the records at work listed, how many there are, and whether
         // there are more than were read.
@@ -79,8 +79,9 @@ impl Steward {
             if !def.awake {
                 continue;
             }
-            let name = projects.iter().find(|p| p.id == def.project).map_or(def.project.clone(), |p| p.name.clone());
-            let project = project_words(name, l);
+            // One of a project being deleted goes with it.
+            let Some(project) = projects.iter().find(|p| p.id == def.project) else { continue };
+            let project = project_words(project.name.clone(), l);
             runs_total += 1;
             runs.push(tr!(
                 l,
@@ -157,7 +158,8 @@ impl Steward {
 /// Why the overview marks a project's run or session seen only: the steward does not move it on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SeenOnly {
-    /// Its project was removed: nothing of it is the steward's to move on.
+    /// It is left of a project removed before removing one deleted it: nothing of it is the
+    /// steward's to move on.
     ProjectGone,
     /// A Loop's session or a memory consolidation: Janus runs these, and the
     /// steward only sees them (`Steward::acting_on`).

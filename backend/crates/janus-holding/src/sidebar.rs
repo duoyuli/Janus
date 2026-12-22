@@ -1,11 +1,11 @@
 //! The sidebar: every project with what was last done in it and what waits there, the temporary
-//! chats, what is left of the projects removed since, and all of it again by state. It is read
+//! chats, what is left of projects removed long ago, and all but that again by state. It is read
 //! again on every notice of the global stream, so it sorts the records by their heads
 //! (`RecordsDb::record_heads`) and opens only the ones it shows.
 
 use crate::Holding;
 use crate::inbox::Inbox;
-use crate::lists::{ListedRecord, in_progress, project_was};
+use crate::lists::{ListedRecord, in_progress};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
@@ -19,8 +19,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// How many of a project's latest records it lists, besides those waiting on the person.
 const OF_PROJECT: usize = 5;
-/// The same for the lists that are not a project's: the temporary chats, what is left of a removed
-/// project, and the records with nothing going on.
+/// The same for the lists that are not a project's: the temporary chats, what is left of removed
+/// projects, and the records with nothing going on.
 const OF_LIST: usize = 30;
 
 /// `GET /api/sidebar`.
@@ -34,9 +34,11 @@ pub struct Sidebar {
     /// The temporary chats, and how many more there are.
     pub loose: Vec<ListedRecord>,
     pub loose_more: usize,
-    /// What was done in projects removed since, the one last worked in first.
-    pub removed: Vec<RemovedProject>,
-    /// The same records by how they stand; a group nothing is in is left out.
+    /// What is left of projects removed before removing one deleted what was done in it; `None`
+    /// when nothing is.
+    pub leftovers: Option<Leftovers>,
+    /// The projects' records and the temporary chats by how they stand; a group nothing is in is
+    /// left out.
     pub by_state: Vec<StateGroup>,
 }
 
@@ -65,11 +67,11 @@ pub struct LoopsRow {
     pub line: String,
 }
 
-/// A project removed since, as its latest record names it.
+/// What is left of the projects removed long ago, all of them in one group.
 #[derive(Serialize)]
-pub struct RemovedProject {
-    pub id: String,
-    pub name: String,
+pub struct Leftovers {
+    /// How many things in it wait on the person.
+    pub waiting: usize,
     pub records: Vec<ListedRecord>,
     pub more: usize,
 }
@@ -128,30 +130,31 @@ impl Holding {
         let busy: HashSet<String> = self.at_work().into_iter().collect();
         let waits = |id: &str| inbox.by_run.contains_key(id);
 
+        let current = self.library.projects()?;
+        let going = self.going()?;
+        let known: HashSet<&str> = current.iter().map(|p| p.id.as_str()).collect();
         let mut of_project: HashMap<&str, Vec<&RecordHead>> = HashMap::new();
         let mut loose: Vec<&RecordHead> = vec![];
+        let mut left: Vec<&RecordHead> = vec![];
         let mut by_standing: BTreeMap<Standing, Vec<&RecordHead>> = BTreeMap::new();
         for h in &heads {
-            match &h.project {
-                Some(id) => of_project.entry(id).or_default().push(h),
+            match h.project.as_deref() {
+                Some(id) if known.contains(id) => of_project.entry(id).or_default().push(h),
+                Some(id) if going.contains(id) => continue,
+                Some(_) => {
+                    left.push(h);
+                    continue;
+                }
                 None => loose.push(h),
             }
             by_standing.entry(self.standing(h, &waits, &busy)).or_default().push(h);
         }
 
-        let current = self.library.projects()?;
         let loops = self.loops.loops()?;
-        let known: HashSet<&str> = current.iter().map(|p| p.id.as_str()).collect();
         let picked_of = |id: &str, most: usize| of_project.get(id).map(|h| pick(h, most, waits)).unwrap_or_default();
         let projects: Vec<_> = current.iter().rev().map(|p| (p, picked_of(&p.id, OF_PROJECT))).collect();
-        let mut gone: Vec<&str> = vec![];
-        for id in heads.iter().filter_map(|h| h.project.as_deref()).filter(|id| !known.contains(id)) {
-            if !gone.contains(&id) {
-                gone.push(id);
-            }
-        }
-        let removed: Vec<_> = gone.into_iter().map(|id| (id, picked_of(id, OF_LIST))).collect();
         let loose = pick(&loose, OF_LIST, waits);
+        let left_picked = pick(&left, OF_LIST, waits);
         let by_standing: Vec<_> = by_standing
             .into_iter()
             .map(|(standing, heads)| {
@@ -163,13 +166,11 @@ impl Holding {
         let shown: HashSet<&str> = projects
             .iter()
             .map(|(_, p)| p)
-            .chain(removed.iter().map(|(_, p)| p))
             .chain(by_standing.iter().map(|(_, p)| p))
-            .chain([&loose])
+            .chain([&loose, &left_picked])
             .flat_map(|p| p.ids.iter().map(String::as_str))
             .collect();
         let rows = self.k.db.records_of(&shown.into_iter().collect::<Vec<_>>())?;
-        let was: HashMap<String, String> = rows.iter().map(|r| (r.id.clone(), project_was(r))).collect();
         let listed: HashMap<String, ListedRecord> =
             self.listed_with(rows, &inbox, lang)?.into_iter().map(|r| (r.row.id.clone(), r)).collect();
         // One deleted since the heads were read is left out.
@@ -199,15 +200,11 @@ impl Holding {
                 .collect(),
             loose: records(&loose),
             loose_more: loose.more,
-            removed: removed
-                .iter()
-                .map(|(id, picked)| RemovedProject {
-                    id: id.to_string(),
-                    name: picked.ids.iter().find_map(|r| was.get(r)).cloned().unwrap_or_default(),
-                    records: records(picked),
-                    more: picked.more,
-                })
-                .collect(),
+            leftovers: (!left.is_empty()).then(|| Leftovers {
+                waiting: left.iter().filter_map(|h| inbox.by_run.get(&h.id)).map(|w| w.count).sum(),
+                records: records(&left_picked),
+                more: left_picked.more,
+            }),
             by_state: by_standing
                 .iter()
                 .map(|(key, picked)| StateGroup {

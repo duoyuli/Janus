@@ -33,7 +33,7 @@
 - **按 key 或 id 找对象，不按位置。** 并行的场景共用一个服务，收件箱和列表的顺序会变。
 - **等到生效才算执行完。** 例如 `close-sheet` 等到窗口上没有表单：一个窗口同时只显示一个表单，上一个还没关完就打开下一个，下一个不会出现。
 - **页面的写法只有一种。** `open` 的参数、`state` 的 `screen` 和 `history` 用同一种写法（`inbox`、`start:loose`、`project:<id>`、`run:<id>`、`solo:<id>`、`steward`……）；会话页右栏的 `page` 参数和 `state` 的 `panel` 也是同一种。
-- **不改用户的东西。** 剪贴板用私有的，外观只在应用内切换；打开浏览器、在 Finder 中显示、发通知、登录项和更新都经[驱动的接缝](#seams)换成能核对的做法。应用不检查、不下载更新，也不访问 GitHub。设置 `JANUS_DEFAULTS_SUITE` 时，本地设置（收件箱的推迟、外观、语言、显示档位）写进以它命名的独立存储。
+- **不改用户的东西。** 剪贴板用私有的，外观只在应用内切换；打开浏览器、在 Finder 中显示、确认框（命令 `answer` 定好怎么答）、发通知、登录项和更新都经[驱动的接缝](#seams)换成能核对的做法。应用不检查、不下载更新，也不访问 GitHub。设置 `JANUS_DEFAULTS_SUITE` 时，本地设置（收件箱的推迟、外观、语言、显示档位）写进以它命名的独立存储。
 
 执行的节奏：下一行是 `shot` 时先等 0.9 秒让页面画完，其余各行之间等 0.2 秒，`state` 写完不再等。
 
@@ -50,7 +50,7 @@
 
 端到端驱动（模块 `JanusDriver`，`Snapshots`）只在设置了 `JANUS_SNAPSHOT_DIR` 时由组合根（可执行目标 `Janus` 的 `AppDelegate`）建出来。只有组合根链接这个模块，产品模块都不依赖它，所以产品代码提不到驱动，也不按「是不是在测试」分支；`ModuleTests` 的 `onlyTheCompositionRootLinksTheDriver` 守住这一点。驱动经三个接缝接进应用，组合根把它们和应用的服务（更新、通知、开机时打开、发送键、头像）一起装进 `AppServices`，交给每个 store，演示的 store 也用同一份。文档窗口和审阅窗口（`SideWindows`）也由 `AppServices` 持有，驱动从这里读最新的审阅窗口（`review`）。三个接缝是：
 
-- `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、用别的应用打开文件、在 Finder 中显示、跟着登录页走、写剪贴板、读屏播报、把应用提到前面、发系统通知、注册登录项、检查和安装更新。视图经环境值 `\.copy`、`\.openURL`、`\.openWithApp` 和 `\.reveal` 做这些事，`appEnvironment` 把它们接到 `SystemEffects`；store 直接用 `services.effects`。除了 `SystemEffects` 和系统权限自己打开系统设置的那几处，应用里不直接调用 `NSWorkspace` 打开或显示文件，`UITests` 的 `openingGoesThroughTheEffects` 守住这一点。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接和文件记下不打开（`state` 的 `opened`，从应用启动起的全部链接），在 Finder 中显示的记下不显示（`revealed`），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），不访问 GitHub（`Updater.enabled`），窗口不打扰人时也不把应用提到前面。
+- `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、用别的应用打开文件、在 Finder 中显示、跟着登录页走、写剪贴板、读屏播报、问用户一句（删除项目前的确认框）、把应用提到前面、发系统通知、注册登录项、检查和安装更新。视图经环境值 `\.copy`、`\.openURL`、`\.openWithApp` 和 `\.reveal` 做这些事，`appEnvironment` 把它们接到 `SystemEffects`；store 直接用 `services.effects`。除了 `SystemEffects` 和系统权限自己打开系统设置的那几处，应用里不直接调用 `NSWorkspace` 打开或显示文件，`UITests` 的 `openingGoesThroughTheEffects` 守住这一点。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接和文件记下不打开（`state` 的 `opened`，从应用启动起的全部链接），在 Finder 中显示的记下不显示（`revealed`），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），不访问 GitHub（`Updater.enabled`），窗口不打扰人时也不把应用提到前面。
 - `Probes`（`JanusDesign/Probes.swift`）：视图量出来、store 里读不到的东西，包括会话行和滚动位置、主窗口侧栏和页面的位置、屏幕上能点的按钮和点它执行的动作。它放在每个窗口的环境里（`appEnvironment`，主窗口、文档窗口和审阅窗口各设一次）。安装版没有，视图不多做任何事；驱动的 `DriverProbes` 记下来给 `state`（`conversation`、`mainLayout`、`clickable`）和 `click` 用。
 - `ResponseTap`（`JanusWire/API.swift`）：服务端每个 GET 的回答多交给一处。安装版没有；驱动的 `TourRecorder` 在 `just tour` 录演示时记下回答（`tour-mark`、`tour-seal`、`tour-save`）。
 

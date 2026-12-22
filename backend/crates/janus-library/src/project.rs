@@ -296,21 +296,6 @@ impl Library {
         }
         self.remove_employee(id)
     }
-
-    /// Delete a project; what belongs to it hears so (`Happened::ProjectGone`): its Loops and its project
-    /// memory go too. Its runs stay, with the name and folder they recorded, and so do its
-    /// consolidations; the runs its Loops dispatched are the person's work. A Loop made meanwhile
-    /// deletes itself when it finds its project gone (`create_loop`).
-    pub fn delete_project(&self, id: &str) -> Result<()> {
-        {
-            // A save under way does not write it back.
-            let _one_at_a_time = self.placing();
-            self.k.db.delete_config(ConfigKind::Project, id)?;
-        }
-        self.projects_changed();
-        self.k.tell(Happened::ProjectGone(id));
-        Ok(())
-    }
 }
 
 /// The most a project's shared context may hold: it goes into every session's prompt.
@@ -379,7 +364,7 @@ mod project_tests {
         let err = app.delete_employee("dev").unwrap_err().to_string();
         assert!(err.contains("项目「W」还在用它"), "{err}");
         assert!(app.employee("dev").is_ok(), "the employee is still there");
-        app.delete_project(&project.id).unwrap();
+        app.begin_deletion(&project.id).unwrap();
         assert!(projects_heard(&mut heard), "a deleted project reaches the app");
         app.delete_employee("dev").unwrap();
         assert!(app.employee("dev").is_err());
