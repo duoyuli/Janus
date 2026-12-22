@@ -10,6 +10,7 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiResult, Body, Wording, reply};
 use janus_library::project::Project;
+use janus_library::quota::QuotaHint;
 use janus_model::chat::NewChat;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
@@ -19,6 +20,7 @@ use janus_ports::SoloStarts;
 use janus_setup::readiness;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -47,6 +49,9 @@ pub(crate) struct Start {
     /// Optional display-only token reference for a team, over the service's own.
     #[serde(default)]
     pub token_reference: Option<i64>,
+    /// The Agents to use this once in place of ones out of quota, as the draft gave them.
+    #[serde(default)]
+    pub swap: BTreeMap<String, String>,
 }
 
 /// What it became: the record, and which prefix its pages are under.
@@ -68,6 +73,10 @@ pub(crate) struct Draft {
     pub who: Option<Who>,
     #[serde(default)]
     pub controls: Map<String, Value>,
+    /// The Agents to use in place of ones out of quota; left out for the ones Janus suggests, empty
+    /// to use everyone's own.
+    #[serde(default)]
+    pub swap: Option<BTreeMap<String, String>>,
 }
 
 /// What starting it would do, for the page to show before the person does.
@@ -84,6 +93,10 @@ pub(crate) struct Drafted {
     pub uncommitted: Option<Uncommitted>,
     /// The session controls a chat would start with; empty for a team, whose members have their own.
     pub controls: Value,
+    /// The Agents of those who would do it that are out of quota, and what to use instead.
+    pub quota: Vec<QuotaHint>,
+    /// The Agents used in place of theirs, to start it with (`Start::swap`).
+    pub swap: BTreeMap<String, String>,
     /// What else is at work there. The person may go ahead anyway.
     pub warnings: Vec<String>,
     /// What keeps it from starting.
@@ -129,6 +142,7 @@ impl App {
                 text: s.text,
                 images: s.images,
                 controls: s.controls,
+                swap: s.swap,
                 ..NewChat::default()
             };
             let id = SoloStarts::start_chat(&*self.solos, chat, RunOrigin::User)?;
@@ -147,6 +161,7 @@ impl App {
             images: s.images,
             token_reference: s.token_reference,
             carry: s.carry,
+            swap: s.swap,
             origin: Origin::User,
         };
         Ok(Started { id: self.runs.enqueue(goal).await?, owner: LogOwner::Run })
@@ -164,19 +179,29 @@ impl App {
             (None, None) => self.sessions.temporary_who()?.map(Who::from),
         };
         let team = who.as_ref().is_some_and(|w| w.one().is_none());
+        // Someone deleted since is said in the problems.
+        let quota = match &who {
+            Some(who) => self.library.crew(who).and_then(|c| self.library.out_of_quota(&c.people(), team, l)),
+            None => Ok(vec![]),
+        }
+        .unwrap_or_default();
+        let instead = |h: &QuotaHint| h.instead.as_ref().map(|c| (h.agent.id.clone(), c.agent.clone()));
+        let swap = d.swap.unwrap_or_else(|| quota.iter().filter_map(instead).collect());
         let mut out = Drafted {
             who_name: who.as_ref().map(|w| self.library.who_name(w, l)).transpose()?.unwrap_or_default(),
             team,
             place: None,
             uncommitted: None,
             controls: json!([]),
+            quota,
+            swap,
             warnings: vec![],
             problems: self.start_problems(project.as_ref(), who.as_ref(), l)?,
             who,
         };
         // Someone deleted since has no controls to offer; the problems say so.
         if let Some(one) = out.who.as_ref().and_then(Who::one)
-            && let Ok(options) = self.solos.chat_options(&one, &d.controls)
+            && let Ok(options) = self.solos.chat_options(&one, &d.controls, &out.swap)
         {
             out.controls = json!(janus_view::session_controls(&options, l));
         }

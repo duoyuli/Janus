@@ -30,6 +30,7 @@ Content-Type: application/json
 | `images` | 否 | 一起粘贴的图片，见[图片](#images) |
 | `controls` | 否 | 只有一个人时能带：这次的会话选项，按选项 id。只对这个对话有效，不改数字员工；Agent 不提供的值不用 |
 | `carry` | 否 | 只有团队时能带：`true` 时任务的副本带上项目文件夹里还没提交的改动（跟踪文件的改动和没纳入版本、没被忽略的新文件），用户文件夹里的改动原样保留，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)；默认从 `HEAD` 开始 |
+| `swap` | 否 | 这次把额度用完的 Agent 换成哪个，`{原来的 Agent id: 换成的 Agent id}`，照 `/api/start/draft` 返回的 `swap` 传。只对这一次有效，数字员工和团队不变；换成的 Agent 接不了手时返回 400，见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
 | `tokenReference` | 否 | 只有团队时能带：Token 用量参考值（正整数），默认取 `JANUS_RUN_TOKEN_REFERENCE`。达到参考值后所有子任务照常运行 |
 
 返回 `{"id", "owner"}`：`owner` 是 `run` 时用 `/api/runs/{id}` 读，是 `solo` 时用 `/api/solos/{id}` 读。
@@ -39,7 +40,7 @@ Content-Type: application/json
 <a id="start_draft"></a>
 ### 开始之前
 
-`POST /api/start/draft?lang=` 收 `project`、`who` 和 `controls`，都可以不写，返回开始页要显示的东西，不创建任何东西：
+`POST /api/start/draft?lang=` 收 `project`、`who`、`controls` 和 `swap`，都可以不写，返回开始页要显示的东西，不创建任何东西：
 
 | 字段 | 说明 |
 | --- | --- |
@@ -47,6 +48,8 @@ Content-Type: application/json
 | `place` | `{folder, branch, line}`，在哪做。`line` 写明是直接改这个文件夹，还是在副本里做、交付时合并回哪个分支。临时对话为 `null` |
 | `uncommitted` | `{files, line, canCarry}`，文件夹里没提交的改动；没有时为 `null`。`canCarry` 为真时可以选择带上 |
 | `controls` | `[{id, name, via, current, options, value, label}]`，一个人时的模型、推理强度和模式，和对话里输入框下的控件同一个形状。`current` 是开始时会用的值：这次选的，否则数字员工自己的（Agent 本身是上次聊时用的），否则 Agent 的默认值。只有一个可选值的不列；Agent 还没通过检查时为空 |
+| `quota` | 这次要用、但上次用到时额度用完了的 Agent，每个是 `{agent: {id, name}, members, instead, line, swappedLine}`：谁在用它，建议换成谁（没有能换的为 `null`），照旧用它和换掉时各写什么。都没有用完时为空 |
+| `swap` | 这次换掉的 Agent，`{原来的 id: 换成的 id}`。请求没写 `swap` 时就是建议的那些；写 `{}` 表示都用自己的。`controls` 按换掉以后的 Agent 给 |
 | `warnings` | 正在同一个文件夹里干活的对话和任务，每个一句。只是提醒，不阻止开始。在副本里做时没有 |
 | `problems` | `[{text, action, tab}]`，现在开始不了的原因：人被删除、没绑 Agent、Agent 没通过检查、团队不合规则、文件夹不在了。`action` 和 `tab` 是修好它的按钮和设置页，没有对应的设置页时为 `null` |
 

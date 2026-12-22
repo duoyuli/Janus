@@ -119,7 +119,8 @@ impl Runs {
         let project = self.library.project(&new.project)?;
         let who = self.library.checked_who(&new.who.unwrap_or_else(|| project.who.clone()))?;
         let workdir = self.project_dir(&project)?;
-        self.sessions.startable_members(&self.team_of(&who)?)?;
+        let mut members = self.sessions.startable_members(&self.team_of(&who)?)?;
+        self.sessions.swap_agents(&mut members, &new.swap, LogOwner::Run)?;
         let origin = &new.origin;
         let goal = match new.goal.trim() {
             "" if new.images.is_empty() => bail!("目标不能为空"),
@@ -139,6 +140,9 @@ impl Runs {
         }
         if new.carry {
             config["carry"] = json!(true);
+        }
+        if !new.swap.is_empty() {
+            config["swap"] = json!(new.swap);
         }
         let first = ev(EventKind::RunQueued, origin.actor(), format!("排队：{goal}"))
             .data(json!({
@@ -358,6 +362,12 @@ impl Runs {
         if let (Some(lead), Some(picks)) = (members.first_mut(), queued.lead_picks) {
             (lead.model, lead.effort) = (picks.model, picks.effort);
         }
+        // An Agent picked when it was queued may not do any more: then its members start on their
+        // own, and wait for the person if that one is still out of quota.
+        janus_base::config::logged(
+            self.sessions.swap_agents(&mut members, &queued.swap, LogOwner::Run),
+            "starting on the Agents picked in place of ones out of quota",
+        );
         let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();

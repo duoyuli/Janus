@@ -41,8 +41,9 @@ async fn a_chat_offers_the_effort_of_the_model_it_takes() {
         controls: serde_json::from_value(picks.clone()).unwrap(),
         ..NewChat::default()
     };
-    let effort =
-        |picks: Value| h.solos.chat_options(&chat(&picks).who, &chat(&picks).controls).unwrap()["effort"].clone();
+    let effort = |picks: Value| {
+        h.solos.chat_options(&chat(&picks).who, &chat(&picks).controls, &Default::default()).unwrap()["effort"].clone()
+    };
     assert_eq!(effort(json!({})), Value::Null, "the default model has no levels");
     assert_eq!(effort(json!({ "model": "deep" }))["options"], deep["options"], "the picked model's levels");
     assert_eq!(effort(json!({ "model": "deep", "effort": "max" }))["current"], "max");

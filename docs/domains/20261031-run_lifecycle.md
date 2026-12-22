@@ -205,7 +205,7 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 
 等着的请求从事件日志读回（`quota::open`），服务重启后还在：任务自动继续，没停的成员接着做，停下的继续等。交付、验收、停止和失败使它不再等。
 
-开始之前，`Library::out_of_quota` 按这次由谁来做列出上次用完了额度的 Agent 和建议换成谁，`Sessions::swap_agents` 在成员进入快照之前按用户的选择换掉。
+开始之前，`Library::out_of_quota` 按这次由谁来做列出上次用完了额度的 Agent 和建议换成谁，开始页默认就换（[`/api/start/draft`](../interfaces/20261206-http_api_runs.md#start_draft) 的 `swap`），用户可以改回原来的。团队的选择记在排队的快照里（`snapshot.swap`），开始时 `Sessions::swap_agents` 在成员进入快照之前换掉；排队期间换成的 Agent 也接不了手了，就用回各人自己的，还没恢复时照上面的规则问用户。对话在做成员快照时就换掉（`employee_on`）；和 Agent 本身的对话换成和另一个 Agent 的对话。
 
 决定见 [ADR：项目](../decisions/20261222-projects.md) 第 12 条。
 

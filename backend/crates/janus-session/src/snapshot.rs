@@ -14,6 +14,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::who::Who;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 // @project-doc docs/architecture/20261031-data_model.md#snapshots
@@ -57,6 +58,10 @@ pub struct RecordSnapshot {
     /// goes on with them. Only while the run waits to be set up.
     #[serde(default)]
     pub lead_picks: Option<LeadPicks>,
+    /// The Agents its members use in place of ones out of quota (`Sessions::swap_agents`). Only while
+    /// the run waits to be set up.
+    #[serde(default)]
+    pub swap: BTreeMap<String, String>,
 }
 
 /// The model and effort of the agent a chat was with, which goes on as the lead.

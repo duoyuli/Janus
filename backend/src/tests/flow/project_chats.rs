@@ -140,7 +140,7 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     agent["options"]["model"] = json!({ "id": "model", "current": "m-a", "options": models });
     h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let labels = |req: &NewChat| -> Vec<String> {
-        let options = h.app.solos.chat_options(&req.who, &req.controls).unwrap();
+        let options = h.app.solos.chat_options(&req.who, &req.controls, &req.swap).unwrap();
         janus_view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()
     };
     let employee = NewChat { who: One::Employee("m1".into()), ..NewChat::default() };

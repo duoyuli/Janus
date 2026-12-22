@@ -20,6 +20,7 @@ use crate::solo::kind::KindHooks;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_agents::quota::Needs;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
@@ -43,7 +44,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde_json::json;
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 impl Solos {
@@ -54,7 +55,7 @@ impl Solos {
     /// as an employee.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub fn start_chat(self: &Arc<Self>, c: NewChat, origin: RecordOrigin) -> Result<String> {
-        let employee = self.chat_with(&c.who, &c.controls)?;
+        let employee = self.chat_with(&c.who, &c.controls, &c.swap)?;
         let project = match c.project.as_str() {
             "" => None,
             id => Some(self.library.project(id)?),
@@ -99,12 +100,23 @@ impl Solos {
     }
 
     /// Who a chat with `who` is with: the digital employee, or the Agent itself with the model,
-    /// effort and controls the person last chatted with it in; with `picks` over them (`with_picks`).
-    fn chat_with(&self, who: &One, picks: &Map<String, Value>) -> Result<Employee> {
+    /// effort and controls the person last chatted with it in; on the Agent `swap` names for theirs, and
+    /// with `picks` over them (`with_picks`).
+    fn chat_with(&self, who: &One, picks: &Map<String, Value>, swap: &BTreeMap<String, String>) -> Result<Employee> {
         if who.id().is_empty() {
             bail!("选一名数字员工或一个 Agent");
         }
+        // A chat with an Agent itself is with the other one instead.
+        if let One::Agent(agent) = who
+            && let Some(to) = swap.get(agent)
+        {
+            self.sessions.can_take_over(agent, to, &Needs::default())?;
+            return self.chat_with(&One::Agent(to.clone()), picks, &BTreeMap::new());
+        }
         let mut employee = self.library.person(who)?;
+        if let Some(to) = swap.get(&employee.agent) {
+            employee = self.sessions.employee_on(employee, to)?;
+        }
         if let One::Agent(agent) = who
             && let Some(row) = self.k.db.last_chat_with_agent(agent)?
             && let Some(member) =
@@ -120,12 +132,18 @@ impl Solos {
         Ok(with_picks(employee, picks, &options))
     }
 
-    /// The session options a chat with `who` would open with (`POST /api/start/draft`): its
+    /// The session options a chat with `who` would open with (`POST /api/start/draft`), on the Agent
+    /// `swap` names for theirs: its
     /// Agent's, each at the value the chat takes (`chat_with`, else the Agent's default). Null
     /// before the Agent's first passing check.
     // @project-doc docs/domains/20261120-chats.md#chat_app
-    pub fn chat_options(&self, who: &One, picks: &Map<String, Value>) -> Result<Value> {
-        let employee = self.chat_with(who, picks)?;
+    pub fn chat_options(
+        &self,
+        who: &One,
+        picks: &Map<String, Value>,
+        swap: &BTreeMap<String, String>,
+    ) -> Result<Value> {
+        let employee = self.chat_with(who, picks, swap)?;
         let Ok(agent) = self.agents.agent(&employee.agent) else { return Ok(Value::Null) };
         let Some(mut options) = agent.options.clone() else { return Ok(Value::Null) };
         options["effort"] = janus_agents::session_options::effort_on(&options, &employee.model);

@@ -59,3 +59,47 @@ async fn a_chat_out_of_quota_asks_in_the_inbox() {
     assert!(asked(&h, &id).is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Before something starts the page is told whose Agent is out and uses the suggested one unless the
+/// person says otherwise; what is started runs on it, a chat and a team alike, and an Agent that
+/// cannot take over is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn something_starts_on_another_agent_than_the_one_out_of_quota() {
+    let h = harness("quota-start", &[("lead", false), ("m1", true)], json!({}));
+    let one = json!({ "employee": "m1" });
+    let team =
+        json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
+    let draft = async |body: Value| post_ok(&h, "/api/start/draft?lang=zh", body).await;
+    assert_eq!(draft(json!({ "project": "ws", "who": team })).await["quota"], json!([]), "nobody is out");
+    account(&h, "other", "claude");
+    h.app.agents.ran_out("fake").unwrap();
+
+    let d = draft(json!({ "project": "ws", "who": team })).await;
+    assert_eq!((&d["quota"][0]["agent"]["id"], &d["quota"][0]["instead"]["agent"]), (&json!("fake"), &json!("other")));
+    assert_eq!(d["quota"][0]["members"].as_array().unwrap().len(), 2, "both are on it");
+    assert_eq!(d["swap"], json!({ "fake": "other" }));
+    assert_eq!(draft(json!({ "project": "ws", "who": one, "swap": {} })).await["swap"], json!({}), "their own");
+
+    let agents = |id: &str| -> Vec<String> {
+        let row = h.app.k.db.record(id).unwrap().unwrap();
+        let members = row.snapshot["members"].as_array().unwrap().clone();
+        members.iter().map(|m| m["agent"].as_str().unwrap().to_string()).collect()
+    };
+    let start = async |who: &Value, swap: Value| {
+        let body = json!({ "project": "ws", "who": who, "text": "你好", "swap": swap });
+        post(&h.app, "/api/start", body).await
+    };
+    let swap = json!({ "fake": "other" });
+    for (who, on) in
+        [(&one, vec!["other"]), (&json!({ "agent": "fake" }), vec!["other"]), (&team, vec!["other", "other"])]
+    {
+        let (status, made) = start(who, swap.clone()).await;
+        assert_eq!(status, 200, "{made}");
+        assert_eq!(agents(made["id"].as_str().unwrap()), on, "{who}");
+        assert_eq!(start(who, json!({ "fake": "nobody" })).await.0, 400, "{who}");
+    }
+    let (_, made) = start(&one, json!({})).await;
+    assert_eq!(agents(made["id"].as_str().unwrap()), ["fake"]);
+    assert_eq!(h.app.library.employee("m1").unwrap().agent, "fake", "the digital employee stays as it is");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

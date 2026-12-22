@@ -7,11 +7,14 @@
 use crate::registry::Registry;
 use crate::{Ctx, Holder, HubState, Member, RecordSnapshot, Sessions};
 use anyhow::{Context, Result, bail};
+use janus_agents::Agent;
+use janus_agents::kinds::AgentKind;
 use janus_agents::quota::{Needs, choices};
 use janus_agents::session_options::{member_session, session_label};
 use janus_base::lang::Lang;
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
+use janus_library::employee::Employee;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
@@ -225,12 +228,10 @@ impl Sessions {
     /// offers them; on another kind they are the Agent's defaults.
     pub fn member_on(&self, m: &Member, to: &str) -> Result<Member> {
         let agent = self.agents.agent(to)?;
-        let keeps = agent.kind == m.kind;
-        let model = keeps && agent.offers_model(&m.model);
-        let session = member_session(if keeps { &m.session } else { &serde_json::Value::Null }, &agent);
+        let (model, effort, session) = kept_on(&agent, m.kind, (&m.model, &m.effort, &m.session));
         Ok(Member {
-            model: if model { m.model.clone() } else { String::new() },
-            effort: if model { m.effort.clone() } else { String::new() },
+            model,
+            effort,
             permission: session_label(&session, agent.controls()),
             session,
             kind: agent.kind,
@@ -239,6 +240,22 @@ impl Sessions {
             agent_name: agent.name,
             ..m.clone()
         })
+    }
+
+    /// Digital employee `e`, about to be alone in a chat, on Agent `to` this once (`member_on`).
+    pub fn employee_on(&self, e: Employee, to: &str) -> Result<Employee> {
+        self.can_take_over(&e.agent, to, &Needs::default())?;
+        let (was, agent) = (self.agents.agent(&e.agent)?, self.agents.agent(to)?);
+        let (model, effort, session) = kept_on(&agent, was.kind, (&e.model, &e.effort, &e.session));
+        Ok(Employee { agent: agent.id, model, effort, session, ..e })
+    }
+
+    /// Whether Agent `to` can take over the work of `from`, which `needs` this of it.
+    pub fn can_take_over(&self, from: &str, to: &str, needs: &Needs) -> Result<()> {
+        if !choices(&self.k, from, needs, Lang::Zh)?.iter().any(|c| c.agent == *to) {
+            bail!("不能把 {from} 换成 {to}：要换成通过了检查、额度没有用完的另一个 Agent，负责人还要支持 /goal");
+        }
+        Ok(())
     }
 
     /// Put `members` of a record about to start on the Agents `swap` names for theirs (Agent out of
@@ -252,9 +269,7 @@ impl Sessions {
             if theirs.is_empty() || from == to {
                 continue;
             }
-            if !choices(&self.k, from, &needs(&theirs, owner), Lang::Zh)?.iter().any(|c| c.agent == *to) {
-                bail!("不能把 {from} 换成 {to}：要换成通过了检查、额度没有用完的另一个 Agent，负责人还要支持 /goal");
-            }
+            self.can_take_over(from, to, &needs(&theirs, owner))?;
             for m in theirs {
                 let at = members.iter().position(|x| x.id == m.id).expect("one of them");
                 members[at] = self.member_on(&m, to)?;
@@ -332,6 +347,22 @@ impl Sessions {
         drop(st);
         h.quota_settled();
     }
+}
+
+/// The model, effort and controls (`was`) someone who was on an Agent of `kind` has on `agent`: on
+/// another account of the same kind their own, as far as it offers them; else its defaults.
+fn kept_on(
+    agent: &Agent,
+    kind: AgentKind,
+    was: (&str, &str, &serde_json::Value),
+) -> (String, String, serde_json::Value) {
+    let keeps = agent.kind == kind;
+    let (model, effort, session) = was;
+    let session = member_session(if keeps { session } else { &serde_json::Value::Null }, agent);
+    if keeps && agent.offers_model(model) {
+        return (model.to_string(), effort.to_string(), session);
+    }
+    (String::new(), String::new(), session)
 }
 
 /// What Janus tells a conversation whose turn broke off for quota, once it can go on: the turn

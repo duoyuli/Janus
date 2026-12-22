@@ -5,6 +5,7 @@ use crate::record::Actor;
 use crate::record::status::RunOrigin;
 use crate::who::Who;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// A goal to put on the queue of a project.
 #[derive(Clone, Debug, Default)]
@@ -19,6 +20,8 @@ pub struct NewGoal {
     pub token_reference: Option<i64>,
     /// Start from the person's uncommitted changes too (`worktrees::carry`).
     pub carry: bool,
+    /// The Agents used this once in place of ones out of quota, by the id of the one they replace.
+    pub swap: BTreeMap<String, String>,
     pub origin: Origin,
 }
 
