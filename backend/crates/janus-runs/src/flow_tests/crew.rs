@@ -275,7 +275,7 @@ async fn a_queued_run_of_a_deleted_preset_starts_with_its_people() {
 async fn a_changed_team_outlives_a_restart() {
     let h = crew("crew-restart", &["m1"], json!({ "T1": ["slow", "ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    wait_logged(&h, "T1 slow").await;
     change(&h.runs, &run, people("lead", &["m1", "m2"])).await.unwrap();
     let restart = |from: Harness| async move {
         stop_runs(&from.runs).await;
