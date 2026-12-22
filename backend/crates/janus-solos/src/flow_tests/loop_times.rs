@@ -96,6 +96,37 @@ async fn a_wake_that_failed_is_made_up_for_once_when_janus_is_opened() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Killed just as a wake began, before its next time was on record: the time on record is the one
+/// it was for, so only the rule of making up once is left to wake it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_time_a_wake_was_already_for_is_not_woken_for_again() {
+    let h = harness("loop-time-used", &[("lead", false), ("m1", false)], json!({}));
+    let (_, run) = new_loop(&h.solos, "巡检 [hold]", cron("0 0 1 1 *"), false).await;
+    let at = now_ms() - HOUR;
+    let note = |solos: &Solos, kind, data| {
+        solos.sessions.record(&run, ev(kind, Actor::Janus, "").data(data)).unwrap();
+    };
+    let mut solos = h.solos.clone();
+    let began = |made_up: bool| json!({ "reason": "timer", "n": 1, "due": at, "madeUp": made_up });
+    for (n, kind) in [EventKind::LoopWoke, EventKind::LoopFailed].into_iter().enumerate() {
+        // It made up for one itself: that is all.
+        note(&solos, EventKind::LoopScheduled, json!({ "until": at, "reason": "timer" }));
+        note(&solos, kind, began(true));
+        let before = wakes(&solos, &run).len();
+        solos = restarted(&h, &solos).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(wakes(&solos, &run).len(), before, "{n}: not for the same time again");
+        // On time: made up for, once.
+        note(&solos, EventKind::LoopScheduled, json!({ "until": at, "reason": "timer" }));
+        note(&solos, kind, began(false));
+        let before = wakes(&solos, &run).len();
+        solos = restarted(&h, &solos).await;
+        wait_until(&solos, &run, "made up for", |_| wakes(&solos, &run).len() == before + 1).await;
+        assert_eq!(wakes(&solos, &run).last(), Some(&Some(true)));
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Killed in the middle of a wake, Janus makes up for it once at its next start; killed again, it
 /// does not, though each start finds the last wake without an end.
 #[tokio::test(flavor = "multi_thread")]

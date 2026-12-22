@@ -1001,16 +1001,25 @@ impl Solos {
             if def.state == LoopState::Paused {
                 continue;
             }
-            let next = match self.k.db.latest_event(&def.solo, EventKind::LoopScheduled)?.and_then(|e| e.data) {
+            let last = |kind| self.k.db.latest_event(&def.solo, kind);
+            let began =
+                last(EventKind::LoopWoke)?.into_iter().chain(last(EventKind::LoopFailed)?).max_by_key(|e| e.seq);
+            // Janus may have stopped after a wake began and before its next time was on record: the
+            // time on record is the one that wake was for, and is not woken for again.
+            let used = |scheduled: &Event| {
+                let until = scheduled.data.as_ref().and_then(|d| d["until"].as_i64());
+                began.as_ref().is_some_and(|b| {
+                    b.seq > scheduled.seq && try_of(b).is_some() && until.is_some_and(|until| until <= b.ts)
+                })
+            };
+            let next = match last(EventKind::LoopScheduled)?.filter(|e| !used(e)).and_then(|e| e.data) {
                 Some(d) => d["until"]
                     .as_i64()
                     .map(|t| (t, WakeReason::parse(d["reason"].as_str().unwrap_or("")).unwrap_or(WakeReason::Timer))),
                 None => next_wake(&def, now_ms(), None, &self.k.time_zone()),
             };
             self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
-            let last = |kind| self.k.db.latest_event(&def.solo, kind);
-            let seq = |kind| Ok::<_, anyhow::Error>(last(kind)?.map_or(0, |e| e.seq));
-            let told = seq(EventKind::LoopWoke)?.max(seq(EventKind::LoopFailed)?);
+            let told = began.as_ref().map_or(0, |e| e.seq);
             match last(EventKind::LoopDispatchEnded)?.filter(|e| e.seq > told) {
                 Some(ended) => {
                     let missed = Try { slot: ended.ts, at: ended.ts, made_up: false };
