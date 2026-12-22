@@ -50,8 +50,10 @@ def history(ctx, c, t):
         st = ctx.app.do("employee-version list")
         c(st["employeeHistory"]["opened"] is None and st["employeeHistory"]["versions"] == listed, "应用：从一版回到全部版本")
         st = ctx.app.do("employee-version 1", "employee-restore 1")
-        c(st["editingEmployee"] is None and st.get("employeeHistory") is None and st.get("toast") == "已恢复到第 1 版",
-          f"应用：恢复到第 1 版后编辑器关上，提示已恢复（{st.get('toast')}）")
+        edit = st["employeeEdit"] or {}
+        c(st.get("employeeHistory") is None and st.get("toast") == "已恢复到第 1 版" and edit.get("id") == eid
+          and (edit["draft"]["duty"], edit["dirty"]) == ("审稿", False),
+          f"应用：恢复到第 1 版后留在编辑页，填着恢复的内容，提示已恢复（{st.get('toast')}）")
     else:
         ctx.api("POST", f"/api/employees/{eid}/history/1/restore")
     now = next(r for r in ctx.api("GET", "/api/setup")["employees"] if r["id"] == eid)
@@ -132,11 +134,13 @@ def employees(ctx, c):
         json.dump(team, f, ensure_ascii=False)
     if ctx.app:
         # Adding someone by hand offers 招聘顾问 instead; editing someone does not.
-        st = ctx.app.do("employee new", "shot employee-editor-new")
-        c(st["editingEmployee"]["offersRecruiter"] is True and drawn(ctx.app.picture("employee-editor-new")),
+        # The page behind the sheet comes first: it shows someone too.
+        ctx.app.do("open settings:employees", "employee new")
+        st = ctx.app.do("shot employee-editor-new")
+        c(st["employeeEdit"]["offersRecruiter"] is True and drawn(ctx.app.picture("employee-editor-new")),
           "应用：新建数字员工的表单里有去找招聘顾问的入口（employee-editor-new.png）")
         st = ctx.app.do("close-sheet", f"employee {counsel['id']}")
-        c(st["editingEmployee"]["offersRecruiter"] is False, "应用：编辑已有的数字员工时不提示招聘顾问")
+        c(st["employeeEdit"]["offersRecruiter"] is False, "应用：编辑已有的数字员工时不提示招聘顾问")
         ctx.app.do("close-sheet")
         # A chat starts only on an agent that passed its check, as in Settings.
         ctx.api("POST", f"/api/agents/{t.member_agent['id']}/check")

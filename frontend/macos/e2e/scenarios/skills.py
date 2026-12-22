@@ -80,7 +80,7 @@ def skills(ctx, c):
         # nothing goes to the Agent.
         conv = lambda s: ((s.get("run") or {}).get("conversations") or {}).get("member:lead") or {}  # noqa: E731
         prompts = len(run.has("session.prompt"))
-        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:skills 的建议", f"open {ctx.owner(run.id)}:{run.id}", "session-tab", "draft member:lead /janus:skills")
+        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:skills 的建议", f"open {ctx.owner(run.id)}:{run.id}", "page talk", "draft member:lead /janus:skills")
         ctx.app.do("press return")
         st = ctx.app.until(lambda s: conv(s).get("janus") == "skills" and conv(s).get("resources"), "/janus:skills 打开会话的资源")
         served = ctx.api("GET", f"{ctx.at(run.id)}/resources?key=member:lead&lang=zh")["skills"]["rows"]

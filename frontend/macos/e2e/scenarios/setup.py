@@ -229,7 +229,7 @@ def setup_settings(ctx, c):
         c(True, "（--no-app：跳过）")
         return
     st = ctx.app.until(lambda s: {x["id"]: x["phase"] for x in s["agents"]}.get("setup-codex") == "ok"
-                       and "setup" in [w["id"] for w in s["teams"]], "应用读到 Agent、数字员工和项目", "reload", "open home:setup")
+                       and "setup" in [p["id"] for p in s["projects"]], "应用读到 Agent、数字员工和项目", "reload", "open project:setup")
     pill = {x["id"]: x["pill"] for x in st["agents"]}.get("setup-codex")
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["agents"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
@@ -240,14 +240,14 @@ def setup_settings(ctx, c):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
-    # The way out: the red close button at the panel's top left, pictured with the window's own
-    # buttons in both appearances, and a click on it closes the panel.
+    # The way out: 返回 at the top of the settings' side, pictured with the window's own buttons in
+    # both appearances, and a click on it shows the page they were opened from.
     for appearance in ("light", "dark"):
         shot = f"settings-close-{appearance}"
         st = ctx.app.do(f"appearance {appearance}", "open settings:general", f"shot-frame {shot}")
-        c("关闭设置" in st["clickable"] and _drawn(ctx, shot), f"应用：设置面板左上角有「关闭设置」按钮（{appearance}），画出来了")
-    st = ctx.app.do("appearance system", "click 关闭设置")
-    c(st["settings"] is False, "应用：点「关闭设置」关掉设置面板")
+        c("返回" in st["clickable"] and _drawn(ctx, shot), f"应用：设置侧栏顶上有「返回」（{appearance}），画出来了")
+    st = ctx.app.do("appearance system", "click 返回")
+    c(st["settings"] is False, "应用：点「返回」离开设置，回到原来的页面")
     # The servers setup added, a server a line, in the server's order (other scenarios add theirs meanwhile).
     st = ctx.app.do("size 1280x1600", "open settings:library:mcp", "shot settings-library-mcp-servers")
     ours = ("e2e-mcp", "e2e-route", "e2e-http")
@@ -333,47 +333,56 @@ def setup_editors(ctx, c):
     status, png, _ = ctx.api("GET", "/api/employees/qiu-bojun/avatar", raw=True)
     side = int.from_bytes(png[16:20], "big") if png.startswith(b"\x89PNG") else 0
     c(after and after != before and status == 200 and side == 256, f"应用：换上自己的图后，数字员工的头像是裁好的 256 像素 PNG（{side}）")
-    ctx.app.do("close-sheet", "employee qiu-bojun", "shot employee-editor", "close-sheet", "team setup", "shot team-editor", "close-sheet")
+    ctx.app.do("close-sheet", "employee qiu-bojun", "shot employee-editor", "close-sheet")
     # The shared context has a sheet of its own, apart from the project settings.
     st = ctx.app.do("shared-context setup", "shot shared-context-editor")
     served = ctx.api("GET", "/api/setup")["limits"]
-    c(st["setupLimits"] == served == {"clones": 8, "leadClones": 1, "sharedContext": 8000},
-      f"应用：分身数（负责人的另算）和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
-    c(st.get("editingSharedContext") == "setup" and st.get("editingTeam") is None and _drawn(ctx, "shared-context-editor"),
+    c(st["setupLimits"] == served == {"clones": 8, "sharedContext": 8000},
+      f"应用：分身数和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
+    c(st["sheet"] == "shared-context:setup" and st["sharedContext"] == "共享资料：用 Python 3。" and _drawn(ctx, "shared-context-editor"),
       "应用：共享资料在单独的表单里编辑，不打开项目设置（shared-context-editor.png）")
     ctx.app.do("close-sheet")
     c(_drawn(ctx, "employee-editor"), "应用：数字员工编辑器画出来了")
     st = ctx.app.do("avatar qiu-bojun none")
     code, _ = ctx.api_error("GET", "/api/employees/qiu-bojun/avatar")
     c(code == 404 and "qiu-bojun" not in (st.get("avatars") or {}), f"移除头像后回到文字头像（{code}）")
-    c(_drawn(ctx, "team-editor"), "应用：团队编辑器画出来了")
+    # A project's settings, and a team preset's sheet from Settings › 数字员工和团队.
+    st = ctx.app.do("project setup", "shot project-editor")
+    c(st["sheet"] == "project:setup" and _drawn(ctx, "project-editor"), "应用：项目的设置画出来了（project-editor.png）")
+    ctx.app.do("close-sheet")
+    preset = next(p for p in ctx.api("GET", "/api/setup")["presets"] if p["id"] == "setup")
+    st = ctx.app.do("open settings:presets", f"preset {preset['id']}", "shot preset-editor")
+    shown = next(p for p in st["presets"] if p["id"] == preset["id"])
+    c(st["sheet"] == f"preset:{preset['id']}" and (shown["name"], shown["crew"]) == (preset["name"], {"lead": preset["lead"], "seats": preset["seats"]}) and _drawn(ctx, "preset-editor"),
+      f"应用：团队预设「{shown['name']}」的表单画出来了，负责人和席位与服务端一致（preset-editor.png）")
+    ctx.app.do("close-sheet")
 
 
 @scenario("setup-run", needs="setup")
 def setup_run(ctx, c):
-    """首次配置在应用里：setup 跑通的那个目标的各页、项目页的记录和目标输入框"""
+    """首次配置在应用里：setup 跑通的那个目标的各页、侧栏和项目页列出它的记录，开始页默认交给项目的队伍"""
     if not ctx.app:
         c(True, "（--no-app：跳过）")
         return
     run_id = next(r["id"] for r in ctx.api("GET", "/api/records?project=setup")["records"] if r["goal"] == "写一个 hello.py")
     listed = ctx.api("GET", "/api/records?project=setup")["records"]
     c(listed and all(r["snapshot"]["project"]["id"] == "setup" for r in listed), "按项目读取它的记录")
-    # The project's page lists its records, newest first; the sidebar lists the projects.
+    # The sidebar lists everything of the project when asked to, newest first, as its page does.
     want = [r["id"] for r in listed]
     # The app started before setup made the project: it reads the settings again first.
-    ctx.app.until(lambda s: [r["id"] for r in s.get("histories", {}).get("setup", [])] == want,
-                  "项目页列出它的全部记录，从新到旧", "reload", "open home:setup")
-    ctx.app.do("shot team-home")
-    c(_drawn(ctx, "team-home"), f"应用：项目页列出它的全部记录，从新到旧（{want}），画出来了（team-home.png）")
-    # Opened afresh, the page puts the keyboard in the goal box; the tiles beside the name say
-    # what the shared context and the project memory hold.
-    chars = len("共享资料：用 Python 3。")
-    st = ctx.app.until(lambda s: (s.get("home") or {}).get("goalFocused"), "项目页的目标输入框拿到键盘", "open inbox", "open home:setup")
-    c(st["home"]["sharedContext"] in (f"{chars} 字", f"{chars} characters") and st["home"]["memory"] in ("还没有记忆", "No memories yet"),
-      f"应用：名称旁的共享资料写着它的长度，项目记忆写着还没有记忆（{st['home']['sharedContext']}，{st['home']['memory']}）")
+    ctx.app.until(lambda s: [r["id"] for r in s["sidebar"]["whole"].get("setup", [])] == want,
+                  "侧栏列出它的全部记录，从新到旧", "reload", "open project:setup", "sidebar all setup")
+    ctx.app.do("open project:setup", "shot project-page")
+    c(_drawn(ctx, "project-page"), f"应用：侧栏列出项目的全部记录，从新到旧（{want}），项目页画出来了（project-page.png）")
+    # From the page's line to the start page: the project picked, whoever it goes to by default, what it is given.
+    served = next(p for p in ctx.api("GET", "/api/setup?lang=zh")["projects"] if p["id"] == "setup")
+    st = ctx.app.until(lambda s: s["start"]["project"] == "setup" and s["start"]["whoName"], "开始页选好项目", "open start:setup", "shot start-setup")
+    shown = next(p for p in st["projects"] if p["id"] == "setup")
+    c(st["start"]["whoName"] == served["whoName"] == shown["whoName"] and shown["sharedContext"] == served["sharedContext"] and _drawn(ctx, "start-setup"),
+      f"应用：开始页默认交给项目的队伍，共享资料和服务端一致（{st['start']['whoName']}，start-setup.png）")
     ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["subtasks"]} == {"T1": "succeeded", "V1": "succeeded"}
            and next(t for t in r["subtasks"] if t["id"] == "V1")["verdict"] == "approved",
-           "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("workbench", "audit", "subtask:T1", "subtask:V1", "member:lead"))
+           "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("talk", "audit", "subtask:T1", "subtask:V1", "member:lead"))
 
 
 def _drawn(ctx, name):

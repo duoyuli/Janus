@@ -95,7 +95,7 @@ def runtime_updates(ctx, c):
             ctx.app.do("shot runtime-line")
             c(drawn(ctx.app.picture("runtime-line")), "应用：设置 › Agent 的运行组件一行画出来了（runtime-line.png）")
             # The reminder that used to sit in the sidebar is gone with the automatic update.
-            c("adapterUpdates" not in ctx.app.do("open new-chat"),
+            c("adapterUpdates" not in ctx.app.do("open start"),
               "应用状态里不再有侧栏的适配器更新提醒（adapterUpdates）")
             ctx.app.do("open settings:agents")
 
