@@ -92,6 +92,13 @@ impl Opening {
         due(slot, done, tried, self.at(), now_ms())
     }
 
+    /// Whether what is to be done at `slot` would begin if Janus were opened now: what the person
+    /// is told of what came to nothing.
+    pub fn would_be_due(&self, slot: i64, done: Option<i64>, tried: Option<&Try>) -> bool {
+        let now = now_ms();
+        due(slot, done, tried, now + 1, now).is_some()
+    }
+
     /// `t` as it begins now, having waited for its place: missed when Janus was opened after its
     /// slot, it makes up for that, and there is no other.
     pub fn begins(&self, t: Try) -> Try {

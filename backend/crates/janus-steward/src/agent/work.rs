@@ -596,6 +596,24 @@ impl Steward {
         Ok(self.k.opening.due(slot, self.k.db.last_look()?, tried.as_ref()))
     }
 
+    /// Whether background work `what`, which came to nothing, is done once more when Janus is
+    /// opened: not when it was made up for, nor when a later one went well.
+    pub(crate) fn once_more(&self, what: Timed, s: &crate::Settings) -> Result<bool> {
+        let tried = self.k.db.last_tried(what)?;
+        let (slot, done) = match what {
+            Timed::Brief => (self.brief_slot(s)?, None),
+            Timed::Revisit => {
+                let (midnight, minute) = self.k.clock().today();
+                (Some(revisit_slot(midnight, minute, s.revisit_at)), self.last_revisit()?)
+            }
+            Timed::Organize => {
+                let done = self.k.db.last_look()?;
+                (tried.filter(|t| done.is_none_or(|at| at < t.at)).map(|t| t.slot), done)
+            }
+        };
+        Ok(slot.is_some_and(|slot| self.k.opening.would_be_due(slot, done, tried.as_ref())))
+    }
+
     /// Where the next look over what came in reads from: up to where the last one that went
     /// well read; none before the first.
     pub(crate) fn organized_until(&self) -> Result<Option<i64>> {

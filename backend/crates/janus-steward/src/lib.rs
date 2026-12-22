@@ -51,6 +51,8 @@ mod corrections;
 mod follow_up_due_tests;
 mod follow_ups;
 pub(crate) mod held;
+#[cfg(test)]
+mod made_up_tests;
 mod projects;
 pub mod store;
 pub use follow_ups::{FollowUpMark, FollowUpSend};

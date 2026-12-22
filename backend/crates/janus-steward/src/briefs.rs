@@ -72,15 +72,18 @@ impl Steward {
     /// cut off is made up for once when Janus is opened, while it is still that day
     /// (`janus_kernel::when`); the next is tomorrow's, or by hand.
     pub(super) fn brief_due(&self, s: &crate::Settings) -> Result<Option<Try>> {
+        let Some(slot) = self.brief_slot(s)?.filter(|_| !self.state.briefing.is_up()) else { return Ok(None) };
+        let tried = self.k.db.last_tried(Timed::Brief)?;
+        Ok(self.k.opening.due(slot, None, tried.as_ref()))
+    }
+
+    /// The time of today's brief, once it has come and while none was written today.
+    pub(super) fn brief_slot(&self, s: &crate::Settings) -> Result<Option<i64>> {
         let Some(at) = s.brief_at.map(crate::DayMinute::get) else { return Ok(None) };
         let (midnight, minute) = self.k.clock().today();
         // Written today, before its time too: the person asked for it early.
         let written = self.k.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
-        if minute < at || written || self.state.briefing.is_up() {
-            return Ok(None);
-        }
-        let tried = self.k.db.last_tried(Timed::Brief)?;
-        Ok(self.k.opening.due(midnight + at * 60 * 1000, None, tried.as_ref()))
+        Ok((minute >= at && !written).then_some(midnight + at * 60 * 1000))
     }
 
     /// The minute's check found the brief due: ask for it, and let the answer come on its own,

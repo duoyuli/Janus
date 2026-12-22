@@ -447,9 +447,7 @@ impl Steward {
     fn tried_again(&self, job: Job, c: &Clock, l: Lang) -> Option<String> {
         use crate::store::activity::Timed;
         let (what, s) = (job.timed()?, self.steward_settings().ok()?);
-        let tried = janus_base::config::logged(self.k.db.last_tried(what), "reading what the steward tried")?;
-        // Tried for its time and not made up for yet.
-        let once_more = tried.is_some_and(|t| !t.made_up);
+        let once_more = janus_base::config::logged(self.once_more(what, &s), "reading what the steward tried")?;
         let next = |at: crate::DayMinute| {
             let (midnight, minute) = c.today();
             let day = if minute < at.get() { 0 } else { 24 * 3600 * 1000 };
