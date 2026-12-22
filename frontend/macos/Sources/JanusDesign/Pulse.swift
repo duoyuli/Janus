@@ -6,14 +6,18 @@ import SwiftUI
 // (docs/architecture/20261206-macos_ui_conventions.md#constraints). Both stand still under Reduce Motion.
 
 /// A square of color that dims and comes back, `after` seconds into its turn.
-struct Blink: NSViewRepresentable {
+package struct Blink: NSViewRepresentable {
     let color: Color
-    var after: Double = 0
+    var after: Double
     @Environment(\.accessibilityReduceMotion) private var still
+    package init(color: Color, after: Double = 0) {
+        self.color = color
+        self.after = after
+    }
 
-    func makeNSView(context: Context) -> PulseView { PulseView() }
+    package func makeNSView(context: Context) -> PulseView { PulseView() }
 
-    func updateNSView(_ view: PulseView, context: Context) {
+    package func updateNSView(_ view: PulseView, context: Context) {
         view.show(.blink(after: after), NSColor(color), still: still)
     }
 }
@@ -30,7 +34,7 @@ struct Sweep: NSViewRepresentable {
     }
 }
 
-final class PulseView: NSView {
+package final class PulseView: NSView {
     enum Kind: Equatable { case blink(after: Double), sweep }
 
     private let paint = CAGradientLayer()
@@ -56,17 +60,17 @@ final class PulseView: NSView {
         restart()
     }
 
-    override func viewDidMoveToWindow() {
+    package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         restart()
     }
 
-    override func viewDidChangeEffectiveAppearance() {
+    package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         restart()
     }
 
-    override func layout() {
+    package override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -75,7 +79,7 @@ final class PulseView: NSView {
     }
 
     /// Clicks go to what the light passes over.
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    package override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     private func restart() {
         var fill = color.cgColor

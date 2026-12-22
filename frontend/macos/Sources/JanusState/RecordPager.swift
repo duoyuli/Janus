@@ -16,7 +16,7 @@ package final class RecordPager {
     package private(set) var records: [RecordRow] = []
     /// The cursor of the next page; nil once the last page is in.
     private(set) var next: String?
-    private(set) var loaded = false
+    package private(set) var loaded = false
     /// Why the last read did not come back, until one does: shown where the list goes on, with
     /// 「重试」 (`retry`), instead of a spinner that never ends.
     package private(set) var problem: Problem?

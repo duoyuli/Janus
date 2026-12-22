@@ -1,6 +1,7 @@
 import AppKit
 import JanusBase
 import JanusDesign
+import JanusRuns
 import JanusSession
 import JanusState
 import JanusWire
@@ -20,6 +21,7 @@ package struct JanusCommands: Commands {
         let store = model.stores?.tour == nil ? model.store : nil
         let run = store?.run
         let loops = model.stores?.tour == nil ? model.stores?.loops : nil
+        let side = model.stores?.tour == nil ? model.stores?.sidebar : nil
         let onRun = store?.screen?.record != nil && run != nil
         // A chat's or a Loop's page has no workbench, audit or member views, and nothing to pause or
         // stop as a goal run: a Loop is paused on its own page.
@@ -33,11 +35,10 @@ package struct JanusCommands: Commands {
         CommandGroup(replacing: .appSettings) {
             Button(L.text("设置…")) { store?.openSettings(store?.settingsTab ?? .general) }.keyboardShortcut(",").disabled(store == nil)
         }
-        SidebarCommands()
         CommandGroup(replacing: .newItem) {
-            Button(L.text("新目标")) { model.newGoal() }.keyboardShortcut("n").disabled(store == nil)
-            Button(L.text("新对话")) { store?.open(.newChat) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(store == nil)
-            Button(L.text("新建团队…")) { store?.editingTeam = AppStore.blankTeam }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
+            Button(L.text("新建")) { store?.open(.start(.anywhere)) }.keyboardShortcut("n").disabled(store == nil)
+            Button(L.text("新建临时对话")) { store?.open(.start(.loose)) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(store == nil)
+            Button(L.text("新建项目…")) { store?.show(.newProject) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
             Divider()
             Button(L.text("打开 Markdown 文件…")) { if let store { DocumentWindow.choose(store) } }.keyboardShortcut("o").disabled(store == nil)
         }
@@ -47,6 +48,8 @@ package struct JanusCommands: Commands {
         CommandGroup(before: .sidebar) {
             Button(L.text("工作台")) { run?.show(.workbench) }.keyboardShortcut("1").disabled(!onGoal)
             Button(L.text("审计日志")) { run?.show(.audit) }.keyboardShortcut("2").disabled(!onGoal)
+            Button(side?.open == false ? L.text("显示侧栏") : L.text("隐藏侧栏")) { side?.open.toggle() }
+                .keyboardShortcut("s", modifiers: [.command, .control]).disabled(side == nil)
             // One way back everywhere (docs/architecture/20261206-macos_ui_conventions.md#navigation): first out of
             // a subtask's or a member's page or a collaborator's session in the middle, then to the
             // page the person came from.
@@ -88,7 +91,7 @@ package struct JanusCommands: Commands {
                     if run.isLoop, let loops, let loop = loops.loop(ofRun: run.id) {
                         Task { await loops.deleteLoop(loop) }
                     } else {
-                        Task { await run.store.deleteRun(run.id) }
+                        Task { await run.store.deleteRecord(run.id, owner: run.owner, title: run.state.page.title, project: run.store.project(run.projectId)?.name, allowed: .null) }
                     }
                 }
             }

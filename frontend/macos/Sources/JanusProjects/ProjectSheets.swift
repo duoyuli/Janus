@@ -264,7 +264,6 @@ package struct SharedContextSheet: View {
 }
 
 /// A team kept to be used again: its name, who is in it and who leads.
-// @project-doc docs/domains/20261031-agents_and_employees.md#projects
 package struct PresetSheet: View {
     let store: AppStore
     let start: StartStore

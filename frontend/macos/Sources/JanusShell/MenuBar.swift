@@ -87,13 +87,13 @@ package struct StatusMenu: View {
     package var body: some View {
         let store = model.store
         let waiting = store?.inbox.pending.count ?? 0
-        let active = store?.goalsAtWork.count ?? 0
+        let active = store?.working.count ?? 0
         Button(waiting > 0 ? L.text("收件箱：\(waiting) 件待处理") : L.text("收件箱：没有待处理")) { show(); store?.open(.inbox) }.disabled(store == nil)
         Button(L.text("打开 Janus")) { show() }
-        if active > 0 { Text(L.text("\(active) 个任务在干活")) }
+        if active > 0 { Text(L.text("\(active) 件事在干活")) }
         Divider()
-        Button(L.text("新目标")) { show(); model.newGoal() }.disabled(store == nil)
-        Button(L.text("新对话")) { show(); store?.open(.newChat) }.disabled(store == nil)
+        Button(L.text("新建")) { show(); store?.open(.start(.anywhere)) }.disabled(store == nil)
+        Button(L.text("新建临时对话")) { show(); store?.open(.start(.loose)) }.disabled(store == nil)
         Button(L.text("设置…")) { show(); store?.openSettings(store?.settingsTab ?? .general) }.disabled(store == nil)
         Button(L.text("检查更新…")) { show(); store?.openSettings(.updates); Task { await model.services.updater.check() } }
         Button(L.text("打开日志")) { model.openLogs() }

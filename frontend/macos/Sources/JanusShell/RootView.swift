@@ -11,6 +11,7 @@ package struct RootView: View {
 
     package init(model: AppModel) {
         self.model = model
+        Typeface.register()
     }
 
     package var body: some View {
@@ -36,6 +37,7 @@ package struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.permissions.refresh()
         }
+        .janusLook()
         .appEnvironment(model.services)
     }
 }
@@ -45,21 +47,17 @@ struct StartupView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("J")
-                .font(.system(size: 34, weight: .bold, design: .serif))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(Color.ink, in: RoundedRectangle(cornerRadius: Radius.pane))
+            Image(nsImage: MenuBarMark.image).resizable().frame(width: 44, height: 44).foregroundStyle(Color.ink)
             if case .stale(let text) = model.backend.phase {
-                Text(L.text("Janus 服务不是这个版本")).font(.title)
-                Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                Text(L.text("Janus 服务不是这个版本")).font(.paneTitle)
+                Text(text).foregroundStyle(Color.dim).multilineTextAlignment(.center).frame(maxWidth: 520)
                 HStack {
                     Button(L.text("打开日志")) { model.openLogs() }
                     Button(L.text("停止旧服务并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
                 }
             } else if case .held(let text) = model.backend.phase {
-                Text(L.text("Janus 服务没有应答")).font(.title)
-                Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                Text(L.text("Janus 服务没有应答")).font(.paneTitle)
+                Text(text).foregroundStyle(Color.dim).multilineTextAlignment(.center).frame(maxWidth: 520)
                 HStack {
                     Button(L.text("打开日志")) { model.openLogs() }
                     Button(L.text("再等等")) { Task { await model.retry() } }
@@ -68,10 +66,10 @@ struct StartupView: View {
             } else if case .failed(let problem) = model.backend.phase {
                 // Without the service there are no logs to ask for: 「反馈这个问题」 opens GitHub's
                 // new-issue page with the problem, whose details already end with the log's last lines.
-                Text(L.text("Janus 服务没有启动")).font(.title)
+                Text(L.text("Janus 服务没有启动")).font(.paneTitle)
                 VStack(spacing: 6) {
                     Text(problem.title).font(.strong)
-                    if !problem.fix.isEmpty { Text(problem.fix).foregroundStyle(.secondary) }
+                    if !problem.fix.isEmpty { Text(problem.fix).foregroundStyle(Color.dim) }
                 }
                 .multilineTextAlignment(.center).frame(maxWidth: 520).selectable()
                 if problem.hasDetail { CodeBlock(text: problem.detail, maxHeight: 220).frame(maxWidth: 640) }
@@ -82,11 +80,14 @@ struct StartupView: View {
                 }
             } else {
                 ProgressView().controlSize(.small)
-                Text(textOf(model.backend.phase)).foregroundStyle(.secondary)
+                Text(textOf(model.backend.phase)).foregroundStyle(Color.dim)
             }
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.base)
+        .overlay(alignment: .top) { Color.clear.frame(height: 42).contentShape(Rectangle()).gesture(WindowDragGesture()) }
+        .ignoresSafeArea()
     }
 
     private func textOf(_ p: Backend.Phase) -> String {

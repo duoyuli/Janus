@@ -1,12 +1,12 @@
 import JanusBase
 import JanusDesign
 import JanusState
+import JanusWire
 import SwiftUI
 
-/// The global inbox: what every run is waiting on the person for. For each item there are three
-/// choices: deal with it now (open the run), later (put it off, only when nothing waits on it),
-/// or ignore it (stop showing it; the run stays as it is). Runs that are just working are folded
-/// away by default, so the window is not a place to watch them work.
+/// The inbox: everything, in any project, that waits on the person, each under what it belongs to
+/// with its answers right there. One can be put off (when nothing is held up by it) or no longer
+/// shown. What is only working is listed last.
 // @project-doc docs/architecture/20261206-macos_screens.md#inbox
 struct InboxView: View {
     let stores: AppStores
@@ -15,174 +15,131 @@ struct InboxView: View {
     var body: some View {
         let inbox = store.inbox
         let pending = inbox.pending
-        let later = inbox.later
-        let working = store.goalsAtWork
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PageHeader(title: L.text("收件箱"),
-                           subtitle: pending.isEmpty ? L.text("所有团队的待处理") : L.text("所有团队的待处理 · \(pending.count) 件"))
+        VStack(spacing: 6) {
+            Bar { Text(L.text("收件箱")).font(.strong) }
+            ScrollPage(width: 760) {
+                Text(pending.isEmpty ? L.text("没有事等你") : L.text("\(pending.count) 件事等你")).font(.display)
                 if pending.isEmpty {
-                    EmptyState(title: L.text("清空了，没有待处理的事。"),
-                               detail: working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。")) {
-                        // Nothing has come here yet: what would, shown on the demonstration.
-                        if store.teams.isEmpty { Button(L.text("看一次演示")) { stores.startTour() } }
-                    }
-                } else {
-                    Card(padding: 4) {
-                        ForEach(pending) { e in
-                            let lead = e == pending.first
-                            row(e, lead: lead, now: L.nowMs())
-                            quick(e, lead: lead)
-                            if e != pending.last { Divider() }
-                        }
+                    Text(L.text("要你批准、回答或验收的，都会出现在这里。")).foregroundStyle(Color.dim).padding(.top, 8)
+                }
+                // Lazy: a long list lays out what is on screen.
+                LazyVStack(alignment: .leading, spacing: 26) {
+                    ForEach(pending) { e in
+                        EntryView(store: store, entry: e, first: e == pending.first)
+                            .tourSpot(.inboxEntry, store.tourStage, when: e.run == store.tourStage?.run)
                     }
                 }
-
-                if !later.isEmpty {
-                    DisclosureGroup(isExpanded: Binding(get: { inbox.showLater }, set: { inbox.showLater = $0 })) {
-                        Card(padding: 4) {
-                            ForEach(later) { e in
-                                HStack(alignment: .firstTextBaseline) {
-                                    summary(e, now: L.nowMs())
-                                    Spacer()
-                                    Text(L.text("到 \(L.dateTime(e.snoozedUntil ?? 0))")).font(.fine).foregroundStyle(.secondary)
-                                    Button(L.text("现在处理")) { Task { await inbox.wake(e.key, store: store) } }
-                                }
-                                .padding(.horizontal, 10).padding(.vertical, 8)
-                                if e != later.last { Divider() }
-                            }
-                        }
-                        .padding(.top, 6)
-                    } label: {
-                        Text(L.text("已推迟（\(later.count)）")).font(.strong)
-                    }
-                }
-
-                DisclosureGroup(isExpanded: Binding(get: { inbox.showWorking }, set: { inbox.showWorking = $0 })) {
-                    Card(padding: 4) {
-                        if working.isEmpty { EmptyNote(L.text("没有在干活的任务")).padding(10) }
-                        ForEach(working, id: \.self) { r in
-                            let (label, tone) = runLabel(r)
-                            Button { store.open(.record(r["id"].str, Owner(r["owner"].str))) } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(r["title"].str).lineLimit(1)
-                                        Text(teamName(r)).font(.fine).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Pill(label, tone)
-                                }
-                                .padding(.horizontal, 10).padding(.vertical, 8)
-                                .contentShape(Rectangle())
-                                .hoverable(Radius.control)
-                            }
-                            .buttonStyle(.plain)
-                            if r != working.last { Divider() }
-                        }
-                    }
-                    .padding(.top, 6)
-                } label: {
-                    Text(L.text("干活中（\(working.count)）")).font(.strong)
-                }
-                .help(L.text("干活中的任务默认收起，需要你时会冒出来"))
+                .padding(.top, 24)
+                if !inbox.later.isEmpty { later(inbox.later).padding(.top, 32) }
+                if !store.working.isEmpty { working.padding(.top, 32) }
             }
-            .padding(24)
-            .frame(maxWidth: 820, alignment: .leading)
-            .frame(maxWidth: .infinity)
-            // An answered or put-off entry slides out instead of the rows below jumping up.
-            .animation(Motion.quick, value: pending.map(\.key) + later.map(\.key))
         }
-        .navigationTitle(L.text("收件箱"))
+        // An answered or put-off entry slides out instead of the rows below jumping up.
+        .animation(Motion.quick, value: pending.map(\.key) + inbox.later.map(\.key))
     }
 
-    /// One entry: what it is, then its actions. The one way forward is the only worded button; the
-    /// quieter choices, later and ignore, are glyphs in fixed places, so every row lines up. Only
-    /// the first entry (`lead`) puts its way forward in ink: a screen of ink buttons has no first.
-    private func row(_ e: InboxEntry, lead: Bool, now: Double) -> some View {
-        let (symbol, tone) = (e.symbol, e.tone)
-        return HStack(alignment: .center, spacing: 12) {
-            IconTile(symbol: symbol, tint: tone.color, size: 30, neutral: true)
-            summary(e, now: now)
-            Spacer(minLength: 12)
-            HStack(spacing: 2) {
-                if e.canWait {
-                    later(e)
-                } else {
-                    // Nothing to put off: the place stays, so the glyphs below and above line up.
-                    Color.clear.frame(width: Self.glyph, height: Self.glyph).accessibilityHidden(true)
-                }
-                IconButton(symbol: "eye.slash", label: L.text("忽略"), size: 13,
-                           help: e.canWait ? L.text("忽略：不再提醒；任务保持原样，在任务记录里还能找到") : L.text("忽略：不再提醒；对方会一直等着，在任务页还能处理")) {
-                    Task { await store.inbox.ignore(e.key, store: store) }
-                }
-            }
-            // Both buttons take the place of 「去处理」, so the glyphs line up on every row.
-            ZStack(alignment: .trailing) {
-                Button(L.text("去处理")) {}.buttonStyle(.primary).hidden().accessibilityHidden(true)
-                if e.actions.isEmpty {
-                    let open = Button(L.text("去处理")) { store.open(.record(e.run, e.owner)) }
-                    if lead { open.buttonStyle(.primary) } else { open.buttonStyle(.bordered) }
-                } else {
-                    // The quick answers below are the way forward; this only opens the run.
-                    Button(L.text("详情")) { store.open(.record(e.run, e.owner)) }.help(L.text("打开这个任务，看完整的请求"))
+    private func later(_ entries: [InboxEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BlockTitle(L.text("已推迟")).padding(.bottom, 6)
+            ForEach(entries) { e in
+                Line {
+                    TwoLines(e.runTitle, [e.projectName, L.text("到 \(L.dateTime(e.snoozedUntil ?? 0)) 再提醒")].filter { !$0.isEmpty }.joined(separator: L.text("，")))
+                } trail: {
+                    Button(L.text("现在处理")) { Task { await store.inbox.wake(e.key, store: store) } }.buttonStyle(.line).controlSize(.small)
                 }
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 12)
-        .tourSpot(.inboxEntry, store.tourStage, when: e.run == store.tourStage?.run)
     }
 
-    /// The side of an `IconButton` of size 13, which the later menu and the empty place match.
-    private static let glyph: CGFloat = 24
-
-    /// Put it off: a clock that opens the times to come back at.
-    private func later(_ e: InboxEntry) -> some View {
-        Menu {
-            Button(L.text("1 小时后")) { Task { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(3600), store: store) } }
-            Button(L.text("4 小时后")) { Task { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(4 * 3600), store: store) } }
-            Button(L.text("明天上午 9 点")) { Task { await store.inbox.snooze(e.key, until: Self.tomorrowMorning(), store: store) } }
-        } label: {
-            Image(systemName: "clock")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: Self.glyph, height: Self.glyph)
-                .contentShape(Rectangle())
+    private var working: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BlockTitle(L.text("干活中")).padding(.bottom, 6)
+            ForEach(store.working) { RecordLine(store: store, record: $0, project: true) }
+            Text(L.text("需要你时会出现在上面。")).font(.note).foregroundStyle(Color.faint).padding(.top, 8)
         }
-        // A plain menu: the glyph keeps its gray, as the ignore glyph beside it.
-        .quietMenu(hover: 5)
-        .help(L.text("推迟：先放一放，到点再提醒。没人在等，推迟不会卡住任务"))
-        .accessibilityLabel(L.text("推迟"))
+    }
+}
+
+/// One entry: what it belongs to and the two ways to put it aside, then what is asked.
+private struct EntryView: View {
+    let store: AppStore
+    let entry: InboxEntry
+    /// Only the first entry has its answer in ink: a page of ink buttons has no first.
+    let first: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Button(action: open) {
+                    HStack(spacing: 8) {
+                        if !entry.projectName.isEmpty { Text(entry.projectName).foregroundStyle(Color.faint).layoutPriority(1) }
+                        Text(entry.runTitle).font(.strong)
+                        Spacer(minLength: 0)
+                    }
+                    .lineLimit(1).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if entry.canWait {
+                    OptionMenu(L.text("推迟"), help: L.text("先放一放，到点再提醒。没人在等，推迟不会卡住任务")) {
+                        Button(L.text("1 小时后")) { snooze(Date().addingTimeInterval(3600)) }
+                        Button(L.text("4 小时后")) { snooze(Date().addingTimeInterval(4 * 3600)) }
+                        Button(L.text("明天上午 9 点")) { snooze(Self.tomorrowMorning()) }
+                    }
+                }
+                Button(L.text("忽略")) { Task { await store.inbox.ignore(entry.key, store: store) } }
+                    .buttonStyle(.option)
+                    .help(entry.canWait ? L.text("不再提醒，它保持原样，在它的页面里还能找到") : L.text("不再提醒；对方会一直等着，在它的页面里还能处理"))
+            }
+            if entry.actions.isEmpty { row } else { ask }
+        }
     }
 
-    /// A plain choice is answered right here: the agent waiting on it goes on at once. The choice
-    /// the server marks `prominent` is in ink on the first entry only, as its 「去处理」 would be.
-    @ViewBuilder private func quick(_ e: InboxEntry, lead: Bool) -> some View {
-        if !e.actions.isEmpty {
-            let busy = store.inbox.answering.contains(e.key)
-            HStack(spacing: 8) {
-                ForEach(e.actions.indices, id: \.self) { i in
-                    let a = e.actions[i]
-                    let b = Button(a.label) { Task { await store.inbox.act(e, a, store: store) } }.disabled(busy || a.disabled).help(a.help)
-                    if a.prominent && lead { b.buttonStyle(.primary) } else { b.buttonStyle(.bordered) }
+    /// Nothing to answer from here: what it is, and the way to it.
+    private var row: some View {
+        Line {
+            Faces(store.inbox.people(run: entry.run), size: 20, most: 3)
+        } content: {
+            TwoLines(entry.title, detail)
+        } trail: {
+            Text(entry.ts > 0 ? L.ago(entry.ts, L.nowMs()) : "").font(.note).foregroundStyle(Color.faint)
+            Button(L.text("去看看"), action: open).buttonStyle(.line).controlSize(.small)
+        }
+        .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
+    }
+
+    /// A question or an approval, answered right here: the one waiting on it goes on at once.
+    private var ask: some View {
+        let busy = store.inbox.answering.contains(entry.key)
+        let command = entry.kind == .approval && !entry.text.isEmpty
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(entry.title).font(command ? .text : .strong).fixedSize(horizontal: false, vertical: true)
+            if command {
+                Text(entry.text).font(.mono).lineLimit(6).selectable()
+                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.field))
+                if !entry.sub.isEmpty { Text(entry.sub).font(.note).foregroundStyle(Color.dim) }
+            } else if !detail.isEmpty {
+                Text(detail).foregroundStyle(Color.dim).lineLimit(6).fixedSize(horizontal: false, vertical: true)
+            }
+            FlowLayout(spacing: 8) {
+                ForEach(entry.actions.indices, id: \.self) { i in
+                    let a = entry.actions[i]
+                    let button = Button(a.label) { Task { await store.inbox.act(entry, a, store: store) } }.disabled(busy || a.disabled).help(a.help)
+                    if a.prominent && first { button.buttonStyle(.primary) } else { button }
                 }
+                Button(L.text("去看看"), action: open)
                 if busy { ProgressView().controlSize(.small) }
             }
-            .padding(.leading, 52).padding(.trailing, 10).padding(.bottom, 12)
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.youGround, in: RoundedRectangle(cornerRadius: Radius.pane))
     }
 
-    private func summary(_ e: InboxEntry, now: Double) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(e.title).font(.text.weight(.medium)).lineLimit(2)
-            if !e.text.isEmpty { Text(e.text).font(.note).foregroundStyle(.secondary).lineLimit(2) }
-            Text(verbatim: [e.teamName, e.runTitle, e.sub, e.ts > 0 ? L.ago(e.ts, now) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.fine).foregroundStyle(.secondary).lineLimit(1)
-        }
-    }
+    private var detail: String { [entry.text, entry.sub].filter { !$0.isEmpty }.joined(separator: "\n") }
 
-    private func teamName(_ r: JSON) -> String {
-        store.team(r["snapshot"]["team"]["id"].str)?.name ?? r["workdir"].str
-    }
+    private func open() { store.open(.record(entry.run, entry.owner)) }
+    private func snooze(_ until: Date) { Task { await store.inbox.snooze(entry.key, until: until, store: store) } }
 
     private static func tomorrowMorning() -> Date {
         let cal = Calendar.current

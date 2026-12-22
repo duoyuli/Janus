@@ -56,11 +56,11 @@ package struct TourStep: Equatable {
                      title: L.text("两分钟看懂 Janus"),
                      text: L.text("用一份演示数据走一遍：你随口答应的一件事，怎样变成一支 Agent 团队交回来、经过验收的结果。演示不连模型、不花 token，也不碰你的任何东西，随时可以退出。")),
             TourStep(id: .sidebar, chapter: .steward, frame: "start", target: .sidebar, action: nil,
-                     title: L.text("Janus 有三块"),
-                     text: L.text("管家是只为你工作的助理；团队是一支分工协作的 Agent 团队；对话是你和一个 Agent 一对一。最上面的收件箱汇总所有等你处理的事。")),
+                     title: L.text("在项目里做事，管家只为你工作"),
+                     text: L.text("项目就是你电脑上的一个文件夹，在里面选一个人是对话，选几个人是团队。管家是只为你工作的助理。收件箱汇总所有等你处理的事。")),
             TourStep(id: .followUp, chapter: .steward, frame: "start", target: .followUp, action: nil,
                      title: L.text("管家记得你答应过什么"),
-                     text: L.text("你在 Claude Code 里答应过别人一件事。管家读到了，记成一条跟进，到期会提醒你，还看出这件事该交给哪个团队。")),
+                     text: L.text("你在 Claude Code 里答应过别人一件事。管家读到了，记成一条跟进，到期会提醒你，还看出这件事该交给哪个项目。")),
             TourStep(id: .send, chapter: .steward, frame: "start", target: .followUpSend, action: .sendFollowUp,
                      title: L.text("一键交给团队"),
                      text: L.text("管家已经把它写成了目标。点「派给 \(team)」，看一眼目标，再点「派出」。")),
@@ -75,7 +75,7 @@ package struct TourStep: Equatable {
                      text: L.text("负责人能定的自己定，遇到只有你能回答的才问你。选一个选项，点「提交」。")),
             TourStep(id: .inbox, chapter: .inbox, frame: "delivered", target: .inboxEntry, action: nil,
                      title: L.text("等你的事都在收件箱"),
-                     text: L.text("所有团队要你审批的、回答的、交付了等你验收的，都汇总在这里。")),
+                     text: L.text("要你审批的、回答的、交付了等你验收的，不管在哪个项目，都汇总在这里。")),
             TourStep(id: .open, chapter: .inbox, frame: "delivered", target: .inboxEntry, action: .openRun,
                      title: L.text("任务交付了"),
                      text: L.text("刚才那个目标做完了，等你验收。点开它。")),
@@ -84,7 +84,7 @@ package struct TourStep: Equatable {
                      text: L.text("交付卡片里，每条验收标准都附上了证据：跑过的测试、改过的文件。看过了点「验收」，任务就完成了；不满意就让负责人改。")),
             TourStep(id: .end, chapter: nil, frame: "accepted", target: nil, action: nil,
                      title: L.text("这就是 Janus 的一圈"),
-                     text: L.text("管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。想自己动手时，在「对话」里和一个 Agent 一对一。接下来配好你自己的 Agent，就能开始。")),
+                     text: L.text("管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。小事只选一个 Agent，和它一对一聊着做。接下来配好你自己的 Agent，就能开始。")),
         ]
     }
 }

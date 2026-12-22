@@ -1,0 +1,414 @@
+import Foundation
+import JanusBase
+import JanusDesign
+import JanusPeople
+import JanusPlatform
+import JanusSettings
+import JanusState
+import JanusWire
+import Observation
+import SwiftUI
+
+/// How the person keeps the sidebar on this Mac: open or not, grouped by project or by state,
+/// which groups are folded, and which list everything that was done in them.
+@Observable @MainActor
+package final class SidebarModel: StreamListener {
+    package enum Grouping: String { case project, state }
+
+    /// A group whose records can all be listed.
+    enum Whole: Hashable {
+        case project(String), loose
+
+        var list: String {
+            switch self {
+            case .project(let id): "/api/records?project=\(API.q(id))"
+            case .loose: "/api/records?loose=1"
+            }
+        }
+    }
+
+    package var open = !UserDefaults.janus.bool(forKey: "janus.sidebarClosed") {
+        didSet { UserDefaults.janus.set(!open, forKey: "janus.sidebarClosed") }
+    }
+    var grouping = Grouping(rawValue: UserDefaults.janus.string(forKey: "janus.sidebarGrouping") ?? "") ?? .project {
+        didSet { UserDefaults.janus.set(grouping.rawValue, forKey: "janus.sidebarGrouping") }
+    }
+    private(set) var folded = Set(UserDefaults.janus.stringArray(forKey: "janus.sidebarFolded") ?? []) {
+        didSet { UserDefaults.janus.set(folded.sorted(), forKey: "janus.sidebarFolded") }
+    }
+    /// What the groups asked to list everything have read, a page at a time.
+    private(set) var whole: [Whole: RecordPager] = [:]
+    private let api: API
+
+    init(api: API) { self.api = api }
+
+    func fold(_ id: String) {
+        if folded.contains(id) { folded.remove(id) } else { folded.insert(id) }
+    }
+
+    /// List everything done in `group`.
+    func showAll(_ group: Whole) async {
+        guard whole[group] == nil else { return }
+        let pager = RecordPager(list: group.list, api: api)
+        await pager.refresh()
+        whole[group] = pager
+    }
+
+    package func heard(_ notice: StreamNotice) async {}
+    package func readAll() async {}
+    package func listsRead() async { for pager in whole.values { await pager.refresh() } }
+}
+
+/// The left of the window: where to start something, what waits, the steward, then the projects
+/// with what was last done in each, as the server lays them out (`GET /api/sidebar`).
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
+struct Sidebar: View {
+    let stores: AppStores
+    private var store: AppStore { stores.root }
+    private var model: SidebarModel { stores.sidebar }
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The window's own buttons are drawn over the start of this row.
+            HStack {
+                Spacer()
+                IconButton(symbol: "sidebar.left", label: L.text("收起侧栏"), color: .faint) { model.open = false }
+            }
+            .frame(height: 34).contentShape(Rectangle()).gesture(WindowDragGesture())
+            .padding(.bottom, 8)
+            entries
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    switch model.grouping {
+                    case .project: byProject
+                    case .state: byState
+                    }
+                }
+                .padding(.bottom, 10)
+                .animation(still ? nil : Motion.quick, value: store.sidebar.rows.map(\.id) + model.folded.sorted())
+            }
+            .scrollIndicators(.never)
+            SidebarNotices(stores: stores)
+            SidebarRow(title: L.text("设置"), help: L.text("设置（⌘,）"), action: { store.openSettings(store.settingsTab) }) {
+                Image(systemName: "gearshape").font(.system(size: 14))
+            } trail: {
+                Text(store.serviceLostAt == nil ? L.text("服务已连接") : L.text("服务没有应答"))
+                    .help(L.text("Janus 服务地址：\(store.serviceURL.host ?? ""):\(String(store.serviceURL.port ?? 80))"))
+            }
+            .padding(.top, 6)
+        }
+        .padding(8)
+        .frame(width: Self.width)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    static let width: CGFloat = 268
+
+    @ViewBuilder private var entries: some View {
+        let steward = stores.steward
+        SidebarRow(title: L.text("新建"), selected: store.screen == .start(.anywhere), help: L.text("说一件要做的事（⌘N）"), action: { store.open(.start(.anywhere)) }) {
+            Image(systemName: "plus").font(.system(size: 14))
+        }
+        SidebarRow(title: L.text("收件箱"), selected: store.screen == .inbox, waiting: store.inbox.pending.count, action: { store.open(.inbox) }) {
+            Image(systemName: "tray").font(.system(size: 14))
+        }
+        SidebarRow(title: steward.stewardName, selected: store.screen == .steward, waiting: steward.view?["waiting"].int ?? 0, action: { store.open(.steward) }) {
+            StewardMark(working: steward.view?["working"].string != nil)
+        }
+        .task { if !steward.read.asked { await steward.loadSteward() } }
+        SidebarHead(title: model.grouping == .project ? L.text("项目") : L.text("按状态")) {
+            IconButton(symbol: "line.3.horizontal.decrease", label: model.grouping == .project ? L.text("改为按状态分组") : L.text("改为按项目分组"), color: .faint) {
+                model.grouping = model.grouping == .project ? .state : .project
+            }
+            IconButton(symbol: "plus", label: L.text("新建项目"), color: .faint) { store.show(.newProject) }
+        }
+    }
+
+    // MARK: By project
+
+    @ViewBuilder private var byProject: some View {
+        let side = store.sidebar
+        if side.projects.isEmpty && side.cloning.isEmpty {
+            Text(L.text("还没有项目。")).foregroundStyle(Color.faint).padding(.horizontal, 8).padding(.vertical, 4)
+        }
+        ForEach(side.cloning) { CloningRow(store: store, clone: $0) }
+        ForEach(side.projects) { p in
+            ProjectHead(stores: stores, group: p, folded: model.folded.contains(p.id))
+            if !model.folded.contains(p.id) { inside(p) }
+        }
+        SidebarHead(title: L.text("临时对话")) {
+            IconButton(symbol: "plus", label: L.text("新建临时对话"), color: .faint) { store.open(.start(.loose)) }
+        }
+        rows(side.loose, more: side.looseMore, all: .loose)
+        ForEach(side.removed) { p in
+            SidebarHead(title: L.text("\(p.name)（已移除）")) {}
+            rows(p.records, more: p.more, all: .project(p.id))
+        }
+    }
+
+    @ViewBuilder private func inside(_ p: SidebarView.Group) -> some View {
+        if let l = p.loops {
+            SidebarRow(title: L.text("值班"), selected: store.screen == .loops(p.id), waiting: l.waiting, action: { store.open(.loops(p.id)) }) {
+                Image(systemName: "clock").font(.system(size: 13))
+            } trail: {
+                Text(l.line)
+            }
+        }
+        if p.records.isEmpty && p.more == 0 {
+            SidebarRow(title: L.text("还没有内容，从这里开始"), faint: true, action: { store.open(.start(.project(p.id))) }) { EmptyView() }
+        }
+        rows(p.records, more: p.more, all: .project(p.id))
+    }
+
+    /// The records of a group: those the server lists, or every one once asked for, read on at the end.
+    @ViewBuilder private func rows(_ listed: [RecordRow], more: Int, all: SidebarModel.Whole) -> some View {
+        if let pager = model.whole[all] {
+            ForEach(pager.records) { row($0) }
+            if let problem = pager.problem {
+                ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.vertical, 6)
+            } else if pager.more {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6).onAppear { Task { await pager.loadMore() } }
+            }
+        } else {
+            ForEach(listed) { row($0) }
+            if more > 0 {
+                SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, action: { Task { await model.showAll(all) } }) { EmptyView() }
+            }
+        }
+    }
+
+    // MARK: By state
+
+    @ViewBuilder private var byState: some View {
+        ForEach(store.sidebar.byState) { g in
+            SidebarHead(title: g.name) {}
+            ForEach(g.records) { row($0, project: true) }
+            if g.more > 0 {
+                Text(L.text("更早的在各个项目里")).font(.note).foregroundStyle(Color.faint).padding(.leading, 34).padding(.vertical, 5)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false) -> some View {
+        if store.renaming == r.id {
+            RenameField(title: r.title, commit: { t in Task { await store.rename(r.id, owner: r.owner, to: t) } }, cancel: { store.renaming = nil })
+                .padding(.vertical, 1)
+        } else {
+            SidebarRow(title: r.title, selected: store.shownRun == r.id, bright: r.waiting > 0 || r.atWork,
+                       help: [r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
+                       action: { store.open(.record(r.id, r.owner)) }) {
+                PeopleDots(r.people, pace: r.pace)
+            } trail: {
+                Text(r.time).fontWeight(r.waiting > 0 ? .semibold : .regular).foregroundStyle(r.waiting > 0 ? Color.you : .faint)
+            }
+            .contextMenu { RecordMenu(store: store, record: r) }
+        }
+    }
+}
+
+extension RecordRow {
+    /// How its people's mark moves.
+    var pace: PeopleDots.Pace { atWork ? .working : waiting > 0 ? .waiting : .quiet }
+}
+
+/// The steward's mark: a gate with its seam, the app's own; it blinks while the steward works.
+private struct StewardMark: View {
+    let working: Bool
+
+    var body: some View {
+        Image(nsImage: MenuBarMark.image).resizable().frame(width: 15, height: 15)
+            .overlay(alignment: .topTrailing) {
+                if working { Blink(color: .ink).frame(width: 5, height: 5).clipShape(Circle()).offset(x: 3, y: -2) }
+            }
+    }
+}
+
+/// One line of the sidebar: a mark, the words, a quiet end. The page it opens is lit.
+struct SidebarRow<Lead: View, Trail: View>: View {
+    let title: String
+    var selected = false
+    /// How many things there wait on the person.
+    var waiting = 0
+    /// It is at work or waits, so its words stand out of the rest.
+    var bright = false
+    var faint = false
+    var help = ""
+    let action: () -> Void
+    @ViewBuilder var lead: Lead
+    @ViewBuilder var trail: Trail
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                lead.frame(width: 16).foregroundStyle(selected ? Color.ink : .dim)
+                Text(title).lineLimit(1).truncationMode(.tail)
+                    .foregroundStyle(faint ? Color.faint : selected || bright ? Color.ink : .dim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                trail.font(.fine).foregroundStyle(Color.faint).lineLimit(1).fixedSize()
+                if waiting > 0 {
+                    Text(verbatim: "\(waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you)
+                        .accessibilityLabel(L.text("\(waiting) 件待处理"))
+                }
+            }
+            .padding(.leading, 9).padding(.trailing, 8).frame(minHeight: 32)
+            .background(selected ? Color.ink.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverable(Radius.control)
+        .help(help)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+extension SidebarRow where Trail == EmptyView {
+    init(title: String, selected: Bool = false, waiting: Int = 0, bright: Bool = false, faint: Bool = false, help: String = "", action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
+        self.init(title: title, selected: selected, waiting: waiting, bright: bright, faint: faint, help: help, action: action, lead: lead, trail: { EmptyView() })
+    }
+}
+
+/// The name of a part of the sidebar, with its own actions at the end.
+struct SidebarHead<Actions: View>: View {
+    let title: String
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(title).font(.note).foregroundStyle(Color.faint).lineLimit(1).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            actions
+        }
+        .padding(.leading, 8).padding(.trailing, 2)
+        .frame(minHeight: 26).padding(.top, 14).padding(.bottom, 2)
+    }
+}
+
+/// A project's name over what was done in it: a click opens its page, the plus starts something there.
+private struct ProjectHead: View {
+    let stores: AppStores
+    let group: SidebarView.Group
+    let folded: Bool
+    @Local private var adding = false
+    private var store: AppStore { stores.root }
+
+    var body: some View {
+        let on = store.screen == .project(group.id) || store.screen == .start(.project(group.id)) || store.screen == .memory(group.id)
+        HStack(spacing: 0) {
+            Button { stores.sidebar.fold(group.id) } label: {
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.faint)
+                    .rotationEffect(.degrees(folded ? -90 : 0))
+                    .frame(width: 26, height: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(folded ? L.text("展开 \(group.name)") : L.text("折叠 \(group.name)"))
+            Button { store.open(.project(group.id)) } label: {
+                Text(group.name).font(.strong).lineLimit(1).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).padding(.leading, 4).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if folded, group.waiting > 0 {
+                Text(verbatim: "\(group.waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
+            }
+            IconButton(symbol: "plus", label: L.text("在 \(group.name) 里新建"), color: .faint) { adding.toggle() }
+                .picker(isPresented: $adding, width: 270) {
+                    PickSection(L.text("在 \(group.name) 里新建"))
+                    PickRow(title: L.text("对话或团队任务"), detail: L.text("选一个人是对话，选几个人是团队")) {
+                        adding = false
+                        store.open(.start(.project(group.id)))
+                    } lead: { Image(systemName: "plus").frame(width: 20) }
+                    PickRow(title: L.text("值班"), detail: L.text("让一个人按时间来看一眼")) {
+                        adding = false
+                        stores.loops.newLoop(in: group.id)
+                    } lead: { Image(systemName: "clock").frame(width: 20) }
+                }
+        }
+        .padding(.trailing, 2)
+        .background(on ? Color.ink.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+        .hoverable(Radius.control)
+        .padding(.top, 4)
+        .contextMenu { if let p = store.project(group.id) { ProjectMenu(stores: stores, project: p) } }
+    }
+}
+
+/// A repository on its way in, or one that did not come.
+private struct CloningRow: View {
+    let store: AppStore
+    let clone: SidebarView.Cloning
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 9) {
+                Group {
+                    if clone.failed { Image(systemName: "exclamationmark.circle").foregroundStyle(Color.del) } else { ProgressView().controlSize(.mini) }
+                }
+                .frame(width: 16)
+                Text(clone.name).font(.strong).lineLimit(1)
+                Spacer(minLength: 6)
+                Text(clone.line).font(.fine).foregroundStyle(Color.faint)
+                IconButton(symbol: "xmark", label: clone.failed ? L.text("去掉") : L.text("取消克隆"), size: 10, color: .faint) {
+                    Task { await store.mutate(.delete, "/api/setup/clones/\(API.q(clone.id))", .null) { await store.loadRuns() } }
+                }
+            }
+            if let why = clone.why { Text(why).font(.fine).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true).padding(.leading, 25) }
+        }
+        .padding(.leading, 9).padding(.trailing, 2).padding(.vertical, 4)
+        .help(clone.path)
+    }
+}
+
+/// What the sidebar says at its foot: a new Janus, news of the library's sources, a service on
+/// another address than configured.
+private struct SidebarNotices: View {
+    let stores: AppStores
+    private var store: AppStore { stores.root }
+
+    var body: some View {
+        let sources = stores.library.sourceUpdates
+        VStack(alignment: .leading, spacing: 4) {
+            UpdateBadge(updater: store.services.updater) { store.openSettings(.updates) }
+            if !sources.isEmpty {
+                Button(L.text("\(sources.count) 个资源来源有更新")) { store.openLibrary(.skill) }
+                    .buttonStyle(.textLink)
+                    .help(sources.map { $0["repo"].str }.joined(separator: L.text("、")) + L.text("：GitHub 上有新的提交，打开资源库更新"))
+            }
+            if let n = store.serverNotice { Text(n).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
+        }
+        .font(.fine).foregroundStyle(Color.dim)
+        .padding(.horizontal, 8)
+    }
+}
+
+/// A new Janus: what became of it, and the click that goes on with it.
+struct UpdateBadge: View {
+    let updater: Updater
+    var open: () -> Void = {}
+
+    var body: some View {
+        switch updater.state {
+        case .available:
+            Button(L.text("Janus \(Updater.label(updater.latest?.version ?? "")) 可以更新"), action: open).buttonStyle(.textLink)
+                .help(L.text("去「设置 › 关于 › 更新」看更新内容并安装"))
+        case .ready:
+            HStack(spacing: 6) {
+                Text(L.text("新版本已下载，没有事在跑时换上"))
+                Spacer(minLength: 0)
+                Button(L.text("现在"), action: open).buttonStyle(.textLink)
+            }
+        case .downloading, .verifying, .relaunching:
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(updater.state.workingText ?? "") }
+        case .failed(let problem) where updater.latest != nil:
+            VStack(alignment: .leading, spacing: 2) {
+                Text(problem.title).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true)
+                // With automatic updates on, a retry waits like any automatic update; otherwise it asks
+                // first when something is at work.
+                Button(L.text("重试更新")) {
+                    Task {
+                        if updater.automatic { await updater.install(now: false) } else if await updater.mayInterrupt() { await updater.install() }
+                    }
+                }.buttonStyle(.textLink)
+            }
+        default:
+            EmptyView()
+        }
+    }
+}

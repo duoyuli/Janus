@@ -31,6 +31,8 @@ struct JanusApp: App {
                 .monospacedDigit()
                 .windowRoot(least: CGSize(width: 980, height: 640))
         }
+        // The page's own bar and the sidebar's top row take the title bar's place.
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1320, height: 860)
         .commands { JanusCommands(model: delegate.model) }
 

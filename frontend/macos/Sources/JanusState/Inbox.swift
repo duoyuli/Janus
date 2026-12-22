@@ -116,6 +116,8 @@ package final class InboxModel {
 
     /// How many of `open` wait in run `id`.
     package func waiting(run id: String) -> Int { byRun[id]?["count"].int ?? 0 }
+    /// Who is in run `id`, the lead first, while something waits there.
+    package func people(run id: String) -> [Person] { byRun[id]?["people"].array.map(Person.init) ?? [] }
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     /// The folded sections of the inbox page; runs at work start folded every time.
     package var showLater = false

@@ -103,9 +103,9 @@ package final class Tour {
             // The verifier at work; otherwise the conversation with the lead, which ends with what
             // waits on the person (the question above the composer, the delivery's card).
             if s.id == .work, let working = await until({ run.shown.orderedSubtasks.last }) {
-                run.showSession(working.id)
+                run.sessionTab = working.id
             } else {
-                run.showSession(nil)
+                run.sessionTab = nil
             }
         case .inbox, .open, .end:
             store.present(.inbox)

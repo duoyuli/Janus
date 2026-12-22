@@ -1,7 +1,7 @@
 import AppKit
 import JanusBase
 import JanusDesign
-import JanusPlatform
+import JanusProjects
 import JanusSettings
 import JanusSolos
 import JanusState
@@ -9,36 +9,53 @@ import JanusSteward
 import JanusWire
 import SwiftUI
 
-/// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
+/// The window: the sidebar, and beside it the page it opened, in a pane of its own under its bar.
+/// Settings take the whole window while they show. Laid out by hand, not a split view: the bar over
+/// the page and the sidebar's top row take the title bar's place.
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct MainView: View {
     let stores: AppStores
-    private var teams: TeamsStore { stores.teams }
-    private var agents: AgentsStore { stores.agents }
-    private var hostEnv: HostEnvStore { stores.hostEnv }
-    private var library: LibraryStore { stores.library }
-    private var loops: LoopsStore { stores.loops }
-    private var memory: MemoryStore { stores.memory }
-    private var chats: ChatsStore { stores.chats }
-    private var steward: StewardStore { stores.steward }
     /// The demonstration these pages show, if they are its (`TourView`).
     var tour: Tour?
     private var store: AppStore { stores.root }
+    private var side: SidebarModel { stores.sidebar }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
-            split
-            // Settings float over the window in a centered panel instead of opening another one;
-            // closing them shows the screen that was there, unchanged.
+            HStack(spacing: 0) {
+                if side.open {
+                    Sidebar(stores: stores)
+                        .probedPage(.sidebar)
+                        .tourSpot(.sidebar, store.tourStage)
+                        .tourLayer(tour, card: false)
+                        .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                }
+                page
+                    .environment(\.sidebarToggle, reopen)
+                    .detailPage()
+                    .probedPage(.page)
+                    .padding(8).padding(.leading, side.open ? -8 : 0)
+                    .background(alignment: .top) { Color.clear.frame(height: 42).contentShape(Rectangle()).gesture(WindowDragGesture()) }
+                    .tourLayer(tour, card: true)
+            }
+            // The page underneath keeps its place; closing settings shows it as it was.
+            .opacity(store.showingSettings ? 0 : 1)
+            .allowsHitTesting(!store.showingSettings)
+            .accessibilityHidden(store.showingSettings)
             if store.showingSettings {
-                SettingsView(store: store, agents: agents, hostEnv: hostEnv, library: library) { StewardSettingsView(store: store, steward: steward) }
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
+                SettingsView(store: store, agents: stores.agents, hostEnv: stores.hostEnv, library: stores.library) {
+                    StewardSettingsView(store: store, steward: stores.steward)
+                }
+                .transition(.opacity)
             }
         }
+        .background(Color.base)
+        .ignoresSafeArea()
         .animation(Motion.quick(reduceMotion), value: store.showingSettings)
-        // What the app tells the person comes in at the top right, above the settings too, the
-        // way the system's notifications do; never from below, over what they are working on. Only
-        // the notice is animated, not the window under it.
+        .animation(Motion.quick(reduceMotion), value: side.open)
+        // What the app tells the person comes in at the top right, above the settings too, never
+        // over what they are working on below. Only the notice is animated, not the window under it.
         // What went wrong stays under it until it is closed (`ProblemStack`).
         .overlay(alignment: .topTrailing) {
             VStack(alignment: .trailing, spacing: 8) {
@@ -49,7 +66,7 @@ struct MainView: View {
                 ProblemStack(store: store)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
-            .padding(.top, 12).padding(.trailing, 16)
+            .padding(.top, 54).padding(.trailing, 20)
             .animation(Motion.quick(reduceMotion), value: store.toast)
             .animation(Motion.quick(reduceMotion), value: store.problems)
         }
@@ -57,394 +74,35 @@ struct MainView: View {
         .sheet(item: Binding(get: { store.sheet }, set: { if $0 == nil { store.closeSheet() } })) { sheet in
             SheetRouter(stores: stores, sheet: sheet)
         }
-        .tint(Color.ink)
         .disclosureGroupStyle(.row)
     }
 
-    private var split: some View {
-        NavigationSplitView {
-            Sidebar(store: store, teams: teams, library: library, loops: loops, chats: chats, steward: steward)
-                .probedPage(.sidebar)
-                .tourSpot(.sidebar, store.tourStage)
-                .tourLayer(tour, card: false)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
-        } detail: {
-            // The toolbar goes on a container that stays the same view whatever page is shown: on
-            // the page itself, a conversation following a streaming reply jumped back a few
-            // points at a time (the chats end-to-end scenario checks it).
-            ZStack {
-                detail
-                    .detailPage()
-                    .probedPage(.page)
-                    .background(Color.pane)
-            }
-            .tourLayer(tour, card: true)
-            // One way back and forth on every page, as in Finder: ⌘[ and ⌘] do the same.
-            .toolbar {
-                ToolbarItemGroup(placement: .navigation) {
-                    Button { store.back() } label: { Label(L.text("返回"), systemImage: "chevron.backward") }
-                        .disabled(!store.canGoBack)
-                        .help(L.text("返回（⌘[）"))
-                    Button { store.goForward() } label: { Label(L.text("前进"), systemImage: "chevron.forward") }
-                        .disabled(store.forwardStack.isEmpty)
-                        .help(L.text("前进（⌘]）"))
-                }
-            }
-        }
+    /// What a page's bar offers while the sidebar is away.
+    private var reopen: (@MainActor () -> Void)? {
+        if side.open { return nil }
+        return { [side] in side.open = true }
     }
 
-    @ViewBuilder private var detail: some View {
+    @ViewBuilder private var page: some View {
         switch store.screen {
+        case .start(let place):
+            // A Janus without a project starts with one; what is asked for in a place of its own opens there.
+            if place == .anywhere && store.projects.isEmpty { FirstView(stores: stores) }
+            else { StartView(store: store, start: stores.start, place: place) }
         case .inbox:
             InboxView(stores: stores)
-        case .newChat:
-            NewChatView(store: store, chats: chats)
         case .steward:
-            StewardView(store: store, steward: steward)
-        case .home(let id):
-            if let team = store.team(id) { HomeView(store: store, teams: teams, agents: agents, loops: loops, memory: memory, chats: chats, steward: steward, team: team).id(id) }
-            else if let past = teams.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, teams: teams, loops: loops, steward: steward, team: past) }
-            else { NoTeamView(stores: stores) }
+            StewardView(store: store, steward: stores.steward)
+        case .project(let id):
+            if let p = store.project(id) { ProjectView(stores: stores, project: p).id(id) } else { RemovedProjectView(store: store, project: id).id(id) }
+        case .loops(let id):
+            if let p = store.project(id) { LoopsView(store: store, loops: stores.loops, project: p).id(id) } else { RemovedProjectView(store: store, project: id).id(id) }
+        case .memory(let id):
+            if let p = store.project(id) { MemoryView(store: store, memory: stores.memory, project: p).id(id) } else { RemovedProjectView(store: store, project: id).id(id) }
         case .run, .solo:
-            if let run = store.run { RecordPage(run: run, loops: loops, memory: memory) }
-        case .newTeam:
-            NoTeamView(stores: stores)
+            if let run = store.run { RecordPage(run: run, loops: stores.loops, memory: stores.memory) }
         case nil:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-/// The sidebar in three parts: the inbox at the top (across everything, always in sight), then the
-/// teams (one row each: its members, Loops and run records are on its page) and the chats with
-/// one digital employee, which follow one another in one scrolling list. Chats lead with the
-/// employee they are with.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
-struct Sidebar: View {
-    let store: AppStore
-    let teams: TeamsStore
-    let library: LibraryStore
-    let loops: LoopsStore
-    let chats: ChatsStore
-    let steward: StewardStore
-
-    var body: some View {
-        let current = store.currentTeam
-        // The inbox stays in sight; the two histories follow one another and scroll together, so a
-        // short run list leaves no gap above the chats. Laid out by hand rather than in a List, so
-        // headings, cards and records line up with the inbox.
-        // Calm, like a source list: grey section labels instead of icons and rules, one line per
-        // item, the open one on a white card.
-        VStack(alignment: .leading, spacing: 0) {
-            InboxButton(store: store).padding(.top, 10)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 1) {
-                    // The person's own steward: a section of its own, apart from teams and chats.
-                    SidebarHeading(title: L.text("管家"))
-                    StewardButton(store: store, steward: steward)
-                    // Every team, one row each: a click opens it (its run records are on its
-                    // page), the plus makes a new one.
-                    SidebarHeading(title: L.text("团队"), plus: L.text("新建团队…")) {
-                        store.editingTeam = AppStore.blankTeam
-                    }
-                    ForEach(store.teams, id: \.self) { team in
-                        TeamRow(store: store, teams: teams, loops: loops, chats: chats, team: team, current: team.id == current?.id)
-                    }
-                    // Deleted teams whose runs stay, so those runs are still found.
-                    ForEach(teams.pastTeams, id: \.self) { team in
-                        let open: Bool = { if case .home(let id) = store.screen { return id == team["id"].str } else { return false } }()
-                        SidebarItem(title: L.text("\(team["name"].str)（已删除）"), selected: open, help: L.text("已删除的团队，留下 \(team["runs"].int ?? 0) 个任务记录"),
-                                    action: { store.open(.home(team["id"].str)) }) {
-                            InitialMark(text: team["name"].str, selected: open).opacity(0.6)
-                        }
-                        .foregroundStyle(.secondary)
-                    }
-                    SidebarHeading(title: L.text("对话"), plus: L.text("新对话：和一个 Agent 或数字员工一对一聊（⌥⌘N）")) { store.open(.newChat) }
-                    chatRows()
-                }
-                .padding(.bottom, 10)
-                // A team or chat that comes or goes slides in or out; the rest stays put.
-                .animation(Motion.quick, value: store.teams.map(\.id) + store.chats.map { $0["id"].str })
-            }
-        }
-        .background(Color.base.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Dot(tone: .green)
-                    Text(L.text("服务已连接"))
-                        .font(.fine).foregroundStyle(.secondary)
-                        .help(L.text("Janus 服务地址：\(store.serviceURL.host ?? ""):\(String(store.serviceURL.port ?? 80))"))
-                    Spacer()
-                    Button { store.openSettings(store.settingsTab) } label: { Label(L.text("设置"), systemImage: "gearshape") }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help(L.text("设置（⌘,）"))
-                }
-                UpdateBadge(updater: store.services.updater) { store.openSettings(.updates) }
-                if !library.sourceUpdates.isEmpty {
-                    Button { store.openLibrary(.skill) } label: {
-                        Label(L.text("\(library.sourceUpdates.count) 个资源来源有更新"), systemImage: "arrow.down.circle")
-                            .font(.fine).foregroundStyle(Color.ink)
-                    }
-                    .buttonStyle(.plain)
-                    .help(library.sourceUpdates.map { $0["repo"].str }.joined(separator: L.text("、")) + L.text("：GitHub 上有新的提交，打开资源库更新"))
-                }
-                if let n = store.serverNotice { Text(n).font(.fine).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color.base)
-        }
-    }
-
-    private func shown(_ id: String) -> Bool { store.shownRun == id }
-
-    /// The chats: who each one is with, its title (the person's, else its first message), the steward's name on one it started,
-    /// and a count when something waits on the person; not whether its session is open, which comes
-    /// and goes (issue #12). Every one of them: scrolling to the last reads the next page.
-    @ViewBuilder private func chatRows() -> some View {
-        ForEach(store.chats, id: \.self) { c in
-            let member = c["snapshot"]["members"][0]
-            let waiting = store.inbox.waiting(run: c["id"].str)
-            let (label, _) = runLabel(c)
-            let project = c["project"].string
-            let chat = ChatPlace(c)
-            let place = project.map { " · \($0)" } ?? ""
-            let bySteward = RunOrigin(c["origin"].str) == .steward
-            let by = bySteward ? " · " + L.text("\(steward.stewardName) 开的") : ""
-            let trailing = [project, bySteward ? steward.stewardName : nil].compactMap { $0 }.joined(separator: " · ")
-            if store.renaming == c["id"].str {
-                RenameField(title: c["title"].str,
-                            commit: { title in Task { await store.rename(c["id"].str, owner: .solo, to: title) } },
-                            cancel: { store.renaming = nil })
-                    .padding(.horizontal, 10).padding(.vertical, 2)
-            } else {
-                SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, trailing: trailing.isEmpty ? nil : trailing,
-                            help: "\(member["name"].str)\(place)\(by) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
-                            accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
-                            action: { store.open(.solo(c["id"].str)) }) {
-                    if chat.with == .agent {
-                        AgentMark(selected: shown(c["id"].str))
-                    } else {
-                        InitialMark(text: member["name"].str, selected: shown(c["id"].str))
-                    }
-                }
-                .contextMenu {
-                    Button(L.text("重命名")) { store.renaming = c["id"].str }
-                    Divider()
-                    if chat.dir == .project {
-                        Button(L.text("在这个项目里开新对话")) { chats.chatIn(c["workdir"].str) }
-                        Divider()
-                    }
-                    Button(L.text("删除对话…"), role: .destructive) { Task { await store.deleteRun(c["id"].str) } }
-                }
-                .onAppear { if c == store.chats.last { Task { await store.chatList.loadMore() } } }
-            }
-        }
-        if let problem = store.chatList.problem {
-            ProblemNote(problem: problem, store: store) { await store.chatList.retry() }.padding(.vertical, 6)
-        } else if store.chatList.more {
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6)
-        }
-    }
-}
-
-/// A name's first character in a thin rounded outline: the line-icon look for items that have no
-/// icon of their own (teams, the employee of a chat).
-struct InitialMark: View {
-    let text: String
-    let selected: Bool
-
-    var body: some View {
-        Text(String(text.prefix(1)).uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .frame(width: 17, height: 17)
-            .foregroundStyle(selected ? Color.ink : Color.dim)
-            .overlay(RoundedRectangle(cornerRadius: Radius.chip).strokeBorder(selected ? Color.ink.opacity(0.7) : Color.dim.opacity(0.6), lineWidth: 1.1))
-            .accessibilityHidden(true)
-    }
-}
-
-/// A first step's number in a small circle, or a tick once it is done.
-struct StepMark: View {
-    let n: Int
-    let done: Bool
-
-    var body: some View {
-        Text(done ? "✓" : "\(n)")
-            .font(.fine.weight(.bold))
-            .frame(width: 18, height: 18)
-            .background((done ? Color.add : Color.dim).opacity(0.18), in: Circle())
-            .accessibilityLabel(done ? L.text("已完成") : L.text("第 \(n) 步"))
-    }
-}
-
-/// 「开始使用 Janus」 (Get Started): steps still missing before a first run can start.
-struct GetStartedBar: View {
-    let store: AppStore
-    let agents: AgentsStore
-    var body: some View {
-        let steps = store.getStarted
-        if !steps.allSatisfy(\.done) {
-            Card {
-                HStack(spacing: 14) {
-                    Text(L.text("开始使用 Janus")).font(.strong)
-                    ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                        StepMark(n: i + 1, done: s.done)
-                        Text(s.text).foregroundStyle(s.done ? .secondary : .primary).padding(.leading, -9)
-                    }
-                    Spacer()
-                    AgentSetupButton(store: store, agents: agents, place: .home)
-                    if let next = steps.first(where: { !$0.done }) {
-                        Button(next.text) { store.take(next.step) }
-                            .buttonStyle(.primary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-struct NoTeamView: View {
-    let stores: AppStores
-    private var agents: AgentsStore { stores.agents }
-    private var store: AppStore { stores.root }
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                GetStartedBar(store: store, agents: agents)
-                EmptyState(title: L.text("还没有团队"), detail: L.text("团队 = 一个目录 + 一组数字员工")) {
-                    HStack {
-                        Button(L.text("新建团队")) { store.editingTeam = AppStore.blankTeam }
-                            .buttonStyle(.primary)
-                        Button(L.text("先看一次演示")) { stores.startTour() }
-                    }
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: 860)
-        }
-        .navigationTitle(L.text("新建团队"))
-    }
-}
-
-/// A new Janus in the sidebar: one click opens the updates pane, the progress while it installs,
-/// or why it failed.
-struct UpdateBadge: View {
-    let updater: Updater
-    var open: () -> Void = {}
-
-    var body: some View {
-        switch updater.state {
-        case .available:
-            Button { open() } label: {
-                Label(L.text("Janus \(Updater.label(updater.latest?.version ?? "")) 可以更新"), systemImage: "arrow.down.app.fill")
-                    .font(.fine.weight(.semibold)).foregroundStyle(Color.ink)
-            }
-            .buttonStyle(.plain)
-            .help(L.text("去「设置 › 关于 › 更新」看更新内容并安装"))
-        case .ready:
-            Button { open() } label: {
-                Label(L.text("Janus \(Updater.label(updater.latest?.version ?? "")) 已下载，空闲时更新"), systemImage: "arrow.down.app")
-                    .font(.fine).foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help(L.text("没有任务和对话在跑时自动重开换上；去「设置 › 关于 › 更新」可以现在更新"))
-        case .downloading, .verifying, .relaunching:
-            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(updater.state.workingText ?? "").font(.fine).foregroundStyle(.secondary) }
-        case .failed(let problem) where updater.latest != nil:
-            VStack(alignment: .leading, spacing: 2) {
-                Text(problem.title).font(.fine).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true)
-                // With automatic updates on, a retry waits like any automatic update; otherwise it asks
-                // first when runs are at work.
-                Button(L.text("重试更新")) {
-                    Task {
-                        if updater.automatic { await updater.install(now: false) } else if await updater.mayInterrupt() { await updater.install() }
-                    }
-                }.buttonStyle(.link).font(.fine)
-            }
-        default:
-            EmptyView()
-        }
-    }
-}
-
-/// The global inbox: everything across teams that waits on the person. It sits above the
-/// team card because it is personal and spans every team, not part of the one open.
-struct InboxButton: View {
-    let store: AppStore
-
-    private var on: Bool {
-        if case .inbox = store.screen { return true }
-        return false
-    }
-
-    var body: some View {
-        let n = store.inbox.pending.count
-        SidebarItem(title: L.text("收件箱"), selected: on, waiting: n, help: L.text("所有团队的待处理"),
-                    accessibility: n > 0 ? L.text("所有团队，\(n) 件待处理") : L.text("所有团队"),
-                    action: { store.open(.inbox) }) {
-            Image(systemName: "tray").foregroundStyle(on ? Color.ink : Color.dim)
-        }
-    }
-}
-
-/// The steward, by its name, in a section of its own above the teams. Its
-/// proposals waiting for approval are counted; the dot shows while it is at work.
-struct StewardButton: View {
-    let store: AppStore
-    let steward: StewardStore
-
-    private var on: Bool {
-        if case .steward = store.screen { return true }
-        return false
-    }
-
-    var body: some View {
-        SidebarItem(title: steward.stewardName, selected: on, live: steward.view?["working"].string != nil,
-                    help: L.text("你的管家：简报、跟进和个人 Wiki"),
-                    action: { store.open(.steward) }) {
-            Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.ink : Color.dim)
-        }
-        .task { if !steward.read.asked { await steward.loadSteward() } }
-    }
-}
-
-/// One team in the sidebar, on one line led by its initial: a click opens its page (its run
-/// records are there), and a right click sets it up. The current one is highlighted on its page and while
-/// one of its runs is open; how many things its runs wait on the person for is counted.
-struct TeamRow: View {
-    let store: AppStore
-    let teams: TeamsStore
-    let loops: LoopsStore
-    let chats: ChatsStore
-    let team: Team
-    let current: Bool
-    @Environment(\.openURL) private var openURL
-
-    private var shown: Bool {
-        guard current else { return false }
-        switch store.screen {
-        case .home(let id): return id == team.id
-        case .run(let id): return store.runs(of: team).contains { $0["id"].str == id }
-        case .solo(let id): return loops.loops(of: team.id).contains { $0["solo"].str == id }
-        default: return false
-        }
-    }
-
-    // The sidebar lists teams only: a team's Loops are on its page, and count here.
-    var body: some View {
-        let waiting = store.inbox.waiting(team: team.id)
-        let working = teams.workingTeams.contains(team.id)
-        SidebarItem(title: team.name, selected: shown, waiting: waiting, live: working, help: L.tilde(team.path),
-                    accessibility: waiting == 0 ? "" : L.text("\(waiting) 件待处理"),
-                    action: { store.open(.home(team.id)) }) {
-            InitialMark(text: team.name, selected: shown)
-        }
-        .contextMenu {
-            Button(L.text("在这里对话")) { chats.chatIn(team.path) }
-            Button(L.text("团队设置…")) { store.editingTeam = team.json }
-            Button(L.text("在 Finder 中显示")) { openURL(URL(fileURLWithPath: team.path)) }
         }
     }
 }

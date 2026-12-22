@@ -164,26 +164,26 @@
 <a id="inbox"></a>
 ## 收件箱
 
-`GET /api/inbox?lang=<zh|en>` 返回所有团队、所有 Run 等用户处理的事（`Holding::inbox`），已经按用户的推迟和忽略分好：
+`GET /api/inbox?lang=<zh|en>` 返回所有项目、所有 Run 等用户处理的事（`Holding::inbox`），已经按用户的推迟和忽略分好：
 
 ```json
 {
-  "pending": [{ "key": "r1/o9approval", "run": "r1", "runKind": "goal", "owner": "run", "goal": "...", "runTitle": "...", "team": "ws", "teamName": "...", "kind": "approval", "label": "...", "title": "...", "text": "...", "sub": "...", "ts": 0, "canWait": false, "tone": "red", "actions": [] }],
+  "pending": [{ "key": "r1/o9approval", "run": "r1", "runKind": "goal", "owner": "run", "goal": "...", "runTitle": "...", "project": "ws", "projectName": "...", "kind": "approval", "label": "...", "title": "...", "text": "...", "sub": "...", "ts": 0, "canWait": false, "tone": "red", "actions": [] }],
   "later": [{ "key": "r2/delivered-1", "snoozedUntil": 1795700000000, "...": "..." }],
   "nextWake": 1795700000000,
-  "byTeam": { "ws": [{ "run": "r1", "owner": "run", "title": "...", "label": "...", "tone": "red", "entries": ["r1/o9approval"] }, { "run": "lr1", "owner": "solo", "loop": "l1", "title": "...", "label": "2 件事", "tone": "amber", "entries": ["..."] }] },
-  "teamCounts": { "ws": 3 },
-  "byRun": { "r1": { "count": 1, "label": { "text": "1 件待处理", "tone": "amber" } } },
+  "byProject": { "ws": [{ "run": "r1", "owner": "run", "title": "...", "label": "...", "tone": "red", "entries": ["r1/o9approval"] }, { "run": "lr1", "owner": "solo", "loop": "l1", "title": "...", "label": "2 件事", "tone": "amber", "entries": ["..."] }] },
+  "projectCounts": { "ws": 3 },
+  "byRun": { "r1": { "count": 1, "label": { "text": "1 件待处理", "tone": "amber" }, "people": [{ "id": "...", "name": "...", "...": "..." }] } },
   "alerts": [{ "key": "r1/o9approval", "run": "r1", "owner": "run", "title": "...", "body": "..." }, { "key": "c1/reply-42", "run": "c1", "owner": "solo", "title": "Claude 回复了", "body": "对话标题 · 回复的第一行" }]
 }
 ```
 
 - 条目来自需要关注的 Run（排队、进行中、已交付、中断、失败），排队、进行中和已交付的目标、开着的对话、值班和项目记忆的整理读事件，其余只看 Run 的状态；中断和失败的目标的 `text` 是最后一条 `run.interrupted` 或 `run.failed` 说的原因。排队太久（`queue_wait`）、等空位太久（`seat_wait`）和负责人没有动静（`lead_stall`）的 `canWait` 为真；Janus 自己暂停的 Run（`run_paused`）和 Agent 的额度用完（`quota`）不能推迟，处理后消失；对话因为额度用完断掉、还没处理时，关着也读事件。条目和 Run 页的「待处理」出自同一个[视图](#run_view)。`key` 是 `<run id>/<什么>`，请求关闭前不变。
-- 每个条目的 `tone` 是它的颜色（`InboxKind::tone`）：让 Agent 停着等的和失败的 Run 是 `red`，能等的是 `amber`，等你验收的交付和整理好的项目记忆是 `green`（交付有没完成的或结果先没合并时是 `amber`，和 Run 卡片同一条规则 `Review::left_unfinished`；团队「等你处理」那一行的颜色随条目），中断的 Run 是 `gray`。
+- 每个条目的 `tone` 是它的颜色（`InboxKind::tone`）：让 Agent 停着等的和失败的 Run 是 `red`，能等的是 `amber`，等你验收的交付和整理好的项目记忆是 `green`（交付有没完成的或结果先没合并时是 `amber`，和 Run 卡片同一条规则 `Review::left_unfinished`；项目里那一行的颜色随条目），中断的 Run 是 `gray`。
 - `pending` 按到达时间从新到旧；`later` 是推迟的，按回来的时间排；`nextWake` 是下一条推迟的回来的时刻，客户端到时再读一次，不用定时轮询。
-- 条目、`byTeam` 的行和 `alerts` 都带 `owner`（`run` 或 `solo`）：它是目标 Run 的还是 Solo（对话、值班、整理）的，客户端按它打开 `/api/runs/{id}` 或 `/api/solos/{id}`，不从别的字段推断。
-- `byTeam` 按团队 id 给出这个团队的「待处理」：`pending` 里属于它的目标（记录里的团队是它，没有记录团队的按工作目录对上它的目录）和它的值班的条目，每个 Run 一行，顺序和 `pending` 一致；每行带 `run`、`owner`、值班会话的 `loop`（值班 id）、`title`（目标或值班的名字）、`label`（只有一件时是它的徽标，多件时是「N 件事」）、`tone`（各条目的 `tone` 里最要紧的那个：红、黄、绿、灰依次）和按 `key` 列出的 `entries`。对话和项目记忆的整理不归任何团队。团队页、侧栏的数字和收件箱据此一致，客户端不自己分组。
-- `teamCounts` 按团队 id 给出 `byTeam` 各行条目数之和，是侧栏团队旁和团队页「待处理」标题旁的数字。`byRun` 按 Run id 给出 `pending` 里属于它的条目：`count`（条数，侧栏对话旁的数字）和 `label`（`{text, tone}`，「N 件待处理」，警示色，和任务页状态胶囊的说法相同），有条目的 Run 在列表里显示这个胶囊，代替列表行自己的 `label`。没有条目的 Run 和团队不在这两张表里。两者都随收件箱一起读，全局事件流有新事件或 `inbox` 通知时客户端重读收件箱，不另外轮询；客户端不自己数。
+- 条目、`byProject` 的行和 `alerts` 都带 `owner`（`run` 或 `solo`）：它是目标 Run 的还是 Solo（对话、值班、整理）的，客户端按它打开 `/api/runs/{id}` 或 `/api/solos/{id}`，不从别的字段推断。
+- `byProject` 按项目 id 给出 `pending` 里属于它的任务和值班的条目，每个 Run 一行，顺序和 `pending` 一致；每行带 `run`、`owner`、值班会话的 `loop`（值班 id）、`title`（任务或值班的名字）、`label`（只有一件时是它的徽标，多件时是「N 件事」）、`tone`（各条目的 `tone` 里最要紧的那个：红、黄、绿、灰依次）和按 `key` 列出的 `entries`。`projectCounts` 按项目 id 给出各行条目数之和。[侧栏](20261206-http_api_runs.md#sidebar)的数字用的是同一份，客户端不自己分组。
+- `byRun` 按 Run id 给出 `pending` 里属于它的条目：`count`（条数）、`label`（`{text, tone}`，「N 件待处理」，警示色，和任务页状态胶囊的说法相同）和 `people`（谁在做，负责人在前，形状同[记录](20261206-http_api_runs.md#run_list)的 `people`）。没有条目的 Run 和项目不在这几张表里。它们随收件箱一起读，全局事件流有新事件或 `inbox` 通知时客户端重读收件箱，不另外轮询；客户端不自己数。
 - `alerts` 是值得发系统通知的事和通知的文字（`Alert`）：`pending` 里的每一条（标题是条目的标题，正文是 Run 的标题和内容），加上每个对话里等用户接话的回复（`key` 是 `<run id>/reply-<回复的 seq>`，标题是「某某 回复了」，正文是对话标题和回复的第一行）。回复等着的意思是：对话的 Agent 停下了、不是被用户停住的，而且用户在它之后没再说话。客户端只判断要不要弹（见[系统通知](../architecture/20261031-frontend.md#notifications)），不自己挑事、不自己拼字；一条 `key` 从 `alerts` 里消失，就是在某个客户端处理掉了，客户端撤下已发的通知。
 - `POST /api/inbox/marks` 的请求体是 `{"key", "snoozedUntil"?, "ignored"?}`：带 `snoozedUntil`（毫秒）是推迟到那时，只对 `canWait` 的条目生效；`ignored: true` 是不再提醒；两者都没有是拿回来；两者都带返回 400。推迟和忽略只能标收件箱里现在有的条目，没有这一条时返回 404。记录存在服务端的 `inbox_marks` 表，记下条目属于哪个 Run，同一个人在每个客户端看到同一个收件箱。读收件箱不改任何记录：条目消失（在别处处理了、Run 往前走了）后，服务端在后台把它的记录删掉（启动时查一遍全部，之后哪个 Run 的状态变了就查它的标记，每个有标记的 Run 都完整读一遍，不受列表每类 500 条的限制）；删除 Run 时它的记录一并删掉。之后全局事件流发一条 `inbox`。
 - 某一个 Run 的条目读不出来（事件损坏）时只少它的条目，并写进 Janus 日志，收件箱的其余部分照常返回。

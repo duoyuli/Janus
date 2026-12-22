@@ -120,7 +120,7 @@ extension Font {
     /// A page's title.
     package static let display = ui(28, .semibold)
     /// A sheet's or a pane's title.
-    package static let title = ui(19, .semibold)
+    package static let paneTitle = ui(19, .semibold)
     /// A delivery's or a document's title.
     package static let heading = ui(16, .semibold)
     /// A section's title.

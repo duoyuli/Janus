@@ -1,6 +1,7 @@
 import Foundation
 import JanusBase
 import JanusPlatform
+import JanusProjects
 import JanusSettings
 import JanusSolos
 import JanusState
@@ -9,8 +10,9 @@ import JanusWire
 import Observation
 
 /// The stores of one server, as `assemble` builds them: the shared root every page reads, and each
-/// feature's store, registered with the root's global stream. The window's pages take from here the stores they use, and only those. The
-/// demonstration has stores of its own, assembled the same way on its recording (`Tour`).
+/// feature's store, registered with the root's global stream. The window's pages take from here the stores they
+/// use, and only those. The demonstration has stores of its own, assembled the same way on its
+/// recording (`Tour`).
 // @project-doc docs/architecture/20261031-frontend.md#stores
 @Observable @MainActor
 package final class AppStores {
@@ -19,28 +21,28 @@ package final class AppStores {
 
     package let root: AppStore
     package let steward: StewardStore
-    package let chats: ChatsStore
+    package let start: StartStore
     package let loops: LoopsStore
     package let memory: MemoryStore
     package let library: LibraryStore
     package let hostEnv: HostEnvStore
     package let agents: AgentsStore
-    package let teams: TeamsStore
+    package let sidebar: SidebarModel
     /// How stores are built, for the demonstration's.
     @ObservationIgnored let assemble: Assemble
     /// The demonstration shown over the window, on stores of its own (`startTour`).
     package private(set) var tour: Tour?
 
-    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, library: LibraryStore, hostEnv: HostEnvStore, agents: AgentsStore, teams: TeamsStore, assemble: @escaping Assemble) {
+    init(root: AppStore, steward: StewardStore, start: StartStore, loops: LoopsStore, memory: MemoryStore, library: LibraryStore, hostEnv: HostEnvStore, agents: AgentsStore, sidebar: SidebarModel, assemble: @escaping Assemble) {
         self.root = root
         self.steward = steward
-        self.chats = chats
+        self.start = start
         self.loops = loops
         self.memory = memory
         self.library = library
         self.hostEnv = hostEnv
         self.agents = agents
-        self.teams = teams
+        self.sidebar = sidebar
         self.assemble = assemble
     }
 
@@ -52,16 +54,16 @@ package final class AppStores {
         func build(_ api: API, _ permissions: MacPermissions?) -> AppStores {
             let root = AppStore(api: api, services: services, permissions: permissions)
             let steward = StewardStore(root: root)
-            let chats = ChatsStore(root: root)
+            let start = StartStore(root: root)
             let loops = LoopsStore(root: root)
             let memory = MemoryStore(root: root)
             let library = LibraryStore(root: root)
             let hostEnv = HostEnvStore(root: root)
             let agents = AgentsStore(root: root)
-            let teams = TeamsStore(root: root)
-            root.listen([steward, loops, memory, library, teams])
-            root.startsChats = chats
-            return AppStores(root: root, steward: steward, chats: chats, loops: loops, memory: memory, library: library, hostEnv: hostEnv, agents: agents, teams: teams, assemble: build)
+            let sidebar = SidebarModel(api: api)
+            root.listen([steward, loops, memory, library, sidebar])
+            root.startsWork = start
+            return AppStores(root: root, steward: steward, start: start, loops: loops, memory: memory, library: library, hostEnv: hostEnv, agents: agents, sidebar: sidebar, assemble: build)
         }
         return build
     }

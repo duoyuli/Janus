@@ -76,11 +76,6 @@ package final class AppModel {
         await s.run?.read()
     }
 
-    func newGoal() {
-        guard let s = store else { return }
-        if let team = s.currentTeam { s.open(.home(team.id)) } else { s.open(.newTeam) }
-    }
-
     func openLogs() {
         services.effects.open(backend.home.logs)
     }

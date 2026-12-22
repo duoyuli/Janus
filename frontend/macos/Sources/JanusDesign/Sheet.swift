@@ -35,7 +35,7 @@ package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: Vi
             HStack(alignment: .center, spacing: 12) {
                 lead
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.title).lineLimit(1)
+                    Text(title).font(.paneTitle).lineLimit(1)
                     if !subtitle.isEmpty {
                         Text(subtitle).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }

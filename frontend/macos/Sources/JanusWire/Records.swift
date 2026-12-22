@@ -21,6 +21,8 @@ package struct RecordRow: Hashable, Identifiable {
     /// Whether the server lets it be deleted now, and why not.
     package let delete: JSON
     package let createdAt: Double
+    /// The folder it works in.
+    package let folder: String
     let json: JSON
 
     package init(_ j: JSON) {
@@ -38,6 +40,7 @@ package struct RecordRow: Hashable, Identifiable {
         origin = RunOrigin(j["origin"].str)
         delete = j["delete"]
         createdAt = j["createdAt"].double ?? 0
+        folder = j["workdir"].str
     }
 
     package static func == (a: RecordRow, b: RecordRow) -> Bool { a.json == b.json }
@@ -77,6 +80,28 @@ package struct SidebarView: Equatable {
         }
     }
 
+    /// A repository being cloned for a new project, or one that did not come.
+    package struct Cloning: Equatable, Identifiable {
+        package let id: String
+        package let name: String
+        package let path: String
+        package let failed: Bool
+        /// How far it is, in the server's words.
+        package let line: String
+        /// Why it did not come.
+        package let why: String?
+
+        init(_ j: JSON) {
+            id = j["id"].str
+            name = j["name"].str
+            path = j["path"].str
+            failed = j["state"].str == "failed"
+            line = j["line"].str
+            why = j["why"].string
+        }
+    }
+
+    package let cloning: [Cloning]
     package let projects: [Group]
     package let loose: [RecordRow]
     package let looseMore: Int
@@ -85,6 +110,7 @@ package struct SidebarView: Equatable {
     package let byState: [Group]
 
     package init(_ j: JSON = .null) {
+        cloning = j["cloning"].array.map(Cloning.init)
         projects = j["projects"].array.map(Group.init)
         loose = j["loose"].array.map(RecordRow.init)
         looseMore = j["looseMore"].int ?? 0

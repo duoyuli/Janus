@@ -207,12 +207,16 @@ package final class AppStore {
         do { meta = try await api.get("/api/meta") } catch { fail(error) }
     }
 
+    /// How many times the lists were read: a page that lists records of its own reads them again with these.
+    package private(set) var listsReads = 0
+
     package func loadRuns() async {
         // Read again when the global stream says a record changed: an unchanged list leaves the sidebar alone.
         await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }, SidebarView.init)
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
         if let r = run, r.state.run.status == .queued { await r.read() }
+        listsReads += 1
         for listener in listeners { await listener.listsRead() }
     }
 

@@ -1,4 +1,6 @@
 import JanusBase
+import JanusDesign
+import JanusProjects
 import JanusSettings
 import JanusSolos
 import JanusState
@@ -11,7 +13,6 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct SheetRouter: View {
     let stores: AppStores
-    private var teams: TeamsStore { stores.teams }
     private var agents: AgentsStore { stores.agents }
     private var library: LibraryStore { stores.library }
     private var memory: MemoryStore { stores.memory }
@@ -23,8 +24,10 @@ struct SheetRouter: View {
     var body: some View {
         switch sheet {
         case .guide: GuideSheet(stores: stores)
-        case .team(let t): TeamEditor(store: store, teams: teams, original: t)
-        case .sharedContext(let t): SharedContextEditor(store: store, original: t)
+        case .newProject: NewProjectSheet(store: store, start: stores.start)
+        case .project(let p): ProjectSheet(store: store, project: p, steward: steward.mayDispatch(p.id))
+        case .sharedContext(let d): SharedContextSheet(store: store, draft: d)
+        case .preset(let d): PresetSheet(store: store, start: stores.start, original: d)
         case .loop(let l): LoopEditor(store: store, loops: loops, original: l)
         case .memory(let m): MemoryEditor(store: store, memory: memory, original: m)
         case .employee(let e): EmployeeEditor(store: store, agents: agents, original: e)
@@ -34,9 +37,9 @@ struct SheetRouter: View {
             McpEditor(store: store, library: library, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { library.removeMcp(i) } })
         case .proposal: ProposalSheetView(store: store)
         case .stewardDraft(let id):
-            let teams = steward.view?["teams"] ?? .null
-            if let d = teams["drafts"].array.first(where: { $0["id"].str == id }) {
-                StewardDraftSheet(store: store, steward: steward, draft: d, teams: teams) { steward.stewardGoalDraft = nil }
+            let projects = steward.view?["projects"] ?? .null
+            if let d = projects["drafts"].array.first(where: { $0["id"].str == id }) {
+                StewardDraftSheet(store: store, steward: steward, draft: d, projects: projects) { steward.stewardGoalDraft = nil }
             } else {
                 // Sent, let go or lapsed meanwhile.
                 gone(L.text("这个草稿已经处理过了"))
@@ -56,7 +59,7 @@ struct SheetRouter: View {
 
     private func gone(_ text: String) -> some View {
         VStack(spacing: 12) {
-            Text(text).foregroundStyle(.secondary)
+            Text(text).foregroundStyle(Color.dim)
             Button(L.text("关闭")) { store.closeSheet() }
         }
         .padding(24).frame(width: 360)
