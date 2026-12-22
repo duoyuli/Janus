@@ -16,7 +16,7 @@ DAY = 24 * 3600
 
 @scenario("steward-tidy", own=True, budget=45)
 def steward_tidy(ctx, c):
-    """管家收拾文件夹：文件夹默认只读，卡片上能选每天或每周收拾；「现在收拾」后管家提一份收拾方案，对话上方和文件夹卡片上写着等你确认；打开方案按类分组、写明不会做的事，执行时去掉一项就不做那一项；旧的安装包移到废纸篓、截图归到新建的文件夹，最近改过的不动；「操作记录」里整份撤销后文件夹回到原样；再看一次提的方案点「不用了」后文件夹不变；应用显示的每一块都和服务端的视图一致"""
+    """管家收拾文件夹：文件夹默认只读，卡片上能选每天或每周收拾；「现在收拾」后管家提一份收拾方案，「今天」和文件夹卡片上写着等你确认；打开方案按类分组、写明不会做的事，执行时去掉一项就不做那一项；旧的安装包移到废纸篓、截图归到新建的文件夹，最近改过的不动；「操作记录」里整份撤销后文件夹回到原样；再看一次提的方案点「不用了」后文件夹不变；应用显示的每一块都和服务端的视图一致"""
     trash = ctx.path("steward-tidy", "trash")
     with ctx.private("steward-tidy", JANUS_TRASH_DIR=trash) as ctx:
         run(ctx, c, trash)
@@ -47,7 +47,7 @@ def run(ctx, c, trash):
     card = lambda a: next(s for s in a["sources"] if s["id"] == sid)["tidy"]
 
     # Read only until the person says otherwise; the choice is on the folder's card.
-    st = same_view(ctx, "应用的文件夹卡片和服务端一致", card, "open steward", "steward-page sources", f"steward-source-open {sid}")
+    st = same_view(ctx, "应用的文件夹卡片和服务端一致", card, "open steward", "steward-tab sources", f"steward-source-open {sid}")
     t = card(st["steward"])
     c(t["every"] == "off" and [x["every"] for x in t["choices"]] == ["off", "daily", "weekly"] and "不收拾" in t["line"],
       f"文件夹默认只读：卡片上写着不收拾，能选每天或每周（{t['line']}）")
@@ -66,12 +66,12 @@ def run(ctx, c, trash):
     c(not any("新装的.dmg" in x for xs in groups.values() for x in xs), "今天下载的安装包不在方案里：最近 7 天改过的不移到废纸篓")
     c(len(plan["keeps"]) == 4 and any("不永久删除" in k for k in plan["keeps"]), "方案写明执行时不会做的事")
     both = lambda a: (a["today"]["tidyPlans"], card(a))
-    st = same_view(ctx, "应用里方案和卡片都和服务端一致", both, "open steward", "steward-page conversation")
+    st = same_view(ctx, "应用里方案和卡片都和服务端一致", both, "open steward", "steward-tab today")
     c("有一份收拾方案等你看" in card(st["steward"])["line"], "文件夹卡片上写着有方案在等")
-    shot(ctx, c, "steward-tidy-strip", "应用：对话上方列出等你确认的收拾方案（steward-tidy-strip.png）", "open steward", "steward-page conversation")
+    shot(ctx, c, "steward-tidy-strip", "应用：「今天」列出等你确认的收拾方案（steward-tidy-strip.png）", "open steward", "steward-tab today")
     if app:
-        st = app.do(f"steward-plan {plan['id']}", "shot steward-tidy-plan")
-        c(st["stewardPlan"] == plan["id"] and drawn(app.picture("steward-tidy-plan")), "应用：打开方案，按类分组列出改动（steward-tidy-plan.png）")
+        st = app.do("open steward", "steward-tab today", f"steward-plan {plan['id']}", "shot steward-tidy-plan")
+        c(st["stewardPlans"] == [plan["id"]] and drawn(app.picture("steward-tidy-plan")), "应用：打开方案，按类分组列出改动（steward-tidy-plan.png）")
 
     # Run it from the app without one screenshot's move: that one stays where it is.
     left_out = next(x for g in plan["groups"] for x in g["changes"] if x["line"].startswith("截屏 2.png"))
@@ -95,6 +95,6 @@ def run(ctx, c, trash):
     again = wait(lambda: server()["today"]["tidyPlans"], "再看一次又提了方案", 60)[0]
     press(ctx, f"steward-dismiss-plan {again['id']}", "POST", f"/api/steward/tidy-plans/{again['id']}/dismiss")
     c(server()["today"]["tidyPlans"] == [] and listing() == before, "点「不用了」后方案不再等确认，文件夹不变")
-    st = same_view(ctx, "应用里方案清空，卡片和服务端一致", both, "open steward", "steward-page sources", f"steward-source-open {sid}")
+    st = same_view(ctx, "应用里方案清空，卡片和服务端一致", both, "open steward", "steward-tab sources", f"steward-source-open {sid}")
     c("上次" in card(st["steward"])["line"], f"文件夹卡片上写着每周收拾和上次看的时间（{card(st['steward'])['line']}）")
     shot(ctx, c, "steward-tidy-card", "应用：文件夹的卡片画出来了（steward-tidy-card.png）")

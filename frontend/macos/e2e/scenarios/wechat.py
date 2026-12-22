@@ -154,11 +154,11 @@ def run(ctx, c, ilink):
     c(sent["to_user_id"] == "me@im.wechat" and sent["context_token"] == "ctx-me" and sent["item_list"][0]["text_item"]["text"] == "收到",
       "回答发给扫码的人，带着它回答的那条消息的 context_token")
     pick = lambda a: [(m["text"], m["via"], m["viaLabel"], m["delivery"]) for m in a["messages"]]
-    st = same_view(ctx, "应用的对话和服务端一致", pick, "open steward", "steward-page conversation", want=lambda p: len(p) == 2 and p[1][3] is not None)
+    st = same_view(ctx, "应用的对话和服务端一致", pick, "open steward", "steward-tab", want=lambda p: len(p) == 2 and p[1][3] is not None)
     msgs = st["steward"]["messages"]
     c([m["text"] for m in msgs] == ["今天有什么要做的", "收到"], "只有扫码的人说的话进了对话，陌生人的没有")
     c(msgs[0]["viaLabel"] == "微信" and msgs[1]["delivery"] == {"ok": True, "text": "已发回微信"}, "微信来的话标着「微信」，回答下写「已发回微信」")
-    shot(ctx, c, "steward-wechat-chat", "应用：对话里微信的标记和发回的结果画出来了（steward-wechat-chat.png）", "open steward", "steward-page conversation")
+    shot(ctx, c, "steward-wechat-chat", "应用：对话里微信的标记和发回的结果画出来了（steward-wechat-chat.png）", "open steward", "steward-tab")
 
     st = same("已连接的几行", lambda w: (w["state"], w["rows"]), "open settings:wechat", want=lambda p: p[0] == "connected")
     rows = {r["label"]: r["value"] for r in st["steward"]["wechat"]["rows"]}
@@ -168,11 +168,11 @@ def run(ctx, c, ilink):
     # The brief also goes to WeChat once chosen in its panel: at once, within the 24 hours of the
     # person's message, in its context; the brief page says it went.
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
-    st = same_view(ctx, "应用的「简报同时发到」和服务端一致", lambda a: a["setup"]["briefTo"], "open steward", "steward-page briefs")
+    st = same_view(ctx, "应用的「简报同时发到」和服务端一致", lambda a: a["setup"]["briefTo"], "open steward", "steward-tab briefs")
     to = st["steward"]["setup"]["briefTo"]
     c(len(to) == 1 and to[0]["label"] == "微信" and to[0]["on"] is False and to[0]["enabled"] is True and "24 小时" in to[0]["note"],
       f"连上微信后，简报面板里能选「简报同时发到 微信」，默认不发，写明经过微信的服务器和 24 小时（{to}）")
-    press(ctx, ["open steward", "steward-page briefs", "steward-brief-at off briefWechat", "steward-schedule open"],
+    press(ctx, ["open steward", "steward-tab briefs", "steward-brief-at off briefWechat", "steward-schedule open"],
           "PUT", "/api/steward/settings", {"briefAt": "", "briefWechat": True})
     same_view(ctx, "选了发到微信", lambda a: a["setup"]["briefTo"], want=lambda to: to[0]["on"] is True)
     if app:
@@ -186,9 +186,9 @@ def run(ctx, c, ilink):
     c(sent["context_token"] == "ctx-me" and sent["item_list"][0]["text_item"]["text"].startswith("今天的简报 · "),
       f"简报带着最近那条消息的 context_token 发到微信，开头写明是今天的简报（{sent['item_list'][0]['text_item']['text'][:30]}）")
     st = same_view(ctx, "应用的简报写着发到了微信", lambda a: a["brief"] and (a["brief"]["id"], a["brief"]["sent"]),
-                   "open steward", "steward-page briefs", "steward-brief latest", want=lambda b: b and b[0] == brief and b[1] is not None)
+                   "open steward", "steward-tab briefs", "steward-brief latest", want=lambda b: b and b[0] == brief and b[1] is not None)
     c(st["steward"]["brief"]["sent"] == {"ok": True, "text": "已发到微信"}, "简报页写着「已发到微信」，和服务端一致")
-    shot(ctx, c, "steward-brief-sent", "应用：简报页的「已发到微信」画出来了（steward-brief-sent.png）", "open steward", "steward-page briefs")
+    shot(ctx, c, "steward-brief-sent", "应用：简报页的「已发到微信」画出来了（steward-brief-sent.png）", "open steward", "steward-tab briefs")
 
     # Past the 24 hours, the runs' questions wait; when the person writes again, they go as one
     # message, then the answer.
@@ -211,10 +211,10 @@ def run(ctx, c, ilink):
     c(ilink.sent[2]["context_token"] == "ctx-me2" and digest.startswith("期间有 2 件事：\n- 「wxdesk」项目 · 提问 #1")
       and "#2" in digest and "回复时带上编号" in digest, f"两条提问合成一条「期间有 2 件事」发到微信（{digest[:60]}）")
     merged = {"ok": True, "text": "已和期间的其他消息合成一条发到微信"}
-    same_view(ctx, "应用的团队消息写着合成一条发到了微信", lambda a: [m["parts"] for m in teams(a)], "open steward", "steward-page conversation",
+    same_view(ctx, "应用的团队消息写着合成一条发到了微信", lambda a: [m["parts"] for m in teams(a)], "open steward", "steward-tab",
               want=lambda parts: [p["delivery"] for p in parts] == [merged, merged])
     c(True, "团队消息卡片下写「已和期间的其他消息合成一条发到微信」，和服务端一致")
-    shot(ctx, c, "steward-wechat-digest", "应用：合成一条发出的团队消息画出来了（steward-wechat-digest.png）", "open steward", "steward-page conversation")
+    shot(ctx, c, "steward-wechat-digest", "应用：合成一条发出的团队消息画出来了（steward-wechat-digest.png）", "open steward", "steward-tab")
 
     # iLink says the token is no longer good: the tab says the connection lapsed.
     ilink.then(updates=[{"ret": -14, "errcode": -14, "errmsg": "session timeout"}])

@@ -37,7 +37,7 @@ def steward_wiki_sync(ctx, c):
 def run(ctx, c):
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
-    on_wiki = ("open steward", "steward-page wiki")
+    on_wiki = ("open steward", "steward-tab wiki")
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     remote = lambda v: v["wiki"]["remote"]
     # What a timed-out wait compared: the app's sync line and the server's, ahead of the cut state.

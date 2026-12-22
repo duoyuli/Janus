@@ -67,7 +67,7 @@ def run(ctx, c):
     c(count() == warmed + 1, f"管家用时才启动自己的服务器，一次（准备 {warmed} 次之后 {count()}）")
     st = same_view(ctx, "应用的对话和操作记录和服务端一致", lambda a: (a["messages"], a["activity"]))
     c(st["steward"]["messages"][-1]["kept"][0]["text"] == "用了 probe · echo", "应用的回答下面也是这一行")
-    shot(ctx, c, "steward-library-reply", "应用：带着资源库那一行的回答画出来了（steward-library-reply.png）", "open steward", "steward-page conversation")
+    shot(ctx, c, "steward-library-reply", "应用：带着资源库那一行的回答画出来了（steward-library-reply.png）", "open steward", "steward-tab")
 
     # Off in Settings › 管家: the next turn has none of the tools, and a call is refused.
     press(ctx, "steward-library off", "PUT", "/api/steward/settings", {"library": False})

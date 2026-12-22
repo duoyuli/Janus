@@ -74,7 +74,7 @@ def run(ctx, c, file, now):
       f"添加菜单分四组，系统通知、日历、提醒事项、备忘录在「Apple 应用」里，自己的 MCP 在「服务」里（{parts}）")
 
     # Calendar: macOS is asked only when the person clicks.
-    st = sheet("打开连接日历的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect calendar")
+    st = sheet("打开连接日历的表单", lambda s: s["step"] == "about", "open steward", "steward-tab sources", "steward-connect calendar")
     calendar = next(p for p in server()["setup"]["presets"] if p["preset"] == "calendar")
     never = next(r["v"] for r in calendar["say"] if r.get("no"))
     c("不读通讯录" in never, f"日历先说明会读什么，「不会」里写着不读通讯录（{never}）")
@@ -119,4 +119,4 @@ def run(ctx, c, file, now):
     notes = same_card("备忘录的卡片收完第一遍", "备忘录", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     c(notes["connector"]["today"]["line"] == "今天收进 1 条" and [r["title"] for r in notes["connector"]["recent"]] == ["2027 年计划"],
       f"备忘录收进改过的，空的不收（{notes['connector']['today']['line']}）")
-    shot(ctx, c, "steward-apple-apps", "应用：日历和备忘录的卡片画出来了（steward-apple-apps.png）", "open steward", "steward-page sources")
+    shot(ctx, c, "steward-apple-apps", "应用：日历和备忘录的卡片画出来了（steward-apple-apps.png）", "open steward", "steward-tab sources")

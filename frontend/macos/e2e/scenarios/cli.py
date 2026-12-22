@@ -16,7 +16,7 @@ STEWARD_KEY = "sk-cli-e2e-steward-03de"
 
 @scenario("cli", own=True)
 def cli(ctx, c):
-    """用命令行配置：应用首页和设置里「让 Agent 来配置」给出的那段话、说明、状态、接入 Agent 并通过检查、给数字员工绑定 Agent、管家的模型；凭据不出现在输出里，没有本机令牌的命令被拒"""
+    """用命令行配置：应用的开始页和设置里「让 Agent 来配置」给出的那段话、说明、状态、接入 Agent 并通过检查、给数字员工绑定 Agent、管家的模型；凭据不出现在输出里，没有本机令牌的命令被拒"""
     with ctx.private("cli") as p:
         def janus(*args, stdin=None, env=None, home=None):
             """`janus <args>` as the person's agent runs it: the server's own program, this Janus home."""
@@ -33,11 +33,10 @@ def cli(ctx, c):
         c(p.server_bin in line and "guide" in line, f"服务端给出要复制的那段话，带着 janus 命令的路径：{line}")
         if p.app:
             for place in ("home", "settings"):
-                if place == "settings":
-                    p.app.do("open settings:agents")
+                p.app.do("open start" if place == "home" else "open settings:agents")
                 st = p.app.do(f"agent-setup {place}", f"shot cli-agent-setup-{place}")
                 c(st["agentSetup"] == {"open": place, "prompt": line} and drawn(p.app.picture(f"cli-agent-setup-{place}")),
-                  f"「让 Agent 来配置」在{'首页' if place == 'home' else '设置 › Agent'}打开，显示的就是这段话，截在 cli-agent-setup-{place}.png")
+                  f"「让 Agent 来配置」在{'开始页' if place == 'home' else '设置 › Agent'}打开，显示的就是这段话，截在 cli-agent-setup-{place}.png")
             p.app.do("agent-setup")
 
         code, guide, _ = janus("guide")

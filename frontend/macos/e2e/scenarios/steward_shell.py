@@ -60,7 +60,7 @@ def run(ctx, c):
     c(whole == [script], f"操作记录里那条脚本，鼠标停上去是整段命令：{whole}")
     st = same_view(ctx, "应用的对话和操作记录和服务端一致", lambda a: (a["messages"], a["activity"]))
     c(st["steward"]["messages"][-1]["kept"][0]["label"] == "Shell", "应用的回答下面也是这一行")
-    shot(ctx, c, "steward-shell-reply", "应用：带着 Shell 那一行的回答画出来了（steward-shell-reply.png）", "open steward", "steward-page conversation")
+    shot(ctx, c, "steward-shell-reply", "应用：带着 Shell 那一行的回答画出来了（steward-shell-reply.png）", "open steward", "steward-tab")
 
     # Off in Settings › 管家: the next turn has no shell, and a call is refused without running.
     press(ctx, "steward-shell off", "PUT", "/api/steward/settings", {"shell": False})

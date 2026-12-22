@@ -145,7 +145,7 @@ def run(ctx, c, base, log):
     shot(ctx, c, "steward-privacy", "应用：设置 › 管家里的「你是谁」画出来了（steward-privacy.png）", "open settings:privacy")
 
     # Closed half-way, once signed in to GitHub: no source, no token kept, the sign-in gone.
-    sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
+    sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-tab sources", "steward-connect github")
     sheet("到了 GitHub 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None, "steward-connect-next")
     flow = sheet("GitHub 授权回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")["flow"]["flow"]
     closed = connect.do("steward-connect-cancel")
@@ -159,7 +159,7 @@ def run(ctx, c, base, log):
     presets = [p["preset"] for p in server()["setup"]["presets"]]
     c(presets == ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"],
       f"添加菜单里有 GitHub、Gmail、Notion、这台 Mac 上的日历、提醒事项、备忘录和自己的服务器（{presets}）")
-    st = sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
+    st = sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-tab sources", "steward-connect github")
     shot(ctx, c, "steward-connect-about", "应用：连接 GitHub 先说明会读什么（steward-connect-about.png）")
     st = sheet("到了 GitHub 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None, "steward-connect-next")
     c(st["flow"]["signed"] == "needed" and st["flow"]["login"] == "oauth" and not st["ready"], "开始连接：等在浏览器里授权，不能往下走")
@@ -272,7 +272,7 @@ def run(ctx, c, base, log):
     press(ctx, "steward-sign-out " + gh["id"], "POST", f"/api/steward/sources/{gh['id']}/sign-out")
     gh = same_card("GitHub 退出登录", "GitHub", lambda k: k["status"]["kind"] == "login")
     c(gh["connector"]["status"]["line"].startswith("登录已失效"), f"退出后卡片说需要登录（{gh['connector']['status']['line']}）")
-    shot(ctx, c, "steward-connectors", "应用：四个连接的卡片画出来了（steward-connectors.png）", "open steward", "steward-page sources")
+    shot(ctx, c, "steward-connectors", "应用：四个连接的卡片画出来了（steward-connectors.png）", "open steward", "steward-tab sources")
 
     # The app password went nowhere but Gmail's sign-in file.
     secrets = os.path.join(ctx.home, "data", "secrets")
