@@ -100,12 +100,12 @@ package struct PostRow: View {
         .padding(.top, 6)
     }
 
-    /// A result, or what a critique found, in a line: whose it is and what they say; all of it,
-    /// with its numbers, once opened.
+    /// A result, or what a critique found, in a line: whose it is and what they say; all of it
+    /// once opened.
     private var result: some View {
         let w = run.who(post.by)
         // Nothing folded: whole where there is more to it than the line says.
-        let more = post.text.contains("\n") || !post.lines.isEmpty || !post.meta.isEmpty
+        let more = post.text.contains("\n") || !post.lines.isEmpty
         let whole = inTopic || (folded?.open ?? more)
         return VStack(alignment: .leading, spacing: 6) {
             FoldLine(open: whole, action: folded == nil ? { run.showSubtask(post.subtask) } : toggle) {
@@ -118,7 +118,6 @@ package struct PostRow: View {
             if whole {
                 VStack(alignment: .leading, spacing: 8) {
                     if !post.text.isEmpty { MarkdownText(text: post.text) }
-                    if !post.meta.isEmpty { Text(verbatim: post.meta).font(.note).foregroundStyle(Color.faint) }
                     lines
                     if !inTopic, let subtask = post.subtask {
                         Button(L.text("打开 \(subtask)")) { run.showSubtask(subtask) }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)

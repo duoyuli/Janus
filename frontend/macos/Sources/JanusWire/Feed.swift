@@ -24,7 +24,6 @@ package struct Post: Equatable, Identifiable {
     package let title: String
     package let text: String
     package let lines: [String]
-    package let meta: String
     /// A dispatch's subtasks, each with what it covers.
     package let subtasks: [(id: String, scope: String)]
     /// The request an ask is: its card while it is open (`RequestCard.key`).
@@ -50,7 +49,6 @@ package struct Post: Equatable, Identifiable {
         title = j["title"].str
         text = j["text"].str
         lines = j["lines"].strings
-        meta = j["meta"].str
         subtasks = j["subtasks"].array.map { (id: $0["id"].str, scope: $0["scope"].str) }
         key = j["key"].str
         settled = j["settled"].str
@@ -60,7 +58,7 @@ package struct Post: Equatable, Identifiable {
     }
 
     package static func == (a: Post, b: Post) -> Bool {
-        a.seq == b.seq && a.kind == b.kind && a.title == b.title && a.text == b.text && a.lines == b.lines && a.meta == b.meta
+        a.seq == b.seq && a.kind == b.kind && a.title == b.title && a.text == b.text && a.lines == b.lines
             && a.settled == b.settled && a.you == b.you && a.subtasks.map(\.id) == b.subtasks.map(\.id) && a.subtasks.map(\.scope) == b.subtasks.map(\.scope)
     }
 }

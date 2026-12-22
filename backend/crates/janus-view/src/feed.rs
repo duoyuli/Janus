@@ -92,9 +92,6 @@ pub struct Post {
     /// The lines under it: a handoff, a question's options, an answer's note.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
-    /// A result's numbers: 「验收 3/3 · 测试 2 条、检查 1 条」.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub meta: String,
     /// A dispatch's subtasks.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subtasks: Vec<PostSubtask>,
@@ -220,7 +217,6 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         title: String::new(),
         text: String::new(),
         lines: vec![],
-        meta: String::new(),
         subtasks: vec![],
         key: String::new(),
         settled: String::new(),

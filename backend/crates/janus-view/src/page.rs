@@ -37,8 +37,8 @@ pub struct Page {
     pub unfinished: Option<String>,
     /// The delivery card's headings, which say they are this round's once there was an earlier one.
     pub headings: Headings,
-    /// The latest delivery in one line, at every stage but the two that wait for the person's
-    /// review (`awaiting`, `blocked`); `None` then and before any delivery.
+    /// The latest delivery in one line, while something still comes of it; `None` where it rests with
+    /// the person (`ReviewStage::Delivered`, `Blocked`) and before any delivery.
     pub review_line: Option<String>,
     /// The latest delivery as text to copy: the conclusion, what it made, what is not resolved, what
     /// to decide, where the result is, and the report. `None` before any delivery.

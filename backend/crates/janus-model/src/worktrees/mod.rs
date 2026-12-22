@@ -1421,7 +1421,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Accepting moves the branch only forward from where the run started: a branch the person
+    /// Bringing back moves the branch only forward from where the run started: a branch the person
     /// reset (or rewrote) behind it stops it, so history they removed does not come back, until
     /// the run's own commits are put onto the branch as it is now.
     #[test]
