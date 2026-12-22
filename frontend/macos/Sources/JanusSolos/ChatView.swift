@@ -27,12 +27,12 @@ package struct ChatView: View {
                 if chat.with == .agent {
                     AgentMark(size: 34)
                 } else {
-                    Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
+                    Face(me.person, size: 34)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(me.name).font(.display(.title3))
+                    Text(me.name).font(.section)
                     Text(verbatim: [me.agentName, me.model, me.m["permission"].str].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.fine).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 Button { openURL(URL(fileURLWithPath: st.run.workdir)) } label: {
@@ -76,8 +76,8 @@ package struct AgentMark: View {
         Text(verbatim: "›_")
             .font(.system(size: size * 0.42, weight: .semibold, design: .monospaced))
             .frame(width: size, height: size)
-            .foregroundStyle(selected ? Color.primary : Color.secondary)
-            .overlay(RoundedRectangle(cornerRadius: size * 0.26).strokeBorder(selected ? Color.primary.opacity(0.7) : Color.secondary.opacity(0.6), lineWidth: size > 20 ? 1.5 : 1.1))
+            .foregroundStyle(selected ? Color.ink : Color.dim)
+            .overlay(RoundedRectangle(cornerRadius: size * 0.26).strokeBorder(selected ? Color.ink.opacity(0.7) : Color.dim.opacity(0.6), lineWidth: size > 20 ? 1.5 : 1.1))
             .accessibilityHidden(true)
     }
 }

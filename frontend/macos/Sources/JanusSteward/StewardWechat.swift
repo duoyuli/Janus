@@ -20,10 +20,10 @@ struct StewardWechat: View {
         Card(spacing: 12) {
             HStack(spacing: 8) {
                 Circle().fill(dot.color).frame(width: 8, height: 8)
-                Text(w["title"].str).font(.headline)
+                Text(w["title"].str).font(.strong)
             }
             if !w["line"].str.isEmpty {
-                Text(w["line"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(w["line"].str).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             switch WechatState.of(w) {
             case .binding: binding(w["binding"])
@@ -34,7 +34,7 @@ struct StewardWechat: View {
         }
         if WechatState.of(w).linked {
             SectionTitle(title: w["about"]["title"].str)
-            Text(w["about"]["text"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(w["about"]["text"].str).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -52,10 +52,10 @@ struct StewardWechat: View {
                     }
                 }
             }
-            .font(.callout)
+            .font(.note)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
             error
             Button(w["button"].str) { Task { await steward.connectWechat() } }.buttonStyle(.primary)
         }
@@ -73,13 +73,13 @@ struct StewardWechat: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     TextField(b["codePlaceholder"].str, text: $code)
-                        .textFieldStyle(.roundedBorder).font(.title3.monospacedDigit()).frame(width: 140)
+                        .field().font(.section.monospacedDigit()).frame(width: 140)
                         .onSubmit(submit)
                     Button(w["submit"].str, action: submit).buttonStyle(.primary)
                         .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
                     Button(w["cancel"].str) { Task { await steward.cancelWechat() } }
                 }
-                Text(b["codeHint"].str).font(.caption).foregroundStyle(.secondary)
+                Text(b["codeHint"].str).font(.fine).foregroundStyle(.secondary)
             }
         } else {
             HStack(alignment: .top, spacing: 18) {
@@ -95,7 +95,7 @@ struct StewardWechat: View {
                 .background(Color.white, in: RoundedRectangle(cornerRadius: Radius.control))
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(b["steps"].array, id: \.self) { s in
-                        Text(verbatim: "· \(s.str)").font(.callout).foregroundStyle(.secondary)
+                        Text(verbatim: "· \(s.str)").font(.note).foregroundStyle(.secondary)
                     }
                     Button(w["cancel"].str) { Task { await steward.cancelWechat() } }.padding(.top, 4)
                 }
@@ -125,7 +125,7 @@ struct StewardWechat: View {
 
     private var lapsed: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let note = w["note"].string { Text(note).font(.callout).foregroundStyle(.secondary) }
+            if let note = w["note"].string { Text(note).font(.note).foregroundStyle(.secondary) }
             error
             HStack {
                 Button(w["button"].str) { Task { await steward.connectWechat() } }.buttonStyle(.primary)
@@ -142,14 +142,14 @@ struct StewardMessageVia: View {
 
     var body: some View {
         if let via = message["viaLabel"].string {
-            Text(via).font(.caption.weight(.semibold)).foregroundStyle(Color.wechat)
+            Text(via).font(.fine.weight(.semibold)).foregroundStyle(Color.wechat)
                 .padding(.horizontal, 6).padding(.vertical, 1)
                 .background(Color.wechat.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.control))
         }
         let d = message["delivery"]
         if let text = d["text"].string {
             Label(text, systemImage: d["ok"].truthy ? "checkmark" : "exclamationmark.circle")
-                .font(.caption).foregroundStyle(d["ok"].truthy ? Color.secondary : Color.orange)
+                .font(.fine).foregroundStyle(d["ok"].truthy ? Color.dim : Color.orange)
         }
     }
 }

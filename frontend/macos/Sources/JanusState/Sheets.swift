@@ -1,5 +1,6 @@
 import Foundation
 import JanusBase
+import JanusWire
 
 /// The form sheet over the window: one at a time, each with what it opens on
 /// (docs/architecture/20261206-macos_ui_conventions.md#overlays). Every sheet the app opens is a
@@ -8,9 +9,11 @@ import JanusBase
 package enum AppSheet: Identifiable {
     /// The guide for a new Janus.
     case guide
-    /// A team (`AppStore.blankTeam` for a new one), its shared context, a Loop, a team memory's entry.
-    case team(JSON)
-    case sharedContext(JSON)
+    /// A new project, a project's settings, its shared context, a preset, a Loop, a project memory's entry.
+    case newProject
+    case project(Project)
+    case sharedContext(SharedContextDraft)
+    case preset(PresetDraft)
     case loop(JSON)
     case memory(JSON)
     /// A digital employee, an Agent (as drafted), a skill and an MCP server of the library: sheets of
@@ -21,7 +24,7 @@ package enum AppSheet: Identifiable {
     case mcp(AppStore.McpEditing)
     /// The digital employees a chat proposed, as the person ticks and changes them.
     case proposal(AppStore.ProposalSheet)
-    /// A goal the steward drafted for a team, a tidying plan (by id), a follow-up going to a team.
+    /// A goal the steward drafted for a project, a tidying plan (by id), a follow-up going to one.
     case stewardDraft(String)
     case stewardPlan(String)
     case followUpSend(FollowUpSend)
@@ -34,8 +37,10 @@ package enum AppSheet: Identifiable {
     package var id: String {
         switch self {
         case .guide: "guide"
-        case .team(let t): "team:\(t["id"].str)"
-        case .sharedContext(let t): "shared-context:\(t["id"].str)"
+        case .newProject: "new-project"
+        case .project(let p): "project:\(p.id)"
+        case .sharedContext(let d): "shared-context:\(d.project)"
+        case .preset(let d): "preset:\(d.id)"
         case .loop(let l): "loop:\(l["id"].str)"
         case .memory(let m): "memory:\(m["id"].str)"
         case .employee(let e): "employee:\(e["id"].str)"
@@ -49,6 +54,32 @@ package enum AppSheet: Identifiable {
         case .wikiPage(let p): "wiki:\(p["name"].str)"
         case .connect(let c): "connect:\(c.preset["preset"].str)"
         }
+    }
+}
+
+/// A project's shared context as its sheet opens: the saved text, or that with lines added.
+package struct SharedContextDraft: Equatable {
+    package let project: String
+    package let text: String
+    package init(project: String, text: String) {
+        self.project = project
+        self.text = text
+    }
+}
+
+/// A preset as its sheet opens: one saved (its id), or a team to keep as a new one.
+package struct PresetDraft: Equatable {
+    /// Empty for a new one.
+    package let id: String
+    package var name: String
+    package var crew: Crew
+    /// The task whose team is kept, told once it is; nil from Settings and the start page.
+    package let from: String?
+    package init(id: String = "", name: String = "", crew: Crew, from: String? = nil) {
+        self.id = id
+        self.name = name
+        self.crew = crew
+        self.from = from
     }
 }
 
@@ -96,16 +127,6 @@ extension AppStore {
         }
     }
 
-    package var editingTeam: JSON? {
-        get { sheet { if case .team(let t) = $0 { t } else { nil } } }
-        set { setSheet(newValue, AppSheet.team) { if case .team(let t) = $0 { t } else { nil } } }
-    }
-    /// Team whose shared context is edited in its own sheet; its `sharedContext` is what the sheet
-    /// opens with (the saved text, or that with a lead's suggested lines added).
-    package var editingSharedContext: JSON? {
-        get { sheet { if case .sharedContext(let t) = $0 { t } else { nil } } }
-        set { setSheet(newValue, AppSheet.sharedContext) { if case .sharedContext(let t) = $0 { t } else { nil } } }
-    }
     /// Employee edited in the sheet (empty id for a new one). The sheet belongs to the settings
     /// panel, so it opens only through `editEmployee`, which opens the panel too.
     package var editingEmployee: JSON? { sheet { if case .employee(let e) = $0 { e } else { nil } } }

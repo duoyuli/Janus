@@ -35,16 +35,16 @@ package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: Vi
             HStack(alignment: .center, spacing: 12) {
                 lead
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.display(.title2)).lineLimit(1)
+                    Text(title).font(.title).lineLimit(1)
                     if !subtitle.isEmpty {
-                        Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(subtitle).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
                 trailing
             }
             .padding(.horizontal, Sheet.inset).padding(.top, 18).padding(.bottom, 14)
-            Divider()
+            Color.line.frame(height: 1)
             Group {
                 if scrolls {
                     ScrollViewReader { proxy in
@@ -57,13 +57,12 @@ package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: Vi
                     content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(Sheet.inset)
                 }
             }
-            Divider()
+            Color.line.frame(height: 1)
             HStack(spacing: 10) { footer }
                 .padding(.horizontal, Sheet.inset).padding(.vertical, 14)
         }
-        // A card of the app's own palette in both appearances, so the wells of its fields read as
-        // inset, as they do on the pages.
-        .background(Color.card)
+        .background(Color.pane)
+        .janusLook()
     }
 }
 
@@ -105,12 +104,12 @@ package struct FormField<Accessory: View, Content: View>: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(label).font(.callout.weight(.semibold))
+                Text(label).font(.note.weight(.semibold))
                 Spacer(minLength: 8)
                 accessory
             }
             content
-            if !hint.isEmpty { Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if !hint.isEmpty { Text(hint).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -148,9 +147,10 @@ package struct SheetActions: View {
     package var body: some View {
         Spacer(minLength: 0)
         Button(L.text("取消")) { if !dirty || confirmDiscard() { dismiss() } }
+            .buttonStyle(.line)
             .keyboardShortcut(.cancelAction)
         if let secondary {
-            Button(secondary.title, action: secondary.action).disabled(busy || disabled)
+            Button(secondary.title, action: secondary.action).buttonStyle(.line).disabled(busy || disabled)
         }
         Button(busy ? L.text("正在保存…") : primary, action: action)
             .buttonStyle(.primary)
@@ -171,8 +171,7 @@ package struct SheetDelete: View {
     }
 
     package var body: some View {
-        // The color on the label itself: a bordered button ignores a style set around it.
-        Button(role: .destructive, action: action) { Text(title).foregroundStyle(Tone.red.color) }
+        Button(title, role: .destructive, action: action).buttonStyle(.line)
     }
 }
 
@@ -213,7 +212,7 @@ struct PopoverBody<Content: View>: View {
     }
 
     private var inset: some View {
-        content.padding(14).frame(width: width, alignment: .leading)
+        content.padding(14).frame(width: width, alignment: .leading).background(Color.pane).janusLook()
     }
 }
 
@@ -239,7 +238,7 @@ package struct TextArea: View {
     }
 
     package var body: some View {
-        let font: Font = mono ? .system(.callout, design: .monospaced) : .body
+        let font: Font = mono ? .mono : .text
         ZStack(alignment: .topLeading) {
             TextEditor(text: $text)
                 .font(font)
@@ -255,8 +254,8 @@ package struct TextArea: View {
         }
         .padding(8)
         .frame(minHeight: minHeight, maxHeight: maxHeight)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(invalid ? Tone.red.color : Color.line))
+        .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
+        .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(invalid ? Color.del : Color.line2))
     }
 }
 
@@ -274,13 +273,13 @@ package struct MoreMenu<Items: View>: View {
 
     package var body: some View {
         Menu { items } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 14, weight: .regular))
-                .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.dim)
+                .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
-        .quietMenu(hover: 5)
+        .quietMenu(hover: Radius.control)
         .help(label)
         .accessibilityLabel(label)
     }

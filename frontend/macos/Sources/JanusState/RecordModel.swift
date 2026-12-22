@@ -394,7 +394,7 @@ package final class RecordModel {
     }
 
     var members: [JSON] { runJSON["snapshot"]["members"].array }
-    package var teamId: String { runJSON["snapshot"]["team"]["id"].str }
+    package var projectId: String { runJSON["snapshot"]["project"]["id"].str }
     /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
     /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
     /// A conversation with one digital employee (`solos.kind` `chat`), shown as a chat page instead of the workbench.
@@ -432,7 +432,6 @@ package final class RecordModel {
             retryTask = nil
             retrying = nil
             if let r = replay, r > lastSeq { early?.view.cancel(); replay = nil } else { loadServed(early: early) }
-            if !teamId.isEmpty, store.team(teamId) != nil { store.rememberTeam(teamId) }
             subscribe()
         } catch {
             early?.view.cancel()
@@ -699,7 +698,9 @@ package final class RecordModel {
     // MARK: Members
 
     package struct Who {
-        package let id, name, initials, color, agentName, model: String; package let lead: Bool; package let m: JSON
+        package let id, name, agentName, model: String; package let lead: Bool; package let m: JSON
+        /// Their face.
+        package let person: Person
         /// The digital employee it was made from, whose picture it shows; none for the person and Janus.
         package var employee = ""
         /// How it runs: the agent, the model, the effort and the permission mode, as the view
@@ -713,23 +714,18 @@ package final class RecordModel {
     }
 
     package func who(_ id: String) -> Who {
-        if id == "user" {
-            let name = L.text("你")
-            return Who(id: id, name: name, initials: String(name.prefix(1)), color: "#0f766e", agentName: "", model: "", lead: false, m: .null)
-        }
-        if id == "janus" { return Who(id: id, name: "Janus", initials: "JN", color: "#8a94a6", agentName: "", model: "", lead: false, m: .null) }
-        guard let m = members.first(where: { $0["id"].str == id }) else {
-            return Who(id: id, name: id, initials: "?", color: "#94a3b8", agentName: "", model: "", lead: false, m: .null)
-        }
-        let name = m["name"].str
-        // A chat's one member holds the main session but leads nobody: it looks like its employee.
+        func other(_ name: String) -> Who { Who(id: id, name: name, agentName: "", model: "", lead: false, m: .null, person: Person(id: id, name: name)) }
+        if id == "user" { return other(L.text("你")) }
+        if id == "janus" { return other("Janus") }
+        guard let m = members.first(where: { $0["id"].str == id }) else { return other(id) }
+        let name = m["name"].str, employee = m["employee"].str
+        // A chat's one member holds the main session but leads nobody.
         let lead = m["lead"].truthy && !isChat
         let line = state.members.first { $0.id == id }
-        // An employee without a color of its own is slate; the lead's is the one colored tile.
-        let own = m["color"].str
-        let color = Avatar.neutral.contains(own.lowercased()) ? (lead ? Avatar.lead : Avatar.slate) : own
-        return Who(id: id, name: name, initials: line?.initials ?? "", color: color, agentName: m["agentName"].str, model: m["model"].str, lead: lead, m: m,
-                   employee: m["employee"].str, setup: line?.setup ?? "", version: line?.version ?? "")
+        let person = employee.isEmpty ? Person(id: m["agent"].str, name: name, agentKind: m["kind"].str)
+            : Person(id: employee, name: name, color: m["color"].str, picture: true)
+        return Who(id: id, name: name, agentName: m["agentName"].str, model: m["model"].str, lead: lead, m: m, person: person,
+                   employee: employee, setup: line?.setup ?? "", version: line?.version ?? "")
     }
 }
 

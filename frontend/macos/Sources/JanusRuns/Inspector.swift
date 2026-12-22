@@ -21,7 +21,7 @@ struct InspectorPanel: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.page)
+        .background(Color.pane)
         .clipped()
     }
 
@@ -70,7 +70,7 @@ struct GitPlaceRow: View {
                 Label { Text(verbatim: git.from) } icon: { Image(systemName: "arrow.triangle.branch") }
                 Label { Text(verbatim: git.to) } icon: { Image(systemName: "arrow.turn.down.right") }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.fine).foregroundStyle(.secondary)
             .selectable()
             .frame(maxWidth: .infinity, alignment: .leading)
             if git.targets.count > 1 {
@@ -102,20 +102,20 @@ struct SubtaskList: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         SubtaskTag(id: t.id)
-                        Text(t.title).font(.callout.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(t.title).font(.note.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }
                     HStack(spacing: 6) {
                         HStack(spacing: 6) {
-                            Avatar(initials: w.initials, color: w.color, size: 14, employee: w.employee)
-                            Text(w.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Face(w.person, size: 14)
+                            Text(w.name).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .padding(.vertical, 3).padding(.trailing, 6)
                         .memberHover(w)
                         Pill(label, tone)
                         Spacer(minLength: 0)
                         if let n = st.feed.topics[t.id]?.count, n > 0 {
-                            Text(verbatim: L.text("\(n) 条")).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: L.text("\(n) 条")).font(.fine).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -162,8 +162,8 @@ struct FileList: View {
             if i > 0 { Divider() }
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(d.name).font(.callout.weight(.medium)).lineLimit(1)
-                    Text(d.dir).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                    Text(d.name).font(.note.weight(.medium)).lineLimit(1)
+                    Text(d.dir).font(.fine).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 }
                 .help(L.tilde(d.path))
                 Spacer()
@@ -174,20 +174,20 @@ struct FileList: View {
     }
 
     private func heading(_ s: String) -> some View {
-        Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
+        Text(s).font(.fine.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
     }
 
     @ViewBuilder private func outputs(_ list: [Output], empty: String) -> some View {
-        if list.isEmpty && !empty.isEmpty { Text(empty).font(.callout).foregroundStyle(.secondary).padding(.vertical, 6) }
+        if list.isEmpty && !empty.isEmpty { Text(empty).font(.note).foregroundStyle(.secondary).padding(.vertical, 6) }
         ForEach(Array(list.enumerated()), id: \.element.seq) { i, a in
             if i > 0 { Divider() }
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        if a.ofRun { Text(L.text("整个任务")).font(.callout.weight(.medium)) } else { SubtaskTag(id: a.subtask) }
-                        Text(a.name).font(.callout.weight(a.ofRun ? .regular : .medium)).foregroundStyle(a.ofRun ? .secondary : .primary).lineLimit(1)
+                        if a.ofRun { Text(L.text("整个任务")).font(.note.weight(.medium)) } else { SubtaskTag(id: a.subtask) }
+                        Text(a.name).font(.note.weight(a.ofRun ? .regular : .medium)).foregroundStyle(a.ofRun ? .secondary : .primary).lineLimit(1)
                     }
-                    if !a.desc.isEmpty { Text(a.desc).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                    if !a.desc.isEmpty { Text(a.desc).font(.fine).foregroundStyle(.secondary).lineLimit(2) }
                 }
                 Spacer()
                 Button(a.isDiff ? L.text("审阅") : L.text("查看")) {
@@ -212,7 +212,7 @@ struct TopicView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Button { run.inspector = .subtasks } label: { Label(L.text("全部子任务"), systemImage: "chevron.backward").font(.caption) }
+                    Button { run.inspector = .subtasks } label: { Label(L.text("全部子任务"), systemImage: "chevron.backward").font(.fine) }
                         .buttonStyle(.link)
                     Spacer()
                     // The collaborator's session opens in the middle column, as its tab does, wide
@@ -225,22 +225,22 @@ struct TopicView: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     SubtaskTag(id: subtaskId)
-                    Text(t?.title ?? subtaskId).font(.display(.headline)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    Text(t?.title ?? subtaskId).font(.section).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
                 if let t {
                     let w = run.who(t.member)
                     let (label, tone) = t.pill
                     HStack(spacing: 6) {
                         HStack(spacing: 6) {
-                            Avatar(initials: w.initials, color: w.color, size: 16, employee: w.employee)
-                            Text(w.name).font(.caption).foregroundStyle(.secondary)
+                            Face(w.person, size: 16)
+                            Text(w.name).font(.fine).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 3).padding(.trailing, 6)
                         .memberHover(w)
                         Pill(label, tone)
                         AttemptPill(subtask: t)
                         Spacer(minLength: 0)
-                        Text(verbatim: L.text("话题 \(st.feed.topics[subtaskId]?.count ?? 0)")).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: L.text("话题 \(st.feed.topics[subtaskId]?.count ?? 0)")).font(.fine).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -266,17 +266,17 @@ struct TopicView: View {
         let structure = st.page.subtasks[t.id]?.structure ?? ""
         return Card(padding: 10, spacing: 6) {
             HStack(spacing: 6) {
-                Avatar(initials: lead.initials, color: lead.color, size: 16, employee: lead.employee)
-                Text(verbatim: L.text("\(lead.name) 派的活")).font(.caption.weight(.semibold))
+                Face(lead.person, size: 16)
+                Text(verbatim: L.text("\(lead.name) 派的活")).font(.fine.weight(.semibold))
             }
             if !t.description.isEmpty { MarkdownText(text: t.description) }
             if !t.accept.isEmpty {
-                Text(L.text("验收标准")).font(.caption).foregroundStyle(.secondary)
+                Text(L.text("验收标准")).font(.fine).foregroundStyle(.secondary)
                 ForEach(Array(t.accept.enumerated()), id: \.offset) { _, a in
-                    Text(MD.inline("· " + a)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
+                    Text(MD.inline("· " + a)).font(.note).selectable().fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if !structure.isEmpty { Text(verbatim: structure).font(.caption).foregroundStyle(.secondary).selectable() }
+            if !structure.isEmpty { Text(verbatim: structure).font(.fine).foregroundStyle(.secondary).selectable() }
         }
     }
 }

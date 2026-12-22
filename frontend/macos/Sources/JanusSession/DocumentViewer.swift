@@ -60,7 +60,7 @@ struct DocumentFileView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text(L.tilde(path)).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
+                Text(L.tilde(path)).font(.mono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
                 Spacer()
                 if markdown {
                     Picker(L.text("显示"), selection: $source) {
@@ -87,7 +87,7 @@ struct DocumentFileView: View {
                     MarkdownDocumentView(store: store, text: text, file: URL(fileURLWithPath: path), source: from)
                 } else {
                     ScrollView([.vertical, .horizontal]) {
-                        Text(text).font(.system(size: 12, design: .monospaced)).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(text).font(.mono(12.5)).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -162,6 +162,6 @@ struct MarkdownDocumentView: View {
             })
             .environment(\.docImages, file.flatMap { source.image(doc: $0.path) })
         }
-        .background(Color.card)
+        .background(Color.up)
     }
 }

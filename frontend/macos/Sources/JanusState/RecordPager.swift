@@ -3,18 +3,17 @@ import JanusBase
 import JanusWire
 import Observation
 
-/// A list of runs or Solos read from the server a page at a time, newest first (`GET /api/runs`,
-/// `GET /api/solos`, see docs/interfaces/20261206-http_api_runs.md#run_list): the sidebar's chats,
-/// a team's run records.
+/// Tasks and chats read from the server a page at a time, newest first (`GET /api/records`, see
+/// docs/interfaces/20261206-http_api_runs.md#run_list): a project's, the loose chats, what a Loop handed out.
 /// Scrolling to the end reads the next page (`loadMore`), until there is none, so every run can be
 /// reached however many there are. `refresh` reads again what is already shown, in one request, so
 /// statuses stay current and new runs appear at the top.
 @Observable @MainActor
 package final class RecordPager {
-    /// The list and its query, e.g. `/api/solos?kind=chat` or `/api/runs?team=w1`.
+    /// The list and its query, e.g. `/api/records?project=w1`.
     let list: String
     let pageSize: Int
-    package private(set) var runs: [JSON] = []
+    package private(set) var records: [RecordRow] = []
     /// The cursor of the next page; nil once the last page is in.
     private(set) var next: String?
     private(set) var loaded = false
@@ -39,17 +38,17 @@ package final class RecordPager {
     /// Read the newest runs again, as many as are shown (at least a page). A failed read keeps what
     /// was shown; an unchanged list leaves the views alone.
     package func refresh() async {
-        guard let page = await read(path(limit: max(pageSize, runs.count), cursor: nil)) else { return }
-        let fresh = page["runs"].array
+        guard let page = await read(path(limit: max(pageSize, records.count), cursor: nil)) else { return }
+        let fresh = page["records"].array.map(RecordRow.init)
         var merged = fresh, cursor = page["next"].string
         // One request reads at most 500: what was read further down stays, after the refreshed
         // part, and the next page is still the one after it (FL-20).
-        if cursor != nil, let last = fresh.last?["id"].str, let i = runs.firstIndex(where: { $0["id"].str == last }), i + 1 < runs.count {
-            let seen = Set(fresh.map { $0["id"].str })
-            merged += runs[(i + 1)...].filter { !seen.contains($0["id"].str) }
+        if cursor != nil, let last = fresh.last?.id, let i = records.firstIndex(where: { $0.id == last }), i + 1 < records.count {
+            let seen = Set(fresh.map { $0.id })
+            merged += records[(i + 1)...].filter { !seen.contains($0.id) }
             cursor = next
         }
-        if merged != runs { runs = merged }
+        if merged != records { records = merged }
         next = cursor
         loaded = true
     }
@@ -62,8 +61,8 @@ package final class RecordPager {
         guard let page = await read(path(limit: pageSize, cursor: cursor)) else { return }
         // A refresh in the meantime moved on; this page belongs to the old list.
         guard cursor == next else { return }
-        let known = Set(runs.map { $0["id"].str })
-        runs += page["runs"].array.filter { !known.contains($0["id"].str) }
+        let known = Set(records.map { $0.id })
+        records += page["records"].array.map(RecordRow.init).filter { !known.contains($0.id) }
         next = page["next"].string
     }
 

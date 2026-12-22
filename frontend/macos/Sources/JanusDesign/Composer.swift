@@ -67,8 +67,8 @@ package struct Composer<Footer: View>: View {
         }
         .padding(large ? EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 14) : EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
         // An inset well: darker than a card, so typing reads as going into the system.
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: radius))
-        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.line))
+        .background(Color.up, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.line2))
         .opacity(disabled ? 0.6 : 1)
     }
 
@@ -359,35 +359,5 @@ package struct ComposerField: NSViewRepresentable {
                 scroll.scrollToVisible(scroll.bounds)
             }
         }
-    }
-}
-
-/// The send button of a composer: a round arrow, blue when there is something to send. `label`
-/// says what it does ("发送", "插话") to VoiceOver and in its help.
-package struct SendButton: View {
-    let label: String
-    let enabled: Bool
-    var busy = false
-    let action: () -> Void
-    package init(label: String, enabled: Bool, busy: Bool = false, action: @escaping () -> Void) {
-        self.label = label
-        self.enabled = enabled
-        self.busy = busy
-        self.action = action
-    }
-
-    package var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle().fill(enabled ? Color.accent : Color.primary.opacity(0.12))
-                if busy { ProgressView().controlSize(.small) }
-                else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(enabled ? Color.white : Color.secondary) }
-            }
-            .frame(width: 30, height: 30)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
     }
 }

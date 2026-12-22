@@ -14,7 +14,7 @@ struct Thumb: View {
             else { Image(systemName: "photo").foregroundStyle(.secondary) }
         }
         .frame(width: size, height: size)
-        .background(Color.secondary.opacity(0.08))
+        .background(Color.dim.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: Radius.control))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
     }

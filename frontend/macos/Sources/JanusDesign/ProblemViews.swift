@@ -65,15 +65,15 @@ package struct ProblemView: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let context = problem.context {
-                Text(context).font(.caption).foregroundStyle(.secondary)
+                Text(context).font(.fine).foregroundStyle(.secondary)
             }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: icon).foregroundStyle(tone.color).accessibilityHidden(true)
-                Text(problem.title).font(.callout.weight(.semibold))
+                Text(problem.title).font(.note.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true).selectable()
             }
             if !problem.fix.isEmpty {
-                Text(problem.fix).font(.callout).foregroundStyle(.secondary)
+                Text(problem.fix).font(.note).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).selectable()
                     .padding(.leading, 22)
             }
@@ -92,7 +92,7 @@ package struct ProblemView: View {
                     Spacer(minLength: 0)
                     if problem.hasDetail {
                         Button(showingDetail ? L.text("收起详细信息") : L.text("详细信息")) { showingDetail.toggle() }
-                            .buttonStyle(.link).font(.caption)
+                            .buttonStyle(.link).font(.fine)
                     }
                 }
                 .padding(.leading, 22)
@@ -100,7 +100,7 @@ package struct ProblemView: View {
             if showingDetail {
                 VStack(alignment: .leading, spacing: 6) {
                     ScrollView {
-                        Text(problem.detail).font(.system(.caption, design: .monospaced))
+                        Text(problem.detail).font(.mono)
                             .selectable().frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(maxHeight: 140)
@@ -111,7 +111,7 @@ package struct ProblemView: View {
                     .controlSize(.small)
                 }
                 .padding(8)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.control))
                 .padding(.leading, 22)
             }
         }
@@ -192,11 +192,11 @@ struct ProblemCard: View {
     var store: any ProblemHost
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.panel)
+        let shape = RoundedRectangle(cornerRadius: Radius.pane)
         HStack(alignment: .top, spacing: 6) {
             ProblemView(problem: problem, store: store)
             Button { store.dismissProblem(problem.id) } label: {
-                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.fine.weight(.semibold)).foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .help(L.text("关闭"))
@@ -225,16 +225,16 @@ struct ServiceLost: View {
         TimelineView(.periodic(from: since, by: 1)) { ctx in
             let gone = ctx.date.timeIntervalSince(since)
             if gone >= Self.quiet {
-                let shape = RoundedRectangle(cornerRadius: Radius.panel)
+                let shape = RoundedRectangle(cornerRadius: Radius.pane)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text(L.text("和 Janus 服务的连接断了，正在重新连接…")).font(.callout.weight(.semibold))
+                        Text(L.text("和 Janus 服务的连接断了，正在重新连接…")).font(.note.weight(.semibold))
                     }
                     Text(gone >= Self.long
                          ? L.text("一直连不上的话，退出 Janus 再打开；服务的日志里有原因。")
                          : L.text("服务重启时会这样，一般几秒就好，正在做的事不会丢。"))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if gone >= Self.long {
                         Button(L.text("打开日志")) {
                             openURL(JanusHome.current(ProcessInfo.processInfo.environment).serviceLog)
@@ -245,7 +245,7 @@ struct ServiceLost: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(width: 380, alignment: .leading)
                 .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Tone.amber.color.opacity(0.45)))
+                .overlay(shape.strokeBorder(Color.you.opacity(0.45)))
                 .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
                 .accessibilityElement(children: .combine)
             }

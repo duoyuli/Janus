@@ -31,7 +31,7 @@ struct StewardWikiRemote: View {
                             .buttonStyle(.link)
                     }
                 }
-                .font(.caption)
+                .font(.fine)
                 if let f = steward.stewardWikiRemote { form(f) }
             }
         }
@@ -41,11 +41,11 @@ struct StewardWikiRemote: View {
         let url = Binding(get: { steward.stewardWikiRemote?.url ?? "" }, set: { steward.stewardWikiRemote?.url = $0 })
         let test = { Task { await steward.testWikiRemote() } }
         return Card(padding: 12, spacing: 10) {
-            Text(remote["note"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(remote["note"].str).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 TextField(remote["placeholder"].str, text: url)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(.callout, design: .monospaced))
+                    .field()
+                    .font(.mono)
                     .onSubmit { _ = test() }
                     .accessibilityLabel(remote["action"].str)
                 if f.testing { ProgressView().controlSize(.small) }
@@ -70,7 +70,7 @@ struct StewardWikiRemote: View {
                 Text(c["detail"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
         }
-        .font(.callout)
+        .font(.note)
         .accessibilityElement(children: .combine)
     }
 
@@ -92,11 +92,11 @@ struct StewardWikiRemote: View {
                 .disabled(syncing || remote["ask"] != .null)
                 Button(remote["disconnect"].str) { disconnecting = true }.buttonStyle(.link)
             }
-            .font(.caption)
+            .font(.fine)
             if let p = Problem(remote["problem"]) {
                 ProblemNote(problem: p, store: store) { await steward.syncWikiNow() }
             } else if !remote["detail"].str.isEmpty {
-                Text(remote["detail"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(remote["detail"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if disconnecting {
                 Note(text: remote["disconnectNote"].str) {

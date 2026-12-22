@@ -48,9 +48,9 @@ package struct SettingsView<StewardPane: View>: View {
             pane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color.page)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
+        .background(Color.pane)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.pane))
+        .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(Color.line))
         .shadow(color: .black.opacity(0.22), radius: 30, y: 12)
     }
 
@@ -61,7 +61,7 @@ package struct SettingsView<StewardPane: View>: View {
             // macOS's own settings.
             WindowCloseButton(label: L.text("关闭设置"), help: L.text("关闭设置（Esc）")) { store.showingSettings = false }
                 .padding(.leading, 18).padding(.top, 18)
-            Text(L.text("设置")).font(.display(.title2))
+            Text(L.text("设置")).font(.title)
                 .padding(.leading, 18).padding(.top, 14)
             VStack(spacing: 2) {
                 group(L.text("应用"))
@@ -82,7 +82,7 @@ package struct SettingsView<StewardPane: View>: View {
                 .padding(.horizontal, 8).padding(.bottom, 12)
         }
         .frame(width: 196)
-        .background(Color.sidebar)
+        .background(Color.base)
     }
 
     /// A group's name: the window sidebar's heading, lined up with the items' names.
@@ -96,7 +96,7 @@ package struct SettingsView<StewardPane: View>: View {
         // one on a white card.
         return SidebarItem(title: title, selected: selected, waiting: updates, help: updates > 0 ? L.text("\(updates) 个来源有更新") : "",
                            action: { store.settingsTab = id }) {
-            Image(systemName: icon).foregroundStyle(selected ? Color.primary : Color.secondary)
+            Image(systemName: icon).foregroundStyle(selected ? Color.ink : Color.dim)
         }
         .padding(.horizontal, -10)
     }

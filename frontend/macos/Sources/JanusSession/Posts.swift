@@ -41,8 +41,8 @@ package struct PostRow: View {
         Button { open(post.subtask) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "play.fill").font(.system(size: 8)).foregroundStyle(.tertiary).accessibilityHidden(true)
-                Text(verbatim: post.text).font(.caption).foregroundStyle(.secondary)
-                Text(verbatim: L.clock(post.ts)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Text(verbatim: post.text).font(.fine).foregroundStyle(.secondary)
+                Text(verbatim: L.clock(post.ts)).font(.fine.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
             .padding(.leading, inTopic ? 0 : 38)
@@ -57,7 +57,7 @@ package struct PostRow: View {
         let w = run.who(post.by)
         let size: CGFloat = inTopic ? 24 : 28
         return HStack(alignment: .top, spacing: 10) {
-            Avatar(initials: w.initials, color: w.color, size: size, employee: w.employee).memberHover(w)
+            Face(w.person, size: size).memberHover(w)
             VStack(alignment: .leading, spacing: 5) {
                 head(w)
                 content
@@ -68,7 +68,7 @@ package struct PostRow: View {
         // has its own outline, and a tinted ground round that would be a box in a box.
         .padding(.leading, post.you ? 12 : 0)
         .overlay(alignment: .leading) {
-            if post.you { Rectangle().fill(Tone.amber.color).frame(width: 3).clipShape(Capsule()) }
+            if post.you { Rectangle().fill(Color.you).frame(width: 3).clipShape(Capsule()) }
         }
         .frame(maxWidth: SessionRhythm.reading + 40, alignment: .leading)
     }
@@ -76,16 +76,16 @@ package struct PostRow: View {
     /// Who, their employee in the run, when, what kind of post, and the topic it came from.
     private func head(_ w: RecordModel.Who) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(w.name).font(.callout.weight(.semibold)).memberHover(w)
+            Text(w.name).font(.note.weight(.semibold)).memberHover(w)
             if w.lead { Tag(text: L.text("负责人"), tone: .blue) }
             if post.by == "janus" { Tag(text: L.text("系统"), tone: .violet) }
-            Text(verbatim: L.clock(post.ts)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(verbatim: L.clock(post.ts)).font(.fine.monospacedDigit()).foregroundStyle(.secondary)
             if !post.title.isEmpty && ![.dispatch, .result, .delivery].contains(post.kind) {
                 Tag(text: post.title, tone: post.tone ?? .gray)
             }
             if !inTopic, let subtask = post.subtask {
                 Button { open(subtask) } label: {
-                    Text(verbatim: L.text("来自话题 \(subtask)")).font(.caption)
+                    Text(verbatim: L.text("来自话题 \(subtask)")).font(.fine)
                 }
                 .buttonStyle(.link)
                 .help(L.text("打开 \(subtask) 的话题"))
@@ -107,7 +107,7 @@ package struct PostRow: View {
     @ViewBuilder private var words: some View {
         if !post.text.isEmpty {
             MarkdownText(text: post.text)
-                .foregroundStyle(post.kind == .failed && post.tone == .red ? Tone.red.color : Color.primary)
+                .foregroundStyle(post.kind == .failed && post.tone == .red ? Color.del : Color.ink)
         }
         lines
     }
@@ -116,7 +116,7 @@ package struct PostRow: View {
         if !post.lines.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(post.lines.enumerated()), id: \.offset) { _, l in
-                    Text(MD.inline("· " + l)).font(.callout).foregroundStyle(.secondary).selectable()
+                    Text(MD.inline("· " + l)).font(.note).foregroundStyle(.secondary).selectable()
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -127,7 +127,7 @@ package struct PostRow: View {
     private var dispatch: some View {
         Card(padding: 0, spacing: 0) {
             HStack {
-                Text(post.title).font(.callout.weight(.semibold))
+                Text(post.title).font(.note.weight(.semibold))
                 Spacer()
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -147,17 +147,17 @@ package struct PostRow: View {
             HStack(alignment: .center, spacing: 10) {
                 SubtaskTag(id: id)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(t?.title ?? id).font(.callout).lineLimit(1)
-                    if !scope.isEmpty { Text(verbatim: scope).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    Text(t?.title ?? id).font(.note).lineLimit(1)
+                    if !scope.isEmpty { Text(verbatim: scope).font(.fine).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 5) {
-                    Avatar(initials: w.initials, color: w.color, size: 16, employee: w.employee)
-                    Text(w.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Face(w.person, size: 16)
+                    Text(w.name).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Pill(label, tone)
                 Text(verbatim: said > 0 ? L.text("\(said) 条 ›") : L.text("话题 ›"))
-                    .font(.caption).foregroundStyle(Color.accent).frame(minWidth: 44, alignment: .trailing)
+                    .font(.fine).foregroundStyle(Color.ink).frame(minWidth: 44, alignment: .trailing)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .contentShape(Rectangle())
@@ -176,18 +176,18 @@ package struct PostRow: View {
             HStack(spacing: 6) {
                 if let subtask = post.subtask { SubtaskTag(id: subtask) }
                 Image(systemName: post.tone == .red ? "xmark" : post.tone == .amber ? "exclamationmark" : "checkmark")
-                    .font(.caption.weight(.bold)).foregroundStyle((post.tone ?? .green).color)
+                    .font(.fine.weight(.bold)).foregroundStyle((post.tone ?? .green).color)
                     .accessibilityHidden(true)
-                Text(post.title).font(.callout.weight(.semibold))
+                Text(post.title).font(.note.weight(.semibold))
                 Spacer(minLength: 8)
                 if let t = post.subtask.flatMap({ st.subtasks[$0] }) {
-                    Text(t.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(t.title).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             let brief = folded.map { !$0.open } ?? false
             let words = brief ? folded?.text ?? post.text : post.text
             if !words.isEmpty { MarkdownText(text: words) }
-            if !post.meta.isEmpty { Text(verbatim: post.meta).font(.caption).foregroundStyle(.secondary) }
+            if !post.meta.isEmpty { Text(verbatim: post.meta).font(.fine).foregroundStyle(.secondary) }
             if !brief {
                 if verifies && !checks.isEmpty { CheckLines(lines: checks, dense: true) }
                 lines
@@ -198,13 +198,13 @@ package struct PostRow: View {
 
     /// What waits on the person: its card while open, else how it was settled.
     @ViewBuilder private var ask: some View {
-        if !post.text.isEmpty && !post.you { Text(MD.inline(post.text)).font(.callout).foregroundStyle(.secondary).selectable() }
+        if !post.text.isEmpty && !post.you { Text(MD.inline(post.text)).font(.note).foregroundStyle(.secondary).selectable() }
         if post.you, let card = st.cards.first(where: { $0.key == post.key && !post.key.isEmpty }) {
             RequestCard(run: run, st: st, card: card)
         } else if !post.settled.isEmpty {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(verbatim: post.settled).font(.callout).foregroundStyle(.secondary).selectable()
+                Text(verbatim: post.settled).font(.note).foregroundStyle(.secondary).selectable()
             }
         }
     }
@@ -216,7 +216,7 @@ package struct PostRow: View {
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 RoundTag(n: post.n)
-                Text(verbatim: post.text).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                Text(verbatim: post.text).font(.note).foregroundStyle(.secondary).lineLimit(2)
             }
         }
     }
@@ -241,9 +241,9 @@ package struct Tag: View {
     package var body: some View {
         Text(text)
             .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(tone == .gray ? Color.secondary : tone.color)
+            .foregroundStyle(tone == .gray ? Color.dim : tone.color)
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .overlay(RoundedRectangle(cornerRadius: Radius.chip).strokeBorder((tone == .gray ? Color.secondary : tone.color).opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip).strokeBorder((tone == .gray ? Color.dim : tone.color).opacity(0.35)))
             .fixedSize()
     }
 }
@@ -258,6 +258,6 @@ package struct SubtaskTag: View {
     package var body: some View {
         Text(id).font(.system(size: 11, weight: .semibold, design: .monospaced))
             .lineLimit(1).truncationMode(.middle)
-            .chip(.accent)
+            .chip()
     }
 }

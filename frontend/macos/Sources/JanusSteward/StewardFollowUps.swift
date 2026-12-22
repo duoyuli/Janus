@@ -53,10 +53,10 @@ struct StewardFollowUpsButton: View {
     var body: some View {
         Button { store.stewardPage = .followUps } label: {
             Label(followUps["line"].str, systemImage: "checklist")
-                .foregroundStyle(followUps["overdue"].truthy ? Tone.red.color : .secondary)
+                .foregroundStyle(followUps["overdue"].truthy ? Color.del : .secondary)
         }
         .buttonStyle(.borderless)
-        .font(.callout)
+        .font(.note)
         .help(L.text("打开跟进页"))
     }
 }
@@ -87,7 +87,7 @@ struct StewardFollowUpRow: View {
                         .help(open ? L.text("做完了") : L.text("重新打开"))
                 } else {
                     Image(systemName: state == .dismissed ? "arrow.uturn.backward" : "xmark.circle")
-                        .font(.caption).foregroundStyle(.secondary).frame(width: 14).accessibilityHidden(true)
+                        .font(.fine).foregroundStyle(.secondary).frame(width: 14).accessibilityHidden(true)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -99,7 +99,7 @@ struct StewardFollowUpRow: View {
                         Text(source).foregroundStyle(.secondary)
                     }
                     if let due = row["due"].string {
-                        Text(due).foregroundStyle(row["overdue"].truthy ? Tone.red.color : .secondary)
+                        Text(due).foregroundStyle(row["overdue"].truthy ? Color.del : .secondary)
                     }
                     if let page = row["page"].string {
                         StewardPageLink(steward: steward, name: page)
@@ -113,10 +113,10 @@ struct StewardFollowUpRow: View {
                         .buttonStyle(.link)
                     }
                 }
-                .font(.caption)
+                .font(.fine)
                 // How it was settled, in the server's words.
                 if let closed = row["closed"].string {
-                    Text(closed).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(closed).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -245,7 +245,7 @@ struct StewardSuggestionRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(suggestion["line"].str).fontWeight(.semibold)
-                if showPage { StewardPageLink(steward: steward, name: suggestion["page"].str).font(.caption) }
+                if showPage { StewardPageLink(steward: steward, name: suggestion["page"].str).font(.fine) }
                 Spacer(minLength: 8)
                 Button(L.text("不用")) { answer(id, adopt: false) }.controlSize(.small).disabled(busy)
                 Button(L.text("采纳")) { answer(id, adopt: true) }.buttonStyle(.primary).controlSize(.small).disabled(busy)
@@ -256,12 +256,12 @@ struct StewardSuggestionRow: View {
             }
             if !suggestion["text"].str.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "arrow.turn.down.right").font(.fine).foregroundStyle(.secondary).accessibilityHidden(true)
                     Text(suggestion["text"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
             }
             if !suggestion["why"].str.isEmpty {
-                Text(suggestion["why"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(suggestion["why"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

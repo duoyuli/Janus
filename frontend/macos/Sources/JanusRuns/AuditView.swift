@@ -34,19 +34,19 @@ struct AuditView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), alignment: .leading)], alignment: .leading, spacing: 6) {
                     ForEach(invs, id: \.0) { inv in
                         HStack(spacing: 6) {
-                            Text(inv.1 ? "✓" : "✕").fontWeight(.bold).foregroundStyle(inv.1 ? Tone.green.color : Tone.red.color)
+                            Text(inv.1 ? "✓" : "✕").fontWeight(.bold).foregroundStyle(inv.1 ? Color.add : Color.del)
                                 .accessibilityLabel(inv.1 ? L.text("满足") : L.text("不满足"))
-                            Text(inv.0).font(.callout)
-                            Text(inv.2).font(.caption).foregroundStyle(.secondary)
+                            Text(inv.0).font(.note)
+                            Text(inv.2).font(.fine).foregroundStyle(.secondary)
                         }
                     }
                 }
                 .padding(.top, 6)
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: line.ok ? "checkmark.seal" : "exclamationmark.triangle.fill").foregroundStyle(line.ok ? Tone.green.color : Tone.red.color).accessibilityHidden(true)
-                    Text(verbatim: line.text).font(.callout.weight(.medium))
-                    Text(verbatim: line.note).font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: line.ok ? "checkmark.seal" : "exclamationmark.triangle.fill").foregroundStyle(line.ok ? Color.add : Color.del).accessibilityHidden(true)
+                    Text(verbatim: line.text).font(.note.weight(.medium))
+                    Text(verbatim: line.note).font(.fine).foregroundStyle(.secondary)
                 }
             }
             .help(L.text("工作台的状态都由这些事件推出。选中一条看原文，点「回放到这里」看当时的样子。"))
@@ -65,7 +65,7 @@ struct AuditView: View {
                     ForEach(actors, id: \.self) { Text(run.who($0).name).tag($0) }
                 }
                 .frame(width: 160)
-                Text(verbatim: L.text("\(rows.count) 条")).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: L.text("\(rows.count) 条")).font(.fine).foregroundStyle(.secondary)
                 Spacer()
             }
             .labelsHidden()
@@ -74,7 +74,7 @@ struct AuditView: View {
                     if run.log == nil {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text(L.text("正在读取事件…")).font(.callout).foregroundStyle(.secondary)
+                            Text(L.text("正在读取事件…")).font(.note).foregroundStyle(.secondary)
                         }
                     }
                     if from > 0 {
@@ -84,12 +84,12 @@ struct AuditView: View {
                     ForEach(shown) { e in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 10) {
-                                Text(verbatim: "\(e.seq)").font(.system(.caption, design: .monospaced)).frame(width: 40, alignment: .trailing)
-                                Text(L.clock(e.ts)).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-                                Text(e.raw["type"].str).font(.system(.caption, design: .monospaced)).frame(width: 170, alignment: .leading).lineLimit(1)
-                                Text(run.who(e.actor).name + (e.to.map { " → \(run.who($0).name)" } ?? "")).font(.callout).frame(width: 150, alignment: .leading).lineLimit(1)
-                                Text((e.subtask ?? "—") + (e.attempt.map { " #\($0)" } ?? "")).font(.system(.caption, design: .monospaced)).frame(width: 90, alignment: .leading).lineLimit(1)
-                                Text(e.text).font(.callout).lineLimit(1)
+                                Text(verbatim: "\(e.seq)").font(.mono).frame(width: 40, alignment: .trailing)
+                                Text(L.clock(e.ts)).font(.mono).foregroundStyle(.secondary)
+                                Text(e.raw["type"].str).font(.mono).frame(width: 170, alignment: .leading).lineLimit(1)
+                                Text(run.who(e.actor).name + (e.to.map { " → \(run.who($0).name)" } ?? "")).font(.note).frame(width: 150, alignment: .leading).lineLimit(1)
+                                Text((e.subtask ?? "—") + (e.attempt.map { " #\($0)" } ?? "")).font(.mono).frame(width: 90, alignment: .leading).lineLimit(1)
+                                Text(e.text).font(.note).lineLimit(1)
                                 Spacer()
                                 Button(L.text("回放到这里")) { run.replay = e.seq; run.page = .workbench }.controlSize(.small).help(L.text("把工作台回放到第 \(e.seq) 条事件时的状态"))
                             }
@@ -98,7 +98,7 @@ struct AuditView: View {
                             if run.highlight == e.seq, !e.data["checks"].array.isEmpty,
                                [.resultSubmitted, .verificationPassed, .verificationFailed, .subtaskSucceeded].contains(e.type) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(L.text("逐条验收")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    Text(L.text("逐条验收")).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
                                     CheckLines(lines: full.checks[e.seq] ?? [], dense: true)
                                 }
                                 .padding(.leading, 50)

@@ -33,7 +33,7 @@ package struct SessionCard: View {
         let card = VStack(alignment: .leading, spacing: 0) {
             if chrome {
                 HStack {
-                    Text(title).font(.headline)
+                    Text(title).font(.strong)
                     Spacer()
                     if let quiet = info.quiet { QuietNote(quiet: quiet) }
                     DensityPicker(density: $density)
@@ -149,7 +149,7 @@ struct ComposerArea: View {
                     SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills)
                 }
                 .onAppear { picker.opened = { run.janusPanel[to] = $0 } }
-            if let b = blocked { Text(b).font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading) }
+            if let b = blocked { Text(b).font(.fine).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading) }
             // Always one row; narrower than it needs, the session's settings scroll sideways
             // under the composer, as on the new-chat page, so nothing pushes the conversation
             // wider than its place.
@@ -179,7 +179,7 @@ struct ComposerArea: View {
         HStack(spacing: 4) {
             IconButton(symbol: "chevron.left", label: L.text("上一个请求"), size: 11) { turned = list[i - 1].card.key }
                 .disabled(i == 0)
-            Text(verbatim: L.text("\(i + 1) / \(list.count) 个请求")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(verbatim: L.text("\(i + 1) / \(list.count) 个请求")).font(.fine).foregroundStyle(.secondary).monospacedDigit()
             IconButton(symbol: "chevron.right", label: L.text("下一个请求"), size: 11) { turned = list[i + 1].card.key }
                 .disabled(i == list.count - 1)
         }
@@ -299,14 +299,14 @@ struct PendingTray: View {
         let list = pending
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: L.text("待发送 \(list.count)")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(verbatim: L.text("待发送 \(list.count)")).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
                 Yielding {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(list, id: \.id) { m in
                             HStack(spacing: 8) {
                                 if m.delivery == .pending { ProgressView().controlSize(.mini) }
                                 Pill(m.label, m.tone)
-                                Text(m.text).font(.callout).lineLimit(2)
+                                Text(m.text).font(.note).lineLimit(2)
                             }
                         }
                     }
@@ -315,7 +315,7 @@ struct PendingTray: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.05))
+            .background(Color.dim.opacity(0.05))
         }
     }
 }

@@ -224,7 +224,7 @@ impl Holding {
     /// record names the project, or works in its folder) or per Loop of it, newest first, so the
     /// project's page, its count in the sidebar and the inbox agree. Chats and consolidations
     /// are not a project's rows.
-    // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
+    // @project-doc docs/architecture/20261206-macos_screens.md#screens_project
     fn waiting_by_project(
         &self,
         pending: &[InboxEntry],

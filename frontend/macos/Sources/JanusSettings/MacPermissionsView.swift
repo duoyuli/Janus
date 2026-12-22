@@ -13,7 +13,7 @@ struct MacPermissionsView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
                 Text(L.text("按任务需要开，用不到的可以先跳过。Janus 会自动检测。"))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.note).foregroundStyle(.secondary)
                 Spacer(minLength: 12)
                 Button(L.text("重新检查")) { permissions.refresh() }
                     .disabled(!permissions.available)
@@ -26,7 +26,7 @@ struct MacPermissionsView: View {
                         .buttonStyle(.primary)
                         .disabled(permissions.current != nil)
                     Text(L.text("逐项打开系统授权入口"))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.fine).foregroundStyle(.secondary)
                     Spacer()
                     Button(L.text("在 Finder 中显示 Janus")) { permissions.revealApp() }
                 }
@@ -39,10 +39,10 @@ struct MacPermissionsView: View {
             }
             ForEach(MacPermission.allCases) { permission in permissionCard(permission) }
             Text(L.text("这里检查的是 Janus 本身。Agent 由别的终端启动时可能要单独授权；系统权限不改变 Agent 的权限模式。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(L.text("授权后系统要是要求重启，等任务结束再重开 Janus，并开新的 Agent 会话。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { permissions.refresh() }
@@ -53,41 +53,41 @@ struct MacPermissionsView: View {
     /// an update, which macOS treats as another app with the same name.
     private func notDetectedHelp(_ permission: MacPermission) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L.text("系统设置里已经打开，这里仍未检测到？")).font(.callout.weight(.semibold))
+            Text(L.text("系统设置里已经打开，这里仍未检测到？")).font(.note.weight(.semibold))
             Text(L.text("1. 有的授权要等 Janus 重新打开后才生效。点「重新打开 Janus」。"))
             Text(L.text("2. 还是没检测到？在「系统设置 › 隐私与安全性 › \(permission.title)」里删掉旧的 Janus，再用 + 加回当前的 Janus.app，然后重开 Janus。"))
             Button(L.text("重新打开 Janus")) { permissions.relaunch() }
                 .padding(.top, 2)
         }
-        .font(.callout)
+        .font(.note)
         .fixedSize(horizontal: false, vertical: true)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     private func permissionCard(_ permission: MacPermission) -> some View {
         let state = permissions.status(permission)
         let active = permissions.current == permission
-        return Card(tint: active ? .accent : nil) {
+        return Card(tint: active ? .ink : nil) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: permission.icon)
-                    .font(.title3).foregroundStyle(Color.accent).frame(width: 24)
+                    .font(.section).foregroundStyle(Color.ink).frame(width: 24)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(permission.title).font(.headline)
+                        Text(permission.title).font(.strong)
                         Spacer()
                         Pill(state.label, state.tone)
                     }
-                    Text(permission.purpose).font(.callout).foregroundStyle(.secondary)
+                    Text(permission.purpose).font(.note).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if active {
                 Divider()
                 Text(L.text("去「系统设置 › 隐私与安全性 › \(permission.title)」打开 Janus。列表里没有就点 + 添加当前的 Janus.app，回来会自动检测。"))
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .font(.note).fixedSize(horizontal: false, vertical: true)
                 if state == .notGranted { notDetectedHelp(permission) }
                 HStack {
                     Button(L.text("重新检查")) { permissions.refresh() }.buttonStyle(.primary)
@@ -122,7 +122,7 @@ package struct MacPermissionReview: View {
         SheetLayout(title: L.text("检查 Janus 的系统权限"), subtitle: L.text("首次安装或签名变化后要重新授权；同签名的更新会保留。")) {
             MacPermissionsView(permissions: permissions)
         } footer: {
-            Text(L.text("之后可以在「设置 › 权限」接着来。")).font(.caption).foregroundStyle(.secondary)
+            Text(L.text("之后可以在「设置 › 权限」接着来。")).font(.fine).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(L.text("完成")) { permissions.dismissReview() }
                 .buttonStyle(.primary)

@@ -44,7 +44,7 @@ package struct RunView: View {
                     .opacity(shown ? 1 : 0)
                     .allowsHitTesting(shown)
                     .accessibilityHidden(!shown)
-                if !shown { AuditView(run: run).background(Color.page) }
+                if !shown { AuditView(run: run).background(Color.pane) }
             }
             .onChange(of: shown) { if !shown { NSApp.keyWindow?.makeFirstResponder(nil) } }
         case .subtask(let id): SubtaskView(run: run, subtaskId: id)
@@ -113,13 +113,13 @@ struct QueuedView: View {
                         Pill(label, tone)
                         Spacer()
                     }
-                    Text(run.state.title).font(.display(.title2)).selectable()
+                    Text(run.state.title).font(.title).selectable()
                     if run.state.run.goal.contains("\n") {
-                        Text(run.state.run.goal).font(.callout).foregroundStyle(.secondary).selectable()
+                        Text(run.state.run.goal).font(.note).foregroundStyle(.secondary).selectable()
                     }
                     StoredImages(run: run, paths: run.state.run.images, size: 64)
                     Text(L.text("并行任务已满，排队中。前面的任务结束或暂停后自动开始。"))
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.note).foregroundStyle(.secondary)
                     HStack {
                         Button(L.text("取消任务"), role: .destructive) { Task { await run.act(.cancel) } }
                         Button(L.text("马上开工")) { Task { await run.act(.start) } }
@@ -171,8 +171,8 @@ struct ReplayBar: View {
         let log = run.log ?? []
         let e = pos >= 1 && pos <= log.count ? log[pos - 1] : nil
         HStack(spacing: 10) {
-            Text(L.text("回放模式")).font(.headline)
-            Text(L.text("只读 · 当时的状态")).font(.caption).foregroundStyle(.secondary)
+            Text(L.text("回放模式")).font(.strong)
+            Text(L.text("只读 · 当时的状态")).font(.fine).foregroundStyle(.secondary)
             Button { run.replay = max(1, pos - 1) } label: { Label(L.text("上一条事件"), systemImage: "chevron.left") }
                 .labelStyle(.iconOnly).help(L.text("上一条事件（←）")).keyboardShortcut(.leftArrow, modifiers: [])
             Slider(value: Binding(get: { Double(pos) }, set: { run.replay = max(1, min(n, Int($0.rounded()))) }), in: 1...Double(max(n, 2)))
@@ -180,11 +180,11 @@ struct ReplayBar: View {
                 .accessibilityValue(L.text("第 \(pos) 条，共 \(n) 条"))
             Button { run.replay = min(n, pos + 1) } label: { Label(L.text("下一条事件"), systemImage: "chevron.right") }
                 .labelStyle(.iconOnly).help(L.text("下一条事件（→）")).keyboardShortcut(.rightArrow, modifiers: [])
-            Text(e.map { L.text("第 \(pos) / \(n) 条 · \(L.clock($0.ts)) · \(run.who($0.actor).name)：\(L.short($0.text, 40))") } ?? "").font(.caption).lineLimit(1).frame(width: 340, alignment: .leading)
+            Text(e.map { L.text("第 \(pos) / \(n) 条 · \(L.clock($0.ts)) · \(run.who($0.actor).name)：\(L.short($0.text, 40))") } ?? "").font(.fine).lineLimit(1).frame(width: 340, alignment: .leading)
             Button(L.text("回到实时")) { run.replay = nil }.buttonStyle(.primary).help(L.text("退出回放（Esc）"))
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(Tone.violet.color.opacity(0.1))
+        .background(Color.dim.opacity(0.1))
         .task { run.loadLog() }
     }
 }

@@ -6,135 +6,37 @@ import SwiftUI
 /// expands to builds everywhere (Command Line Tools included), so views use this name.
 package typealias Local = SwiftUI.State
 
-extension Color {
-    package init(hex: String) {
-        var s = hex.trimmingCharacters(in: .whitespaces)
-        if s.hasPrefix("#") { s.removeFirst() }
-        if s.count == 3 { s = s.map { "\($0)\($0)" }.joined() }
-        let v = UInt64(s, radix: 16) ?? 0x64748b
-        self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
-    }
-
-    /// A color with its own light and dark value, so text keeps its contrast in both appearances.
-    init(light: String, dark: String) {
-        self.init(nsColor: NSColor(name: nil) { a in
-            let v = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(Color(hex: v))
-        })
-    }
-
-    // The Janus palette: cool slate surfaces in light, and in dark the neutral grays and soft
-    // blue accent of Zed's One Dark; near-black (or near-white) for primary actions. Depth comes
-    // from tone and hairlines, not from tinted panels and shadows
-    // (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).
-
-    /// Signal blue: links, the current stage, "now", work in progress.
-    package static let accent = Color(light: "#0757c2", dark: "#61afef")
-    /// Primary actions: ink on the page, and the text on it.
-    static let ink = Color(light: "#15181d", dark: "#e5e9f0")
-    package static let onInk = Color(light: "#ffffff", dark: "#1e2227")
-    /// The content area behind the cards.
-    package static let page = Color(light: "#f3f5f8", dark: "#1e2227")
-    package static let card = Color(light: "#ffffff", dark: "#282c34")
-    package static let soft = Color(light: "#eef1f5", dark: "#1b1f24")
-    package static let line = Color(light: "#e1e6ec", dark: "#3a3f4a")
-    /// The sidebar: one step off the page, in the same family as the cards.
-    package static let sidebar = Color(light: "#e9edf2", dark: "#21252b")
-    /// Team memory's own mark (One Dark's cyan): apart from the shared context's blue and the
-    /// Loops' violet, which sit on the same page.
-    package static let memory = Color(light: "#0b7285", dark: "#56b6c2")
-    /// WeChat's own green, on what came from or went to the person's WeChat.
-    package static let wechat = Color(light: "#07a35a", dark: "#3ad37f")
-    /// What an agent says along the way, under the reply that ends its turn (`NSColor.aside`).
-    package static let aside = Color(nsColor: .aside)
-}
-
-extension NSColor {
-    /// See `Color.aside`. In light it is the system's secondary label. In dark that one (white at
-    /// 55%) stands on a card almost as bright as the reply, so it is One Dark's muted text, which
-    /// keeps the contrast the secondary label has in light (about 4:1 on the card).
-    static let aside = NSColor(name: nil) { a in
-        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(Color(hex: "#838994")) : .secondaryLabelColor
-    }
-}
-
-/// The corner radii, small and few (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).
-/// Something drawn inside a rounded shape takes the outer radius less the gap between them
-/// (`inside`), so the two curves stay concentric.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
-package enum Radius {
-    /// What floats over a page: the settings panel, a toast, a problem card, the floating inspector.
-    package static let panel: CGFloat = 12
-    /// `Card`.
-    package static let card: CGFloat = 10
-    /// Fields, buttons, notes, code, a block or a highlighted row inside a card.
-    package static let control: CGFloat = 6
-    /// `.chip`, a tag, the smallest marks.
-    package static let chip: CGFloat = 4
-
-    /// The radius of a shape `gap` inside one of radius `outer`; never sharper than a chip's.
-    static func inside(_ outer: CGFloat, gap: CGFloat) -> CGFloat { max(outer - gap, chip) }
-}
-
-extension Font {
-    /// Page and section titles: the system serif (New York; Songti for Chinese), the one place
-    /// the type has a voice. Everything else stays in the system sans.
-    package static func display(_ style: Font.TextStyle) -> Font { .system(style, design: .serif).weight(.semibold) }
-}
-
-/// The primary action: ink-filled, so it is the darkest (or brightest) thing on the screen
-/// without spending the accent color. Disabled, it falls back to a flat grey ground with grey
-/// text, so it no longer looks like something to press.
-package struct PrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.controlSize) private var size
-    package func makeBody(configuration: Configuration) -> some View {
-        let small = size == .small || size == .mini
-        configuration.label
-            .font(small ? .callout.weight(.medium) : .body.weight(.medium))
-            .foregroundStyle(enabled ? Color.onInk : Color(nsColor: .tertiaryLabelColor))
-            .padding(.horizontal, small ? 9 : 12).padding(.vertical, small ? 3 : 5)
-            .background(enabled ? Color.ink.opacity(configuration.isPressed ? 0.78 : 1) : Color.secondary.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: Radius.control))
-            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
-    }
-}
-
-extension ButtonStyle where Self == PrimaryButtonStyle {
-    package static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
-}
-
 extension Tone {
+    /// The interface has no colors but for what needs the person: a tone is a grey, louder while
+    /// something goes on, or `you`.
     package var color: Color {
         switch self {
-        case .gray: return Color(nsColor: .secondaryLabelColor)
-        case .blue: return .accent
-        case .green: return Color(light: "#087049", dark: "#98c379")
-        case .amber: return Color(light: "#8a5800", dark: "#e5c07b")
-        case .red: return Color(light: "#c0283f", dark: "#ef8089")
-        case .violet: return Color(light: "#6a42d6", dark: "#c678dd")
+        case .gray, .green, .violet: .dim
+        case .blue: .ink
+        case .amber, .red: .you
         }
     }
 }
 
-/// A status or a short label. A status is a small dot in its tone and neutral text, with no
-/// ground, so a screen of them reads as information, not as a field of colors; a plain label
-/// (`.gray`) sits on a quiet neutral capsule.
+/// A status or a short label: a status is a small dot and its words, a plain label (`.gray`) sits
+/// on a quiet ground (`Tag`). What waits on the person is said in `you`.
 package struct Pill: View {
     let text: String
     var tone: Tone = .gray
     package init(_ text: String, _ tone: Tone = .gray) { self.text = text; self.tone = tone }
     package var body: some View {
-        HStack(spacing: 5) {
-            if tone != .gray { Dot(tone: tone) }
-            Text(text)
+        if tone == .gray {
+            Tag(text)
+        } else {
+            HStack(spacing: 5) {
+                Dot(tone: tone)
+                Text(text)
+            }
+            .font(.fine.monospacedDigit())
+            .lineLimit(1)
+            .foregroundStyle(tone.color)
+            .fixedSize()
         }
-        .font(.system(size: 11, weight: .medium).monospacedDigit())
-        .lineLimit(1)
-        .padding(.horizontal, tone == .gray ? 7 : 0).padding(.vertical, 2.5)
-        .foregroundStyle(Color.primary.opacity(0.75))
-        .background(tone == .gray ? Color.secondary.opacity(0.1) : .clear, in: Capsule())
-        .fixedSize()
     }
 }
 
@@ -153,13 +55,13 @@ package struct Dot: View {
         } else {
             HStack(spacing: 6) {
                 mark
-                Text(text).font(.callout)
+                Text(text).font(.note)
             }
         }
     }
 
     private var mark: some View {
-        Circle().fill(tone == .gray ? Color.secondary.opacity(0.5) : tone.color).frame(width: 6, height: 6).accessibilityHidden(true)
+        Circle().fill(tone == .gray ? Color.line2 : tone.color).frame(width: 7, height: 7).accessibilityHidden(true)
     }
 }
 
@@ -168,10 +70,10 @@ package struct Dot: View {
 /// kinds in the inbox).
 package struct IconTile: View {
     let symbol: String
-    var tint: Color = .accent
+    var tint: Color = .dim
     var size: CGFloat = 28
     var neutral = false
-    package init(symbol: String, tint: Color = .accent, size: CGFloat = 28, neutral: Bool = false) {
+    package init(symbol: String, tint: Color = .dim, size: CGFloat = 28, neutral: Bool = false) {
         self.symbol = symbol
         self.tint = tint
         self.size = size
@@ -183,63 +85,12 @@ package struct IconTile: View {
             .font(.system(size: size * 0.5, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background((neutral ? Color.secondary : tint).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.25))
+            .background((neutral ? Color.dim : tint).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.25))
             .accessibilityHidden(true)
     }
 }
 
-package struct Avatar: View {
-    let initials: String
-    let color: String
-    var size: CGFloat = 22
-    /// The digital employee shown: its own picture replaces the initials when it has one.
-    var employee = ""
-    /// A picture to show instead, such as one chosen in the editor and not saved yet.
-    var picture: NSImage?
-    package init(initials: String, color: String, size: CGFloat = 22, employee: String = "", picture: NSImage? = nil) {
-        self.initials = initials
-        self.color = color
-        self.size = size
-        self.employee = employee
-        self.picture = picture
-    }
-    @Environment(\.avatarImage) private var avatarImage
-
-    /// The slate an employee gets when it has no color of its own.
-    package static let neutral: Set<String> = ["", "#64748b", "#94a3b8"]
-    package static let slate = "#5b6675"
-    /// The lead's tile when its employee has no color: the one colored member of a run.
-    package static let lead = "#0b6bcb"
-
-    /// The corner of a tile `size` across; a ring drawn round it uses the same.
-    package static func radius(_ size: CGFloat) -> CGFloat { size * 0.3 }
-
-    package var body: some View {
-        if let picture = picture ?? (employee.isEmpty ? nil : avatarImage(employee)) {
-            Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: Self.radius(size)))
-                .accessibilityHidden(true)
-        } else {
-            tile
-        }
-    }
-
-    private var tile: some View {
-        let base = Color(hex: Self.neutral.contains(color.lowercased()) ? Self.slate : color)
-        // Two CJK characters crowd a small tile; one reads at a glance.
-        let cjk = initials.unicodeScalars.first.map { $0.value >= 0x2E80 } ?? false
-        let text = cjk && size < 34 ? String(initials.prefix(1)) : initials
-        return Text(text)
-            .font(.system(size: size * (text.count == 1 ? 0.5 : 0.4), weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(base, in: RoundedRectangle(cornerRadius: Self.radius(size)))
-            .accessibilityHidden(true)
-    }
-}
-
-/// The one card: a neutral surface, `Radius.card` and one hairline round it
+/// The one card: a neutral surface, `Radius.pane` and one hairline round it
 /// (docs/architecture/20261206-macos_ui_conventions.md#design_tokens). Its parts stack `spacing` apart inside
 /// `padding`; a list of rows that bring their own insets and dividers uses `padding: 0, spacing: 0`
 /// (or `padding: 4` for rows that highlight on hover), and what is drawn inside is clipped to it.
@@ -255,14 +106,13 @@ package struct Card<Content: View>: View {
         self.content = content()
     }
     package var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.card)
+        let shape = RoundedRectangle(cornerRadius: Radius.pane)
         VStack(alignment: .leading, spacing: spacing) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // A card that needs attention says so with its outline only; its surface stays neutral.
-            .background(Color.card)
+            // One that needs the person says so with its ground.
+            .background(tint == nil ? Color.up : .youGround)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(tint.map { $0.opacity(0.5) } ?? Color.line))
     }
 }
 
@@ -294,8 +144,8 @@ package struct KVRow: View {
     }
     package var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).foregroundStyle(.secondary).font(.callout).frame(width: 72, alignment: .leading)
-            Text(value).font(mono ? .system(.callout, design: .monospaced) : .callout).selectable()
+            Text(label).foregroundStyle(.secondary).font(.note).frame(width: 72, alignment: .leading)
+            Text(value).font(mono ? .mono : .note).selectable()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -320,11 +170,11 @@ package struct Note<Detail: View, Actions: View>: View {
     }
 
     package var body: some View {
-        let color = tone == .gray ? Color.secondary : tone.color
+        let color = tone == .gray ? Color.dim : tone.color
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
                 Text(text)
-                    .font(.callout)
+                    .font(.note)
                     .foregroundStyle(color)
                     .fixedSize(horizontal: false, vertical: true)
                 if Actions.self != EmptyView.self {
@@ -372,12 +222,12 @@ package struct CodeBlock: View {
                 content
             }
         }
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.dim.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     private var content: some View {
         Text(verbatim: text)
-            .font(.system(size: 11.5, design: .monospaced))
+            .font(.mono(12))
             .selectable()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
@@ -390,7 +240,7 @@ struct Hoverable: ViewModifier {
     @Local private var on = false
     func body(content: Content) -> some View {
         content
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius).fill(Color.primary.opacity(on ? 0.05 : 0)).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius: cornerRadius).fill(Color.ink.opacity(on ? 0.05 : 0)).allowsHitTesting(false))
             .onHover { on = $0 }
     }
 }
@@ -476,7 +326,7 @@ package struct HowItWorks: View {
         IconButton(symbol: "questionmark.circle", label: L.text("\(title)怎么工作"), size: 12) { shown.toggle() }
             .popover(isPresented: $shown, width: Popover.width) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L.text("\(title)怎么工作")).font(.headline)
+                    Text(L.text("\(title)怎么工作")).font(.strong)
                     ForEach(lines, id: \.self) { line in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(verbatim: "·").foregroundStyle(.secondary)
@@ -484,7 +334,7 @@ package struct HowItWorks: View {
                         }
                     }
                 }
-                .font(.callout)
+                .font(.note)
             }
     }
 }
@@ -500,15 +350,15 @@ package struct Toast: View {
         self.dismiss = dismiss
     }
     package var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.panel)
+        let shape = RoundedRectangle(cornerRadius: Radius.pane)
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "bell.fill").foregroundStyle(Color.accent).accessibilityHidden(true)
-            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "bell.fill").foregroundStyle(Color.ink).accessibilityHidden(true)
+            Text(text).font(.note).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(width: 320, alignment: .leading)
-        .background(.regularMaterial, in: shape)
-        .overlay(shape.strokeBorder(Color.line))
+        .background(Color.pane, in: shape)
+        .overlay(shape.strokeBorder(Color.line2))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .contentShape(shape)
         .onTapGesture(perform: dismiss)
@@ -525,7 +375,7 @@ struct HoverGround: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(over ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: radius))
+            .background(over ? Color.ink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: radius))
             .contentShape(RoundedRectangle(cornerRadius: radius))
             .onHover { over = $0 }
     }

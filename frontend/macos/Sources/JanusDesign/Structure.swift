@@ -26,11 +26,11 @@ package struct PageHeader<Accessory: View, Actions: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).font(.display(.largeTitle)).tracking(-0.3).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Text(title).font(.display).tracking(-0.3).lineLimit(1).accessibilityAddTraits(.isHeader)
                     accessory
                 }
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)
@@ -78,13 +78,13 @@ package struct SectionTitle<Actions: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).font(.display(.title3)).accessibilityAddTraits(.isHeader)
-                    if waiting > 0 { WaitingCount(n: waiting, font: .display(.title3)) }
-                    if let count { Text(verbatim: "\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
-                    if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+                    Text(title).font(.section).accessibilityAddTraits(.isHeader)
+                    if waiting > 0 { WaitingCount(n: waiting, font: .section) }
+                    if let count { Text(verbatim: "\(count)").font(.note.monospacedDigit()).foregroundStyle(.secondary) }
+                    if !note.isEmpty { Text(note).font(.fine).foregroundStyle(.secondary) }
                 }
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -116,7 +116,7 @@ package struct EmptyState<Actions: View>: View {
 
     package var body: some View {
         Card(padding: 20, tint: tint) {
-            Text(title).font(.display(.title3))
+            Text(title).font(.section)
             Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             actions
         }
@@ -135,7 +135,7 @@ package struct EmptyNote: View {
     package init(_ text: String) { self.text = text }
 
     package var body: some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -145,9 +145,9 @@ package struct SettingRow<Control: View>: View {
     let title: String
     var detail = ""
     /// `.headline` on a settings pane; `.body` inside a form, where the field labels are smaller.
-    var font: Font = .headline
+    var font: Font = .strong
     @ViewBuilder var control: Control
-    package init(title: String, detail: String = "", font: Font = .headline, @ViewBuilder control: () -> Control) {
+    package init(title: String, detail: String = "", font: Font = .strong, @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
         self.font = font
@@ -159,7 +159,7 @@ package struct SettingRow<Control: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(font)
                 if !detail.isEmpty {
-                    Text(detail).font(font == .headline ? .callout : .caption).foregroundStyle(.secondary)
+                    Text(detail).font(font == .strong ? .note : .fine).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -195,12 +195,12 @@ package struct ChoiceBar<T: Identifiable & Equatable>: View {
                 let on = item == selected
                 Button { pick(item) } label: {
                     Text(title(item))
-                        .font(.body.weight(on ? .semibold : .regular))
-                        .foregroundStyle(on ? Color.primary : .secondary)
+                        .font(.text.weight(on ? .semibold : .regular))
+                        .foregroundStyle(on ? Color.ink : .secondary)
                         .frame(minWidth: 56, minHeight: 28)
                         .padding(.horizontal, 6)
-                        .background(on ? Color.card : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-                        .overlay { if on { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.primary.opacity(0.15)) } }
+                        .background(on ? Color.up : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                        .overlay { if on { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.ink.opacity(0.15)) } }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -209,7 +209,7 @@ package struct ChoiceBar<T: Identifiable & Equatable>: View {
             }
         }
         .padding(3)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control + 3))
+        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control + 3))
         .overlay { RoundedRectangle(cornerRadius: Radius.control + 3).strokeBorder(Color.line) }
         .opacity(enabled ? 1 : 0.5)
         .fixedSize()
@@ -232,12 +232,12 @@ package enum Motion {
 /// How many things wait on the person: an amber number, wherever it is counted.
 struct WaitingCount: View {
     let n: Int
-    var font: Font = .caption.weight(.medium)
+    var font: Font = .fine.weight(.medium)
 
     var body: some View {
         Text(verbatim: "\(n)")
             .font(font.monospacedDigit())
-            .foregroundStyle(Tone.amber.color)
+            .foregroundStyle(Color.you)
             .accessibilityLabel(L.text("\(n) 件待处理"))
     }
 }
@@ -294,7 +294,7 @@ package struct SidebarHeading: View {
                 IconButton(symbol: "plus", label: plus, size: 11, action: action)
             }
         }
-        .font(.caption)
+        .font(.fine)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 20)
         .padding(.top, 18)
@@ -336,7 +336,7 @@ package struct SidebarItem<Lead: View>: View {
                 Text(title).lineLimit(1)
                 Spacer(minLength: 4)
                 if let trailing {
-                    Text(verbatim: trailing).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(verbatim: trailing).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                         .frame(maxWidth: 80, alignment: .trailing)
                 }
                 if waiting > 0 {
@@ -345,12 +345,12 @@ package struct SidebarItem<Lead: View>: View {
                     Dot(tone: .green)
                 }
             }
-            .foregroundStyle(Color.primary)
+            .foregroundStyle(Color.ink)
             .padding(.horizontal, 10).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: Radius.control).fill(Color.card)
+                    RoundedRectangle(cornerRadius: Radius.control).fill(Color.up)
                         .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
                 }
             }

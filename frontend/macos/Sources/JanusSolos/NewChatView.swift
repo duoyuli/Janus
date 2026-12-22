@@ -169,7 +169,7 @@ package struct NewChatView: View {
         ]
         let cards = ForEach(tips, id: \.1) { symbol, title, text in
             Card(padding: 12, spacing: 3) {
-                Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(Color.accent) }
+                Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(Color.ink) }
                     .font(.system(size: 12, weight: .semibold))
                 Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -188,7 +188,7 @@ package struct NewChatView: View {
     @ViewBuilder private func settings(_ permission: String) -> some View {
         if chats.chatControls.isEmpty {
             if !permission.isEmpty {
-                Text(verbatim: permission).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: permission).font(.fine).foregroundStyle(.secondary)
                     .help(L.text("开始时的权限模式，对话里可以在输入框下切换"))
             }
         } else {

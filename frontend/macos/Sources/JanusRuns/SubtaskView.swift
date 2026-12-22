@@ -43,10 +43,10 @@ struct SubtaskView: View {
                             Pill(label, tone)
                             AttemptPill(subtask: t)
                         }
-                        Text(t.title).font(.display(.title2)).selectable()
+                        Text(t.title).font(.title).selectable()
                         if !t.description.isEmpty { Text(t.description).foregroundStyle(.secondary).selectable() }
-                        if !page.structure.isEmpty { Text(verbatim: page.structure).font(.caption).foregroundStyle(.secondary).selectable() }
-                        if let git = session.git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
+                        if !page.structure.isEmpty { Text(verbatim: page.structure).font(.fine).foregroundStyle(.secondary).selectable() }
+                        if let git = session.git { Text(verbatim: git).font(.fine).foregroundStyle(.secondary).selectable() }
                     }
                     Spacer()
                     Button(L.text("在审计日志中查看")) { run.auditCat = "all"; run.auditSubtask = t.id; run.auditActor = ""; run.highlight = nil; run.show(.audit) }
@@ -62,7 +62,7 @@ struct SubtaskView: View {
                                     // Lazy: a long subtask has hundreds of events, built only as they scroll into view.
                                     LazyVStack(alignment: .leading, spacing: 8) { ForEach(trace) { r in TimelineRow(run: run, row: r, checks: st.checks[r.seq] ?? []) } }.padding(.top, 6)
                                 } label: {
-                                    HStack { Text(L.text("执行轨迹")).font(.headline); Text(verbatim: L.text("\(trace.count) 条事件")).font(.caption).foregroundStyle(.secondary) }
+                                    HStack { Text(L.text("执行轨迹")).font(.strong); Text(verbatim: L.text("\(trace.count) 条事件")).font(.fine).foregroundStyle(.secondary) }
                                 }
                             }
                         }
@@ -76,10 +76,10 @@ struct SubtaskView: View {
                         if !t.accept.isEmpty || !t.checks.isEmpty || !t.summary.isEmpty {
                             Card {
                                 HStack(spacing: 8) {
-                                    Text(L.text("验收标准")).font(.headline)
+                                    Text(L.text("验收标准")).font(.strong)
                                     Spacer()
                                     if summary.criteria > 0 {
-                                        Text(verbatim: L.text("\(summary.criteria) 条 · 通过 \(summary.passed) 条")).font(.caption).foregroundStyle(.secondary)
+                                        Text(verbatim: L.text("\(summary.criteria) 条 · 通过 \(summary.passed) 条")).font(.fine).foregroundStyle(.secondary)
                                     }
                                 }
                                 if !t.traceGaps.isEmpty {
@@ -93,7 +93,7 @@ struct SubtaskView: View {
                                     CheckLine(line: row.line)
                                 }
                                 if !t.checks.isEmpty {
-                                    Text(verbatim: L.text("证据：\(summary.counts)")).font(.caption).foregroundStyle(.secondary).selectable()
+                                    Text(verbatim: L.text("证据：\(summary.counts)")).font(.fine).foregroundStyle(.secondary).selectable()
                                 }
                                 EvidenceReminders(reminders: summary.reminders)
                                 if !t.verificationFailures.isEmpty {
@@ -101,28 +101,28 @@ struct SubtaskView: View {
                                 }
                                 if !t.evidence.isEmpty {
                                     Divider()
-                                    Text(L.text("协作者提交的其他证据")).font(.callout).foregroundStyle(.secondary)
+                                    Text(L.text("协作者提交的其他证据")).font(.note).foregroundStyle(.secondary)
                                     VStack(alignment: .leading, spacing: 3) {
                                         ForEach(t.evidence.indices, id: \.self) { i in
-                                            Text(MD.inline(t.evidence[i])).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
+                                            Text(MD.inline(t.evidence[i])).font(.note).selectable().fixedSize(horizontal: false, vertical: true)
                                         }
                                     }
                                 }
                                 if !verifiers.isEmpty {
                                     Divider()
-                                    Text(L.text("独立验证")).font(.callout).foregroundStyle(.secondary)
+                                    Text(L.text("独立验证")).font(.note).foregroundStyle(.secondary)
                                     VerificationList(records: verifiers)
                                 }
                                 if !t.risks.isEmpty {
                                     Divider()
-                                    Text(L.text("风险（协作者自报）")).font(.callout).foregroundStyle(.secondary)
+                                    Text(L.text("风险（协作者自报）")).font(.note).foregroundStyle(.secondary)
                                     VStack(alignment: .leading, spacing: 3) { RiskList(risks: t.risks) }
                                 }
                                 if !t.summary.isEmpty {
                                     Divider()
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(L.text("结果")).font(.callout).foregroundStyle(.secondary)
-                                        Text(MD.inline(t.summary)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
+                                        Text(L.text("结果")).font(.note).foregroundStyle(.secondary)
+                                        Text(MD.inline(t.summary)).font(.note).selectable().fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
                             }
@@ -133,7 +133,7 @@ struct SubtaskView: View {
                             depRow(L.text("下游"), page.downstream, st)
                             if !t.attempts.isEmpty {
                                 Divider()
-                                Text(L.text("尝试")).font(.callout).foregroundStyle(.secondary)
+                                Text(L.text("尝试")).font(.note).foregroundStyle(.secondary)
                                 ForEach(t.attempts.indices, id: \.self) { i in
                                     let a = t.attempts[i]
                                     let (al, at) = a.pill
@@ -142,7 +142,7 @@ struct SubtaskView: View {
                                             Text(verbatim: "#\(a.n)").fontWeight(.semibold)
                                             Pill(al, at)
                                             Spacer()
-                                            Text(L.clock(a.start)).font(.caption).foregroundStyle(.secondary)
+                                            Text(L.clock(a.start)).font(.fine).foregroundStyle(.secondary)
                                         }
                                         .help(a.session)
                                         if let p = a.problem { ProblemNote(problem: p, store: run.store) }
@@ -154,15 +154,15 @@ struct SubtaskView: View {
                                 KV(rows: page.env)
                                     .padding(.top, 6)
                             }
-                            .font(.callout)
+                            .font(.note)
                         }
                         if !t.outputs.isEmpty {
                             Card {
-                                HStack { Text(L.text("输出")).font(.headline); Text(verbatim: "\(t.outputs.count)").font(.caption).foregroundStyle(.secondary) }
+                                HStack { Text(L.text("输出")).font(.strong); Text(verbatim: "\(t.outputs.count)").font(.fine).foregroundStyle(.secondary) }
                                 ForEach(t.outputs, id: \.seq) { a in
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack { Text(a.name).fontWeight(.semibold); Spacer(); Button(a.isDiff ? L.text("审阅") : L.text("查看")) { if a.isDiff { DiffWindow.open(run: run, output: a) } else { DocumentWindow.open(run: run, path: a.path, title: a.name) } }.buttonStyle(.link) }
-                                        if !a.desc.isEmpty { Text(a.desc).font(.caption).foregroundStyle(.secondary) }
+                                        if !a.desc.isEmpty { Text(a.desc).font(.fine).foregroundStyle(.secondary) }
                                     }
                                     .help(L.text("\(L.tilde(a.path)) · 尝试 \(a.attempt) · sha256 \(a.hash)…"))
                                 }
@@ -183,7 +183,7 @@ struct SubtaskView: View {
                 ForEach(ids, id: \.self) { d in Button(String("\(d) \(st.subtasks[d]?.title ?? "")")) { run.page = .subtask(d) }.buttonStyle(.link) }
             }
         }
-        .font(.callout)
+        .font(.note)
     }
 }
 
@@ -207,24 +207,24 @@ struct TimelineRow: View {
             HStack(spacing: 10) {
                 Text(verbatim: a.title).fontWeight(.semibold)
                 Text(verbatim: a.agentName).foregroundStyle(.secondary)
-                Text(a.session).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-                Text(verbatim: a.place).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(a.place)
+                Text(a.session).font(.mono).foregroundStyle(.secondary)
+                Text(verbatim: a.place).font(.fine).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(a.place)
                 Spacer()
                 SeqButton(seq: row.seq, run: run)
             }
-            .font(.callout)
+            .font(.note)
             .padding(.vertical, 4)
             .padding(.horizontal, 8)
-            .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(Color.dim.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.control))
         } else {
             HStack(alignment: .top, spacing: 10) {
                 EventIcon(mark: row.mark)
                 VStack(alignment: .leading, spacing: 4) {
-                    (Text(row.who).fontWeight(.semibold) + Text("　" + row.text)).font(.callout).selectable()
+                    (Text(row.who).fontWeight(.semibold) + Text("　" + row.text)).font(.note).selectable()
                     if let d = row.detail { detail(d) }
                 }
                 Spacer()
-                Text(L.clock(row.ts)).font(.caption).foregroundStyle(.secondary)
+                Text(L.clock(row.ts)).font(.fine).foregroundStyle(.secondary)
                 SeqButton(seq: row.seq, run: run)
             }
         }
@@ -232,7 +232,7 @@ struct TimelineRow: View {
 
     @ViewBuilder private func detail(_ d: TraceRow.Detail) -> some View {
         switch d.kind {
-        case .call: Text(verbatim: d.text).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+        case .call: Text(verbatim: d.text).font(.mono).foregroundStyle(.secondary)
         case .code: CodeBlock(text: d.text)
         case .checks:
             CheckLines(lines: checks, dense: true)

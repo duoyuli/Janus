@@ -58,9 +58,9 @@ package struct MemoryPanel: View {
         let c = memory.memories[id]?["consolidation"] ?? .null
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(L.text("团队记忆")).font(.headline)
+                Text(L.text("团队记忆")).font(.strong)
                 if !memories.isEmpty {
-                    Text(verbatim: "\(memories.count)").font(.headline).foregroundStyle(.secondary).accessibilityLabel(L.text("\(memories.count) 条"))
+                    Text(verbatim: "\(memories.count)").font(.strong).foregroundStyle(.secondary).accessibilityLabel(L.text("\(memories.count) 条"))
                 }
                 HowItWorks(title: L.text("团队记忆"), lines: [
                     L.text("Agent 写的：负责人、协作者和值班在任务里记下之后还用得上的事（怎么跑测试、踩过的坑、为什么这样做、你提过的要求），每条记着谁在哪个任务里写的、依据哪些文件；写之前读过网页等外部内容的会标出来。"),
@@ -98,15 +98,15 @@ package struct MemoryPanel: View {
                                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { kindWidth = max(kindWidth, $0) }
                                         .frame(minWidth: kindWidth, alignment: .leading)
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text(m["title"].str).font(.callout).lineLimit(1).truncationMode(.tail)
-                                        Text(m["usage"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        Text(m["title"].str).font(.note).lineLimit(1).truncationMode(.tail)
+                                        Text(m["usage"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                     Spacer(minLength: 0)
                                     if MemoryText.needsAttention(m) {
                                         Pill(m["attentionLabel"].str, MemoryText.attentionTone(m))
                                     }
                                     if !m["externalLabel"].str.isEmpty {
-                                        Image(systemName: "globe").font(.caption).foregroundStyle(.secondary).accessibilityLabel(m["externalLabel"].str)
+                                        Image(systemName: "globe").font(.fine).foregroundStyle(.secondary).accessibilityLabel(m["externalLabel"].str)
                                     }
                                 }
                                 .padding(.vertical, 5)
@@ -144,7 +144,7 @@ package struct MemoryPanel: View {
                         Button(L.text("上次整理：\(L.dateTime(c["last"]["at"].double ?? 0))")) { leave(); store.open(.solo(last)) }.buttonStyle(.link)
                     }
                 }
-                .font(.caption)
+                .font(.fine)
             }
         }
     }
@@ -185,15 +185,15 @@ package struct MemoryEditor: View {
                         ForEach(memory.memories[original["team"].str]?["kinds"].array ?? [], id: \.self) { k in Text(k["label"].str).tag(k["id"].str) }
                     }
                     .labelsHidden().fixedSize()
-                    TextField(L.text("标题"), text: $title).textFieldStyle(.roundedBorder)
+                    TextField(L.text("标题"), text: $title).field()
                 }
-                TextField(L.text("一句话摘要：之后的任务检索到这条时先看到这一行"), text: $hook).textFieldStyle(.roundedBorder)
+                TextField(L.text("一句话摘要：之后的任务检索到这条时先看到这一行"), text: $hook).field()
                 TextArea(text: $text, minHeight: 200, label: L.text("正文"))
                 ForEach(MemoryText.facts(original), id: \.self) { line in
-                    Text(line).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(line).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Text(L.text("这是 Agent 记下的记忆，之后的任务读到后会先核对再用。要团队必须遵守，加入共享资料。"))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
             SheetDelete(title: L.text("删除…")) {
@@ -258,10 +258,10 @@ package struct ConsolidationView: View {
         let info = st.session(.member("lead"))
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
-                Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
+                Face(me.person, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: st.page.title).font(.display(.title3))
-                    Text(L.text("\(me.name) · \(run.runJSON["snapshot"]["team"]["name"].str)")).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: st.page.title).font(.section)
+                    Text(L.text("\(me.name) · \(run.runJSON["snapshot"]["team"]["name"].str)")).font(.fine).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button(L.text("打开团队")) { run.store.open(.home(run.teamId)) }
@@ -298,8 +298,8 @@ struct TakenOutMemories: View {
             ForEach(rows, id: \.self) { m in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(m["title"].str).font(.callout).lineLimit(1)
-                        Text(m["takenOut"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(m["title"].str).font(.note).lineLimit(1)
+                        Text(m["takenOut"].str).font(.fine).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 6)
                     Button(L.text("恢复")) { Task { _ = await memory.restoreMemory(m["id"].str, team: team) } }
@@ -310,7 +310,7 @@ struct TakenOutMemories: View {
             }
         }
         .padding(8)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.dim.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 }
 
@@ -325,7 +325,7 @@ struct MemoryHistory: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L.text("历史版本")).font(.headline)
+            Text(L.text("历史版本")).font(.strong)
             LoadableView(state: history, style: .note, store: store, retry: { await load() }) { history in
                 versions(history["versions"].array)
             }
@@ -339,14 +339,14 @@ struct MemoryHistory: View {
 
     @ViewBuilder private func versions(_ versions: [JSON]) -> some View {
             if versions.isEmpty {
-                Text(L.text("这条记忆还没有改过。")).font(.callout).foregroundStyle(.secondary)
+                Text(L.text("这条记忆还没有改过。")).font(.note).foregroundStyle(.secondary)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(versions, id: \.self) { v in
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(v["ended"].str).font(.caption).foregroundStyle(.secondary)
+                                    Text(v["ended"].str).font(.fine).foregroundStyle(.secondary)
                                     Spacer(minLength: 8)
                                     Button(L.text("恢复这一版")) {
                                         Task {
@@ -354,9 +354,9 @@ struct MemoryHistory: View {
                                         }
                                     }
                                 }
-                                Text(v["title"].str).font(.callout.weight(.medium))
-                                Text(v["body"].str).font(.callout).foregroundStyle(.secondary).lineLimit(6)
-                                Text(MemoryText.source(v)).font(.caption2).foregroundStyle(.secondary)
+                                Text(v["title"].str).font(.note.weight(.medium))
+                                Text(v["body"].str).font(.note).foregroundStyle(.secondary).lineLimit(6)
+                                Text(MemoryText.source(v)).font(.fine).foregroundStyle(.secondary)
                             }
                             .padding(.vertical, 8)
                             if v != versions.last { Divider() }
@@ -380,8 +380,8 @@ struct ConsolidationChanges: View {
         VStack(alignment: .leading, spacing: 8) {
             if !changes.isEmpty {
                 HStack {
-                    Text(L.text("改了的记忆")).font(.headline)
-                    Text(verbatim: "\(changes.count)").font(.headline).foregroundStyle(.secondary)
+                    Text(L.text("改了的记忆")).font(.strong)
+                    Text(verbatim: "\(changes.count)").font(.strong).foregroundStyle(.secondary)
                     Spacer()
                     if view["canUndo"].bool == true {
                         Button(L.text("撤销这次整理…")) { Task { await memory.undoConsolidation(run) } }
@@ -403,12 +403,12 @@ struct ConsolidationChanges: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Pill(c["did"].str, MemoryText.didTone(c))
-                                    Text(c["title"].str).font(.callout).lineLimit(1)
+                                    Text(c["title"].str).font(.note).lineLimit(1)
                                     if !c["reason"].str.isEmpty {
-                                        Text(c["reason"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        Text(c["reason"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                     Spacer(minLength: 0)
-                                    if !c["state"].str.isEmpty { Text(c["state"].str).font(.caption).foregroundStyle(Tone.amber.color) }
+                                    if !c["state"].str.isEmpty { Text(c["state"].str).font(.fine).foregroundStyle(Color.you) }
                                 }
                             }
                             .padding(.vertical, 4)
@@ -424,12 +424,12 @@ struct ConsolidationChanges: View {
     /// One side of a change: the memory's title and body, or that there was none.
     private func side(_ name: String, _ m: JSON) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(name).font(.fine.weight(.medium)).foregroundStyle(.secondary)
             if m.isNull {
-                Text(L.text("（没有）")).font(.callout).foregroundStyle(.secondary)
+                Text(L.text("（没有）")).font(.note).foregroundStyle(.secondary)
             } else {
-                Text(m["title"].str).font(.callout.weight(.medium))
-                Text(m["body"].str).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(m["title"].str).font(.note.weight(.medium))
+                Text(m["body"].str).font(.note).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

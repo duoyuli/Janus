@@ -34,7 +34,7 @@ struct StewardSchedule: View {
         .help(L.text("每日简报什么时候写"))
         .popover(isPresented: open, width: Popover.width) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(L.text("每日简报")).font(.headline)
+                Text(L.text("每日简报")).font(.strong)
                 HStack {
                     Text(L.text("每天写一份"))
                     Spacer()
@@ -48,11 +48,11 @@ struct StewardSchedule: View {
                     }
                 }
                 Text(L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)）"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.fine).foregroundStyle(.secondary)
                 let channels = setup["briefTo"].array
                 if !channels.isEmpty {
                     Divider()
-                    Text(L.text("简报同时发到")).font(.subheadline.weight(.semibold))
+                    Text(L.text("简报同时发到")).font(.fine.weight(.semibold))
                     ForEach(channels, id: \.["field"].str) { c in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -62,7 +62,7 @@ struct StewardSchedule: View {
                                     .toggleStyle(.switch).labelsHidden().controlSize(.small)
                                     .disabled(!c["enabled"].truthy)
                             }
-                            Text(c["note"].str).font(.caption).foregroundStyle(.secondary)
+                            Text(c["note"].str).font(.fine).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -114,7 +114,7 @@ struct StewardBriefs: View {
                 .help(L.text("先收一遍新内容，再写一份新的简报"))
         }
         if let w = view["working"].string {
-            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(w).font(.callout).foregroundStyle(.secondary) }
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(w).font(.note).foregroundStyle(.secondary) }
         }
         if briefs.isEmpty {
             EmptyNote(view["noBrief"].str)
@@ -126,15 +126,15 @@ struct StewardBriefs: View {
                         Button { Task { await steward.showStewardBrief(day["id"].str) } } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack {
-                                    Text(day["day"].str).font(.callout.weight(.semibold))
+                                    Text(day["day"].str).font(.note.weight(.semibold))
                                     Spacer()
-                                    Text(day["weekday"].str).font(.caption).foregroundStyle(.secondary)
+                                    Text(day["weekday"].str).font(.fine).foregroundStyle(.secondary)
                                 }
-                                Text(day["first"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(day["first"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .padding(.horizontal, 10).padding(.vertical, 7)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                            .background(picked ? Color.up : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -146,25 +146,25 @@ struct StewardBriefs: View {
                 .frame(width: 220)
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(b["title"].str).font(.display(.title2))
-                        Text(b["meta"].str).font(.caption).foregroundStyle(.secondary)
+                        Text(b["title"].str).font(.title)
+                        Text(b["meta"].str).font(.fine).foregroundStyle(.secondary)
                         if let sent = b["sent"]["text"].string {
                             Label(sent, systemImage: b["sent"]["ok"].truthy ? "checkmark.circle" : "clock")
-                                .font(.caption).foregroundStyle(b["sent"]["ok"].truthy ? Tone.green.color : .secondary)
+                                .font(.fine).foregroundStyle(b["sent"]["ok"].truthy ? Color.add : .secondary)
                         }
                     }
                     MarkdownText(text: b["text"].str)
                     if let r = b["result"].string {
-                        Text(r).font(.callout).foregroundStyle(.secondary)
+                        Text(r).font(.note).foregroundStyle(.secondary)
                     }
                     StewardBriefBlocks(store: store, steward: steward, brief: b, followUps: view["followUps"])
                     SectionTitle(title: L.text("那天之后"))
                     let after = b["after"].array
                     if after.isEmpty {
-                        Text(L.text("之后还没有别的动静。")).font(.callout).foregroundStyle(.secondary)
+                        Text(L.text("之后还没有别的动静。")).font(.note).foregroundStyle(.secondary)
                     }
                     ForEach(after.map(\.str), id: \.self) { line in
-                        Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        Text(line).font(.note).fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
                         Button(L.text("就这份问它…")) {
@@ -218,7 +218,7 @@ struct StewardBriefBlocks: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: "\(c["who"].str) · \(c["line"].str)").fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Text(c["at"].str).font(.caption).foregroundStyle(.secondary)
+                        Text(c["at"].str).font(.fine).foregroundStyle(.secondary)
                         if let page = c["page"].string {
                             Button(L.text("看")) { Task { await steward.openWikiPage(page) } }.buttonStyle(.link)
                                 .help(L.text("打开 Wiki 里的这一页"))
@@ -232,12 +232,12 @@ struct StewardBriefBlocks: View {
     private func block<Rows: View>(_ title: String, count: Int, @ViewBuilder rows: () -> Rows) -> some View {
         Card(padding: 12, spacing: 8) {
             HStack(spacing: 6) {
-                Text(title).font(.headline)
-                Text(verbatim: "\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(title).font(.strong)
+                Text(verbatim: "\(count)").font(.note.monospacedDigit()).foregroundStyle(.secondary)
             }
             rows()
         }
-        .font(.callout)
+        .font(.note)
     }
 }
 
@@ -255,12 +255,12 @@ struct StewardActivity: View {
             EmptyNote(L.text("还没有操作记录。管家做的每件事都记在这里。"))
         }
         ForEach(days, id: \.["day"].str) { d in
-            Text(d["day"].str).font(.caption).foregroundStyle(.secondary).padding(.top, 6)
+            Text(d["day"].str).font(.fine).foregroundStyle(.secondary).padding(.top, 6)
             VStack(spacing: 0) {
                 ForEach(d["rows"].array, id: \.["id"].str) { r in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(r["at"].str).font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
-                        Text(r["kind"].str).font(.caption).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
+                        Text(r["at"].str).font(.note.monospacedDigit()).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
+                        Text(r["kind"].str).font(.fine).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
                         Text(r["line"].str).strikethrough(r["undone"].truthy).foregroundStyle(r["undone"].truthy ? .secondary : .primary)
                             .fixedSize(horizontal: false, vertical: true)
                             .help(r["detail"].str)
@@ -277,12 +277,12 @@ struct StewardActivity: View {
     @ViewBuilder private func action(_ r: JSON) -> some View {
         let target = r["target"].str
         if r["undone"].truthy {
-            Text(L.text("已撤销")).font(.caption).foregroundStyle(.secondary)
+            Text(L.text("已撤销")).font(.fine).foregroundStyle(.secondary)
         } else {
             switch ActivityAction(rawValue: r["action"].str) {
-            case .undo: Button(L.text("撤销")) { Task { await steward.undoSteward(target) } }.buttonStyle(.link).font(.callout)
+            case .undo: Button(L.text("撤销")) { Task { await steward.undoSteward(target) } }.buttonStyle(.link).font(.note)
             case .brief:
-                Button(L.text("看")) { Task { await steward.showStewardBrief(target); store.stewardPage = .briefs } }.buttonStyle(.link).font(.callout)
+                Button(L.text("看")) { Task { await steward.showStewardBrief(target); store.stewardPage = .briefs } }.buttonStyle(.link).font(.note)
             case nil: EmptyView()
             }
         }

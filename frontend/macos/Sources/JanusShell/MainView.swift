@@ -57,7 +57,7 @@ struct MainView: View {
         .sheet(item: Binding(get: { store.sheet }, set: { if $0 == nil { store.closeSheet() } })) { sheet in
             SheetRouter(stores: stores, sheet: sheet)
         }
-        .tint(Color.accent)
+        .tint(Color.ink)
         .disclosureGroupStyle(.row)
     }
 
@@ -76,7 +76,7 @@ struct MainView: View {
                 detail
                     .detailPage()
                     .probedPage(.page)
-                    .background(Color.page)
+                    .background(Color.pane)
             }
             .tourLayer(tour, card: true)
             // One way back and forth on every page, as in Finder: ⌘[ and ⌘] do the same.
@@ -167,13 +167,13 @@ struct Sidebar: View {
                 .animation(Motion.quick, value: store.teams.map(\.id) + store.chats.map { $0["id"].str })
             }
         }
-        .background(Color.sidebar.ignoresSafeArea())
+        .background(Color.base.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Dot(tone: .green)
                     Text(L.text("服务已连接"))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.fine).foregroundStyle(.secondary)
                         .help(L.text("Janus 服务地址：\(store.serviceURL.host ?? ""):\(String(store.serviceURL.port ?? 80))"))
                     Spacer()
                     Button { store.openSettings(store.settingsTab) } label: { Label(L.text("设置"), systemImage: "gearshape") }
@@ -185,15 +185,15 @@ struct Sidebar: View {
                 if !library.sourceUpdates.isEmpty {
                     Button { store.openLibrary(.skill) } label: {
                         Label(L.text("\(library.sourceUpdates.count) 个资源来源有更新"), systemImage: "arrow.down.circle")
-                            .font(.caption).foregroundStyle(Tone.blue.color)
+                            .font(.fine).foregroundStyle(Color.ink)
                     }
                     .buttonStyle(.plain)
                     .help(library.sourceUpdates.map { $0["repo"].str }.joined(separator: L.text("、")) + L.text("：GitHub 上有新的提交，打开资源库更新"))
                 }
-                if let n = store.serverNotice { Text(n).font(.caption2).foregroundStyle(Tone.amber.color).fixedSize(horizontal: false, vertical: true) }
+                if let n = store.serverNotice { Text(n).font(.fine).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color.sidebar)
+            .background(Color.base)
         }
     }
 
@@ -259,8 +259,8 @@ struct InitialMark: View {
         Text(String(text.prefix(1)).uppercased())
             .font(.system(size: 10, weight: .semibold))
             .frame(width: 17, height: 17)
-            .foregroundStyle(selected ? Color.primary : Color.secondary)
-            .overlay(RoundedRectangle(cornerRadius: Radius.chip).strokeBorder(selected ? Color.primary.opacity(0.7) : Color.secondary.opacity(0.6), lineWidth: 1.1))
+            .foregroundStyle(selected ? Color.ink : Color.dim)
+            .overlay(RoundedRectangle(cornerRadius: Radius.chip).strokeBorder(selected ? Color.ink.opacity(0.7) : Color.dim.opacity(0.6), lineWidth: 1.1))
             .accessibilityHidden(true)
     }
 }
@@ -272,9 +272,9 @@ struct StepMark: View {
 
     var body: some View {
         Text(done ? "✓" : "\(n)")
-            .font(.caption.weight(.bold))
+            .font(.fine.weight(.bold))
             .frame(width: 18, height: 18)
-            .background((done ? Tone.green.color : Color.secondary).opacity(0.18), in: Circle())
+            .background((done ? Color.add : Color.dim).opacity(0.18), in: Circle())
             .accessibilityLabel(done ? L.text("已完成") : L.text("第 \(n) 步"))
     }
 }
@@ -286,9 +286,9 @@ struct GetStartedBar: View {
     var body: some View {
         let steps = store.getStarted
         if !steps.allSatisfy(\.done) {
-            Card(tint: .accent) {
+            Card {
                 HStack(spacing: 14) {
-                    Text(L.text("开始使用 Janus")).font(.headline)
+                    Text(L.text("开始使用 Janus")).font(.strong)
                     ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                         StepMark(n: i + 1, done: s.done)
                         Text(s.text).foregroundStyle(s.done ? .secondary : .primary).padding(.leading, -9)
@@ -339,29 +339,29 @@ struct UpdateBadge: View {
         case .available:
             Button { open() } label: {
                 Label(L.text("Janus \(Updater.label(updater.latest?.version ?? "")) 可以更新"), systemImage: "arrow.down.app.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    .font(.fine.weight(.semibold)).foregroundStyle(Color.ink)
             }
             .buttonStyle(.plain)
             .help(L.text("去「设置 › 关于 › 更新」看更新内容并安装"))
         case .ready:
             Button { open() } label: {
                 Label(L.text("Janus \(Updater.label(updater.latest?.version ?? "")) 已下载，空闲时更新"), systemImage: "arrow.down.app")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.fine).foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .help(L.text("没有任务和对话在跑时自动重开换上；去「设置 › 关于 › 更新」可以现在更新"))
         case .downloading, .verifying, .relaunching:
-            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(updater.state.workingText ?? "").font(.caption).foregroundStyle(.secondary) }
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(updater.state.workingText ?? "").font(.fine).foregroundStyle(.secondary) }
         case .failed(let problem) where updater.latest != nil:
             VStack(alignment: .leading, spacing: 2) {
-                Text(problem.title).font(.caption2).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem.title).font(.fine).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true)
                 // With automatic updates on, a retry waits like any automatic update; otherwise it asks
                 // first when runs are at work.
                 Button(L.text("重试更新")) {
                     Task {
                         if updater.automatic { await updater.install(now: false) } else if await updater.mayInterrupt() { await updater.install() }
                     }
-                }.buttonStyle(.link).font(.caption)
+                }.buttonStyle(.link).font(.fine)
             }
         default:
             EmptyView()
@@ -384,7 +384,7 @@ struct InboxButton: View {
         SidebarItem(title: L.text("收件箱"), selected: on, waiting: n, help: L.text("所有团队的待处理"),
                     accessibility: n > 0 ? L.text("所有团队，\(n) 件待处理") : L.text("所有团队"),
                     action: { store.open(.inbox) }) {
-            Image(systemName: "tray").foregroundStyle(on ? Color.primary : Color.secondary)
+            Image(systemName: "tray").foregroundStyle(on ? Color.ink : Color.dim)
         }
     }
 }
@@ -404,7 +404,7 @@ struct StewardButton: View {
         SidebarItem(title: steward.stewardName, selected: on, live: steward.view?["working"].string != nil,
                     help: L.text("你的管家：简报、跟进和个人 Wiki"),
                     action: { store.open(.steward) }) {
-            Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.primary : Color.secondary)
+            Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.ink : Color.dim)
         }
         .task { if !steward.read.asked { await steward.loadSteward() } }
     }

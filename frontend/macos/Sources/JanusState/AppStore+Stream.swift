@@ -60,7 +60,10 @@ extension AppStore {
         // Read again if it has shown.
         case .library: libraryChanges += 1
         case .agent(let id): await agentChanged(id)
-        case .employees, .teams: await loadSetup()
+        case .employees, .presets: await loadSetup()
+        case .projects:
+            await loadSetup()
+            note(lists: true)
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
         case .inbox: await inbox.refresh(self)
         case .timeZone: await timeZoneChanged()

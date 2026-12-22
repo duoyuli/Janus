@@ -41,10 +41,10 @@ package struct LibraryView: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     Spacer(minLength: 8)
                     TextField(store.libraryKind == .skill ? L.text("搜索 Skill") : L.text("搜索 MCP 服务器"), text: $query)
-                        .textFieldStyle(.roundedBorder).frame(width: 200)
+                        .field().frame(width: 200)
                 }
                 Text(L.text("资源库全员可用，按需取用。改动下个任务起生效。"))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
             ScrollView {
@@ -127,7 +127,7 @@ package struct LibraryView: View {
                     Button(checking ? L.text("正在检查…") : L.text("检查 GitHub 更新")) {
                         $checking.run { await library.checkSources() }
                     }
-                    .buttonStyle(.link).font(.callout).disabled(checking)
+                    .buttonStyle(.link).font(.note).disabled(checking)
                     .help(L.text("服务每 6 小时检查一次"))
                 }
             }
@@ -149,7 +149,7 @@ package struct LibraryView: View {
                     offerSelection(preview, imported: importedNames(preview), selection: $folderPicks) { importFolder(preview, $0) }
                 }
                 .padding(10)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
                 .disabled(folder.busy)
             }
             if shown.isEmpty {
@@ -173,15 +173,15 @@ package struct LibraryView: View {
                 .textFieldStyle(.plain)
                 .onSubmit(addSource)
                 .disabled(adding)
-            if adding { ProgressView().controlSize(.small); Text(L.text("正在拉取…")).font(.caption).foregroundStyle(.secondary) }
+            if adding { ProgressView().controlSize(.small); Text(L.text("正在拉取…")).font(.fine).foregroundStyle(.secondary) }
             else {
                 Button(L.text("查找 Skill")) { addSource() }
                     .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(dropping ? Color.accent.opacity(0.08) : Color.card, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(dropping ? Color.accent : Color.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .background(dropping ? Color.ink.opacity(0.08) : Color.up, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(dropping ? Color.ink : Color.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .dropDestination(for: URL.self) { urls, _ in
             guard let u = urls.first, !adding else { return false }
             link = u.absoluteString
@@ -216,7 +216,7 @@ package struct LibraryView: View {
                             Label(choosing.contains(id) ? L.text("收起未导入的 Skill") : L.text("从这个仓库再导入（\(rest.count) 个未导入）"),
                                   systemImage: choosing.contains(id) ? "minus.circle" : "plus.circle")
                         }
-                        .buttonStyle(.link).font(.callout)
+                        .buttonStyle(.link).font(.note)
                         if choosing.contains(id) {
                             VStack(alignment: .leading, spacing: 6) {
                                 offerSelection(Self.offering(s, rest), imported: imported, selection: Binding(get: { picks[id] ?? [] }, set: { picks[id] = $0 })) {
@@ -224,7 +224,7 @@ package struct LibraryView: View {
                                 }
                             }
                             .padding(10)
-                            .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                            .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
                         }
                     }
                     .padding(.horizontal, 8).padding(.vertical, 8)
@@ -233,10 +233,10 @@ package struct LibraryView: View {
             } footer: {
                 if let p = Problem(s["problem"]) { ProblemNote(problem: p, store: store, here: .library) }
                 HStack(spacing: 8) {
-                    Image(systemName: "link").font(.caption).foregroundStyle(.tertiary)
-                    Text(s["url"].str).font(.caption).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "link").font(.fine).foregroundStyle(.tertiary)
+                    Text(s["url"].str).font(.fine).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button(L.text("删除来源…")) { removeSource(s) }.buttonStyle(.link).font(.caption)
+                    Button(L.text("删除来源…")) { removeSource(s) }.buttonStyle(.link).font(.fine)
                         .disabled(!g.items.isEmpty).help(g.items.isEmpty ? "" : L.text("还有从它导入的 Skill 时不能删除"))
                 }
             }
@@ -291,8 +291,8 @@ package struct LibraryView: View {
         Card(padding: 0, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.callout.weight(.semibold))
-                    Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.note.weight(.semibold))
+                    Text(caption).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
@@ -313,7 +313,7 @@ package struct LibraryView: View {
                 Button(L.text("添加服务器")) { Task { await library.editMcp(nil) } }
                     .help(L.text("填表单，或切到 JSON 贴 README 里的配置"))
             }
-            Text(L.text("值只存在本机，不进数据库、任务记录和事件。")).font(.caption).foregroundStyle(.secondary)
+            Text(L.text("值只存在本机，不进数据库、任务记录和事件。")).font(.fine).foregroundStyle(.secondary)
             let shown = servers.filter(matches)
             if shown.isEmpty {
                 EmptyNote(query.isEmpty ? L.text("还没有 MCP 服务器") : L.text("没有匹配的 MCP 服务器"))
@@ -357,8 +357,8 @@ package struct LibraryView: View {
                 FoldButton(open: open, spacing: Self.headerGap, hoverable: false) { groupsOpen[key] = !open } label: {
                     IconTile(symbol: icon, size: Self.tile)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                        Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(title).font(.text.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                        Text(caption).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .padding(.leading, 2)
                     Spacer(minLength: 8)
@@ -377,7 +377,7 @@ package struct LibraryView: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 8) { footer }
                         .padding(.horizontal, Self.inset).padding(.vertical, 8)
-                        .background(Color.soft.opacity(0.6))
+                        .background(Color.up2.opacity(0.6))
                 }
             }
         }
@@ -401,10 +401,10 @@ package struct LibraryView: View {
                     if open { expanded.remove(id) } else { expanded.insert(id) }
                 } label: {
                     HStack(spacing: 8) {
-                        Text(i["name"].str).font(.system(.callout, design: .monospaced).weight(.medium)).lineLimit(1)
-                        Text(i["description"].truthy ? i["description"].str : i["endpoint"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(i["name"].str).font(.mono.weight(.medium)).lineLimit(1)
+                        Text(i["description"].truthy ? i["description"].str : i["endpoint"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 8)
-                        if !warning.isEmpty { Text(warning).font(.caption).foregroundStyle(Tone.amber.color).lineLimit(1) }
+                        if !warning.isEmpty { Text(warning).font(.fine).foregroundStyle(Color.you).lineLimit(1) }
                         if !i["warmStatus"]["badge"].isNull { WarmBadge(badge: i["warmStatus"]["badge"]) }
                         DisclosureChevron(open: open)
                     }
@@ -426,9 +426,9 @@ package struct LibraryView: View {
         let lines = [i["endpoint"].str, i["description"].str, i["originText"].str, i["varsText"].str,
                      Library.Transport.of(i) == .stdio ? L.text("同一任务共用一个进程，用到才启动") : "", mcp ? "" : Library.usage(i, now: L.nowMs())].filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {
-            ForEach(lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            ForEach(lines, id: \.self) { Text($0).font(.fine).foregroundStyle(.secondary).textSelection(.enabled) }
             // How findable the skill is: the agent picks it by its description alone.
-            ForEach(i["hintTexts"].strings, id: \.self) { Text($0).font(.caption).foregroundStyle(Tone.amber.color).textSelection(.enabled) }
+            ForEach(i["hintTexts"].strings, id: \.self) { Text($0).font(.fine).foregroundStyle(Color.you).textSelection(.enabled) }
             if mcp {
                 WarmLine(status: i["warmStatus"]) { Task { await store.warmMcp(i["id"].str) } }
                 McpToolList(title: i["toolsTitle"].str, tools: i["tools"].array)
@@ -460,7 +460,7 @@ package struct LibraryView: View {
             let path = o["path"].str
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let name = imported[path] {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.green.color).frame(width: 16)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.add).frame(width: 16)
                     offerText(o, extra: name == o["name"].str ? L.text("已导入") : L.text("已导入为 \(name)"))
                 } else {
                     Toggle(isOn: Binding(get: { selection.wrappedValue.contains(path) }, set: { on in
@@ -473,7 +473,7 @@ package struct LibraryView: View {
             }
         }
         ForEach(preview["warnings"].strings, id: \.self) { w in
-            Text("⚠ \(L.catalogText(w))").font(.caption).foregroundStyle(Tone.amber.color)
+            Text("⚠ \(L.catalogText(w))").font(.fine).foregroundStyle(Color.you)
         }
         if !available.isEmpty {
             HStack {
@@ -492,9 +492,9 @@ package struct LibraryView: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
                 Text(o["name"].str).fontWeight(.medium)
-                if !extra.isEmpty { Text(extra).font(.caption).foregroundStyle(.secondary) }
+                if !extra.isEmpty { Text(extra).font(.fine).foregroundStyle(.secondary) }
             }
-            Text([o["description"].str, o["path"].str].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Text([o["description"].str, o["path"].str].filter { !$0.isEmpty }.joined(separator: " · ")).font(.fine).foregroundStyle(.secondary).lineLimit(2)
         }
     }
 

@@ -50,8 +50,8 @@ extension AppStore {
         present(to)
     }
 
-    /// A page that is gone (a deleted run, chat or team) leaves the history both ways; shown
-    /// now, the window goes back a step, or to the team's page (the inbox without one).
+    /// A page that is gone (a deleted task, chat or project) leaves the history both ways; shown
+    /// now, the window goes back a step, or to the start page.
     package func leave(_ s: Screen) {
         // Two steps to the same page in a row are one.
         let squeeze = { (xs: [Screen]) in xs.filter { $0 != s }.reduce(into: [Screen]()) { acc, x in if acc.last != x { acc.append(x) } } }
@@ -62,15 +62,8 @@ extension AppStore {
         if forwardStack.last == screen { forwardStack.removeLast() }
         guard screen == s else { return }
         if let to = backStack.popLast() { present(to) }
-        else if let team = currentTeam { present(.home(team.id)) }
-        else { present(.inbox) }
+        else { present(.start(.anywhere)) }
     }
-
-    var currentTeamId: String {
-        get { UserDefaults.janus.string(forKey: "janus.team") ?? "" }
-    }
-    func rememberTeam(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.team") }
-    package var currentTeam: Team? { team(currentTeamId) ?? teams.first }
 
     /// Open the agent editor over Settings › Agent: on a new agent, or on one by id.
     package func editAgent(_ request: AgentEditorRequest) {
@@ -88,6 +81,12 @@ extension AppStore {
         let auth = auth ?? k?["auths"][0]["id"].str ?? ""
         let env = template ? self.auth(kind, auth)?["template"].str ?? "" : ""
         return ["kind": JSON(kind), "auth": JSON(auth), "name": k?["name"] ?? "", "api": "openai-completions", "prompt": "", "envText": JSON(env)]
+    }
+
+    /// The team presets: the second half of Settings › 数字员工和团队.
+    package func openPresets() {
+        settingsPeople = .presets
+        openSettings(.employees)
     }
 
     package func openLibrary(_ kind: LibraryKind) {

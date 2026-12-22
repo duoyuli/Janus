@@ -16,9 +16,9 @@ struct PlanStrip: View {
             let done = steps.filter { $0.status == .completed }.count
             VStack(alignment: .leading, spacing: 4) {
                 FoldButton(open: open) { open.toggle() } label: {
-                    Text(L.text("计划")).font(.caption.weight(.semibold))
-                    Text(verbatim: "\(done)/\(steps.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    if !open, let now = steps.first(where: { $0.status == .inProgress }) { Text(now.content).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    Text(L.text("计划")).font(.fine.weight(.semibold))
+                    Text(verbatim: "\(done)/\(steps.count)").font(.fine.monospacedDigit()).foregroundStyle(.secondary)
+                    if !open, let now = steps.first(where: { $0.status == .inProgress }) { Text(now.content).font(.fine).foregroundStyle(.secondary).lineLimit(1) }
                     Spacer()
                 }
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
@@ -30,11 +30,11 @@ struct PlanStrip: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                                     let done = s.status == .completed, now = s.status == .inProgress
                                     Image(systemName: done ? "checkmark.circle.fill" : now ? "circle.dotted" : "circle")
-                                        .font(.caption).foregroundStyle(done ? Color.secondary : now ? Color.accent : Color.secondary.opacity(0.6))
+                                        .font(.fine).foregroundStyle(done ? Color.dim : now ? Color.ink : Color.dim.opacity(0.6))
                                         .accessibilityLabel(done ? L.text("已完成") : now ? L.text("进行中") : L.text("未开始"))
-                                    Text(s.content).font(.callout)
+                                    Text(s.content).font(.note)
                                         .strikethrough(done, color: .secondary)
-                                        .foregroundStyle(done ? Color.secondary : Color.primary)
+                                        .foregroundStyle(done ? Color.dim : Color.ink)
                                 }
                             }
                         }
@@ -44,7 +44,7 @@ struct PlanStrip: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.soft)
+            .background(Color.up2)
             .onAppear { open = done < steps.count }
             Divider()
         }
@@ -108,21 +108,21 @@ struct Suggestions: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             if let note = offered?.note {
-                                Text(note).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
+                                Text(note).font(.fine).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
                             }
                             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                                 if let g = r.group {
-                                    Text(g).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, i == 0 ? 6 : 10).padding(.bottom, 2)
+                                    Text(g).font(.fine.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, i == 0 ? 6 : 10).padding(.bottom, 2)
                                 }
                                 Button { picker.take(r, draft: $draft) } label: {
                                     HStack(spacing: 10) {
-                                        Text(r.label).font(.system(.callout, design: .monospaced)).lineLimit(1)
-                                        if let from = r.from { Text(from).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-                                        Text(r.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        Text(r.label).font(.mono).lineLimit(1)
+                                        if let from = r.from { Text(from).font(.fine).foregroundStyle(.secondary).lineLimit(1) }
+                                        Text(r.detail).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                                         Spacer()
                                     }
                                     .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(i == picker.index ? Color.accentColor.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                                    .background(i == picker.index ? Color.ink.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                                     .contentShape(Rectangle())
                                     .hoverable(Radius.control)
                                 }
@@ -138,7 +138,7 @@ struct Suggestions: View {
                 }
             }
         }
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(open ? Color.line : .clear))
         .onChange(of: rows, initial: true) {
             picker.rows = rows
@@ -210,16 +210,16 @@ struct InlineDiff: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(path).font(.system(size: 11, design: .monospaced).weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
+            Text(path).font(.mono(12).weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4)
             ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                 Text(verbatim: "\(l.mark)\(l.text)")
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.mono(12))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
-                    .background((l.mark == "+" ? Tone.green.color : l.mark == "-" ? Tone.red.color : .clear).opacity(0.1))
+                    .background((l.mark == "+" ? Color.add : l.mark == "-" ? Color.del : .clear).opacity(0.1))
             }
         }
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
         .clipShape(RoundedRectangle(cornerRadius: Radius.control))
         .selectable()
     }
@@ -235,14 +235,14 @@ struct ContextMeter: View {
         HStack(spacing: 5) {
             if let p = u.percent {
                 ZStack {
-                    Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 2)
+                    Circle().stroke(Color.dim.opacity(0.25), lineWidth: 2)
                     Circle().trim(from: 0, to: CGFloat(p) / 100).stroke(u.tone.color, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
                 }
                 .frame(width: 12, height: 12)
             }
             Text(verbatim: u.meter)
         }
-        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+        .font(.fine.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
         .help(u.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(u.labels)

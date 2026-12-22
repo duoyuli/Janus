@@ -39,8 +39,7 @@ package struct NumberedEmployee: Hashable {
     package let duty: String
     let group: String
     package let prompt: String
-    package let initials: String
-    package let color: String
+    package let person: Person
     package let lead: Bool
     /// A digital employee already has its name: it starts unticked.
     package let existing: Bool
@@ -55,8 +54,8 @@ package struct NumberedEmployee: Hashable {
         duty = j["duty"].str
         group = j["group"].str
         prompt = j["prompt"].str
-        initials = j["displayInitials"].str
-        color = j["color"].truthy ? j["color"].str : "#64748b"
+        // Not saved yet, so without a picture.
+        person = Person(id: "", name: name, color: j["color"].str)
         lead = j["lead"].truthy
         existing = j["existing"].truthy
         change = j["change"].isNull ? nil : ProposedChange(j["change"])

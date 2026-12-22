@@ -21,12 +21,12 @@ struct GuideSheet: View {
             GuideLanguage(store: store)
         } content: {
             VStack(alignment: .leading, spacing: 14) {
-                Card(tint: .accent) {
+                Card {
                     HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(L.text("先看看 Janus 怎么干活")).font(.headline)
+                            Text(L.text("先看看 Janus 怎么干活")).font(.strong)
                             Text(L.text("两分钟，用演示数据走一遍：管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。不连模型，也不碰你的东西。"))
-                                .font(.callout).foregroundStyle(.secondary)
+                                .font(.note).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -40,7 +40,7 @@ struct GuideSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 AgentSetupLine(store: store)
                 Text(L.text("配置时保持 Janus 开着。想自己配，在「设置 › Agent」里添加 Agent；想再看这一页，在「设置 › 关于 › 新手引导」。"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.fine).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } footer: {

@@ -53,7 +53,7 @@ package struct LoopSection: View {
             }
             // What a Loop is, until there is one to show it.
             if list.isEmpty {
-                Text(L.text("按时间表开工：看一眼、做判断，要改的事派成任务")).font(.callout).foregroundStyle(.secondary)
+                Text(L.text("按时间表开工：看一眼、做判断，要改的事派成任务")).font(.note).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Card(padding: 4) {
@@ -65,7 +65,7 @@ package struct LoopSection: View {
                     if list.count > Self.shown {
                         Divider()
                         Button(all ? L.text("收起") : L.text("展开全部（\(list.count)）")) { all.toggle() }
-                            .buttonStyle(.link).font(.caption)
+                            .buttonStyle(.link).font(.fine)
                             .padding(.horizontal, 10).padding(.vertical, 6)
                     }
                 }
@@ -89,9 +89,9 @@ package struct LoopSection: View {
                         Spacer(minLength: 4)
                         Pill(label, tone)
                     }
-                    Text(verbatim: schedule).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(verbatim: schedule).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                     if !last.isEmpty {
-                        Text(L.text("上次：\(last)")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(L.text("上次：\(last)")).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
@@ -150,14 +150,14 @@ package struct LoopEditor: View {
           VStack(alignment: .leading, spacing: 18) {
             FormField(L.text("名字")) {
                 TextField(L.text("不填就用提示的第一行"), text: $name)
-                    .textFieldStyle(.roundedBorder)
+                    .field()
             }
 
             FormField(L.text("要它做什么")) {
                 TextArea(text: $prompt, placeholder: L.text("每次开工都把这段话交给它。写清楚看哪里、什么情况派成任务、什么情况问你。"),
                          minHeight: 150, label: L.text("要它做什么"))
                 HStack(spacing: 6) {
-                    Text(L.text("从示例开始：")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("从示例开始：")).font(.fine).foregroundStyle(.secondary)
                     ForEach(Self.examples, id: \.0) { name, text in
                         Button(name) { prompt = text }
                             .buttonStyle(.bordered).controlSize(.small)
@@ -191,19 +191,19 @@ package struct LoopEditor: View {
                         }
                         Group {
                             if let problem {
-                                Text(problem).foregroundStyle(Tone.red.color)
+                                Text(problem).foregroundStyle(Color.del)
                             } else if !upcoming.isEmpty {
                                 Text(verbatim: upcoming)
                             }
                         }
-                        .font(.caption).fixedSize(horizontal: false, vertical: true)
-                        Text(scheduleNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.fine).fixedSize(horizontal: false, vertical: true)
+                        Text(scheduleNote).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.leading, 24)
                 }
                 radio(L.text("只在你叫它时"), selected: !scheduled) { scheduled = false }
                 if !scheduled {
-                    Text(scheduleNote).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(scheduleNote).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 24)
                 }
             }
@@ -224,7 +224,7 @@ package struct LoopEditor: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .foregroundStyle(selected ? Color.ink : .secondary)
                     .accessibilityHidden(true)
                 Text(title)
             }
@@ -263,7 +263,7 @@ package struct LoopEditor: View {
             timePicker
         case .cron:
             TextField(L.text("分 时 日 月 星期"), text: $cronText)
-                .font(.system(.body, design: .monospaced)).frame(width: 220)
+                .font(.mono).frame(width: 220)
         case .daily, .weekdays:
             timePicker
         }
@@ -370,15 +370,15 @@ package struct LoopView: View {
                 LoopBadge(size: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(loop["title"].string ?? st.run.goal).font(.display(.title3))
+                        Text(loop["title"].string ?? st.run.goal).font(.section)
                         Pill(phase, tone)
                     }
                     Text(verbatim: [LoopText.schedule(loop), run.who("lead").name,
                                     L.text("开工 \(loop["status"]["wakes"].int ?? 0) 次"),
                                     L.text("派出 \(LoopText.dispatchedCount(loop)) 个任务")].joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.fine).foregroundStyle(.secondary).lineLimit(1)
                     if let asked = LoopText.asked(loop) {
-                        Text(asked).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(asked).font(.fine).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
                 Spacer()
@@ -412,7 +412,7 @@ package struct LoopView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         // Its questions are answered here, with the same cards as the inbox.
                         PendingSection(run: run, st: st)
-                        Text(L.text("派出的任务")).font(.headline)
+                        Text(L.text("派出的任务")).font(.strong)
                         if run.loopDispatched.isEmpty {
                             EmptyNote(L.text("还没有派出过任务"))
                         } else {
@@ -423,7 +423,7 @@ package struct LoopView: View {
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(r["title"].str).lineLimit(2).multilineTextAlignment(.leading)
                                             HStack(spacing: 6) {
-                                                Text(r["dispatchKey"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                                Text(r["dispatchKey"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                                                 Spacer()
                                                 Pill(l, t)
                                             }
@@ -484,5 +484,5 @@ struct PendingSection: View {
 struct LoopBadge: View {
     var size: CGFloat = 24
 
-    var body: some View { IconTile(symbol: "clock.arrow.circlepath", tint: Tone.violet.color, size: size) }
+    var body: some View { IconTile(symbol: "clock.arrow.circlepath", tint: Color.dim, size: size) }
 }

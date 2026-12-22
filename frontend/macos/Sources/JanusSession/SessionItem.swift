@@ -22,15 +22,15 @@ struct SessionItem: View {
             if e.type == .memberMessage { TextRow(events: [e] + more, reply: true) }
         case .divider(let text, let sub, let git, let images)?:
             divider(text)
-            if let sub { Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).selectable() }
-            if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
+            if let sub { Text(verbatim: sub).font(.fine).foregroundStyle(.secondary).selectable() }
+            if let git { Text(verbatim: git).font(.fine).foregroundStyle(.secondary).selectable() }
             StoredImages(run: run, paths: images, size: 56)
         case .attempt(let title, let git, let promptLabel)?:
             VStack(alignment: .leading, spacing: 4) {
                 Divider()
-                Text(verbatim: title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
-                DisclosureGroup(promptLabel) { CodeBlock(text: d["prompt"].str, maxHeight: 360) }.font(.caption)
+                Text(verbatim: title).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
+                if let git { Text(verbatim: git).font(.fine).foregroundStyle(.secondary).selectable() }
+                DisclosureGroup(promptLabel) { CodeBlock(text: d["prompt"].str, maxHeight: 360) }.font(.fine)
             }
         case .note(let text, let tone)?:
             note(text, tone)
@@ -40,8 +40,8 @@ struct SessionItem: View {
                 CodeBlock(text: d["prompt"].str, maxHeight: 360).padding(.top, 4)
             } label: {
                 HStack(spacing: 6) {
-                    Text(verbatim: "→ \(label)").font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                    Text(verbatim: hint).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(verbatim: "→ \(label)").font(.note.weight(.medium)).foregroundStyle(.secondary)
+                    Text(verbatim: hint).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .help(hint)
             }
@@ -54,18 +54,18 @@ struct SessionItem: View {
                     // The method is shown as text here too; the conversation only shows it, the subtask
                     // page groups it and the delivery repeats it per subtask.
                     CheckLines(lines: st.checks[e.seq] ?? [], dense: true)
-                    if let evidence { Text(verbatim: evidence).font(.caption).foregroundStyle(.secondary) }
-                    if let risks { Text(verbatim: risks).font(.caption).foregroundStyle(Tone.amber.color) }
+                    if let evidence { Text(verbatim: evidence).font(.fine).foregroundStyle(.secondary) }
+                    if let risks { Text(verbatim: risks).font(.fine).foregroundStyle(Color.you) }
                 }
                 .padding(.top, 4)
             } label: {
                 HStack(spacing: 6) {
-                    Text(verbatim: title).font(.callout.weight(.semibold)).lineLimit(2)
+                    Text(verbatim: title).font(.note.weight(.semibold)).lineLimit(2)
                     ForEach(Array(pills.enumerated()), id: \.offset) { _, p in Pill(p.0, p.1) }
                 }
             }
             .padding(8)
-            .background(Tone.green.color.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(Color.add.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.control))
         // A request still waiting is answered right here, with the same card as the inbox.
         case .request(_, let open, let text, let tone, let docked)?:
             if open, let card = st.cards.first(where: { $0.seq == e.seq }) {
@@ -85,11 +85,11 @@ struct SessionItem: View {
     }
 
     private func divider(_ t: String) -> some View {
-        HStack { VStack { Divider() }; Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1); VStack { Divider() } }
+        HStack { VStack { Divider() }; Text(t).font(.fine).foregroundStyle(.secondary).lineLimit(1); VStack { Divider() } }
     }
 
     private func note(_ t: String, _ tone: Tone?) -> some View {
-        Text(t).font(.callout).foregroundStyle(tone?.color ?? .secondary).selectable()
+        Text(t).font(.note).foregroundStyle(tone?.color ?? .secondary).selectable()
             .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
     }
 
@@ -97,14 +97,14 @@ struct SessionItem: View {
         HStack {
             Spacer(minLength: 60)
             VStack(alignment: .trailing, spacing: 4) {
-                if b.insert { Text("↪ " + b.via).font(.caption.weight(.semibold)).foregroundStyle(Color.accent) }
+                if b.insert { Text("↪ " + b.via).font(.fine.weight(.semibold)).foregroundStyle(Color.ink) }
                 StoredImages(run: run, paths: b.images)
                 if !b.text.isEmpty { Text(b.text).selectable() }
-                if !b.insert && !b.via.isEmpty { Text(b.via).font(.caption).foregroundStyle(.secondary) }
+                if !b.insert && !b.via.isEmpty { Text(b.via).font(.fine).foregroundStyle(.secondary) }
             }
             .padding(10)
-            .background(b.insert ? Color.accent.opacity(0.06) : Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(b.insert ? Color.accent.opacity(0.4) : .clear, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .background(b.insert ? Color.ink.opacity(0.06) : Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.pane))
+            .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(b.insert ? Color.ink.opacity(0.4) : .clear, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         }
     }
 }
@@ -133,7 +133,7 @@ struct ToolRow: View {
     var body: some View {
         guard case .tool(let t)? = st.lines[e.seq] else { return AnyView(EmptyView()) }
         if t.state == .failed {
-            return AnyView(Card(padding: 8, spacing: 4, tint: Tone.red.color) { rows(t) }.frame(maxWidth: SessionRhythm.reading, alignment: .leading))
+            return AnyView(Card(padding: 8, spacing: 4, tint: Color.del) { rows(t) }.frame(maxWidth: SessionRhythm.reading, alignment: .leading))
         }
         return AnyView(VStack(alignment: .leading, spacing: 4) { rows(t) })
     }
@@ -152,38 +152,38 @@ struct ToolRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if !t.icon.isEmpty {
-                        Image(systemName: t.icon).font(.caption).foregroundStyle(failed ? Tone.red.color : .secondary).frame(width: 14)
+                        Image(systemName: t.icon).font(.fine).foregroundStyle(failed ? Color.del : .secondary).frame(width: 14)
                     }
                     if t.board {
-                        Text(t.tag).font(.system(size: 11, design: .monospaced)).chip(.accent)
-                        Text(t.what).font(.callout).lineLimit(1).truncationMode(.tail)
+                        Text(t.tag).font(.mono(12)).chip()
+                        Text(t.what).font(.note).lineLimit(1).truncationMode(.tail)
                     } else if t.state.running {
                         Shimmer(text: Self.words(run, t, e))
                     } else {
-                        if !verb.isEmpty { Text(verb).font(.callout).foregroundStyle(failed ? Tone.red.color : .secondary) }
-                        Text(verbatim: what).font(mono ? .system(.callout, design: .monospaced) : .callout)
-                            .foregroundStyle(failed ? Tone.red.color : .primary).lineLimit(1).truncationMode(.tail)
+                        if !verb.isEmpty { Text(verb).font(.note).foregroundStyle(failed ? Color.del : .secondary) }
+                        Text(verbatim: what).font(mono ? .mono : .note)
+                            .foregroundStyle(failed ? Color.del : .primary).lineLimit(1).truncationMode(.tail)
                     }
                     // Waiting for the person to approve it says so, not that its result is on the way.
                     if !t.asks.isEmpty { Pill(t.asks, .amber) } else if let badge = t.badge { Pill(badge.text, badge.tone) }
-                    if !t.files.isEmpty { Text(verbatim: t.files).font(.caption).foregroundStyle(.secondary) }
-                    if !t.took.isEmpty { Text(verbatim: t.took).font(.caption).foregroundStyle(.secondary) }
+                    if !t.files.isEmpty { Text(verbatim: t.files).font(.fine).foregroundStyle(.secondary) }
+                    if !t.took.isEmpty { Text(verbatim: t.took).font(.fine).foregroundStyle(.secondary) }
                 }
                 .help(input)
-                if !t.about.isEmpty { Text(verbatim: t.about).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                if !t.summary.isEmpty { Text(t.summary).font(.caption).foregroundStyle(failed ? Tone.red.color : .secondary).lineLimit(1) }
+                if !t.about.isEmpty { Text(verbatim: t.about).font(.fine).foregroundStyle(.secondary).lineLimit(1) }
+                if !t.summary.isEmpty { Text(t.summary).font(.fine).foregroundStyle(failed ? Color.del : .secondary).lineLimit(1) }
             }
         }
         // A running command's output so far: its last lines, as its own terminal ends.
         if t.state.running, case let output = L.inTeam(live?.output ?? d["output"].str, st.run.workdir), !output.isEmpty {
             let (tail, cut) = Self.tail(output)
             VStack(alignment: .leading, spacing: 2) {
-                if cut { Text(L.text("更早的输出没有显示")).font(.caption2).foregroundStyle(.secondary) }
-                Text(verbatim: tail).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(16)
+                if cut { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(.secondary) }
+                Text(verbatim: tail).font(.mono(12)).foregroundStyle(.secondary).lineLimit(16)
             }
             .padding(8)
             .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-            .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
             .selectable()
         }
     }
@@ -216,12 +216,12 @@ struct ToolDetail: View {
         let output = L.inTeam(output ?? d["full"]["output"].string ?? d["output"].str, st.run.workdir)
         let whole = board ? d["args"].or(d["input"]).pretty() : input ?? d["full"]["input"].string ?? (d["input"].truthy ? d["input"].str : e.text)
         CodeBlock(text: whole + (output.isEmpty ? "" : "\n\n→ \(output)"), maxHeight: 300)
-        ForEach(cut, id: \.self) { Text(verbatim: $0).font(.caption).foregroundStyle(.secondary) }
+        ForEach(cut, id: \.self) { Text(verbatim: $0).font(.fine).foregroundStyle(.secondary) }
         if !files.isEmpty {
             FlowLayout(spacing: 8) {
                 ForEach(Array(files.enumerated()), id: \.offset) { _, f in
                     Button(f.line.map { "\(f.name):\($0)" } ?? f.name) { openURL(URL(fileURLWithPath: f.path)) }
-                        .buttonStyle(.link).font(.caption.monospaced()).help(L.tilde(f.path))
+                        .buttonStyle(.link).font(.fine.monospaced()).help(L.tilde(f.path))
                 }
             }
         }
@@ -244,9 +244,9 @@ struct ProposalCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "person.crop.rectangle.stack").foregroundStyle(.secondary)
-                Text(verbatim: card.title).font(.callout.weight(.semibold))
+                Text(verbatim: card.title).font(.note.weight(.semibold))
                 if !card.status.isEmpty {
-                    Text(verbatim: card.status).font(.caption).foregroundStyle(card.state == .created ? Tone.green.color : .secondary)
+                    Text(verbatim: card.status).font(.fine).foregroundStyle(card.state == .created ? Color.add : .secondary)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -269,32 +269,32 @@ struct ProposalCard: View {
                 }
             } else if !(card.created + card.updated).isEmpty {
                 HStack(spacing: 10) {
-                    Text(L.text("在设置里打开")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("在设置里打开")).font(.fine).foregroundStyle(.secondary)
                     ForEach(card.created + card.updated, id: \.id) { employee in
                         Button(employee.name) { Task { await run.store.editEmployee(id: employee.id) } }
-                            .buttonStyle(.link).font(.caption)
+                            .buttonStyle(.link).font(.fine)
                     }
                 }
             }
         }
         .padding(12)
         .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(open ? Color.accent.opacity(0.35) : Color.line))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(open ? Color.ink.opacity(0.35) : Color.line))
     }
 
     private func employee(_ proposed: ProposalLine.Employee, open: Bool) -> some View {
         HStack(spacing: 10) {
-            Avatar(initials: proposed.initials, color: proposed.color, size: 24)
+            Face(proposed.person, size: 24)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(verbatim: proposed.name).fontWeight(.medium)
                     if proposed.lead { Pill(L.text("负责人"), .violet) }
                     if proposed.change { Pill(L.text("修改已有"), .green) }
                 }
-                if !proposed.duty.isEmpty { Text(verbatim: proposed.duty).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !proposed.duty.isEmpty { Text(verbatim: proposed.duty).font(.fine).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            if open { Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary) }
+            if open { Image(systemName: "pencil").font(.fine).foregroundStyle(.tertiary) }
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 6)

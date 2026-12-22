@@ -25,10 +25,10 @@ struct SessionResources: View {
             if let r = run.sessionResources[target] {
                 let section = r[mcp ? "mcp" : "skills"]
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(section["title"].str).font(.headline)
-                    Text(section["caption"].str).font(.caption).foregroundStyle(.secondary)
+                    Text(section["title"].str).font(.strong)
+                    Text(section["caption"].str).font(.fine).foregroundStyle(.secondary)
                 }
-                if section["empty"].truthy { Text(section["empty"].str).font(.callout).foregroundStyle(.secondary) }
+                if section["empty"].truthy { Text(section["empty"].str).font(.note).foregroundStyle(.secondary) }
                 // At its own height up to a screenful, scrolling past that: a popover gives what
                 // is inside no room of its own to yield.
                 ScrollView {
@@ -42,13 +42,13 @@ struct SessionResources: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: min(height, 440))
-                if section["footer"].truthy { Text(section["footer"].str).font(.caption).foregroundStyle(.secondary) }
+                if section["footer"].truthy { Text(section["footer"].str).font(.fine).foregroundStyle(.secondary) }
                 Divider()
                 Button(r["manage"].str) {
                     run.janusPanel[target] = nil
                     run.store.openLibrary(mcp ? .mcp : .skill)
                 }
-                .buttonStyle(.link).font(.caption)
+                .buttonStyle(.link).font(.fine)
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
@@ -59,10 +59,10 @@ struct SessionResources: View {
     private func server(_ row: JSON) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text(row["name"].str).font(.system(.callout, design: .monospaced).weight(.medium))
+                Text(row["name"].str).font(.mono.weight(.medium))
                 if !row["status"]["badge"].isNull { WarmBadge(badge: row["status"]["badge"]) }
             }
-            if row["note"].truthy { Text(row["note"].str).font(.caption).foregroundStyle(Tone.amber.color).textSelection(.enabled) }
+            if row["note"].truthy { Text(row["note"].str).font(.fine).foregroundStyle(Color.you).textSelection(.enabled) }
             if !row["status"].isNull {
                 WarmLine(status: row["status"]) {
                     Task {
@@ -71,8 +71,8 @@ struct SessionResources: View {
                     }
                 }
             }
-            Text(row["calls"].str).font(.caption).foregroundStyle(.secondary)
-            if row["lastError"].truthy { Text(row["lastError"].str).font(.caption).foregroundStyle(Tone.red.color).textSelection(.enabled) }
+            Text(row["calls"].str).font(.fine).foregroundStyle(.secondary)
+            if row["lastError"].truthy { Text(row["lastError"].str).font(.fine).foregroundStyle(Color.del).textSelection(.enabled) }
             McpToolList(title: row["toolsTitle"].str, tools: row["tools"].array)
         }
     }
@@ -80,16 +80,16 @@ struct SessionResources: View {
     private func skill(_ row: JSON) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text(row["name"].str).font(.system(.callout, design: .monospaced).weight(.medium))
+                Text(row["name"].str).font(.mono.weight(.medium))
                 Spacer(minLength: 8)
                 if row["item"].truthy {
                     Button(L.text("查看")) { DocumentWindow.openSkill(run.store, id: row["item"].str, name: row["name"].str) }
-                        .buttonStyle(.link).font(.caption).help(L.text("只读查看 SKILL.md"))
+                        .buttonStyle(.link).font(.fine).help(L.text("只读查看 SKILL.md"))
                 }
             }
-            if row["description"].truthy { Text(row["description"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-            Text(verbatim: "\(row["origin"].str) · \(row["used"].str)").font(.caption).foregroundStyle(.secondary)
-            if row["skipped"].truthy { Text(row["skipped"].str).font(.caption).foregroundStyle(Tone.amber.color) }
+            if row["description"].truthy { Text(row["description"].str).font(.fine).foregroundStyle(.secondary).lineLimit(2) }
+            Text(verbatim: "\(row["origin"].str) · \(row["used"].str)").font(.fine).foregroundStyle(.secondary)
+            if row["skipped"].truthy { Text(row["skipped"].str).font(.fine).foregroundStyle(Color.you) }
         }
     }
 }
@@ -105,7 +105,7 @@ package struct WarmBadge: View {
 
     package var body: some View {
         let (text, tone) = servedPill(badge)
-        if tone == .red { Text(text).font(.caption).foregroundStyle(tone.color) } else { Pill(text, tone) }
+        if tone == .red { Text(text).font(.fine).foregroundStyle(tone.color) } else { Pill(text, tone) }
     }
 }
 
@@ -126,8 +126,8 @@ package struct WarmLine: View {
     package var body: some View {
         let tone = status.tone()
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(status["text"].str).font(.caption).foregroundStyle(tone == .gray ? Color.secondary : tone.color).textSelection(.enabled)
-            if status["rewarm"].truthy { Button(L.text("重新准备"), action: rewarm).buttonStyle(.link).font(.caption) }
+            Text(status["text"].str).font(.fine).foregroundStyle(tone == .gray ? Color.dim : tone.color).textSelection(.enabled)
+            if status["rewarm"].truthy { Button(L.text("重新准备"), action: rewarm).buttonStyle(.link).font(.fine) }
         }
     }
 }
@@ -148,14 +148,14 @@ package struct McpToolList: View {
         if !tools.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 FoldButton(open: open, spacing: 4, hoverable: false) { open.toggle() } label: {
-                    Text(title).font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(.fine).foregroundStyle(.secondary)
                 }
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
                 if open {
                     ForEach(Array(tools.enumerated()), id: \.offset) { _, t in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(t["name"].str).font(.system(.caption, design: .monospaced))
-                            Text(t["description"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(t["name"].str).font(.mono)
+                            Text(t["description"].str).font(.fine).foregroundStyle(.secondary).lineLimit(2)
                         }
                         .padding(.leading, 13)
                         .textSelection(.enabled)

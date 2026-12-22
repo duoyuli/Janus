@@ -10,14 +10,14 @@ package enum StreamNotice: Equatable {
     case run(id: String, loop: String?)
     /// A Loop changed.
     case loop
-    /// Team `team`'s memory changed.
-    case memory(team: String)
+    /// Project `project`'s memory changed.
+    case memory(project: String)
     /// The library moved on by itself: a skill an agent saved, a server prepared, the sources checked.
     case library
     /// Agent `id` moved on: its check or its login.
     case agent(String)
-    /// A digital employee or a team was saved or deleted elsewhere (another client, the `janus` command, the API).
-    case employees, teams
+    /// A digital employee, a project or a preset was saved or deleted elsewhere (another client, the `janus` command, the API).
+    case employees, projects, presets
     case runtimes
     /// Another client put an inbox entry off, brought it back or ignored it.
     case inbox
@@ -31,11 +31,12 @@ package enum StreamNotice: Equatable {
         switch name {
         case "run": self = .run(id: content["run"].str, loop: content["loop"].string.flatMap { $0.isEmpty ? nil : $0 })
         case "loop": self = .loop
-        case "memory": self = .memory(team: content["team"].str)
+        case "memory": self = .memory(project: content["project"].str)
         case "library": self = .library
         case "agents": self = .agent(content["agent"].str)
         case "employees": self = .employees
-        case "teams": self = .teams
+        case "projects": self = .projects
+        case "presets": self = .presets
         case "runtimes": self = .runtimes
         case "inbox": self = .inbox
         case "steward": self = .steward

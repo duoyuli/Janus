@@ -31,10 +31,10 @@ struct RouterGuide: View {
     var body: some View {
         Card(padding: 16, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: kind == .skill ? "sparkles" : "point.3.connected.trianglepath.dotted").foregroundStyle(Color.accent)
-                Text(kind == .skill ? L.text("Skill 路由怎样工作") : L.text("MCP 路由怎样工作")).font(.headline)
+                Image(systemName: kind == .skill ? "sparkles" : "point.3.connected.trianglepath.dotted").foregroundStyle(Color.ink)
+                Text(kind == .skill ? L.text("Skill 路由怎样工作") : L.text("MCP 路由怎样工作")).font(.strong)
                 Spacer()
-                Button(open ? L.text("收起说明") : L.text("展开说明")) { open.toggle() }.buttonStyle(.link).font(.callout)
+                Button(open ? L.text("收起说明") : L.text("展开说明")) { open.toggle() }.buttonStyle(.link).font(.note)
             }
             if open {
                 TimelineView(.periodic(from: start, by: Self.beat)) { _ in
@@ -47,7 +47,7 @@ struct RouterGuide: View {
                             }
                         }
                         .frame(width: 360, height: 150)
-                        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
                         .overlay(alignment: .bottom) {
                             if names.isEmpty { Text(L.text("示例")).font(.system(size: 9.5)).foregroundStyle(.tertiary).padding(6) }
                         }
@@ -60,7 +60,7 @@ struct RouterGuide: View {
                     .animation(Motion.quick(reduceMotion), value: step)
                 }
             }
-            Text(now).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(now).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -91,18 +91,18 @@ struct RouterGuide: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(i + 1)")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(on ? Color.onInk : Color.secondary)
+                    .font(.fine.weight(.bold).monospacedDigit())
+                    .foregroundStyle(on ? Color.onInk : Color.dim)
                     .frame(width: 18, height: 18)
-                    .background(on ? Color.accent : Color.secondary.opacity(0.12), in: Circle())
+                    .background(on ? Color.ink : Color.dim.opacity(0.12), in: Circle())
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(steps[i].title).font(.callout.weight(.semibold)).foregroundStyle(on || current == nil ? Color.primary : Color.secondary)
-                    Text(steps[i].detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(steps[i].title).font(.note.weight(.semibold)).foregroundStyle(on || current == nil ? Color.ink : Color.dim)
+                    Text(steps[i].detail).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(on ? Color.accent.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(on ? Color.ink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -157,7 +157,7 @@ private struct Node: View {
     let title: String
     var caption = ""
     var lit = false
-    var tone: Color = .accent
+    var tone: Color = .ink
     var width: CGFloat = 96
 
     var body: some View {
@@ -167,7 +167,7 @@ private struct Node: View {
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
         .frame(width: width)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.control))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(lit ? tone : Color.line, lineWidth: lit ? 1.5 : 1))
         .shadow(color: lit ? tone.opacity(0.35) : .clear, radius: 6)
     }
@@ -176,7 +176,7 @@ private struct Node: View {
 /// A packet travelling along a link: a dot, or a small label.
 private struct Packet: View {
     var label = ""
-    var tone: Color = .accent
+    var tone: Color = .ink
     var body: some View {
         if label.isEmpty {
             Circle().fill(tone).frame(width: 9, height: 9).shadow(color: tone.opacity(0.6), radius: 4)
@@ -218,11 +218,11 @@ private struct SkillRouteScene: View {
                         ctx.stroke(link, with: .color(.secondary.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     }
                     var out = Path(); out.move(to: hub); out.addLine(to: agent)
-                    ctx.stroke(out, with: .color(Color.accent.opacity(0.25 + 0.5 * prompt)), lineWidth: 1.5)
+                    ctx.stroke(out, with: .color(Color.ink.opacity(0.25 + 0.5 * prompt)), lineWidth: 1.5)
                     if step == 3 {
                         var read = Path(); read.move(to: readFrom)
                         read.addQuadCurve(to: readTo, control: arc)
-                        ctx.stroke(read, with: .color(Color.accent.opacity(0.6 * span(p, 0, 0.3))), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                        ctx.stroke(read, with: .color(Color.ink.opacity(0.6 * span(p, 0, 0.3))), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
                     }
                 }
                 ForEach(chips.indices, id: \.self) { i in
@@ -265,7 +265,7 @@ private struct SkillRouteScene: View {
                     if back > 0 && back < 1 {
                         Packet(label: "SKILL.md").position(curve(readTo, readFrom, control: arc, back))
                     }
-                    Text(L.text("任务用得上 \(shown[pick])")).font(.system(size: 9.5)).foregroundStyle(Color.accent)
+                    Text(L.text("任务用得上 \(shown[pick])")).font(.system(size: 9.5)).foregroundStyle(Color.ink)
                         .position(x: agent.x, y: agent.y + 34).opacity(span(p, 0, 0.25))
                 }
             }
@@ -295,12 +295,12 @@ private struct McpRouteScene: View {
             let boxes = servers.indices.map { CGPoint(x: w * 0.85, y: ys[$0 + (servers.count == 1 ? 1 : 0)]) }
             let wire = step == 0 ? span(p, 0.05, 0.6) : 1
             let running = runningLevel
-            let green = Tone.green.color
+            let green = Color.add
             ZStack {
                 Canvas { ctx, _ in
                     for a in agents {
                         var link = Path(); link.move(to: a); link.addLine(to: mix(a, hub, wire))
-                        ctx.stroke(link, with: .color(Color.accent.opacity(0.55)), lineWidth: 1.5)
+                        ctx.stroke(link, with: .color(Color.ink.opacity(0.55)), lineWidth: 1.5)
                     }
                     for (i, b) in boxes.enumerated() {
                         var link = Path(); link.move(to: hub); link.addLine(to: b)

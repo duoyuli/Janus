@@ -107,7 +107,7 @@ struct TimeZoneRow: View {
                 HStack {
                     Text(verbatim: label).lineLimit(1)
                     Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.up.chevron.down").font(.fine).foregroundStyle(.secondary)
                 }
                 .frame(width: 280)
             }
@@ -130,7 +130,7 @@ package struct TimeZoneSearch: View {
         let matches = TimeZoneSearch.matches(zone["zones"].array, query)
         VStack(alignment: .leading, spacing: 8) {
             TextField(L.text("搜索时区，比如 Shanghai、+08"), text: Binding(get: { store.timeZonePick.query }, set: { store.timeZonePick.query = $0 }))
-                .textFieldStyle(.roundedBorder).focused($focused)
+                .field().focused($focused)
                 .onSubmit { if let first = matches.first, !query.isEmpty { choose(first["id"].str) } }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -140,7 +140,7 @@ package struct TimeZoneSearch: View {
                     }
                     ForEach(matches, id: \.["id"].str) { z in row(z["label"].str, id: z["id"].str) }
                     if matches.isEmpty {
-                        Text(L.text("没有找到这个时区")).font(.callout).foregroundStyle(.secondary).padding(8)
+                        Text(L.text("没有找到这个时区")).font(.note).foregroundStyle(.secondary).padding(8)
                     }
                 }
             }
@@ -162,7 +162,7 @@ package struct TimeZoneSearch: View {
             HStack {
                 Text(verbatim: label).lineLimit(1)
                 Spacer()
-                if picked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                if picked { Image(systemName: "checkmark").foregroundStyle(Color.ink) }
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
             .contentShape(Rectangle())

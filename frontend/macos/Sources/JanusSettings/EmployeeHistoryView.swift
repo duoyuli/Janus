@@ -40,9 +40,9 @@ struct EmployeeHistoryView: View {
             ForEach(versions, id: \.self) { v in
                 Button { Task { await agents.openEmployeeVersion(employee, v["version"].int) } } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        heading(v, font: .callout.weight(.medium))
-                        if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.callout).lineLimit(3) }
-                        Text(v["changed"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        heading(v, font: .note.weight(.medium))
+                        if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.note).lineLimit(3) }
+                        Text(v["changed"].str).font(.fine).foregroundStyle(.secondary).lineLimit(2)
                     }
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -59,25 +59,25 @@ struct EmployeeHistoryView: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(v["title"].str).font(font)
             if v["current"].bool == true { Tag(text: L.text("当前版本"), tone: .blue) }
-            Text(v["by"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(v["by"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 8)
-            Text(v["when"].str).font(.caption).foregroundStyle(.secondary)
+            Text(v["when"].str).font(.fine).foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder private func opened(_ v: JSON) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            heading(v, font: .headline)
-            if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.callout).fixedSize(horizontal: false, vertical: true) }
+            heading(v, font: .strong)
+            if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.note).fixedSize(horizontal: false, vertical: true) }
             let fields = v["fields"].array
             if !fields.isEmpty {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
                     ForEach(fields, id: \.self) { f in
                         GridRow {
-                            Text(f["label"].str).font(.caption).foregroundStyle(.secondary)
-                            Text(f["before"].str).font(.callout).foregroundStyle(.secondary).strikethrough()
-                            Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
-                            Text(f["after"].str).font(.callout)
+                            Text(f["label"].str).font(.fine).foregroundStyle(.secondary)
+                            Text(f["before"].str).font(.note).foregroundStyle(.secondary).strikethrough()
+                            Image(systemName: "arrow.right").font(.fine).foregroundStyle(.tertiary)
+                            Text(f["after"].str).font(.note)
                         }
                     }
                 }
@@ -85,12 +85,12 @@ struct EmployeeHistoryView: View {
             }
             let prompt = v["prompt"].array
             if !prompt.isEmpty {
-                Text(L.text("指令")).font(.headline)
+                Text(L.text("指令")).font(.strong)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(prompt.enumerated()), id: \.offset) { _, line in promptLine(line) }
                 }
                 .padding(8)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
             }
         }
     }
@@ -100,12 +100,12 @@ struct EmployeeHistoryView: View {
     @ViewBuilder private func promptLine(_ line: JSON) -> some View {
         let change = line["change"].str
         if change == "skipped" {
-            Text(line["text"].str).font(.caption).foregroundStyle(.secondary).padding(.vertical, 2)
+            Text(line["text"].str).font(.fine).foregroundStyle(.secondary).padding(.vertical, 2)
         } else {
-            let tint: Color = change == "added" ? Tone.green.color : change == "removed" ? Tone.red.color : .clear
+            let tint: Color = change == "added" ? Color.add : change == "removed" ? Color.del : .clear
             Text(verbatim: (change == "added" ? "+ " : change == "removed" ? "− " : "  ") + line["text"].str)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(change == "same" ? Color.primary.opacity(0.75) : Color.primary)
+                .font(.mono(12.5))
+                .foregroundStyle(change == "same" ? Color.ink.opacity(0.75) : Color.ink)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 1)

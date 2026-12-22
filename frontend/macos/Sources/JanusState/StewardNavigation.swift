@@ -1,5 +1,6 @@
 import Foundation
 import JanusBase
+import JanusWire
 
 /// The steward's pages, in the order of the toolbar's segments: the conversation (with what
 /// waits for approval at its head and a way to the follow-ups), the briefs to look back at, the
@@ -52,22 +53,19 @@ extension AppStore {
     }
 }
 
-/// Where a follow-up goes: a team (its id and name), or a chat in a folder (empty for a new empty
-/// one) with an Agent itself or a digital employee.
-package enum FollowUpTo: Equatable {
-    case team(id: String, name: String)
-    case chat(project: String, with: ChatWith)
-}
-
-/// A follow-up opened to pass on: which, where it goes, and the goal as the person edits it.
+/// A follow-up opened to pass on: which, the project it goes to (nil: a loose chat), who does it
+/// there, and the goal as the person edits it.
 package struct FollowUpSend: Equatable {
     package let id: String
-    package var to: FollowUpTo
+    package var project: String?
+    /// Nil until chosen: whoever the project's work goes to.
+    package var who: Who?
     package var goal: String
 
-    package init(id: String, to: FollowUpTo, goal: String) {
+    package init(id: String, project: String?, who: Who?, goal: String) {
         self.id = id
-        self.to = to
+        self.project = project
+        self.who = who
         self.goal = goal
     }
 }

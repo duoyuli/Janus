@@ -13,7 +13,7 @@ import SwiftUI
 /// Beside the name, what the team's runs know (the shared context every run is given, the
 /// team memory its agents search); under the box, what waits on the person and the run records,
 /// with the Loops in a column of their own.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_project
 package struct HomeView: View {
     let store: AppStore
     let teams: TeamsStore
@@ -106,9 +106,9 @@ package struct HomeView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Composer(text: Binding(get: { teams.goalDraft }, set: { teams.goalDraft = $0 }), images: Binding(get: { teams.goalImages }, set: { teams.goalImages = $0 }),
                      placeholder: L.text("想要什么结果？"), disabled: teams.startingRun, minHeight: 110, focusOnAppear: true) { start(problems) } footer: {
-                Text(L.text("可以 ⌘V 贴截图")).font(.caption).foregroundStyle(.secondary)
+                Text(L.text("可以 ⌘V 贴截图")).font(.fine).foregroundStyle(.secondary)
                 Spacer()
-                Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: sendKey.symbol).font(.fine).foregroundStyle(.secondary)
                 Button(teams.startingRun ? L.text("正在交给负责人…") : L.text("交给负责人")) { start(problems) }
                     .buttonStyle(.primary)
                     .disabled(!problems.isEmpty || empty || teams.startingRun)
@@ -133,7 +133,7 @@ package struct HomeView: View {
         let id = team.id
         let status = Self.knowledge(team, memory: memory)
         return HStack(spacing: 10) {
-            KnowledgeTile(symbol: "doc.text", tint: .accent, title: L.text("共享资料"), status: status.sharedContext, way: L.text("每个任务都带上")) { leave in
+            KnowledgeTile(symbol: "doc.text", tint: .ink, title: L.text("共享资料"), status: status.sharedContext, way: L.text("每个任务都带上")) { leave in
                 sharedContext(team.sharedContext.trimmingCharacters(in: .whitespacesAndNewlines), leave: leave)
             }
             // Open and filtered as the store has it (`memoryPanel`): closing it drops the filter.
@@ -159,7 +159,7 @@ package struct HomeView: View {
     private var aboutYou: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(L.text("关于你")).font(.headline)
+                Text(L.text("关于你")).font(.strong)
                 HowItWorks(title: L.text("关于你"), lines: [
                     L.text("Wiki「我」页的「做事的方式」「偏好」两节，每个任务和值班开始时交给负责人和每个协作者；本次目标、共享资料和你这次说的话优先。"),
                     L.text("管家只把你自己说过的话写进这两节；你在 Wiki 里能改能删。"),
@@ -183,7 +183,7 @@ package struct HomeView: View {
     private func sharedContext(_ text: String, leave: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text(L.text("共享资料")).font(.headline)
+                Text(L.text("共享资料")).font(.strong)
                 HowItWorks(title: L.text("共享资料"), lines: [
                     L.text("你写的，只有你能改；Agent 不能直接写进来。"),
                     L.text("每个任务开始时原样交给负责人和每个协作者，值班开工时也带上；和本次目标冲突时以目标为准。"),
@@ -196,11 +196,11 @@ package struct HomeView: View {
                            help: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")) { leave(); store.editingSharedContext = team.json }
             }
             if text.isEmpty {
-                Text(L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")).font(.callout).foregroundStyle(.secondary)
+                Text(L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")).font(.note).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ScrollView {
-                    Text(text).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(text).font(.note).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 360)
             }
@@ -229,14 +229,14 @@ package struct HomeView: View {
                 ForEach(members.indices, id: \.self) { i in
                     let employee = members[i].1
                     Avatar(initials: employee?.initials ?? "?", color: employee?.color ?? "#64748b", size: 22, employee: employee?.id ?? "")
-                        .overlay(RoundedRectangle(cornerRadius: Avatar.radius(22)).strokeBorder(Color.page, lineWidth: 1.5))
+                        .overlay(RoundedRectangle(cornerRadius: Avatar.radius(22)).strokeBorder(Color.pane, lineWidth: 1.5))
                         .help(employee?.name ?? L.text("已删除的数字员工"))
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(members.compactMap { $0.1?.name }.joined(separator: L.text("、")))
             Text(verbatim: team.json["teamLine"].str)
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -271,13 +271,13 @@ struct KnowledgeTile<Content: View>: View {
             HStack(spacing: 10) {
                 IconTile(symbol: symbol, tint: tint, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.callout.weight(.semibold))
-                    Text(verbatim: "\(status) · \(way)").font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(.note.weight(.semibold))
+                    Text(verbatim: "\(status) · \(way)").font(.fine).foregroundStyle(.secondary)
                 }
             }
             .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 8)
-            .background(tint.opacity(hovered || isShown.wrappedValue ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: Radius.card))
-            .contentShape(RoundedRectangle(cornerRadius: Radius.card))
+            .background(tint.opacity(hovered || isShown.wrappedValue ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: Radius.pane))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.pane))
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
@@ -364,7 +364,7 @@ struct LoopMark: View {
                 Image(systemName: "sparkles").accessibilityHidden(true)
                 Text(verbatim: steward.stewardName).lineLimit(1)
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.fine).foregroundStyle(.secondary)
             .fixedSize()
             .help(L.text("管家转来的：目标里有你的原话"))
             .accessibilityElement(children: .ignore)
@@ -375,7 +375,7 @@ struct LoopMark: View {
                 Image(systemName: "clock.arrow.circlepath").accessibilityHidden(true)
                 Text(name).lineLimit(1)
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.fine).foregroundStyle(.secondary)
             .fixedSize()
             .help(L.text("来自值班：\(name)") + (run["dispatchKey"].string.map { " · \($0)" } ?? "") + (run["sourceUrl"].string.map { " · \($0)" } ?? ""))
             .accessibilityElement(children: .ignore)
@@ -407,7 +407,7 @@ struct WaitingRows: View {
                             Image(systemName: w.symbol).foregroundStyle(w.tone.color).frame(width: 18).accessibilityHidden(true)
                             if w.loop != nil {
                                 Text(w.title).lineLimit(1)
-                                Text(L.text("值班")).font(.caption).foregroundStyle(.secondary)
+                                Text(L.text("值班")).font(.fine).foregroundStyle(.secondary)
                             } else {
                                 Text(w.title).lineLimit(1)
                                 LoopMark(loops: loops, steward: steward, run: w.run)
@@ -465,7 +465,7 @@ package struct RunRows: View {
                             Text(r["title"].str).lineLimit(1)
                             LoopMark(loops: loops, steward: steward, run: r)
                             Spacer(minLength: 12)
-                            if dated { Text(L.dateTime(r["createdAt"].double ?? 0)).font(.caption).foregroundStyle(.secondary) }
+                            if dated { Text(L.dateTime(r["createdAt"].double ?? 0)).font(.fine).foregroundStyle(.secondary) }
                             Pill(l, t)
                         }
                         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -508,13 +508,13 @@ struct TeamEditor: View {
             VStack(alignment: .leading, spacing: 14) {
                 FormField(L.text("项目目录")) {
                     HStack {
-                        TextField("/path/to/your/repo", text: $path).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                        TextField("/path/to/your/repo", text: $path).field().font(.mono)
                         Button(L.text("选择文件夹…")) { pickFolder() }
                     }
-                    Text(inspectLine).font(.callout).foregroundStyle(inspect?["exists"].bool == false ? Tone.red.color : .secondary)
+                    Text(inspectLine).font(.note).foregroundStyle(inspect?["exists"].bool == false ? Color.del : .secondary)
                 }
                 FormField(L.text("名称")) {
-                    TextField(L.text("可选，默认用目录名"), text: $name).textFieldStyle(.roundedBorder)
+                    TextField(L.text("可选，默认用目录名"), text: $name).field()
                 }
                 FormField(label: L.text("启用的数字员工"), accessory: {
                     if store.employeeGroups.count > 1 {
@@ -550,25 +550,25 @@ struct TeamEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(ordered.enumerated()), id: \.element) { i, employee in
                 if store.employeeGroups.count > 1, i == 0 || ordered[i - 1].group != employee.group {
-                    Text(AppStore.groupTitle(employee.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
+                    Text(AppStore.groupTitle(employee.group)).font(.fine.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
                 }
                 let id = employee.id
                 let c = store.agent(employee.agent)
                 HStack(spacing: 10) {
                     Toggle(L.text("启用 \(employee.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
                         .labelsHidden().disabled(!employee.memberChoice)
-                    Avatar(initials: employee.displayInitials, color: employee.color, size: 24, employee: employee.id)
+                    Face(employee.person, size: 24)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(employee.name).font(.body.weight(.medium))
-                        Text(c.map { "\($0["name"].str) · \(employee.modelLine ?? "")" } ?? employee.unavailable ?? "").font(.caption).foregroundStyle(.secondary)
+                        Text(employee.name).font(.text.weight(.medium))
+                        Text(c.map { "\($0["name"].str) · \(employee.modelLine ?? "")" } ?? employee.unavailable ?? "").font(.fine).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(employee.json["permLabel"].str.isEmpty ? "—" : employee.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
+                    Text(employee.json["permLabel"].str.isEmpty ? "—" : employee.json["permLabel"].str).font(.fine).foregroundStyle(.secondary)
                     let limit = store.cloneLimit(lead: lead == id)
                     if on.contains(id) && limit > 1 {
                         let count = clones[id] ?? 1
                         Stepper(value: Binding(get: { count }, set: { clones[id] = $0 }), in: 1...limit) {
-                            Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            Text(verbatim: L.text("\(count) 个分身")).font(.fine).foregroundStyle(.secondary).monospacedDigit()
                         }
                         .controlSize(.small)
                         .help(L.text("分身数：大于 1 时可以同时接多个子任务"))
@@ -685,9 +685,9 @@ struct SharedContextEditor: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextArea(text: $draft, minHeight: 240, invalid: draft.count > store.sharedContextLimit, label: L.text("共享资料"))
                 HStack {
-                    if dirty { Text(L.text("还没保存 · 保存后下个任务起生效")).font(.caption).foregroundStyle(Tone.amber.color) }
+                    if dirty { Text(L.text("还没保存 · 保存后下个任务起生效")).font(.fine).foregroundStyle(Color.you) }
                     Spacer()
-                    Text(verbatim: "\(draft.count) / \(store.sharedContextLimit)").font(.caption.monospacedDigit()).foregroundStyle(draft.count > store.sharedContextLimit ? Tone.red.color : .secondary)
+                    Text(verbatim: "\(draft.count) / \(store.sharedContextLimit)").font(.fine.monospacedDigit()).foregroundStyle(draft.count > store.sharedContextLimit ? Color.del : .secondary)
                 }
             }
         } footer: {

@@ -1,0 +1,163 @@
+import Foundation
+import JanusBase
+
+/// A task or a chat as every list shows it (`ListedRecord`, `backend/crates/janus-holding/src/lists.rs`).
+package struct RecordRow: Hashable, Identifiable {
+    package let id: String
+    package let owner: Owner
+    package let title: String
+    /// Who does it, the lead first.
+    package let people: [Person]
+    package let label: (String, Tone)
+    /// How many things in the inbox are this one's.
+    package let waiting: Int
+    /// The words at the end of its row: what it waits for, how it stands, or when it last moved.
+    package let time: String
+    package let atWork: Bool
+    /// Its project; nil for a loose chat.
+    package let project: String?
+    package let projectName: String?
+    package let origin: RunOrigin?
+    /// Whether the server lets it be deleted now, and why not.
+    package let delete: JSON
+    package let createdAt: Double
+    let json: JSON
+
+    package init(_ j: JSON) {
+        json = j
+        id = j["id"].str
+        owner = Owner(j["owner"].str)
+        title = j["title"].str
+        people = j["people"].array.map(Person.init)
+        label = (j["label"]["text"].str, Tone(rawValue: j["label"]["tone"].str) ?? .gray)
+        waiting = j["waiting"].int ?? 0
+        time = j["time"].str
+        atWork = j["atWork"].truthy
+        project = j["project"].string
+        projectName = j["projectName"].string
+        origin = RunOrigin(j["origin"].str)
+        delete = j["delete"]
+        createdAt = j["createdAt"].double ?? 0
+    }
+
+    package static func == (a: RecordRow, b: RecordRow) -> Bool { a.json == b.json }
+    package func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// Everything the sidebar shows (`GET /api/sidebar`).
+package struct SidebarView: Equatable {
+    package struct Loops: Equatable {
+        package let count: Int
+        package let waiting: Int
+        /// The words at the end of the row.
+        package let line: String
+    }
+
+    /// A project with what was last done in it and what waits on the person.
+    package struct Group: Equatable, Identifiable {
+        package let id: String
+        package let name: String
+        package let waiting: Int
+        package let working: Int
+        /// Its Loops as one row; nil without any.
+        package let loops: Loops?
+        package let records: [RecordRow]
+        /// How many are not listed.
+        package let more: Int
+
+        init(_ j: JSON) {
+            id = j["id"].string ?? j["key"].str
+            name = j["name"].string ?? j["label"].str
+            waiting = j["waiting"].int ?? 0
+            working = j["working"].int ?? 0
+            let l = j["loops"]
+            loops = l == .null ? nil : Loops(count: l["count"].int ?? 0, waiting: l["waiting"].int ?? 0, line: l["line"].str)
+            records = j["records"].array.map(RecordRow.init)
+            more = j["more"].int ?? 0
+        }
+    }
+
+    package let projects: [Group]
+    package let loose: [RecordRow]
+    package let looseMore: Int
+    /// Projects removed since, whose work stays.
+    package let removed: [Group]
+    package let byState: [Group]
+
+    package init(_ j: JSON = .null) {
+        projects = j["projects"].array.map(Group.init)
+        loose = j["loose"].array.map(RecordRow.init)
+        looseMore = j["looseMore"].int ?? 0
+        removed = j["removed"].array.map(Group.init)
+        byState = j["byState"].array.map(Group.init)
+    }
+
+    /// Every row it lists, wherever.
+    package var rows: [RecordRow] { projects.flatMap(\.records) + loose + removed.flatMap(\.records) }
+}
+
+/// What the start page shows of what is about to start (`POST /api/start/draft`).
+package struct StartDraft: Equatable {
+    package struct Place: Equatable {
+        package let folder: String
+        package let branch: String?
+        package let line: String
+    }
+
+    package struct Uncommitted: Equatable {
+        package let files: [String]
+        package let line: String
+        package let canCarry: Bool
+    }
+
+    /// An Agent out of quota when it was last used, and who would do instead.
+    package struct Quota: Equatable, Identifiable {
+        package let agent: String
+        package let name: String
+        package let members: [String]
+        package let instead: String?
+        package let insteadName: String
+        package let line: String
+        package let swappedLine: String
+        package var id: String { agent }
+    }
+
+    package let whoName: String
+    package let team: Bool
+    package let place: Place?
+    package let uncommitted: Uncommitted?
+    package let controls: [Served.Session.Control]
+    package let quota: [Quota]
+    package let swap: [String: String]
+    package let warnings: [String]
+    package let problems: [Fix]
+    let json: JSON
+
+    package init(_ j: JSON) {
+        json = j
+        whoName = j["whoName"].str
+        team = j["team"].truthy
+        let p = j["place"]
+        place = p == .null ? nil : Place(folder: p["folder"].str, branch: p["branch"].string, line: p["line"].str)
+        let u = j["uncommitted"]
+        uncommitted = u == .null ? nil : Uncommitted(files: u["files"].strings, line: u["line"].str, canCarry: u["canCarry"].truthy)
+        controls = j["controls"].array.map(Served.Session.Control.init)
+        quota = j["quota"].array.map { q in
+            Quota(agent: q["agent"]["id"].str, name: q["agent"]["name"].str, members: q["members"].strings, instead: q["instead"]["agent"].string,
+                  insteadName: q["instead"]["name"].str, line: q["line"].str, swappedLine: q["swappedLine"].str)
+        }
+        swap = j["swap"].stringValues
+        warnings = j["warnings"].strings
+        problems = j["problems"].array.map(Fix.init)
+    }
+
+    package static func == (a: StartDraft, b: StartDraft) -> Bool { a.json == b.json }
+}
+
+extension JSON {
+    /// An object whose values are strings.
+    var stringValues: [String: String] {
+        guard case .object(let o) = self else { return [:] }
+        return o.compactMapValues(\.string)
+    }
+}

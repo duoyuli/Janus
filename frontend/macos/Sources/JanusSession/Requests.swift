@@ -51,10 +51,10 @@ struct AskShell<Body: View, Controls: View>: View {
         Card(tint: tone.color) {
             HStack(spacing: 8) {
                 Pill(card.pill.0, tone)
-                Avatar(initials: w.initials, color: w.color, size: 20, employee: w.employee)
-                Text(card.title).font(.headline).lineLimit(3)
+                Face(w.person, size: 20)
+                Text(card.title).font(.strong).lineLimit(3)
                 Spacer()
-                Text(L.clock(card.ts)).font(.caption).foregroundStyle(.secondary)
+                Text(L.clock(card.ts)).font(.fine).foregroundStyle(.secondary)
                 SeqButton(seq: card.seq, run: run)
             }
             content
@@ -114,23 +114,23 @@ package struct ChoiceLabel: View {
     package var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "checkmark.circle.fill" : "circle"))
-                .foregroundStyle(on ? Color.accentColor : .secondary)
+                .foregroundStyle(on ? Color.ink : .secondary)
                 .accessibilityHidden(true)
             if !symbol.isEmpty {
-                Image(systemName: symbol).foregroundStyle(risky ? Tone.red.color : .secondary).frame(width: 18).accessibilityHidden(true)
+                Image(systemName: symbol).foregroundStyle(risky ? Color.del : .secondary).frame(width: 18).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title).multilineTextAlignment(.leading)
-                    if !badge.isEmpty { Text(badge).font(.caption2).foregroundStyle(.secondary) }
+                    if !badge.isEmpty { Text(badge).font(.fine).foregroundStyle(.secondary) }
                 }
-                if !sub.isEmpty { Text(sub).font(subTint ? .caption2 : .caption).foregroundStyle(subTint ? Color.accent : .secondary) }
+                if !sub.isEmpty { Text(sub).font(subTint ? .fine : .fine).foregroundStyle(subTint ? Color.ink : .secondary) }
             }
         }
         .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(on ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? Color.accentColor : Color.line))
+        .background(on ? Color.ink.opacity(0.12) : Color.dim.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? Color.ink : Color.line))
         .contentShape(Rectangle())
         .hoverable(Radius.control)
     }
@@ -148,19 +148,19 @@ struct QuestionAsk: View {
         let options = card.options
         let empty = !(run.drafted(card)?.missing.isEmpty ?? false)
         AskShell(run: run, card: card) {
-            if !card.text.isEmpty { Text(card.text).font(.body).selectable() }
-            if !card.reason.isEmpty { Text(verbatim: card.reason).font(.callout).foregroundStyle(.secondary) }
+            if !card.text.isEmpty { Text(card.text).font(.text).selectable() }
+            if !card.reason.isEmpty { Text(verbatim: card.reason).font(.note).foregroundStyle(.secondary) }
         } controls: {
             if !options.isEmpty {
                 OptionButtons(options: options, recommend: card.recommend, picked: Binding(get: { run.picks[card.key] }, set: { run.picks[card.key] = $0 }), disabled: !card.answerable)
             }
             let placeholder = options.isEmpty ? L.text("你的回答") : L.text("补充说明（可选）；不选选项时，写的就是回答")
             TextField(placeholder, text: Binding(get: { run.notes[card.key] ?? "" }, set: { run.notes[card.key] = $0 }), axis: .vertical)
-                .textFieldStyle(.roundedBorder).lineLimit(2...6).disabled(!card.answerable)
+                .field().lineLimit(2...6).disabled(!card.answerable)
             Button(decision ? L.text("提交") : L.text("提交回答")) { Task { await run.answer(card) } }.buttonStyle(.primary).disabled(!card.answerable || empty)
                 .help(empty ? (options.isEmpty ? L.text("先写下你的回答") : L.text("先选择一个选项，或写下你的回答")) : "")
             // Notes go under the buttons, so a narrow card does not squeeze them into a strip.
-            if !card.footnote.isEmpty { Text(verbatim: card.footnote).font(.caption).foregroundStyle(.secondary) }
+            if !card.footnote.isEmpty { Text(verbatim: card.footnote).font(.fine).foregroundStyle(.secondary) }
         }
     }
 }
@@ -179,7 +179,7 @@ struct ApprovalAsk: View {
     var body: some View {
         let diffs = st.diffs[card.seq] ?? []
         AskShell(run: run, card: card) {
-            if !card.text.isEmpty { Text(card.text).font(.callout).selectable() }
+            if !card.text.isEmpty { Text(card.text).font(.note).selectable() }
             if !card.warning.isEmpty { Note(text: card.warning, tone: .red) }
             if !card.command.isEmpty { CodeBlock(text: card.command) }
             ForEach(diffs.indices, id: \.self) { i in
@@ -197,12 +197,12 @@ struct ApprovalAsk: View {
                     if o.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.bordered) }
                 }
                 if let showAsked {
-                    Button(L.text("在对话里看"), action: showAsked).buttonStyle(.link).font(.callout)
+                    Button(L.text("在对话里看"), action: showAsked).buttonStyle(.link).font(.note)
                         .help(L.text("滚到对话里它要批准的那一步"))
                 }
             }
-            if !card.impact.isEmpty { Text(card.impact).font(.caption).foregroundStyle(.secondary) }
-            if !card.always.isEmpty { Text(card.always).font(.caption).foregroundStyle(.secondary) }
+            if !card.impact.isEmpty { Text(card.impact).font(.fine).foregroundStyle(.secondary) }
+            if !card.always.isEmpty { Text(card.always).font(.fine).foregroundStyle(.secondary) }
         }
     }
 
@@ -236,7 +236,7 @@ struct InputAsk: View {
         if card.kind == .link {
             AskShell(run: run, card: card) {
                 Text(card.text)
-                if !card.url.isEmpty { Link(card.url, destination: URL(string: card.url) ?? URL(string: "about:blank")!).font(.system(.callout, design: .monospaced)) }
+                if !card.url.isEmpty { Link(card.url, destination: URL(string: card.url) ?? URL(string: "about:blank")!).font(.mono) }
             } controls: {
                 HStack {
                     Button(L.text("拒绝")) { send(.decline) }.disabled(!card.answerable)
@@ -255,7 +255,7 @@ struct InputAsk: View {
                     Button(L.text("提交")) { send(.accept) }.buttonStyle(.primary).disabled(!card.answerable || !missing.isEmpty)
                 }
                 Text(missing.isEmpty ? card.footnote : L.text("还有必填项：\(missing.joined(separator: L.text("、")))"))
-                    .font(.caption).foregroundStyle(missing.isEmpty ? Color.secondary : Tone.amber.color)
+                    .font(.fine).foregroundStyle(missing.isEmpty ? Color.dim : Color.you)
             }
         }
     }
@@ -276,11 +276,11 @@ struct SchemaForm: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(fields, id: \.key) { f in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(f.title).font(.callout.weight(.semibold)) + Text(f.required ? " *" : "").foregroundStyle(.secondary)
-                    if !f.description.isEmpty { Text(f.description).font(.caption).foregroundStyle(.secondary) }
+                    Text(f.title).font(.note.weight(.semibold)) + Text(f.required ? " *" : "").foregroundStyle(.secondary)
+                    if !f.description.isEmpty { Text(f.description).font(.fine).foregroundStyle(.secondary) }
                     field(f)
                     if let c = f.custom {
-                        TextField(c.placeholder, text: textBinding(c.key)).textFieldStyle(.roundedBorder)
+                        TextField(c.placeholder, text: textBinding(c.key)).field()
                     }
                 }
             }
@@ -316,11 +316,11 @@ struct SchemaForm: View {
             Toggle(f.title, isOn: Binding(get: { run.forms[key]?[k].bool ?? false }, set: { var d = run.forms[key] ?? [:]; d[k] = JSON($0); run.forms[key] = d })).labelsHidden().toggleStyle(.switch)
         case .number:
             TextField(f.title, text: Binding(get: { run.forms[key]?[k].str ?? "" }, set: { v in var d = run.forms[key] ?? [:]; d[k] = Double(v).map { .number($0) } ?? .null; run.forms[key] = d }))
-                .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 200)
+                .field().labelsHidden().frame(maxWidth: 200)
         case .line:
-            TextField(f.title, text: textBinding(k)).textFieldStyle(.roundedBorder).labelsHidden()
+            TextField(f.title, text: textBinding(k)).field().labelsHidden()
         case .text:
-            TextField(f.title, text: textBinding(k), axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(3...8).labelsHidden()
+            TextField(f.title, text: textBinding(k), axis: .vertical).field().lineLimit(3...8).labelsHidden()
         }
     }
 
@@ -336,15 +336,15 @@ struct SessionAsk: View {
 
     var body: some View {
         let w = run.who(card.member)
-        Card(tint: Tone.amber.color) {
+        Card(tint: Color.you) {
             HStack(spacing: 8) {
                 Pill(card.pill.0, .amber)
-                Avatar(initials: w.initials, color: w.color, size: 20, employee: w.employee)
-                Text(card.title).font(.headline)
+                Face(w.person, size: 20)
+                Text(card.title).font(.strong)
                 Spacer()
-                Text(L.clock(card.ts)).font(.caption).foregroundStyle(.secondary)
+                Text(L.clock(card.ts)).font(.fine).foregroundStyle(.secondary)
             }
-            if !card.text.isEmpty { Text(card.text).font(.callout).foregroundStyle(.secondary) }
+            if !card.text.isEmpty { Text(card.text).font(.note).foregroundStyle(.secondary) }
             switch card.session {
             case .subtask(let t)?: Button(L.text("打开会话")) { run.show(.subtask(t)) }.buttonStyle(.primary)
             case .member(let a)?: Button(L.text("打开对话")) { run.show(.member(a)) }.buttonStyle(.primary)
@@ -357,48 +357,4 @@ struct SessionAsk: View {
 @MainActor
 package func cancelRun(_ run: RecordModel) {
     if confirm(L.text("停止这个任务？"), L.text("所有会话都会结束，已有改动保留。停了就不能再继续。"), ok: L.text("停止")) { Task { await run.act(.cancel) } }
-}
-
-/// Wraps its children onto as many rows as needed, each centred in its row's height so a short
-/// one (a line of caption text) lines up with the menus beside it.
-package struct FlowLayout: Layout {
-    var spacing: CGFloat = 8
-
-    package init(spacing: CGFloat = 8) {
-        self.spacing = spacing
-    }
-
-    /// The children by row, each with its size, and the row's height, for a width of `width`.
-    private func rows(_ subviews: Subviews, width: CGFloat) -> [(items: [(LayoutSubview, CGSize)], height: CGFloat)] {
-        var rows: [(items: [(LayoutSubview, CGSize)], height: CGFloat)] = []
-        var x: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if rows.isEmpty || (x > 0 && x + size.width > width) { rows.append(([], 0)); x = 0 }
-            rows[rows.count - 1].items.append((s, size))
-            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
-            x += size.width + spacing
-        }
-        return rows
-    }
-
-    package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        let rows = rows(subviews, width: width)
-        let maxX = rows.map { r in r.items.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(r.items.count - 1, 0)) }.max() ?? 0
-        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(rows.count - 1, 0))
-        return CGSize(width: width.isFinite ? width : maxX, height: height)
-    }
-
-    package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(subviews, width: bounds.width) {
-            var x = bounds.minX
-            for (s, size) in row.items {
-                s.place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-            y += row.height + spacing
-        }
-    }
 }

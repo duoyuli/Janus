@@ -177,7 +177,7 @@ struct LargeImage: View {
                     ZoomingImage(picture: picture, zoom: zoom).frame(width: zoom.frame.width, height: zoom.frame.height)
                     // In Preview, to mark it up or keep a copy; without Preview, in the app that opens pictures.
                     if let file, FileManager.default.fileExists(atPath: file) {
-                        Button(L.text("在预览中打开")) { openWithApp(URL(fileURLWithPath: file), "com.apple.Preview") }.buttonStyle(.link).font(.caption)
+                        Button(L.text("在预览中打开")) { openWithApp(URL(fileURLWithPath: file), "com.apple.Preview") }.buttonStyle(.link).font(.fine)
                     }
                 }
             }

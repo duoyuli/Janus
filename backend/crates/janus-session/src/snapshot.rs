@@ -188,7 +188,7 @@ impl crate::Sessions {
 
 /// The project record `row` was made in, by id; `None` for a chat in a directory of its own. Every
 /// client groups records by it.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_project
 pub fn project_of(row: &RecordRow) -> Option<String> {
     RecordSnapshot::project_in(&row.snapshot).map(|t| t.id).filter(|id| !id.is_empty())
 }

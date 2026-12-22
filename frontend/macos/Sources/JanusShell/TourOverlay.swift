@@ -66,8 +66,8 @@ private struct TourLayer: View {
                     .contentShape(Spotlight(hole: through ? hole : nil), eoFill: true)
                     .onTapGesture {}
                 if let hole {
-                    RoundedRectangle(cornerRadius: Radius.panel)
-                        .strokeBorder(Color.accent, lineWidth: step.action == nil ? 1.5 : 2.5)
+                    RoundedRectangle(cornerRadius: Radius.pane)
+                        .strokeBorder(Color.ink, lineWidth: step.action == nil ? 1.5 : 2.5)
                         .frame(width: hole.width, height: hole.height)
                         .offset(x: hole.minX, y: hole.minY)
                         .allowsHitTesting(false)
@@ -120,13 +120,13 @@ private struct TourCard: View {
             // Always in sight: this is the demonstration, on data of its own.
             HStack {
                 Text(step.chapter.map { L.text("第 \($0.rawValue) 章 · \($0.title)") } ?? L.text("演示"))
-                    .font(.caption.weight(.semibold)).foregroundStyle(Color.accent)
+                    .font(.fine.weight(.semibold)).foregroundStyle(Color.ink)
                 Spacer(minLength: 8)
                 Text([L.text("演示数据"), tour.place.map { "\($0.n) / \($0.of)" }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.fine).foregroundStyle(.secondary)
             }
-            Text(step.title).font(.headline)
-            Text(step.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Text(step.title).font(.strong)
+            Text(step.text).font(.note).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button(L.text("退出演示")) { owner.endTour() }
                     .keyboardShortcut(.cancelAction)
@@ -140,7 +140,7 @@ private struct TourCard: View {
                 default:
                     if waiting {
                         Label(L.text("点亮起来的地方继续"), systemImage: "hand.point.up.left")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.fine).foregroundStyle(.secondary)
                     } else {
                         // Also where the click a step asks for has nothing on screen to click.
                         Button(L.text("下一步")) { tour.next() }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
@@ -151,9 +151,9 @@ private struct TourCard: View {
         .padding(16)
         .frame(width: 360, alignment: .leading)
         // Opaque: over the dimmed page, what is behind it does not show through.
-        .background(Color.card)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
+        .background(Color.up)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.pane))
+        .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(Color.line))
         .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)

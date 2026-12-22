@@ -26,11 +26,11 @@ struct StewardTeamsPage: View {
                 if i > 0 { Divider() }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(verbatim: "\(i + 1)")
-                        .font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accent)
+                        .font(.note.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
                         .frame(width: 18, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(step["title"].str).font(.callout.weight(.semibold))
-                        Text(step["detail"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(step["title"].str).font(.note.weight(.semibold))
+                        Text(step["detail"].str).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
@@ -51,7 +51,7 @@ struct StewardTeamsPage: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(r["title"].str).lineLimit(1)
-                            Text(verbatim: "\(r["to"].str) · \(r["via"].str) · \(r["at"].str)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(verbatim: "\(r["to"].str) · \(r["via"].str) · \(r["at"].str)").font(.fine).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 8)
                         Pill(r["state"].str, r.tone())
@@ -104,29 +104,29 @@ struct StewardTeamCard: View {
         let words = parts["words"].str
         Card(padding: 10, spacing: 4) {
             HStack(spacing: 6) {
-                Text(parts["head"].str).font(.caption.weight(.semibold)).foregroundStyle(Tone.blue.color)
-                Text(parts["src"].str).font(.caption).foregroundStyle(.secondary)
+                Text(parts["head"].str).font(.fine.weight(.semibold)).foregroundStyle(Color.ink)
+                Text(parts["src"].str).font(.fine).foregroundStyle(.secondary)
             }
             // Several caught up at once in one message have no one title, nor one page to open.
             if !parts["title"].str.isEmpty {
-                Text(parts["title"].str).font(.body.weight(.semibold)).textSelection(.enabled)
+                Text(parts["title"].str).font(.text.weight(.semibold)).textSelection(.enabled)
             }
             if !words.isEmpty {
-                Text(words).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(words).font(.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
                 if let open = parts["open"].string {
                     Button(open) {
                         if let solo = parts["solo"].string { store.open(.solo(solo)) } else { store.open(.run(parts["run"].str)) }
                     }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.link).font(.fine)
                 }
                 if let sent = parts["delivery"]["text"].string {
-                    Text(sent).font(.caption).foregroundStyle(parts["delivery"]["ok"].truthy ? .secondary : Tone.amber.color)
+                    Text(sent).font(.fine).foregroundStyle(parts["delivery"]["ok"].truthy ? .secondary : Color.you)
                 }
             }
         }
-        .overlay(alignment: .leading) { Rectangle().fill(Tone.blue.color).frame(width: 3).clipShape(Capsule()) }
+        .overlay(alignment: .leading) { Rectangle().fill(Color.ink).frame(width: 3).clipShape(Capsule()) }
     }
 }
 
@@ -138,7 +138,7 @@ struct StewardDraftLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(L.text("等你确认")).fontWeight(.semibold).foregroundStyle(Tone.amber.color)
+            Text(L.text("等你确认")).fontWeight(.semibold).foregroundStyle(Color.you)
             Text(draft["title"].str).lineLimit(1)
             Text(verbatim: "\(draft["to"].str) · \(draft["at"].str)").foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 8)
@@ -180,18 +180,18 @@ package struct StewardDraftSheet: View {
                 if draft["chat"].exists {
                     StewardChatPlace(store: store, project: $project, with: $with, offered: teams["projects"].array, ownFolder: teams["ownFolder"].str)
                 }
-                Text(L.text("目标")).font(.subheadline.weight(.semibold))
-                TextEditor(text: $goal).font(.body).frame(minHeight: 120)
+                Text(L.text("目标")).font(.fine.weight(.semibold))
+                TextEditor(text: $goal).font(.text).frame(minHeight: 120)
                     .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.line))
-                Text(L.text("你的原话")).font(.subheadline.weight(.semibold))
-                Text(draft["words"].str).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(L.text("你的原话")).font(.fine.weight(.semibold))
+                Text(draft["words"].str).font(.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 if !draft["context"].str.isEmpty {
-                    Text(L.text("管家补充的背景")).font(.subheadline.weight(.semibold))
-                    Text(draft["context"].str).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(L.text("管家补充的背景")).font(.fine.weight(.semibold))
+                    Text(draft["context"].str).font(.note).foregroundStyle(.secondary).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let hint = draft["hint"].string {
-                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                    Text(hint).font(.fine).foregroundStyle(.secondary)
                 }
             }
         } footer: {
@@ -233,7 +233,7 @@ struct StewardChatPlace: View {
         }
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
             GridRow {
-                Text(L.text("在哪里做")).font(.subheadline.weight(.semibold))
+                Text(L.text("在哪里做")).font(.fine.weight(.semibold))
                 Menu(folderName) {
                     Button(ownFolder) { project = "" }
                     if !offered.isEmpty {
@@ -252,7 +252,7 @@ struct StewardChatPlace: View {
                 .help(project.isEmpty ? L.text("对话在一个新的空目录里做") : project)
             }
             GridRow {
-                Text(L.text("和谁")).font(.subheadline.weight(.semibold))
+                Text(L.text("和谁")).font(.fine.weight(.semibold))
                 Menu(whoName) {
                     Section(L.text("Agent")) {
                         ForEach(store.agents, id: \.self) { c in

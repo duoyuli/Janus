@@ -48,7 +48,7 @@ package struct StewardSettingsView: View {
             Card {
                 VStack(alignment: .leading, spacing: 6) {
                     StewardSwitch(steward: steward, key: "aboutYou", setting: setup["aboutYou"])
-                    Text(setup["aboutYou"]["line"].str).font(.caption).foregroundStyle(.secondary)
+                    Text(setup["aboutYou"]["line"].str).font(.fine).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -72,7 +72,7 @@ struct StewardSwitch: View {
     let setting: JSON
 
     var body: some View {
-        SettingRow(title: setting["label"].str, detail: setting["note"].str, font: .body) {
+        SettingRow(title: setting["label"].str, detail: setting["note"].str, font: .text) {
             Toggle(setting["label"].str, isOn: Binding(get: { setting["on"].truthy }, set: { on in
                 Task { await steward.setStewardSwitch(key, on) }
             }))
@@ -91,7 +91,7 @@ struct StewardThinking: View {
 
     var body: some View {
         let levels = setup["thinkings"].array
-        SettingRow(title: L.text("思考级别"), detail: setup["thinkingNote"].str, font: .body) {
+        SettingRow(title: L.text("思考级别"), detail: setup["thinkingNote"].str, font: .text) {
             if !levels.isEmpty {
                 Picker(L.text("思考级别"), selection: Binding(get: { setup["thinking"].str }, set: { level in
                     Task { await steward.setStewardThinking(level) }
@@ -118,13 +118,13 @@ struct StewardMe: View {
         let me = privacy["me"].array
         let mine = me.filter { !$0["auto"].truthy }.map { $0["text"] }
         VStack(alignment: .leading, spacing: 8) {
-            Text(L.text("管家认得的你")).font(.headline)
+            Text(L.text("管家认得的你")).font(.strong)
             Text(L.text("这些都是你：管家靠它们分清你发出的、你答应的和别人对你说的。连接的账号自动加上；工作邮箱、常用的称呼可以自己加。"))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(me, id: \.self) { m in
                 HStack(spacing: 8) {
-                    Text(m["text"].str).font(.callout).textSelection(.enabled)
-                    Text(m["from"].str).font(.caption).foregroundStyle(.secondary)
+                    Text(m["text"].str).font(.note).textSelection(.enabled)
+                    Text(m["from"].str).font(.fine).foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     if m["auto"].truthy {
                         Pill(L.text("自动"))
@@ -136,7 +136,7 @@ struct StewardMe: View {
                 }
             }
             HStack {
-                TextField(L.text("加一个邮箱或名字"), text: $draft).textFieldStyle(.roundedBorder).onSubmit(add)
+                TextField(L.text("加一个邮箱或名字"), text: $draft).field().onSubmit(add)
                 Button(L.text("添加"), action: add).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
@@ -157,7 +157,7 @@ struct StewardPrivacy: View {
     var body: some View {
         SettingRow(title: L.text("同意读取并发给模型"),
                    detail: setup["consented"].string.map { L.text("\($0) 同意的；撤回后管家停下。") + setup["withdrawNote"].str } ?? L.text("还没同意，管家不收集也不干活"),
-                   font: .body) {
+                   font: .text) {
             if setup["consented"].string != nil {
                 Button(L.text("撤回")) { Task { await steward.stewardConsent(false) } }
             } else {
@@ -165,7 +165,7 @@ struct StewardPrivacy: View {
             }
         }
         Divider()
-        SettingRow(title: L.text("删除管家的全部数据"), detail: L.text("设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录"), font: .body) {
+        SettingRow(title: L.text("删除管家的全部数据"), detail: L.text("设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录"), font: .text) {
             Button(L.text("全部删除…"), role: .destructive) { Task { await steward.forgetSteward() } }
         }
     }

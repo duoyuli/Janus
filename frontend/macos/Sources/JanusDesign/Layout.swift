@@ -120,3 +120,50 @@ package final class AppWindows {
         w.makeKeyAndOrderFront(nil)
     }
 }
+
+/// Wraps its children onto as many rows as needed, each centred in its row's height so a short
+/// one (a line of caption text) lines up with the menus beside it.
+package struct FlowLayout: Layout {
+    let spacing: CGFloat
+    /// Between the rows.
+    let lines: CGFloat
+
+    package init(spacing: CGFloat = 8, lines: CGFloat? = nil) {
+        self.spacing = spacing
+        self.lines = lines ?? spacing
+    }
+
+    /// The children by row, each with its size, and the row's height, for a width of `width`.
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [(items: [(LayoutSubview, CGSize)], height: CGFloat)] {
+        var rows: [(items: [(LayoutSubview, CGSize)], height: CGFloat)] = []
+        var x: CGFloat = 0
+        for s in subviews {
+            let size = s.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if rows.isEmpty || (x > 0 && x + size.width > width) { rows.append(([], 0)); x = 0 }
+            rows[rows.count - 1].items.append((s, size))
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+            x += size.width + spacing
+        }
+        return rows
+    }
+
+    package func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = rows(subviews, width: width)
+        let maxX = rows.map { r in r.items.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(r.items.count - 1, 0)) }.max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height } + lines * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: width.isFinite ? width : maxX, height: height)
+    }
+
+    package func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for (s, size) in row.items {
+                s.place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + lines
+        }
+    }
+}

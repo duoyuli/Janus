@@ -67,7 +67,7 @@ package struct McpEditor: View {
                 if mode == .json { jsonFields } else { formFields }
                 if several.isEmpty {
                     field(L.text("描述"), hint: L.text("可选：它做什么、什么时候用。经 MCP 路由时，Agent 在 janus-tools 的说明里读到它。")) {
-                        TextField(L.text("例如：店里的数据库，只读"), text: $d.description).textFieldStyle(.roundedBorder)
+                        TextField(L.text("例如：店里的数据库，只读"), text: $d.description).field()
                     }
                 }
             }
@@ -89,7 +89,7 @@ package struct McpEditor: View {
 
     @ViewBuilder private var formFields: some View {
         field(L.text("名称"), hint: L.text("字母、数字、- 和 _，Agent 用这个名字称呼它")) {
-            TextField(L.text("例如 github"), text: $d.name).textFieldStyle(.roundedBorder)
+            TextField(L.text("例如 github"), text: $d.name).field()
         }
         field(L.text("运行方式"), hint: d.transport == .stdio ? "" : L.text("Janus 连接这个地址，带上下面的 header；Agent 只看到 janus-tools。")) {
             Picker(L.text("运行方式"), selection: $d.transport) {
@@ -102,14 +102,14 @@ package struct McpEditor: View {
         if d.transport == .stdio {
             field(L.text("命令"), hint: L.text("命令和它的参数，像在终端里那样写；含空格的参数加引号")) {
                 TextField("npx -y @modelcontextprotocol/server-github", text: $line)
-                    .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                    .field().font(.mono)
                     .onChange(of: line) { takeLine() }
             }
             field(L.text("环境变量"), hint: valuesHint) { pairs(key: "GITHUB_TOKEN") }
         } else {
             field("URL") {
                 TextField("https://example.com/mcp", text: $d.url)
-                    .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                    .field().font(.mono)
             }
             field(L.text("请求头"), hint: valuesHint) { pairs(key: "Authorization") }
         }
@@ -138,12 +138,12 @@ package struct McpEditor: View {
     /// A row of the form: the label on the left, the control and a hint under it on the right.
     private func field(_ label: String, hint: String = "", warn: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(label).font(.callout).foregroundStyle(.secondary)
+            Text(label).font(.note).foregroundStyle(.secondary)
                 .frame(width: 72, alignment: .trailing)
             VStack(alignment: .leading, spacing: 5) {
                 content()
                 if !hint.isEmpty {
-                    Text(hint).font(.caption).foregroundStyle(warn ? Tone.red.color : .secondary)
+                    Text(hint).font(.fine).foregroundStyle(warn ? Color.del : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -157,9 +157,9 @@ package struct McpEditor: View {
             ForEach(d.vars.indices, id: \.self) { i in
                 HStack(spacing: 6) {
                     TextField(key, text: varName(i))
-                        .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)).frame(width: 200)
+                        .field().font(.mono).frame(width: 200)
                     TextField(L.text("值"), text: varValue(i))
-                        .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                        .field().font(.mono)
                     IconButton(symbol: "xmark", label: L.text("移除这个变量和它的值"), size: 11) { d.vars.remove(at: i) }
                 }
             }

@@ -20,7 +20,7 @@ struct HostEnvView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(L.text("Agent 和 MCP 服务器用的是你用户目录的镜像：登录、钥匙串、工具链直接能用。只有下面这些路径被挡住，改动立即生效。"))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             LoadableView(state: hostEnv.hostEnv, style: .note, store: store, retry: { await hostEnv.loadHostEnv() }) { env in
                 hiddenList(env)
                 tryCommand
@@ -32,7 +32,7 @@ struct HostEnvView: View {
     private func hiddenList(_ env: JSON) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(L.text("挡住的路径")).font(.headline)
+                Text(L.text("挡住的路径")).font(.strong)
                 Spacer()
                 Button(L.text("恢复默认")) { Task { await hostEnv.hideFromAgents(nil) } }
                     .buttonStyle(.link)
@@ -42,7 +42,7 @@ struct HostEnvView: View {
                            help: L.text("在用户目录里选要挡住的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示")) { pick() }
             }
             Text(L.text("默认挡住常见 Agent 的配置和敏感数据，可增可删；文件夹和单个文件都能挡。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
             Card(padding: 4, spacing: 0) {
                 if let janus = env["janusHome"].string {
                     row("~/" + janus, label: L.text("Janus 的数据"), here: true, removable: false)
@@ -60,9 +60,9 @@ struct HostEnvView: View {
 
     private func row(_ path: String, label: String, here: Bool, removable: Bool, remove: (() -> Void)? = nil) -> some View {
         HStack(spacing: 8) {
-            Text(verbatim: path).font(.callout.monospaced())
+            Text(verbatim: path).font(.note.monospaced())
             Pill(label, .gray)
-            if !here { Text(L.text("本机没有")).font(.caption).foregroundStyle(.secondary) }
+            if !here { Text(L.text("本机没有")).font(.fine).foregroundStyle(.secondary) }
             Spacer()
             if removable, let remove {
                 IconButton(symbol: "xmark.circle.fill", label: L.text("移除 \(path)"), color: Color(nsColor: .tertiaryLabelColor),
@@ -74,12 +74,12 @@ struct HostEnvView: View {
 
     private var tryCommand: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(L.text("试一条命令")).font(.headline)
+            Text(L.text("试一条命令")).font(.strong)
             Text(L.text("同一条命令在本机和 Agent 环境各跑一次（/bin/sh，限时 20 秒），看工具能不能用。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
             HStack {
                 TextField(L.text("例如 gh auth status"), text: $command)
-                    .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                    .field().font(.mono)
                     .onSubmit(runCommand)
                 Button(trying ? L.text("正在试…") : L.text("试一下")) { runCommand() }
                     .disabled(trying || command.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -97,7 +97,7 @@ struct HostEnvView: View {
         let code = r["code"].int
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(title).font(.callout.weight(.semibold))
+                Text(title).font(.note.weight(.semibold))
                 Spacer()
                 Pill(code.map { $0 == 0 ? L.text("成功") : L.text("退出码 \($0)") } ?? L.text("没有跑完"), code == 0 ? .green : .red)
             }

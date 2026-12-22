@@ -4,7 +4,7 @@ import JanusPlatform
 import JanusWire
 import Observation
 
-/// One thing waiting on the person, from any run in any team, as the server words it
+/// One thing waiting on the person, from anything in any project, as the server words it
 /// (`GET /api/inbox`, `backend/crates/janus-view/src/inbox.rs`).
 package struct InboxEntry: Identifiable, Equatable {
     /// `<run id>/<what>`: stable while the request is open, so a snooze sticks to it.
@@ -14,8 +14,8 @@ package struct InboxEntry: Identifiable, Equatable {
     package let owner: Owner
     /// What its run is called in the lists.
     package let runTitle: String
-    /// The name of its run's team now.
-    package let teamName: String
+    /// The name of its project now; empty for a loose chat.
+    package let projectName: String
     package let title: String
     package let text: String
     package let sub: String
@@ -43,7 +43,7 @@ package struct InboxEntry: Identifiable, Equatable {
         run = j["run"].str
         owner = Owner(j["owner"].str)
         runTitle = j["runTitle"].str
-        teamName = j["teamName"].str
+        projectName = j["projectName"].str
         title = j["title"].str
         text = j["text"].str
         sub = j["sub"].str
@@ -65,7 +65,7 @@ package struct InboxEntry: Identifiable, Equatable {
 package enum InboxKind: String, CaseIterable {
     case question, approval, input, session
     case loopTouched = "loop_touched", loopFailed = "loop_failed", leadStall = "lead_stall"
-    case runPaused = "run_paused"
+    case runPaused = "run_paused", quota
     case queueWait = "queue_wait", seatWait = "seat_wait"
     case conflict, overstep
     case splitRequest = "split_request"
@@ -93,6 +93,7 @@ package enum InboxKind: String, CaseIterable {
         case .leadQuestion: "questionmark.circle.fill"
         case .failed: "xmark.octagon.fill"
         case .blocked, .interrupted, .runPaused: "pause.circle.fill"
+        case .quota: "battery.25percent"
         case .delivered: "checkmark.seal.fill"
         case .consolidated: "brain.head.profile"
         case .consolidationFailed: "exclamationmark.triangle.fill"
@@ -109,18 +110,12 @@ package final class InboxModel {
     package private(set) var pending: [InboxEntry] = []
     /// What the person put off, the soonest back first.
     package private(set) var later: [InboxEntry] = []
-    /// What waits in each team, by its id, as the server folds `pending` (`byTeam`).
-    package private(set) var byTeam: [String: JSON] = [:]
-    /// How many of `open` wait in each team, by its id (`teamCounts`).
-    private(set) var teamCounts: [String: Int] = [:]
     /// What waits in each run, by its id (`byRun`): how many, and the pill its row shows meanwhile.
     package private(set) var byRun: [String: JSON] = [:]
     @ObservationIgnored private var refreshGeneration = 0
 
     /// How many of `open` wait in run `id`.
     package func waiting(run id: String) -> Int { byRun[id]?["count"].int ?? 0 }
-    /// How many of `open` wait in team `id`, its goals' and its Loops'.
-    package func waiting(team id: String) -> Int { teamCounts[id] ?? 0 }
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     /// The folded sections of the inbox page; runs at work start folded every time.
     package var showLater = false
@@ -141,10 +136,6 @@ package final class InboxModel {
         // Unchanged entries leave the views that show them alone.
         if pending != self.pending { self.pending = pending }
         if later != self.later { self.later = later }
-        let byTeam = j["byTeam"].object
-        if byTeam != self.byTeam { self.byTeam = byTeam }
-        let counts = j["teamCounts"].object.mapValues { $0.int ?? 0 }
-        if counts != teamCounts { teamCounts = counts }
         let byRun = j["byRun"].object
         if byRun != self.byRun { self.byRun = byRun }
         wakeTask?.cancel()
@@ -188,42 +179,5 @@ package final class InboxModel {
         var b = body
         b["key"] = JSON(key)
         await store.mutate(.post, "/api/inbox/marks", b) { await self.refresh(store) }
-    }
-}
-
-/// One row of a team's 「等你处理」: a goal, or one of its Loops, with what waits on the person there.
-package struct WaitingRow: Identifiable, Equatable {
-    /// The run that waits: a goal, or the Loop's session.
-    package let id: String
-    /// Whose it is: a goal's, or a Solo's for a Loop.
-    package let owner: Owner
-    /// The goal's run row; null for a Loop.
-    package let run: JSON
-    /// The Loop whose session waits; nil for a goal.
-    package let loop: JSON?
-    /// The goal's title, or the Loop's.
-    package let title: String
-    /// What it waits on, at a glance: the one thing by name, or how many, as the server words it.
-    package let label: String
-    /// Red when an agent is held up until the person answers; amber when it can wait.
-    package let tone: Tone
-    package var entries: [InboxEntry]
-
-    package init(id: String, owner: Owner, run: JSON, loop: JSON?, title: String, label: String, tone: Tone, entries: [InboxEntry]) {
-        self.id = id
-        self.owner = owner
-        self.run = run
-        self.loop = loop
-        self.title = title
-        self.label = label
-        self.tone = tone
-        self.entries = entries
-    }
-
-    /// What it waits on, as a glyph: the one thing's kind, or a stack for several. It leads the
-    /// row, so a Loop that waits does not look like the Loop itself or a goal it dispatched.
-    package var symbol: String {
-        guard entries.count == 1, let e = entries.first else { return "tray.full.fill" }
-        return e.symbol
     }
 }

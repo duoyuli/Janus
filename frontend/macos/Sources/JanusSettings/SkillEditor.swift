@@ -23,11 +23,11 @@ package struct SkillEditor: View {
         let unnamed = d["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
         SheetLayout(title: editing ? L.text("编辑 Skill") : L.text("新建 Skill"), scrolls: false) {
             VStack(alignment: .leading, spacing: 10) {
-                TextField(L.text("名称：小写字母、数字和 -，例如 release-notes"), text: field("name")).textFieldStyle(.roundedBorder)
+                TextField(L.text("名称：小写字母、数字和 -，例如 release-notes"), text: field("name")).field()
                 if !editing {
-                    TextField(L.text("什么时候用，例如：写发布说明时使用"), text: field("description")).textFieldStyle(.roundedBorder)
+                    TextField(L.text("什么时候用，例如：写发布说明时使用"), text: field("description")).field()
                 }
-                Text(editing ? L.text("SKILL.md（名称以上面填写的为准）") : L.text("正文：Agent 使用这个 Skill 时读到的说明")).font(.caption).foregroundStyle(.secondary)
+                Text(editing ? L.text("SKILL.md（名称以上面填写的为准）") : L.text("正文：Agent 使用这个 Skill 时读到的说明")).font(.fine).foregroundStyle(.secondary)
                 TextArea(text: field("content"), minHeight: 260, mono: true, label: editing ? "SKILL.md" : L.text("正文"))
             }
         } footer: {

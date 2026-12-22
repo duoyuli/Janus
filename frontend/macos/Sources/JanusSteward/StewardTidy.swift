@@ -15,14 +15,14 @@ struct FolderTidy: View {
         let id = source["id"].str
         let plan = steward.view?["today"]["tidyPlans"].array.first { $0["sourceId"].str == id }
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(L.text("让管家收拾")).font(.callout)
+            Text(L.text("让管家收拾")).font(.note)
             Picker(L.text("让管家收拾"), selection: Binding(get: { TidyEvery(rawValue: t["every"].str) }, set: { every in
                 Task { await steward.updateStewardSource(id, ["tidy": JSON(every?.rawValue)]) }
             })) {
                 ForEach(t["choices"].array, id: \.["every"].str) { c in Text(c["label"].str).tag(TidyEvery(rawValue: c["every"].str)) }
             }
             .labelsHidden().pickerStyle(.menu).fixedSize().controlSize(.small)
-            Text(t["line"].str).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Text(t["line"].str).font(.note).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
             if let plan {
                 Button(L.text("看看收拾方案")) { steward.stewardPlan = plan["id"].str }
@@ -45,7 +45,7 @@ struct StewardPlanLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(L.text("等你确认")).fontWeight(.semibold).foregroundStyle(Tone.amber.color)
+            Text(L.text("等你确认")).fontWeight(.semibold).foregroundStyle(Color.you)
             Text(L.text("收拾「\(plan["source"].str)」")).lineLimit(1)
             Text(verbatim: "\(plan["line"].str) · \(plan["at"].str)").foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 8)
@@ -84,16 +84,16 @@ package struct StewardPlanSheet: View {
         SheetLayout(title: plan["title"].str, subtitle: "\(plan["source"].str) · \(plan["at"].str)") {
             VStack(alignment: .leading, spacing: 12) {
                 if !plan["why"].str.isEmpty {
-                    Text(plan["why"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(plan["why"].str).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Text(L.text("会做的（\(kept.count)/\(all.count)）")).font(.subheadline.weight(.semibold))
+                Text(L.text("会做的（\(kept.count)/\(all.count)）")).font(.fine.weight(.semibold))
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(groups, id: \.["name"].str) { g in group(g) }
                 }
-                Text(L.text("不会做的")).font(.subheadline.weight(.semibold))
+                Text(L.text("不会做的")).font(.fine.weight(.semibold))
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(plan["keeps"].array.map(\.str), id: \.self) { k in
-                        Label(k, systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
+                        Label(k, systemImage: "checkmark.shield").font(.note).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -129,13 +129,13 @@ package struct StewardPlanSheet: View {
                     Text(name).fontWeight(.medium)
                 }
                 .toggleStyle(.checkbox)
-                Text(g["line"].str).font(.callout).foregroundStyle(.secondary)
+                Text(g["line"].str).font(.note).foregroundStyle(.secondary)
                 if on > 0 && on < indexes.count {
-                    Text(L.text("选了 \(on) 项")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("选了 \(on) 项")).font(.fine).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Button { withAnimation(Motion.quick) { if isOpen { open.remove(name) } else { open.insert(name) } } } label: {
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.fine).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
                 .buttonStyle(.plain)
@@ -148,7 +148,7 @@ package struct StewardPlanSheet: View {
                         Toggle(isOn: Binding(get: { !left.contains(i) }, set: { keep in if keep { left.remove(i) } else { left.insert(i) } })) {
                             HStack(spacing: 6) {
                                 Image(systemName: TidyChangeKind(rawValue: c["kind"].str)?.symbol ?? TidyChangeKind.move.symbol).foregroundStyle(.secondary).accessibilityHidden(true)
-                                Text(c["line"].str).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                                Text(c["line"].str).font(.mono).textSelection(.enabled)
                             }
                         }
                         .toggleStyle(.checkbox)

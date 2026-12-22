@@ -740,8 +740,7 @@ package struct ProposalLine {
         package let n: String
         package let name: String
         package let duty: String
-        package let initials: String
-        package let color: String
+        package let person: Person
         package let lead: Bool
         /// A change to a saved digital employee, not a new one.
         package let change: Bool
@@ -761,8 +760,8 @@ package struct ProposalLine {
         proposal = j["proposal"].int ?? 0
         title = j["title"].str
         employees = j["employees"].array.map {
-            Employee(n: $0["n"].str, name: $0["name"].str, duty: $0["duty"].str, initials: $0["displayInitials"].str,
-                     color: $0["color"].truthy ? $0["color"].str : "#64748b", lead: $0["lead"].truthy, change: $0["change"].truthy)
+            Employee(n: $0["n"].str, name: $0["name"].str, duty: $0["duty"].str,
+                     person: Person(id: "", name: $0["name"].str, color: $0["color"].str), lead: $0["lead"].truthy, change: $0["change"].truthy)
         }
         state = State(rawValue: j["state"].str) ?? .replaced
         status = j["status"].str

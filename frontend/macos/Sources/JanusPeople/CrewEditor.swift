@@ -1,0 +1,106 @@
+import JanusBase
+import JanusDesign
+import JanusState
+import JanusWire
+import SwiftUI
+
+/// The people of a team as they are put together: one row each, who leads, how many of each work at
+/// once, what an Agent itself is there for, and a way to take each out.
+package struct CrewRows: View {
+    let store: AppStore
+    @Binding var crew: Crew
+    /// Whether the last one may be taken out too (a preset not saved yet).
+    var emptiable = false
+    package init(store: AppStore, crew: Binding<Crew>, emptiable: Bool = false) {
+        self.store = store
+        _crew = crew
+        self.emptiable = emptiable
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(crew.people) { seat in
+                Color.line.frame(height: 1)
+                row(seat)
+            }
+            Color.line.frame(height: 1)
+            if crew.lead == nil, crew.seats.count > 1 {
+                Text(L.text("队伍里要有一位能当负责人的。")).font(.note).foregroundStyle(Color.you).padding(.top, 8)
+            }
+        }
+    }
+
+    private func row(_ seat: Seat) -> some View {
+        let person = store.person(seat.who), leads = seat.who == crew.lead, team = crew.sessions > 1
+        return HStack(spacing: 10) {
+            Face(person, size: 26)
+            Text(person.name).font(.ui(14, .medium)).lineLimit(1).frame(width: 104, alignment: .leading)
+            Group {
+                if person.agentKind != nil, team, !leads {
+                    TextField(L.text("这次负责什么？不写就由负责人安排"), text: job(seat.who)).textFieldStyle(.plain)
+                        .accessibilityLabel(L.text("\(person.name)这次负责什么"))
+                } else {
+                    Text(store.unavailable(seat.who) ?? store.duty(seat.who)).foregroundStyle(store.unavailable(seat.who) == nil ? Color.dim : .you).lineLimit(1)
+                }
+            }
+            .font(.note).frame(maxWidth: .infinity, alignment: .leading)
+            if leads, team {
+                Tag(L.text("负责人"))
+            } else if team {
+                if store.canLead(seat.who) {
+                    Button(L.text("设为负责人")) { change { $0.lead = seat.who } }.buttonStyle(.option)
+                }
+                CloneStepper(count: clones(seat.who), most: store.maxClones, name: person.name)
+            }
+            IconButton(symbol: "xmark", label: L.text("移除\(person.name)"), size: 10) { change { $0.seats.removeAll { $0.who == seat.who } } }
+                .disabled(!emptiable && crew.seats.count < 2)
+        }
+        .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 7)
+    }
+
+    private func change(_ edit: (inout Crew) -> Void) {
+        var c = crew
+        edit(&c)
+        crew = store.settled(c)
+    }
+
+    private func seat<T>(_ who: One, _ path: WritableKeyPath<Seat, T>, or other: T) -> Binding<T> {
+        Binding(get: { crew.seats.first { $0.who == who }?[keyPath: path] ?? other },
+                set: { v in change { c in if let i = c.seats.firstIndex(where: { $0.who == who }) { c.seats[i][keyPath: path] = v } } })
+    }
+
+    private func clones(_ who: One) -> Binding<Int> { seat(who, \.clones, or: 1) }
+    private func job(_ who: One) -> Binding<String> { seat(who, \.job, or: "") }
+}
+
+/// The button that adds people to a team, with everyone to tick in a popover under it.
+package struct AddPeople: View {
+    let store: AppStore
+    let title: String
+    @Binding var crew: Crew
+    @Binding var open: Bool
+    var link = false
+    package init(store: AppStore, title: String, crew: Binding<Crew>, open: Binding<Bool>, link: Bool = false) {
+        self.store = store
+        self.title = title
+        _crew = crew
+        _open = open
+        self.link = link
+    }
+
+    package var body: some View {
+        Group {
+            if link {
+                Button(title) { open.toggle() }.buttonStyle(.textLink)
+            } else {
+                Button { open.toggle() } label: { Label(title, systemImage: "plus") }.buttonStyle(.line).controlSize(.small)
+            }
+        }
+        .picker(isPresented: $open, width: 320) {
+            PeopleList(store: store, picked: { crew.has($0) }) { one in
+                // At least one stays.
+                if !(crew.seats.count == 1 && crew.has(one)) { crew = store.toggled(one, in: crew) }
+            }
+        }
+    }
+}

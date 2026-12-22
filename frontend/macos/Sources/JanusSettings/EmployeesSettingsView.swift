@@ -64,8 +64,8 @@ struct EmployeesSection: View {
     private func group(_ g: String, _ members: [Employee]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(AppStore.groupTitle(g)).font(.headline)
-                Text(verbatim: "\(members.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Text(AppStore.groupTitle(g)).font(.strong)
+                Text(verbatim: "\(members.count)").font(.fine).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 MoreMenu(label: L.text("\(AppStore.groupTitle(g)) 的整组操作")) {
                     Menu(L.text("整组改用 Agent")) {
@@ -102,23 +102,23 @@ struct EmployeesSection: View {
     private func edit(_ employee: Employee, _ agent: JSON?, _ k: JSON?) -> some View {
         Button { store.editEmployee(employee.json) } label: {
             HStack(spacing: 12) {
-                Avatar(initials: employee.displayInitials, color: employee.color, size: 30, employee: employee.id)
+                Face(employee.person, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) { Text(employee.name).fontWeight(.semibold); if employee.lead { Pill(L.text("负责人"), .violet) } }
-                    Text(employee.line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(employee.line).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if let agent {
                     HStack(spacing: 6) {
                         Avatar(initials: k?["init"].str ?? "?", color: k?["color"].str ?? "#64748b", size: 18)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(agent["name"].str).font(.callout.weight(.medium))
-                            Text(verbatim: employee.modelLine ?? "").font(.caption).foregroundStyle(.secondary)
+                            Text(agent["name"].str).font(.note.weight(.medium))
+                            Text(verbatim: employee.modelLine ?? "").font(.fine).foregroundStyle(.secondary)
                         }
                     }
                     .frame(width: 200, alignment: .leading)
                 } else {
-                    Text(L.text("未选择 Agent")).foregroundStyle(Tone.amber.color).frame(width: 200, alignment: .leading)
+                    Text(L.text("未选择 Agent")).foregroundStyle(Color.you).frame(width: 200, alignment: .leading)
                 }
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }
@@ -179,12 +179,12 @@ package struct EmployeeEditor: View {
             .dropDestination(for: URL.self) { urls, _ in choose(urls.first) }
             .popover(isPresented: $colors, width: Popover.width) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(L.text("头像")).font(.headline)
+                    Text(L.text("头像")).font(.strong)
                     HStack(spacing: 8) {
                         ForEach(AppStore.employeeColors, id: \.self) { col in
                             Button { draft["color"] = JSON(col); colors = false } label: {
                                 Circle().fill(Color(hex: col)).frame(width: 22, height: 22)
-                                    .overlay(Circle().strokeBorder(Color.primary, lineWidth: draft["color"].str == col ? 2 : 0).padding(-3))
+                                    .overlay(Circle().strokeBorder(Color.ink, lineWidth: draft["color"].str == col ? 2 : 0).padding(-3))
                                     .padding(3)
                             }
                             .buttonStyle(.plain)
@@ -192,7 +192,7 @@ package struct EmployeeEditor: View {
                             .accessibilityAddTraits(draft["color"].str == col ? .isSelected : [])
                         }
                     }
-                    Text(L.text("没有头像图片时，显示这个颜色和文字。")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("没有头像图片时，显示这个颜色和文字。")).font(.fine).foregroundStyle(.secondary)
                     Divider()
                     HStack(spacing: 8) {
                         Button(L.text("选择图片…")) { colors = false; pickPicture() }
@@ -209,24 +209,24 @@ package struct EmployeeEditor: View {
                     if store.offersRecruiter(draft), let recruiter = store.employee(AppStore.recruiter) {
                         // The shortcut from adding someone by hand to having them designed in a chat.
                         HStack(spacing: 10) {
-                            Avatar(initials: recruiter.displayInitials, color: recruiter.color, size: 26, employee: recruiter.id)
+                            Face(recruiter.person, size: 26)
                             Text(L.text("不知道怎么写职责和指令？和招聘顾问聊聊你要做的事，它帮你设计好，你确认后创建。"))
-                                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                                .font(.note).fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             Button(L.text("找招聘顾问")) { recruit() }
                         }
                         .padding(10)
-                        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
                     }
-                    FormField(L.text("名称")) { TextField("Reviewer", text: bind("name")).textFieldStyle(.roundedBorder) }
+                    FormField(L.text("名称")) { TextField("Reviewer", text: bind("name")).field() }
                     FormField(L.text("职责")) {
-                        TextField(L.text("独立检查变更，寻找风险与反例"), text: bind("duty")).textFieldStyle(.roundedBorder)
-                        Text(L.text("写它擅长什么、交付什么，负责人据此派活。")).font(.caption).foregroundStyle(.secondary)
+                        TextField(L.text("独立检查变更，寻找风险与反例"), text: bind("duty")).field()
+                        Text(L.text("写它擅长什么、交付什么，负责人据此派活。")).font(.fine).foregroundStyle(.secondary)
                     }
                     seedUpdate("duty", L.text("默认职责有新版本。你改过这一项，所以升级时没有替换。"))
                     FormField(L.text("分组")) {
                         HStack(spacing: 6) {
-                            TextField(L.text("不分组"), text: bind("group")).textFieldStyle(.roundedBorder)
+                            TextField(L.text("不分组"), text: bind("group")).field()
                             Menu {
                                 ForEach(store.employeeGroups.filter { !$0.isEmpty }, id: \.self) { g in Button(g) { draft["group"] = JSON(g) } }
                             } label: { Image(systemName: "chevron.down").foregroundStyle(.secondary) }
@@ -235,16 +235,16 @@ package struct EmployeeEditor: View {
                             .help(L.text("选一个已有的分组"))
                             .accessibilityLabel(L.text("选一个已有的分组"))
                         }
-                        Text(L.text("按团队或行业归类，只用来管理，负责人看不到。")).font(.caption).foregroundStyle(.secondary)
+                        Text(L.text("按团队或行业归类，只用来管理，负责人看不到。")).font(.fine).foregroundStyle(.secondary)
                     }
                     // Switches line up at the trailing edge, as on the settings panes.
-                    SettingRow(title: L.text("可以担任负责人"), detail: judged["leadNote"].str, font: .body) {
+                    SettingRow(title: L.text("可以担任负责人"), detail: judged["leadNote"].str, font: .text) {
                         Toggle(L.text("可以担任负责人"), isOn: Binding(get: { draft["lead"].truthy }, set: { draft["lead"] = JSON($0) }))
                             .labelsHidden().toggleStyle(.switch)
                             // One that may no longer lead (its Agent changed) can still be switched off.
                             .disabled(!judged["canLead"].truthy && !draft["lead"].truthy)
                     }
-                    SettingRow(title: L.text("可以在对话里提议数字员工"), detail: L.text("在对话里为你设计数字员工，你看过、勾选后才创建"), font: .body) {
+                    SettingRow(title: L.text("可以在对话里提议数字员工"), detail: L.text("在对话里为你设计数字员工，你看过、勾选后才创建"), font: .text) {
                         Toggle(L.text("可以在对话里提议数字员工"), isOn: Binding(get: { draft["proposeEmployees"].truthy }, set: { draft["proposeEmployees"] = JSON($0) }))
                             .labelsHidden().toggleStyle(.switch)
                     }
@@ -252,7 +252,7 @@ package struct EmployeeEditor: View {
                     section(L.text("指令"))
                     TextArea(text: bind("prompt"), placeholder: L.text("告诉这个数字员工怎么做事，例如：先读相关代码和已有测试；重点检查边界条件、错误处理和测试覆盖。"),
                              minHeight: 120, maxHeight: 260, label: L.text("指令"))
-                    Text(L.text("作为系统提示词交给 Agent，整个会话都有效。")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("作为系统提示词交给 Agent，整个会话都有效。")).font(.fine).foregroundStyle(.secondary)
                     seedUpdate("prompt", L.text("默认指令有新版本。你改过这一项，所以升级时没有替换。"))
 
                     section(L.text("由谁来做"))
@@ -296,7 +296,7 @@ package struct EmployeeEditor: View {
                     section(L.text("权限"), trailing: judged["permissions"].array.isEmpty ? "" : L.text("\(agent?["name"].str ?? "") 的权限模式"))
                     permissions(agent)
                     if agent?["options"]["controls"].exists == true {
-                        Text(L.text("要不要先问你，由 Agent 自己判断；它发来的审批、表单和链接都进「收件箱」。")).font(.caption).foregroundStyle(.secondary)
+                        Text(L.text("要不要先问你，由 Agent 自己判断；它发来的审批、表单和链接都进「收件箱」。")).font(.fine).foregroundStyle(.secondary)
                     }
                     otherControls(agent)
                 }
@@ -339,7 +339,7 @@ package struct EmployeeEditor: View {
         if draft["id"].truthy, let text = draft["seedUpdates"][field].string {
             Note(text: note, tone: .blue) {
                 DisclosureGroup(L.text("查看新版")) {
-                    Text(text).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(text).font(.note).foregroundStyle(.secondary).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                 }
                 // A sheet: the style set on the main window does not reach it.
@@ -369,10 +369,10 @@ package struct EmployeeEditor: View {
 
     private func section(_ t: String, trailing: String = "", count: Int = 0, action: (String, () -> Void)? = nil) -> some View {
         HStack {
-            Text(t).font(.headline)
+            Text(t).font(.strong)
             if count > 0 { Pill("\(count)") }
             Spacer()
-            if !trailing.isEmpty { Text(trailing).font(.caption).foregroundStyle(.secondary) }
+            if !trailing.isEmpty { Text(trailing).font(.fine).foregroundStyle(.secondary) }
             if let action { Button(action.0, action: action.1).buttonStyle(.link) }
         }
         .padding(.top, 6)
@@ -396,12 +396,12 @@ package struct EmployeeEditor: View {
                     let v = x["value"]
                     if ControlType.of(x) == .boolean {
                         Toggle(isOn: Binding(get: { v.bool ?? false }, set: { setCtrl(x, JSON($0)) })) {
-                            VStack(alignment: .leading, spacing: 1) { Text(x["name"].str); if x["desc"].truthy { Text(x["desc"].str).font(.caption).foregroundStyle(.secondary) } }
+                            VStack(alignment: .leading, spacing: 1) { Text(x["name"].str); if x["desc"].truthy { Text(x["desc"].str).font(.fine).foregroundStyle(.secondary) } }
                         }
                         .toggleStyle(.switch)
                     } else {
                         VStack(alignment: .leading, spacing: 6) {
-                            HStack { Text(x["name"].str).fontWeight(.semibold); if x["desc"].truthy { Text(x["desc"].str).font(.caption).foregroundStyle(.secondary) } }
+                            HStack { Text(x["name"].str).fontWeight(.semibold); if x["desc"].truthy { Text(x["desc"].str).font(.fine).foregroundStyle(.secondary) } }
                             ForEach(x["options"].array, id: \.self) { o in
                                 let on = o["value"] == v
                                 let icon = o["icon"].string ?? "checkmark.shield", risky = o["widens"].truthy
@@ -428,7 +428,7 @@ package struct EmployeeEditor: View {
             ForEach(rest, id: \.self) { x in
                 let v = x["value"]
                 HStack {
-                    VStack(alignment: .leading, spacing: 1) { Text(x["name"].str); if x["desc"].truthy { Text(x["desc"].str).font(.caption).foregroundStyle(.secondary) } }
+                    VStack(alignment: .leading, spacing: 1) { Text(x["name"].str); if x["desc"].truthy { Text(x["desc"].str).font(.fine).foregroundStyle(.secondary) } }
                     Spacer()
                     if ControlType.of(x) == .boolean {
                         Toggle(x["name"].str, isOn: Binding(get: { v.bool ?? false }, set: { setCtrl(x, JSON($0)) })).labelsHidden().toggleStyle(.switch)
@@ -541,10 +541,10 @@ struct RuntimeLine: View {
             info
             if let failure = line["failure"].string {
                 Text(failure)
-                    .font(.caption).foregroundStyle(Tone.red.color)
+                    .font(.fine).foregroundStyle(Color.del)
                     .accessibilityHidden(true)
                 Button(L.text("查看原因")) { why.toggle() }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.link).font(.fine)
                     // One element to reach and open the popover from the keyboard or VoiceOver.
                     .accessibilityLabel(installFailed ? L.text("安装没成功，查看原因") : L.text("更新没成功，查看原因"))
                     .popover(isPresented: $why, width: Popover.wide) { reason }
@@ -554,7 +554,7 @@ struct RuntimeLine: View {
                 menu
             } else if line["install"].truthy {
                 Button(L.text("安装")) { Task { await agents.runtimeAction(id, .install) } }
-                    .buttonStyle(.link).font(.caption).disabled(running)
+                    .buttonStyle(.link).font(.fine).disabled(running)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -566,17 +566,17 @@ struct RuntimeLine: View {
     /// of its own, so it stays outside this group.
     private var info: some View {
         HStack(spacing: 8) {
-            Image(systemName: "shippingbox").font(.caption).foregroundStyle(.tertiary)
+            Image(systemName: "shippingbox").font(.fine).foregroundStyle(.tertiary)
             if a["current"].truthy {
-                Text(L.text("运行组件")).font(.caption).foregroundStyle(.secondary)
-                Text(a["current"].str).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                Text(L.text("运行组件")).font(.fine).foregroundStyle(.secondary)
+                Text(a["current"].str).font(.mono).foregroundStyle(.secondary)
                 if let word {
-                    Text(word).font(.caption).foregroundStyle(.secondary)
+                    Text(word).font(.fine).foregroundStyle(.secondary)
                 }
-                if a["pinned"].truthy { Text(L.text("不会自动更新")).font(.caption).foregroundStyle(.secondary) }
+                if a["pinned"].truthy { Text(L.text("不会自动更新")).font(.fine).foregroundStyle(.secondary) }
             } else if let word {
                 // "运行组件还没装" or "安装中…" says what the label would say, once.
-                Text(word).font(.caption).foregroundStyle(.secondary)
+                Text(word).font(.fine).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -621,7 +621,7 @@ struct RuntimeLine: View {
                 Text(L.text("切回历史版本"))
                 Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).accessibilityHidden(true)
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.fine).foregroundStyle(.secondary)
             .padding(.horizontal, 4).padding(.vertical, 2)
             .contentShape(Rectangle())
         }
@@ -641,7 +641,7 @@ struct RuntimeLine: View {
                 ProblemView(problem: p, store: store)
             } else {
                 Text(line["detail"].str)
-                    .font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .font(.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             if !recent.isEmpty {
                 DisclosureGroup(L.text("最近日志")) {

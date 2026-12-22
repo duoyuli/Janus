@@ -49,16 +49,16 @@ struct StartupView: View {
                 .font(.system(size: 34, weight: .bold, design: .serif))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .background(Color.accent, in: RoundedRectangle(cornerRadius: Radius.panel))
+                .background(Color.ink, in: RoundedRectangle(cornerRadius: Radius.pane))
             if case .stale(let text) = model.backend.phase {
-                Text(L.text("Janus 服务不是这个版本")).font(.display(.title2))
+                Text(L.text("Janus 服务不是这个版本")).font(.title)
                 Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
                 HStack {
                     Button(L.text("打开日志")) { model.openLogs() }
                     Button(L.text("停止旧服务并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
                 }
             } else if case .held(let text) = model.backend.phase {
-                Text(L.text("Janus 服务没有应答")).font(.display(.title2))
+                Text(L.text("Janus 服务没有应答")).font(.title)
                 Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
                 HStack {
                     Button(L.text("打开日志")) { model.openLogs() }
@@ -68,9 +68,9 @@ struct StartupView: View {
             } else if case .failed(let problem) = model.backend.phase {
                 // Without the service there are no logs to ask for: 「反馈这个问题」 opens GitHub's
                 // new-issue page with the problem, whose details already end with the log's last lines.
-                Text(L.text("Janus 服务没有启动")).font(.display(.title2))
+                Text(L.text("Janus 服务没有启动")).font(.title)
                 VStack(spacing: 6) {
-                    Text(problem.title).font(.headline)
+                    Text(problem.title).font(.strong)
                     if !problem.fix.isEmpty { Text(problem.fix).foregroundStyle(.secondary) }
                 }
                 .multilineTextAlignment(.center).frame(maxWidth: 520).selectable()

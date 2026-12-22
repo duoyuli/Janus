@@ -42,7 +42,7 @@ package struct ProposalSheetView: View {
         // The server's groups, in its order, each with its employees' numbers.
         ForEach(Array((sheet?.proposal.groups ?? []).enumerated()), id: \.offset) { _, g in
             VStack(alignment: .leading, spacing: 0) {
-                Text(g.title).font(.headline).padding(.bottom, 6)
+                Text(g.title).font(.strong).padding(.bottom, 6)
                 ForEach(g.employees.compactMap { n in employees.first { $0.n == n } }, id: \.self) { proposed in row(proposed); Divider() }
             }
         }
@@ -57,7 +57,7 @@ package struct ProposalSheetView: View {
             HStack(alignment: .top, spacing: 10) {
                 Toggle(proposed.change == nil ? L.text("创建 \(name)") : L.text("修改 \(name)"), isOn: Binding(get: { sheet?.picked.contains(n) == true }, set: { if $0 { store.proposalSheet?.picked.insert(n) } else { store.proposalSheet?.picked.remove(n) } }))
                     .labelsHidden()
-                Avatar(initials: proposed.initials, color: proposed.color, size: 26)
+                Face(proposed.person, size: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(name).fontWeight(.semibold)
@@ -71,9 +71,9 @@ package struct ProposalSheetView: View {
                         if changed { Pill(L.text("已修改"), .blue) }
                     }
                     let duty = edit?.duty ?? proposed.duty
-                    Text(duty.isEmpty ? L.text("没有写职责") : duty).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(duty.isEmpty ? L.text("没有写职责") : duty).font(.fine).foregroundStyle(.secondary).lineLimit(2)
                     if let c = proposed.change {
-                        Text(verbatim: c.summary).font(.caption).foregroundStyle(c.gone ? Tone.red.color : .secondary)
+                        Text(verbatim: c.summary).font(.fine).foregroundStyle(c.gone ? Color.del : .secondary)
                     }
                 }
                 Spacer()
@@ -97,9 +97,9 @@ package struct ProposalSheetView: View {
             } else if open.contains(n) {
                 // A change that gives other instructions shows them next to the ones it replaces.
                 if let was = proposed.change?.wasPrompt {
-                    Text(L.text("改成")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("改成")).font(.fine).foregroundStyle(.secondary)
                     instructions(proposed.prompt)
-                    Text(L.text("原来的指令")).font(.caption).foregroundStyle(.secondary)
+                    Text(L.text("原来的指令")).font(.fine).foregroundStyle(.secondary)
                     instructions(was)
                 } else {
                     instructions(proposed.prompt)
@@ -112,11 +112,11 @@ package struct ProposalSheetView: View {
 
     private func instructions(_ text: String) -> some View {
         ScrollView {
-            Text(text).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            Text(text).font(.note).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: 220)
         .padding(10)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     /// The fields of employee `n` as the person changes them; the server checks them on Create.
@@ -128,15 +128,15 @@ package struct ProposalSheetView: View {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
                     Text(L.text("名字")).foregroundStyle(.secondary)
-                    TextField(L.text("名字"), text: field(\.name)).textFieldStyle(.roundedBorder)
+                    TextField(L.text("名字"), text: field(\.name)).field()
                 }
                 GridRow {
                     Text(L.text("职责")).foregroundStyle(.secondary)
-                    TextField(L.text("一句话说清它做什么"), text: field(\.duty)).textFieldStyle(.roundedBorder)
+                    TextField(L.text("一句话说清它做什么"), text: field(\.duty)).field()
                 }
                 GridRow {
                     Text(L.text("分组")).foregroundStyle(.secondary)
-                    TextField(L.text("不分组"), text: field(\.group)).textFieldStyle(.roundedBorder)
+                    TextField(L.text("不分组"), text: field(\.group)).field()
                 }
                 GridRow {
                     Color.clear.frame(width: 1, height: 1)
@@ -145,13 +145,13 @@ package struct ProposalSheetView: View {
             }
             Text(L.text("指令")).foregroundStyle(.secondary)
             TextEditor(text: field(\.prompt))
-                .font(.callout)
+                .font(.note)
                 .frame(minHeight: 160, maxHeight: 260)
                 .padding(4)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
         }
         .padding(10)
-        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: Radius.control))
+        .background(Color.ink.opacity(0.03), in: RoundedRectangle(cornerRadius: Radius.control))
     }
 
     private var footer: some View {

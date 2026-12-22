@@ -22,7 +22,7 @@ struct RenameField: View {
 
     var body: some View {
         TextField(L.text("标题"), text: $text)
-            .textFieldStyle(.roundedBorder)
+            .field()
             .labelsHidden()
             .focused($focused)
             .onAppear { focused = true }

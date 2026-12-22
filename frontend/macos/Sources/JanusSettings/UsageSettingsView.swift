@@ -20,7 +20,7 @@ struct UsageSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(L.text("按时间段汇总各 Agent 上报的 Token。金额按 models.dev API 价估算，仅供参考，价格每天同步。"))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.note).foregroundStyle(.secondary)
                 HStack {
                     Picker(L.text("区间"), selection: $period) {
                         ForEach(UsagePeriod.allCases) { Text($0.title).tag($0) }
@@ -71,14 +71,14 @@ struct UsageSummaryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(summary.title).font(.display(.title3)).frame(maxWidth: .infinity)
+            Text(summary.title).font(.section).frame(maxWidth: .infinity)
             ForEach(summary.meta) { SummaryRow(line: $0) }
             SummaryRule()
             VStack(spacing: 3) {
-                Text(summary.headlineCaption).font(.caption2.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
+                Text(summary.headlineCaption).font(.fine.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
                 Text(summary.headline).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit().tracking(-0.6)
                     .help(summary.headlineHelp)
-                Text(summary.headlineDetail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(summary.headlineDetail).font(.fine).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .selectable()
@@ -92,7 +92,7 @@ struct UsageSummaryCard: View {
                     Spacer()
                     Text(summary.amountTitle)
                 }
-                .font(.caption2.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
+                .font(.fine.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
                 ForEach(summary.groups) { g in SummaryGroup(group: g) }
             }
             SummaryRule()
@@ -101,7 +101,7 @@ struct UsageSummaryCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(summary.notes, id: \.self) { Text($0) }
                 }
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -115,9 +115,9 @@ private struct SummaryGroup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(group.name).font(.callout.weight(.bold))
+                Text(group.name).font(.note.weight(.bold))
                 if let cost = group.cost {
-                    Text(verbatim: cost).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: cost).font(.fine).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 SummaryAmount(line: group, bold: true)
@@ -125,7 +125,7 @@ private struct SummaryGroup: View {
             ForEach(group.models) { m in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
-                    Text(m.name).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    Text(m.name).font(.mono).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 8)
                     SummaryAmount(line: m, bold: false)
                 }
@@ -145,10 +145,10 @@ private struct SummaryAmount: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let estimate = line.estimate {
-                Text(line.tokens).font(.caption2).foregroundStyle(.secondary)
-                Text(estimate).font(bold ? .callout.weight(.bold) : .caption)
+                Text(line.tokens).font(.fine).foregroundStyle(.secondary)
+                Text(estimate).font(bold ? .note.weight(.bold) : .fine)
             } else {
-                Text(line.tokens).font(bold ? .callout.weight(.bold) : .caption)
+                Text(line.tokens).font(bold ? .note.weight(.bold) : .fine)
             }
         }
         .monospacedDigit()
@@ -167,7 +167,7 @@ private struct SummaryRow: View {
             Text(line.value).monospacedDigit().multilineTextAlignment(.trailing).selectable()
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.callout)
+        .font(.note)
         .accessibilityElement(children: .combine)
     }
 }
@@ -180,7 +180,7 @@ private struct SummaryRule: View {
                 p.move(to: CGPoint(x: 0, y: 0.5))
                 p.addLine(to: CGPoint(x: g.size.width, y: 0.5))
             }
-            .stroke(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            .stroke(Color.dim.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .frame(height: 1)
         .accessibilityHidden(true)

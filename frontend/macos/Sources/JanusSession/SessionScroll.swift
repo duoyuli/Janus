@@ -276,10 +276,10 @@ package struct SessionScroll: View {
     private var back: some View {
         Button { toEnd() } label: {
             Label(follow.unseen ? L.text("有新消息") : L.text("回到最新"), systemImage: "arrow.down")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(follow.unseen ? Color.accent : Color.secondary)
+                .font(.fine.weight(.medium))
+                .foregroundStyle(follow.unseen ? Color.ink : Color.dim)
                 .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color.card, in: Capsule())
+                .background(Color.up, in: Capsule())
                 .overlay(Capsule().strokeBorder(Color.line))
                 .contentShape(Capsule())
         }
@@ -522,7 +522,7 @@ struct QuietNote: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { ctx in
             if let line = quiet.line(at: ctx.date.timeIntervalSince1970 * 1000) {
-                Text(line).font(.caption).foregroundStyle(.secondary).help(quiet.help)
+                Text(line).font(.fine).foregroundStyle(.secondary).help(quiet.help)
             }
         }
     }

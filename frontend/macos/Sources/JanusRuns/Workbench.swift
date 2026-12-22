@@ -42,7 +42,7 @@ struct WorkbenchView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.card)
+                .background(Color.up)
                 .tourSpot(.session, run.store.tourStage)
                 if wide {
                     Divider()
@@ -56,8 +56,8 @@ struct WorkbenchView: View {
                     InspectorPanel(run: run, st: st)
                         .frame(width: min(Self.inspector, geo.size.width - 48))
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
-                        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.pane))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(Color.line))
                         .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
                         .tourSpot(.subtasks, run.store.tourStage)
                         .padding(12)
@@ -73,8 +73,8 @@ struct WorkbenchView: View {
                         GoalPanel(run: run, st: st)
                             .frame(width: min(680, geo.size.width - 48))
                             .fixedSize(horizontal: false, vertical: true)
-                            .background(Color.card, in: RoundedRectangle(cornerRadius: Radius.panel))
-                            .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
+                            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+                            .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(Color.line))
                             .shadow(color: .black.opacity(0.25), radius: 24, y: 8)
                     }
                 }
@@ -97,7 +97,7 @@ struct WorkbenchHeader: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
                 Text(st.title.isEmpty ? L.text("正在连接 Janus 服务…") : st.title)
-                    .font(.display(.title3)).lineLimit(1).truncationMode(.tail)
+                    .font(.section).lineLimit(1).truncationMode(.tail)
                     .help(st.title)
                     .selectable()
                 // The title is the goal's first line; the whole goal opens beside it.
@@ -126,7 +126,7 @@ struct WorkbenchHeader: View {
             notices
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(Color.page)
+        .background(Color.pane)
     }
 
     /// Who the run's members are, each with a dot for what it is doing; a hover says who it is, what it
@@ -135,12 +135,12 @@ struct WorkbenchHeader: View {
         HStack(spacing: -6) {
             ForEach(st.members, id: \.id) { m in
                 let w = run.who(m.id)
-                Avatar(initials: w.initials, color: w.color, size: 26, employee: w.employee)
-                    .overlay(RoundedRectangle(cornerRadius: Avatar.radius(26)).strokeBorder(Color.page, lineWidth: 2))
+                Face(w.person, size: 26)
+                    .overlay(RoundedRectangle(cornerRadius: Avatar.radius(26)).strokeBorder(Color.pane, lineWidth: 2))
                     .overlay(alignment: .bottomTrailing) {
-                        Circle().fill(m.pill.1 == .gray ? Color.secondary : m.pill.1.color)
+                        Circle().fill(m.pill.1 == .gray ? Color.dim : m.pill.1.color)
                             .frame(width: 8, height: 8)
-                            .overlay(Circle().strokeBorder(Color.page, lineWidth: 1.5))
+                            .overlay(Circle().strokeBorder(Color.pane, lineWidth: 1.5))
                             .offset(x: 2, y: 2)
                     }
                     .memberHover(w, now: "\(m.pill.0) · \(m.line)")
@@ -179,15 +179,15 @@ struct WorkbenchHeader: View {
             // A reminder is a mark beside the numbers it is about, its words a click away.
             if let line = run.usage.words.reminders {
                 Button { run.usageOpen.toggle() } label: {
-                    Label(L.text("用量提醒"), systemImage: "exclamationmark.triangle.fill").font(.caption)
-                        .foregroundStyle(Tone.amber.color)
+                    Label(L.text("用量提醒"), systemImage: "exclamationmark.triangle.fill").font(.fine)
+                        .foregroundStyle(Color.you)
                 }
                 .buttonStyle(.plain)
                 .help(line)
             }
             if run.usage.showsLedgerControl(open: run.usageOpen) {
                 Button(L.text("用量明细")) { run.usageOpen.toggle() }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.link).font(.fine)
                     .help(L.text("展开用量：Token、费用、耗时、上下文"))
             }
         }
@@ -201,7 +201,7 @@ struct WorkbenchHeader: View {
 
     private func numbers(now: Double) -> some View {
         let (line, voice) = run.usageCard(at: now)
-        return Text(verbatim: line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+        return Text(verbatim: line).font(.fine).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             .help(voice)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(voice)
@@ -213,10 +213,10 @@ struct WorkbenchHeader: View {
         if !ids.isEmpty {
             Button { run.nextMention(ids) } label: {
                 Text(verbatim: L.text("@你 \(ids.count) 件 ↓"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Tone.red.color)
+                    .font(.fine.weight(.semibold))
+                    .foregroundStyle(Color.del)
                     .padding(.horizontal, 9).padding(.vertical, 3)
-                    .background(Tone.red.color.opacity(0.12), in: Capsule())
+                    .background(Color.del.opacity(0.12), in: Capsule())
             }
             .buttonStyle(.plain)
             .help(L.text("跳到等你处理的消息"))
@@ -248,7 +248,7 @@ struct WorkbenchHeader: View {
             }
         }
         if let note = st.tokenNote {
-            Text(verbatim: note).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: note).font(.fine).foregroundStyle(.secondary)
         }
     }
 }
@@ -269,9 +269,9 @@ struct SessionTabs: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 tab(selected: run.sessionTab == nil, help: L.text("你和负责人 \(lead.name) 的对话：派工、交结果、返工和等你处理的事都在这里")) {
-                    Avatar(initials: lead.initials, color: lead.color, size: 18, employee: lead.employee)
-                    Text(lead.name).font(.callout.weight(.medium)).lineLimit(1)
-                    Text(L.text("负责人")).font(.caption).foregroundStyle(.secondary)
+                    Face(lead.person, size: 18)
+                    Text(lead.name).font(.note.weight(.medium)).lineLimit(1)
+                    Text(L.text("负责人")).font(.fine).foregroundStyle(.secondary)
                     Dot(tone: leadPhase.1)
                 } action: {
                     run.showSession(nil)
@@ -282,9 +282,9 @@ struct SessionTabs: View {
                     let w = run.who(t.member)
                     let (label, tone) = t.pill
                     tab(selected: run.sessionTab == t.id, help: L.text("\(w.name) 的会话 · \(t.id) \(t.title) · \(label)")) {
-                        Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
+                        Face(w.person, size: 18)
                         SubtaskTag(id: t.id)
-                        Text(w.name).font(.callout).lineLimit(1)
+                        Text(w.name).font(.note).lineLimit(1)
                         Dot(tone: tone)
                     } action: {
                         run.showSession(t.id)
@@ -297,7 +297,7 @@ struct SessionTabs: View {
         .onAppear { proxy.scrollTo(run.sessionTab ?? Self.leadTab, anchor: .center) }
         .onChange(of: run.sessionTab) { _, now in withAnimation(Motion.quick) { proxy.scrollTo(now ?? Self.leadTab, anchor: .center) } }
         }
-        .background(Color.page)
+        .background(Color.pane)
         .animation(Motion.quick, value: run.sessionTab)
     }
 
@@ -308,11 +308,11 @@ struct SessionTabs: View {
     private func tab<Label: View>(selected: Bool, help: String, @ViewBuilder label: () -> Label, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) { label() }
-                .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.75))
+                .foregroundStyle(selected ? Color.ink : Color.ink.opacity(0.75))
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background {
                     if selected {
-                        RoundedRectangle(cornerRadius: Radius.control).fill(Color.card).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                        RoundedRectangle(cornerRadius: Radius.control).fill(Color.up).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
                     }
                 }
                 .contentShape(RoundedRectangle(cornerRadius: Radius.control))
@@ -357,11 +357,11 @@ struct SessionBar: View {
         let t = st.subtasks[subtaskId]
         let w = run.who(t?.member ?? "")
         HStack(spacing: 10) {
-            Avatar(initials: w.initials, color: w.color, size: 18, employee: w.employee)
+            Face(w.person, size: 18)
                 .memberHover(w)
-            Text(verbatim: L.text("\(w.name) 的会话")).font(.callout.weight(.semibold)).lineLimit(1)
+            Text(verbatim: L.text("\(w.name) 的会话")).font(.note.weight(.semibold)).lineLimit(1)
             SubtaskTag(id: subtaskId)
-            Text(t?.title ?? subtaskId).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            Text(t?.title ?? subtaskId).font(.note).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
             if let t {
                 let (label, tone) = t.pill
@@ -369,11 +369,11 @@ struct SessionBar: View {
                 AttemptPill(subtask: t)
             }
             Button(L.text("子任务详情")) { run.show(.subtask(subtaskId)) }
-                .buttonStyle(.link).font(.caption)
+                .buttonStyle(.link).font(.fine)
                 .help(L.text("验收证据、执行轨迹、输出和运行环境"))
         }
         .padding(.horizontal, 18).padding(.vertical, 8)
-        .background(Color.page)
+        .background(Color.pane)
         .overlay(alignment: .leading) {
             Rectangle().fill(Color(hex: Avatar.neutral.contains(w.color.lowercased()) ? Avatar.slate : w.color)).frame(width: 3)
         }
@@ -399,7 +399,7 @@ struct GoalPanel: View {
         let changed = text.trimmingCharacters(in: .whitespacesAndNewlines) != now.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(r.goalNow == nil ? L.text("目标") : L.text("现在的目标")).font(.display(.title3))
+                Text(r.goalNow == nil ? L.text("目标") : L.text("现在的目标")).font(.section)
                 Spacer()
                 IconButton(symbol: "xmark", label: L.text("关闭（esc）")) { close() }
                     .keyboardShortcut(.cancelAction)
@@ -413,21 +413,21 @@ struct GoalPanel: View {
                 }
                 .padding(8)
                 .frame(height: 300)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
                 Text(L.text("改完发给负责人：它把这当作新的目标；正在忙的话，先打断这一轮再交给它。"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.fine).foregroundStyle(.secondary)
             } else {
                 ScrollView { MarkdownText(text: now).frame(maxWidth: .infinity, alignment: .leading) }
                     .frame(maxHeight: 300)
                 if !lead.mode.placeholder.isEmpty && r.kind == .goal {
-                    Text(verbatim: lead.mode.placeholder).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: lead.mode.placeholder).font(.fine).foregroundStyle(.secondary)
                 }
             }
             if r.goalNow != nil {
                 DisclosureGroup(L.text("最初的目标")) {
                     MarkdownText(text: r.goal).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                 }
-                .font(.caption)
+                .font(.fine)
             }
             if editable {
                 HStack {

@@ -16,7 +16,7 @@ struct FeedbackView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(L.text("写下问题或想法，在 GitHub 上提交成一个 issue"))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.note).foregroundStyle(.secondary)
             FormField(L.text("想说什么"), hint: L.text("第一行做标题")) {
                 TextArea(text: Binding(get: { store.feedbackText }, set: { store.feedbackText = $0 }),
                          placeholder: L.text("遇到了什么问题，或者想要什么"), minHeight: 140)
@@ -24,7 +24,7 @@ struct FeedbackView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(L.text("附上版本和系统信息"), isOn: $withInfo)
                 Text(verbatim: Feedback.info(version: store.services.updater.current))
-                    .font(.caption).foregroundStyle(.secondary).padding(.leading, 20)
+                    .font(.fine).foregroundStyle(.secondary).padding(.leading, 20)
             }
             HStack {
                 Spacer()

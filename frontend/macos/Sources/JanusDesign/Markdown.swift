@@ -19,14 +19,14 @@ package struct MDStyle {
     func heading(_ level: Int) -> Font { headings[min(max(level, 1), headings.count) - 1] }
 
     package static let document = MDStyle(
-        body: .system(size: 14), code: .system(size: 12.5, design: .monospaced),
+        body: .system(size: 14), code: .mono(12.5),
         headings: [.system(size: 26, weight: .bold), .system(size: 21, weight: .semibold), .system(size: 17, weight: .semibold),
                    .system(size: 15, weight: .semibold), .system(size: 14, weight: .semibold)],
         spacing: 14, lineSpacing: 3, document: true)
 
     /// Headings stay close to the body size: a message is a few paragraphs, not a page.
     static let prose = MDStyle(
-        body: .body, code: .system(.callout, design: .monospaced),
+        body: .body, code: .mono,
         headings: [.title3.weight(.semibold), .headline, .headline, .body.weight(.semibold), .body.weight(.semibold)],
         spacing: 8, lineSpacing: 2, document: false)
 }
@@ -95,14 +95,14 @@ package enum MD {
             if m.range.location > pos { out += AttributedString(ns.substring(with: NSRange(location: pos, length: m.range.location - pos))) }
             if m.range(at: 1).location != NSNotFound {
                 var c = AttributedString(ns.substring(with: m.range(at: 1)))
-                c.font = .system(.body, design: .monospaced).weight(.regular)
-                c.backgroundColor = Color.secondary.opacity(0.12)
+                c.font = .mono.weight(.regular)
+                c.backgroundColor = Color.dim.opacity(0.12)
                 out += c
             } else if m.range(at: 2).location != NSNotFound {
                 let label = ns.substring(with: m.range(at: 2)), target = ns.substring(with: m.range(at: 3))
                 var c = AttributedString(label)
-                c.font = .system(.body, design: .monospaced)
-                c.backgroundColor = Color.secondary.opacity(0.12)
+                c.font = .mono
+                c.backgroundColor = Color.dim.opacity(0.12)
                 if target.hasPrefix("http"), let u = URL(string: target) { c.link = u } else if target.hasPrefix("/"), let u = URL(string: "file://" + (target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? target)) { c.link = u }
                 out += c
             } else if m.range(at: 4).location != NSNotFound {
@@ -166,7 +166,7 @@ private struct MDBlock: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Group {
                             if let checked = items[i].checked {
-                                Image(systemName: checked ? "checkmark.square.fill" : "square").foregroundStyle(checked ? Color.accentColor : .secondary)
+                                Image(systemName: checked ? "checkmark.square.fill" : "square").foregroundStyle(checked ? Color.ink : .secondary)
                                     .accessibilityLabel(checked ? L.text("已完成") : L.text("未完成"))
                             } else {
                                 Text(verbatim: ordered ? "\(start + i)." : "•").foregroundStyle(.secondary).monospacedDigit()
@@ -183,10 +183,10 @@ private struct MDBlock: View {
                 Text(text).font(style.code).padding(12).fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(Color.dim.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
-                    if !lang.isEmpty { Text(lang).font(.caption2).foregroundStyle(.secondary) }
+                    if !lang.isEmpty { Text(lang).font(.fine).foregroundStyle(.secondary) }
                     IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: 11) { copy(text) }
                 }
                 .padding(6)
@@ -195,14 +195,14 @@ private struct MDBlock: View {
             AnyView(MDBlocks(nodes: nodes, base: base, style: style, spacing: nested + 2))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 14)
-                .overlay(alignment: .leading) { Capsule().fill(Color.secondary.opacity(0.35)).frame(width: 3) }
+                .overlay(alignment: .leading) { Capsule().fill(Color.dim.opacity(0.35)).frame(width: 3) }
         case .table(let header, let align, let rows):
             let n = header.count
             MDTableLayout(columns: n) {
                 ForEach(0..<(n * (rows.count + 1)), id: \.self) { i in
                     let r = i / n, c = i % n
                     if r == 0 {
-                        cell(header[c], bold: true, align: align[c]).background(Color.secondary.opacity(0.1))
+                        cell(header[c], bold: true, align: align[c]).background(Color.dim.opacity(0.1))
                     } else {
                         cell(rows[r - 1][c], bold: false, align: align[c]).overlay(alignment: .top) { Divider() }
                     }
@@ -378,7 +378,7 @@ enum MDInline {
         for (r, intent) in runs {
             if intent.contains(.code) {
                 a[r].font = font.monospaced()
-                a[r].backgroundColor = Color.secondary.opacity(0.14)
+                a[r].backgroundColor = Color.dim.opacity(0.14)
             } else if intent.contains(.emphasized) {
                 a[r].font = intent.contains(.stronglyEmphasized) ? font.bold().italic() : font.italic()
             }

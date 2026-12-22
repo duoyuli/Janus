@@ -34,9 +34,9 @@ struct StewardWiki: View {
         let status = wiki["status"]
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if status != .null {
-                Text(status["line"].str).font(.callout).foregroundStyle(.secondary)
+                Text(status["line"].str).font(.note).foregroundStyle(.secondary)
                 Button(status["action"].str) { Task { await steward.organizeStewardNow() } }
-                    .buttonStyle(.link).font(.callout)
+                    .buttonStyle(.link).font(.note)
                     .disabled(status["busy"].truthy)
             }
             Spacer(minLength: 8)
@@ -57,13 +57,13 @@ struct StewardWiki: View {
         let suggestions = wiki["suggestions"].array
         if !suggestions.isEmpty {
             Card(padding: 12, spacing: 10) {
-                Text(L.text("要你看一眼的")).font(.headline)
+                Text(L.text("要你看一眼的")).font(.strong)
                 ForEach(Array(suggestions.enumerated()), id: \.element["id"].str) { i, s in
                     if i > 0 { Divider() }
                     StewardSuggestionRow(steward: steward, suggestion: s)
                 }
             }
-            .font(.callout)
+            .font(.note)
         }
         if let empty = wiki["empty"].string {
             EmptyNote(empty)
@@ -104,7 +104,7 @@ struct StewardWiki: View {
                 Text(status["revisitNote"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.caption)
+        .font(.fine)
     }
 
     private func newPage(_ kinds: [JSON]) -> some View {
@@ -114,7 +114,7 @@ struct StewardWiki: View {
                     ForEach(kinds, id: \.["kind"].str) { k in Text(k["label"].str).tag(k["kind"].str) }
                 }
                 .labelsHidden().fixedSize()
-                TextField(L.text("页名，比如 某个项目"), text: $name).textFieldStyle(.roundedBorder).onSubmit(create)
+                TextField(L.text("页名，比如 某个项目"), text: $name).field().onSubmit(create)
                 Button(L.text("创建"), action: create).buttonStyle(.primary)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || kind.isEmpty)
                 Button(L.text("取消")) { adding = false }
@@ -134,7 +134,7 @@ struct StewardWiki: View {
         let q = query.trimmingCharacters(in: .whitespaces)
         let match = { (p: JSON) in q.isEmpty || p["title"].str.localizedCaseInsensitiveContains(q) }
         return VStack(alignment: .leading, spacing: 2) {
-            TextField(L.text("找一页"), text: $query).textFieldStyle(.roundedBorder).padding(.bottom, 6)
+            TextField(L.text("找一页"), text: $query).field().padding(.bottom, 6)
             if wiki["me"] != .null, match(wiki["me"]) {
                 row(wiki["me"], symbol: "person.crop.circle", indent: false)
             }
@@ -148,7 +148,7 @@ struct StewardWiki: View {
                         ForEach(unfolded.contains(k) ? all : g["top"].array, id: \.["name"].str) { p in row(p) }
                         if let more = g["more"].string, !unfolded.contains(k) {
                             Button { withAnimation(Motion.quick) { _ = unfolded.insert(k) } } label: {
-                                Text(verbatim: "\(more) ›").font(.caption).foregroundStyle(.secondary)
+                                Text(verbatim: "\(more) ›").font(.fine).foregroundStyle(.secondary)
                                     .padding(.leading, 34).padding(.vertical, 4)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
@@ -183,7 +183,7 @@ struct StewardWiki: View {
                 Text(verbatim: "\(g["count"].int ?? 0)").monospacedDigit()
                 Spacer(minLength: 0)
             }
-            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            .font(.fine.weight(.medium)).foregroundStyle(.secondary)
             .padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 3)
             .contentShape(Rectangle())
         }
@@ -197,21 +197,21 @@ struct StewardWiki: View {
         return Button { Task { await steward.openWikiPage(p["name"].str) } } label: {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true) }
-                Text(p["title"].str).font(.callout.weight(p["unseen"].truthy ? .semibold : .regular)).lineLimit(1)
+                Text(p["title"].str).font(.note.weight(p["unseen"].truthy ? .semibold : .regular)).lineLimit(1)
                 if p["private"].truthy {
-                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                    Image(systemName: "lock.fill").font(.fine).foregroundStyle(.secondary)
                         .accessibilityLabel(L.text("私有页"))
                 }
                 Spacer(minLength: 0)
                 if p["unseen"].truthy {
-                    Circle().fill(Color.accent).frame(width: 6, height: 6)
+                    Circle().fill(Color.ink).frame(width: 6, height: 6)
                         .help(L.text("管家改过，你还没看"))
                         .accessibilityLabel(L.text("管家改过，你还没看"))
                 }
             }
             .padding(.leading, indent ? 34 : 6).padding(.trailing, 8).padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(picked ? Color.up : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -229,7 +229,7 @@ private struct WikiWords: View {
             var piece = AttributedString(p["text"].str)
             if let page = p["page"].string, let url = URL(string: "janus-wiki:" + (page.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")) {
                 piece.link = url
-                piece.foregroundColor = Color.accent
+                piece.foregroundColor = Color.ink
             }
             text += piece
         }
@@ -267,13 +267,13 @@ struct StewardWikiPage: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(page["title"].str).font(.display(.title2)).textSelection(.enabled)
+                        Text(page["title"].str).font(.title).textSelection(.enabled)
                         if page["private"].truthy {
                             Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel(L.text("私有页"))
                         }
                     }
                     Text(verbatim: ([page["meta"].str] + page["aliases"].strings).joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.fine).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Button(L.text("改这一页")) { store.show(.wikiPage(page)) }
@@ -289,7 +289,7 @@ struct StewardWikiPage: View {
             }
             // On the person's own page: what chats and teams get of it (「关于你」), as the server says.
             if let about = page["aboutYou"].string {
-                Label(about, systemImage: "person.crop.circle").font(.caption).foregroundStyle(.secondary)
+                Label(about, systemImage: "person.crop.circle").font(.fine).foregroundStyle(.secondary)
             }
             if deleting {
                 Note(text: L.text("删除「\(page["title"].str)」？管家之后不再用它；历史里还留着。"), tone: .red) {
@@ -308,12 +308,12 @@ struct StewardWikiPage: View {
             let followUps = page["followUps"].array
             if !followUps.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L.text("相关的跟进")).font(.headline)
+                    Text(L.text("相关的跟进")).font(.strong)
                     ForEach(followUps, id: \.["id"].str) { f in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Image(systemName: "circle").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                            Image(systemName: "circle").font(.fine).foregroundStyle(.secondary).accessibilityHidden(true)
                             Text(f["text"].str).fixedSize(horizontal: false, vertical: true)
-                            if let due = f["due"].string { Text(due).font(.caption).foregroundStyle(.secondary) }
+                            if let due = f["due"].string { Text(due).font(.fine).foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -326,7 +326,7 @@ struct StewardWikiPage: View {
                         StewardSuggestionRow(steward: steward, suggestion: s, showPage: false)
                     }
                 }
-                .font(.callout)
+                .font(.note)
             }
             Divider()
             let backlinks = page["backlinks"].array
@@ -337,16 +337,16 @@ struct StewardWikiPage: View {
                         Button(b["title"].str) { Task { await steward.openWikiPage(b["name"].str) } }.buttonStyle(.link)
                     }
                 }
-                .font(.callout)
+                .font(.note)
             }
-            Text(page["note"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(page["note"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             DisclosureGroup(isExpanded: $history) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(page["history"].array, id: \.["commit"].str) { h in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(verbatim: "\(h["who"].str) · \(h["line"].str)").fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
-                            Text(h["at"].str).font(.caption).foregroundStyle(.secondary)
+                            Text(h["at"].str).font(.fine).foregroundStyle(.secondary)
                             if h["canUndo"].truthy {
                                 Button(L.text("撤销这次修改")) { Task { await steward.restoreWikiPage(name, commit: h["commit"].str) } }
                                     .buttonStyle(.link)
@@ -354,10 +354,10 @@ struct StewardWikiPage: View {
                         }
                     }
                 }
-                .font(.callout)
+                .font(.note)
                 .padding(.top, 6)
             } label: {
-                Text(L.text("历史")).font(.callout).foregroundStyle(.secondary)
+                Text(L.text("历史")).font(.note).foregroundStyle(.secondary)
             }
         }
         .onChange(of: name) {
@@ -368,7 +368,7 @@ struct StewardWikiPage: View {
 
     private func section(_ s: JSON) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if !s["heading"].str.isEmpty { Text(s["heading"].str).font(.headline) }
+            if !s["heading"].str.isEmpty { Text(s["heading"].str).font(.strong) }
             ForEach(s["items"].array, id: \.["id"].str) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(verbatim: "·").foregroundStyle(.secondary)
@@ -403,9 +403,9 @@ struct StewardWikiPage: View {
 /// What the person wrote, beside it: the steward does not change it, only suggests.
 private struct MineBadge: View {
     var body: some View {
-        Text(L.text("你")).font(.caption2.weight(.semibold)).foregroundStyle(Tone.blue.color)
+        Text(L.text("你")).font(.fine.weight(.semibold)).foregroundStyle(Color.ink)
             .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(Tone.blue.color.opacity(0.12), in: Capsule())
+            .background(Color.ink.opacity(0.12), in: Capsule())
             .help(L.text("你写的，管家不会改"))
     }
 }
@@ -418,17 +418,17 @@ private struct WikiRef: View {
 
     var body: some View {
         Button { open = true } label: {
-            Text(verbatim: "\(ref["n"].int ?? 0)").font(.caption2.monospacedDigit()).foregroundStyle(Color.accent).baselineOffset(5)
+            Text(verbatim: "\(ref["n"].int ?? 0)").font(.fine.monospacedDigit()).foregroundStyle(Color.ink).baselineOffset(5)
         }
         .buttonStyle(.plain)
         .help(ref["quote"].str)
         .accessibilityLabel(L.text("出处 \(ref["n"].int ?? 0)"))
         .popover(isPresented: $open, width: Popover.width) {
             VStack(alignment: .leading, spacing: 6) {
-                if !ref["title"].str.isEmpty { Text(ref["title"].str).font(.headline) }
+                if !ref["title"].str.isEmpty { Text(ref["title"].str).font(.strong) }
                 Text(ref["quote"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 Text(verbatim: [ref["source"].str, ref["at"].str].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.fine).foregroundStyle(.secondary)
             }
         }
     }

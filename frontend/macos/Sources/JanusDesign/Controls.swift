@@ -1,0 +1,261 @@
+import AppKit
+import JanusBase
+import SwiftUI
+
+/// Every button with a ground: `fill`, the one a page's actions use; `line` for the quieter ones
+/// beside it; `primary` for the one thing the place is for. `.controlSize(.small)` in a row.
+package struct FilledButtonStyle: ButtonStyle {
+    package enum Look { case fill, line, primary }
+    let look: Look
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.controlSize) private var size
+
+    package func makeBody(configuration: Configuration) -> some View {
+        let small = size == .small || size == .mini
+        let shape = RoundedRectangle(cornerRadius: Radius.control)
+        configuration.label
+            .font(small ? .ui(13, .medium) : .ui(14, .medium))
+            .lineLimit(1)
+            .foregroundStyle(configuration.role == .destructive && look != .primary ? Color.del : look == .primary ? Color.onInk : .ink)
+            .padding(.horizontal, small ? 9 : 12)
+            .frame(minHeight: small ? 24 : 30)
+            .background(ground, in: shape)
+            .overlay { if look == .line { shape.strokeBorder(Color.line2) } }
+            .hoverable(Radius.control)
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
+            .contentShape(shape)
+    }
+
+    private var ground: Color {
+        switch look {
+        case .fill: .up2
+        case .line: .clear
+        case .primary: .ink
+        }
+    }
+}
+
+extension ButtonStyle where Self == FilledButtonStyle {
+    package static var fill: FilledButtonStyle { FilledButtonStyle(look: .fill) }
+    package static var line: FilledButtonStyle { FilledButtonStyle(look: .line) }
+    package static var primary: FilledButtonStyle { FilledButtonStyle(look: .primary) }
+}
+
+/// An action written into the text around it: its words underlined, the line darker under the pointer.
+package struct TextLinkStyle: ButtonStyle {
+    @Local private var over = false
+    @Environment(\.isEnabled) private var enabled
+
+    package func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .underline(true, color: over ? Color.dim : Color.line2)
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.6 : 1)
+            .contentShape(Rectangle())
+            .onHover { over = $0 }
+    }
+}
+
+extension ButtonStyle where Self == TextLinkStyle {
+    package static var textLink: TextLinkStyle { TextLinkStyle() }
+}
+
+/// An option of a composer or a bar: grey words with a picture, lit under the pointer.
+package struct OptionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    package func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(OptionLabel())
+            .optionShape()
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+private struct OptionLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.font(.system(size: 11.5)).frame(width: 14)
+            configuration.title
+        }
+    }
+}
+
+extension ButtonStyle where Self == OptionStyle {
+    package static var option: OptionStyle { OptionStyle() }
+}
+
+extension View {
+    fileprivate func optionShape() -> some View {
+        font(.note)
+            .lineLimit(1)
+            .foregroundStyle(Color.dim)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 26)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
+            .hoverable(Radius.control)
+    }
+}
+
+/// What is chosen of an option, with the list it is chosen from: a model, a level, a permission mode.
+package struct OptionMenu<Items: View>: View {
+    let title: String
+    var symbol: String?
+    var help: String
+    @ViewBuilder var items: Items
+    package init(_ title: String, symbol: String? = nil, help: String = "", @ViewBuilder items: () -> Items) {
+        self.title = title
+        self.symbol = symbol
+        self.help = help
+        self.items = items()
+    }
+
+    package var body: some View {
+        Menu { items } label: {
+            HStack(spacing: 5) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 11.5)).frame(width: 14) }
+                Text(title)
+                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.8)
+            }
+            .optionShape()
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help(help)
+    }
+}
+
+/// On or off, as a row's trailing control: the row says what it is, so the switch's own label is
+/// only for VoiceOver.
+package struct JanusToggleStyle: ToggleStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    package func makeBody(configuration: Configuration) -> some View {
+        Capsule().fill(configuration.isOn ? Color.ink : .up2)
+            .overlay { Capsule().strokeBorder(configuration.isOn ? .clear : Color.line2) }
+            .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                Circle().fill(configuration.isOn ? Color.onInk : .faint).padding(3)
+            }
+            .frame(width: 36, height: 21)
+            .animation(Motion.quick, value: configuration.isOn)
+        .opacity(enabled ? 1 : 0.45)
+        .contentShape(Rectangle())
+        .onTapGesture { if enabled { configuration.isOn.toggle() } }
+        .focusable()
+        .onKeyPress(.space) { configuration.isOn.toggle(); return .handled }
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
+    }
+}
+
+extension ToggleStyle where Self == JanusToggleStyle {
+    package static var janus: JanusToggleStyle { JanusToggleStyle() }
+}
+
+/// One of a few, side by side: the parts of a page, the ways a thing can be. The chosen one stands
+/// on its own ground.
+package struct Segmented<T: Hashable>: View {
+    let items: [T]
+    @Binding var selection: T
+    let label: String
+    let title: (T) -> String
+    @Environment(\.isEnabled) private var enabled
+    package init(_ items: [T], selection: Binding<T>, label: String, title: @escaping (T) -> String) {
+        self.items = items
+        _selection = selection
+        self.label = label
+        self.title = title
+    }
+
+    package var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items, id: \.self) { item in
+                let on = item == selection
+                Button { selection = item } label: {
+                    Text(title(item))
+                        .font(on ? .ui(14, .medium) : .text)
+                        .foregroundStyle(on ? Color.ink : .dim)
+                        .padding(.horizontal, 12).frame(minHeight: 28)
+                        .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.inside(Radius.field, gap: 2)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
+        .opacity(enabled ? 1 : 0.5)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+extension View {
+    /// A one-line text field on its own ground, with a line round it.
+    package func field(invalid: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.field)
+        return textFieldStyle(.plain)
+            .padding(.horizontal, 11).frame(minHeight: 34)
+            .background(Color.up, in: shape)
+            .overlay(shape.strokeBorder(invalid ? Color.del : .line2))
+    }
+}
+
+/// How many of someone work at once: a minus, the number, a plus.
+package struct CloneStepper: View {
+    @Binding var count: Int
+    let most: Int
+    let name: String
+    package init(count: Binding<Int>, most: Int, name: String) {
+        _count = count
+        self.most = most
+        self.name = name
+    }
+
+    package var body: some View {
+        HStack(spacing: 2) {
+            button("−", L.text("\(name)减一个分身")) { count -= 1 }.disabled(count < 2)
+            Text(verbatim: "×\(count)").font(.mono).foregroundStyle(Color.dim)
+            button("+", L.text("\(name)加一个分身")) { count += 1 }.disabled(count >= most)
+        }
+        .help(L.text("同时开几个"))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func button(_ sign: String, _ label: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(verbatim: sign).font(.note).foregroundStyle(Color.dim).frame(width: 24, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).hoverable(Radius.chip).accessibilityLabel(label)
+    }
+}
+
+/// The send button of a composer: an arrow on ink, and a spinner in its place while it goes.
+package struct SendButton: View {
+    let label: String
+    let enabled: Bool
+    let busy: Bool
+    let action: () -> Void
+    package init(label: String, enabled: Bool, busy: Bool = false, action: @escaping () -> Void) {
+        self.label = label
+        self.enabled = enabled
+        self.busy = busy
+        self.action = action
+    }
+
+    package var body: some View {
+        Button(action: action) {
+            Group {
+                if busy { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold)) }
+            }
+            .foregroundStyle(Color.onInk)
+            .frame(width: 32, height: 32)
+            .background(Color.ink, in: RoundedRectangle(cornerRadius: 9))
+            .opacity(enabled || busy ? 1 : 0.35)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}

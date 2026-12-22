@@ -18,9 +18,9 @@ struct MemberView: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Avatar(initials: w.initials, color: w.color, size: 34, employee: w.employee)
+                Face(w.person, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(w.name).font(.display(.title2))
+                    Text(w.name).font(.title)
                     Text([w.agentName, w.model].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -31,8 +31,8 @@ struct MemberView: View {
                 SessionCard(run: run, st: st, title: L.text("会话"), info: st.session(.member(memberId)), target: .member(memberId))
                     .frame(height: 640)
                 Card(padding: 12) {
-                    HStack { Text(L.text("负责的子任务")).font(.headline); Spacer(); Text(verbatim: L.text("\(subtasks.count) 个")).font(.caption).foregroundStyle(.secondary) }
-                    if subtasks.isEmpty { Text(memberId == "lead" ? L.text("负责人管规划和协调。") : L.text("还没有分配子任务。")).font(.callout).foregroundStyle(.secondary) }
+                    HStack { Text(L.text("负责的子任务")).font(.strong); Spacer(); Text(verbatim: L.text("\(subtasks.count) 个")).font(.fine).foregroundStyle(.secondary) }
+                    if subtasks.isEmpty { Text(memberId == "lead" ? L.text("负责人管规划和协调。") : L.text("还没有分配子任务。")).font(.note).foregroundStyle(.secondary) }
                     ForEach(subtasks, id: \.id) { t in
                         let (l, tone) = t.pill
                         HStack {

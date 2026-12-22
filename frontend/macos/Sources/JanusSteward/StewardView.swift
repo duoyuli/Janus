@@ -84,7 +84,7 @@ struct StewardAvatar: View {
     var body: some View {
         Image(systemName: "person.crop.circle.fill")
             .resizable().scaledToFit()
-            .foregroundStyle(Color.accent)
+            .foregroundStyle(Color.ink)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
@@ -103,9 +103,9 @@ struct StewardIdentity: View {
         HStack(alignment: .center, spacing: 12) {
             StewardAvatar(size: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(steward.stewardName).font(.display(.title3))
+                Text(steward.stewardName).font(.section)
                 Text(verbatim: [view["setup"]["model"].str, view["glance"].str].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.fine).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             if linked {
@@ -143,7 +143,7 @@ package struct StewardConversation: View {
         let messages = view["messages"].array
         Card(padding: 0, spacing: 0) {
             HStack(spacing: 8) {
-                Text(L.text("对话")).font(.headline)
+                Text(L.text("对话")).font(.strong)
                 Spacer()
                 if view["working"].string != nil { Pill(L.text("在干活"), .blue) }
                 StewardFollowUpsButton(store: store, followUps: view["followUps"])
@@ -155,7 +155,7 @@ package struct StewardConversation: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         if view["sources"].array.isEmpty {
-                            EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，管家才有东西可读。"), tint: .accent) {
+                            EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，管家才有东西可读。")) {
                                 Button(L.text("去加信息源")) { store.showStewardBackstage(.sources) }.buttonStyle(.primary)
                             }
                         }
@@ -165,7 +165,7 @@ package struct StewardConversation: View {
                         }
                         ForEach(Array(messages.enumerated()), id: \.element["id"].str) { i, m in
                             if i == 0 || messages[i - 1]["day"] != m["day"] {
-                                Text(m["day"].str).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                                Text(m["day"].str).font(.fine).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                             }
                             StewardMessage(store: store, steward: steward, message: m)
                         }
@@ -174,7 +174,7 @@ package struct StewardConversation: View {
                                 ProgressView().controlSize(.small)
                                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                                     Text(verbatim: Self.workingLine(view, now: ctx.date) ?? w)
-                                        .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                        .font(.note.monospacedDigit()).foregroundStyle(.secondary)
                                 }
                             }
                         } else if let f = Problem(view["failure"]) {
@@ -209,7 +209,7 @@ package struct StewardConversation: View {
                     .disabled(view["working"].string != nil || view["messages"].array.isEmpty)
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(!drafting || !talkable)
             }
-            .font(.caption)
+            .font(.fine)
         }
         .padding(12)
     }
@@ -264,7 +264,7 @@ struct StewardStrip: View {
                         StewardPlanLine(steward: steward, plan: p)
                     }
                 }
-                .font(.callout)
+                .font(.note)
             }
             Divider()
         }
@@ -312,7 +312,7 @@ struct StewardMessage: View {
                 StewardMessageVia(message: message)
             }
             .padding(10)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.card))
+            .background(Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.pane))
             .help(message["at"].str)
         }
     }
@@ -321,7 +321,7 @@ struct StewardMessage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 StewardAvatar(size: 18)
-                Text(verbatim: steward.stewardName).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: steward.stewardName).font(.fine).foregroundStyle(.secondary)
             }
             images
             if !message["text"].str.isEmpty { MarkdownText(text: message["text"].str) }
@@ -338,7 +338,7 @@ struct StewardMessage: View {
                                 Button(L.text("撤销")) { Task { await steward.undoSteward(k["id"].str) } }.buttonStyle(.link)
                             }
                         }
-                        .font(.caption)
+                        .font(.fine)
                         .strikethrough(k["undone"].truthy)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .overlay(Capsule().strokeBorder(Color.line))
@@ -356,9 +356,9 @@ struct StewardMessage: View {
                             SourceMarkView(kind: "connector", preset: x["preset"].str, size: 14)
                             Text(x["line"].str)
                         }
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.fine).foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.secondary.opacity(0.08), in: Capsule())
+                        .background(Color.dim.opacity(0.08), in: Capsule())
                     }
                 }
             }
@@ -371,7 +371,7 @@ struct StewardMessage: View {
                         StewardPageLink(steward: steward, name: p["page"].str)
                     }
                 }
-                .font(.caption)
+                .font(.fine)
                 .help(message["pages"]["help"].str)
             }
             StewardMessageVia(message: message)
@@ -397,7 +397,7 @@ struct StewardSummaryRow: View {
                     Image(systemName: "chevron.right").rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                     VStack { Divider() }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -405,13 +405,13 @@ struct StewardSummaryRow: View {
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
             if open {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(message["detail"].str).font(.caption).foregroundStyle(.secondary)
+                    Text(message["detail"].str).font(.fine).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     MarkdownText(text: message["text"].str)
                 }
                 .padding(12)
                 .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.ink.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.control))
             }
         }
     }
@@ -447,18 +447,18 @@ struct StewardSetup: View {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                 HStack(spacing: 5) {
                     Text(i < at ? "✓" : "\(i + 1)")
-                        .font(.caption.weight(.bold))
+                        .font(.fine.weight(.bold))
                         .frame(width: 18, height: 18)
-                        .background((i < at ? Tone.green.color : i == at ? Color.accent : Color.secondary).opacity(0.18), in: Circle())
+                        .background((i < at ? Color.add : i == at ? Color.ink : Color.dim).opacity(0.18), in: Circle())
                     Text(s.1).foregroundStyle(i == at ? .primary : .secondary)
                 }
             }
         }
         if step == .model || editModel {
             Card {
-                Text(L.text("先选一个模型")).font(.headline)
+                Text(L.text("先选一个模型")).font(.strong)
                 Text(view["setup"]["apisNote"].str)
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 StewardModelForm(steward: steward, setup: view["setup"]) { editModel = false }
             }
         } else {
@@ -489,23 +489,23 @@ struct StewardModelForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SettingRow(title: L.text("接口类型"), font: .body) {
+            SettingRow(title: L.text("接口类型"), font: .text) {
                 Picker(L.text("接口类型"), selection: $api) {
                     ForEach(setup["apis"].array, id: \.self) { a in Text(a["label"].str).tag(a["api"].str) }
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingRow(title: L.text("接口地址"), detail: chosen["detail"].str, font: .body) {
+            SettingRow(title: L.text("接口地址"), detail: chosen["detail"].str, font: .text) {
                 TextField(chosen["urlHint"].str, text: $baseUrl)
-                    .textFieldStyle(.roundedBorder).frame(width: 320)
+                    .field().frame(width: 320)
             }
-            SettingRow(title: L.text("模型"), font: .body) {
+            SettingRow(title: L.text("模型"), font: .text) {
                 TextField(chosen["modelHint"].str, text: $model)
-                    .textFieldStyle(.roundedBorder).frame(width: 320)
+                    .field().frame(width: 320)
             }
-            SettingRow(title: L.text("密钥"), detail: L.text("存在本机，只在管家干活时交给它"), font: .body) {
+            SettingRow(title: L.text("密钥"), detail: L.text("存在本机，只在管家干活时交给它"), font: .text) {
                 SecureField(setup["keySet"].truthy ? L.text("已保存，留空不改") : L.text("API 密钥"), text: $key)
-                    .textFieldStyle(.roundedBorder).frame(width: 320)
+                    .field().frame(width: 320)
             }
             HStack {
                 Spacer()
@@ -514,10 +514,10 @@ struct StewardModelForm: View {
                         // A running count, so the person sees how fast the model answers.
                         TimelineView(.periodic(from: testing, by: 0.1)) { ctx in
                             Text(L.text("正在试连… \(String(format: "%.1f", ctx.date.timeIntervalSince(testing))) 秒"))
-                                .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                .font(.note.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     } else if let tried = steward.stewardTest {
-                        Text(tried["text"].str).font(.callout).foregroundStyle(tried["ok"].truthy ? Tone.green.color : Tone.red.color)
+                        Text(tried["text"].str).font(.note).foregroundStyle(tried["ok"].truthy ? Color.add : Color.del)
                             .lineLimit(2).textSelection(.enabled)
                     }
                     Button(L.text("试连")) { Task { await steward.testSteward() } }
@@ -553,8 +553,8 @@ struct StewardConsent: View {
     let editModel: () -> Void
 
     var body: some View {
-        Card(tint: Tone.amber.color) {
-            Text(L.text("管家会读到很多隐私")).font(.headline)
+        Card(tint: Color.you) {
+            Text(L.text("管家会读到很多隐私")).font(.strong)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach([
                     L.text("你给它的信息源（文件夹、和编码 Agent 的对话、系统通知）里有大量私人内容。"),
@@ -568,9 +568,9 @@ struct StewardConsent: View {
                     }
                 }
             }
-            .font(.callout)
+            .font(.note)
             Text(L.text("想更私密，就用本机的模型服务（一般是 OpenAI Chat Completions 格式的地址）。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
             HStack {
                 Button(L.text("改模型设置")) { editModel() }
                     .help(L.text("回到上一步"))
@@ -592,8 +592,8 @@ struct StewardNoticeLine: View {
     var body: some View {
         let due = StewardMessageKind.of(message) == .due
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: due ? "alarm" : "doc.text").foregroundStyle(due ? Tone.amber.color : Color.secondary)
-            Text(message["text"].str).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: due ? "alarm" : "doc.text").foregroundStyle(due ? Color.you : Color.dim)
+            Text(message["text"].str).font(.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             if let open = message["parts"]["open"].string {
                 Button(open) {
                     Task {
@@ -601,7 +601,7 @@ struct StewardNoticeLine: View {
                         await steward.showStewardBrief(message["parts"]["brief"].str)
                     }
                 }
-                .buttonStyle(.link).font(.callout)
+                .buttonStyle(.link).font(.note)
             }
             Spacer(minLength: 0)
         }

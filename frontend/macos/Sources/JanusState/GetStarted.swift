@@ -3,9 +3,9 @@ import JanusBase
 
 /// One of the steps of 「开始使用 Janus」 (Get Started), as the server counts them (`getStarted` of
 /// `GET /api/setup`, `GetStartedStep` in `backend/crates/janus-setup/src/readiness.rs`): an Agent that passed
-/// its check, digital employees with a lead, a team.
+/// its check, digital employees with a lead, a project.
 package enum GetStartedStep: String, CaseIterable {
-    case agent, employees, team
+    case agent, employees, project
 }
 
 /// A Get Started step as the server words it, and whether it is done.
@@ -28,7 +28,7 @@ extension AppStore {
         switch step {
         case .agent: openSettings(.agents)
         case .employees: openSettings(.employees)
-        case .team: editingTeam = AppStore.blankTeam
+        case .project: show(.newProject)
         }
     }
 }

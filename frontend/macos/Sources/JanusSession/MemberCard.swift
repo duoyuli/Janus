@@ -16,16 +16,16 @@ struct MemberCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Avatar(initials: who.initials, color: who.color, size: 28, employee: who.employee)
-                Text(who.name).font(.headline)
+                Face(who.person, size: 28)
+                Text(who.name).font(.strong)
                 if who.lead { Tag(text: L.text("负责人"), tone: .blue) }
             }
-            if let now, !now.isEmpty { Text(verbatim: now).font(.callout).foregroundStyle(.secondary) }
+            if let now, !now.isEmpty { Text(verbatim: now).font(.note).foregroundStyle(.secondary) }
             if !who.duty.isEmpty {
-                Text(verbatim: who.duty).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: who.duty).font(.note).fixedSize(horizontal: false, vertical: true)
             }
-            if !who.setup.isEmpty { Text(verbatim: who.setup).font(.caption).foregroundStyle(.secondary) }
-            if !who.version.isEmpty { Text(verbatim: who.version).font(.caption).foregroundStyle(.secondary) }
+            if !who.setup.isEmpty { Text(verbatim: who.setup).font(.fine).foregroundStyle(.secondary) }
+            if !who.version.isEmpty { Text(verbatim: who.version).font(.fine).foregroundStyle(.secondary) }
         }
     }
 }

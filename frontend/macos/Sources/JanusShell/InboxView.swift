@@ -45,7 +45,7 @@ struct InboxView: View {
                                 HStack(alignment: .firstTextBaseline) {
                                     summary(e, now: L.nowMs())
                                     Spacer()
-                                    Text(L.text("到 \(L.dateTime(e.snoozedUntil ?? 0))")).font(.caption).foregroundStyle(.secondary)
+                                    Text(L.text("到 \(L.dateTime(e.snoozedUntil ?? 0))")).font(.fine).foregroundStyle(.secondary)
                                     Button(L.text("现在处理")) { Task { await inbox.wake(e.key, store: store) } }
                                 }
                                 .padding(.horizontal, 10).padding(.vertical, 8)
@@ -54,7 +54,7 @@ struct InboxView: View {
                         }
                         .padding(.top, 6)
                     } label: {
-                        Text(L.text("已推迟（\(later.count)）")).font(.headline)
+                        Text(L.text("已推迟（\(later.count)）")).font(.strong)
                     }
                 }
 
@@ -67,7 +67,7 @@ struct InboxView: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(r["title"].str).lineLimit(1)
-                                        Text(teamName(r)).font(.caption).foregroundStyle(.secondary)
+                                        Text(teamName(r)).font(.fine).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     Pill(label, tone)
@@ -82,7 +82,7 @@ struct InboxView: View {
                     }
                     .padding(.top, 6)
                 } label: {
-                    Text(L.text("干活中（\(working.count)）")).font(.headline)
+                    Text(L.text("干活中（\(working.count)）")).font(.strong)
                 }
                 .help(L.text("干活中的任务默认收起，需要你时会冒出来"))
             }
@@ -173,10 +173,10 @@ struct InboxView: View {
 
     private func summary(_ e: InboxEntry, now: Double) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(e.title).font(.body.weight(.medium)).lineLimit(2)
-            if !e.text.isEmpty { Text(e.text).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
+            Text(e.title).font(.text.weight(.medium)).lineLimit(2)
+            if !e.text.isEmpty { Text(e.text).font(.note).foregroundStyle(.secondary).lineLimit(2) }
             Text(verbatim: [e.teamName, e.runTitle, e.sub, e.ts > 0 ? L.ago(e.ts, now) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.fine).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 

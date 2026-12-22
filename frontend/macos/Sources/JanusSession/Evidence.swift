@@ -44,29 +44,29 @@ package struct CheckLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(line.mark == .passed ? "✓" : line.mark == .failed ? "✗" : "○")
                 .fontWeight(.bold)
-                .foregroundStyle(line.mark == .passed ? Tone.green.color : line.mark == .failed ? Tone.red.color : Color.secondary)
+                .foregroundStyle(line.mark == .passed ? Color.add : line.mark == .failed ? Color.del : Color.dim)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     MethodTag(method: line.method)
                     Text(line.criterion)
-                        .font(dense ? .footnote.weight(.medium) : .callout.weight(.medium))
+                        .font(dense ? .fine.weight(.medium) : .note.weight(.medium))
                         .selectable()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !line.evidence.isEmpty {
                     Text(MD.inline(line.evidence))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.fine).foregroundStyle(.secondary)
                         .lineLimit(whole ? nil : 2)
                         .selectable()
                         .fixedSize(horizontal: false, vertical: true)
                     if line.folds {
                         Button(whole ? L.text("收起") : L.text("全文")) { whole.toggle() }
-                            .buttonStyle(.link).font(.caption)
+                            .buttonStyle(.link).font(.fine)
                             .accessibilityLabel(whole ? L.text("收起证据") : L.text("展开证据全文"))
                     }
                 } else if let none = line.noEvidence {
-                    Text(none).font(.caption).foregroundStyle(Tone.red.color)
+                    Text(none).font(.fine).foregroundStyle(Color.del)
                 }
             }
             Spacer(minLength: 0)
@@ -121,15 +121,15 @@ package struct VerificationList: View {
                     Pill(v.label, v.passed ? .green : .amber)
                     if let (text, tone) = v.verdictPill { Pill(text, tone) }
                     Text(v.passed ? L.text("已确认这个子任务的结论") : L.text("结论没有得到确认"))
-                        .font(.caption).foregroundStyle(v.passed ? .secondary : Tone.amber.color)
+                        .font(.fine).foregroundStyle(v.passed ? .secondary : Color.you)
                 }
-                if !v.summary.isEmpty { Text(MD.inline(v.summary)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true) }
+                if !v.summary.isEmpty { Text(MD.inline(v.summary)).font(.note).selectable().fixedSize(horizontal: false, vertical: true) }
                 CheckLines(lines: v.checks, dense: true)
                 ForEach(v.evidence.indices, id: \.self) { i in
-                    Text(MD.inline(v.evidence[i])).font(.caption).foregroundStyle(.secondary)
+                    Text(MD.inline(v.evidence[i])).font(.fine).foregroundStyle(.secondary)
                         .selectable().fixedSize(horizontal: false, vertical: true)
                 }
-                RiskList(risks: v.risks, font: .caption)
+                RiskList(risks: v.risks, font: .fine)
             }
         }
     }
@@ -138,9 +138,9 @@ package struct VerificationList: View {
 /// Risks, one per line with a warning mark; the mark is decoration, the text carries the meaning.
 package struct RiskList: View {
     let risks: [String]
-    var font: Font = .callout
+    var font: Font = .note
 
-    package init(risks: [String], font: Font = .callout) {
+    package init(risks: [String], font: Font = .note) {
         self.risks = risks
         self.font = font
     }
@@ -148,7 +148,7 @@ package struct RiskList: View {
     package var body: some View {
         ForEach(risks.indices, id: \.self) { i in
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text("⚠").foregroundStyle(Tone.amber.color).accessibilityHidden(true)
+                Text("⚠").foregroundStyle(Color.you).accessibilityHidden(true)
                 Text(MD.inline(risks[i])).font(font).selectable().fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -197,15 +197,15 @@ struct DeliverySubtaskView: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // The id stays whole; the title gives way first.
             SubtaskTag(id: record.subtask).fixedSize()
-            Text(record.title).font(.callout.weight(.semibold)).selectable()
+            Text(record.title).font(.note.weight(.semibold)).selectable()
                 .lineLimit(titleLimit).truncationMode(.tail)
             if !WorkbenchLayout.deliveryRowStacks(width) {
-                Text(verbatim: row.metrics).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: row.metrics).font(.fine).foregroundStyle(.secondary)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 StrengthBar(strength: record.strength)
                 if !row.markers.isEmpty {
                     Text(verbatim: row.markers.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(Tone.amber.color)
+                        .font(.fine).foregroundStyle(Color.you)
                         .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 }
             }
@@ -216,20 +216,20 @@ struct DeliverySubtaskView: View {
 
     @ViewBuilder private func numbers(_ row: DeliveryAcceptance) -> some View {
         HStack(spacing: 6) {
-            Text(verbatim: row.metrics).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: row.metrics).font(.fine).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             StrengthBar(strength: record.strength)
         }
         if !row.markers.isEmpty {
             Text(verbatim: row.markers.joined(separator: " · "))
-                .font(.caption).foregroundStyle(Tone.amber.color)
+                .font(.fine).foregroundStyle(Color.you)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func disclosure(_ open: Bool) -> some View {
         FoldButton(open: open, accent: true) { run.subtaskOpen[record.subtask] = !open } label: {
-            Text(open ? L.text("收起") : L.text("展开")).font(.caption)
+            Text(open ? L.text("收起") : L.text("展开")).font(.fine)
         }
         .help(open ? L.text("收起这个子任务的验收证据") : L.text("展开这个子任务的验收标准、证据、独立验证、痕迹和风险"))
         .accessibilityLabel(open ? L.text("收起 \(record.subtask) 的验收证据") : L.text("展开 \(record.subtask) 的验收证据"))
@@ -238,15 +238,15 @@ struct DeliverySubtaskView: View {
     @ViewBuilder private var expanded: some View {
         VStack(alignment: .leading, spacing: 6) {
             // The row title was shortened to one line; the body starts with the whole one.
-            Text(record.title).font(.callout.weight(.semibold)).selectable()
+            Text(record.title).font(.note.weight(.semibold)).selectable()
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: L.text("证据：\(record.counts)"))
-                .font(.caption).foregroundStyle(.secondary).selectable()
+                .font(.fine).foregroundStyle(.secondary).selectable()
             CheckLines(lines: record.checks)
             EvidenceReminders(reminders: record.reminders)
             if !record.verifications.isEmpty {
                 Divider()
-                Text(L.text("独立验证")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(L.text("独立验证")).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
                 VerificationList(records: record.verifications).padding(.leading, 2)
             }
             if !record.traceGaps.isEmpty {
@@ -257,8 +257,8 @@ struct DeliverySubtaskView: View {
             }
             if !record.risks.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L.text("执行者自述的风险")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    RiskList(risks: record.risks, font: .caption)
+                    Text(L.text("执行者自述的风险")).font(.fine.weight(.semibold)).foregroundStyle(.secondary)
+                    RiskList(risks: record.risks, font: .fine)
                 }
             }
         }
@@ -276,9 +276,9 @@ struct StrengthBar: View {
         if strength.total > 0 {
             let w: CGFloat = 64
             HStack(spacing: 0) {
-                Rectangle().fill(Tone.green.color).frame(width: w * CGFloat(strength.ran) / CGFloat(strength.total))
-                Rectangle().fill(Tone.blue.color).frame(width: w * CGFloat(strength.read) / CGFloat(strength.total))
-                Rectangle().fill(Color.secondary.opacity(0.35)).frame(width: w * CGFloat(strength.said) / CGFloat(strength.total))
+                Rectangle().fill(Color.add).frame(width: w * CGFloat(strength.ran) / CGFloat(strength.total))
+                Rectangle().fill(Color.ink).frame(width: w * CGFloat(strength.read) / CGFloat(strength.total))
+                Rectangle().fill(Color.dim.opacity(0.35)).frame(width: w * CGFloat(strength.said) / CGFloat(strength.total))
             }
             .frame(width: w, height: 6)
             .clipShape(Capsule())

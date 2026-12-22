@@ -50,7 +50,7 @@ package struct SeqButton: View {
                 run.page = .audit
             }
             .buttonStyle(.plain)
-            .font(.system(size: 11, design: .monospaced))
+            .font(.mono(12))
             .chip()
             .help(L.text("在审计日志中查看这条事件"))
             .accessibilityLabel(L.text("事件 \(seq)，在审计日志中查看"))

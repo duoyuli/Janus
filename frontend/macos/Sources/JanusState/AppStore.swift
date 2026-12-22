@@ -9,13 +9,21 @@ import SwiftUI
 
 /// Where the main window is.
 package enum Screen: Hashable {
-    case inbox                 // what every run waits on the person for
-    case newChat               // start a chat with an Agent or a digital employee
-    case steward             // the steward, apart from teams and chats
-    case home(String)          // team id
-    case run(String)           // goal run id
-    case solo(String)          // Solo id: a chat, a Loop's session, a consolidation
-    case newTeam
+    case start(StartPlace)       // say what to do, and who does it
+    case inbox                   // what everything waits on the person for
+    case steward                 // the steward, apart from the projects
+    case project(String)         // a project's page, a removed one's too
+    case loops(String)           // a project's Loops
+    case memory(String)          // a project's memory
+    case run(String)             // goal run id
+    case solo(String)            // Solo id: a chat, a Loop's session, a consolidation
+}
+
+/// Where what is started goes: any project the person picks there, one it was opened in, or none.
+package enum StartPlace: Hashable {
+    case anywhere
+    case project(String)
+    case loose
 }
 
 extension Screen {
@@ -58,7 +66,7 @@ package enum SettingsSection: String, Hashable {
     }
 }
 
-/// Global state: setup objects (Agents, employees, teams), runs, runtimes and the resource library.
+/// Global state: setup objects (Agents, employees, presets, projects), the sidebar's records, runtimes.
 /// Everything is read from the orchestrator; nothing here is the source of truth.
 @Observable @MainActor
 package final class AppStore {
@@ -69,18 +77,12 @@ package final class AppStore {
     package var meta: JSON = .null
     package var agents: [JSON] = []
     package var employees: [Employee] = []
-    package var teams: [Team] = []
-    package var runs: [JSON] = []
-    /// Chats with one digital employee, newest first, read a page at a time (`GET /api/solos?kind=chat`);
-    /// not part of any team.
-    package let chatList: RecordPager
-    package var chats: [JSON] { chatList.runs }
-    /// Every run and chat that may need the person (working, delivered, stopped part-way), however
-    /// many newer ones there are: what the inbox and the quit check read (`GET /api/runs?attention=1`).
-    package var attention: [JSON] = []
-    var chatAttention: [JSON] = []
-    /// Loop sessions that may ask the person something (`GET /api/solos?kind=loop&attention=1`).
-    var loopAttention: [JSON] = []
+    package var projects: [Project] = []
+    /// Teams kept to be used again, in any project.
+    package var presets: [Preset] = []
+    /// The projects with what was done in them lately, the loose chats and what waits or works, as
+    /// the sidebar shows them (`GET /api/sidebar`).
+    package var sidebar = SidebarView()
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     package var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
@@ -101,9 +103,9 @@ package final class AppStore {
     package var serverNotice: String?
     /// The goal run or chat whose title is edited in place in a list (right click › 重命名), by id.
     package var renaming: String?
-    /// Starts chats for the pages that are not the chats' own (`StartsChats`), plugged in by the
+    /// Starts work for the pages that are not the start page (`StartsWork`), plugged in by the
     /// composition root.
-    @ObservationIgnored package weak var startsChats: (any StartsChats)?
+    @ObservationIgnored package weak var startsWork: (any StartsWork)?
     /// The form sheet over the window, if any (`Sheets.swift`).
     package var sheet: AppSheet?
     /// Sheets asked for while the macOS permissions review showed, shown in order once it closes.
@@ -130,7 +132,7 @@ package final class AppStore {
     /// Counts the clicks that open a proposal's sheet: only the latest one opens it.
     @ObservationIgnored var proposalAsks = 0
     package private(set) var run: RecordModel?
-    /// What every run is waiting on the person for, across teams.
+    /// What every run is waiting on the person for, across projects.
     package let inbox = InboxModel()
 
     /// The background tasks in flight, by name, so a second start replaces the first: the global
@@ -190,7 +192,6 @@ package final class AppStore {
         self.api = api
         self.services = services
         self.permissions = permissions ?? .unavailable()
-        self.chatList = RecordPager(list: "/api/solos?kind=\(RecordKind.chat.rawValue)", api: api)
     }
 
     // MARK: Loading
@@ -199,9 +200,7 @@ package final class AppStore {
     /// work. It goes behind Settings if the person opened them meanwhile, leaving them open.
     package func land() {
         guard screen == nil else { return }
-        if !inbox.pending.isEmpty || attention.contains(where: { $0["atWork"].truthy }) { present(.inbox) }
-        else if let team = currentTeam { present(.home(team.id)) }
-        else { present(.newTeam) }
+        present(inbox.pending.isEmpty ? .start(.anywhere) : .inbox)
     }
 
     package func loadMeta() async {
@@ -209,16 +208,8 @@ package final class AppStore {
     }
 
     package func loadRuns() async {
-        // Read again when the global stream says a run changed: an unchanged list leaves the sidebar
-        // alone. Each read that fails says so under one context, so they show as one card.
-        let context = L.text("读取任务列表失败")
-        let again: @MainActor () async -> Void = { [weak self] in await self?.loadRuns() }
-        let runs: (JSON) -> [JSON] = { $0["runs"].array }
-        await refresh(self, \.runs, "/api/runs", context: context, retry: again, runs)
-        await chatList.refresh()
-        await refresh(self, \.attention, "/api/runs?attention=1&limit=500", context: context, retry: again, runs)
-        await refresh(self, \.chatAttention, "/api/solos?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
-        await refresh(self, \.loopAttention, "/api/solos?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
+        // Read again when the global stream says a record changed: an unchanged list leaves the sidebar alone.
+        await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }, SidebarView.init)
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
         if let r = run, r.state.run.status == .queued { await r.read() }
@@ -239,18 +230,15 @@ package final class AppStore {
     package func mayQuit(confirm: () -> Bool) async -> Bool {
         await !runsAtWork(timeout: 3) || confirm()
     }
-    /// The goals at work (the server's `atWork`), which the inbox and the menu bar count as
-    /// "N 个任务在干活"; chats and Loops are not counted there.
-    package var goalsAtWork: [JSON] { attention.filter { $0["atWork"].truthy } }
+    /// What is at work or in the queue, in every project: the inbox and the menu bar list them.
+    package var working: [RecordRow] { sidebar.byState.first { $0.id == "working" }?.records ?? [] }
 
-    /// The lead and members a new team starts with, and each group's (`newTeam` of `GET /api/setup`).
-    package var newTeam: JSON = .null
     /// The steps of Get Started (`getStarted`) and the digital employees by group
     /// (`employeeGroups`), as `GET /api/setup` says.
     var servedGetStarted: [JSON] = []
     package var servedEmployeeGroups: [JSON] = []
     /// The server's limits on a team (`GET /api/setup` `limits`): how many of one digital
-    /// employee its team runs at once, and how long its shared context may be.
+    /// employee work at once, and how long a project's shared context may be.
     var setupLimits: JSON = .null
     /// Setting Janus up from the person's own agent (`byAgent` of `GET /api/setup`): the line to
     /// paste into it, which names the server's own `janus` command.
@@ -259,8 +247,6 @@ package final class AppStore {
     /// that thumbnail is on screen (it clears this as it goes, with the page it was on).
     package var largeImage: LargeImageKey?
     package var maxClones: Int { setupLimits["clones"].int ?? 1 }
-    /// The most clones a team member may have: the lead's own limit for the lead (`leadClones`).
-    package func cloneLimit(lead: Bool) -> Int { lead ? setupLimits["leadClones"].int ?? 1 : maxClones }
     package var sharedContextLimit: Int { setupLimits["sharedContext"].int ?? .max }
 
     package func loadSetup() async {
@@ -271,8 +257,8 @@ package final class AppStore {
             guard readOrder.land("setup", n) else { return }
             agents = s["agents"].array
             employees = s["employees"].array.map(Employee.init)
-            teams = s["teams"].array.map(Team.init)
-            newTeam = s["newTeam"]
+            projects = s["projects"].array.map(Project.init)
+            presets = s["presets"].array.map(Preset.init)
             servedGetStarted = s["getStarted"].array
             servedEmployeeGroups = s["employeeGroups"].array
             setupLimits = s["limits"]
@@ -293,9 +279,8 @@ package final class AppStore {
     package var backStack: [Screen] = []
     package var forwardStack: [Screen] = []
 
-    /// The settings panel's panes, in the sidebar's order: the app's (general, permissions),
-    /// what chats and teams run on (the Agents, the digital employees, the resource
-    /// library, usage), the steward, and 关于 at the foot.
+    /// The settings' panes, in their sidebar's order: the app's, who does the work (the Agents, the
+    /// digital employees and the presets), what they share, the steward, and 关于.
     package enum SettingsTab: String, CaseIterable {
         case general, permissions, agents, employees, library, usage, steward, about
     }
@@ -311,6 +296,10 @@ package final class AppStore {
         /// Library item `i`'s kind; nil for one this app does not know.
         package static func of(_ i: JSON) -> LibraryKind? { LibraryKind(rawValue: i["kind"].str) }
     }
+
+    /// What Settings › 数字员工和团队 shows: the digital employees, or the team presets.
+    package enum PeoplePane: String, CaseIterable { case employees, presets }
+    package var settingsPeople = PeoplePane.employees
 
     /// How many times the library changed since launch (the global stream's `library`): what a
     /// view of it that is not the library page reads again on.
@@ -336,11 +325,6 @@ package final class AppStore {
     package func present(_ s: Screen) {
         if let (id, owner) = s.record {
             services.notifier.withdraw(run: id)
-            // The sidebar follows: a run opened from the inbox, a notification or another
-            // team's page shows its own team's runs around it.
-            if let teamId = runs.first(where: { $0["id"].str == id })?["snapshot"]["team"]["id"].string, !teamId.isEmpty, teamId != currentTeamId {
-                rememberTeam(teamId)
-            }
             if run?.id != id {
                 run?.close()
                 let m = RecordModel(id: id, owner: owner, store: self)
@@ -350,8 +334,6 @@ package final class AppStore {
                 // Coming back to the open run: read it again rather than trust a stream that may have stopped.
                 Task { await m.read() }
             }
-        } else if case .home(let id) = s {
-            rememberTeam(id)
         }
         screen = s
     }
@@ -365,10 +347,9 @@ package final class AppStore {
     package func envAuth(_ kind: String, _ auth: String) -> Bool { self.auth(kind, auth)?["env"].truthy == true }
     package func agent(_ id: String) -> JSON? { agents.first { $0["id"].str == id } }
     package func employee(_ id: String) -> Employee? { employees.first { $0.id == id } }
-    package func team(_ id: String) -> Team? { teams.first { $0.id == id } }
+    package func project(_ id: String) -> Project? { projects.first { $0.id == id } }
+    package func preset(_ id: String) -> Preset? { presets.first { $0.id == id } }
     package var okAgents: [JSON] { agents.filter { AgentPhase.of($0) == .ok } }
-    /// The newest goals of team `team`, by the team the server says each is one of.
-    package func runs(of team: Team) -> [JSON] { runs.filter { $0["team"].str == team.id } }
 
     /// Get Started: what a first run needs, in order, and what of it is done (`take` goes where
     /// each is done).
@@ -376,7 +357,7 @@ package final class AppStore {
 
     // MARK: Setup objects
 
-    package static let employeeColors = ["#c96442", "#7b6cc2", "#3f7d5b", "#b5852b", "#2f7f8c", "#b04d6d", "#5f6b7a", "#8a6a4f"]
+    package static let employeeColors = Hue.allCases.dropFirst().map(\.hex)
 
     package func newEmployee(agent: String = "") {
         editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "duty": "", "group": "", "agent": JSON(agent.isEmpty ? okAgents.first?["id"].str ?? "" : agent), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "initials": "", "prompt": "", "resources": []])
@@ -393,7 +374,7 @@ package final class AppStore {
     }
 
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.
-    package enum SetupKind: String { case agents, employees, teams }
+    package enum SetupKind: String { case agents, employees, projects, presets }
 
     @discardableResult
     package func save(_ kind: SetupKind, _ body: JSON) async throws -> JSON {
@@ -402,13 +383,10 @@ package final class AppStore {
         return saved
     }
 
-    /// Turn team `id`'s own switch `key` (`aboutYou`, `readCommits`) on or off: the team is saved as
-    /// it is, with that switch changed.
-    package func setTeamSwitch(_ id: String, _ key: String, _ on: Bool) async {
-        guard let team = team(id) else { return }
-        var body = Team.body(team.json, sharedContext: team.sharedContext)
-        body[key] = JSON(on)
-        do { _ = try await save(.teams, body) } catch { fail(error) }
+    /// Save project `id` as it is, with `change` made: one of its own switches, who its work goes to.
+    package func change(project id: String, _ change: (inout JSON) -> Void) async {
+        guard let project = project(id) else { return }
+        do { _ = try await save(.projects, project.body(change)) } catch { fail(error) }
     }
 
     package func delete(_ kind: SetupKind, _ id: String) async throws {
@@ -416,32 +394,16 @@ package final class AppStore {
         await loadSetup()
     }
 
-    /// Delete a run with everything Janus kept for it. A run that is still working is refused by
-    /// the server as well: stop it first. Asks before deleting unless the person chose not to be
-    /// asked again; the team's own files stay either way.
-    package func deleteRun(_ id: String) async {
-        if let chat = chats.first(where: { $0["id"].str == id }) ?? (run?.id == id && run?.isChat == true ? run?.runJSON : nil) {
-            await deleteChat(chat)
+    /// Delete a task or a chat with everything Janus kept for it. One still working is refused by the
+    /// server as well: stop it first. Asks before deleting unless the person chose not to be asked
+    /// again; the project's own files stay either way.
+    package func deleteRecord(_ id: String, owner: Owner, title: String, project: String?, allowed: JSON) async {
+        if allowed["ok"].bool == false {
+            show(allowed["why"].str)
             return
         }
-        let row = runs.first { $0["id"].str == id }
-        // Whether the server lets it go: the open run's view is fresher than the listed row.
-        let delete = run?.id == id && run?.loaded == true ? run?.state.allowed.answers["delete"] : row?["delete"]
-        if let delete, delete["ok"].bool == false {
-            show(delete["why"].str)
-            return
-        }
-        let title = row?["title"].string ?? (run?.id == id ? run?.state.title ?? "" : "")
-        guard confirmDeleteRun(title) else { return }
-        // A run's page or a consolidation's: deleted where it lives; from a list, a goal.
-        await removeRun(id, run?.id == id ? run?.owner ?? .run : .run, done: L.text("已删除任务"))
-    }
-
-    /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
-    private func deleteChat(_ row: JSON) async {
-        let id = row["id"].str
-        guard confirmDeleteChat(row["title"].str, employee: row["snapshot"]["members"][0]["name"].str, project: row["project"].string) else { return }
-        await removeRun(id, .solo, done: L.text("已删除对话"))
+        guard owner == .solo ? confirmDeleteChat(title, project: project) : confirmDeleteRun(title) else { return }
+        await removeRun(id, owner, done: owner == .solo ? L.text("已删除对话") : L.text("已删除任务"))
     }
 
     /// Delete run or Solo `id` on the server, then let it go everywhere: the open page closes, the
@@ -468,9 +430,6 @@ package final class AppStore {
 
     // MARK: Toast
 
-    /// The draft a new-team sheet starts from.
-    package static let blankTeam: JSON = ["id": "", "name": "", "path": "", "lead": "", "members": [], "sharedContext": ""]
-
     package func show(_ msg: String) {
         toast = msg
         toastTask?.cancel()
@@ -490,11 +449,4 @@ package struct TimeZonePick: Equatable {
 /// Where 「让 Agent 来配置」 sits: the Get Started bar, or Settings › Agent.
 package enum AgentSetupPlace: String {
     case home, settings
-}
-
-extension Team {
-    /// What keeps it from running, one per cause, as the server says, with the settings pane that fixes it.
-    package var problems: [(text: String, action: String, tab: AppStore.SettingsTab)] {
-        json["problems"].array.map { ($0["text"].str, $0["action"].str, AppStore.SettingsTab(rawValue: $0["tab"].str) ?? .agents) }
-    }
 }

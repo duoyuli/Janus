@@ -21,27 +21,30 @@ let package = Package(
         // This Mac: the service, updates, notifications, permissions.
         .target(name: "JanusPlatform", dependencies: ["JanusBase"]),
         // Components that take values and closures.
-        .target(name: "JanusDesign", dependencies: ["JanusBase"], resources: [.copy("AgentLogos")]),
+        .target(name: "JanusDesign", dependencies: ["JanusBase"], resources: [.copy("AgentLogos"), .copy("Fonts")]),
         // What every page shares: the root store, the global stream, navigation and sheets, the
         // open record, the guide and the demonstration's playback. `Tour` is the demonstration's
         // recording (`just tour`), played back by 「观看演示」.
         .target(name: "JanusState", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign"], resources: [.copy("Tour")]),
+        // Picking who does a piece of work: the people, a team being put together, a preset.
+        .target(name: "JanusPeople", dependencies: ["JanusBase", "JanusWire", "JanusDesign", "JanusState"]),
         // The session card every record shows.
-        .target(name: "JanusSession", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState"]),
-        // The features, each beside the others, none using another: goal runs, chats with
-        // Loops and team memory, the steward, the settings panel.
-        .target(name: "JanusRuns", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
-        .target(name: "JanusSolos", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
-        .target(name: "JanusSteward", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
-        .target(name: "JanusSettings", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
-        // The window: the sidebar, the inbox, the teams' home, a record's page by its kind, the
+        .target(name: "JanusSession", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople"]),
+        // The features, each beside the others, none using another: starting work and the projects'
+        // pages, goal runs, chats with Loops and project memory, the steward, the settings.
+        .target(name: "JanusProjects", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession"]),
+        .target(name: "JanusRuns", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession"]),
+        .target(name: "JanusSolos", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession"]),
+        .target(name: "JanusSteward", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession"]),
+        .target(name: "JanusSettings", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession"]),
+        // The window: the sidebar, the inbox, a record's page by its kind, the
         // sheets and the menus, putting the features together.
-        .target(name: "JanusShell", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings"]),
+        .target(name: "JanusShell", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession", "JanusProjects", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings"]),
         // The end-to-end driver (`JANUS_SNAPSHOT_DIR`): only the executable links it, and the
         // product reaches it only through its seams.
         .target(
             name: "JanusDriver",
-            dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell"]
+            dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession", "JanusProjects", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell"]
         ),
         // The composition root: it builds the services and the driver and runs the app. The tests
         // depend on the libraries: a test target that depends on an executable makes SwiftPM
@@ -53,7 +56,7 @@ let package = Package(
         // What the app does, through its modules.
         .testTarget(
             name: "JanusTests",
-            dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell", "JanusDriver"]
+            dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusPeople", "JanusSession", "JanusProjects", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell", "JanusDriver"]
         ),
         // Checks that read the sources as text (conventions a compiler does not keep). They depend
         // on no module of the app, so a change to it does not relink them.

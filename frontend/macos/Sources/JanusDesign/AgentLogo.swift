@@ -8,16 +8,16 @@ import SwiftUI
 /// `claude`, `codex` (OpenAI's) and `grok` come from https://whizi.io/tools/ai-logos/, `opencode`
 /// and `pi` from lobe-icons 1.107.0 (MIT), `antigravity` from https://antigravity.google/. They are
 /// their owners' marks, used only to say which Agent it is.
-public struct AgentLogo: View {
+package struct AgentLogo: View {
     let kind: String
     let size: CGFloat
 
-    public init(kind: String, size: CGFloat = 18) {
+    package init(kind: String, size: CGFloat = 18) {
         self.kind = kind
         self.size = size
     }
 
-    public var body: some View {
+    package var body: some View {
         Group {
             if let mark = Self.mark(kind) {
                 Image(nsImage: mark).resizable().scaledToFit()

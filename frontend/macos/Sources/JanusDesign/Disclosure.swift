@@ -18,7 +18,7 @@ package struct DisclosureChevron: View {
             .rotationEffect(.degrees(open ? 90 : 0))
             .animation(Motion.quick(reduceMotion), value: open)
             .frame(width: 18, height: 18)
-            .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: Radius.control))
+            .background(Color.ink.opacity(0.09), in: RoundedRectangle(cornerRadius: Radius.control))
             .accessibilityHidden(true)
     }
 }
@@ -54,7 +54,7 @@ package struct FoldButton<Label: View>: View {
             DisclosureChevron(open: open)
             label()
         }
-        if accent { row.foregroundStyle(Color.accent).padding(.vertical, 2).padding(.trailing, 6) } else { row }
+        if accent { row.foregroundStyle(Color.ink).padding(.vertical, 2).padding(.trailing, 6) } else { row }
     }
 }
 

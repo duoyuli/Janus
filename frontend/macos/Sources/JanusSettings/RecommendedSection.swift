@@ -28,7 +28,7 @@ struct RecommendedSection: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionTitle(title: L.text("推荐"), count: tiles.count,
                              note: kind == .skill ? L.text("社区常用的 Skill，一键导入") : L.text("社区常用的 MCP 服务器，一键添加")) {
-                    Button(open ? L.text("收起") : L.text("展开")) { withAnimation(Motion.quick) { open.toggle() } }.buttonStyle(.link).font(.callout)
+                    Button(open ? L.text("收起") : L.text("展开")) { withAnimation(Motion.quick) { open.toggle() } }.buttonStyle(.link).font(.note)
                 }
                 .padding(.top, 6)
                 if open || !query.isEmpty {
@@ -36,7 +36,7 @@ struct RecommendedSection: View {
                         ForEach(shown, id: \.id) { tile($0) }
                     }
                     if query.isEmpty && tiles.count > Self.first {
-                        Button(all ? L.text("收起") : L.text("显示全部 \(tiles.count) 个")) { all.toggle() }.buttonStyle(.link).font(.callout)
+                        Button(all ? L.text("收起") : L.text("显示全部 \(tiles.count) 个")) { all.toggle() }.buttonStyle(.link).font(.note)
                     }
                 }
             }
@@ -69,19 +69,19 @@ struct RecommendedSection: View {
             HStack(alignment: .top, spacing: 8) {
                 IconTile(symbol: t.icon, size: 26)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(.callout.weight(.semibold)).lineLimit(1)
-                    Text(t.byline).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(t.title).font(.note.weight(.semibold)).lineLimit(1)
+                    Text(t.byline).font(.fine).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 4)
                 if busy.contains(t.id) {
                     ProgressView().controlSize(.small)
                 } else if t.have {
-                    Label(L.text("已添加"), systemImage: "checkmark").labelStyle(.titleAndIcon).font(.caption).foregroundStyle(Tone.green.color)
+                    Label(L.text("已添加"), systemImage: "checkmark").labelStyle(.titleAndIcon).font(.fine).foregroundStyle(Color.add)
                 } else {
                     Button(L.text("添加")) { t.add() }.controlSize(.small)
                 }
             }
-            Text(t.blurb).font(.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+            Text(t.blurb).font(.fine).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
             if !t.tags.isEmpty {
                 HStack(spacing: 4) { ForEach(t.tags, id: \.self) { Pill($0) } }
             }

@@ -16,17 +16,17 @@ struct ArtifactCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "macwindow").foregroundStyle(.secondary)
-                Text(verbatim: card.title).font(.callout.weight(.semibold)).lineLimit(2)
+                Text(verbatim: card.title).font(.note.weight(.semibold)).lineLimit(2)
                 Spacer(minLength: 8)
                 Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, owner: run.owner, artifact: card.artifact, version: card.version) } }
                     .buttonStyle(.primary)
             }
             if !card.description.isEmpty {
-                Text(verbatim: card.description).font(.callout).foregroundStyle(.secondary).lineLimit(3)
+                Text(verbatim: card.description).font(.note).foregroundStyle(.secondary).lineLimit(3)
             }
             HStack(spacing: 8) {
-                Text(verbatim: card.meta).font(.caption).foregroundStyle(.secondary)
-                if !card.status.isEmpty { Text(verbatim: card.status).font(.caption).foregroundStyle(Tone.amber.color) }
+                Text(verbatim: card.meta).font(.fine).foregroundStyle(.secondary)
+                if !card.status.isEmpty { Text(verbatim: card.status).font(.fine).foregroundStyle(Color.you) }
             }
         }
         .padding(12)

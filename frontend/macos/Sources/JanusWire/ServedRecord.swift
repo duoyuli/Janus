@@ -468,7 +468,6 @@ extension Served {
 package struct MemberLine {
     package let id: String
     /// What its tile shows without a picture.
-    package let initials: String
     /// How it runs: its Agent, model, effort and permission mode, in the server's words.
     package let setup: String
     /// 「数字员工第 3 版」: the version of its employee it was made from; none for older runs.
@@ -487,7 +486,6 @@ package struct MemberLine {
 
     init(_ j: JSON) {
         id = j["id"].str
-        initials = j["displayInitials"].str
         setup = j["setup"].str
         version = j["version"].string
         lead = j["lead"].bool ?? false

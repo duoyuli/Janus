@@ -24,7 +24,7 @@ struct StewardBackstagePage: View {
         HStack(spacing: 8) {
             ForEach(StewardBackstage.allCases) { part in
                 if part != StewardBackstage.allCases.first {
-                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                    Image(systemName: "arrow.right").font(.fine).foregroundStyle(.tertiary).accessibilityHidden(true)
                 }
                 StewardBackstageStep(part: part, line: view["backstage"][part.rawValue].str, chosen: store.stewardBackstage == part) {
                     withAnimation(Motion.quick) { store.stewardBackstage = part }
@@ -48,21 +48,21 @@ struct StewardBackstageStep: View {
     @Local private var hovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.card)
+        let shape = RoundedRectangle(cornerRadius: Radius.pane)
         Button(action: pick) {
             HStack(spacing: 10) {
-                Image(systemName: part.symbol).font(.title3).foregroundStyle(chosen ? Color.accent : Color.secondary)
+                Image(systemName: part.symbol).font(.section).foregroundStyle(chosen ? Color.ink : Color.dim)
                     .frame(width: 26).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(part.title).font(.callout.weight(.semibold))
-                    Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(part.title).font(.note.weight(.semibold))
+                    Text(line).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(chosen ? Color.accent.opacity(0.1) : Color.card, in: shape)
-            .overlay(shape.strokeBorder(chosen ? Color.accent.opacity(0.5) : hovered ? Color.secondary.opacity(0.4) : Color.line))
+            .background(chosen ? Color.ink.opacity(0.1) : Color.up, in: shape)
+            .overlay(shape.strokeBorder(chosen ? Color.ink.opacity(0.5) : hovered ? Color.dim.opacity(0.4) : Color.line))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -80,7 +80,7 @@ struct StewardBackstageLead<Actions: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             actions
         }
@@ -100,8 +100,8 @@ struct StewardSources: View {
         let parts = view["setup"]["parts"].array
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(L.text("在读")).font(.display(.title3)).accessibilityAddTraits(.isHeader)
-                Text(verbatim: "\(sources.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(L.text("在读")).font(.section).accessibilityAddTraits(.isHeader)
+                Text(verbatim: "\(sources.count)").font(.note.monospacedDigit()).foregroundStyle(.secondary)
                 Menu {
                     // The server says what goes where, and which there is one of and is there.
                     ForEach(parts, id: \.["title"].str) { part in
@@ -128,14 +128,14 @@ struct StewardSources: View {
                 Spacer(minLength: 0)
             }
             Text(L.text("只读；你允许的文件夹会帮你收拾。写简报和归纳新内容前都会收一遍。"))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             // A card is its source, whatever its line says: collecting rewrites the line, and must not
             // build the card anew under the person's hand.
             ForEach(parts, id: \.["title"].str) { part in
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(part["title"].str).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                        Text(part["how"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(part["title"].str).font(.fine.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(part["how"].str).font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(part["sources"].array.compactMap { id in sources.first { $0["id"] == id } }, id: \.["id"].str) { s in
                         StewardSourceCard(store: store, steward: steward, source: s)
@@ -193,9 +193,9 @@ struct SourceHint: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.callout)
+        .font(.note)
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(Color.dim.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
     }
 }
 
@@ -224,12 +224,12 @@ struct StewardSourceCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Button { withAnimation(Motion.quick) { toggle(id) } } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.fine).foregroundStyle(.secondary)
                             .rotationEffect(.degrees(open ? 90 : 0))
                         SourceMarkView(kind: source["kind"].str, preset: connector["preset"].str)
                             // Its body sits on the name's line, as an emoji would.
                             .alignmentGuide(.firstTextBaseline) { d in d.height * 0.8 }
-                        Text(source["name"].str).font(.headline).lineLimit(1).truncationMode(.middle)
+                        Text(source["name"].str).font(.strong).lineLimit(1).truncationMode(.middle)
                     }
                     .contentShape(Rectangle())
                 }
@@ -257,7 +257,7 @@ struct StewardSourceCard: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let label = connector["status"]["label"].string { Pill(label, statusTone) }
-                Text(source["line"].str).font(.callout).foregroundStyle(failed ? statusTone.color : Color.secondary)
+                Text(source["line"].str).font(.note).foregroundStyle(failed ? statusTone.color : Color.dim)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if !connector.isNull { ConnectorStatusAction(steward: steward, source: source) }
@@ -266,13 +266,13 @@ struct StewardSourceCard: View {
                 ProblemNote(problem: p, store: store, here: .stewardSources)
             }
             if !open, let today = connector["today"]["line"].string {
-                Text(L.text("今天：\(today)")).font(.caption).foregroundStyle(.secondary)
+                Text(L.text("今天：\(today)")).font(.fine).foregroundStyle(.secondary)
             }
             if open {
                 Divider()
                 switch SourceKind.of(source) {
                 case .folder:
-                    Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(L.tilde(source["path"].str)).font(.fine).foregroundStyle(.secondary).textSelection(.enabled)
                     FolderTidy(steward: steward, source: source)
                 case .sessions:
                     SessionFolders(steward: steward, source: source)
@@ -298,7 +298,7 @@ struct StewardSourceCard: View {
     /// How the card stands out: a connector when its status says so, the others when they failed.
     private var tint: Color? {
         if !connector.isNull { return connector["status"]["alert"].truthy ? statusTone.color : nil }
-        return failed ? Tone.red.color : nil
+        return failed ? Color.del : nil
     }
 
     /// A connector's status in the server's colour; another source is red when it failed.
@@ -327,10 +327,10 @@ struct SessionFolders: View {
             ForEach(janus.filter { $0["on"].truthy }, id: \.self) { j in
                 HStack(spacing: 6) {
                     // Not a folder: marked as Janus's own database, with what of it is read.
-                    Text(j["label"].str).font(.caption).foregroundStyle(.secondary)
-                    Text(j["tag"].str).font(.caption2).chip(.accentColor)
+                    Text(j["label"].str).font(.fine).foregroundStyle(.secondary)
+                    Text(j["tag"].str).font(.fine).chip(.accentColor)
                         .help(L.tilde(j["path"].str))
-                    Text(j["reads"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(j["reads"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 4)
                     IconButton(symbol: "minus.circle", label: L.text("不再读这些会话"), size: 10,
                                help: L.text("不再读这些会话，从它们收进来的内容一起删掉")) {
@@ -341,7 +341,7 @@ struct SessionFolders: View {
             }
             ForEach(records, id: \.self) { r in
                 HStack(spacing: 6) {
-                    Text(verbatim: "\(r["agent"].str)：\(L.tilde(r["path"].str))").font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: "\(r["agent"].str)：\(L.tilde(r["path"].str))").font(.fine).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer(minLength: 4)
                     IconButton(symbol: "minus.circle", label: L.text("不再读这个目录"), size: 10,
@@ -351,10 +351,10 @@ struct SessionFolders: View {
                 }
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 // A folder just added shows where it went.
-                .background(steward.stewardPanels.freshFolders[r["path"].str] != nil ? Color.accentColor.opacity(0.15) : .clear)
+                .background(steward.stewardPanels.freshFolders[r["path"].str] != nil ? Color.ink.opacity(0.15) : .clear)
             }
             HStack {
-                Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)
+                Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.fine).foregroundStyle(.secondary)
                 Spacer()
                 ForEach(janus.filter { !$0["on"].truthy }, id: \.self) { j in
                     Button(L.text("加回「\(j["label"].str)」")) { Task { await saveJanus(janus.filter { $0["on"].truthy || $0 == j }) } }
@@ -399,15 +399,15 @@ struct NotificationApps: View {
                 ProblemNote(problem: problem, store: store, here: .stewardSources) { await steward.loadNotificationApps(id) }
             } else if let apps = read?["apps"].array {
                 Text(read?["note"].str ?? "")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.fine).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let line = read?["line"].string {
-                    Text(line).font(.caption).foregroundStyle(.secondary)
+                    Text(line).font(.fine).foregroundStyle(.secondary)
                 }
                 let names = apps.map { $0["app"].str }
                 let counts = Dictionary(apps.map { ($0["app"].str, $0["count"].int ?? 0) }, uniquingKeysWith: { a, _ in a })
                 ForEach(all ? names : Array(names.prefix(Self.shown)), id: \.self) { app in
                     HStack {
-                        Text(verbatim: "\(app) · \(counts[app] ?? 0)").font(.callout)
+                        Text(verbatim: "\(app) · \(counts[app] ?? 0)").font(.note)
                         Spacer(minLength: 8)
                         Toggle(app, isOn: Binding(get: { collected.contains(app) }, set: { on in
                             Task { await steward.collectNotificationApp(source, app, on) }
@@ -416,7 +416,7 @@ struct NotificationApps: View {
                     }
                 }
                 if names.count > Self.shown {
-                    Button(all ? L.text("收起") : L.text("展开全部（\(names.count)）")) { all.toggle() }.buttonStyle(.link).font(.caption)
+                    Button(all ? L.text("收起") : L.text("展开全部（\(names.count)）")) { all.toggle() }.buttonStyle(.link).font(.fine)
                 }
             } else {
                 ProgressView().controlSize(.small)
@@ -436,9 +436,9 @@ struct StewardNameRow: View {
     @Local private var draft = ""
 
     var body: some View {
-        SettingRow(title: L.text("名字"), detail: L.text("侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的"), font: .body) {
+        SettingRow(title: L.text("名字"), detail: L.text("侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的"), font: .text) {
             HStack {
-                TextField(shown, text: $draft).textFieldStyle(.roundedBorder).frame(width: 200)
+                TextField(shown, text: $draft).field().frame(width: 200)
                     .onSubmit(save)
                 Button(L.text("保存"), action: save).disabled(draft.trimmingCharacters(in: .whitespaces) == name).fixedSize()
             }

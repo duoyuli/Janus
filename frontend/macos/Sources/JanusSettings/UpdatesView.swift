@@ -29,13 +29,13 @@ struct UpdatesView: View {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
-                            Text(verbatim: "Janus \(version)").font(.display(.title3))
+                            Text(verbatim: "Janus \(version)").font(.section)
                             if Updater.isCandidate(updater.current) { Pill(L.text("测试版"), .amber) }
                         }
                         if case .failed(let problem) = updater.state {
                             ProblemView(problem: problem, store: store, retry: { await updater.check() })
                         } else {
-                            Text(status.text).font(.callout).foregroundStyle(status.tone)
+                            Text(status.text).font(.note).foregroundStyle(status.tone)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -55,19 +55,19 @@ struct UpdatesView: View {
                 }
                 if let rel = updater.latest {
                     Divider().padding(.vertical, 4)
-                    Text(L.text("更新内容")).font(.headline)
-                    Text(notes(rel)).font(.callout).textSelection(.enabled)
+                    Text(L.text("更新内容")).font(.strong)
+                    Text(notes(rel)).font(.note).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if let page = rel.page {
                         Button(L.text("在浏览器中打开发布页")) { openURL(page) }
-                            .buttonStyle(.link).font(.callout)
+                            .buttonStyle(.link).font(.note)
                     }
-                    Text(installNote).font(.caption).foregroundStyle(.secondary)
+                    Text(installNote).font(.fine).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Text(L.text("启动 20 秒后查一次，之后每 5 分钟一次。"))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.fine).foregroundStyle(.secondary)
         }
     }
 
@@ -98,16 +98,16 @@ struct UpdatesView: View {
         case .upToDate:
             return (L.text("已是最新版本。") + checked, .secondary)
         case .available:
-            return (L.text("有新版本 \(Updater.label(updater.latest?.version ?? ""))。") + checked, Color.accent)
+            return (L.text("有新版本 \(Updater.label(updater.latest?.version ?? ""))。") + checked, Color.ink)
         case .ready:
             let v = Updater.label(updater.latest?.version ?? "")
             return (updater.automatic
                 ? L.text("\(v) 已下载，没有任务和对话在跑时自动重开换上。")
-                : L.text("\(v) 已下载，点「现在更新」重开换上。"), Color.accent)
+                : L.text("\(v) 已下载，点「现在更新」重开换上。"), Color.ink)
         case .downloading, .verifying, .relaunching:
             return (updater.state.workingText ?? L.text("正在更新…"), .secondary)
         case .failed(let problem):
-            return (problem.line, Tone.red.color)
+            return (problem.line, Color.del)
         }
     }
 

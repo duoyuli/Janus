@@ -39,7 +39,7 @@ struct AgentsSection: View {
                             Button { store.editAgent(.new(kind: k["id"].str)) } label: {
                                 HStack {
                                     Avatar(initials: k["init"].str, color: k["color"].str, size: 28)
-                                    VStack(alignment: .leading) { Text(L.catalogText(k["name"].str)).fontWeight(.semibold); Text(L.text("复制本机配置")).font(.caption).foregroundStyle(.secondary) }
+                                    VStack(alignment: .leading) { Text(L.catalogText(k["name"].str)).fontWeight(.semibold); Text(L.text("复制本机配置")).font(.fine).foregroundStyle(.secondary) }
                                 }
                                 .padding(8)
                             }
@@ -82,9 +82,9 @@ struct AgentRow: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(agent["name"].str).fontWeight(.semibold)
-                                Text(agent["id"].str).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                                Text(agent["id"].str).font(.mono).foregroundStyle(.secondary)
                             }
-                            Text(agent["summary"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(agent["summary"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     .contentShape(Rectangle())
@@ -95,8 +95,8 @@ struct AgentRow: View {
                 Spacer()
                 if employees.isEmpty { Button(L.text("新建数字员工"), action: newEmployee).buttonStyle(.link) }
                 else {
-                    HStack(spacing: -4) { ForEach(employees.prefix(4), id: \.self) { employee in Avatar(initials: employee.initials, color: employee.color, size: 20, employee: employee.id) } }
-                    Text(verbatim: L.text("\(employees.count) 个数字员工")).font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: -4) { ForEach(employees.prefix(4), id: \.self) { employee in Face(employee.person, size: 20) } }
+                    Text(verbatim: L.text("\(employees.count) 个数字员工")).font(.fine).foregroundStyle(.secondary)
                 }
                 Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)
                 MoreMenu {
@@ -120,10 +120,10 @@ struct AgentRow: View {
         switch AgentPhase.of(agent) {
         case .loggingIn:
             VStack(alignment: .leading, spacing: 6) {
-                Text(note).font(.callout)
+                Text(note).font(.note)
                 if agent["loginLog"].truthy {
                     CodeBlock(text: agent["loginLog"].str, maxHeight: 160)
-                    ForEach(agent["loginUrls"].strings, id: \.self) { u in if let url = URL(string: u) { Link(u, destination: url).font(.callout) } }
+                    ForEach(agent["loginUrls"].strings, id: \.self) { u in if let url = URL(string: u) { Link(u, destination: url).font(.note) } }
                 }
             }
         case .loggedOut:
@@ -141,7 +141,7 @@ struct AgentRow: View {
                 }
             }
         case .unchecked:
-            HStack { Text(note).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await agents.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
+            HStack { Text(note).font(.note).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await agents.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
         case .ok, nil:
             EmptyView()
         }
@@ -172,13 +172,13 @@ struct CheckList: View {
                 ForEach(Array(steps.enumerated()), id: \.offset) { _, st in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         switch CheckStepState(rawValue: st["state"].str) {
-                        case .ok: Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.green.color)
-                        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(Tone.red.color)
+                        case .ok: Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.add)
+                        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(Color.del)
                         case .running: ProgressView().controlSize(.mini)
                         case .pending, nil: Image(systemName: "circle").foregroundStyle(.tertiary)
                         }
-                        Text(st["step"].str).font(.callout.weight(.medium)).frame(width: 80, alignment: .leading)
-                        Text(st["detail"].str).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                        Text(st["step"].str).font(.note.weight(.medium)).frame(width: 80, alignment: .leading)
+                        Text(st["detail"].str).font(.fine).foregroundStyle(.secondary).lineLimit(3)
                     }
                 }
             }
@@ -227,7 +227,7 @@ package struct AgentEditor: View {
         HStack(spacing: 0) {
             rail(editing)
                 .frame(width: 210)
-                .background(Color.sidebar)
+                .background(Color.base)
             Divider()
             SheetLayout(title: editing ? L.text("编辑 \(prev?["name"].str ?? k["name"].str)") : L.text("添加 Agent"),
                         subtitle: L.catalogText(k["desc"].str)) {
@@ -258,7 +258,7 @@ package struct AgentEditor: View {
 
     private func rail(_ editing: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField(L.text("搜索 Agent 类型"), text: $query).textFieldStyle(.roundedBorder).padding(10)
+            TextField(L.text("搜索 Agent 类型"), text: $query).field().padding(10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     let q = query.lowercased()
@@ -271,10 +271,10 @@ package struct AgentEditor: View {
                                 Avatar(initials: t["init"].str, color: t["color"].str, size: 20)
                                 Text(L.catalogText(t["name"].str)).lineLimit(1)
                                 Spacer()
-                                if t["id"].str == draft["kind"].str { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).accessibilityHidden(true) }
+                                if t["id"].str == draft["kind"].str { Image(systemName: "checkmark").foregroundStyle(Color.ink).accessibilityHidden(true) }
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(t["id"].str == draft["kind"].str ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                            .background(t["id"].str == draft["kind"].str ? Color.ink.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                             .contentShape(Rectangle())
                             .hoverable(Radius.control)
                         }
@@ -298,15 +298,15 @@ package struct AgentEditor: View {
             // What this kind of Agent can't do in Janus, as the server words it (`note` of the kind).
             if k["note"].truthy {
                 Label(L.catalogText(k["note"].str), systemImage: "info.circle")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.note).foregroundStyle(.secondary)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                    .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
             }
             HStack(alignment: .top, spacing: 12) {
-                FormField(L.text("名称")) { TextField(L.catalogText(k["name"].str), text: str("name")).textFieldStyle(.roundedBorder) }
+                FormField(L.text("名称")) { TextField(L.catalogText(k["name"].str), text: str("name")).field() }
                 FormField("ID", hint: store.meta["agentsDir"].str + "/" + (editing ? draft["id"].str : draft["newId"].str)) {
-                    if editing { TextField("ID", text: .constant(draft["id"].str)).labelsHidden().textFieldStyle(.roundedBorder).disabled(true).font(.system(.body, design: .monospaced)) }
-                    else { TextField("ID", text: Binding(get: { draft["newId"].str }, set: { draft["newId"] = JSON($0); idTouched = !$0.isEmpty }), prompt: Text(verbatim: "codex")).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)) }
+                    if editing { TextField("ID", text: .constant(draft["id"].str)).labelsHidden().field().disabled(true).font(.mono) }
+                    else { TextField("ID", text: Binding(get: { draft["newId"].str }, set: { draft["newId"] = JSON($0); idTouched = !$0.isEmpty }), prompt: Text(verbatim: "codex")).field().font(.mono) }
                 }
             }
             if let auth {
@@ -329,23 +329,23 @@ package struct AgentEditor: View {
                 }
                 if auth["login"].truthy, let prev, prev["loginLine"].exists {
                     HStack {
-                        Text(prev["loginLine"]["text"].str).font(.callout).foregroundStyle(.secondary)
+                        Text(prev["loginLine"]["text"].str).font(.note).foregroundStyle(.secondary)
                         Button(prev["loginLine"]["button"].str) { Task { await agents.login(prev["id"].str) } }.buttonStyle(.link)
                     }
                 }
             }
             if let prev, !prev["checks"].array.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if let hint = CheckHint(prev["checkHint"]) { if hint.check { Button(hint.text) { Task { await agents.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(hint.text).font(.caption).foregroundStyle(.secondary) } } }
+                    HStack { Text(L.text("配置检查")).font(.strong); Spacer(); if let hint = CheckHint(prev["checkHint"]) { if hint.check { Button(hint.text) { Task { await agents.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(hint.text).font(.fine).foregroundStyle(.secondary) } } }
                     CheckList(agent: prev)
                 }
                 .padding(12)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
             }
             DisclosureGroup(L.text("高级设置"), isExpanded: Binding(get: { advanced || draft["prompt"].truthy || draft["commandPath"].truthy }, set: { advanced = $0 })) {
                 VStack(alignment: .leading, spacing: 12) {
                     if k["commandPath"].truthy {
-                        FormField(L.text("命令路径")) { TextField(k["commandPath"]["detected"].truthy ? k["commandPath"]["detected"].str : k["commandPath"]["placeholder"].str, text: str("commandPath")).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)) }
+                        FormField(L.text("命令路径")) { TextField(k["commandPath"]["detected"].truthy ? k["commandPath"]["detected"].str : k["commandPath"]["placeholder"].str, text: str("commandPath")).field().font(.mono) }
                     }
                     FormField(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。")) {
                         TextArea(text: str("prompt"), minHeight: 70, maxHeight: 160, label: L.text("自定义提示词"))
@@ -371,10 +371,10 @@ package struct AgentEditor: View {
         case .secret:
             let saved = prev?["secretsSet"].strings.contains(key) == true
             FormField(label, hint: L.catalogText(f["help"].str)) {
-                SecureField(saved ? L.text("已保存，留空表示不修改") : f["placeholder"].str, text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 })).textFieldStyle(.roundedBorder)
+                SecureField(saved ? L.text("已保存，留空表示不修改") : f["placeholder"].str, text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 })).field()
             }
         case .text:
-            FormField(label, hint: L.catalogText(f["help"].str)) { TextField(L.catalogText(f["placeholder"].str), text: str(key)).textFieldStyle(.roundedBorder) }
+            FormField(label, hint: L.catalogText(f["help"].str)) { TextField(L.catalogText(f["placeholder"].str), text: str(key)).field() }
         }
     }
 
@@ -437,14 +437,14 @@ package struct AgentEditor: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack { Text(verbatim: L.text("从 \(L.tilde(p["source"].str)) 复制")).fontWeight(.semibold); if !showSource { Button(L.text("更改")) { showSource = true }.buttonStyle(.link) } }
-                    ForEach(p["files"].array, id: \.self) { f in HStack { Text(f["file"].str).font(.system(.caption, design: .monospaced)); Text(f["note"].str).font(.caption).foregroundStyle(.secondary) } }
-                    ForEach(p["env"].array, id: \.self) { e in HStack { Text("$" + e["name"].str).font(.system(.caption, design: .monospaced)); Text(L.text("shell 环境变量")).font(.caption).foregroundStyle(.secondary) } }
+                    ForEach(p["files"].array, id: \.self) { f in HStack { Text(f["file"].str).font(.mono); Text(f["note"].str).font(.fine).foregroundStyle(.secondary) } }
+                    ForEach(p["env"].array, id: \.self) { e in HStack { Text("$" + e["name"].str).font(.mono); Text(L.text("shell 环境变量")).font(.fine).foregroundStyle(.secondary) } }
                 }
                 .padding(10)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
             }
         } else {
-            Text(L.text("正在检查本机配置…")).font(.callout).foregroundStyle(.secondary)
+            Text(L.text("正在检查本机配置…")).font(.note).foregroundStyle(.secondary)
         }
     }
 
