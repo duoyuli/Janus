@@ -57,7 +57,7 @@ def sessions(ctx, c):
         env = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1&lang={lang}")["page"]["subtasks"]["T1"]["env"]
         c(env[-1] == {"label": label, "value": run.workdir()}, f"子任务页的设置按 {lang} 写工作目录一行，值只是路径：{env[-1]}")
     # The scratch file is not part of the work: T3's diff still comes out, with shared.txt alone, and
-    # the file outside is reported on a line of its own, which T3's page shows.
+    # the file outside is reported on a line of its own.
     run.wait_event("subtask.succeeded", subtask="T3")
     outside = f"改了工作目录之外的文件：{scratch}（不会随交付合并）"
     t3 = run.has("subtask.succeeded", subtask="T3")[-1]["data"]
@@ -67,13 +67,6 @@ def sessions(ctx, c):
                  and e["data"]["name"].endswith(".diff")), None)
     body = open(diff["data"]["path"]).read() if diff else ""
     c("shared.txt" in body and "recheck.py" not in body, f"T3 的 diff 照常生成，只含工作目录里的文件：{diff and diff['data']['name']}")
-    ctx.ui(c, run.id, lambda r, s: next(x for x in r["subtasks"] if x["id"] == "T3")["traceNotes"] == [outside],
-           "T3 的子任务页列出它在工作目录之外写的文件", pages=("subtask:T3",))
-    if ctx.app:
-        # The line is in the acceptance card below the session.
-        shot = f"{run.id}-subtask-T3-checks"
-        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T3", "scroll-end", f"shot {shot}")
-        c(drawn(ctx.app.picture(shot)), f"应用：T3 页的验收标准一栏画出来了（{shot}.png）")
     # T4's turn is still running: the server says since when nothing new has come and from when to
     # say so; the conversation's header says it once that time is reached.
     quiet = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T4&lang=zh")["sessions"]["subtask:T4"].get("quiet") or {}

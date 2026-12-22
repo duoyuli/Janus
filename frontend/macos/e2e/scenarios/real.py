@@ -105,11 +105,9 @@ def real(ctx, c):
         c(os.path.exists(mark) and not asked,
           f"{label} 负责人在默认的最高权限下跑 /goal：项目目录外的标记写成了（{os.path.exists(mark)}），没有弹审批（{asked}）")
         # A real lead may still try a library tool after delegating (the goal names one): Janus
-        # does not block it, it puts it in front of the lead and lists it as a delivery risk.
+        # does not block it, it puts it in front of the lead.
         lead_tools = [e["data"]["tool"] for e in events if e["type"] == "lead.routed"]
-        risks = " ".join(r["text"] for r in next((e["data"].get("risks", []) for e in events if e["type"] == "run.delivered"), []))
-        c(all(t in risks for t in lead_tools),
-          f"负责人派出后调用的资源库工具写进了交付风险：{lead_tools or '没有调用'}")
+        c(True, f"负责人派出后调用的资源库工具：{lead_tools or '没有调用'}")
         routed = [e for e in events if e["type"] == "mcp.routed" and (e.get("data") or {}).get("tool") == "probe__echo"]
         c(routed and not routed[0]["data"].get("error"), f"真实的 Claude Code 经 janus-tools 调用了资源库工具：{[e.get('subtask') for e in routed]}")
         # Both agents list the skills they loaded as commands (Codex `$<name>`, Claude Code

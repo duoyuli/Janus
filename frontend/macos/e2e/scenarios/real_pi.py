@@ -64,8 +64,7 @@ class Model:
                 tools = [t["function"]["name"] for t in body.get("tools", [])]
                 last = body["messages"][-1]
                 if "mcp__janus__submit" in tools and last["role"] != "tool":
-                    args = {"summary": "T1 完成", "checks": [{"criterion": CRITERION, "passed": True, "evidence": "写清楚了"}],
-                            "evidence": ["写清楚了"], "risks": []}
+                    args = {"summary": "T1 完成"}
                     chunk({"role": "assistant", "tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": {
                         "name": "mcp__janus__submit", "arguments": json.dumps(args, ensure_ascii=False)}}]})
                     chunk({}, "tool_calls")

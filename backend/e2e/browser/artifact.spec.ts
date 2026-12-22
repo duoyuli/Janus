@@ -97,3 +97,41 @@ test("comment on a published page, fill its form and send it all to the agent", 
   expect(message).toContain("评论 3 · 整个页面\n整体再简洁些");
   expect(message).toContain('表单「确认」\n```json\n{\n  "owner": "王五",\n  "plan": "B"\n}\n```');
 });
+
+test("answer the unresolved issues of a delivery one by one on the page Janus lists them on", async ({ page, request }) => {
+  const { path } = await service(request, `/api/runs/${data.run}/artifacts/${data.issues}/1/link`);
+  await page.goto(path);
+  const inner = page.frameLocator("iframe");
+  await expect(inner.locator("h1")).toHaveText("没解决的问题");
+  const listed = inner.locator("fieldset");
+  await expect(listed.first()).toContainText("I1");
+  await expect(listed.first()).toContainText("用户要的就是这样");
+  await expect(listed.last()).toContainText("T2");
+  await shot(page, "issues-light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot(page, "issues-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Nothing filled, nothing to hand in; one of them answered is enough.
+  const add = inner.locator("button[type=submit]");
+  await expect(add).toBeDisabled();
+  const first = listed.first();
+  const name = (await first.locator("input[type=text]").getAttribute("name")) ?? "";
+  expect(name).toMatch(/^I1 ./);
+  await first.getByLabel("要改").first().check();
+  await first.locator("input[type=text]").fill("写上单位");
+  await add.click();
+  await expect.poll(async () => (await frame(page)).comments.length).toBe(1);
+  expect((await frame(page)).comments[0]).toMatchObject({ kind: "form", data: { [name]: ["要改", "写上单位"] } });
+  await expect(page.locator(".comment dd")).toHaveText("要改 · 写上单位");
+  await shot(page, "issues-answered");
+  await page.getByRole("button", { name: "发给 Agent" }).click();
+  await expect(page.locator(".status")).toHaveText(/已发给 Agent/);
+  await expect(add).toBeDisabled();
+
+  const said = (await service(request, `/api/runs/${data.run}`)).events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
+  const message = said.find((t: string) => t.includes("写上单位")) ?? "";
+  expect(message).toContain("用户在 Janus 列的「没解决的问题」");
+  expect(message).toContain(name);
+  expect(message).toContain("要改");
+});

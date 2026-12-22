@@ -24,13 +24,12 @@ def review(ctx, c):
     c("## 结论" not in first["summary"] and "notes.md 写了一份笔记" in first["summary"], "报告的其余部分整篇保留")
     c(first["merge"]["state"] == "merged" and first["changed"] == ["notes.md"],
       f"合并结果和这一轮改的文件（{first['merge']['state']}，{first['changed']}）")
-    c([a["subtask"] for a in first["acceptance"]] == ["T1"] and first["risks"] == [],
-      "交付的风险只放 Janus 查出来的，任务自己的风险留在它的记录里")
+    c(first["issues"] == [] and first["notDone"] == [], "没有没解决的问题，也没有没做成的子任务")
     st = ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "awaiting"
                 and r["review"]["headline"] == first["headline"] and r["review"]["decisions"] == first["decisions"]
-                and r["review"]["changed"] == first["changed"] and r["review"]["merge"] == "merged" and r["review"]["subtasks"] == ["T1"]
-                and all(x["source"] == "janus" for x in r["review"]["signals"]),
-                "交付卡片的结论、改的文件和子任务与服务端一致，要看的事只有 Janus 查出来的", pages=("page talk",))
+                and r["review"]["changed"] == first["changed"] and r["review"]["merge"] == "merged"
+                and r["review"]["unresolved"] == "" and r["review"]["issuesPage"] is None,
+                "交付卡片的结论和改的文件与服务端一致，没有要列的问题", pages=("page talk",))
     if st:
         view = ctx.api("GET", f"{ctx.at(run.id)}/view")
 
@@ -53,18 +52,11 @@ def review(ctx, c):
         audit = ctx.app.until(lambda s: s["run"]["log"] is not None, "审计页读到整份日志", f"open {ctx.owner(run.id)}:{run.id}", "page audit")["run"]
         c(audit["log"] >= len(log), f"应用：审计页读到整份日志（{audit['log']} 条，服务端 {len(log)} 条）")
         ctx.app.do("page talk")
-        # The summary shows a result in brief, its checks and handoffs a click away, as the server says.
-        served_folds = {r["id"]: (r.get("summary"), r.get("open")) for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "post"}
-        drawn_folds = {r["id"]: ((r["folded"] or {}).get("summary"), (r["folded"] or {}).get("open"))
-                       for r in st["run"]["conversations"]["member:lead"]["rows"] if r["kind"] == "post"}
-        result = next(r["id"] for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "post" and r["post"]["kind"] == "result")
-        c(drawn_folds == served_folds and served_folds[result][1] is False,
-          f"应用：摘要档里交结果的卡片先收起逐条验证，和服务端一致（{served_folds[result]}）")
         topics = {k: [post(p) for p in v] for k, v in view["feed"]["topics"].items()}
         c(st["run"]["topics"] == topics and [p["kind"] for p in topics["T1"]] == ["start", "result"],
           f"应用：T1 的话题和服务端一致：开工、交结果（{[p['kind'] for p in st['run']['topics'].get('T1', [])]}）")
         c(st["run"]["mentions"] == len(view["feed"]["mentions"]) == 1, "应用：「@你」只有等你验收的这一件")
-        # A subtask opens beside the conversation with the lead, its session, topic and checks with it;
+        # A subtask opens beside the conversation with the lead, its session and topic with it;
         # closed, the conversation has the page to itself again.
         focus = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T1", f"shot {run.id}-focus")["run"]
         c(focus["panel"] == "subtask:T1" and drawn(ctx.app.picture(f"{run.id}-focus")),
@@ -81,35 +73,9 @@ def review(ctx, c):
           f"应用：任务标题的状态和成员栏每个成员的一行与服务端一致（{st['run']['capsule']}，{st['run']['members']}）")
         c(st["run"]["audit"] == view["audit"] and len(view["audit"]) == 5 and all(r["ok"] for r in view["audit"]),
           f"应用：审计页的五条系统规则与服务端一致，都满足（{[r['note'] for r in st['run']['audit']]}）")
-        rows = [{"subtask": t["subtask"], "metrics": t["metrics"], "markers": t["markers"], "open": t["needsAttention"],
-                 "strength": t["strength"]["text"]} for t in view["delivery"]["subtasks"]]
-        rv = st["run"]["review"]
-        c(rv["facts"] == view["delivery"]["facts"] and rv["rows"] == rows and rows[0]["metrics"],
-          f"应用：交付的一行数字和每个子任务的一行（通过数、方法计数、标记、是否展开、证据强度）与服务端一致（{rv['facts']}，{rv['rows']}）")
-        # Each check line is written once in the view, its method once too, and named by place where
-        # it shows: the app holds the same lines in the result card, the audit page and the subtask's
-        # trace (by event), on the subtask page (its rows) and in each delivery row.
-        view = ctx.api("GET", f"{ctx.at(run.id)}/view")
-        table, methods = view["checkLines"], view["checkMethods"]
-
-        def line(i):
-            x = table[i]
-            m = methods[x["method"]]
-            return {"mark": x["mark"], "method": m["text"], "help": m["help"], "criterion": x["criterion"],
-                    "evidence": x["evidence"], "voice": x["voice"]}
-        want = {"byEvent": {seq: [line(i) for i in ids] for seq, ids in view["checks"].items()},
-                "evidence": {t: [line(r["line"]) for r in e["rows"]] for t, e in view["evidence"].items()},
-                "delivery": {r["subtask"]: [line(i) for i in r["lines"]] for r in view["delivery"]["subtasks"]}}
-        shown = sum(len(x) for x in want["byEvent"].values()) + sum(len(x) for x in want["evidence"].values()) \
-            + sum(len(x) for x in want["delivery"].values())
-        lines = ctx.app.until(lambda s: s["run"]["loaded"] and s["run"]["checkLines"] == want, "应用的验收行和服务端一致",
-                              f"open {ctx.owner(run.id)}:{run.id}", "page talk")["run"]["checkLines"]
-        c(lines == want and len(want["byEvent"]) >= 2 and want["evidence"]["T1"] and want["delivery"]["T1"]
-          and len(table) < shown and len(methods) <= len(table),
-          f"应用：交结果的卡片、审计页、子任务页和交付每一行的验收与服务端逐条一致；视图里每行只写一次（{len(table)} 行，显示在 {shown} 处，方法 {len(methods)} 种）")
-        # Wide enough for the subtask page's acceptance card to sit beside its conversation.
+        # Wide enough for the subtask page's criteria to sit beside its conversation.
         for page in ("subtask:T1", "audit"):
-            name = f"{run.id}-checks-{page.replace(':', '-')}"
+            name = f"{run.id}-wide-{page.replace(':', '-')}"
             ctx.app.do("size 1500x1000", f"open {ctx.owner(run.id)}:{run.id}", f"page {page}", f"shot {name}", "size 1000x800")
             c(drawn(ctx.app.picture(name)), f"应用：{page} 页画出来了（{name}.png）")
 
@@ -120,12 +86,10 @@ def review(ctx, c):
     run.act("message", text="再补一份说明 [write extra.md]", member="lead")
     wait(lambda: len(run.has("run.delivered")) >= 2, "第二次交付")
     second = run.has("run.delivered")[1]["data"]
-    c(second["changed"] == ["extra.md"] and second["leadEdits"] == ["extra.md"] and second["acceptance"] == [],
-      f"第二次交付只含这一轮：负责人自己改的文件，没有上一轮的子任务（{second['changed']}，{second['acceptance']}）")
+    c(second["changed"] == ["extra.md"], f"第二次交付只含这一轮：负责人自己改的文件（{second['changed']}）")
     ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("n") == 2 and r["review"]["stage"] == "awaiting"
-           and r["review"]["requests"] == ["再补一份说明 [write extra.md]"] and r["review"]["changed"] == second["changed"]
-           and r["review"]["subtasks"] == [] and [x["source"] for x in r["review"]["signals"]] == ["janus"],
-           "第二次交付：引用你的追加要求，只列这一轮改的文件，负责人自己改的文件列在要看的事里", pages=("talk",))
+           and r["review"]["changed"] == second["changed"],
+           "第二次交付：只列这一轮改的文件", pages=("talk",))
 
     # A new goal from the goal's sheet: it reaches the lead as its own /goal command, and the page
     # shows it as the goal now.

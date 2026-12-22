@@ -166,26 +166,14 @@ TEXTS = {
         "results": {
             "T1": {"thought": "The endpoint will stream, so this should be a generator over the csv module rather than one big string.",
                    "plan": ["Read ledger/models.py", "Write ledger/export.py", "Add unit tests", "Run the tests"],
-                   "summary": "Added `ledger/export.py`: `invoice_rows()` yields CSV lines from any iterable of invoices, header first.",
-                   "handoff": "Call `invoice_rows(invoices)`. It is a generator, so the endpoint can pass it straight to a streaming response.",
-                   "checks": [{"method": "test", "evidence": "pytest tests/test_export.py::test_amounts_keep_two_decimals: passed"},
-                              {"method": "test", "evidence": "pytest tests/test_export.py::test_fields_are_escaped: passed"}],
-                   "evidence": ["pytest tests/test_export.py -q: 2 passed in 0.08s"]},
+                   "summary": "Added `ledger/export.py`: `invoice_rows()` yields CSV lines from any iterable of invoices, header first."},
             "T2": {"thought": "Count first so an oversized range fails before any row is sent.",
                    "plan": ["Read ledger/api.py", "Add the export route", "Add API tests", "Run the tests"],
-                   "summary": "`GET /invoices/export?start=&end=` streams the CSV and answers 422 above 10,000 rows.",
-                   "handoff": "The cap is in ledger/api.py. The 422 body names the limit.",
-                   "checks": [{"method": "inspection", "evidence": "The handler returns StreamingResponse(invoice_rows(...)); nothing is collected into a list"},
-                              {"method": "test", "evidence": "pytest tests/test_api.py::test_export_cap: passed"}],
-                   "evidence": ["pytest tests/test_api.py -q: 3 passed in 0.41s"],
-                   "risks": ["The 10,000-row cap is a guess; large customers may need paging"]},
+                   "summary": "`GET /invoices/export?start=&end=` streams the CSV and answers 422 above 10,000 rows."},
             "T3": {"thought": "The docs need the column list; the changelog needs one line.",
                    "plan": ["Read docs/api.md", "Document GET /invoices/export", "Add the changelog entry", "Check the links"],
                    "summary": "Documented `GET /invoices/export` in docs/api.md and added a changelog entry.",
-                   "checks": [{"method": "inspection", "evidence": "Read the new section: both parameters, the columns and the 422 answer are there"},
-                              {"method": "command", "evidence": "git diff --stat CHANGELOG.md: 1 insertion under Unreleased"}],
-                   "evidence": ["markdownlint docs/api.md: no issues"],
-                   "command": "markdownlint docs/api.md CHANGELOG.md"},
+                   "command": "markdownlint docs/api.md CHANGELOG.md", "output": "markdownlint docs/api.md: no issues"},
         },
         # The critiques of the main run, by round: C1 and C2 of the endpoint, C3 of the whole result.
         "critiques": {
@@ -227,10 +215,8 @@ TEXTS = {
              "description": "Check every link in the guide yourself.", "accept": ["Every link in the guide resolves"]},
         ],
         "hand_results": {
-            "H1": {"summary": "Fixed 6 broken links in docs/onboarding.md.", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
-                   "evidence": ["lychee docs/onboarding.md: 23 OK, 0 errors"]},
-            "H2": {"summary": "All 23 links resolve.", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
-                   "evidence": ["lychee docs/onboarding.md: 23 OK, 0 errors"]},
+            "H1": {"summary": "Fixed 6 broken links in docs/onboarding.md."},
+            "H2": {"summary": "All 23 links resolve."},
         },
         # The steward: a Downloads folder it reads, what the person said in Claude
         # Code, and three exchanges. `files` are the folder's; `said` the person's session lines.
@@ -284,26 +270,14 @@ TEXTS = {
         "results": {
             "T1": {"thought": "接口要流式输出，所以这里用 csv 模块写成生成器，不拼一个大字符串。",
                    "plan": ["读 ledger/models.py", "写 ledger/export.py", "补单元测试", "运行测试"],
-                   "summary": "新增 `ledger/export.py`：`invoice_rows()` 从任意一组发票逐行生成 CSV，第一行是表头。",
-                   "handoff": "调用 `invoice_rows(invoices)`。它是生成器，接口可以直接交给流式响应。",
-                   "checks": [{"method": "test", "evidence": "pytest tests/test_export.py::test_amounts_keep_two_decimals：通过"},
-                              {"method": "test", "evidence": "pytest tests/test_export.py::test_fields_are_escaped：通过"}],
-                   "evidence": ["pytest tests/test_export.py -q：2 passed in 0.08s"]},
+                   "summary": "新增 `ledger/export.py`：`invoice_rows()` 从任意一组发票逐行生成 CSV，第一行是表头。"},
             "T2": {"thought": "先数行数，范围过大时在输出第一行之前就拒绝。",
                    "plan": ["读 ledger/api.py", "加导出路由", "补接口测试", "运行测试"],
-                   "summary": "`GET /invoices/export?start=&end=` 流式返回 CSV，超过 10,000 行时返回 422。",
-                   "handoff": "上限写在 ledger/api.py 里，422 的响应里写明了上限。",
-                   "checks": [{"method": "inspection", "evidence": "处理函数返回 StreamingResponse(invoice_rows(...))，没有把行收集成列表"},
-                              {"method": "test", "evidence": "pytest tests/test_api.py::test_export_cap：通过"}],
-                   "evidence": ["pytest tests/test_api.py -q：3 passed in 0.41s"],
-                   "risks": ["10,000 行的上限是估的，大客户可能需要分页"]},
+                   "summary": "`GET /invoices/export?start=&end=` 流式返回 CSV，超过 10,000 行时返回 422。"},
             "T3": {"thought": "文档要列出各列，更新记录加一行。",
                    "plan": ["读 docs/api.md", "写 GET /invoices/export 的说明", "加更新记录", "检查链接"],
                    "summary": "在 docs/api.md 里写明了 `GET /invoices/export`，并加了一条更新记录。",
-                   "checks": [{"method": "inspection", "evidence": "读了新增的一节：两个参数、各列和 422 的响应都写了"},
-                              {"method": "command", "evidence": "git diff --stat CHANGELOG.md：Unreleased 下新增 1 行"}],
-                   "evidence": ["markdownlint docs/api.md：没有问题"],
-                   "command": "markdownlint docs/api.md CHANGELOG.md"},
+                   "command": "markdownlint docs/api.md CHANGELOG.md", "output": "markdownlint docs/api.md：没有问题"},
         },
         "critiques": {
             "C1": {"thought": "在干净的目录里跑全部测试，再拿一次真实导出和数据库比对。",
@@ -343,10 +317,8 @@ TEXTS = {
              "description": "自己把指南里的每个链接检查一遍。", "accept": ["指南里的每个链接都能打开"]},
         ],
         "hand_results": {
-            "H1": {"summary": "修好了 docs/onboarding.md 里的 6 个失效链接。", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
-                   "evidence": ["lychee docs/onboarding.md：23 OK，0 errors"]},
-            "H2": {"summary": "23 个链接都能打开。", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
-                   "evidence": ["lychee docs/onboarding.md：23 OK，0 errors"]},
+            "H1": {"summary": "修好了 docs/onboarding.md 里的 6 个失效链接。"},
+            "H2": {"summary": "23 个链接都能打开。"},
         },
         "steward": {
             "folder": "下载",
@@ -381,7 +353,7 @@ def content(t):
         d = dict(r, files=FILES.get(tid, {}), tokens=TOKENS[tid], context=CONTEXT[tid], cost=COST[tid], seconds=SECONDS.get(tid, 2))
         command = d.pop("command", None)
         if command:
-            d["commands"] = [{"title": command, "output": r["evidence"][0]}]
+            d["commands"] = [{"title": command, "output": d.pop("output")}]
         subtasks[tid] = d
     critiques = {}
     for cid, r in t["critiques"].items():

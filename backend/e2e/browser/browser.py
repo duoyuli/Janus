@@ -3,7 +3,7 @@
 (docs/operations/20261206-e2e_tests.md#browser_e2e).
 
 Starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,
-makes a chat that published a page, then runs the Playwright tests beside this script against it.
+makes a chat that published a page and a run delivered with issues not resolved, then runs the Playwright tests beside this script against it.
 Playwright drives the Chrome installed on this Mac; it downloads no browser. Its packages are
 installed here (`node_modules`, not in the repository) when missing or not what the lock file says.
 
@@ -22,7 +22,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from lib import ADDR, Ctx, Failure, Registry, Server, build_server, local_token, lower_priority, machine_lock, real_node, say, scratch, stand_in_runtimes  # noqa: E402
+from lib import ADDR, Ctx, Failure, Registry, Server, build_server, local_token, lower_priority, machine_lock, real_node, say, scratch, stand_in_runtimes, subtask  # noqa: E402
 
 
 def install():
@@ -34,11 +34,19 @@ def install():
 
 
 def prepare(ctx):
-    """A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form."""
+    """A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form. And a
+    run delivered with an issue not resolved and a subtask that failed, which Janus lists on a page of its own."""
     chat = ctx.open_chat(ctx.team("artifact", members=("m1",)).member("m1"))
     chat.act("message", member="lead", text="[artifact] 做一份季度报告")
     published = chat.wait_event("artifact.published")["data"]
-    return {"artifactChat": chat.id, "artifact": published["artifact"]}
+    team = ctx.team("unresolved", members=("m1", "m2"), script={
+        "T1": ["write:notes.md"], "T2": ["fail", "work-fail"], "C1": ["find"], "C2": ["still"], "lead-told": ["decline:I1"]})
+    run = team.run("写一份笔记")
+    run.orchestrate(subtask("T1", team.member("m1")), subtask("T2", team.member("m2")))
+    run.read_board(lambda b: "[完成] T1" in b and "[失败] T2" in b)
+    run.finish("## 结论\n笔记写好了")
+    page = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["page"]["issuesPage"]
+    return {"artifactChat": chat.id, "artifact": published["artifact"], "run": run.id, "issues": page["artifact"]}
 
 
 def main():

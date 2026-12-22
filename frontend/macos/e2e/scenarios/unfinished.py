@@ -10,6 +10,7 @@ import subprocess
 
 from lib import read_file, subtask
 from scenarios import scenario
+from scenarios.artifacts import page_html
 
 
 def _head(repo):
@@ -49,9 +50,10 @@ def unfinished(ctx, c):
     c(review["held"] and review["mergeWaits"] and review["accept"]["label"] == "放进分支并验收"
       and view["page"]["git"]["to"] == f"结果还没放进 {branch}：有没完成的",
       f"服务端：交付卡片的按钮是「放进分支并验收」，右栏写结果还没放进分支（{review['accept']}，{view['page']['git']['to']}）")
-    c(any(s["serious"] for s in review["signals"] if s.get("subtask") == "T1")
-      and not any(s["serious"] for s in review["signals"] if s.get("subtask") == "T2"),
-      f"服务端：T1 的提醒算重的，T2 没有重的提醒（{[(s['kind'], s.get('subtask'), s['serious']) for s in review['signals']]}）")
+    page = view["page"]["issuesPage"]
+    listed = page_html(ctx, run.id, page)[1] if page else ""
+    c(review["unresolved"] == "1 个子任务失败" and "T1" in listed and "没有做成" in listed and "T2" not in listed,
+      f"服务端：交付卡片只写一行「1 个子任务失败」，是哪一个在 Janus 发布的页面上，没提已完成的 T2（{review['unresolved']}，{page}）")
     entry = next(e for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"] if e["run"] == run.id)
     c(entry["sub"] == "1 个子任务失败，还没放进你的分支：看过后验收就放进去",
       f"服务端：收件箱写明几个子任务失败、结果还没放进分支（{entry['sub']!r}）")
@@ -59,10 +61,11 @@ def unfinished(ctx, c):
     c(entry["tone"] == "amber" and row["label"] == {"text": "已交付 · 有没完成的", "tone": "amber"},
       f"服务端：收件箱这一条和任务列表里这一行也是橙色的「已交付 · 有没完成的」（{entry['tone']}，{row['label']}）")
     st = ctx.ui(c, run.id, lambda r, s: r["capsule"] == "已交付 · 有没完成的" and r["capsuleTone"] == "amber"
-                and [x["serious"] for x in r["review"]["signals"]] == [x["serious"] for x in review["signals"]]
+                and r["review"]["unresolved"] == review["unresolved"]
+                and r["review"]["issuesPage"]["artifact"] == page["artifact"]
                 and r["review"]["accept"] == "放进分支并验收" and r["review"]["mergeWaits"]
                 and r["review"]["mergeNote"] == merge["note"] and r["git"]["to"] == view["page"]["git"]["to"],
-                "状态胶囊是橙色的「已交付 · 有没完成的」，交付卡片上重的提醒排在前面，合并说明画成提醒，按钮是「放进分支并验收」，右栏写结果还没放进分支，和服务端一致",
+                "状态胶囊是橙色的「已交付 · 有没完成的」，交付卡片上一行写着有几个没做成、下面是列出它们的页面，合并说明画成提醒，按钮是「放进分支并验收」，右栏写结果还没放进分支，和服务端一致",
                 pages=("talk",))
     if st:
         inbox = ctx.app.until(lambda s: any(e["run"] == run.id and e["sub"] == entry["sub"] for e in s["pending"]),
@@ -89,8 +92,8 @@ def unfinished(ctx, c):
       f"只有轻提醒时交付就合并进分支（{done['merge']}）")
     light = ctx.api("GET", f"{ctx.at(clean.id)}/view?lang=zh")
     c(light["capsule"]["text"] == "已交付 · 等你验收" and light["review"]["unfinished"]["failed"] == 0
-      and light["review"]["signals"] and not any(s["serious"] for s in light["review"]["signals"]),
-      f"服务端：只有轻提醒时照常「已交付 · 等你验收」，提醒都不算重的（{light['capsule']}）")
+      and light["review"]["critiqueNote"] == "挑错的和做的是同一种 Agent" and "unresolved" not in light["review"] and not light["page"]["issuesPage"],
+      f"服务端：只有轻提醒时照常「已交付 · 等你验收」，提醒写在结果去向旁边，没有列问题的页面（{light['capsule']}，{light['review']['critiqueNote']}）")
     ctx.ui(c, clean.id, lambda r, s: r["capsule"] == "已交付 · 等你验收" and r["capsuleTone"] != "amber"
-           and r["review"]["accept"] == "看过了，验收" and not r["review"]["mergeWaits"],
-           "只有轻提醒时状态胶囊照常，不变橙色，按钮是「看过了，验收」", pages=("talk",))
+           and r["review"]["accept"] == "验收" and not r["review"]["mergeWaits"],
+           "只有轻提醒时状态胶囊照常，不变橙色，按钮是「验收」", pages=("talk",))

@@ -1,10 +1,15 @@
-// What the browser tests share: the chat browser.py made, the service read as the Mac app reads
+// What the browser tests share: the chat and the run browser.py made, the service read as the Mac app reads
 // it, and pictures.
 
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { join } from "node:path";
 
-export const data = JSON.parse(process.env.JANUS_BROWSER_DATA ?? "{}") as { artifactChat: string; artifact: string };
+export const data = JSON.parse(process.env.JANUS_BROWSER_DATA ?? "{}") as {
+  artifactChat: string;
+  artifact: string;
+  run: string;
+  issues: string;
+};
 const shots = join(process.env.JANUS_BROWSER_REPORT ?? "/tmp", "shots");
 
 /** What the service answers, asked as the Mac app asks: Playwright's own requests carry no

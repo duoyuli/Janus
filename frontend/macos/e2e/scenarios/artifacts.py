@@ -12,6 +12,12 @@ def opened(st):
     return [u for u in st.get("opened", []) if "/artifact/" in u]
 
 
+def page_html(ctx, run, card):
+    """Where the page of `card` opens in the browser, and what it says."""
+    link = ctx.api("GET", f"{ctx.at(run)}/artifacts/{card['artifact']}/{card['version']}/link")["path"]
+    return link, http(ctx.addr, "GET", f"{link}index.html", raw=True, local=False)[1].decode()
+
+
 @scenario("artifacts")
 def artifacts(ctx, c):
     """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，只开这一版；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片和旧外壳都写着已有新版本；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论（浏览器里的评论和表单见 Web 端到端测试的 artifact）"""
@@ -109,7 +115,7 @@ def artifacts(ctx, c):
     c(any(e["data"].get("text") == said for e in h.has("user.message")), "外壳发来的评论和表单作为一条用户消息发给发布它的 Agent，写明是哪一页的哪一版、评论在哪里")
     ctx.api("DELETE", ctx.at(chat))
 
-    # A team's lead whose delivery is a report publishes it; the delivery card lists and opens it.
+    # A team's lead whose delivery is a report publishes it: the delivery card is the conclusion and the page's card.
     run = t.run("写一份季度报告")
     run.lead()
     delivered = run.finish("## 结论\n季度报告写好了，见报告「季度报告」。 [artifact]")["data"]
@@ -117,11 +123,14 @@ def artifacts(ctx, c):
     c(report["version"] == 1 and "季度报告" in delivered["headline"], f"负责人把报告发布成 Artifact，回复只写结论（{delivered['headline']}）")
     changes = ctx.api("GET", f"{ctx.at(run.id)}/view")["page"]["changes"]
     served = changes["reports"]
-    c(served == [{"artifact": report["artifact"], "version": 1, "title": "季度报告"}], f"服务端：交付列出负责人这一轮发布的报告（{served}）")
-    c(changes["reportOnly"], "服务端：这一轮只交付了报告，卡片用报告呈现结果")
+    c([(x["artifact"], x["version"], x["title"]) for x in served] == [(report["artifact"], 1, "季度报告")] and served[0]["meta"].startswith("v1 · "),
+      f"服务端：交付列出负责人这一轮发布的报告，和对话里的卡片一样（{served}）")
+
+    def shown(cards):
+        return [{k: x[k] for k in ("artifact", "version", "title")} for x in cards]
     if ctx.app:
         link = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{report['artifact']}/1/link")["path"]
-        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served and r["review"].get("reportOnly") and r["review"]["conclusion"] is None, "交付卡片用报告代替结论，列出的报告和服务端一致", pages=("page talk",))
+        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == shown(served) and r["review"]["headline"] == delivered["headline"], "交付卡片是结论加报告的卡片，和服务端一致", pages=("page talk",))
         st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s)), "负责人发布报告后应用在浏览器里打开它")
         c(True, "应用：负责人发布的报告也自动在浏览器里打开")
         before = len(opened(st))
@@ -131,16 +140,29 @@ def artifacts(ctx, c):
         ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", f"shot {run.id}-report")
         c(drawn(ctx.app.picture(f"{run.id}-report")), f"应用：带报告的交付卡片画出来了（{run.id}-report.png）")
 
-    # Beside other work a page may be anything, so the card keeps the lead's conclusion.
+    # Beside other work: the same card. A small code change with no page is as good a delivery.
     t = ctx.team("artifacts-beside", members=("m1",))
     run = t.run("做一个原型")
     run.orchestrate(subtask("T1", t.member("m1")))
     run.read_board(lambda b: "[完成] T1" in b)
     delivered = run.finish("## 结论\n原型做好了，支付还没接。 [artifact]")["data"]
     changes = ctx.api("GET", f"{ctx.at(run.id)}/view")["page"]["changes"]
-    c(len(changes["reports"]) == 1 and not changes["reportOnly"], "服务端：有子任务的一轮列出负责人发布的页面，不算只交付了报告")
+    c(len(changes["reports"]) == 1, "服务端：有子任务的一轮也列出负责人发布的页面")
     if ctx.app:
-        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == changes["reports"] and not r["review"]["reportOnly"]
-               and r["review"]["conclusion"] == delivered["headline"], "有子任务时交付卡片照常显示负责人的结论，页面列在下面", pages=("page talk",))
+        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == shown(changes["reports"])
+               and r["review"]["headline"] == delivered["headline"], "有子任务时交付卡片也是结论加页面的卡片", pages=("page talk",))
         ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", f"shot {run.id}-beside")
         c(drawn(ctx.app.picture(f"{run.id}-beside")), f"应用：结论和页面都在的交付卡片画出来了（{run.id}-beside.png）")
+
+    t = ctx.team("artifacts-none", members=("m1",), script={"T1": ["write:notes.md"]})
+    run = t.run("改一处代码")
+    run.orchestrate(subtask("T1", t.member("m1")))
+    run.read_board(lambda b: "[完成] T1" in b)
+    delivered = run.finish("## 结论\n改好了。")["data"]
+    page = ctx.api("GET", f"{ctx.at(run.id)}/view")["page"]
+    c(page["changes"]["reports"] == [] and page["issuesPage"] is None and page["changes"]["diff"] and not run.has("artifact.published"),
+      "只改了代码的交付没有页面，也没有要列的问题")
+    if ctx.app:
+        ctx.ui(c, run.id, lambda r, s: r.get("review") and r["review"]["reports"] == [] and r["review"]["issuesPage"] is None
+               and r["review"]["headline"] == delivered["headline"] and r["review"]["files"] == page["changes"]["files"] != "",
+               "只改了代码的交付卡片是结论加看改动", pages=("page talk",))

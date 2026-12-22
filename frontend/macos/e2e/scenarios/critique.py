@@ -4,13 +4,15 @@ stays on the delivery; and a critique starts ahead of the queue within a run's c
 
 import os
 
-from lib import read_file, subtask
+from app import drawn
+from lib import http, read_file, subtask, wait
 from scenarios import scenario
+from scenarios.artifacts import opened, page_html
 
 
 @scenario("critique")
 def critique(ctx, c):
-    """交付前挑错：改了成果的任务，负责人说完结论之后先由没做这件事的人在新会话里挑错，找到的问题发回做它的人在原会话改，再挑一轮；负责人写明不改的问题仍算没解决，列在交付里，结果先不放进分支；成果没改过的任务直接交付。应用里挑错的子任务、问题在哪一步和交付的提醒都和服务端一致"""
+    """交付前挑错：改了成果的任务，负责人说完结论之后先由没做这件事的人在新会话里挑错，找到的问题发回做它的人在原会话改，再挑一轮；负责人写明不改的问题仍算没解决，由 Janus 列成一页，用户可以在页面上逐条回复，结果先不放进分支；成果没改过的任务直接交付。应用里挑错的子任务、问题在哪一步和交付卡片都和服务端一致"""
     t = ctx.team("critique", members=("m1", "m2"),
                  script={"T1": ["write:notes.md"], "C1": ["find:T1 find"], "C2": ["still:I2"], "lead-told": ["decline:I2", "ok"]})
     m = t.member
@@ -19,10 +21,10 @@ def critique(ctx, c):
     run.read_board(lambda b: "[完成] T1" in b)
     c(not run.has("critique.opened"), "负责人还没说完结论时不挑错")
     delivered = run.finish("## 结论\n笔记写好了")["data"]
-    opened = [e["data"]["subtasks"][0] for e in run.has("critique.opened")]
+    rounds = [e["data"]["subtasks"][0] for e in run.has("critique.opened")]
     first = run.has("attempt.started", subtask="C1")[0]
-    c([x["id"] for x in opened] == ["C1", "C2"] and opened[0]["member"] != m("m1"),
-      f"挑错两轮，由没做 T1 的人来做（{[(x['id'], x['member']) for x in opened]}）")
+    c([x["id"] for x in rounds] == ["C1", "C2"] and rounds[0]["member"] != m("m1"),
+      f"挑错两轮，由没做 T1 的人来做（{[(x['id'], x['member']) for x in rounds]}）")
     c(first["data"]["session"] not in [e["data"]["session"] for e in run.has("attempt.started") if e["seq"] != first["seq"]],
       "每一轮挑错都是新会话")
     raised = [e["data"] for e in run.has("issue.raised")]
@@ -41,17 +43,41 @@ def critique(ctx, c):
 
     view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
     pills = {x["id"]: x["pill"]["text"] for x in view["subtasks"]}
-    issues = {t: [(i["id"], i["pill"]["text"], i.get("reason", "")) for i in e["issues"]] for t, e in view["evidence"].items() if e["issues"]}
-    c(issues["T1"] == [("I1", "已解决", "")] and issues["C1"] == [("I1", "已解决", ""), ("I2", "负责人不改", "用户要的就是这样")],
+    issues = {t: [(i["id"], i["pill"]["text"], i["detail"]) for i in e["issues"]] for t, e in view["page"]["subtasks"].items() if e.get("issues")}
+    c([x[:2] for x in issues["T1"]] == [("I1", "已解决")] and [x[:2] for x in issues["C1"]] == [("I1", "已解决"), ("I2", "负责人不改")]
+      and issues["C1"][1][2].endswith("负责人不改：用户要的就是这样"),
       f"服务端：T1 和挑错 C1 的页上都写着问题到了哪一步（{issues}）")
-    signals = [(s["kind"], s["serious"]) for s in view["review"]["signals"] if s["kind"] == "issue"]
-    c(signals == [("issue", True)] and view["capsule"]["text"] == "已交付 · 有没完成的" and "挑错 2 轮" in view["delivery"]["facts"],
-      f"服务端：交付的提醒里有没解决的问题，算重的（{signals}，{view['capsule']['text']}，{view['delivery']['facts']}）")
+    page = view["page"]["issuesPage"]
+    c(view["review"]["unresolved"] == "1 个问题没解决" and view["capsule"]["text"] == "已交付 · 有没完成的" and page
+      and not view["page"]["changes"]["reports"], f"服务端：交付卡片写「1 个问题没解决」和 Janus 发布的页面，不算成果（{page}）")
+    link, html = page_html(ctx, run.id, page)
+    c(left[0]["what"] in html and left[0]["basis"] in html and "用户要的就是这样" in html and left[0]["id"] in html,
+      "打开这一页，能看到问题的原文、依据和负责人不改的理由")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["pill"] for x in r["subtasks"]} == pills
-           and {t: [(i["id"], i["pill"], i["reason"]) for i in e] for t, e in r["issues"].items()} == issues
-           and r["review"]["facts"] == view["delivery"]["facts"]
-           and [x["text"] for x in r["review"]["signals"]] == [x["text"] for x in view["review"]["signals"]],
-           "子任务、问题和交付的提醒和服务端一致", pages=("talk", "plan", "subtask:T1", "subtask:C1"))
+           and {t: [(i["id"], i["pill"], i["detail"]) for i in e] for t, e in r["issues"].items()} == issues
+           and r["review"]["unresolved"] == view["review"]["unresolved"] and r["review"]["issuesPage"]["artifact"] == page["artifact"],
+           "子任务、问题和交付卡片和服务端一致", pages=("talk", "plan", "subtask:T1", "subtask:C1", "audit"))
+    if ctx.app:
+        st = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk")
+        c(not any(page["artifact"] in u for u in opened(st)), "应用：Janus 列问题的页面不自动打开")
+        st = ctx.app.until(lambda s: any(page["artifact"] in u for u in opened(s)), "点卡片上的「打开」", "report-open issues")
+        c(opened(st)[-1].endswith(link), "应用：交付卡片上的「打开」在浏览器里打开这一页")
+        for look in ("light", "dark"):
+            for at in ("talk", "audit"):
+                shot = f"{run.id}-{at}-{look}"
+                ctx.app.do(f"appearance {look}", f"page {at}", f"shot {shot}")
+                c(drawn(ctx.app.picture(shot)), f"应用：{at} 页的 {look} 外观画出来了（{shot}.png）")
+        ctx.app.do("appearance system", "page talk")
+    # The person answers one of them on the page: the lead gets the issue's id and words with the answer, and
+    # nothing is settled or merged by it.
+    name = f"{left[0]['id']} {left[0]['what']}"
+    answer = {"comments": [{"kind": "form", "label": "没解决的问题", "data": {name: ["要改", "写上单位"]}}]}
+    http(ctx.addr, "POST", link, answer, local=False, headers={"Origin": f"http://{ctx.addr}"})
+    told = wait(lambda: [e["data"]["text"] for e in run.has("user.message", to="lead") if "写上单位" in e["data"].get("text", "")], "负责人收到回复")
+    c(name in told[0] and "要改" in told[0] and told[0].startswith("用户在 Janus 列的「没解决的问题」"), f"回复送到负责人，写明是哪一条（{told[0]}）")
+    c(len(run.has("issue.resolved")) == 1 and not run.has("run.merged") and not os.path.exists(f"{t.repo}/notes.md"),
+      "回复不改问题的状态，也不触发合并")
+    wait(lambda: ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["review"]["stage"] == "awaiting", "负责人答完这条回复")
     run.act("accept")
     run.wait_status("accepted")
     c(read_file(f"{t.repo}/notes.md") == "T1\nT1\n", "验收后结果带着这个问题放进分支")
