@@ -34,7 +34,7 @@ struct SheetRouter: View {
         case .agent(let d): AgentEditor(store: store, agents: agents, draft: d)
         case .skill(let d): SkillEditor(store: store, library: library, draft: d)
         case .mcp(let e):
-            McpEditor(store: store, library: library, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { library.removeMcp(i) } })
+            McpEditor(store: store, library: library, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { library.remove(i) } })
         case .proposal: ProposalSheetView(store: store)
         case .stewardDraft(let id):
             let projects = steward.view?["projects"] ?? .null

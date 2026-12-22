@@ -7,7 +7,7 @@ import SwiftUI
 /// Adding or editing an MCP server. The server is a form or, switched at the top, the same server
 /// as JSON in Claude Code's `.mcp.json` shape: a valid edit there is the form's at once, and one
 /// that isn't keeps the editor from going back to the form or saving. What the server is for stays
-/// below either. Every server is for every digital employee, through the MCP router. A new server's JSON may hold several servers (a README's
+/// below either. A new server's JSON may hold several servers (a README's
 /// `mcpServers`); saving adds them all. Values show and change like the rest of the server: they
 /// are read when the editor opens and sent as they stand.
 // @project-doc docs/domains/20261116-resource_library.md#mcp
@@ -52,22 +52,19 @@ package struct McpEditor: View {
     }
 
     package var body: some View {
-        SheetLayout(title: d.name.isEmpty ? (item == nil ? L.text("添加 MCP 服务器") : L.text("MCP 服务器")) : d.name,
-                    subtitle: item == nil ? L.text("填表单，或切到 JSON 贴 README 里的配置") : "") {
-            IconTile(symbol: d.transport == .stdio ? "terminal" : "globe", tint: .secondary, size: 40)
+        SheetLayout(title: d.name.isEmpty ? (item == nil ? L.text("添加 MCP 服务器") : L.text("MCP 服务器")) : d.name) {
+            EmptyView()
         } trailing: {
-            Picker(L.text("编辑方式"), selection: Binding(get: { mode }, set: switchTo)) {
-                Text(L.text("表单")).tag(Mode.form)
-                Text("JSON").tag(Mode.json)
+            Segmented([Mode.form, .json], selection: Binding(get: { mode }, set: switchTo), label: L.text("编辑方式")) { m in
+                m == .form ? L.text("表单") : "JSON"
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
         } content: {
-            VStack(alignment: .leading, spacing: 14) {
-                if !note.isEmpty { Note(text: note, tone: .blue) }
+            VStack(alignment: .leading, spacing: 18) {
+                if !note.isEmpty { Note(text: note) }
                 if mode == .json { jsonFields } else { formFields }
                 if several.isEmpty {
-                    field(L.text("描述"), hint: L.text("可选：它做什么、什么时候用。经 MCP 路由时，Agent 在 janus-tools 的说明里读到它。")) {
-                        TextField(L.text("例如：店里的数据库，只读"), text: $d.description).field()
+                    FormField(L.text("什么时候用"), hint: L.text("可以不填。Agent 靠它判断要不要用这个服务器。")) {
+                        TextField(L.text("例如：店里的数据库，只读"), text: $d.description).field().accessibilityLabel(L.text("什么时候用"))
                     }
                 }
             }
@@ -76,7 +73,7 @@ package struct McpEditor: View {
             SheetActions(primary: several.isEmpty ? L.text("保存") : L.text("添加 \(several.count) 个服务器"), dirty: d != start.draft || text != start.text,
                          busy: saving, disabled: !bad.isEmpty, help: bad) { save() }
         }
-        .frame(minWidth: 620, idealWidth: 680, minHeight: 440, idealHeight: 560)
+        .frame(minWidth: 580, idealWidth: 640, minHeight: 440, idealHeight: 560)
         .onAppear {
             d = start.draft
             line = start.line
@@ -88,66 +85,43 @@ package struct McpEditor: View {
     // MARK: Parts
 
     @ViewBuilder private var formFields: some View {
-        field(L.text("名称"), hint: L.text("字母、数字、- 和 _，Agent 用这个名字称呼它")) {
-            TextField(L.text("例如 github"), text: $d.name).field()
+        FormField(L.text("名称"), hint: L.text("字母、数字、- 和 _。Agent 用这个名字称呼它。")) {
+            TextField(L.text("例如 github"), text: $d.name).field().font(.mono).accessibilityLabel(L.text("名称"))
         }
-        field(L.text("运行方式"), hint: d.transport == .stdio ? "" : L.text("Janus 连接这个地址，带上下面的 header；Agent 只看到 janus-tools。")) {
-            Picker(L.text("运行方式"), selection: $d.transport) {
-                Text(L.text("命令")).tag(McpDraft.Transport.stdio)
-                Text("HTTP").tag(McpDraft.Transport.http)
-                Text("SSE").tag(McpDraft.Transport.sse)
+        FormField(L.text("怎样连接")) {
+            Segmented([McpDraft.Transport.stdio, .http, .sse], selection: $d.transport, label: L.text("怎样连接")) { t in
+                switch t {
+                case .stdio: L.text("命令")
+                case .http: "HTTP"
+                case .sse: "SSE"
+                }
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
         }
         if d.transport == .stdio {
-            field(L.text("命令"), hint: L.text("命令和它的参数，像在终端里那样写；含空格的参数加引号")) {
+            FormField(L.text("命令"), hint: L.text("像在终端里那样写，含空格的参数加引号。")) {
                 TextField("npx -y @modelcontextprotocol/server-github", text: $line)
-                    .field().font(.mono)
+                    .field().font(.mono).accessibilityLabel(L.text("命令"))
                     .onChange(of: line) { takeLine() }
             }
-            field(L.text("环境变量"), hint: valuesHint) { pairs(key: "GITHUB_TOKEN") }
+            FormField(L.text("环境变量"), hint: valuesHint) { pairs(key: "GITHUB_TOKEN") }
         } else {
-            field("URL") {
-                TextField("https://example.com/mcp", text: $d.url)
-                    .field().font(.mono)
+            FormField(L.text("地址")) {
+                TextField("https://example.com/mcp", text: $d.url).field().font(.mono).accessibilityLabel(L.text("地址"))
             }
-            field(L.text("请求头"), hint: valuesHint) { pairs(key: "Authorization") }
+            FormField(L.text("请求头"), hint: valuesHint) { pairs(key: "Authorization") }
         }
     }
 
-    private var valuesHint: String {
-        L.text("值只存在本机（权限 0600），会话启动时交给 Agent，不进数据库和日志。")
-    }
+    private var valuesHint: String { L.text("值只存在这台 Mac 上，不进数据库、记录和日志。") }
 
     @ViewBuilder private var jsonFields: some View {
-        field("JSON", hint: bad.isEmpty
-            ? (item == nil
-                ? L.text("兼容 Claude Code 的 .mcp.json 和 VS Code 的 servers，可以一次贴多个。")
-                : L.text("与 Claude Code 的 .mcp.json 格式相同，值也在里面。"))
-            : bad, warn: !bad.isEmpty) {
+        FormField("JSON", hint: item == nil ? L.text("和 .mcp.json 的格式一样，也认 VS Code 的 servers。可以一次粘贴多个。") : L.text("和 .mcp.json 的格式一样，值也在里面。")) {
             TextArea(text: $text, minHeight: 230, maxHeight: 230, mono: true, invalid: !bad.isEmpty, label: "JSON")
                 .onChange(of: text) { read() }
         }
+        if !bad.isEmpty { Text(bad).font(.note).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true) }
         if !several.isEmpty {
-            field("") {
-                Note(text: L.text("JSON 里有 \(several.count) 个服务器：\(several.joined(separator: L.text("、")))。保存时全部添加，重名自动加后缀。"), tone: .blue)
-            }
-        }
-    }
-
-    /// A row of the form: the label on the left, the control and a hint under it on the right.
-    private func field(_ label: String, hint: String = "", warn: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(label).font(.note).foregroundStyle(.secondary)
-                .frame(width: 72, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 5) {
-                content()
-                if !hint.isEmpty {
-                    Text(hint).font(.fine).foregroundStyle(warn ? Color.del : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Note(text: L.text("里面有 \(several.count) 个服务器：\(several.joined(separator: L.text("、")))。保存时全部添加，重名的自动加后缀。"))
         }
     }
 
@@ -156,14 +130,12 @@ package struct McpEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(d.vars.indices, id: \.self) { i in
                 HStack(spacing: 6) {
-                    TextField(key, text: varName(i))
-                        .field().font(.mono).frame(width: 200)
-                    TextField(L.text("值"), text: varValue(i))
-                        .field().font(.mono)
+                    TextField(key, text: varName(i)).field().font(.mono).frame(width: 200).accessibilityLabel(L.text("名称"))
+                    TextField(L.text("值"), text: varValue(i)).field().font(.mono).accessibilityLabel(L.text("值"))
                     IconButton(symbol: "xmark", label: L.text("移除这个变量和它的值"), size: 11) { d.vars.remove(at: i) }
                 }
             }
-            Button(L.text("+ 添加")) { d.vars.append(McpDraft.Var(name: "")) }.buttonStyle(.link)
+            Button(L.text("加一个")) { d.vars.append(McpDraft.Var(name: "")) }.buttonStyle(.textLink)
         }
     }
 

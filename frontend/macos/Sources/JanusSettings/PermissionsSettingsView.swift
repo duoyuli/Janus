@@ -4,8 +4,8 @@ import JanusState
 import SwiftUI
 
 /// Settings › 权限: the macOS permissions Janus needs, then what of the person's home folder agents
-/// may use (本机环境). The notification source's 「打开权限设置」 opens this pane; other places open
-/// it at 本机环境 through `AppStore.settingsSection`.
+/// may not see, and a command to try there. The notification source's 「打开权限设置」 opens this
+/// page; other places open it at 挡住的路径 through `AppStore.settingsSection`.
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct PermissionsSettingsView: View {
     let store: AppStore
@@ -13,19 +13,11 @@ struct PermissionsSettingsView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    SectionTitle(title: L.text("macOS 权限"))
-                    MacPermissionsView(permissions: store.permissions)
-                    Divider()
-                    SectionTitle(title: L.text("本机环境")).id(SettingsSection.hostEnv)
-                    HostEnvView(store: store, hostEnv: hostEnv)
-                }
-                .frame(maxWidth: 760, alignment: .leading)
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+            SettingsPage(L.text("权限")) {
+                SettingsBlock(L.text("macOS 权限"), first: true) { MacPermissionsView(permissions: store.permissions) }
+                HostEnvView(store: store, hostEnv: hostEnv).id(SettingsSection.hostEnv)
             }
-            .scrollsOnce(proxy, to: Binding(get: { store.settingsSection }, set: { store.settingsSection = $0 }))
+            .scrollsOnce(proxy, to: Bindable(store).settingsSection)
         }
     }
 }

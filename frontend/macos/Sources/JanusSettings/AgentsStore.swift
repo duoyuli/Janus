@@ -5,10 +5,10 @@ import JanusDesign
 import JanusState
 import JanusWire
 
-/// Settings › Agents and 数字员工: configuration checks, account logins, the runtimes' actions,
-/// the employee editor's draft, pictures and history, whole groups at once, and usage. The server
-/// does the work and says on the global stream when it moved on; what it changed is the root's
-/// setup, read again there.
+/// Settings › Agent, 数字员工和团队 and 用量: configuration checks, account logins, the runtimes'
+/// actions, the digital employees as they are changed, their pictures and history, who is archived
+/// and 招聘顾问's suggestions, whole groups at once, and usage. The server does the work and says on
+/// the global stream when it moved on; what it changed is the root's setup, read again there.
 @Observable @MainActor
 package final class AgentsStore {
     let root: AppStore
@@ -21,17 +21,21 @@ package final class AgentsStore {
     package var agentSetupOpen: AgentSetupPlace?
     /// The environment text of the agent editor while it is open, for the end-to-end state.
     package var agentEditorEnv: String?
-    /// What the server said of the draft in the digital employee editor while it is open
-    /// (`POST /api/employees/draft`), for the end-to-end state, with the editor it was said to.
-    package var employeeEditorJudged: (editor: UUID, judged: JSON)?
-    /// The history of the digital employee being edited, while its popover shows.
+    /// The changes to each digital employee, by id, as far as they were looked at.
+    @ObservationIgnored private var edits: [String: EmployeeEdit] = [:]
+    /// The digital employee on screen, in the page or in the sheet of a new one, for the end-to-end state.
+    package private(set) var employeeEdit: EmployeeEdit?
+    /// The history of the digital employee on screen, while it shows in place of the form.
     package var employeeHistory = EmployeeHistory()
+    /// 招聘顾问's suggestions for the list (`GET /api/employees/tidy`); null while there are none.
+    package var tidy: JSON = .null
 
     package init(root: AppStore) {
         self.root = root
         api = root.api
     }
 
+    // MARK: Agents
 
     func checkAgent(_ id: String) async {
         await root.mutate(.post, "/api/agents/\(id)/check", failed: L.text("没法开始检查"), then: root.loadSetup)
@@ -40,7 +44,12 @@ package final class AgentsStore {
     func login(_ id: String) async {
         guard await root.mutate(.post, "/api/agents/\(id)/login", then: root.loadSetup) != nil else { return }
         // The server checks the agent itself once the login ends logged in.
-        root.show(L.text("已开始登录：按卡片上的提示操作，完成后自动检查。"))
+        root.show(L.text("已开始登录：按它那一行里的提示操作，完成后自动检查。"))
+    }
+
+    /// Agent `id`'s quota is back, the person says: it is not warned about until it runs out again.
+    func quotaBack(_ id: String) async {
+        await root.mutate(.post, "/api/agents/\(API.q(id))/quota/clear", then: root.loadSetup)
     }
 
     /// What an Agent's configuration on this Mac would bring in (`GET /api/agents/local-config`),
@@ -64,24 +73,7 @@ package final class AgentsStore {
         try await api.post("/api/agents/env-template", ["text": text, "kind": kind, "auth": auth])["text"]
     }
 
-    /// What employee editor `editor` shows of `draft` (`POST /api/employees/draft`), kept for the
-    /// end-to-end state too; nil when it could not be read, or when the editor no longer waits for
-    /// it (it went away, or its draft changed meanwhile).
-    func judgeEmployeeDraft(_ draft: JSON, for editor: UUID) async -> JSON? {
-        guard let j = try? await api.post("/api/employees/draft", draft), !Task.isCancelled else { return nil }
-        employeeEditorJudged = (editor, j)
-        return j
-    }
-
-    /// Employee editor `editor` went away: what it was told goes with it. Only its own: one editor
-    /// taken down and the next put up at once (the end-to-end `employee` command does this) go out
-    /// of order on a loaded Mac, and the old one's going cleared what the new one had been told,
-    /// for as long as the new one stayed open.
-    func employeeEditorGone(_ editor: UUID) {
-        if employeeEditorJudged?.editor == editor { employeeEditorJudged = nil }
-    }
-
-    /// Called when an Agent card's runtime line goes away: the person has seen this update's word.
+    /// Called when an Agent's runtime leaves the page: the person has seen this update's word.
     func acknowledgeAutoUpdate(_ a: JSON) {
         let job = a["job"]
         guard RuntimeJob.Action.of(job) == .auto, RuntimeJob.State.of(job) == .ok, job["ended"].truthy else { return }
@@ -99,6 +91,91 @@ package final class AgentsStore {
         await root.loadRuntimes()
     }
 
+    // MARK: Digital employees
+
+    /// The changes to `employee`, begun now if there are none yet.
+    package func edit(of employee: Employee) -> EmployeeEdit {
+        if let edit = edits[employee.id] { return edit }
+        let edit = EmployeeEdit(employee.json)
+        edits[employee.id] = edit
+        return edit
+    }
+
+    /// The setup was read again: every change follows the record it was made to, and those to
+    /// someone deleted go.
+    func followEmployees() {
+        for (id, edit) in edits {
+            if let now = root.employee(id) { edit.follow(now.json) } else { edits[id] = nil }
+        }
+    }
+
+    /// `edit` is on screen from now on, or no longer: one that comes and one that goes can swap
+    /// their order, so only the one that is there is taken away.
+    func shows(_ edit: EmployeeEdit) { employeeEdit = edit }
+    func hides(_ edit: EmployeeEdit) { if employeeEdit === edit { employeeEdit = nil } }
+
+    /// Ask the server about `edit`'s draft; an answer to one changed meanwhile is dropped.
+    func judge(_ edit: EmployeeEdit) async {
+        guard let j = try? await api.post("/api/employees/draft", edit.draft), !Task.isCancelled else { return }
+        edit.judged = j
+    }
+
+    /// Save `edit` with its picture: the employee as saved, or nil when it was refused.
+    func save(_ edit: EmployeeEdit) async -> JSON? {
+        edit.saving = true
+        defer { edit.saving = false }
+        do {
+            let saved = try await root.save(.employees, edit.draft)
+            let id = saved["id"].str
+            // The record has the rest from here on, whatever comes of the picture.
+            let picture = edit.picture
+            edit.settle(root.employee(id)?.json ?? saved)
+            do {
+                switch picture {
+                case .set(let image): try await setAvatar(id, image: image)
+                case .remove: try await setAvatar(id, image: nil)
+                case .unchanged: break
+                }
+            } catch {
+                edit.picture = picture
+                throw error
+            }
+            if let now = root.employee(id) { edit.follow(now.json) }
+            root.show(L.text("已保存数字员工 \(saved["name"].str)"))
+            return saved
+        } catch {
+            root.fail(error)
+            return nil
+        }
+    }
+
+    /// Take employee `id` out of use, or back. The server refuses one still in a preset, a project
+    /// or a Loop, and says which.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#archived_employees
+    package func archive(_ id: String, _ out: Bool) async {
+        guard await root.mutate(.post, "/api/employees/\(API.q(id))/\(out ? "archive" : "unarchive")", then: root.loadSetup) != nil else { return }
+        let name = root.employee(id)?.name ?? ""
+        root.show(out ? L.text("\(name)归档了，随时能恢复") : L.text("\(name)回来了"))
+    }
+
+    /// 招聘顾问's suggestions for the list, as they stand.
+    package func loadTidy() async {
+        await root.refresh(self, \.tidy, "/api/employees/tidy", context: L.text("读取整理建议失败")) { $0 }
+    }
+
+    /// Do suggestion `n` of the list, or let it go.
+    package func settleTidy(_ n: Int, accept: Bool) async {
+        if let r = await root.mutate(.post, "/api/employees/tidy/\(n)", ["accept": JSON(accept)], then: { await self.root.loadSetup(); await self.loadTidy() }),
+           let text = r["text"].string { root.show(text) }
+    }
+
+    /// Have 招聘顾问 look through the list, in a chat of its own; what it suggests shows over the list.
+    func askTidy() async {
+        guard let r = await root.mutate(.post, "/api/employees/tidy/ask") else { return }
+        await root.loadRuns()
+        root.open(.record(r["id"].str, .solo))
+    }
+
     package func renameEmployeeGroup(_ from: String, to: String) async {
         await root.mutate(.post, "/api/employee-groups/rename", ["from": JSON(from), "to": JSON(to)], then: root.loadSetup)
     }
@@ -109,30 +186,47 @@ package final class AgentsStore {
         root.show(L.text("\(AppStore.groupTitle(group)) 的 \(bound.array.count) 位数字员工改用 \(root.agent(agent)?["name"].str ?? agent)"))
     }
 
-    /// Write a group's digital employees as employee files (`<id>.md`, and `<id>.png` for a picture)
-    /// into a folder named after the group, inside a folder the person picks.
+    /// Write a group's digital employees as employee files into a folder named after the group, inside
+    /// a folder the person picks.
     func exportEmployeeGroup(_ group: String) async {
         guard let base = chooseFolder(prompt: L.text("导出到这里"), message: L.text("会在这里新建文件夹「\(group)」，每位数字员工一个 .md 文件"), create: true) else { return }
         let dir = base.appendingPathComponent(group, isDirectory: true)
+        await export(root.employees.filter { $0.group == group }, to: dir, showing: dir)
+    }
+
+    /// Write one digital employee as a file into a folder the person picks.
+    func exportEmployee(_ employee: Employee) async {
+        guard let dir = chooseFolder(prompt: L.text("导出到这里"), message: L.text("会在这里写一个 .md 文件，有头像图片的再加一张图片"), create: true) else { return }
+        await export([employee], to: dir, showing: dir.appendingPathComponent("\(employee.id).md"))
+    }
+
+    /// `<id>.md` for each, and `<id>.png` for a picture, in `dir`, made when it is not there; Finder
+    /// then shows `written`.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
+    private func export(_ employees: [Employee], to dir: URL, showing written: URL) async {
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let members = root.employees.filter { $0.group == group }
-            for employee in members {
+            for employee in employees {
                 let text = try await api.text("/api/employees/\(API.q(employee.id))/file")
                 try text.write(to: dir.appendingPathComponent("\(employee.id).md"), atomically: true, encoding: .utf8)
                 if !employee.avatar.isEmpty, let png = try? await api.data("/api/employees/\(API.q(employee.id))/avatar") {
                     try png.write(to: dir.appendingPathComponent("\(employee.id).png"))
                 }
             }
-            root.show(L.text("已导出 \(members.count) 位数字员工到 \(L.tilde(dir.path))"))
-            root.services.effects.reveal(dir)
+            root.show(L.text("已导出 \(employees.count) 位数字员工到 \(L.tilde(dir.path))"))
+            root.services.effects.reveal(written)
         } catch { root.fail(error, context: L.text("导出失败")) }
     }
 
-
     /// Show employee `id`'s history from its list.
     package func showEmployeeHistory(_ id: String) async {
-        employeeHistory = EmployeeHistory(shown: true, list: .loading)
+        employeeHistory = EmployeeHistory(shown: true, list: employeeHistory.list)
+        await loadEmployeeHistory(id)
+    }
+
+    /// Employee `id` came on screen: their versions, for the one they are at.
+    func openEmployee(_ id: String) async {
+        employeeHistory = EmployeeHistory()
         await loadEmployeeHistory(id)
     }
 
@@ -153,25 +247,14 @@ package final class AgentsStore {
         }
     }
 
-    /// Put `version` of employee `id` back: it is saved as a new version, and the editor showing
-    /// the employee as it was closes.
+    /// Put `version` of employee `id` back: it is saved as a new version, and the form shows it.
     package func restoreEmployee(_ id: String, version: Int) async {
         guard await root.mutate(.post, "/api/employees/\(API.q(id))/history/\(version)/restore", failed: L.text("恢复历史版本失败"),
-                           then: { await self.root.loadSetup() }) != nil else { return }
-        employeeHistory = EmployeeHistory()
-        root.closeEmployeeEditor()
+                           then: root.loadSetup) != nil else { return }
+        employeeHistory.shown = false
+        await openEmployeeVersion(id, nil)
+        edits[id]?.settle(root.employee(id)?.json)
         root.show(L.text("已恢复到第 \(version) 版"))
-    }
-
-
-    /// Fetch the model prices again (`POST /api/prices/sync`).
-    func syncPrices() async throws {
-        _ = try await api.post("/api/prices/sync", [:])
-    }
-
-    /// The usage over `period`, as the service writes it.
-    func usageSummary(_ period: UsagePeriod) async throws -> UsageSummary {
-        UsageSummary(try await api.get("/api/usage?period=\(period.rawValue)")["summary"])
     }
 
     /// Give a digital employee its own picture (the image file as chosen; the service crops it
@@ -183,10 +266,34 @@ package final class AgentsStore {
     }
 
     /// Take (`adopt`) or decline the newer default text of a field the person edited on a default
-    /// digital employee. Returns the employee as saved.
-    func seedChoice(_ employee: String, _ field: String, adopt: Bool) async throws -> JSON {
-        let saved = try await api.post("/api/employees/\(employee)/seed", ["field": JSON(field), "adopt": JSON(adopt)])
-        await root.loadSetup()
-        return saved
+    /// digital employee: taken, it takes the place of what is typed there too.
+    func seedChoice(_ edit: EmployeeEdit, _ field: String, adopt: Bool) async {
+        guard await root.mutate(.post, "/api/employees/\(API.q(edit.id))/seed", ["field": JSON(field), "adopt": JSON(adopt)], then: root.loadSetup) != nil else { return }
+        if adopt { edit.draft[field] = edit.original[field] }
+        if let now = root.employee(edit.id) { edit.follow(now.json) }
+        root.show(adopt ? L.text("已采用新版") : L.text("已保留你的版本"))
+    }
+
+    // MARK: Usage
+
+    /// Fetch the model prices again (`POST /api/prices/sync`).
+    func syncPrices() async throws {
+        _ = try await api.post("/api/prices/sync", [:])
+    }
+
+    /// The usage over `period`, as the service writes it.
+    func usageSummary(_ period: UsagePeriod) async throws -> UsageSummary {
+        UsageSummary(try await api.get("/api/usage?period=\(period.rawValue)"))
+    }
+}
+
+/// 招聘顾问's suggestions as the global stream changes them, once the page showed them.
+extension AgentsStore: StreamListener {
+    package func heard(_ notice: StreamNotice) async {
+        if notice == .employees, tidy.exists { await loadTidy() }
+    }
+
+    package func readAll() async {
+        if tidy.exists { await loadTidy() }
     }
 }

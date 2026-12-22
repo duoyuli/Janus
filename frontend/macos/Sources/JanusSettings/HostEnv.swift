@@ -28,8 +28,8 @@ package enum HostEnv {
     /// How a hidden path is labelled.
     static func why(_ entry: JSON) -> String {
         switch Why.of(entry) {
-        case .agent: L.text("Agent 的配置")
-        case .sensitive: L.text("敏感")
+        case .agent: L.text("Agent 自己的配置")
+        case .sensitive: L.text("敏感数据")
         case .custom: L.text("你加的")
         }
     }

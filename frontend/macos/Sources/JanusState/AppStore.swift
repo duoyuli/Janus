@@ -304,6 +304,8 @@ package final class AppStore {
     /// What Settings › 数字员工和团队 shows: the digital employees, or the team presets.
     package enum PeoplePane: String, CaseIterable { case employees, presets }
     package var settingsPeople = PeoplePane.employees
+    /// The digital employee that page shows; nil for the first in the list.
+    package var settingsEmployee: String?
 
     /// How many times the library changed since launch (the global stream's `library`): what a
     /// view of it that is not the library page reads again on.
@@ -320,7 +322,7 @@ package final class AppStore {
         case existing(String)
     }
 
-    /// The settings page covers the main window; closing it shows the screen underneath again.
+    /// The settings fill the main window; 返回 shows the page they were opened from again.
     package var showingSettings = false
     /// A section of a pane to scroll to once it shows; the pane clears it after scrolling.
     package var settingsSection: SettingsSection?
@@ -370,14 +372,12 @@ package final class AppStore {
         editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "duty": "", "group": "", "agent": JSON(agent.isEmpty ? okAgents.first?["id"].str ?? "" : agent), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "initials": "", "prompt": "", "resources": []])
     }
 
-    /// Opens an employee in the editor, over the settings pane it belongs to.
+    /// Shows an employee where it is edited: one that exists on its own page in the settings, a new
+    /// one (its id empty) in a sheet over them.
     package func editEmployee(_ employee: JSON) {
+        settingsPeople = .employees
         openSettings(.employees)
-        show(.employee(employee))
-    }
-
-    package func closeEmployeeEditor() {
-        if editingEmployee != nil { sheet = nil }
+        if employee["id"].truthy { settingsEmployee = employee["id"].str } else { show(.employee(employee)) }
     }
 
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.

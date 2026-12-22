@@ -16,8 +16,8 @@ package enum AppSheet: Identifiable {
     case preset(PresetDraft)
     case loop(JSON)
     case memory(JSON)
-    /// A digital employee, an Agent (as drafted), a skill and an MCP server of the library: sheets of
-    /// the settings panel, over it.
+    /// A new digital employee, an Agent (as drafted), a skill and an MCP server of the library: sheets
+    /// over the settings.
     case employee(JSON)
     case agent(JSON)
     case skill(JSON)
@@ -127,8 +127,8 @@ extension AppStore {
         }
     }
 
-    /// Employee edited in the sheet (empty id for a new one). The sheet belongs to the settings
-    /// panel, so it opens only through `editEmployee`, which opens the panel too.
+    /// The new employee being written in the sheet. It opens only through `editEmployee`, which opens
+    /// the settings under it.
     package var editingEmployee: JSON? { sheet { if case .employee(let e) = $0 { e } else { nil } } }
     /// The sheet that creates the digital employees a chat proposed, while it is open.
     package var proposalSheet: ProposalSheet? {

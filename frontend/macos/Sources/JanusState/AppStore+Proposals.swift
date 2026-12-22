@@ -74,7 +74,7 @@ extension AppStore {
             if showing(sheet) { proposalSheet = nil }
             await loadSetup()
             let n = made.array.count
-            show(sheet.proposal.changes ? L.text("已保存 \(n) 位数字员工，在「设置 › 数字员工」里可以改") : L.text("已创建 \(n) 位数字员工，在「设置 › 数字员工」里可以改"))
+            show(sheet.proposal.changes ? L.text("已保存 \(n) 位数字员工，在「设置 › 数字员工和团队」里可以改") : L.text("已创建 \(n) 位数字员工，在「设置 › 数字员工和团队」里可以改"))
         } catch {
             if showing(sheet) { proposalSheet?.error = Problem.of(error) }
         }
@@ -85,7 +85,7 @@ extension AppStore {
         if await mutate(.post, "/api/chats/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)]) != nil { forget(run.id, JSON(proposal)) }
     }
 
-    /// Open digital employee `id` in its editor, reading the settings first when this app has not
+    /// Open digital employee `id` in the settings, reading the settings first when this app has not
     /// seen it yet (made from another device's confirmation).
     package func editEmployee(id: String) async {
         if employee(id) == nil { await loadSetup() }
@@ -105,7 +105,8 @@ extension AppStore {
             editEmployee(recruiter.json)
             return
         }
-        closeEmployeeEditor()
+        // From the sheet of a new employee: the chat takes its place.
+        if editingEmployee != nil { sheet = nil }
         await startsWork?.chat(with: .employee(recruiter.id))
     }
 

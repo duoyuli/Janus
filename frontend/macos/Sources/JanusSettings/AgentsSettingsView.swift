@@ -1,65 +1,53 @@
 import JanusBase
 import JanusDesign
+import JanusPeople
 import JanusState
 import JanusWire
 import SwiftUI
 
-/// Settings › Agent: the Agents that chats and digital employees run on, each card with its login,
-/// check and runtime version.
+/// Settings › Agent: the programs that do the work, a row each. A row says whether it can work now
+/// and opens on the rest: its sign-in and check, its runtime, who uses it, its quota and what is
+/// done to it. The ones that need the person are open to begin with. Below, one more of any kind.
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings_agents
 struct AgentsSettingsView: View {
     let store: AppStore
     let agents: AgentsStore
+    /// Rows opened or closed by hand; the rest are open while their Agent can't work.
+    @Local private var open: [String: Bool] = [:]
 
     var body: some View {
-        ScrollView {
-            AgentsSection(store: store, agents: agents)
-                .padding(20)
+        SettingsPage(L.text("Agent")) {
+            AgentSetupButton(store: store, agents: agents, place: .settings).buttonStyle(.line).controlSize(.small)
+        } content: {
+            Intro(L.text("干活的程序。每个都在自己的隔离目录里运行，不影响你本机的配置。")).padding(.bottom, 10)
+            if store.agents.isEmpty {
+                EmptyNote(L.text("还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。")).padding(.horizontal, 8)
+            }
+            ForEach(store.agents, id: \.["id"].str) { agent in
+                let id = agent["id"].str
+                let isOpen = open[id] ?? !agent["unavailable"].isNull
+                AgentRow(store: store, agents: agents, agent: agent, open: isOpen) { open[id] = !isOpen }
+            }
+            SettingsBlock(L.text("再加一个")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Intro(L.text("同一种可以加多个，各用各的账号或密钥。带过来时只复制，不改动你本机的配置。")).padding(.horizontal, 8)
+                    FlowLayout(spacing: 8) {
+                        ForEach(store.meta["kinds"].array, id: \.["id"].str) { k in
+                            Button { store.editAgent(.new(kind: k["id"].str)) } label: {
+                                HStack(spacing: 7) {
+                                    AgentLogo(kind: k["id"].str, size: 15)
+                                    Text(L.catalogText(k["name"].str))
+                                }
+                            }
+                            .buttonStyle(.line)
+                            .help(L.text("复制本机 \(L.catalogText(k["name"].str)) 的配置，或填一个密钥"))
+                        }
+                    }
+                }
+            }
         }
         // Read the runtime lines when the page opens; the global stream keeps them current.
         .task { await store.loadRuntimes() }
-    }
-}
-
-/// Agents: each runs in its own process and config directory, without touching the user's own agents.
-struct AgentsSection: View {
-    let store: AppStore
-    let agents: AgentsStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(title: "Agent", subtitle: L.text("每个 Agent 在独立的进程和配置目录里运行，不影响你本机的 Agent。")) {
-                AgentSetupButton(store: store, agents: agents, place: .settings)
-                Button(L.text("添加 Agent")) { store.editAgent(.new(kind: store.agents.isEmpty ? "codex" : "claude")) }
-            }
-            if store.agents.isEmpty {
-                EmptyState(title: L.text("还没有接入 Agent"), detail: L.text("把本机在用的 Agent 搬过来，配置和凭据一起带上。")) {
-                    HStack {
-                        ForEach(store.meta["kinds"].array, id: \.self) { k in
-                            Button { store.editAgent(.new(kind: k["id"].str)) } label: {
-                                HStack {
-                                    Avatar(initials: k["init"].str, color: k["color"].str, size: 28)
-                                    VStack(alignment: .leading) { Text(L.catalogText(k["name"].str)).fontWeight(.semibold); Text(L.text("复制本机配置")).font(.fine).foregroundStyle(.secondary) }
-                                }
-                                .padding(8)
-                            }
-                            .help(L.text("复制本机 \(L.catalogText(k["name"].str)) 的配置和凭据"))
-                        }
-                    }
-                    Button(L.text("用 API Key 或其他方式添加")) { store.editAgent(.new(kind: "codex")) }.buttonStyle(.link)
-                }
-            } else {
-                ForEach(store.agents, id: \.self) { agent in
-                    Card(padding: 0, spacing: 0) {
-                        AgentRow(store: store, agents: agents, agent: agent) { store.show(.agent(agent)) } newEmployee: { store.newEmployee(agent: agent["id"].str) }
-                        if let a = store.runtimes["runtimes"].array.first(where: { $0["id"].str == agent["kind"].str }) {
-                            Divider().padding(.horizontal, 12)
-                            RuntimeLine(store: store, agents: agents, a: a)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -67,95 +55,136 @@ struct AgentRow: View {
     let store: AppStore
     let agents: AgentsStore
     let agent: JSON
-    let edit: () -> Void
-    let newEmployee: () -> Void
+    let open: Bool
+    let toggle: () -> Void
+
+    private var id: String { agent["id"].str }
+    private var name: String { agent["name"].str }
+    private var runtime: JSON? { store.runtimes["runtimes"].array.first { $0["id"].str == agent["kind"].str } }
 
     var body: some View {
-        let k = store.kind(agent["kind"].str)
-        let (label, tone) = status
-        let employees = store.employees.filter { $0.agent == agent["id"].str }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Button(action: edit) {
-                    HStack(spacing: 10) {
-                        Avatar(initials: k?["init"].str ?? "?", color: k?["color"].str ?? "#64748b", size: 30)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(agent["name"].str).fontWeight(.semibold)
-                                Text(agent["id"].str).font(.mono).foregroundStyle(.secondary)
-                            }
-                            Text(agent["summary"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                    .hoverable(Radius.control)
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) {
+                HStack(spacing: 14) {
+                    Face(Person(id: id, name: name, agentKind: agent["kind"].str), size: 28)
+                    TwoLines(name, agent["summary"].str)
+                    Spacer(minLength: 0)
+                    status
+                    DisclosureChevron(open: open)
                 }
-                .buttonStyle(.plain)
-                .help(L.text("编辑 \(agent["name"].str)"))
-                Spacer()
-                if employees.isEmpty { Button(L.text("新建数字员工"), action: newEmployee).buttonStyle(.link) }
-                else {
-                    HStack(spacing: -4) { ForEach(employees.prefix(4), id: \.self) { employee in Face(employee.person, size: 20) } }
-                    Text(verbatim: L.text("\(employees.count) 个数字员工")).font(.fine).foregroundStyle(.secondary)
-                }
-                Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)
-                MoreMenu {
-                    if let login = agent["loginLine"]["menu"].string { Button(login) { Task { await agents.login(agent["id"].str) } } }
-                    Button(L.text("检查配置")) { Task { await agents.checkAgent(agent["id"].str) } }
-                    Button(L.text("编辑…"), action: edit)
-                    Button(L.text("在这个 Agent 上新建数字员工…"), action: newEmployee)
-                    Divider()
-                    Button(L.text("删除…"), role: .destructive) { remove() }
-                }
+                .padding(.horizontal, 8).padding(.vertical, 12)
+                .contentShape(Rectangle())
             }
-            extra
+            .buttonStyle(.plain).hoverable(0)
+            .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+            if open {
+                VStack(alignment: .leading, spacing: 14) {
+                    phase
+                    facts
+                    actions
+                }
+                .padding(.leading, 50).padding(.trailing, 8).padding(.top, 2).padding(.bottom, 18)
+            }
         }
-        .padding(12)
+        .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
     }
 
-    /// Under the card, what its phase needs, in the server's words (`phaseNote`): the sign-in
-    /// under way, signing in, the check's steps, what its failure means, a first check.
-    @ViewBuilder private var extra: some View {
+    /// The server's word for where the Agent stands (`pill`), so it can't disagree with what the
+    /// row opens on; in the color of what waits on the person when it does.
+    private var status: some View {
+        let (text, tone) = servedPill(agent["pill"])
+        let waits = tone == .amber || tone == .red
+        return Text(text).font(waits ? .ui(12, .semibold) : .note).foregroundStyle(waits ? Color.you : .dim).fixedSize()
+    }
+
+    /// What its phase needs, in the server's words (`phaseNote`): the sign-in under way, signing
+    /// in, the check's steps, what its failure means, a first check.
+    @ViewBuilder private var phase: some View {
         let note = agent["phaseNote"].str
         switch AgentPhase.of(agent) {
         case .loggingIn:
-            VStack(alignment: .leading, spacing: 6) {
-                Text(note).font(.note)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(note).fixedSize(horizontal: false, vertical: true)
                 if agent["loginLog"].truthy {
                     CodeBlock(text: agent["loginLog"].str, maxHeight: 160)
-                    ForEach(agent["loginUrls"].strings, id: \.self) { u in if let url = URL(string: u) { Link(u, destination: url).font(.note) } }
+                    ForEach(agent["loginUrls"].strings, id: \.self) { u in
+                        if let url = URL(string: u) { Link(u, destination: url).font(.note).underline().foregroundStyle(Color.ink) }
+                    }
                 }
             }
         case .loggedOut:
-            Note(text: note, tone: .amber) { Button(L.text("登录")) { Task { await agents.login(agent["id"].str) } } }
+            Note(text: note, tone: .amber) {
+                Button(L.text("登录")) { Task { await agents.login(id) } }.buttonStyle(.fill).controlSize(.small)
+            }
         case .checking:
             CheckList(agent: agent)
         case .error:
-            VStack(alignment: .leading, spacing: 8) {
-                if let p = Problem(agent["problem"]) {
-                    ProblemNote(problem: p, store: store, here: .agents)
-                }
-                HStack {
-                    Button(L.text("重新检查")) { Task { await agents.checkAgent(agent["id"].str) } }
-                    Button(L.text("修改配置"), action: edit)
-                }
-            }
+            if let p = Problem(agent["problem"]) { ProblemNote(problem: p, store: store, here: .agents) }
         case .unchecked:
-            HStack { Text(note).font(.note).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await agents.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
+            Text(note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
         case .ok, nil:
             EmptyView()
         }
     }
 
-    /// The server's pill for the agent's `phase` (its sign-in, then its check), so the label
-    /// cannot disagree with the buttons below it.
-    private var status: (String, Tone) { servedPill(agent["pill"]) }
+    private var facts: some View {
+        let using = store.employees.filter { $0.agent == id && !$0.archived }
+        return Facts {
+            Fact(L.text("能当负责人"), agent["leadChoice"].truthy ? L.text("能") : L.text("不能，只做别人派的活和对话"))
+            if let runtime { Fact(L.text("运行组件")) { RuntimeFact(store: store, agents: agents, a: runtime) } }
+            Fact(L.text("谁在用")) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(using.isEmpty ? L.text("还没有数字员工用它") : using.map(\.name).joined(separator: L.text("、")))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(L.text("新建一位")) { store.newEmployee(agent: id) }.buttonStyle(.textLink).foregroundStyle(Color.dim)
+                        .help(L.text("在这个 Agent 上新建数字员工"))
+                }
+            }
+            Fact(L.text("额度")) { quota }
+            Fact(L.text("额度用完时")) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(agent["standIn"].truthy ? L.text("换成 \(store.agent(agent["standIn"].str)?["name"].str ?? "")") : L.text("先问我"))
+                    Button(L.text("更改")) { edit() }.buttonStyle(.textLink).foregroundStyle(Color.dim)
+                }
+            }
+        }
+    }
+
+    /// Whether it ran out the last time it was used. When a quota comes back is not known, so the
+    /// person says so, or the next reply does.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#quota
+    @ViewBuilder private var quota: some View {
+        if let at = agent["outOfQuotaAt"].double {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(L.text("上次用到时用完了（\(L.ago(at, L.nowMs()))）")).foregroundStyle(Color.you)
+                Button(L.text("已经恢复")) { Task { await agents.quotaBack(id) } }.buttonStyle(.textLink)
+                    .help(L.text("不再提示。之后用到时还是没有额度，会再告诉你"))
+            }
+        } else {
+            Text(L.text("上次用到时没有问题"))
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if let login = agent["loginLine"]["menu"].string { Button(login) { Task { await agents.login(id) } } }
+            Button(agent["checkedAt"].isNull ? L.text("检查") : L.text("重新检查")) { Task { await agents.checkAgent(id) } }
+                .disabled(AgentPhase.of(agent) == .checking)
+                .help(L.text("依次检查运行组件、凭据、启动、会话，再让它真回一句话"))
+            Button(L.text("编辑"), action: edit)
+            if let runtime { RuntimeVersions(agents: agents, a: runtime) }
+            Button(L.text("删除…"), role: .destructive, action: remove)
+        }
+        .buttonStyle(.line).controlSize(.small)
+    }
+
+    private func edit() { store.editAgent(.existing(id)) }
 
     private func remove() {
         // Who loses their Agent, as the server says (`deleteNote`).
-        guard confirm(L.text("删除「\(agent["name"].str)」和它的独立目录（包括登录凭据）？"), agent["deleteNote"].str, ok: L.text("删除")) else { return }
+        guard confirm(L.text("删除「\(name)」和它的独立目录（包括登录凭据）？"), agent["deleteNote"].str, ok: L.text("删除")) else { return }
         Task {
-            do { try await store.delete(.agents, agent["id"].str); store.show(L.text("已删除 \(agent["name"].str)")) } catch { await store.loadSetup(); store.fail(error) }
+            do { try await store.delete(.agents, id); store.show(L.text("已删除 \(name)")) } catch { await store.loadSetup(); store.fail(error) }
         }
     }
 }
@@ -168,313 +197,25 @@ struct CheckList: View {
     var body: some View {
         let steps = agent["checks"].array
         if !steps.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 5) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { _, st in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        switch CheckStepState(rawValue: st["state"].str) {
-                        case .ok: Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.add)
-                        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(Color.del)
-                        case .running: ProgressView().controlSize(.mini)
-                        case .pending, nil: Image(systemName: "circle").foregroundStyle(.tertiary)
-                        }
-                        Text(st["step"].str).font(.note.weight(.medium)).frame(width: 80, alignment: .leading)
-                        Text(st["detail"].str).font(.fine).foregroundStyle(.secondary).lineLimit(3)
+                    GridRow {
+                        mark(CheckStepState(rawValue: st["state"].str)).frame(width: 14)
+                        Text(st["step"].str).font(.ui(13, .medium))
+                        Text(st["detail"].str).font(.note).foregroundStyle(Color.dim).lineLimit(3).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
         }
     }
-}
 
-/// Add or edit an Agent: type, auth, credentials, preset env, runtime and the custom prompt.
-package struct AgentEditor: View {
-    let store: AppStore
-    let agents: AgentsStore
-    @Local var draft: JSON
-    @Environment(\.dismiss) private var dismiss
-    @Local private var query = ""
-    @Local private var secrets: [String: String] = [:]
-    @Local private var envDrafts = EnvDrafts()
-    /// What importing the local configuration would copy, or why it could not be read.
-    @Local private var preview: Loadable<JSON> = .loading
-    @Local private var saving = false
-    @Local private var idTouched = false
-    @Local private var showSource = false
-    @Local private var advanced = false
-    /// The saved private values could not be read: their lines are names alone, which keep them.
-    @Local private var valuesUnread = false
-
-    /// The draft as opened, to tell whether Cancel would throw edits away.
-    @Local private var saved: JSON
-
-    package init(store: AppStore, agents: AgentsStore, draft: JSON) {
-        self.store = store
-        self.agents = agents
-        _draft = Local(initialValue: draft)
-        _saved = Local(initialValue: draft)
-    }
-
-    /// The suggested ID fills in by itself, so it does not count as an edit.
-    private var dirty: Bool {
-        func edits(_ j: JSON) -> JSON { var o = j.object; o["newId"] = nil; return .object(o) }
-        return edits(draft) != edits(saved) || (idTouched && !draft["id"].truthy) || secrets.values.contains { !$0.isEmpty }
-    }
-
-    package var body: some View {
-        let editing = draft["id"].truthy
-        let k = store.kind(draft["kind"].str) ?? [:]
-        let prev = editing ? store.agent(draft["id"].str) : nil
-        HStack(spacing: 0) {
-            rail(editing)
-                .frame(width: 210)
-                .background(Color.base)
-            Divider()
-            SheetLayout(title: editing ? L.text("编辑 \(prev?["name"].str ?? k["name"].str)") : L.text("添加 Agent"),
-                        subtitle: L.catalogText(k["desc"].str)) {
-                Avatar(initials: k["init"].str, color: k["color"].str, size: 40)
-            } content: {
-                form(k, prev, editing)
-            } footer: {
-                SheetActions(primary: editing ? L.text("保存") : L.text("创建"), dirty: dirty, busy: saving,
-                             help: L.text("保存后自动检查：运行组件、凭据、启动、会话、一次真实回复，进度看卡片。")) { save() }
-            }
-        }
-        .frame(minWidth: 760, idealWidth: 860, minHeight: 480, idealHeight: 640)
-        .onAppear { agents.agentEditorEnv = draft["envText"].str }
-        .task { await showSavedValues() }
-        .onChange(of: draft["envText"].str) { agents.agentEditorEnv = draft["envText"].str }
-        .onDisappear { agents.agentEditorEnv = nil }
-        .task(id: "\(draft["kind"].str)|\(draft["source"].str)|\(draft["auth"].str)", debounce: .milliseconds(250)) {
-            guard AuthMethod(rawValue: draft["auth"].str) == .import else { return }
-            preview = .loading
-            if let read = await Loadable.read(L.text("读不到本机配置"), { try await agents.localConfig(kind: draft["kind"].str, source: draft["source"].str) }) { preview = read }
-        }
-        .task(id: "\(draft["kind"].str)|\(draft["name"].str)", debounce: .milliseconds(200)) {
-            // Readable id = folder name, suggested from type and name until the user types their own.
-            guard !editing, !idTouched else { return }
-            if let id = await agents.suggestedAgentId(kind: draft["kind"].str, name: draft["name"].str), !idTouched { draft["newId"] = id }
-        }
-    }
-
-    private func rail(_ editing: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TextField(L.text("搜索 Agent 类型"), text: $query).field().padding(10)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    let q = query.lowercased()
-                    let items = store.meta["kinds"].array.filter {
-                        q.isEmpty || "\(L.catalogText($0["name"].str)) \($0["id"].str) \(L.catalogText($0["desc"].str))".lowercased().contains(q)
-                    }
-                    ForEach(items, id: \.self) { t in
-                        Button { pickType(t["id"].str) } label: {
-                            HStack(spacing: 8) {
-                                Avatar(initials: t["init"].str, color: t["color"].str, size: 20)
-                                Text(L.catalogText(t["name"].str)).lineLimit(1)
-                                Spacer()
-                                if t["id"].str == draft["kind"].str { Image(systemName: "checkmark").foregroundStyle(Color.ink).accessibilityHidden(true) }
-                            }
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(t["id"].str == draft["kind"].str ? Color.ink.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-                            .contentShape(Rectangle())
-                            .hoverable(Radius.control)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(editing)
-                        .accessibilityAddTraits(t["id"].str == draft["kind"].str ? .isSelected : [])
-                    }
-                }
-                .padding(.top, 4)
-                .padding(.horizontal, 6)
-            }
-        }
-    }
-
-    private func str(_ k: String) -> Binding<String> { Binding(get: { draft[k].str }, set: { draft[k] = JSON($0) }) }
-
-    @ViewBuilder private func form(_ k: JSON, _ prev: JSON?, _ editing: Bool) -> some View {
-        let auths = k["auths"].array
-        let auth = auths.first { $0["id"].str == draft["auth"].str } ?? auths.first
-        VStack(alignment: .leading, spacing: 14) {
-            // What this kind of Agent can't do in Janus, as the server words it (`note` of the kind).
-            if k["note"].truthy {
-                Label(L.catalogText(k["note"].str), systemImage: "info.circle")
-                    .font(.note).foregroundStyle(.secondary)
-                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
-            }
-            HStack(alignment: .top, spacing: 12) {
-                FormField(L.text("名称")) { TextField(L.catalogText(k["name"].str), text: str("name")).field() }
-                FormField("ID", hint: store.meta["agentsDir"].str + "/" + (editing ? draft["id"].str : draft["newId"].str)) {
-                    if editing { TextField("ID", text: .constant(draft["id"].str)).labelsHidden().field().disabled(true).font(.mono) }
-                    else { TextField("ID", text: Binding(get: { draft["newId"].str }, set: { draft["newId"] = JSON($0); idTouched = !$0.isEmpty }), prompt: Text(verbatim: "codex")).field().font(.mono) }
-                }
-            }
-            if let auth {
-                FormField(L.text("认证"), hint: L.catalogText(auth["desc"].str)) {
-                    Picker(L.text("认证"), selection: Binding(get: { auth["id"].str }, set: { next in
-                        draft["envText"] = environment(for: draft["kind"].str, auth: next)
-                        draft["auth"] = JSON(next)
-                    })) {
-                        ForEach(auths, id: \.self) { a in Text(L.catalogText(a["label"].str)).tag(a["id"].str) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                }
-                if AuthMethod(rawValue: auth["id"].str) == .import {
-                    if showSource { ForEach(auth["fields"].array, id: \.self) { f in inputField(f, prev) } }
-                    importPreview(k)
-                } else if auth["env"].truthy {
-                    envField(auth)
-                } else {
-                    ForEach(auth["fields"].array, id: \.self) { f in inputField(f, prev) }
-                }
-                if auth["login"].truthy, let prev, prev["loginLine"].exists {
-                    HStack {
-                        Text(prev["loginLine"]["text"].str).font(.note).foregroundStyle(.secondary)
-                        Button(prev["loginLine"]["button"].str) { Task { await agents.login(prev["id"].str) } }.buttonStyle(.link)
-                    }
-                }
-            }
-            if let prev, !prev["checks"].array.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(L.text("配置检查")).font(.strong); Spacer(); if let hint = CheckHint(prev["checkHint"]) { if hint.check { Button(hint.text) { Task { await agents.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(hint.text).font(.fine).foregroundStyle(.secondary) } } }
-                    CheckList(agent: prev)
-                }
-                .padding(12)
-                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
-            }
-            DisclosureGroup(L.text("高级设置"), isExpanded: Binding(get: { advanced || draft["prompt"].truthy || draft["commandPath"].truthy }, set: { advanced = $0 })) {
-                VStack(alignment: .leading, spacing: 12) {
-                    if k["commandPath"].truthy {
-                        FormField(L.text("命令路径")) { TextField(k["commandPath"]["detected"].truthy ? k["commandPath"]["detected"].str : k["commandPath"]["placeholder"].str, text: str("commandPath")).field().font(.mono) }
-                    }
-                    FormField(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。")) {
-                        TextArea(text: str("prompt"), minHeight: 70, maxHeight: 160, label: L.text("自定义提示词"))
-                    }
-                    if !store.envAuth(draft["kind"].str, draft["auth"].str) { envField(nil) }
-                }
-                .padding(.top, 8)
-            }
-            // A sheet: the style set on the main window does not reach it.
-            .disclosureGroupStyle(.row)
-        }
-    }
-
-    @ViewBuilder private func inputField(_ f: JSON, _ prev: JSON?) -> some View {
-        let key = f["key"].str
-        let name = L.catalogText(f["label"].str)
-        let label = name + (f["required"].truthy ? "" : L.text("（可选）"))
-        switch FieldType.of(f) {
-        case .select:
-            FormField(label, hint: L.catalogText(f["help"].str)) {
-                Picker(name, selection: str(key)) { ForEach(f["options"].array, id: \.self) { o in Text(o[1].str).tag(o[0].str) } }.labelsHidden()
-            }
-        case .secret:
-            let saved = prev?["secretsSet"].strings.contains(key) == true
-            FormField(label, hint: L.catalogText(f["help"].str)) {
-                SecureField(saved ? L.text("已保存，留空表示不修改") : f["placeholder"].str, text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 })).field()
-            }
-        case .text:
-            FormField(label, hint: L.catalogText(f["help"].str)) { TextField(L.catalogText(f["placeholder"].str), text: str(key)).field() }
-        }
-    }
-
-    /// The environment lines: the whole form of an auth set up by its environment (Claude's custom
-    /// API, Pi's API keys: its example and template from the server), else an advanced setting.
-    private func envField(_ auth: JSON?) -> some View {
-        let template = auth?["template"].str ?? ""
-        // A line with a name and no value keeps the saved value: there are such lines when the
-        // values could not be read.
-        let hint = valuesUnread
-            ? L.text("只写变量名的行保留原值；删掉整行就移除。")
-            : L.text("每行一个 KEY=value，可以直接贴 export 行；写 KEY= 表示清空。")
-        return FormField(label: L.text("环境变量"), hint: hint, accessory: {
-            if !template.isEmpty {
-                Button(L.text("填入模板")) { Task { await insertTemplate() } }
-                    .buttonStyle(.link)
-                    .help(L.text("把模板中还没有填写的变量加到末尾，已填写的不变"))
-            }
-        }) {
-            TextArea(text: str("envText"),
-                     placeholder: auth?["placeholder"].str ?? "",
-                     minHeight: auth != nil ? 155 : 70, maxHeight: 200, mono: true, label: L.text("环境变量"))
-        }
-    }
-
-    /// Janus is local first: an agent's environment shows every value, its token included, read
-    /// from this Mac's service when the editor opens (`GET /api/agents/{id}/env`). The text
-    /// opened with names in place of private values; it changes only if nobody typed meanwhile.
-    private func showSavedValues() async {
-        let id = draft["id"].str
-        guard !id.isEmpty, draft["env"].object.values.contains(.null) else { return }
-        guard let text = await agents.savedEnvText(id) else { valuesUnread = true; return }
-        if draft["envText"] == saved["envText"] { draft["envText"] = text }
-        saved["envText"] = text
-    }
-
-    /// The auth's template brought into the environment text by the service: only the variables
-    /// the text does not set yet, after what is there.
-    private func insertTemplate() async {
-        do {
-            draft["envText"] = try await agents.envTemplate(text: draft["envText"], kind: draft["kind"], auth: draft["auth"])
-        } catch { store.fail(error) }
-    }
-
-    /// Keep pasted credentials with the Agent type and auth form where they were entered.
-    private func environment(for kind: String, auth: String) -> JSON {
-        let current = EnvDrafts.place(kind: draft["kind"].str, envAuth: store.envAuth(draft["kind"].str, draft["auth"].str))
-        let next = EnvDrafts.place(kind: kind, envAuth: store.envAuth(kind, auth))
-        return envDrafts.move(draft["envText"], from: current, to: next)
-    }
-
-    @ViewBuilder private func importPreview(_ k: JSON) -> some View {
-        if let problem = preview.problem {
-            ProblemNote(problem: problem, store: store, here: .agents)
-        } else if let p = preview.value {
-            if p["files"].array.isEmpty && p["env"].array.isEmpty {
-                Note(text: L.text("在 \(p["source"].str) 没有找到 \(k["name"].str) 的配置。"), tone: .amber) {
-                    if !showSource { Button(L.text("更改来源")) { showSource = true } }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(verbatim: L.text("从 \(L.tilde(p["source"].str)) 复制")).fontWeight(.semibold); if !showSource { Button(L.text("更改")) { showSource = true }.buttonStyle(.link) } }
-                    ForEach(p["files"].array, id: \.self) { f in HStack { Text(f["file"].str).font(.mono); Text(f["note"].str).font(.fine).foregroundStyle(.secondary) } }
-                    ForEach(p["env"].array, id: \.self) { e in HStack { Text("$" + e["name"].str).font(.mono); Text(L.text("shell 环境变量")).font(.fine).foregroundStyle(.secondary) } }
-                }
-                .padding(10)
-                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
-            }
-        } else {
-            Text(L.text("正在检查本机配置…")).font(.note).foregroundStyle(.secondary)
-        }
-    }
-
-    /// Switching type keeps the name the person typed and the prompt.
-    private func pickType(_ v: String) {
-        guard v != draft["kind"].str else { return }
-        let k = store.kind(v)
-        let oldKind = store.kind(draft["kind"].str)
-        let keepName = draft["name"].truthy && draft["name"].str != oldKind?["name"].str
-        let auth = k?["auths"][0]["id"] ?? ""
-        var d: JSON = ["kind": JSON(v), "auth": auth, "name": keepName ? draft["name"] : (k?["name"] ?? ""), "api": "openai-completions", "prompt": draft["prompt"], "envText": environment(for: v, auth: auth.str)]
-        if idTouched { d["newId"] = draft["newId"] }
-        draft = d
-        preview = .loading
-        showSource = false
-    }
-
-    /// Saving always checks: the editor closes and the card shows the check (or the login) as it runs.
-    private func save() {
-        var body = draft
-        for (k, v) in secrets where !v.isEmpty { body[k] = JSON(v) }
-        $saving.run {
-            do {
-                let agent = try await store.save(.agents, body)
-                let id = agent["id"].str
-                store.show(L.text("已保存 \(agent["name"].str)，正在检查配置"))
-                dismiss()
-                // Not signed in (or a sign-in under way), as the server's phase says: sign in first, which checks after.
-                if let phase = store.agent(id).flatMap(AgentPhase.of), [.loggedOut, .loggingIn].contains(phase) { await agents.login(id) } else { await agents.checkAgent(id) }
-            } catch { store.fail(error) }
+    @ViewBuilder private func mark(_ state: CheckStepState?) -> some View {
+        switch state {
+        case .ok: Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.add)
+        case .failed: Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.del)
+        case .running: ProgressView().controlSize(.mini)
+        case .pending, nil: Image(systemName: "circle").font(.system(size: 9)).foregroundStyle(Color.faint)
         }
     }
 }

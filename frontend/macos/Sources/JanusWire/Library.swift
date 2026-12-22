@@ -1,7 +1,7 @@
 import Foundation
 import JanusBase
 
-/// The resource library as the service lists it: its skills by group and in the catalog's order.
+/// The resource library as the service lists it: its skills by group.
 /// What the screens say about each item and source is the service's (`setup_view::library`).
 // @project-doc docs/domains/20261116-resource_library.md#model
 package enum Library {
@@ -23,22 +23,6 @@ package enum Library {
             let items = g["items"].strings.compactMap { id in skills.first { $0["id"].str == id } }
             return SkillGroup(origin: origin, items: items)
         }
-    }
-
-    /// The skills in the order the router's catalog lists them, as the server says
-    /// (`skillRouter.order`: the most read first, then by name).
-    // @project-doc docs/domains/20261116-resource_library.md#skill_router
-    package static func catalogOrder(_ library: JSON?, skills: [JSON]) -> [JSON] {
-        (library?["skillRouter"]["order"].strings ?? []).compactMap { id in skills.first { $0["id"].str == id } }
-    }
-
-    /// Whether the router's catalog is too large to list every skill, so the agent searches it
-    /// by keyword (`skillRouter.catalog` of `GET /api/library`).
-    package static func searched(_ library: JSON?) -> Bool { Catalog(rawValue: library?["skillRouter"]["catalog"].str ?? "") == .search }
-
-    /// How the router's catalog gives the agent the skills: all listed, or searched by keyword.
-    enum Catalog: String, CaseIterable {
-        case list, search
     }
 
     /// How an agent reaches an MCP server (`McpServer` in `backend/crates/janus-library/src/mcp/mod.rs`, its

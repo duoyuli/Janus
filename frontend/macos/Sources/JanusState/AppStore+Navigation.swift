@@ -9,7 +9,7 @@ extension AppStore {
     static let historyLimit = 50
 
     package func open(_ s: Screen) {
-        // Settings float over the window: going to a page shows it, so they close.
+        // Settings fill the window: going to a page shows it, so they close.
         showingSettings = false
         if let from = screen, from != s {
             backStack.append(from)

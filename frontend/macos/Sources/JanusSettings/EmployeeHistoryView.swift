@@ -1,83 +1,82 @@
 import JanusBase
 import JanusDesign
-import JanusSession
 import JanusState
 import SwiftUI
 
-// The employee editor's 「历史版本」: every version, what each changed from the one before, and
-// putting one back (docs/architecture/20261217-macos_settings.md#screens_settings_employees). The
-// words are the server's (`backend/crates/janus-library/src/employee/history/`).
-
-/// In place of the editor's form: the versions newest first; one opened shows what it changed from
-/// the one before. Putting it back is the sheet's main button (`EmployeeEditor`).
+/// In place of a digital employee's form: every version, newest first; one opened shows what it
+/// changed from the one before, and can be put back. The words are the server's
+/// (`backend/crates/janus-library/src/employee/history/`).
+// @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
 struct EmployeeHistoryView: View {
     let store: AppStore
     let agents: AgentsStore
-    let employee: String
+    let edit: EmployeeEdit
 
     var body: some View {
         let history = agents.employeeHistory
         VStack(alignment: .leading, spacing: 12) {
             if let version = history.opened {
-                Button { Task { await agents.openEmployeeVersion(employee, nil) } } label: {
-                    Label(L.text("全部版本"), systemImage: "chevron.left")
-                }
-                .buttonStyle(.link)
-                LoadableView(state: history.revision, style: .note, store: store,
-                             retry: { await agents.openEmployeeVersion(employee, version) }) { revision in
-                    opened(revision)
-                }
-            } else {
-                LoadableView(state: history.list, style: .note, store: store, retry: { await agents.loadEmployeeHistory(employee) }) { list in
-                    versions(list["versions"].array)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func versions(_ versions: [JSON]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(versions, id: \.self) { v in
-                Button { Task { await agents.openEmployeeVersion(employee, v["version"].int) } } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        heading(v, font: .note.weight(.medium))
-                        if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.note).lineLimit(3) }
-                        Text(v["changed"].str).font(.fine).foregroundStyle(.secondary).lineLimit(2)
+                HStack(spacing: 8) {
+                    Button(L.text("全部版本")) { Task { await agents.openEmployeeVersion(edit.id, nil) } }.buttonStyle(.line)
+                    Spacer(minLength: 0)
+                    if let version = history.restorable {
+                        Button(L.text("恢复到这一版")) { restore(version) }
+                            .buttonStyle(.primary)
+                            .help(L.text("把这一版存成新的一版，现在的内容也留在历史里"))
                     }
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .help(L.text("看这一版和上一版的不同"))
-                if v != versions.last { Divider() }
+                .controlSize(.small)
+                LoadableView(state: history.revision, style: .note, store: store,
+                             retry: { await agents.openEmployeeVersion(edit.id, version) }) { opened($0) }
+            } else {
+                LoadableView(state: history.list, style: .note, store: store, retry: { await agents.loadEmployeeHistory(edit.id) }) { list in
+                    VStack(spacing: 0) { ForEach(list["versions"].array, id: \.self) { row($0) } }
+                }
             }
         }
     }
 
-    /// 「第 3 版」 with 「当前版本」 on the newest, when it was saved, and who saved it.
-    @ViewBuilder private func heading(_ v: JSON, font: Font) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(v["title"].str).font(font)
-            if v["current"].bool == true { Tag(text: L.text("当前版本"), tone: .blue) }
-            Text(v["by"].str).font(.fine).foregroundStyle(.secondary).lineLimit(1)
+    /// Put `version` back, letting go of what was typed here first.
+    private func restore(_ version: Int) {
+        guard !edit.dirty || confirmDiscard() else { return }
+        Task { await agents.restoreEmployee(edit.id, version: version) }
+    }
+
+    private func row(_ v: JSON) -> some View {
+        Line(action: { Task { await agents.openEmployeeVersion(edit.id, v["version"].int) } }) {
+            VStack(alignment: .leading, spacing: 3) {
+                heading(v)
+                if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.note).lineLimit(3) }
+                Text(v["changed"].str).font(.note).foregroundStyle(Color.faint).lineLimit(2)
+            }
+        }
+        .help(L.text("看这一版和上一版的不同"))
+    }
+
+    /// 「第 3 版」 with 「当前版本」 on the newest, who saved it, and when.
+    private func heading(_ v: JSON) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(v["title"].str).font(.ui(14, .medium))
+            if v["current"].bool == true { Tag(L.text("当前版本")) }
+            Text(v["by"].str).font(.note).foregroundStyle(Color.dim).lineLimit(1)
             Spacer(minLength: 8)
-            Text(v["when"].str).font(.fine).foregroundStyle(.secondary)
+            Text(v["when"].str).font(.mono(12)).foregroundStyle(Color.faint)
         }
     }
 
-    @ViewBuilder private func opened(_ v: JSON) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading(v, font: .strong)
-            if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.note).fixedSize(horizontal: false, vertical: true) }
+    private func opened(_ v: JSON) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            heading(v)
+            if !v["reason"].str.isEmpty { Text(v["reason"].str).fixedSize(horizontal: false, vertical: true) }
             let fields = v["fields"].array
             if !fields.isEmpty {
-                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 6) {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 7) {
                     ForEach(fields, id: \.self) { f in
                         GridRow {
-                            Text(f["label"].str).font(.fine).foregroundStyle(.secondary)
-                            Text(f["before"].str).font(.note).foregroundStyle(.secondary).strikethrough()
-                            Image(systemName: "arrow.right").font(.fine).foregroundStyle(.tertiary)
-                            Text(f["after"].str).font(.note)
+                            Text(f["label"].str).foregroundStyle(Color.faint)
+                            Text(f["before"].str).foregroundStyle(Color.dim).strikethrough()
+                            Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(Color.faint)
+                            Text(f["after"].str)
                         }
                     }
                 }
@@ -85,27 +84,26 @@ struct EmployeeHistoryView: View {
             }
             let prompt = v["prompt"].array
             if !prompt.isEmpty {
-                Text(L.text("指令")).font(.strong)
+                Text(L.text("指令")).font(.ui(13, .semibold))
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(prompt.enumerated()), id: \.offset) { _, line in promptLine(line) }
                 }
-                .padding(8)
-                .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
+                .inset()
             }
         }
     }
 
-    /// One line of the instructions compared: added green with 「+」, removed red with 「−」, the
-    /// unchanged lines between left out as the server's 「…… 3 行没变」.
+    /// One line of the instructions compared: added with 「+」, removed with 「−」, the unchanged
+    /// lines between left out as the server's 「…… 3 行没变」.
     @ViewBuilder private func promptLine(_ line: JSON) -> some View {
         let change = line["change"].str
         if change == "skipped" {
-            Text(line["text"].str).font(.fine).foregroundStyle(.secondary).padding(.vertical, 2)
+            Text(line["text"].str).font(.note).foregroundStyle(Color.faint).padding(.vertical, 2)
         } else {
-            let tint: Color = change == "added" ? Color.add : change == "removed" ? Color.del : .clear
+            let tint: Color = change == "added" ? .add : change == "removed" ? .del : .clear
             Text(verbatim: (change == "added" ? "+ " : change == "removed" ? "− " : "  ") + line["text"].str)
-                .font(.mono(12.5))
-                .foregroundStyle(change == "same" ? Color.ink.opacity(0.75) : Color.ink)
+                .font(.mono)
+                .foregroundStyle(change == "same" ? Color.dim : .ink)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 1)

@@ -5,9 +5,9 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// The usage over a period, across every run: Agents and their models, the token total and its
-/// parts, active days and the cache hit rate, from `GET /api/usage`. The last period picked comes
-/// back next time.
+/// Settings › 用量: what every Agent used over a period, tasks, chats, Loops and all: the total,
+/// what it would cost at list prices, a bar for each Agent and its models, and the numbers behind
+/// them (`GET /api/usage`). The last period picked comes back next time.
 // @project-doc docs/architecture/20261206-macos_run_page.md#usage_summary
 struct UsageSettingsView: View {
     let store: AppStore
@@ -17,34 +17,21 @@ struct UsageSettingsView: View {
     @Environment(\.copy) private var copy
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(L.text("按时间段汇总各 Agent 上报的 Token。金额按 models.dev API 价估算，仅供参考，价格每天同步。"))
-                    .font(.note).foregroundStyle(.secondary)
-                HStack {
-                    Picker(L.text("区间"), selection: $period) {
-                        ForEach(UsagePeriod.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(maxWidth: 360)
-                    Spacer()
-                    AsyncButton(L.text("同步价格"), busy: L.text("正在同步价格…")) { await syncPrices() }
-                        .help(L.text("立即从 models.dev 下载最新的模型价格"))
-                    if let summary = summary.value {
-                        Button(L.text("复制用量")) {
-                            copy(summary.text)
-                            store.show(L.text("已复制用量"))
-                        }
-                    }
+        SettingsPage(L.text("用量")) {
+            AsyncButton(L.text("同步价格"), busy: L.text("正在同步价格…")) { await syncPrices() }
+                .buttonStyle(.line).controlSize(.small)
+                .help(L.text("价格每天同步一次，现在就从 models.dev 下载最新的"))
+            if let summary = summary.value {
+                Button(L.text("复制用量")) {
+                    copy(summary.text)
+                    store.show(L.text("已复制用量"))
                 }
-                LoadableView(state: summary, style: .note, store: store, retry: { await load() }) { summary in
-                    Card(padding: 22) { UsageSummaryCard(summary: summary) }
-                        .frame(maxWidth: 520)
-                        .frame(maxWidth: .infinity)
-                }
+                .buttonStyle(.line).controlSize(.small)
             }
-            .padding(20)
+        } content: {
+            Segmented(UsagePeriod.allCases, selection: $period, label: L.text("区间"), title: \.title)
+            LoadableView(state: summary, style: .note, store: store, retry: { await load() }) { UsageSummaryView(store: store, summary: $0) }
+                .padding(.top, 22)
         }
         .task(id: period) { await load() }
     }
@@ -63,126 +50,89 @@ struct UsageSettingsView: View {
     }
 }
 
-/// A period's usage on one card: what it covers, the headline total, the numbers behind it, which
-/// Agent used tokens on which model, the parts of the tokens and the notes. Every value is text, selectable,
-/// and read by VoiceOver with its label; the dashed rules are decoration.
-struct UsageSummaryCard: View {
+/// A period's usage: the headline, who used how much on which model, then the numbers behind it and
+/// what they leave out. Every value is the service's, to select and to be read with its label.
+struct UsageSummaryView: View {
+    let store: AppStore
     let summary: UsageSummary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(summary.title).font(.section).frame(maxWidth: .infinity)
-            ForEach(summary.meta) { SummaryRow(line: $0) }
-            SummaryRule()
-            VStack(spacing: 3) {
-                Text(summary.headlineCaption).font(.fine.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
-                Text(summary.headline).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit().tracking(-0.6)
-                    .help(summary.headlineHelp)
-                Text(summary.headlineDetail).font(.fine).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(summary.headline).font(.ui(34, .semibold)).monospacedDigit().help(summary.headlineHelp)
+                Text(summary.headlineCaption).foregroundStyle(Color.faint)
+                Text(summary.headlineDetail).font(.note).foregroundStyle(Color.faint)
             }
-            .frame(maxWidth: .infinity)
             .selectable()
             .accessibilityElement(children: .combine)
-            SummaryRule()
-            ForEach(summary.stats) { SummaryRow(line: $0) }
             if !summary.groups.isEmpty {
-                SummaryRule()
-                HStack {
-                    Text(summary.groupsTitle)
-                    Spacer()
-                    Text(summary.amountTitle)
-                }
-                .font(.fine.weight(.semibold)).tracking(0.3).foregroundStyle(.secondary)
-                ForEach(summary.groups) { g in SummaryGroup(group: g) }
+                SettingsBlock(L.text("按 Agent 和模型")) { bars.padding(.top, 6) }
             }
-            SummaryRule()
-            ForEach(summary.totalRows) { SummaryRow(line: $0) }
-            if !summary.notes.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(summary.notes, id: \.self) { Text($0) }
+            SettingsBlock(L.text("明细")) {
+                ForEach(summary.meta + summary.stats + summary.totalRows) { line in
+                    HStack(alignment: .firstTextBaseline, spacing: 20) {
+                        Text(line.label).foregroundStyle(Color.dim)
+                        Spacer(minLength: 8)
+                        Text(line.value).monospacedDigit().multilineTextAlignment(.trailing).selectable()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 8)
+                    .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
+                    .accessibilityElement(children: .combine)
                 }
-                .font(.fine).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 3) { ForEach(summary.notes, id: \.self) { Text($0) } }
+                .font(.note).foregroundStyle(Color.faint)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8).padding(.top, 14)
+        }
+    }
+
+    /// The Agents one under another, each with its models; every bar against the largest.
+    private var bars: some View {
+        let most = summary.groups.compactMap(\.total).max() ?? 0
+        return VStack(alignment: .leading, spacing: 12) {
+            ForEach(summary.groups) { g in
+                VStack(alignment: .leading, spacing: 0) {
+                    UsageBar(line: g, most: most, logo: store.agent(g.agent)?["kind"].str ?? "")
+                    ForEach(g.models) { UsageBar(line: $0, most: most) }
+                }
             }
         }
     }
 }
 
-/// One Agent of the usage and its models, most tokens first.
-private struct SummaryGroup: View {
-    let group: UsageGroup
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(group.name).font(.note.weight(.bold))
-                if let cost = group.cost {
-                    Text(verbatim: cost).font(.fine).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                SummaryAmount(line: group, bold: true)
-            }
-            ForEach(group.models) { m in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
-                    Text(m.name).font(.mono).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 8)
-                    SummaryAmount(line: m, bold: false)
-                }
-                .padding(.leading, 6)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .selectable()
-    }
-}
-
-/// An Agent's or a model's amount: the estimate with the tokens beside it when priced, else the tokens.
-private struct SummaryAmount: View {
+/// An Agent's or a model's share: its name, its bar, its tokens and what they would cost.
+private struct UsageBar: View {
     let line: UsageGroup
-    let bold: Bool
+    let most: Int
+    /// The Agent's kind; nil for a model, which stands under its Agent.
+    var logo: String?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if let estimate = line.estimate {
-                Text(line.tokens).font(.fine).foregroundStyle(.secondary)
-                Text(estimate).font(bold ? .note.weight(.bold) : .fine)
-            } else {
-                Text(line.tokens).font(bold ? .note.weight(.bold) : .fine)
+        HStack(spacing: 14) {
+            HStack(spacing: 8) {
+                if let logo { AgentLogo(kind: logo, size: 16) }
+                Text(line.name).lineLimit(1).truncationMode(.middle)
+                    .font(logo == nil ? .note : .ui(14, .medium)).foregroundStyle(logo == nil ? Color.dim : .ink)
+                    .padding(.leading, logo == nil ? 24 : 0)
             }
+            .frame(minWidth: 90, idealWidth: 200, maxWidth: 200, alignment: .leading)
+            GeometryReader { g in
+                RoundedRectangle(cornerRadius: Radius.chip).fill(logo == nil ? Color.up2 : .dim)
+                    .frame(width: most > 0 ? max(2, g.size.width * CGFloat(line.total ?? 0) / CGFloat(most)) : 0)
+            }
+            .frame(minWidth: 40).frame(height: 10)
+            .accessibilityHidden(true)
+            Text(line.tokens).frame(width: 60, alignment: .trailing)
+            Text(line.estimate ?? line.cost ?? "").font(.note).monospacedDigit().foregroundStyle(Color.faint).lineLimit(1)
+                .frame(minWidth: 54, idealWidth: 130, maxWidth: 130, alignment: .trailing)
+                .help(line.cost ?? "")
         }
-        .monospacedDigit()
+        .font(.mono)
+        .padding(.horizontal, 8).padding(.vertical, 5)
         .help(line.help)
-    }
-}
-
-/// A label and its value on one line of the summary.
-private struct SummaryRow: View {
-    let line: UsageLine
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(line.label).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Text(line.value).monospacedDigit().multilineTextAlignment(.trailing).selectable()
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.note)
+        .selectable()
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// The summary's dashed rule.
-private struct SummaryRule: View {
-    var body: some View {
-        GeometryReader { g in
-            Path { p in
-                p.move(to: CGPoint(x: 0, y: 0.5))
-                p.addLine(to: CGPoint(x: g.size.width, y: 0.5))
-            }
-            .stroke(Color.dim.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-        }
-        .frame(height: 1)
-        .accessibilityHidden(true)
     }
 }

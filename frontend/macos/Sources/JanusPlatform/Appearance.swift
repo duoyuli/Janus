@@ -12,7 +12,7 @@ package enum Appearance: String, CaseIterable, Identifiable {
 
     package var title: String {
         switch self {
-        case .system: return L.text("系统")
+        case .system: return L.text("跟随系统")
         case .light: return L.text("浅色")
         case .dark: return L.text("深色")
         }

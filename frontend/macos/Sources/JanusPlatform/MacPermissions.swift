@@ -16,13 +16,6 @@ package enum MacPermission: String, CaseIterable, Codable, Identifiable {
         case .screenRecording: L.text("屏幕录制")
         }
     }
-    package var icon: String {
-        switch self {
-        case .fullDisk: "internaldrive"
-        case .appManagement: "app.badge.checkmark"
-        case .screenRecording: "rectangle.dashed.badge.record"
-        }
-    }
     package var purpose: String {
         switch self {
         case .fullDisk: L.text("让 Agent 按任务需要访问受保护的文件。文件自身的读写权限和系统保护仍然生效。")
@@ -49,15 +42,8 @@ package enum MacPermissionStatus: Equatable {
         switch self {
         case .unavailable: L.text("用安装包里的 Janus")
         case .unknown: L.text("测不出来")
-        case .granted: L.text("已授权")
-        case .notGranted: L.text("未检测到授权")
-        }
-    }
-    package var tone: Tone {
-        switch self {
-        case .granted: .green
-        case .notGranted: .amber
-        case .unknown, .unavailable: .gray
+        case .granted: L.text("已允许")
+        case .notGranted: L.text("还没检测到")
         }
     }
     var needsAttention: Bool { self == .notGranted || self == .unknown }

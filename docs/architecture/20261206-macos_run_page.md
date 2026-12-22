@@ -127,7 +127,7 @@ Run 的用量汇总是从事件算出的只读账本，只在服务端算一份�
 <a id="usage_summary"></a>
 ## 时间段用量
 
-设置里的「用量」一栏用一张卡片列出所选时间段里所有 Run 的用量花在了哪个 Agent、哪个模型上（`UsageSummaryCard`，`JanusRuns/Usage.swift`；卡片的每一行由服务端按界面语言写好，`GET /api/usage` 的 `summary`，`backend/crates/janus-agents/src/usage/view.rs`，应用在 `JanusWire/UsageSummary.swift` 里解码）。从上到下：标题和它覆盖的范围、大号的金额（有价格时是按 models.dev API 价格的估算，标「仅供参考」；没有价格时是 K / M / B 三位有效数字的 Token 总量，下面是完整数字和 Agent 上报的费用）、统计行、按 Agent 分组的模型、Token 总量与输入 / 缓存读取 / 缓存写入 / 输出和缓存命中率，最后是说明。所有数字都是可选中的文字，VoiceOver 按「标签：值」读出；虚线只是装饰。
+设置里的「用量」一栏列出所选时间段里所有用量花在了哪个 Agent、哪个模型上（`UsageSummaryView`，`JanusSettings/UsageSettingsView.swift`）。每一行文字由服务端按界面语言写好（`GET /api/usage` 的 `summary`，`backend/crates/janus-agents/src/usage/view.rs`），应用在 `JanusWire/UsageSummary.swift` 里解码；横条的长度按同一个回答里的 Token 数（`usage.agents`）画，最多的那个占满。从上到下：大号的金额（有价格时是按 models.dev API 价格的估算，标「仅供参考」；没有价格时是 K / M / B 三位有效数字的 Token 总量，下面是完整数字和 Agent 上报的费用）、每个 Agent 和它的模型各一条横条、明细（区间、统计、Token 总量与输入 / 缓存读取 / 缓存写入 / 输出和缓存命中率），最后是说明。所有数字都是可选中的文字，VoiceOver 按「标签：值」读出。
 
 - **时间段用量**：设置里的「用量」（`UsageSettingsView`，`JanusSettings/UsageSettingsView.swift`）。区间可选近 7 天、近 30 天、本月、上月，由服务端按 [Janus 的时区](../domains/20261202-time_zone.md)算整天，选择记在本机；内容来自 `GET /api/usage`（见 [HTTP API](../interfaces/20261213-usage.md#period_usage)），按 Agent（Codex、Claude Code 等）再按模型列出，统计 Run 数、请求轮数、会话数、活跃天数和活跃日均。「复制用量」把同样的内容复制成纯文本，「同步价格」立即从 models.dev 下载价格。
-- 每个 Agent 和模型在有价格时显示估算金额，旁边是 token；没有价格的只显示 token，轮数写在说明里。Agent 上报的费用另列在 Agent 名字旁边和金额下方，不和估算相加。没有上报 token 的会话数写在说明里，不计入数字。
+- 横条后面是 Token，再后面是估算金额；没有价格时，Agent 那一行写它自己上报的费用。上报的费用另列在金额下方，不和估算相加；轮数在悬停提示里。没有上报 token 的会话数写在说明里，不计入数字。

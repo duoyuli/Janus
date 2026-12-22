@@ -251,7 +251,7 @@ With these defaults the work does not stop to ask for approval. To be asked firs
 
 - **macOS versions**: Janus supports the three most recent major versions of macOS (15, 26 and 27).
 - **Permissions**: the first launch walks you through Full Disk Access, App Management and Screen Recording. One button takes them in order; you still turn each on in the system's own settings. The guide is also in Settings › Permissions; see [macOS permissions](docs/architecture/20261031-frontend.md#macos_permissions) (Chinese).
-- **Updates**: later versions install from Settings › About › Updates, downloading only what changed; the app restarts into the new version. It follows stable releases by default; to try features still being tested, switch the channel to Release candidates (RC).
+- **Updates**: later versions install from Settings › About, downloading only what changed; the app restarts into the new version. It follows stable releases by default; to try features still being tested, switch the channel to Release candidates (RC).
 - **Language and input**: choose System, 简体中文 or English in Settings › General. ↩ sends and ⇧↩ starts a new line by default; change it to ⌘↩ in the same place.
 - **Claude through an API**: choose Custom API under Authentication, then click Insert Template or paste several `export KEY=value` lines to set the gateway address, token and models at once.
 - **A service already running**: the app brings its own Janus service. If you already run Janus with `just start`, the app connects to that one; see [deployment](docs/operations/20261031-deployment.md#macos_app) (Chinese).

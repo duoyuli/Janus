@@ -31,6 +31,10 @@ package final class LibraryStore {
     package var libraryResources: [JSON] { library?["resources"].array ?? [] }
     var librarySources: [JSON] { library?["sources"].array ?? [] }
 
+    func items(_ kind: AppStore.LibraryKind) -> [JSON] { libraryResources.filter { AppStore.LibraryKind.of($0) == kind } }
+
+    func source(_ id: String) -> JSON { librarySources.first { $0["id"].str == id } ?? .null }
+
     package func loadLibrary() async {
         let context = L.text("读取资源库失败")
         let again: @MainActor () async -> Void = { [weak self] in await self?.loadLibrary() }
@@ -120,9 +124,12 @@ package final class LibraryStore {
         }
     }
 
-    /// A skill read whole, for its editor.
-    func librarySkill(_ id: String) async throws -> JSON {
-        try await api.get("/api/library/resources/\(API.q(id))")
+    /// Opens a skill written in Janus in its editor, read whole first.
+    func editSkill(_ item: JSON) async {
+        do {
+            let full = try await api.get("/api/library/resources/\(API.q(item["id"].str))")
+            root.show(.skill(["id": full["id"], "name": full["name"], "content": full["content"]]))
+        } catch { root.fail(error) }
     }
 
     /// Copy a folder skill again; the server says whether it changed.
@@ -130,9 +137,11 @@ package final class LibraryStore {
         if let r = await root.mutate(.post, "/api/library/resources/\(API.q(id))/refresh", then: loadLibrary) { root.show(r["text"].str) }
     }
 
-    /// Delete MCP server `item`, once the person confirmed.
-    package func removeMcp(_ item: JSON) {
-        let note = L.text("进行中的任务不受影响；这个服务器会停下，它的值一起删除。")
+    /// Delete a skill or an MCP server, once the person confirmed.
+    package func remove(_ item: JSON) {
+        let note = AppStore.LibraryKind.of(item) == .mcp
+            ? L.text("已经开始的不受影响。这个服务器会停下，填过的值一起删除。")
+            : L.text("已经开始的不受影响，之后没有人再用到它。")
         guard confirm(L.text("删除 \(item["name"].str)？"), note, ok: L.text("删除")) else { return }
         Task { await deleteResource(item["id"].str) }
     }
@@ -150,6 +159,7 @@ package final class LibraryStore {
     func importSkills(from path: JSON, _ paths: [String]) async throws -> JSON {
         let r = try await api.post("/api/library/skills/import", ["path": path, "paths": JSON(paths)])
         await loadLibrary()
+        saidImported(r["imported"].array)
         return r
     }
 
@@ -160,15 +170,20 @@ package final class LibraryStore {
         return s
     }
 
-    /// Import `paths` from source `id`: the items imported.
-    func importFromSource(_ id: String, _ paths: [String]) async throws -> [JSON] {
-        let r = try await api.post("/api/library/sources/\(API.q(id))/import", ["paths": JSON(paths)])
-        await loadLibrary()
-        return r.array
+    /// Import `paths` from source `id`.
+    func importOffers(_ id: String, _ paths: [String]) async {
+        if let r = await root.mutate(.post, "/api/library/sources/\(API.q(id))/import", ["paths": JSON(paths)], then: loadLibrary) { saidImported(r.array) }
     }
 
-    func deleteLibrarySource(_ id: String) async {
-        await root.mutate(.delete, "/api/library/sources/\(API.q(id))", then: loadLibrary)
+    private func saidImported(_ items: [JSON]) {
+        guard !items.isEmpty else { return }
+        root.show(L.text("已导入 \(items.map { $0["name"].str }.joined(separator: L.text("、")))"))
+    }
+
+    /// Delete a source with the copy of its repository, once the person confirmed.
+    func removeSource(_ s: JSON) {
+        guard confirm(L.text("删除来源 \(s["name"].str)？"), L.text("这台 Mac 上的仓库副本会一起删除。"), ok: L.text("删除")) else { return }
+        Task { await root.mutate(.delete, "/api/library/sources/\(API.q(s["id"].str))", then: loadLibrary) }
     }
 
     /// Save a skill from its editor (`id` empty: a new one): the skill saved.

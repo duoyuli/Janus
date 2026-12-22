@@ -19,7 +19,7 @@
 - **一句话**：说明最多一句，约 30 个字以内；更多解释放进悬停提示或文档，页面上不堆段落。
 - **口语**：用「还没 / 先… / 没法… / 要是…」，不用「尚未 / 请… / 无法… / 若…」；对用户说「你」。删除确认统一写「删了就找不回来」或「找不回来」。
 - **精确的技术词**：保留 Token、上下文、diff、快捷键、数字和 `·` 分隔；不出现内部实现词（编排器、ACP、墙钟、不变量、front matter、detached HEAD 等）。服务一律叫「Janus 服务」。
-- **短标签**：状态和元信息写成「标签 · 数字」，例如「排队中 · 第 2 位」「验证没通过 · 打回修复」。设置路径写成「设置 › 数字员工」。
+- **短标签**：状态和元信息写成「标签 · 数字」，例如「排队中 · 第 2 位」「验证没通过 · 打回修复」。设置路径写成「设置 › 数字员工和团队」。
 - **全局的工作口吻**：和值班一致，Agent 和子任务的状态用「干活中、摸鱼中、待开工、已派活、排队中、已暂停、等你继续、等上游、上游出错、思考中、翻文件、改文件、跑测试、等队友、出错了」，负责人启动时是「上岗中」，开始任务的按钮是「马上开工」。
 
 同一件事在所有页面用同一个词：
@@ -59,6 +59,8 @@
 1. **标题栏**（`Bar`，高 34）：左边写这是哪里，在项目里的先写项目名（`Crumb`，点它回项目页），再写页面的名字；右边是这个页面的操作。侧栏收起时，最左边多一个打开它的按钮。
 2. **页面**（`.pane()`）：圆角的一块，四周留 8。会往下滚的页面用 `ScrollPage`：内容最宽 1040，先是大标题（`Font.display`），再是几段。会话页有不止一块时，块和块之间留 6。
 
+设置也按这两栏画：左边换成设置自己的一栏，右边每一页同样是标题栏和页面，见[设置](20261217-macos_settings.md#screens_settings)。
+
 一段内容的标题是 `BlockTitle`：名字，等你处理的件数，右端是这一段自己的操作。下面的每一行是 `Line`：行首是人或图标，中间是 `TwoLines`（名字和一句更轻的说明），行尾是状态、时间或控件。整行能点时整行有悬停底色。
 
 开关用 `.toggleStyle(.janus)`，几个里选一个用 `Segmented`，从一列里选一个用 `picker(isPresented:width:)` 弹出的 `PickRow`（选人是 `PeopleList` 和 `WhoField`，见 `JanusPeople`）。还没有内容的地方写一句灰色的话，说明这里会有什么，不画空卡片。
@@ -76,7 +78,7 @@
 | 菜单 | 从几个动作里选一个：「更多操作」、推迟到什么时候、模型和权限 | 选一项或 Esc |
 | 确认框 | 删不掉回不来的操作（`confirm`）、放弃没保存的修改（`confirmDiscard`），以及有两种做法可选的问题（`choose`，例如新建任务时带不带上没提交的改动） | 按钮或 Esc（等于「取消」） |
 
-- **表单 sheet**（`SheetLayout`）：上面是标题（`Font.paneTitle`）和最多一句说明，标题前可以放它编辑的东西的图像（头像、图标），标题后可以放切换编辑方式的分段控件；中间是表单，在两条细线之间滚动，表单里的一项是 `FormField`：名字（`note` 加粗）在上，属于名字的链接或菜单在同一行右端，提示在下（MCP 编辑器名字在左、控件在右的两栏表单是唯一的例外）；下面一条栏，左边是删除（`SheetDelete`，红字，删除前它自己的确认照常弹出），右边是 `SheetActions`：「取消」（Esc）、可选的第二个结束方式（新建值班的「只创建」）和主操作（↩）。主操作在保存时写「正在保存…」，不能保存时禁用，悬停提示写原因；保存中的标记在点下时就立起来（`$saving.run { … }`，单独的按钮用 `AsyncButton`），不在任务里才设，否则连点会发两次。有没保存的修改时，「取消」和 Esc 先问「放弃未保存的更改？」。sheet 的底色和页面一样（`Color.pane`），里面的多行输入框（`TextArea`）和输入框一样是高一级的底（`Color.up`），不能保存的内容描红边。尺寸只写最小和理想值。
+- **表单 sheet**（`SheetLayout`）：上面是标题（`Font.paneTitle`）和最多一句说明，标题前可以放它编辑的东西的图像（头像、图标），标题后可以放切换编辑方式的分段控件；中间是表单，在两条细线之间滚动，表单里的一项是 `FormField`：名字（`note` 加粗）在上，属于名字的链接或菜单在同一行右端，提示在下；下面一条栏，左边是删除（`SheetDelete`，红字，删除前它自己的确认照常弹出），右边是 `SheetActions`：「取消」（Esc）、可选的第二个结束方式（新建值班的「只创建」）和主操作（↩）。主操作在保存时写「正在保存…」，不能保存时禁用，悬停提示写原因；保存中的标记在点下时就立起来（`$saving.run { … }`，单独的按钮用 `AsyncButton`），不在任务里才设，否则连点会发两次。有没保存的修改时，「取消」和 Esc 先问「放弃未保存的更改？」。sheet 的底色和页面一样（`Color.pane`），里面的多行输入框（`TextArea`）和输入框一样是高一级的底（`Color.up`），不能保存的内容描红边。尺寸只写最小和理想值。
 - **表单 sheet 只从一处弹出**：每种表单 sheet 是 `AppSheet`（`JanusState/Sheets.swift`）的一种，主窗口只挂一个 `.sheet`，由 `SheetRouter`（`JanusShell/SheetRouter.swift`）排出对应的表单。打开用 `AppStore.show`，关上用 `AppStore.closeSheet`：对话提议的数字员工在这里存下草稿，新手引导在这里记成看过，连接到一半的账号在这里告诉服务端放弃。从一个 sheet 里打开另一个时直接换掉它，不先关上再等。macOS 权限检查开着时，要弹的 sheet 先排着，它关上再弹。不在其中的只有 macOS 权限检查（应用一级）。
 - **popover** 从它所属的东西下方弹出（`arrowEdge: .bottom`；sheet 底栏上的按钮放不下，从上方弹出），统一经 `popover(isPresented:width:)` 弹出，里面由 `PopoverBody` 排：一样的内边距（14），宽度只有三种：`Popover.width` 360（成员卡片、时区、每日简报的时间、头像的颜色、「怎么工作」），读文字用的 `Popover.wide` 420（共享资料、项目记忆和它的历史版本、运行组件没更新成功的原因），一列数字和它们的明细用的 `Popover.table` 560（任务的用量明细，太高时在里面滚动）。
 - **大图**（`LargeImage`）：应用里所有的图片都这样看：任务和对话里随目标、消息贴的图片，管家消息里的图片，输入框上方的附图，文档窗口里 Markdown 的图片。点缩略图（文档里是图片本身）在 popover 里看大图，不跳到别的应用；图片是本机文件时，大图下面有「在预览中打开」，用来标注或另存。它不用 `PopoverBody` 的三种宽度，按图片定大小：打开时是整张图，大图按比例缩到 720×560 以内，小图按原大小。之后像「预览」一样缩放：触控板双指张开放大、捏合缩小，以手指处为中心；双指轻点或双击在整张图和放大到图片原大小（已是原大小的小图放大一倍）之间切换，缩放动画途中按它要到的缩放算，和 ⌘+ / ⌘- 一样；⌘+ / ⌘- 一次放大或缩小 1.5 倍，⌘0 回到整张图，「显示」菜单有同样的三项，它们和弹出层看同一个 `AppStore.largeImage`，大图开着才可用；按住 ⌘ 转鼠标滚轮（或在触控板上双指滑动）以指针处为中心缩放，滚轮一格 1.15 倍。最小是整张图，捏过头回弹；最大是图片的每个像素占 4 个点（Retina 截图是原大小的 8 倍）。放大后双指滑动或滚轮移动查看局部。滚动条总是浮在图上（`ZoomScrollView` 把 `scrollerStyle` 固定为 overlay），不随系统设置：没有触控板或「显示滚动条」设为「始终」的 Mac 上，占位置的滚动条会在放大途中从底部冒出来，把图往上顶，指针下或双击处的那一点就离开了原处。缩放用 `NSScrollView` 自带的放大（`ZoomScrollView`），范围由 `ImageZoom` 算。缩略图只留缩到自己大小的一份（`Thumbnails`），整张图在大图打开时才读取、在后台解码（`LargePicture`，最长边最多 8192 像素），关上就释放；它是图层的内容，缩放时由显卡缩放，不重画也不重新解码。哪张图在看大图记在 `AppStore.largeImage`，一次只有一张；它记的是点的那个缩略图（同一张图可能同时出现在两处，例如任务标题下和负责人会话的第一行），缩略图离开屏幕时清掉，所以换页面、关上文档窗口时大图跟着关上。缩略图都用 `showsLarge`，主窗口和文档窗口由 `LargeImages` 把它交给缩略图。
@@ -203,11 +205,11 @@
   - 表单 sheet 经 `SheetRouter`，每种 sheet 在根上写最小宽度（`frame(minWidth:…)`），表单按这个宽度排，放得进最小的主窗口。
   - 弹出层经 `popover(isPresented:width:)`，由 `PopoverBody` 定成 `Popover` 的三种宽度之一；大图按图片定大小，是唯一的例外。
 
-  守住这条的是两个测试。`PageLayoutTests` 在零宽下量每一种根：窗口的根、带上长文字的每种 sheet 和 macOS 权限检查、`PopoverBody`、侧栏，断言最小尺寸是根自己给的，或者放得进最小的主窗口；每个设置面板按最小的主窗口排，也要放得进去；sheet 的种类由测试里一个不带 `default` 的 `switch` 列全，新加一种 sheet 不补样例就编译不过或测试失败。源码检查 `windowRootsAreMadeInOnePlace`（`JanusSourceTests`）核对这些根只在上面几处做出来。新加窗口、sheet、弹出层或分栏时走这几处，不去逐个改内容里的 `fixedSize`：要在零宽下也不变高，每段文字都得自己限高，漏掉一处就又撑高，在根上给出最小尺寸一处就管住整个窗口。
+  守住这条的是两个测试。`PageLayoutTests` 在零宽下量每一种根：窗口的根、带上长文字的每种 sheet 和 macOS 权限检查、`PopoverBody`、侧栏，断言最小尺寸是根自己给的，或者放得进最小的主窗口；设置的每一页按最小的主窗口排，也要放得进去；sheet 的种类由测试里一个不带 `default` 的 `switch` 列全，新加一种 sheet 不补样例就编译不过或测试失败。源码检查 `windowRootsAreMadeInOnePlace`（`JanusSourceTests`）核对这些根只在上面几处做出来。新加窗口、sheet、弹出层或分栏时走这几处，不去逐个改内容里的 `fixedSize`：要在零宽下也不变高，每段文字都得自己限高，漏掉一处就又撑高，在根上给出最小尺寸一处就管住整个窗口。
 - 长列表只构建一部分行：会话只建最新一批、更早的按批加上，建出的行都量过，不用惰性列表的估算（见[会话卡片：只建一段行](20261213-macos_session_card.md#session_window)）；子任务页的执行轨迹（`LazyVStack`）和审计日志（`List`，一次 300 条）用惰性容器。每一行的构建不能遍历整份事件，需要的汇总在列表外算一次再传进去。
 - 工作台和「审计日志」之间切换时工作台不重建：两页放在同一个容器里，切到审计时工作台留着、透明、不接点按，回来时还在原来的位置；离开工作台时放下键盘焦点，打字不会进到藏起来的输入框。子任务页和成员页仍然整页换掉，它们读的是别的会话。审计页打开时才读整份日志（读完之前写「正在读取事件…」），一次列最新的 300 条事件（`AuditView.batch`），更早的点「显示更早的」再列 300 条，选中或回放的那条总在里面。
 - 运行页的文字（Markdown 回复、团队动态、验收证据、交付卡片）用 `selectable()`，不直接用 `.textSelection(.enabled)`：可以选中的文字排版要慢约三倍（一段 4700 字带表格的回复 37 毫秒，普通文字 12 毫秒），`selectable()` 先按普通文字画，指针第一次移到上面时才打开选择，之后一直可选。它切换时换掉这段视图，所以只加在自己没有状态的文字和文字块上。
-- 持续的动画不用 SwiftUI 逐帧驱动（`TimelineView(.animation)`、`repeatForever`）：每一帧都要走一遍整个窗口的显示列表，页面越大越贵；交给 Core Animation，见[一轮怎样显示](20261213-macos_session_card.md#session_turns)的扫光；只是一步一步换的画面用 `TimelineView(.periodic)`，每步一张定格（资源库的路由说明）。`UITests` 检查源码里没有这两种写法。
+- 持续的动画不用 SwiftUI 逐帧驱动（`TimelineView(.animation)`、`repeatForever`）：每一帧都要走一遍整个窗口的显示列表，页面越大越贵；交给 Core Animation，见[一轮怎样显示](20261213-macos_session_card.md#session_turns)的扫光；只是一步一步换的画面用 `TimelineView(.periodic)`。`UITests` 检查源码里没有这两种写法。
 - Markdown 表格（`MDTableLayout`）把每列的理想宽度和每组列宽下的行高记在布局缓存里：一次布局中上层的每个栈都会问它尺寸，不缓存时每问一次都要把每个单元格的文字排两遍。
 - 文字的 Markdown 在画面里反复出现，解析一次就记住：整段的块（`MD.blocks`）、行内的标记（`MD.inline`、`MDInline.text`）都按原文缓存，有上限。正在写的回复（`StreamingMarkdown`）在最后一个代码块之外的空行处分开：写完的段落每帧都一样，命中缓存；每帧只解析正在写的那一段。
 - 会画很多行的视图不读高频变化的状态：输入框是独立的视图（`ComposerArea`），草稿、建议和图片只在那里读，打字不重算上面的对话；跟随底部的状态（`SessionFollow`）只存「到没到底」，不存每帧都变的距离；每个会话的事件在状态更新时一次分好（`Served.Record.infos`），画面刷新时只读结果。
@@ -215,5 +217,5 @@
 - `JSON.parse` 把字符串和对象的键复制成原生 UTF-8（`makeContiguousUTF8`）。`JSONSerialization` 返回的是延迟桥接的 NSString，之后的每次切分、比较和取键都要经过 Foundation，长对话的 Markdown 解析因此慢约十倍；复制在后台线程解析时做一次。
 - 随全局事件流重读的数据（Run 列表、收件箱）只在内容变化时赋值，否则每次重读都让侧栏和依赖它的页面重绘一次。
 - 读取数据的 `.task`、`.onAppear` 不挂在可能为空的容器上：`Group { if … }` 条件不成立时是空视图，不会出现在屏幕上，挂在它上面的 `.task` 不会执行。数据还没读到时也要放一个占位视图（例如高度为 0 的 `Color.clear`），否则「没读到就不显示、不显示就不去读」，列表永远是空的（`RecordsPart`）。
-- 本地只用 `UserDefaults` 记住开始页上次选的项目（`janus.startProject`）、侧栏的开合、折叠的组和分组方式（`janus.sidebarClosed`、`janus.sidebarFolded`、`janus.sidebarGrouping`）、设置打开的面板（`janus.settingsTab`）、界面语言（`janus.language`）、应用外观（`janus.appearance`）、输入框的发送键（`janus.sendKey`）、会话的显示档位（`janus.sessionDensity`）、临时对话上次和谁聊（`janus.lastChat`）、删除任务时不再确认的选择（`janus.deleteRunNoConfirm`）、看没看过新手引导（`janus.guideSeen`）、自动更新开关（`janus.autoUpdate`）、跟随的更新渠道（`janus.updateChannel`）、资源库上次打开的标签（`janus.libraryKind`）、路由说明和推荐的收起状态（`janus.routerGuide`、`janus.recommendedOpen`）以及用量选的区间（`janus.usagePeriod`）。收件箱的推迟和忽略记在服务端，见[收件箱](20261206-macos_screens.md#inbox)。
+- 本地只用 `UserDefaults` 记住开始页上次选的项目（`janus.startProject`）、侧栏的开合、折叠的组和分组方式（`janus.sidebarClosed`、`janus.sidebarFolded`、`janus.sidebarGrouping`）、设置里打开的那一栏（`janus.settingsTab`）、界面语言（`janus.language`）、应用外观（`janus.appearance`）、输入框的发送键（`janus.sendKey`）、会话的显示档位（`janus.sessionDensity`）、临时对话上次和谁聊（`janus.lastChat`）、删除任务时不再确认的选择（`janus.deleteRunNoConfirm`）、看没看过新手引导（`janus.guideSeen`）、自动更新开关（`janus.autoUpdate`）、跟随的更新渠道（`janus.updateChannel`）、资源库上次打开的标签（`janus.libraryKind`）以及用量选的区间（`janus.usagePeriod`）。收件箱的推迟和忽略记在服务端，见[收件箱](20261206-macos_screens.md#inbox)。
 - 右栏的页（`inspector`）、中间打开的协作者会话（`sessionTab`，会话标签）、目标面板（`goalOpen`）、用量明细、收成一行的交付和子任务验收证据的折叠状态放在 `RecordModel`（`usageOpen`、`reviewOpen`、`subtaskOpen`），只对当前打开的 Run 有效，不写 `UserDefaults`；回放时按回放位置的数据计算默认展开，只读 Run 的展开和收起与实时一致。

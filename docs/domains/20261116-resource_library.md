@@ -192,4 +192,4 @@ Agent 只凭描述从目录里挑 Skill，所以资源库检查每个 Skill 的�
 | `long` | 描述和 `when_to_use` 合起来超过 1536 个字符（`chars`），目录只保留前 `kept` 个：把关键用途和触发词写在开头 |
 | `alike` | 和另一个 Skill（`skill`）的描述很像：两段描述的词（英文是 3 个字母以上的单词，中文是相邻的两个汉字）有 60% 以上相同（Jaccard），且各自至少有 6 个词，Agent 可能分不清用哪个 |
 
-列表顶层的 `skillRouter.catalog` 是 `list` 或 `search`，说明新 Run 的目录会直接列出每个 Skill，还是让 Agent 按关键词搜索，和生成目录用同一个判断；应用的路由说明据此显示「先查目录」这一步。
+列表顶层的 `skillRouter.catalog` 是 `list` 或 `search`，说明新 Run 的目录会直接列出每个 Skill，还是让 Agent 按关键词搜索，和生成目录用同一个判断。
