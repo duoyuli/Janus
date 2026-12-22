@@ -309,7 +309,7 @@ lead: false
 | `sharedContext` | 共享资料，见[共享资料](#shared_context)；最多 8000 个字符（`SHARED_CONTEXT_LIMIT`），保存时去掉首尾空白。几个旧团队合成一个项目时可能已经超过，这时只要求比原来短 |
 | `aboutYou` | 在这个项目里做的事带不带「关于你」，默认打开，见[关于你](20261206-steward_wiki.md#about_you) |
 | `readCommits` | 整理项目记忆时读不读文件夹的 Git 提交记录，默认打开；保存后项目还没有记忆时可能开始第一次整理，见[读仓库的提交记录](20261123-project_memory.md#consolidation_commits) |
-| `keeper` | 由谁整理记忆。没有选过时是 `who` 那个人，或那个团队的负责人（`Library::keeper`） |
+| `keeper` | 由谁整理记忆。没有选时是 `who` 那个人，或那个团队的负责人（`Library::keeper`）；选过之后保存时写 `null` 就回到没有选 |
 
 规则：
 

@@ -71,6 +71,13 @@ macro_rules! wire_enum {
     };
 }
 
+/// For a field of an edit (`Option<Option<T>>`, with `#[serde(default)]`): left out, it is `None`
+/// and changes nothing; `null` is `Some(None)`, which takes the value away. Serde on its own reads
+/// both as `None`.
+pub fn said<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    <Option<T> as serde::Deserialize>::deserialize(d).map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     wire_enum! {

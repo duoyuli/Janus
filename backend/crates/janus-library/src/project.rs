@@ -73,7 +73,9 @@ pub struct ProjectInput {
     pub shared_context: Option<String>,
     pub about_you: Option<bool>,
     pub read_commits: Option<bool>,
-    pub keeper: Option<One>,
+    /// `null` goes back to whoever its work goes to (`Library::keeper`).
+    #[serde(deserialize_with = "janus_base::wire::said")]
+    pub keeper: Option<Option<One>>,
 }
 
 impl Library {
@@ -186,9 +188,11 @@ impl Library {
         if let Some(on) = input.read_commits {
             project.read_commits = on;
         }
-        if let Some(one) = &input.keeper {
-            self.person(one)?;
-            project.keeper = Some(one.clone());
+        if let Some(keeper) = &input.keeper {
+            if let Some(one) = keeper {
+                self.person(one)?;
+            }
+            project.keeper = keeper.clone();
         }
         self.k.db.put(&project, now_ms())?;
         let _ = self.k.changes.send(janus_kernel::Change::Projects);
@@ -314,6 +318,15 @@ mod project_tests {
         assert_eq!(app.keeper(&by_team).unwrap(), One::Employee("lead".into()), "a team's lead");
         let kept = save(json!({ "id": made.id, "keeper": { "agent": "codex-1" } })).unwrap();
         assert_eq!(app.keeper(&kept).unwrap(), One::Agent("codex-1".into()));
+        let renamed = save(json!({ "id": made.id, "name": "官网" })).unwrap();
+        assert_eq!(renamed.keeper, kept.keeper, "left out, it stays");
+        assert!(save(json!({ "id": made.id, "keeper": { "employee": "nobody" } })).is_err());
+        let back = save(json!({ "id": made.id, "keeper": null })).unwrap();
+        assert_eq!(
+            (back.keeper.clone(), app.keeper(&back).unwrap()),
+            (None, One::Employee("lead".into())),
+            "the default"
+        );
         let err = save(json!({ "name": "again", "path": dir.to_string_lossy(), "who": { "agent": "codex-1" } }));
         assert!(err.unwrap_err().to_string().contains("已经是项目「官网」"));
         let long = "字".repeat(SHARED_CONTEXT_LIMIT + 1);
