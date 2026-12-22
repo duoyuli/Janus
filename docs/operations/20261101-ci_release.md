@@ -121,8 +121,8 @@
    export GIT_AUTHOR_EMAIL=17754408+duoyuli@users.noreply.github.com GIT_COMMITTER_EMAIL=17754408+duoyuli@users.noreply.github.com
    ```
 
-3. **审查**：对这次要发的改动（`origin/main` 之后的提交）运行 Claude Code 内置的 `/code-review medium`。它起新的子 Agent 审查，写代码的会话不审自己的代码；审什么、怎么报按仓库根目录的 [`REVIEW.md`](../../REVIEW.md)。修掉它确认的问题，再做下一步的验证。修完只看修的那几处，不再整轮重审，一轮接一轮地审下去只会在 Nit 上打转。跑不了 `/code-review` 的 Agent 照 `REVIEW.md` 自己审一遍。
-4. **验证**：`just e2e` 必须通过。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
+3. **审查**：对这次要发的改动（上一次发布之后的提交，包括别的会话已经合进 main、还没审过的）运行 Claude Code 内置的 `/code-review medium`。它起新的子 Agent 审查，写代码的会话不审自己的代码；审什么、怎么报按仓库根目录的 [`REVIEW.md`](../../REVIEW.md)。修掉它确认的问题，再做下一步的验证。修完只看修的那几处，不再整轮重审，一轮接一轮地审下去只会在 Nit 上打转。跑不了 `/code-review` 的 Agent 照 `REVIEW.md` 自己审一遍。
+4. **验证**：`just e2e` 必须通过。没人在电脑前时放在 `caffeinate -d` 下跑：显示器睡着时，检查真实窗口滚动的测试会自己跳过，等于没测。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
 5. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)，每月第一次时先归档上个月），单独一个提交，提交说明是 `Write the change log for <版本>`。
 6. **先推提交，再打标签**：推送前再 `git fetch`，main 动过就先 rebase。标签所在提交只改了 `.claude/` 时没有 CI，Release 等不到它，不要只为这样的提交打标签。打完标签后别的会话照常可以推 main：推送到 main 的 CI 互不取消（见[持续集成](#ci)）。
 7. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（本机运行器先跑完 CI，再打包，最后读 CI 的结论并发布），用 `gh release view <标签>` 确认附件齐全（5 个）。本机运行器离线时两条工作流都在排队，等它回来。

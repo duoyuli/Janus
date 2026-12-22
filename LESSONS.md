@@ -45,7 +45,7 @@
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
 | 客户端只展示；用事件流不轮询；Web 客户端只做跟进和解卡 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47)、[L-51](#l51) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)、[最小的 Web 客户端](docs/decisions/20261129-minimal_web_client.md) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
-| 指令只有一份 | [L-14](#l14) | |
+| 指令只有一份 | [L-14](#l14)、[L-71](#l71) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
 | 开发和生产分开 | [L-55](#l55) | [与 Janus 服务的关系](docs/architecture/20261031-frontend.md#server_process) |
 | 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261217-macos_settings.md#screens_settings) |
@@ -548,6 +548,13 @@ Web 版在 iPhone 上点「发送」没有反应：手机打开的是明文 HTTP
 第 10 条和它的架构测试只看后端。到 2026-12-20，macOS 应用里的更新器、通知、登录项、发送键、头像都是进程级单例，文档和审阅窗口记在静态变量里；端到端驱动换不掉它们，只好在 8 个产品文件里按 `Snapshots.active` 分支，`AppStore` 还带着只给测试读的字段，打开 Finder、浏览器的地方直接调用 `NSWorkspace`。
 
 教训：规则写成每一端都适用的形式，每一端有自己的检查。应用的运行状态由 store 和组合根构造的服务对象持有，有副作用的事经一个接缝，测试换上自己的实现，产品代码不问是不是在测试。
+
+<a id="l71"></a>
+### L-71：主会话的说明里又抄了一遍项目的规矩
+
+`cc-fix.md` 写了合并前怎么测试、审查，发版前跑什么。这些在 `AGENTS.md` 和发布步骤里都有，两份已经对不上：发布步骤要求 `just e2e --packaged --real`，`cc-fix.md` 只写了 `just e2e`。用户 2026-12-22 纠正：这些属于文档库，会话应该按 `AGENTS.md` 去做。
+
+教训：主会话的说明只写它自己的职责和推不出来的事。项目的规矩文档里没写全时补文档，不写进说明。
 
 <a id="cleanup_log"></a>
 ## 清理记录
