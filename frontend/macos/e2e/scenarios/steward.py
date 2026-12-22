@@ -16,7 +16,7 @@ import zlib
 from urllib.parse import quote
 
 from app import drawn, screen_locked
-from lib import ROOT, wait
+from lib import ROOT, Failure, wait
 from scenarios import scenario
 
 # A 1×1 PNG: what a pasted screenshot looks like to Janus.
@@ -138,7 +138,16 @@ def large_images(ctx, c, sent):
     c(st["largeImage"] is None and st["zoomMenu"] == menu(False), f"没在看大图时，「显示」菜单的放大、缩小和显示整张图片不可用（{st['zoomMenu']}）")
     # Scenarios share the app: each try opens the page again and clicks again (the same picture
     # stays open).
-    st = app.until(lambda s: s["largeImage"], "大图读出来了", "open steward", "click 第 1 张图片")
+    locked = screen_locked()
+    try:
+        st = app.until(lambda s: s["largeImage"], "大图读出来了", "open steward", "click 第 1 张图片", timeout=15 if locked else 60)
+    except Failure:
+        if not locked:
+            raise
+        # The picture shows in a popover, which a display that stays asleep never puts on screen.
+        c.skip("屏幕已锁定或显示器睡着，弹出层出不来：看大图没有检查，解锁后重跑 steward")
+        app.do("large-image close")
+        return
     st = app.do("menu-open 放大图片")
     c(st["zoomMenu"] == menu(True), f"看着大图时这三项可用（{st['zoomMenu']}）")
     z = st["largeImage"] or {}
