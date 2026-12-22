@@ -221,13 +221,23 @@ impl Runs {
             self.record_merge_target(run_id, w, &target, Actor::Lead)?;
             m
         } else {
-            if retarget {
-                self.record_merge_target(run_id, w, &target, Actor::Lead)?;
-            }
-            match self.merge_back(run_id, w, &run.base_ref, &commit_message(&run.goal, run_id)) {
-                Ok(m) => m,
+            // Where later deliveries go changes only with a merge that is made, or that the lead
+            // is to make possible: one that failed leaves the run as it was.
+            let retargeted = || match retarget {
+                true => self.record_merge_target(run_id, w, &target, Actor::Lead),
+                false => Ok(()),
+            };
+            match self.merge_back_to(target.clone(), run_id, w, &run.base_ref, &commit_message(&run.goal, run_id)) {
+                Ok(m) => {
+                    // One that is gone went to the run's own branch, on record already.
+                    if m.branch == target {
+                        retargeted()?;
+                    }
+                    m
+                }
                 Err(err) => {
                     let hand = merge_handback(&err, MergeAt::Request, lang).ok_or(err)?;
+                    retargeted()?;
                     self.asked(run, w, &target, &quote, basis);
                     self.sessions.emit(run, handed_back(&hand));
                     return Ok(hand.prompt);

@@ -272,8 +272,18 @@ async fn a_result_goes_on_the_new_branch_the_person_names() {
 
     let id = say(&h, &run, "看过了，合并回来吧");
     lead_idle(&h.runs, &run).await;
+    // A merge that fails on something the lead cannot settle (the folder takes no new file) changes
+    // nothing: later deliveries go on to the branch they went to.
+    let mode = |m| std::fs::set_permissions(&h.repo, std::os::unix::fs::PermissionsExt::from_mode(m)).unwrap();
+    mode(0o555);
+    let (text, err) = merge(&h, &run, json!({ "message": id })).await;
+    mode(0o755);
+    assert!(err, "{text}");
+    assert_eq!(last(&h, &run, "run.merge_target")["branch"], json!("look"));
+    assert!(!has(&events(&h.runs, &run), "run.merge_asked"));
     let (text, err) = merge(&h, &run, json!({ "message": id })).await;
     assert!(!err && text.contains(&format!("已合并到分支 {branch}")), "{text}");
+    assert_eq!(last(&h, &run, "run.merge_target")["branch"], json!(branch));
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

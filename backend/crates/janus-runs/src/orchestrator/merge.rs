@@ -209,8 +209,19 @@ impl Runs {
     /// person's that is gone is not made again: the result goes to the run's own new branch from
     /// then on, on record (`run.merge_target`).
     pub(super) fn merge_back(&self, run_id: &str, w: &WorktreeOf, base_ref: &str, message: &str) -> Result<MergedBack> {
+        self.merge_back_to(self.merge_target(run_id, w)?, run_id, w, base_ref, message)
+    }
+
+    /// `merge_back`, to `branch`: the run's merge target, or the one it becomes once this is done.
+    pub(super) fn merge_back_to(
+        &self,
+        mut branch: String,
+        run_id: &str,
+        w: &WorktreeOf,
+        base_ref: &str,
+        message: &str,
+    ) -> Result<MergedBack> {
         let _writing = self.worktree_writes.take();
-        let mut branch = self.merge_target(run_id, w)?;
         let own = own_branch(run_id);
         let there = has_branch(&w.repo, &branch);
         // One still to be made that somebody made meanwhile is not the run's to move.
