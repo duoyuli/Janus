@@ -141,8 +141,8 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The lead's agent exits after delivery while a round's subtask still runs: the run stays in
-/// memory until the scheduler is done with it, then leaves, and the global stream tells of it then,
+/// The lead's agent exits after delivery, its turn over, while a round's subtask still runs: the run
+/// stays in memory until the scheduler is done with it, then leaves, and the global stream tells of it then,
 /// so the clients read it as no longer live.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
@@ -163,11 +163,14 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
         tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     wait_logged(&h, "T2 hold:t2-go").await;
-    let mut notices = Notices::new(&h.app);
+    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let r = h.app.runs.run(&run).unwrap();
+    assert!(settle(&h.app, Duration::from_secs(20), || !r.hub.st.lock().unwrap().main.in_turn()).await);
+    let mut notices = Notices::new(&h.app);
     let conn = r.hub.st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
     conn.kill().await;
-    wait_until(&h.app, &run, "the lead's session over", |e| has(e, "lead.failed")).await;
+    let over = || !r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead);
+    assert!(settle(&h.app, Duration::from_secs(20), over).await, "the lead's session is over");
     assert!(h.app.runs.run(&run).is_some() && r.hub.driving.active(), "it stays while T2 runs");
     assert_eq!(notices.of(&run), 0);
     std::fs::write(h.dir.join("fake/t2-go"), "").unwrap();
@@ -178,7 +181,6 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     assert!(h.app.runs.run(&run).is_none(), "told once it left");
     let view = h.app.pages.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
     assert!(!serde_json::to_value(view).unwrap()["live"].as_bool().unwrap_or(true), "read as no longer live");
-    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
