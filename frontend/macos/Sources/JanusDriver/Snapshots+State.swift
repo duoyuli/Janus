@@ -453,16 +453,16 @@ extension Snapshots {
                 })),
                 "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.latestDelivery != nil),
                 "goal": JSON(s.run.goal), 
-                "accepted": JSON(s.latestDelivery?.accepted != nil), "events": JSON(r.replay ?? r.lastSeq),
+                "events": JSON(r.replay ?? r.lastSeq),
                 // The delivery under review as its card shows it (docs/architecture/20261206-macos_run_page.md#review).
                 "review": s.latestDelivery.map { res -> JSON in
                     let d = Delivery(res)
                     let strings = { (xs: [String]) in JSON.array(xs.map { JSON($0) }) }
                     let stage = s.review?.stage
-                    return ["stage": JSON(stage.map { String(describing: $0) }), "actions": .bool(r.offersReview(s.review)), "n": JSON(d.n),
+                    return ["stage": JSON(stage.map { String(describing: $0) }), "full": .bool(s.review?.full == true), "n": JSON(d.n),
                             "headline": JSON(d.headline), "decisions": strings(s.cards.filter(s.deliveryAsks).map(\.title)), "merge": JSON(d.merge?.rawValue),
                             "mergeNote": JSON(d.mergeNote), "mergeWaits": .bool(s.review?.mergeWaits == true),
-                            "accept": JSON(s.review?.accept.label ?? ""),
+                            "asked": JSON(s.review?.asked ?? ""),
                             "changed": strings(d.changed),
                             "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),
                             "files": JSON(s.page.changedFiles), "critiqueNote": JSON(s.review?.critiqueNote ?? ""),
@@ -490,7 +490,7 @@ extension Snapshots {
                 // live judgement as the view: the end-to-end test checks it advances by the
                 // second without new events (docs/operations/20261213-e2e_scenarios.md#scenarios_runs).
                 "elapsedMs": r.elapsedMs(at: L.nowMs()).map { JSON($0) } ?? .null,
-                // Where the run works and where its accepted result went, as the delivery shows it.
+                // Where the run works and where its result went, as the delivery shows it.
                 "worktree": JSON(s.run.repo.isEmpty ? nil : s.run.workdir), "branch": JSON(s.run.branch.isEmpty ? nil : s.run.branch), "merged": .bool(s.run.merged),
                 // The blocks the last agent message is drawn as (`MarkdownText`).
                 "lastReply": JSON.array(MD.blocks(s.events.last { $0.type == .memberMessage }?.data["text"].str ?? "").map { JSON(block($0)) }),

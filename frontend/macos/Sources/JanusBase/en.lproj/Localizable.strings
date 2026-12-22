@@ -561,7 +561,6 @@
 "预览" = "Preview";
 "首次安装或签名变化后要重新授权；同签名的更新会保留。" = "Grant these on first install or when the signature changes; updates with the same signature keep them.";
 "验收标准" = "Acceptance Criteria";
-"验收通过" = "Accept Delivery";
 "高级设置" = "Advanced Settings";
 "默认模型" = "Default Model";
 "（%@）" = " (%@)";
@@ -832,7 +831,6 @@
 "周四" = "Thursday";
 "周五" = "Friday";
 "周六" = "Saturday";
-"等你验收" = "Ready to Accept";
 "%lld 件事" = "%lld Items";
 "%lld 项" = "%lld items";
 "等空位" = "Waiting for a Seat";
@@ -888,14 +886,11 @@
 "交还负责人，它接着做你交代的事" = "Hand the lead back; it goes on with what you asked";
 "按现在的样子交付" = "Deliver As It Is";
 "这一轮做到哪里就交付到哪里，交付时合并" = "Deliver this turn's work as far as it got; delivering merges it";
-"负责人在处理你的消息，处理完再验收。" = "The lead is working on your message. Accept once it is done.";
 "负责人派了新的子任务，做完后再次交付。" = "The lead handed out new subtasks; it delivers again when they are done.";
 "有事等你回答，在你和负责人的对话里。回答后负责人接着做。" = "Something waits for your answer in your conversation with the lead. The lead goes on once you answer.";
 "你打断了负责人这一轮，它在等你。这一轮改的东西还没有交付。" = "You interrupted the lead's turn and it is waiting for you. What this turn changed is not delivered yet.";
-"你已于 %@ 验收了这次交付。" = "You accepted this delivery at %@.";
 "交付之后任务停下了，原因写在页面顶部。" = "The run stopped after this delivery; the top of the page says why.";
 "第 %lld 次交付" = "Delivery %lld";
-"在下面负责人的对话里写下要改什么；它改完会再交付一次" = "Write what to change in the lead's conversation below; it delivers again when done";
 "负责人的完整报告" = "The Lead's Full Report";
 "你打断了负责人" = "You interrupted the lead";
 "这一轮改的东西还没有交付" = "What this turn changed is not delivered yet";
@@ -1422,7 +1417,7 @@
 "团队把它做完" = "A team gets it done";
 "你在收件箱里拍板" = "You decide in the Inbox";
 "两分钟看懂 Janus" = "Janus in two minutes";
-"用一份演示数据走一遍：你随口答应的一件事，怎样变成一支 Agent 团队交回来、经过验收的结果。演示不连模型、不花 token，也不碰你的任何东西，随时可以退出。" = "Walk through demo data: how something you promised in passing becomes an accepted result handed back by a team of agents. The demo connects to no model, spends no tokens, touches nothing of yours, and you can leave any time.";
+"用一份演示数据走一遍：你随口答应的一件事，怎样变成一支 Agent 团队做完、挑过错再交回来的结果。演示不连模型、不花 token，也不碰你的任何东西，随时可以退出。" = "Walk through demo data: how something you promised in passing becomes a result an agent team finished and critiqued before handing back. The demo connects to no model, spends no tokens and touches nothing of yours. Leave at any time.";
 "管家记得你答应过什么" = "The steward remembers what you promised";
 "一键交给团队" = "Hand it to a team";
 "管家已经把它写成了目标。点「交给…」，看一眼目标和交给谁，再点「派出」。" = "The steward has already written it up as a goal. Click “Pass On…”, look over the goal and who takes it, then click “Dispatch”.";
@@ -1434,9 +1429,9 @@
 "负责人能定的自己定，遇到只有你能回答的才问你。点一个选项，就是你的回答。" = "The lead decides what it can and asks you only what only you can answer. Click an option, and that is your answer.";
 "等你的事都在收件箱" = "Everything waiting for you is in the Inbox";
 "任务交付了" = "The run is delivered";
-"刚才那个目标做完了，等你验收。点开它。" = "That goal is done and waiting for you to accept it. Open it.";
+"刚才那个目标做完了。点开看看，看过它就从收件箱里消失。" = "That goal is done. Open it: once you have seen it, it leaves the inbox.";
 "交付的是结论和改动" = "You get the conclusion and the changes";
-"交付卡片先说结论，再列出改了什么，有没解决的问题也写在上面。看过了点「验收」，任务就完成了；不满意就让负责人改。" = "The delivery card gives the conclusion first, then what changed, and says if any problem is left. Once you’ve looked, click “Accept” and the run is done; if it isn’t right, ask the lead to change it.";
+"交付卡片先说结论，再列出改了什么，有没解决的问题也写在上面。没有问题的已经合并进你的分支；还有问题的先不合并，你在对话里说一声再合并。要改也直接说。" = "The delivery card gives the conclusion first, then what changed, and says if any problem is unresolved. Without one, the result is already merged into your branch; with one, it waits until you say so in the conversation. Say there what to change, too.";
 "这就是 Janus 的一圈" = "That's the Janus loop";
 "这个版本没有带演示" = "This version has no demo";
 "第 %lld 章 · %@" = "Chapter %lld · %@";
@@ -1564,7 +1559,7 @@
 "项目记忆" = "Project Memory";
 "没有事等你" = "Nothing waits for you";
 "%lld 件事等你" = "Waiting for you: %lld";
-"要你批准、回答或验收的，都会出现在这里。" = "Whatever needs your approval, answer or acceptance shows up here.";
+"要你批准、回答的，和刚交付的，都会出现在这里。" = "Whatever needs your approval or answer, and what was just delivered, shows up here.";
 "已推迟" = "Snoozed";
 "到 %@ 再提醒" = "Comes back %@";
 "需要你时会出现在上面。" = "They move up when they need you.";
@@ -1623,7 +1618,7 @@
 "在项目里做事，管家只为你工作" = "Work happens in projects; the steward works only for you";
 "项目就是你电脑上的一个文件夹，在里面选一个人是对话，选几个人是团队。管家是只为你工作的助理。收件箱汇总所有等你处理的事。" = "A project is a folder on your computer: choose one person for a chat, several for a team. The steward is an assistant that works only for you. The inbox gathers everything that waits for you.";
 "你在 Claude Code 里答应过别人一件事。管家读到了，记成一条跟进，到期会提醒你，还看出这件事该交给哪个项目。" = "You promised someone something in Claude Code. The steward read it, noted a follow-up, will remind you when it is due, and worked out which project it belongs to.";
-"要你审批的、回答的、交付了等你验收的，不管在哪个项目，都汇总在这里。" = "Approvals, questions and deliveries waiting for you, whichever project they come from, gather here.";
+"要你审批的、回答的，和刚交付的，不管在哪个项目，都汇总在这里。" = "Approvals, questions and new deliveries, whichever project they come from, gather here.";
 "管家记下你说的事，团队把它做完、挑过错再交给你，你在收件箱里拍板。小事只选一个 Agent，和它一对一聊着做。接下来配好你自己的 Agent，就能开始。" = "The steward notes what you said, a team does it and has it critiqued, and you decide in the inbox. For something small, choose one agent and work through it together. Next, set up your own agents and you can start.";
 "读取侧栏失败" = "Could not read the sidebar";
 
@@ -1950,7 +1945,6 @@
 "还没有发生什么。" = "Nothing has happened yet.";
 "还没有结果。" = "No result yet.";
 "还没有项目，先在侧栏新建一个。" = "No projects yet. Make one in the sidebar first.";
-"还要改" = "Ask for Changes";
 "这个项目已经移除" = "This project was removed";
 "这支临时队伍以后还用？" = "Use this team again?";
 "采纳后，之后在这个项目里做事的每个人都能看到。" = "Once taken, everyone who works in this project sees it.";

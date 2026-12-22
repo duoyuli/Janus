@@ -51,7 +51,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
         "inbox": [["kind": "approval", "key": "a-1", "seq": 9, "subtask": "T2", "member": "m1", "d": ["command": "rm"]],
                   ["kind": "session", "key": "", "seq": 10, "member": "lead", "d": [:], "session": "member:lead"]],
         "msgs": [["id": "m9", "text": "顺便", "by": "user", "to": "lead", "seq": 7, "images": [], "delivery": "steer", "deliveredSeq": 8]],
-        "deliveries": [["d": ["summary": "完成"], "seq": 11, "n": 1, "since": 0, "accepted": .null]],
+        "deliveries": [["d": ["summary": "完成"], "seq": 11, "n": 1, "since": 0]],
         "board": ["pending": [["key": "o9approval", "kind": "approval", "seq": 9, "you": true, "title": "「m1」等你拍板", "text": "rm", "sub": "T2 · T2", "label": "等你审批",
                             "subtasks": ["T2"], "members": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
         "review": ["stage": "blocked", "conflict": true, "full": true, "tone": "amber", "mergeWaits": true, "unresolved": "1 个问题没解决"],
@@ -168,7 +168,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     let scheduler = ["pending", "running", "blocked", "succeeded", "failed", "cancelled", "skipped_by_decision"]
     let derived = ["ready", "assigned", "waiting_for_input", "waiting_for_approval"]
     for s in scheduler + derived { #expect(SubtaskStatus(rawValue: s) != nil, "\(s)") }
-    let runs = ["queued", "starting", "running", "delivered", "accepted", "cancelled", "failed", "interrupted"]
+    let runs = ["queued", "starting", "running", "delivered", "cancelled", "failed", "interrupted"]
     for s in runs { #expect(RunStatus(s) != .unknown, "\(s)") }
     #expect(RunStatus("idle") == .unknown)
 }

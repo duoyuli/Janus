@@ -93,17 +93,25 @@ impl Holding {
     // @project-doc docs/architecture/20261206-macos_screens.md#inbox
     pub fn inbox(&self, lang: Lang, now: i64) -> Result<Inbox> {
         let mut candidates = vec![];
+        // What was delivered stays delivered and piles up: paged apart, it pushes nothing else out.
+        let (delivered, others): (Vec<_>, Vec<_>) =
+            RecordStatus::ASKING.into_iter().partition(|s| *s == RecordStatus::Delivered);
         for kind in KINDS {
-            let page = RecordsPage {
-                kind,
-                within: None,
-                statuses: Some(RecordStatus::ASKING.to_vec()),
-                loop_id: None,
-                before: None,
-                limit: 500,
-            };
-            candidates.extend(self.k.db.records_page(&page)?.0);
+            for statuses in [&others, &delivered] {
+                let page = RecordsPage {
+                    kind,
+                    within: None,
+                    statuses: Some(statuses.clone()),
+                    loop_id: None,
+                    before: None,
+                    limit: 500,
+                };
+                candidates.extend(self.k.db.records_page(&page)?.0);
+            }
         }
+        let marks = self.k.db.inbox_marks()?;
+        let seen = self.seen_deliveries(&marks)?;
+        candidates.retain(|row| !seen.contains_key(&row.id));
         let projects = self.library.projects()?;
         let names: HashMap<String, String> =
             projects.iter().map(|project| (project.id.clone(), project.name.clone())).collect();
@@ -123,7 +131,6 @@ impl Holding {
             }
         }
         self.views.keep_only(&read);
-        let marks = self.k.db.inbox_marks()?;
         let (mut pending, mut later) = (vec![], vec![]);
         for mut e in all {
             match marks.get(&e.key) {
@@ -146,6 +153,19 @@ impl Holding {
         let by_run = self.waiting_by_run(&pending, &candidates, lang)?;
         let alerts = pending.iter().map(Alert::of).chain(replies).collect();
         Ok(Inbox { pending, later, next_wake, by_project, project_counts, by_run, alerts })
+    }
+
+    /// The runs at rest whose latest delivery the person has seen, by id, each with its entry's key:
+    /// the entry is all they ask, so their logs are not read for it. Every run delivered ends here,
+    /// and there are more of them every day.
+    fn seen_deliveries(&self, marks: &HashMap<String, InboxMark>) -> Result<HashMap<String, String>> {
+        let resting = self.k.db.resting_deliveries()?;
+        Ok(resting
+            .into_iter()
+            .map(|(run, n)| (janus_model::inbox::delivered_key(&run, n), run))
+            .filter(|(key, run)| marks.get(key) == Some(&InboxMark::Ignored) && !self.live(run))
+            .map(|(key, run)| (run, key))
+            .collect())
     }
 
     /// What waits in each of `rows` that has something among `entries`.
@@ -193,13 +213,17 @@ impl Holding {
     /// Forget the marks whose entries are gone (answered elsewhere, a run that moved on), so an
     /// entry that comes again under the same key (a run interrupted a second time) is shown
     /// again: `run`'s marks, or every run's. Only the runs that have marks are read, each in full,
-    /// however many runs there are.
+    /// however many runs there are; one whose delivery was seen (`seen_deliveries`) is not.
     pub fn forget_gone_inbox_marks(&self, run: Option<&str>) -> Result<()> {
         let names: HashMap<String, String> = self.library.projects()?.into_iter().map(|t| (t.id, t.name)).collect();
+        let seen = self.seen_deliveries(&self.k.db.inbox_marks()?)?;
         for (run, keys) in self.k.db.inbox_marks_by_run(run)? {
-            let present: HashSet<String> = match self.k.db.record(&run)? {
-                Some(row) => self.record_entries(&row, &names, Lang::Zh)?.entries.into_iter().map(|e| e.key).collect(),
-                None => HashSet::new(),
+            let present: HashSet<String> = match (seen.get(&run), self.k.db.record(&run)?) {
+                (Some(key), _) => HashSet::from([key.clone()]),
+                (None, Some(row)) => {
+                    self.record_entries(&row, &names, Lang::Zh)?.entries.into_iter().map(|e| e.key).collect()
+                }
+                (None, None) => HashSet::new(),
             };
             let gone: Vec<String> = keys.into_iter().filter(|k| !present.contains(k)).collect();
             self.k.db.forget_inbox_marks(&gone)?;

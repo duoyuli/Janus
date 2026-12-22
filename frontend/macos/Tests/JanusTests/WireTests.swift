@@ -217,7 +217,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
                             .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeOver(lead), .handBack(lead), .finish(lead),
-                            .pause, .resume, .start, .cancel, .accept, .resumeRun, .open, .rename("周报"),
+                            .pause, .resume, .start, .cancel, .resumeRun, .open, .rename("周报"),
                             // Where the result goes: the body the server writes (`page.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"]),
                             // Who works on it, the project a chat goes into, and who takes over an account that ran out.

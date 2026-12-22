@@ -90,7 +90,7 @@ package struct Output: Hashable {
     /// Changes to review: a subtask's (`subtask_changes`) or the whole run's against where it started
     /// (`run_changes`).
     package var isDiff: Bool { kind == .subtaskChanges || ofRun }
-    /// The whole run's changes: everything accepting brings back, the lead's own edits included.
+    /// The whole run's changes: everything a merge brings back, the lead's own edits included.
     package var ofRun: Bool { kind == .runChanges }
 }
 
@@ -241,10 +241,10 @@ package struct RunInfo {
     package var workdir = ""
     /// The repository this run's own worktree was made from; empty for a run working in place.
     package var repo = ""
-    /// The branch a run in a worktree started on, where accepting merges its result back; empty
+    /// The branch a run in a worktree started on, where its result is merged back; empty
     /// when it started on a detached HEAD.
     package var branch = ""
-    /// Set once an acceptance merged a result back.
+    /// Set once its result was merged back.
     package var merged = false
     var git = false
     var error = ""
@@ -283,7 +283,6 @@ package struct RunInfo {
 package struct ServedDelivery {
     let d: JSON
     package let seq: Int
-    package let accepted: Double?
     /// Which delivery of the run it is, from 1.
     let n: Int
     /// The seq of the delivery before it (0 for the first): its round is what happened after that.
@@ -292,7 +291,6 @@ package struct ServedDelivery {
     init(_ j: JSON) {
         d = j["d"]
         seq = j["seq"].int ?? 0
-        accepted = j["accepted"].double
         n = j["n"].int ?? 1
         since = j["since"].int ?? 0
     }
@@ -491,7 +489,7 @@ package struct MemberLine {
 }
 
 /// What can be done to the whole run now, as the server answers it (the rule of the record's kind, `backend/crates/janus-model/src/record/ops.rs`):
-/// each action by its `type` (`pause`, `resume`, `cancel`, `start`, `accept`, `resumeRun`,
+/// each action by its `type` (`pause`, `resume`, `cancel`, `start`, `resumeRun`,
 /// `delete`), and why not. At a replayed position nothing can be done.
 package struct RunActions {
     package var answers: [String: JSON] = [:]

@@ -162,6 +162,98 @@ fn the_inbox_says_what_to_notify_of() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A delivery the person has seen leaves the inbox, and its log is not read for the inbox again; a
+/// question it left stays until answered, what they ask for afterwards brings the run back, and the
+/// next delivery is another entry.
+#[test]
+fn a_delivery_seen_leaves_the_inbox_until_something_new() {
+    let dir = janus_base::testkit::scratch::dir("inbox-seen");
+    let app = crate::app::test_app(&dir);
+    let db = &app.k.db;
+    let deliver = |log: &mut Log| {
+        log.add(
+            ev("run.delivered").actor("lead").data(json!({ "summary": "做好了", "merge": { "status": "merged" } })),
+        );
+    };
+    let ask = |log: &mut Log| {
+        log.add(
+            ev("question.escalated")
+                .actor("lead")
+                .data(json!({ "key": "q-1", "question": "先上哪个？", "options": ["国内"] })),
+        );
+    };
+    let store = |run: &str, events: &[Event]| {
+        for e in events {
+            db.insert_event(&Event { record_id: run.into(), ..e.clone() }).unwrap();
+        }
+    };
+    let (mut quiet, mut asking) = (start(), start());
+    deliver(&mut quiet);
+    ask(&mut asking);
+    deliver(&mut asking);
+    for (run, log) in [("quiet", &quiet), ("asking", &asking)] {
+        db.insert_record(run, RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
+        db.set_run_status(run, RecordStatus::Delivered).unwrap();
+        store(run, &log.events);
+    }
+    let keys = || {
+        let inbox = app.holding.inbox(Lang::Zh, 0).unwrap();
+        let mut keys: Vec<String> = inbox.pending.into_iter().map(|e| e.key).collect();
+        keys.sort();
+        keys
+    };
+    let first = keys();
+    assert_eq!(first.len(), 3, "{first:?}");
+    for run in ["quiet", "asking"] {
+        app.holding.mark_inbox(&format!("{run}/delivered-1"), Some(InboxMark::Ignored)).unwrap();
+    }
+    let left = keys();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(left[0].starts_with("asking/") && first.contains(&left[0]), "the question stays: {left:?}");
+    assert_eq!(db.resting_deliveries().unwrap().keys().collect::<Vec<_>>(), ["quiet"], "only its log is let be");
+    app.holding.forget_gone_inbox_marks(None).unwrap();
+    assert_eq!(db.inbox_marks().unwrap().len(), 2, "both are still seen after a restart");
+
+    // Answered: nothing is left of it.
+    asking.add(ev("question.answered").actor("user").to("lead").data(json!({ "key": "q-1", "answer": "国内" })));
+    store("asking", &asking.events[asking.events.len() - 1..]);
+    assert!(keys().is_empty());
+    assert_eq!(db.resting_deliveries().unwrap().len(), 2);
+
+    // Something was said since: the log is read again. The next delivery is a new entry.
+    let from = quiet.events.len();
+    quiet.add(
+        ev("user.message")
+            .actor("user")
+            .to("lead")
+            .data(json!({ "id": "m1", "text": "再加一行", "delivery": "pending" })),
+    );
+    store("quiet", &quiet.events[from..]);
+    assert!(!db.resting_deliveries().unwrap().contains_key("quiet"));
+    let from = quiet.events.len();
+    deliver(&mut quiet);
+    store("quiet", &quiet.events[from..]);
+    assert_eq!(keys(), ["quiet/delivered-2"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Deliveries pile up: past the newest 500 of them, a run that broke off before is still listed.
+#[test]
+fn deliveries_push_nothing_else_out_of_the_inbox() {
+    let dir = janus_base::testkit::scratch::dir("inbox-piled");
+    let app = crate::app::test_app(&dir);
+    let db = &app.k.db;
+    db.insert_record("old", RecordKind::Goal, "很早的任务", "/tmp/x", &snapshot(), 1).unwrap();
+    db.set_run_status("old", RecordStatus::Interrupted).unwrap();
+    for i in 0..501 {
+        let id = format!("n{i}");
+        db.insert_record(&id, RecordKind::Goal, "新任务", "/tmp/x", &snapshot(), 1_000 + i).unwrap();
+        db.set_run_status(&id, RecordStatus::Delivered).unwrap();
+    }
+    assert!(app.holding.inbox(Lang::Zh, 0).unwrap().pending.iter().any(|e| e.run == "old"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The marks of runs past the newest 500 of their kind, which the inbox does not list, are kept
 /// when gone marks are forgotten: each run with a mark is read in full, whatever the inbox shows.
 /// A record whose entries cannot be read leaves only itself out of the inbox.

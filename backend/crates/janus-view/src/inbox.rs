@@ -185,15 +185,9 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                         tr!(l, "需要你看的 {} 件", "To look at: {}", review.to_look_at())
                     };
                     let label = l.pick("已交付", "Delivered").into();
-                    out.push(entry(
-                        InboxKind::Delivered { unfinished: review.left_unfinished() },
-                        &format!("delivered-{n}"),
-                        label,
-                        title,
-                        first_line,
-                        sub,
-                        r.ts,
-                    ));
+                    let key = janus_model::inbox::delivered_key(&row.id, n);
+                    let kind = InboxKind::Delivered { unfinished: review.left_unfinished() };
+                    out.push(InboxEntry { key, ..entry(kind, "", label, title, first_line, sub, r.ts) });
                 }
                 ReviewStage::Blocked => {
                     let sub = if review.conflict {

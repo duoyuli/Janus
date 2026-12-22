@@ -38,7 +38,7 @@ extension Snapshots {
     }
 
     /// The click the step asks for, as the person makes it on the page: 「交给…」 then 「派出」, the
-    /// question's first option, 「验收」, or the run's row in the inbox.
+    /// question's first option, or the run's row in the inbox.
     private func click(_ tour: Tour?) async {
         guard let tour, let action = tour.step.action, let stage = tour.stores.root.tourStage else { return }
         let s = tour.stores.root
@@ -50,14 +50,10 @@ extension Snapshots {
             await steward.confirmFollowUpSend()
         case .openRun:
             s.open(.run(stage.run))
-        case .actOnRun:
-            guard let run = s.run else { return }
-            if tour.step.id == .accept {
-                await run.act(.accept)
-            } else if let card = run.state.cards.first(where: { $0.kind == .decision || $0.kind == .question }) {
-                run.picks[card.key] = card.options.first
-                await run.answer(card)
-            }
+        case .answerRun:
+            guard let run = s.run, let card = run.state.cards.first(where: { $0.kind == .decision || $0.kind == .question }) else { return }
+            run.picks[card.key] = card.options.first
+            await run.answer(card)
         }
     }
 

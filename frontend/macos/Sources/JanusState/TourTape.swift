@@ -4,7 +4,7 @@ import JanusWire
 
 /// The demonstration's recording (docs/architecture/20261217-macos_onboarding.md#tour): what the
 /// server answered the app at each moment of one staged run, from the steward's follow-up to the
-/// accepted delivery. `just tour` records it on the screenshots' demonstration data, a scripted
+/// delivery. `just tour` records it on the screenshots' demonstration data, a scripted
 /// agent doing the work; the app plays it back on its own pages, with no server and no model.
 // @project-doc docs/architecture/20261217-macos_onboarding.md#tour
 package struct TourTape {

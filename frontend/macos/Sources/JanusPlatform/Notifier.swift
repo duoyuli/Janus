@@ -34,6 +34,8 @@ package final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     package var onOpen: ((_ run: String, _ owner: Owner) -> Void)?
     /// The run the main window shows; set by the menu bar item.
     package var shown: (() -> String?)?
+    /// Janus came to the front, with a page that may show what was waiting to be seen.
+    package var onFront: (() -> Void)?
     /// Keys seen so far; nil until the first look, which only takes note.
     private var seen: Set<String>?
     /// What was posted and still stands: key → run.
@@ -46,7 +48,10 @@ package final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         self.posts = posts
         super.init()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.withdraw(run: self?.inFront) }
+            MainActor.assumeIsolated {
+                self?.withdraw(run: self?.inFront)
+                self?.onFront?()
+            }
         }
     }
 
@@ -55,8 +60,9 @@ package final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
     }
 
-    /// The run shown in front, if Janus is.
-    private var inFront: String? { NSApp.isActive ? shown?() : nil }
+    /// The run shown in front, if Janus is. An app a test drives never comes to the front: what its
+    /// window shows is in front.
+    package var inFront: String? { NSApp.isActive || !posts ? shown?() : nil }
 
     /// The alerts as they stand now: post the new ones, take back the ones gone.
     package func update(_ alerts: [InboxAlert]) {

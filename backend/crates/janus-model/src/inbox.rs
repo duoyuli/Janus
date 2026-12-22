@@ -43,8 +43,8 @@ impl InboxKind {
     }
 
     /// Its colour in the inbox and on its project's row: red holds an agent up or is a run that
-    /// failed, amber can wait (a delivery that left work unfinished too), green is a delivery to
-    /// accept, gray a run that stopped.
+    /// failed, amber can wait (a delivery that left work unfinished too), green is a delivery to look
+    /// at, gray a run that stopped.
     pub fn tone(self, can_wait: bool) -> Tone {
         match self {
             InboxKind::Delivered { unfinished: false } | InboxKind::Consolidated => Tone::Green,
@@ -61,6 +61,12 @@ impl Serialize for InboxKind {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.serialize_str(self.as_str())
     }
+}
+
+/// The key of the entry of run `run`'s `n`th delivery: the next delivery is another entry, to be seen
+/// anew.
+pub fn delivered_key(run: &str, n: usize) -> String {
+    format!("{run}/delivered-{n}")
 }
 
 /// One thing waiting on the person.

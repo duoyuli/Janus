@@ -14,13 +14,12 @@ package enum MergeState: String {
     /// Something that takes judgement (a conflict, the person's uncommitted changes in the way);
     /// the lead is dealing with it.
     case resolving
-    /// The same stop again after the lead's turn: the person tells the lead what to do, or
-    /// accepts to hand it back.
+    /// The same stop again after the lead's turn: the person tells the lead what to do.
     case conflict
     /// Nobody in the run can deal with it (the worktree or the repository gone).
     case blocked
     /// Not brought back: work since the last merge-back was left unfinished, so the result waits
-    /// in the run's worktree until the person accepts it.
+    /// in the run's worktree until the person asks for it in the conversation.
     case held
     /// Not a Git repository: the run changed the person's folder directly.
     case inPlace = "in_place"
@@ -46,22 +45,20 @@ package struct Delivery {
 /// server's (`ServedReview.full`, `tone`); the app reads the stage only for the actions it offers.
 // @project-doc docs/architecture/20261206-macos_run_page.md#review
 package enum ReviewStage: Equatable {
-    /// S1: the latest delivery waits for acceptance.
-    case awaiting
+    /// S1: the run rests at its latest delivery.
+    case delivered
     /// S2: the merge conflicted; the lead resolves it, then delivers again.
     case resolving
-    /// S3: the result is not on the branch and the person decides: hand the conflict back to the
-    /// lead (`conflict`), or clear what is in the way on their side.
+    /// S3: the result is not on the branch and the person decides: tell the lead how to
+    /// resolve the conflict (`conflict`), or clear what is in the way on their side.
     case blocked(conflict: Bool)
     /// S4: the lead works on what the person asked after the delivery.
     case leadWorking
     /// S5: subtasks the lead handed out after the delivery are at work.
-    case teamWorking
-    /// S6: accepted.
-    case accepted
-    /// S7: something waits for the person's answer (an approval, a form, a question).
+    case projectWorking
+    /// S6: something waits for the person's answer (an approval, a form, a question).
     case asking
-    /// S8: the person interrupted the lead and holds it: go on, or let the turn's work stand.
+    /// S7: the person interrupted the lead and holds it: go on, or let the turn's work stand.
     case held
     /// The run stopped after its delivery (interrupted, failed).
     case stopped
@@ -70,19 +67,18 @@ package enum ReviewStage: Equatable {
 }
 
 /// The latest delivery's review as the server works it out (`backend/crates/janus-view/src/review.rs`):
-/// its stage, what is not resolved and what accepting does.
+/// its stage, what is not resolved and whose words the result was merged by.
 package struct ServedReview {
     package let stage: ReviewStage
-    /// Reviewed in full with its actions; otherwise folded to the line that says who it waits on.
+    /// Shown in full; otherwise folded to the line that says who it waits on.
     package let full: Bool
     /// Its colour: the card's tint in full, the line's when folded.
     package let tone: Tone
     /// The merge left the result off the branch and the person decides: the note is a warning.
     package let mergeWaits: Bool
-    /// The accept button as the server words it for this stage: what accepting does.
-    package let accept: (label: String, help: String)
-    /// Putting a result the merge left off the branch on a new one first; nil while it is not offered.
-    package let newBranch: QuickAction?
+    /// The person's words the result was merged by, as the server says it (「依据你说的：…」); empty
+    /// for one the delivery merged by itself.
+    package let asked: String
     /// How much is not resolved, in one line; which, and the person's say on each, is on the page
     /// Janus publishes with the delivery (`ServedPage.issuesPage`). Empty when there is nothing.
     package let unresolved: String
@@ -94,8 +90,7 @@ package struct ServedReview {
         full = j["full"].bool ?? false
         tone = j.tone()
         mergeWaits = j["mergeWaits"].bool ?? false
-        accept = (j["accept"]["label"].str, j["accept"]["help"].str)
-        newBranch = j["newBranch"].isNull ? nil : QuickAction(j["newBranch"])
+        asked = j["asked"].str
         unresolved = j["unresolved"].str
         critiqueNote = j["critiqueNote"].str
     }
@@ -104,12 +99,11 @@ package struct ServedReview {
 extension ReviewStage {
     init(served: String, conflict: Bool) {
         switch served {
-        case "awaiting": self = .awaiting
+        case "delivered": self = .delivered
         case "resolving": self = .resolving
         case "blocked": self = .blocked(conflict: conflict)
         case "lead_working": self = .leadWorking
-        case "team_working": self = .teamWorking
-        case "accepted": self = .accepted
+        case "project_working": self = .projectWorking
         case "asking": self = .asking
         case "held": self = .held
         case "stopped": self = .stopped

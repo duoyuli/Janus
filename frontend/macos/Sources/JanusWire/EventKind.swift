@@ -11,7 +11,6 @@ package enum EventKind: String {
     case runQueueWaited = "run.queue_waited"
     case runCreated = "run.created"
     case runDelivered = "run.delivered"
-    case runAccepted = "run.accepted"
     case runMerged = "run.merged"
     case runFailed = "run.failed"
     case runCancelled = "run.cancelled"

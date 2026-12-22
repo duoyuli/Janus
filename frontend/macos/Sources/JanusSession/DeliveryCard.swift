@@ -4,9 +4,11 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-// The delivery in the conversation, reviewed one round at a time. While it waits for the person the
-// card is the whole review: the lead's conclusion, what the round made, how much is not resolved and what
-// the person has to decide, then where the result is and the action. At any other stage it folds to one line that says who it waits on now
+// The delivery in the conversation, reviewed one round at a time. While nothing goes on after
+// it the card is the whole review: the lead's conclusion, what the round made, how much is not
+// resolved and what the person has to decide, then where the result is. What the person wants of it
+// they say in the conversation below. At any other stage it folds to one line that says who it waits
+// on now
 // (docs/architecture/20261206-macos_run_page.md#review).
 
 struct DeliveryCard: View {
@@ -27,11 +29,12 @@ struct DeliveryCard: View {
             .padding(.horizontal, 18).padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(review.full && review.mergeWaits ? Color.youGround : Color.up, in: RoundedRectangle(cornerRadius: Radius.box))
+            .tourSpot(.delivery, run.store.tourStage)
         }
     }
 }
 
-/// The delivery folded to one line, at every stage but the two that wait for the person's review.
+/// The delivery folded to one line, at every stage but the two it is shown in full at.
 struct ReviewLine: View {
     let run: RecordModel
     let st: Served.Record
@@ -58,8 +61,7 @@ struct ReviewLine: View {
     }
 }
 
-/// The review of one delivery, from the conclusion down; the actions only while it waits for the
-/// person.
+/// The review of one delivery, from the conclusion down.
 struct ReviewBody: View {
     let run: RecordModel
     let st: Served.Record
@@ -82,8 +84,10 @@ struct ReviewBody: View {
                 Text(d.mergeNote).foregroundStyle(st.review?.mergeWaits == true ? Color.you : .dim)
                     .selectable().fixedSize(horizontal: false, vertical: true)
             }
+            if let asked = st.review?.asked, !asked.isEmpty {
+                Text(verbatim: asked).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
+            }
             if let note = st.review?.critiqueNote, !note.isEmpty { Text(verbatim: note).font(.note).foregroundStyle(Color.faint).selectable() }
-            if run.offersReview(st.review) { actions }
             // The lead's whole report, folded.
             if !d.headline.isEmpty && !d.summary.isEmpty { Fold(L.text("负责人的完整报告")) { MarkdownText(text: d.summary) } }
             if !d.d["sharedContextSuggestions"].strings.isEmpty { SharedContextSuggestions(run: run, lines: d.d["sharedContextSuggestions"].strings) }
@@ -145,27 +149,6 @@ struct ReviewBody: View {
                 ForEach(open, id: \.key) { RequestCard(run: run, st: st, card: $0) }
             }
         }
-    }
-
-    /// Accept, or tell the lead what to change. The accept button says what accepting really does
-    /// at this stage (merging, handing a conflict back, putting a held result on the branch), as
-    /// the server words it, and whether it can be done now (`allowed`): the stage comes from the
-    /// events, the answer from the run the service holds.
-    private var actions: some View {
-        HStack(spacing: 8) {
-            if let a = st.review?.accept {
-                let ok = st.allowed.ok("accept")
-                Button(a.label) { Task { await run.act(.accept) } }.buttonStyle(.primary)
-                    .disabled(!ok).help(ok ? a.help : st.allowed.why("accept"))
-                    .tourSpot(.accept, run.store.tourStage)
-            }
-            if let b = st.review?.newBranch {
-                Button(b.label) { Task { await run.act(.served(b.body)) } }.buttonStyle(.line).disabled(b.disabled).help(b.help)
-            }
-            Button(L.text("还要改")) { run.leadFocus += 1 }.buttonStyle(.line)
-                .help(L.text("在下面负责人的对话里写下要改什么；它改完会再交付一次"))
-        }
-        .padding(.top, 2)
     }
 
     /// A team put together for this once, now that it proved itself: kept as a preset for the next.

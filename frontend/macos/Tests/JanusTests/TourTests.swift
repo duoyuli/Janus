@@ -71,8 +71,7 @@ func theBundledRecordingHoldsEveryStep(lang: String) throws {
         return Served.Record(try #require(tape.answer("/api/runs/\(tape.run)/view?session=member:lead&events=1", at: n)))
     }
     #expect(try view("asking").cards.contains { $0.kind == .decision || $0.kind == .question }, "the lead asks the person")
-    #expect(try view("delivered").allowed.ok("accept"), "the delivery can be accepted")
-    #expect(try !view("accepted").allowed.ok("accept"))
+    #expect(try view("delivered").latestDelivery != nil, "the task delivered")
 
     let delivered = try #require(tape.frame("delivered"))
     let inbox = try #require(tape.answer("/api/inbox", at: delivered))

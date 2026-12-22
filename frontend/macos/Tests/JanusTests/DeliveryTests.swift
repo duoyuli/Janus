@@ -75,14 +75,14 @@ import Testing
     add("run.delivered", actor: "lead", ts: 1_200_000, data: deliveredData)
     let run = RecordModel(id: "delivery", owner: .run, store: testStore)
     run.replay = events.count
-    // The view the server serves for these events: the delivery awaits review with one issue left.
+    // The view the server serves for these events: the delivery is held off the branch with one issue left.
     let st = Served.Record([
         "run": ["status": "delivered", "goal": "把工作台的信息密度调好", "start": 1_000_000, "now": 1_200_000],
         "subtasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"]],
                   ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "member": "impl", "status": "pending", "deps": ["T1"], "accept": ["测试通过"]]],
         "deliveries": [["d": deliveredData, "seq": JSON(events.count), "n": 1, "since": 0]],
-        "review": ["stage": "awaiting", "conflict": false, "full": true, "tone": "amber", "mergeWaits": true, "critiqueNote": "挑错的和做的是同一种 Agent",
-                   "accept": ["label": "放进分支并验收"], "unresolved": "1 个问题没解决"],
+        "review": ["stage": "delivered", "conflict": false, "full": true, "tone": "amber", "mergeWaits": true, "critiqueNote": "挑错的和做的是同一种 Agent",
+                   "unresolved": "1 个问题没解决"],
         "page": ["headings": ["result": "成果", "decisions": "要你决定的事"],
                  "issuesPage": ["artifact": "a2", "version": 1, "title": "没解决的问题", "description": "第 1 次交付：1 个问题没解决", "meta": "v1 · 1 个文件 · 5 KB", "newest": 1],
                  "changes": ["diff": .null, "files": "改了 2 个文件", "reports": [["artifact": "a1", "version": 2, "title": "工作台报告", "description": "改了什么，怎么试", "meta": "v2 · 1 个文件 · 12 KB", "newest": 2]]]],

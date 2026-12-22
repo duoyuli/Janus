@@ -7,7 +7,7 @@ package enum RunStatus: String {
     /// Waiting in the dispatch queue for a free slot; nothing of it has started.
     case queued
     case starting, running
-    case delivered, accepted, cancelled, failed, interrupted
+    case delivered, cancelled, failed, interrupted
     /// Nothing read yet (before `run.created`), or a value this app does not know.
     case unknown
 
@@ -24,7 +24,7 @@ package enum SubtaskStatus: String {
     case blocked, succeeded, failed, cancelled
     case skippedByDecision = "skipped_by_decision"
 
-    /// A status the server sent (a delivery's acceptance record); an unknown one reads as pending.
+    /// A status the server sent; an unknown one reads as pending.
     init(_ raw: String) { self = SubtaskStatus(rawValue: raw) ?? .pending }
 }
 

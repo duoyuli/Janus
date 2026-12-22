@@ -21,7 +21,7 @@ package struct InboxEntry: Identifiable, Equatable {
     package let sub: String
     /// When it arrived (ms).
     package let ts: Double
-    /// Nothing is held up while it waits (the lead's own decision, a delivered run to accept, a
+    /// Nothing is held up while it waits (the lead's own decision, a delivery to look at, a
     /// lead that may be stuck), so it may be put off. An approval, a form or a collaborator's
     /// question keeps an agent waiting, and cannot. Any entry can still be ignored.
     package let canWait: Bool
@@ -174,6 +174,20 @@ package final class InboxModel {
     package func wake(_ key: String, store: AppStore) async { await mark(key, [:], store: store) }
     /// Stop showing it: nothing is answered and the run stays as it is.
     package func ignore(_ key: String, store: AppStore) async { await mark(key, ["ignored": true], store: store) }
+
+    /// The entry of run `id`'s delivery, until it is seen.
+    package func delivery(of id: String) -> InboxEntry? { pending.first { $0.run == id && $0.kind == .delivered } }
+
+    /// The run shown in front delivered: its page shows the delivery, so its entry has been seen and
+    /// goes. What still waits on the person there (a question, a result off their branch over a
+    /// conflict) stays.
+    package func see(_ store: AppStore) async {
+        guard !store.touring, let run = store.services.notifier.inFront, store.run?.id == run, store.run?.loaded == true,
+              let e = delivery(of: run) else { return }
+        // Gone meanwhile (the lead at work again): nothing to mark, and nothing to say.
+        _ = try? await store.api.post("/api/inbox/marks", ["key": JSON(e.key), "ignored": true])
+        await refresh(store)
+    }
 
     private func mark(_ key: String, _ body: JSON, store: AppStore) async {
         var b = body

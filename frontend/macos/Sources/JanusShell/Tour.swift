@@ -75,7 +75,7 @@ package final class Tour {
         switch step.action {
         case .sendFollowUp where path.contains("/follow-ups/") && path.hasSuffix("/send"):
             next()
-        case .actOnRun where path == "/api/runs/\(run)/actions":
+        case .answerRun where path == "/api/runs/\(run)/actions":
             next()
         default: break
         }
@@ -94,7 +94,7 @@ package final class Tour {
         case .followUp, .send:
             store.stewardTab = .followUps
             store.present(.steward)
-        case .plan, .work, .ask, .accept:
+        case .plan, .work, .ask, .delivery:
             if store.screen != .run(stage.run) { store.present(.run(stage.run)) }
             guard let run = store.run else { return }
             // Whoever critiques the work, beside the conversation; otherwise the conversation alone, which

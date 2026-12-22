@@ -5,6 +5,8 @@
 
 use anyhow::{Result, anyhow};
 use janus_base::wire_enum;
+use janus_model::record::events::EventKind;
+use janus_model::record::status::RecordStatus;
 use janus_store::Db;
 use rusqlite::params;
 use std::collections::HashMap;
@@ -38,6 +40,11 @@ pub trait InboxMarksDb {
 
     /// The keys of the marks, by the run each belongs to: `run`'s only, or every run's.
     fn inbox_marks_by_run(&self, run: Option<&str>) -> Result<HashMap<String, Vec<String>>>;
+
+    /// The delivered runs with an entry ignored whose latest delivery is the last that happened, by
+    /// id, each with how many deliveries it made: nothing asked of the person since or left
+    /// unanswered. Read from the index of the events by type, whatever the length of their logs.
+    fn resting_deliveries(&self) -> Result<HashMap<String, usize>>;
 
     /// Forget the marks `keys`: their entries are gone.
     fn forget_inbox_marks(&self, keys: &[String]) -> Result<()>;
@@ -91,6 +98,39 @@ impl InboxMarksDb for Db {
             out.entry(run).or_default().push(key);
         }
         Ok(out)
+    }
+
+    fn resting_deliveries(&self) -> Result<HashMap<String, usize>> {
+        let after = [EventKind::UserMessage, EventKind::RunMergeAsked, EventKind::QuotaRanOut].map(EventKind::as_str);
+        let settled = [EventKind::QuestionAnswered, EventKind::DecisionWithdrawn].map(EventKind::as_str);
+        let rows: Vec<(String, i64)> = self.rows(
+            "WITH delivered AS (
+               SELECT record_id AS run, COUNT(*) AS n, MAX(seq) AS last FROM events WHERE type = ?1
+                 AND record_id IN (SELECT run FROM inbox_marks WHERE state = ?2)
+               GROUP BY record_id
+             )
+             SELECT d.run, d.n FROM delivered d JOIN runs r ON r.id = d.run
+             WHERE r.status = ?3
+               AND d.run NOT IN (
+                 SELECT e.record_id FROM events e JOIN delivered x ON x.run = e.record_id
+                 WHERE e.type IN (SELECT value FROM json_each(?4)) AND e.seq > x.last)
+               AND d.run NOT IN (
+                 SELECT q.record_id FROM events q WHERE q.type = ?5 AND q.record_id IN (SELECT run FROM delivered)
+                   AND NOT EXISTS (
+                     SELECT 1 FROM events a WHERE a.record_id = q.record_id AND a.seq > q.seq
+                       AND a.type IN (SELECT value FROM json_each(?6))
+                       AND json_extract(a.data, '$.key') = json_extract(q.data, '$.key')))",
+            params![
+                EventKind::RunDelivered.as_str(),
+                MarkState::Ignored.as_str(),
+                RecordStatus::Delivered.as_str(),
+                serde_json::json!(after).to_string(),
+                EventKind::QuestionEscalated.as_str(),
+                serde_json::json!(settled).to_string(),
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(rows.into_iter().map(|(run, n)| (run, n as usize)).collect())
     }
 
     fn forget_inbox_marks(&self, keys: &[String]) -> Result<()> {

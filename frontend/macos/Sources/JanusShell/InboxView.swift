@@ -20,7 +20,7 @@ struct InboxView: View {
             ScrollPage(width: 760) {
                 Text(pending.isEmpty ? L.text("没有事等你") : L.text("\(pending.count) 件事等你")).font(.display)
                 if pending.isEmpty {
-                    Text(L.text("要你批准、回答或验收的，都会出现在这里。")).foregroundStyle(Color.dim).padding(.top, 8)
+                    Text(L.text("要你批准、回答的，和刚交付的，都会出现在这里。")).foregroundStyle(Color.dim).padding(.top, 8)
                 }
                 // Lazy: a long list lays out what is on screen.
                 LazyVStack(alignment: .leading, spacing: 26) {
