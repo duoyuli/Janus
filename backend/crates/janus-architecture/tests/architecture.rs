@@ -1322,6 +1322,13 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("ConfigKind::Workspace", "ConfigKind::Project", false),
     ("Workspace", "Project", true),
     ("WorkspaceMember", "Seat", false),
+    // A project and a team preset, where one team was both.
+    ("/api/teams", "/api/projects", false),
+    ("ConfigKind::Team", "ConfigKind::Preset", false),
+    ("TeamMember", "Seat", false),
+    ("team_memory", "project_memory", false),
+    ("/api/chats/draft", "/api/start/draft", false),
+    ("/api/runs/preflight", "/api/start/draft", false),
     // An Agent, and a run's member where the code said agent.
     ("/api/connections", "/api/agents", false),
     ("/api/setup/connections", "/api/setup/agents", false),
