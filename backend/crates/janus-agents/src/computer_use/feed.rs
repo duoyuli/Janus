@@ -27,15 +27,15 @@ pub struct Release {
     length: u64,
 }
 
-/// The newest release for this machine's chip, from the feed under `base`.
+/// The newest release for this machine's chip, from the feed under `base`. No redirect is followed,
+/// here or for the zip: what is run comes from there and nowhere else.
 pub fn newest(base: &str) -> Result<Release> {
     let feed = match std::env::consts::ARCH {
         "aarch64" => "appcast.xml",
         _ => "appcast-x64.xml",
     };
     let url = format!("{base}{feed}");
-    let text =
-        run_text(Command::new("curl").args(["-fsSL", "--max-time", "60", &url])).context("没能连上下载服务器")?;
+    let text = run_text(Command::new("curl").args(["-fsS", "--max-time", "60", &url])).context("没能连上下载服务器")?;
     newest_in(&text, base)
 }
 
@@ -120,7 +120,7 @@ fn range(release: &Release, at: Range<u64>, part: &Path, log: &Path) -> Result<V
     let bytes = format!("{}-{}", at.start, at.end - 1);
     let most = want.to_string();
     let mut curl = Command::new("curl");
-    curl.args(["-fsSL", "--max-time", "900", "--max-filesize", &most, "-r", &bytes, "-o"]).arg(part).arg(&release.url);
+    curl.args(["-fsS", "--max-time", "900", "--max-filesize", &most, "-r", &bytes, "-o"]).arg(part).arg(&release.url);
     logged(&mut curl, log).context("没能从下载服务器取下来")?;
     let data = std::fs::read(part)?;
     if data.len() as u64 != want {

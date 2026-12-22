@@ -69,7 +69,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 
 - **能做什么**：列出这台 Mac 上的应用，读窗口的内容和截图，点击、滚动、拖动、输入文字和按键。经它能碰到的东西和坐在电脑前的用户一样多，不受 Agent 的隔离目录和工作目录限制。官方文档写明它不操作终端应用和 ChatGPT 自己，也不替用户通过管理员认证和系统的安全提示。
 - **谁有**：Codex 的 Agent 开的对话、值班，以及任务里的负责人和协作者。项目记忆的整理和配置检查没有，其他种类的 Agent 没有。
-- **新的下载来源**：`https://persistent.oaistatic.com/codex-app-prod/`，ChatGPT 桌面应用的更新源，只取其中这个程序。压缩包的地址必须在同一个目录下。请求不带用户的信息。下载在后台进行，新版本不需要用户确认就安装，和[运行组件](#adapter_install)一样。
+- **新的下载来源**：`https://persistent.oaistatic.com/codex-app-prod/`，ChatGPT 桌面应用的更新源，只取其中这个程序。压缩包的地址必须在同一个目录下，两处都不跟随重定向。请求不带用户的信息。下载在后台进行，新版本不需要用户确认就安装，和[运行组件](#adapter_install)一样。
 - **核对什么**：`codesign` 确认程序和它里面的代码完整，签名属于 OpenAI 的 Developer ID（团队 `2DC432GLL2`），标识是 `com.openai.sky.CUAService`（客户端是 `com.openai.sky.CUAService.cli`），并且经过 Apple 公证。下载后核对一次，放进每个 Agent 之前再核对一次；不符就删掉，不使用。更新源的整包签名没有核对，因为只取了其中一段。签名和公证能发现被替换或损坏的程序，不能发现发布方本身的问题。
 - **两道系统权限**：macOS 要用户给「Codex Computer Use」打开「屏幕录制」和「辅助功能」，它才能用。给过一次，这台 Mac 上所有签名相同的副本都有，包括用户自己装的 ChatGPT 里的那一份；反过来，用户以前给 ChatGPT 开过，Janus 的 Codex 就直接能用。Janus 不代替用户授权，也不读系统的授权记录。
 - **没有防住的**：

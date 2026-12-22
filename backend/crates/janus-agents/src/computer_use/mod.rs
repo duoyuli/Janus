@@ -301,8 +301,8 @@ impl Agents {
         }
         if !home.join(APP).join(CLIENT).is_file() {
             let lately = match &*self.computer_use.preparing.lock().unwrap() {
-                Preparing::Ended { at, .. } => now_ms() - at < TRY_AGAIN_AFTER,
-                Preparing::NotYet | Preparing::Running => false,
+                Preparing::Ended { failure: Some(_), at } => now_ms() - at < TRY_AGAIN_AFTER,
+                Preparing::Ended { failure: None, .. } | Preparing::NotYet | Preparing::Running => false,
             };
             if !lately {
                 self.prepare_computer_use();

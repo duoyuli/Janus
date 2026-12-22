@@ -50,7 +50,7 @@
 - 以上两个接口在 Janus home 里只给这个 Run 自己的东西：它的工作目录（worktree、对话的目录）、它的输出和图片；数据库、凭据、别的 Run 的目录都拒绝，即使被事件提到。
 - `GET /api/runs/{id}/image`：贴进这个 Run 的图片（`Layout::is_attachment`，并且在这个 Run 的数据目录下）。
 - `GET /api/runs/{id}/diff` 和 `POST /api/runs/{id}/diff/message`：这个 Run 自己的 diff 输出。
-- `GET /api/runtimes/{id}/log`：`logs/runtimes/<id>.log`，`id` 必须是 Janus 运行的组件（`codex`、`claude`、`pi`），不从请求拼路径。
+- `GET /api/runtimes/{id}/log`：`logs/runtimes/<id>.log`，`id` 必须是某种 Agent 的 id（它的运行组件）或 `computer-use`（Codex 操作电脑的程序），不从请求拼路径。
 
 和其他 `/api/` 接口一样，它们只回答[本机应用](#local_token)。
 
