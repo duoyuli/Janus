@@ -17,7 +17,7 @@ STEPS = [
 
 @scenario("tour", own=True, budget=60)
 def tour(ctx, c):
-    """观看演示：在应用自己的页面上回放录好的一次任务，三章、每章亲手点一下（派给团队、回答提问、验收），每一步指着的东西都在屏幕上；回放不连服务、不改用户自己的数据（任务、项目、跟进、收件箱），结尾「开始配置」回到引导"""
+    """观看演示：在应用自己的页面上回放录好的一次任务，三章、每章亲手点一下（把跟进交出去、回答提问、验收），每一步指着的东西都在屏幕上；回放不连服务、不改用户自己的数据（任务、项目、跟进、收件箱），结尾「开始配置」回到引导"""
     if ctx.no_app:
         c(True, "没有应用，跳过")
         return
@@ -41,7 +41,7 @@ def tour(ctx, c):
             c(st["tour"]["at"] == i and st["tour"]["target"] == target and (target is None or st["tour"]["spot"]) and not st["tour"]["problems"],
               f"{step}：指着 {target or '（无，卡片居中）'}，它在屏幕上，回放没有报错")
             if step == "send":
-                c("「派给 ledger」" in st["tour"]["text"], f"卡片说要点的按钮，用的是跟进记下的项目名：{st['tour']['text']}")
+                c("「交给…」" in st["tour"]["text"], f"卡片说要点的按钮：{st['tour']['text']}")
             # The layers redraw a moment after the page moves (they follow the screen five times a second).
             time.sleep(0.5)
             print("   tour state:", ctx.app.do(f"shot tour-{i:02d}-{step}")["tour"])
