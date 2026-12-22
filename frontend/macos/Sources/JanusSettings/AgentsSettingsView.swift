@@ -21,29 +21,27 @@ struct AgentsSettingsView: View {
         } content: {
             Intro(L.text("干活的程序。每个都在自己的隔离目录里运行，不影响你本机的配置。")).padding(.bottom, 10)
             if store.agents.isEmpty {
-                EmptyNote(L.text("还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。")).padding(.horizontal, 8)
+                EmptyNote(L.text("还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。"))
             }
             ForEach(store.agents, id: \.["id"].str) { agent in
                 let id = agent["id"].str
                 let isOpen = open[id] ?? !agent["unavailable"].isNull
                 AgentRow(store: store, agents: agents, agent: agent, open: isOpen) { open[id] = !isOpen }
             }
-            SettingsBlock(L.text("再加一个")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Intro(L.text("同一种可以加多个，各用各的账号或密钥。带过来时只复制，不改动你本机的配置。")).padding(.horizontal, 8)
-                    FlowLayout(spacing: 8) {
-                        ForEach(store.meta["kinds"].array, id: \.["id"].str) { k in
-                            Button { store.editAgent(.new(kind: k["id"].str)) } label: {
-                                HStack(spacing: 7) {
-                                    AgentLogo(kind: k["id"].str, size: 15)
-                                    Text(L.catalogText(k["name"].str))
-                                }
+            SettingsBlock(L.text("再加一个"), note: L.text("同一种可以加多个，各用各的账号或密钥。带过来时只复制，不改动你本机的配置。")) {
+                FlowLayout(spacing: 8) {
+                    ForEach(store.meta["kinds"].array, id: \.["id"].str) { k in
+                        Button { store.editAgent(.new(kind: k["id"].str)) } label: {
+                            HStack(spacing: 7) {
+                                AgentLogo(kind: k["id"].str, size: 15)
+                                Text(L.catalogText(k["name"].str))
                             }
-                            .buttonStyle(.line)
-                            .help(L.text("复制本机 \(L.catalogText(k["name"].str)) 的配置，或填一个密钥"))
                         }
+                        .buttonStyle(.line)
+                        .help(L.text("复制本机 \(L.catalogText(k["name"].str)) 的配置，或填一个密钥"))
                     }
                 }
+                .padding(.top, 4)
             }
         }
         // Read the runtime lines when the page opens; the global stream keeps them current.
@@ -72,10 +70,10 @@ struct AgentRow: View {
                     status
                     DisclosureChevron(open: open)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 12)
-                .contentShape(Rectangle())
+                .padding(.vertical, 12)
+                .rowButton()
             }
-            .buttonStyle(.plain).hoverable(0)
+            .buttonStyle(.plain)
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
             if open {
                 VStack(alignment: .leading, spacing: 14) {
@@ -83,7 +81,7 @@ struct AgentRow: View {
                     facts
                     actions
                 }
-                .padding(.leading, 50).padding(.trailing, 8).padding(.top, 2).padding(.bottom, 18)
+                .padding(.leading, 42).padding(.top, 2).padding(.bottom, 18)
             }
         }
         .overlay(alignment: .bottom) { Color.line.frame(height: 1) }

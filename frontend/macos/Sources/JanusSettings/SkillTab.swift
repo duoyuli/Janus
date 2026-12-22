@@ -73,7 +73,7 @@ struct SkillTab: View {
             }
             if shown.isEmpty {
                 EmptyNote(groups.isEmpty ? L.text("还没有 Skill。粘贴一个 GitHub 链接，或者从下面的推荐里挑。") : L.text("没有匹配的 Skill"))
-                    .padding(.horizontal, 8).padding(.top, 20)
+                    .padding(.top, 20)
             }
             ForEach(shown) { group($0) }
         }
@@ -89,7 +89,7 @@ struct SkillTab: View {
     /// Whether the sources update on their own, and looking for updates now.
     private var keepingUp: some View {
         let title = L.text("自动更新 GitHub 来源")
-        return SettingsRow(title, L.text("每 6 小时看一次有没有新提交。关着时只告诉你有更新，由你决定更不更新")) {
+        return SettingsRow(title, L.text("每 6 小时检查一次。关着时只提示有更新，由你来更新")) {
             HStack(spacing: 8) {
                 if library.sourceUpdates.count > 1 {
                     Button(L.text("更新全部 \(library.sourceUpdates.count) 个来源")) { Task { await library.updateSources() } }
@@ -109,17 +109,9 @@ struct SkillTab: View {
     private func group(_ g: SkillGroup) -> some View {
         let key = LibraryView.key(g.origin)
         let open = !query.isEmpty || groupsOpen[key] ?? (g.items.count <= Self.openByDefault)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                FoldButton(open: open, hoverable: false) { groupsOpen[key] = !open } label: {
-                    Text(title(g.origin)).font(.section).lineLimit(1).truncationMode(.middle)
-                    Text(verbatim: "\(g.items.count)").font(.note).foregroundStyle(Color.faint).monospacedDigit()
-                }
-                .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
-                Spacer(minLength: 0)
-                if case .source(let id) = g.origin { sourceActions(id, empty: g.items.isEmpty) }
-            }
-            .padding(.leading, 8).frame(minHeight: 30)
+        return SettingsBlock(title(g.origin), count: g.items.count, open: Binding(get: { open }, set: { groupsOpen[key] = $0 })) {
+            if case .source(let id) = g.origin { sourceActions(id, empty: g.items.isEmpty) }
+        } content: {
             if case .source(let id) = g.origin, let p = Problem(library.source(id)["problem"]) {
                 ProblemNote(problem: p, store: store, here: .library).padding(.vertical, 8)
             }
@@ -132,7 +124,6 @@ struct SkillTab: View {
                 if case .source(let id) = g.origin { pending(id) }
             }
         }
-        .padding(.top, 26)
     }
 
     private func title(_ origin: SkillGroup.Origin) -> String {
@@ -174,7 +165,7 @@ struct SkillTab: View {
                     .inset()
                 }
             }
-            .padding(.horizontal, 8).padding(.top, 10)
+            .padding(.top, 10)
         }
     }
 

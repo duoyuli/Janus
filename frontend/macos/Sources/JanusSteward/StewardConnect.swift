@@ -354,7 +354,7 @@ private struct ConnectUse: View {
             FormField(L.text("名字")) {
                 TextField("", text: Binding(get: { c.name }, set: { steward.stewardConnect?.name = $0 })).field()
             }
-            SettingLine(title: L.text("也收"), detail: c.collects ? L.text("收集的 Agent 定时用这些工具看一遍，收你想要的") : L.text("现在只查不收：回答你时用勾上的工具查")) {
+            SettingsRow(L.text("也收"), c.collects ? L.text("收集的 Agent 定时用这些工具看一遍，收你想要的") : L.text("现在只查不收：回答你时用勾上的工具查"), inset: 8) {
                 Toggle(L.text("也收"), isOn: Binding(get: { c.collects }, set: { steward.stewardConnect?.collects = $0 }))
             }
             if c.collects {

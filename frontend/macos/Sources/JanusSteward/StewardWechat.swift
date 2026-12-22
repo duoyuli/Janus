@@ -47,7 +47,7 @@ struct StewardWechat: View {
                 lines([w["about"]["text"].str, w["otherRuns"].str])
             }
         }
-        .settingLine()
+        .rowGround()
     }
 
     private var connect: some View {

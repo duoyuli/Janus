@@ -89,7 +89,7 @@ private struct McpTab: View {
         let servers = library.items(.mcp), shown = servers.filter { $0.found(query) }
         VStack(alignment: .leading, spacing: 0) {
             if shown.isEmpty {
-                EmptyNote(servers.isEmpty ? L.text("还没有 MCP 服务器") : L.text("没有匹配的 MCP 服务器")).padding(8)
+                EmptyNote(servers.isEmpty ? L.text("还没有 MCP 服务器") : L.text("没有匹配的 MCP 服务器")).padding(.vertical, 8)
             }
             ForEach(shown, id: \.self) { i in
                 LibraryRow(store: store, library: library, item: i) {

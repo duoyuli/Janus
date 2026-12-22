@@ -3,138 +3,10 @@ import JanusDesign
 import JanusPeople
 import SwiftUI
 
-// What the settings' pages are made of: the page with its bar, a part of one, a row, a choice out
-// of a list, the facts about a thing.
-
-/// One page of the settings: its bar, and the page under it.
-struct SettingsPage<Trail: View, Content: View>: View {
-    let title: String
-    var width: CGFloat = 720
-    @ViewBuilder var trail: Trail
-    @ViewBuilder var content: Content
-
-    init(_ title: String, width: CGFloat = 720, @ViewBuilder trail: () -> Trail, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.width = width
-        self.trail = trail()
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Bar { Text(title).font(.strong).accessibilityAddTraits(.isHeader) } trail: { trail }
-            ScrollPage(width: width) { content }
-        }
-    }
-}
-
-extension SettingsPage where Trail == EmptyView {
-    init(_ title: String, width: CGFloat = 720, @ViewBuilder content: () -> Content) {
-        self.init(title, width: width, trail: { EmptyView() }, content: content)
-    }
-}
-
-/// A part of a page: its title with its own actions, then its rows. The first part of a page has no
-/// room over it.
-struct SettingsBlock<Actions: View, Content: View>: View {
-    let title: String
-    var first = false
-    @ViewBuilder var actions: Actions
-    @ViewBuilder var content: Content
-
-    init(_ title: String, first: Bool = false, @ViewBuilder actions: () -> Actions, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.first = first
-        self.actions = actions()
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BlockTitle(title) { actions }.padding(.leading, 8).padding(.bottom, 2)
-            content
-        }
-        .padding(.top, first ? 0 : 30)
-    }
-}
-
-extension SettingsBlock where Actions == EmptyView {
-    init(_ title: String, first: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title, first: first, actions: { EmptyView() }, content: content)
-    }
-}
-
-/// What a page or a part of it is about, in a sentence over its rows.
-struct Intro: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// One setting: what it is, a quieter line on it, and its control at the end, over a hairline.
-struct SettingsRow<Control: View>: View {
-    let title: String
-    var detail = ""
-    /// A path, a name used in code.
-    var mono = false
-    @ViewBuilder var control: Control
-
-    init(_ title: String, _ detail: String = "", mono: Bool = false, @ViewBuilder control: () -> Control) {
-        self.title = title
-        self.detail = detail
-        self.mono = mono
-        self.control = control()
-    }
-
-    var body: some View {
-        HStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(mono ? .mono(13) : .text).fixedSize(horizontal: false, vertical: true)
-                if !detail.isEmpty {
-                    Text(detail).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: 520, alignment: .leading)
-            Spacer(minLength: 0)
-            control
-        }
-        .rowGround()
-    }
-}
-
-extension SettingsRow where Control == EmptyView {
-    init(_ title: String, _ detail: String = "", mono: Bool = false) {
-        self.init(title, detail, mono: mono, control: { EmptyView() })
-    }
-}
-
-/// A setting that is on or off.
-struct SwitchRow: View {
-    let title: String
-    let detail: String
-    @Binding var isOn: Bool
-
-    init(_ title: String, _ detail: String = "", isOn: Binding<Bool>) {
-        self.title = title
-        self.detail = detail
-        _isOn = isOn
-    }
-
-    var body: some View {
-        SettingsRow(title, detail) { Toggle(title, isOn: $isOn) }
-    }
-}
+// What the settings' own pages are made of besides the page and its rows (`JanusDesign`'s
+// `SettingsPage`): a choice out of a list, the facts about a thing, a list beside what is chosen.
 
 extension View {
-    /// The room and the hairline of one row of a page.
-    func rowGround() -> some View {
-        padding(.horizontal, 8).padding(.vertical, 13)
-            .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
-    }
-
     /// What unfolds under a row, or a sheet's group of things that belong together.
     func inset() -> some View {
         padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -180,7 +52,7 @@ struct ChoiceField: View {
         .buttonStyle(.fieldChoice)
         .accessibilityLabel(label)
         .accessibilityValue(now?.title ?? placeholder)
-        .picker(isPresented: $open, width: 300) {
+        .picker(isPresented: $open, width: 300, upTo: 480) {
             ForEach(choices) { c in
                 PickRow(title: c.title, detail: c.detail, on: c.id == chosen) { open = false; pick(c.id) } lead: {
                     if let kind = c.agentKind { AgentLogo(kind: kind, size: 16) }

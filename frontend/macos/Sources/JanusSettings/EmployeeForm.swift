@@ -219,7 +219,7 @@ private struct GroupField: View {
         .buttonStyle(.fieldChoice)
         .help(L.text("只用来归类，负责人看不到"))
         .accessibilityLabel(L.text("分组")).accessibilityValue(AppStore.groupTitle(group))
-        .picker(isPresented: $open, width: 240) {
+        .picker(isPresented: $open, width: 240, upTo: 480) {
             ForEach(groups + [""], id: \.self) { g in PickRow(title: AppStore.groupTitle(g), on: g == group) { take(g) } }
             PickDivider()
             TextField(L.text("新的分组"), text: $new).field().padding(3).onSubmit { if !new.isEmpty { take(new) } }

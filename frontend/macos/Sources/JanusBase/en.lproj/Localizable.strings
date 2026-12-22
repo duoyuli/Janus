@@ -1835,7 +1835,7 @@
 "从文件夹导入" = "Import from Folder";
 "更新全部 %lld 个来源" = "Update All %lld Sources";
 "还没有 Skill。粘贴一个 GitHub 链接，或者从下面的推荐里挑。" = "No skills yet. Paste a GitHub link, or pick one of those recommended below.";
-"每 6 小时看一次有没有新提交。关着时只告诉你有更新，由你决定更不更新" = "Looks for new commits every 6 hours. When off, it only tells you there is an update; you decide whether to take it.";
+"每 6 小时检查一次。关着时只提示有更新，由你来更新" = "Checks every 6 hours. When off, it only says there is an update, and you do the updating.";
 "在 Janus 里新建的" = "Written in Janus";
 "更新这个来源" = "Update";
 "打开仓库" = "Open Repository";

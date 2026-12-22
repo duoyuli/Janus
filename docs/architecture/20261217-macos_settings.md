@@ -5,6 +5,7 @@
 ## 导航
 
 - [设置](#screens_settings)：修改设置的分栏、通用、关于、权限页，或从别处打开某一节时阅读。
+- [设置页的排版](#settings_layout)：修改设置页的标题、行、折叠或下拉列表，或在设置里加一节时阅读。
 - [设置：Agent](#screens_settings_agents)：修改「Agent」页的列表、表单、配置检查和额度时阅读。
 - [设置：数字员工和团队](#screens_settings_employees)：修改数字员工的名单、编辑页、历史版本、整理建议，或团队预设的列表时阅读。
 - [数字员工权限编辑](#employee_permissions)：修改数字员工的权限和会话选项编辑时阅读。
@@ -21,14 +22,23 @@
 
 哪些设置放在这里：关于整个应用或一个对象整体的（语言、权限、管家的名字和模型、数字员工用哪个 Agent）放在某一栏；和某个功能连在一起的留在那个功能的页面上，挨着它影响的东西（例如管家的简报时间在简报页、整理间隔在 Wiki 上）。
 
-每一页由同一组部件搭成（`JanusSettings/SettingsParts.swift`）：`SettingsPage` 是标题栏加页面，`SettingsBlock` 是带标题的一节，`SettingsRow` 和 `SwitchRow` 是一行设置，`ChoiceField` 是从列表里挑一个的输入框，`Facts` 是「名目：内容」的几行，`MasterDetail` 是名单加详情，宽度不够时上下排。
-
 - **通用**：语言、[时区](20261031-frontend.md#ui_time_zone)、外观、发送消息（[发送键](20261206-macos_ui_conventions.md#send_key)，说明写现在怎样换行）和[开机时打开](20261031-frontend.md#launch_at_login)，改了立即生效。
 - **权限**（`PermissionsSettingsView`）：先是「macOS 权限」，见 [macOS 权限](20261031-frontend.md#macos_permissions)；再是「挡住的路径」和「试一条命令」，见[本机环境](#host_env)。
 - **用量**：按时间段汇总所有用量，见[时间段用量](20261206-macos_run_page.md#usage_summary)。
 - **关于**（`AboutSettingsView`）：版本和更新（见[应用更新](20261031-frontend.md#updates)）、重新看一遍新手引导，最下面是[反馈](20261031-frontend.md#feedback)。
 
 别处要打开某一栏的某一节时用 `AppStore.openSettings(_: SettingsSection)`：它打开那一节所在的一栏并滚到那里（`AppStore.settingsSection`，滚完清掉），例如「检查更新…」打开关于页的更新，「帮助 › 反馈问题…」打开它的反馈。打开一位数字员工用 `AppStore.editEmployee`：已有的在它自己的页面上（`AppStore.settingsEmployee`），新的在表单里。
+
+<a id="settings_layout"></a>
+## 设置页的排版
+
+设置的每一页，连同「设置 › 管家」，由同一组部件搭成（`JanusDesign/SettingsPage.swift`）：`SettingsPage` 是标题栏加页面，`SettingsBlock` 是带标题的一节，`Intro` 是一节或一页的说明，`SettingsRow` 和 `SwitchRow` 是一行设置。只有设置自己用的在 `JanusSettings/SettingsParts.swift`：`ChoiceField` 是从列表里挑一个的输入框，`Facts` 是「名目：内容」的几行，`MasterDetail` 是名单加详情，宽度不够时上下排。
+
+- **标题靠左，内容缩进一级。** 只有节标题（`SettingsBlock`）贴着页面左边，其余的都往右缩 24 点。说明、行名、按钮、输入框和分隔线从同一条线开始，不再各自加左边距。没有节标题的页（通用）和节标题之前的内容（关于的版本、资源库的搜索）也在这条线上，换页时位置不变。能点的整行悬停时，底色往两边各多出 8 点（`rowButton`），文字不动。
+- **折叠。** 排查用的一节默认收起，`SettingsBlock` 传 `open`，箭头在节标题后面；节里的分组再折叠时，箭头在组名前面（`FoldButton`），组里的行再缩进一级。
+- **下拉列表**（`picker(isPresented:width:upTo:)`）按最长的一行变宽，最多到 `upTo`，选项完整显示，不因为选中的勾而截断。一组上下排列的输入框用同一个宽度，左边对齐。
+
+设置以外的页面，一段内容用 `BlockTitle` 和 `Line`，见[界面的骨架](20261206-macos_ui_conventions.md#skeleton)。
 
 <a id="screens_settings_agents"></a>
 ## 设置：Agent

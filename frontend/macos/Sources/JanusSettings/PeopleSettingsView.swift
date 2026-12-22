@@ -42,7 +42,7 @@ struct PeopleSettingsView: View {
             case .employees:
                 TidyBox(store: store, agents: agents)
                 if store.employees.isEmpty {
-                    EmptyNote(L.text("还没有数字员工。先建一位能当负责人的，再加几位帮手。")).padding(.horizontal, 8)
+                    EmptyNote(L.text("还没有数字员工。先建一位能当负责人的，再加几位帮手。"))
                 } else {
                     MasterDetail {
                         EmployeeList(store: store, agents: agents, shown: shown?.id)
@@ -168,7 +168,7 @@ private struct EmployeeList: View {
             Spacer()
             trail()
         }
-        .padding(.leading, 9).frame(minHeight: 26).padding(.top, 8)
+        .frame(minHeight: 26).padding(.top, 8)
     }
 
     private func row(_ employee: Employee) -> some View {
@@ -361,13 +361,13 @@ private struct PresetList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Intro(L.text("一组配好的人，哪个项目都能用。文件夹、记忆和值班跟着项目走，不在这里。")).padding(.bottom, 12)
-            if store.presets.isEmpty { EmptyNote(L.text("还没有团队预设。常用的一组人存下来，以后一点就能用。")).padding(.horizontal, 8) }
+            if store.presets.isEmpty { EmptyNote(L.text("还没有团队预设。常用的一组人存下来，以后一点就能用。")) }
             ForEach(store.presets) { row($0) }
         }
     }
 
     private func row(_ p: Preset) -> some View {
-        Line(action: { store.show(.preset(PresetDraft(p))) }) {
+        Line(flush: true, action: { store.show(.preset(PresetDraft(p))) }) {
             Faces(p.crew.people.map { store.person($0.who) }, size: 26, most: 4).frame(width: 148, alignment: .leading)
         } content: {
             VStack(alignment: .leading, spacing: 3) {

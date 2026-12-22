@@ -133,13 +133,15 @@ extension BlockTitle where Actions == EmptyView {
 }
 
 /// One row of a list, under a hairline: who or what at the start, the words, a quiet end. With an
-/// `action` the whole row opens it.
+/// `action` the whole row opens it. A `flush` one starts where its hairline does.
 package struct Line<Lead: View, Content: View, Trail: View>: View {
+    var flush = false
     var action: (() -> Void)?
     @ViewBuilder var lead: Lead
     @ViewBuilder var content: Content
     @ViewBuilder var trail: Trail
-    package init(action: (() -> Void)? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder content: () -> Content, @ViewBuilder trail: () -> Trail) {
+    package init(flush: Bool = false, action: (() -> Void)? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder content: () -> Content, @ViewBuilder trail: () -> Trail) {
+        self.flush = flush
         self.action = action
         self.lead = lead()
         self.content = content()
@@ -147,11 +149,15 @@ package struct Line<Lead: View, Content: View, Trail: View>: View {
     }
 
     package var body: some View {
-        if let action {
-            Button(action: action) { row }.buttonStyle(.plain).hoverable(0)
-        } else {
-            row
+        Group {
+            if let action {
+                Button(action: action) { row }.buttonStyle(.plain).hoverable(0)
+            } else {
+                row
+            }
         }
+        .padding(.horizontal, flush ? -8 : 0)
+        .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
 
     private var row: some View {
@@ -162,7 +168,6 @@ package struct Line<Lead: View, Content: View, Trail: View>: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 10)
         .contentShape(Rectangle())
-        .overlay(alignment: .top) { Color.line.frame(height: 1) }
     }
 }
 

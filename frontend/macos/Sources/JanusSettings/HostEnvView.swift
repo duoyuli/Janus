@@ -31,7 +31,7 @@ struct HostEnvView: View {
 
     private func hidden(_ env: JSON) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let janus = env["janusHome"].string { SettingsRow("~/" + janus, L.text("Janus 自己的数据，一直挡住"), mono: true) }
+            if let janus = env["janusHome"].string { SettingsRow("~/" + janus, L.text("Janus 自己的数据，一直挡住"), mono: true) { EmptyView() } }
             // Only what is on this Mac (most defaults are for Agents not installed here), and what
             // the person added, so a path they just added does not vanish.
             ForEach(HostEnv.shown(env["hidden"].array), id: \.self) { h in

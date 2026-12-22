@@ -148,8 +148,7 @@ struct FeedbackView: View {
 
     var body: some View {
         let empty = store.feedbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        SettingsBlock(L.text("反馈问题")) {
-            Intro(L.text("到 GitHub 上提。第一行做标题。")).padding(.horizontal, 8).padding(.bottom, 10)
+        SettingsBlock(L.text("反馈问题"), note: L.text("到 GitHub 上提。第一行做标题。")) {
             TextArea(text: Bindable(store).feedbackText, placeholder: L.text("遇到了什么问题，或者想要什么"), minHeight: 120, label: L.text("反馈问题"))
             HStack(spacing: 16) {
                 Text(L.text("会附上：\(Feedback.info(version: store.services.updater.current))"))

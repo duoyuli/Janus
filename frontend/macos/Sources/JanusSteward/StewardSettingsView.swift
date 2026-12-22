@@ -20,11 +20,8 @@ package struct StewardSettingsView: View {
 
     package var body: some View {
         ScrollViewReader { proxy in
-            VStack(spacing: 6) {
-                Bar { Text(L.text("管家")).font(.strong).accessibilityAddTraits(.isHeader) } trail: {}
-                ScrollPage(width: 720) {
-                    LoadableView(state: steward.read, style: .note, store: store, retry: { await steward.loadSteward() }) { content($0) }
-                }
+            SettingsPage(L.text("管家")) {
+                LoadableView(state: steward.read, style: .note, store: store, retry: { await steward.loadSteward() }) { content($0) }
             }
             .scrollsOnce(proxy, to: Binding(get: { store.settingsSection }, set: { store.settingsSection = $0 }))
         }
@@ -34,20 +31,20 @@ package struct StewardSettingsView: View {
     @ViewBuilder private func content(_ view: JSON) -> some View {
         let setup = view["setup"], status = view["wiki"]["status"]
         StewardNameLine(steward: steward, name: setup["name"].str, shown: view["name"].str)
-        part(L.text("模型"), note: L.text("它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。")) {
+        SettingsBlock(L.text("模型"), note: L.text("它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。")) {
             StewardModelForm(steward: steward, setup: setup)
             thinking(setup)
         }
-        part(L.text("微信")) { StewardWechat(store: store, steward: steward, w: view["wechat"]) }.id(SettingsSection.wechat)
-        part("Wiki") {
+        SettingsBlock(L.text("微信")) { StewardWechat(store: store, steward: steward, w: view["wechat"]) }.id(SettingsSection.wechat)
+        SettingsBlock("Wiki") {
             if !status.isNull {
-                SettingLine(title: L.text("多久归纳一次"), detail: status["note"].str) {
+                SettingsRow(L.text("多久归纳一次"), status["note"].str) {
                     Choice(label: L.text("多久归纳一次"), choices: setup["organizeChoices"].array.map { (String($0["minutes"].int ?? 0), $0["label"].str) },
                            picked: String(setup["organizeMinutes"].int ?? 0), look: .field) { m in
                         Task { await steward.setStewardOrganize(minutes: Int(m) ?? 0) }
                     }
                 }
-                SettingLine(title: L.text("几点回看"), detail: status["revisitNote"].str) {
+                SettingsRow(L.text("几点回看"), status["revisitNote"].str) {
                     Choice(label: L.text("几点回看"), choices: setup["revisitChoices"].array.map { ($0["at"].str, $0["label"].str) },
                            picked: setup["revisitAt"].str, look: .field) { at in
                         Task { await steward.setStewardRevisit(at: at) }
@@ -57,31 +54,20 @@ package struct StewardSettingsView: View {
             if !view["wiki"]["remote"].isNull { StewardWikiRemote(store: store, steward: steward, remote: view["wiki"]["remote"]) }
         }
         .id(SettingsSection.stewardWiki)
-        part(L.text("隐私")) {
+        SettingsBlock(L.text("隐私")) {
             aboutYou(setup["aboutYou"])
             StewardMe(steward: steward, privacy: setup["privacy"])
-            SettingLine(title: L.text("读取并发给模型"), detail: consent(setup)) {
+            SettingsRow(L.text("读取并发给模型"), consent(setup)) {
                 let agreed = setup["consented"].string != nil
                 AsyncButton(agreed ? L.text("撤回") : L.text("同意")) { await steward.stewardConsent(!agreed) }
                     .buttonStyle(.line).controlSize(.small)
             }
-            SettingLine(title: L.text("全部删除"), detail: L.text("模型设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录都删掉，找不回来。")) {
+            SettingsRow(L.text("全部删除"), L.text("模型设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录都删掉，找不回来。")) {
                 AsyncButton(L.text("全部删除…")) { await steward.forgetSteward() }
                     .buttonStyle(.line).controlSize(.small).foregroundStyle(Color.del)
             }
         }
         .id(SettingsSection.privacy)
-    }
-
-    private func part<Rows: View>(_ title: String, note: String = "", @ViewBuilder rows: () -> Rows) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            BlockTitle(title).padding(.horizontal, 8)
-            if !note.isEmpty {
-                Text(note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 8).padding(.top, 2)
-            }
-            rows()
-        }
-        .padding(.top, 28)
     }
 
     /// What the consent covers, with where it stands: what it reads goes to the model, and it acts
@@ -95,7 +81,7 @@ package struct StewardSettingsView: View {
     /// Whether chats and runs get 「关于你」, saved as it is switched; the title, what it means and
     /// what they get now are the server's.
     private func aboutYou(_ setting: JSON) -> some View {
-        SettingLine(title: setting["label"].str, detail: [setting["note"].str, setting["line"].str].filter { !$0.isEmpty }.joined(separator: "\n")) {
+        SettingsRow(setting["label"].str, [setting["note"].str, setting["line"].str].filter { !$0.isEmpty }.joined(separator: "\n")) {
             Toggle(setting["label"].str, isOn: Binding(get: { setting["on"].truthy }, set: { on in
                 Task { await steward.setStewardAboutYou(on) }
             }))
@@ -107,7 +93,7 @@ package struct StewardSettingsView: View {
     /// there is nothing to pick.
     // @project-doc docs/domains/20261202-steward.md#thinking
     private func thinking(_ setup: JSON) -> some View {
-        SettingLine(title: L.text("思考级别"), detail: setup["thinkingNote"].str) {
+        SettingsRow(L.text("思考级别"), setup["thinkingNote"].str) {
             if !setup["thinkings"].array.isEmpty {
                 Choice(label: L.text("思考级别"), choices: setup["thinkings"].array.map { ($0["id"].str, $0["label"].str) }, picked: setup["thinking"].str, look: .field) { level in
                     Task { await steward.setStewardThinking(level) }
@@ -129,7 +115,7 @@ private struct StewardNameLine: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        SettingLine(title: L.text("名字"), detail: L.text("侧栏和页面上都用它，它也这么称呼自己；留空用默认的。")) {
+        SettingsRow(L.text("名字"), L.text("侧栏和页面上都用它，它也这么称呼自己；留空用默认的。")) {
             TextField(shown, text: $draft).field().frame(width: 180)
                 .focused($typing)
                 .onSubmit(save)
@@ -156,7 +142,8 @@ private struct StewardModelForm: View {
     @Local private var model = ""
     @Local private var key = ""
     @Local private var saving = false
-    private static let field: CGFloat = 290
+    /// Wide enough for the longest endpoint there is.
+    private static let field: CGFloat = 360
 
     /// The format picked, as the server words it.
     private var chosen: JSON { setup["apis"].array.first { $0["api"].str == api } ?? .null }
@@ -165,16 +152,16 @@ private struct StewardModelForm: View {
 
     var body: some View {
         Group {
-            SettingLine(title: L.text("接口类型")) {
-                Choice(label: L.text("接口类型"), choices: setup["apis"].array.map { ($0["api"].str, $0["label"].str) }, picked: api, look: .field, width: 360) { api = $0 }
+            SettingsRow(L.text("接口类型")) {
+                Choice(label: L.text("接口类型"), choices: setup["apis"].array.map { ($0["api"].str, $0["label"].str) }, picked: api, look: .field, width: Self.field) { api = $0 }
             }
-            SettingLine(title: L.text("地址"), detail: chosen["detail"].str) {
+            SettingsRow(L.text("地址"), chosen["detail"].str) {
                 TextField(chosen["urlHint"].str, text: $baseUrl).font(.mono).field().frame(width: Self.field).accessibilityLabel(L.text("地址"))
             }
-            SettingLine(title: L.text("模型名")) {
+            SettingsRow(L.text("模型名")) {
                 TextField(chosen["modelHint"].str, text: $model).font(.mono).field().frame(width: Self.field).accessibilityLabel(L.text("模型名"))
             }
-            SettingLine(title: L.text("密钥"), detail: L.text("存在这台 Mac 上，保存后不再显示。")) {
+            SettingsRow(L.text("密钥"), L.text("存在这台 Mac 上，保存后不再显示。")) {
                 SecureField(setup["keySet"].truthy ? L.text("已保存，留空不改") : L.text("API 密钥"), text: $key).font(.mono).field().frame(width: Self.field)
                     .accessibilityLabel(L.text("密钥"))
             }
@@ -193,7 +180,7 @@ private struct StewardModelForm: View {
                 }
                 .controlSize(.small)
             }
-            .settingLine()
+            .rowGround()
         }
         .onAppear(perform: reset)
         .onChange(of: setup) { if !saving, !dirty { reset() } }
@@ -261,7 +248,7 @@ private struct StewardMe: View {
                 Button(L.text("添加"), action: add).buttonStyle(.line).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .settingLine()
+        .rowGround()
     }
 
     /// The ones the person added; the others follow the accounts.
