@@ -5,13 +5,13 @@ import JanusWire
 /// What the server says of the Agents and their runtimes on the global stream: a check or login
 /// that moved on, and the runtimes read again.
 extension AppStore {
-    /// The server says an agent moved on (its check or login, `agent` on the global
-    /// stream): read the setup again, and say how a check ended.
-    func agentChanged(_ id: String) async {
-        let before = agent(id)
+    /// The server says these agents moved on (their check or login, `agents` on the global
+    /// stream): read the setup again, and say how each check ended.
+    func loadSetup(changed ids: Set<String>) async {
+        let checking = ids.filter { agent($0).flatMap(AgentPhase.of) == .checking }
         await loadSetup()
         // The server words how the check ended (`checkNote`).
-        if before.flatMap(AgentPhase.of) == .checking, let c = agent(id), let note = c["checkNote"].string { show(note) }
+        for id in checking.sorted() { if let note = agent(id)?["checkNote"].string { show(note) } }
     }
 
     /// Read the runtimes: when the settings page opens, and again whenever the server says one

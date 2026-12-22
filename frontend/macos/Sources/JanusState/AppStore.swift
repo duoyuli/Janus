@@ -140,9 +140,9 @@ package final class AppStore {
     @ObservationIgnored var polls: [String: Task<Void, Never>] = [:]
     /// The order of each thing's reads: an answer older than one already in is dropped (`ReadOrder`).
     @ObservationIgnored var readOrder = ReadOrder()
-    /// Whether the lists changed since the last batch of news from the global stream, gathered
-    /// for one read a moment later.
-    @ObservationIgnored var listsChanged = false
+    /// What the global stream said changed since the last read of it, and the task reading it
+    /// again a moment later (`note`).
+    @ObservationIgnored var news = News()
     @ObservationIgnored var batch: Task<Void, Never>?
     /// The stores that follow the global stream along with the root, registered once by the
     /// composition root (`listen`).

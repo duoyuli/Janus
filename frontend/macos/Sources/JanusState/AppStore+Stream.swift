@@ -53,17 +53,15 @@ extension AppStore {
         switch notice {
         case .run(let id, _):
             services.updater.runNews()
-            note(lists: true)
+            note { $0.lists = true }
             // The open run's page reads its view again: it may have left the server's memory with
             // no event of its own.
             if let r = run, r.id == id { r.relisted() }
         // Read again if it has shown.
         case .library: libraryChanges += 1
-        case .agent(let id): await agentChanged(id)
-        case .employees, .presets: await loadSetup()
-        case .projects:
-            await loadSetup()
-            note(lists: true)
+        case .agent(let id): note { $0.agents.insert(id) }
+        case .employees, .presets: note { $0.setup = true }
+        case .projects: note { ($0.setup, $0.lists) = (true, true) }
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
         case .inbox:
             await loadSidebar(told: false)
@@ -76,7 +74,7 @@ extension AppStore {
                 await openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str, version: version)
             }
             // A record's own line changes with a `run` notice; who waits or is at work, with any.
-            note(lists: false)
+            note { $0.sidebar = true }
         // What the features' stores read again.
         case .loop, .memory: break
         case .steward: services.updater.lookAgain()
@@ -142,17 +140,41 @@ extension AppStore {
         await tellReadAll()
     }
 
-    private func note(lists: Bool) {
-        listsChanged = listsChanged || lists
+    /// Gather what a notice changed for one read a moment later. Only one such read runs at a time:
+    /// what comes meanwhile waits for the next, so the notices of many changes at once (a team of
+    /// digital employees saved, one by one) neither hold up the stream nor read the same again each.
+    private func note(_ add: (inout News) -> Void) {
+        add(&news)
         guard batch == nil else { return }
         batch = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard let self else { return }
-            let lists = self.listsChanged
-            self.listsChanged = false
-            self.batch = nil
-            await self.loadSidebar(told: lists)
-            await self.inbox.refresh(self)
+            while let gathered = self?.news, gathered != News() {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                // Closed meanwhile (`close`): nothing more is read.
+                guard let self, !Task.isCancelled else { return }
+                let news = self.news
+                self.news = News()
+                await self.read(news)
+            }
+            if !Task.isCancelled { self?.batch = nil }
         }
     }
+
+    private func read(_ news: News) async {
+        if news.setup || !news.agents.isEmpty { await loadSetup(changed: news.agents) }
+        guard news.sidebar || news.lists else { return }
+        await loadSidebar(told: news.lists)
+        await inbox.refresh(self)
+    }
+}
+
+/// What the global stream said changed since the last read, gathered for one read of each.
+struct News: Equatable {
+    /// The setup objects: a digital employee, a project or a preset.
+    var setup = false
+    /// The agents that moved on (`AppStore.loadSetup(changed:)`).
+    var agents: Set<String> = []
+    /// Who waits or is at work, in the sidebar and the inbox.
+    var sidebar = false
+    /// A record's own line, so the pages that list records read again too.
+    var lists = false
 }

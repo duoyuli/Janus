@@ -45,10 +45,55 @@ struct StreamTests {
         #expect(s.listsReads == 2, "a record's line did")
     }
 
+    /// Many changes at once are read again together, and what the features' stores follow does not
+    /// wait behind them: a team saved one by one read the whole setup again for each, one after
+    /// another, and a Loop's news came up to 40 seconds late.
+    @Test func manyChangesAtOnceAreReadAgainTogether() async throws {
+        let server = CountingServer(notices: (0..<50).flatMap { n -> [API.StreamItem] in
+            [.named("employees", [:]), .named("projects", [:]), .named("agents", ["agent": JSON("a\(n)")])]
+        } + [.named("loop", ["loop": "l1"])])
+        let s = AppStores.forTests(API(replay: server)).root
+        s.followEvents()
+        for _ in 0..<300 where server.count("/api/loops") == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(server.count("/api/loops") > 0, "the last notice was heard")
+        #expect(server.count("/api/setup") == 0, "without waiting for the setup")
+        for _ in 0..<300 where s.batch != nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(server.count("/api/setup") == 1 && server.count("/api/sidebar") == 1, "one read for all of them")
+        s.close()
+    }
+
     /// The service unreachable is told by its kind, not by the words of its title.
     @Test func theServiceGoneIsKnownByItsKind() {
         #expect(Problem.of(APIError(status: 0, message: "refused")).kind == .unreachable)
         #expect(Problem.of(APIError(status: 500, message: "boom")).kind == .local)
         #expect(Problem(["title": "连不上 Janus 服务"])?.kind == .served, "the server's own words with the same title are not it")
+    }
+}
+
+/// A server that answers `{}` to every path, counts what is asked, and sends `notices` on the
+/// global stream, which then stays open.
+private final class CountingServer: ServedReplay, @unchecked Sendable {
+    private let notices: [API.StreamItem]
+    private let lock = NSLock()
+    private var asked: [String: Int] = [:]
+    /// Kept, or the stream ends with it.
+    private var open: AsyncThrowingStream<API.StreamItem, Error>.Continuation?
+
+    init(notices: [API.StreamItem]) { self.notices = notices }
+
+    func count(_ path: String) -> Int { lock.withLock { asked[path] ?? 0 } }
+
+    func answer(_ path: String) -> JSON {
+        lock.withLock { asked[path, default: 0] += 1 }
+        return [:]
+    }
+
+    func wrote(_ method: String, _ path: String, _ body: JSON) {}
+
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> {
+        AsyncThrowingStream { c in
+            lock.withLock { open = c }
+            for n in notices { c.yield(n) }
+        }
     }
 }

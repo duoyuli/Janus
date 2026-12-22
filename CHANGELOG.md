@@ -12,6 +12,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：去掉「验收」按钮。交付之后有话直接在对话里说；没有没解决的问题时照旧自动合并进你的分支，有的话先不合并，你说一声才合并，合并结果旁写着依据的是你哪句话。推送也一样，你说了才推。
 - 改进：交付卡片只留结论、改动、没解决的问题和合并到了哪里，不再逐条列核对和证据。
 - 改进：收件箱的「等你验收」改成「已交付」，打开看过就不再列出。
+- 修复：短时间内改动很多数字员工、项目或 Agent 时，应用反复重读设置，之后的变化要过几十秒才显示。现在合并成一次读。
 - 升级后：以前验收过的任务都显示为已交付，合并到哪里照样查得到。以前因为独立验证没通过而停住的后续子任务会接着做，那些意见转成没解决的问题，结果仍要你说了才合并。
 - 数据升级：数据版本升到 140，升级前照常自动备份。
 
@@ -21,6 +22,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: the Accept button is gone. After a delivery, just say what you want in the conversation. A result with nothing unresolved is still merged into your branch by itself; one with unresolved issues waits until you ask for the merge, and the words of yours it went by are shown next to it. Pushing works the same way: only when you ask.
 - Improved: the delivery card keeps the conclusion, the changes, the unresolved issues and where the result was merged, without a list of every check and its evidence.
 - Improved: “Ready to Accept” in the inbox is now “Delivered”, and leaves the list once you have opened it.
+- Fixed: when many digital employees, projects or agents changed within a short time, the app read the settings again for each one, and later changes took tens of seconds to show. They are now read once together.
 - After upgrading: tasks you had accepted show as delivered, and where they were merged is still there. Subtasks that were held up because an independent verification did not pass go on; what it said becomes unresolved issues, and the result is still merged only when you ask.
 - Data upgrade: the data version goes to 140, with a backup made before upgrading as usual.
 
