@@ -354,8 +354,10 @@ struct WholeToggle: View {
 // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 struct WorkingLine: View {
     let thought: String
-    /// Four lines of the note font.
-    static let height: CGFloat = 72
+    /// Three and a half lines of the note font. What takes the thought's place on record (its own
+    /// folded line and the call it led to) is no shorter than the lines this gives up, so the
+    /// conversation never shrinks there and the view at its end never moves back up.
+    static let height: CGFloat = 56
 
     var body: some View {
         let t = thought.trimmingCharacters(in: .whitespacesAndNewlines)
