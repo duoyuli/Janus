@@ -80,8 +80,9 @@ pub(super) async fn request_to(solos: &Arc<Solos>, id: &str, req: &ActionRequest
 }
 
 /// The service behind `solos` exits, leaving what a process that ends leaves: its agents are
-/// killed. A restart in these tests stops the old Solos before making new ones.
+/// killed and it reads and writes the database no more. A restart in these tests stops the old Solos before making new ones.
 pub(super) async fn stop(solos: &Solos) {
+    janus_store::testkit::detach(&solos.k.db);
     for solo in janus_session::testkit::drain(&solos.registry) {
         stop_hub(&solo.hub).await;
     }

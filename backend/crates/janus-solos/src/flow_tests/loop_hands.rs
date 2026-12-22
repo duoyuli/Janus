@@ -29,7 +29,15 @@ async fn slept_loop(h: &Harness, fields: Value) -> (String, String) {
     let view = h.solos.create_loop("ws", loop_input(&h.solos, fields)).await.unwrap();
     let (id, solo) = (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string());
     wait_until(&h.solos, &solo, "the first wake", |e| has(e, "loop.slept")).await;
+    turn_over(h, &solo).await;
     (id, solo)
+}
+
+/// Wait until the turn of Loop session `solo` is over: it ends just after its `loop.slept`, and until
+/// then the Loop is not handed over (the person's messages may be in line in it).
+async fn turn_over(h: &Harness, solo: &str) {
+    let over = || h.solos.solo(solo).is_none_or(|s| !s.hub.st.lock().unwrap().main.in_turn());
+    assert!(settle(&h.solos, Duration::from_secs(10), over).await, "the turn ends");
 }
 
 /// What the Loop whose session is `solo` is told when it dispatches `goal` under `key`.
@@ -281,6 +289,7 @@ async fn a_wake_that_waited_for_a_hand_over_is_the_new_watchers() {
         h.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
         handing.await.unwrap().unwrap();
         wait_until(&h.solos, &solo, "the wake", |e| count(e, "loop.slept") == n + 2).await;
+        turn_over(&h, &solo).await;
         let row = h.solos.k.db.record(&solo).unwrap().unwrap();
         assert_eq!(row.snapshot["members"][0]["employee"], to);
         assert_eq!(count(&events(&h.solos, &solo), "loop.handed_over"), n + 1, "handed over once");
