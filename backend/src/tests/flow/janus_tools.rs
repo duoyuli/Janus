@@ -188,7 +188,7 @@ fn each_caller_lists_its_own_tools_once() {
         names(RecordKind::Solo(SoloKind::Loop), tools_of(RecordKind::Solo(SoloKind::Loop), &lead, false))
             .contains(&"dispatch".to_string())
     );
-    let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
+    let artifacts = ["publish_artifact", "read_artifact"];
     assert_eq!(
         names(RecordKind::Solo(SoloKind::Chat), tools_of(RecordKind::Solo(SoloKind::Chat), &lead, false)),
         artifacts,

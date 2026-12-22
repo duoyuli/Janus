@@ -213,7 +213,7 @@ impl Stats {
             let tool = text(&d["tool"]);
             match CalledTool::of(&tool) {
                 CalledTool::Janus(Some(JanusTool::PublishArtifact)) => s.published += 1,
-                CalledTool::Janus(Some(JanusTool::ListArtifacts | JanusTool::ReadArtifact)) => s.other += 1,
+                CalledTool::Janus(Some(JanusTool::ReadArtifact)) => s.other += 1,
                 CalledTool::Janus(_) => s.board += 1,
                 CalledTool::Agent => match tool.as_str() {
                     "execute" => s.commands += 1,

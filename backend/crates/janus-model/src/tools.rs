@@ -16,7 +16,6 @@ wire_enum! {
         Reply = "reply",
         Orchestrate = "orchestrate",
         PublishArtifact = "publish_artifact",
-        ListArtifacts = "list_artifacts",
         ReadArtifact = "read_artifact",
     }
 }

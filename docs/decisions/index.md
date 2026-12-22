@@ -24,6 +24,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [协作者用工具交结果和提问](20261125-hand_in_with_tools.md)：修改 `janus.submit`、`janus.ask` 或看板认出调用方之前。
 - [负责人的交付报告和目标确认仍写在回复里](20261126-lead_report_in_prose.md)：想解析报告或给负责人加交付工具之前。
 - [精简 Agent 的协作工具](20261125-fewer_agent_tools.md)：想加工具、拆开合并的工具或恢复认领之前。
+- [Artifact 的工具并成两个](20261222-two_artifact_tools.md)：想给 Artifact 加工具，或再合并负责人和协作者的看板工具之前。
 - [Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md)（部分被取代：第 5 条中 MCP 的 `instructions` 见[三个工具](20261126-mcp_router_three_tools.md)）：想往注入的说明里加做事方法之前。
 - [Janus 写给 Agent 的文字跟随应用语言](20261125-prompt_language.md)：新增写给 Agent 的文字或改语言来源之前。
 - [基于 `session/load` 复用前置任务会话](20261118-session_continuation.md)（部分被取代：第 2 条见[返工](20261119-rework_in_original_session.md)）：修改 `continues` 或任务会话的打开之前。
@@ -115,7 +116,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：修改交付说明或交付卡片的报告之前。
 - [在浏览器的页面上评论 Artifact，一次发回 Agent](20261209-artifact_page_comments.md)：修改外壳、页面脚本、评论接口或 `window.janus` 之前。
 - [Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md)（部分被取代：第 5 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的地址、响应头或自动打开之前。
-- [Agent 发布 Artifacts，Mac 应用在隔离的网页视图里打开](20261209-agent_artifacts.md)（部分被取代：第 1 条的「不按路径读」见[从工作目录读](20261217-artifact_files_from_workdir.md)，第 3、4 条见[浏览器](20261209-artifacts_in_browser.md)，第 6 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的存储、读取接口或查看窗口的隔离之前。
+- [Agent 发布 Artifacts，Mac 应用在隔离的网页视图里打开](20261209-agent_artifacts.md)（部分被取代：第 1 条的「不按路径读」见[从工作目录读](20261217-artifact_files_from_workdir.md)、有哪些工具见[两个工具](20261222-two_artifact_tools.md)，第 3、4 条见[浏览器](20261209-artifacts_in_browser.md)，第 6 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的存储、读取接口或查看窗口的隔离之前。
 
 ### 客户端
 

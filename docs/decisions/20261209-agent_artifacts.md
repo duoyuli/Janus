@@ -1,6 +1,6 @@
 # ADR：Agent 发布 Artifacts，Mac 应用在隔离的网页视图里打开
 
-- 状态：部分被取代（superseded），记录于 2026-12-09。第 3、4 条（页面文件只给本机应用、应用用 `janus-artifact://` 转发）已被 [ADR：Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md) 取代：每个版本有一个只读这一版的地址，默认在浏览器里打开。第 6 条中「在查看窗口里写的意见」已被 [ADR：在浏览器的页面上评论 Artifact](20261209-artifact_page_comments.md) 取代：评论和表单在浏览器的页面上写，一次发回。第 1 条中「Janus 不按 Agent 给的路径去读本机的文件」和取舍「文件随调用传」已被 [ADR：Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md) 取代：文件也可以用 `from` 从会话的工作目录读。其余仍然有效。
+- 状态：部分被取代（superseded），记录于 2026-12-09。第 3、4 条（页面文件只给本机应用、应用用 `janus-artifact://` 转发）已被 [ADR：Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md) 取代：每个版本有一个只读这一版的地址，默认在浏览器里打开。第 6 条中「在查看窗口里写的意见」已被 [ADR：在浏览器的页面上评论 Artifact](20261209-artifact_page_comments.md) 取代：评论和表单在浏览器的页面上写，一次发回。第 1 条中「Janus 不按 Agent 给的路径去读本机的文件」和取舍「文件随调用传」已被 [ADR：Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md) 取代：文件也可以用 `from` 从会话的工作目录读。第 1 条中有哪些工具已被 [ADR：Artifact 的工具并成两个](20261222-two_artifact_tools.md) 取代：只有 `publish_artifact` 和 `read_artifact`。其余仍然有效。
 - 相关文档：[Artifacts](../domains/20261209-artifacts.md)、[看板 MCP 工具：Artifacts](../interfaces/20261031-board_mcp.md#artifact_tools)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)、[调研：Artifacts](../research/20261209-artifacts.md)。
 
 ## 背景

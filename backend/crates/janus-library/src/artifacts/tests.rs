@@ -1,7 +1,7 @@
 use super::*;
 
 fn page(html: &str) -> Vec<NewFile> {
-    vec![NewFile { path: ENTRY.into(), bytes: html.as_bytes().to_vec() }]
+    vec![NewFile::whole(ENTRY, html)]
 }
 
 /// A new artifact titled `title` with `files`.
@@ -33,8 +33,8 @@ fn read(root: &Path, v: &Version, path: &str) -> Option<String> {
 fn versions_are_kept_one_after_another() {
     let root = janus_base::testkit::scratch::dir("artifacts_versions");
     let mut files = page("<h1>one</h1>");
-    files.push(NewFile { path: "css/site.css".into(), bytes: b"h1{}".to_vec() });
-    files.push(NewFile { path: "data.json".into(), bytes: b"[]".to_vec() });
+    files.push(NewFile::whole("css/site.css", b"h1{}"));
+    files.push(NewFile::whole("data.json", b"[]"));
     let first = ok(publish(&root, new(" Report ", files), Lang::Zh));
     assert!(is_id(&first.artifact), "{}", first.artifact);
     assert_eq!((first.version, first.title.as_str(), first.files.len(), first.size), (1, "Report", 3, 18));
@@ -50,7 +50,7 @@ fn versions_are_kept_one_after_another() {
     assert_eq!(read(&root, &second, ENTRY).as_deref(), Some("<h1>two</h1>"));
     assert_eq!(read(&root, &second, "css/site.css").as_deref(), Some("h1{}"), "kept from v1");
     assert_eq!(read(&root, &second, "data.json"), None, "removed");
-    let css = vec![NewFile { path: "css/site.css".into(), bytes: b"h1{color:red}".to_vec() }];
+    let css = vec![NewFile::whole("css/site.css", b"h1{color:red}")];
     let third = ok(publish(&root, next(&first.artifact, 2, css), Lang::Zh));
     assert_eq!(read(&root, &third, ENTRY).as_deref(), Some("<h1>two</h1>"), "the page kept from v2");
 
@@ -96,17 +96,17 @@ fn the_title_comes_from_the_page() {
 #[test]
 fn a_publish_is_checked_before_anything_is_stored() {
     let root = janus_base::testkit::scratch::dir("artifacts_checks");
-    let no_page = vec![NewFile { path: "page.html".into(), bytes: vec![] }];
+    let no_page = vec![NewFile::whole("page.html", "")];
     assert!(refused(publish(&root, new("t", no_page), Lang::En)).contains("index.html"));
     for bad in ["../x.html", "/etc/passwd", "a/../../x", ".hidden", "a//b", "a\\b", ""] {
         let mut files = page("x");
-        files.push(NewFile { path: bad.into(), bytes: vec![] });
+        files.push(NewFile::whole(bad, ""));
         assert!(refused(publish(&root, new("t", files), Lang::En)).contains("not allowed"), "{bad}");
     }
     let mut twice = page("x");
-    twice.push(NewFile { path: "INDEX.html".into(), bytes: vec![] });
+    twice.push(NewFile::whole("INDEX.html", ""));
     assert!(refused(publish(&root, new("t", twice), Lang::En)).contains("twice"));
-    let big = vec![NewFile { path: ENTRY.into(), bytes: vec![0; MAX_FILE_BYTES + 1] }];
+    let big = vec![NewFile::whole(ENTRY, vec![0; MAX_FILE_BYTES + 1])];
     assert!(refused(publish(&root, new("t", big), Lang::En)).contains("MiB"));
     for missing in ["a0000000000000000", "../../etc", "x"] {
         assert!(refused(publish(&root, next(missing, 1, page("x")), Lang::En)).contains("no artifact"), "{missing}");
@@ -147,7 +147,7 @@ fn a_file_is_read_only_from_its_version() {
 /// `files: [{ "path": "index.html", "from": … }]` stores it.
 fn publish_from(root: &Path, workdir: &Path, from: &str) -> std::result::Result<Version, String> {
     let bytes = source(workdir, from, Lang::En)?;
-    publish(root, new("t", vec![NewFile { path: ENTRY.into(), bytes }]), Lang::En).unwrap()
+    publish(root, new("t", vec![NewFile::whole(ENTRY, bytes)]), Lang::En).unwrap()
 }
 
 /// A file is read from the working directory by its path from there, by an absolute path inside
@@ -222,4 +222,51 @@ fn only_plain_files_inside_the_working_directory_are_read() {
     assert!(!root.exists(), "nothing was stored");
     let gone = base.join("gone");
     assert!(source(&gone, "x.html", Lang::En).unwrap_err().contains("no working directory"));
+}
+
+/// The passages to replace in a file, as (old, new) pairs.
+fn edits(path: &str, of: &[(&str, &str)]) -> NewFile {
+    let of = of.iter().map(|(old, new)| Edit { old: (*old).into(), new: (*new).into() }).collect();
+    NewFile { path: path.into(), content: Content::Edits(of) }
+}
+
+/// A new version may replace passages of the one before, in turn, in some files while others are
+/// given whole; the rest are kept. A passage that is empty, missing or there more than once
+/// publishes nothing and says which it was; so do edits of a file the version does not have, that
+/// is not text, or that is given whole too, and edits with no version before.
+#[test]
+fn edits_are_made_on_the_version_before() {
+    let root = janus_base::testkit::scratch::dir("artifacts_edits");
+    let mut files = page("<title>t</title><h1>Q4</h1><p>one</p><p>one</p>");
+    files.push(NewFile::whole("site.css", "h1{}"));
+    files.push(NewFile::whole("dot.png", [0xff, 0xfe]));
+    let id = ok(publish(&root, new("t", files), Lang::En)).artifact;
+    let two = vec![
+        edits(ENTRY, &[("<h1>Q4</h1>", "<h1>Q1</h1>"), ("Q1", "Q2"), ("<title>t</title>", "")]),
+        NewFile::whole("site.css", "h1{color:red}"),
+    ];
+    let second = ok(publish(&root, next(&id, 1, two), Lang::En));
+    assert_eq!(read(&root, &second, ENTRY).as_deref(), Some("<h1>Q2</h1><p>one</p><p>one</p>"), "each on the last");
+    assert_eq!(read(&root, &second, "site.css").as_deref(), Some("h1{color:red}"));
+    assert_eq!(second.files.len(), 3, "the image is kept");
+
+    let cases = [
+        (vec![edits(ENTRY, &[("Q2", "Q3"), ("", "x")])], "replacement 2 in index.html is empty"),
+        (vec![edits(ENTRY, &[("Q2", "Q3"), ("Q9", "x")])], "replacement 2 is not in index.html"),
+        (vec![edits(ENTRY, &[("<p>one</p>", "")])], "replacement 1 occurs 2 times in index.html"),
+        (vec![edits("none.css", &[("a", "b")])], "has no file none.css"),
+        (vec![edits("dot.png", &[("a", "b")])], "not a text file"),
+        (vec![NewFile::whole(ENTRY, "<p>"), edits(ENTRY, &[("Q2", "Q3")])], "given twice"),
+        (vec![edits(ENTRY, &[("Q2", "Q3")]), edits(ENTRY, &[("Q3", "Q4")])], "given twice"),
+    ];
+    for (files, why) in cases {
+        let said = refused(publish(&root, next(&id, 2, files), Lang::En));
+        assert!(said.contains(why), "{why}: {said}");
+    }
+    let said = refused(publish(&root, next(&id, 1, vec![edits(ENTRY, &[("Q4", "Q5")])]), Lang::En));
+    assert!(said.contains("at v2 already"), "built on a version that is not the newest: {said}");
+    let said = refused(publish(&root, new("t", vec![edits(ENTRY, &[("Q4", "Q5")])]), Lang::En));
+    assert!(said.contains("no version to change"), "{said}");
+    assert_eq!(versions(&root, &id).len(), 2, "nothing refused was stored");
+    assert_eq!(latest(&root).len(), 1);
 }

@@ -1330,3 +1330,43 @@ fn runs_from_before_titles_have_none() {
     let title: String = conn.query_row("SELECT title FROM runs WHERE id = 'r'", [], |r| r.get(0)).unwrap();
     assert_eq!(title, "");
 }
+
+/// Version 130: a recorded call that listed the artifacts is one of `read_artifact`; every other
+/// call, one that edited an artifact and one that only mentions the old name, stays as it was.
+#[test]
+fn listing_artifacts_is_reading() {
+    let path = temp_path("list-artifacts");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 129);
+    let events = [
+        ("tool.started", json!({ "callId": "1", "tool": "janus.list_artifacts", "args": {}, "status": "pending" })),
+        ("tool.completed", json!({ "callId": "1", "tool": "janus.list_artifacts", "args": {}, "output": "- a1 v1" })),
+        ("tool.completed", json!({ "callId": "2", "tool": "janus.edit_artifact", "args": { "artifact": "a1" } })),
+        (
+            "tool.completed",
+            json!({ "callId": "3", "tool": "janus.board_post", "args": { "text": "janus.list_artifacts" } }),
+        ),
+    ];
+    for (seq, (kind, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('c', ?1, 0, ?2, 'lead', '', ?3, 'solo')",
+            rusqlite::params![seq as i64 + 1, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let data: Vec<serde_json::Value> = conn
+        .prepare("SELECT data FROM events ORDER BY seq")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(|d| serde_json::from_str(&d.unwrap()).unwrap())
+        .collect();
+    let mut want: Vec<serde_json::Value> = events.into_iter().map(|(_, d)| d).collect();
+    want[0]["tool"] = json!("janus.read_artifact");
+    want[1]["tool"] = json!("janus.read_artifact");
+    assert_eq!(data, want);
+}

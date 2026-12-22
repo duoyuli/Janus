@@ -802,6 +802,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "任务可以改名：任务记下用户起的标题（runs.title），列表和任务页用它，目标不变。已有的任务都没有，照旧用目标的第一行",
         steps: &[Step::Custom(steps::runs::runs_take_a_title)],
     },
+    Migration {
+        version: 130,
+        name: "列出 Artifacts 并进 read_artifact（不写 artifact 就列出全部）：对话和任务里记下的 janus.list_artifacts 调用改为 janus.read_artifact，一轮的汇总照旧把它算作其他操作",
+        steps: &[Step::Sql(steps::runs::LISTING_ARTIFACTS_IS_READING)],
+    },
 ];
 
 /// The data version this build reads and writes.

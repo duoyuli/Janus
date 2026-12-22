@@ -196,3 +196,4 @@
 | 127 | 交给负责人处理的合并停止点 `run.merge_handed_back` 记下停在哪里（`data.at`：交付时 `delivery`，用户验收时 `acceptance`），用户验收过的，负责人处理完再次交付时不再因为有没完成的事先不合并；已有的都记为 `delivery`（`merge_handbacks_say_where`），见[工作目录](../domains/20261206-run_workdir.md#workdir_accept) |
 | 128 | `runs` 加 `lead_read_to`：负责人在看板上读到的事件序号，断开后重新打开、服务重启后从这里接着带来这期间的消息；已有的任务记为升级时最后一条事件（`lead_reads_the_board_to`），见[看板推送](../domains/20261031-goal_mode.md#board_push) |
 | 129 | `runs` 加 `title`：用户给任务起的标题，列表和任务页用它，目标不变；已有的任务为空，照旧用目标（`runs_take_a_title`），见[改名](../domains/20261031-run_lifecycle.md#record_title) |
+| 130 | 列出 Artifacts 并进 `read_artifact`：`tool.started` 和 `tool.completed` 记下的 `janus.list_artifacts`（`data.tool`）改为 `janus.read_artifact`，一轮的汇总照旧算作其他操作。`janus.edit_artifact` 的调用不改：视图不认识它，照旧算作用看板；改成 `janus.publish_artifact` 会让以前的轮次多出发布的次数（`LISTING_ARTIFACTS_IS_READING`），见 [Artifacts：工具](../domains/20261209-artifacts.md#artifact_tools) |

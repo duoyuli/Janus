@@ -29,10 +29,30 @@ const MAX_DESCRIPTION: usize = 600;
 /// have (`clean_path`), so it is never served.
 const RECORD: &str = ".version.json";
 
-/// One file of a version to publish: where it sits in the page, and its bytes.
+/// One file of a version to publish: where it sits in the page, and what is in it.
 pub struct NewFile {
     pub path: String,
-    pub bytes: Vec<u8>,
+    pub content: Content,
+}
+
+/// What a publish gives of a file.
+pub enum Content {
+    /// The whole file.
+    Whole(Vec<u8>),
+    /// Passages of the version it is built on to replace, each on the text the ones before it left.
+    Edits(Vec<Edit>),
+}
+
+/// One passage to replace: `old` must occur exactly once in the file.
+pub struct Edit {
+    pub old: String,
+    pub new: String,
+}
+
+impl NewFile {
+    pub fn whole(path: impl Into<String>, bytes: impl Into<Vec<u8>>) -> NewFile {
+        NewFile { path: path.into(), content: Content::Whole(bytes.into()) }
+    }
 }
 
 /// One file of a stored version.
@@ -208,8 +228,8 @@ pub fn publish(root: &Path, p: Publish, lang: Lang) -> Result<std::result::Resul
         Some(id) => {
             return refuse(tr!(
                 lang,
-                "没有 Artifact {id}：用 list_artifacts 看这里发布过的；新的不写 artifact",
-                "There is no artifact {id}: list_artifacts shows those published here; leave artifact out for a new one"
+                "没有 Artifact {id}：read_artifact 不写 artifact 就列出这里发布过的；新的不写 artifact",
+                "There is no artifact {id}: read_artifact without artifact lists those published here; leave artifact out for a new one"
             ));
         }
         None => (format!("a{}", hex(&random_bytes::<8>()?)), None),
@@ -222,7 +242,14 @@ pub fn publish(root: &Path, p: Publish, lang: Lang) -> Result<std::result::Resul
         if !seen.insert(path.to_lowercase()) {
             return refuse(tr!(lang, "文件 {path} 出现了两次", "The file {path} is given twice"));
         }
-        checked.push((path, f.bytes));
+        let bytes = match f.content {
+            Content::Whole(bytes) => bytes,
+            Content::Edits(edits) => match edited(root, base.as_ref(), &path, &edits, lang) {
+                Ok(text) => text.into_bytes(),
+                Err(why) => return refuse(why),
+            },
+        };
+        checked.push((path, bytes));
     }
     let mut removed = std::collections::HashSet::new();
     for r in &p.remove {
@@ -287,6 +314,58 @@ pub fn publish(root: &Path, p: Publish, lang: Lang) -> Result<std::result::Resul
             "{artifact} just got a newer version: read the newest with read_artifact and change that"
         )),
     }
+}
+
+/// The text of `path` in version `base`, the one the publish is built on, with each of `edits` made
+/// in turn; the first that cannot be made says why.
+fn edited(
+    root: &Path,
+    base: Option<&Version>,
+    path: &str,
+    edits: &[Edit],
+    lang: Lang,
+) -> std::result::Result<String, String> {
+    let Some(b) = base else {
+        return Err(tr!(
+            lang,
+            "文件 {path} 给的是 edits，新的 Artifact 没有上一版可改：给出整个文件，或写上要改的 artifact 和 base_version",
+            "The file {path} gives edits, and a new artifact has no version to change: give the whole file, or the artifact to change with its base_version"
+        ));
+    };
+    let (id, on) = (&b.artifact, b.version);
+    let stored = file(root, id, on, path)
+        .ok_or_else(|| tr!(lang, "{id} v{on} 没有文件 {path}", "{id} v{on} has no file {path}"))?;
+    let mut text = std::fs::read_to_string(&stored).map_err(|_| {
+        tr!(lang, "{path} 不是文本文件，不能用 edits 改", "{path} is not a text file, so edits cannot change it")
+    })?;
+    for (i, e) in edits.iter().enumerate() {
+        let n = i + 1;
+        if e.old.is_empty() {
+            return Err(tr!(
+                lang,
+                "{path} 第 {n} 处的 old_text 是空的",
+                "The old_text of replacement {n} in {path} is empty"
+            ));
+        }
+        match text.matches(&e.old).count() {
+            1 => text = text.replacen(&e.old, &e.new, 1),
+            0 => {
+                return Err(tr!(
+                    lang,
+                    "{path} 里找不到第 {n} 处的 old_text：先用 read_artifact 读一遍",
+                    "The old_text of replacement {n} is not in {path}: read it with read_artifact first"
+                ));
+            }
+            c => {
+                return Err(tr!(
+                    lang,
+                    "第 {n} 处的 old_text 在 {path} 里出现了 {c} 次：多带一些上下文，让它只出现一次",
+                    "The old_text of replacement {n} occurs {c} times in {path}: give more around it so it occurs once"
+                ));
+            }
+        }
+    }
+    Ok(text)
 }
 
 /// Why `path` cannot be a file of a page.

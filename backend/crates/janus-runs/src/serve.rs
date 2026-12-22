@@ -116,7 +116,6 @@ mod spelling_tests {
             (JanusTool::Reply, LeadTool::Reply.as_str()),
             (JanusTool::Orchestrate, LeadTool::Orchestrate.as_str()),
             (JanusTool::PublishArtifact, ArtifactTool::PublishArtifact.as_str()),
-            (JanusTool::ListArtifacts, ArtifactTool::ListArtifacts.as_str()),
             (JanusTool::ReadArtifact, ArtifactTool::ReadArtifact.as_str()),
         ];
         for (tool, name) in pairs {

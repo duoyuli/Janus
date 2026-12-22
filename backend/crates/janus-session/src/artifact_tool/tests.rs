@@ -47,27 +47,25 @@ fn a_batch_is_checked() {
     );
 }
 
-/// Each edit is made in turn and must find its text exactly once.
+/// Each file of a publish is given one way: whole, or as the passages to replace, each with what it
+/// replaces and what takes its place. `edits` beside `text`, or not a list, is not passed over.
 #[test]
-fn edits_find_their_text_once() {
-    let page = "<h1>Q4</h1><p>one</p><p>one</p>";
-    let edits = |e: Value| json!({ "edits": e });
-    let done = edited(
-        page,
-        "index.html",
-        &edits(json!([
-            { "old_text": "<h1>Q4</h1>", "new_text": "<h1>Q1</h1>" },
-            { "old_text": "Q1", "new_text": "Q2" }
-        ])),
-        Lang::En,
-    );
-    assert_eq!(done.unwrap(), "<h1>Q2</h1><p>one</p><p>one</p>", "in order, each on the text before");
-    let twice = edited(page, "index.html", &edits(json!([{ "old_text": "<p>one</p>", "new_text": "" }])), Lang::En);
-    assert!(twice.unwrap_err().contains("2 times"));
-    let missing = edited(page, "index.html", &edits(json!([{ "old_text": "Q9", "new_text": "" }])), Lang::En);
-    assert!(missing.unwrap_err().contains("read_artifact"));
-    assert!(edited(page, "index.html", &edits(json!([])), Lang::En).is_err());
-    assert!(edited(page, "index.html", &edits(json!([{ "old_text": "", "new_text": "x" }])), Lang::En).is_err());
+fn a_file_is_given_whole_or_as_edits() {
+    let work = janus_base::testkit::scratch::dir("artifacts_given_as_edits");
+    let given = |f: Value| new_files(&json!({ "files": [f] }), &work, Lang::En);
+    let edit = json!([{ "old_text": "a", "new_text": "" }]);
+    let files = given(json!({ "path": "x.css", "edits": edit })).unwrap();
+    assert!(matches!(&files[0].content, Content::Edits(e) if e.len() == 1 && e[0].old == "a" && e[0].new.is_empty()));
+    for (f, why) in [
+        (json!({ "path": "x.css", "text": "b", "edits": edit }), "one of text, base64, from and edits"),
+        (json!({ "path": "x.css", "text": "b", "edits": "a" }), "one of text, base64, from and edits"),
+        (json!({ "path": "x.css" }), "one of text, base64, from and edits"),
+        (json!({ "path": "x.css", "edits": [] }), "at least one replacement"),
+        (json!({ "path": "x.css", "edits": [edit[0], { "old_text": "b" }] }), "Replacement 2 in x.css needs"),
+    ] {
+        let refused = given(f.clone()).err().unwrap();
+        assert!(refused.contains(why), "{f}: {refused}");
+    }
 }
 
 /// A file is read from a line on, as many lines as asked, saying where to go on.

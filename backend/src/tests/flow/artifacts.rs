@@ -8,13 +8,15 @@ use janus_session::action::{By, RecordAction};
 use janus_session::artifact_tool::PageComment;
 
 /// A chat publishes a page with a stylesheet, then a new version giving only the page, then one
-/// made by an edit; each is on record in its conversation (`artifact.published`), listed and
+/// that replaces passages of the page and gives the stylesheet whole; each is on record in its conversation (`artifact.published`), listed and
 /// readable, and stored apart. A refused publish records nothing, and so does one built on a
 /// version that is no longer the newest.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_publishes_and_edits_versions() {
     let h = harness("chat-artifacts", &[("lead", false), ("m1", true)], json!({}));
     let c = tool_chat(&h, false).await;
+    let (text, err) = c.call("read_artifact", json!({})).await;
+    assert!(!err && text == "这里还没有发布过 Artifact。", "{text}");
     let page = json!({
         "description": "第一版",
         "html": "<title>季度报告</title><link rel=stylesheet href=css/site.css><h1>Q4</h1>",
@@ -51,31 +53,55 @@ async fn a_chat_publishes_and_edits_versions() {
     let (text, err) =
         c.call("publish_artifact", json!({ "artifact": artifact, "base_version": 1, "html": "<h1>v3?</h1>" })).await;
     assert!(err && text.contains("v2") && text.contains("read_artifact"), "built on v1 when v2 is out: {text}");
-    let (text, err) = c
-        .call(
-            "edit_artifact",
-            json!({ "artifact": artifact, "base_version": 2, "edits": [{ "old_text": "Q4 v2", "new_text": "Q4 v3" }] }),
-        )
-        .await;
+    let q4_v3 = json!([{ "old_text": "Q4 v2", "new_text": "Q4" }, { "old_text": "Q4", "new_text": "Q4 v3" }]);
+    let files = json!([{ "path": "index.html", "edits": q4_v3 }, { "path": "css/site.css", "text": "h1{color:tan}" }]);
+    let (text, err) =
+        c.call("publish_artifact", json!({ "artifact": artifact, "base_version": 2, "files": files })).await;
     assert!(!err && text.contains("v3"), "{text}");
-    let (text, err) = c
-        .call("edit_artifact", json!({ "artifact": artifact, "base_version": 3, "path": "css/site.css", "edits": [{ "old_text": "blue", "new_text": "red" }] }))
-        .await;
-    assert!(err && text.contains("找不到"), "{text}");
+    // One passage that cannot be replaced, or a file given two ways, and none of it is published.
+    let edits = |old: &str| json!([{ "old_text": "Q4", "new_text": "Q5" }, { "old_text": old, "new_text": "x" }]);
+    let on_v3 = |files: Value| json!({ "artifact": artifact, "base_version": 3, "files": files });
+    for (args, why) in [
+        (on_v3(json!([{ "path": "index.html", "edits": edits("Q9") }])), "index.html 里找不到第 2 处"),
+        (
+            on_v3(json!([{ "path": "index.html", "edits": edits("h1") }])),
+            "第 2 处的 old_text 在 index.html 里出现了 2 次",
+        ),
+        (on_v3(json!([{ "path": "index.html", "edits": edits("") }])), "index.html 第 2 处的 old_text 是空的"),
+        (
+            on_v3(json!([{ "path": "index.html", "text": "<h1>", "edits": edits("v3") }])),
+            "text、base64、from、edits 中的一个",
+        ),
+        (
+            json!({ "artifact": artifact, "base_version": 3, "html": "<h1>", "files": [{ "path": "index.html", "edits": edits("v3") }] }),
+            "index.html 出现了两次",
+        ),
+        (json!({ "title": "t", "files": [{ "path": "index.html", "edits": edits("v3") }] }), "没有上一版可改"),
+        (json!({ "artifact": artifact, "base_version": 3, "edits": edits("v3") }), "edits 写在 files 里"),
+    ] {
+        let (text, err) = c.call("publish_artifact", args).await;
+        assert!(err && text.contains(why), "{why}: {text}");
+    }
     assert_eq!(published().len(), 3, "the refused ones are not on record");
     assert_eq!(published()[2].data.as_ref().unwrap()["title"], "季度报告", "the title is kept");
 
-    let (text, _) = c.call("list_artifacts", json!({})).await;
-    assert!(text.contains(&format!("{artifact} v3")) && text.contains("css/site.css"), "{text}");
+    let (text, _) = c.call("read_artifact", json!({})).await;
+    assert!(text.starts_with(&format!("- {artifact} v3「季度报告」")) && text.contains("css/site.css"), "{text}");
+    for (args, given) in
+        [(json!({ "version": 2 }), "version"), (json!({ "artifact": "", "path": "css/site.css" }), "path")]
+    {
+        let (text, err) = c.call("read_artifact", args).await;
+        assert!(err && text.starts_with(&format!("给了 {given} 却没写 artifact")), "{text}");
+    }
     let (text, _) = c.call("read_artifact", json!({ "artifact": artifact })).await;
     assert!(text.starts_with(&format!("「季度报告」{artifact} v3（最新）\n文件：")), "{text}");
     assert!(text.ends_with("index.html，第 1–1 行，共 1 行：\n<h1>Q4 v3</h1>"), "{text}");
     let (text, _) =
         c.call("read_artifact", json!({ "artifact": artifact, "version": 3, "path": "css/site.css" })).await;
-    assert!(text.contains("（最新）") && text.ends_with("h1{color:red}"), "kept from v1: {text}");
+    assert!(text.contains("（最新）") && text.ends_with("h1{color:tan}"), "{text}");
     let (text, _) =
         c.call("read_artifact", json!({ "artifact": artifact, "version": 1, "path": "css/site.css" })).await;
-    assert!(text.contains("（最新的是 v3）"), "{text}");
+    assert!(text.contains("（最新的是 v3）") && text.ends_with("h1{color:red}"), "v1 as it was: {text}");
     let (text, err) = c.call("read_artifact", json!({ "artifact": artifact, "version": 2, "path": "dot.png" })).await;
     assert!(err && text.contains("没有文件"), "removed from v2: {text}");
     let (text, err) = c.call("read_artifact", json!({ "artifact": artifact, "version": 1, "path": "dot.png" })).await;
@@ -243,7 +269,10 @@ async fn a_chat_publishes_files_from_its_working_directory() {
 
     for (files, why) in [
         (json!([{ "path": "index.html", "from": ".env" }]), "from 的 .env 不行"),
-        (json!([{ "path": "index.html", "from": "report/index.html", "text": "x" }]), "text、base64、from 中的一个"),
+        (
+            json!([{ "path": "index.html", "from": "report/index.html", "text": "x" }]),
+            "text、base64、from、edits 中的一个",
+        ),
     ] {
         let (text, err) = c.call("publish_artifact", json!({ "files": files })).await;
         assert!(err && text.contains(why), "{text}");

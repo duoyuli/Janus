@@ -41,6 +41,14 @@ pub const DISPATCH_KEYS_BY_ORIGIN: &str = "DROP INDEX IF EXISTS runs_dispatch_ke
 /// are no longer read and go.
 pub const MESSAGES_WITHDRAW_NO_QUESTIONS: &str = "UPDATE events SET data = json_remove(data, '$.withdrew')
              WHERE type = 'user.message' AND json_valid(data) AND json_type(data, '$.withdrew') IS NOT NULL;";
+/// Data version 130: `read_artifact` without an artifact lists them, so the calls recorded of the
+/// tool that did (`janus.list_artifacts`) are its calls, and a turn's summary counts them as it did.
+/// The calls of `janus.edit_artifact` stay: `publish_artifact` does its work now, but a turn counts
+/// what it published apart, and those turns did not count these.
+pub const LISTING_ARTIFACTS_IS_READING: &str =
+    "UPDATE events SET data = json_set(data, '$.tool', 'janus.read_artifact')
+             WHERE type IN ('tool.started', 'tool.completed') AND data LIKE '%janus.list_artifacts%'
+               AND json_valid(data) AND json_extract(data, '$.tool') = 'janus.list_artifacts';";
 /// Data version 31.
 pub const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);";
 /// Data version 35.

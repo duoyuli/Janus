@@ -6,7 +6,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 
 - [谁能发布](#who_publishes)：改变哪些会话有这组工具时阅读。
 - [存储与版本](#storage)：修改版本怎样存、限制和路径的规则时阅读。
-- [工具](#artifact_tools)：修改 `publish_artifact`、`edit_artifact`、`list_artifacts`、`read_artifact` 的行为时阅读。
+- [工具](#artifact_tools)：修改 `publish_artifact`、`read_artifact` 的行为时阅读。
 - [对话里的卡片](#artifact_card)：修改卡片上写什么、怎样标出新版本时阅读。
 - [打开页面](#viewer)：修改页面的地址、何时在浏览器里打开时阅读。
 - [外壳和页面](#page_frame)：修改外壳的样子、评论怎样选位置、表单和 `window.janus` 时阅读。
@@ -23,7 +23,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 | 目标 Run 的负责人、值班 | 负责人的会话 |
 | 协作者 | 它的子任务的会话（事件带子任务） |
 
-所以每个对话都有 `janus` 服务器；没有看板的对话只有这四个工具，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#artifact_tools)。
+所以每个对话都有 `janus` 服务器；没有看板的对话只有这两个工具，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#artifact_tools)。
 
 <a id="storage"></a>
 ## 存储与版本
@@ -40,7 +40,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 - **Artifact 的 id**：第一次发布时由 Janus 生成，`a` 加 16 位十六进制随机数。请求里的 id 不是这个形状就当作不存在，不会被当成路径。
 - **版本**：每次发布是下一个版本，写好后不再改。版本先写进旁边的隐藏目录，再整个改名到 `v<n>`，读的人要么看到完整的一版、要么看不到。
 - **在哪一版上改**：出新版本时要写 `base_version`，它必须是现在最新的版本，新版本就是它的下一个；不是最新的（别的会话先发了一版）时整次退回，告诉 Agent 先读最新的再改。两次发布同时在同一版上改时，后改名的那次退回，不换号，所以谁都不会盖掉别人的修改。
-- **文件**：随调用传进来（`text` 或 `base64`），或用 `from` 从会话的工作目录读（`source`）：脚本生成的大页面和图片不必经过 Agent 的输出。`from` 只读工作目录里不隐藏的普通文件，解析符号链接后仍要在工作目录里，超过单个文件的上限时不读就退回，规则和接受的风险见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。新版本只给改了的文件：没给的从 `base_version` 那一版带过来，`remove` 列出的不带；`remove` 只能写那一版有、这次又没给的文件。最后必须有 `index.html`；路径只能是普通的相对路径（每一段不为空、不是 `.` 或 `..`、不以 `.` 开头、没有反斜杠和控制字符），不分大小写不能重复。
+- **文件**：随调用传进来（`text` 或 `base64`，改几处文字时用 `edits`），或用 `from` 从会话的工作目录读（`source`）：脚本生成的大页面和图片不必经过 Agent 的输出。`from` 只读工作目录里不隐藏的普通文件，解析符号链接后仍要在工作目录里，超过单个文件的上限时不读就退回，规则和接受的风险见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。新版本只给改了的文件：没给的从 `base_version` 那一版带过来，`remove` 列出的不带；`remove` 只能写那一版有、这次又没给的文件。最后必须有 `index.html`；路径只能是普通的相对路径（每一段不为空、不是 `.` 或 `..`、不以 `.` 开头、没有反斜杠和控制字符），不分大小写不能重复。
 - **标题**：没写 `title` 时用页面的 `<title>`，页面也没有时沿用 `base_version` 那一版的；都没有时退回。
 - **限制**：单个文件不超过 16 MiB，一个版本（带过来的文件算在内）不超过 64 MiB、255 个文件；标题最多 120 个字符，说明最多 600 个字符，多出的截掉。
 - **删除**：删除对话或任务时随数据目录一起删除，没有单独删除的操作。
@@ -51,9 +51,8 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 ## 工具
 
 - `publish_artifact`：存成新版本，在发布的会话里记 `artifact.published`（`data` 是 `artifact`、`version`、`title`、`description`、`files`、`size`），返回 `<artifact> v<n>` 和文件列表，并告诉 Agent 下次改时 `base_version` 写几、评论和表单会怎样回来。工具说明写明页面在外壳里能用什么：`<form data-janus>`、`janus.submit`、`janus.save` 和 `janus.load`（见[外壳和页面](#page_frame)），以及沙箱里 `localStorage` 用不了。
-- `edit_artifact`：读 `base_version` 那一版的一个文本文件（默认 `index.html`），按顺序做每一处 `old_text` → `new_text` 替换，作为新版本发布，别的文件原样带过来。每处 `old_text` 在当时的文本里必须恰好出现一次，否则整次退回，说明是第几处、找不到还是出现了几次。
-- `list_artifacts`：这个 Run 里每个 Artifact 的最新版本，最近发布的在前。整个 Run 共用一份：协作者发布的，负责人也列得到。
-- `read_artifact`：先是标题、这是第几版、最新的是哪一版、每个文件的大小，再是一个文本文件（默认是最新版本的 `index.html`）从 `offset` 行起的内容，最多 `limit` 行、20 万字；没读完时写明还有几行、下次 `offset` 写几。
+  - 出新版本只改几处文字时，那个文件给 `edits`，不给整份内容：读 `base_version` 那一版的这个文件，按顺序做每一处 `old_text` → `new_text` 替换（`artifacts::edited`）。每处 `old_text` 在当时的文本里必须恰好出现一次，否则整次退回，说明是哪个文件的第几处、找不到还是出现了几次。同一次发布里可以用 `edits` 改一个文件，另一个文件给整份。
+- `read_artifact`：不写 `artifact` 时列出这个 Run 里每个 Artifact 的最新版本，最近发布的在前，整个 Run 共用一份；没写 `artifact` 却写了 `version`、`path` 等参数时返回错误，免得把清单当成要读的那一版。写了 `artifact` 时先是标题、这是第几版、最新的是哪一版、每个文件的大小，再是一个文本文件（默认是最新版本的 `index.html`）从 `offset` 行起的内容，最多 `limit` 行、20 万字；没读完时写明还有几行、下次 `offset` 写几。
 
 `initialize` 的说明里，`publish_artifact` 一行先写什么时候用（要交给用户能看、能点的东西，或者要用户填表单时），再写做什么：Agent 开局只读到这几行，触发的场景写在前面它才想得起这个工具。
 
