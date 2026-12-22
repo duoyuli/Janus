@@ -286,8 +286,8 @@ impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
         self.run.hub().lang
     }
 
-    fn resources(&self, _s: &Sessions) -> Vec<Resource> {
-        session_member(&*self.run, &self.seat).map(|m| m.resources.clone()).unwrap_or_default()
+    fn resources(&self, s: &Sessions) -> Vec<Resource> {
+        session_member(&*self.run, &self.seat).map(|m| s.routed_items(&*self.run, &m).0).unwrap_or_default()
     }
 
     fn workdir(&self) -> PathBuf {

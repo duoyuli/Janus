@@ -19,6 +19,7 @@
 - [Pi 的启动](#pi_launch)：修改 Pi 怎样拿到看板、Skill 和系统层，或它的启动信息时阅读。
 - [OpenCode 的启动](#opencode_launch)：修改 OpenCode 怎样拿到 Skill 和系统层，或它的启动变量时阅读。
 - [Claude Code 会话的环境默认值](#background_tasks)：修改 Claude Code 的环境变量时阅读。
+- [操作电脑](#computer_use)：修改 Codex 会话怎样拿到操作电脑的程序，或怎样认出它的状态时阅读。
 - [用户请求的回复](#user_request_replies)：修改审批、表单的回复时阅读。
 
 <a id="transport"></a>
@@ -347,6 +348,17 @@ Codex 负责人的进程在 `CODEX_CONFIG` 里打开 `features.sleep_tool.mode =
 ### 模型请求的超时
 
 Janus 默认设置 `API_TIMEOUT_MS=120000`：Claude Code 自己默认等模型回复 10 分钟，网关收下请求却不回复时，会话会停在这一轮 10 分钟才重试；改成 2 分钟后，同样的情况 2 分钟就重发。这个值只是默认值，Agent 上填写的 `API_TIMEOUT_MS` 会替换它，`API_TIMEOUT_MS=` 会去掉它。
+
+<a id="computer_use"></a>
+## 操作电脑
+
+Codex 的会话打开时，`mcpServers` 里多一个用命令启动的服务器 `computer-use`，`session/new` 和 `session/load` 都带（`Sessions::opening`，`backend/crates/janus-session/src/computer_use.rs`）。它是这个 Agent 自己目录里的那一份 OpenAI 的程序，怎样下载和放置见[操作电脑的程序](../architecture/20261031-runtimes.md#computer_use)。不写进 Agent 的配置文件，也不在提示词里提到。
+
+- **谁有**：任务的负责人和协作者、对话、值班（`Holder::operates_mac`）。项目记忆的整理和 Agent 的配置检查没有。那一份还没准备好时不带，会话照常打开。
+- **环境变量**：`CODEX_HOME` 是 Agent 的配置目录，少了它，程序启动的是用户 `~/.codex` 里的后台服务；`PATH` 的第一项是运行组件自带的 `codex` 所在的目录，程序用它读权限设置。
+- **由 Codex 启动**：程序只接受 OpenAI 签名的 `codex` 作为直接的父进程，所以它不经 MCP 路由。用户自己把同一个程序加进资源库时，经路由本来就用不了；会话已经自带时不再给资源库的那一份，记为 `skipped`。
+- **启动不了时**：Codex 的运行组件照常打开会话，并发来一条失败的工具调用 `mcp__computer-use__startup`，内容是原因。Janus 据此在设置里写明「上次没启动起来」。它的工具返回「Computer Use permissions are …」时写明缺 macOS 权限，调用成功时两者都清掉。
+- **询问**：先问用户的权限模式下，操作一个应用前的询问和其他批准请求一样到达 Janus，见[用户请求的回复](#user_request_replies)。「完全访问」下 Codex 自己同意，不发请求。
 
 <a id="user_request_replies"></a>
 ## 用户请求的回复

@@ -495,6 +495,7 @@ impl Sessions {
                     if status == CallEnd::Completed {
                         self.record_skill_reads(h, &entry, &mut turn.skills_read, ctx);
                     }
+                    self.heed_computer_use(h, &entry, status, ctx);
                     h.call_ended(ctx, &entry, &edited, seq);
                 } else {
                     turn.live_tools.insert(id);

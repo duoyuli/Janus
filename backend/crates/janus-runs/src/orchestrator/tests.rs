@@ -59,7 +59,7 @@ async fn sessions_open_with_the_members_resources() {
         program: "node".into(),
         args: vec![],
         env: vec![("JANUS_PI_LAUNCH".into(), "stale".into())],
-        pin: None,
+        pins: vec![],
     };
     let spec = o.at_launch(AgentKind::Pi, spec).unwrap();
     let launch: Vec<&String> = spec.env.iter().filter(|(k, _)| k == "JANUS_PI_LAUNCH").map(|(_, v)| v).collect();
@@ -164,7 +164,7 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
         program: "node".into(),
         args: vec![],
         env,
-        pin: None,
+        pins: vec![],
     };
     let with_mode = |kind: AgentKind, mode: &str| {
         let mut m = member_with(kind, "", "");
@@ -221,7 +221,7 @@ fn only_a_lead_process_gets_what_its_wait_needs() {
         program: "node".into(),
         args: vec![],
         env,
-        pin: None,
+        pins: vec![],
     };
     let claude = member_with(AgentKind::Claude, "", "");
     let own = vec![("MCP_TOOL_TIMEOUT".to_string(), "1000".to_string())];

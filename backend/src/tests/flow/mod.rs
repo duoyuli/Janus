@@ -39,6 +39,7 @@ mod artifacts;
 mod board_rules;
 mod chats;
 mod collaboration;
+mod computer_use;
 mod crew;
 mod deleting;
 mod delivery;

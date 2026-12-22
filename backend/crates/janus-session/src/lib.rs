@@ -19,6 +19,7 @@ mod ask;
 mod ask_user;
 pub mod calls;
 mod checks;
+mod computer_use;
 pub mod config;
 pub mod converse;
 pub mod crew;
