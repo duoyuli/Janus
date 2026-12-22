@@ -629,8 +629,8 @@ fn pill(doing: Doing, state: SegmentState, l: Lang) -> Pill {
     let (text, tone) = match (doing, state) {
         (Doing::Wait(w), _) => {
             let text = match w {
-                Wait::Approval => l.pick("等你审批", "Waiting for your approval"),
-                Wait::Form => l.pick("等你输入", "Waiting for your input"),
+                Wait::Approval => l.pick("等你审批", "Needs approval"),
+                Wait::Form => l.pick("等你输入", "Needs input"),
                 Wait::Answer => l.pick("等你回答", "Waiting for your answer"),
                 Wait::Reply => l.pick("等你的消息", "Waiting for your message"),
                 Wait::Lead => l.pick("等负责人回答", "Waiting for the lead's answer"),

@@ -496,9 +496,9 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.group = true;
             p.key = text(&d["key"]);
             p.title = if e.kind() == EventKind::ApprovalRequested {
-                l.pick("等你审批", "Waiting for your approval")
+                l.pick("等你审批", "Needs approval")
             } else {
-                l.pick("等你输入", "Waiting for your input")
+                l.pick("等你输入", "Needs input")
             }
             .into();
             p.text = if e.kind() == EventKind::ApprovalRequested {

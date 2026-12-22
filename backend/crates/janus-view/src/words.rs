@@ -147,7 +147,7 @@ impl Words {
             Assigned => l.pick("已派活", "Assigned"),
             Running => l.pick("干活中", "Working"),
             WaitingForInput => l.pick("等你回答", "Waiting for your answer"),
-            WaitingForApproval => l.pick("等你审批", "Waiting for your approval"),
+            WaitingForApproval => l.pick("等你审批", "Needs approval"),
             Blocked => l.pick("上游出错", "Upstream failed"),
             SkippedByDecision => l.pick("负责人取消", "Cancelled by lead"),
             Verifying => l.pick("核对中", "Verifying"),
@@ -204,9 +204,9 @@ impl Words {
             Editing => (l.pick("改文件", "Editing files"), Tone::Blue),
             RunningTool => (l.pick("用工具", "Using tools"), Tone::Blue),
             RunningTest => (l.pick("跑测试", "Running tests"), Tone::Blue),
-            WaitingForInput => (l.pick("等你输入", "Waiting for your input"), Tone::Amber),
+            WaitingForInput => (l.pick("等你输入", "Needs input"), Tone::Amber),
             WaitingForMember => (l.pick("等队友", "Waiting on a teammate"), Tone::Amber),
-            WaitingForApproval => (l.pick("等你审批", "Waiting for your approval"), Tone::Amber),
+            WaitingForApproval => (l.pick("等你审批", "Needs approval"), Tone::Amber),
             WaitingForSeat => (l.pick("等空位", "Waiting for a Seat"), Tone::Amber),
             Error => (l.pick("出错了", "Error"), Tone::Red),
         };
@@ -415,8 +415,8 @@ impl Words {
     pub fn label(&self, kind: PendingKind) -> String {
         let l = self.lang;
         match kind {
-            PendingKind::Approval => l.pick("等你审批", "Waiting for your approval"),
-            PendingKind::Input => l.pick("等你输入", "Waiting for your input"),
+            PendingKind::Approval => l.pick("等你审批", "Needs approval"),
+            PendingKind::Input => l.pick("等你输入", "Needs input"),
             PendingKind::Question => l.pick("等你拍板", "Your Call"),
             PendingKind::Session => l.pick("等你回话", "Waiting for You"),
             PendingKind::Quota => l.pick("额度用完了", "Out of Quota"),

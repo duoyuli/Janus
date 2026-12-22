@@ -374,7 +374,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                 c.url = text(&d["url"]);
             } else {
                 c.kind = CardKind::Form;
-                c.pill.text = l.pick("等你输入", "Waiting for your input").into();
+                c.pill.text = l.pick("等你输入", "Needs input").into();
                 c.title = tr!(l, "「{name}」需要你填一张表", "{name} needs you to fill in a form");
                 c.fields = fields(&d["schema"], w);
                 c.footnote = l.pick("内容原样交回 Agent。", "Your answer goes back to the Agent as written.").into();

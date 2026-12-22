@@ -595,10 +595,10 @@
 "第 %lld 条，共 %lld 条" = "Event %lld of %lld";
 "等你拍板" = "Your Call";
 "等你回答" = "Waiting for your answer";
-"等你审批" = "Waiting for your approval";
+"等你审批" = "Needs approval";
 "等上游" = "Waiting on upstream";
 "等队友" = "Waiting on a teammate";
-"等你输入" = "Waiting for your input";
+"等你输入" = "Needs input";
 "等待返回…" = "Waiting for result…";
 "粘贴的图片.%@" = "Pasted Image.%@";
 "系统" = "System";

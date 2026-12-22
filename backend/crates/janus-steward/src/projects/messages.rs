@@ -213,8 +213,8 @@ pub(crate) fn form_fields(schema: &Value, l: Lang) -> Vec<String> {
 fn kind_words(kind: TeamMessageKind, n: i64, l: Lang) -> String {
     match kind {
         TeamMessageKind::Question => tr!(l, "提问 #{n}", "Question #{n}"),
-        TeamMessageKind::Approval => tr!(l, "等你审批 #{n}", "Waiting for your approval #{n}"),
-        TeamMessageKind::Input => tr!(l, "等你输入 #{n}", "Waiting for your input #{n}"),
+        TeamMessageKind::Approval => tr!(l, "等你审批 #{n}", "Needs approval #{n}"),
+        TeamMessageKind::Input => tr!(l, "等你输入 #{n}", "Needs input #{n}"),
         TeamMessageKind::Delivered => tr!(l, "交付", "Delivered"),
         TeamMessageKind::Failed => tr!(l, "失败", "Failed"),
         TeamMessageKind::Stopped => tr!(l, "已停止", "Stopped"),

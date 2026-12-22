@@ -123,8 +123,7 @@ impl Holding {
     /// `listed`, with the inbox read already.
     pub(crate) fn listed_with(&self, rows: Vec<RecordRow>, inbox: &Inbox, lang: Lang) -> Result<Vec<ListedRecord>> {
         let projects = self.library.projects()?;
-        let pictures: HashMap<String, String> =
-            self.library.employees()?.into_iter().map(|e| (e.employee.id, e.employee.avatar)).collect();
+        let pictures = self.pictures()?;
         let busy: HashSet<String> = self.at_work().into_iter().collect();
         let clock = self.k.clock();
         let mut waiting: HashMap<&str, Vec<&InboxEntry>> = HashMap::new();
@@ -195,10 +194,15 @@ impl Holding {
         }
     }
 
+    /// The picture each digital employee has now, by id.
+    pub(crate) fn pictures(&self) -> Result<HashMap<String, String>> {
+        Ok(self.library.employees()?.into_iter().map(|e| (e.employee.id, e.employee.avatar)).collect())
+    }
+
     /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken
     /// but for those who left, each with the picture its digital employee has now (`pictures`, by id; one deleted since
     /// shows its initials); while a goal waits to be set up, whom it was given to.
-    fn people_of(&self, snapshot: &Value, pictures: &HashMap<String, String>) -> Vec<Face> {
+    pub(crate) fn people_of(&self, snapshot: &Value, pictures: &HashMap<String, String>) -> Vec<Face> {
         let Some(members) = snapshot["members"].as_array() else {
             let who = Who::deserialize(&snapshot["who"]).ok();
             // A preset deleted meanwhile has nobody to show.

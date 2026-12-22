@@ -64,6 +64,7 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let plan = &view["today"]["tidyPlans"][0];
+    assert_eq!(view["waiting"], 1, "the plan waits for the person");
     assert_eq!(plan["title"], "收拾下载");
     assert_eq!(plan["source"], "Downloads");
     let groups: Vec<&str> = plan["groups"].as_array().unwrap().iter().map(|g| g["name"].as_str().unwrap()).collect();

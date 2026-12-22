@@ -16,6 +16,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::{RecordRow, RecordsPage};
+use janus_library::employee::Face;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_session::label::pending;
@@ -46,12 +47,13 @@ pub struct Inbox {
     pub alerts: Vec<Alert>,
 }
 
-/// What waits in one run: how many of `pending`, and the pill its row in the lists shows instead of
-/// its own `label` meanwhile.
+/// What waits in one run: how many of `pending`, the pill its row in the lists shows instead of
+/// its own `label` meanwhile, and who is in it, the lead first.
 #[derive(Serialize)]
 pub struct RunWaiting {
     pub count: usize,
     pub label: Pill,
+    pub people: Vec<Face>,
 }
 
 /// One row of a project's 「等你处理」: a goal, or one of its Loops, with what waits there.
@@ -73,15 +75,6 @@ pub struct Waiting {
     pub tone: janus_base::pill::Tone,
     /// Its entries in `pending`, by key.
     pub entries: Vec<String>,
-}
-
-/// What waits in each run of `pending`: its count, and the pill its row shows while it waits.
-fn waiting_by_run(entries: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWaiting> {
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for e in entries {
-        *counts.entry(e.run.clone()).or_default() += 1;
-    }
-    counts.into_iter().map(|(run, count)| (run, RunWaiting { count, label: pending(count, lang) })).collect()
 }
 
 /// The kinds of record the inbox reads.
@@ -150,9 +143,30 @@ impl Holding {
             .iter()
             .map(|(project, rows)| (project.clone(), rows.iter().map(|w| w.entries.len()).sum()))
             .collect();
-        let by_run = waiting_by_run(&pending, lang);
+        let by_run = self.waiting_by_run(&pending, &candidates, lang)?;
         let alerts = pending.iter().map(Alert::of).chain(replies).collect();
         Ok(Inbox { pending, later, next_wake, by_project, project_counts, by_run, alerts })
+    }
+
+    /// What waits in each of `rows` that has something among `entries`.
+    fn waiting_by_run(
+        &self,
+        entries: &[InboxEntry],
+        rows: &[RecordRow],
+        lang: Lang,
+    ) -> Result<BTreeMap<String, RunWaiting>> {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for e in entries {
+            *counts.entry(&e.run).or_default() += 1;
+        }
+        let pictures = self.pictures()?;
+        let asking = rows.iter().filter_map(|row| Some((row, *counts.get(row.id.as_str())?)));
+        Ok(asking
+            .map(|(row, count)| {
+                let people = self.people_of(&row.snapshot, &pictures);
+                (row.id.clone(), RunWaiting { count, label: pending(count, lang), people })
+            })
+            .collect())
     }
 
     /// Record `row`'s part of the inbox, from its view; nothing for a record the inbox does not

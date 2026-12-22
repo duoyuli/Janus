@@ -137,7 +137,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 let mut line = format!("{} {}", c.id, c.title);
                 match c.status {
                     SubtaskShown::WaitingForInput => line += l.pick(" · 等你回答", " · Waiting for your answer"),
-                    SubtaskShown::WaitingForApproval => line += l.pick(" · 等你审批", " · Waiting for your approval"),
+                    SubtaskShown::WaitingForApproval => line += l.pick(" · 等你审批", " · Needs approval"),
                     _ if !note.is_empty() => line += &format!(" · {note}"),
                     _ => {}
                 }

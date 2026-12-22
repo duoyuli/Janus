@@ -1109,11 +1109,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let n = list(&d["diffs"]).len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let badge = state.badge(d["exit"].as_i64(), l);
-    let asks = if awaits_approval(c.st, e, d) {
-        l.pick("等你审批", "Waiting for your approval").into()
-    } else {
-        String::new()
-    };
+    let asks =
+        if awaits_approval(c.st, e, d) { l.pick("等你审批", "Needs approval").into() } else { String::new() };
     let cut = cut(&d["full"], l);
     let took = match d["ms"].as_i64() {
         Some(ms) if ms >= SLOW && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),

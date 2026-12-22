@@ -239,6 +239,8 @@ impl Steward {
         }
 
         let plans = self.tidy_plans_view(&sources, &c, l)?;
+        let projects = self.projects_view(&s, &c, l)?;
+        let waiting = projects["drafts"].as_array().map_or(0, Vec::len) + plans.len();
         let counts = self.k.db.item_counts(0, i64::MAX)?;
         let today = self.k.db.item_counts(midnight, i64::MAX)?;
         let collected = self.state.collected.lock().unwrap().clone();
@@ -422,7 +424,9 @@ impl Steward {
             },
             // The handoffs page (how passing work on goes, which projects may get it) and the goals
             // waiting for the person's go.
-            "projects": self.projects_view(&s, &c, l)?,
+            "projects": projects,
+            // How many of its proposals wait for the person: goals to send, plans to tidy a folder.
+            "waiting": waiting,
             "working": working,
             "workingSince": working_since,
             "failure": failure,

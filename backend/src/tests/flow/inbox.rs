@@ -79,6 +79,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     // What is put off or ignored is not counted.
     assert_eq!(inbox.by_run.keys().collect::<Vec<_>>(), ["r1"]);
     assert_eq!((inbox.by_run["r1"].count, inbox.project_counts["w1"]), (1, 1));
+    assert!(!inbox.by_run["r1"].people.is_empty(), "a row of the inbox shows who is on it");
     assert_eq!(keys(&inbox.later), std::slice::from_ref(&question));
     assert_eq!(inbox.next_wake, Some(now + 60_000));
     assert_eq!(inbox.later[0].snoozed_until, Some(now + 60_000));
