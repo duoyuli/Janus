@@ -955,6 +955,23 @@ impl Steward {
         Ok(s)
     }
 
+    /// Whether the steward is at something that Janus reopening would cut off, so an app update
+    /// waits for it: an answer, a wake or the brief, a collection, a plan being run or undone, the
+    /// wiki being written or synced. Being on, listening to WeChat or having jobs in line is not.
+    // @project-doc docs/architecture/20261031-frontend.md#auto_update
+    pub fn at_work(&self) -> bool {
+        let st = &self.state;
+        st.talking.answering()
+            || st.doing.lock().unwrap().any()
+            || self.k.auto.doing().iter().any(|w| w.side() == janus_kernel::auto::Side::Steward)
+            || st.back.at_job()
+            || st.collecting_now.is_up()
+            || st.sources.any_held()
+            || held::taken(&st.tidying)
+            || held::taken(&st.wiki)
+            || st.wiki_sync.one.try_lock().is_err()
+    }
+
     /// Tell the app's global stream the steward changed; the app reads its view again.
     pub(crate) fn steward_changed(&self) {
         let _ = self.k.changes.send(Change::Steward);

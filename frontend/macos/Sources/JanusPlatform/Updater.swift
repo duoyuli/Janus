@@ -91,8 +91,8 @@ package final class Updater {
     package private(set) var quitting = false
     /// Stops the server the app started before it exits to install a new version.
     package var onQuit: (() -> Void)?
-    /// Whether a run is at work that reopening the app would cut off, as the server says now
-    /// (`atWork` of `GET /api/meta`); until the app can ask (not connected, no answer), it counts as busy.
+    /// Whether a run or the steward is at work that reopening the app would cut off, as the server
+    /// says now (`AppStore.busyForUpdate`); until the app can ask (not connected, no answer), it counts as busy.
     package var isBusy: () async -> Bool = { true }
     /// The new version downloaded and checked, waiting to be swapped in (`State.ready`).
     private(set) var staged: URL?
@@ -195,7 +195,8 @@ package final class Updater {
     package func check() async {
         guard enabled, let repo else { return }
         // Installing, or a version waiting to be swapped in: nothing to ask GitHub.
-        if state.isWorking || state == .ready { return }
+        if state.isWorking { return }
+        if state == .ready { return lookAgain() }
         state = .checking
         do {
             let rel = try await Self.fetchNewest(repo: repo, channel: channel)
@@ -347,6 +348,12 @@ package final class Updater {
         newsCount += 1
         news?.yield()
     }
+
+    /// Something else may have ended (the steward's work, a project cloned): a staged version that
+    /// found work asks again. The quiet window is not started over, so the steward's own small
+    /// steps, minute after minute, never hold an update off for good. Each check asks this too
+    /// (`check`), for what ends without a word.
+    package func lookAgain() { news?.yield() }
 
     // @project-doc docs/architecture/20261031-frontend.md#auto_update
     /// Swap in the staged version once the runs are quiet (`waitForQuiet`), led by the global

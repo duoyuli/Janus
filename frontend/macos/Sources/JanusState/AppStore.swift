@@ -229,10 +229,16 @@ package final class AppStore {
 
     /// Whether the server has a run at work now (`atWork` of `GET /api/meta`), asked afresh rather
     /// than read from the lists, which may lag; no answer counts as at work.
-    // @project-doc docs/architecture/20261031-frontend.md#auto_update
     package func runsAtWork(timeout: TimeInterval? = nil) async -> Bool {
         guard let m = try? await api.get("/api/meta", timeout: timeout) else { return true }
         return !m["atWork"].array.isEmpty
+    }
+
+    /// Whether an app update has to wait: a run is at work, or the steward is (`stewardAtWork`).
+    // @project-doc docs/architecture/20261031-frontend.md#auto_update
+    package func busyForUpdate() async -> Bool {
+        guard let m = try? await api.get("/api/meta") else { return true }
+        return !m["atWork"].array.isEmpty || m["stewardAtWork"].truthy
     }
 
     /// Whether quitting the server Janus started may go ahead: nothing is at work as the server says

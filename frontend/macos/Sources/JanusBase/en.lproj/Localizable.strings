@@ -960,7 +960,7 @@
 "需要你看的：" = "To look at:";
 "负责人在处理你的消息" = "Lead working on your message";
 "现在更新 Janus？" = "Update Janus now?";
-"还有任务或对话在跑。更新会重开 Janus 并中断它们，重开后任务自动接着做。" = "Runs or chats are still going. Updating reopens Janus and interrupts them; runs pick up on their own after it reopens.";
+"还有任务、对话在跑，或管家正在做事。更新会重开 Janus 并中断它们，重开后任务自动接着做。" = "Runs or chats are still going, or the steward is at work. Updating reopens Janus and interrupts them; runs pick up on their own after it reopens.";
 "执行 %@" = "work %@";
 "验证 %@" = "verification %@";
 "返工 %@" = "rework %@";

@@ -114,6 +114,11 @@ pub struct Begun {
 }
 
 impl Doing {
+    /// Whether either is at anything.
+    pub(crate) fn any(&self) -> bool {
+        self.front.is_some() || self.back.is_some()
+    }
+
     /// Whether `job` is under way.
     pub fn at(&self, job: Job) -> bool {
         self.front_job() == Some(job) || self.back == Some(job)

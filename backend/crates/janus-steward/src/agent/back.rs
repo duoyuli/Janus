@@ -81,6 +81,13 @@ pub(crate) struct Back {
     pub(crate) stop: tokio::sync::Notify,
 }
 
+impl Back {
+    /// Whether a job is under way, rather than waiting for its place.
+    pub(crate) fn at_job(&self) -> bool {
+        self.current.lock().unwrap().is_some()
+    }
+}
+
 impl Steward {
     /// Queue `job` for the background, as the minute's check does, unless it is queued or under
     /// way already.

@@ -91,6 +91,13 @@ pub(crate) struct Talking {
     pub(crate) stop: Notify,
 }
 
+impl Talking {
+    /// Whether the agent is being given the messages in line.
+    pub(crate) fn answering(&self) -> bool {
+        self.driving.is_up()
+    }
+}
+
 /// The agent's process and what it holds.
 struct Session {
     process: Process,

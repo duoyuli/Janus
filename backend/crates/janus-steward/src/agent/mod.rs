@@ -15,6 +15,8 @@ pub(crate) mod tools;
 pub mod work;
 
 #[cfg(test)]
+mod at_work_tests;
+#[cfg(test)]
 mod context_tests;
 #[cfg(test)]
 mod library_tests;
