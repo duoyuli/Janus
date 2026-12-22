@@ -20,6 +20,7 @@
 | `JANUS_WECHAT_URL` | `wechat_url` | `https://ilinkai.weixin.qq.com` | 管家连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[管家：微信](../domains/20261206-steward_wechat.md#wechat) |
 | `JANUS_CONNECTORS_URL` | `connectors_url` | 空 | 管家的 MCP 连接器预设（GitHub、Notion）连到的地址前缀，设了之后各预设连 `<前缀>/<预设>`。只给测试用：端到端测试设成回环地址上的替身服务，见[管家：连接器](../domains/20261206-steward_sources.md#connectors) |
 | `JANUS_MAIL_URL` | `mail_url` | 空 | 管家的 Gmail 预设连的 IMAP 服务器，空时是 `imaps://imap.gmail.com:993`；回环地址上可以是明文的 `imap://`。只给测试用：端到端测试设成替身服务 |
+| `JANUS_COMPUTER_USE_URL` | `computer_use_url` | 空 | 操作电脑的程序从哪里下载，空时是 OpenAI 的更新源；下载的程序一样要通过签名和公证的核对。只给测试用：端到端测试设成不存在的文件，测试不下载它 |
 | `JANUS_APPLE_HELPER` | `apple_helper` | 空 | 管家读日历、提醒事项和备忘录用的程序，空时是服务旁边的 `janus-apple`（Janus.app 的 `Contents/MacOS/`）。端到端测试设成替身；源码运行的服务设成 `swift build` 构建出的 `janus-apple` |
 | `JANUS_TRASH_DIR` | `trash_dir` | 空 | 管家整理文件夹时「移到废纸篓」改为移进这个目录，空时是系统的废纸篓。只给测试用：后端测试和端到端测试设成临时目录，不碰用户的废纸篓，见[整理文件夹](../domains/20261206-steward_sources.md#tidy) |
 | `JANUS_LOCAL_REMOTES` | `local_remotes` | 空 | 设成 `1` 时，本机文件夹里的 Git 仓库（`file://` 或绝对路径）也能当远端：管家的 Wiki 能同步到那里，新建项目能从那里克隆；平时只接受 https 和 SSH。只给测试用：后端测试和端到端测试用本地的裸仓库代替远端，见[同步到 Git 仓库](../domains/20261206-steward_wiki.md#remote) |

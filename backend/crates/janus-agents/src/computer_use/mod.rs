@@ -1,0 +1,465 @@
+//! Letting an agent operate this Mac: OpenAI's own program for it, Codex Computer Use, which only
+//! comes inside the ChatGPT desktop app. Janus takes it from OpenAI's update feed (`feed`), keeps
+//! it only once macOS confirms whose it is, and puts a copy in the configuration directory of every
+//! agent of a kind that can use it (`Profile::computer_use`), where that agent's own copy must be:
+//! the program finds itself through `CODEX_HOME`. A session gets it as a command MCP server when it
+//! opens; nothing is written in any agent's configuration.
+//!
+//! All of it happens in the background. A session never waits for it: without a copy it opens
+//! without the tools (docs/decisions/20261222-codex_computer_use.md).
+
+pub mod feed;
+pub mod view;
+mod zip;
+
+use crate::kinds::AgentKind;
+use crate::runtimes::jobs::Failure;
+use crate::runtimes::{VersionPin, logged, newer, note, packed::signed_by, prune, run_text, switch_current};
+use crate::{Agent, Agents};
+use anyhow::{Context, Result, bail};
+use janus_base::util::now_ms;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// The program, as OpenAI names it.
+pub const APP: &str = "Codex Computer Use.app";
+
+/// Its part that a session starts: the MCP server.
+pub(crate) const CLIENT: &str = "Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient";
+
+/// The name of its MCP server in a session.
+pub const SERVER: &str = "computer-use";
+
+/// What its log goes by among the runtimes' (`Layout::runtime_log`).
+pub const LOG: &str = "computer-use";
+
+/// OpenAI's Apple team (the Developer ID's team identifier).
+const TEAM: &str = "2DC432GLL2";
+
+/// After a try that failed, a session that finds no copy asks for another only once this long has
+/// passed; the regular check and the person's own retry do not wait.
+const TRY_AGAIN_AFTER: i64 = 60 * 60 * 1000;
+
+/// How long Janus looks out for a deleted agent's copy to stop, and how often; one still running
+/// then goes at the next check.
+const LEFT_CHECKS: (u32, Duration) = (60, Duration::from_secs(10));
+
+/// Where the program comes from and how it is checked, as the composition root gives it.
+pub struct Source {
+    /// The folder of OpenAI's update feeds (`feed::OFFICIAL`); empty in tests that take nothing.
+    pub base: String,
+    /// Whether an unpacked copy is the program (`verified`); its output goes to the log.
+    pub verify: fn(&Path, &Path) -> Result<()>,
+}
+
+impl Source {
+    /// The feeds under `base`, what comes from them checked with macOS.
+    pub fn at(base: String) -> Source {
+        Source { base, verify: verified }
+    }
+}
+
+/// How getting the program went last.
+#[derive(Clone, Debug, Default)]
+enum Preparing {
+    #[default]
+    NotYet,
+    Running,
+    Ended {
+        at: i64,
+        failure: Option<Failure>,
+    },
+}
+
+/// What a session showed of the program, from its calls (`Agents::computer_use_seen`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Seen {
+    /// It answered.
+    Works,
+    /// It did not start: Codex's words for why.
+    NotStarted(String),
+    /// macOS has not let it look at the screen or operate apps.
+    NotPermitted,
+}
+
+/// What this Janus knows of the program besides what is on disk. A restart forgets it: the next
+/// check or session finds out again.
+#[derive(Default)]
+pub struct State {
+    preparing: Mutex<Preparing>,
+    /// One copy put in place at a time.
+    placing: Mutex<()>,
+    /// The agents whose last session could not start it, and why.
+    not_started: Mutex<HashMap<String, String>>,
+    /// macOS turned it down the last time it was used. One answer for the Mac: every copy carries
+    /// the same signature, which is what macOS asks about.
+    not_permitted: Mutex<bool>,
+}
+
+/// How one agent stands with the program, for its line on the settings page (`view`).
+#[derive(Clone, Debug, Default)]
+pub struct Standing {
+    /// Its copy is in place: its sessions have the tools.
+    pub ready: bool,
+    pub preparing: bool,
+    pub(crate) failure: Option<Failure>,
+    pub not_started: Option<String>,
+    pub not_permitted: bool,
+}
+
+/// Whether the program runs on this machine at all.
+fn supported() -> bool {
+    cfg!(target_os = "macos")
+}
+
+impl Agents {
+    /// The agents that get the program: every one of a kind that can use it.
+    fn computer_users(&self) -> Result<Vec<Agent>> {
+        let all = self.k.db.list::<Agent>()?;
+        Ok(all.into_iter().filter(|a| supported() && a.kind.profile().computer_use.is_some()).collect())
+    }
+
+    /// The agent's folder for its copy, where the program looks for itself.
+    fn computer_use_home(&self, id: &str) -> PathBuf {
+        self.agent_config(id).join("computer-use")
+    }
+
+    /// The version of the program sessions could get now, unpacked and checked.
+    fn computer_use_current(&self) -> Option<PathBuf> {
+        self.k.cfg.layout.computer_use().join("current").canonicalize().ok().filter(|dir| dir.join(APP).is_dir())
+    }
+
+    fn computer_use_log(&self) -> PathBuf {
+        self.k.cfg.layout.runtime_log(LOG)
+    }
+
+    /// How agent `c` stands with the program; `None` for a kind that cannot use it.
+    pub(crate) fn computer_use_standing(&self, c: &Agent) -> Option<Standing> {
+        if !supported() || c.kind.profile().computer_use.is_none() {
+            return None;
+        }
+        let preparing = self.computer_use.preparing.lock().unwrap().clone();
+        Some(Standing {
+            ready: self.computer_use_home(&c.id).join(APP).join(CLIENT).is_file(),
+            preparing: !matches!(preparing, Preparing::Ended { .. }),
+            failure: match preparing {
+                Preparing::Ended { failure, .. } => failure,
+                _ => None,
+            },
+            not_started: self.computer_use.not_started.lock().unwrap().get(&c.id).cloned(),
+            not_permitted: *self.computer_use.not_permitted.lock().unwrap(),
+        })
+    }
+
+    /// Get the program and put it in every agent's place, in the background: when an agent is
+    /// saved, at the regular check, when the person asks again, or when a session finds no copy.
+    /// Nothing when it is being done already.
+    pub fn prepare_computer_use(self: &Arc<Self>) {
+        let app = self.clone();
+        std::thread::spawn(move || app.check_computer_use());
+    }
+
+    /// `prepare_computer_use`, blocking.
+    // @project-doc docs/architecture/20261031-runtimes.md#computer_use
+    pub fn check_computer_use(&self) {
+        let done = (|| -> Result<()> {
+            if !self.clear_left_computer_use()? {
+                janus_base::config::log("a deleted agent's Codex Computer Use still runs; it goes once it stopped");
+            }
+            let agents = self.computer_users()?;
+            if agents.is_empty() || self.cfg.computer_use.base.is_empty() {
+                return Ok(());
+            }
+            let Some(job) = PrepareGuard::begin(self, &agents) else { return Ok(()) };
+            job.finish(self.get_computer_use(&agents));
+            Ok(())
+        })();
+        janus_base::config::logged(done, "getting Codex Computer Use");
+    }
+
+    /// The newest version, downloaded unless it is here, in the place of each of `agents`. A copy
+    /// already here is put in place even when there is no newer one to be had.
+    fn get_computer_use(&self, agents: &[Agent]) -> Result<()> {
+        let log = self.computer_use_log();
+        std::fs::create_dir_all(log.parent().context("no log folder")?)?;
+        let got = self.install_computer_use(&log);
+        if let Err(err) = &got {
+            note(&log, &format!("没有准备好：{err:#}"));
+        }
+        let mut placed = Ok(());
+        for a in agents {
+            if let Err(err) = self.place_computer_use(&a.id) {
+                note(&log, &format!("没能放进 {}：{err:#}", a.name));
+                placed = Err(err);
+            }
+        }
+        got.and(placed)
+    }
+
+    /// Download the newest version when it is newer than the one here: into a staging folder,
+    /// checked there, and only then under its version.
+    fn install_computer_use(&self, log: &Path) -> Result<()> {
+        let dir = self.k.cfg.layout.computer_use();
+        let newest = feed::newest(&self.cfg.computer_use.base)?;
+        let here = self.computer_use_current().and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
+        if here.as_deref().is_some_and(|here| !newer(&newest.version, here)) {
+            return Ok(());
+        }
+        note(log, &format!("开始下载 {}", newest.version));
+        std::fs::create_dir_all(&dir)?;
+        let staging = tempfile::Builder::new().prefix(".staging-").tempdir_in(&dir)?;
+        feed::fetch(&newest, staging.path(), log)?;
+        (self.cfg.computer_use.verify)(&staging.path().join(APP), log)?;
+        let about = json!({ "id": SERVER, "version": newest.version, "installedAt": now_ms() });
+        std::fs::write(staging.path().join(".janus-runtime.json"), serde_json::to_vec_pretty(&about)?)?;
+        let target = dir.join(&newest.version);
+        if target.exists() {
+            std::fs::remove_dir_all(&target)?;
+        }
+        std::fs::rename(staging.path(), &target)?;
+        switch_current(&dir, &newest.version)?;
+        prune(&dir, &newest.version, None, &self.runtime_state);
+        note(log, &format!("已下载并核对 {}", newest.version));
+        Ok(())
+    }
+
+    /// Put the current version in the place of agent `id`: cloned beside it, checked again, then
+    /// swapped in at once, so the agent has a whole copy or none. One it already has stays while
+    /// anything still runs from it or a session holds it; the next session asks again.
+    fn place_computer_use(&self, id: &str) -> Result<()> {
+        let Some(current) = self.computer_use_current() else { return Ok(()) };
+        let _one = self.computer_use.placing.lock().unwrap();
+        let (from, home) = (current.join(APP), self.computer_use_home(id));
+        let to = home.join(APP);
+        if same_build(&from, &to) {
+            return Ok(());
+        }
+        std::fs::create_dir_all(&home)?;
+        // What a Janus that stopped halfway left.
+        for e in std::fs::read_dir(&home)?.flatten() {
+            if e.file_name().to_string_lossy().starts_with(".staging-") {
+                janus_base::layout::remove(&e.path());
+            }
+        }
+        if to.exists() && runs_from(&home) {
+            return Ok(());
+        }
+        let log = self.computer_use_log();
+        let staging = tempfile::Builder::new().prefix(".staging-").tempdir_in(&home)?;
+        let copy = staging.path().join(APP);
+        // `-c` clones on APFS, and copies where that cannot be done.
+        logged(Command::new("cp").args(["-c", "-R", "-p"]).arg(&from).arg(&copy), &log)?;
+        (self.cfg.computer_use.verify)(&copy, &log)?;
+        self.runtime_state
+            .unless_pinned(&home, || if to.exists() { swap(&copy, &to) } else { Ok(std::fs::rename(&copy, &to)?) })?;
+        Ok(())
+    }
+
+    /// Hold agent `id`'s copy for a session about to open: brought up to date first when nothing
+    /// uses it, then left as it is while the session lives. None without one; it is then asked for,
+    /// for the next session.
+    pub fn hold_computer_use(self: &Arc<Self>, id: &str, kind: AgentKind) -> Option<Arc<VersionPin>> {
+        if !supported() || kind.profile().computer_use.is_none() {
+            return None;
+        }
+        janus_base::config::logged(self.place_computer_use(id), "putting Codex Computer Use in place");
+        let home = self.computer_use_home(id);
+        if !home.join(APP).join(CLIENT).is_file() {
+            let lately = match &*self.computer_use.preparing.lock().unwrap() {
+                Preparing::Ended { at, .. } => now_ms() - at < TRY_AGAIN_AFTER,
+                Preparing::NotYet | Preparing::Running => false,
+            };
+            if !lately {
+                self.prepare_computer_use();
+            }
+            return None;
+        }
+        Some(self.runtime_state.pin(home.canonicalize().ok()?))
+    }
+
+    /// The program as an MCP server of a session of agent `id`, in ACP's shape; none while the
+    /// agent has no copy. Two things it cannot do without: `CODEX_HOME`, where it finds its own
+    /// background part (without it, it starts the one in the person's `~/.codex`), and a `codex`
+    /// on `PATH`, which it asks for the person's policies: the one the runtime brings.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#computer_use
+    pub fn computer_use_server(&self, id: &str, kind: AgentKind) -> Option<Value> {
+        let cli = kind.profile().computer_use.filter(|_| supported())?;
+        let client = self.computer_use_home(id).join(APP).join(CLIENT);
+        if !client.is_file() {
+            return None;
+        }
+        let Some(bin) = self.runtime_ready(kind).and_then(|version| cli(&version)) else {
+            janus_base::config::log(format!("{kind}'s runtime has no command of its own: no computer use"));
+            return None;
+        };
+        Some(json!({
+            "name": SERVER,
+            "command": client,
+            "args": ["mcp"],
+            "env": [
+                { "name": "CODEX_HOME", "value": self.agent_config(id) },
+                { "name": "PATH", "value": format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", bin.display()) },
+            ],
+        }))
+    }
+
+    /// A session of agent `id` showed how the program stands; the settings page says so.
+    pub fn computer_use_seen(&self, id: &str, seen: Seen) {
+        let s = &self.computer_use;
+        let mut changed = {
+            let mut not_started = s.not_started.lock().unwrap();
+            match &seen {
+                Seen::NotStarted(why) => not_started.insert(id.to_string(), why.clone()).as_ref() != Some(why),
+                Seen::Works | Seen::NotPermitted => not_started.remove(id).is_some(),
+            }
+        };
+        if !matches!(seen, Seen::NotStarted(_)) {
+            let refused = seen == Seen::NotPermitted;
+            changed |= std::mem::replace(&mut *s.not_permitted.lock().unwrap(), refused) != refused;
+        }
+        if changed {
+            self.tell_agents([id]);
+        }
+    }
+
+    /// The app reads these agents again.
+    fn tell_agents<'a>(&self, ids: impl IntoIterator<Item = &'a str>) {
+        for id in ids {
+            let _ = self.k.changes.send(janus_kernel::Change::Agents(id.to_string()));
+        }
+    }
+
+    /// Whether agent `id`'s copy still runs, so deleting the agent leaves it for now
+    /// (`clear_left_computer_use`).
+    pub(crate) fn computer_use_runs(&self, id: &str) -> bool {
+        let home = self.computer_use_home(id);
+        home.is_dir() && runs_from(&home)
+    }
+
+    /// Clear away all of a deleted agent's folder but its copy of the program, which still runs,
+    /// and the copy once it stopped.
+    pub(crate) fn leave_computer_use(self: &Arc<Self>, id: &str) {
+        let (dir, config) = (self.agent_dir(id), self.agent_config(id));
+        for (folder, keep) in [(&dir, &config), (&config, &self.computer_use_home(id))] {
+            for e in std::fs::read_dir(folder).into_iter().flatten().flatten().filter(|e| e.path() != *keep) {
+                janus_base::layout::remove(&e.path());
+            }
+        }
+        let app = self.clone();
+        std::thread::spawn(move || {
+            let (times, every) = LEFT_CHECKS;
+            for _ in 0..times {
+                std::thread::sleep(every);
+                if app.clear_left_computer_use().unwrap_or(false) {
+                    break;
+                }
+            }
+        });
+    }
+
+    /// Remove what deleted agents left because it still ran, now that it does not: whether
+    /// nothing is left. Only a folder with nothing but the program in it, of an id no agent has.
+    pub(crate) fn clear_left_computer_use(&self) -> Result<bool> {
+        let _saves = self.agent_saves.0.lock().unwrap();
+        let only = |dir: &Path, name: &str| {
+            let mut names = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name());
+            names.next().is_some_and(|n| n == name) && names.next().is_none()
+        };
+        let mut none = true;
+        for e in std::fs::read_dir(self.k.cfg.layout.agents()).into_iter().flatten().flatten() {
+            let id = e.file_name().to_string_lossy().into_owned();
+            let left = only(&e.path(), "config") && only(&e.path().join("config"), "computer-use");
+            if !left || self.k.db.get::<Agent>(&id)?.is_some() {
+                continue;
+            }
+            if self.computer_use_runs(&id) {
+                none = false;
+            } else {
+                janus_base::layout::remove(&e.path());
+            }
+        }
+        Ok(none)
+    }
+}
+
+/// Getting the program, while it goes on; told to the agents' lines when it starts and ends, and
+/// ended however it stops.
+struct PrepareGuard<'a> {
+    app: &'a Agents,
+    ids: Vec<String>,
+    outcome: Option<Failure>,
+}
+
+impl<'a> PrepareGuard<'a> {
+    /// `None` when it goes on already.
+    fn begin(app: &'a Agents, agents: &[Agent]) -> Option<Self> {
+        let was = std::mem::replace(&mut *app.computer_use.preparing.lock().unwrap(), Preparing::Running);
+        if matches!(was, Preparing::Running) {
+            return None;
+        }
+        let ids: Vec<String> = agents.iter().map(|a| a.id.clone()).collect();
+        app.tell_agents(ids.iter().map(String::as_str));
+        let halfway = Failure {
+            detail: "准备中途出错停止了".into(),
+            fault: janus_base::problem::install::Fault::Unknown,
+        };
+        Some(PrepareGuard { app, ids, outcome: Some(halfway) })
+    }
+
+    fn finish(mut self, r: Result<()>) {
+        self.outcome = r.err().map(|err| {
+            let log = janus_base::util::file_tail(&self.app.computer_use_log(), 15);
+            Failure { detail: format!("{err:#}"), fault: janus_base::problem::install::fault(&err, &log) }
+        });
+    }
+}
+
+impl Drop for PrepareGuard<'_> {
+    fn drop(&mut self) {
+        *self.app.computer_use.preparing.lock().unwrap() =
+            Preparing::Ended { at: now_ms(), failure: self.outcome.take() };
+        self.app.tell_agents(self.ids.iter().map(String::as_str));
+    }
+}
+
+/// Whether `copy` is the same build of the program as `of`: their `Info.plist`, which carries the
+/// build's number, is the same, and what a session starts is there.
+fn same_build(of: &Path, copy: &Path) -> bool {
+    let plist = |app: &Path| std::fs::read(app.join("Contents/Info.plist")).ok();
+    copy.join(CLIENT).is_file() && plist(of).is_some_and(|p| Some(p) == plist(copy))
+}
+
+/// Put `new` where `old` is and `old` where `new` was, at once.
+fn swap(new: &Path, old: &Path) -> Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    renameat_with(CWD, new, CWD, old, RenameFlags::EXCHANGE).context("没能换上新的一份")
+}
+
+/// Whether any process runs a program in `dir`; when that cannot be told, it is taken to.
+fn runs_from(dir: &Path) -> bool {
+    let Ok(listed) = run_text(Command::new("ps").args(["-axww", "-o", "comm="])) else { return true };
+    let whole = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    listed.lines().any(|program| Path::new(program).starts_with(dir) || Path::new(program).starts_with(&whole))
+}
+
+/// Whether macOS confirms that `app` is OpenAI's program as they built it: whole, signed by them,
+/// notarized by Apple, and the part a session starts too.
+// @project-doc docs/operations/20261213-security_sources.md#computer_use
+fn verified(app: &Path, log: &Path) -> Result<()> {
+    let client = app.join(CLIENT);
+    let client = client.ancestors().nth(3).context("no client")?;
+    for (program, id) in [(app, "com.openai.sky.CUAService"), (client, "com.openai.sky.CUAService.cli")] {
+        let also = format!(" and identifier \"{id}\" and notarized");
+        if signed_by(program, TEAM, &also, &["--deep", "--check-notarization"], log).is_err() {
+            bail!("下载的程序没有通过核对：不是 OpenAI 签名的原件，或没有经过 Apple 公证。已经删掉");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

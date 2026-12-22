@@ -51,6 +51,10 @@ pub struct Settings {
     /// `JANUS_MAIL_URL` (`imap://127.0.0.1:<port>` takes plain IMAP on the loopback). Empty, the
     /// default, for Gmail's own. Only the tests set it, to a stand-in on the loopback.
     pub mail_url: String,
+    /// Where the program that lets Codex operate this Mac comes from instead of OpenAI's update
+    /// feed: `JANUS_COMPUTER_USE_URL`, the folder the feed and its files are in. Empty, the
+    /// default, for OpenAI's own. Only the tests set it; what comes from there is checked alike.
+    pub computer_use_url: String,
     /// The program the steward reads Calendar, Reminders and Notes with instead of the
     /// `janus-apple` beside the server in Janus.app: `JANUS_APPLE_HELPER`. Empty, the default, for
     /// that one. The tests set it to a stand-in; a server run from source, to one `swift build` made.
@@ -160,6 +164,7 @@ pub fn read() -> Settings {
         wechat_url: pick("JANUS_WECHAT_URL", "wechat_url", "https://ilinkai.weixin.qq.com"),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
+        computer_use_url: pick("JANUS_COMPUTER_USE_URL", "computer_use_url", ""),
         apple_helper: pick("JANUS_APPLE_HELPER", "apple_helper", ""),
         trash_dir: pick("JANUS_TRASH_DIR", "trash_dir", ""),
         local_remotes: pick("JANUS_LOCAL_REMOTES", "local_remotes", "") == "1",

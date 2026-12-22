@@ -70,6 +70,7 @@
 ├── cache/                           # 停止 Janus 后可以整个删掉，用到时重新生成
 │   ├── runtimes/<id>/<版本>/        # 运行组件，按需下载，自动升级时保留旧版本
 │   ├── runtimes/<id>/pinned          # 用户切回并固定的版本号，自动升级不再动它
+│   ├── computer-use/<版本>/          # Codex 操作电脑的程序，从 OpenAI 下载，每个 Codex Agent 另有一份
 │   ├── steward/<版本>/            # 管家的 sidecar（pi SDK，按 lockfile 安装），第一次唤醒时装，装新版本时删掉旧的
 │   ├── prices.json                  # 从 models.dev 同步的模型价格，每天更新
 │   ├── mcp-tools/<资源>/<revision>.json  # MCP 服务器的名片：最近一次说的标题、用途和列出的工具，只留当前 revision
@@ -87,6 +88,7 @@
     ├── janus.out.log                # 以服务方式运行或由应用启动时，进程的标准输出和错误
     ├── update.log                   # 应用内更新替换应用包的记录（应用写）
     ├── runtimes/<id>.log            # 运行组件的安装和升级记录
+    ├── runtimes/computer-use.log    # 操作电脑的程序的下载记录
     ├── steward.log                # 管家 sidecar 的安装输出和每次唤醒的 stderr，追加
     ├── steward/                     # 管家用的资源库 MCP 服务器的 stderr（mcp-<资源名>.log），追加
     ├── agents/<agent>/              # 配置检查（check.log）和登录（login.log）的输出

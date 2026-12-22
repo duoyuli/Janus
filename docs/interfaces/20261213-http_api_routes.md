@@ -79,7 +79,8 @@
 | --- | --- | --- |
 | GET | `/api/runtimes?lang=` | 运行组件的安装状态、版本和进行中的任务，每个带按 `lang` 写好的 `line`，见 [运行组件](20261031-http_api.md#adapters) |
 | POST | `/api/runtimes/{id}/{action}?lang=` | 安装（`install`）或切换并固定版本（`use`），其他 `action` 返回 404 |
-| GET | `/api/runtimes/{id}/log` | 这个运行组件的安装和升级记录（纯文本），见[读 Run 的文件](20261031-http_api.md#run_files_read) |
+| GET | `/api/runtimes/{id}/log` | 这个运行组件的安装和升级记录（纯文本），`id` 为 `computer-use` 时是操作电脑的程序的，见[读 Run 的文件](20261031-http_api.md#run_files_read) |
+| POST | `/api/computer-use/prepare` | 在后台重新准备 Codex 操作电脑的程序，立即返回；结果在 `GET /api/setup` 每个 Agent 的 `computerUse` 里，见[操作电脑的程序](../architecture/20261031-runtimes.md#computer_use) |
 | GET | `/api/library?lang=` | 资源库：全部资源和 Git 来源，带界面上的文字，见[资源库](20261031-http_api.md#library) |
 | GET | `/api/library/resources/{id}?lang=` | 一项资源；Skill 带 `content`（`SKILL.md` 全文） |
 | DELETE | `/api/library/resources/{id}` | 删除资源：选了它的数字员工一并去掉它，各 Run 里正在运行的这个服务器停掉 |

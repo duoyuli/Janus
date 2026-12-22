@@ -93,6 +93,7 @@ pub(super) static PROFILE: Profile = Profile {
     trusts_workspaces: false,
     loads_elsewhere: true,
     http_mcp: HttpMcp::Declared,
+    computer_use: Some(bundled_cli),
     // Codex reads `.agents/skills` under each additional root.
     skills_dir: ".agents/skills",
     bundle_is_plugin: false,
@@ -105,6 +106,21 @@ pub(super) static PROFILE: Profile = Profile {
     }),
     session_dirs: &["sessions"],
 };
+
+/// The folder with the `codex` that the runtime's version `dir` brings.
+fn bundled_cli(dir: &Path) -> Option<PathBuf> {
+    let bin = codex_bin(dir);
+    bin.join("codex").is_file().then_some(bin)
+}
+
+/// Where a version of the runtime has its `codex` for this Mac's processor.
+pub(crate) fn codex_bin(dir: &Path) -> PathBuf {
+    let (package, platform) = match std::env::consts::ARCH {
+        "aarch64" => ("codex-darwin-arm64", "aarch64-apple-darwin"),
+        _ => ("codex-darwin-x64", "x86_64-apple-darwin"),
+    };
+    dir.join("node_modules/@openai").join(package).join("vendor").join(platform).join("bin")
+}
 
 /// Where the official runtimes report a goal: under their AIR metadata, sent to a client that
 /// declares AIR. Claude Code's runtime reports it there too.

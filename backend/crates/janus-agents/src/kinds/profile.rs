@@ -84,6 +84,12 @@ pub struct Profile {
     /// When a session reaches HTTP MCP servers, the board's and the library router's.
     pub http_mcp: HttpMcp,
 
+    /// The kind can operate this Mac through OpenAI's program for it, which Janus then gets and
+    /// hands its sessions: where a version of its runtime has the folder with the agent's own
+    /// command, which the program needs. None for a kind that cannot.
+    // @project-doc docs/architecture/20261031-runtimes.md#computer_use
+    pub computer_use: Option<fn(&Path) -> Option<PathBuf>>,
+
     // ---- Its bundle of skills
     /// Where it reads a bundle's skills, relative to the bundle.
     pub skills_dir: &'static str,

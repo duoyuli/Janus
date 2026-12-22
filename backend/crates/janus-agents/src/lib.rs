@@ -6,6 +6,7 @@
 pub mod agent_records;
 pub mod api;
 pub mod catalog;
+pub mod computer_use;
 pub mod env_text;
 pub mod environment;
 pub mod feedback;
@@ -53,6 +54,8 @@ pub struct AgentsConfig {
     /// How long after start the runtimes are first checked for a newer version
     /// (`runtimes::FIRST_CHECK_AFTER`).
     pub runtime_check_after: std::time::Duration,
+    /// Where the program that operates this Mac comes from (`computer_use`).
+    pub computer_use: computer_use::Source,
 }
 
 /// The agents part, as the service holds it: the kernel it stands on, its waits, and its state
@@ -62,6 +65,8 @@ pub struct Agents {
     pub cfg: AgentsConfig,
     /// What each runtime's install or update is doing, and the newest versions known (`runtimes`).
     pub(crate) runtime_state: runtimes::RuntimeState,
+    /// Getting the program that operates this Mac, and how it went in sessions (`computer_use`).
+    pub(crate) computer_use: computer_use::State,
     /// One mirror of the person's home into a sandbox at a time (`host_env`).
     pub(crate) host_mirror: host_env::HostMirror,
     /// One agent saved at a time (`save_agent`).
@@ -77,6 +82,7 @@ impl Agents {
             k,
             cfg,
             runtime_state: Default::default(),
+            computer_use: Default::default(),
             host_mirror: Default::default(),
             agent_saves: Default::default(),
             prices: Default::default(),
@@ -492,6 +498,10 @@ pub struct AgentView {
     #[serde(skip_serializing_if = "Option::is_none")]
     login_log: Option<String>,
     pub phase: AgentPhase,
+    /// How it stands with operating this Mac, which the setup puts in words
+    /// (`computer_use::view::line`); none for a kind that cannot.
+    #[serde(skip)]
+    pub computer_use: Option<computer_use::Standing>,
     /// Its session options with each control's `default` (`mark_defaults`) and the effort each
     /// model offers (`effortFor`, by model, the default model's under ""; once checked). Always
     /// there: before the first passing check its `controls` is null, which the summary reads as
@@ -585,6 +595,7 @@ impl Agents {
                 secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
                 home,
                 phase: agent.phase(logged_in == Some(true)),
+                computer_use: self.computer_use_standing(&agent),
                 logged_in,
                 login_log,
                 options,
@@ -739,13 +750,18 @@ impl Agents {
     /// Delete an agent with everything Janus keeps for it, and tell what uses it
     /// (`Happened::AgentGone`: the employees bound to it are unbound). Whether a run still holds
     /// it is asked first, where runs and Solos are known (`Holding::delete_agent`).
-    pub fn remove_agent(&self, id: &str) -> Result<()> {
+    pub fn remove_agent(self: &Arc<Self>, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
         self.k.db.delete_config(ConfigKind::Agent, id)?;
         self.no_longer_stands_in(id)?;
-        for path in self.k.cfg.layout.agent_paths(id) {
+        // Its copy of the program that operates this Mac is never taken from under a running one.
+        let running = self.computer_use_runs(id);
+        for path in self.k.cfg.layout.agent_paths(id).into_iter().filter(|p| !running || *p != self.agent_dir(id)) {
             janus_base::layout::remove(&path);
+        }
+        if running {
+            self.leave_computer_use(id);
         }
         self.k.tell(Happened::AgentGone(id));
         Ok(())

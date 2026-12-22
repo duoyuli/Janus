@@ -411,7 +411,8 @@ class Registry:
 class Server:
     """A Janus server on a scratch home. The person's home folder as it sees it (本机环境,
     `JANUS_HOST_HOME`) is `host_home`, a stand-in beside `home` unless given: a test server never
-    reads or writes the real one by accident (only the real-agent smoke test asks for it)."""
+    reads or writes the real one by accident (only the real-agent smoke test asks for it). Nor does it
+    download OpenAI's program for operating a Mac: its feed is not there unless `env` names one."""
 
     def __init__(self, binary, home, log, addr=ADDR, env=None, host_home=None):
         self.binary, self.home, self.log, self.addr, self.env = binary, home, log, addr, env or {}
@@ -423,8 +424,8 @@ class Server:
         self.proc = None
 
     def start(self):
-        env = dict(os.environ, JANUS_HOME=self.home, JANUS_ADDR=self.addr,
-                   JANUS_HOST_HOME=self.host_home, **self.env)
+        env = {**os.environ, "JANUS_HOME": self.home, "JANUS_ADDR": self.addr, "JANUS_HOST_HOME": self.host_home,
+               "JANUS_COMPUTER_USE_URL": "file:///nonexistent/", **self.env}
         self.proc = subprocess.Popen([self.binary], env=env, stdout=open(self.log, "a"), stderr=subprocess.STDOUT)
         for _ in range(300):
             if self.proc.poll() is not None:

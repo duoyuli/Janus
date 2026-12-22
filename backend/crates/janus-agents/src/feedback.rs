@@ -47,7 +47,7 @@ impl Agents {
                 vec![(dir.join("check.log"), LINES), (dir.join("login.log"), LINES)]
             }
             Some(Logs::Runtime { id }) => {
-                if crate::kinds::AgentKind::parse(id).is_none() {
+                if !crate::runtimes::has_log(id) {
                     return Err(anyhow!("没有这个运行组件：{id}"));
                 }
                 vec![(layout.runtime_log(id), LINES)]
