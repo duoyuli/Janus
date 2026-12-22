@@ -7,6 +7,7 @@ mod aside;
 mod audit;
 mod board;
 mod card;
+mod critique;
 mod evidence;
 mod feed;
 mod inbox;
@@ -102,7 +103,7 @@ fn requests_enter_and_leave_the_inbox() {
 #[test]
 fn failures_stay_with_the_lead() {
     let mut log = goal_run();
-    log.add(ev("verification.failed").subtask("T1").data(json!({ "failures": ["漏了验收标准"] })));
+    log.add(ev("attempt.failed").subtask("T1").data(json!({ "failures": ["漏了验收标准"], "next": "failed" })));
     log.add(ev("subtask.failed").subtask("T1").data(json!({ "error": "用完重试次数" })));
     let v = log.view();
     assert_eq!(status(&v.state, "T1"), SubtaskShown::Failed);
@@ -214,14 +215,13 @@ fn attempts_record_when_they_end() {
 }
 
 /// The subtask page reads the checks, evidence and risks from the conclusion event too, so a replayed
-/// or resumed run shows the same evidence; the independent verifier is kept apart.
+/// or resumed run shows the same evidence.
 #[test]
-fn a_conclusion_keeps_methods_evidence_risks_and_its_verifier() {
+fn a_conclusion_keeps_methods_evidence_and_risks() {
     let mut log = goal_run();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "调研", "member": "researcher", "deps": [], "accept": ["列出调用方"] },
         { "id": "T2", "title": "实现", "member": "implementer", "deps": ["T1"], "accept": ["测试通过", "有除零保护"] },
-        { "id": "V1", "title": "验证", "member": "reviewer", "deps": ["T2"], "accept": ["复现行为"], "verifies": "T2" },
     ]})));
     log.add(ev("result.submitted").actor("implementer").subtask("T2").attempt(1).data(json!({
         "summary": "加了保护", "evidence": ["calc.py:12", "docs/calc.md"], "risks": ["没有覆盖负数"],
@@ -234,42 +234,28 @@ fn a_conclusion_keeps_methods_evidence_risks_and_its_verifier() {
         "summary": "加了保护", "evidence": ["calc.py:12", "docs/calc.md"], "risks": ["没有覆盖负数"], "traceGaps": [],
         "checks": [{ "criterion": "测试通过", "passed": true, "method": "test", "evidence": "cargo test 通过" }],
     })));
-    log.add(ev("subtask.succeeded").subtask("V1").attempt(1).data(json!({
-        "summary": "复现了", "evidence": ["python3 calc.py"], "risks": [],
-        "checks": [{ "criterion": "复现行为", "passed": true, "method": "command", "evidence": "python3 calc.py → 除零提示" }],
-    })));
     let s = log.state();
     let t2 = s.subtask("T2").unwrap();
     assert_eq!(t2.checks.len(), 1, "the conclusion's checks are kept");
     assert_eq!(t2.checks[0]["method"], "test");
     assert_eq!(t2.risks, ["没有覆盖负数"], "the executor's risks stay with the subtask");
     assert_eq!(t2.evidence.len(), 2);
-    let verifiers: Vec<&SubtaskView> = s.subtasks.iter().filter(|t| t.verifies == "T2").collect();
-    assert_eq!(verifiers.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["V1"]);
-    assert_eq!(verifiers[0].checks[0]["method"], "command");
-    assert!(!s.subtasks.iter().any(|t| t.verifies == "T1"));
 }
 
-/// The lead sending a subtask back on a verification's findings puts it back to wait for the
-/// scheduler; the verification it brings back loses its verdict.
+/// A subtask sent back waits for the scheduler again, without what it handed over.
 #[test]
-fn a_rework_clears_the_old_verdict() {
+fn a_rework_clears_the_old_handoff() {
     let mut log = goal_run();
-    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "初版" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "初版", "handoff": "看 a.md" })));
     log.add(
-        ev("subtask.succeeded")
-            .subtask("T2")
-            .attempt(1)
-            .data(json!({ "summary": "空输入崩溃", "verdict": "rejected" })),
+        ev("subtask.reopened")
+            .actor("lead")
+            .subtask("T1")
+            .data(json!({ "reason": "lead.retry", "session": "continue", "note": "空输入按错误处理" })),
     );
-    assert_eq!(log.state().subtask("T2").unwrap().verdict, Some(Verdict::Rejected));
-    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(json!({
-        "reason": "lead.retry", "session": "continue", "from": "T2", "note": "空输入按错误处理",
-    })));
-    log.add(ev("subtask.reopened").subtask("T2").data(json!({ "reason": "target.reworked", "target": "T1" })));
     let v = log.view();
     assert_eq!(status(&v.state, "T1"), SubtaskShown::Pending);
-    assert!(v.state.subtask("T2").unwrap().verdict.is_none());
+    assert!(v.state.subtask("T1").unwrap().handoff.is_empty());
 }
 
 /// A run in its own worktree knows its repository and branch, and whether a delivery (or the

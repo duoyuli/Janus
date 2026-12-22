@@ -5,6 +5,7 @@
 //! depends on no other package of Janus (docs/architecture/20261116-modules.md#packages).
 
 pub mod config;
+pub mod files;
 pub mod front_matter;
 pub mod git;
 pub mod lang;

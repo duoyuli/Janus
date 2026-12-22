@@ -9,6 +9,7 @@ use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::message::{MsgView, Retraction};
@@ -19,7 +20,7 @@ use std::collections::BTreeSet;
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
-    /// the events show on the way (ready, assigned, verifying, waiting on the person).
+    /// the events show on the way (ready, assigned, waiting on the person).
     #[derive(Default)]
     pub enum SubtaskShown {
         #[default]
@@ -27,8 +28,6 @@ wire_enum! {
         Ready = "ready",
         Assigned = "assigned",
         Running = "running",
-        Verifying = "verifying",
-        VerificationFailed = "verification_failed",
         WaitingForInput = "waiting_for_input",
         WaitingForApproval = "waiting_for_approval",
         Blocked = "blocked",
@@ -71,15 +70,12 @@ impl SubtaskShown {
         matches!(self, SubtaskShown::Pending | SubtaskShown::Ready | SubtaskShown::Assigned | SubtaskShown::Blocked)
     }
 
-    /// Its agent is on it: assigned, working, its result being checked (or found short, and about
-    /// to be fixed in the same session), or waiting on the person in its session.
+    /// Its agent is on it: assigned, working, or waiting on the person in its session.
     pub(super) fn is_busy(self) -> bool {
         matches!(
             self,
             SubtaskShown::Assigned
                 | SubtaskShown::Running
-                | SubtaskShown::Verifying
-                | SubtaskShown::VerificationFailed
                 | SubtaskShown::WaitingForInput
                 | SubtaskShown::WaitingForApproval
         )
@@ -323,6 +319,7 @@ pub struct SubtaskView {
     pub blocked_by: String,
     /// The checks of its result, as the agent handed them in.
     pub checks: Vec<Value>,
+    /// Why its last result did not pass its acceptance check, a line per criterion.
     pub verification_failures: Vec<String>,
     pub error: String,
     /// What `error` means for the person; the view fills it in (`Words::problems`).
@@ -336,10 +333,13 @@ pub struct SubtaskView {
     pub risks: Vec<String>,
     /// Files the subtask owns, as its orchestration gave them.
     pub owns: Vec<String>,
-    pub verifies: String,
+    /// It is a critique Janus put on the board: which round, and of what.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub critique: Option<Critique>,
+    /// The lead asked to have its work critiqued before what depends on it starts.
+    pub critiqued: bool,
     pub continues: String,
     pub handoff: String,
-    pub verdict: Option<Verdict>,
     /// Where the finished result disagrees with what the subtask left in the working directory.
     pub trace_gaps: Vec<String>,
     /// What else its traces showed, no mismatch: files it changed outside the working directory.
@@ -373,10 +373,10 @@ impl SubtaskView {
             evidence: vec![],
             risks: vec![],
             owns: texts(&x["owns"]),
-            verifies: text(&x["verifies"]),
+            critique: Critique::deserialize(&x["critique"]).ok(),
+            critiqued: truthy(&x["critiqued"]),
             continues: text(&x["continues"]),
             handoff: String::new(),
-            verdict: None,
             trace_gaps: vec![],
             trace_notes: vec![],
         }
@@ -501,6 +501,9 @@ pub struct RunState {
     #[serde(skip)]
     pub left: BTreeSet<String>,
     pub outputs: Vec<OutputView>,
+    /// What was found wrong with the work, and where the critiques stand.
+    #[serde(skip)]
+    pub critiques: Critiques,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
     /// Why each of the lead's questions withdrawn while the run went on left, by its key
@@ -677,6 +680,7 @@ impl RunState {
         }
         let mut t = e.subtask.clone().filter(|t| self.subtask(t).is_some());
         // Where the scheduler put the subtask, read as a restart reads it.
+        self.critiques.read(e);
         if let Some(s) = SubtaskStatus::after(e.kind())
             && let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
         {
@@ -692,14 +696,9 @@ impl RunState {
             EventKind::RunStarting => self.run.move_to(RecordStatus::Starting),
             EventKind::RunRequeued => self.run.move_to(RecordStatus::Queued),
             EventKind::RunCreated => self.on_created(e, d),
+            EventKind::CritiqueOpened => self.on_board(d),
             EventKind::OrchestrationAccepted => {
-                for x in list(&d["subtasks"]) {
-                    let nt = SubtaskView::new(x);
-                    match self.subtasks.iter().position(|t| t.id == nt.id) {
-                        Some(i) => self.subtasks[i] = nt,
-                        None => self.subtasks.push(nt),
-                    }
-                }
+                self.on_board(d);
                 self.member("lead").phase = MemberStatus::Coordinating;
                 // New work after a delivery: the run is running again until it is delivered anew,
                 // so the earlier delivery is not offered for acceptance meanwhile (FL-10).
@@ -741,27 +740,6 @@ impl RunState {
                     t.checks = list(&d["checks"]).to_vec();
                     t.risks = texts(&d["risks"]);
                     t.handoff = text(&d["handoff"]);
-                    if let Some(v) = verdict(&d["verdict"]) {
-                        t.verdict = Some(v);
-                    }
-                }
-            }
-            EventKind::VerificationStarted => {
-                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
-                    t.status = SubtaskShown::Verifying;
-                }
-            }
-            // The checks and their methods the backend checked; `subtask.succeeded` repeats them with
-            // the conclusion, so a replayed or resumed run still shows them from one place.
-            EventKind::VerificationPassed | EventKind::VerificationFailed => {
-                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
-                    if !list(&d["checks"]).is_empty() {
-                        t.checks = list(&d["checks"]).to_vec();
-                    }
-                    if e.kind() == EventKind::VerificationFailed {
-                        t.status = SubtaskShown::VerificationFailed;
-                        t.verification_failures = texts(&d["failures"]);
-                    }
                 }
             }
             EventKind::SubtaskReady => {
@@ -941,6 +919,10 @@ impl RunState {
                     if let Some(at) = x.attempts.last_mut() {
                         at.status = AttemptShown::Failed;
                         at.error = Some(text(&d["error"]));
+                    }
+                    let failures = texts(&d["failures"]);
+                    if !failures.is_empty() {
+                        x.verification_failures = failures;
                     }
                     // The scheduler says what follows: another attempt, or the subtask failed (its
                     // `subtask.failed` comes next, and until then it is not shown as waiting to start).
@@ -1255,6 +1237,17 @@ impl RunState {
         self.outputs.push(a);
     }
 
+    /// The subtasks `d` puts on the board.
+    fn on_board(&mut self, d: &Value) {
+        for x in list(&d["subtasks"]) {
+            let nt = SubtaskView::new(x);
+            match self.subtasks.iter().position(|t| t.id == nt.id) {
+                Some(i) => self.subtasks[i] = nt,
+                None => self.subtasks.push(nt),
+            }
+        }
+    }
+
     /// Subtask `t` sent back for another try.
     fn on_reopened(&mut self, d: &Value, t: Option<&str>) {
         if let Some(id) = t {
@@ -1262,7 +1255,6 @@ impl RunState {
             x.amendments.clear();
             x.trace_gaps.clear();
             x.trace_notes.clear();
-            x.verdict = None;
             x.handoff.clear();
             if let Some(description) = d["description"].as_str().filter(|s| !s.is_empty()) {
                 x.description = description.into();
@@ -1290,9 +1282,6 @@ impl RunState {
             x.summary = text(&d["summary"]);
             x.evidence = texts(&d["evidence"]);
             x.handoff = text(&d["handoff"]);
-            if let Some(v) = verdict(&d["verdict"]) {
-                x.verdict = Some(v);
-            }
             // The conclusion carries the whole result: its checks with their methods and
             // its risks.
             x.checks = list(&d["checks"]).to_vec();

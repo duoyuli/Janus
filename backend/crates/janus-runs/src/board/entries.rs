@@ -14,20 +14,28 @@ use janus_model::record::log::Event;
 use janus_model::run::event_data::AfterAttempt;
 use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::event_data::FailReason;
-use janus_model::run::event_data::ReopenReason;
 use janus_model::run::evidence::Summary;
-use janus_model::run::evidence::Verdict;
-use janus_model::run::status::SubtaskStatus;
 use janus_model::session::delivery::Delivery;
 use janus_session::LOOP_REPEAT;
 use janus_session::watch::StallReason;
 use serde_json::Value;
 
 /// Events that wake an active `janus.wait` call to look at the board again, so the lead never
-/// polls in a sleep loop: those that end it (`ends_board_wait`), and a subtask dropped by a cancel,
-/// which may leave nothing open on the board.
+/// polls in a sleep loop: those that end it (`ends_board_wait`), and a subtask dropped by a cancel
+/// or a critique that ended, which may leave nothing open on the board.
 pub fn wakes_board_wait(e: &Event) -> bool {
-    ends_board_wait(e) || calls_lead(e) || voids_board_wait(e) || e.kind() == EventKind::SubtaskSkippedByDecision
+    ends_board_wait(e)
+        || calls_lead(e)
+        || voids_board_wait(e)
+        || e.kind() == EventKind::SubtaskSkippedByDecision
+        || of_critique(e)
+}
+
+/// How a critique ended, or was given up: what it found is acted on by Janus first, and the lead
+/// hears what is left to it (`issue.sent_back`, `critique.stalled`).
+fn of_critique(e: &Event) -> bool {
+    matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::SubtaskFailed)
+        && e.data.as_ref().is_some_and(|d| d["critique"].is_object())
 }
 
 /// The person stopped the lead's turn: the `wait` it was in has nobody to return to, so it ends
@@ -60,7 +68,7 @@ pub fn calls_lead(e: &Event) -> bool {
 /// the next of these, or when the wait times out, so they cost the lead no turn of their own.
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub fn ends_board_wait(e: &Event) -> bool {
-    needs_lead(e) || matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::RunCancelled)
+    needs_lead(e) || (matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::RunCancelled) && !of_critique(e))
 }
 
 /// Board events the lead has to act on, pushed into its session as they come (`push_board`).
@@ -68,6 +76,7 @@ pub fn needs_lead(e: &Event) -> bool {
     let d = e.data.as_ref();
     let field = |k: &str| d.map(|d| d[k].clone()).unwrap_or_default();
     match e.kind() {
+        _ if of_critique(e) => false,
         EventKind::QuestionAsked
         | EventKind::SubtaskFailed
         | EventKind::SubtaskBlocked
@@ -76,14 +85,13 @@ pub fn needs_lead(e: &Event) -> bool {
         | EventKind::LeadEdited
         | EventKind::LeadRouted => true,
         EventKind::SubtaskStalled => field("resolved") != true,
-        // A result that disagrees with the working directory, or an independent verification that rejected/questioned the target.
-        EventKind::SubtaskSucceeded => {
-            field("traceGaps").as_array().is_some_and(|g| !g.is_empty())
-                || matches!(
-                    field("verdict").as_str().and_then(Verdict::parse),
-                    Some(Verdict::Rejected | Verdict::Inconclusive)
-                )
+        // A result that disagrees with the working directory.
+        EventKind::SubtaskSucceeded => field("traceGaps").as_array().is_some_and(|g| !g.is_empty()),
+        // Issues left to it, unless they went to it as a message.
+        EventKind::IssueSentBack => {
+            field("lead").as_array().is_some_and(|l| !l.is_empty()) && field("asMessage") != true
         }
+        EventKind::CritiqueStalled => field("asMessage") != true,
         // The person's answer, to the lead's own question or to a collaborator's; not the lead's,
         // and not one the lead was sent as a message.
         EventKind::QuestionAnswered => e.actor() != Actor::Lead && field("asMessage") != true,
@@ -179,8 +187,8 @@ pub fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
 
 /// One board event as the lead reads it in `wait`, or nothing if it is not for the lead. Every
 /// entry has one shape: `- [tag] subtask · who: fact`, then indented detail lines. Entries state
-/// facts, plus the next step only where it needs this entry's ids (the subtask to rework from, where
-/// the full result is, who lost its context); how the lead works in general is in its collaboration text and
+/// facts, plus the next step only where it needs this entry's ids (where the full result is, who lost
+/// its context); how the lead works in general is in its collaboration text and
 /// the tools' descriptions, not repeated here (TA-26).
 pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
     let lang = run.hub.lang;
@@ -190,10 +198,10 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
     }
     let subtask = e.subtask.as_deref()?;
     let who = |member: &str| run.hub.member_name(member).to_string();
-    let (member, title, verifies) = {
+    let (member, title, critique) = {
         let st = run.hub.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
-        (t.member.clone(), t.def.title.clone(), t.def.verifies.clone())
+        (t.member.clone(), t.def.title.clone(), t.def.critique.is_some())
     };
     let name = who(&member);
     let it = titled(lang, subtask, &title);
@@ -213,9 +221,14 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
             }
             line
         }
+        EventKind::SubtaskSucceeded if critique => critique_entry(run, &d, subtask, &it, &name),
+        EventKind::SubtaskFailed if critique => {
+            let error = d["error"].as_str().unwrap_or(&e.text);
+            tr!(lang, "- [挑错没做成] {it}· {name}：{error}", "- [Critique failed] {it} · {name}: {error}")
+        }
         // Inlined up to a budget: enough to decide what to do next; the full result stays one
         // `janus.board` call away, so a long run does not fill the lead's context.
-        EventKind::SubtaskSucceeded => succeeded_entry(run, e, &d, subtask, &it, &name, &verifies)?,
+        EventKind::SubtaskSucceeded => succeeded_entry(run, e, &d, subtask, &it, &name)?,
         EventKind::SubtaskConflict if d["byLead"] == true => {
             let paths = paths(&d, lang);
             tr!(
@@ -296,21 +309,11 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
         }
         EventKind::SubtaskBlocked => {
             let dep = d["dependency"].as_str().unwrap_or("?");
-            match d["verdict"].as_str().and_then(Verdict::parse) {
-                Some(vd) => {
-                    let label = vd.label_in(lang);
-                    tr!(
-                        lang,
-                        "- [无法开始] {it}· {name}：它依赖的验证 {dep} 判定「{label}」，{dep} 复审通过后自动开始。",
-                        "- [Cannot start] {it} · {name}: the verification {dep} it depends on returned \"{label}\"; it starts once {dep} approves on review."
-                    )
-                }
-                None => tr!(
-                    lang,
-                    "- [无法开始] {it}· {name}：依赖 {dep} 失败，{dep} 处理好后自动继续。",
-                    "- [Cannot start] {it} · {name}: its dependency {dep} failed; it continues once {dep} is settled."
-                ),
-            }
+            tr!(
+                lang,
+                "- [无法开始] {it}· {name}：依赖 {dep} 失败，{dep} 处理好后自动继续。",
+                "- [Cannot start] {it} · {name}: its dependency {dep} failed; it continues once {dep} is settled."
+            )
         }
         // A collaborator's question the person answered in its session: the lead must not answer again.
         EventKind::QuestionAnswered if e.actor() != Actor::Lead => {
@@ -326,17 +329,6 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
             let label = BoardPostKind::of(&d).label(lang);
             let text = d["text"].as_str().unwrap_or(&e.text);
             tr!(lang, "- [{label}] {it}· {name}：{text}", "- [{label}] {it} · {name}: {text}")
-        }
-        // A verification Janus sends back to check its target's newer result: its earlier verdict
-        // no longer stands. The lead's own retry is its own call, and a subtask brought back with
-        // an upstream retry is in that retry's reply.
-        EventKind::SubtaskReopened if d["reason"] == ReopenReason::TargetReworked.as_str() => {
-            let target = d["target"].as_str().unwrap_or("?");
-            tr!(
-                lang,
-                "- [重新验证] {it}· {name}：它的结论针对 {target} 之前的结果，会在 {target} 的新结果上重新验证，之前的判定不再算数。",
-                "- [Verifying again] {it} · {name}: its conclusion was about {target}'s earlier result; it verifies {target}'s new result again, and its earlier verdict no longer stands."
-            )
         }
         EventKind::SubtaskSplitRequested => split_entry(lang, e, &d, &it, &name),
         EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name),
@@ -380,6 +372,41 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
     })
 }
 
+/// A critique that ended, as `board_entry` gives it: every issue it found with its basis, and the
+/// earlier ones it found gone.
+fn critique_entry(run: &Run, d: &Value, subtask: &str, it: &str, name: &str) -> String {
+    let lang = run.hub.lang;
+    if d["skipped"] == true {
+        return tr!(
+            lang,
+            "- [挑错提前结束] {it}· {name}：用户结束了它。",
+            "- [Critique ended early] {it} · {name}: the user ended it."
+        );
+    }
+    let critiques = run.critiques.lock().unwrap();
+    let issues = critiques.issues.all();
+    let found: Vec<String> =
+        issues.iter().filter(|i| i.critique.as_deref() == Some(subtask)).map(|i| i.line(lang)).collect();
+    let gone: Vec<&str> =
+        issues.iter().filter(|i| i.resolved.as_deref() == Some(subtask)).map(|i| i.id.as_str()).collect();
+    let mut entry = match found.len() {
+        0 => tr!(lang, "- [挑错] {it}· {name}：没有发现新问题", "- [Critique] {it} · {name}: found nothing new"),
+        n => {
+            let found = found.join("\n").replace('\n', "\n  ");
+            tr!(
+                lang,
+                "- [挑错] {it}· {name}：发现 {n} 个问题\n  {found}",
+                "- [Critique] {it} · {name}: found {n} issue(s)\n  {found}"
+            )
+        }
+    };
+    if !gone.is_empty() {
+        let gone = gone.join(lang.list_sep());
+        entry.push_str(&tr!(lang, "\n  已经解决：{gone}", "\n  Resolved: {gone}"));
+    }
+    entry
+}
+
 /// The entries about the lead itself, or about the person stepping in: the answer to a decision
 /// the lead handed the person, the person in a collaborator's session, and the lead's own edits
 /// and library calls after it handed out subtasks.
@@ -407,6 +434,17 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     {
         return Some(entry);
     }
+    match e.kind() {
+        EventKind::IssueSentBack if d["asMessage"] != true => {
+            let parts = [run.sent_back_words(d), run.for_lead_words(d)];
+            let parts: Vec<String> = parts.into_iter().flatten().collect();
+            return Some(format!("- {}", parts.join("\n- ")));
+        }
+        EventKind::CritiqueStalled if d["asMessage"] != true => {
+            return Some(format!("- {}", run.stalled_words(d)));
+        }
+        _ => {}
+    }
     // The lead's own edit after it handed out subtasks: from then on it only manages.
     if e.kind() == EventKind::LeadEdited {
         let paths = paths(d, lang);
@@ -429,21 +467,12 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
 }
 
 /// A subtask's result as `board_entry` gives it, inlined up to a budget; `it` and `name` name the
-/// subtask and its member, `verifies` the subtask it verifies.
-fn succeeded_entry(
-    run: &Run,
-    e: &Event,
-    d: &Value,
-    subtask: &str,
-    it: &str,
-    name: &str,
-    verifies: &Option<String>,
-) -> Option<String> {
+/// subtask and its member.
+fn succeeded_entry(run: &Run, e: &Event, d: &Value, subtask: &str, it: &str, name: &str) -> Option<String> {
     let (lang, sep) = (run.hub.lang, run.hub.lang.list_sep());
-    // The result and verdict this event recorded: the subtask may have been reopened since (a
-    // rework, a verification checking again), and the lead reads what was handed in then.
+    // The result this event recorded: the subtask may have been reopened since, and the lead reads
+    // what was handed in then.
     let r = result_from_json(d);
-    let verdict = d["verdict"].as_str().and_then(Verdict::parse).filter(|_| verifies.is_some());
     let st = run.hub.st.lock().unwrap();
     let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
     // Only what was handed in by then: a later attempt's diff replaces this one's in `outputs`.
@@ -453,23 +482,6 @@ fn succeeded_entry(
     let (risks, more_risks) = inline_list(&r.risks, lang);
     let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
     let (reminders, more_reminders) = inline_list(&totals.reminders, lang);
-    // Who checked this subtask independently, once they are done: their verdict is separate
-    // from the executor's own evidence.
-    let verifiers: Vec<String> = st
-        .subtasks
-        .iter()
-        .filter(|v| v.def.verifies.as_deref() == Some(subtask) && v.status().terminal())
-        .map(|v| {
-            let id = &v.def.id;
-            match v.verdict() {
-                Some(vd) => {
-                    let label = vd.label_in(lang);
-                    tr!(lang, "{id} 判定「{label}」", "{id} verdict \"{label}\"")
-                }
-                None => format!("{id} {}", v.status().label_in(lang)),
-            }
-        })
-        .collect();
     let clipped = more_evidence
         || more_risks
         || more_reminders
@@ -478,21 +490,7 @@ fn succeeded_entry(
     let gaps: Vec<&str> = d["traceGaps"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
     let notes: Vec<&str> = d["traceNotes"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
     let summary = clip(&r.summary, INLINE_SUMMARY);
-    let mut msg = match (&verifies, verdict) {
-        (Some(target), Some(vd)) => {
-            let label = vd.label_in(lang);
-            let tag = match vd {
-                Verdict::Approved => lang.pick("完成", "Done"),
-                Verdict::Rejected | Verdict::Inconclusive => lang.pick("验证未通过", "Verification not passed"),
-            };
-            tr!(
-                lang,
-                "- [{tag}] {it}· {name} 验证 {target}，判定「{label}」：{summary}",
-                "- [{tag}] {it} · {name} verified {target}, verdict \"{label}\": {summary}"
-            )
-        }
-        _ => tr!(lang, "- [完成] {it}· {name}：{summary}", "- [Done] {it} · {name}: {summary}"),
-    };
+    let mut msg = tr!(lang, "- [完成] {it}· {name}：{summary}", "- [Done] {it} · {name}: {summary}");
     if let Some(ms) = d["durationMs"].as_i64() {
         // The tokens the session carries into a follow-up, and their share of the window.
         let context = match (d["contextUsed"].as_i64(), d["contextSize"].as_i64(), d["contextRatio"].as_f64()) {
@@ -521,52 +519,12 @@ fn succeeded_entry(
     if !evidence.is_empty() {
         msg.push_str(&tr!(lang, "\n  其他证据：{evidence}", "\n  Other evidence: {evidence}"));
     }
-    if !verifiers.is_empty() {
-        let verifiers = verifiers.join(sep);
-        msg.push_str(&tr!(lang, "\n  独立验证：{verifiers}", "\n  Independent verification: {verifiers}"));
-    }
-    // A verification says whether it checked the files the verified subtask handed in.
-    if let Some(target) = &verifies
-        && let Some(now) = &r.files
-        && let Some(earlier) =
-            st.subtasks.iter().find(|x| &x.def.id == target).and_then(|x| x.result.as_ref()?.files.as_ref())
-    {
-        msg.push_str(&format!(
-            "\n  {}",
-            janus_model::run::subtasks::FilesSince::of(earlier, now).for_lead(target, lang)
-        ));
-    }
     if !risks.is_empty() {
         msg.push_str(&tr!(lang, "\n  风险：{risks}", "\n  Risks: {risks}"));
     }
     if !arts.is_empty() {
         let arts = arts.join(sep);
         msg.push_str(&tr!(lang, "\n  输出：{arts}", "\n  Outputs: {arts}"));
-    }
-    if verifies.is_some() && matches!(verdict, Some(Verdict::Rejected | Verdict::Inconclusive)) {
-        msg.push_str(&tr!(
-            lang,
-            "\n  返工用 janus.retry 发回有问题的子任务，from 填 {subtask}。",
-            "\n  To rework, send the subtask at fault back with janus.retry, from set to {subtask}."
-        ));
-        let downstream: Vec<_> = st
-            .subtasks
-            .iter()
-            .filter(|d| {
-                matches!(d.status(), SubtaskStatus::Pending | SubtaskStatus::Blocked)
-                    && d.def.deps.iter().any(|dep| dep == subtask)
-                    && d.planned_seq < e.seq
-            })
-            .map(|d| d.def.id.as_str())
-            .collect();
-        if !downstream.is_empty() {
-            let downstream = downstream.join(sep);
-            msg.push_str(&tr!(
-                lang,
-                "\n  受这个判定阻塞的下游：{downstream}",
-                "\n  Downstream blocked by this verdict: {downstream}"
-            ));
-        }
     }
     if !gaps.is_empty() {
         let gaps = gaps.join(lang.item_sep());

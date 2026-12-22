@@ -14,10 +14,19 @@ then asks session/request_permission about it with three options and AIR's title
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
 words and hands nothing in), "hold:<file>"
-(stays at work until FAKE_DIR/<file> exists, then approves), "holdfail:<file>" (the same, then fails) or "rich" (thinks,
+(stays at work until FAKE_DIR/<file> exists, then hands in), "holdfail:<file>" (the same, then fails) or "rich" (thinks,
 publishes a plan and its slash commands, runs a tool that stays in progress for a moment and then reports a file diff,
 reports its context usage and switches its own mode, having first reported twice the mode it runs in as Claude Code
 does at the start of a turn; the prompt response carries token usage). The last outcome repeats.
+A critique (its prompt opens "第 1 轮挑错（C1）" or "Critique, round 1 (C1)") takes its outcomes under its own id, C1, C2
+and so on; without any it finds nothing. An outcome is words separated by spaces: "find" (finds an issue nobody's in
+particular), "find:<subtask>" (one in that subtask's work), "still" (every earlier issue is still there, instead of gone),
+"still:<issue>,<issue>" (those are), "no-basis" (hands in an issue without a basis first, which is refused), "write:<file>"
+(changes a file though it should not), "hold:<file>" (works until FAKE_DIR/<file> exists); or one of "fail", "mute", "slow"
+and the like, as for a subtask. What it handed in is logged ("critique C1 taken|refused").
+What Janus tells the lead before delivery (issues for it, rounds that got nowhere, a conclusion to write again) is logged
+("lead told <json>") and answered with a report at once, by the script's outcomes for "lead-told": "ok",
+"write:<file>" (changes the result first), "hold:<file>", "decline:<issue>" (says with janus.issues why it stays).
 Usage outcomes (for the read-only ledger): "usage" reports three context snapshots and a cost, and its prompt response
 carries 1200 input / 300 output / 1500 total for the main loop plus `_meta.quota.model_usage` rows for the main model
 (1500) and a subagent (500), the shape the Claude Code and Codex runtimes send; "usage-quiet" reports a context snapshot
@@ -89,7 +98,7 @@ demonstration data this way): the outcome "content" works on its subtask as `sub
 `files` it writes and reports as edits with diffs, `commands` of which the last stays in progress while it works,
 `context` and `cost` for a usage snapshot, `permission` to ask for first, `hold` naming a file in FAKE_DIR to wait for,
 `seconds` at work, then a structured result from `summary`, `handoff`, `checks` (evidence, method and passed for each
-criterion in turn), `evidence`, `risks` and `verdict`, with `tokens` as the turn's usage); a lead whose goal starts with a
+criterion in turn), `evidence` and `risks`, with `tokens` as the turn's usage; a critique's entry is `critiques.<the run's goal>.<its id>`, empty when there is none, and it hands in its `found` instead); a lead whose goal starts with a
 key of `goals` works until FAKE_DIR/go-<key> exists and ends with that goal's `report`, `tokens` and `cost`; a Loop titles
 its session `loop_title` and answers a wake with `loops.<first line of its prompt>`, else `loop_default`.
 A session's subtask and criteria are kept in FAKE_DIR (`session-<id>.json`), so a session loaded after a restart
@@ -177,7 +186,7 @@ def tokens(total):
 
 
 CRITERIA = {}  # session id -> acceptance criteria from the subtask prompt
-VERIFIERS = set()  # sessions whose subtask is an independent verification
+CRITICS = set()  # sessions that critique; CRITERIA has the issues they are to answer for
 
 
 METHODS = ["test", "command", "inspection", "reasoning", "unverified"]
@@ -221,9 +230,6 @@ def result(sid=None, unmet=False, methods=None, **fields):
             check["method"] = method
         checks.append(check)
     body = {"summary": "完成", "checks": checks, "risks": []}
-    if sid in VERIFIERS:
-        # A verification says what it found, as its prompt asks.
-        body["verdict"] = "rejected" if unmet else "approved"
     body.update(fields)
     return body
 
@@ -295,6 +301,65 @@ def hand_in(sid, body):
     say(sid, body.get("summary", ""))
 
 
+def report_issues(sid, found, still=()):
+    """Hand in what a critique came to (logged "critique <id> taken|refused"): the issues it `found`, and of the earlier
+    ones its prompt listed, those `still` there."""
+    subtask = SUBTASKS.get(sid, "unknown")
+    earlier = [{"issue": i, "still": i in still} for i in CRITERIA.get(sid, [])]
+    text, err = tool(sid, "report_issues", {"found": found, "earlier": earlier})
+    log(f"critique {subtask} {'refused ' + json.dumps(text, ensure_ascii=False) if err else 'taken'}")
+    say(sid, f"{subtask} 检查完了，发现 {len(found)} 个问题。")
+
+
+def critique(sid, subtask, outcome):
+    """A critique's turn as its outcome's words say (see the module comment); True when cancelled."""
+    found, still = [], []
+    for word in outcome.split():
+        name, _, arg = word.partition(":")
+        if name == "find":
+            issue = {"what": f"{subtask} 发现的第 {len(found) + 1} 个问题", "basis": f"照 {subtask} 的步骤能看到"}
+            found.append(dict(issue, subtask=arg) if arg else issue)
+        elif name == "still":
+            still = arg.split(",") if arg else CRITERIA.get(sid, [])
+        elif name == "no-basis":
+            report_issues(sid, [{"what": "总觉得不对"}], still)
+        elif name == "write":
+            with open(arg, "a") as f:
+                f.write(f"{subtask}\n")
+        elif name == "hold":
+            while not os.path.exists(os.path.join(DIR, arg)):
+                if wait_cancel(0.2):
+                    return True
+    report_issues(sid, found, still)
+    return False
+
+
+def lead_told(sid, text):
+    """The lead's turn on what Janus tells it before delivery, by the script's outcomes for "lead-told"."""
+    log("lead told " + json.dumps(text, ensure_ascii=False))
+    outcome = next_outcome("lead-told")
+    name, _, arg = outcome.partition(":")
+    if name == "hold":
+        while not os.path.exists(os.path.join(DIR, arg)):
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
+    if name == "write":
+        edit(sid, arg, "lead")
+    if name == "decline":
+        tool(sid, "issues", {"decline": [{"issue": arg, "reason": "用户要的就是这样"}]})
+    say(sid, "## 结论\n按现在的成果重写。" + (f"改了 {arg}。" if name == "write" else ""))
+    return {"stopReason": "end_turn"}
+
+
+def edit(sid, name, line):
+    """Append `line` to file `name` in the session's directory, reported as an edit."""
+    with open(name, "a") as f:
+        f.write(line + "\n")
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "tool_call", "toolCallId": f"edit-{name}-{time.time()}", "title": f"Edit {name}", "kind": "edit",
+        "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), name)}], "rawInput": {"file_path": name}}}})
+
+
 def upcoming(subtask):
     """The next scripted outcome for `subtask`, without taking it."""
     steps = json.load(open(os.path.join(DIR, "script.json"))).get(subtask, ["ok"])
@@ -322,10 +387,10 @@ def next_outcome(subtask):
 
 
 def remember(sid, subtask, criteria):
-    """A session's subtask, criteria and whether it verifies, kept in FAKE_DIR: a session loaded by a
+    """A session's subtask, criteria and whether it critiques, kept in FAKE_DIR: a session loaded by a
     later process (session/load after a restart) continues the same subtask without being told it again."""
     with open(os.path.join(DIR, f"session-{sid}.json"), "w") as f:
-        json.dump({"subtask": subtask, "criteria": criteria, "verifier": sid in VERIFIERS}, f, ensure_ascii=False)
+        json.dump({"subtask": subtask, "criteria": criteria, "critic": sid in CRITICS}, f, ensure_ascii=False)
 
 
 def remembered(sid):
@@ -579,6 +644,9 @@ def content_turn(sid, subtask, d):
         upd({"sessionUpdate": "tool_call_update", "toolCallId": f"run-{subtask}-{len(commands) - 1}", "status": "completed",
              "rawOutput": commands[-1].get("output", "")})
     show_plan(len(plan))
+    if sid in CRITICS:
+        report_issues(sid, d.get("found", []), d.get("still", []))
+        return {"stopReason": "end_turn", "usage": tokens(d.get("tokens", 1500))}
     given = d.get("checks") or []
     checks = []
     for i in range(len(CRITERIA.get(sid, []))):
@@ -587,9 +655,8 @@ def content_turn(sid, subtask, d):
                        "evidence": g.get("evidence", "")})
     body = {"summary": d.get("summary", ""), "checks": checks, "evidence": d.get("evidence", []),
             "risks": d.get("risks", [])}
-    for k in ("handoff", "verdict"):
-        if d.get(k):
-            body[k] = d[k]
+    if d.get("handoff"):
+        body["handoff"] = d["handoff"]
     hand_in(sid, body)
     return {"stopReason": "end_turn", "usage": tokens(d.get("tokens", 1500))}
 
@@ -682,6 +749,9 @@ def prompt(msg):
             with open(os.path.join(DIR, "team.json")) as f:
                 _, err = tool(sid, "propose_employees", {"employees": json.load(f)})
             log(f"propose {'refused' if err else 'taken'}")
+        w = re.search(r"\[write (\S+)\]", text)
+        if w:
+            edit(sid, w.group(1), "chat")
         if "[artifact]" in text:
             publish_artifact(sid)
         if "[fail]" in text:
@@ -709,6 +779,8 @@ def prompt(msg):
                     return {"stopReason": "cancelled"}
         say(sid, open(go).read() if os.path.exists(go) else "## 结论\n核对过了，按现在的结果交付。")
         return {"stopReason": "end_turn"}
+    if text.startswith("[Janus] ") and re.search(r"这一轮的最后一条回复是交付报告|The last reply of this turn is the delivery report", text):
+        return lead_told(sid, text)
     refuse = os.path.join(DIR, "goal-refuse")
     if os.path.exists(refuse) and text.startswith("/goal "):
         # Claude Code in a folder it does not trust turns /goal away, once.
@@ -808,14 +880,10 @@ def prompt(msg):
         say(sid, given["report"])
         return {"stopReason": "end_turn", "usage": tokens(given.get("tokens", 1500))}
     w = re.search(r"\[write (\S+)\]", text)
-    if w and not subtask_of(text):
+    if w and not subtask_of(text) and not critique_of(text):
         # A follow-up asking for a file: written in the session's directory, the turn ends.
-        with open(w.group(1), "a") as f:
-            f.write("follow-up\n")
         # Reported like any edit, so Janus knows of it without Git too.
-        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-            "sessionUpdate": "tool_call", "toolCallId": f"follow-up-{w.group(1)}", "title": f"Edit {w.group(1)}", "kind": "edit",
-            "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), w.group(1))}], "rawInput": {"file_path": w.group(1)}}}})
+        edit(sid, w.group(1), "follow-up")
         if "[commit]" in text:
             # Asked to commit: the agent commits in its own checkout (a worktree's detached HEAD).
             import subprocess
@@ -823,20 +891,26 @@ def prompt(msg):
             subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", "commit", "-q", "-m", "follow-up"], check=True)
         say(sid, f"已写 {w.group(1)}")
         return {"stopReason": "end_turn"}
-    m = subtask_of(text)
+    looked = critique_of(text)
+    m = looked or subtask_of(text)
     known = remembered(sid)
     subtask = m or SUBTASKS.get(sid, known.get("subtask", "unknown"))
     SUBTASKS[sid] = subtask
-    c = re.search(r"(?:验收标准：|Acceptance criteria:)\n((?:- .*\n?)+)", text) if m else None
+    if looked or known.get("critic"):
+        CRITICS.add(sid)
+    if looked:
+        listed = re.search(r"(?:还没解决的问题，|Issues not resolved yet\.).*\n((?:(?:- |  ).*\n?)+)", text)
+        CRITERIA[sid] = re.findall(r"^- (I\d+)", listed.group(1), re.M) if listed else []
+    c = re.search(r"(?:验收标准：|Acceptance criteria:)\n((?:- .*\n?)+)", text) if m and not looked else None
     if c:
         CRITERIA[sid] = [line[2:].strip() for line in c.group(1).splitlines() if line.startswith("- ")]
     elif sid not in CRITERIA and known.get("criteria"):
         CRITERIA[sid] = known["criteria"]
-    if re.search(r"独立验证：你验证子任务|Independent verification: you verify subtask", text) if m else known.get("verifier"):
-        VERIFIERS.add(sid)
     if m:
         remember(sid, subtask, CRITERIA.get(sid, []))
     outcome = next_outcome(subtask)
+    if sid in CRITICS and outcome.split(":")[0].split(" ")[0] in ("ok", "find", "still", "no-basis", "write", "hold"):
+        return {"stopReason": "cancelled" if critique(sid, subtask, outcome) else "end_turn"}
     if outcome in ("usage", "usage-quiet", "usage-turns"):
         if outcome == "usage-quiet":
             # Context only: this session never reports tokens, so its usage stays 「未上报」.
@@ -869,6 +943,8 @@ def prompt(msg):
             os._exit(1)
         hand_in(sid, result(sid))
         return {"stopReason": "end_turn", "usage": tokens(1500)}
+    if outcome == "content" and sid in CRITICS:
+        return content_turn(sid, subtask, next((ids.get(subtask, {}) for goal, ids in content()["critiques"].items() if goal in text), {}))
     if outcome == "content":
         return content_turn(sid, subtask, content()["subtasks"][subtask])
     if outcome.startswith("holdfail:"):
@@ -1063,28 +1139,14 @@ def prompt(msg):
                         risks=["空字符串边界尚未压测"]))
         return {"stopReason": "end_turn", "usage": tokens(1200)}
     if outcome.startswith("hold:"):
-        # Stays at work until FAKE_DIR/<name> exists, then approves, or rejects with
-        # "hold:<name>:reject" (a verification still running while its target is reworked).
+        # Stays at work until FAKE_DIR/<name> exists, then hands in as "ok", or by the outcome after
+        # it ("hold:<name>:unmet").
         _, name, *then = outcome.split(":")
         gate = os.path.join(DIR, name)
         while not os.path.exists(gate):
             if wait_cancel(0.2):
                 return {"stopReason": "cancelled"}
-        outcome = then[0] if then else "approve"
-    if outcome == "reject":
-        checks = [{"passed": False, "method": "test", "evidence": "运行 cargo test 复现空输入崩溃"}
-                  for _ in CRITERIA.get(sid, [])]
-        body = {"summary": f"{subtask} 完成独立检查", "verdict": "rejected", "checks": checks,
-                "evidence": ["cargo test parse_empty panic"], "risks": ["空输入直接崩溃"]}
-        hand_in(sid, body)
-        return {"stopReason": "end_turn", "usage": tokens(800)}
-    if outcome == "approve":
-        checks = [{"passed": True, "method": "test", "evidence": "运行 cargo test 全部通过"}
-                  for _ in CRITERIA.get(sid, [])]
-        body = {"summary": f"{subtask} 独立验证通过", "verdict": "approved", "checks": checks,
-                "evidence": ["cargo test 0 failed"], "risks": []}
-        hand_in(sid, body)
-        return {"stopReason": "end_turn", "usage": tokens(600)}
+        outcome = then[0] if then else "ok"
     if outcome == "rich":
         def upd(u):
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
@@ -1158,6 +1220,12 @@ CHATS = set()  # session ids of chats with one digital employee: their prompts a
 def subtask_of(text):
     """The subtask id a subtask prompt gives, in either language ("你的子任务 T1：" / "Your subtask T1:")."""
     m = re.search(r"你的子任务 (\S+)：|Your subtask (\S+):", text)
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def critique_of(text):
+    """The id a critique's prompt gives, in either language; None for any other prompt."""
+    m = re.search(r"^第 \d+ 轮挑错（(\S+)）|^Critique, round \d+ \((\S+)\)", text)
     return (m.group(1) or m.group(2)) if m else None
 
 

@@ -11,8 +11,10 @@ use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
+use janus_model::run::critique::Critiques;
 use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::evidence::Summary;
+use janus_model::run::issues::{Issue, Standing};
 use janus_model::run::status::SubtaskStatus;
 use serde_json::Value;
 use serde_json::json;
@@ -66,8 +68,8 @@ impl Runs {
             let owns = t.def.owns.join(sep);
             out.push(tr!(lang, "负责的文件：{owns}", "Owns: {owns}"));
         }
-        if let Some(v) = &t.def.verifies {
-            out.push(tr!(lang, "独立验证：{v}", "Independently verifies: {v}"));
+        if t.def.critiqued {
+            out.push(lang.pick("完成后先挑错，再开始它的下游", "Critiqued before its downstream starts").to_string());
         }
         if let Some(c) = &t.def.continues {
             out.push(tr!(lang, "续接会话：{c}", "Continues the session of: {c}"));
@@ -85,7 +87,7 @@ impl Runs {
         if let Some(r) = &t.result {
             out.extend(result_lines(t, r, lang));
         }
-        out.extend(verifier_lines(&st, &events, subtask, lang));
+        out.extend(issue_lines(&run.critiques.lock().unwrap(), subtask, lang));
         if !t.amendments.is_empty() {
             let amendments = t.amendments.join(lang.item_sep());
             out.push(tr!(
@@ -94,7 +96,7 @@ impl Runs {
                 "The lead's revisions (these stand): {amendments}"
             ));
         }
-        if let Some(v) = verification_output(&events, subtask).filter(|_| t.status() != SubtaskStatus::Succeeded) {
+        if let Some(v) = unmet_criteria(&events, subtask) {
             out.push(tr!(lang, "最近一次没通过验收核对：\n{v}", "Last failed acceptance check:\n{v}"));
         }
         if let Some(e) = events
@@ -239,16 +241,12 @@ fn bullets(items: &[String], indent: &str) -> String {
     items.iter().map(|x| format!("{indent}- {x}")).collect::<Vec<_>>().join("\n")
 }
 
-/// What a subtask handed in: its summary and verdict, its handoff, its checks against its
+/// What a subtask handed in: its summary, its handoff, its checks against its
 /// criteria, and the evidence and risks it reported.
 fn result_lines(t: &Subtask, r: &SubtaskResult, lang: Lang) -> Vec<String> {
     let mut out = vec![];
     let summary = &r.summary;
     out.push(tr!(lang, "结果：{summary}", "Result: {summary}"));
-    if let Some(vd) = t.verdict() {
-        let label = vd.label_in(lang);
-        out.push(tr!(lang, "验证判定：{label}", "Verdict: {label}"));
-    }
     if let Some(h) = &r.handoff {
         out.push(tr!(lang, "交接说明：{h}", "Handoff: {h}"));
     }
@@ -272,39 +270,31 @@ fn result_lines(t: &Subtask, r: &SubtaskResult, lang: Lang) -> Vec<String> {
     out
 }
 
-/// Those who verified `subtask` independently: their own conclusion, kept apart from the
-/// evidence the executor reported.
-fn verifier_lines(st: &RunState, events: &[Event], subtask: &str, lang: Lang) -> Vec<String> {
-    let mut out = vec![];
-    for v in st.subtasks.iter().filter(|v| v.def.verifies.as_deref() == Some(subtask)) {
-        let verdict_tag = v
-            .verdict()
-            .map(|vd| {
-                let label = vd.label_in(lang);
-                tr!(lang, " · 判定「{label}」", " · verdict \"{label}\"")
-            })
-            .unwrap_or_default();
-        let (id, status) = (&v.def.id, v.status().label_in(lang));
-        out.push(tr!(
-            lang,
-            "独立验证 {id}：{status}{verdict_tag}",
-            "Independent verification {id}: {status}{verdict_tag}"
-        ));
-        if let Some(r) = &v.result {
-            out.push(format!("  {}", r.summary));
-            for c in &r.checks {
-                out.push(format!("  {}", c.line(lang)));
-            }
-            if !r.evidence.is_empty() {
-                let evidence = bullets(&r.evidence, "  ");
-                out.push(tr!(lang, "  独立证据：\n{evidence}", "  Its own evidence:\n{evidence}"));
-            }
-        }
-        if let Some(f) = verification_output(events, &v.def.id).filter(|_| v.status() != SubtaskStatus::Succeeded) {
-            out.push(tr!(lang, "  没通过核对：\n{f}", "  Failed its check:\n{f}"));
-        }
+/// The issues in `subtask`'s work, resolved ones as well; for a critique, the ones it found.
+fn issue_lines(critiques: &Critiques, subtask: &str, lang: Lang) -> Option<String> {
+    let about = |i: &&Issue| [&i.subtask, &i.critique].contains(&&Some(subtask.to_string()));
+    let lines: Vec<String> = critiques
+        .issues
+        .all()
+        .iter()
+        .filter(about)
+        .map(|i| {
+            let (id, stands, what, basis) = (&i.id, stands(i, lang), &i.what, &i.basis);
+            tr!(lang, "- {id}（{stands}）：{what}\n  依据：{basis}", "- {id} ({stands}): {what}\n  Basis: {basis}")
+        })
+        .collect();
+    let lines = (!lines.is_empty()).then(|| lines.join("\n"))?;
+    Some(tr!(lang, "问题：\n{lines}", "Issues:\n{lines}"))
+}
+
+/// Where an issue stands, in a word.
+pub fn stands(i: &Issue, lang: Lang) -> &'static str {
+    match i.standing() {
+        Standing::Resolved => lang.pick("已解决", "resolved"),
+        Standing::Accepted => lang.pick("用户已接受", "accepted by the user"),
+        Standing::Declined => lang.pick("没解决，写明不改", "unresolved, stays as it is"),
+        Standing::Open => lang.pick("没解决", "unresolved"),
     }
-    out
 }
 
 /// A conflict another subtask's edit found with `subtask`: recorded on that one, seen on both.
@@ -370,15 +360,15 @@ fn talk_line(e: &Event, subtask: &str, lang: Lang) -> Option<String> {
     }
 }
 
-/// Why `subtask`'s last result did not pass its acceptance check, one line per gap; none once a later
-/// result passed or the subtask was sent back. Read from the events, so a restart keeps it.
-fn verification_output(events: &[Event], subtask: &str) -> Option<String> {
+/// Why `subtask`'s last result did not pass its acceptance check, one line per gap; none once it
+/// succeeded or was sent back. Read from the events, so a restart keeps it.
+fn unmet_criteria(events: &[Event], subtask: &str) -> Option<String> {
     let last = events.iter().rev().filter(|e| e.subtask.as_deref() == Some(subtask)).find(|e| {
-        matches!(e.kind(), EventKind::VerificationFailed | EventKind::VerificationPassed | EventKind::SubtaskReopened)
+        matches!(e.kind(), EventKind::SubtaskFailed | EventKind::SubtaskSucceeded | EventKind::SubtaskReopened)
     })?;
-    let failures =
-        last.data.as_ref().filter(|_| last.kind() == EventKind::VerificationFailed)?["failures"].as_array()?;
-    Some(failures.iter().filter_map(Value::as_str).map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"))
+    let failures = last.data.as_ref()?["failures"].as_array()?;
+    let lines: Vec<String> = failures.iter().filter_map(Value::as_str).map(|f| format!("- {f}")).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 #[cfg(test)]
@@ -410,7 +400,7 @@ mod tests {
             "id": "T1", "title": "Build", "accept": ["tests pass", "docs updated"],
         }))
         .unwrap();
-        let t = Subtask::new(def, "m1".into(), 1);
+        let t = Subtask::new(def, "m1".into());
         let r = SubtaskResult {
             summary: "Built it".into(),
             handoff: Some("See NOTES.md".into()),
@@ -419,7 +409,6 @@ mod tests {
             checks: vec![janus_model::run::evidence::Check::from_json(&json!({
                 "criterion": "tests pass", "passed": true, "evidence": "cargo test", "method": "test",
             }))],
-            ..Default::default()
         };
         let lines = result_lines(&t, &r, Lang::En);
         assert_eq!(lines[0], "Result: Built it");
@@ -465,42 +454,32 @@ mod tests {
         assert_eq!(line(event("tool.call", "T1", json!({}))), None);
     }
 
-    /// Each subtask verifying this one adds its status and verdict, its own summary, checks and
-    /// evidence; one that did not succeed also says what failed its check. Others add nothing.
+    /// A subtask's detail lists the issues found in its work with where each stands; a critique's,
+    /// the ones it found. Why one stays as it is is not in it: that goes to the person.
     #[test]
-    fn each_verification_of_a_subtask_says_how_it_went() {
-        let def = |id: &str, verifies: &str| -> SubtaskDef {
-            serde_json::from_value(json!({ "id": id, "title": id, "verifies": verifies })).unwrap()
-        };
-        let mut approved = Subtask::new(def("V1", "T1"), "m2".into(), 1);
-        approved.phase = SubtaskPhase::Succeeded { seq: Some(3) };
-        approved.result = Some(SubtaskResult {
-            summary: "Reproduced it".into(),
-            evidence: vec!["python3 calc.py".into()],
-            verdict: Some(janus_model::run::evidence::SaidVerdict::Known(
-                janus_model::run::evidence::Verdict::Approved,
-            )),
-            ..Default::default()
-        });
-        let mut failed = Subtask::new(def("V2", "T1"), "m3".into(), 1);
-        failed.phase = SubtaskPhase::Failed;
-        let other = Subtask::new(def("V3", "T9"), "m3".into(), 1);
-        let st = RunState { subtasks: vec![approved, failed, other], ..Default::default() };
-        let events = [
-            event("verification.failed", "V2", json!({ "failures": ["make check exited 2"] })),
-            event("verification.failed", "V1", json!({ "failures": ["not shown: V1 succeeded"] })),
-        ];
-        let lines = verifier_lines(&st, &events, "T1", Lang::En);
+    fn a_subtask_lists_its_issues() {
+        let mut log = janus_model::testkit::Log::default();
+        for (id, subtask) in [("I1", "T1"), ("I2", "T1"), ("I3", "T2")] {
+            let data = json!({ "id": id, "what": format!("{id} is wrong"), "basis": "run it", "subtask": subtask, "critique": "C1" });
+            log.add(janus_model::testkit::ev("issue.raised").data(data));
+        }
+        log.add(janus_model::testkit::ev("issue.resolved").data(json!({ "id": "I1", "critique": "C2" })));
+        log.add(janus_model::testkit::ev("issue.declined").data(json!({ "id": "I2", "reason": "by design" })));
+        let critiques = Critiques::of(&log.events);
         assert_eq!(
-            lines,
-            [
-                "Independent verification V1: done · verdict \"approved\"",
-                "  Reproduced it",
-                "  Its own evidence:\n  - python3 calc.py",
-                "Independent verification V2: failed",
-                "  Failed its check:\n- make check exited 2",
-            ]
+            issue_lines(&critiques, "T1", Lang::En).unwrap(),
+            "Issues:\n- I1 (resolved): I1 is wrong\n  Basis: run it\n- I2 (unresolved, stays as it is): I2 is wrong\n  Basis: run it"
         );
-        assert!(verifier_lines(&st, &events, "T2", Lang::En).is_empty());
+        assert_eq!(issue_lines(&critiques, "C1", Lang::En).unwrap().lines().count(), 7);
+        assert_eq!(issue_lines(&critiques, "T3", Lang::En), None);
+    }
+
+    /// What a failed result left unmet shows until the subtask is sent back or succeeds.
+    #[test]
+    fn unmet_criteria_show_until_the_subtask_goes_on() {
+        let failed = event("subtask.failed", "T1", json!({ "failures": ["make check exited 2"] }));
+        assert_eq!(unmet_criteria(std::slice::from_ref(&failed), "T1").as_deref(), Some("- make check exited 2"));
+        assert_eq!(unmet_criteria(&[failed, event("subtask.reopened", "T1", json!({}))], "T1"), None);
+        assert_eq!(unmet_criteria(&[event("subtask.failed", "T1", json!({ "failures": [] }))], "T1"), None);
     }
 }

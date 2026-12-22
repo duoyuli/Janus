@@ -5,21 +5,13 @@
 use super::*;
 
 /// Every criterion records how it was checked. The board message, `janus.board` and the
-/// delivery keep all checks, all evidence and the independent verification, and a restart
-/// reads the same values back from the event log.
+/// delivery keep all checks and all evidence, and a restart reads the same values back from the event log.
 #[tokio::test(flavor = "multi_thread")]
 async fn evidence_methods_are_summarised_and_survive_a_restart() {
-    let h = harness("evidence", &[("lead", false), ("m1", true), ("m2", true)], json!({ "T1": ["methods"] }));
+    let h = harness("evidence", &[("lead", false), ("m1", true)], json!({ "T1": ["methods"] }));
     let accept = json!(["结果一写清楚", "结果二写清楚", "结果三写清楚", "结果四写清楚", "结果五写清楚"]);
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({ "accept": accept })),
-            subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["独立核对 T1"] }))
-        ]),
-    )
-    .await;
-    wait_until(&h.runs, &run, "V1", |e| subtask_event(e, "subtask.succeeded", "V1")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({ "accept": accept }))])).await;
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.runs, &run);
     let submitted =
         evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1")).unwrap();
@@ -35,7 +27,7 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
         "every method reaches the event log"
     );
 
-    // The board message: totals, method counts, the reminders and the independent verification.
+    // The board message: totals, method counts and the reminders.
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[完成] T1"), "{board}");
     assert!(board.contains("验收标准：5 条，通过 5 条"), "{board}");
@@ -44,9 +36,8 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
         board.contains("提醒（不影响是否通过）") && board.contains("推理判断") && board.contains("未核实"),
         "{board}"
     );
-    assert!(board.contains("独立验证：V1 判定「通过」"), "{board}");
 
-    // `janus.board` on T1: each criterion with its method, and the verifier's own result apart.
+    // `janus.board` on T1: each criterion with its method.
     let (detail, _) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(
         detail.contains("✓ [测试]")
@@ -55,7 +46,6 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
             && detail.contains("✓ [未核实]"),
         "{detail}"
     );
-    assert!(detail.contains("独立验证 V1：已完成"), "{detail}");
 
     // The process goes away; the board is rebuilt from the event log.
     stop_runs(&h.runs).await;
@@ -76,8 +66,6 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     assert_eq!((t1["criteria"].as_u64(), t1["passed"].as_u64()), (Some(5), Some(5)), "{t1}");
     assert_eq!(t1["methods"].as_array().unwrap().len(), 5, "{t1}");
     assert_eq!(t1["checks"].as_array().unwrap().len(), 5, "every check is kept: {t1}");
-    assert_eq!(t1["verifications"][0]["subtask"], "V1");
-    assert_eq!(t1["verifications"][0]["passed"], true);
     // All three pieces of subtask-level evidence, not only the first.
     let texts: Vec<&str> = d["evidence"]
         .as_array()
@@ -130,53 +118,6 @@ async fn an_illegal_evidence_method_is_refused_when_handed_in() {
         "no method is 「未说明」, not a failure: {:?}",
         done.data
     );
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A verification hears whether the files are still those the verified subtask handed its result in
-/// on: the same files give its checks the same results, so it reruns only what its verdict needs.
-/// Files changed in between are named, and the lead reads on the board which it was.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_verification_knows_whether_the_files_changed_since_the_result() {
-    let h = harness(
-        "evidence-files",
-        &[("lead", false), ("m1", true), ("m2", true), ("m3", true)],
-        json!({ "T1": ["write:a.txt"], "T2": ["write:b.txt"], "V1": ["approve"], "V2": ["approve"] }),
-    );
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({})),
-            subtask("V1", "m2", json!({ "verifies": "T1" })),
-            subtask("T2", "m1", json!({ "deps": ["V1"] })),
-            subtask("V2", "m3", json!({ "verifies": "T1", "deps": ["T2"] }))
-        ]),
-    )
-    .await;
-    wait_until(&h.runs, &run, "both verified", |e| {
-        subtask_event(e, "subtask.succeeded", "V1") && subtask_event(e, "subtask.succeeded", "V2")
-    })
-    .await;
-    let evs = events(&h.runs, &run);
-    let prompt = |subtask: &str| {
-        evs.iter()
-            .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some(subtask))
-            .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
-            .unwrap()
-    };
-    let submitted =
-        evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T1")).unwrap();
-    assert!(
-        submitted.data.as_ref().unwrap()["files"]["files"]["a.txt"].is_string(),
-        "the files T1 handed in are on record"
-    );
-    assert!(prompt("V1").contains("和 T1 提交结果时完全相同"), "{}", prompt("V1"));
-    let v2 = prompt("V2");
-    assert!(v2.contains("T1 提交结果之后又有变化") && v2.contains("b.txt"), "{v2}");
-    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
-    assert!(board.contains("核对时的文件和 T1 提交结果时相同"), "{board}");
-    assert!(board.contains("核对时的文件和 T1 提交结果时不同（改了 b.txt）"), "{board}");
-    finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

@@ -27,7 +27,7 @@ use janus_base::lang::Lang;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::run::event_data::ReopenReason;
+use janus_model::run::event_data::{ReopenReason, failures_in};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -518,8 +518,8 @@ pub enum AttemptKind {
     /// The first attempt at a subtask that does the work.
     #[default]
     Work,
-    /// Any attempt of an independent verification (`verifies`), its re-checks too.
-    Verify,
+    /// Finding fault with the work (`run::critique`).
+    Critique,
     /// The work again: a retry after a failure, or the lead sending it back (`janus.retry`).
     Rework,
 }
@@ -530,7 +530,7 @@ pub enum AttemptKind {
 #[serde(rename_all = "camelCase")]
 pub struct TimeSplit {
     pub work_ms: i64,
-    pub verify_ms: i64,
+    pub critique_ms: i64,
     pub rework_ms: i64,
     /// From the first attempt's start to the last one's end.
     pub span_ms: i64,
@@ -797,8 +797,8 @@ struct Scan {
     order: Vec<String>,
     attempts: HashMap<(String, i64), AttemptBuild>,
     attempt_order: Vec<(String, i64)>,
-    /// Subtasks that verify another one (`verifies`).
-    verifiers: HashSet<String>,
+    /// The critiques on the board.
+    critiques: HashSet<String>,
     subtasks: Vec<String>,
     subtask_span: HashMap<String, (i64, i64)>,
     waits: Vec<Wait>,
@@ -854,19 +854,14 @@ impl Scan {
                 }
             }
             EventKind::AttemptFailed => {
-                self.attempt_ended(e, AttemptState::Failed, data["error"].as_str().map(str::to_owned))
+                let state = match failures_in(data).is_empty() {
+                    true => AttemptState::Failed,
+                    false => AttemptState::VerificationFailed,
+                };
+                self.attempt_ended(e, state, data["error"].as_str().map(str::to_owned))
             }
             EventKind::AttemptLateResult => {
                 self.attempt_ended(e, AttemptState::Expired, Some("过期尝试的结果被忽略，用量照常计入".into()))
-            }
-            EventKind::VerificationFailed => {
-                let failures: Vec<&str> =
-                    data["failures"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-                self.attempt_ended(
-                    e,
-                    AttemptState::VerificationFailed,
-                    (!failures.is_empty()).then(|| failures.join("；")),
-                );
             }
             EventKind::SubtaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
             EventKind::SubtaskFailed => {
@@ -888,12 +883,18 @@ impl Scan {
                 }
             }
             EventKind::RunCancelled => self.run_cancelled = Some(self.run_cancelled.map_or(e.ts, |at| at.min(e.ts))),
+            EventKind::CritiqueOpened => {
+                for id in data["subtasks"].as_array().into_iter().flatten().filter_map(|t| t["id"].as_str()) {
+                    self.note_subtask(id);
+                    self.critiques.insert(id.to_string());
+                }
+            }
             EventKind::OrchestrationAccepted => {
                 for t in data["subtasks"].as_array().into_iter().flatten() {
                     if let Some(id) = t["id"].as_str() {
                         self.note_subtask(id);
-                        if t["verifies"].as_str().is_some_and(|v| !v.is_empty()) {
-                            self.verifiers.insert(id.to_string());
+                        if t["critique"].is_object() {
+                            self.critiques.insert(id.to_string());
                         }
                     }
                     if let Some(member) = t["member"].as_str() {
@@ -1135,15 +1136,15 @@ impl Scan {
                 Scope::over(actor, sessions.iter().filter(|s| s.actor == *actor), None, wait_of(&|w| w.actor == *actor))
             })
             .collect();
-        // What each attempt's time went to, in the order they started: a verification's are all
-        // checking; the first attempt at a subtask is work, any later one rework, except one that
+        // What each attempt's time went to, in the order they started: a critique's are all
+        // finding fault; the first attempt at a subtask is work, any later one rework, except one that
         // only went on after a restart, which is whatever the attempt before it was.
         let mut kinds: HashMap<(String, i64), AttemptKind> = HashMap::new();
         let mut last: HashMap<&str, AttemptKind> = HashMap::new();
         for key in &self.attempt_order {
             let Some(b) = self.attempts.get(key) else { continue };
-            let kind = if self.verifiers.contains(&b.subtask) {
-                AttemptKind::Verify
+            let kind = if self.critiques.contains(&b.subtask) {
+                AttemptKind::Critique
             } else if b.restarted {
                 last.get(b.subtask.as_str()).copied().unwrap_or_default()
             } else if b.n > 1 || b.sent_back {
@@ -1206,7 +1207,7 @@ fn time_split(attempts: &[Attempt]) -> TimeSplit {
         let ms = a.duration_ms.unwrap_or_default();
         match a.kind {
             AttemptKind::Work => t.work_ms += ms,
-            AttemptKind::Verify => t.verify_ms += ms,
+            AttemptKind::Critique => t.critique_ms += ms,
             AttemptKind::Rework => t.rework_ms += ms,
         }
     }

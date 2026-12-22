@@ -120,7 +120,7 @@ pub struct SubtaskPage {
     pub trace: Vec<TraceRow>,
     /// The subtasks that wait on it.
     pub downstream: Vec<String>,
-    /// 「负责 a、b · 独立验证 T1」, empty when it owns and verifies nothing.
+    /// 「负责 a、b · 做完先挑错」, empty when there is nothing to say of it.
     pub structure: String,
     /// Its latest attempt's setting: Agent, isolation, session and working directory.
     pub env: Vec<Line>,
@@ -185,20 +185,18 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::RunPaused | EventKind::QuotaRanOut => "pause",
         EventKind::RunResumed | EventKind::AttemptStarted | EventKind::QuotaSettled => "start",
         EventKind::SubtaskReady => "next",
-        EventKind::SubtaskAssigned => "assign",
-        EventKind::AttemptFailed
-        | EventKind::ApprovalDenied
-        | EventKind::SubtaskFailed
-        | EventKind::VerificationFailed
-        | EventKind::RunFailed => "fail",
+        EventKind::SubtaskAssigned | EventKind::CritiqueOpened => "assign",
+        EventKind::AttemptFailed | EventKind::ApprovalDenied | EventKind::SubtaskFailed | EventKind::RunFailed => {
+            "fail"
+        }
         EventKind::SubtaskRetryScheduled | EventKind::RunRecovered | EventKind::SessionHandedBack => "retry",
-        EventKind::SubtaskReopened => "reopen",
+        EventKind::SubtaskReopened | EventKind::IssueSentBack => "reopen",
         EventKind::ResultSubmitted => "submit",
         EventKind::SubtaskSucceeded
         | EventKind::ApprovalGranted
         | EventKind::RunAccepted
         | EventKind::RunMerged
-        | EventKind::VerificationPassed
+        | EventKind::IssueResolved
         | EventKind::ToolCompleted => "done",
         EventKind::OutputCreated | EventKind::ArtifactPublished => "output",
         EventKind::ContextHandoff => "handoff",
@@ -212,14 +210,14 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::RunDelivered => "delivered",
         EventKind::SubtaskBlocked => "blocked",
         EventKind::SubtaskSkippedByDecision | EventKind::SessionPrompt => "forward",
-        EventKind::VerificationStarted | EventKind::SessionParked => "waiting",
+        EventKind::SessionParked => "waiting",
         EventKind::ToolCall | EventKind::ToolStarted => "tool",
         EventKind::MessageRouted | EventKind::MessageDelivered | EventKind::SessionMoved => "route",
         EventKind::MemberMessage => "quote",
         EventKind::SessionTakenOver => "hand",
         EventKind::SessionInterrupted => "interrupt",
-        EventKind::SubtaskConflict => "warning",
-        EventKind::LeadStalled | EventKind::SubtaskStalled => "stall",
+        EventKind::SubtaskConflict | EventKind::IssueRaised => "warning",
+        EventKind::LeadStalled | EventKind::SubtaskStalled | EventKind::CritiqueStalled => "stall",
         EventKind::SubtaskSplitRequested => "split",
         _ => "dot",
     };
@@ -248,6 +246,8 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::SubtaskConflict
         | EventKind::LeadStalled
         | EventKind::SubtaskStalled
+        | EventKind::CritiqueStalled
+        | EventKind::IssueRaised
         | EventKind::SubtaskSplitRequested => Some(Tone::Amber),
         EventKind::AttemptFailed
         | EventKind::ApprovalDenied
@@ -540,36 +540,15 @@ fn summary(
     lines.join("\n")
 }
 
-/// One subtask in the copied checklist: criteria passed, evidence, and who verified it.
+/// One subtask in the copied checklist: criteria passed and evidence.
 fn checklist_line(a: &AcceptanceRow, w: &Words) -> String {
     let l = w.lang;
-    let verified: Vec<String> = a
-        .verifications
-        .iter()
-        .map(|v| {
-            let subtask = text(&v["subtask"]);
-            if v["passed"] == true {
-                tr!(l, "{subtask} 通过", "{subtask} passed")
-            } else {
-                let label = text(&v["label"]);
-                tr!(l, "{subtask} 未确认（{label}）", "{subtask} unconfirmed ({label})")
-            }
-        })
-        .collect();
     let (subtask, passed, criteria, counts) = (&a.subtask, a.passed, a.criteria, &a.counts);
-    let mut line = tr!(
+    tr!(
         l,
         "- {subtask}：通过 {passed}/{criteria} · 证据：{counts}",
         "- {subtask}: passed {passed} of {criteria} · Evidence: {counts}"
-    );
-    if !verified.is_empty() {
-        line.push_str(l.pick(" · 独立验证：", " · Independent verification: "));
-        line.push_str(&verified.join(w.and()));
-    }
-    if a.unverified {
-        line.push_str(l.pick(" · 没有独立验证", " · No independent verification"));
-    }
-    line
+    )
 }
 
 /// The round's diff to review, the deliverables that are not it, and the lead's reports.
@@ -656,9 +635,11 @@ fn subtask_page(
         let owns = t.owns.join(w.and());
         structure.push(tr!(l, "负责 {owns}", "Owns {owns}"));
     }
-    if !t.verifies.is_empty() {
-        let v = &t.verifies;
-        structure.push(tr!(l, "独立验证 {v}", "Independently verifies {v}"));
+    if let Some(c) = &t.critique {
+        structure.push(w.critique_of(c));
+    }
+    if t.critiqued {
+        structure.push(l.pick("做完先挑错，下游等它", "Critiqued once done, before what depends on it starts").into());
     }
     let null = Value::Null;
     let started = traces.started.get(id).unwrap_or(&null);

@@ -14,6 +14,7 @@ use janus_base::text::{clip, span};
 use janus_base::tr;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
 use janus_model::record::RecordKind;
+use janus_model::run::critique::Critique;
 use janus_model::session::status::MemberStatus;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
@@ -137,6 +138,15 @@ impl Words {
         self.lang.pick("；", " · ")
     }
 
+    /// What a critique looks at, and which round it is: 「挑 T1 的错 · 第 2 轮」.
+    pub fn critique_of(&self, c: &Critique) -> String {
+        let (l, n) = (self.lang, c.round);
+        match &c.target {
+            Some(t) => tr!(l, "挑 {t} 的错 · 第 {n} 轮", "Critiques {t} · round {n}"),
+            None => tr!(l, "挑整个成果的错 · 第 {n} 轮", "Critiques the whole result · round {n}"),
+        }
+    }
+
     /// A subtask's status in a word or two, as its pill reads.
     pub fn subtask_status(&self, s: super::SubtaskShown) -> String {
         use super::SubtaskShown::*;
@@ -150,8 +160,6 @@ impl Words {
             WaitingForApproval => l.pick("等你审批", "Needs approval"),
             Blocked => l.pick("上游出错", "Upstream failed"),
             SkippedByDecision => l.pick("负责人取消", "Cancelled by lead"),
-            Verifying => l.pick("核对中", "Verifying"),
-            VerificationFailed => l.pick("验收没通过", "Acceptance failed"),
             Succeeded => l.pick("已完成", "Completed"),
             Failed => l.pick("失败", "Failed"),
             Cancelled => l.pick("已取消", "Cancelled"),
@@ -166,8 +174,7 @@ impl Words {
             Pending | Ready | SkippedByDecision | Cancelled => Tone::Gray,
             Assigned | Running => Tone::Blue,
             WaitingForInput | WaitingForApproval | Blocked => Tone::Amber,
-            Verifying => Tone::Violet,
-            VerificationFailed | Failed => Tone::Red,
+            Failed => Tone::Red,
             Succeeded => Tone::Green,
         };
         Pill { text: self.subtask_status(s), tone }
@@ -225,9 +232,12 @@ impl Words {
         use super::SubtaskShown;
         use janus_model::record::status::RecordStatus;
         let l = self.lang;
-        let succeeded = |d: &String| st.subtasks.iter().any(|u| &u.id == d && u.status == SubtaskShown::Succeeded);
+        let ready = |d: &String| {
+            let done = |u: &super::SubtaskView| !u.critiqued || st.critiques.over(d);
+            st.subtasks.iter().any(|u| &u.id == d && u.status == SubtaskShown::Succeeded && done(u))
+        };
         let waiting = match t.status {
-            SubtaskShown::Pending => t.deps.iter().all(succeeded),
+            SubtaskShown::Pending => t.deps.iter().all(ready),
             SubtaskShown::Ready => true,
             _ => false,
         };
@@ -235,6 +245,9 @@ impl Words {
         match st.run.status {
             _ if t.status.is_waiting_to_start() && st.left.contains(&t.member) => {
                 Pill { text: l.pick("等人接手", "Unassigned").into(), tone: Tone::Amber }
+            }
+            _ if t.critique.is_some() && t.status == SubtaskShown::Running => {
+                Pill { text: l.pick("挑错中", "Critiquing").into(), tone: Tone::Violet }
             }
             _ if !waiting => self.subtask_pill(t.status),
             Some(RecordStatus::Running) if st.run.paused => pill(l.pick("已暂停", "Paused")),
@@ -837,23 +850,26 @@ impl Words {
                 );
                 s.detail = s.lines.join(self.semi());
             }
-            SignalKind::Unverified => {
-                s.text = tr!(
-                    l,
-                    "{} 改了文件，没有独立验证",
-                    "{} changed files with no independent verification",
-                    s.subtasks.join(self.and())
-                );
-                s.detail = l
-                    .pick("负责人要在总结里写明怎么核对的", "The lead's summary has to say how it checked them")
+            SignalKind::Issue => {
+                s.detail = s.issue.as_ref().map(|i| super::issues::detail(i, self)).unwrap_or_default();
+            }
+            SignalKind::NotCritiqued => {
+                s.text = s.missing.map(|m| m.words(l)).unwrap_or_default().into();
+            }
+            SignalKind::SameKind => {
+                s.text = l
+                    .pick(
+                        "挑错的和做的是同一种 Agent",
+                        "Those who critiqued it run on the same kind of Agent as those who did the work",
+                    )
                     .into();
             }
             SignalKind::TraceNotes => s.text = format!("{subtask}{}{}", l.pick("：", ": "), s.lines.join(self.semi())),
             SignalKind::LeadEdits => {
                 s.text = tr!(
                     l,
-                    "负责人自己改了 {} 个文件，没有子任务验收和独立验证",
-                    "Files the lead changed itself: {}, with no subtask acceptance or independent verification",
+                    "负责人自己改了 {} 个文件，没有经过子任务的验收",
+                    "Files the lead changed itself: {}, with no subtask acceptance",
                     s.count
                 );
                 s.detail = s.lines.join(self.and());

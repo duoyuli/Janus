@@ -304,7 +304,7 @@ fn a_view_of_one_session_lays_out_only_that_one() {
 }
 
 /// In the summary, a result in the group shows its opening and its numbers until it is opened;
-/// a verdict that did not pass shows whole, and so does every result at the detail level.
+/// at the detail level every result shows whole.
 #[test]
 fn a_result_in_the_group_shows_its_opening_in_the_summary() {
     let mut log = goal_run();
@@ -313,7 +313,7 @@ fn a_result_in_the_group_shows_its_opening_in_the_summary() {
         "summary": long, "handoff": "看 calls.md",
         "checks": [{ "criterion": "列出调用方", "passed": true, "method": "inspection" }],
     })));
-    log.add(ev("subtask.succeeded").subtask("T2").attempt(1).data(json!({ "summary": "没过", "verdict": "rejected" })));
+    log.add(ev("subtask.succeeded").subtask("T2").attempt(1).data(json!({ "summary": "没过" })));
     let folds = |v: &RecordView| -> Vec<(Option<String>, Option<bool>)> {
         v.sessions[&member_key("lead")]
             .rows

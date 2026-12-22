@@ -760,7 +760,7 @@ impl RecordsDb for Db {
         tx.execute("DELETE FROM inbox_marks WHERE run = ?1", params![id])?;
         match owner {
             LogOwner::Run => {
-                for table in ["attempts", "outputs", "verifications"] {
+                for table in ["attempts", "outputs"] {
                     tx.execute(&format!("DELETE FROM {table} WHERE run_id = ?1"), params![id])?;
                 }
                 tx.execute("DELETE FROM runs WHERE id = ?1", params![id])?

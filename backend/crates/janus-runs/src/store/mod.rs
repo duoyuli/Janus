@@ -1,7 +1,7 @@
 //! The queries of goal runs' own tables and columns: the dispatch queue (a queued run, leaving
 //! it, its place), what a Loop or the steward dispatched (`dispatch_key`), where the lead read the
-//! board to, the worktree runs, the projects runs were made in, and each subtask's attempts, outputs
-//! and verifications. What every record has (its row, status and log) is the records' own
+//! board to, the worktree runs, the projects runs were made in, and each subtask's attempts
+//! and outputs. What every record has (its row, status and log) is the records' own
 //! (`janus_kernel::records::RecordsDb`).
 
 pub mod merge_backs;
@@ -43,17 +43,6 @@ pub struct OutputRow<'a> {
     pub path: &'a str,
     pub sha256: &'a str,
     pub bytes: i64,
-    pub created_at: i64,
-}
-
-/// One row of `verifications`: how an attempt's result check went.
-pub struct VerificationRow<'a> {
-    pub run_id: &'a str,
-    pub subtask: &'a str,
-    pub attempt: i64,
-    pub attempt_id: &'a str,
-    pub status: &'a str,
-    pub details: &'a Value,
     pub created_at: i64,
 }
 
@@ -136,8 +125,6 @@ pub trait RunsDb {
     fn orphaned_attempts(&self) -> Result<Vec<(String, String, i64)>>;
 
     fn insert_output(&self, a: &OutputRow<'_>) -> Result<()>;
-
-    fn insert_verification(&self, v: &VerificationRow<'_>) -> Result<()>;
 }
 
 impl RunsDb for Db {
@@ -318,14 +305,6 @@ impl RunsDb for Db {
         )?;
         Ok(())
     }
-
-    fn insert_verification(&self, v: &VerificationRow<'_>) -> Result<()> {
-        self.conn().execute(
-            "INSERT OR REPLACE INTO verifications (run_id, subtask, attempt, attempt_id, status, details, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![v.run_id, v.subtask, v.attempt, v.attempt_id, v.status, v.details.to_string(), v.created_at],
-        )?;
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -393,16 +372,6 @@ mod tests {
                 path: "/p",
                 sha256: "s",
                 bytes: 1,
-                created_at: created,
-            })
-            .unwrap();
-            db.insert_verification(&VerificationRow {
-                run_id: id,
-                subtask: "T1",
-                attempt: 1,
-                attempt_id: "a",
-                status: "passed",
-                details: &json!({}),
                 created_at: created,
             })
             .unwrap();

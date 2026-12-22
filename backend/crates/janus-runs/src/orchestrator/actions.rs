@@ -266,7 +266,7 @@ impl Runs {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Subtask(t) => self.assignee(run, t),
         };
-        let as_message = owner.session == SessionKey::Lead && !run.hub.st.lock().unwrap().lead_on_duty();
+        let as_message = owner.session == SessionKey::Lead && !run.lead_on_duty(&run.hub.st.lock().unwrap());
         let data = self.sessions.answered(run, key, (subtask, &member), answer, note, as_message)?;
         if subtask.is_empty() {
             if as_message {

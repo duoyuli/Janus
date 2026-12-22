@@ -20,7 +20,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 /// A session whose context is fuller than this is not continued: a follow-up subtask, a retry into
-/// the subtask's own session or a re-verification opens a new one instead.
+/// the subtask's own session, or issues to fix in its work, opens a new one instead.
 pub const CONTINUE_CONTEXT_LIMIT: f64 = 0.75;
 
 wire_enum! {
@@ -84,7 +84,7 @@ pub enum SessionResume {
     /// Going back into the session a restart or a failure broke off.
     BrokeOff(Reload),
     /// Continuing a finished upstream subtask's session (`continues`), the subtask's own last session
-    /// (a retry with `session: "continue"`, or a verification checking reworked work).
+    /// (a retry with `session: "continue"`, or issues to fix in its work).
     Followup { from: String, session: String },
     /// A continuation was asked for, but the subtask it names never opened a session (for example
     /// one cancelled before it started): a new session, with the reason on record.
@@ -110,7 +110,7 @@ pub struct Opened {
 impl Runs {
     /// The earlier session attempt `n` of `id` asks to go back into: the one a restart or a failure
     /// broke off; else, for a retry the lead sent back into the subtask's own session (`session:
-    /// "continue"`) or a verification checking reworked work, the subtask's last one; else, for the
+    /// "continue"`) or that goes back with issues to fix, the subtask's last one; else, for the
     /// first attempt of a follow-up subtask (`continues`), the session of the subtask it continues.
     pub fn session_resume(
         &self,

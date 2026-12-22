@@ -2,6 +2,7 @@
 //! result it hands in.
 
 use super::*;
+use crate::board::member::{Handed, Report};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_library::project::{Wins, shared_context_section};
@@ -22,7 +23,7 @@ pub fn subtask_prompt(
     let (goal, id, title, description) = (&run.goal, &def.id, &def.title, &def.description);
     let accept = criteria(&def.accept);
     let workdir = run.hub.workdir.display();
-    let note = workdir_note(run, def.verifies.is_some());
+    let note = workdir_note(run);
     let shared_context = shared_context_section(&run.shared_context, Wins::Subtask, lang);
     let mut p = tr!(
         lang,
@@ -66,7 +67,7 @@ Working directory: {workdir}{note}{shared_context}"
 }
 
 /// Acceptance criteria, one per line.
-fn criteria(accept: &[String]) -> String {
+pub(crate) fn criteria(accept: &[String]) -> String {
     accept.iter().map(|a| format!("- {a}")).collect::<Vec<_>>().join("\n")
 }
 
@@ -130,8 +131,8 @@ pub fn workdir_collaboration(run: &Run, target: &str) -> String {
             let (repo, home) = (w.repo.display(), result_home(w, target, lang));
             tr!(
                 lang,
-                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建输出不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}；还有失败或没执行的子任务、没通过的独立验证时，结果先留在这里，等用户验收再合并。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
-                "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}; while a subtask failed or never ran, or an independent verification did not pass, the result stays here until the user accepts it. Do not check out a branch here, and do not run git in the user's repository at {repo}."
+                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建输出不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}；还有失败或没执行的子任务、没解决的问题时，结果先留在这里，等用户验收再合并。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
+                "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}; while a subtask failed or never ran, or an issue is unresolved, the result stays here until the user accepts it. Do not check out a branch here, and do not run git in the user's repository at {repo}."
             )
         }
         None if run.git => lang.pick("这是一个 Git 仓库。", "It is a Git repository.").into(),
@@ -158,112 +159,48 @@ pub fn commit_rule(run: &Run, target: &str) -> String {
     }
 }
 
-/// What a collaborator is told about the working directory, after its path in the subtask prompt. A
-/// verifier changes nothing, so it hears only what is and is not in the worktree.
-fn workdir_note(run: &Run, verifier: bool) -> String {
+/// What a collaborator is told about the working directory, after its path in the subtask prompt.
+fn workdir_note(run: &Run) -> String {
     if run.worktree.is_none() {
         return String::new();
     }
-    let note = match (verifier, run.hub.lang) {
-        (true, Lang::Zh) => "（为这个任务单独建的 Git worktree：依赖和构建输出不在这里，需要时按项目的方式准备。）",
-        (true, Lang::En) => {
-            " (a Git worktree made for this run: dependencies and build outputs are not here, so prepare them the way the project does when you need them.)"
-        }
-        (false, Lang::Zh) => {
-            "（为这个任务单独建的 Git worktree，处于 detached HEAD：依赖和构建输出不在这里，需要时按项目的方式准备。说明没要求提交时不要提交，交付时由 Janus 统一提交；不要切换分支，也不要在用户的仓库目录里运行 git。）"
-        }
-        (false, Lang::En) => {
-            " (a Git worktree made for this run, on a detached HEAD: dependencies and build outputs are not here, so prepare them the way the project does when you need them. Unless your instructions ask you to commit, do not: Janus commits on delivery. Do not check out a branch, and do not run git in the user's repository.)"
-        }
-    };
-    note.into()
-}
-
-/// What a verification brought back, for the attempt that acts on it.
-pub enum Review {
-    /// The findings the lead's retry hands over (`from`), described like an upstream result.
-    Findings(String),
-    /// A verification checking its reworked target again: its own last verdict, the target's new
-    /// result, and the target's diff outputs, newest first.
-    Recheck { own: String, target: String, diffs: Vec<String> },
-}
-
-impl Review {
-    fn section(&self, lang: Lang) -> String {
-        match self {
-            Review::Findings(line) => tr!(
-                lang,
-                "\n\n独立验证的意见（负责人要你据此返工）：\n{line}",
-                "\n\nFindings of the independent verification (the lead wants you to rework on them):\n{line}"
-            ),
-            Review::Recheck { own, target, diffs } => {
-                let mut p = tr!(
-                    lang,
-                    "\n\n这是一次复审：你验证过的子任务已经返工。\n你上一轮的判定：{own}\n它这次的结果：\n{target}",
-                    "\n\nThis is a recheck: the subtask you verified has been reworked.\nYour verdict last round: {own}\nIts result this time:\n{target}"
-                );
-                match diffs.as_slice() {
-                    [now, before, ..] => p.push_str(&tr!(
-                        lang,
-                        "\n现在的 diff：{now}\n你上一轮核对的 diff：{before}（两者的差别就是这次返工的改动）",
-                        "\nThe diff now: {now}\nThe diff you checked last round: {before} (the difference is what the rework changed)"
-                    )),
-                    [now] => p.push_str(&tr!(lang, "\n现在的 diff：{now}", "\nThe diff now: {now}")),
-                    [] => {}
-                }
-                p.push_str(lang.pick(
-                    "\n没有受返工影响的验收标准可以沿用上一轮的证据，写明「沿用上一轮」。",
-                    "\nCriteria the rework did not touch may keep last round's evidence, marked \"as last round\".",
-                ));
-                p
-            }
-        }
-    }
-}
-
-/// A verification's own last verdict in a few lines: the judgment, the summary, and the criteria
-/// it did not pass with their evidence.
-pub fn previous_verdict(result: Option<&SubtaskResult>, lang: Lang) -> String {
-    let Some(r) = result else {
-        return lang.pick("没有记录", "none on record").into();
-    };
-    let summary = clip(&r.summary, INLINE_SUMMARY);
-    let mut p = match (r.verdict.as_ref().and_then(SaidVerdict::known), lang) {
-        (Some(vd), Lang::Zh) => format!("{}（{}）：{summary}", vd.label(), vd.as_str()),
-        (Some(vd), Lang::En) => format!("{}: {summary}", vd.as_str()),
-        (None, _) => summary,
-    };
-    for c in r.checks.iter().filter(|c| !c.passed) {
-        let (criterion, evidence) = (clip(&c.criterion, INLINE_ITEM), clip(&c.evidence, INLINE_SUMMARY));
-        p.push_str(&tr!(lang, "\n  未通过：{criterion}：{evidence}", "\n  Not met: {criterion}: {evidence}"));
-    }
-    p
+    run.hub.lang.pick(
+        "（为这个任务单独建的 Git worktree，处于 detached HEAD：依赖和构建输出不在这里，需要时按项目的方式准备。说明没要求提交时不要提交，交付时由 Janus 统一提交；不要切换分支，也不要在用户的仓库目录里运行 git。）",
+        " (a Git worktree made for this run, on a detached HEAD: dependencies and build outputs are not here, so prepare them the way the project does when you need them. Unless your instructions ask you to commit, do not: Janus commits on delivery. Do not check out a branch, and do not run git in the user's repository.)",
+    ).into()
 }
 
 /// What a reopened subtask's attempt is told on top of its subtask when it starts in a new session:
-/// the findings or its last verdict, and the lead's note.
-pub fn reopen_section(reopen: &Reopen, review: Option<&Review>, lang: Lang) -> String {
-    let mut p = review.map(|r| r.section(lang)).unwrap_or_default();
+/// the issues to fix in its work (`issues`, a line or two each), and the lead's note.
+pub fn reopen_section(reopen: &Reopen, issues: &str, lang: Lang) -> String {
+    let mut p = String::new();
+    if !issues.is_empty() {
+        p.push_str(&tr!(
+            lang,
+            "\n\n检查出来、还没解决的问题：\n{issues}\n逐条改好。不同意的、和任务范围冲突的不要硬改，交结果时写明是哪一条、为什么，或请负责人决定。",
+            "\n\nIssues found in this work and not resolved yet:\n{issues}\nFix each of them. Do not force a change for one you disagree with, or one that conflicts with the subtask's scope: say which and why when you hand in, or ask the lead to decide."
+        ));
+    }
     if let Reopen::Given { .. } = reopen {
         p.push_str(lang.pick(
             "\n\n这个子任务原来派给别人，他可能已经做了一部分：先看工作目录里的现状，再接着做。",
             "\n\nThis subtask was someone else's, who may have done part of it: look at what is in the working directory first, then go on from there.",
         ));
     }
-    if let Reopen::Retry { note: Some(note), .. } | Reopen::Given { note: Some(note), .. } = reopen {
+    if let Reopen::Retry { note: Some(note), .. } | Reopen::Given { note: Some(note) } = reopen {
         p.push_str(&tr!(lang, "\n\n负责人的说明：{note}", "\n\nThe lead's note: {note}"));
     }
     p
 }
 
 /// The prompt for an attempt back in the subtask's own session. The session holds the subtask and the
-/// work so far, so only what is new goes in: the findings, the lead's note, a revised subtask, the
-/// last failure, and the criteria to report against.
+/// work so far, so only what is new goes in: the issues to fix, the lead's note, a revised subtask,
+/// the last failure, and the criteria to report against.
 pub fn continued_prompt(
     def: &SubtaskDef,
     n: i64,
     reopen: &Reopen,
-    review: Option<&Review>,
+    issues: &str,
     last_error: Option<&str>,
     notes: &str,
     lang: Lang,
@@ -276,13 +213,13 @@ pub fn continued_prompt(
             "负责人让你在原来的会话中接着做子任务 {id}（第 {n} 次尝试），之前的上下文和读过的文件都还在。",
             "The lead wants you to go on with subtask {id} in your original session (attempt {n}); the earlier context and the files you read are still here."
         ),
-        Reopen::Reverify { target } => tr!(
+        Reopen::Issues { .. } => tr!(
             lang,
-            "{target} 已经返工。请在原来的会话中重新验证（子任务 {id}，第 {n} 次尝试），之前的上下文和读过的文件都还在。仍然不要修改任何文件。",
-            "{target} has been reworked. Verify it again in your original session (subtask {id}, attempt {n}); the earlier context and the files you read are still here. Still do not change any file."
+            "子任务 {id} 的成果检查出了问题，请在原来的会话中接着改（第 {n} 次尝试），之前的上下文和读过的文件都还在。",
+            "Issues were found in the work of subtask {id}. Go on in your original session and fix them (attempt {n}); the earlier context and the files you read are still here."
         ),
     };
-    p.push_str(&reopen_section(reopen, review, lang));
+    p.push_str(&reopen_section(reopen, issues, lang));
     if let Reopen::Retry { revised: true, .. } = reopen {
         let description = &def.description;
         p.push_str(&tr!(
@@ -296,12 +233,6 @@ pub fn continued_prompt(
     }
     let accept = criteria(&def.accept);
     p.push_str(&tr!(lang, "\n\n验收标准：\n{accept}", "\n\nAcceptance criteria:\n{accept}"));
-    if let (Reopen::Retry { .. }, Some(_)) = (reopen, review) {
-        p.push_str(lang.pick(
-            "\n\n不同意的意见、或和任务范围冲突的意见，在对应的 check 写 passed: false 和理由，或请负责人决定。",
-            "\n\nFor a finding you disagree with, or one that conflicts with the subtask's scope, set passed: false on that check with your reason, or ask the lead to decide.",
-        ));
-    }
     p.push_str(notes);
     p
 }
@@ -347,35 +278,38 @@ pub enum Ending {
     /// The person ended the subtask in its session before the agent handed anything in: there is no
     /// result to check against the criteria, so the lead decides whether what was done stands.
     PersonEnded,
+    /// The critique handed in what it found with `janus.report_issues`; `skipped` when the person
+    /// ended it, with whatever it had handed in by then.
+    Critiqued { report: Report, skipped: bool },
 }
 
 impl Ending {
-    /// The person ended the attempt from the session, with the result the agent handed in, if any.
-    pub fn by_person(handed: Option<SubtaskResult>, lang: Lang) -> Ending {
+    /// The person ended the attempt from the session, with what the agent handed in, if anything; of
+    /// a critique when `critique`.
+    pub fn by_person(handed: Option<Handed>, critique: bool, lang: Lang) -> Ending {
         match handed {
-            Some(mut r) => {
-                r.evidence.push(person_trace(lang));
-                Ending::Submitted(r)
+            Some(Handed::Result { mut result, .. }) => {
+                result.evidence.push(person_trace(lang));
+                Ending::Submitted(result)
             }
-            None => Ending::PersonEnded,
+            Some(Handed::Critique { report, .. }) => Ending::Critiqued { report, skipped: true },
+            _ if critique => Ending::Critiqued { report: Report::default(), skipped: true },
+            _ => Ending::PersonEnded,
         }
     }
 
-    /// What is recorded as handed in: the agent's result, or, when the person ended the subtask
-    /// first, a stand-in that says so and nothing more (the reply is not read for a summary).
-    pub fn into_result(self, lang: Lang) -> SubtaskResult {
-        match self {
-            Ending::Submitted(r) => r,
-            Ending::PersonEnded => SubtaskResult {
-                summary: lang
-                    .pick(
-                        "你在会话中直接结束了这个子任务，Agent 没有交结果",
-                        "You ended this subtask in its session before the agent handed in a result",
-                    )
-                    .into(),
-                evidence: vec![person_trace(lang)],
-                ..Default::default()
-            },
+    /// The result handed in: the agent's, or, when the person ended the subtask first, a stand-in that
+    /// says so and nothing more (the reply is not read for a summary).
+    pub fn person_ended(lang: Lang) -> SubtaskResult {
+        SubtaskResult {
+            summary: lang
+                .pick(
+                    "你在会话中直接结束了这个子任务，Agent 没有交结果",
+                    "You ended this subtask in its session before the agent handed in a result",
+                )
+                .into(),
+            evidence: vec![person_trace(lang)],
+            ..Default::default()
         }
     }
 }
@@ -395,7 +329,7 @@ fn parse_handoff(v: &Value) -> Option<String> {
 }
 
 /// A result as JSON: the arguments of `janus.submit`, or a result recorded in an event
-/// (`result.submitted`, `subtask.succeeded`, which also keep the files it was made on).
+/// (`result.submitted`, `subtask.succeeded`).
 // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
 pub fn result_from_json(d: &Value) -> SubtaskResult {
     let strings = |v: &Value| -> Vec<String> {
@@ -409,8 +343,6 @@ pub fn result_from_json(d: &Value) -> SubtaskResult {
         evidence: strings(&d["evidence"]),
         risks: strings(&d["risks"]),
         checks: checks_from(d),
-        verdict: SaidVerdict::of(&d["verdict"]),
-        files: serde_json::from_value(d["files"].clone()).ok(),
     }
 }
 

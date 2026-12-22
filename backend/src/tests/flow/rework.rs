@@ -1,6 +1,5 @@
-//! Rework and verification: a verifier's targeted evidence and verdict, a fix in the original
-//! session and the recheck, continuing a session (and falling back when it cannot be), the plan
-//! boundary on recovery, a rework across a restart and what it names downstream.
+//! Continuing a session, and starting a new one when it cannot be continued: a subtask that builds
+//! on another's, and one whose issues come back to it.
 
 use super::*;
 
@@ -13,7 +12,7 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
     );
     let run =
         start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "continues": "T1" }))])).await;
-    wait_until(&h.app, &run, "T2 failed verification", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    wait_until(&h.app, &run, "T2 fell short of its criteria", |e| subtask_event(e, "subtask.failed", "T2")).await;
 
     let evs = events(&h.app, &run);
     let t1_sid = evs
@@ -75,6 +74,36 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
         .unwrap();
     assert_eq!(t2_a2["continuation"]["fallback"], "unsupported", "{t2_a2}");
 
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Issues go back into the session of whoever did the work, unless it is over 75% full: then a new
+/// one starts, told the whole subtask as well as what is wrong.
+#[tokio::test(flavor = "multi_thread")]
+async fn issues_start_a_new_session_when_the_old_one_is_nearly_full() {
+    let h = harness(
+        "critique-full",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["high-ctx", "ok"], "C1": ["find:T1"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({ "critique": true }))])).await;
+    let done =
+        |e: &[Event]| e.iter().filter(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count();
+    wait_until(&h.app, &run, "T1 is done again", |e| done(e) == 2).await;
+    let evs = events(&h.app, &run);
+    let attempt = |n: i64| {
+        let of = |e: &&Event| e.kind == "attempt.started" && e.subtask.as_deref() == Some("T1") && e.attempt == Some(n);
+        evs.iter().find(of).and_then(|e| e.data.clone()).unwrap()
+    };
+    let (first, second) = (attempt(1), attempt(2));
+    assert_ne!(first["session"], second["session"]);
+    assert_eq!(second["continuation"]["fallback"], "context_over_75pct", "{second}");
+    assert_eq!(second["reopen"], json!({ "reason": "issues", "issues": ["I1"] }));
+    let raised = evs.iter().find(|e| e.kind == "issue.raised").unwrap().data.clone().unwrap();
+    let prompt = second["prompt"].as_str().unwrap();
+    assert!(prompt.contains(raised["what"].as_str().unwrap()) && prompt.contains("验收标准："), "{prompt}");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

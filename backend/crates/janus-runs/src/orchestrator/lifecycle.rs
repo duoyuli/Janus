@@ -78,7 +78,8 @@ impl Runs {
 
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         let mut data = json!({
-            "goal": run.goal, "workdir": run.hub.workdir, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images
+            "goal": run.goal, "workdir": run.hub.workdir, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images,
+            "outcome": self.files_print(run)
         });
         if let Some(w) = &run.worktree {
             data["worktree"] =
@@ -107,37 +108,41 @@ impl Runs {
             if run.hub.st.lock().unwrap().cancelled() {
                 return Err(Cancelled.into());
             }
+            self.critique_subtasks(run);
             let cap = self.cfg.attempt_slots();
             let now = std::time::Instant::now();
             let (starts, blocked, unblocked, outcome, next_due) = {
                 let mut st = run.hub.st.lock().unwrap();
-                let gate = DepGate::of(&st.subtasks);
-                let succeeded: HashSet<String> = st
-                    .subtasks
-                    .iter()
-                    .filter(|t| t.status() == SubtaskStatus::Succeeded)
-                    .map(|t| t.def.id.clone())
-                    .collect();
+                let ids = |which: &dyn Fn(&Subtask) -> bool| -> HashSet<String> {
+                    st.subtasks.iter().filter(|t| which(t)).map(|t| t.def.id.clone()).collect()
+                };
+                // What depends on a subtask waits for its critique too, when the lead asked for one.
+                let ready = {
+                    let critiques = run.critiques.lock().unwrap();
+                    ids(&|t| t.ready_for_others(&critiques))
+                };
+                let failed = ids(&|t| t.status().failed_dependency());
+                let failed_dep = |t: &Subtask| t.def.deps.iter().find(|d| failed.contains(*d)).cloned();
                 let mut blocked = vec![];
                 let mut unblocked = vec![];
                 for t in st.subtasks.iter_mut().filter(|t| t.status() == SubtaskStatus::Pending) {
-                    if let Some((dep, vd)) = gate.holds(t) {
+                    if let Some(dep) = failed_dep(t) {
                         t.set_phase(SubtaskPhase::Blocked { by: dep.clone() });
-                        blocked.push((t.def.id.clone(), dep, vd));
+                        blocked.push((t.def.id.clone(), dep));
                     }
                 }
                 // A blocked subtask waits again once none of its dependencies is failed any more (the
                 // lead retried or accepted them); one still failed keeps it blocked, and is named.
                 for t in st.subtasks.iter_mut().filter(|t| t.status() == SubtaskStatus::Blocked) {
-                    match gate.holds(t) {
+                    match failed_dep(t) {
                         None => {
                             t.set_phase(SubtaskPhase::Pending);
                             unblocked.push(t.def.id.clone());
                         }
-                        Some((dep, vd)) if t.blocked_by() != Some(dep.as_str()) => {
+                        Some(dep) if t.blocked_by() != Some(dep.as_str()) => {
                             // Still blocked, now on another failed dependency.
                             t.restore(SubtaskPhase::Blocked { by: dep.clone() });
-                            blocked.push((t.def.id.clone(), dep, vd));
+                            blocked.push((t.def.id.clone(), dep));
                         }
                         Some(_) => {}
                     }
@@ -154,19 +159,18 @@ impl Runs {
                         .filter(|t| t.status() == SubtaskStatus::Running)
                         .map(|t| t.member.clone())
                         .collect();
-                    // Independent verifications go first, so a ready one takes the next free slot
-                    // instead of waiting behind subtasks put on the board after it; each group keeps
-                    // board order.
+                    // Critiques go first, so what waits for one starts sooner; each group keeps board
+                    // order.
                     let mut order: Vec<usize> =
                         (0..st.subtasks.len()).filter(|&i| st.subtasks[i].status() == SubtaskStatus::Pending).collect();
-                    order.sort_by_key(|&i| st.subtasks[i].def.verifies.is_none());
+                    order.sort_by_key(|&i| st.subtasks[i].def.critique.is_none());
                     for i in order {
                         if running_count >= cap {
                             break;
                         }
                         let t = &mut st.subtasks[i];
                         // An automatic retry waits for its moment; the member is free meanwhile.
-                        if t.def.deps.iter().all(|d| succeeded.contains(d))
+                        if t.def.deps.iter().all(|d| ready.contains(d))
                             && !busy.contains(&t.member)
                             && !stopped.contains(&t.member)
                             && t.due(now)
@@ -190,9 +194,10 @@ impl Runs {
                 // waits for the person; the run ends once the lead is done and no subtask is running
                 // or can still start.
                 // A round after delivery is the lead's turn to end: it delivers it (`Ready`).
-                // A lead told what its round leaves unresolved is answering: its report waits for
-                // that turn, unless its session is gone.
-                let answering = st.lead.answering() && st.main.sid().is_some();
+                // A lead answering what Janus told it of its round, or at work on something it heard
+                // while its report waits, is let finish: the delivery waits for that turn, unless its
+                // session is gone.
+                let answering = st.main.sid().is_some() && (st.lead.answering() || st.main.in_turn());
                 let outcome = match (st.lead.phase(), finished) {
                     (LeadPhase::Failed(err), true) => Outcome::LeadFailed(err.clone()),
                     (LeadPhase::Ready(_), true) if !answering => Outcome::Deliver,
@@ -217,16 +222,13 @@ impl Runs {
                         .subtask(&id),
                 );
             }
-            for (id, dep, vd) in blocked {
-                let mut data = json!({ "dependency": dep });
-                let text = match vd {
-                    Some(vd) => {
-                        data["verdict"] = json!(vd);
-                        format!("{id} 被独立验证 {dep} 的判定「{}」阻塞", vd.label())
-                    }
-                    None => format!("{id} 被失败的硬依赖 {dep} 阻塞"),
-                };
-                self.sessions.emit(run, ev(EventKind::SubtaskBlocked, Actor::Janus, text).subtask(&id).data(data));
+            for (id, dep) in blocked {
+                self.sessions.emit(
+                    run,
+                    ev(EventKind::SubtaskBlocked, Actor::Janus, format!("{id} 被失败的硬依赖 {dep} 阻塞"))
+                        .subtask(&id)
+                        .data(json!({ "dependency": dep })),
+                );
             }
             for (id, n, member, attempt_id) in starts {
                 if n == 1 {
@@ -260,7 +262,7 @@ impl Runs {
             }
             match outcome {
                 Outcome::Deliver => {
-                    if self.deliver_unless_unresolved(run) {
+                    if self.deliver_once_sound(run) {
                         return Ok(());
                     }
                 }
@@ -291,13 +293,17 @@ impl Runs {
     }
 
     /// The lead's goal ended and nothing can still run: hand over its report, with this round's
-    /// subtasks (their evidence, acceptance record, independent verification, trace gaps and risks),
-    /// the files the round changed and the lead's own edits, and unfinished subtasks listed as risks.
+    /// subtasks (their evidence, acceptance record, trace gaps and risks), the files the round
+    /// changed and the lead's own edits, the issues still open, how the result was critiqued, and
+    /// unfinished subtasks listed as risks.
     /// A round is what happened since the last delivery: the person reviews only that.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     pub fn deliver(&self, run: &Run) {
         let since = self.last_delivery_seq(&run.hub.id);
+        // As it was critiqued, before the merge below may bring in what others put on the branch.
+        let files = self.files_print(run);
+        let (issues, critique) = self.critiqued(run, &files, since);
         // Listed before the merge below takes them onto the branch.
         let unmerged = run.worktree.as_ref().map(|w| self.unmerged_files(&run.hub.id, w, &run.base_ref));
         // A run in a worktree brings its result to its branch now, unless work since the last
@@ -323,6 +329,8 @@ impl Runs {
             };
             (json!({ "state": state, "note": note }), hand_back)
         });
+        // What the next round's changes are told from.
+        let outcome = if merge.is_some() { self.files_print(run) } else { files };
         let result = {
             // Where a finished subtask's result disagreed with the working directory, from its own event.
             // Delivered whatever: without its events the note leaves out the round's subtasks.
@@ -343,8 +351,17 @@ impl Runs {
             let st = run.hub.st.lock().unwrap();
             // One that still waits when the run ends has nobody to do it, or waits for one that has not.
             let waits = |t: &Subtask| t.status() == SubtaskStatus::Pending;
-            let subtasks: Vec<&Subtask> =
-                st.subtasks.iter().filter(|t| round.contains(t.def.id.as_str()) || waits(t)).collect();
+            let subtasks: Vec<&Subtask> = st
+                .subtasks
+                .iter()
+                .filter(|t| t.def.critique.is_none() && (round.contains(t.def.id.as_str()) || waits(t)))
+                .collect();
+            let why = |id: &str| {
+                let of =
+                    |e: &&Event| e.kind() == EventKind::SubtaskSkippedByDecision && e.subtask.as_deref() == Some(id);
+                let reason = events.iter().rfind(of)?.data.as_ref()?["reason"].as_str()?;
+                (!reason.is_empty()).then(|| format!("，理由：{reason}"))
+            };
             // Everything the round changed comes first: with a lead that did the work itself, it
             // is the only diff there is.
             let mut deliverables: Vec<Value> = st.run_changes.iter().map(|(_, a)| json!(a)).collect();
@@ -362,7 +379,9 @@ impl Runs {
                     _ => None,
                 };
                 if let Some(state) = unfinished {
-                    risks.push(json!({ "subtask": t.def.id, "text": format!("{}：{state}，没有交付结果", t.def.id) }));
+                    let why = why(&t.def.id).filter(|_| t.status() == SubtaskStatus::SkippedByDecision);
+                    let (id, why) = (&t.def.id, why.unwrap_or_default());
+                    risks.push(json!({ "subtask": id, "text": format!("{id}：{state}，没有交付结果{why}") }));
                 }
                 let r = t.result.clone().unwrap_or_default();
                 for a in t.outputs.iter().filter(|a| a.kind == OutputKind::SubtaskChanges) {
@@ -372,52 +391,9 @@ impl Runs {
                 for e in &r.evidence {
                     evidence.push(json!({ "subtask": t.def.id, "text": e, "seq": t.last_success_seq }));
                 }
-                // Who checked this subtask independently, and how that went. Completing a review
-                // (`Succeeded`) and confirming the work (`Verdict::Approved`) are distinct: a
-                // verifier that rejects the work has `passed == false`. Every verifier that did not
-                // confirm the subtask leaves a risk on the delivery: independent verifiers check
-                // different things, so one's approval does not cancel another's rejection.
-                let verifications: Vec<Verification> = st
-                    .subtasks
-                    .iter()
-                    .filter(|v| v.def.verifies.as_deref() == Some(t.def.id.as_str()))
-                    .map(|v| {
-                        let vr = v.result.clone().unwrap_or_default();
-                        let verdict = v.verdict();
-                        Verification {
-                            subtask: v.def.id.clone(),
-                            status: v.status(),
-                            label: v.status().label(),
-                            verdict,
-                            passed: verdict == Some(Verdict::Approved),
-                            summary: vr.summary,
-                            checks: vr.checks,
-                            evidence: vr.evidence,
-                            risks: vr.risks,
-                        }
-                    })
-                    .collect();
-                for v in verifications.iter().filter(|v| !v.passed) {
-                    let why = match v.verdict {
-                        Some(vd) => format!("判定为「{}」", vd.label()),
-                        None => format!("状态是 {}", v.label),
-                    };
-                    risks.push(json!({
-                        "subtask": t.def.id,
-                        "text": format!("{}：独立验证 {} {why}，结论没有得到确认", t.def.id, v.subtask),
-                    }));
-                }
                 let gaps = if t.trace_gaps.is_empty() { traces(&t.def.id, "traceGaps") } else { t.trace_gaps.clone() };
                 let notes =
                     if t.trace_notes.is_empty() { traces(&t.def.id, "traceNotes") } else { t.trace_notes.clone() };
-                // A finished subtask that changed files and that no verification checks: the lead may
-                // have checked it itself, which its summary has to say.
-                let changed = !st.traces.files(&t.def.id).is_empty()
-                    || t.outputs.iter().any(|a| a.kind == OutputKind::SubtaskChanges);
-                let unverified = t.def.verifies.is_none()
-                    && t.status() == SubtaskStatus::Succeeded
-                    && changed
-                    && verifications.is_empty();
                 // The subtask's own risks stay with its record: the delivery's `risks` are what Janus
                 // found, so the two are never the same list twice.
                 acceptance.push(SubtaskAcceptance {
@@ -427,15 +403,13 @@ impl Runs {
                     label: t.status().label(),
                     summary: Summary::of(&t.def.accept, &r.checks),
                     checks: r.checks.clone(),
-                    verifications,
-                    unverified,
                     trace_gaps: gaps,
                     trace_notes: notes,
                     risks: r.risks,
                 });
             }
-            // What the lead changed itself this round: no subtask's acceptance or independent
-            // verification covers it, so its report has to say how it checked it.
+            // What the lead changed itself this round: no subtask's acceptance covers it, so its
+            // report has to say how it checked it.
             let lead_edits = st.traces.lead_edited_since(since);
             let lead_tools = st.traces.lead_tools_after_plan();
             let lead_outside = st.traces.lead_outside_since(since);
@@ -447,7 +421,7 @@ impl Runs {
             }
             if !lead_tools.is_empty() {
                 risks.push(json!({ "text": format!(
-                    "负责人在派出子任务后自己调用了资源库工具：{}。它们做的事没有经过子任务的验收和独立验证",
+                    "负责人在派出子任务后自己调用了资源库工具：{}。它们做的事没有经过子任务的验收",
                     lead_tools.iter().cloned().collect::<Vec<_>>().join("、")
                 ) }));
             }
@@ -481,7 +455,7 @@ impl Runs {
             // and the delivery lists them for the person to decide.
             let decisions: Vec<String> =
                 janus_session::history::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
-            json!({
+            let mut result = json!({
                 "headline": report.headline,
                 "summary": report.summary,
                 "decisions": decisions,
@@ -492,8 +466,14 @@ impl Runs {
                 "risks": risks,
                 "changed": changed,
                 "leadEdits": lead_edits,
+                "issues": issues,
+                "outcome": outcome,
                 "merge": merge,
-            })
+            });
+            if let Some(critique) = critique {
+                result["critique"] = json!(critique);
+            }
+            result
         };
         {
             let mut st = run.hub.st.lock().unwrap();

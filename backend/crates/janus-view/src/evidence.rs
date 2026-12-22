@@ -1,16 +1,16 @@
 //! Acceptance evidence as the person reads it: each subtask's checks paired with its criteria, the
-//! method counts and reminders, who verified it independently; and for the delivery under review,
+//! method counts and reminders, the issues found with its work; and for the delivery under review,
 //! each subtask's one-line row (numbers, how strong the evidence is, what needs attention) and the
 //! round's line of numbers. Whether a subtask passed stays with the scheduler's records; this only
 //! groups what was recorded (`janus_model::run::evidence` holds the rules).
 
 use super::checks::CheckTable;
+use super::issues::IssueView;
 use super::words::Words;
-use super::{RunState, SubtaskShown, SubtaskView, list, text, texts, truthy};
-use janus_base::lang::Lang;
-use janus_base::pill::{Pill, Tone};
+use super::{RunState, SubtaskShown, list, text, texts};
 use janus_base::tr;
-use janus_model::run::evidence::{Check, Method, MethodCount, Summary, Verdict};
+use janus_model::run::critique;
+use janus_model::run::evidence::{Check, Method, MethodCount, Summary};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -35,30 +35,8 @@ pub struct SubtaskEvidence {
     /// Weaker evidence the lead should read, which is not a failure by itself.
     pub reminders: Vec<String>,
     pub rows: Vec<CheckRow>,
-    /// The subtasks that verify it independently, each with its own conclusion.
-    pub verifications: Vec<VerificationView>,
-}
-
-/// One independent verification of a subtask, as the event log has it now.
-#[derive(Clone, Debug, Serialize)]
-pub struct VerificationView {
-    pub subtask: String,
-    pub status: SubtaskShown,
-    /// `status` in the reader's words.
-    pub label: String,
-    /// Its verdict once its review is done: the one it gave, or what its checks come to.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub verdict: Option<Verdict>,
-    /// The verdict as the person reads it, in its colour.
-    #[serde(rename = "verdictPill", skip_serializing_if = "Option::is_none")]
-    pub verdict_pill: Option<Pill>,
-    /// It confirmed the subtask's conclusion.
-    pub passed: bool,
-    pub summary: String,
-    /// Its checks as the person reads them: lines of the view's `CheckTable`.
-    pub lines: Vec<usize>,
-    pub evidence: Vec<String>,
-    pub risks: Vec<String>,
+    /// The issues found with its work; for a critique, those it found.
+    pub issues: Vec<IssueView>,
 }
 
 /// How a subtask's checks were verified, in three bands: run (tests, commands), read (inspection),
@@ -134,18 +112,13 @@ pub struct AcceptanceRow {
     pub strength: StrengthView,
     /// 「通过 4 / 5 条 · 测试 1 条、命令 2 条」
     pub metrics: String,
-    /// What needs attention, as text: the status when it is not success, risks, trace gaps,
-    /// reminders, no independent verification.
+    /// What needs attention, as text: the status when it is not success, issues still open, risks,
+    /// trace gaps, reminders.
     pub markers: Vec<String>,
-    /// Starts open: a criterion failed, a trace gap exists, or an independent verification did not
-    /// confirm it. The executor's own risks and reminders only mark the row.
+    /// Starts open: a criterion failed, a trace gap exists, or an issue with it is still open. The executor's own risks and reminders only mark the row.
     pub needs_attention: bool,
     /// Its checks as the person reads them: lines of the view's `CheckTable`.
     pub lines: Vec<usize>,
-    /// Each independent verification as recorded, with `passed` filled in and its checks as
-    /// `lines` of the view's `CheckTable` instead of as recorded.
-    pub verifications: Vec<Value>,
-    pub unverified: bool,
     pub trace_gaps: Vec<String>,
     /// What its traces showed that is no mismatch (files changed outside the working directory):
     /// listed, never a marker.
@@ -156,7 +129,7 @@ pub struct AcceptanceRow {
 /// The delivery under review as its card shows it.
 #[derive(Clone, Debug, Serialize)]
 pub struct DeliveryEvidence {
-    /// 「子任务 3/3 完成 · 验收标准 12/12 达到 · 运行 5 · 检查 7 · 改了 2 个文件」
+    /// 「子任务 3/3 完成 · 验收标准 12/12 达到 · 运行 5 · 检查 7 · 改了 2 个文件 · 挑错 2 轮」
     pub facts: String,
     pub subtasks: Vec<AcceptanceRow>,
 }
@@ -178,34 +151,6 @@ fn rows(accept: &[String], checks: &[Value], l: janus_base::lang::Lang, table: &
     out
 }
 
-/// An independent verifier's verdict as the person reads it: 「判定：通过」 in green, 「需要修改」
-/// in red, 「证据不足」 in amber.
-fn verdict_pill(v: Verdict, l: Lang) -> Pill {
-    let (label, tone) = match v {
-        Verdict::Approved => (l.pick("通过", "Passed"), Tone::Green),
-        Verdict::Rejected => (l.pick("需要修改", "Changes Requested"), Tone::Red),
-        Verdict::Inconclusive => (l.pick("证据不足", "Insufficient Evidence"), Tone::Amber),
-    };
-    Pill { text: tr!(l, "判定：{label}", "Verdict: {label}"), tone }
-}
-
-fn verification(v: &SubtaskView, st: &RunState, w: &Words, table: &mut CheckTable) -> VerificationView {
-    // The verdict Janus recorded with the conclusion (`subtask.succeeded`); the view does not judge.
-    let verdict = v.verdict.filter(|_| v.status == SubtaskShown::Succeeded);
-    VerificationView {
-        subtask: v.id.clone(),
-        status: v.status,
-        label: w.subtask_pill_on(st, v).text,
-        verdict,
-        verdict_pill: verdict.map(|v| verdict_pill(v, w.lang)),
-        passed: verdict == Some(Verdict::Approved),
-        summary: v.summary.clone(),
-        lines: table.lines(&v.checks, w.lang),
-        evidence: v.evidence.clone(),
-        risks: v.risks.clone(),
-    }
-}
-
 /// Each subtask's evidence, by its id, its lines written into `table`.
 // @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 pub(super) fn subtasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTreeMap<String, SubtaskEvidence> {
@@ -214,15 +159,17 @@ pub(super) fn subtasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTre
         .iter()
         .map(|t| {
             let s = Summary::of_in(&t.accept, &checks_of(&t.checks), l);
-            let verifications =
-                st.subtasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, st, w, table)).collect();
+            let issues = st.critiques.issues.all().iter().filter(|i| match t.critique {
+                Some(_) => i.critique.as_ref() == Some(&t.id),
+                None => i.subtask.as_ref() == Some(&t.id),
+            });
             let e = SubtaskEvidence {
                 criteria: s.criteria,
                 passed: s.passed,
                 counts: s.counts(l),
                 reminders: s.reminders,
                 rows: rows(&t.accept, &t.checks, l, table),
-                verifications,
+                issues: issues.map(|i| IssueView::of(i, w)).collect(),
             };
             (t.id.clone(), e)
         })
@@ -255,40 +202,21 @@ fn recorded_summary(r: &Value, checks: &[Check], w: &Words) -> Summary {
     }
 }
 
-/// One subtask's row, from the acceptance record the delivery wrote, its lines written into `table`.
-fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow {
+/// One subtask's row, from the acceptance record the delivery wrote and the issues it was delivered
+/// with, its lines written into `table`.
+fn acceptance_row(r: &Value, issues: &[Value], w: &Words, table: &mut CheckTable) -> AcceptanceRow {
     let l = w.lang;
     let checks = checks_of(list(&r["checks"]));
     let s = recorded_summary(r, &checks, w);
     let status = SubtaskShown::read(&text(&r["status"]));
-    let verifications: Vec<Value> = list(&r["verifications"])
-        .iter()
-        .filter(|v| !text(&v["subtask"]).is_empty())
-        .map(|v| {
-            let mut v = v.clone();
-            let verdict = v["verdict"].as_str().and_then(Verdict::parse);
-            let passed = v["passed"].as_bool().unwrap_or(verdict == Some(Verdict::Approved));
-            v["passed"] = passed.into();
-            if let Some(verdict) = verdict {
-                v["verdictPill"] = serde_json::json!(verdict_pill(verdict, l));
-            }
-            v["lines"] = table.lines(list(&v["checks"]), l).into();
-            if let Some(o) = v.as_object_mut() {
-                o.remove("checks");
-            }
-            // The record keeps the label it was delivered with, in Chinese; a known status is
-            // worded again in the reader's language.
-            if let Some(s) = SubtaskShown::parse(&text(&v["status"])) {
-                v["label"] = w.subtask_status(s).into();
-            }
-            v
-        })
-        .collect();
     let (risks, trace_gaps) = (texts(&r["risks"]), texts(&r["traceGaps"]));
-    let unverified = truthy(&r["unverified"]);
+    let open = issues.iter().filter(|i| !i["subtask"].is_null() && i["subtask"] == r["subtask"]).count();
     let mut markers = vec![];
     if status != SubtaskShown::Succeeded {
         markers.push(w.subtask_status(status));
+    }
+    if open > 0 {
+        markers.push(tr!(l, "问题没解决 {open} 个", "Unresolved issues: {open}"));
     }
     if !risks.is_empty() {
         markers.push(tr!(l, "自述风险 {} 条", "Self-reported risks: {}", risks.len()));
@@ -299,12 +227,8 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
     if !s.reminders.is_empty() {
         markers.push(tr!(l, "提醒 {} 条", "Notes: {}", s.reminders.len()));
     }
-    if unverified {
-        markers.push(l.pick("没有独立验证", "No independent verification").into());
-    }
-    let unconfirmed = verifications.iter().any(|v| v["passed"] != true);
     let needs_attention =
-        s.criteria > s.passed || checks.iter().any(|c| !c.passed) || !trace_gaps.is_empty() || unconfirmed;
+        s.criteria > s.passed || checks.iter().any(|c| !c.passed) || !trace_gaps.is_empty() || open > 0;
     let counts = s.counts(l);
     let strength = Strength::of(&s);
     AcceptanceRow {
@@ -320,8 +244,6 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
         markers,
         needs_attention,
         lines: table.lines(list(&r["checks"]), l),
-        verifications,
-        unverified,
         trace_gaps,
         trace_notes: texts(&r["traceNotes"]),
         risks,
@@ -335,7 +257,7 @@ pub(super) fn delivery(st: &RunState, w: &Words, table: &mut CheckTable) -> Opti
     let subtasks: Vec<AcceptanceRow> = list(&d["acceptance"])
         .iter()
         .filter(|r| !text(&r["subtask"]).is_empty())
-        .map(|r| acceptance_row(r, w, table))
+        .map(|r| acceptance_row(r, list(&d["issues"]), w, table))
         .collect();
     let mut parts = vec![];
     if subtasks.is_empty() {
@@ -360,5 +282,9 @@ pub(super) fn delivery(st: &RunState, w: &Words, table: &mut CheckTable) -> Opti
     } else {
         tr!(l, "改了 {changed} 个文件", "Files changed: {changed}")
     });
+    let rounds = critique::Summary::of(d).map_or(0, |s| s.rounds);
+    if rounds > 0 {
+        parts.push(tr!(l, "挑错 {rounds} 轮", "Rounds of critique: {rounds}"));
+    }
     Some(DeliveryEvidence { facts: parts.join(" · "), subtasks })
 }

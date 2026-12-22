@@ -100,6 +100,11 @@ impl Note {
     pub fn goes_with(&self, subtask: Option<&str>) -> bool {
         self.subtask.is_none() || self.subtask.as_deref() == subtask
     }
+
+    /// Whether this note is about `subtask`.
+    pub fn about(&self, subtask: &str) -> bool {
+        self.subtask.as_deref() == Some(subtask)
+    }
 }
 
 /// Which of a holder's sessions something is sent to (`Sessions::send_steer`).

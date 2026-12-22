@@ -65,11 +65,8 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r[3].line, "负责人没有给它派子任务");
     assert!(r[1].stats.is_none(), "nothing ended yet");
 
-    // Its result being checked, or found short and about to be fixed, it is still on the subtask.
-    log.add(ev("verification.started").subtask("T1").attempt(1));
-    assert_eq!(rows(&log)[1].line, "T1 调研");
-    log.add(ev("verification.failed").subtask("T1").attempt(1));
-    assert_eq!(rows(&log)[1].line, "T1 调研");
+    // A result that did not pass counts, once it is done.
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "failures": ["没有测试"], "next": "failed" })));
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
     let r = rows(&log);
     assert_eq!(r[1].line, "派给它的子任务都做完了");
@@ -155,17 +152,10 @@ fn a_pending_subtask_with_its_dependencies_done_is_queued() {
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
     assert_eq!(pill(&log, Lang::Zh, "T2"), (s("排队中"), Tone::Gray), "T1 is done: T2 only waits for a slot");
     assert_eq!(pill(&log, Lang::En, "T2"), (s("Queued"), Tone::Gray));
-    // A verification of T1 waiting for a slot reads the same in its row under T1.
-    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
-        { "id": "V1", "title": "核对", "member": "idle", "deps": ["T1"], "verifies": "T1", "accept": ["核对"] },
-    ]})));
-    let v = log.view();
-    assert_eq!(v.evidence["T1"].verifications[0].label, "排队中");
     // Nothing starts it while the run is paused, nor once it stopped short: it waits for that, not
     // for upstream (D6). One with a dependency still open still waits on upstream.
     log.add(ev("run.paused").actor("user"));
     assert_eq!(pill(&log, Lang::Zh, "T2"), (s("已暂停"), Tone::Gray), "a paused run starts nothing");
-    assert_eq!(log.view().evidence["T1"].verifications[0].label, "已暂停");
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T4", "title": "收尾", "member": "idle", "deps": ["T3"], "accept": ["好"] },
     ]})));

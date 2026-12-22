@@ -39,16 +39,6 @@ CREATE TABLE configs (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (kind, id)
 );
-CREATE TABLE verifications (
-  run_id TEXT NOT NULL REFERENCES runs(id),
-  subtask TEXT NOT NULL,
-  attempt INTEGER NOT NULL,
-  attempt_id TEXT NOT NULL,
-  status TEXT NOT NULL,
-  details TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  PRIMARY KEY (run_id, subtask, attempt, attempt_id)
-);
 CREATE TABLE memories (
                id TEXT PRIMARY KEY,
                project TEXT NOT NULL,
@@ -220,5 +210,5 @@ CREATE INDEX solos_heads
                ON solos (kind, json_extract(snapshot, '$.project.id'), created_at, id, status);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 136;
+PRAGMA user_version = 137;
 COMMIT;

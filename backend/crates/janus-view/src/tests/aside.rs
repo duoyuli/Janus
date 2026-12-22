@@ -103,7 +103,7 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
 fn an_attempt_says_how_it_started() {
     let mut log = Log::default();
     log.add(ev("attempt.started").to("m1").subtask("T1").data(json!({
-        "continuation": { "loaded": true, "from": "T1" }, "reopen": { "reason": "lead.retry", "from": "V1" },
+        "continuation": { "loaded": true, "from": "T1" }, "reopen": { "reason": "issues", "issues": ["I1", "I3"] },
         "git": { "repo": "/src/app", "branch": "main", "head": "0123456789abcdef" } })));
     log.add(
         ev("attempt.started")
@@ -117,7 +117,7 @@ fn an_attempt_says_how_it_started() {
             .data(json!({ "worktree": { "repo": "/src/app", "branch": "" }, "baseRef": "" })),
     );
     let n = aside::section_note(&log.events[0], Lang::Zh).unwrap();
-    assert_eq!(n.note, " · 接上原会话 · 按 V1 的意见返工");
+    assert_eq!(n.note, " · 接上原会话 · 改问题 I1、I3");
     assert_eq!(n.git.as_deref(), Some("Git 仓库 /src/app · 分支 main · 提交 01234567"));
     assert_eq!(
         aside::section_note(&log.events[1], Lang::En).unwrap().note,
@@ -149,10 +149,10 @@ fn an_attempt_says_how_it_started() {
     );
     assert_eq!(
         note(
-            json!({ "continuation": { "loaded": false, "fallback": "context_over_75pct" }, "reopen": { "reason": "target.reworked", "target": "T1" } }),
+            json!({ "continuation": { "loaded": false, "fallback": "context_over_75pct" }, "reopen": { "reason": "lead.reassign", "member": "m2" } }),
             "V1"
         ),
-        " · 新开会话（原会话上下文超过 75%） · T1 返工后复审"
+        " · 新开会话（原会话上下文超过 75%） · 从别人手里接过来"
     );
 }
 

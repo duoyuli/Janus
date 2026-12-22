@@ -29,6 +29,7 @@ mod files;
 mod folds;
 pub use folds::Views;
 pub mod inbox;
+mod issues;
 pub mod lines;
 mod page;
 mod pages;
@@ -57,8 +58,7 @@ use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
-use janus_model::run::event_data::OutputKind;
-use janus_model::run::evidence::Verdict;
+use janus_model::run::event_data::{OutputKind, failures_in};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::status::MemberStatus;
 use serde::Serialize;
@@ -80,14 +80,14 @@ pub use words::Words;
 pub struct Fold {
     pub state: RunState,
     board: board::BoardFold,
-    /// How many of each subtask's verifications failed (`verification.failed`).
+    /// How many of each subtask's results did not pass their acceptance check.
     failed_checks: BTreeMap<String, usize>,
     audit: audit::AuditFold,
     shown: HashMap<i64, Event>,
     diffs: BTreeMap<i64, Vec<DiffView>>,
     docs: docs::DocsFold,
     traces: page::TraceFold,
-    /// The checks events carry (a result, a verification), by seq.
+    /// The checks events carry (a result), by seq.
     checks: BTreeMap<i64, Vec<Value>>,
     /// What a consolidation of the project memory changed, as its last `memory.consolidated` says.
     consolidated: Option<Value>,
@@ -123,11 +123,13 @@ impl Fold {
         self.state.apply(e);
         self.board.apply(&self.state, e);
         self.audit.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
-        if let (EventKind::VerificationFailed, Some(t)) = (e.kind(), &e.subtask) {
-            *self.failed_checks.entry(t.clone()).or_default() += 1;
-        }
         let null = Value::Null;
         let d = e.data.as_ref().unwrap_or(&null);
+        if let (EventKind::AttemptFailed, Some(t)) = (e.kind(), &e.subtask)
+            && !failures_in(d).is_empty()
+        {
+            *self.failed_checks.entry(t.clone()).or_default() += 1;
+        }
         self.docs.apply(e, d);
         self.traces.apply(e, d);
         self.feed.apply(e);
@@ -474,7 +476,7 @@ pub struct RecordView {
     pub lines: BTreeMap<i64, lines::Line>,
     /// The card each request waiting on the person is answered with, in the order they wait.
     pub cards: Vec<cards::RequestCard>,
-    /// The checks events carry (a result, a verification), by seq: each a line of `check_table`.
+    /// The checks events carry (a result), by seq: each a line of `check_table`.
     pub checks: BTreeMap<i64, Vec<usize>>,
     /// Every check line `checks`, `evidence` and `delivery` show, each once, and their methods.
     #[serde(flatten)]
@@ -632,11 +634,6 @@ impl Folds {
 /// An event's data, null when it has none.
 fn data(e: &Event) -> &Value {
     e.data.as_ref().unwrap_or(&Value::Null)
-}
-
-/// A verdict an independent verification may give.
-fn verdict(v: &Value) -> Option<Verdict> {
-    v.as_str().and_then(Verdict::parse)
 }
 
 /// Whether a `member.status` says the session's turn is over and it waits for the next message:

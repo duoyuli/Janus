@@ -191,9 +191,9 @@ fn what_needs_looking_at_is_the_leads_questions_then_januss_findings() {
             "acceptance": [
                 { "subtask": "T1", "title": "改", "status": "succeeded", "criteria": 2, "passed": 1,
                   "checks": [{ "criterion": "一", "passed": true }, { "criterion": "二", "passed": false }], "risks": ["没跑全量"] },
-                { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true,
+                { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1,
                   "traceGaps": ["改了 c.rs"], "risks": ["推断"] },
-                { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true },
+                { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1 },
             ],
         }),
     );
@@ -208,17 +208,12 @@ fn what_needs_looking_at_is_the_leads_questions_then_januss_findings() {
         "a criterion that did not pass"
     );
     assert!(s.iter().any(|x| x.text.contains("T2") && x.detail == "改了 c.rs"), "the trace gap");
-    assert!(
-        s.iter().any(|x| x.text.starts_with("T2、T4")),
-        "subtasks without an independent verification, in one line"
-    );
     assert!(s.iter().any(|x| x.detail == "a.rs、b.rs"), "the lead's own edits");
     assert!(
         !s.iter().any(|x| x.text.contains("没跑全量") || x.text.contains("推断")),
         "the executors' own risks are not here"
     );
     let en = log.view_in(Lang::En, true, &json!({})).review.unwrap().signals;
-    assert!(en.iter().any(|x| x.text.starts_with("T2, T4")));
     assert!(en.iter().any(|x| x.detail == "a.rs, b.rs"));
     assert!(en.iter().any(|x| x.text == "T1: 1 criteria not met"));
 }
@@ -237,28 +232,29 @@ fn the_goal_now_is_the_newest_one_the_person_gave_the_lead() {
 }
 
 /// Reminders come in two weights (issue #37): what the delivery left unfinished (a subtask that
-/// failed or never ran, a verification that did not pass) turns the run card amber, says so, is
-/// counted in the inbox and comes first; the rest (no independent verification, the lead's own
-/// edits, files outside the working directory) are listed and colour nothing.
+/// failed or never ran, an issue still open) turns the run card amber, says so, is
+/// counted in the inbox and comes first; the rest (the lead's own edits, a critique
+/// that is missing, files outside the working directory) are listed and colour nothing.
 #[test]
 fn what_a_delivery_left_unfinished_weighs_more_than_the_rest() {
     let unfinished = json!({
         "risks": [
             { "text": "负责人改了工作目录之外的文件：/tmp/n.md（不会随交付合并）" },
             { "subtask": "T1", "text": "T1：失败，没有交付结果" },
-            { "subtask": "T2", "text": "T2：独立验证 V2 判定为「需要修改」，结论没有得到确认" },
             { "subtask": "T3", "text": "T3：被负责人取消，没有交付结果" },
         ],
         "leadEdits": ["a.rs"],
+        "issues": [
+            { "id": "I1", "what": "空输入崩溃", "basis": "cargo test 复现", "by": "qa", "subtask": "T2", "critique": "C1" },
+            { "id": "I2", "what": "没有文档", "basis": "README 里没有", "by": "qa", "critique": "C1", "declined": "另一个任务里做" },
+        ],
+        "critique": { "rounds": 2, "sameKind": true, "missing": "changed_since" },
         "acceptance": [
             { "subtask": "T1", "title": "改", "status": "failed", "criteria": 1, "passed": 0 },
-            { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1,
-              "verifications": [{ "subtask": "V2", "verdict": "rejected", "passed": false }] },
-            { "subtask": "V2", "title": "验", "status": "succeeded", "criteria": 1, "passed": 1 },
-            // Cancelled with the verification of it: neither is work left (ADR 20261217, item 2).
-            { "subtask": "T3", "title": "删", "status": "skipped_by_decision", "criteria": 1, "passed": 0,
-              "verifications": [{ "subtask": "V3", "status": "skipped_by_decision", "passed": false }] },
-            { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true,
+            { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1 },
+            // Cancelled: no work left (ADR 20261217, item 2).
+            { "subtask": "T3", "title": "删", "status": "skipped_by_decision", "criteria": 1, "passed": 0 },
+            { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1,
               "traceGaps": [], "traceNotes": ["改了工作目录之外的文件：/tmp/x.py（不会随交付合并）"] },
         ],
     });
@@ -268,23 +264,33 @@ fn what_a_delivery_left_unfinished_weighs_more_than_the_rest() {
     assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 有没完成的", Tone::Amber));
     let review = v.review.unwrap();
     assert_eq!(review.tone, Tone::Amber);
-    assert_eq!(review.unfinished.text, "1 个子任务失败、1 个验证没通过");
+    assert_eq!(review.unfinished.text, "1 个子任务失败、2 个问题没解决");
     let s = &review.signals;
     let serious: Vec<(SignalKind, &str)> =
         s.iter().filter(|x| x.serious).map(|x| (x.kind, x.subtask.as_deref().unwrap_or_default())).collect();
     assert_eq!(
         serious,
-        [(SignalKind::Risk, "T1"), (SignalKind::Risk, "T2"), (SignalKind::FailedChecks, "T1")],
+        [
+            (SignalKind::Issue, "T2"),
+            (SignalKind::Issue, ""),
+            (SignalKind::Risk, "T1"),
+            (SignalKind::FailedChecks, "T1")
+        ],
         "first"
     );
-    assert!(s[..3].iter().all(|x| x.serious), "{s:?}");
+    assert_eq!((s[0].text.as_str(), s[0].detail.as_str()), ("空输入崩溃", "依据：cargo test 复现 · qa 发现"));
+    assert!(s[1].detail.ends_with("负责人不改：另一个任务里做"), "{}", s[1].detail);
+    let says = |kind: SignalKind| s.iter().find(|x| x.kind == kind).map(|x| (x.text.as_str(), x.serious));
+    assert_eq!(says(SignalKind::NotCritiqued), Some(("最后一次改动之后没有再挑错", false)));
+    assert_eq!(says(SignalKind::SameKind), Some(("挑错的和做的是同一种 Agent", false)));
+    assert!(s[..4].iter().all(|x| x.serious), "{s:?}");
     let cancelled = s.iter().find(|x| x.kind == SignalKind::FailedChecks && x.subtask.as_deref() == Some("T3"));
     assert!(cancelled.is_some_and(|x| !x.serious), "a cancelled subtask's checks are no unfinished work: {s:?}");
     let note = s.iter().find(|x| x.kind == SignalKind::TraceNotes).unwrap();
     assert!(!note.serious && note.text == "T4：改了工作目录之外的文件：/tmp/x.py（不会随交付合并）");
     assert!(!s.iter().any(|x| x.kind == SignalKind::TraceGaps), "a note is no mismatch");
     let en = log.view_in(Lang::En, true, &json!({})).review.unwrap();
-    assert_eq!(en.unfinished.text, "Subtasks failed: 1 · Verifications not passed: 1");
+    assert_eq!(en.unfinished.text, "Subtasks failed: 1 · Issues still open: 2");
 
     // Only the light ones: listed, the card stays green.
     let mut light = start();
@@ -294,14 +300,14 @@ fn what_a_delivery_left_unfinished_weighs_more_than_the_rest() {
             "risks": [{ "text": "负责人改了工作目录之外的文件：/tmp/n.md（不会随交付合并）" }],
             "leadEdits": ["a.rs"],
             "acceptance": [{ "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1,
-              "unverified": true, "traceNotes": ["改了工作目录之外的文件：/tmp/x.py（不会随交付合并）"] }],
+              "traceNotes": ["改了工作目录之外的文件：/tmp/x.py（不会随交付合并）"] }],
         }),
     );
     let v = light.view();
     assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 等你验收", Tone::Green));
     let review = v.review.unwrap();
     assert!(!review.unfinished.any() && review.unfinished.text.is_empty() && review.tone == Tone::Green);
-    assert!(review.signals.len() == 4 && review.signals.iter().all(|x| !x.serious), "{:?}", review.signals);
+    assert!(review.signals.len() == 3 && review.signals.iter().all(|x| !x.serious), "{:?}", review.signals);
     // A subtask that never ran is unfinished too.
     let mut blocked = start();
     delivered(

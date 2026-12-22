@@ -1,0 +1,234 @@
+//! What a directory's files are at one moment, so that two moments can be compared: whether the
+//! work in it changed (`print`), and which files did (`Files`). Nothing is written to it, nor to
+//! the repository it is in.
+
+use crate::git;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// The most changed files (in a repository) or files (outside one) that are told apart by name.
+const NAMED: usize = 2000;
+/// The most files outside a repository a print is made of.
+const WALKED: usize = 50_000;
+/// Folders tools fill as the work is run and tested, no part of it even where Git is not told to
+/// ignore them.
+const CACHES: [&str; 3] = ["node_modules", "__pycache__", ".pytest_cache"];
+/// Folders of what is built of the work, left out where there is no Git to say so.
+const BUILT: [&str; 3] = ["target", "dist", "build"];
+
+/// A print of the files in `dir`: two equal ones are the same files. In a repository (`repo`) it is
+/// the tree Git would commit of them, ignored files left out, whatever is committed already; else,
+/// or when Git cannot tell, it is made of every file's path, size and time.
+// @project-doc docs/domains/20261031-run_lifecycle.md#critique
+pub fn print(dir: &Path, repo: bool) -> String {
+    repo.then(|| tree(dir)).flatten().map_or_else(|| walked_print(&walk(dir)), |t| format!("git:{t}"))
+}
+
+/// The print the files of commit `commit` have, checked out with nothing changed.
+pub fn print_of_commit(dir: &Path, commit: &str) -> Option<String> {
+    let tree = git::read(dir, &["rev-parse", "--verify", "--quiet", &format!("{commit}^{{tree}}")])?;
+    Some(format!("git:{}", tree.trim()))
+}
+
+/// The tree of `dir`'s files. Git writes the objects it makes and the index it stages them in to a
+/// folder of their own, gone afterwards.
+fn tree(dir: &Path) -> Option<String> {
+    let own = tempfile::tempdir().ok()?;
+    let at = |name: &str| git::read(dir, &["rev-parse", "--git-path", name]).map(|p| dir.join(p.trim_end()));
+    let (index, objects) = (own.path().join("index"), own.path().join("objects"));
+    std::fs::create_dir(&objects).ok()?;
+    // Its times let Git skip the files it has read before; a repository without one has none.
+    let _ = std::fs::copy(at("index")?, &index);
+    let shared = at("objects")?;
+    let run = |args: &[&str]| -> Option<String> {
+        let out = git::command(dir)
+            .args(["-c", "core.hooksPath=/dev/null", "-c", "core.compression=0", "-c", "advice.addEmbeddedRepo=false"])
+            .args(args)
+            .env("GIT_INDEX_FILE", &index)
+            .env("GIT_OBJECT_DIRECTORY", &objects)
+            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &shared)
+            .output()
+            .ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    };
+    let caches = CACHES.map(|c| format!(":(top,exclude,glob)**/{c}/**"));
+    let add = ["add", "-A", "--", ":/"].into_iter().chain(caches.iter().map(String::as_str)).collect::<Vec<_>>();
+    // A file an agent removes while it is read fails the first try.
+    run(&add).or_else(|| run(&add))?;
+    run(&["write-tree"])
+}
+
+/// Every file under `dir` with its size and time, hidden, cache and build folders left out.
+fn walk(dir: &Path) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut todo: Vec<PathBuf> = vec![dir.to_path_buf()];
+    while let Some(at) = todo.pop() {
+        for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(meta) = entry.path().symlink_metadata() else { continue };
+            if meta.is_dir() {
+                if !name.starts_with('.') && !CACHES.contains(&name.as_str()) && !BUILT.contains(&name.as_str()) {
+                    todo.push(entry.path());
+                }
+                continue;
+            }
+            if name == ".DS_Store" {
+                continue;
+            }
+            if files.len() >= WALKED {
+                return files;
+            }
+            let path = entry.path();
+            let rel = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().into_owned();
+            let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            files.insert(rel, format!("{}:{}", meta.len(), time.map_or(0, |t| t.as_nanos())));
+        }
+    }
+    files
+}
+
+fn walked_print(files: &BTreeMap<String, String>) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for (path, state) in files {
+        hash.update(format!("{path}\0{state}\0"));
+    }
+    format!("dir:{}", crate::util::hex(&hash.finalize()))
+}
+
+/// The files in a directory at one moment, told apart by name.
+#[derive(Debug)]
+pub struct Files {
+    print: String,
+    /// The commit checked out; empty outside a repository.
+    head: String,
+    /// In a repository, a hash of each file that differs from `head`; outside one, every file.
+    files: BTreeMap<String, String>,
+}
+
+impl Files {
+    pub fn of(dir: &Path, repo: bool) -> Files {
+        let head = repo.then(|| git::read(dir, &["rev-parse", "HEAD"])).flatten().unwrap_or_default();
+        let files = if repo { differing(dir) } else { walk(dir) };
+        let files = if files.len() > NAMED { BTreeMap::new() } else { files };
+        Files { print: print(dir, repo), head: head.trim().to_string(), files }
+    }
+
+    pub fn print(&self) -> &str {
+        &self.print
+    }
+
+    /// The files of `dir` that are not now, in `self`, what they were in `earlier`; `None` when
+    /// they are the same. Empty when they changed but there are too many to tell which.
+    pub fn changed_since(&self, earlier: &Files, dir: &Path) -> Option<Vec<String>> {
+        if self.print == earlier.print {
+            return None;
+        }
+        let now = self.files.iter().filter(|(p, h)| earlier.files.get(*p) != Some(*h)).map(|(p, _)| p.clone());
+        let gone = earlier.files.keys().filter(|p| !self.files.contains_key(*p)).cloned();
+        let mut paths: Vec<String> = now.chain(gone).collect();
+        if self.head != earlier.head {
+            let listed = git::read(dir, &["diff", "--name-only", "--relative", "-z", &earlier.head, &self.head]);
+            paths.extend(listed.iter().flat_map(|l| l.split('\0')).filter(|p| !p.is_empty()).map(str::to_owned));
+        }
+        paths.retain(|p| !p.split('/').any(|part| CACHES.contains(&part)));
+        paths.sort();
+        paths.dedup();
+        Some(paths)
+    }
+}
+
+/// A hash of every file that differs from the commit checked out or is not tracked.
+fn differing(dir: &Path) -> BTreeMap<String, String> {
+    let args = ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"];
+    let listed = git::read(dir, &args).unwrap_or_default();
+    let staged = git::read(dir, &["diff-index", "-z", "--name-only", "--relative", "--cached", "HEAD"]);
+    let paths: std::collections::BTreeSet<&str> =
+        listed.split('\0').chain(staged.iter().flat_map(|s| s.split('\0'))).filter(|p| !p.is_empty()).collect();
+    if paths.len() > NAMED {
+        return BTreeMap::new();
+    }
+    let hash = |p: &str| git::file_hash(&dir.join(p)).unwrap_or_else(|| "deleted".to_string());
+    paths.into_iter().map(|p| (p.to_string(), hash(p))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(dir: &Path, name: &str, text: &str) {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    /// The print is of the files, not of what is committed or staged; making it writes nothing to
+    /// the repository, and ignored files are no part of it.
+    #[test]
+    fn a_repositorys_print_is_its_files() {
+        let dir = crate::testkit::scratch::dir("files-git");
+        let git = |args: &[&str]| crate::testkit::git(&dir, args);
+        git(&["init", "-q"]);
+        write(&dir, "a.txt", "a\n");
+        write(&dir, ".gitignore", "made.log\n");
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "init"]);
+        let clean = print(&dir, true);
+        assert_eq!(print_of_commit(&dir, "HEAD"), Some(clean.clone()));
+
+        write(&dir, "made.log", "x");
+        write(&dir, "sub/__pycache__/a.pyc", "x");
+        assert_eq!(print(&dir, true), clean, "ignored, and a cache nobody ignores");
+        std::fs::remove_dir_all(dir.join("sub")).unwrap();
+        let objects = || walk(&dir.join(".git/objects")).len();
+        let (index, before) = (std::fs::read(dir.join(".git/index")).unwrap(), objects());
+        write(&dir, "sub/new.txt", "n\n");
+        let changed = print(&dir, true);
+        assert!(changed != clean && changed.starts_with("git:"), "{changed}");
+        assert_eq!((std::fs::read(dir.join(".git/index")).unwrap(), objects()), (index, before), "nothing written");
+
+        git(&["add", "-A"]);
+        assert_eq!(print(&dir, true), changed, "staged");
+        git(&["commit", "-q", "-m", "more"]);
+        assert_eq!(print(&dir, true), changed, "committed");
+        std::fs::remove_file(dir.join("sub/new.txt")).unwrap();
+        assert_eq!(print(&dir, true), clean, "taken back");
+    }
+
+    /// Which files changed is told by name, also when they were staged or committed meanwhile.
+    #[test]
+    fn what_changed_is_named() {
+        let dir = crate::testkit::scratch::dir("files-named");
+        let git = |args: &[&str]| crate::testkit::git(&dir, args);
+        git(&["init", "-q"]);
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            write(&dir, name, "1\n");
+        }
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "init"]);
+        write(&dir, "a.txt", "changed before\n");
+        let before = Files::of(&dir, true);
+        assert_eq!(Files::of(&dir, true).changed_since(&before, &dir), None);
+        write(&dir, "b.txt", "2\n");
+        write(&dir, "node_modules/x/i.js", "x");
+        std::fs::remove_file(dir.join("c.txt")).unwrap();
+        assert_eq!(Files::of(&dir, true).changed_since(&before, &dir).unwrap(), ["b.txt", "c.txt"]);
+        git(&["add", "b.txt"]);
+        git(&["commit", "-q", "-m", "b"]);
+        assert_eq!(Files::of(&dir, true).changed_since(&before, &dir).unwrap(), ["b.txt", "c.txt"]);
+    }
+
+    /// Outside a repository the files' sizes and times tell, what tools make left out.
+    #[test]
+    fn a_plain_folder_is_told_by_its_files() {
+        let dir = crate::testkit::scratch::dir("files-plain");
+        write(&dir, "notes/a.md", "a");
+        let before = Files::of(&dir, false);
+        assert!(before.print().starts_with("dir:"));
+        write(&dir, "node_modules/x/i.js", "x");
+        write(&dir, ".cache/y", "y");
+        assert_eq!(Files::of(&dir, false).changed_since(&before, &dir), None);
+        write(&dir, "notes/b.md", "b");
+        assert_eq!(Files::of(&dir, false).changed_since(&before, &dir).unwrap(), ["notes/b.md"]);
+    }
+}

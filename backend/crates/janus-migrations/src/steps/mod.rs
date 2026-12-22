@@ -14,6 +14,7 @@ pub mod runs;
 pub mod settings;
 pub mod steward;
 pub mod teams;
+pub mod verifications;
 
 use anyhow::Result;
 use rusqlite::Transaction;

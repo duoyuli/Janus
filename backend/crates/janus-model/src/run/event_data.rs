@@ -2,6 +2,7 @@
 //! or failed, what follows a failed attempt, and what a collaborator posted on the board.
 
 use janus_base::wire_enum;
+use serde_json::Value;
 
 wire_enum! {
     /// What follows the lead's session breaking off (`lead.failed`, `data.next`).
@@ -58,8 +59,8 @@ wire_enum! {
         LeadRetry = "lead.retry",
         /// Dropped only because an upstream subtask was cancelled; it comes back with that subtask's retry.
         UpstreamRetry = "upstream.retry",
-        /// A verification whose target the lead retried: its verdict was about the old result.
-        TargetReworked = "target.reworked",
+        /// Its critique, or the whole result's, left issues with it to fix.
+        Issues = "issues",
         /// Whoever was on it left the team: it waits for the lead to give it to someone.
         MemberLeft = "member.left",
         /// The lead gave it to someone else (`data.member`), who starts it anew.
@@ -89,6 +90,12 @@ wire_enum! {
         /// Its attempts broke off (the process, the connection, the provider) until none were left.
         Attempts = "attempts",
     }
+}
+
+/// Why a result did not pass its acceptance check, a line per criterion (`attempt.failed` and
+/// `subtask.failed` `data.failures`); empty when that is not what ended it.
+pub fn failures_in(d: &Value) -> Vec<&str> {
+    d["failures"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
 }
 
 wire_enum! {

@@ -29,6 +29,26 @@ fn notes(h: &Harness) -> Project {
         .unwrap()
 }
 
+/// A chat that changes files answers and waits for the person: nobody is brought in to find fault
+/// with it, as a team's result is before it is delivered.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_chat_changes_is_not_critiqued() {
+    let h = harness("chat-no-critique", &[("lead", false), ("m1", true)], json!({}));
+    let project = notes(&h);
+    let req = NewChat {
+        who: One::Agent("fake".into()),
+        project: project.id.clone(),
+        text: "记一笔 [write extra.md]".into(),
+        ..NewChat::default()
+    };
+    let id = h.app.solos.create_chat(req).await.unwrap();
+    wait_until(&h.app, &id, "the reply", |e| replied(e, "记一笔")).await;
+    assert!(Path::new(&project.path).join("extra.md").exists());
+    let evs = events(&h.app, &id);
+    assert!(has(&evs, "tool.call") && !has(&evs, "critique.opened"), "{evs:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// An Agent itself, started with its first message in a project: it is the one member,
 /// named after the Agent, with no instructions of its own but the whole library through the same
 /// router as an employee; the session works in the project's folder itself, and the message goes to

@@ -1,5 +1,5 @@
 //! How collaborators work together on the board: shared context, amended conclusions,
-//! independent verification, edits that conflict and traces checked against results.
+//! who may own which files, edits that conflict and traces checked against results.
 
 use super::*;
 
@@ -52,119 +52,43 @@ async fn amended_conclusions_reach_downstream_subtasks() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Project structure in an orchestration: subtasks that may run together cannot own the same files;
-/// a verification subtask goes to someone else, waits for the work, is told what to check, and
-/// its failure cannot be accepted away.
+/// Subtasks that may run together cannot own the same files, and each is told which are its own.
 #[tokio::test(flavor = "multi_thread")]
-async fn verifiers_check_others_work_and_cannot_be_waved_through() {
-    let h = harness("verifier", &[("lead", false), ("m1", true), ("m2", true)], json!({ "V1": ["unmet"] }));
+async fn subtasks_that_may_overlap_cannot_own_the_same_files() {
+    let h = harness("owned-files", &[("lead", false), ("m1", true), ("m2", true)], json!({}));
+    let t1 = subtask("T1", "m1", json!({ "owns": ["src"] }));
     let run = start(&h, json!([subtask("T0", "m1", json!({}))])).await;
-
-    let (text, err) = tool(
-        &h.runs,
-        &run,
-        "lead",
-        "orchestrate",
-        json!({ "subtasks": [
-        subtask("T1", "m1", json!({ "owns": ["src"] })), subtask("T2", "m2", json!({ "owns": ["src/main.rs"] })),
-        subtask("V0", "m1", json!({ "verifies": "T1" }))] }),
-    )
-    .await;
-    assert!(err && text.contains("T1 和 T2") && text.contains("V0") && text.contains("另一个协作者"), "{text}");
-
-    let (text, err) = tool(
-        &h.runs,
-        &run,
-        "lead",
-        "orchestrate",
-        json!({ "subtasks": [
-        subtask("T1", "m1", json!({ "owns": ["src"], "accept": ["src 里有新函数"] })),
-        subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["测试通过"] })),
-        subtask("D1", "m1", json!({ "deps": ["V1"] }))] }),
-    )
-    .await;
-    assert!(!err, "{text}");
-    wait_until(&h.runs, &run, "V1 reviewed", |e| subtask_event(e, "subtask.succeeded", "V1")).await;
-    // What depends on a verification that rejected the work does not start on it.
-    wait_until(&h.runs, &run, "D1 blocked", |e| subtask_event(e, "subtask.blocked", "D1")).await;
+    let both = json!({ "subtasks": [t1, subtask("T2", "m2", json!({ "owns": ["src/main.rs"] }))] });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", both).await;
+    assert!(err && text.contains("T1 和 T2"), "{text}");
+    let after = json!({ "subtasks": [t1, subtask("T2", "m2", json!({ "owns": ["src/main.rs"], "deps": ["T1"] }))] });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", after).await;
+    assert!(!err, "one after the other they may: {text}");
+    wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
     let evs = events(&h.runs, &run);
-    let at = |kind: &str, subtask: &str| {
-        evs.iter().position(|e| e.kind == kind && e.subtask.as_deref() == Some(subtask)).unwrap()
-    };
-    assert!(at("subtask.succeeded", "T1") < at("attempt.started", "V1"), "the verifier waits for the work");
-    assert!(
-        !evs.iter().any(|e| e.kind.as_str() == "session.prompt"
-            && e.subtask.as_deref() == Some("V1")
-            && e.data.as_ref().is_some_and(|d| d["channel"] == "fix")),
-        "a verifier reporting a defect with evidence never gets a pointless fix round"
-    );
-    let prompt = |subtask: &str| -> String {
-        evs.iter()
-            .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some(subtask))
-            .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
-            .unwrap_or_default()
-    };
-    assert!(prompt("T1").contains("你负责的文件：src"), "{}", prompt("T1"));
-    assert!(
-        prompt("V1").contains("独立验证：你验证子任务 T1") && prompt("V1").contains("- src 里有新函数"),
-        "{}",
-        prompt("V1")
-    );
-
-    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
-    assert!(board.contains("[验证未通过] V1") && board.contains("验证 T1，判定「需要修改」"), "{board}");
-    assert!(board.contains("[无法开始] D1") && board.contains("验证 V1 判定「需要修改」"), "{board}");
-    let blocked =
-        evs.iter().find(|e| e.kind.as_str() == "subtask.blocked" && e.subtask.as_deref() == Some("D1")).unwrap();
-    assert_eq!(blocked.data.as_ref().unwrap()["verdict"], "rejected", "{blocked:?}");
-    let (text, err) = tool(&h.runs, &run, "lead", "amend", json!({ "subtask": "V1", "text": "我看过了" })).await;
-    assert!(err && text.contains("janus.amend 不能改"), "{text}");
-
+    let prompt = evs
+        .iter()
+        .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
+        .and_then(|e| e.data.as_ref()?["prompt"].as_str())
+        .unwrap();
+    assert!(prompt.contains("你负责的文件：src"), "{prompt}");
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
-    // The delivery says a verifier whose verdict rejected the work did not confirm the subtask.
-    let d = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
-    let t1 = d["acceptance"].as_array().unwrap().iter().find(|a| a["subtask"] == "T1").unwrap().clone();
-    assert_eq!(t1["verifications"][0]["subtask"], "V1", "{t1}");
-    assert_eq!(t1["verifications"][0]["verdict"], "rejected", "{t1}");
-    assert_eq!(t1["verifications"][0]["passed"], false, "a rejected verdict is not a pass: {t1}");
-    assert!(
-        d["risks"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|r| r["subtask"] == "T1" && r["text"].as_str().is_some_and(|r| r.contains("独立验证 V1"))),
-        "{d}"
-    );
-    assert!(
-        !events(&h.runs, &run)
-            .iter()
-            .any(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("D1")),
-        "D1 never ran on rejected work"
-    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A subtask blocked on a rejecting verification is freed when the lead has it checked again, and the
-/// event log says so: a restart restores it as freed and does not mark it blocked once more.
+/// A subtask blocked on a failed one is freed when the lead has that done again, and the event log
+/// says so: a restart restores it as freed and does not mark it blocked once more.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_freed_subtask_stays_freed_across_a_restart() {
     let h = harness(
         "unblocked",
-        &[("lead", false), ("m1", true), ("m2", true)],
-        json!({ "V1": ["unmet", "ok"], "D1": ["hold:d1"] }),
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["fail", "work-fail", "ok"], "D1": ["hold:d1"] }),
     );
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({ "accept": ["src 里有新函数"] })),
-            subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["测试通过"] })),
-            subtask("D1", "m1", json!({ "deps": ["V1"] }))
-        ]),
-    )
-    .await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("D1", "m1", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.runs, &run, "D1 blocked", |e| subtask_event(e, "subtask.blocked", "D1")).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "V1", "session": "new" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "D1 at work", |e| subtask_event(e, "attempt.started", "D1")).await;
     let evs = events(&h.runs, &run);
@@ -354,29 +278,6 @@ async fn a_result_handed_in_survives_a_turn_that_then_breaks_off() {
     }
     let failed = evs.iter().find(|e| e.kind.as_str() == "session.notice" && e.subtask.as_deref() == Some("T1"));
     assert!(failed.unwrap().data.as_ref().unwrap()["description"].as_str().unwrap().contains("429"), "{failed:?}");
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A result records the files as they were when it was taken, which its checks were made on: work
-/// after it in the same attempt (here still in its turn) does not slip into that state, so a
-/// verifier hears the files changed since.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_result_records_the_files_it_was_taken_on() {
-    let h = harness("files-at-take", &[("lead", false), ("m1", true)], json!({ "T1": ["submit-hold:t1-go"] }));
-    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_logged(&h, "submit T1 taken").await;
-    let workdir = h.runs.run(&run).unwrap().hub.workdir.clone();
-    std::fs::write(workdir.join("later.txt"), "after the result\n").unwrap();
-    std::fs::write(h.dir.join("fake").join("t1-go"), "").unwrap();
-    wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
-    let evs = events(&h.runs, &run);
-    let done =
-        evs.iter().find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).unwrap();
-    let files = &done.data.as_ref().unwrap()["files"];
-    assert!(files["files"].is_object(), "{files}");
-    assert!(files["files"].get("later.txt").is_none(), "taken before later.txt was written: {files}");
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

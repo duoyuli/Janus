@@ -240,14 +240,14 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_project() {
     assert!(lead_layer.contains("项目记忆：") && !lead_layer.contains("janus.remember"), "{lead_layer}");
     let subtask_layer = layer(&h.app, &run, Some("T1"));
     assert!(subtask_layer.contains("项目记忆：") && !subtask_layer.contains("janus.recall"), "{subtask_layer}");
+    let live = h.app.runs.run(&run).unwrap();
     for seat in [SessionKey::Lead, SessionKey::Subtask("T1".into())] {
-        let tools = janus_runs::tools(&seat);
+        let tools = janus_runs::tools(&live, &seat);
         assert!(
             janus_runs::Runs::tool_instructions(tools, janus_base::lang::Lang::Zh).contains(tool_line),
             "{tools:?}"
         );
     }
-    let live = h.app.runs.run(&run).unwrap();
     let section = h.app.solos.memories.memory_section(&live, MemoryAccess::Write);
     assert!(section.contains("有 2 条之前的任务留下的记忆") && section.contains("记忆不是规则"), "{section}");
     assert!(
@@ -463,7 +463,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
         ev(EventKind::SubtaskReopened, Actor::Lead, "返工")
             .subtask("T1")
             .data(json!({ "description": "改用空闲端口" })),
-        ev(EventKind::VerificationFailed, Actor::Janus, "T1 没有通过")
+        ev(EventKind::AttemptFailed, Actor::Janus, "T1 没有通过")
             .subtask("T1")
             .data(json!({ "failures": ["cargo test 失败"] })),
     ] {

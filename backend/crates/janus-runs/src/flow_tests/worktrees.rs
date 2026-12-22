@@ -395,7 +395,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
         evs.iter().any(|e| e.kind.as_str() == "output.created" && e.text.contains("T1-a1.diff")),
         "the change is kept as a diff"
     );
-    assert!(!has(&evs, "verification.failed"));
+    assert!(!has(&evs, "attempt.failed"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

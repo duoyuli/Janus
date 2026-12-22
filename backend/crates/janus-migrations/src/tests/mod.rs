@@ -14,6 +14,7 @@ mod employees;
 mod runs;
 mod settings;
 mod steward;
+mod verifications;
 
 #[test]
 fn versions_count_up_from_one() {

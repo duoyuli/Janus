@@ -840,6 +840,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "任务和对话加一条给侧栏用的索引（runs_heads、solos_heads：项目、创建时间、id、状态），排侧栏时不用打开每条记录的快照。已有的数据不变",
         steps: &[Step::Sql(steps::runs::RECORD_HEADS)],
     },
+    Migration {
+        version: 137,
+        name: "交付前的挑错取代独立验证：已有的验证子任务（verifies）改为针对那个子任务的一轮挑错（critique），判定写在它的结果摘要开头；没有通过的判定改为一条问题（issue.raised），后来重新验证通过的记为已解决（issue.resolved），交付里没有得到确认的列在 issues。子任务的验收核对不再单独记事件，没通过的原因记在那次尝试的失败里（attempt.failed 的 failures）；删掉只写不读的 verifications 表",
+        steps: &[Step::Custom(steps::verifications::verifications_become_critiques)],
+    },
 ];
 
 /// The data version this build reads and writes.

@@ -309,7 +309,7 @@ impl Runs {
     /// worked on since the result was last brought back (or since the run started), as the board
     /// has them now, by the rule that colours a delivery (`Unfinished`). So a later turn that only
     /// answers a question does not bring back what an earlier delivery held, and work the lead
-    /// redid, or cancelled saying why, no longer holds it. `None` when nothing is left unfinished
+    /// redid, or cancelled saying why, no longer holds it; nor does it while an issue is open. `None` when nothing is left unfinished
     /// or there is nothing new to bring.
     fn unfinished_to_bring(&self, run: &Run, w: &WorktreeOf) -> Option<String> {
         let run_id = run.hub.id.as_str();
@@ -329,32 +329,11 @@ impl Runs {
         let worked = round_subtasks(&events, since);
         let records: Vec<Value> = {
             let st = run.hub.st.lock().unwrap();
-            // A verification worked on since then counts against the subtask it checks, even one
-            // brought back before: what it found is about work not on the branch yet.
-            let checked: HashSet<&str> = st
-                .subtasks
-                .iter()
-                .filter(|v| worked.contains(v.def.id.as_str()))
-                .filter_map(|v| v.def.verifies.as_deref())
-                .collect();
-            st.subtasks
-                .iter()
-                .filter(|t| worked.contains(t.def.id.as_str()) || checked.contains(t.def.id.as_str()))
-                .map(|t| {
-                    let verifications: Vec<Value> = st
-                        .subtasks
-                        .iter()
-                        .filter(|v| v.def.verifies.as_deref() == Some(t.def.id.as_str()))
-                        .map(|v| {
-                            let passed = v.verdict() == Some(Verdict::Approved);
-                            json!({ "subtask": v.def.id, "status": v.status(), "passed": passed })
-                        })
-                        .collect();
-                    json!({ "subtask": t.def.id, "status": t.status(), "verifications": verifications })
-                })
-                .collect()
+            let work = |t: &&Subtask| t.def.critique.is_none() && worked.contains(t.def.id.as_str());
+            st.subtasks.iter().filter(work).map(|t| json!({ "subtask": t.def.id, "status": t.status() })).collect()
         };
-        let unfinished = Unfinished::of_records(&records);
+        let critiques = run.critiques.lock().unwrap();
+        let unfinished = Unfinished::of_records(&records, critiques.issues.open().map(|i| i.subtask.as_deref()));
         unfinished.any().then(|| unfinished.words(run.hub.lang))
     }
 

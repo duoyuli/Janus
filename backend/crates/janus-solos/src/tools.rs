@@ -17,12 +17,12 @@ use janus_session::serve::{Calling, SessionServers, tool_instructions, tool_list
 use serde_json::Value;
 use std::sync::Arc;
 
-/// The tools of `set`, described in `lang`; a goal's board is not a Solo's.
+/// The tools of `set`, described in `lang`; what a goal's sessions have is not a Solo's.
 pub fn definitions(set: Toolset, lang: Lang) -> Vec<Value> {
     match set {
         Toolset::Loop(to) => LoopTool::of(to).map(|t| t.definition(to, lang)).collect(),
         Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-        Toolset::Lead | Toolset::Member => vec![],
+        Toolset::Lead | Toolset::Member | Toolset::Critic => vec![],
     }
 }
 
@@ -31,7 +31,7 @@ pub fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
     match set {
         Toolset::Loop(to) => LoopTool::lines(to),
         Toolset::Proposer => ChatTool::LINES,
-        Toolset::Lead | Toolset::Member => &[],
+        Toolset::Lead | Toolset::Member | Toolset::Critic => &[],
     }
 }
 
@@ -63,7 +63,7 @@ impl Solos {
                 ChatTool::ProposeTidy => self.propose_tidy(solo, args),
             }),
             Toolset::Loop(to) => Some(self.loop_tool(solo, LoopTool::named(name, to)?, args).await),
-            Toolset::Lead | Toolset::Member => None,
+            Toolset::Lead | Toolset::Member | Toolset::Critic => None,
         }
     }
 }

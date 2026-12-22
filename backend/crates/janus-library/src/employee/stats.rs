@@ -9,6 +9,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
+use janus_model::run::event_data::failures_in;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -92,7 +93,7 @@ pub(crate) struct SubtaskOutcome {
 const OUTCOME_EVENTS: &[EventKind] = &[
     EventKind::SubtaskAssigned,
     EventKind::AttemptStarted,
-    EventKind::VerificationFailed,
+    EventKind::AttemptFailed,
     EventKind::SubtaskSucceeded,
     EventKind::SubtaskFailed,
     EventKind::SubtaskReopened,
@@ -102,6 +103,12 @@ pub(crate) fn subtask_outcomes(events: &[Event]) -> HashMap<String, SubtaskOutco
     let mut out: HashMap<String, SubtaskOutcome> = HashMap::new();
     for e in events {
         let Some(subtask) = e.subtask.as_deref() else { continue };
+        let d = e.data.as_ref().unwrap_or(&Value::Null);
+        // Finding fault with others' work is not a subtask of its own.
+        if d["critique"].is_object() {
+            out.remove(subtask);
+            continue;
+        }
         let t = out.entry(subtask.to_string()).or_default();
         match e.kind() {
             EventKind::SubtaskAssigned => t.member = e.to.clone().or(t.member.take()),
@@ -112,7 +119,7 @@ pub(crate) fn subtask_outcomes(events: &[Event]) -> HashMap<String, SubtaskOutco
                     t.member = e.to.clone();
                 }
             }
-            EventKind::VerificationFailed => t.verification_failures += 1,
+            EventKind::AttemptFailed if !failures_in(d).is_empty() => t.verification_failures += 1,
             EventKind::SubtaskSucceeded => {
                 t.outcome = Some(true);
                 t.ended = Some(e.ts);

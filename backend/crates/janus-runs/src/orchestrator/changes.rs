@@ -13,8 +13,7 @@ impl Runs {
     /// changed as a diff output. Subtasks share the working tree, so the diff is limited to the
     /// files the subtask owns and edited (`traces::scope`). Without a record of either (it wrote
     /// with a shell), it covers the changes no one else claims (`traces::unclaimed`), and nothing
-    /// is saved when the tree is as the last subtask left it. A verification changes no files: with
-    /// no edits of its own on record it keeps no diff, which would only be someone else's work.
+    /// is saved when the tree is as the last subtask left it.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
     pub fn record_changes(&self, run: &Run, id: &str, n: i64, member: &str, workdir: &Path) -> Result<()> {
         if !run.git {
@@ -24,7 +23,6 @@ impl Runs {
         let unchanged = std::mem::replace(&mut run.hub.st.lock().unwrap().last_diff, whole.clone()) == whole;
         enum Scope {
             Own(Vec<String>),
-            Verification,
             Unrecorded { others_edited: std::collections::BTreeSet<String>, others_own: Vec<String> },
         }
         let scope = {
@@ -32,7 +30,6 @@ impl Runs {
             let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
             match janus_model::run::traces::scope(&t.def, &st.traces.files(id)) {
                 own if !own.is_empty() => Scope::Own(own),
-                _ if t.def.verifies.is_some() => Scope::Verification,
                 _ => Scope::Unrecorded {
                     others_edited: st.traces.edited_by_others(id),
                     others_own: st
@@ -54,7 +51,6 @@ impl Runs {
         // An empty scope is the whole tree: git takes no pathspec.
         let (scope, covers) = match scope {
             Scope::Own(own) => (own, Covers::Own),
-            Scope::Verification => return Ok(()),
             Scope::Unrecorded { .. } if unchanged => return Ok(()),
             Scope::Unrecorded { others_edited, others_own } => {
                 // Names as they are (not quoted and escaped), so they work as literal pathspecs.

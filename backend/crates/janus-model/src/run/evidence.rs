@@ -253,94 +253,8 @@ impl Summary {
     }
 }
 
-wire_enum! {
-    /// One independent verification of a subtask (a subtask whose `verifies` names it), as the delivery
-    /// records it. Completing the review (`status == "succeeded"`) and confirming the target's output
-    /// (`verdict == Approved`) are separate facts: a verifier that finds blocking defects finishes its
-    /// review cleanly with `verdict: "rejected"` and `passed: false`.
-    pub enum Verdict {
-        /// The verified subtask's output meets its acceptance criteria.
-        Approved = "approved",
-        /// Blocking issues were found; the executor needs to revise its work.
-        Rejected = "rejected",
-        /// Evidence is insufficient to confirm the target's output right now.
-        Inconclusive = "inconclusive",
-    }
-}
-
-impl Verdict {
-    /// What the app reads.
-    pub fn label(self) -> &'static str {
-        self.label_in(Lang::Zh)
-    }
-
-    /// What an agent reads, in the run's language.
-    pub fn label_in(self, lang: Lang) -> &'static str {
-        match self {
-            Verdict::Approved => lang.pick("通过", "approved"),
-            Verdict::Rejected => lang.pick("需要修改", "needs changes"),
-            Verdict::Inconclusive => lang.pick("证据不足", "not enough evidence"),
-        }
-    }
-}
-
-/// The verdict a result gave, as it was written.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SaidVerdict {
-    /// One of the allowed verdicts.
-    Known(Verdict),
-    /// Anything else, kept as written so the check of the result names it instead of coercing it.
-    Unknown(String),
-}
-
-impl SaidVerdict {
-    /// The verdict a result's `verdict` gives: none when it is missing or blank.
-    pub fn of(raw: &Value) -> Option<SaidVerdict> {
-        if raw.is_null() || raw.as_str().is_some_and(|s| s.trim().is_empty()) {
-            return None;
-        }
-        Some(match raw.as_str().map(str::trim) {
-            Some(text) => {
-                Verdict::parse(text).map_or_else(|| SaidVerdict::Unknown(text.to_string()), SaidVerdict::Known)
-            }
-            None => SaidVerdict::Unknown(raw.to_string()),
-        })
-    }
-
-    /// The allowed verdict it is, if it is one.
-    pub fn known(&self) -> Option<Verdict> {
-        match self {
-            SaidVerdict::Known(v) => Some(*v),
-            SaidVerdict::Unknown(_) => None,
-        }
-    }
-
-    /// As written (an allowed one as the wire spells it).
-    pub fn as_str(&self) -> &str {
-        match self {
-            SaidVerdict::Known(v) => v.as_str(),
-            SaidVerdict::Unknown(raw) => raw,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct Verification {
-    pub subtask: String,
-    pub status: crate::run::status::SubtaskStatus,
-    pub label: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub verdict: Option<Verdict>,
-    pub passed: bool,
-    pub summary: String,
-    pub checks: Vec<Check>,
-    pub evidence: Vec<String>,
-    pub risks: Vec<String>,
-}
-
 /// One subtask's acceptance record in `run.delivered`: the numbers and reminders of its checks, every
-/// check, its independent verifications (or that it changed files without one), where its result
-/// disagreed with the working directory, and its risks (docs/interfaces/20261031-events.md#evidence_methods).
+/// check, where its result disagreed with the working directory, and its risks (docs/interfaces/20261031-events.md#evidence_methods).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtaskAcceptance {
@@ -351,49 +265,18 @@ pub struct SubtaskAcceptance {
     #[serde(flatten)]
     pub summary: Summary,
     pub checks: Vec<Check>,
-    pub verifications: Vec<Verification>,
-    /// It finished with changes to the working directory and no independent verification checks
-    /// it: a fact Janus can tell, not a judgment. The lead's summary says how it checked such a
-    /// subtask itself.
-    pub unverified: bool,
     pub trace_gaps: Vec<String>,
     /// What its traces showed that is no mismatch (`traces::notes`).
     pub trace_notes: Vec<String>,
     pub risks: Vec<String>,
 }
 
-/// Result validation aware of whether the subtask is an independent verifier (`is_verifier`).
-/// A read-only verifier's job is to inspect and report, not to edit files: when it checks every
-/// criterion with concrete evidence and reports `passed: false` or `verdict: "rejected"` /
-/// `"inconclusive"`, its review is complete and valid, not a failed attempt to be retried in place.
-pub fn gaps_for(
-    accept: &[String],
-    summary: &str,
-    checks: &[Check],
-    is_verifier: bool,
-    verdict: Option<&SaidVerdict>,
-    lang: Lang,
-) -> Vec<String> {
+/// Why a result is not taken: a missing summary, a criterion not checked, not met or without
+/// evidence, or a method that is not one.
+pub fn gaps(accept: &[String], summary: &str, checks: &[Check], lang: Lang) -> Vec<String> {
     let mut gaps = vec![];
     if summary.trim().is_empty() {
         gaps.push(tr!(lang, "结果缺少 summary", "The result has no summary"));
-    }
-    let allowed = || Verdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>().join(lang.pick("、", ", "));
-    if let Some(SaidVerdict::Unknown(raw)) = verdict {
-        let allowed = allowed();
-        gaps.push(tr!(
-            lang,
-            "结果的 verdict「{raw}」不是允许值，只能是 {allowed}",
-            "The result's verdict \"{raw}\" is not allowed; it must be one of {allowed}"
-        ));
-    } else if is_verifier && verdict.is_none() {
-        // Nothing else says whether the checks found the work wanting or could not tell.
-        let allowed = allowed();
-        gaps.push(tr!(
-            lang,
-            "验证子任务要给出 verdict：{allowed}",
-            "A verification subtask must give a verdict: {allowed}"
-        ));
     }
     for (i, criterion) in accept.iter().enumerate() {
         let n = i + 1;
@@ -405,7 +288,7 @@ pub fn gaps_for(
             ));
             continue;
         };
-        if !is_verifier && !c.passed {
+        if !c.passed {
             let why = match c.evidence.trim() {
                 "" => lang.pick("没有说明原因", "no reason given"),
                 e => e,
@@ -417,16 +300,6 @@ pub fn gaps_for(
         if let Some(raw) = &c.method_error {
             gaps.push(invalid_method(i, criterion, raw, lang));
         }
-    }
-    if is_verifier
-        && verdict.and_then(SaidVerdict::known) == Some(Verdict::Approved)
-        && checks.iter().take(accept.len()).any(|c| !c.passed)
-    {
-        gaps.push(tr!(
-            lang,
-            "verdict 写了 approved，但有验收标准填了 passed: false，请统一判定与逐条结论",
-            "verdict says approved, but a criterion has passed: false; make the verdict and the checks agree"
-        ));
     }
     gaps
 }
@@ -468,18 +341,7 @@ mod tests {
     }
 
     fn gaps(accept: &[String], summary: &str, checks: &[Check]) -> Vec<String> {
-        gaps_for(accept, summary, checks, false, None, Lang::Zh)
-    }
-
-    /// A verdict is read once into what it is: missing, one of the allowed ones, or something
-    /// else kept as written.
-    #[test]
-    fn a_verdict_is_read_as_allowed_or_as_written() {
-        assert_eq!(SaidVerdict::of(&json!(null)), None);
-        assert_eq!(SaidVerdict::of(&json!("  ")), None);
-        assert_eq!(SaidVerdict::of(&json!(" rejected ")), Some(SaidVerdict::Known(Verdict::Rejected)));
-        assert_eq!(SaidVerdict::of(&json!("maybe")), Some(SaidVerdict::Unknown("maybe".into())));
-        assert_eq!(SaidVerdict::of(&json!(3)).as_ref().map(SaidVerdict::as_str), Some("3"));
+        super::gaps(accept, summary, checks, Lang::Zh)
     }
 
     #[test]
@@ -584,59 +446,6 @@ mod tests {
     }
 
     #[test]
-    fn verifier_verdicts_separate_review_completion_from_product_approval() {
-        let unmet = Check::from_json(&json!({
-            "criterion": "标准1", "passed": false, "method": "test", "evidence": "cargo test 报 1 个失败"
-        }));
-        // A read-only verifier reporting a real defect with evidence has completed its review.
-        assert!(
-            gaps_for(
-                &accept(1),
-                "发现阻断缺陷",
-                std::slice::from_ref(&unmet),
-                true,
-                Some(&SaidVerdict::Known(Verdict::Rejected)),
-                Lang::Zh
-            )
-            .is_empty()
-        );
-        // A verifier says what it found: without a verdict its result is not taken.
-        assert!(
-            gaps_for(&accept(1), "发现阻断缺陷", std::slice::from_ref(&unmet), true, None, Lang::Zh)
-                .iter()
-                .any(|g| g.contains("要给出 verdict"))
-        );
-        assert!(
-            gaps_for(&accept(1), "做完了", &[check("标准1", Some("test"), "ok")], false, None, Lang::Zh).is_empty()
-        );
-        // Without evidence, even a negative check is incomplete.
-        let bare = Check::from_json(&json!({ "criterion": "标准1", "passed": false, "evidence": " " }));
-        assert!(
-            gaps_for(&accept(1), "发现问题", &[bare], true, Some(&SaidVerdict::Known(Verdict::Rejected)), Lang::Zh)
-                .iter()
-                .any(|g| g.contains("没有给出证据"))
-        );
-        // Contradicting `approved` with `passed: false` or naming an unknown verdict fails the check.
-        assert!(
-            gaps_for(&accept(1), "没问题", &[unmet], true, Some(&SaidVerdict::Known(Verdict::Approved)), Lang::Zh)
-                .iter()
-                .any(|g| g.contains("approved"))
-        );
-        assert!(
-            gaps_for(
-                &accept(1),
-                "存疑",
-                &[check("标准1", Some("test"), "ok")],
-                true,
-                Some(&SaidVerdict::Unknown("maybe".into())),
-                Lang::Zh
-            )
-            .iter()
-            .any(|g| g.contains("不是允许值"))
-        );
-    }
-
-    #[test]
     fn an_english_run_reads_the_evidence_in_english() {
         let checks =
             vec![check("Tests pass", Some("test"), "cargo test"), check("Docs", Some("reasoning"), "only caller")];
@@ -645,11 +454,10 @@ mod tests {
         assert!(s.reminders[0].contains("rests on reasoning"), "{:?}", s.reminders);
         assert_eq!(checks[0].line(Lang::En), "✓ [test] Tests pass: cargo test");
         assert_eq!(Summary::of(&accept(2), &checks).methods[0].label, "测试", "the app's record stays as it was");
-        let g = gaps_for(&accept(1), "", &[], false, None, Lang::En);
+        let g = super::gaps(&accept(1), "", &[], Lang::En);
         assert!(
             g.iter().any(|x| x.contains("has no summary")) && g.iter().any(|x| x.contains("was not checked")),
             "{g:?}"
         );
-        assert_eq!(Verdict::Rejected.label_in(Lang::En), "needs changes");
     }
 }

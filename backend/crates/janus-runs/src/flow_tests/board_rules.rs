@@ -71,36 +71,26 @@ async fn collaborator_input_has_limits() {
 }
 
 /// What submit takes: each check is named by the criterion it answers, which the agent does not
-/// repeat; a handoff over the limit and a verification without a verdict go back. A result with
-/// no evidence of its own keeps none: Janus does not stand in for it (TA-18).
+/// repeat; a handoff over the limit goes back. A result with no evidence of its own keeps none: Janus
+/// does not stand in for it (TA-18).
 #[tokio::test(flavor = "multi_thread")]
 async fn submit_names_checks_by_criterion_and_refuses_what_it_cannot_use() {
     let h = harness(
         "submit-form",
         &[("lead", false), ("m1", true), ("m2", true)],
-        json!({ "T1": ["hold:t1-go"], "V1": ["hold:v1-go"], "T2": ["ok"] }),
+        json!({ "T1": ["hold:t1-go"], "T2": ["ok"] }),
     );
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({ "accept": ["页面能打开"] })),
-            subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["核对 T1"] })),
-            subtask("T2", "m1", json!({}))
-        ]),
-    )
-    .await;
+    let run =
+        start(&h, json!([subtask("T1", "m1", json!({ "accept": ["页面能打开"] })), subtask("T2", "m1", json!({}))]))
+            .await;
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let checks = json!([{ "passed": true, "evidence": "打开了", "method": "inspection" }]);
     let long = json!({ "summary": "做完了", "checks": checks, "handoff": "长".repeat(1201) });
     let (text, err) = tool(&h.runs, &run, "T1", "submit", long).await;
     assert!(err && text.contains("handoff") && text.contains("1200"), "{text}");
     std::fs::write(h.dir.join("fake/t1-go"), "").unwrap();
-    wait_until(&h.runs, &run, "V1 started", |e| subtask_event(e, "attempt.started", "V1")).await;
-    let (text, err) = tool(&h.runs, &run, "V1", "submit", json!({ "summary": "看过了", "checks": checks })).await;
-    assert!(err && text.contains("verdict"), "{text}");
-    std::fs::write(h.dir.join("fake/v1-go"), "").unwrap();
-    wait_until(&h.runs, &run, "V1 and T2 done", |e| {
-        subtask_event(e, "subtask.succeeded", "V1") && subtask_event(e, "subtask.succeeded", "T2")
+    wait_until(&h.runs, &run, "T1 and T2 done", |e| {
+        subtask_event(e, "subtask.succeeded", "T1") && subtask_event(e, "subtask.succeeded", "T2")
     })
     .await;
     let evs = events(&h.runs, &run);
@@ -113,7 +103,7 @@ async fn submit_names_checks_by_criterion_and_refuses_what_it_cannot_use() {
             .unwrap();
         e.data.as_ref().unwrap()["checks"][0]["criterion"].as_str().unwrap_or_default().to_string()
     };
-    assert_eq!((criterion("T1"), criterion("V1")), ("页面能打开".to_string(), "核对 T1".to_string()));
+    assert_eq!(criterion("T1"), "页面能打开");
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -526,7 +516,7 @@ async fn an_unknown_field_refuses_the_orchestration() {
         "note": "先做 T1"
     });
     let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", args).await;
-    let fields = "`id`、`title`、`description`、`member`、`deps`、`accept`、`owns`、`verifies`、`continues`";
+    let fields = "`id`、`title`、`description`、`member`、`deps`、`accept`、`owns`、`critique`、`continues`";
     assert!(err, "{text}");
     for want in [
         "- 整份编排：不认识的字段 `note`，可用的字段：`subtasks`\n",
@@ -554,7 +544,7 @@ async fn an_unknown_field_refuses_the_orchestration() {
 }
 
 /// What `orchestrate` answers names each subtask's assignee and the dependencies in effect: those
-/// `verifies` and `continues` add are among them, and a subtask with none says so. In the run's
+/// `continues` adds are among them, and a subtask with none says so. In the run's
 /// language.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_accepted_orchestration_says_what_each_subtask_waits_for() {
@@ -562,7 +552,7 @@ async fn an_accepted_orchestration_says_what_each_subtask_waits_for() {
         json!({ "subtasks": [
             subtask("T1", "m1", json!({})),
             subtask("T2", "m2", json!({ "deps": ["T1", "T0"] })),
-            subtask("V2", "m1", json!({ "verifies": "T2" })),
+            subtask("T4", "m1", json!({ "critique": true, "deps": ["T2"] })),
             subtask("T3", "m1", json!({ "continues": "T1", "deps": ["T2"] }))
         ] })
     };
@@ -570,12 +560,12 @@ async fn an_accepted_orchestration_says_what_each_subtask_waits_for() {
         (
             Lang::Zh,
             "orch-says-zh",
-            "编排已写入看板：T1→m1（没有依赖）；T2→m2（依赖 T1、T0）；V2→m1（依赖 T2）；T3→m1（依赖 T2、T1）。",
+            "编排已写入看板：T1→m1（没有依赖）；T2→m2（依赖 T1、T0）；T4→m1（依赖 T2）；T3→m1（依赖 T2、T1）。",
         ),
         (
             Lang::En,
             "orch-says-en",
-            "The orchestration is on the board: T1→m1 (no dependencies); T2→m2 (depends on T1, T0); V2→m1 (depends on T2); T3→m1 (depends on T2, T1).",
+            "The orchestration is on the board: T1→m1 (no dependencies); T2→m2 (depends on T1, T0); T4→m1 (depends on T2); T3→m1 (depends on T2, T1).",
         ),
     ] {
         let h = harness(name, &[("lead", false), ("m1", true), ("m2", true)], json!({}));

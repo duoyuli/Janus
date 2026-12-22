@@ -11,7 +11,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
-use janus_model::tools::{Dispatches, Tools};
+use janus_model::tools::{Dispatches, Tools, Toolset};
 use janus_runs::board::entries::board_entry;
 use janus_runs::board::tools::LeadTool;
 use janus_runs::orchestrator::Subtask;
@@ -28,7 +28,7 @@ use std::sync::Arc;
 fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     match kind.solo() {
         Some(solo) => solo.tools(proposes, Dispatches::Runs),
-        None => janus_runs::tools(seat),
+        None => janus_runs::tools(&test_run(2), seat),
     }
 }
 
@@ -111,7 +111,8 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
         member: run.hub.members()[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
-        verifies: None,
+        critiqued: false,
+        critique: None,
         continues: None,
     };
     let subtask = subtask_prompt(&run, &def, "", &[], &[], None);
@@ -143,6 +144,14 @@ fn the_instructions_name_every_listed_tool() {
                 assert!(say.contains(name), "{kind:?} {seat:?} {lang:?}: {name} is not in\n{say}");
             }
         }
+    }
+    // Whoever critiques the work hands in issues, and has nothing else.
+    let critic = Tools { own: Some(Toolset::Critic), memory: None, artifacts: false };
+    for lang in [Lang::Zh, Lang::En] {
+        let listed = tool_list(&app, RecordKind::Goal, critic, lang);
+        let names: Vec<&str> = listed.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["report_issues"]);
+        assert!(tool_instructions(RecordKind::Goal, critic, lang).contains("report_issues"));
     }
 }
 
@@ -246,7 +255,7 @@ fn the_board_speaks_the_runs_language() {
     assert!(about.contains("which is also the most") && about.contains("pushed into your session"), "{about}");
     let amend =
         LeadTool::Amend.definition(Lang::Zh, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT);
-    assert!(amend["description"].as_str().unwrap().contains("独立验证子任务的判定和结论不能用它改"), "{amend}");
+    assert!(amend["description"].as_str().unwrap().contains("挑错的结论不能用它改"), "{amend}");
 
     let mut run = test_run(2);
     run.hub.lang = Lang::En;
@@ -259,10 +268,11 @@ fn the_board_speaks_the_runs_language() {
         member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
-        verifies: None,
+        critiqued: false,
+        critique: None,
         continues: None,
     };
-    run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
+    run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into()));
     let asked = janus_model::record::log::Event {
         owner: janus_model::record::LogOwner::Run,
         record_id: run.hub.id.clone(),

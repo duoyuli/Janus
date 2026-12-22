@@ -5,7 +5,6 @@
 //! in the service's flow tests (`src/tests/flow/`).
 
 use crate::Runs;
-use crate::board::entries::*;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
@@ -14,7 +13,6 @@ use janus_model::record::log::Event;
 use janus_model::record::log::ev;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::origin::NewGoal;
-use janus_model::run::status::SubtaskStatus;
 use janus_model::session::SessionKey;
 use janus_session::acp::client::AcpConn;
 use janus_session::action::Refused;
@@ -34,6 +32,7 @@ mod actions;
 mod board_rules;
 mod collaboration;
 mod crew;
+mod critique;
 mod delivery;
 mod evidence;
 mod lead;
@@ -222,7 +221,7 @@ async fn watchdog_reports_stalled_subtasks() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A failed verification goes to the lead instead of a fresh retry; the lead accepts, retries,
+/// A result that misses a criterion goes to the lead instead of a fresh retry; the lead accepts, retries,
 /// cancels or hands a decision to the person, and blocked subtasks follow without re-orchestration.
 #[tokio::test(flavor = "multi_thread")]
 async fn lead_resolves_failed_subtasks() {
@@ -266,7 +265,7 @@ async fn lead_resolves_failed_subtasks() {
     assert_eq!(
         evs.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1")).count(),
         1,
-        "no fresh retry for a failed verification"
+        "no fresh retry for a criterion missed"
     );
     assert!(!subtask_event(&evs, "subtask.retry_scheduled", "T1"));
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
@@ -384,10 +383,9 @@ async fn an_unmet_criterion_may_be_handed_in_once_more() {
         "{t1:?}"
     );
     assert!(t1[1].starts_with("已收下。"), "the second hand-in is simply taken: {t1:?}");
-    assert_eq!(count("verification.failed", "T1"), 0, "the result that counts met every criterion");
+    assert_eq!(count("subtask.failed", "T1"), 0, "the result that counts met every criterion");
     assert_eq!(count("attempt.started", "T2"), 1);
     assert_eq!(submits("T2").len(), 1, "it did not hand in again");
-    assert_eq!(count("verification.failed", "T2"), 1, "then the lead decides");
     let failed =
         evs.iter().find(|e| e.kind.as_str() == "subtask.failed" && e.subtask.as_deref() == Some("T2")).unwrap();
     assert_eq!(failed.data.as_ref().unwrap()["reason"], "verification");
@@ -604,7 +602,7 @@ async fn run_state_follows_the_board() {
     assert!(!subtask_event(&events(&h.runs, &run), "attempt.started", "C"));
 
     // The lead gives up on the other one and C, and adds D.
-    let (_, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": [other, "C"] })).await;
+    let (_, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": [other, "C"], "reason": "不做了" })).await;
     assert!(!err);
     let (_, err) =
         tool(&h.runs, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("D", "m1", json!({}))] })).await;

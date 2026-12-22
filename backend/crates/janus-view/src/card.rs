@@ -100,7 +100,7 @@ pub struct MemberLine {
 }
 
 /// Each of the run's members in the snapshot's order; `failed_checks` counts each subtask's
-/// failed verifications.
+/// results that did not pass their acceptance check.
 pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w: &Words) -> Vec<MemberLine> {
     let l = w.lang;
     let finished = st.run.is_finished();
@@ -173,6 +173,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             let stats = (!lead).then(|| {
                 let ended: Vec<_> = mine
                     .iter()
+                    .filter(|t| t.critique.is_none())
                     .filter(|t| matches!(t.status, SubtaskShown::Succeeded | SubtaskShown::Failed))
                     .collect();
                 let vf = |t: &str| failed_checks.get(t).copied().unwrap_or(0);

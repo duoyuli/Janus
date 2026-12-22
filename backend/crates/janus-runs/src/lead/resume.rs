@@ -98,16 +98,10 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
             match t.status() {
                 SubtaskStatus::Succeeded => {
                     let summary = t.result.as_ref().map(|r| clip(&r.summary, 200)).unwrap_or_default();
-                    parts.push(match t.verdict() {
-                        Some(vd) => {
-                            let vd = vd.as_str();
-                            tr!(lang, "已完成，判定 {vd}：{summary}", "done, verdict {vd}: {summary}")
-                        }
-                        None => tr!(lang, "已完成：{summary}", "done: {summary}"),
-                    });
+                    parts.push(tr!(lang, "已完成：{summary}", "done: {summary}"));
                 }
                 SubtaskStatus::Pending => {
-                    // Why it runs again: the lead's retry or a re-verification, unless it already
+                    // Why it runs again: the lead's retry or issues to fix, unless it already
                     // succeeded since.
                     let reopened = events
                         .iter()
@@ -116,22 +110,19 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                         .filter(|e| e.kind() == EventKind::SubtaskReopened)
                         .and_then(|e| e.data.as_ref());
                     match reopened.and_then(Reopen::of_event) {
-                        Some(Reopen::Retry { session, from, note, .. }) => {
+                        Some(Reopen::Retry { session, note, .. }) => {
                             let session = session.as_str();
                             let mut why = tr!(
                                 lang,
                                 "你用 janus.retry 把它发回返工（session={session}）",
                                 "you sent it back with janus.retry (session={session})"
                             );
-                            if let Some(v) = from {
-                                why.push_str(&tr!(lang, "，依据 {v} 的意见", " on {v}'s findings"));
-                            }
                             if let Some(n) = note {
                                 why.push_str(&your_note(&n, lang));
                             }
                             parts.push(why);
                         }
-                        Some(Reopen::Given { note, .. }) => {
+                        Some(Reopen::Given { note }) => {
                             let mut why =
                                 tr!(lang, "你用 janus.retry 把它交给了 {}", "you gave it to {} with janus.retry", t.member);
                             if let Some(n) = note {
@@ -139,8 +130,13 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                             }
                             parts.push(why);
                         }
-                        Some(Reopen::Reverify { target }) => {
-                            parts.push(tr!(lang, "在 {target} 返工后重新验证", "checks {target} again after its rework"))
+                        Some(Reopen::Issues { ids }) => {
+                            let ids = ids.join(lang.list_sep());
+                            parts.push(tr!(
+                                lang,
+                                "Janus 把挑错发现的问题发回给它改（{ids}）",
+                                "Janus sent it back to fix what a critique found ({ids})"
+                            ))
                         }
                         None => {}
                     }
@@ -168,13 +164,11 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                     });
                     if let Some(r) = &t.result {
                         let summary = clip(&r.summary, 160);
-                        parts.push(match t.last_verdict() {
-                            Some(v) => {
-                                let v = v.as_str();
-                                tr!(lang, "之前一次尝试的结果（判定 {v}）：{summary}", "result of an earlier attempt (verdict {v}): {summary}")
-                            }
-                            None => tr!(lang, "之前一次尝试的结果：{summary}", "result of an earlier attempt: {summary}"),
-                        });
+                        parts.push(tr!(
+                            lang,
+                            "之前一次尝试的结果：{summary}",
+                            "result of an earlier attempt: {summary}"
+                        ));
                     }
                 }
                 SubtaskStatus::Blocked => {
@@ -197,7 +191,14 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
             format!("- {id} ({}): {} · {}", t.member, t.def.title, parts.join(" · "))
         })
         .collect();
-    lines.join("\n")
+    let mut board = lines.join("\n");
+    let critiques = run.critiques.lock().unwrap();
+    let open: Vec<String> = critiques.issues.open().map(|i| i.line(lang)).collect();
+    if !open.is_empty() {
+        let open = open.join("\n");
+        board.push_str(&tr!(lang, "\n还没解决的问题：\n{open}", "\nIssues not resolved yet:\n{open}"));
+    }
+    board
 }
 
 fn your_note(note: &str, lang: Lang) -> String {

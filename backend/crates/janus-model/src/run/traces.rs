@@ -151,6 +151,11 @@ impl Traces {
         self.lead_touched.iter().filter(|(_, seq)| **seq > since).map(|(p, _)| p.clone()).collect()
     }
 
+    /// Files anyone edited in the working directory after `since`.
+    pub fn edited_since(&self, since: i64) -> BTreeSet<String> {
+        self.last_edit.iter().filter(|(_, (_, seq))| *seq > since).map(|(p, _)| p.clone()).collect()
+    }
+
     /// The lead edited `paths` after handing out subtasks: the ones not reported before.
     pub fn record_lead_after_plan(&mut self, paths: &[String]) -> Vec<String> {
         paths.iter().filter(|p| self.lead_after_plan.insert((*p).clone())).cloned().collect()
@@ -301,8 +306,7 @@ pub fn notes(outside: &BTreeSet<String>, lang: Lang) -> Vec<String> {
     )]
 }
 
-/// Where a finished subtask's traces disagree with its role: a verifier that edited files, a subtask
-/// that edited files outside what it owns, or owned files the working tree shows no change in.
+/// Where a finished subtask's traces disagree with its role: it edited files outside what it owns, or owned files the working tree shows no change in.
 /// `touched` is what it edited in the working directory; `changed` is the working tree against
 /// HEAD, None outside a Git repository, where only the tool calls are known. Files it edited
 /// outside the working directory are no mismatch: `notes` says so on its own.
@@ -315,17 +319,6 @@ pub fn gaps(
     let sep = lang.pick("、", ", ");
     let list = |v: &[&String]| v.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(sep);
     let mut out = vec![];
-    if def.verifies.is_some() {
-        if !touched.is_empty() {
-            let files = list(&touched.iter().collect::<Vec<_>>());
-            out.push(tr!(
-                lang,
-                "验证子任务改了文件：{files}，这些改动没有经过独立验证",
-                "The verification subtask changed files: {files}; these changes went through no independent verification"
-            ));
-        }
-        return out;
-    }
     if def.owns.is_empty() {
         return out;
     }
@@ -361,7 +354,7 @@ pub fn gaps(
 mod tests {
     use super::*;
 
-    fn def(owns: &[&str], verifies: Option<&str>) -> SubtaskDef {
+    fn def(owns: &[&str]) -> SubtaskDef {
         SubtaskDef {
             id: "T1".into(),
             title: "T1".into(),
@@ -371,7 +364,8 @@ mod tests {
             member: "m1".into(),
             max_attempts: 2,
             owns: owns.iter().map(|x| x.to_string()).collect(),
-            verifies: verifies.map(str::to_owned),
+            critiqued: false,
+            critique: None,
             continues: None,
         }
     }
@@ -387,29 +381,22 @@ mod tests {
     #[test]
     fn a_result_is_checked_against_what_the_subtask_left() {
         // Did what it owns, nothing else: no gap.
-        assert!(gaps_zh(&def(&["src"], None), &set(&["src/a.rs"]), Some(&set(&["src/a.rs"]))).is_empty());
+        assert!(gaps_zh(&def(&["src"]), &set(&["src/a.rs"]), Some(&set(&["src/a.rs"]))).is_empty());
         // Changed its files by command (no tool call), the working tree shows it: no gap.
-        assert!(gaps_zh(&def(&["src"], None), &set(&[]), Some(&set(&["src/b.rs"]))).is_empty());
+        assert!(gaps_zh(&def(&["src"]), &set(&[]), Some(&set(&["src/b.rs"]))).is_empty());
         // Owned files untouched in the working tree.
-        let g = gaps_zh(&def(&["src"], None), &set(&[]), Some(&set(&["docs/x.md"])));
+        let g = gaps_zh(&def(&["src"]), &set(&[]), Some(&set(&["docs/x.md"])));
         assert!(g.len() == 1 && g[0].contains("负责 src") && g[0].contains("没有改动"), "{g:?}");
         // Outside what it owns.
-        let g = gaps_zh(&def(&["src"], None), &set(&["src/a.rs", "README.md"]), Some(&set(&["src/a.rs", "README.md"])));
+        let g = gaps_zh(&def(&["src"]), &set(&["src/a.rs", "README.md"]), Some(&set(&["src/a.rs", "README.md"])));
         assert!(g.len() == 1 && g[0].contains("以外的文件：README.md"), "{g:?}");
         // No Git: only the tool calls are known.
-        assert!(gaps_zh(&def(&["src"], None), &set(&[]), None)[0].contains("工具调用"));
-        // A verifier changes nothing.
-        let g = gaps_zh(&def(&[], Some("T0")), &set(&["src/a.rs"]), Some(&set(&["src/a.rs"])));
-        assert!(g.len() == 1 && g[0].contains("验证子任务改了文件"), "{g:?}");
-        assert!(
-            gaps_zh(&def(&[], Some("T0")), &set(&[]), Some(&set(&["src/a.rs"]))).is_empty(),
-            "another subtask's change is not the verifier's"
-        );
+        assert!(gaps_zh(&def(&["src"]), &set(&[]), None)[0].contains("工具调用"));
         // In the run's language.
-        let g = gaps(&def(&["src"], None), &set(&[]), Some(&set(&["docs/x.md"])), Lang::En);
+        let g = gaps(&def(&["src"]), &set(&[]), Some(&set(&["docs/x.md"])), Lang::En);
         assert!(g[0].starts_with("Owns src, but"), "{g:?}");
         // Nothing declared: nothing to hold it to.
-        assert!(gaps_zh(&def(&[], None), &set(&["x"]), Some(&set(&[]))).is_empty());
+        assert!(gaps_zh(&def(&[]), &set(&["x"]), Some(&set(&[]))).is_empty());
     }
 
     /// A subtask with no record of its own files is given the changes no one else claims: not
@@ -478,16 +465,12 @@ mod tests {
         assert!(t.lead_outside_since(40).is_empty());
 
         // The diff stays in the repository.
-        assert_eq!(scope(&def(&["src"], None), &t.files("T1")), vec!["src", "c.rs"]);
-        assert!(scope(&def(&[], None), &t.files("T2")).is_empty());
+        assert_eq!(scope(&def(&["src"]), &t.files("T1")), vec!["src", "c.rs"]);
+        assert!(scope(&def(&[]), &t.files("T2")).is_empty());
 
-        // A note of its own, for a verifier as for any subtask, and neither an unverified change
-        // nor outside what it owns: no mismatch at all.
+        // A note of its own, not outside what it owns: no mismatch at all.
         let tmp = set(&["/tmp/recheck.py"]);
-        assert!(gaps(&def(&[], Some("T0")), &set(&[]), Some(&set(&["src/a.rs"])), Lang::Zh).is_empty());
-        assert!(gaps(&def(&["src"], None), &set(&["src/a.rs"]), Some(&set(&["src/a.rs"])), Lang::Zh).is_empty());
-        let g = gaps(&def(&[], Some("T0")), &set(&["docs/verify.md"]), Some(&set(&["docs/verify.md"])), Lang::Zh);
-        assert!(g.len() == 1 && g[0].contains("验证子任务改了文件：docs/verify.md"), "{g:?}");
+        assert!(gaps(&def(&["src"]), &set(&["src/a.rs"]), Some(&set(&["src/a.rs"])), Lang::Zh).is_empty());
         assert_eq!(notes(&tmp, Lang::Zh), vec!["改了工作目录之外的文件：/tmp/recheck.py（不会随交付合并）"]);
         assert_eq!(
             notes(&tmp, Lang::En),
@@ -498,8 +481,8 @@ mod tests {
 
     #[test]
     fn a_diff_covers_the_subtasks_own_files() {
-        assert_eq!(scope(&def(&["src"], None), &set(&["src/a.rs", "README.md"])), vec!["src", "README.md"]);
-        assert!(scope(&def(&[], None), &set(&[])).is_empty(), "no record: the whole tree");
+        assert_eq!(scope(&def(&["src"]), &set(&["src/a.rs", "README.md"])), vec!["src", "README.md"]);
+        assert!(scope(&def(&[]), &set(&[])).is_empty(), "no record: the whole tree");
         assert_eq!(changed_files(" a.rs\n\nb.rs\n", "new.txt\n"), set(&["a.rs", "b.rs", "new.txt"]));
         assert_eq!(
             diff_summary(" 2 files changed, 10 insertions(+), 3 deletions(-)\n", 1),

@@ -432,15 +432,16 @@ fn verifications_from_before_get_their_verdict() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let verdict = |seq: i64| -> Option<String> {
-        conn.query_row("SELECT json_extract(data, '$.verdict') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
+    // Version 137 says it in front of the summary.
+    let judged = |seq: i64| -> Option<String> {
+        conn.query_row("SELECT json_extract(data, '$.summary') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
             .unwrap()
     };
-    assert_eq!(verdict(2), None, "not a verification");
-    assert_eq!(verdict(3).as_deref(), Some("approved"));
-    assert_eq!(verdict(4).as_deref(), Some("rejected"));
-    assert_eq!(verdict(6).as_deref(), Some("rejected"), "fewer checks than the revised criteria");
-    assert_eq!(verdict(7).as_deref(), Some("inconclusive"), "a recorded verdict stays");
+    assert_eq!(judged(2), None, "not a verification");
+    assert_eq!(judged(3).as_deref(), Some("判定：通过"));
+    assert_eq!(judged(4).as_deref(), Some("判定：需要修改"));
+    assert_eq!(judged(6).as_deref(), Some("判定：需要修改"), "fewer checks than the revised criteria");
+    assert_eq!(judged(7).as_deref(), Some("判定：证据不足"), "a recorded verdict stays");
 }
 
 /// Version 81: a run's snapshot keeps its members under `members`, as the code calls them; a
@@ -667,9 +668,9 @@ fn agents_of_a_run_become_members() {
 }
 
 /// Version 91: a subtask is `subtask` where it was `task`: the columns of the subtask of an attempt,
-/// an event, an output and a verification, the subtask events, the subtasks an orchestration
+/// an event and an output, the subtask events, the subtasks an orchestration
 /// accepted, a subtask made ready and a resumed run restored, the subtask of a delivery's risks,
-/// evidence, acceptance records and their verifications, and the board tools' arguments as their
+/// evidence and acceptance records, and the board tools' arguments as their
 /// calls recorded them. A key already renamed, another tool's `task` and a chat's stay.
 #[test]
 fn tasks_become_subtasks() {
@@ -720,7 +721,7 @@ fn tasks_become_subtasks() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    for table in ["attempts", "outputs", "verifications"] {
+    for table in ["attempts", "outputs"] {
         let subtask: String =
             conn.query_row(&format!("SELECT subtask FROM {table} WHERE run_id = 'r'"), [], |r| r.get(0)).unwrap();
         assert_eq!(subtask, "T1", "{table}");
@@ -742,7 +743,11 @@ fn tasks_become_subtasks() {
         )
     );
     assert_eq!(event(2), ("subtask.ready".into(), Some("T1".into()), json!({ "subtasks": ["T1"] })));
-    assert_eq!(event(3), ("subtask.succeeded".into(), Some("T1".into()), json!({ "verdict": "approved" })));
+    assert_eq!(
+        event(3),
+        ("subtask.succeeded".into(), Some("T1".into()), json!({ "summary": "判定：通过" })),
+        "version 137 says the verdict in words"
+    );
     assert_eq!(
         event(4).2,
         json!({ "status": "running", "subtasks": [{ "id": "T1", "status": "succeeded" }] }),
@@ -753,8 +758,10 @@ fn tasks_become_subtasks() {
         json!({
             "risks": [{ "subtask": "T1", "text": "r" }, { "text": "整体" }],
             "evidence": [{ "subtask": "T1", "text": "e", "seq": 3 }],
-            "acceptance": [{ "subtask": "T1", "verifications": [{ "subtask": "V1", "passed": true }] }],
-        })
+            "acceptance": [{ "subtask": "T1" }],
+            "issues": [],
+        }),
+        "version 137 lists what was not confirmed as issues"
     );
     assert_eq!(
         event(6).2,

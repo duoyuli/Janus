@@ -1,12 +1,14 @@
 //! Reviewing a delivery: where the run stands after its latest one (`ReviewStage`), what in it
 //! the person should look at before accepting (`Signal`), and what they asked for in its round.
 
-use super::{DeliveryView, RequestKind, RunInfo, RunState, SessionTurn, list, text, texts, truthy};
+use super::{DeliveryView, RequestKind, RunInfo, RunState, SessionTurn, list, text, texts};
 use janus_base::pill::Tone;
 use janus_model::record::status::RecordStatus;
+use janus_model::run::critique::{self, Missing};
+use janus_model::run::issues::Issue;
 use janus_model::run::status::MergeState;
 use janus_model::run::unfinished::Unfinished;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 janus_base::wire_enum! {
@@ -45,8 +47,13 @@ janus_base::wire_enum! {
         FailedChecks = "failed_checks",
         /// `subtask`'s result disagrees with the working directory in `count` places (`lines`).
         TraceGaps = "trace_gaps",
-        /// `subtasks` changed files and no independent verification checks them.
-        Unverified = "unverified",
+        /// Something found wrong that is still so (`text`, about `subtask` if any), with why the lead
+        /// leaves it when it does.
+        Issue = "issue",
+        /// Nobody critiqued the result, or not after its last change (`text`).
+        NotCritiqued = "not_critiqued",
+        /// Those who critiqued it run on the same kind of Agent as those who did the work.
+        SameKind = "same_kind",
         /// The lead changed `count` files itself (`lines`): no subtask's acceptance covers them.
         LeadEdits = "lead_edits",
         /// What `subtask`'s traces showed that is no mismatch (`lines`): files it changed outside
@@ -68,14 +75,18 @@ pub struct Signal {
     pub detail: String,
     /// The subtask it is about, to open.
     pub subtask: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub subtasks: Vec<String>,
     pub count: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
     /// About work the delivery left unfinished (`Unfinished`): a subtask that failed or never ran,
-    /// a verification that did not pass. The rest are listed the same, but colour nothing.
+    /// an issue still open. The rest are listed the same, but colour nothing.
     pub serious: bool,
+    /// The issue it is, for `words` to say where it comes from.
+    #[serde(skip)]
+    pub issue: Option<Issue>,
+    /// Why nobody critiqued it, for `words`.
+    #[serde(skip)]
+    pub missing: Option<Missing>,
 }
 
 impl Signal {
@@ -87,9 +98,10 @@ impl Signal {
             text: String::new(),
             detail: String::new(),
             subtask: None,
-            subtasks: vec![],
             count: 0,
             lines: vec![],
+            issue: None,
+            missing: None,
         }
     }
 }
@@ -264,6 +276,22 @@ fn signals(r: &DeliveryView, unfinished: &Unfinished) -> Vec<Signal> {
         .into_iter()
         .map(|q| Signal { source: "lead", text: q, ..Signal::janus(SignalKind::Decision) })
         .collect();
+    for i in list(&d["issues"]).iter().filter_map(|i| Issue::deserialize(i).ok()) {
+        out.push(Signal {
+            text: i.what.clone(),
+            subtask: i.subtask.clone(),
+            serious: true,
+            issue: Some(i),
+            ..Signal::janus(SignalKind::Issue)
+        });
+    }
+    let critique = critique::Summary::of(d);
+    if let Some(missing) = critique.and_then(|c| c.missing) {
+        out.push(Signal { missing: Some(missing), ..Signal::janus(SignalKind::NotCritiqued) });
+    }
+    if critique.is_some_and(|c| c.same_kind) {
+        out.push(Signal::janus(SignalKind::SameKind));
+    }
     for risk in list(&d["risks"]) {
         let says = text(&risk["text"]);
         if !says.is_empty() {
@@ -302,17 +330,6 @@ fn signals(r: &DeliveryView, unfinished: &Unfinished) -> Vec<Signal> {
                 ..Signal::janus(SignalKind::TraceNotes)
             });
         }
-    }
-    let unverified: Vec<String> =
-        records.iter().filter(|a| truthy(&a["unverified"])).map(|a| text(&a["subtask"])).collect();
-    if !unverified.is_empty() {
-        let subtask = (unverified.len() == 1).then(|| unverified[0].clone());
-        out.push(Signal {
-            subtask,
-            count: unverified.len(),
-            subtasks: unverified,
-            ..Signal::janus(SignalKind::Unverified)
-        });
     }
     let edits = texts(&d["leadEdits"]);
     if !edits.is_empty() {

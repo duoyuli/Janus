@@ -96,10 +96,19 @@ wire_enum! {
         SubtaskSplitRequested = "subtask.split_requested",
         SubtaskSkippedByDecision = "subtask.skipped_by_decision",
         SubtaskReopened = "subtask.reopened",
-        // Verification
-        VerificationStarted = "verification.started",
-        VerificationPassed = "verification.passed",
-        VerificationFailed = "verification.failed",
+        // Finding fault with the work, and what was found (`run::critique`, `run::issues`)
+        /// Janus put a critique on the board.
+        CritiqueOpened = "critique.opened",
+        /// The rounds stopped getting anywhere: the lead decides.
+        CritiqueStalled = "critique.stalled",
+        /// The rounds changed the work: the lead writes its conclusion again.
+        CritiqueSettled = "critique.settled",
+        IssueRaised = "issue.raised",
+        IssueResolved = "issue.resolved",
+        /// The lead says why an issue stays as it is.
+        IssueDeclined = "issue.declined",
+        /// What a critique left to fix went to whoever did it.
+        IssueSentBack = "issue.sent_back",
         // Sessions
         MemberStatus = "member.status",
         /// A goal run's session has waited `wait_notice_after` for an agent seat, or (`resolved`)
@@ -237,6 +246,7 @@ impl EventKind {
                 | EventKind::ResultSubmitted
                 | EventKind::OrchestrationAccepted
                 | EventKind::SubtaskSucceeded
+                | EventKind::IssueRaised
         )
     }
 

@@ -83,7 +83,7 @@ pub struct PendingFact {
     pub subtask_title: String,
     /// What it says: the question, the command, the form's message, the reason, the report.
     pub text: String,
-    /// Its items: files, trace gaps, a verification's failures.
+    /// Its items: files, trace gaps.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
     /// The decision a request answers (its key); empty for a session's turn.

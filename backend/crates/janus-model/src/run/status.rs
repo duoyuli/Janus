@@ -84,7 +84,7 @@ impl SubtaskStatus {
                 | (Running, Pending | Succeeded | Failed | Cancelled | SkippedByDecision)
                 | (Blocked, Pending | Cancelled | SkippedByDecision)
                 // The lead's retry (subtask.reopened) reopens failed and cancelled subtasks, and a
-                // finished one it sends back for rework, together with the verifications of it.
+                // finished one goes back for rework, on its word or for the issues found in it.
                 | (Succeeded, Pending)
                 | (Failed, Pending | Succeeded | SkippedByDecision)
                 | (Cancelled, Pending | SkippedByDecision)
@@ -125,7 +125,7 @@ wire_enum! {
         /// Nobody in the run can deal with it (the worktree or the repository gone).
         Blocked = "blocked",
         /// Not brought back: the work since the last merge-back leaves something unfinished
-        /// (failed, not run, or a verification not passed, by the rule that colours a delivery),
+        /// (failed, not run, or an issue still open, by the rule that colours a delivery),
         /// so it waits in the worktree for the person to accept it.
         Held = "held",
         /// Not a Git repository: the run changed the person's folder directly.

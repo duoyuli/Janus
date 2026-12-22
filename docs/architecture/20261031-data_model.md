@@ -73,7 +73,6 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `events` | `(record_id, seq)` | 事件日志，Run 和 Solo 的唯一事实来源：`record_id` 是 Run 或 Solo 的 id（两张表的 id 不重复），`owner`（`run` 或 `solo`）写明是谁的记录 |
 | `attempts` | `(run_id, subtask, n)` | 每次尝试的执行者（`member`）、用的 Agent（`agent`）、会话、工作目录、状态、错误、起止时间 |
 | `outputs` | 无 | 输出的路径、类型、SHA-256、大小 |
-| `verifications` | `(run_id, subtask, attempt, attempt_id)` | 每次验证的结果和细节 |
 | `commands` | `(record_id, command_id)` | 已占用的 Run 或 Solo 操作 id：执行前写入（`state` 为 `running`），生效后改为 `done`，失败时删除；服务启动时把还是 `running` 的改为 `interrupted`（`CommandState`）。用于按 `commandId` 只执行一次 |
 | `inbox_marks` | `key` | 用户对[收件箱](20261206-macos_screens.md#inbox)条目做的事，二选一（`state`）：`snoozed`（推迟，`snoozed_until` 是回来的时刻，毫秒）或 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`，`run` 是条目所属的 Run 或 Solo，按 `run` 找一个 Run 的标记。条目消失时它的这一行由后台删掉（`App::forget_gone_inbox_marks`），删除 Run 时一并删掉，见 [HTTP API：收件箱](../interfaces/20261206-http_api_run_views.md#inbox) |
 

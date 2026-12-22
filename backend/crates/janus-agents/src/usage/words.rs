@@ -320,8 +320,8 @@ fn row(label: &str, value: String, l: Lang) -> Row {
             l.pick("总计含负责人；负责人和协作者分开列", "Totals include the lead; lead and collaborators are listed separately")
         }
         _ => l.pick(
-            "每次尝试从开始到结束的时间相加；同时进行的尝试各算各的。验证是独立验证的尝试，返工是失败后或负责人发回后的再次尝试",
-            "Each attempt's time from start to end, added up; attempts that ran side by side each count. Verification is the independent checks; rework is any attempt after a failure or one the lead sent back.",
+            "每次尝试从开始到结束的时间相加；同时进行的尝试各算各的。挑错是给别人的成果挑错的尝试，返工是失败后或发回去改的再次尝试",
+            "Each attempt's time from start to end, added up; attempts that ran side by side each count. Critique is finding fault with others' work; rework is any attempt after a failure, or one sent back to be fixed.",
         ),
     };
     Row { label: label.into(), value, help: help.into() }
@@ -346,17 +346,17 @@ fn summary_rows(s: &Scope, l: Lang) -> Vec<Row> {
     rows
 }
 
-/// 「42 分：执行 20 分 · 验证 15 分 · 返工 7 分」; nothing before any attempt.
+/// 「42 分：执行 20 分 · 挑错 15 分 · 返工 7 分」; nothing before any attempt.
 fn time_value(t: &TimeSplit, l: Lang) -> Option<String> {
-    let total = t.work_ms + t.verify_ms + t.rework_ms;
+    let total = t.work_ms + t.critique_ms + t.rework_ms;
     if total <= 0 {
         return None;
     }
     let work = duration(t.work_ms, l);
     let mut parts = vec![tr!(l, "执行 {work}", "work {work}")];
-    if t.verify_ms > 0 {
-        let v = duration(t.verify_ms, l);
-        parts.push(tr!(l, "验证 {v}", "verification {v}"));
+    if t.critique_ms > 0 {
+        let v = duration(t.critique_ms, l);
+        parts.push(tr!(l, "挑错 {v}", "critique {v}"));
     }
     if t.rework_ms > 0 {
         let r = duration(t.rework_ms, l);
@@ -606,16 +606,16 @@ mod tests {
         assert_eq!(say(Reminder::CostUnknown).0, "Cost unknown: tokens were reported, but no session reported a cost");
     }
 
-    /// The subtasks' time splits into work, verification and rework, the parts that took none
+    /// The subtasks' time splits into work, critique and rework, the parts that took none
     /// left out; a subtask not started says so, one started its tokens and how long it took.
     #[test]
     fn a_subtasks_time_and_detail_name_only_what_happened() {
-        let split = |work_ms, verify_ms, rework_ms| TimeSplit { work_ms, verify_ms, rework_ms, span_ms: 0 };
+        let split = |work_ms, critique_ms, rework_ms| TimeSplit { work_ms, critique_ms, rework_ms, span_ms: 0 };
         assert_eq!(time_value(&split(0, 0, 0), Lang::En), None);
         assert_eq!(time_value(&split(60_000, 0, 0), Lang::En).as_deref(), Some("1 min 00 sec: work 1 min 00 sec"));
         assert_eq!(
             time_value(&split(120_000, 60_000, 60_000), Lang::Zh).as_deref(),
-            Some("4 分 00 秒：执行 2 分 00 秒 · 验证 1 分 00 秒 · 返工 1 分 00 秒")
+            Some("4 分 00 秒：执行 2 分 00 秒 · 挑错 1 分 00 秒 · 返工 1 分 00 秒")
         );
         assert_eq!(subtask_detail(&Scope::default(), Lang::En), "Not started");
         let started = Scope { sessions: 1, duration_ms: Some(90_000), ..Default::default() };

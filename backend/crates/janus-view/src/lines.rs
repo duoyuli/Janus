@@ -378,9 +378,11 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::SubtaskBlocked => "⊘",
         K::SubtaskUnblocked => "↺",
         K::SubtaskSkippedByDecision => "→",
-        K::VerificationStarted => "◌",
-        K::VerificationFailed => "✕",
-        K::VerificationPassed => "✓",
+        K::CritiqueOpened => "↗",
+        K::CritiqueStalled => "⏳",
+        K::IssueRaised => "⚠",
+        K::IssueResolved => "✓",
+        K::IssueSentBack => "↺",
         K::RunFailed => "✕",
         K::RunInterrupted => "■",
         K::MemberStatus => "·",
@@ -618,23 +620,14 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 Some(Tone::Amber),
             )
         }
-        // A handoff with a verdict is a verification's findings (for a rework), not a result.
         EventKind::ContextHandoff => {
             let from = if d["from"].is_string() { text(&d["from"]) } else { e.text.clone() };
             note(
-                if d["verdict"].is_null() {
-                    tr!(
-                        l,
-                        "⇄ 上游子任务 {from} 的结果已带入本次子任务",
-                        "⇄ Results from upstream subtask {from} were included in this subtask"
-                    )
-                } else {
-                    tr!(
-                        l,
-                        "⇄ 独立验证 {from} 的意见已带入本次子任务",
-                        "⇄ Findings of verification {from} were included in this subtask"
-                    )
-                },
+                tr!(
+                    l,
+                    "⇄ 上游子任务 {from} 的结果已带入本次子任务",
+                    "⇄ Results from upstream subtask {from} were included in this subtask"
+                ),
                 None,
             )
         }

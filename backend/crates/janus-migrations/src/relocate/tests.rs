@@ -199,6 +199,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     drop(db);
     let mut conn = Connection::open(layout.db()).unwrap();
     // Their names in version 14.
+    crate::testkit::before_critiques(&conn);
     crate::testkit::before_solos(&conn);
     conn.execute_batch(
         "ALTER TABLE outputs RENAME COLUMN subtask TO task;

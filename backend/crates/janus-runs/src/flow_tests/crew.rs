@@ -162,8 +162,7 @@ async fn a_team_that_cannot_be_is_refused() {
     let mut m1 = h.runs.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
     m1["lead"] = json!(true);
     h.runs.k.db.put_config(ConfigKind::Employee, "m1", &m1, now_ms()).unwrap();
-    let work = json!([subtask("T1", "m1", json!({})), subtask("V1", "m2", json!({ "verifies": "T1" }))]);
-    let run = start(&h, work).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
     for (team, why) in [
         (people("m1", &["lead", "m2"]), "负责人还是「lead」，不能换"),
@@ -180,10 +179,6 @@ async fn a_team_that_cannot_be_is_refused() {
     let evs = events(&h.runs, &run);
     assert!(!has(&evs, "run.crew_changed") && !has(&evs, "subtask.reopened") && told(&evs).is_empty());
 
-    // A verification stays someone else's than the work it checks.
-    change(&h.runs, &run, people("lead", &["m2"])).await.unwrap();
-    let (text, err) = retry(&h, &run, json!({ "subtask": "T1", "session": "new", "member": "m2" })).await;
-    assert!(err && text.contains("子任务 V1：验证 T1 的必须是另一个协作者"), "{text}");
     h.runs.act_on_run(&run, &action_of(json!({ "type": "cancel" }))).await.unwrap();
     let refused = change(&h.runs, &run, people("lead", &["m1"])).await.unwrap_err();
     assert!(refused.contains("已经停止"), "{refused}");

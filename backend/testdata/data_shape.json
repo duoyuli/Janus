@@ -1,5 +1,5 @@
 {
-  "dataVersion": 136,
+  "dataVersion": 137,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -61,8 +61,7 @@
     "CREATE TABLE \"steward_wechat\" ( id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL, cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER)",
     "CREATE TABLE \"steward_wechat_outbox\" ( message TEXT PRIMARY KEY, kind TEXT NOT NULL, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_wechat_seen\" (id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
-    "CREATE TABLE steward_wiki_marks (page TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, seen_at INTEGER)",
-    "CREATE TABLE verifications ( run_id TEXT NOT NULL REFERENCES runs(id), subtask TEXT NOT NULL, attempt INTEGER NOT NULL, attempt_id TEXT NOT NULL, status TEXT NOT NULL, details TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (run_id, subtask, attempt, attempt_id) )"
+    "CREATE TABLE steward_wiki_marks (page TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, seen_at INTEGER)"
   ],
   "kinds": {
     "employee": {

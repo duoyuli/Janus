@@ -131,7 +131,7 @@ fn a_steered_message_is_marked_read() {
 }
 
 #[test]
-fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
+fn split_proposals_and_lead_conflicts() {
     let mut log = Log::default();
     log.add(
         ev("run.created")
@@ -140,7 +140,7 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
     );
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T1", "title": "实现", "member": "dev", "deps": [], "owns": ["src/api.rs"], "accept": ["接口可用"] },
-        { "id": "V1", "title": "核验", "member": "qa", "deps": ["T1"], "verifies": "T1", "accept": ["边界通过"] },
+        { "id": "V1", "title": "核验", "member": "qa", "deps": ["T1"], "accept": ["边界通过"] },
         { "id": "T2", "title": "修复", "member": "dev", "deps": ["V1"], "continues": "T1", "accept": ["修复通过"] },
     ]})));
     log.add(ev("attempt.started").to("dev").subtask("T1").attempt(1).data(json!({ "session": "s1" })));
@@ -167,13 +167,12 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
     })));
     log.add(ev("attempt.started").to("qa").subtask("V1").attempt(1).data(json!({ "session": "s2" })));
     log.add(ev("subtask.succeeded").subtask("V1").attempt(1).data(json!({
-        "summary": "空输入崩溃", "verdict": "rejected",
+        "summary": "空输入崩溃",
         "checks": [{ "criterion": "边界通过", "passed": false, "method": "test", "evidence": "cargo test panic" }],
     })));
     let v2 = log.view();
     assert_eq!(v2.state.subtask("T1").unwrap().handoff, "parse() 返回 Result");
     assert_eq!(v2.state.subtask("V1").unwrap().status, SubtaskShown::Succeeded);
-    assert_eq!(v2.state.subtask("V1").unwrap().verdict, Some(Verdict::Rejected));
     assert_eq!(v2.state.run.status, Some(RecordStatus::Running));
     assert!(!v2.board.pending.iter().any(|o| o.kind == PendingKind::SplitRequest));
 }

@@ -17,6 +17,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::evidence::Check;
+use janus_model::run::issues::Found;
 use janus_model::run::subtasks::SubtaskDef;
 use serde_json::Value;
 use serde_json::json;
@@ -30,12 +31,23 @@ pub enum Handed {
     /// A question for the lead; `split` when a split proposal went with it this turn (such a
     /// pause does not count against the questions an attempt may ask).
     Question { attempt: String, question: Question, split: bool },
+    /// What a critique came to (`janus.report_issues`); `at` when it was taken.
+    Critique { attempt: String, report: Report, at: std::time::Instant },
+}
+
+/// What whoever critiqued the work found: the new issues, and which of the earlier ones are gone.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    pub found: Vec<Found>,
+    pub gone: Vec<String>,
 }
 
 impl Handed {
-    fn attempt(&self) -> &str {
+    pub fn attempt(&self) -> &str {
         match self {
-            Handed::Result { attempt, .. } | Handed::Question { attempt, .. } => attempt,
+            Handed::Result { attempt, .. } | Handed::Question { attempt, .. } | Handed::Critique { attempt, .. } => {
+                attempt
+            }
         }
     }
 }
@@ -69,7 +81,7 @@ impl Question {
 
 impl Runs {
     /// The attempt subtask `subtask` is on, and its definition, for a tool call from its session.
-    fn running(&self, run: &Run, subtask: &str) -> std::result::Result<(String, SubtaskDef), String> {
+    pub fn running(&self, run: &Run, subtask: &str) -> std::result::Result<(String, SubtaskDef), String> {
         let st = run.hub.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == subtask);
         match t.and_then(|t| Some((t.attempt()?.to_string(), t.def.clone()))) {
@@ -79,9 +91,9 @@ impl Runs {
     }
 
     /// `janus.submit`: take the subtask's result. One that leaves out a criterion, gives no
-    /// evidence, names a method that does not exist, has too long a handoff or (for a
-    /// verification) has no verdict goes back with every problem; one that reports a criterion unmet is kept, and the first time the
-    /// agent hears it may fix it and hand in once more.
+    /// evidence, names a method that does not exist or has too long a handoff goes back with every
+    /// problem; one that reports a criterion unmet is kept, and the first time the agent hears it
+    /// may fix it and hand in once more.
     // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     pub fn board_submit(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
@@ -91,19 +103,10 @@ impl Runs {
         for (c, criterion) in result.checks.iter_mut().zip(&def.accept) {
             c.criterion = criterion.clone();
         }
-        let verifier = def.verifies.is_some();
-        // What is wrong with its form: every criterion answered with evidence and a known method,
-        // a verdict from a verification. A criterion reported unmet is not a problem of form.
-        let as_formed: Vec<Check> =
-            result.checks.iter().map(|c| Check { passed: c.passed || !verifier, ..c.clone() }).collect();
-        let mut malformed = janus_model::run::evidence::gaps_for(
-            &def.accept,
-            &result.summary,
-            &as_formed,
-            verifier,
-            result.verdict.as_ref(),
-            lang,
-        );
+        // What is wrong with its form: every criterion answered with evidence and a known method.
+        // A criterion reported unmet is not a problem of form.
+        let as_formed: Vec<Check> = result.checks.iter().map(|c| Check { passed: true, ..c.clone() }).collect();
+        let mut malformed = janus_model::run::evidence::gaps(&def.accept, &result.summary, &as_formed, lang);
         let handoff = args["handoff"].as_str().map_or(0, |h| h.trim().chars().count());
         if handoff > HANDOFF_LIMIT {
             malformed.push(tr!(
@@ -112,20 +115,12 @@ impl Runs {
                 "handoff is {handoff} characters long, at most {HANDOFF_LIMIT}: keep what downstream needs"
             ));
         }
-        let unmet: Vec<&str> = def
-            .accept
-            .iter()
-            .zip(&result.checks)
-            .filter(|(_, c)| !verifier && !c.passed)
-            .map(|(a, _)| a.as_str())
-            .collect();
+        let unmet: Vec<&str> =
+            def.accept.iter().zip(&result.checks).filter(|(_, c)| !c.passed).map(|(a, _)| a.as_str()).collect();
         if !malformed.is_empty() {
             let list = malformed.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n");
             return Err(tr!(lang, "结果没有收下：\n{list}", "The result was not taken:\n{list}"));
         }
-        // The files its checks were made on, as they are now: a later turn of the same attempt (a
-        // queued message, the person's takeover) may change them before the result is handed in.
-        result.files = if run.git { janus_base::git::FilesState::of(&run.hub.workdir) } else { None };
         let mut st = run.hub.st.lock().unwrap();
         let before = st.handed.get(subtask).filter(|h| h.attempt() == attempt);
         let warned_before = matches!(before, Some(Handed::Result { warned: true, .. }));
@@ -271,13 +266,6 @@ impl Runs {
         let member = {
             let st = run.hub.st.lock().unwrap();
             let me = st.subtasks.iter().find(|t| t.def.id == subtask).ok_or_else(|| no_subtask(lang, subtask))?;
-            if me.def.verifies.is_some() {
-                return Err(tr!(
-                    lang,
-                    "{subtask} 是验证子任务，不能提拆分",
-                    "{subtask} is a verification subtask and cannot propose a split"
-                ));
-            }
             me.member.clone()
         };
         let mut errors = vec![];

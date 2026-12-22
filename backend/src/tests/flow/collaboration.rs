@@ -1,8 +1,8 @@
 //! End-to-end tests for the multi-agent collaboration improvements (`C-01`..`C-13`): event-driven
 //! `wait` + live subtask pulse, structured `handoff`, multi-step loop detection, Lead edit
 //! conflict/stale tracking, employee `clones` + concurrency cap, observational token budget, collaborator
-//! split proposals, and abnormal-session usage capture. Verification and rework (verdicts,
-//! targeted context, warm session continuation) are in `rework.rs`.
+//! split proposals, and abnormal-session usage capture. Continuing a session is
+//! in `rework.rs`.
 
 use super::*;
 use janus_base::lang::Lang;

@@ -261,8 +261,13 @@ impl Runs {
             || self.collaborators_worked_since_delivery(run)
     }
 
-    /// Subtasks handed out or sent back since the last delivery: their results are this round's,
-    /// and from then on in the round the lead only manages.
+    /// The lead handed out work in this round, so it only manages from then on: except what Janus
+    /// handed it to fix after a critique.
+    pub fn lead_only_manages(&self, run: &Run) -> bool {
+        self.collaborators_worked_since_delivery(run) && !run.critiques.lock().unwrap().with_lead()
+    }
+
+    /// Subtasks handed out or sent back since the last delivery: their results are this round's.
     pub fn collaborators_worked_since_delivery(&self, run: &Run) -> bool {
         let since = self.last_delivery_seq(&run.hub.id);
         [EventKind::OrchestrationAccepted, EventKind::SubtaskReopened].into_iter().any(|kind| {
@@ -280,14 +285,14 @@ impl Runs {
     }
 
     /// The one way the lead leaves a turn, whether it finished it or its session ended. Once
-    /// nobody reads the board (`RunSt::lead_on_duty`), a collaborator still waiting on the lead
+    /// nobody reads the board (`Run::lead_on_duty`), a collaborator still waiting on the lead
     /// waits on the person instead. The questions the lead handed the person stay open
     /// (`Pending::outlives_session`): their answers reach it as messages (`answer`).
     pub fn lead_off_turn(&self, run: &Run) {
         let off_duty = {
             let mut st = run.hub.st.lock().unwrap();
             st.main.set_in_turn(false);
-            !st.lead_on_duty()
+            !run.lead_on_duty(&st)
         };
         run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         if off_duty {
@@ -325,11 +330,11 @@ impl Runs {
     // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub fn push_board(&self, run: &Run) {
         let monitors = run.lead_monitors();
-        let (tx, cursor, sid) = {
+        let (tx, cursor, sid, waiting) = {
             let st = run.hub.st.lock().unwrap();
             // After delivery, an idle lead hears about the board when the person writes to it.
             if st.lead.waits > 0
-                || !st.lead_on_duty()
+                || !run.lead_on_duty(&st)
                 || !(monitors || st.sessions.get(&SessionKey::Lead).is_some_and(OpenSession::steerable))
             {
                 return;
@@ -338,6 +343,7 @@ impl Runs {
                 st.sessions.get(&SessionKey::Lead).map(|s| s.steer.clone()),
                 st.lead.cursor,
                 st.main.sid().map(str::to_owned),
+                run.lead_waits_for_critique(&st),
             )
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
@@ -365,11 +371,19 @@ impl Runs {
             return;
         }
         let entries = entries.join("\n");
-        let text = tr!(
+        let mut text = tr!(
             run.hub.lang,
             "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
             "[Janus board push] New board messages need you:\n{entries}"
         );
+        if waiting {
+            let headline = HEADLINE_HEADING.in_(run.hub.lang);
+            text.push_str(&tr!(
+                run.hub.lang,
+                "\n你的交付报告在等挑错结束。这一轮的回复不会替换它，除非以「## {headline}」开头重写一份。",
+                "\nYour delivery report waits for the critique to end. This turn's reply does not replace it, unless it is a new one that begins with '## {headline}'."
+            ));
+        }
         let id = janus_base::util::new_id("push");
         let sent = if monitors {
             self.write_lead_events(run, &text)
@@ -663,11 +677,11 @@ pub fn goal_collaboration(run: &Run, target: &str) -> String {
 - 验收标准写预期的结果和怎样认出它，不写做法的步骤；需要特定的核对方式时写进标准。
 - 紧密耦合的步骤放进一个子任务，其余按文件、模块或问题切开。互不依赖的子任务同时做，需要上一步的结果时才用依赖排先后；并行的子任务共用的定义（接口、格式、提纲、术语）先定下来。
 - 总用时取决于最长的那条依赖链。下游只用到上游的一部分结果时，把这部分拆成单独的子任务，下游只依赖它；一个子任务里不需要上游结果的部分也拆出来，马上开始。
-- 要核对一个子任务的结果，用 `verifies` 挂在它后面：它一完成就开始核对，和下游同时进行。不要把各处的核对攒到最后一起做。
+- 别的子任务都建在它上面、错了会白做的子任务，带上 `critique: true`：它一完成就先找人挑错、改好，再开始下游。整个成果在交付前 Janus 总会找人挑错，不用另派核对的子任务。
 - 会改同一批文件的子任务用依赖排开。
 
 派出之后：
-- 你只做管理：不再改工作目录里的文件（读和检查可以），资源库的工具和 Skill 只用来查看。你改的文件 Janus 会写到看板上，并在交付中列为风险。
+- 你只做管理：不再改工作目录里的文件（读和检查可以），资源库的工具和 Skill 只用来查看。你改的文件 Janus 会写到看板上，并在交付中列为风险；挑错后 Janus 交给你改的除外。
 - 派出的工作绝不自己接手，哪怕只改一行：返工、换人、谁都做不了时问用户，或者取消并在交付里写明缺口。
 - 读看板跟进，没事可做时调用 `wait`，照它返回的说明等。需要你处理的消息（提问、失败、无法开始、停滞、冲突、用户的回答）Janus 也会直接推进你的会话，先处理会卡住别人的。
 - 协作者提问后会等你回答；要改正在执行的子任务，直接告诉它。
@@ -676,7 +690,8 @@ pub fn goal_collaboration(run: &Run, target: &str) -> String {
 交付（目标达成才结束）：
 - 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么。
 - 要用户对结果做的决定，包括协作者的风险里要用户处理的，一个一个作为问题交给用户。
-- 然后写改了什么、怎样核对的、还有什么没做，写结果不写过程。交付会标出改了文件却没有独立验证的子任务，逐个说明是否核对过、怎样核对的。
+- 然后写改了什么、怎样核对的、还有什么没做，写结果不写过程。
+- 成果有改动时，你结束后 Janus 先安排人挑错，再交付：说得清是哪个子任务的问题由 Janus 发回原执行者，其余的发给你。挑错让成果又改过的，Janus 会请你重写一次交付报告。没解决的问题由 Janus 原样列给用户。
 - 交付的是给用户读的报告（调研、分析、方案这类）时，把它发布成一页 HTML 的 Artifact，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片会列出它。最终回复只有「## {headline}」（一句话，提到报告的标题；做完了什么、没做什么都写在页面里），不再重复报告的正文。
 - 交付后用户再找你、你又改了东西时，那一轮的回复也这样写。
 - {commit}
@@ -697,11 +712,11 @@ Handing out work:
 - Acceptance criteria state the expected outcome and how to recognize it, not the steps to get there; if a particular way of checking is required, put it in the criteria.
 - Keep tightly coupled steps in one subtask and divide the rest by file, module, or question. Subtasks that do not depend on each other run at the same time; chain them with dependencies only when one needs the other's result. Settle the definitions parallel subtasks share (an interface, a format, an outline, terms) first.
 - The total time is set by the longest chain of dependencies. When downstream work needs only part of an upstream result, make that part its own subtask and have the downstream work depend on it alone; split out the parts of a subtask that need no upstream result, so they start at once.
-- To check a subtask's result, attach the check to it with `verifies`: it starts as soon as that subtask finishes and runs alongside the downstream work. Do not save the checks for one pass at the end.
+- For a subtask others build on, whose mistakes would waste their work, set `critique: true`: once it finishes, someone finds fault with it and it is fixed before its downstream starts. Before delivery Janus always has the whole result critiqued, so do not hand out subtasks to check it.
 - Use dependencies to keep subtasks that change the same files apart.
 
 Once work is handed out:
-- You only manage: you no longer change files in the working directory (reading and checking are fine), and you use the resource library's tools and skills only to look. Janus reports every file you change on the board and lists it as a risk in the delivery.
+- You only manage: you no longer change files in the working directory (reading and checking are fine), and you use the resource library's tools and skills only to look. Janus reports every file you change on the board and lists it as a risk in the delivery, except when it hands you issues to fix after a critique.
 - Never take over delegated work, not even a one-line fix: send it back for rework, reassign it, ask the user when no one can do it, or cancel it and report the gap in the delivery.
 - Follow the board; when there is nothing to do, call `wait` and wait the way it says. Janus also pushes the messages that need you (questions, failures, subtasks that cannot start, stalls, conflicts, user answers) straight into your session; deal first with what blocks others.
 - A collaborator who asks a question waits for your answer; to change the work of a running subtask, tell it.
@@ -710,7 +725,8 @@ Once work is handed out:
 Delivery (finish only when the goal is achieved):
 - Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved and the result that matters most.
 - Hand each decision the user has to make about the result, collaborators' risks the user must act on included, to the user as a question, one at a time.
-- Then report what changed, how it was checked, and what is not done: results, not the steps you took. The delivery marks each subtask that changed files without an independent verification; say for each whether and how it was checked.
+- Then report what changed, how it was checked, and what is not done: results, not the steps you took.
+- When the result changed, Janus has it critiqued after your turn ends, then delivers: it sends issues that clearly belong to a subtask back to whoever did it, and the rest to you. If the result changed again because of them, Janus asks you to write the delivery report once more. It lists the issues left unresolved for the user as they are.
 - When what you deliver is a report for the user to read (research, analysis, a proposal), publish it as an HTML artifact, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card lists it. Your final reply then holds only '## {headline}' (one sentence naming the report; what is done and what is not go on the page), and does not repeat the report.
 - When the user writes to you after a delivery and you change something, write that turn's reply the same way.
 - {commit}
@@ -794,15 +810,30 @@ impl Runs {
     /// files after a delivery or a conflict resolved for one: deliver it like the first one. So is
     /// the turn answering what its round left unresolved: its reply is the report now. Otherwise
     /// the delivery stands, and the lead waits for the next message.
+    ///
+    /// While a report waits for the critique of the work, the lead may be told things as well: a
+    /// reply without a conclusion of its own (a word to the person, a collaborator's question
+    /// answered) leaves that report as it is.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     pub fn turn_after_delivery(&self, run: &Run, text: &str, goal_turn: bool) {
-        let answering = run.hub.st.lock().unwrap().lead.answering();
-        if answering || self.delivers_again(run) || goal_turn {
+        let (answering, waiting) = {
+            let st = run.hub.st.lock().unwrap();
+            (st.lead.answering(), run.lead_waits_for_critique(&st))
+        };
+        if waiting || answering || self.delivers_again(run) || goal_turn {
             let report = self.lead_report(run, text);
-            run.hub.st.lock().unwrap().lead_ready(report);
+            if waiting && !answering && !goal_turn && LeadReport::of(&report).headline.is_empty() {
+                self.lead_turn_idle(run);
+            } else {
+                run.hub.st.lock().unwrap().lead_ready(report);
+            }
             run.wake.notify_one();
-            if !run.hub.driving.active() {
-                self.deliver_unless_unresolved(run);
+            // What comes before the delivery goes on the board, which the scheduler works through.
+            if !run.hub.driving.active()
+                && !self.deliver_once_sound(run)
+                && let (Some(runs), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id))
+            {
+                runs.ensure_driver(&run);
             }
         } else if !run.hub.driving.active() {
             self.lead_turn_idle(run);

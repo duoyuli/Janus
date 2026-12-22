@@ -15,12 +15,16 @@ impl Runs {
     // @project-doc docs/domains/20261031-goal_mode.md#conflicts
     ///
     /// Files outside the working directory are recorded apart and conflict with nothing: the
-    /// delivery does not bring them back.
+    /// delivery does not bring them back. What a critique changes is recorded and nothing more: it
+    /// was to change none, which it leaves as an issue (`Runs::critique_succeeded`).
     pub(super) fn record_edits(&self, run: &Run, subtask: &str, paths: &[String], seq: i64) {
         let (shared, owned) = {
             let mut guard = run.hub.st.lock().unwrap();
             let st = &mut *guard;
             let paths = &st.traces.record(subtask, paths, seq);
+            if st.subtasks.iter().any(|t| t.def.id == subtask && t.def.critique.is_some()) {
+                return;
+            }
             let shared: Vec<(String, Vec<String>)> = st
                 .subtasks
                 .iter()
@@ -125,9 +129,10 @@ impl Runs {
         // Once this round handed out a subtask the lead only manages: an edit of its own is
         // reported to it, and the delivery lists it (`leadEdits`). Janus does not stop it; what the
         // lead may do is up to its agent's own permission mode. A round that hands out nothing
-        // (the lead working alone, or resolving what stopped bringing the result back) is its own.
+        // (the lead working alone, or resolving what stopped bringing the result back) is its own,
+        // and so is what it fixes when Janus hands it issues.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_role
-        let handed_out = self.collaborators_worked_since_delivery(run);
+        let handed_out = self.lead_only_manages(run);
         let (shared, owned, after_plan) = {
             let mut guard = run.hub.st.lock().unwrap();
             let st = &mut **guard;

@@ -86,8 +86,9 @@ fn subtask_prompts_carry_the_shared_context() {
         member: run.hub.members()[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
-        verifies: None,
         continues: None,
+        critiqued: false,
+        critique: None,
     };
     assert!(!subtask_prompt(&run, &def, "", &[], &[], None).contains("项目共享资料"));
     run.shared_context = "目标用户是独立开发者".into();
@@ -443,10 +444,11 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
         member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
-        verifies: None,
         continues: None,
+        critiqued: false,
+        critique: None,
     };
-    run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
+    run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into()));
     let (tx, rx) = mpsc::unbounded_channel();
     let mut ctl = Control::new(rx, false, Owner { session: SessionKey::subtask("T1"), attempt: 1 });
     let msg = |id: &str| Msg { id: id.into(), text: format!("消息 {id}"), from: Sender::User };
@@ -631,10 +633,11 @@ fn a_subtasks_state_carries_its_own_data() {
         member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
-        verifies: None,
         continues: None,
+        critiqued: false,
+        critique: None,
     };
-    let mut t = Subtask::new(def, "m1".into(), 0);
+    let mut t = Subtask::new(def, "m1".into());
     t.set_phase(SubtaskPhase::Running { attempt: "a1".into() });
     assert!(t.on_attempt("a1") && !t.on_attempt("a0"));
     t.set_phase(SubtaskPhase::Succeeded { seq: None });
@@ -650,40 +653,6 @@ fn a_subtasks_state_carries_its_own_data() {
     assert_eq!(t.blocked_by(), None, "unblocked: nothing waits any more");
     t.set_phase(SubtaskPhase::SkippedByDecision { because: Some("T0".into()) });
     assert_eq!((t.status(), t.skipped_because()), (SubtaskStatus::SkippedByDecision, Some("T0")));
-}
-
-/// A verification checking reworked work again concludes after the lead planned more work on it:
-/// until its new conclusion is stored, that work is held back as planned before the verdict, not
-/// let through by the seq of its earlier conclusion.
-#[test]
-fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
-    let def = |id: &str, deps: &[&str], verifies: Option<&str>| SubtaskDef {
-        id: id.into(),
-        title: "t".into(),
-        description: "d".into(),
-        deps: deps.iter().map(|d| d.to_string()).collect(),
-        accept: vec!["a".into()],
-        member: "m1".into(),
-        max_attempts: 2,
-        owns: vec![],
-        verifies: verifies.map(str::to_owned),
-        continues: None,
-    };
-    let mut v1 = Subtask::new(def("V1", &[], Some("T1")), "m2".into(), 1);
-    // Its first conclusion was stored at 5; it checks the reworked T1 again.
-    v1.set_phase(SubtaskPhase::Running { attempt: "a1".into() });
-    v1.set_phase(SubtaskPhase::Succeeded { seq: None });
-    v1.success_recorded(5);
-    v1.set_phase(SubtaskPhase::Pending);
-    v1.set_phase(SubtaskPhase::Running { attempt: "a2".into() });
-    // Planned at 10, after the first conclusion and before the second.
-    let d1 = Subtask::new(def("D1", &["V1"], None), "m1".into(), 10);
-    // The second conclusion rejects the work; its event is not stored yet.
-    v1.set_phase(SubtaskPhase::Succeeded { seq: None });
-    v1.result =
-        Some(SubtaskResult { verdict: Some(SaidVerdict::Known(Verdict::Rejected)), ..SubtaskResult::default() });
-    let subtasks = vec![v1, d1];
-    assert_eq!(DepGate::of(&subtasks).holds(&subtasks[1]), Some(("V1".into(), Some(Verdict::Rejected))));
 }
 
 /// `wait` never holds longer than the lead's agent lets an MCP call last, whatever it is asked,
@@ -745,8 +714,9 @@ fn a_subtask_named_lead_has_its_own_seat() {
     let (a, b) = (session_token("secret", &lead), session_token("secret", &subtask));
     assert_ne!(a, b);
     assert_eq!(subtask.who(), "lead", "inside the run it is still the subtask called lead");
-    assert_eq!(crate::tools(&subtask).own, Some(Toolset::Member));
-    assert_eq!(crate::tools(&lead).own, Some(Toolset::Lead));
+    let run = test_run(2);
+    assert_eq!(crate::tools(&run, &subtask).own, Some(Toolset::Member));
+    assert_eq!(crate::tools(&run, &lead).own, Some(Toolset::Lead));
 }
 
 /// A reopened attempt's prompt, in either language, lists the criteria to report against and never
@@ -763,17 +733,17 @@ fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
         member: "m1".into(),
         max_attempts: 2,
         owns: vec![],
-        verifies: None,
         continues: None,
+        critiqued: false,
+        critique: None,
     };
-    let retry = Reopen::Retry { session: SessionChoice::Continue, from: None, note: None, revised: false };
-    let reverify = Reopen::Reverify { target: "T0".into() };
-    let findings = Review::Findings("V1 rejected it".into());
+    let retry = Reopen::Retry { session: SessionChoice::Continue, note: None, revised: false };
+    let issues = Reopen::Issues { ids: vec!["I1".into()] };
     for lang in [Lang::Zh, Lang::En] {
-        for (reopen, review) in [(&retry, None), (&retry, Some(&findings)), (&reverify, None)] {
-            let p = continued_prompt(&def, 2, reopen, review, None, "", lang);
+        for (reopen, found) in [(&retry, ""), (&issues, "- I1：空输入会崩溃")] {
+            let p = continued_prompt(&def, 2, reopen, found, None, "", lang);
             assert!(p.contains("- 页面能打开") && !p.contains("```") && !p.contains("json"), "{lang:?}: {p}");
-            assert!(!p.contains("submit") && !p.contains("逐条"), "{lang:?}: {p}");
+            assert!(!p.contains("submit") && !p.contains("逐条回报"), "{lang:?}: {p}");
         }
     }
 }

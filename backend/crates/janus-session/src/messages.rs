@@ -283,9 +283,11 @@ impl Sessions {
         self.route_message(h, member, "", 0, &id, Delivery::Next);
     }
 
-    /// Take the notes for an agent's session working on `subtask`; notes about its other subtasks stay.
-    pub fn take_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, subtask: Option<&str>) -> String {
-        let notes = self.take_notes_where(h, member, |n| n.goes_with(subtask));
+    /// Take the notes left for `member` that `pick` chooses for the session about to be told; the
+    /// rest stay for its other ones.
+    pub fn take_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, pick: impl Fn(&Note) -> bool) -> String {
+        let notes = self.pick_notes(h, member, pick);
+        self.notes_delivered(h, member, &notes);
         notes_text(&notes, h.hub().lang)
     }
 
@@ -303,10 +305,16 @@ impl Sessions {
         Peeked { text: notes_text(&words, h.hub().lang), ids: words.iter().map(|m| m.id.clone()).collect(), goals }
     }
 
-    /// Take the notes for an agent's session working on `subtask` into its queue, for a session
-    /// the person holds: they go in, recorded as delivered, once the person hands it back.
-    pub fn queue_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, subtask: Option<&str>, ctl: &mut Control) {
-        let notes = self.pick_notes(h, member, |n| n.goes_with(subtask));
+    /// Take the notes left for `member` that `pick` chooses into the queue of a session the person
+    /// holds: they go in, recorded as delivered, once the person hands it back.
+    pub fn queue_notes<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        member: &str,
+        pick: impl Fn(&Note) -> bool,
+        ctl: &mut Control,
+    ) {
+        let notes = self.pick_notes(h, member, pick);
         ctl.queued.extend(notes);
     }
 
@@ -333,13 +341,6 @@ impl Sessions {
     /// session is open (`Steer::Goal`), recorded as delivered there. `None` once it is gone (taken back).
     pub fn unleave_goal<H: Holder + ?Sized>(&self, h: &H, member: &str, id: &str) -> Option<Msg> {
         self.pick_notes(h, member, |n| n.msg.id == id).pop()
-    }
-
-    /// Take the notes left for `agent` that `pick` chooses, the rest stay; recorded as delivered.
-    fn take_notes_where<H: Holder + ?Sized>(&self, h: &H, member: &str, pick: impl Fn(&Note) -> bool) -> Vec<Msg> {
-        let taken = self.pick_notes(h, member, pick);
-        self.notes_delivered(h, member, &taken);
-        taken
     }
 
     /// Take the notes left for `agent` that `pick` chooses out of the queue; the rest stay.

@@ -12,6 +12,7 @@ use janus_base::tr;
 use janus_library::preset::Crew;
 use janus_model::record::crew::{CrewChanged, InCrew};
 use janus_model::record::{RecordKind, quota};
+use janus_model::run::critique::Critique;
 use janus_model::who::{MAX_CLONES, One, Team, Who};
 use janus_session::SendTo;
 
@@ -30,21 +31,35 @@ impl Run {
         }
     }
 
-    /// A subtask waits to start and nothing holds it back: every one it depends on succeeded, and
-    /// there is someone to do it. The scheduler does not end a run while one does.
+    /// A subtask waits to start and nothing holds it back: what it depends on is ready for it, and
+    /// there is someone to do it; or the critique the lead asked for of one goes on. The scheduler
+    /// does not end a run while either does.
     pub(super) fn runnable(&self, st: &RunState) -> bool {
-        let succeeded =
-            |id: &String| st.subtasks.iter().any(|t| &t.def.id == id && t.status() == SubtaskStatus::Succeeded);
-        st.subtasks
-            .iter()
-            .any(|t| t.status() == SubtaskStatus::Pending && t.def.deps.iter().all(succeeded) && !self.unassigned(t))
+        let critiques = self.critiques.lock().unwrap();
+        let ready = |id: &String| st.subtasks.iter().any(|t| &t.def.id == id && t.ready_for_others(&critiques));
+        st.subtasks.iter().any(|t| match t.status() {
+            SubtaskStatus::Pending => t.def.deps.iter().all(ready) && !self.unassigned(t),
+            _ => t.being_critiqued(&critiques),
+        })
     }
 
-    /// A subtask is at work, or goes on by itself once what it waits for is done. One that waits
-    /// for someone to do it does not, nor what depends on it.
+    /// A subtask is at work or being critiqued, or goes on by itself once what it waits for is done.
+    /// One that waits for someone to do it does not, nor one that waits for the lead to decide on
+    /// issues, nor what depends on either.
     pub fn going_on(&self, st: &RunState) -> bool {
+        let critiques = self.critiques.lock().unwrap();
+        if st.subtasks.iter().any(|t| t.being_critiqued(&critiques)) {
+            return true;
+        }
         let open = || st.subtasks.iter().filter(|t| !t.status().terminal());
-        let mut stuck: HashSet<&str> = open().filter(|t| self.unassigned(t)).map(|t| t.def.id.as_str()).collect();
+        let undecided = |id: &String| {
+            let of = |t: &&Subtask| &t.def.id == id && t.status() == SubtaskStatus::Succeeded;
+            st.subtasks.iter().find(of).is_some_and(|t| !t.ready_for_others(&critiques))
+        };
+        let held = |t: &&Subtask| {
+            self.unassigned(t) || (t.status() == SubtaskStatus::Pending && t.def.deps.iter().any(undecided))
+        };
+        let mut stuck: HashSet<&str> = open().filter(held).map(|t| t.def.id.as_str()).collect();
         if stuck.is_empty() {
             return open().next().is_some();
         }
@@ -75,15 +90,19 @@ fn load(subtasks: &[Subtask], id: &str) -> usize {
 }
 
 /// Those who `left` give back what they were to do: the subtasks put back to wait for someone. One
-/// a failed dependency blocks stays blocked.
-fn put_back(subtasks: &mut [Subtask], left: &[InCrew]) -> Vec<String> {
+/// a failed dependency blocks stays blocked, and a critique ends as one nobody handed in: Janus
+/// has someone else do the next (`Critiques::next`).
+fn put_back(subtasks: &mut [Subtask], left: &[InCrew]) -> Vec<(String, Option<Critique>)> {
     let theirs = |t: &Subtask| left.iter().any(|m| m.id == t.member);
     subtasks
         .iter_mut()
         .filter(|t| theirs(t) && matches!(t.status(), SubtaskStatus::Pending | SubtaskStatus::Running))
         .map(|t| {
-            t.put_back();
-            t.def.id.clone()
+            match t.def.critique {
+                Some(_) => t.restore(SubtaskPhase::Failed),
+                None => t.put_back(),
+            }
+            (t.def.id.clone(), t.def.critique.clone())
         })
         .collect()
 }
@@ -94,12 +113,21 @@ fn in_crew(members: &[Member]) -> Vec<InCrew> {
 
 /// What the log says of a change: who came and left, whose subtasks wait for someone now, and the
 /// waits for quota nobody is left in.
-fn events_of(changed: &CrewChanged, back: &[String], over: &[quota::Settled]) -> Vec<janus_model::record::log::Ev> {
+fn events_of(
+    changed: &CrewChanged,
+    back: &[(String, Option<Critique>)],
+    over: &[quota::Settled],
+) -> Vec<janus_model::record::log::Ev> {
     let mut all = vec![changed.event()];
-    all.extend(back.iter().map(|id| {
-        ev(EventKind::SubtaskReopened, Actor::Janus, format!("做 {id} 的人离开了队伍，等负责人另派"))
-            .subtask(id)
-            .data(json!({ "reason": ReopenReason::MemberLeft.as_str() }))
+    all.extend(back.iter().map(|(id, critique)| {
+        match critique {
+            Some(c) => ev(EventKind::SubtaskFailed, Actor::Janus, format!("{id} 第 {} 轮挑错没有做成", c.round))
+                .subtask(id)
+                .data(json!({ "error": "做它的人离开了队伍", "critique": c })),
+            None => ev(EventKind::SubtaskReopened, Actor::Janus, format!("做 {id} 的人离开了队伍，等负责人另派"))
+                .subtask(id)
+                .data(json!({ "reason": ReopenReason::MemberLeft.as_str() })),
+        }
     }));
     all.extend(over.iter().map(quota::Settled::event));
     all
@@ -284,7 +312,7 @@ impl Runs {
             for e in events_of(&changed, &back, &over) {
                 self.sessions.emit(run, e);
             }
-            let conns = back.iter().filter_map(|id| st.sessions.remove(&SessionKey::subtask(id))).map(|s| s.conn);
+            let conns = back.iter().filter_map(|(id, _)| st.sessions.remove(&SessionKey::subtask(id))).map(|s| s.conn);
             let conns = conns.collect();
             (conns, titles(st.subtasks.iter().filter(|t| run.unassigned(t)).collect()))
         };

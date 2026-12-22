@@ -514,7 +514,7 @@ impl Sessions {
                         // A slash command goes alone; what was left meanwhile waits for words.
                         let notes = match janus_base::text::is_command(&m.text) {
                             true => String::new(),
-                            false => self.take_notes(h, "lead", None),
+                            false => self.take_notes(h, "lead", |n| n.goes_with(None)),
                         };
                         return Ok(Some(m.text + &notes));
                     }

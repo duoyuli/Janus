@@ -1,5 +1,5 @@
 //! How collaborators work together on the board: shared context, amended conclusions,
-//! independent verification, edits that conflict and traces checked against results.
+//! edits that conflict and traces checked against results.
 
 use super::*;
 
@@ -41,13 +41,14 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     );
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert_eq!(d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md", "免费版限 3 个项目"]));
+    let live = h.app.runs.run(&run).unwrap();
     let lead = h.app.runs.tool_list(
-        janus_runs::tools(&SessionKey::Lead),
+        janus_runs::tools(&live, &SessionKey::Lead),
         janus_base::lang::Lang::Zh,
         &janus_agents::kinds::BoardWait::SHORT,
     );
     let member = h.app.runs.tool_list(
-        janus_runs::tools(&SessionKey::Subtask("T1".into())),
+        janus_runs::tools(&live, &SessionKey::Subtask("T1".into())),
         janus_base::lang::Lang::Zh,
         &janus_agents::kinds::BoardWait::SHORT,
     );
@@ -63,8 +64,7 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
 
 /// A subtask that also writes a file outside the working directory (a scratch script in the temp
 /// directory): its diff still comes out and holds only the files in the working directory, and the
-/// file outside is reported on a line of its own, for a verifier as for any subtask, never as an
-/// unverified change or a conflict.
+/// file outside is reported on a line of its own, never as a mismatch or a conflict.
 #[tokio::test(flavor = "multi_thread")]
 async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     let h = harness("outside", &[("lead", false), ("m1", true), ("m2", true)], json!({}));
@@ -74,8 +74,7 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
         "V1": [format!("edit:{}", recheck.display())],
     });
     std::fs::write(h.dir.join("fake/script.json"), script.to_string()).unwrap();
-    let run =
-        start(&h, json!([subtask("T1", "m1", json!({})), subtask("V1", "m2", json!({ "verifies": "T1" }))])).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("V1", "m2", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.app, &run, "V1", |e| subtask_event(e, "subtask.succeeded", "V1")).await;
     assert!(scratch.exists() && recheck.exists(), "the agents wrote outside the working directory");
     let evs = events(&h.app, &run);
@@ -101,7 +100,7 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     assert_eq!(
         (traces("V1", "traceGaps"), traces("V1", "traceNotes")),
         (json!([]), json!([line(&recheck)])),
-        "not an unverified change by the verifier"
+        "nor for a subtask that changed nothing else"
     );
     let view = json!(
         h.app
@@ -116,14 +115,6 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
         view["subtasks"].as_array().unwrap().iter().find(|t| t["id"] == "T1").unwrap()["traceNotes"],
         json!([line(&scratch)])
     );
-    let v1_prompt = evs
-        .iter()
-        .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("V1"))
-        .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
-        .unwrap();
-    assert!(v1_prompt.contains("T1-a1.diff"), "the verifier gets the diff: {v1_prompt}");
-    assert!(v1_prompt.contains("需要临时的脚本或构建输出时，放在工作目录外的临时目录里"), "{v1_prompt}");
-    assert!(v1_prompt.lines().any(|l| l == "- 执行者实际改动的文件：a.txt"), "{v1_prompt}");
     assert!(!evs.iter().any(|e| e.kind.as_str() == "subtask.conflict"), "a scratch file is no conflict");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

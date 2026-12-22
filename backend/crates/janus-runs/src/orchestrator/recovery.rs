@@ -13,6 +13,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::pending::{LoggedPause, PauseCause};
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
+use janus_model::run::critique::Critiques;
 use janus_model::run::event_data::AfterAttempt;
 use janus_session::history::held_when_stopped;
 
@@ -104,6 +105,7 @@ impl Runs {
         }));
 
         let subtasks = restored_board(&events)?;
+        *run.critiques.lock().unwrap() = Critiques::of(&events);
         let done = subtasks.iter().filter(|t| t.status() == SubtaskStatus::Succeeded).count();
         let open = subtasks.len() - done;
         run.hub.st.lock().unwrap().subtasks = subtasks;
@@ -112,7 +114,7 @@ impl Runs {
         restore_traces(&mut run.hub.st.lock().unwrap(), &events);
         self.restore_waiting(&run, &events);
         // A delivered goal comes back delivered, before its session opens: until a message opens
-        // a turn, nobody reads its board (`RunSt::lead_on_duty`).
+        // a turn, nobody reads its board (`Run::lead_on_duty`).
         if conversation {
             run.hub.st.lock().unwrap().lead.restore_delivered(delivery_summary(&events));
         }
@@ -296,17 +298,16 @@ impl Runs {
     }
 }
 
-/// The board as run `events` left it: the subtasks of every orchestration the lead got accepted.
-/// Each with the last event before its orchestration: what the lead knew when it planned it.
+/// The board as run `events` left it: the subtasks of every orchestration the lead got accepted, and
+/// the critiques Janus put on it.
 pub(super) fn restored_board(events: &[Event]) -> Result<Vec<Subtask>> {
-    let board = events.iter().filter(|e| e.kind() == EventKind::OrchestrationAccepted).filter_map(|e| {
-        let d = e.data.as_ref()?;
-        Some((e.seq, d["plannedSeq"].as_i64(), d["subtasks"].as_array()?))
-    });
-    board
-        .flat_map(|(seq, planned, subtasks)| subtasks.iter().map(move |t| (seq, planned, t)))
-        .map(|(accepted_seq, planned, item)| {
-            let (mut subtask, reload) = restored_subtask(events, accepted_seq, planned, item)?;
+    events
+        .iter()
+        .filter(|e| matches!(e.kind(), EventKind::OrchestrationAccepted | EventKind::CritiqueOpened))
+        .filter_map(|e| e.data.as_ref()?["subtasks"].as_array())
+        .flatten()
+        .map(|item| {
+            let (mut subtask, reload) = restored_subtask(events, item)?;
             if subtask.status() != SubtaskStatus::Succeeded {
                 subtask.reload = reload;
             }
@@ -315,19 +316,13 @@ pub(super) fn restored_board(events: &[Event]) -> Result<Vec<Subtask>> {
         .collect()
 }
 
-/// Subtask `item` of the orchestration the lead got accepted at `accepted_seq` (planned at `planned`),
-/// as run `events` left it, and the session to reload for it: its last one, when an attempt
-/// was still open when Janus stopped.
-fn restored_subtask(
-    events: &[Event],
-    accepted_seq: i64,
-    planned: Option<i64>,
-    item: &Value,
-) -> Result<(Subtask, Option<Reload>)> {
+/// Subtask `item` of the board as run `events` left it, and the session to reload for it: its last
+/// one, when an attempt was still open when Janus stopped.
+fn restored_subtask(events: &[Event], item: &Value) -> Result<(Subtask, Option<Reload>)> {
     let mut def: SubtaskDef = serde_json::from_value(item.clone())?;
     let id = def.id.clone();
     // The lead may have retried it with a new description or acceptance criteria, in a chosen
-    // session, or given it to someone else; a verification of reworked work checks it again after it.
+    // session, or given it to someone else.
     let mut last_reopen_seq = 0i64;
     let mut reopen = None;
     for e in
@@ -345,11 +340,6 @@ fn restored_subtask(
             def.continues = None;
         }
         reopen = Reopen::of_event(&d);
-        if let Some(Reopen::Reverify { target }) = &reopen
-            && !def.deps.contains(target)
-        {
-            def.deps.push(target.clone());
-        }
         last_reopen_seq = e.seq;
     }
     let member = def.member.clone();
@@ -476,20 +466,7 @@ fn restored_subtask(
         .filter(|_| status == SubtaskStatus::Pending && reopen.is_none())
         .zip(broke)
         .map(|(session, broke)| Reload { session, broke, held });
-    // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
-    let planned = planned.unwrap_or_else(|| {
-        let mut before = accepted_seq - 1;
-        if let (SubtaskStatus::Blocked, Some(block), Some(dep)) = (status, blocked, blocked_by.as_deref())
-            && block.data.as_ref().is_some_and(|d| d["verdict"].is_string())
-            && let Some(result) = events.iter().rfind(|e| {
-                e.seq < block.seq && e.kind() == EventKind::SubtaskSucceeded && e.subtask.as_deref() == Some(dep)
-            })
-        {
-            before = before.min(result.seq - 1);
-        }
-        before
-    });
-    let mut subtask = Subtask::new(def, member, planned);
+    let mut subtask = Subtask::new(def, member);
     // Rebuilding the board, not a transition: the event log already decided this state.
     subtask.restore(match status {
         SubtaskStatus::Succeeded => SubtaskPhase::Succeeded { seq: succeeded.map(|e| e.seq) },

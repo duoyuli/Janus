@@ -517,11 +517,11 @@ fn aggregating_a_large_log_stays_fast() {
     assert!(elapsed < base * 8, "{elapsed:?} for four times the events of {base:?}");
 }
 
-/// Each attempt's time goes to work, verification or rework: a verification's attempts are all
-/// checking, a subtask's first attempt is work and any later one rework, and an attempt that only went
+/// Each attempt's time goes to work, critique or rework: a critique's attempts are all
+/// finding fault, a subtask's first attempt is work and any later one rework, and an attempt that only went
 /// back into its session after a restart is whatever the attempt before it was.
 #[test]
-fn attempts_split_time_into_work_verification_and_rework() {
+fn attempts_split_time_into_work_critique_and_rework() {
     let mut e = vec![];
     created(&mut e);
     e.push(ev(
@@ -531,7 +531,7 @@ fn attempts_split_time_into_work_verification_and_rework() {
         "lead",
         None,
         None,
-        json!({ "subtasks": [{ "id": "T1", "member": "m1" }, { "id": "V1", "member": "m2", "verifies": "T1" }] }),
+        json!({ "subtasks": [{ "id": "T1", "member": "m1" }, { "id": "V1", "member": "m2", "critique": { "round": 1, "target": "T1" } }] }),
     ));
     let start = |e: &mut Vec<Event>, seq, ts, subtask: &str, n, data: Value| {
         e.push(ev(seq, ts, "attempt.started", "janus", Some(subtask), Some(n), data));
@@ -554,7 +554,7 @@ fn attempts_split_time_into_work_verification_and_rework() {
     );
     start(&mut e, 8, 120_000, "T1", 3, json!({ "session": "a", "brokeOff": "restart" }));
     done(&mut e, 9, 140_000, "T1", 3);
-    start(&mut e, 10, 140_000, "V1", 2, json!({ "session": "b", "reopen": { "reason": "target.reworked" } }));
+    start(&mut e, 10, 140_000, "V1", 2, json!({ "session": "b" }));
     done(&mut e, 11, 150_000, "V1", 2);
     let l = ledger(&e);
     let kinds: Vec<(String, AttemptKind)> =
@@ -563,14 +563,14 @@ fn attempts_split_time_into_work_verification_and_rework() {
         kinds,
         [
             ("T1#1".to_string(), AttemptKind::Work),
-            ("V1#1".to_string(), AttemptKind::Verify),
+            ("V1#1".to_string(), AttemptKind::Critique),
             ("T1#2".to_string(), AttemptKind::Rework),
             ("T1#3".to_string(), AttemptKind::Rework),
-            ("V1#2".to_string(), AttemptKind::Verify),
+            ("V1#2".to_string(), AttemptKind::Critique),
         ]
     );
     assert_eq!(l.time.work_ms, 60_000);
-    assert_eq!(l.time.verify_ms, 40_000);
+    assert_eq!(l.time.critique_ms, 40_000);
     assert_eq!(l.time.span_ms, 140_000);
     assert_eq!(l.time.rework_ms, 40_000);
 }
@@ -757,7 +757,7 @@ fn sessions_are_made_of_their_kinds_alone() {
         json!({ "totalTokens": 50, "cost": { "amount": 0.2, "currency": "USD" } }),
     );
     push(&mut e, 2_700, "session.usage", "m1", Some("T1"), records("s1", true, &[("opus", 900)]));
-    push(&mut e, 2_800, "verification.failed", "m2", Some("T1"), json!({ "failures": ["没跑测试"] }));
+    push(&mut e, 2_800, "result.submitted", "m1", Some("T1"), json!({ "summary": "改好了" }));
     push(&mut e, 2_900, "attempt.failed", "m1", Some("T1"), json!({ "error": "超时" }));
     push(
         &mut e,

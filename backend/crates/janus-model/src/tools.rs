@@ -80,6 +80,9 @@ pub enum Toolset {
     Lead,
     /// A collaborator in one of a goal run's subtasks.
     Member,
+    /// Whoever critiques a goal run's work: all it hands in is what it found.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#critic_tools
+    Critic,
     /// A project Loop's session, by what its `dispatch` starts.
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
     Loop(Dispatches),

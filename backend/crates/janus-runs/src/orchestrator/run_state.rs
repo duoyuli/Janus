@@ -6,6 +6,7 @@ use super::*;
 use crate::board::member;
 use janus_agents::kinds::BoardWait;
 use janus_model::record::RecordKind;
+use janus_model::run::critique::Critiques;
 
 /// A failed attempt is tried again after this long, not at once: what made it fail (a runtime
 /// that did not start, a dropped connection) often lasts a moment (AT-10).
@@ -126,11 +127,6 @@ pub struct SubtaskResult {
     /// The agent's own check of each acceptance criterion, in order; `evidence::Check` carries the
     /// method behind each one.
     pub checks: Vec<Check>,
-    /// For a `verifies` subtask: its explicit judgment on the verified target (`approved`,
-    /// `rejected`, `inconclusive`), or what it wrote instead, which `verify_result` reports.
-    pub verdict: Option<SaidVerdict>,
-    /// The files as they were when the result was handed in (Git working trees only).
-    pub files: Option<janus_base::git::FilesState>,
 }
 
 /// Where a subtask is, with what only that state has: the attempt a running subtask is on, the failed
@@ -148,8 +144,7 @@ pub enum SubtaskPhase {
         by: String,
     },
     /// Done; `seq` is where its `subtask.succeeded` was stored, none in the moment between settling
-    /// it and storing that event. What a verification's verdict holds back is judged against it,
-    /// so an earlier success's seq never stands in for it.
+    /// it and storing that event.
     Succeeded {
         seq: Option<i64>,
     },
@@ -179,9 +174,6 @@ impl SubtaskPhase {
 pub struct Subtask {
     pub def: SubtaskDef,
     pub member: String,
-    /// The run's last event when the lead wrote this subtask to the board: what the lead knew when
-    /// it planned the subtask (see `DepGate::holds`).
-    pub planned_seq: i64,
     /// Changed only through `set_phase` (or `restore` when the board is rebuilt from events).
     pub phase: SubtaskPhase,
     pub attempts: i64,
@@ -239,26 +231,17 @@ impl Subtask {
     }
 
     /// The lead gives it to `member`, who does it from the start in a session of their own.
-    pub fn give_to(&mut self, member: &str, from: Option<String>, note: Option<String>) {
+    pub fn give_to(&mut self, member: &str, note: Option<String>) {
         self.member = member.to_string();
         self.def.member = member.to_string();
         self.def.continues = None;
-        self.reopen(Reopen::Given { from, note });
+        self.reopen(Reopen::Given { note });
     }
 
-    /// A verification checks `target` again: reopened, and after `target` from now on.
-    pub fn reverify(&mut self, target: &str) {
-        self.reopen(Reopen::Reverify { target: target.to_string() });
-        if !self.def.deps.iter().any(|d| d == target) {
-            self.def.deps.push(target.to_string());
-        }
-    }
-
-    pub fn new(def: SubtaskDef, member: String, planned_seq: i64) -> Subtask {
+    pub fn new(def: SubtaskDef, member: String) -> Subtask {
         Subtask {
             def,
             member,
-            planned_seq,
             phase: SubtaskPhase::Pending,
             attempts: 0,
             result: None,
@@ -349,20 +332,15 @@ impl Subtask {
         self.last_success_seq = Some(seq);
     }
 
-    /// A finished independent verification's judgment of the subtask it verifies; `None` for any
-    /// other subtask and for a verification that has not succeeded.
-    pub fn verdict(&self) -> Option<Verdict> {
-        if self.def.verifies.is_none() || self.status() != SubtaskStatus::Succeeded {
-            return None;
-        }
-        self.result.as_ref()?.verdict.as_ref()?.known()
+    /// Whether what depends on it may start: it succeeded and, when the lead asked to have it
+    /// critiqued first, that is over.
+    pub fn ready_for_others(&self, critiques: &Critiques) -> bool {
+        self.status() == SubtaskStatus::Succeeded && (!self.def.critiqued || critiques.over(&self.def.id))
     }
 
-    /// The judgment of a verification's last result, also while it waits to check reworked work
-    /// again: what the rework acts on.
-    pub fn last_verdict(&self) -> Option<Verdict> {
-        self.verdict()
-            .or_else(|| self.result.as_ref().filter(|_| self.def.verifies.is_some())?.verdict.as_ref()?.known())
+    /// The critique the lead asked for of its finished work goes on by itself.
+    pub fn being_critiqued(&self, critiques: &Critiques) -> bool {
+        self.def.critiqued && self.status() == SubtaskStatus::Succeeded && critiques.going_on(&self.def.id)
     }
 }
 
@@ -376,19 +354,18 @@ wire_enum! {
     }
 }
 
-/// How the next attempt of a subtask that had ended starts: what the lead's `retry` asked for, or a
-/// verification checking its reworked target again. Rebuilt from `subtask.reopened` on resume.
+/// How the next attempt of a subtask that had ended starts: what the lead's `retry` asked for, or
+/// the issues found in its work. Rebuilt from `subtask.reopened` on resume.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reopen {
-    /// The lead's `retry`: in which session, with the findings of which verification (`from`), the
-    /// lead's note for this round, and whether it revised the instructions or criteria.
-    Retry { session: SessionChoice, from: Option<String>, note: Option<String>, revised: bool },
+    /// The lead's `retry`: in which session, the lead's note for this round, and whether it revised
+    /// the instructions or criteria.
+    Retry { session: SessionChoice, note: Option<String>, revised: bool },
     /// The lead's `retry` gave it to someone else (`member`): a new session, which learns that
-    /// another began it, with the findings and the note as for a retry.
-    Given { from: Option<String>, note: Option<String> },
-    /// The lead retried the subtask this verification checks: it checks the new result again, in
-    /// its own last session.
-    Reverify { target: String },
+    /// another began it, with the note as for a retry.
+    Given { note: Option<String> },
+    /// A critique left these issues with it, by id: it goes back into its own session with them.
+    Issues { ids: Vec<String> },
 }
 
 impl Reopen {
@@ -400,33 +377,24 @@ impl Reopen {
         match ReopenReason::parse(d["reason"].as_str()?)? {
             ReopenReason::LeadRetry => Some(Reopen::Retry {
                 session: d["session"].as_str().and_then(SessionChoice::parse).unwrap_or(SessionChoice::New),
-                from: text("from"),
                 note: text("note"),
                 revised: d["description"].is_string() || d["accept"].is_array(),
             }),
-            ReopenReason::TargetReworked => Some(Reopen::Reverify { target: text("target")? }),
-            ReopenReason::Reassigned => Some(Reopen::Given { from: text("from"), note: text("note") }),
+            ReopenReason::Issues => Some(Reopen::Issues { ids: ids_in(&d["issues"]) }),
+            ReopenReason::Reassigned => Some(Reopen::Given { note: text("note") }),
             ReopenReason::UpstreamRetry | ReopenReason::MemberLeft => None,
         }
     }
 
     /// What `attempt.started` records about it (`data.reopen`), so the app can say why the attempt
-    /// started and on whose findings.
+    /// started.
     pub fn record(&self) -> Value {
-        let on_findings = |mut v: Value, from: &Option<String>| {
-            if let Some(f) = from {
-                v["from"] = json!(f);
-            }
-            v
-        };
         match self {
-            Reopen::Retry { session, from, .. } => {
-                on_findings(json!({ "reason": ReopenReason::LeadRetry.as_str(), "session": session.as_str() }), from)
+            Reopen::Retry { session, .. } => {
+                json!({ "reason": ReopenReason::LeadRetry.as_str(), "session": session.as_str() })
             }
-            Reopen::Given { from, .. } => on_findings(json!({ "reason": ReopenReason::Reassigned.as_str() }), from),
-            Reopen::Reverify { target } => {
-                json!({ "reason": ReopenReason::TargetReworked.as_str(), "target": target })
-            }
+            Reopen::Given { .. } => json!({ "reason": ReopenReason::Reassigned.as_str() }),
+            Reopen::Issues { ids } => json!({ "reason": ReopenReason::Issues.as_str(), "issues": ids }),
         }
     }
 
@@ -435,47 +403,14 @@ impl Reopen {
         match self {
             Reopen::Retry { session, .. } => *session == SessionChoice::Continue,
             Reopen::Given { .. } => false,
-            Reopen::Reverify { .. } => true,
+            Reopen::Issues { .. } => true,
         }
     }
 }
 
-/// What keeps subtasks from starting on their dependencies, as of one scheduler pass.
-pub(super) struct DepGate {
-    /// Subtasks that failed, were cancelled, blocked or skipped.
-    pub(super) failed: HashSet<String>,
-    /// Verifications that finished without approving their target: the verdict and when it was
-    /// recorded (`i64::MAX` until its event is stored).
-    pub(super) rejected: HashMap<String, (Verdict, i64)>,
-}
-
-impl DepGate {
-    pub(super) fn of(subtasks: &[Subtask]) -> DepGate {
-        DepGate {
-            failed: subtasks.iter().filter(|t| t.status().failed_dependency()).map(|t| t.def.id.clone()).collect(),
-            rejected: subtasks
-                .iter()
-                .filter_map(|t| {
-                    let vd = t.verdict().filter(|vd| *vd != Verdict::Approved)?;
-                    Some((t.def.id.clone(), (vd, t.success_seq().unwrap_or(i64::MAX))))
-                })
-                .collect(),
-        }
-    }
-
-    /// The first dependency that keeps `t` from starting, with the verdict when it is a
-    /// verification that did not approve its target. Such a verification holds back only the
-    /// subtasks planned before its verdict, which assumed the work would pass; a subtask the lead
-    /// orchestrates after reading the verdict (the fix) depends on it knowingly and starts.
-    pub(super) fn holds(&self, t: &Subtask) -> Option<(String, Option<Verdict>)> {
-        t.def.deps.iter().find_map(|id| {
-            if self.failed.contains(id) {
-                return Some((id.clone(), None));
-            }
-            let (vd, at) = self.rejected.get(id)?;
-            (*at > t.planned_seq).then(|| (id.clone(), Some(*vd)))
-        })
-    }
+/// The ids an event lists.
+pub(super) fn ids_in(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect()
 }
 
 /// Who paused a run: the person, or Janus when a session it reopened broke off again with nothing
@@ -555,9 +490,9 @@ pub struct LeadState {
     /// How many of the lead's `wait` calls are in progress (an agent may make parallel calls):
     /// while any is, they hand it the board themselves and nothing is pushed.
     pub waits: usize,
-    /// Janus held the report waiting and told the lead what its round leaves unresolved
-    /// (`Runs::deliver_unless_unresolved`); the turn that answers ends it (`ready`). Memory only:
-    /// that the round was told comes from its event, so a restart does not tell it again.
+    /// Janus held the report waiting and told the lead something of its round (what is left
+    /// undone, what a critique came to); the turn that answers ends it (`ready`). Memory only: what
+    /// it was told comes from its events, so a restart does not tell it again.
     answering: bool,
 }
 
@@ -566,10 +501,6 @@ pub type RunSt = HubState<RunState>;
 
 /// What a goal run's lead does under its hub's lock, with its sessions' state beside its own.
 pub trait LeadUnderLock {
-    /// The lead reads the board: until its first goal ends, and after delivery while it works on
-    /// a message. Otherwise nobody does, so questions go to the person and nothing is pushed.
-    fn lead_on_duty(&self) -> bool;
-
     /// The lead's turn ended with `report` to deliver. The turn is over from here, under the same
     /// lock: the delivery that follows takes the person's acceptance as soon as it shows, instead
     /// of telling them the lead is still at work (`lead_off_turn` does the rest of ending the turn).
@@ -577,11 +508,6 @@ pub trait LeadUnderLock {
 }
 
 impl LeadUnderLock for RunSt {
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-    fn lead_on_duty(&self) -> bool {
-        !self.lead.phase().ended() || self.main.in_turn()
-    }
-
     fn lead_ready(&mut self, report: String) {
         self.lead.ready(report);
         self.main.set_in_turn(false);
@@ -662,13 +588,13 @@ impl LeadState {
         self.answering = false;
     }
 
-    /// The report waiting is held while the lead answers what its round leaves unresolved.
-    pub fn told_unresolved(&mut self) {
+    /// The report waiting is held while the lead answers what it was just told of its round.
+    pub fn told(&mut self) {
         self.answering = true;
     }
 
-    /// The lead is answering what its round leaves unresolved: the report waiting is not
-    /// delivered until that turn ends.
+    /// The lead is answering what it was told of its round: the report waiting is not delivered
+    /// until that turn ends.
     pub fn answering(&self) -> bool {
         self.answering
     }
@@ -749,8 +675,12 @@ pub struct Run {
     /// Images pasted with the goal, as `attachments::save` stored them (kept in the run's snapshot).
     pub goal_images: Vec<Value>,
     /// Held from checking an orchestration to putting its subtasks on the board, so two submitted at
-    /// once are checked one after the other and cannot both take the same subtask id (AT-05).
+    /// once are checked one after the other and cannot both take the same subtask id (AT-05); and
+    /// while issues are put on record, for their ids.
     pub orchestrating: StdMutex<()>,
+    /// Where the critiques of its work stand and what they found, every event folded in as it is
+    /// written. Taken after `hub.st` when both are, and never held while an event is written.
+    pub critiques: StdMutex<Critiques>,
     pub wake: Notify,
     /// Something the lead should hear about reached the board (see `push_board`).
     pub lead_nudge: Notify,
@@ -797,11 +727,27 @@ impl Run {
             shared_context: r.shared_context,
             goal_images: r.goal_images,
             orchestrating: StdMutex::new(()),
+            critiques: StdMutex::default(),
             wake: Notify::new(),
             lead_nudge: Notify::new(),
             board_wake: Notify::new(),
             unpaused: Notify::new(),
         }
+    }
+
+    /// The lead reads the board: until its first goal ends, after delivery while it works on
+    /// a message, and while its report waits for the critique of the work. Otherwise nobody does,
+    /// so questions go to the person and nothing is pushed.
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    pub fn lead_on_duty(&self, st: &RunSt) -> bool {
+        !st.lead.phase().ended() || st.main.in_turn() || self.lead_waits_for_critique(st)
+    }
+
+    /// Its report waits for the critique of the work, and its session is there to hear of it.
+    pub fn lead_waits_for_critique(&self, st: &RunSt) -> bool {
+        matches!(st.lead.phase(), LeadPhase::Ready(_))
+            && st.main.sid().is_some()
+            && self.critiques.lock().unwrap().last(None).is_some()
     }
 
     /// Whether the run still needs its agents: it works, or keeps a session open.
@@ -852,6 +798,11 @@ impl Run {
         self.hub.with_watch(&SessionKey::Lead, 0, |w| w.told_to_wait = told);
     }
 
+    /// Whether subtask `id` is a critique Janus put on the board.
+    pub fn is_critique(&self, id: &str) -> bool {
+        self.hub.st.lock().unwrap().subtasks.iter().any(|t| t.def.id == id && t.def.critique.is_some())
+    }
+
     pub fn subtask_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Subtask> {
         st.subtasks.iter_mut().find(|t| t.def.id == id)
     }
@@ -867,6 +818,7 @@ impl Holder for Run {
     /// What the board waits on and what the lead has to hear about wake them; a lead that waits
     /// in its own way also hears of a finished subtask (`push_board`).
     fn written(&self, e: &Event) {
+        self.critiques.lock().unwrap().read(e);
         if wakes_board_wait(e) {
             self.board_wake.notify_waiters();
         }
@@ -935,7 +887,7 @@ impl Holder for Run {
     fn routed_call_ended(&self, seat: &SessionKey, tool: &str, server: &str) {
         let Some(runs) = self.runs() else { return };
         let after_plan = *seat == SessionKey::Lead
-            && runs.collaborators_worked_since_delivery(self)
+            && runs.lead_only_manages(self)
             && self.hub.st.lock().unwrap().traces.record_lead_tool_after_plan(tool);
         if after_plan {
             runs.sessions.emit(

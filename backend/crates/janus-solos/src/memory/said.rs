@@ -1,11 +1,12 @@
 //! What was said in a delivered run that its memories may have missed, as a consolidation is told
 //! it and the follow-up it leaves names it: the person's messages and answers, the requests they
-//! turned down, the lead's rework and the checks that did not pass, each with who said it and to
+//! turned down, the lead's rework, the checks that did not pass and the issues found, each with who said it and to
 //! whom (the run's digital employee, and the subtask it was about).
 
 use super::*;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::log::Event;
+use janus_model::run::event_data::failures_in;
 use janus_session::RecordSnapshot;
 
 /// How much of what was said in one run is told, and of one thing said, in characters.
@@ -20,7 +21,8 @@ const SAID_EVENTS: &[EventKind] = &[
     EventKind::ApprovalRequested,
     EventKind::ApprovalDenied,
     EventKind::SubtaskReopened,
-    EventKind::VerificationFailed,
+    EventKind::AttemptFailed,
+    EventKind::IssueRaised,
     EventKind::SubtaskAssigned,
     EventKind::AttemptStarted,
 ];
@@ -28,7 +30,8 @@ const SAID_EVENTS: &[EventKind] = &[
 impl Memories {
     /// What was said in a delivered run that its memories may have missed, oldest first: the
     /// person's messages and answers (not the one that repeats the goal), the requests they turned
-    /// down (what was asked), the lead's instructions for rework, and the checks that did not pass.
+    /// down (what was asked), the lead's instructions for rework, the checks that did not
+    /// pass and the issues found.
     /// Each says whom it was for: the subtask it was about and the member that subtask went to
     /// then, else the member it was sent to, by their names in the run's members. Only what
     /// `keep` keeps of who said it, up to `SAID_MAX` characters of that.
@@ -93,13 +96,14 @@ impl Memories {
                 EventKind::SubtaskReopened if e.actor() == Actor::Lead => {
                     (Speaker::Rework, Some(text(&d, "description")).filter(|t| !t.is_empty()).unwrap_or(e.text.clone()))
                 }
-                EventKind::VerificationFailed => {
-                    let failures: Vec<&str> = d["failures"]
-                        .as_array()
-                        .map(|f| f.iter().filter_map(Value::as_str).collect())
-                        .unwrap_or_default();
-                    (Speaker::Check, if failures.is_empty() { e.text.clone() } else { failures.join("; ") })
+                EventKind::AttemptFailed => {
+                    let failures = failures_in(&d);
+                    if failures.is_empty() {
+                        continue;
+                    }
+                    (Speaker::Check, failures.join("; "))
                 }
+                EventKind::IssueRaised => (Speaker::Check, text(&d, "what")),
                 _ => continue,
             };
             said.push(Said { who, to: to(e, &assignee), text: t });

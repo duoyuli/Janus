@@ -334,13 +334,11 @@ fn attempt_note(d: &Value, subtask: Option<&str>, l: Lang) -> String {
     }
     let r = &d["reopen"];
     match r["reason"].as_str().and_then(ReopenReason::parse) {
-        Some(ReopenReason::LeadRetry) if truthy(&r["from"]) => {
-            parts.push(tr!(l, "按 {} 的意见返工", "Rework on {}'s findings", text(&r["from"])));
+        Some(ReopenReason::Issues) => {
+            let issues = super::texts(&r["issues"]).join(l.list_sep());
+            parts.push(tr!(l, "改问题 {issues}", "Fixing {issues}"));
         }
         Some(ReopenReason::Reassigned) => parts.push(l.pick("从别人手里接过来", "Taken over from someone else").into()),
-        Some(ReopenReason::TargetReworked) => {
-            parts.push(tr!(l, "{} 返工后复审", "Re-check after {} was reworked", text(&r["target"])))
-        }
         _ => {}
     }
     parts.iter().map(|p| format!(" · {p}")).collect()

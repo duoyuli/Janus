@@ -1,8 +1,8 @@
 //! End-to-end tests for the multi-agent collaboration improvements (`C-01`..`C-13`): event-driven
 //! `wait` + live subtask pulse, structured `handoff`, multi-step loop detection, Lead edit
 //! conflict/stale tracking, employee `clones` + concurrency cap, observational token budget, collaborator
-//! split proposals, and abnormal-session usage capture. Verification and rework (verdicts,
-//! targeted context, warm session continuation) are in `rework.rs`.
+//! split proposals, and abnormal-session usage capture. Rework is in `rework.rs`, what finds fault with
+//! the work in `critique.rs`.
 
 use super::*;
 use janus_model::who::Who;
@@ -202,59 +202,10 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// With the concurrency cap reached, a ready independent verification takes the next free slot
-/// ahead of a subtask put on the board before it (issue #35): `V1` is written after `T2`, yet starts
-/// first once `T1` is done.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_ready_verification_starts_before_ordinary_subtasks_in_the_queue() {
-    let h = harness_with(
-        "verification-first",
-        &[("lead", false), ("m1", true), ("m2", true), ("m3", true)],
-        json!({ "T1": ["edit:a.rs"], "T2": ["ok"], "V1": ["approve"] }),
-        |c| c.runs.max_concurrent_attempts = 1,
-    );
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({})),
-            subtask("T2", "m3", json!({})),
-            subtask("V1", "m2", json!({ "verifies": "T1" }))
-        ]),
-    )
-    .await;
-    wait_until(&h.runs, &run, "all done", |e| {
-        ["T1", "T2", "V1"].iter().all(|t| subtask_event(e, "subtask.succeeded", t))
-    })
-    .await;
-    let evs = events(&h.runs, &run);
-    let seq = |kind: &str, subtask: &str| {
-        evs.iter().find(|e| e.kind == kind && e.subtask.as_deref() == Some(subtask)).map(|e| e.seq).unwrap()
-    };
-    assert!(seq("attempt.started", "T1") < seq("attempt.started", "V1"));
-    assert!(
-        seq("attempt.started", "V1") < seq("attempt.started", "T2"),
-        "the ready verification goes ahead of T2, though T2 is first on the board"
-    );
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
-    let h = harness(
-        "collab-split",
-        &[("lead", false), ("m1", true), ("m2", false)],
-        json!({ "T1": ["ask", "ok"], "V1": ["ask", "approve"] }),
-    );
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({ "owns": ["src"] })),
-            subtask("V1", "m2", json!({ "verifies": "T1", "accept": ["核验通过"] }))
-        ]),
-    )
-    .await;
+async fn a_collaborators_split_request_wakes_the_lead() {
+    let h = harness("collab-split", &[("lead", false), ("m1", true), ("m2", false)], json!({ "T1": ["ask", "ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({ "owns": ["src"] }))])).await;
     wait_until(&h.runs, &run, "T1 asks", |e| subtask_event(e, "question.asked", "T1")).await;
 
     let (t1_token, _) = client_mcp_cred(&h, "T1").await;
@@ -296,25 +247,7 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
 
     let (_, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "先完成基础部分" })).await;
     assert!(!err);
-    wait_until(&h.runs, &run, "V1 asks", |e| subtask_event(e, "question.asked", "V1")).await;
-
-    // Rule 1 negative check: verifier `V1` proposing a split with its own credential is refused.
-    let (v1_token, _) = client_mcp_cred(&h, "V1").await;
-    let (refused, is_err) = call_with_cred(
-        &h.runs,
-        &run,
-        &v1_token,
-        &SessionKey::Subtask("V1".into()),
-        "ask",
-        json!({ "text": "要拆吗", "split": { "reason": "想拆", "subtasks": [{ "title": "子项" }] } }),
-    )
-    .await
-    .unwrap();
-    assert!(is_err && refused.contains("验证子任务"), "{refused}");
-
-    let (_, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "V1", "text": "继续核验" })).await;
-    assert!(!err);
-    wait_until(&h.runs, &run, "V1 done", |e| subtask_event(e, "subtask.succeeded", "V1")).await;
+    wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -385,44 +318,6 @@ async fn the_lead_only_manages_once_it_delegates() {
     let last = events(&h.runs, &run).into_iter().rfind(|e| e.kind.as_str() == "lead.edited").unwrap();
     assert_eq!((edited(), last.data.unwrap()), (2, json!({ "paths": ["small.rs"] })), "reported again this round");
     h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// The delivery says which finished subtasks changed files with no independent verification, as a
-/// fact; it does not call them unconfirmed, since the lead may have checked them itself.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_delivery_marks_changes_without_an_independent_verification() {
-    let h = harness(
-        "unverified-changes",
-        &[("lead", false), ("m1", true), ("m2", true), ("m3", false)],
-        json!({ "T1": ["edit:a.rs"], "T2": ["edit:b.rs"], "V2": ["approve"], "T3": ["ok"] }),
-    );
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({})),
-            subtask("T2", "m2", json!({})),
-            subtask("V2", "m3", json!({ "verifies": "T2" })),
-            subtask("T3", "m1", json!({ "deps": ["T1"] }))
-        ]),
-    )
-    .await;
-    wait_until(&h.runs, &run, "all done", |e| {
-        ["T1", "T2", "V2", "T3"].iter().all(|t| subtask_event(e, "subtask.succeeded", t))
-    })
-    .await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let d = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
-    let unverified = |id: &str| {
-        d["acceptance"].as_array().unwrap().iter().find(|a| a["subtask"] == id).unwrap()["unverified"]
-            .as_bool()
-            .unwrap()
-    };
-    assert!(unverified("T1"), "changed a.rs and nobody verified it");
-    assert!(!unverified("T2"), "V2 verified it");
-    assert!(!unverified("V2"), "a verification is not itself verified");
-    assert!(!unverified("T3"), "changed nothing");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

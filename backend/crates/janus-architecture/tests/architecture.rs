@@ -628,13 +628,18 @@ fn only_start_rs_opens_the_pid_file() {
 /// A test's files go in `scratch::dir`, which keeps one folder per test process and removes the
 /// ones of runs that have ended: a folder made straight in the system's temporary folder stays
 /// there for good (thousands did, one per test and run), and one from `tempfile::tempdir` is gone
-/// before a failing test's files can be looked at. The upgrade dry run removes its copy.
+/// before a failing test's files can be looked at. The upgrade dry run removes its copy, and the
+/// print of a repository's files (`files.rs`) the objects Git wrote for it.
 #[test]
 fn tests_take_their_folders_from_scratch() {
     let mut direct = Vec::new();
     for path in service_sources() {
-        if ["backend/crates/janus-base/src/testkit/scratch.rs", "backend/crates/janus-migrations/src/lib.rs"]
-            .contains(&rel(&path).as_str())
+        if [
+            "backend/crates/janus-base/src/testkit/scratch.rs",
+            "backend/crates/janus-base/src/files.rs",
+            "backend/crates/janus-migrations/src/lib.rs",
+        ]
+        .contains(&rel(&path).as_str())
         {
             continue;
         }

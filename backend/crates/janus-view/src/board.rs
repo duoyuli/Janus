@@ -434,9 +434,7 @@ impl BoardFold {
             let o = fact(PendingKey::LeadQuestion(&t.id, q.seq), PendingKind::LeadQuestion, Some(q.seq), false);
             open.push(o.about(&[&t.id], &[&t.member, "lead"]).says(&q.question));
         }
-        for t in
-            st.subtasks.iter().filter(|t| matches!(t.status, SubtaskShown::Failed | SubtaskShown::VerificationFailed))
-        {
+        for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::Failed) {
             let seq = t.attempts.last().map(|a| a.seq);
             let mut o = fact(PendingKey::Failed(&t.id), PendingKind::Failed, seq, false)
                 .about(&[&t.id], &[&t.member, "lead"])

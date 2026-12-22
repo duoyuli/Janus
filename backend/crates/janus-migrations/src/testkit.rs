@@ -159,6 +159,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 137 {
+        before_critiques(conn);
+    }
     if version < 134 && has("solos", "loop_id") {
         conn.execute_batch(
             "DROP INDEX solos_loop;
@@ -293,6 +296,24 @@ pub fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// Undo version 137 on a database at the latest version, for a test of an earlier migration: the
+/// table of result checks is there again, empty. Left as it is where it still is.
+pub fn before_critiques(conn: &Connection) {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS verifications (
+           run_id TEXT NOT NULL REFERENCES runs(id),
+           subtask TEXT NOT NULL,
+           attempt INTEGER NOT NULL,
+           attempt_id TEXT NOT NULL,
+           status TEXT NOT NULL,
+           details TEXT NOT NULL,
+           created_at INTEGER NOT NULL,
+           PRIMARY KEY (run_id, subtask, attempt, attempt_id)
+         );",
+    )
+    .unwrap();
 }
 
 /// Undo version 120 on a database at the latest version: no digital employee has versions, and
@@ -449,6 +470,7 @@ pub fn before_run_records(conn: &Connection) {
 
 /// The columns version 91 renamed `subtask`, under their name of before, `task`.
 pub fn before_subtasks(conn: &Connection) {
+    before_critiques(conn);
     for table in ["attempts", "events", "outputs", "verifications"] {
         conn.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN subtask TO task;")).unwrap();
     }

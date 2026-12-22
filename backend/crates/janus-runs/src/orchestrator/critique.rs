@@ -1,0 +1,677 @@
+//! Before a round is delivered: what the lead left on the board undone is told to it once, and
+//! what the team changed is looked at by someone else, round after round, until nothing is left to
+//! fix (`run::critique`). Janus arranges it: who looks, what goes back to whom, and when it stops.
+//! What each round is told and how it hands in is an attempt like any other (`attempts::critique`).
+
+use super::lifecycle::round_subtasks;
+use super::*;
+use janus_agents::kinds::AgentKind;
+use janus_base::tr;
+use janus_kernel::records::RecordsDb;
+use janus_model::run::critique::{Critique, Critiques, Scope, Step, Summary};
+use janus_model::run::issues::Issue;
+use janus_model::run::subtasks::{MAX_ATTEMPTS, owns_clashes};
+
+/// What a subtask of the round leaves undone, as the board has it.
+enum Undone {
+    /// It failed, and nobody retried, amended or cancelled it.
+    Failed,
+    /// It waits for someone to do it: whoever was to left the team.
+    Nobody,
+    /// It waits for `target`, whose critique stopped with issues left to fix.
+    Waits { target: String },
+}
+
+impl Undone {
+    fn of(run: &Run, st: &RunState, critiques: &Critiques, t: &Subtask) -> Option<Undone> {
+        if run.unassigned(t) {
+            return Some(Undone::Nobody);
+        }
+        match t.status() {
+            SubtaskStatus::Failed if t.def.critique.is_none() => Some(Undone::Failed),
+            SubtaskStatus::Pending => {
+                let held = |id: &&String| {
+                    st.subtasks.iter().any(|x| {
+                        x.def.id == **id && x.status() == SubtaskStatus::Succeeded && !x.ready_for_others(critiques)
+                    })
+                };
+                t.def.deps.iter().find(held).map(|target| Undone::Waits { target: target.clone() })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Someone in the team who could critique the work.
+struct Candidate {
+    id: String,
+    kind: AgentKind,
+    lead: bool,
+    /// It did some of the work.
+    worked: bool,
+    out_of_quota: bool,
+    /// Critiques of this round it failed to hand in.
+    failed: usize,
+    /// It is on another subtask now.
+    busy: bool,
+    /// Critiques of this round it was given.
+    given: usize,
+}
+
+/// Who critiques work done on agents of kinds `did`: someone who did none of it, on another kind of
+/// agent if there is one; else someone who did. Whoever failed to hand one in, or is out of quota,
+/// comes last. With who it is, whether it runs on a kind that did the work.
+// @project-doc docs/domains/20261031-run_lifecycle.md#critic_choice
+fn pick<'a>(candidates: &'a [Candidate], did: &[AgentKind]) -> Option<(&'a Candidate, bool)> {
+    let same = |c: &Candidate| did.contains(&c.kind);
+    let c = candidates
+        .iter()
+        .min_by_key(|c| (c.out_of_quota, c.failed, c.worked, !c.worked && same(c), c.lead, c.busy, c.given))?;
+    Some((c, same(c)))
+}
+
+impl Runs {
+    /// Deliver `run`'s round once nothing more comes of it: what the lead left undone was told to
+    /// it, and what the team changed was critiqued until there was nothing left to fix. Returns
+    /// whether it delivered. The scheduler and a round after delivery both come here; recovering a
+    /// delivery and settling a round without a report do not.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
+    // @project-doc docs/domains/20261031-run_lifecycle.md#critique
+    pub fn deliver_once_sound(&self, run: &Run) -> bool {
+        if self.hold_for_critique(run) {
+            return false;
+        }
+        self.deliver(run);
+        true
+    }
+
+    /// Start what comes before the delivery of `run`'s round, if anything does: `false` when it can be
+    /// delivered. A lead whose session is gone, or whose turn the person ended, is asked nothing.
+    fn hold_for_critique(&self, run: &Run) -> bool {
+        if run.hub.st.lock().unwrap().main.sid().is_none() {
+            return false;
+        }
+        let since = self.last_delivery_seq(&run.hub.id);
+        let Some(this_round) =
+            janus_base::config::logged(self.k.db.events(&run.hub.id, since), "reading the round before delivery")
+        else {
+            return false;
+        };
+        if ended_by_person(&this_round) {
+            return false;
+        }
+        if !this_round.iter().any(|e| e.kind() == EventKind::RunDeliveryHeld) && self.tell_undone(run, since) {
+            return true;
+        }
+        let files = self.files_print(run);
+        let changed = self.changed(run, &files, since);
+        let step = {
+            let critiques = run.critiques.lock().unwrap();
+            if !changed && critiques.last(None).is_none() {
+                return false;
+            }
+            critiques.next(None, &files)
+        };
+        if step != Step::Done {
+            self.take_step(run, None, step, &files);
+        }
+        step != Step::Done
+    }
+
+    /// The critiques the lead asked for one subtask's work go on: a round starts, or what it left
+    /// goes back, as the scheduler comes by.
+    pub(super) fn critique_subtasks(&self, run: &Run) {
+        let steps: Vec<(String, Step)> = {
+            let st = run.hub.st.lock().unwrap();
+            let critiques = run.critiques.lock().unwrap();
+            st.subtasks
+                .iter()
+                .filter(|t| t.being_critiqued(&critiques))
+                .map(|t| (t.def.id.clone(), critiques.next(Some(&t.def.id), "")))
+                .collect()
+        };
+        for (target, step) in steps {
+            self.take_step(run, Some(&target), step, "");
+        }
+    }
+
+    /// Do what comes next in `scope`, whose files are `files` now.
+    fn take_step(&self, run: &Run, scope: Scope<'_>, step: Step, files: &str) {
+        match step {
+            Step::Critique(round) => self.open_critique(run, scope, round, files),
+            Step::SendBack => self.send_back(run, scope),
+            Step::Stalled => self.let_lead_decide(run, scope),
+            Step::Settle => self.conclude_again(run),
+            Step::Wait | Step::Done => {}
+        }
+    }
+
+    /// Whether `run`'s result changed since its last delivery, at `since`, its files being `files` now.
+    fn changed(&self, run: &Run, files: &str, since: i64) -> bool {
+        let touched = !run.hub.st.lock().unwrap().traces.edited_since(since).is_empty();
+        let critiques = run.critiques.lock().unwrap();
+        critiques.changed(files, || self.files_at_start(run, files, touched))
+    }
+
+    /// What a delivery says of the critiques: the issues still open, and how the result was looked
+    /// at, nothing for one that did not change and nobody looked at.
+    pub(super) fn critiqued(&self, run: &Run, files: &str, since: i64) -> (Vec<Issue>, Option<Summary>) {
+        let changed = self.changed(run, files, since);
+        let critiques = run.critiques.lock().unwrap();
+        let summary = critiques.summary(files, changed);
+        let looked_at = summary.rounds > 0 || summary.missing.is_some();
+        (critiques.issues.open().cloned().collect(), looked_at.then_some(summary))
+    }
+
+    /// What the files of `run`'s working directory are now, in a line: equal for equal files.
+    pub(crate) fn files_print(&self, run: &Run) -> String {
+        janus_base::files::print(&run.hub.workdir, run.git)
+    }
+
+    /// The files' print (`files_print`) as `run`'s round started, when no event recorded it: in Git
+    /// from the commit it started at, or where its result was last merged. Outside Git nothing
+    /// says, so they count as they are now (`files`) unless somebody is on record as having changed
+    /// some since (`touched`).
+    fn files_at_start(&self, run: &Run, files: &str, touched: bool) -> String {
+        if run.git {
+            let merged = janus_base::config::logged(self.last_merged(&run.hub.id), "reading the last merge").flatten();
+            let commit = merged.unwrap_or_else(|| run.base_ref.clone());
+            return janus_base::files::print_of_commit(&run.hub.workdir, &commit).unwrap_or_default();
+        }
+        if touched { String::new() } else { files.to_string() }
+    }
+
+    /// Put round `round` of `scope`'s critique on the board, for whoever `pick` chooses.
+    fn open_critique(&self, run: &Run, scope: Scope<'_>, round: i64, files: &str) {
+        // What it reads of the whole result is saved as the delivery would list it.
+        if scope.is_none() {
+            self.run_changes_after_turn(run);
+        }
+        let _one_at_a_time = run.orchestrating.lock().unwrap();
+        let Some((member, same_kind)) = self.pick_critic(run, scope) else { return };
+        let lang = run.hub.lang;
+        let id = {
+            let st = run.hub.st.lock().unwrap();
+            let taken = |id: &str| st.subtasks.iter().any(|t| t.def.id == id);
+            (1..).map(|n| format!("C{n}")).find(|id| !taken(id)).unwrap_or_default()
+        };
+        let title = match scope {
+            Some(target) => tr!(lang, "{target} 第 {round} 轮挑错", "Critique of {target}, round {round}"),
+            None => tr!(lang, "第 {round} 轮挑错", "Critique, round {round}"),
+        };
+        let def = SubtaskDef {
+            id: id.clone(),
+            title,
+            description: lang
+                .pick("找出成果哪里不对，只检查不改。", "Find what is wrong with the work; change nothing.")
+                .into(),
+            deps: vec![],
+            accept: vec![],
+            member: member.clone(),
+            max_attempts: MAX_ATTEMPTS,
+            owns: vec![],
+            continues: None,
+            critiqued: false,
+            critique: Some(Critique { round, target: scope.map(str::to_owned) }),
+        };
+        // On record first, as an orchestration is: a restart rebuilds the board from it.
+        let opened = ev(
+            EventKind::CritiqueOpened,
+            Actor::Janus,
+            format!("安排 {} 做{}（{id}）", run.hub.member_name(&member), def.title),
+        );
+        let data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind });
+        if self.sessions.emit_kept(run, opened.data(data)).is_none() {
+            return;
+        }
+        run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, member));
+        run.wake.notify_one();
+    }
+
+    /// Who critiques `scope` next, and whether that is the kind of agent that did the work.
+    fn pick_critic(&self, run: &Run, scope: Scope<'_>) -> Option<(String, bool)> {
+        let since = self.last_delivery_seq(&run.hub.id);
+        let kinds = [
+            EventKind::AttemptStarted,
+            EventKind::ArtifactPublished,
+            EventKind::CritiqueOpened,
+            EventKind::SubtaskFailed,
+        ];
+        let events =
+            janus_base::config::logged(self.k.db.events_of_kinds(&run.hub.id, &kinds), "reading who did the work")
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|e| e.seq > since)
+                .collect::<Vec<_>>();
+        let st = run.hub.st.lock().unwrap();
+        let of = |id: &str| st.subtasks.iter().find(|t| t.def.id == id);
+        let mut did: HashSet<String> = match scope {
+            Some(target) => of(target).map(|t| t.member.clone()).into_iter().collect(),
+            None => events
+                .iter()
+                .filter(|e| e.kind() == EventKind::AttemptStarted)
+                .filter(|e| e.subtask.as_deref().and_then(of).is_some_and(|t| t.def.critique.is_none()))
+                .filter_map(|e| Some(e.to()?.as_str().to_string()))
+                .collect(),
+        };
+        let lead_published = || events.iter().any(|e| e.kind() == EventKind::ArtifactPublished);
+        if scope.is_none() && (did.is_empty() || !st.traces.lead_edited_since(since).is_empty() || lead_published()) {
+            did.insert(Actor::Lead.as_str().to_string());
+        }
+        let everyone = run.hub.everyone();
+        let did_on: Vec<AgentKind> = everyone.iter().filter(|m| did.contains(&m.id)).map(|m| m.kind).collect();
+        let stopped = run.out_of_quota(&st);
+        let given: Vec<&Subtask> = events
+            .iter()
+            .filter(|e| e.kind() == EventKind::CritiqueOpened)
+            .filter_map(|e| of(e.data.as_ref()?["subtasks"][0]["id"].as_str()?))
+            .collect();
+        let candidates: Vec<Candidate> = run
+            .hub
+            .members()
+            .iter()
+            .map(|m| Candidate {
+                id: m.id.clone(),
+                kind: m.kind,
+                lead: m.lead,
+                worked: did.contains(&m.id),
+                out_of_quota: stopped.contains(&m.id),
+                failed: given.iter().filter(|t| t.member == m.id && t.status() == SubtaskStatus::Failed).count(),
+                busy: st.subtasks.iter().any(|t| t.member == m.id && !t.status().terminal()),
+                given: given.iter().filter(|t| t.member == m.id).count(),
+            })
+            .collect();
+        pick(&candidates, &did_on).map(|(c, same)| (c.id.clone(), same))
+    }
+
+    /// What the last critique of `scope` left to fix goes to whoever did it: a subtask's back into
+    /// its own session, the rest to the lead.
+    fn send_back(&self, run: &Run, scope: Scope<'_>) {
+        let (critique, issues) = left(run, scope);
+        let mut back: Vec<(String, Vec<String>)> = vec![];
+        let mut for_lead: Vec<String> = vec![];
+        {
+            let st = run.hub.st.lock().unwrap();
+            for i in &issues {
+                let owner = i.subtask.as_deref().filter(|id| goes_back(run, &st, id, &back));
+                match owner {
+                    None => for_lead.push(i.id.clone()),
+                    Some(id) => match back.iter_mut().find(|(s, _)| s == id) {
+                        Some((_, ids)) => ids.push(i.id.clone()),
+                        None => back.push((id.to_string(), vec![i.id.clone()])),
+                    },
+                }
+            }
+        }
+        for (id, ids) in &back {
+            let title = format!("{critique} 发现的问题发回 {id} 去改：{}", ids.join("、"));
+            self.sessions.emit(
+                run,
+                ev(EventKind::SubtaskReopened, Actor::Janus, title)
+                    .subtask(id)
+                    .data(json!({ "reason": ReopenReason::Issues.as_str(), "issues": ids, "critique": critique })),
+            );
+            let mut st = run.hub.st.lock().unwrap();
+            if let Some(t) = Run::subtask_mut(&mut st, id).filter(|t| t.status() == SubtaskStatus::Succeeded) {
+                t.reopen(Reopen::Issues { ids: ids.clone() });
+            }
+        }
+        // A lead still at work on the goal finds its own on the board; one that has ended its turn
+        // is told.
+        let tell = !for_lead.is_empty() && scope.is_none();
+        let data = json!({
+            "critique": critique, "lead": for_lead, "asMessage": tell,
+            "subtasks": back.iter().map(|(id, ids)| json!({ "subtask": id, "issues": ids })).collect::<Vec<_>>(),
+        });
+        let title = format!("{critique} 发现的问题交给做的人去改：{}", ids_of(&issues).join("、"));
+        self.sessions.emit(run, ev(EventKind::IssueSentBack, Actor::Janus, title).to(Actor::Lead).data(data.clone()));
+        if tell {
+            let words = [run.for_lead_words(&data), run.sent_back_words(&data)];
+            let words = words.into_iter().flatten().collect::<Vec<_>>().join("\n");
+            self.tell_before_delivery(run, &words);
+        }
+        run.wake.notify_one();
+    }
+
+    /// The rounds of `scope` stopped getting anywhere: the lead decides.
+    fn let_lead_decide(&self, run: &Run, scope: Scope<'_>) {
+        let (critique, issues) = left(run, scope);
+        let tell = scope.is_none();
+        let data = json!({ "critique": critique, "issues": ids_of(&issues), "asMessage": tell });
+        let title = format!("连续两轮挑错，要改的问题没有减少，交给负责人决定：{}", ids_of(&issues).join("、"));
+        self.sessions.emit(run, ev(EventKind::CritiqueStalled, Actor::Janus, title).to(Actor::Lead).data(data.clone()));
+        if tell {
+            self.tell_before_delivery(run, &run.stalled_words(&data));
+        }
+    }
+
+    /// The rounds are over and changed the work since the lead wrote its conclusion: it writes it
+    /// again, given the facts alone.
+    fn conclude_again(&self, run: &Run) {
+        let lang = run.hub.lang;
+        let (critique, since, open) = {
+            let critiques = run.critiques.lock().unwrap();
+            let open: Vec<String> = critiques.issues.open().map(|i| i.line(lang)).collect();
+            (critiques.last(None).unwrap_or_default().to_string(), critiques.concluded_at(), open)
+        };
+        let changed: Vec<String> = run.hub.st.lock().unwrap().traces.edited_since(since).into_iter().collect();
+        self.sessions.emit(
+            run,
+            ev(EventKind::CritiqueSettled, Actor::Janus, "挑错结束，负责人按改过的成果重写结论")
+                .to(Actor::Lead)
+                .data(json!({ "critique": critique })),
+        );
+        let changed = match changed.is_empty() {
+            true => lang
+                .pick("没有逐个文件的记录，看工作目录里的现状", "no file-by-file record; look at what is there now")
+                .into(),
+            false => changed.join(lang.list_sep()),
+        };
+        let open = match open.is_empty() {
+            true => lang.pick("没有还没解决的问题。", "No issue is left unresolved.").to_string(),
+            false => {
+                let open = open.join("\n");
+                tr!(
+                    lang,
+                    "还没解决的问题，Janus 会原样列给用户：\n{open}",
+                    "Issues still unresolved, which Janus lists for the user as they are:\n{open}"
+                )
+            }
+        };
+        self.tell_before_delivery(
+            run,
+            &tr!(
+                lang,
+                "挑错结束了，成果在你上次写交付报告之后又改过。\n改过的文件：{changed}\n{open}",
+                "The critique is over, and the result changed after you last wrote your delivery report.\nFiles changed: {changed}\n{open}"
+            ),
+        );
+    }
+
+    /// Tell the lead `words`, which its round waits on: the delivery follows the turn that answers, whose
+    /// last reply is the report. A session gone meanwhile hears nothing, and the round is
+    /// delivered as it is.
+    fn tell_before_delivery(&self, run: &Run, words: &str) {
+        let text = tr!(
+            run.hub.lang,
+            "[Janus] {words}\n这一轮结束后，成果需要再看时 Janus 再安排一轮挑错（一次交付最多 5 轮），然后交付。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写，说的是现在的成果。",
+            "[Janus] {words}\nWhen this turn ends, Janus has the result critiqued once more if it needs another look (at most 5 rounds a delivery), then delivers. The last reply of this turn is the delivery report, in the delivery format of your brief, about the result as it is now."
+        );
+        self.hold_for_lead(run, &text);
+    }
+
+    /// Send the lead `text`, with the delivery waiting for the turn that answers it.
+    fn hold_for_lead(&self, run: &Run, text: &str) {
+        // Held before the lead hears, so the scheduler does not deliver ahead of its answer.
+        run.hub.st.lock().unwrap().lead.told();
+        let m = self.sessions.post_message(run, Sender::Janus, "lead", "", text, &[]);
+        if let Err(err) = self.sessions.send_steer(run, janus_session::SendTo::LEAD, Steer::Message(m)) {
+            janus_base::config::log(format!("run {}: could not tell the lead before delivery: {err:#}", run.hub.id));
+        }
+    }
+
+    /// Tell the lead what its round leaves undone (`run.delivery_held`, once a round). Returns
+    /// whether there was anything. In a worktree the work not on the branch yet counts, since the
+    /// last merge-back: what an earlier delivery held off the branch still holds this one
+    /// (`unfinished_to_bring`), and the lead hears it.
+    fn tell_undone(&self, run: &Run, since: i64) -> bool {
+        let undone = |st: &RunState, critiques: &Critiques| -> Vec<(String, String, Undone)> {
+            let named = |t: &Subtask, u| (t.def.id.clone(), t.def.title.clone(), u);
+            st.subtasks.iter().filter_map(|t| Some(named(t, Undone::of(run, st, critiques, t)?))).collect()
+        };
+        let mut left = {
+            let st = run.hub.st.lock().unwrap();
+            undone(&st, &run.critiques.lock().unwrap())
+        };
+        if left.is_empty() {
+            return false;
+        }
+        let from = match &run.worktree {
+            Some(w) => self.last_brought_seq(&run.hub.id, w).min(since),
+            None => since,
+        };
+        let Some(events) =
+            janus_base::config::logged(self.k.db.events(&run.hub.id, from), "reading the round before delivery")
+        else {
+            return false;
+        };
+        let round = round_subtasks(&events, from);
+        left.retain(|(id, _, u)| round.contains(id.as_str()) || matches!(u, Undone::Waits { .. }));
+        if left.is_empty() {
+            return false;
+        }
+        let lang = run.hub.lang;
+        let line = |(id, name, u): &(String, String, Undone)| match u {
+            Undone::Failed => tr!(lang, "- {id}「{name}」：失败了", "- {id} \"{name}\": failed"),
+            Undone::Nobody => tr!(
+                lang,
+                "- {id}「{name}」：没有人做，用 janus.retry 带上 member 另派，或者取消",
+                "- {id} \"{name}\": nobody does it; give it to someone with janus.retry and member, or cancel it"
+            ),
+            Undone::Waits { target } => tr!(
+                lang,
+                "- {id}「{name}」：没有开始，在等 {target} 的问题解决，或者你用 janus.issues 写明不改",
+                "- {id} \"{name}\": not started; it waits for {target}'s issues to be resolved, or for you to say with janus.issues why they stay"
+            ),
+        };
+        let lines = left.iter().map(line).collect::<Vec<_>>().join("\n");
+        let (work, merge) = match run.worktree.is_some() {
+            true => (
+                tr!(lang, "还没放进用户分支的工作里", "The work not on the user's branch yet leaves"),
+                tr!(
+                    lang,
+                    "结果不会放进用户的分支，等用户看过再决定，",
+                    "keeps the result off the user's branch until they have looked at it, and "
+                ),
+            ),
+            false => (tr!(lang, "这一轮", "This round leaves"), String::new()),
+        };
+        let text = tr!(
+            lang,
+            "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会作为风险列在交付里。这条核对每一轮只发一次。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
+            "[Janus] Before delivery: {work} these undone.\n{lines}\nDelivering now {merge}lists them as risks in the delivery. Janus checks this once a round. The last reply of this turn is the delivery report, in the delivery format of your brief."
+        );
+        let ids: Vec<&str> = left.iter().map(|(id, ..)| id.as_str()).collect();
+        self.sessions.emit(
+            run,
+            ev(
+                EventKind::RunDeliveryHeld,
+                Actor::Janus,
+                format!("交付前把这一轮没处理的事告诉负责人：{}", ids.join("、")),
+            )
+            .to(Actor::Lead)
+            .data(json!({ "subtasks": ids })),
+        );
+        self.hold_for_lead(run, &text);
+        true
+    }
+}
+
+/// The last critique of `scope`, and what it left somebody to fix.
+fn left(run: &Run, scope: Scope<'_>) -> (String, Vec<Issue>) {
+    let critiques = run.critiques.lock().unwrap();
+    (critiques.last(scope).unwrap_or_default().to_string(), critiques.to_fix(scope).cloned().collect())
+}
+
+fn ids_of(issues: &[Issue]) -> Vec<&str> {
+    issues.iter().map(|i| i.id.as_str()).collect()
+}
+
+/// Whether what is wrong with subtask `id` can go back to whoever did it: it is done, they are still
+/// in the team, and it owns no files with one that is open or goes back too (`back`).
+fn goes_back(run: &Run, st: &RunState, id: &str, back: &[(String, Vec<String>)]) -> bool {
+    if back.iter().any(|(s, _)| s == id) {
+        return true;
+    }
+    let Some(t) = st.subtasks.iter().find(|t| t.def.id == id && t.def.critique.is_none()) else { return false };
+    if t.status() != SubtaskStatus::Succeeded || run.hub.member(&t.member).is_none() {
+        return false;
+    }
+    let returning = |t: &Subtask| t.def.id == id || back.iter().any(|(s, _)| *s == t.def.id);
+    let open: Vec<&SubtaskDef> =
+        st.subtasks.iter().filter(|t| !t.status().terminal() || returning(t)).map(|t| &t.def).collect();
+    let deps: HashMap<&str, &[String]> =
+        st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
+    owns_clashes(&open, &HashSet::from([id]), &deps).is_empty()
+}
+
+impl Run {
+    /// The issues `ids` name, a line or two each.
+    pub fn issue_text(&self, ids: &[String]) -> String {
+        let critiques = self.critiques.lock().unwrap();
+        ids.iter()
+            .filter_map(|id| critiques.issues.get(id))
+            .map(|i| match &i.subtask {
+                Some(s) => {
+                    let line = i.line(self.hub.lang);
+                    tr!(self.hub.lang, "{line}（{s}）", "{line} ({s})")
+                }
+                None => i.line(self.hub.lang),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// What `issue.sent_back` (`d`) sent to subtasks, as the lead reads it.
+    pub fn sent_back_words(&self, d: &Value) -> Option<String> {
+        let lang = self.hub.lang;
+        let critique = d["critique"].as_str().unwrap_or_default();
+        let back: Vec<String> = d["subtasks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| {
+                let (id, issues) = (s["subtask"].as_str().unwrap_or_default(), ids_in(&s["issues"]));
+                let issues = issues.join(lang.list_sep());
+                tr!(lang, "{id}（{issues}）", "{id} ({issues})")
+            })
+            .collect();
+        let back = (!back.is_empty()).then(|| back.join(lang.list_sep()))?;
+        Some(tr!(
+            lang,
+            "{critique} 发现的问题已经由 Janus 发回原来的执行者去改：{back}。不用你转交，改完再挑一轮。",
+            "Janus sent what {critique} found back to whoever did it: {back}. You need not pass it on; it is critiqued again once fixed."
+        ))
+    }
+
+    /// What `issue.sent_back` (`d`) leaves to the lead, as it reads it.
+    pub fn for_lead_words(&self, d: &Value) -> Option<String> {
+        let lang = self.hub.lang;
+        let critique = d["critique"].as_str().unwrap_or_default();
+        let ids = ids_in(&d["lead"]);
+        let issues = (!ids.is_empty()).then(|| self.issue_text(&ids))?;
+        Some(tr!(
+            lang,
+            "{critique} 发现的这些问题没有能直接发回的执行者，由你处理：\n{issues}\n你自己做的部分自己改，别人做的用 janus.retry 交给人改；不该改的用 janus.issues 写明为什么。",
+            "Nobody could be sent these issues {critique} found, so they are yours to deal with:\n{issues}\nFix what you did yourself, and hand what others did to someone with janus.retry; for one that should stay, say why with janus.issues."
+        ))
+    }
+
+    /// `critique.stalled` (`d`) as the lead reads it.
+    pub fn stalled_words(&self, d: &Value) -> String {
+        let lang = self.hub.lang;
+        let issues = self.issue_text(&ids_in(&d["issues"]));
+        tr!(
+            lang,
+            "连续两轮挑错，要改的问题都没有减少，Janus 不再自动发回。还没解决的：\n{issues}\n由你决定：换一个思路重做（janus.retry，把新思路写进 note），问用户（janus.ask_user），或者写明为什么不改（janus.issues）。",
+            "Two rounds of critique in a row left as much to fix, so Janus no longer sends it back by itself. Still unresolved:\n{issues}\nYou decide: redo it another way (janus.retry, with the new approach in note), ask the user (janus.ask_user), or say why it stays (janus.issues)."
+        )
+    }
+}
+
+/// The person ended the lead's last turn of the round: took it over, or stopped it to deliver what
+/// it has. Their call, so Janus tells the lead nothing before delivering, and has nobody critique it.
+fn ended_by_person(events: &[Event]) -> bool {
+    events
+        .iter()
+        .rfind(|e| {
+            matches!(
+                e.kind(),
+                EventKind::SessionTakenOver | EventKind::SessionHandedBack | EventKind::SessionInterrupted
+            ) && e.subtask.is_none()
+                && e.to() == Some(Actor::Lead)
+        })
+        .is_some_and(|e| e.kind() != EventKind::SessionHandedBack)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use janus_model::testkit::{Log, ev};
+
+    /// A lead whose turn the person took over or stopped is not told; one they handed back, or
+    /// that a collaborator's takeover never touched, is.
+    #[test]
+    fn the_person_ending_the_leads_turn_keeps_it_from_being_told() {
+        let lead = |kind: &str| ev(kind).actor("user").to("lead");
+        let ended = |kinds: &[&str]| {
+            let mut log = Log::default();
+            for k in kinds {
+                log.add(lead(k));
+            }
+            ended_by_person(&log.events)
+        };
+        assert!(!ended(&[]));
+        assert!(ended(&["session.interrupted"]), "stopped to deliver what it has");
+        assert!(ended(&["session.taken_over"]));
+        assert!(!ended(&["session.taken_over", "session.handed_back"]));
+        let mut log = Log::default();
+        log.add(ev("session.taken_over").actor("user").to("m1").subtask("T1"));
+        assert!(!ended_by_person(&log.events), "a collaborator's session is not the lead's");
+    }
+
+    fn who(id: &str, kind: AgentKind, worked: bool) -> Candidate {
+        Candidate {
+            id: id.into(),
+            kind,
+            lead: id == "lead",
+            worked,
+            out_of_quota: false,
+            failed: 0,
+            busy: false,
+            given: 0,
+        }
+    }
+
+    fn picked(candidates: &[Candidate], did: &[AgentKind]) -> (String, bool) {
+        let (c, same) = pick(candidates, did).unwrap();
+        (c.id.clone(), same)
+    }
+
+    /// Someone who did none of the work on another kind of agent, else on the same kind, else
+    /// someone who did: the delivery says when it is the same kind.
+    #[test]
+    fn whoever_did_none_of_it_critiques_it_on_another_agent_if_possible() {
+        use AgentKind::{Claude, Codex};
+        let did = [Claude];
+        let mut team = vec![who("m1", Claude, true), who("m2", Claude, false), who("m3", Codex, false)];
+        assert_eq!(picked(&team, &did), ("m3".into(), false), "did none, another kind");
+        team.pop();
+        assert_eq!(picked(&team, &did), ("m2".into(), true), "did none, the same kind");
+        team.pop();
+        assert_eq!(picked(&team, &did), ("m1".into(), true), "only those who did are left");
+        assert!(pick(&[], &did).is_none());
+    }
+
+    /// The lead's Agent is a candidate like any other, after the collaborators alike; whoever
+    /// failed to hand one in or is out of quota comes last, and the turns are shared.
+    #[test]
+    fn the_leads_seat_counts_and_whoever_cannot_comes_last() {
+        use AgentKind::{Claude, Codex};
+        let did = [Claude];
+        let team = [who("m1", Claude, true), who("lead", Codex, false)];
+        assert_eq!(picked(&team, &did), ("lead".into(), false));
+        let team = [who("lead", Codex, false), who("m2", Codex, false)];
+        assert_eq!(picked(&team, &did).0, "m2", "a collaborator first");
+        let mut team = [who("m1", Claude, true), who("m2", Claude, false), who("m3", Codex, false)];
+        team[2].failed = 1;
+        assert_eq!(picked(&team, &did).0, "m2");
+        team[1].out_of_quota = true;
+        assert_eq!(picked(&team, &did).0, "m1", "one that can, before one that waits for quota");
+        let mut team = [who("m2", Codex, false), who("m3", Codex, false)];
+        team[0].given = 1;
+        assert_eq!(picked(&team, &did).0, "m3");
+        team[1].busy = true;
+        assert_eq!(picked(&team, &did).0, "m2", "one that is free, before one that is not");
+    }
+}

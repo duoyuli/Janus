@@ -89,7 +89,7 @@ impl SessionServers for Runs {
     async fn janus(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
         let run = self.let_in(id, token, seat)?;
         let runs = self.me.upgrade().context("Janus is stopping")?;
-        let served = Served { runs: &runs, run: &run, seat, tools: crate::tools(seat) };
+        let served = Served { runs: &runs, run: &run, seat, tools: crate::tools(&run, seat) };
         Ok(self.sessions.serve_janus(&*run, seat, &served, req).await)
     }
 

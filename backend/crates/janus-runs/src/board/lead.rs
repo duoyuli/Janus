@@ -22,7 +22,6 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::run::event_data::FailReason;
 use janus_model::run::event_data::ReopenReason;
-use janus_model::run::evidence::Verdict;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
@@ -164,7 +163,7 @@ impl Runs {
                 let mut obj = json!({
                     "id": d.id, "title": d.title, "description": d.description, "deps": d.deps,
                     "accept": d.accept, "maxAttempts": d.max_attempts, "member": d.member,
-                    "owns": d.owns, "verifies": d.verifies,
+                    "owns": d.owns, "critiqued": d.critiqued,
                 });
                 if let Some(c) = &d.continues {
                     obj["continues"] = json!(c);
@@ -175,7 +174,6 @@ impl Runs {
         // The record comes first: subtasks go on the board only once their orchestration is in the
         // log, which is what a restart rebuilds the board from (FL-08).
         // @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
-        let planned = run.hub.log.last_seq();
         let n = run.hub.st.lock().unwrap().subtasks.len() + defs.len();
         let kept = self.sessions.emit_kept(
             run,
@@ -184,7 +182,7 @@ impl Runs {
                 Actor::Lead,
                 format!("编排通过校验：{} 个子任务写入看板，开始执行", defs.len()),
             )
-            .data(json!({ "subtasks": subtasks, "total": n, "plannedSeq": planned })),
+            .data(json!({ "subtasks": subtasks, "total": n })),
         );
         if kept.is_none() {
             return Err(tr!(
@@ -196,7 +194,7 @@ impl Runs {
         {
             let mut st = run.hub.st.lock().unwrap();
             for d in &defs {
-                st.subtasks.push(Subtask::new(d.clone(), d.member.clone(), planned));
+                st.subtasks.push(Subtask::new(d.clone(), d.member.clone()));
             }
         }
         // After delivery the scheduler has returned; new work written in a conversation starts it again.
@@ -469,6 +467,9 @@ impl Runs {
             let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
                 return Err(no_subtask(lang, subtask));
             };
+            if t.def.critique.is_some() {
+                return Err(not_the_leads(lang, subtask));
+            }
             if run.unassigned(t) {
                 return Err(tr!(
                     lang,
@@ -537,10 +538,9 @@ impl Runs {
     }
 
     /// The lead runs an ended subtask again: a failed or cancelled one, or a finished one it sends
-    /// back for rework; or gives it to someone else (`member`), also one that has not started. It names the session the next attempt starts in, and may hand over the
-    /// findings of a verification (`from`) and a note for this round. The verifications of the
-    /// subtask, and `from`, check its new result again once it is done. Subtasks blocked on it start
-    /// once it succeeds.
+    /// back for rework; or gives it to someone else (`member`), also one that has not started. It
+    /// names the session the next attempt starts in, and may add a note for this round; the issues
+    /// open in the subtask's work go with it. Subtasks blocked on it start once it succeeds.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub fn board_retry(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
@@ -548,7 +548,6 @@ impl Runs {
         let text = |k: &str| args[k].as_str().map(str::trim).filter(|s| !s.is_empty());
         let description = text("description");
         let note = text("note");
-        let from = text("from");
         let to = text("member");
         let label = tr!(lang, "子任务 {subtask}", "Subtask {subtask}");
         let team = collaborators(run);
@@ -574,11 +573,14 @@ impl Runs {
                 .and_then(|sid| self.session_too_full(run, &sid)),
             SessionChoice::New => None,
         };
-        let (reverify, given): (Vec<String>, Option<&str>) = {
+        let given: Option<&str> = {
             let mut st = run.hub.st.lock().unwrap();
             let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
                 return Err(no_subtask(lang, subtask));
             };
+            if t.def.critique.is_some() {
+                return Err(not_the_leads(lang, subtask));
+            }
             let given = to.filter(|m| *m != t.member);
             match given {
                 None if run.hub.member(&t.member).is_none() => {
@@ -613,21 +615,6 @@ impl Runs {
                 }
                 None | Some(_) => {}
             }
-            if let Some(m) = given {
-                let of = |id: &str| st.subtasks.iter().find(|x| x.def.id == id);
-                if let Some(target) = t.def.verifies.as_deref().filter(|v| of(v).is_some_and(|x| x.member == m)) {
-                    return Err(janus_model::run::subtasks::checks_own_work(&label, target, m, lang));
-                }
-                let checks = |v: &&Subtask| {
-                    v.def.verifies.as_deref() == Some(subtask)
-                        && v.member == m
-                        && v.status() != SubtaskStatus::SkippedByDecision
-                };
-                if let Some(v) = st.subtasks.iter().find(checks) {
-                    let label = tr!(lang, "子任务 {}", "Subtask {}", v.def.id);
-                    return Err(janus_model::run::subtasks::checks_own_work(&label, subtask, m, lang));
-                }
-            }
             if let Some(ratio) = too_full {
                 let (used, limit) = context_over(ratio);
                 return Err(tr!(
@@ -635,35 +622,6 @@ impl Runs {
                     "{subtask} 原来的会话上下文已用了 {used}（超过 {limit}），不能续接，改用 session=\"new\"。",
                     "{subtask}'s own session has used {used} of its context (over {limit}) and cannot be continued; use session=\"new\"."
                 ));
-            }
-            if let Some(v) = from {
-                let Some(vt) = st.subtasks.iter().find(|x| x.def.id == v) else {
-                    return Err(tr!(
-                        lang,
-                        "from 指向的子任务 {v} 不存在",
-                        "from names subtask {v}, which does not exist"
-                    ));
-                };
-                if vt.verdict().is_none() {
-                    return Err(tr!(
-                        lang,
-                        "from 要指向一个已经给出判定的独立验证子任务，{v} 不是",
-                        "from must name an independent verification that has given its verdict; {v} is not one"
-                    ));
-                }
-                if v == subtask {
-                    return Err(tr!(lang, "from 不能是 {subtask} 自己", "from cannot be {subtask} itself"));
-                }
-                // `from` checks the reworked result after it, so `subtask` must not wait on `from`.
-                let deps: HashMap<&str, &[String]> =
-                    st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
-                if janus_model::run::subtasks::upstream_of(subtask, &deps).contains(v) {
-                    return Err(tr!(
-                        lang,
-                        "{subtask} 依赖 {v}，{v} 不能在 {subtask} 返工之后再复审它；去掉 from，或返工 {v} 验证的子任务",
-                        "{subtask} depends on {v}, so {v} cannot review it again after the rework; drop from, or rework the subtask {v} verifies"
-                    ));
-                }
             }
             // What comes back to work (the subtask, and what the lead's `cancel` dropped only because
             // of it) must not own files with an open subtask it may run alongside: the check
@@ -699,23 +657,14 @@ impl Runs {
                     "Run again, {back} would change {files} at the same time as {other}, which has not ended (both own them): rework it once {other} ends, or cancel {other} first"
                 ));
             }
-            // Verifications of the subtask's old result, and the one whose findings it takes, check
-            // the new result again.
-            let reverify: Vec<String> = st
-                .subtasks
-                .iter()
-                .filter(|v| v.status() == SubtaskStatus::Succeeded)
-                .filter(|v| v.def.verifies.as_deref() == Some(subtask) || Some(v.def.id.as_str()) == from)
-                .map(|v| v.def.id.clone())
-                .collect();
             let t = Run::subtask_mut(&mut st, subtask).expect("found above");
             // A new run of the subtask brings a new conclusion; earlier corrections were about the old one.
-            let (from, note) = (from.map(str::to_owned), note.map(str::to_owned));
+            let note = note.map(str::to_owned);
             match given {
-                Some(m) => t.give_to(m, from, note),
+                Some(m) => t.give_to(m, note),
                 None => {
                     let revised = description.is_some() || accept.is_some();
-                    t.reopen(Reopen::Retry { session, from, note, revised });
+                    t.reopen(Reopen::Retry { session, note, revised });
                 }
             }
             if let Some(i) = description {
@@ -724,10 +673,7 @@ impl Runs {
             if let Some(a) = &accept {
                 t.def.accept = a.clone();
             }
-            for id in &reverify {
-                Run::subtask_mut(&mut st, id).expect("listed above").reverify(subtask);
-            }
-            (reverify, given)
+            given
         };
         // Subtasks the lead's `cancel` dropped only because of this one come back with it (and theirs
         // with them); a subtask the lead cancelled by name stays cancelled.
@@ -755,9 +701,6 @@ impl Runs {
         if let Some(a) = &accept {
             data["accept"] = json!(a);
         }
-        if let Some(v) = from {
-            data["from"] = json!(v);
-        }
         if let Some(n) = note {
             data["note"] = json!(n);
         }
@@ -766,21 +709,11 @@ impl Runs {
             SessionChoice::New => "在新会话中",
         };
         let given = given.map(|m| run.hub.member_name(m));
-        let title = match (&given, from) {
-            (Some(name), Some(v)) => format!("负责人把 {subtask} 交给 {name}，按 {v} 的意见做"),
-            (Some(name), None) => format!("负责人把 {subtask} 交给 {name}"),
-            (None, Some(v)) => format!("负责人要求 {subtask} 按 {v} 的意见{how}返工"),
-            (None, None) => format!("负责人要求 {subtask} {how}重新执行"),
+        let title = match &given {
+            Some(name) => format!("负责人把 {subtask} 交给 {name}"),
+            None => format!("负责人要求 {subtask} {how}重新执行"),
         };
         self.sessions.emit(run, ev(EventKind::SubtaskReopened, Actor::Lead, title).subtask(subtask).data(data));
-        for id in &reverify {
-            self.sessions.emit(
-                run,
-                ev(EventKind::SubtaskReopened, Actor::Janus, format!("{subtask} 返工，{id} 在它完成后重新验证"))
-                    .subtask(id)
-                    .data(json!({ "reason": ReopenReason::TargetReworked.as_str(), "target": subtask })),
-            );
-        }
         for (id, up) in &revived {
             self.sessions.emit(
                 run,
@@ -812,10 +745,6 @@ impl Runs {
                 tr!(lang, "{subtask} 会在新会话中重新执行。", "{subtask} runs again in a new session.")
             }
         };
-        if !reverify.is_empty() {
-            let ids = reverify.join(sep);
-            reply.push_str(&tr!(lang, "它完成后 {ids} 重新验证。", " Once it is done, {ids} verify it again."));
-        }
         if !revived.is_empty() {
             let ids = revived.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(sep);
             reply.push_str(&tr!(lang, "因它被取消的 {ids} 也恢复了。", " {ids}, cancelled because of it, are back."));
@@ -855,7 +784,7 @@ impl Runs {
 
     /// `amend` on a subtask that failed its acceptance check: the lead accepts the result it handed
     /// in. The subtask counts as done; the failure stays on record as a risk, with `reason`. What
-    /// waited on it, and verifications reopened on it, start: after a delivery no driver is left
+    /// waited on it starts: after a delivery no driver is left
     /// to start them, so one is started as `retry` does.
     fn accept_result(
         self: &Arc<Self>,
@@ -909,66 +838,11 @@ impl Runs {
         if let Some(t) = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), subtask) {
             t.success_recorded(seq);
         }
-        self.recheck_verifications(run, subtask, submitted.attempt.unwrap_or(0), seq);
         self.ensure_driver(run);
         run.wake.notify_one();
         Ok(tr!(lang, "已接受 {subtask} 的结果。", "Accepted {subtask}'s result."))
     }
 
-    /// `subtask` has a new result (attempt `n`, recorded at `seq`). A verification's conclusion is
-    /// about one result of its target, so: verifications of `subtask` that concluded before this result
-    /// check it again, and when `subtask` is itself a verification whose attempt began before its
-    /// target's current result, or whose target is being reworked, it checks again once the target
-    /// is done. Each is reopened as the lead's `retry` reopens one (`target.reworked`), so a restart
-    /// rebuilds it, and its conclusion on the earlier result stays in the log.
-    // @project-doc docs/domains/20261031-goal_mode.md#team_structure
-    pub fn recheck_verifications(&self, run: &Arc<Run>, subtask: &str, n: i64, seq: i64) {
-        let starts = self.k.db.events_of(&run.hub.id, EventKind::AttemptStarted, 0);
-        let started = janus_base::config::logged(starts, "reading when a subtask started")
-            .unwrap_or_default()
-            .iter()
-            .rfind(|e| e.subtask.as_deref() == Some(subtask) && e.attempt == Some(n))
-            .map_or(0, |e| e.seq);
-        let reopened: Vec<(String, String)> = {
-            let mut st = run.hub.st.lock().unwrap();
-            let mut stale: Vec<(String, String)> = st
-                .subtasks
-                .iter()
-                .filter(|v| v.def.verifies.as_deref() == Some(subtask) && v.def.id != subtask)
-                .filter(|v| v.success_seq().is_some_and(|s| s < seq))
-                .map(|v| (v.def.id.clone(), subtask.to_string()))
-                .collect();
-            let own = st.subtasks.iter().find(|t| t.def.id == subtask).and_then(|t| t.def.verifies.clone());
-            if let Some(target) = own
-                && let Some(tt) = st.subtasks.iter().find(|t| t.def.id == target)
-                && (tt.status() != SubtaskStatus::Succeeded || tt.success_seq().is_none_or(|s| s > started))
-            {
-                stale.push((subtask.to_string(), target));
-            }
-            for (id, target) in &stale {
-                Run::subtask_mut(&mut st, id).expect("listed above").reverify(target);
-            }
-            stale
-        };
-        for (id, target) in &reopened {
-            self.sessions.emit(
-                run,
-                ev(
-                    EventKind::SubtaskReopened,
-                    Actor::Janus,
-                    format!("{id} 的结论针对 {target} 之前的结果，在 {target} 的新结果上重新验证"),
-                )
-                .subtask(id)
-                .data(json!({ "reason": ReopenReason::TargetReworked.as_str(), "target": target })),
-            );
-        }
-        if !reopened.is_empty() {
-            run.wake.notify_one();
-        }
-    }
-
-    /// Tell the running subtasks that took a result it changed, as a notice from Janus into their
-    /// current turn.
     /// Tell the takers of a changed result: a running one in its turn, one between attempts with
     /// a note its next attempt reads. Returns what the lead is told about who heard.
     fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, text: &str) -> String {
@@ -998,8 +872,7 @@ impl Runs {
     /// running ones right away, ones that have not started with their handoff. Finished ones are
     /// named in the reply so the lead can decide whether they need redoing. With `accept`, the lead
     /// accepts the result of a subtask that failed its acceptance check instead (`accept_result`); a
-    /// subtask in the other state is refused, not taken for what the lead did not say. A verification
-    /// is never amended: its verdict changes only when it verifies again.
+    /// subtask in the other state is refused, not taken for what the lead did not say.
     pub fn board_amend(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
@@ -1007,14 +880,13 @@ impl Runs {
         if text.is_empty() {
             return Err(tr!(lang, "text 不能为空", "text cannot be empty"));
         }
-        let (status, refused) = {
-            let st = run.hub.st.lock().unwrap();
-            let t = st.subtasks.iter().find(|t| t.def.id == subtask);
-            (t.map(|t| t.status()), t.and_then(|t| janus_model::run::subtasks::amend_refused(&t.def, lang)))
-        };
-        if let Some(why) = refused {
-            return Err(why);
+        if run.is_critique(subtask) {
+            return Err(not_the_leads(lang, subtask));
         }
+        let status = {
+            let st = run.hub.st.lock().unwrap();
+            st.subtasks.iter().find(|t| t.def.id == subtask).map(|t| t.status())
+        };
         // Which of the two it is, the lead says (`accept`); the subtask's state only has to agree.
         let accept = args["accept"].as_bool().unwrap_or(false);
         match (status, accept) {
@@ -1089,10 +961,20 @@ impl Runs {
         if wanted.is_empty() {
             return Err(tr!(lang, "subtasks 不能为空", "subtasks cannot be empty"));
         }
+        if reason.is_empty() {
+            return Err(tr!(
+                lang,
+                "reason 不能为空：写为什么不做了，用户在交付里看到它",
+                "reason cannot be empty: say why it is not done; the user sees it in the delivery"
+            ));
+        }
         let (dropped, conns) = {
             let mut st = run.hub.st.lock().unwrap();
             if let Some(missing) = wanted.iter().find(|id| !st.subtasks.iter().any(|t| &t.def.id == *id)) {
                 return Err(no_subtask(lang, missing));
+            }
+            if let Some(t) = st.subtasks.iter().find(|t| t.def.critique.is_some() && wanted.contains(&t.def.id)) {
+                return Err(not_the_leads(lang, &t.def.id));
             }
             let mut dropped: Vec<(String, Option<String>)> = vec![];
             let mut queue: Vec<(String, Option<String>)> = wanted.iter().map(|id| (id.clone(), None)).collect();
@@ -1121,7 +1003,7 @@ impl Runs {
         for (id, because) in &dropped {
             let text = match because {
                 Some(dep) => format!("{id} 依赖的 {dep} 被负责人取消，一并取消"),
-                None => format!("负责人取消 {id}：{}", if reason.is_empty() { "不再需要" } else { &reason }),
+                None => format!("负责人取消 {id}：{reason}"),
             };
             self.sessions.emit(
                 run,
@@ -1131,45 +1013,15 @@ impl Runs {
             );
         }
         run.wake.notify_one();
-        // Concluded verifications that did not pass stay as they are, named whether or not
-        // anything else was cancelled with them: the lead must not take them for cleared.
-        let stands: Vec<String> = {
-            let st = run.hub.st.lock().unwrap();
-            st.subtasks
-                .iter()
-                .filter(|t| {
-                    wanted.contains(&t.def.id)
-                        && t.status() == SubtaskStatus::Succeeded
-                        && matches!(t.verdict(), Some(Verdict::Rejected | Verdict::Inconclusive))
-                })
-                .map(|t| t.def.id.clone())
-                .collect()
-        };
-        let stands = (!stands.is_empty()).then(|| {
-            let ids = stands.join(lang.list_sep());
-            tr!(
-                lang,
-                "{ids} 的独立验证已完成，原判定保留，取消不能撤销它。",
-                "{ids}: the independent verification is complete and its verdict stands; cancelling cannot undo it."
-            )
-        });
         if dropped.is_empty() {
-            return match stands {
-                Some(stands) => Err(stands),
-                None => Ok(tr!(
-                    lang,
-                    "这些子任务都已经结束，没有需要取消的。",
-                    "These subtasks have all ended; nothing to cancel."
-                )),
-            };
+            return Ok(tr!(
+                lang,
+                "这些子任务都已经结束，没有需要取消的。",
+                "These subtasks have all ended; nothing to cancel."
+            ));
         }
         let ids = dropped.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(lang.list_sep());
-        let mut reply = tr!(lang, "已取消：{ids}。", "Cancelled: {ids}.");
-        if let Some(stands) = stands {
-            reply.push_str(lang.pick("", " "));
-            reply.push_str(&stands);
-        }
-        Ok(reply)
+        Ok(tr!(lang, "已取消：{ids}。", "Cancelled: {ids}."))
     }
 
     /// The lead hands the person a decision only they can make. It does not wait here: the answer
@@ -1180,9 +1032,18 @@ impl Runs {
     }
 }
 
+/// Critique `id` is Janus's: the lead reads what it finds, and does not direct it.
+fn not_the_leads(lang: Lang, id: &str) -> String {
+    tr!(
+        lang,
+        "{id} 是 Janus 安排的挑错，你不能指挥、重做、修订或取消它。对它发现的问题，用 janus.retry 让人改，或者用 janus.issues 写明为什么不改。",
+        "{id} is a critique Janus arranged; you cannot direct, redo, revise or cancel it. For what it found, have it fixed with janus.retry, or say with janus.issues why it stays."
+    )
+}
+
 /// A subtask just put on the board, as `orchestrate` answers: who has it and what it waits for.
-/// Its dependencies are the ones in effect, with those `verifies` and `continues` added, so a lead
-/// that left one out sees it at once.
+/// Its dependencies are the ones in effect, with the one `continues` adds, so a lead that left one
+/// out sees it at once.
 fn started(d: &SubtaskDef, lang: Lang) -> String {
     let deps = if d.deps.is_empty() {
         lang.pick("没有依赖", "no dependencies").to_string()
@@ -1241,7 +1102,8 @@ fn running_pulse(run: &Run, cap: usize) -> String {
     // What keeps each waiting subtask from starting: an upstream subtask, its automatic retry's
     // moment, or a free slot (the run's cap, or its assignee busy with another subtask).
     let (mut upstream, mut retrying, mut queued, mut nobodys) = (0, 0, 0, 0);
-    let succeeded = |id: &String| st.subtasks.iter().any(|d| &d.def.id == id && d.status() == SubtaskStatus::Succeeded);
+    let critiques = run.critiques.lock().unwrap();
+    let succeeded = |id: &String| st.subtasks.iter().any(|d| &d.def.id == id && d.ready_for_others(&critiques));
     let now_at = std::time::Instant::now();
     for t in st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Pending) {
         if run.unassigned(t) {

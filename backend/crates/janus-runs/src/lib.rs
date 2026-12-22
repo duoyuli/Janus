@@ -139,13 +139,18 @@ impl Listener for Runs {
     }
 }
 
-/// The `janus` tools of the session in `seat`: the board, the lead's or a collaborator's, with
-/// the project memory. Only the lead publishes artifacts: what the person says of a page comes back to
-/// the one who answers for the goal.
+/// The `janus` tools of the session in `seat` of `run`: the board, the lead's or a collaborator's,
+/// with the project memory. Only the lead publishes artifacts: what the person says of a page comes
+/// back to the one who answers for the goal. Whoever critiques the work only hands in what it found,
+/// also when it is the lead's Agent.
 // @project-doc docs/domains/20261209-artifacts.md#who_publishes
-pub fn tools(seat: &SessionKey) -> Tools {
+// @project-doc docs/domains/20261031-run_lifecycle.md#critique
+pub fn tools(run: &Run, seat: &SessionKey) -> Tools {
     let (own, artifacts) = match seat {
         SessionKey::Lead => (Toolset::Lead, true),
+        SessionKey::Subtask(id) if run.is_critique(id) => {
+            return Tools { own: Some(Toolset::Critic), memory: None, artifacts: false };
+        }
         SessionKey::Subtask(_) => (Toolset::Member, false),
     };
     Tools { own: Some(own), memory: Some(MemoryAccess::Write), artifacts }
