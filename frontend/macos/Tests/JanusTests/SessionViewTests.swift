@@ -5,6 +5,7 @@ import Foundation
 @testable import JanusRuns
 @testable import JanusSession
 @testable import JanusSettings
+@testable import JanusShell
 @testable import JanusState
 @testable import JanusWire
 import SwiftUI
@@ -85,8 +86,8 @@ import Testing
         .frame(width: 560, height: 260)
     let session = try render("session-header-light.png", dark: false, chat)
     #expect(detail > 10_000 && session > 10_000)
-    // The period's usage of the settings pane, from a summary shaped like `GET /api/usage`.
-    let json: JSON = [
+    // The period's usage in the settings, from an answer shaped like `GET /api/usage`.
+    let worded: JSON = [
         "title": "用量", "meta": [["label": "区间", "value": "2025年10月9日 – 2025年11月7日"]], "headline": "$6,389.62",
         "headlineCaption": "按 models.dev API 价格折算 · 仅供参考", "headlineDetail": "6,450,000,000 tokens · Agent 上报费用 12.5 USD（4 个会话）",
         "stats": [["label": "任务", "value": "12 个"]], "groupsTitle": "Agent / 模型", "amountTitle": "估算 · Token",
@@ -95,9 +96,12 @@ import Testing
         "totals": [["label": "Token 总量", "value": "6,450,000,000"], ["label": "缓存命中率", "value": "97%"]],
         "notes": ["估算按 models.dev 的 API 价格（不含长上下文加价），仅供参考。"], "text": "用量",
     ]
-    let summary = UsageSummary(json)
+    let counted: JSON = ["agents": [["id": "cx", "tokens": ["total": 5_900_000_000], "models": [["model": "gpt-6-astra", "tokens": ["total": 5_100_000_000]]]]]]
+    let summary = UsageSummary(["summary": worded, "usage": counted])
+    #expect(summary.groups[0].agent == "cx" && summary.groups[0].total == 5_900_000_000 && summary.groups[0].models[0].total == 5_100_000_000,
+            "whose mark a bar carries and how long it is come from what was counted")
     #expect(summary.headline == "$6,389.62" && summary.totalRows.last?.value == "97%" && summary.groups[0].models[0].name == "gpt-6-astra")
-    let periodCard = try render("period-usage-light.png", dark: false, Card(padding: 22) { UsageSummaryCard(summary: summary) }.frame(width: 520))
+    let periodCard = try render("period-usage-light.png", dark: false, UsageSummaryView(store: AppStores.forTests().root, summary: summary).padding(22).frame(width: 720))
     #expect(periodCard > 10_000)
     #expect(runCard > 10_000 && runCardDark > 10_000 && runCardNarrow > 10_000, "the cards drew: \(runCard)/\(runCardDark)/\(runCardNarrow) bytes")
     print("usage card screenshots: \(dir.path)")

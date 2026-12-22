@@ -32,7 +32,7 @@ struct NavigationTests {
         #expect(s.forwardStack.isEmpty)
     }
 
-    /// Settings float over the window: going to a page from them (试聊, a notification, 新对话)
+    /// Settings fill the window: going to a page from them (试聊, a notification, a new start)
     /// closes them, so the page is what the person sees.
     @Test func goingToAPageClosesTheSettings() {
         let stores = self.stores()
@@ -40,12 +40,13 @@ struct NavigationTests {
         s.open(.inbox)
         s.openSettings(.agents)
         #expect(s.showingSettings)
-        s.open(.newChat)
+        s.open(.start(.anywhere))
         #expect(!s.showingSettings)
-        #expect(s.screen == .newChat)
+        #expect(s.screen == .start(.anywhere))
     }
 
-    /// A section opens the pane it is in: updates and feedback in 关于, an employee over 数字员工.
+    /// A section opens the pane it is in: updates and feedback in 关于, a digital
+    /// employee on its own page of 数字员工和团队, a new one in the sheet over it.
     @Test func aSectionOpensItsPane() {
         let stores = self.stores()
         let s = stores.root
@@ -55,8 +56,12 @@ struct NavigationTests {
         #expect(s.settingsTab == .about)
         s.openSettings(SettingsSection.hostEnv)
         #expect(s.settingsTab == .permissions)
+        s.settingsPeople = .presets
         s.editEmployee(["id": "r"])
-        #expect(s.settingsTab == .employees)
+        #expect(s.settingsTab == .employees && s.settingsPeople == .employees && s.settingsEmployee == "r" && s.sheet == nil)
+        s.editEmployee(["id": "", "name": ""])
+        #expect(s.settingsEmployee == "r" && s.sheet?.id == "employee:")
+        s.sheet = nil
         s.take(.agent)
         #expect(s.settingsTab == .agents)
         s.take(.employees)
@@ -69,9 +74,9 @@ struct NavigationTests {
         s.openSettings(.steward)
         s.land()
         #expect(s.showingSettings)
-        #expect(s.screen == .newTeam)
+        #expect(s.screen == .start(.anywhere))
         s.land()
-        #expect(s.screen == .newTeam, "a page already open stays")
+        #expect(s.screen == .start(.anywhere), "a page already open stays")
     }
 
     @Test func goingSomewhereNewDropsTheWayForward() {

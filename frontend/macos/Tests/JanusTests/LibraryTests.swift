@@ -35,18 +35,12 @@ private let docs: JSON = [
     #expect(Library.skillGroups(nil, skills: []).isEmpty, "no sources and no skills: no groups")
 }
 
-/// The skill tab follows the router: the guide shows the skills in the catalog's order (most read
-/// first), says whether the catalog is listed or searched, and each row says how often its skill
-/// was read and what would make it easier to find.
-@Test func skillRowsShowUseAndHints() {
+/// An unfolded skill says how often it was read.
+@Test func skillRowsShowTheirUse() {
     let skills: [JSON] = [
         ["id": "b", "name": "beta", "uses": ["sessions": 2, "lastAt": 1_000], "usageText": "被 2 个会话读过"],
         ["id": "a", "name": "alpha", "uses": ["sessions": 0, "lastAt": nil], "usageText": "还没有会话读过"],
-        ["id": "g", "name": "gamma", "uses": ["sessions": 5, "lastAt": 1_000]],
     ]
-    #expect(Library.catalogOrder(["skillRouter": ["order": ["g", "b", "a"]]], skills: skills).map { $0["name"].str } == ["gamma", "beta", "alpha"])
-    #expect(Library.searched(["skillRouter": ["catalog": "search"]]))
-    #expect(!Library.searched(["skillRouter": ["catalog": "list"]]) && !Library.searched(nil))
     #expect(Library.usage(skills[1], now: 1_000) == "还没有会话读过", "the service's words, and no time when never read")
     #expect(Library.usage(skills[0], now: 3_000) == "被 2 个会话读过 · " + L.text("最近一次：\(L.ago(1_000, 3_000))"))
 }

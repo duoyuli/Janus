@@ -9,7 +9,7 @@ import Testing
     #expect(list == [".codex", ".aws"])
     #expect(HostEnv.with(list, ".aws", hide: true) == list)
     #expect(HostEnv.with(list, ".codex", hide: false) == [".aws"])
-    #expect(HostEnv.why(["why": "agent"]) == expectedCopy("Agent 的配置", "Agent Settings"))
+    #expect(HostEnv.why(["why": "agent"]) == expectedCopy("Agent 自己的配置", "An Agent's own settings"))
     #expect(HostEnv.why(["why": "custom"]) == expectedCopy("你加的", "Yours"))
 }
 

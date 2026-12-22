@@ -76,8 +76,8 @@ private let smallestWindow = CGSize(width: 980, height: 640)
     #expect(smallest(consolidationLike(longSummary).windowRoot(least: least)) == least)
 }
 
-/// The settings float over the main window and are laid out at its size: at its smallest, each pane
-/// fits in it rather than making it taller.
+/// The settings fill the main window: at its smallest, each page fits in it rather than making it
+/// taller, the digital employees and the presets alike.
 @Test @MainActor func everySettingsPaneFitsTheSmallestWindow() {
     let stores = AppStores.forTests()
     let s = stores.root
@@ -87,6 +87,12 @@ private let smallestWindow = CGSize(width: 980, height: 640)
         s.openSettings(tab)
         let size = NSHostingController(rootView: SettingsView(store: s, agents: agents, hostEnv: stores.hostEnv, library: stores.library) { StewardSettingsView(store: s, steward: steward) }).sizeThatFits(in: smallestWindow)
         #expect(size == smallestWindow, "settings: \(tab): \(size)")
+    }
+    for people in [AppStore.PeoplePane.employees, .presets] {
+        s.settingsPeople = people
+        s.openSettings(.employees)
+        let size = NSHostingController(rootView: SettingsView(store: s, agents: agents, hostEnv: stores.hostEnv, library: stores.library) { EmptyView() }).sizeThatFits(in: smallestWindow)
+        #expect(size == smallestWindow, "settings: \(people): \(size)")
     }
 }
 
