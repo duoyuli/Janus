@@ -6,7 +6,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 ## 2026.12.22.1-rc.8
 
-- 新功能：任务交付前，Janus 会请没做这件事的人来挑错，挑出的问题直接发回去改，改完换一个新会话再挑，直到挑不出新问题。连续两轮没有进展，或挑满 5 轮，就停下来交付，并写明还有什么没解决。
+- 新功能：任务交付前，Janus 会请没做这件事的人来挑错，挑出的问题直接发回去改，改完换一个新会话再挑，直到挑不出新问题。连续两轮没有进展时，由负责人决定换个思路重做、问你，还是写明不改；挑满 5 轮就停下来交付。还没解决的都会列给你。
 - 新功能：没解决的问题列在一个 Artifact 里。你可以逐条选「要改」或「可以不改」，写一句说明，一次发回负责人。
 - 新功能：反复改都没有进展时，负责人可以让人从头另做一份，和原来的比较。在 Git 仓库里，每轮挑错前的成果都留有一个版本。
 - 改进：去掉「验收」按钮。交付之后有话直接在对话里说；没有没解决的问题时照旧自动合并进你的分支，有的话先不合并，你说一声才合并，合并结果旁写着依据的是你哪句话。推送也一样，你说了才推。
@@ -15,7 +15,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 升级后：以前验收过的任务都显示为已交付，合并到哪里照样查得到。以前因为独立验证没通过而停住的后续子任务会接着做，那些意见转成没解决的问题，结果仍要你说了才合并。
 - 数据升级：数据版本升到 140，升级前照常自动备份。
 
-- New: before a task is delivered, Janus has someone who did not do the work look for problems in it. What they find goes straight back to be fixed, and a new session looks again, until nothing new turns up. After two rounds without progress, or five in all, it is delivered with what is still unresolved written down.
+- New: before a task is delivered, Janus has someone who did not do the work look for problems in it. What they find goes straight back to be fixed, and a new session looks again, until nothing new turns up. After two rounds without progress, the lead decides whether to try another way, ask you, or say why an issue stays; after five rounds it is delivered. Whatever is still unresolved is listed for you.
 - New: unresolved issues are listed in an artifact. For each one, choose whether to fix it or let it be, add a line if you like, and send all your answers to the lead at once.
 - New: when fixing gets nowhere, the lead can have another one made from scratch and compare the two. In a Git repository, the result is kept as a version before each round of critique.
 - Improved: the Accept button is gone. After a delivery, just say what you want in the conversation. A result with nothing unresolved is still merged into your branch by itself; one with unresolved issues waits until you ask for the merge, and the words of yours it went by are shown next to it. Pushing works the same way: only when you ask.
