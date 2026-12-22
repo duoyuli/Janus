@@ -24,10 +24,10 @@ Open a project, say what needs doing, and hand it to one agent, or to a team tha
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo/demo-en-dark.gif">
-    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into four subtasks with acceptance criteria; two digital employees work and a third looks for what is wrong, and the timeline shows who is doing what; the lead asks you one question; the delivery card shows the evidence for every criterion; the inbox gathers what every project needs from you; the Steward notes what you promised as follow-ups">
+    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into four subtasks with acceptance criteria; two digital employees work and a third looks for what is wrong, and the timeline shows who is doing what; the lead asks you one question; the delivery card gives the conclusion first and says what is left unresolved; the inbox gathers what every project needs from you; the Steward notes what you promised as follow-ups">
   </picture>
 </p>
-<p align="center"><sub>One piece of work from start to finish: you write the goal and answer one question; the team does the rest and delivers evidence for every criterion.</sub></p>
+<p align="center"><sub>One piece of work from start to finish: you write the goal and answer one question; the team does the rest, and looks for what is wrong before it delivers.</sub></p>
 
 ## Why Janus
 
@@ -44,7 +44,7 @@ Agents have no ego. They don't fight for credit or defend their work, and they w
 | How agent teams go wrong | What Janus does |
 | --- | --- |
 | Nobody owns the result | The lead owns the goal: it breaks it down, assigns, sends back, reassigns, and delivers |
-| "Done" means the agent said so | Every subtask has acceptance criteria, each answered with evidence; miss one and it goes back |
+| "Done" means the agent said so | Every subtask has acceptance criteria, and someone who did none of it looks for what misses them; whatever is left unresolved is listed for you, and nobody can take it off |
 | Checking your own work only confirms it | Someone else finds fault with it before delivery, ideally on another model: Claude Code leads, Codex writes, Grok critiques |
 | Two agents edit the same file | Subtasks that run together cannot own the same files, and an out-of-scope edit is reported at once |
 | Starting over damages your code | A team works in a copy and merges back on delivery; if something is unfinished, it waits for your acceptance |
@@ -137,8 +137,8 @@ flowchart LR
     lead -->|"subtasks and acceptance criteria"| board[("Shared board")]
     board --> a["Collaborator"]
     board --> b["Collaborator"]
-    a -->|"result and evidence"| lead
-    b -->|"result and evidence"| lead
+    a -->|"result and what is unresolved"| lead
+    b -->|"result and what is unresolved"| lead
     lead -->|result| critic["A critique by someone who did none of it"]
     critic -->|"issues to fix"| board
     critic -->|"nothing left to fix, or the limit reached"| inbox[["Your inbox"]]
@@ -160,19 +160,19 @@ The timeline has one row per person: who is working, who is waiting, what came b
 
 ### Checked before it lands
 
-Whoever does the work answers each acceptance criterion with evidence and says where it comes from: a test run, a command, reading the code, or only inference. Miss one and Janus sends it back.
+Whoever does the work checks it and hands back a few sentences: what got done, and what is not resolved. Nothing left undone needs hiding: say it and it goes on the list of issues.
 
-When something changed, Janus has a team member who did none of it find fault with it before delivery, on another model if the team has one. They see your own words and the work itself, not what its makers say of it, and every issue needs a basis. Issues go back to be fixed and a new session looks again, up to five rounds. Whatever is left unresolved is listed for you as it was found; nobody can take it off the list.
+When something changed, Janus has a team member who did none of it find fault with it before delivery, on another model if the team has one. They see your own words and the work itself, not what its makers say of it, and every issue needs a basis. Issues go back to be fixed and a new session looks again, up to five rounds. Whatever is left unresolved comes to you as it was found; nobody can take it off the list.
 
-The delivery card gets to the point: the conclusion first, then one line separating the criteria that were actually verified from those only claimed, then what needs your eyes, including what Janus found itself: criteria that failed, issues still unresolved, and files the lead edited personally.
+The delivery card holds a sentence or two of conclusion and the changes. What takes more than that, the lead publishes as a page for you: a report, a plan, a comparison, how to try it. When issues are left unresolved, Janus lists them on a page of its own, each with its basis and why the lead leaves it; you answer “Fix it” or “Leave it” one by one and send it all to the lead at once.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-en-dark.png">
-    <img src="docs/assets/screenshots/delivery-en-light.png" width="880" alt="A delivered task in Janus: the delivery card gives the conclusion, the files changed, how each acceptance criterion was checked and two things left for you to look at, with buttons to accept or ask for changes">
+    <img src="docs/assets/screenshots/delivery-en-light.png" width="880" alt="A delivered task in Janus: the delivery card gives the conclusion, the files changed, how many issues are left unresolved and the page that lists them">
   </picture>
 </p>
-<p align="center"><sub>A delivery: all eight criteria passed, and two things are left for you to look at.</sub></p>
+<p align="center"><sub>A delivery: the conclusion first, then the changes and what is left unresolved.</sub></p>
 
 ### Only your decisions come to you
 
@@ -274,7 +274,7 @@ Agents have no ego. Point out a problem and they fix it at once, with no face to
 
 ### Can I rely on the results?
 
-Janus does not take an agent's word for its own work. Every criterion is answered with where the evidence came from, the delivery card separates what was verified from what was only claimed, and it lists the problems Janus found itself. Whether to accept is up to you.
+Janus does not take an agent's word for its own work. When something changed, someone who did none of it looks for what is wrong before delivery, without seeing what its makers say of it. Every issue has a basis, nobody can take one off the list, and what is left unresolved comes to you as it is. Whether to accept is up to you.
 
 ### Will it change my code?
 
@@ -311,7 +311,7 @@ Every error says what happened and what to do next, with a button that takes you
 <p align="center"><sub>The whole picture: one Rust orchestrator, one session layer, and every step recorded as an event first.</sub></p>
 
 - **One orchestrator for every agent.** Written in Rust, it starts each agent in its own process over ACP. The Mac app and the `janus` command talk to it with REST requests and an event stream; the app only displays.
-- **Work comes back through tools, not parsed replies.** Assigning subtasks, handing in results and answering criteria all go through the board's MCP tools, so Janus gets structured records it can check and send back.
+- **Work comes back through tools, not parsed replies.** Assigning subtasks, handing in results and reporting issues all go through the board's MCP tools, so Janus gets structured records it can check and send back.
 - **Local first, and replayable throughout.** Everything is in `~/.janus`, and every step is recorded as an event first: a task can be replayed to any event, and work continues after the service restarts.
 
 ### How does Janus keep its own quality up?
