@@ -111,11 +111,44 @@ fn teams_of_one_folder_are_one_project_and_a_preset_each() {
     assert_eq!((key("rb").as_str(), key("ra").as_str()), ("k", "k (ra)"));
     let l = config(&conn, "loop", "l");
     assert_eq!(l["project"], "b");
+    // Its own team goes on with what it finds, not the one used last in the folder.
     // Its session is gone, so whoever is in charge of the project watches (data version 134).
-    assert_eq!((&l["by"], &l["to"]), (&json!({ "employee": "pm" }), &json!({ "preset": "p-b" })));
+    assert_eq!((&l["by"], &l["to"]), (&json!({ "employee": "pm" }), &json!({ "preset": "p-a" })));
     let memories: i64 = conn.query_row("SELECT count(*) FROM memories WHERE project = 'b'", [], |r| r.get(0)).unwrap();
     assert_eq!(memories, 2);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(home_of(&path));
+}
+
+/// Rows that cannot be read stop no upgrade: a team stays as it is, and a run whose snapshot is no
+/// JSON is in no project.
+#[test]
+fn rows_that_cannot_be_read_stay_and_stop_nothing() {
+    let (path, conn) = at_131("projects-unreadable");
+    put(&conn, "team", "a", 1, team("a", "/w", "", true));
+    conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('team', 'bad', '{broken', 0)", []).unwrap();
+    run(&conn, "r", 1, json!({}), None);
+    solo(&conn, "s", "chat", "/w", 1, json!({}));
+    conn.execute_batch(
+        "UPDATE runs SET snapshot = '{broken'; UPDATE solos SET snapshot = '{broken', status = 'delivered';",
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('r', 1, 0, 'run.accepted', 'user', '', '{}', 'run'), ('r', 2, 0, 'run.delivered', 'lead', '', '{}', 'run')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let db = open_db(&path).unwrap();
+    use janus_kernel::records::RecordsDb;
+    let heads = db.0.record_heads().unwrap();
+    assert!(heads.len() == 2 && heads.iter().all(|h| h.project.is_none()), "{heads:?}");
+    drop(db);
+    let conn = Connection::open(&path).unwrap();
+    let left: String =
+        conn.query_row("SELECT data FROM configs WHERE kind = 'team' AND id = 'bad'", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, "{broken");
+    assert!(config(&conn, "project", "a").is_object());
     let _ = std::fs::remove_dir_all(home_of(&path));
 }
 

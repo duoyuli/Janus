@@ -28,7 +28,7 @@ pub fn deliveries_are_not_accepted(tx: &Transaction) -> Result<usize> {
     )?;
     let runs: Vec<(String, bool)> = tx
         .prepare(
-            "SELECT DISTINCT e.record_id, COALESCE(json_extract(r.snapshot, '$.language') = 'en', 0)
+            "SELECT DISTINCT e.record_id, COALESCE(CASE WHEN json_valid(r.snapshot) THEN json_extract(r.snapshot, '$.language') END = 'en', 0)
              FROM events e LEFT JOIN runs r ON r.id = e.record_id WHERE e.type = 'run.accepted'",
         )?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?

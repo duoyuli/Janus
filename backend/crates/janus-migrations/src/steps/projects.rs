@@ -2,6 +2,7 @@
 //! the people are a preset any project may use. Everything that named a team by id names the
 //! project; the steward's own tables are in `projects_steward`.
 
+use super::super::left_alone;
 use super::projects_steward::{self, Moved};
 use super::rename_column;
 use anyhow::Result;
@@ -69,7 +70,9 @@ pub fn teams_become_projects_and_presets(tx: &Transaction) -> Result<usize> {
         });
         changed += put_config(tx, "project", &kept.id, &project)?;
     }
-    changed += tx.execute("DELETE FROM configs WHERE kind = 'team'", [])?;
+    for team in &teams {
+        changed += tx.execute("DELETE FROM configs WHERE kind = 'team' AND id = ?1", [&team.id])?;
+    }
     changed += chat_folders_become_projects(tx, &mut moved)?;
     changed += loops_name_their_project(tx, &moved)?;
     changed += runs_name_their_project(tx, &moved)?;
@@ -80,7 +83,8 @@ pub fn teams_become_projects_and_presets(tx: &Transaction) -> Result<usize> {
     Ok(changed)
 }
 
-/// The teams stored, those a goal began in last first, then the newest saved.
+/// The teams stored, those a goal began in last first, then the newest saved. One that cannot be
+/// read stays where it is (`left_alone`).
 fn old_teams(tx: &Transaction) -> Result<Vec<Team>> {
     let rows: Vec<(String, String, i64)> = tx
         .prepare(
@@ -94,7 +98,10 @@ fn old_teams(tx: &Transaction) -> Result<Vec<Team>> {
         .into_iter()
         .filter_map(|(id, data, used)| match serde_json::from_str(&data) {
             Ok(Value::Object(data)) => Some(Team { id, data, used }),
-            _ => None,
+            _ => {
+                left_alone("team", &id);
+                None
+            }
         })
         .collect();
     teams.sort_by_key(|t| -t.used);
@@ -194,7 +201,12 @@ fn project_of(moved: &Moved, id: &str, folder: &str) -> String {
 fn loops_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
     super::super::edit_configs(tx, "loop", |_, l| {
         let Some(team) = l.remove("team") else { return false };
-        l.insert("project".into(), json!(project_of(moved, team.as_str().unwrap_or_default(), "")));
+        let team = team.as_str().unwrap_or_default();
+        l.insert("project".into(), json!(project_of(moved, team, "")));
+        // Its own team goes on with what it finds, also where another team's is the project's.
+        if let Some(preset) = moved.presets.get(team) {
+            l.insert("to".into(), json!({ "preset": preset }));
+        }
         true
     })
 }

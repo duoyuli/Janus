@@ -785,10 +785,10 @@ impl RecordsDb for Db {
 /// `RecordsDb::record_heads`. The expression is the one the two indexes are on, so SQLite takes it
 /// from them; left to choose, it takes the indexes in order of time and opens every snapshot.
 const RECORD_HEADS: &str = "
-    SELECT id, ?1 AS owner, json_extract(snapshot, '$.project.id') AS project, status, created_at
+    SELECT id, ?1 AS owner, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END AS project, status, created_at
     FROM runs INDEXED BY runs_heads
     UNION ALL
-    SELECT id, ?2, json_extract(snapshot, '$.project.id'), status, created_at
+    SELECT id, ?2, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, status, created_at
     FROM solos INDEXED BY solos_heads WHERE kind = ?3
     ORDER BY created_at DESC, id DESC";
 

@@ -8,7 +8,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 
 /// A Loop was watched by whoever was in charge of its project when it was made, and gave what it
-/// found to whom the project's work went to. Its session kept the one it was made with, so that is
+/// found to its team (data version 132 says so in `to`), or to whom the project's work went to. Its session kept the one it was made with, so that is
 /// who watches now; the project's says so only where the session names nobody who is still there.
 pub fn loops_say_who_watches_and_who_gets_it(tx: &Transaction) -> Result<usize> {
     add_columns(tx, "solos", &[("loop_id", "TEXT"), ("dispatch_key", "TEXT"), ("source_url", "TEXT")])?;
@@ -28,7 +28,10 @@ pub fn loops_say_who_watches_and_who_gets_it(tx: &Transaction) -> Result<usize> 
             return Ok(false);
         }
         let text = |k: &str| def.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-        let who = config("project", &text("project"))?.map(|p| p["who"].clone()).unwrap_or_default();
+        let who = match def.get("to") {
+            Some(to) => to.clone(),
+            None => config("project", &text("project"))?.map(|p| p["who"].clone()).unwrap_or_default(),
+        };
         let by = match session_member(tx, &text("solo"))? {
             Some((kind, id)) if config(kind, &id)?.is_some() => json!({ kind: id }),
             _ => match who["preset"].as_str() {

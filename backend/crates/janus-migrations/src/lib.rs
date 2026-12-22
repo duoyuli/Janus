@@ -2,9 +2,11 @@
 //! A release that changes what is stored (a table, a field of a setup object or of a run's
 //! snapshot, the default roles) adds one `Migration` to the end of `MIGRATIONS`; the service runs
 //! the missing ones when it opens the database, after copying it to `backups/`. Readers only ever
-//! see the latest shape, so no code keeps reading old shapes. The events of a run are history:
-//! a migration only renames in them, where a file now is when it moves Janus home's folders
-//! (`layout::Relocation`, version 77) and a kind, field or value Janus renamed (53, 77).
+//! see the latest shape, so no code keeps reading old shapes. The events of a run are history: a
+//! migration adds none and takes none that says something happened. It renames in them (where a file
+//! now is, `layout::Relocation`, version 77; a kind, field or value, 53, 77), and when what an event
+//! records is something else today it says the same in today's words (140: a verification is a
+//! critique, a result is one text, an acceptance is a merge asked for).
 
 use anyhow::{Context, Result, bail};
 use janus_base::layout::Layout;
@@ -881,6 +883,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 141,
         name: "不带给 Agent 的路径默认只留 8 项（~/.agents、~/.claude、~/.claude.json、~/.codex、~/.config/opencode、~/.gemini、~/.grok、~/.pi），其他 Agent 的配置和敏感数据不再默认列入：去掉过的默认项（removed）里已经不是默认的删掉，自己加的（added）不变，没有改动的不再存",
         steps: &[Step::Custom(steps::settings::hidden_defaults_are_eight)],
+    },
+    Migration {
+        version: 142,
+        name: "重建给侧栏用的索引（runs_heads、solos_heads）：快照读不懂的记录算作不属于任何项目，不再让升级停下。只有装过测试版的数据里索引会变，数据不变",
+        steps: &[Step::Sql(steps::runs::NO_RECORD_HEADS), Step::Sql(steps::runs::RECORD_HEADS)],
     },
 ];
 

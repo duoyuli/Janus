@@ -56,11 +56,16 @@ pub const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON runs (k
              CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);";
 
 /// Data version 136: the sidebar sorts every goal run and chat by project from these alone
-/// (`RecordsDb::record_heads`).
+/// (`RecordsDb::record_heads`). A snapshot that is no JSON names no project: read as it is, one
+/// such row stopped the upgrade.
 pub const RECORD_HEADS: &str = "CREATE INDEX IF NOT EXISTS runs_heads
-               ON runs (json_extract(snapshot, '$.project.id'), created_at, id, status);
+               ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status);
              CREATE INDEX IF NOT EXISTS solos_heads
-               ON solos (kind, json_extract(snapshot, '$.project.id'), created_at, id, status);";
+               ON solos (kind, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status);";
+
+/// Data version 142: the indexes of version 136 as a release candidate made them, before they minded
+/// a snapshot that is no JSON; `RECORD_HEADS` makes them again.
+pub const NO_RECORD_HEADS: &str = "DROP INDEX IF EXISTS runs_heads; DROP INDEX IF EXISTS solos_heads;";
 
 /// Data version 78: a collaborator's `board_post` is progress or a note; what it has to wait on the
 /// lead for is a question. Blockers from before read as notes.

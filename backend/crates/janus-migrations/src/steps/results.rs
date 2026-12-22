@@ -24,7 +24,7 @@ pub fn results_say_it_in_words(tx: &Transaction) -> Result<usize> {
     for (kind, rewrite) in REWRITES {
         let rows: Vec<(i64, String, bool)> = tx
             .prepare(
-                "SELECT e.rowid, e.data, COALESCE(json_extract(r.snapshot, '$.language') = 'en', 0)
+                "SELECT e.rowid, e.data, COALESCE(CASE WHEN json_valid(r.snapshot) THEN json_extract(r.snapshot, '$.language') END = 'en', 0)
                  FROM events e LEFT JOIN runs r ON r.id = e.record_id
                  WHERE e.type = ?1 AND e.data IS NOT NULL",
             )?
