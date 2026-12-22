@@ -1,6 +1,7 @@
 """Having someone find fault with the work before it is delivered (docs/domains/20261031-run_lifecycle.md#critique):
-what they find goes back to whoever did it, round after round, and what the lead leaves as it is
-stays on the delivery; and a critique starts ahead of the queue within a run's concurrency cap."""
+what they find goes back to whoever did it and is checked once more, and what the lead leaves as it is
+stays on the delivery; what the second round, the last one, finds is fixed once more and delivered as
+nobody confirmed it; and a critique starts ahead of the queue within a run's concurrency cap."""
 
 import os
 
@@ -12,7 +13,7 @@ from scenarios.artifacts import opened, page_html
 
 @scenario("critique")
 def critique(ctx, c):
-    """交付前挑错：改了成果的任务，负责人说完结论之后先由没做这件事的人在新会话里挑错，找到的问题发回做它的人在原会话改，再挑一轮；负责人写明不改的问题仍算没解决，由 Janus 列成一页，用户可以在页面上逐条回复，结果先不放进分支；成果没改过的任务直接交付。应用里挑错的子任务、问题在哪一步和交付卡片都和服务端一致"""
+    """交付前挑错：改了成果的任务，负责人说完结论之后先由没做这件事的人在新会话里挑错，找到的问题发回做它的人在原会话改，第二轮核对改好没有；负责人写明不改的问题仍算没解决，由 Janus 列成一页，用户可以在页面上逐条回复，结果先不放进分支；成果没改过的任务直接交付。应用里挑错的子任务、问题在哪一步和交付卡片都和服务端一致"""
     t = ctx.team("critique", members=("m1", "m2"),
                  script={"T1": ["write:notes.md"], "C1": ["find:T1 find"], "C2": ["still:I2"], "lead-told": ["decline:I2", "ok"]})
     m = t.member
@@ -93,6 +94,40 @@ def critique(ctx, c):
     look.read_board(lambda b: "[完成] T1" in b)
     done = look.finish("## 结论\n查过了")["data"]
     c(not look.has("critique.opened") and "critique" not in done, "什么都没改的任务不挑错，直接交付")
+
+
+@scenario("critique-last")
+def critique_last(ctx, c):
+    """挑错最多两轮：第二轮还有问题时再改最后一次就交付，不挑第三轮；改过的问题写「已经改过，还没有人再确认」，和没动过的分开，结果先不放进分支；应用里的子任务、问题、交付卡片和 Janus 列问题的页面都这样写"""
+    t = ctx.team("critique-last", members=("m1", "m2"), script={
+        "T1": ["write:notes.md", "write:notes.md", "leave:I2,notes.md"], "C1": ["find:T1"], "C2": ["still find:T1"]})
+    run = t.run("写一份笔记")
+    run.orchestrate(subtask("T1", t.member("m1")))
+    run.read_board(lambda b: "[完成] T1" in b)
+    delivered = run.finish("## 结论\n笔记写好了")["data"]
+    c([e["data"]["subtasks"][0]["critique"]["round"] for e in run.has("critique.opened")] == [1, 2] and delivered["critique"]["rounds"] == 2,
+      f"挑了两轮，没有第三轮（{delivered['critique']}）")
+    sent = [(e["data"]["subtasks"], e["data"]["last"]) for e in run.has("issue.sent_back")]
+    c(sent == [([{"subtask": "T1", "issues": ["I1"]}], False), ([{"subtask": "T1", "issues": ["I1", "I2"]}], True)]
+      and len(run.has("attempt.started", subtask="T1")) == 3, f"第二轮找出的问题也发回 T1 改了一次（{sent}）")
+    c([(i["id"], i.get("reworked", False)) for i in delivered["issues"]] == [("I1", True), ("I2", False)],
+      f"改过的 I1 和 T1 写明没有改的 I2 分得开（{delivered['issues']}）")
+    c(delivered["merge"]["state"] == "held" and not run.has("run.merged") and not os.path.exists(f"{t.repo}/notes.md"),
+      f"还没有人确认，结果先不放进分支（{delivered['merge']}）")
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
+    pills = {x["id"]: x["pill"]["text"] for x in view["subtasks"]}
+    issues = {t: [(i["id"], i["pill"]["text"], i["detail"]) for i in e["issues"]] for t, e in view["page"]["subtasks"].items() if e.get("issues")}
+    page = view["page"]["issuesPage"]
+    c([x[:2] for x in issues["T1"]] == [("I1", "改过，没确认"), ("I2", "没解决")] and "已经改过，还没有人再确认" in issues["T1"][0][2],
+      f"服务端：T1 的页上写着哪个改过、还没有人确认（{issues['T1']}）")
+    c(view["review"]["unresolved"] == "1 个问题没解决、1 个问题改过但还没有人确认", f"服务端：交付卡片分开数（{view['review']['unresolved']}）")
+    _, html = page_html(ctx, run.id, page)
+    c(html.count("已经改过，还没有人再确认") == 1 and "还要改" in html and "可以不改" in html, "列问题的页面写明哪个改过、还没有人确认")
+    c("第 3 轮" not in str(view) and "第 3 轮" not in str(run.events()), "哪里都没有「第 3 轮」")
+    ctx.ui(c, run.id, lambda r, s: {x["id"]: x["pill"] for x in r["subtasks"]} == pills
+           and {t: [(i["id"], i["pill"], i["detail"]) for i in e] for t, e in r["issues"].items()} == issues
+           and r["review"]["unresolved"] == view["review"]["unresolved"],
+           "子任务、问题和交付卡片和服务端一致", pages=("talk", "subtask:T1", "subtask:C2"))
 
 
 @scenario("critique-first", own=True)

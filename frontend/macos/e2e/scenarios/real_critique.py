@@ -1,4 +1,4 @@
-"""Finding fault until the work is sound, with real agents (`--real`): network, tokens, and minutes.
+"""Finding fault with the work before it is delivered, with real agents (`--real`): network, tokens, and minutes.
 
 The same service and team as `real`. A real agent mostly gets a goal this small right at once, so
 the scenario puts a version that only covers the ordinary cases in place of the finished work: a
@@ -40,7 +40,7 @@ RIGHT = {"1h30m": 5400, "45m": 2700, "90s": 90, "1h1m1s": 3661}
 
 @scenario("real-critique", own=True, real=True, budget=None)
 def real_critique(ctx, c):
-    """真实 Agent 挑错：做好的实现换成只管正常输入的，没做这件事的人在新会话里找出漏掉的，发回去在原会话里改，再换一个新会话挑，挑不出了才交付并合并"""
+    """真实 Agent 挑错：做好的实现换成只管正常输入的，没做这件事的人在新会话里找出漏掉的，发回去在原会话里改，再换一个新会话核对，最多两轮就交付；都确认改好了才合并"""
     with real_team(ctx, c, "real-critique") as (api, repo, _, _, _):
         run = api("POST", "/api/start", {"project": "calc", "who": {"preset": "calc"}, "text": GOAL})["id"]
         c(True, f"提交目标（Run {run}）")
@@ -56,8 +56,8 @@ def real_critique(ctx, c):
         rounds = [e["data"]["subtasks"][0] for e in of("critique.opened")]
         made = {e["subtask"] for e in of("attempt.started")} - {x["id"] for x in rounds}
         makers = {e["to"] for e in of("subtask.assigned") if e["subtask"] in made}
-        c(len(rounds) >= 2 and not makers & {x["member"] for x in rounds},
-          f"挑错至少两轮，都由没做这件事的人来做（{[(x['id'], x['member']) for x in rounds]}，做的人 {makers}）")
+        c(len(rounds) == 2 and not makers & {x["member"] for x in rounds},
+          f"挑错两轮，都由没做这件事的人来做（{[(x['id'], x['member']) for x in rounds]}，做的人 {makers}）")
         sessions = {}
         for e in of("attempt.started"):
             sessions.setdefault(e["subtask"], []).append(e["data"]["session"])
@@ -72,13 +72,16 @@ def real_critique(ctx, c):
         c(back and all(len(sessions[x["subtask"]]) > 1 and len(set(sessions[x["subtask"]])) == 1 for x in back),
           f"问题发回做它的人，在原来的会话里改（{back}）")
         delivered = of("run.delivered")[-1]["data"]
-        c(of("issue.resolved") and not delivered["issues"], f"后一轮确认都改好了（解决 {len(of('issue.resolved'))} 个，没解决 {delivered['issues']}）")
-        c(delivered["merge"]["state"] == "merged", f"没有没解决的问题，交付时自动合并（{delivered['merge']}）")
+        left = delivered["issues"]
+        c(of("issue.resolved"), f"第二轮确认改好了（解决 {len(of('issue.resolved'))} 个，还列着 {left}）")
+        # What the second round still found is fixed once more, and nobody looks at it again.
+        c(delivered["merge"]["state"] == ("held" if left else "merged"), f"都确认改好了才在交付时合并，否则留给用户决定（{delivered['merge']}）")
+        result = workdir if left else repo
         check = (f"from calc import parse_duration as p\nassert {{k: p(k) for k in {list(RIGHT)!r}}} == {RIGHT!r}\n"
                  f"for w in {WRONG!r}:\n    try:\n        print(repr(w), p(w))\n    except ValueError:\n        pass\n")
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        out = subprocess.run([shutil.which("python3") or "python3", "-c", check], cwd=repo, capture_output=True, text=True, env=env)
-        c(out.returncode == 0 and not out.stdout, f"合并后的实现符合目标，不该认的写法都抛 ValueError（{(out.stdout + out.stderr).strip()[-300:] or '都对'}）")
+        out = subprocess.run([shutil.which("python3") or "python3", "-c", check], cwd=result, capture_output=True, text=True, env=env)
+        c(out.returncode == 0 and not out.stdout, f"交付的实现符合目标，不该认的写法都抛 ValueError（{(out.stdout + out.stderr).strip()[-300:] or '都对'}）")
 
 
 def _put(workdir, repo):

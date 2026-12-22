@@ -23,7 +23,7 @@ particular), "find:<subtask>" (one in that subtask's work), "still" (every earli
 "still:<issue>,<issue>" (those are), "no-basis" (hands in an issue without a basis first, which is refused), "write:<file>"
 (changes a file though it should not), "hold:<file>" (works until FAKE_DIR/<file> exists); or one of "fail", "mute", "slow"
 and the like, as for a subtask. What it handed in is logged ("critique C1 taken|refused").
-What Janus tells the lead before delivery (issues for it, rounds that got nowhere, a conclusion to write again) is logged
+What Janus tells the lead before delivery (issues for it, a conclusion to write again) is logged
 ("lead told <json>") and answered with a report at once, by the script's outcomes for "lead-told": "ok",
 "write:<file>" (changes the result first), "hold:<file>", "decline:<issue>" (says with janus.issues why it stays), "publish" (a new version of its artifact), "die:<file>" (changes the result
 and exits before it answers), "limit:<file>" (changes it and fails as an account with nothing left does).
