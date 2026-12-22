@@ -1845,6 +1845,10 @@
 "不再出现在选人的名单里，随时能恢复" = "No longer offered when you pick people; restore it whenever you like";
 "%@ 的更多操作" = "More for %@";
 "在哪些预设" = "In presets";
+"把 %@ 并进 %@？" = "Merge %1$@ into %2$@?";
+"团队预设、项目和值班里的 %@ 都换成 %@。%@ 归档，随时能恢复。" = "In team presets, projects and Loops, %2$@ takes the place of %1$@. %3$@ will be archived; restore any time.";
+"%@ 的职责改成：\n%@" = "The duty of %@ becomes:\n%@";
+"原来是：\n%@" = "It was:\n%@";
 "没有" = "None";
 "历史版本也会删掉，找不回来。只是不常用的话，归档就行。" = "Its earlier versions are deleted too and can't be brought back. If you just don't use it much, archive it.";
 "看建议" = "See Suggestions";

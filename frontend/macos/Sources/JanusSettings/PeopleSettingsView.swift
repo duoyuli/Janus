@@ -348,10 +348,26 @@ private struct TidyBox: View {
         } trail: {
             HStack(spacing: 8) {
                 Button(L.text("不用")) { Task { await agents.settleTidy(n, accept: false) } }.buttonStyle(.line)
-                Button(s["action"].str) { Task { await agents.settleTidy(n, accept: true) } }.buttonStyle(.primary)
+                Button(s["action"].str) {
+                    guard s["merge"].isNull || confirmMerge(s) else { return }
+                    Task { await agents.settleTidy(n, accept: true) }
+                }
+                .buttonStyle(.primary)
             }
             .controlSize(.small)
         }
+    }
+
+    /// Says all a merge changes before it is made: who takes whose place where, and the duty it writes.
+    private func confirmMerge(_ s: JSON) -> Bool {
+        let from = s["merge"]["from"].array.map { $0["name"].str }.joined(separator: L.text("、")), into = s["merge"]["into"]["name"].str
+        var what = L.text("团队预设、项目和值班里的 \(from) 都换成 \(into)。\(from) 归档，随时能恢复。")
+        if let duty = s["merge"]["duty"].string {
+            let now = store.employee(s["merge"]["into"]["id"].str)?.duty ?? ""
+            what += "\n\n" + L.text("\(into) 的职责改成：\n\(duty)")
+            if !now.isEmpty { what += "\n\n" + L.text("原来是：\n\(now)") }
+        }
+        return confirm(L.text("把 \(from) 并进 \(into)？"), what, ok: s["action"].str, destructive: false)
     }
 }
 

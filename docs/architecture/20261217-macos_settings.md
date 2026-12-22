@@ -65,7 +65,7 @@
 - 新建走表单 `EmployeeEditor`，用同一个 `EmployeeForm`。名单里有职责相似的人时（`POST /api/employees/draft` 的 `similar`）提示出来，可以直接去看那一位。
 - 「试聊」和这一位开一个对话。「归档」把人收起来，不再出现在选人的名单里，做过的事和历史都在，随时能恢复；删除在「更多操作」里，会先确认。
 - 「历史版本」（`EmployeeHistoryView`，状态在 `AgentsStore.employeeHistory`）在表单的位置显示：每一版一行，点开是和上一版的对比，不是当前版本的可以恢复。文字都是服务端写好的，见[历史版本](../domains/20261031-agents_and_employees.md#employee_history)。
-- 招聘顾问给过整理建议时，名单上方写有几条（`GET /api/employees/tidy`），点开逐条接受或不用，见[整理名单](../domains/20261031-agents_and_employees.md#tidy)。建议不会自己生效。「找招聘顾问」里是两件事：聊聊要做的事、设计一组人，或者请它看看名单。
+- 招聘顾问给过整理建议时，名单上方写有几条（`GET /api/employees/tidy`），点开逐条接受或不用，接受合并前先说清谁换成谁、改哪些地方、职责改成什么，见[整理名单](../domains/20261031-agents_and_employees.md#tidy)。建议不会自己生效。「找招聘顾问」里是两件事：聊聊要做的事、设计一组人，或者请它看看名单。
 
 **团队预设。** 每个预设一行：人的头像、名字、几个人谁负责、哪些项目默认用它，有问题时写明问题。点一行打开它的表单（`AppSheet.preset`，表单在 `JanusProjects`），「用它开始」带着这组人去开始页。
 
