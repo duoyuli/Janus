@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import JanusBase
 import JanusDesign
 import JanusWire
@@ -35,12 +36,52 @@ package final class DiffReview {
     package var query = ""
     /// The person's comments, by the id of the line each is on.
     package var comments: [Int: String] = [:]
+    /// What is typed on a line and not added as its comment yet: going to another line keeps it.
+    package private(set) var typed: [Int: String] = [:]
+    /// The line being commented on.
+    package private(set) var editing: Int?
     /// What they say about the whole of it.
     package var summary = ""
 
     package init(run: RecordModel, output: Output) {
         self.run = run
         self.output = output
+    }
+
+    /// A comment here is not sent, or not finished.
+    package var unsent: Bool { !comments.isEmpty || !typed.isEmpty }
+
+    package func edit(_ line: Int) { editing = line }
+
+    /// What the box on `line` holds: what is typed there, else its comment.
+    package func draft(_ line: Int) -> String { typed[line] ?? comments[line] ?? "" }
+
+    package func type(_ text: String, on line: Int) { typed[line] = text == comments[line] ?? "" ? nil : text }
+
+    /// What is typed on `line` becomes its comment; nothing typed, it has none.
+    package func addComment(_ line: Int) {
+        let text = draft(line).trimmingCharacters(in: .whitespacesAndNewlines)
+        comments[line] = text.isEmpty ? nil : text
+        stopEditing(line)
+    }
+
+    package func removeComment(_ line: Int) {
+        comments[line] = nil
+        stopEditing(line)
+    }
+
+    /// Close the box on `line`, letting go of what was typed and not added.
+    package func stopEditing(_ line: Int) {
+        typed[line] = nil
+        editing = nil
+    }
+
+    /// Go on with what the person wrote on `other`, an earlier read of the same diff.
+    func takeComments(of other: DiffReview) {
+        comments = other.comments
+        typed = other.typed
+        editing = other.editing
+        summary = other.summary
     }
 
     /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`): its first files,

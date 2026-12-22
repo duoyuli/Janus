@@ -822,9 +822,19 @@ extension RecordModel {
     package func review(_ output: Output) -> DiffReview {
         if let begun = reviews[output.path], begun.output == output { return begun }
         let new = DiffReview(run: self, output: output)
-        if let begun = reviews[output.path] { new.comments = begun.comments; new.summary = begun.summary }
+        if let begun = reviews[output.path] { new.takeComments(of: begun) }
         reviews[output.path] = new
         return new
+    }
+
+    /// Which of `diffs` the panel reviews: the one asked for (`changesOf`), else the whole task's.
+    /// Each change of the whole task's diff is another file: while something written on an earlier
+    /// one is not sent, that one stays, whose lines it is about.
+    package func reviewed(_ diffs: [Output]) -> Output? {
+        guard let asked = diffs.first(where: { $0.path == changesOf }) ?? diffs.first else { return nil }
+        guard asked.ofRun else { return asked }
+        let earlier = reviews.values.filter { $0.output.ofRun && $0.output.path != asked.path && $0.unsent }
+        return earlier.min { $0.output.seq < $1.output.seq }?.output ?? asked
     }
 
     /// Comments on a diff as one message, written by the server in the run's language

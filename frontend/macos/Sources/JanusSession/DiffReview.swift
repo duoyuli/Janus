@@ -27,8 +27,6 @@ struct DiffReviewView<Top: View>: View {
     @ViewBuilder let top: Top
     /// Files the person opened or folded; the first starts open.
     @Local private var opened: [Int: Bool] = [:]
-    @Local private var editing: Int?
-    @Local private var draft = ""
     @Local private var sent: String?
 
     var body: some View {
@@ -100,12 +98,12 @@ struct DiffReviewView<Top: View>: View {
     }
 
     private func hasComments(_ f: DiffFile) -> Bool {
-        f.hunks?.contains { $0.lines.contains { review.comments[$0.id] != nil } } ?? false
+        f.hunks?.contains { $0.lines.contains { review.comments[$0.id] != nil || review.typed[$0.id] != nil } } ?? false
     }
 
     @ViewBuilder private func row(_ l: DiffFile.Line) -> some View {
         let tint: Color = l.kind == .added ? .add : l.kind == .removed ? .del : .clear
-        Button { if takesComments { editing = l.id; draft = review.comments[l.id] ?? "" } } label: {
+        Button { if takesComments { review.edit(l.id) } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: (l.new ?? l.old).map(String.init) ?? "").foregroundStyle(Color.faint).frame(width: 34, alignment: .trailing)
                 Text(verbatim: (l.kind == .added ? "+ " : l.kind == .removed ? "− " : "  ") + l.text)
@@ -123,16 +121,14 @@ struct DiffReviewView<Top: View>: View {
         .hoverable(0)
         .help(takesComments ? L.text("对这一行写评论") : "")
         .contextMenu { Button(L.text("复制这一行")) { run.store.services.effects.copy(l.text) } }
-        if editing == l.id {
+        if review.editing == l.id {
             VStack(alignment: .trailing, spacing: 8) {
-                TextField(L.text("这一行要怎么改"), text: $draft, axis: .vertical).lineLimit(1...5).padding(.vertical, 8).field()
+                TextField(L.text("这一行要怎么改"), text: Binding(get: { review.draft(l.id) }, set: { review.type($0, on: l.id) }), axis: .vertical).lineLimit(1...5).padding(.vertical, 8).field()
                 HStack(spacing: 8) {
-                    if review.comments[l.id] != nil { Button(L.text("删除"), role: .destructive) { review.comments[l.id] = nil; editing = nil }.buttonStyle(.line) }
-                    Button(L.text("取消")) { editing = nil }.buttonStyle(.line).keyboardShortcut(.cancelAction)
+                    if review.comments[l.id] != nil { Button(L.text("删除"), role: .destructive) { review.removeComment(l.id) }.buttonStyle(.line) }
+                    Button(L.text("取消")) { review.stopEditing(l.id) }.buttonStyle(.line).keyboardShortcut(.cancelAction)
                     Button(L.text("加上评论")) {
-                        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        review.comments[l.id] = t.isEmpty ? nil : t
-                        editing = nil
+                        review.addComment(l.id)
                         sent = nil
                     }
                     .buttonStyle(.primary).keyboardShortcut(.defaultAction)
@@ -141,9 +137,13 @@ struct DiffReviewView<Top: View>: View {
             }
             .padding(10)
             .background(Color.up2)
-        } else if let c = review.comments[l.id] {
-            Button { editing = l.id; draft = c } label: {
-                Text(c).multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 8)
+        } else if let c = review.typed[l.id] ?? review.comments[l.id] {
+            Button { review.edit(l.id) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c).multilineTextAlignment(.leading)
+                    if review.typed[l.id] != nil { Text(L.text("还没加上，点这里接着写")).font(.note).foregroundStyle(Color.you) }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading).background(Color.up2).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -184,6 +184,8 @@ struct DiffReviewView<Top: View>: View {
                 let text = try await run.diffMessage(body)
                 if await run.act(.message(.member(member), text: text, images: [])) {
                     review.comments = [:]; review.summary = ""; sent = L.text("已发给\(label)")
+                    // An earlier diff gives way to the newest now, and this line with it.
+                    if review.output.ofRun, !run.shown.page.diffs.contains(review.output), let sent { run.store.show(sent) }
                 }
             } catch {
                 run.store.fail(error)
@@ -200,7 +202,7 @@ struct ChangesPane: View {
 
     var body: some View {
         let diffs = st.page.diffs
-        if let output = diffs.first(where: { $0.path == run.changesOf }) ?? diffs.first {
+        if let output = run.reviewed(diffs) {
             DiffReviewView(run: run, review: run.review(output)) {
                 place
                 HStack(spacing: 4) {
@@ -208,7 +210,7 @@ struct ChangesPane: View {
                         OptionMenu(label(output), help: L.text("看哪一部分的改动")) {
                             ForEach(diffs, id: \.path) { d in
                                 Button { run.changesOf = d.path } label: {
-                                    if d == output { Label(label(d), systemImage: "checkmark") } else { Text(label(d)) }
+                                    if d == output || d.ofRun && output.ofRun { Label(label(d), systemImage: "checkmark") } else { Text(label(d)) }
                                 }
                             }
                         }
@@ -220,6 +222,10 @@ struct ChangesPane: View {
                     IconButton(symbol: "arrow.up.forward.square", label: L.text("在单独的窗口里审阅")) { DiffWindow.open(run: run, output: output) }
                 }
                 .frame(minHeight: 34)
+                if !diffs.contains(output) {
+                    Text(L.text("后来又有新的改动。这里还是你写评论时的那一份，评论发出去或删掉后换成最新的。"))
+                        .font(.note).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+                }
             }
             // Another diff is another review, with its own files open.
             .id(output.path)

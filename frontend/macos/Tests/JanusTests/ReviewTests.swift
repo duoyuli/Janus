@@ -1,4 +1,6 @@
 import Foundation
+import JanusBase
+@testable import JanusState
 @testable import JanusWire
 import Testing
 
@@ -20,4 +22,39 @@ import Testing
     #expect(r.mergeNote == ["结果已合并到分支 main（提交 0123abcd）。"] && r.asked == "依据你说的：「合并吧」", "whose words it was merged by is the server's to say")
     #expect(MergeState(rawValue: "held") == .held)
     #expect(r.unresolved == "2 个问题没解决" && ServedReview(["stage": "delivered"]).unresolved.isEmpty)
+}
+
+/// Going to another line keeps what was typed on the one before, and its box opens with it again.
+@Test @MainActor func anUnfinishedCommentStaysOnItsLine() {
+    let review = DiffReview(run: RecordModel(id: "r", owner: .run, store: testStore), output: Output(["kind": "subtask_changes", "path": "/a.diff", "subtask": "T1"]))
+    review.edit(10)
+    review.type("写到一半", on: 10)
+    review.edit(20)
+    #expect(review.draft(10) == "写到一半" && review.draft(20).isEmpty && review.comments.isEmpty && review.unsent)
+    review.addComment(10)
+    #expect(review.comments == [10: "写到一半"] && review.typed.isEmpty && review.editing == nil)
+    review.type("改改看", on: 10)
+    review.stopEditing(10)
+    #expect(review.draft(10) == "写到一半", "taken back, its comment is what it was")
+    review.removeComment(10)
+    #expect(!review.unsent)
+}
+
+/// The whole task's diff is another file each time the work changes: while a comment on it is not
+/// sent the panel keeps to the one it is about, and then goes on to the newest.
+@Test @MainActor func commentsKeepTheDiffTheyAreAbout() {
+    let run = RecordModel(id: "r", owner: .run, store: testStore)
+    let old = Output(["kind": "run_changes", "path": "/changes/a.diff", "seq": 3]), new = Output(["kind": "run_changes", "path": "/changes/b.diff", "seq": 9])
+    let piece = Output(["kind": "subtask_changes", "path": "/T1.diff", "subtask": "T1"])
+    #expect(run.reviewed([old, piece]) == old && run.reviewed([]) == nil)
+    let review = run.review(old)
+    #expect(run.reviewed([new, piece]) == new, "nothing written: the newest")
+    review.edit(4)
+    review.type("这里不对", on: 4)
+    #expect(run.reviewed([new, piece]) == old)
+    run.changesOf = piece.path
+    #expect(run.reviewed([new, piece]) == piece, "one piece's, when asked for")
+    run.changesOf = nil
+    review.removeComment(4)
+    #expect(run.reviewed([new, piece]) == new)
 }

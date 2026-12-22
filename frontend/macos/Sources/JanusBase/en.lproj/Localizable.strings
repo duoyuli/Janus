@@ -1925,6 +1925,8 @@
 "查看审计日志" = "Show Audit Log";
 "每个子任务和成员用了多少" = "What each subtask and member used";
 "点一行写评论，写完一起发过去。" = "Click a line to comment, then send them together.";
+"还没加上，点这里接着写" = "Not added yet. Click to go on.";
+"后来又有新的改动。这里还是你写评论时的那一份，评论发出去或删掉后换成最新的。" = "There are newer changes. These are the ones you commented on; the newest show once your comments are sent or deleted.";
 "直接改 %@" = "Works in %@ itself";
 "看哪一部分的改动" = "Which changes to show";
 "看改动" = "Changes";
