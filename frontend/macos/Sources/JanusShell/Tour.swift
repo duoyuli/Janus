@@ -97,15 +97,12 @@ package final class Tour {
         case .plan, .work, .ask, .accept:
             if store.screen != .run(stage.run) { store.present(.run(stage.run)) }
             guard let run = store.run else { return }
-            run.page = .workbench
-            run.inspector = .subtasks
-            run.inspectorShown = true
-            // The verifier at work; otherwise the conversation with the lead, which ends with what
-            // waits on the person (the question above the composer, the delivery's card).
+            // The verifier at work, beside the conversation; otherwise the conversation alone, which
+            // ends with what waits on the person (the question, the delivery's card).
             if s.id == .work, let working = await until({ run.shown.orderedSubtasks.last }) {
-                run.sessionTab = working.id
+                run.panel = .subtask(working.id)
             } else {
-                run.sessionTab = nil
+                run.panel = nil
             }
         case .inbox, .open, .end:
             store.present(.inbox)

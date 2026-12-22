@@ -41,6 +41,8 @@ package struct SessionPage<Above: View, Pane: View>: View {
                         side(open).pane().frame(width: min(geo.size.width * 0.44, SideRoom.most))
                     }
                 }
+                // What is asked for in the conversation is not left under the panel.
+                .onChange(of: run.jump) { _, to in if !beside, to?.target == .member("lead") { run.panel = nil } }
                 // Too narrow for both: over the conversation.
                 .overlay(alignment: .trailing) {
                     if !beside, let open = run.panel {

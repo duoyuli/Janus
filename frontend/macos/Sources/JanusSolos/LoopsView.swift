@@ -220,7 +220,7 @@ package struct LoopSessionView: View {
                 if st.run.status == .failed, let p = st.run.problem {
                     Yielding { ProblemNote(problem: p.within(L.text("会话已结束，下次开工时再接上")), store: run.store).padding(14) }
                 }
-                SessionCard(run: run, st: st, title: title, info: st.session(.member("lead")), target: .member("lead"), chrome: false)
+                SessionCard(run: run, st: st, title: title, info: st.session(.member("lead")), target: .member("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .pane()

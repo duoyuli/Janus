@@ -23,9 +23,10 @@ package struct JanusCommands: Commands {
         let loops = model.stores?.tour == nil ? model.stores?.loops : nil
         let side = model.stores?.tour == nil ? model.stores?.sidebar : nil
         let onRun = store?.screen?.record != nil && run != nil
-        // A chat's or a Loop's page has no workbench, audit or member views, and nothing to pause or
-        // stop as a goal run: a Loop is paused on its own page.
+        // A chat or a Loop has nothing to pause or stop as a goal run: a Loop is paused on its own page.
         let onGoal = onRun && run?.isChat != true && run?.isLoop != true
+        // A task's or a chat's page, with its panel beside the conversation.
+        let onPage = onRun && run?.isLoop != true && run?.isConsolidation != true
         CommandGroup(after: .appInfo) {
             Button(L.text("检查更新…")) {
                 store?.openSettings(.updates)
@@ -46,13 +47,15 @@ package struct JanusCommands: Commands {
             Button(L.text("导出审计日志…")) { run?.exportLog() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!onRun)
         }
         CommandGroup(before: .sidebar) {
-            Button(L.text("工作台")) { run?.show(.workbench) }.keyboardShortcut("1").disabled(!onGoal)
-            Button(L.text("审计日志")) { run?.show(.audit) }.keyboardShortcut("2").disabled(!onGoal)
+            // The panel beside the conversation, as the bar's buttons open and close it.
+            Button(L.text("改动")) { run?.toggle(.changes) }.keyboardShortcut("1").disabled(!onPage)
+            Button(run?.isChat == true && onPage ? L.text("计划") : L.text("验收标准")) { run?.toggle(.plan) }.keyboardShortcut("2").disabled(!onPage)
+            Button(L.text("产出")) { run?.toggle(.files) }.keyboardShortcut("3").disabled(!onPage)
+            Button(L.text("审计日志")) { run?.toggle(.audit) }.keyboardShortcut("4").disabled(!onPage || run?.isChat == true)
             Button(side?.open == false ? L.text("显示侧栏") : L.text("隐藏侧栏")) { side?.open.toggle() }
                 .keyboardShortcut("s", modifiers: [.command, .control]).disabled(side == nil)
-            // One way back everywhere (docs/architecture/20261206-macos_ui_conventions.md#navigation): first out of
-            // a subtask's or a member's page or a collaborator's session in the middle, then to the
-            // page the person came from.
+            // One way back everywhere (docs/architecture/20261206-macos_ui_conventions.md#navigation): to
+            // the page the person came from.
             Button(L.text("返回")) { store?.back() }.keyboardShortcut("[").disabled(!(store?.canGoBack ?? false))
             Button(L.text("前进")) { store?.goForward() }.keyboardShortcut("]").disabled(store?.forwardStack.isEmpty ?? true)
             Divider()

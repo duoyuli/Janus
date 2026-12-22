@@ -14,7 +14,7 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261217-macos_tests.md#snapshot_commands).
 ///
-///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
+///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|replay:<n>
 ///     start-project <id>|loose | start-who <who, as JSON> | start-control <id> <value> | start-carry on|off | start-swap <agent> <instead>|own | start-text <text> | start-go (the start page) | try-chat <employee>
 ///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar all <project>|loose
 ///     new-project | project <id> | shared-context <id> | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
@@ -158,39 +158,28 @@ package final class Snapshots {
                 }
             default: break
             }
+        // What the open record's page shows beside the conversation (`page subtask:T1`, `member:lead`,
+        // `changes`, `plan`, `files`, `audit`), an earlier moment of it (`replay:3`), or the
+        // conversation alone, as it is now (`page talk`).
         case "page":
             guard let r = store.run else { return }
             switch kv.first {
-            case "audit": r.page = .audit
-            case "subtask": r.page = .subtask(kv.last ?? "")
-            case "member": r.page = .member(kv.last ?? "")
-            case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.page = .workbench
-            default: r.page = .workbench; r.replay = nil
+            case "subtask": r.panel = .subtask(kv.last ?? "")
+            case "member": r.panel = .member(kv.last ?? "")
+            case "changes": r.panel = .changes
+            case "plan": r.panel = .plan
+            case "files": r.panel = .files
+            case "audit": r.panel = .audit
+            case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.panel = nil
+            default: r.panel = nil; r.replay = nil
             }
-        // The workbench's inspector (`inspector subtasks|files|topic:T1`) and 「@你」 (`mention`),
-        // as the person clicks them.
-        case "inspector":
-            guard let r = store.run else { return }
-            switch kv.first {
-            case "files": r.inspector = .files
-            case "topic": r.inspector = .topic(kv.last ?? "")
-            default: r.inspector = .subtasks
-            }
-            r.inspectorShown = true
-        // A collaborator's session in the middle of the workbench (`session-tab T2`), or the lead's again (`session-tab`).
-        case "session-tab":
-            // As a session tab does: a subtask's session with its topic, or the lead's with the lists.
-            guard let r = store.run else { return }
-            r.showSession(arg.isEmpty ? nil : arg)
-        // The goal's popover (`goal`), and a new goal sent from it (`goal 只加除法`).
+        // The goal's sheet (`goal`), and a new goal sent from it (`goal 只加除法`).
         case "goal":
             guard let r = store.run else { return }
-            if arg.isEmpty { r.goalOpen = true } else { await r.act(.goal(arg)) }
-        case "mention":
-            // As the button does, from any tab.
-            guard let r = store.run else { return }
-            r.nextMention(r.shown.feed.mentions)
-        // Open or close the board's folded parts (`fold usage|review|subtasks|all|T3 open|closed`),
+            if arg.isEmpty { store.show(.goal(r)) } else { await r.act(.goal(arg)) }
+        // To the next thing that waits on the person, as the bar's status goes there.
+        case "mention": store.run?.nextMention()
+        // Open or close the page's folded parts (`fold review|subtasks|all|T3 open|closed`),
         // or a row of the conversation on screen by its id (`fold row:-25 open`), which a picture
         // alone cannot reach.
         case "fold":
@@ -198,14 +187,13 @@ package final class Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             let open = p.count < 2 || p[1] != "closed"
             switch p.first {
-            case "usage": r.usageOpen = open
             case "review": r.reviewOpen = open
             case "subtasks": for t in r.shown.orderedSubtasks { r.subtaskOpen[t.id] = open }
             case "all":
-                r.usageOpen = open; r.reviewOpen = open
+                r.reviewOpen = open
                 for t in r.shown.orderedSubtasks { r.subtaskOpen[t.id] = open }
             case let id? where id.hasPrefix("row:"):
-                if let row = Int(id.dropFirst(4)) { r.sessionOpen[r.shownSession, default: [:]][row] = open }
+                if let row = Int(id.dropFirst(4)) { r.sessionOpen[r.shownSessions.last!, default: [:]][row] = open }
             case let id? where !id.isEmpty: r.subtaskOpen[id] = open
             default: break
             }
@@ -454,7 +442,7 @@ package final class Snapshots {
         // 「显示更早的」 above the conversation on screen: a batch more of its older rows built.
         case "earlier":
             guard let r = store.run else { return }
-            let t = r.shownSession
+            let t = r.shownSessions.last!
             let rows = SessionCard.rows(run: r, st: r.shown, info: r.shown.session(t), target: t)
             r.sessionFrom[t] = SessionWindow.earlier(SessionScroll.ids(rows), from: r.sessionFrom[t])
         // The display level, as the conversation's picker sets it: the server lays the open run's

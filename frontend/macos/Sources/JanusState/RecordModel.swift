@@ -211,6 +211,8 @@ package final class RecordModel {
             if panel?.session != oldValue?.session { loadServed() }
         }
     }
+    /// Opens the panel at `part`, or closes it when that is what it shows.
+    package func toggle(_ part: RunPanel) { panel = panel == part ? nil : part }
     /// The piece of work or the person opened last: its tab stays beside the others.
     package private(set) var focus: RunPanel?
     /// Which changes the panel shows, by their diff's path: the whole task's until one piece's are asked for.
@@ -432,10 +434,6 @@ package final class RecordModel {
     /// A consolidation of a team memory (`solos.kind` `consolidation`), shown as its own page.
     package var isConsolidation: Bool { kind == .consolidation }
     var kind: RecordKind { RecordKind(runJSON["kind"].str) }
-    /// A Loop's page: the runs it dispatched that the page has read, newest first, and where the
-    /// next page of them starts (nil when all are read).
-    package var loopDispatched: [JSON] = []
-    package var loopMore: String?
 
     package func read(keepPage: Bool = true) async {
         streamTask?.cancel()

@@ -54,7 +54,6 @@ package struct UsageWords: Equatable {
         package let help: String
     }
 
-    var hasUsage = false
     /// The run card's items after the subtasks' progress; `elapsed` is the wall-clock one.
     var card: [String] = []
     var voice: [String] = []
@@ -67,7 +66,7 @@ package struct UsageWords: Equatable {
 
     static func server(_ j: JSON) -> UsageWords {
         let detail = { (d: JSON) in Detail(id: d["id"].str, text: d["text"].str, help: d["help"].str) }
-        return UsageWords(hasUsage: j["hasUsage"].bool ?? false, card: j["card"].strings, voice: j["voice"].strings,
+        return UsageWords(card: j["card"].strings, voice: j["voice"].strings,
                           elapsed: j["elapsed"].int ?? 0, reminders: j["reminders"].string,
                           rows: j["rows"].array.map { Row(label: $0["label"].str, value: $0["value"].str, help: $0["help"].str) },
                           sessions: j["sessions"].str, subtasks: j["subtasks"].array.map(detail), members: j["members"].array.map(detail))
@@ -86,11 +85,6 @@ package struct UsageLedger: Equatable {
     package static func server(_ j: JSON) -> UsageLedger {
         UsageLedger(run: .server(j["run"]), time: .server(j["time"]), words: .server(j["words"]))
     }
-
-    /// Whether the run card offers the ledger's disclosure. A position with reports offers it;
-    /// once the ledger is open the control stays, so a replayed position that reported nothing
-    /// can still fold it again.
-    package func showsLedgerControl(open: Bool) -> Bool { words.hasUsage || open }
 
     /// The run's wall-clock time at `now`. While the run is `ticking` (live, not a replayed
     /// position, still going) and has a start, it counts from `start` to `now`, never below the

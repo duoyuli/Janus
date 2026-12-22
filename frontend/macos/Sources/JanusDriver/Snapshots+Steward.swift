@@ -3,6 +3,7 @@ import JanusBase
 import JanusShell
 import JanusState
 import JanusSteward
+import JanusWire
 
 /// The `steward-` commands: the steward's pages, settings and connections driven as the person
 /// uses them.

@@ -11,7 +11,7 @@ package struct ServedTimeline: Equatable {
 
     /// A stretch of someone's work, or of their waiting.
     package struct Segment: Equatable {
-        package enum State: String { case working, waiting, done, failed, cancelled, interrupted }
+        package enum State: String, CaseIterable { case working, waiting, done, failed, cancelled, interrupted }
         /// The subtask it is of, and which try; none for the lead's own work, and no try before one starts.
         package let subtask: String?
         package let attempt: Int?

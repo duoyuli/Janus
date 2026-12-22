@@ -723,9 +723,8 @@ package struct ServedCard {
 }
 
 extension Served.Session {
-    /// What a composer shows and offers, as the server works it out from its session: the state
-    /// in a pill, the buttons, the placeholder (`keys`: add how to paste and send) and whether it
-    /// takes a message.
+    /// What a composer shows and offers, as the server works it out from its session: the state,
+    /// the buttons, the placeholder and whether it takes a message.
     package struct Mode {
         package enum Act: String { case message, interrupt, takeOver, handBack, finish, resumeRun }
         package struct Button { package let act: Act; package let label: String; package let primary: Bool; package let danger: Bool }
@@ -733,7 +732,6 @@ extension Served.Session {
         package let tone: Tone
         package let buttons: [Button]
         package let placeholder: String
-        package let keys: Bool
         package let enabled: Bool
 
         init(_ j: JSON) {
@@ -743,7 +741,6 @@ extension Served.Session {
                 Act(rawValue: b["act"].str).map { Button(act: $0, label: b["label"].str, primary: b["primary"].bool ?? false, danger: b["danger"].bool ?? false) }
             }
             placeholder = j["placeholder"].str
-            keys = j["keys"].bool ?? false
             enabled = j["enabled"].bool ?? false
         }
     }

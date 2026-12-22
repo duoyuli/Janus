@@ -621,7 +621,7 @@ package struct ServedPage {
 
     /// The page's title, as the server names a run of its kind (`title`).
     package var title = ""
-    /// Under the title of a stopped goal nothing can be done in (`subtitle`).
+    /// How a stopped goal nothing can be done in stands, in the title bar (`subtitle`).
     package var subtitle: String?
     /// A consolidation that ended without finishing: what its page says (`unfinished`).
     package var unfinished: String?

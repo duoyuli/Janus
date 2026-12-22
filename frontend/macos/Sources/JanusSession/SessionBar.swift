@@ -73,7 +73,8 @@ package struct SessionBar: View {
                     .accessibilityLabel("\(text) · \(L.dur(Double(ms)))")
             }
         } else {
-            Text(verbatim: text).font(.note).foregroundStyle(Color.dim)
+            // A stopped goal nothing can be done in says so itself.
+            Text(verbatim: st.page.subtitle ?? text).font(.note).foregroundStyle(Color.dim)
         }
     }
 
@@ -122,7 +123,7 @@ package struct SessionBar: View {
 
     private func toggle(_ panel: RunPanel, _ symbol: String, _ label: String) -> some View {
         let on = run.panel == panel
-        return IconButton(symbol: symbol, label: label, color: on ? .ink : .dim) { run.panel = on ? nil : panel }
+        return IconButton(symbol: symbol, label: label, color: on ? .ink : .dim) { run.toggle(panel) }
             .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -156,7 +157,7 @@ package struct SessionBar: View {
 }
 
 /// The projects a loose chat can go into, with what it said and the files it wrote.
-// @project-doc docs/domains/20261120-chats.md#chat_app
+// @project-doc docs/domains/20261120-chats.md#into_project
 struct ProjectChoices: View {
     let run: RecordModel
 
@@ -176,7 +177,7 @@ struct ProjectChoices: View {
 
 /// Bringing others into a chat, or changing who is on a task: the team as it is, to add to and take
 /// from, or one of the presets. What was said stays; a chat becomes a task with its id kept.
-// @project-doc docs/domains/20261120-chats.md#chat_app
+// @project-doc docs/domains/20261120-chats.md#bring_in
 struct CrewPopover: View {
     let run: RecordModel
     @Local private var crew: Crew

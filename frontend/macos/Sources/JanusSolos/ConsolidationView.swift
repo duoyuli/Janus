@@ -28,7 +28,7 @@ package struct ConsolidationView: View {
                 Text(st.page.title).font(.strong)
             }
             HStack(spacing: 6) {
-                SessionCard(run: run, st: st, title: me.name, info: st.session(.member("lead")), target: .member("lead"), chrome: false)
+                SessionCard(run: run, st: st, title: me.name, info: st.session(.member("lead")), target: .member("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .pane()
                 ScrollView {

@@ -105,7 +105,7 @@ extension Snapshots {
                         "cloning": JSON.array(store.sidebar.cloning.map { ["id": JSON($0.id), "name": JSON($0.name), "failed": JSON($0.failed), "line": JSON($0.line), "why": JSON($0.why)] }),
                         // The groups asked to list everything, with what they read.
                         "whole": .object(Dictionary(uniqueKeysWithValues: side.whole.map { g, pager in
-                            (switch g { case .project(let id): id; case .loose: "loose" }, records(pager.records))
+                            (sidebarGroup(g), records(pager.records))
                         }))],
             "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.agents.filter {
                 store.envAuth($0["kind"].str, $0["auth"].str)
@@ -128,7 +128,7 @@ extension Snapshots {
                  "wakes": $0["status"]["wakes"], "when": JSON(LoopText.when($0)), "to": JSON(LoopText.to($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),
             // The steward's page as the app last read it, and the tab shown.
-            "steward": steward.view ?? .null, "stewardTab": JSON(store.stewardTab.rawValue),
+            "steward": steward.view ?? .null, "stewardTab": JSON(store.stewardTab?.rawValue),
             // The connect sheet: the step shown, the connection as the server last said, the
             // preview, what the person wants collected as typed, and why the last request was refused.
             "stewardConnect": steward.stewardConnect.map { c in
@@ -289,11 +289,11 @@ extension Snapshots {
             // skill's usage line and hints.
             "skills": [
                 "autoUpdate": JSON(library.autoUpdateSources),
-                "searched": JSON(Library.searched(library.library)),
+                "searched": JSON(library.library?["skillRouter"]["catalog"].str == "search"),
                 "groups": JSON.array(Library.skillGroups(library.library, skills: library.libraryResources.filter { AppStore.LibraryKind.of($0) == .skill }).map {
                     ["key": JSON(LibraryView.key($0.origin)), "items": JSON.array($0.items.map { $0["name"] })]
                 }),
-                "items": JSON.array(Library.catalogOrder(library.library, skills: library.libraryResources.filter { AppStore.LibraryKind.of($0) == .skill }).map {
+                "items": JSON.array(library.libraryResources.filter { AppStore.LibraryKind.of($0) == .skill }.map {
                     ["name": $0["name"], "sessions": $0["uses"]["sessions"], "usage": JSON(Library.usage($0, now: L.nowMs())),
                      "hints": JSON.array($0["hints"].array.map { $0["kind"] }), "hintText": $0["hintTexts"],
                      "warning": $0["warning"]]
@@ -317,10 +317,10 @@ extension Snapshots {
                         "meta": JSON(a.meta), "newest": JSON(a.newest), "status": JSON(a.status)]
             })
             j["run"] = [
-                "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
+                "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "panel": r.panel.map { JSON(panelPart($0)) } ?? .null,
                 // The window's title over the record's page.
                 "title": JSON(r.state.page.title),
-                // What the run's menu and the workbench header offer, as the server allows at the shown position.
+                // What the run's menu and the page's bar offer, as the server allows at the shown position.
                 "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
                 // The cards waiting on the person, each with the answer its controls would send now,
                 // the needs it still lacks, and whether it can be answered now (what keeps its
@@ -343,9 +343,9 @@ extension Snapshots {
                 "tokenNote": JSON(r.shown.tokenNote),
                 // How much of the run's whole log the app read: none until a page needs it.
                 "log": r.log.map { JSON($0.count) } ?? .null,
-                // The audit page's system rules, kept or not.
+                // The audit log's system rules, kept or not.
                 "audit": JSON.array(r.state.audit.map { ["text": JSON($0.0), "ok": .bool($0.1), "note": JSON($0.2)] }),
-                // The workbench header's status and the members' rows, as drawn.
+                // The bar's status and the members' rows, as drawn.
                 "capsule": JSON(r.shown.capsule.text), "capsuleTone": JSON(r.shown.capsule.tone.rawValue),
                 "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats), "version": JSON($0.version)] }),
                 // The team's posts as drawn in the lead's conversation (kind, by, subtask, text,
@@ -357,27 +357,22 @@ extension Snapshots {
                 }),
                 "topics": .object(r.shown.feed.topics.mapValues { JSON.array($0.map(post)) }),
                 "mentions": JSON(r.shown.feed.mentions.count),
-                "inspector": JSON(String(describing: r.inspector)),
-                "sessionTab": r.sessionTab.map(JSON.init) ?? .null,
                 "jump": r.jump.map { JSON($0.row) } ?? .null,
                 "git": r.shown.page.git.map { g in .object(["from": JSON(g.from), "to": JSON(g.to),
                     "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
                 "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
-                "goalOpen": JSON(r.goalOpen),
                 "chat": JSON(r.isChat), "consolidation": JSON(r.isConsolidation),
                 "proposals": proposals,
                 "artifacts": artifacts,
-                // The inspector's 交付物 under 文件.
+                // What the panel's 产出 lists as delivered and as written.
                 "deliverables": JSON.array(r.shown.page.delivered.map { JSON($0.path) }),
                 "written": JSON.array(r.shown.page.written.map { JSON($0.path) }),
                 // A consolidation's outcome as its page shows it.
                 "consolidated": s.consolidated,
-                // A Loop's page as shown: its Loop, the count in its header and the dispatched runs listed.
+                // A Loop's page as shown: its Loop, and the lines drawn in its session.
                 "loop": r.isLoop ? {
                     let l = loops.loop(ofRun: r.id) ?? .null
                     return ["id": l["id"], "title": l["title"], "phase": l["status"]["phase"], "state": l["state"],
-                            "dispatchedCount": JSON(LoopText.dispatchedCount(l)),
-                            "dispatched": JSON.array(r.loopDispatched.map { ["id": $0["id"], "key": $0["dispatchKey"], "status": $0["status"]] }),
                             // Where each wake starts and ends in its session, with the lines drawn there.
                             "marks": JSON.array(s.session(.member("lead")).evs.filter { [.loopWoke, .loopSlept].contains($0.type) }.map { e in
                                 let text: String = switch s.lines[e.seq] {
@@ -403,7 +398,7 @@ extension Snapshots {
                         "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map { row($0, run: r, st: s) }),
                         // The line under the conversation that the agent is at it (`WorkingLine`).
                         "working": JSON(info.working),
-                        // What the header says of a running turn gone quiet (`QuietNote`), now.
+                        // What a running turn gone quiet says of it, now.
                         "quiet": info.quiet?.line(at: L.nowMs()).map(JSON.init) ?? .null,
                         // The requests waiting above the composer, each with the row of the step it is about,
                         // and the tool calls that say they wait for the person's approval.
@@ -491,7 +486,7 @@ extension Snapshots {
                 // The collaborators' time as the usage section words it, and the numbers behind it.
                 "subtaskTime": JSON(r.usage.words.rows.first { $0.label == L.text("子任务") }?.value),
                 "subtaskMs": ["work": JSON(r.usage.time.workMs), "verify": JSON(r.usage.time.verifyMs), "rework": JSON(r.usage.time.reworkMs)],
-                // The run card's wall-clock time right now, from the same displayed ledger and
+                // The run's wall-clock time right now, from the same displayed ledger and
                 // live judgement as the view: the end-to-end test checks it advances by the
                 // second without new events (docs/operations/20261213-e2e_scenarios.md#scenarios_runs).
                 "elapsedMs": r.elapsedMs(at: L.nowMs()).map { JSON($0) } ?? .null,
@@ -513,6 +508,23 @@ extension Snapshots {
         let found = composers(content)
         if found.isEmpty { return .null }
         return JSON(found.allSatisfy { content.bounds.contains($0.convert($0.bounds, to: content)) })
+    }
+
+    /// A group of the sidebar as the `sidebar` command names it: a project's id, or `loose`.
+    private func sidebarGroup(_ g: SidebarModel.Whole) -> String {
+        switch g { case .project(let id): id; case .loose: "loose" }
+    }
+
+    /// The panel's part as the `page` command names it.
+    func panelPart(_ p: RunPanel) -> String {
+        switch p {
+        case .subtask(let id): "subtask:\(id)"
+        case .member(let id): "member:\(id)"
+        case .changes: "changes"
+        case .plan: "plan"
+        case .files: "files"
+        case .audit: "audit"
+        }
     }
 
     /// A post as the end-to-end test compares it with the server's.
