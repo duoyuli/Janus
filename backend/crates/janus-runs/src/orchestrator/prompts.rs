@@ -244,7 +244,13 @@ pub fn previous_verdict(result: Option<&SubtaskResult>, lang: Lang) -> String {
 /// the findings or its last verdict, and the lead's note.
 pub fn reopen_section(reopen: &Reopen, review: Option<&Review>, lang: Lang) -> String {
     let mut p = review.map(|r| r.section(lang)).unwrap_or_default();
-    if let Reopen::Retry { note: Some(note), .. } = reopen {
+    if let Reopen::Given { .. } = reopen {
+        p.push_str(lang.pick(
+            "\n\n这个子任务原来派给别人，他可能已经做了一部分：先看工作目录里的现状，再接着做。",
+            "\n\nThis subtask was someone else's, who may have done part of it: look at what is in the working directory first, then go on from there.",
+        ));
+    }
+    if let Reopen::Retry { note: Some(note), .. } | Reopen::Given { note: Some(note), .. } = reopen {
         p.push_str(&tr!(lang, "\n\n负责人的说明：{note}", "\n\nThe lead's note: {note}"));
     }
     p
@@ -264,7 +270,8 @@ pub fn continued_prompt(
 ) -> String {
     let id = &def.id;
     let mut p = match reopen {
-        Reopen::Retry { .. } => tr!(
+        // A subtask given to someone starts in a session of theirs, never here.
+        Reopen::Retry { .. } | Reopen::Given { .. } => tr!(
             lang,
             "负责人让你在原来的会话中接着做子任务 {id}（第 {n} 次尝试），之前的上下文和读过的文件都还在。",
             "The lead wants you to go on with subtask {id} in your original session (attempt {n}); the earlier context and the files you read are still here."

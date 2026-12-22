@@ -228,6 +228,24 @@ impl Subtask {
         self.amendments.clear();
     }
 
+    /// Whoever was to do it left the team before it ended: it waits for the lead to give it to
+    /// someone, with its attempts counted afresh and nothing of theirs to go back into.
+    pub fn put_back(&mut self) {
+        self.set_phase(SubtaskPhase::Pending);
+        self.retry_base = self.attempts;
+        self.reopen = None;
+        self.reload = None;
+        self.retry_at = None;
+    }
+
+    /// The lead gives it to `member`, who does it from the start in a session of their own.
+    pub fn give_to(&mut self, member: &str, from: Option<String>, note: Option<String>) {
+        self.member = member.to_string();
+        self.def.member = member.to_string();
+        self.def.continues = None;
+        self.reopen(Reopen::Given { from, note });
+    }
+
     /// A verification checks `target` again: reopened, and after `target` from now on.
     pub fn reverify(&mut self, target: &str) {
         self.reopen(Reopen::Reverify { target: target.to_string() });
@@ -365,6 +383,9 @@ pub enum Reopen {
     /// The lead's `retry`: in which session, with the findings of which verification (`from`), the
     /// lead's note for this round, and whether it revised the instructions or criteria.
     Retry { session: SessionChoice, from: Option<String>, note: Option<String>, revised: bool },
+    /// The lead's `retry` gave it to someone else (`member`): a new session, which learns that
+    /// another began it, with the findings and the note as for a retry.
+    Given { from: Option<String>, note: Option<String> },
     /// The lead retried the subtask this verification checks: it checks the new result again, in
     /// its own last session.
     Reverify { target: String },
@@ -372,7 +393,8 @@ pub enum Reopen {
 
 impl Reopen {
     /// The reopen a `subtask.reopened` event asks for; `None` for one that changes nothing about how
-    /// the next attempt starts (`upstream.retry`).
+    /// the next attempt starts (`upstream.retry`), or that leaves it to be given to someone
+    /// (`member.left`).
     pub fn of_event(d: &Value) -> Option<Reopen> {
         let text = |k: &str| d[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
         match ReopenReason::parse(d["reason"].as_str()?)? {
@@ -383,21 +405,25 @@ impl Reopen {
                 revised: d["description"].is_string() || d["accept"].is_array(),
             }),
             ReopenReason::TargetReworked => Some(Reopen::Reverify { target: text("target")? }),
-            ReopenReason::UpstreamRetry => None,
+            ReopenReason::Reassigned => Some(Reopen::Given { from: text("from"), note: text("note") }),
+            ReopenReason::UpstreamRetry | ReopenReason::MemberLeft => None,
         }
     }
 
     /// What `attempt.started` records about it (`data.reopen`), so the app can say why the attempt
     /// started and on whose findings.
     pub fn record(&self) -> Value {
+        let on_findings = |mut v: Value, from: &Option<String>| {
+            if let Some(f) = from {
+                v["from"] = json!(f);
+            }
+            v
+        };
         match self {
             Reopen::Retry { session, from, .. } => {
-                let mut v = json!({ "reason": ReopenReason::LeadRetry.as_str(), "session": session.as_str() });
-                if let Some(f) = from {
-                    v["from"] = json!(f);
-                }
-                v
+                on_findings(json!({ "reason": ReopenReason::LeadRetry.as_str(), "session": session.as_str() }), from)
             }
+            Reopen::Given { from, .. } => on_findings(json!({ "reason": ReopenReason::Reassigned.as_str() }), from),
             Reopen::Reverify { target } => {
                 json!({ "reason": ReopenReason::TargetReworked.as_str(), "target": target })
             }
@@ -408,6 +434,7 @@ impl Reopen {
     pub fn continues_own_session(&self) -> bool {
         match self {
             Reopen::Retry { session, .. } => *session == SessionChoice::Continue,
+            Reopen::Given { .. } => false,
             Reopen::Reverify { .. } => true,
         }
     }
@@ -482,14 +509,6 @@ pub struct RunState {
 }
 
 impl RunState {
-    /// A subtask waits to start and nothing holds it back: every one it depends on succeeded.
-    /// The scheduler does not end a run while one does.
-    pub(super) fn runnable(&self) -> bool {
-        let succeeded =
-            |id: &String| self.subtasks.iter().any(|t| &t.def.id == id && t.status() == SubtaskStatus::Succeeded);
-        self.subtasks.iter().any(|t| t.status() == SubtaskStatus::Pending && t.def.deps.iter().all(succeeded))
-    }
-
     /// Cancelling is the run's status, not a flag of its own: nothing leaves `Cancelled`.
     pub fn cancelled(&self) -> bool {
         self.status == RecordStatus::Cancelled
@@ -949,7 +968,7 @@ impl Holder for Run {
             return false;
         }
         let st = self.hub.st.lock().unwrap();
-        st.subtasks.iter().any(|t| !t.status().terminal() || t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor))
+        self.going_on(&st) || st.subtasks.iter().any(|t| t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor))
     }
 }
 

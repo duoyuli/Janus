@@ -12,6 +12,7 @@
 - [停滞检测](#watchdog)：修改 `watchdog`、`watch_call`，或调整什么算「没有进展」时阅读。
 - [交付条件](#delivery_conditions)：修改 `execute` 的结果判断时阅读。
 - [Run 状态](#run_statuses)、[用户操作](#user_actions)、[中断与恢复](#recovery)：修改 Run 状态的含义、停止和暂停等操作，或服务重启后的恢复时阅读。
+- [进行中改队伍](#crew_change)：修改任务开始前后怎样加人、减人、改分身数，或离开的人手上的子任务怎么办时阅读。
 - [改名](#record_title)、[撤回消息](#retract)：修改目标 Run 或对话的标题，或撤回消息时阅读。
 
 每个目标 Run 都以负责人用 `/goal` 推进目标开始，子任务全部来自负责人的编排，见[目标模式与共享看板](20261031-goal_mode.md)。和一个 Agent 或一名数字员工的对话不是 Run，而是 Solo（`kind` 为 `chat`），没有看板、调度和交付，规则见[对话](20261120-chats.md)；团队值班的会话也是 Solo（`kind` 为 `loop`），见[团队值班](20261121-loops.md)；本文其余部分说的都是目标 Run。目标 Run 由用户在团队首页提交，或由值班派发，或由[管家](20261206-steward_projects.md#teams)替用户派出（`origin`），三者走同一个[派发队列](#dispatch_queue)。调度循环（`execute`）只负责执行看板上的子任务并判断何时交付。
@@ -89,7 +90,7 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 | `cancelled` | Run 被取消时正在执行 | 是 |
 | `skipped_by_decision` | 被负责人取消（`cancel`）；连带取消的子任务随上游的 `retry` 回到 `pending` | 是 |
 
-这 7 个是调度器写出的状态（`SubtaskStatus`，`backend/crates/janus-model/src/run/status.rs`），合法转移集中在 `SubtaskStatus::can_transition_to`。调度器内部用 `SubtaskPhase` 记录子任务状态，只在某个状态下才有的数据放在这个状态里：`running` 带它当前的尝试，`blocked` 带它在等的失败依赖，`succeeded` 带这次完成的 `subtask.succeeded` 的序号（从定下完成到事件写入之间为空），`skipped_by_decision` 带连带取消它的上游子任务。离开一个状态时这些数据随之消失，不会残留到别的状态。子任务最近一次完成的位置（`last_success_seq`）是历史，返工后仍保留，用来判断下游拿到的是不是旧结果；「现在是否已完成、在哪里完成」只看状态。服务端的视图另外从事件推出几个只用于显示的状态（`SubtaskShown`，`backend/crates/janus-view/src/state.rs`），它们不参与调度：`ready`（`subtask.ready`）、`assigned`（`subtask.assigned`）、`verifying`（`verification.started`）、`verification_failed`（`verification.failed`）、`waiting_for_input`（`question.asked` / `input.requested`）、`waiting_for_approval`（`approval.requested`）；每个子任务连同写好的字和色调（`pill`）发给客户端。等着开工、没有什么挡着它的子任务（依赖都已 `succeeded` 的 `pending`，或等下一次尝试的 `ready`）写它在等什么（看板和验证一行都这样写，`Words::subtask_pill_on`）：任务在做、没暂停时，`pending` 的只在等并发上限或执行者空闲，写「排队中」；任务暂停时写「已暂停」；任务中断或失败时写「等你继续」。依赖没完成的 `pending` 写「等上游」，结束的任务里照调度器的状态写。改变调度器状态的事件（`subtask.succeeded`、`subtask.failed`、`subtask.blocked`、`subtask.unblocked`、`subtask.skipped_by_decision`、`subtask.reopened`）由 `SubtaskStatus::after` 一处换算，重启恢复和视图都用它，所以回放到任一事件时视图和当时调度器的状态一致，只在这之上叠加显示用的状态。应用只读这 13 个值（`SubtaskStatus`，`frontend/macos/Sources/JanusWire/Status.swift`），Run 的状态是 `RecordStatus`；一个状态下能做什么、Run 是否在做都由服务端给出（视图的 `actions`、`active`），应用不自己判断。
+这 7 个是调度器写出的状态（`SubtaskStatus`，`backend/crates/janus-model/src/run/status.rs`），合法转移集中在 `SubtaskStatus::can_transition_to`。调度器内部用 `SubtaskPhase` 记录子任务状态，只在某个状态下才有的数据放在这个状态里：`running` 带它当前的尝试，`blocked` 带它在等的失败依赖，`succeeded` 带这次完成的 `subtask.succeeded` 的序号（从定下完成到事件写入之间为空），`skipped_by_decision` 带连带取消它的上游子任务。离开一个状态时这些数据随之消失，不会残留到别的状态。子任务最近一次完成的位置（`last_success_seq`）是历史，返工后仍保留，用来判断下游拿到的是不是旧结果；「现在是否已完成、在哪里完成」只看状态。服务端的视图另外从事件推出几个只用于显示的状态（`SubtaskShown`，`backend/crates/janus-view/src/state.rs`），它们不参与调度：`ready`（`subtask.ready`）、`assigned`（`subtask.assigned`）、`verifying`（`verification.started`）、`verification_failed`（`verification.failed`）、`waiting_for_input`（`question.asked` / `input.requested`）、`waiting_for_approval`（`approval.requested`）；每个子任务连同写好的字和色调（`pill`）发给客户端。等着开工、没有什么挡着它的子任务（依赖都已 `succeeded` 的 `pending`，或等下一次尝试的 `ready`）写它在等什么（看板和验证一行都这样写，`Words::subtask_pill_on`）：任务在做、没暂停时，`pending` 的只在等并发上限或执行者空闲，写「排队中」；任务暂停时写「已暂停」；任务中断或失败时写「等你继续」。依赖没完成的 `pending` 写「等上游」，做它的人离开了队伍的写「等人接手」，结束的任务里照调度器的状态写。改变调度器状态的事件（`subtask.succeeded`、`subtask.failed`、`subtask.blocked`、`subtask.unblocked`、`subtask.skipped_by_decision`、`subtask.reopened`）由 `SubtaskStatus::after` 一处换算，重启恢复和视图都用它，所以回放到任一事件时视图和当时调度器的状态一致，只在这之上叠加显示用的状态。应用只读这 13 个值（`SubtaskStatus`，`frontend/macos/Sources/JanusWire/Status.swift`），Run 的状态是 `RecordStatus`；一个状态下能做什么、Run 是否在做都由服务端给出（视图的 `actions`、`active`），应用不自己判断。
 
 ### 启动条件
 
@@ -99,6 +100,7 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 - 所有依赖（`deps`）都已 `succeeded`，并且没有被未通过的独立验证挡住（见下文）。
 - 执行者当前没有别的子任务在执行。每个成员实例同一时间只做一个子任务，派给同一实例的子任务排队；团队中配置了 `clones > 1` 的数字员工会展开为多个成员实例，可并行执行不同子任务，见 [Agent、数字员工与团队](20261031-agents_and_employees.md#teams)。
 - 当前正在运行的协作者尝试总数低于 `max_concurrent_attempts`（默认 3，见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)）。超出上限时，已就绪的子任务保持 `pending`，等正在运行的尝试结束后自动启动。负责人从 `orchestrate` 的工具说明里知道上限是几个（说明里写的是这台 Janus 的设置），`wait` 超时时的实时进展把等着开始的子任务分成依赖已满足、在排队的，等上游的，和等自动重试的，分别计数。空出的位置先给就绪的独立验证（带 `verifies` 的子任务），其余按上看板的顺序；先后每一轮现算，不存进数据。验证让上游的问题尽早暴露，不会把普通子任务一直挡住：每个验证对应一个被验证的子任务，只在它完成后才就绪。
+- 执行者还在队伍里。离开了的，子任务一直等到负责人另派，见[进行中改队伍](#crew_change)。
 - Run 没有暂停、没有取消。
 
 依赖失败（失败、取消、阻塞或被跳过）时，下游子任务变为 `blocked`（`subtask.blocked`）。有多个依赖失败时，处理好一个后子任务仍保持 `blocked`，并再写一条 `subtask.blocked` 指向还没处理的依赖。
@@ -174,6 +176,7 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 - **重开一次仍没有进展就暂停**：自动重试的那次尝试（上一次尝试中断后 Janus 自己开的；负责人的 `retry`、服务重启后的继续都不算）里 Agent 没有任何进展（`EventKind::is_agent_progress`：没说话、没思考、没写计划、没调用工具、没交结果）就又断了，问题不会自己消失（凭据失效、网关坏了、持续限流，或文字认不出来的额度用完）。这时子任务不判失败，这次尝试也不计入次数（`retry_base` 加一），子任务留在 `pending`、带着回原会话的 `Reload`（`attempt.failed` 的 `next` 为 `paused`），Janus 暂停 Run（`run.paused`，`actor` 为 `janus`，`to` 为 `user`）。暂停和它的事件在同一把锁里改和写（用户的暂停、继续也一样），事件的先后和内存一致。Run 已经被 Janus 暂停时，又一个会话这样断掉不再写 `run.paused`，只留它的 `attempt.failed`（或 `lead.failed`）；任务页和收件箱的同一条 `run_paused` 列出每个断掉的会话和各自的原因（`board::JanusPause`），用户点一次「继续」它们都回到原会话。判断从事件日志读（`retried_without_progress`），不看错误文本或状态码；一轮出错结束时，Agent 已经发来的更新、还没显示的话和思考、还开着的工具调用先记下再结束（`stream_turn`），说了话、想了一阵、写了计划或调用了工具再断掉的那次不会被当成没有进展；错误文本只用来写给人看的说明（`problem::agent::failed`，例如「登录过期了」），分类不出时写原始错误。正在执行的其他尝试照常跑完。用户处理好后点「继续」（`resume`），子任务回到原会话；它再次没有进展就断掉，Run 再暂停一次。负责人重开后没有进展又断掉时也一样，见[目标模式：失败处理](20261031-goal_mode.md#failures_in_goal_mode)。等待中服务重启时，Run 中断（`data.after` 为 `janus_paused`，`data.causes` 是每个断掉的会话），任务页仍显示 Janus 暂停的原因，收件箱的「已中断」也写明原因，用户处理好后从中断处继续；恢复把 `next` 为 `paused` 的尝试重建为不计次数（`retry_base`）、回原会话。只用在团队的任务上，不做退避，也不自动到点继续。见 [ADR：重开一次仍没有进展就暂停任务](../decisions/20261217-pause_when_retry_makes_no_progress.md)。
 - 用完次数或验证没通过后子任务变为 `failed`（`subtask.failed`），Run 不停下，由负责人在看板上读到后用 `retry`、`amend`（接受没通过验收核对的结果）、`cancel` 处理。负责人已经派出了子任务，不自己接手（见[负责人的职责](20261031-goal_mode.md#lead_role)）。被它阻塞的子任务不需要重新编排。
 - 只有负责人能让结束的子任务再做一次（看板的 [`retry`](../interfaces/20261031-board_mcp.md#retry_tool)）：失败、已取消、被负责人取消的子任务，以及已完成但需要返工的子任务。重试重新给满尝试次数（`subtask.reopened`，`reason: "lead.retry"`），依赖它的 `blocked` 子任务在它成功后自动恢复。用户想重做某个子任务时，给负责人发消息。
+- **换人做**：`retry` 带 `member` 把子任务交给另一个协作者（`reason: "lead.reassign"`），没开始的也可以换。正在执行的要先取消；独立验证和被它验证的工作不能是同一个人做；换了人只能新开会话，提示写明这是从别人手里接过来的，工作目录里可能已有改动。做它的人离开了队伍时必须带 `member`。
 - **会话由负责人每次选择**：`session` 必填，`continue` 回到这个子任务自己上一次的会话，`new` 新开会话（`SessionChoice`）。不设默认值，让负责人每次判断原来的上下文还有没有用。原会话上下文已超过 75% 时，`continue` 当场返回错误，说明占用多少、新会话不记得之前做过什么，让负责人改用 `new` 并在 `note` 里写清这一轮要知道的：做到哪一步、改过哪些文件、还差什么。这样负责人不会误以为执行者还记得之前的工作。一个协作者可以同时有多个会话，每个子任务一个；返工回到的是被返工子任务自己的会话。
 - **返工**：独立验证判定没通过时，Janus 不自动返工，由负责人判断问题出在哪个子任务，用 `retry` 发回原来的执行者，`from` 指向这个验证。验证的判定、没通过的标准和证据、交接说明和风险原样进入提示，负责人只在 `note` 里写自己的判断，不新建子任务。
 - **复审**：被返工的子任务已完成的独立验证，以及 `from`，回到 `pending`，在被返工的子任务完成后重新核对（`subtask.reopened`，`reason: "target.reworked"`）。`from` 验证的不是被返工的子任务（例如问题在上游）时，把被返工的子任务加入 `from` 的依赖。复审回到验证者自己的会话，提示附上它上一轮的判定、被验证子任务这次的结果，以及现在和上一轮的 diff 输出，验收标准仍逐条回答，没受返工影响的可以沿用上一轮的证据；先核对什么、怎样回归由验证者的指令决定。复审期间，因原判定被挡住的下游子任务回到 `pending` 等待；复审通过后开始，再次没通过时重新被挡住。
@@ -255,7 +258,7 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 <a id="delivery_conditions"></a>
 ## 交付条件
 
-调度循环每次唤醒都重新判断结果。「没有可执行子任务」指没有子任务在执行，也没有 `pending` 子任务的依赖已全部成功。因暂停或并发上限而没有启动的子任务仍算可执行：负责人在暂停期间结束时，Run 等用户继续，不会丢下这些子任务直接交付。
+调度循环每次唤醒都重新判断结果。「没有可执行子任务」指没有子任务在执行，也没有执行者还在队伍里、依赖已全部成功的 `pending` 子任务。因暂停或并发上限而没有启动的子任务仍算可执行：负责人在暂停期间结束时，Run 等用户继续，不会丢下这些子任务直接交付。
 
 | 条件 | 结果 |
 | --- | --- |
@@ -269,6 +272,8 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 | 交付或验收时合并不下去，Janus 交给了负责人 | 之后负责人的每一轮结束都再次交付（`merge_stop`，从 `run.merge_handed_back` 推出），交付时合并，直到合并成功；验收时停下的，这期间的交付不因为有没完成的事先不合并（`accepted_unmerged`，用户已经验收过） |
 | 用户暂停或 Janus 暂停（重开后没有进展又断了），且没有子任务在执行 | 暂停 |
 | 其他 | 继续运行 |
+
+做它的人离开了队伍、一直没有另派的子任务不拦着交付：它们和等它们的子任务留在 `pending`，交付时逐个列为风险，也算没完成的事（先告诉负责人一次，worktree 里的结果先不合并）。
 
 子任务失败不会让 Run 停下来等用户；交付前没处理的失败和否决只告诉负责人一次，不拦着交付。负责人结束时还有协作者在等负责人回答的，提问转给用户，见[目标模式与共享看板](20261031-goal_mode.md#question_routing)。
 
@@ -309,12 +314,42 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 - **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
 - **改名**：`rename` 给 Run 另起一个标题，目标不变，见[改名](#record_title)。
 - **额度用完**：`quota` 回答一个 Agent 额度用完以后怎样接着做，见[额度用完](#quota)。
+- **改队伍**：`crew` 加人、减人、改分身数，还没开始时可以整支换掉，见[进行中改队伍](#crew_change)。
 - **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。结果放进过用户的分支或目录之后（worktree 中的 Run 有过 `run.merged` 或 `run.accepted`；不在 worktree 中的 Run 交付过一次，`Runs::result_brought`）`cancel` 返回错误：停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。交付了但结果没进分支（先不合并的 `held`，或合并不下去）时可以停止，停止后可以删除任务。
 - **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的输出、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`starting`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
 
 取消 Run（`run.cancelled`）和取消子任务（`subtask.skipped_by_decision`）在用量账本里的范围不同：前者把取消时刻仍在跑的所有尝试记「已取消」，备注「任务被取消」；后者只影响那个子任务的尝试，备注「负责人取消了这个子任务」，同一个 Run 里其他子任务的尝试保持「未完成」。两者都不改动取消前已经结束的尝试（失败、验证没通过、过期保持原状态），已经上报的用量照常计入。Janus 不为这两类取消写尝试级事件，杀连接后可能还有一条失败事件，也不算真的失败。见[用量口径](../interfaces/20261213-usage.md#usage_accounting)。
 
 子任务的重试、接受和取消由负责人通过看板处理，用户不直接操作子任务；用户可以给负责人发消息提出要求。
+
+<a id="crew_change"></a>
+## 进行中改队伍
+
+用户给目标 Run 换一支[团队](20261031-agents_and_employees.md#teams)（`crew` 操作，`Runs::change_crew`，`backend/crates/janus-runs/src/orchestrator/crew.rs`）。能不能改由 `GoalFacts::allowed` 决定：
+
+| Run 的状态 | 能改什么 |
+| --- | --- |
+| 排队中，或没能开始 | 整支换掉，包括负责人：只改快照的 `who`，开始时按新团队准备。换了负责人时去掉从对话带来的模型和强度（`leadPicks`），新负责人也不再接对话的会话 |
+| 正在准备 | 不能，稍后再试（409） |
+| 进行中、暂停、中断、失败、交付、验收 | 加人、减人、改分身数。负责人不能换：计划和看板都在他的会话里 |
+| 已停止 | 不能：它不会再接着做 |
+
+中断、失败、交付和验收后的 Run 都还能接着做，所以能改；改队伍本身不让它们开始，也不重新打开会话。新团队要合规则，和现在一样时拒绝；新来的人的 Agent 要能用，用不了时什么都不改。
+
+**谁留下、谁离开**（`Sessions::recrew`，`backend/crates/janus-session/src/crew.rs`）：
+
+- 留下的人保持自己的快照：额度用完后换过的 Agent、当时的数字员工版本和职责都不变。
+- 新来的人按现在的设置做快照，Skill 复制进资源包。
+- 减分身时，先去掉没有活的，再去掉手上的子任务还没开始的，最后才是正在做的。
+- 离开的人留在快照里，标着 `left`：之后的会话、名单和派活都不再有他（`Hub::members`），做过的事仍然认得出是谁（`Hub::everyone`）。离开后又回来的人用原来的 id（分身按空着的编号），按现在的设置重新做快照，不回到以前的会话。
+
+**离开的人手上的活**：正在做的子任务立即停下，会话关掉，和排着没开始的一起回到 `pending`（`subtask.reopened`，`reason` 为 `member.left`），不算失败，也不占尝试次数；工作目录里已有的改动留着。它们不自动交给别人：谁合适由负责人判断，用 `retry` 带 `member` 另派，或者取消。被失败的依赖挡住的保持 `blocked`。他后来又回到队伍里、子任务还没另派时，由他接着做。没有别的活时，负责人的 `wait` 当场返回，写明哪些子任务没有人做。
+
+**告诉负责人**：Janus 给他发一条消息，写明谁来了（和协作说明里的名单同一种写法，`member_line`）、谁走了、哪些子任务要另派，请他把新人排进来。加载的旧会话换不了系统层，所以名单的变化靠这条消息；新开的会话直接用新名单。会话开着时照[消息](../interfaces/20261031-events.md#message_flow)的规则送达；交付后闲着时不为它单独开一轮，和用户的下一条消息一起读；Run 不在运行时留到下次打开会话。
+
+**额度用完**：离开的人不再等[额度](#quota)；一条等待里没有人了就了结（`quota.settled`，`members` 为空）。新来的人用的 Agent 正在等额度时，他也停在那条等待里。
+
+改动记一条 `run.crew_changed`，会话页显示一行「队伍改了」。时间线保留离开的人做过的段，没做过事的不再列出。快照、成员和事件在 Run 的状态锁里一起改，调度循环不会把活派给日志里还没有的人；重启后从快照和事件重建，结果相同。
 
 <a id="record_title"></a>
 ## 改名

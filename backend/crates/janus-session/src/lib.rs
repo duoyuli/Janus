@@ -21,6 +21,7 @@ pub mod calls;
 mod checks;
 pub mod config;
 pub mod converse;
+pub mod crew;
 mod ctx;
 pub mod delete;
 pub mod history;
@@ -90,8 +91,8 @@ pub struct Sessions {
     pub checks: checks::CheckState,
     /// 「关于你」, from the steward's wiki.
     about_you: Arc<dyn AboutYouSource>,
-    /// Held while a wait for quota is settled (`settle_quota`).
-    settling: std::sync::Mutex<()>,
+    /// Held while a record's members change (`changing_members`).
+    changing_members: std::sync::Mutex<()>,
     /// What the person said last in a conversation, from the record view.
     said: Arc<dyn SaidSource>,
 }
@@ -116,7 +117,7 @@ impl Sessions {
             seats,
             files: Default::default(),
             checks: Default::default(),
-            settling: Default::default(),
+            changing_members: Default::default(),
             about_you,
             said,
         })

@@ -127,8 +127,15 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                                 why.push_str(&tr!(lang, "，依据 {v} 的意见", " on {v}'s findings"));
                             }
                             if let Some(n) = note {
-                                let n = clip(&n, 300);
-                                why.push_str(&tr!(lang, "；你的说明：{n}", "; your note: {n}"));
+                                why.push_str(&your_note(&n, lang));
+                            }
+                            parts.push(why);
+                        }
+                        Some(Reopen::Given { note, .. }) => {
+                            let mut why =
+                                tr!(lang, "你用 janus.retry 把它交给了 {}", "you gave it to {} with janus.retry", t.member);
+                            if let Some(n) = note {
+                                why.push_str(&your_note(&n, lang));
                             }
                             parts.push(why);
                         }
@@ -137,7 +144,9 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                         }
                         None => {}
                     }
-                    parts.push(if let Some(reload) = &t.reload {
+                    parts.push(if run.unassigned(t) {
+                        run.stands(t).into()
+                    } else if let Some(reload) = &t.reload {
                         match &reload.broke {
                             BrokeOff::Restart => lang.pick(
                                 "Janus 停下时它正在工作，会打开自己原来的会话接着做（Agent 加载不了时新开会话）",
@@ -189,6 +198,11 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
         })
         .collect();
     lines.join("\n")
+}
+
+fn your_note(note: &str, lang: Lang) -> String {
+    let n = clip(note, 300);
+    tr!(lang, "；你的说明：{n}", "; your note: {n}")
 }
 
 /// What a lead in a new session after a restart or a failure is told, in its collaboration text: its old session is gone,

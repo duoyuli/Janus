@@ -7,6 +7,7 @@
 //! (`said`). What a chat's record keeps is the chat's (`crate::chat`).
 
 pub mod actor;
+pub mod crew;
 pub mod events;
 pub mod facts;
 pub mod glance;

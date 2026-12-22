@@ -15,6 +15,7 @@ use crate::orchestrator::changes::*;
 use crate::orchestrator::prompts::*;
 use crate::orchestrator::*;
 use anyhow::Result;
+use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
@@ -33,6 +34,7 @@ use janus_model::session::status::StatusNote;
 use janus_session::Cancelled;
 use janus_session::Ctx;
 use janus_session::Hold;
+use janus_session::Member;
 use janus_session::Msg;
 use janus_session::OpenSession;
 use janus_session::Owner;
@@ -743,23 +745,20 @@ impl std::error::Error for GoalRefused {}
 /// One line per collaborator, as the lead is told about them: who it is and what it is responsible
 /// for. The lead picks assignees by responsibility alone; agent, model and permission mode stay out.
 pub fn member_lines(run: &Run) -> String {
-    let lines: Vec<String> = run
-        .hub
-        .members()
-        .iter()
-        .filter(|m| !m.lead)
-        .map(|m| {
-            let duty = m.duty.trim();
-            let duty = if duty.is_empty() { run.hub.lang.pick("未填写", "Unspecified") } else { duty };
-            let (id, name) = (&m.id, &m.name);
-            tr!(run.hub.lang, "- {id}：{name} · 职责：{duty}", "- {id}: {name} · Duty: {duty}")
-        })
-        .collect();
+    let lines: Vec<String> =
+        run.hub.members().iter().filter(|m| !m.lead).map(|m| member_line(m, run.hub.lang)).collect();
     if lines.is_empty() {
         run.hub.lang.pick("- 没有协作者，自己完成全部工作。", "- No collaborators. Complete the work yourself.").into()
     } else {
         lines.join("\n")
     }
+}
+
+/// A collaborator as the lead is told about it.
+pub fn member_line(m: &Member, lang: Lang) -> String {
+    let duty = m.duty.trim();
+    let duty = if duty.is_empty() { lang.pick("未填写", "Unspecified") } else { duty };
+    tr!(lang, "- {}：{} · 职责：{duty}", "- {}: {} · Duty: {duty}", m.id, m.name)
 }
 
 /// The `/goal` text: the user's goal alone (Claude Code judges completion against it), within

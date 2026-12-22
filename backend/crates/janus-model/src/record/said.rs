@@ -4,6 +4,7 @@
 use crate::json::text;
 use crate::pending::Approval;
 use crate::record::Actor;
+use crate::record::crew::CrewChanged;
 use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::record::quota::{Moved, RanOut, Settled};
@@ -48,6 +49,7 @@ pub fn said(e: &Event, l: Lang) -> String {
             let lead = members.iter().find(|m| m["lead"] == true).map(|m| text(&m["name"])).unwrap_or_default();
             tr!(l, "拉人进来，{lead} 当负责人", "Others brought in; {lead} leads")
         }
+        EventKind::RunCrewChanged => CrewChanged::deserialize(d).map_or_else(|_| e.text.clone(), |c| c.text(l)),
         // Janus's own pause: who broke off again; the person's own reads as written.
         EventKind::RunPaused if e.actor() == Actor::Janus => {
             let raw = clip(&text(&d["error"]), 120);

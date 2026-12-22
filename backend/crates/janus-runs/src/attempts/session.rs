@@ -8,6 +8,7 @@ use janus_agents::usage::Context;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
 use janus_kernel::records::RecordsDb;
+use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_session::Member;
 use janus_session::acp::client::AcpConn;
@@ -34,7 +35,8 @@ wire_enum! {
         LoadFailed = "load_failed",
         /// The subtask to continue never opened a session (for example cancelled before it started).
         NoSession = "no_session",
-        /// Its member changed to an Agent the session does not go on on (`Sessions::bring_session`).
+        /// Its member changed to an Agent the session does not go on on, or left the team and came
+        /// back (`Sessions::bring_session`).
         OtherAgent = "other_agent",
     }
 }
@@ -69,8 +71,8 @@ impl Fallback {
             Fallback::Unsupported => lang.pick("这个 Agent 不支持加载会话", "this agent cannot load sessions"),
             Fallback::LoadFailed => lang.pick("加载失败", "loading failed"),
             Fallback::OtherAgent => lang.pick(
-                "成员换了 Agent，原来的会话接不上",
-                "its member is on another agent, where the session cannot go on",
+                "成员换过 Agent 或离开过队伍，原来的会话接不上",
+                "its member changed agents or left the team since, so the session cannot go on",
             ),
             Fallback::NoSession => lang.pick("它从来没开过会话", "it never opened a session"),
         }
@@ -122,7 +124,7 @@ impl Runs {
         if let Some(reload) = reload {
             return Some(SessionResume::BrokeOff(reload));
         }
-        let follow = |from: &str| match self.last_subtask_session(&run.hub.id, from) {
+        let follow = |from: &str| match self.last_subtask_session(&run.hub.id, from, &self.assignee(run, from)) {
             Some(session) => SessionResume::Followup { from: from.to_string(), session },
             None => SessionResume::Missing { from: from.to_string() },
         };
@@ -225,15 +227,17 @@ impl Runs {
         Ok(Opened { session, resumed, handed_over, followup_from, continuation, brought })
     }
 
-    /// Last non-empty ACP `sessionId` opened for `subtask` in this run.
-    pub fn last_subtask_session(&self, run_id: &str, subtask: &str) -> Option<String> {
+    /// Last non-empty ACP `sessionId` that `member`, who does `subtask` now, opened for it in this
+    /// run; the sessions of someone who had it before are not theirs to go back into.
+    pub fn last_subtask_session(&self, run_id: &str, subtask: &str, member: &str) -> Option<String> {
+        let member = Actor::of(member);
         janus_base::config::logged(
             self.k.db.events_of(run_id, EventKind::AttemptStarted, 0),
             "reading a subtask's last session",
         )?
         .into_iter()
         .rev()
-        .filter(|e| e.subtask.as_deref() == Some(subtask))
+        .filter(|e| e.subtask.as_deref() == Some(subtask) && e.to().as_ref() == Some(&member))
         .find_map(|e| e.data?["session"].as_str().filter(|s| !s.is_empty()).map(str::to_owned))
     }
 

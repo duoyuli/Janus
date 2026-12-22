@@ -15,6 +15,7 @@ use janus_model::record::Actor;
 use janus_model::who::{MAX_CLONES, One, Seat, Team};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +56,23 @@ pub struct Member {
     /// Whether the employee may propose digital employees, as it was when the run started: a chat
     /// with such a member gets `propose_employees`.
     pub propose_employees: bool,
+    /// The Agent it is in the team as, for an Agent itself: `agent` is what it runs on now, which
+    /// may be another (`Sessions::settle_quota`). `None` for a digital employee.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_agent: Option<String>,
+    /// It left the goal run's team (`Sessions::recrew`): kept for what it did, with nothing more to do.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
+}
+
+impl Member {
+    /// Whether it is `one`, or one of its clones.
+    pub fn is(&self, one: &One) -> bool {
+        match one {
+            One::Employee(id) => self.employee == *id,
+            One::Agent(id) => self.own_agent.as_ref() == Some(id),
+        }
+    }
 }
 
 impl Sessions {
@@ -107,6 +125,8 @@ impl Sessions {
             employee_version: self.k.db.employee_version(&employee.id)?,
             agent_name: agent.name,
             propose_employees: employee.propose_employees,
+            own_agent: employee.id.is_empty().then(|| agent_id.into()),
+            left: false,
         })
     }
 
@@ -128,7 +148,11 @@ impl Sessions {
 
     /// The members of `team`, when each one's agent can run now.
     pub fn startable_members(&self, team: &Team) -> Result<Vec<Member>> {
-        let members = self.members_for(team)?;
+        self.startable(self.members_for(team)?)
+    }
+
+    /// `members`, when each one's agent can run now.
+    pub(crate) fn startable(&self, members: Vec<Member>) -> Result<Vec<Member>> {
         for m in &members {
             self.spec_for(&m.agent)?;
         }
@@ -146,7 +170,15 @@ impl Sessions {
         if let Some(why) = self.library.cannot_lead(&team.lead)? {
             bail!("{why}，请换一个负责人");
         }
-        let mut taken: std::collections::HashSet<String> = Actor::RESERVED.iter().map(|w| w.to_string()).collect();
+        self.newcomers(team, &[])
+    }
+
+    /// The members `team` has places for beyond those of `now` still in it, each a digital employee
+    /// or Agent as it is today. Their ids are nobody else's in `now`, those who left included: only
+    /// the same person comes back under the id they had.
+    pub(crate) fn newcomers(&self, team: &Team, now: &[Member]) -> Result<Vec<Member>> {
+        let mut taken: HashSet<String> = Actor::RESERVED.iter().map(|w| w.to_string()).collect();
+        let others = |id: &str, who: &One| now.iter().any(|m| m.id == id && !m.is(who));
         // An id for each: as it is unless it is taken, by a word of the log or someone before it.
         let mut own_id = |who: &One| {
             let kind = match who {
@@ -154,7 +186,7 @@ impl Sessions {
                 One::Agent(_) => "agent",
             };
             let mut id = who.id().to_string();
-            while !taken.insert(id.clone()) {
+            while others(&id, who) || !taken.insert(id.clone()) {
                 id = format!("{id}-{kind}");
             }
             id
@@ -167,27 +199,34 @@ impl Sessions {
         let mut members = vec![];
         for (seat, base_id) in seats {
             let lead = seat.who == team.lead;
+            let clones = if lead { 1 } else { seat.clones.clamp(1, MAX_CLONES) } as usize;
+            let here: Vec<&Member> = now.iter().filter(|m| !m.left && m.is(&seat.who)).collect();
+            if here.len() >= clones {
+                continue;
+            }
             let mut person = self.library.person(&seat.who)?;
             if person.duty.is_empty() {
                 person.duty = seat.job.clone();
             }
             let base = self.employee_member(&person, &library, lead)?;
-            let clones = if lead { 1 } else { seat.clones.clamp(1, MAX_CLONES) };
-            for k in 1..=clones {
-                let (id, name) = if lead {
-                    (Actor::Lead.to_string(), base.name.clone())
-                } else if clones == 1 {
-                    (base_id.clone(), base.name.clone())
-                } else {
-                    let mut candidate = format!("{base_id}-{k}");
-                    let mut n = 2usize;
-                    while !taken.insert(candidate.clone()) {
-                        candidate = format!("{base_id}-{k}-{n}");
-                        n += 1;
-                    }
-                    (candidate, format!("{} #{k}", base.name))
-                };
-                members.push(Member { id, name, ..base.clone() });
+            if lead || clones == 1 {
+                let id = if lead { Actor::Lead.to_string() } else { base_id };
+                members.push(Member { id, ..base });
+                continue;
+            }
+            // The numbers nobody has: one who was alone until now is the first.
+            let numbered = |k: usize| format!("{} #{k}", base.name);
+            let free = (1..)
+                .filter(|&k| !here.iter().any(|m| m.name == numbered(k) || k == 1 && m.name == base.name))
+                .take(clones - here.len());
+            for k in free {
+                let mut id = format!("{base_id}-{k}");
+                let mut n = 2usize;
+                while others(&id, &seat.who) || here.iter().any(|m| m.id == id) || !taken.insert(id.clone()) {
+                    id = format!("{base_id}-{k}-{n}");
+                    n += 1;
+                }
+                members.push(Member { id, name: numbered(k), ..base.clone() });
             }
         }
         Ok(members)

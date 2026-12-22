@@ -195,8 +195,8 @@ impl Holding {
         }
     }
 
-    /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken,
-    /// each with the picture its digital employee has now (`pictures`, by id; one deleted since
+    /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken
+    /// but for those who left, each with the picture its digital employee has now (`pictures`, by id; one deleted since
     /// shows its initials); while a goal waits to be set up, whom it was given to.
     fn people_of(&self, snapshot: &Value, pictures: &HashMap<String, String>) -> Vec<Face> {
         let Some(members) = snapshot["members"].as_array() else {
@@ -205,7 +205,7 @@ impl Holding {
             let crew = who.and_then(|who| self.library.crew(&who).ok());
             return crew.iter().flat_map(|c| c.people()).map(|one| self.library.face(&one)).collect();
         };
-        let mut members: Vec<&Value> = members.iter().collect();
+        let mut members: Vec<&Value> = members.iter().filter(|m| m["left"] != true).collect();
         members.sort_by_key(|m| m["lead"] != true);
         members
             .into_iter()

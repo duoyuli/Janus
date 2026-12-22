@@ -174,10 +174,12 @@ impl Words {
     }
 
     /// An attempt's status pill.
-    pub fn attempt_pill(&self, s: super::AttemptShown) -> Pill {
+    pub fn attempt_pill(&self, a: &super::AttemptView) -> Pill {
         use super::AttemptShown::*;
         let l = self.lang;
-        let (text, tone) = match s {
+        let (text, tone) = match a.status {
+            // Its session was stopped under it.
+            Running if a.end.is_some() => (l.pick("已停下", "Stopped"), Tone::Gray),
             Running => (l.pick("进行中", "In Progress"), Tone::Blue),
             Succeeded => (l.pick("成功", "Succeeded"), Tone::Green),
             Failed => (l.pick("失败", "Failed"), Tone::Red),
@@ -217,7 +219,8 @@ impl Words {
     /// concurrency cap, or its member finishing another subtask), 「排队中」; in a paused run, the
     /// pause, 「已暂停」; in a run interrupted or failed, the person continuing it, 「等你继续」. In a
     /// finished run nothing starts it, so it keeps the scheduler's word. One whose member's Agent (or
-    /// the lead's) is out of quota waits for that, 「等额度」.
+    /// the lead's) is out of quota waits for that, 「等额度」; one whose member left the team, for
+    /// someone to do it, 「等人接手」.
     pub fn subtask_pill_on(&self, st: &RunState, t: &super::SubtaskView) -> Pill {
         use super::SubtaskShown;
         use janus_model::record::status::RecordStatus;
@@ -230,6 +233,9 @@ impl Words {
         };
         let pill = |text: &str| Pill { text: text.into(), tone: Tone::Gray };
         match st.run.status {
+            _ if t.status.is_waiting_to_start() && st.left.contains(&t.member) => {
+                Pill { text: l.pick("等人接手", "Unassigned").into(), tone: Tone::Amber }
+            }
             _ if !waiting => self.subtask_pill(t.status),
             Some(RecordStatus::Running) if st.run.paused => pill(l.pick("已暂停", "Paused")),
             _ if st.waits_for_quota(&t.member) => {
@@ -251,7 +257,7 @@ impl Words {
             t.pill = Some(pill);
             t.attempt_label = self.attempt_label(t.attempts.len());
             for a in &mut t.attempts {
-                a.pill = Some(self.attempt_pill(a.status));
+                a.pill = Some(self.attempt_pill(a));
             }
         }
     }

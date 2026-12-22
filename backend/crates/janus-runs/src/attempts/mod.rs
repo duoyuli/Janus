@@ -185,7 +185,7 @@ impl Runs {
                     // lead reopened whose session never opened starts as the lead asked (`reopen`).
                     if matches!(next, AfterFailure::Retry | AfterFailure::Paused | AfterFailure::Quota)
                         && t.reopen.is_none()
-                        && let Some(session) = self.last_subtask_session(&run.hub.id, id)
+                        && let Some(session) = self.last_subtask_session(&run.hub.id, id, &member)
                     {
                         t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held });
                     }
@@ -526,7 +526,9 @@ impl Runs {
         let lang = run.hub.lang;
         let describe = |u: &Subtask| upstream_entry(&st, u, lang);
         let from = match &reopen {
-            Some(Reopen::Retry { from: Some(v), .. }) => st.subtasks.iter().find(|x| &x.def.id == v),
+            Some(Reopen::Retry { from: Some(v), .. } | Reopen::Given { from: Some(v), .. }) => {
+                st.subtasks.iter().find(|x| &x.def.id == v)
+            }
             _ => None,
         };
         let (upstream, mut handoffs): (Vec<String>, Vec<Value>) =
@@ -535,7 +537,7 @@ impl Runs {
         // `retry` refuses a `from` this subtask depends on, so it is never among the upstream.
         handoffs.extend(from.map(|v| describe(v).1));
         let review = match &reopen {
-            Some(Reopen::Retry { .. }) => from.map(|v| describe(v).0).map(Review::Findings),
+            Some(Reopen::Retry { .. } | Reopen::Given { .. }) => from.map(|v| describe(v).0).map(Review::Findings),
             Some(Reopen::Reverify { target }) => {
                 st.subtasks.iter().find(|x| &x.def.id == target).map(|vt| Review::Recheck {
                     own: previous_verdict(t.result.as_ref(), lang),

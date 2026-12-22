@@ -362,7 +362,7 @@ async fn a_rework_survives_a_restart() {
             .db
             .insert_event(&janus_agents::testkit::event_from_json(
                 id,
-                &json!({"seq":i+1,"ts":now_ms(),"type":kind,"subtask":subtask,"actor":"m1","data":data}),
+                &json!({"seq":i+1,"ts":now_ms(),"type":kind,"subtask":subtask,"actor":"m1","to":"m1","data":data}),
             ))
             .unwrap();
     }

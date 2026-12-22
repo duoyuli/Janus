@@ -32,14 +32,14 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     );
     assert_eq!(app.k.db.queued_runs().unwrap(), [second.clone(), third.clone()], "oldest first");
 
-    // A queued run can only start now or be cancelled, and the clients read the same rule from
+    // A queued run can only start now, get another team or be cancelled, and the clients read the same rule from
     // its view; the run at work is paused or stopped, not deleted.
     let ok = |run: &str| -> Vec<&'static str> {
         let view = app.pages.record_view(run, None, Lang::En, Layout::default()).unwrap().unwrap();
         view.actions.iter().filter(|(_, a)| a.ok).map(|(op, _)| *op).collect()
     };
-    assert_eq!(ok(&second), ["cancel", "delete", "start"]);
-    assert_eq!(ok(&first), ["cancel", "pause"], "it is not paused, so it does not resume");
+    assert_eq!(ok(&second), ["cancel", "crew", "delete", "start"]);
+    assert_eq!(ok(&first), ["cancel", "crew", "pause"], "it is not paused, so it does not resume");
     let view = app.pages.record_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.holding.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();

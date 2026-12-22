@@ -1,5 +1,5 @@
-//! Before a round is delivered: the failures and the rejecting verifications the lead left on the
-//! board are told to it once. It decides what to do about them (L-25); whatever it does, the
+//! Before a round is delivered: the failures, the rejecting verifications and the subtasks with
+//! nobody to do them the lead left on the board are told to it once. It decides what to do about them (L-25); whatever it does, the
 //! delivery follows the turn that answers, with what is still unresolved listed as risks.
 
 use super::lifecycle::round_subtasks;
@@ -11,13 +11,18 @@ use janus_kernel::records::RecordsDb;
 enum Unresolved {
     /// It failed, and nobody retried, amended or cancelled it.
     Failed,
+    /// It waits for someone to do it: whoever was to left the team.
+    Nobody,
     /// A verification that still stands on `Rejected` or `Inconclusive` for `target` (one being
     /// checked again is not finished, so it does not count).
     Verdict { target: String, verdict: Verdict },
 }
 
 impl Unresolved {
-    fn of(t: &Subtask) -> Option<Unresolved> {
+    fn of(run: &Run, t: &Subtask) -> Option<Unresolved> {
+        if run.unassigned(t) {
+            return Some(Unresolved::Nobody);
+        }
         if t.status() == SubtaskStatus::Failed {
             return Some(Unresolved::Failed);
         }
@@ -31,8 +36,8 @@ impl Unresolved {
 }
 
 impl Runs {
-    /// Deliver `run`'s round, unless it is the round's first time here and it leaves failures or
-    /// rejections unresolved: then the lead is told them and the delivery waits for its turn.
+    /// Deliver `run`'s round, unless it is the round's first time here and it leaves some
+    /// unresolved: then the lead is told them and the delivery waits for its turn.
     /// Returns whether it delivered. The scheduler and a round after delivery both come here;
     /// recovering a delivery and settling a round without a report do not.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
@@ -46,13 +51,13 @@ impl Runs {
 
     /// Tell the lead what its round leaves unresolved, once a round (`run.delivery_held` since the
     /// last delivery), while its session is open and the person did not end its turn. Returns
-    /// whether it did. A board with nothing failed or rejected reads no events. In a worktree the
+    /// whether it did. A board with nothing unresolved reads no events. In a worktree the
     /// work not on the branch yet counts, since the last merge-back: what an earlier delivery
     /// held off the branch still holds this one (`unfinished_to_bring`), and the lead hears it.
     fn tell_unresolved(&self, run: &Run) -> bool {
         {
             let st = run.hub.st.lock().unwrap();
-            if st.main.sid().is_none() || !st.subtasks.iter().any(|t| Unresolved::of(t).is_some()) {
+            if st.main.sid().is_none() || !st.subtasks.iter().any(|t| Unresolved::of(run, t).is_some()) {
                 return false;
             }
         }
@@ -77,7 +82,7 @@ impl Runs {
             let title = |id: &str| st.subtasks.iter().find(|t| t.def.id == id).map_or("", |t| t.def.title.as_str());
             st.subtasks
                 .iter()
-                .filter_map(|t| Some((t, Unresolved::of(t)?)))
+                .filter_map(|t| Some((t, Unresolved::of(run, t)?)))
                 .filter(|(t, u)| {
                     round.contains(t.def.id.as_str())
                         || matches!(u, Unresolved::Verdict { target, .. } if round.contains(target.as_str()))
@@ -86,6 +91,11 @@ impl Runs {
                     let (id, name) = (&t.def.id, &t.def.title);
                     let line = match u {
                         Unresolved::Failed => tr!(lang, "- {id}「{name}」：失败了", "- {id} \"{name}\": failed"),
+                        Unresolved::Nobody => tr!(
+                            lang,
+                            "- {id}「{name}」：没有人做，用 janus.retry 带上 member 另派，或者取消",
+                            "- {id} \"{name}\": nobody does it; give it to someone with janus.retry and member, or cancel it"
+                        ),
                         Unresolved::Verdict { target, verdict } => {
                             let (of, label) = (title(&target), verdict.label_in(lang));
                             tr!(
@@ -126,7 +136,7 @@ impl Runs {
             ev(
                 EventKind::RunDeliveryHeld,
                 Actor::Janus,
-                format!("交付前把这一轮没处理的失败和否决告诉负责人：{}", ids.join("、")),
+                format!("交付前把这一轮没处理的事告诉负责人：{}", ids.join("、")),
             )
             .to(Actor::Lead)
             .data(json!({ "subtasks": ids })),

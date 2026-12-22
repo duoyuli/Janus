@@ -66,12 +66,13 @@ const SHOWN: &[EventKind] = &[
 ];
 
 /// Janus's own events that belong in the lead's conversation: the run it works on, where a chat
-/// went on (in a project, with others brought in), a Loop's wakes, and an Agent of the record out of
+/// went on (in a project, with others brought in), its team changed, a Loop's wakes, and an Agent of the record out of
 /// quota until its members go on.
 const LEAD_MARKS: &[EventKind] = &[
     EventKind::RunCreated,
     EventKind::RunInProject,
     EventKind::RunCrew,
+    EventKind::RunCrewChanged,
     EventKind::LoopWoke,
     EventKind::LoopSlept,
     EventKind::LoopFailed,
@@ -457,12 +458,14 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
         }
     } else {
         let done = st.run.is_done();
+        // Nobody who left the team gets a message.
+        let gone = st.left.contains(a);
         Facts {
             open: st.subtasks.iter().any(|t| t.member == a && t.session.is_some()) || (lead && working),
             human: turn.person,
             idle: turn.idle,
-            resume: matches!(status, Some(RecordStatus::Interrupted | RecordStatus::Failed)),
-            leave: !(done || status == Some(RecordStatus::Cancelled)),
+            resume: !gone && matches!(status, Some(RecordStatus::Interrupted | RecordStatus::Failed)),
+            leave: !(gone || done || status == Some(RecordStatus::Cancelled)),
             converse: lead && done,
             chat: false,
         }

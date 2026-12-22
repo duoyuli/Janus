@@ -2,6 +2,7 @@
 //! run, the same record with everything said, and its lead starts from the chat.
 
 use super::*;
+use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_library::project::ProjectInput;
 use janus_model::record::{RecordKind, SoloKind};
@@ -136,7 +137,8 @@ async fn another_lead_reads_what_was_said() {
 }
 
 /// Refused, the chat stays as it was, its session open: a temporary chat, one nothing was said in,
-/// a team with no one but the lead or a lead who cannot, and a goal run already.
+/// a team with no one but the lead or a lead who cannot. A goal run already gets another team, not
+/// another lead.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_that_cannot_take_others_stays_a_chat() {
     let h = harness("crew-refused", &[("lead", false), ("m1", true)], json!({}));
@@ -160,8 +162,18 @@ async fn a_chat_that_cannot_take_others_stays_a_chat() {
         assert_eq!(h.app.k.db.record(id).unwrap().unwrap().kind, RecordKind::Solo(SoloKind::Chat));
     }
     let run = new_run(&h.app, "一件事").await;
-    let (status, said) =
-        post(&h.app, &format!("/api/runs/{run}/actions"), json!({ "type": "crew", "team": pair("lead") })).await;
-    assert_eq!(status, 400, "{said}");
+    wait_live(&h.app, &run).await;
+    let crew = |team: Value| {
+        let (app, path) = (h.app.clone(), format!("/api/runs/{run}/actions"));
+        async move { post(&app, &path, json!({ "type": "crew", "team": team })).await }
+    };
+    let (status, said) = crew(json!({ "lead": { "employee": "m1" }, "seats": pair("m1")["seats"] })).await;
+    assert!(status == 400 && said.to_string().contains("负责人还是「lead」"), "{status} {said}");
+    let more =
+        json!({ "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1", "clones": 2 }] });
+    assert_eq!(crew(more).await, (200, json!({ "ok": true, "owner": "run" })));
+    let view = h.app.pages.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+    let view = serde_json::to_string(&view).unwrap();
+    assert!(view.contains("队伍改了") && view.contains("负责人会把新人排进来"), "{view}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

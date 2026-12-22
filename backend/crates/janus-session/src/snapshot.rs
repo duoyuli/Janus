@@ -31,7 +31,8 @@ pub struct RecordSnapshot {
     /// What a goal run's team was called when it was set up; `None` for a Solo.
     #[serde(default)]
     pub team: Option<TeamOf>,
-    /// Who works in it, taken when it is set up; `None` while a goal run waits to be.
+    /// Who works in it, taken when it is set up, and those who left since (`Member::left`); `None`
+    /// while a goal run waits to be.
     #[serde(default)]
     pub members: Option<Vec<Member>>,
     /// Whether its directory was a git repository when it was set up, and the commit it started on.
@@ -150,7 +151,7 @@ impl RecordSnapshot {
         self.members.is_some()
     }
 
-    /// Its members; none before it is set up.
+    /// Everyone who works or worked in it; none before it is set up.
     pub fn members(&self) -> &[Member] {
         self.members.as_deref().unwrap_or_default()
     }

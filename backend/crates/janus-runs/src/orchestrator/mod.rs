@@ -8,7 +8,7 @@
 //! is the lead's conversation after delivery, `parking` says when a lead's session may close,
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
 //! results, `changes` keeps what the work changed, `merge` brings a worktree's result back,
-//! `actions` applies what the person does to a run, and `recovery` resumes runs and recovers them
+//! `actions` applies what the person does to a run, `crew` changes its team, and `recovery` resumes runs and recovers them
 //! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
 //! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `engine::holding`.
 
@@ -47,6 +47,7 @@ use tokio::sync::Notify;
 pub mod actions;
 pub mod changes;
 pub mod conversation;
+mod crew;
 mod edits;
 mod lifecycle;
 pub mod merge;
@@ -125,6 +126,6 @@ impl Runs {
 
     /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
     pub fn usage_names(run: &Run) -> janus_agents::usage::Names {
-        run.hub.members().iter().map(|m| (m.id.clone(), m.name.clone())).collect()
+        run.hub.everyone().iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

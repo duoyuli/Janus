@@ -33,6 +33,7 @@ use harness::*;
 mod actions;
 mod board_rules;
 mod collaboration;
+mod crew;
 mod delivery;
 mod evidence;
 mod lead;

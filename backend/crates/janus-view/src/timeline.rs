@@ -178,7 +178,9 @@ impl TimelineFold {
             let how = match e.kind() {
                 _ if doing.is_some() => SegmentState::Done,
                 EventKind::AttemptFailed => SegmentState::Failed,
-                EventKind::RunCancelled | EventKind::SubtaskSkippedByDecision => SegmentState::Cancelled,
+                EventKind::RunCancelled | EventKind::SubtaskSkippedByDecision | EventKind::SubtaskReopened => {
+                    SegmentState::Cancelled
+                }
                 EventKind::RunInterrupted | EventKind::RunFailed | EventKind::RunRecovered => SegmentState::Interrupted,
                 _ => SegmentState::Done,
             };
@@ -504,7 +506,10 @@ impl TimelineFold {
             true => (now + (now - from) / 10).max(from + SHORTEST),
             false => last.unwrap_or(st.run.now).max(from + 1000),
         };
-        let mut tracks: Vec<Track> = words.members.iter().map(|(id, _)| self.track(id, words, cut)).collect();
+        // One who left is there for what they did.
+        let shown = |id: &String| !st.left.contains(id) || self.tracks.contains_key(id);
+        let members = words.members.iter().map(|(id, _)| id).filter(|id| shown(id));
+        let mut tracks: Vec<Track> = members.map(|id| self.track(id, words, cut)).collect();
         // The lead is first in every snapshot; members only the log names come last.
         let known = |id: &str| words.members.iter().any(|(m, _)| m == id);
         tracks.extend(self.tracks.keys().filter(|id| !known(id)).map(|id| self.track(id, words, cut)));

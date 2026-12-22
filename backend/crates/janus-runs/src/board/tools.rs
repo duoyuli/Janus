@@ -51,8 +51,8 @@ impl LeadTool {
             "reply: answer a collaborator's question, or add instructions to a running subtask.",
         ),
         (
-            "retry、cancel：让结束的子任务返工；取消不再需要的子任务。",
-            "retry, cancel: send an ended subtask back for rework; cancel a subtask no longer needed.",
+            "retry、cancel：让结束的子任务返工，或把子任务交给别人；取消不再需要的子任务。",
+            "retry, cancel: send an ended subtask back for rework, or give one to someone else; cancel a subtask no longer needed.",
         ),
         (
             "amend：修订已完成子任务的结论，让下游用修订后的；或接受没完全达标但可以接受的结果。",
@@ -109,8 +109,8 @@ impl LeadTool {
             }),
             LeadTool::Retry => json!({
                 "description": t(
-                    "让一个已经结束的子任务再做一次，重新给满尝试次数：失败或已取消的，或者已完成但需要返工的（例如独立验证判定没通过）。每次都要选会话：continue 回到这个子任务原来的会话，上下文都在；new 新开一个会话。完成后，这个子任务的独立验证和 from 指向的验证重新验证新的结果。被它阻塞的子任务在它成功后自动继续，因它被取消的子任务一并恢复。",
-                    "Run an ended subtask again with a full set of attempts: one that failed or was cancelled, or a finished one that needs rework (for example after a verification rejected it). Choose the session each time: continue goes back into the subtask's own session with all its context; new opens a fresh one. Once it is done, its verifications and the one named in from check the new result again. Subtasks blocked on it continue once it succeeds, and those cancelled because of it come back."
+                    "让一个已经结束的子任务再做一次，重新给满尝试次数：失败或已取消的，或者已完成但需要返工的（例如独立验证判定没通过）。每次都要选会话：continue 回到这个子任务原来的会话，上下文都在；new 新开一个会话。完成后，这个子任务的独立验证和 from 指向的验证重新验证新的结果。被它阻塞的子任务在它成功后自动继续，因它被取消的子任务一并恢复。带上 member 把它交给另一个协作者：原来的人做不了，或者已经离开队伍；没开始的也可以换人，正在执行的先取消。",
+                    "Run an ended subtask again with a full set of attempts: one that failed or was cancelled, or a finished one that needs rework (for example after a verification rejected it). Choose the session each time: continue goes back into the subtask's own session with all its context; new opens a fresh one. Once it is done, its verifications and the one named in from check the new result again. Subtasks blocked on it continue once it succeeds, and those cancelled because of it come back. With member, it goes to another collaborator, because the one it had cannot do it or left the team; one that has not started can change hands too, one that is running has to be cancelled first."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -120,6 +120,10 @@ impl LeadTool {
                         "session": { "type": "string", "enum": ["continue", "new"], "description": t(
                             "continue：接着原来的会话做（按意见修改、补漏、接着没做完的）；new：新开一个会话（方向要换、上下文已经乱了、原来的进程出错）。原会话上下文超过 75% 时 continue 会被拒绝，改用 new 并在 note 里写清这一轮要知道的上下文；Agent 不支持加载或加载失败时 continue 改为新开会话，看板上这次「开始」会说明",
                             "continue: carry on in the original session (revise per the findings, fill gaps, finish what was left); new: a fresh session (a different direction, a muddled context, a broken process). continue is refused when the original session's context is over 75%: use new and put what this round needs to know in note. When the agent cannot load the session, or loading fails, continue opens a new session and the board's \"Started\" entry says so"
+                        ) },
+                        "member": { "type": "string", "description": t(
+                            "交给哪个协作者（id）；不填还由原来的人做。换人时 session 必须是 new，他看不到原来的会话，要知道的写进 note",
+                            "The collaborator (id) to give it to; left out, whoever had it does it again. Someone else needs session new and does not see the earlier session: put what they need to know in note"
                         ) },
                         "from": { "type": "string", "description": t(
                             "依据哪个独立验证子任务的意见返工；它的判定、没通过的标准和证据、建议原样交给执行者，不需要你转述，它在返工完成后重新验证",
@@ -449,6 +453,25 @@ impl MemberTool {
     }
 }
 
+/// Who the lead can hand a subtask to: the collaborators in the team now, by id.
+pub fn collaborators(run: &Run) -> Vec<String> {
+    run.hub.members().iter().filter(|m| !m.lead).map(|m| m.id.clone()).collect()
+}
+
+/// `member`, whom `label` (a subtask) was to go to, is none of `members`.
+pub fn not_collaborator(label: &str, member: &str, members: &[String], lang: Lang) -> String {
+    let choices = if members.is_empty() {
+        tr!(lang, "（没有协作者）", "(no collaborators)")
+    } else {
+        members.join(lang.list_sep())
+    };
+    tr!(
+        lang,
+        "{label}：执行者 `{member}` 不是协作者，可选：{choices}",
+        "{label}: member `{member}` is not a collaborator; choose from: {choices}"
+    )
+}
+
 /// Check an orchestration the lead submitted, against the run's members and the subtasks already on the
 /// board. Every problem is reported at once, so one round of fixes is enough.
 // @project-doc docs/interfaces/20261031-board_mcp.md#orchestration_validation
@@ -466,8 +489,7 @@ pub fn validate_orchestration(
         errors.push(tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array"));
         return Err(errors);
     };
-    let everyone = run.hub.members();
-    let members: Vec<&str> = everyone.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
+    let members = collaborators(run);
     let mut ids: Vec<String> = vec![];
     let mut defs = vec![];
     for (i, t) in items.iter().enumerate() {
@@ -501,17 +523,8 @@ pub fn validate_orchestration(
             errors.push(tr!(lang, "{label}：缺少 description", "{label}: description is missing"));
         }
         let member = t["member"].as_str().unwrap_or("").trim().to_string();
-        if !members.contains(&member.as_str()) {
-            let choices = if members.is_empty() {
-                tr!(lang, "（没有协作者）", "(no collaborators)")
-            } else {
-                members.join(lang.list_sep())
-            };
-            errors.push(tr!(
-                lang,
-                "{label}：执行者 `{member}` 不是协作者，可选：{choices}",
-                "{label}: member `{member}` is not a collaborator; choose from: {choices}"
-            ));
+        if !members.contains(&member) {
+            errors.push(not_collaborator(&label, &member, &members, lang));
         }
         let accept = strings(&t["accept"]);
         if accept.is_empty() {

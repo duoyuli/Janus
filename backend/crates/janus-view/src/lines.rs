@@ -12,15 +12,17 @@ use janus_base::text::{Clock, clip, duration};
 use janus_base::tr;
 use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
+use janus_model::record::crew::CrewChanged;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
+use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
 use janus_model::session::status::StatusNote;
 use janus_model::tools::CalledTool;
 use janus_session::acp::updates::StopReason;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
@@ -495,6 +497,22 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                         "{lead} leads, with {others} · it reads the last things said above"
                     )
                 }),
+                git: None,
+                images: vec![],
+            })
+        }
+        EventKind::RunCrewChanged => {
+            let changed = CrewChanged::deserialize(d).ok()?;
+            let (at, what) = (when(e.ts), changed.what(l));
+            // Before the run started, its lead plans with everyone there from the first.
+            let waited = st.run.status == Some(RecordStatus::Queued) || e.ts < st.run.start;
+            let then = match changed.joined.is_empty() || waited {
+                true => String::new(),
+                false => l.pick(" · 负责人会把新人排进来", " · the lead will bring the new people in").into(),
+            };
+            Some(Line::Divider {
+                text: tr!(l, "队伍改了 · {at}", "The team changed · {at}"),
+                sub: Some(format!("{what}{then}")),
                 git: None,
                 images: vec![],
             })

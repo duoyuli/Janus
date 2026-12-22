@@ -78,6 +78,9 @@ pub struct MemberLine {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     pub lead: bool,
+    /// It left the team: here for what it did.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
     /// What it is doing: a collaborator with no subtask in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
     pub phase: MemberStatus,
@@ -109,10 +112,13 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             let cur = mine.iter().find(|t| t.status.is_busy());
             let next = mine.iter().find(|t| t.status.is_waiting_to_start());
             let said = if finished { MemberStatus::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
+            let left = st.left.contains(id);
             let phase = if !lead && cur.is_none() && said != MemberStatus::Error { MemberStatus::Idle } else { said };
             let note = a.map(|a| a.note_in(l)).unwrap_or_default();
             let no_quota = !finished && cur.is_none() && st.quota.iter().any(|w| w.members.contains(id));
-            let line = if no_quota {
+            let line = if left {
+                l.pick("离开了队伍", "Left the team").into()
+            } else if no_quota {
                 l.pick("停在这里，等额度", "Stopped here, waiting for quota").into()
             } else if *lead {
                 if !st.inbox.is_empty() {
@@ -195,8 +201,15 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 setup: w.setup(id),
                 version: w.version(id),
                 lead: *lead,
+                left,
                 phase,
-                pill: if no_quota { janus_agents::quota::pill(l) } else { w.phase_pill(phase) },
+                pill: if left {
+                    Pill { text: l.pick("已离开", "Left").into(), tone: Tone::Gray }
+                } else if no_quota {
+                    janus_agents::quota::pill(l)
+                } else {
+                    w.phase_pill(phase)
+                },
                 line,
                 beat,
                 stats: stats.flatten(),

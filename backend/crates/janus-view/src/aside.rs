@@ -323,6 +323,10 @@ fn attempt_note(d: &Value, subtask: Option<&str>, l: Lang) -> String {
                 "no_session" => {
                     l.pick("新开会话（这个子任务之前没有会话）", "New session (this subtask had no session before)")
                 }
+                "other_agent" => l.pick(
+                    "新开会话（换过 Agent 或离开过队伍，原会话接不上）",
+                    "New session (on another agent, or away from the team since)",
+                ),
                 _ => l.pick("新开会话（原会话加载失败）", "New session (the previous one failed to load)"),
             }
             .into(),
@@ -333,6 +337,7 @@ fn attempt_note(d: &Value, subtask: Option<&str>, l: Lang) -> String {
         Some(ReopenReason::LeadRetry) if truthy(&r["from"]) => {
             parts.push(tr!(l, "按 {} 的意见返工", "Rework on {}'s findings", text(&r["from"])));
         }
+        Some(ReopenReason::Reassigned) => parts.push(l.pick("从别人手里接过来", "Taken over from someone else").into()),
         Some(ReopenReason::TargetReworked) => {
             parts.push(tr!(l, "{} 返工后复审", "Re-check after {} was reworked", text(&r["target"])))
         }

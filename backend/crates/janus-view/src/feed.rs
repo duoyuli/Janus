@@ -324,13 +324,15 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::SubtaskReopened => {
             subtask.as_ref()?;
             let reason = d["reason"].as_str().and_then(ReopenReason::parse);
-            if reason == Some(ReopenReason::LeadRetry) {
+            if matches!(reason, Some(ReopenReason::LeadRetry | ReopenReason::Reassigned)) {
                 p.kind = PostKind::Rework;
                 p.by = Actor::Lead;
                 p.group = true;
                 p.tone = Some(Tone::Amber);
                 let from = text(&d["from"]);
-                p.title = if from.is_empty() {
+                p.title = if reason == Some(ReopenReason::Reassigned) {
+                    tr!(l, "把 {id} 交给 {}", "Give {id} to {}", w.name(&text(&d["member"])))
+                } else if from.is_empty() {
                     tr!(l, "返工 {id}", "Rework {id}")
                 } else {
                     tr!(l, "按 {from} 的意见返工 {id}", "Rework {id} as {from} found")
@@ -341,14 +343,18 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 p.kind = PostKind::Start;
                 p.by = Actor::Janus;
                 let target = text(&d["target"]);
-                p.text = if reason == Some(ReopenReason::TargetReworked) {
-                    tr!(
+                p.text = match reason {
+                    Some(ReopenReason::TargetReworked) => tr!(
                         l,
                         "{target} 返工了，{id} 等它做完再复审",
                         "{target} is being reworked; {id} checks it again after"
-                    )
-                } else {
-                    tr!(l, "上游重做，{id} 也重新开始", "Upstream is redone, so {id} starts over")
+                    ),
+                    Some(ReopenReason::MemberLeft) => tr!(
+                        l,
+                        "做 {id} 的人离开了队伍，等负责人另派",
+                        "Whoever was on {id} left the team; the lead gives it to someone else"
+                    ),
+                    _ => tr!(l, "上游重做，{id} 也重新开始", "Upstream is redone, so {id} starts over"),
                 };
             }
         }

@@ -43,8 +43,10 @@ pub enum GoalWhy {
     NotQueued,
     NotResumable,
     StillWorking,
-    /// A goal run is made in its project, with its team.
-    OnlyChats(RecordOp),
+    /// A goal run is made in its project.
+    OnlyChats,
+    /// Stopped by the person, it does not go on: a change to its team changes nothing.
+    Stopped,
     Common(Common),
 }
 
@@ -114,10 +116,13 @@ impl Reason for GoalWhy {
             GoalWhy::StillWorking => {
                 l.pick("任务还在进行，先停止任务再删除", "This run is still at work; stop it before deleting it").into()
             }
-            GoalWhy::OnlyChats(RecordOp::Crew) => {
-                l.pick("这个任务已经有队伍了", "This run has its team already").into()
-            }
-            GoalWhy::OnlyChats(_) => {
+            GoalWhy::Stopped => l
+                .pick(
+                    "这个任务已经停止，不会再接着做，改队伍没有用",
+                    "This run was stopped and does not go on, so changing its team changes nothing",
+                )
+                .into(),
+            GoalWhy::OnlyChats => {
                 l.pick("只有临时对话能放进项目", "Only a temporary chat can be put in a project").into()
             }
             GoalWhy::Common(c) => c.text(lang),
@@ -163,9 +168,23 @@ impl GoalFacts {
         }
     }
 
+    /// Its team changes while it can still go on, whether it is at work, waits or ended: one that
+    /// waits to start gets it whole, a stopped one never works again.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#crew_change
+    fn crew(&self) -> Result<(), GoalWhy> {
+        match self.status {
+            RecordStatus::Cancelled => Err(GoalWhy::Stopped),
+            RecordStatus::Starting if !self.live => Err(GoalWhy::Starting),
+            _ => Ok(()),
+        }
+    }
+
     fn rule(&self, op: RecordOp) -> Result<(), GoalWhy> {
-        if matches!(op, RecordOp::Project | RecordOp::Crew) {
-            return Err(GoalWhy::OnlyChats(op));
+        if op == RecordOp::Project {
+            return Err(GoalWhy::OnlyChats);
+        }
+        if op == RecordOp::Crew {
+            return self.crew();
         }
         if op == RecordOp::Delete {
             // Its sessions and attempts would keep writing.
@@ -234,10 +253,35 @@ mod tests {
     fn a_queued_run_only_starts_now_is_cancelled_or_deleted() {
         let f = facts(RecordStatus::Queued, false);
         for op in RecordOp::ALL {
-            let ok = matches!(op, RecordOp::Start | RecordOp::Cancel | RecordOp::Delete);
+            let ok = matches!(op, RecordOp::Start | RecordOp::Cancel | RecordOp::Delete | RecordOp::Crew);
             assert_eq!(f.rule(*op).is_ok(), ok, "{op}");
         }
         assert_eq!(f.rule(RecordOp::Pause), Err(GoalWhy::Queued));
+    }
+
+    /// The team changes as long as the run may go on; not while it is being set up, nor once stopped.
+    #[test]
+    fn the_team_changes_while_the_run_can_go_on() {
+        use RecordStatus::*;
+        for (status, live) in [
+            (Queued, false),
+            (Starting, true),
+            (Running, true),
+            (Delivered, true),
+            (Interrupted, false),
+            (Failed, false),
+            (Delivered, false),
+            (Accepted, false),
+        ] {
+            assert!(facts(status, live).rule(RecordOp::Crew).is_ok(), "{status}");
+        }
+        let never = GoalFacts { never_started: true, ..facts(Failed, false) };
+        assert!(never.rule(RecordOp::Crew).is_ok(), "the team may be why it could not start");
+        assert_eq!(facts(Starting, false).rule(RecordOp::Crew), Err(GoalWhy::Starting));
+        for live in [true, false] {
+            assert_eq!(facts(Cancelled, live).rule(RecordOp::Crew), Err(GoalWhy::Stopped));
+        }
+        assert_eq!(facts(Running, true).rule(RecordOp::Project), Err(GoalWhy::OnlyChats));
     }
 
     #[test]

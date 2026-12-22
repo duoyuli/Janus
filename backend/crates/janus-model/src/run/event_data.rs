@@ -52,7 +52,7 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// Why an ended subtask runs again, as `subtask.reopened` records it (`data.reason`).
+    /// Why a subtask starts again, as `subtask.reopened` records it (`data.reason`).
     pub enum ReopenReason {
         /// The lead's `retry`.
         LeadRetry = "lead.retry",
@@ -60,6 +60,10 @@ wire_enum! {
         UpstreamRetry = "upstream.retry",
         /// A verification whose target the lead retried: its verdict was about the old result.
         TargetReworked = "target.reworked",
+        /// Whoever was on it left the team: it waits for the lead to give it to someone.
+        MemberLeft = "member.left",
+        /// The lead gave it to someone else (`data.member`), who starts it anew.
+        Reassigned = "lead.reassign",
     }
 }
 

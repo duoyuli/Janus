@@ -49,8 +49,17 @@ impl FromChat {
             EventKind::SessionPrompt => e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Goal),
             _ => false,
         };
-        let crew = events.iter().rev().take_while(|e| !begun(e)).find(|e| e.kind() == EventKind::RunCrew)?;
-        FromChat::deserialize(crew.data.as_ref()?).ok()
+        let fresh = || events.iter().rev().take_while(|e| !begun(e));
+        let crew = fresh().find(|e| e.kind() == EventKind::RunCrew)?;
+        let mut from = FromChat::deserialize(crew.data.as_ref()?).ok()?;
+        // Someone else was put in the lead while the run waited to start.
+        let someone_else = |e: &Event| {
+            e.kind() == EventKind::RunCrewChanged
+                && e.seq > crew.seq
+                && e.data.as_ref().is_some_and(|d| d["lead"].is_string())
+        };
+        from.kept &= !fresh().any(someone_else);
+        Some(from)
     }
 
     /// Whether `lead` can go on in the chat's own session, in `workdir`.

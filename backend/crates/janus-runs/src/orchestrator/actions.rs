@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::lead;
+use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
@@ -117,6 +118,10 @@ impl Runs {
         if let RecordAction::Quota { key, to, always } = action {
             return self.answer_quota(run_id, key, to.as_deref(), *always).await;
         }
+        // So is its team: the run goes on, or waits, as it did.
+        if let RecordAction::Crew { team } = action {
+            return self.change_crew(run_id, team).await;
+        }
         let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
             Some(run) => run,
@@ -192,6 +197,14 @@ impl Runs {
             RecordAction::Cancel => self.cancel(run),
             RecordAction::Message { text, images, to, by } => {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
+                if run.hub.everyone().iter().any(|m| m.left && m.id == recipient) {
+                    let name = run.hub.member_name(&recipient);
+                    bail!(tr!(
+                        self.k.language(),
+                        "{name} 已经离开这个任务的队伍，收不到消息：要说的告诉负责人",
+                        "{name} left this run's team and gets no messages; tell the lead instead"
+                    ));
+                }
                 let said = Said { text, images, by: *by };
                 self.sessions.message(run, said, to, &recipient, |text| Ok(goal_for_lead(to, text)))
             }
@@ -474,7 +487,7 @@ pub fn never_started(row: &RecordRow) -> bool {
 
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
 /// the caller.
-fn facts_in(st: &RunSt, on_branch: bool) -> GoalFacts {
+pub(super) fn facts_in(st: &RunSt, on_branch: bool) -> GoalFacts {
     GoalFacts {
         status: st.status,
         live: true,

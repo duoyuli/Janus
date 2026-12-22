@@ -48,6 +48,7 @@ pub(super) fn role(e: &Event) -> Role {
         EventKind::RunCreated
         | EventKind::RunInProject
         | EventKind::RunCrew
+        | EventKind::RunCrewChanged
         | EventKind::AttemptStarted
         | EventKind::LoopWoke => Role::Section,
         EventKind::ContextHandoff => Role::Injected,

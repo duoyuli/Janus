@@ -27,7 +27,7 @@ wire_enum! {
         Delete = "delete",
         /// Put a temporary chat in a project.
         Project = "project",
-        /// Bring others into a chat: it goes on as a goal run.
+        /// Bring others into a chat, which goes on as a goal run, or change a goal run's team.
         Crew = "crew",
     }
 }

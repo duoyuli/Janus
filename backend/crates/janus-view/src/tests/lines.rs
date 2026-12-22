@@ -672,6 +672,36 @@ fn a_chats_conversation_marks_where_it_went_on() {
     assert_eq!(v.state.run.kind, RecordKind::Goal);
 }
 
+/// A team changed while the run is under way: who came and went, and that the lead hands work to who
+/// came. Before the start there is nobody to bring in: the lead plans with them from the first.
+#[test]
+fn a_changed_team_is_one_line() {
+    let one = |id: &str, name: &str| json!({ "id": id, "name": name });
+    let crew = |joined: Value, left: Value| {
+        ev("run.crew_changed").actor("user").to("lead").data(json!({ "joined": joined, "left": left }))
+    };
+    let mut log = Log::default();
+    log.add(ev("run.queued").actor("user").data(json!({ "goal": "g" })));
+    log.add(crew(json!([one("m1", "前端")]), json!([])));
+    log.add(ev("run.starting").actor("janus"));
+    log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "workdir": "/tmp/x" })));
+    log.add(crew(json!([one("m2", "测试")]), json!([one("m1", "前端")])));
+    log.add(crew(json!([]), json!([one("m2", "测试")])));
+    let read = |lang: Lang| {
+        let v = log.view_in(lang, true, &json!({ "members": [] }));
+        [2, 5, 6].map(|seq| match &v.lines[&seq] {
+            Line::Divider { text, sub, .. } => (text.clone(), sub.clone().unwrap()),
+            other => panic!("{other:?}"),
+        })
+    };
+    let zh = read(Lang::Zh);
+    assert!(zh.iter().all(|(text, _)| text.starts_with("队伍改了 · ")), "{zh:?}");
+    assert_eq!(zh[0].1, "前端 加入");
+    assert!(zh[1].1.contains("测试 加入") && zh[1].1.contains("前端 离开"), "{zh:?}");
+    assert!(zh[1].1.ends_with("负责人会把新人排进来") && !zh[2].1.contains("新人"), "{zh:?}");
+    assert!(read(Lang::En)[1].1.ends_with("the lead will bring the new people in"));
+}
+
 /// What Janus says of a session (`member.status` with `data.note`) reads in the reader's language,
 /// with the seat count where it has one; an agent's own status keeps its words.
 #[test]

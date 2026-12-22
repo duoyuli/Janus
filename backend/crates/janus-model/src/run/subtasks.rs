@@ -93,6 +93,15 @@ pub fn covers(owned: &str, path: &str) -> bool {
     path.strip_prefix(&owned).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+/// The refusal of verification `label` of `target` by `who`, who does `target`.
+pub fn checks_own_work(label: &str, target: &str, who: &str, lang: Lang) -> String {
+    tr!(
+        lang,
+        "{label}：验证 {target} 的必须是另一个协作者，不能是它的执行者 {who}",
+        "{label}: {target} must be verified by another collaborator, not by its assignee {who}"
+    )
+}
+
 /// Check the team structure of the new subtasks against each other and against the open subtasks
 /// already on the board, after the basic checks of `validate_orchestration`. A verification subtask
 /// gets the subtask it checks added to its dependencies; a continuation subtask gets the subtask whose
@@ -118,12 +127,7 @@ pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], erro
                     }
                     Some(t) => {
                         if t.member == d.member {
-                            let who = &d.member;
-                            errors.push(tr!(
-                                lang,
-                                "{label}：验证 {target} 的必须是另一个协作者，不能是它的执行者 {who}",
-                                "{label}: {target} must be verified by another collaborator, not by its assignee {who}"
-                            ));
+                            errors.push(checks_own_work(&label, target, &d.member, lang));
                         }
                         if !d.deps.iter().any(|x| x == target) {
                             add_deps.push((i, target.to_string()));

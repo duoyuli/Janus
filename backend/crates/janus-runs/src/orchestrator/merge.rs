@@ -58,7 +58,6 @@ use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::MergeState;
 use janus_model::run::unfinished::Unfinished;
 use janus_model::worktrees::{check_new_branch, checked_out_at, has_branch, look_at, own_branch};
-use janus_session::SendTo;
 
 /// A branch of the repository, as the person reads it in a message.
 fn on_branch(w: &WorktreeOf, branch: &str) -> String {
@@ -138,22 +137,10 @@ impl Runs {
 
     /// The lead's collaboration text says where the result goes and where to push: an open session
     /// hears of the change (`put`: this delivery's result is there already), a new one has it in
-    /// its collaboration text. A lead resting after a delivery reads it with the person's next
-    /// message: it is nothing to open a turn for.
+    /// its collaboration text.
     fn tell_lead_target(&self, run_id: &str, w: &WorktreeOf, branch: &str, put: bool) {
         let Some(run) = self.run(run_id) else { return };
-        let text = merge_target_note(w, branch, put, run.hub.lang);
-        let resting = {
-            let st = run.hub.st.lock().unwrap();
-            matches!(st.status, RecordStatus::Delivered | RecordStatus::Accepted) && !st.main.in_turn()
-        };
-        let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
-        if resting {
-            return self.sessions.leave_note(&*run, "lead", m);
-        }
-        if let Err(err) = self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m)) {
-            janus_base::config::log(format!("run {run_id}: could not tell the lead the new merge target: {err:#}"));
-        }
+        self.tell_lead(&run, &merge_target_note(w, branch, put, run.hub.lang));
     }
 
     /// The person puts a delivered result that is on no branch (held for unfinished work, or

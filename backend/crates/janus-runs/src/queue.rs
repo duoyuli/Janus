@@ -48,6 +48,11 @@ pub struct DispatchQueue {
 }
 
 impl DispatchQueue {
+    /// The turn at the queue: no run leaves it while it is held.
+    pub fn turn(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.turns.take()
+    }
+
     /// Keep run `id` from other pumps until its own request has its turn (`release`).
     fn hold(&self, id: &str) {
         self.fresh.lock().unwrap().insert(id.to_string());
@@ -173,6 +178,15 @@ impl Runs {
         }
     }
 
+    /// What `team` is called: the preset it was made from, and whether other people are in it.
+    pub(crate) fn team_called(&self, team: &Team) -> Result<TeamOf> {
+        let named = team.preset.as_deref().map(|p| self.library.find_preset(p)).transpose()?.flatten();
+        Ok(TeamOf {
+            changed: named.as_ref().is_some_and(|p| !p.team().same_people(team)),
+            name: named.map(|p| p.name).unwrap_or_default(),
+        })
+    }
+
     /// The project's folder, when it is there.
     pub(crate) fn project_dir(&self, project: &Project) -> Result<PathBuf> {
         let dir = PathBuf::from(&project.path);
@@ -229,7 +243,7 @@ impl Runs {
     /// request is left to that request (`own`). Nothing is handed out when the slots cannot be
     /// counted.
     fn take_slots(&self, own: Option<&str>) -> Vec<String> {
-        let _turn = self.queue.turns.take();
+        let _turn = self.queue.turn();
         let counted = self.k.db.queued_runs().and_then(|q| Ok((q, self.k.db.working_goal_runs()?)));
         let (queued, working) = match counted {
             Ok(c) => c,
@@ -300,7 +314,7 @@ impl Runs {
 
     /// Start queued run `id` now, past the slots: the person decided it should not wait.
     pub fn start_now(&self, id: &str) -> Result<(), Refused> {
-        let _turn = self.queue.turns.take();
+        let _turn = self.queue.turn();
         if !self.claim(id, RecordStatus::Starting, ev(EventKind::RunStarting, Actor::User, "立即开始，不等名额"))?
         {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
@@ -311,7 +325,7 @@ impl Runs {
 
     /// Cancel queued run `id`: it never starts.
     pub fn cancel_queued(&self, id: &str) -> Result<(), Refused> {
-        let _turn = self.queue.turns.take();
+        let _turn = self.queue.turn();
         if !self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, Actor::User, "取消这个排队中的任务"))?
         {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
@@ -322,7 +336,7 @@ impl Runs {
     /// Take a queued run off the queue before it is deleted, so it cannot start meanwhile:
     /// `false` when it just started.
     pub fn leave_queue_for_delete(&self, id: &str) -> Result<bool> {
-        let _turn = self.queue.turns.take();
+        let _turn = self.queue.turn();
         self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, Actor::User, "删除这个排队中的任务"))
     }
 
@@ -430,14 +444,9 @@ impl Runs {
             return Err(err);
         }
         let (goal_images, lang) = (queued.goal_images, queued.language);
-        let named = team.preset.as_deref().map(|p| self.library.find_preset(p)).transpose()?.flatten();
-        let called = TeamOf {
-            changed: named.as_ref().is_some_and(|p| !p.team().same_people(&team)),
-            name: named.map(|p| p.name).unwrap_or_default(),
-        };
         let mut config = json!({
             "members": members, "git": is_git, "baseRef": base_ref, "project": ProjectOf::of(&project), "who": queued.who,
-            "team": called, "goalImages": goal_images, "language": lang,
+            "team": self.team_called(&team)?, "goalImages": goal_images, "language": lang,
         });
         if let Some(reference) = queued.token_reference {
             config["tokenReference"] = json!(reference);

@@ -62,8 +62,8 @@ impl Runs {
         janus_model::run::ops::resumes_after(previous)?;
         let events = self.k.db.events(run_id, 0)?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
-        let mut members = snapshot.members.clone().context("这个任务还没有准备好")?;
-        for m in members.iter_mut() {
+        let members = snapshot.members.clone().context("这个任务还没有准备好")?;
+        for m in members.iter().filter(|m| !m.left) {
             // A conversation only needs the lead. A collaborator's runtime may have changed or
             // been removed since the run; its subtask will report that if new work uses it.
             if conversation && !m.lead {
@@ -103,29 +103,9 @@ impl Runs {
             runs: self.me.clone(),
         }));
 
-        // The board's subtasks are every orchestration the lead got accepted.
-        // Each with the last event before its orchestration: what the lead knew when it planned it.
-        let board: Vec<_> = events
-            .iter()
-            .filter(|e| e.kind() == EventKind::OrchestrationAccepted)
-            .filter_map(|e| {
-                let d = e.data.as_ref()?;
-                Some((e.seq, d["plannedSeq"].as_i64(), d["subtasks"].as_array()?))
-            })
-            .flat_map(|(seq, planned, subtasks)| subtasks.iter().map(move |t| (seq, planned, t)))
-            .collect();
-        let (mut done, mut open) = (0, 0);
-        let mut subtasks = vec![];
-        for (accepted_seq, planned, item) in board {
-            let (mut subtask, reload) = restored_subtask(&events, accepted_seq, planned, item)?;
-            if subtask.status() == SubtaskStatus::Succeeded {
-                done += 1;
-            } else {
-                open += 1;
-                subtask.reload = reload;
-            }
-            subtasks.push(subtask);
-        }
+        let subtasks = restored_board(&events)?;
+        let done = subtasks.iter().filter(|t| t.status() == SubtaskStatus::Succeeded).count();
+        let open = subtasks.len() - done;
         run.hub.st.lock().unwrap().subtasks = subtasks;
         // What the subtasks left in the working directory and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
@@ -316,6 +296,25 @@ impl Runs {
     }
 }
 
+/// The board as run `events` left it: the subtasks of every orchestration the lead got accepted.
+/// Each with the last event before its orchestration: what the lead knew when it planned it.
+pub(super) fn restored_board(events: &[Event]) -> Result<Vec<Subtask>> {
+    let board = events.iter().filter(|e| e.kind() == EventKind::OrchestrationAccepted).filter_map(|e| {
+        let d = e.data.as_ref()?;
+        Some((e.seq, d["plannedSeq"].as_i64(), d["subtasks"].as_array()?))
+    });
+    board
+        .flat_map(|(seq, planned, subtasks)| subtasks.iter().map(move |t| (seq, planned, t)))
+        .map(|(accepted_seq, planned, item)| {
+            let (mut subtask, reload) = restored_subtask(events, accepted_seq, planned, item)?;
+            if subtask.status() != SubtaskStatus::Succeeded {
+                subtask.reload = reload;
+            }
+            Ok(subtask)
+        })
+        .collect()
+}
+
 /// Subtask `item` of the orchestration the lead got accepted at `accepted_seq` (planned at `planned`),
 /// as run `events` left it, and the session to reload for it: its last one, when an attempt
 /// was still open when Janus stopped.
@@ -327,8 +326,8 @@ fn restored_subtask(
 ) -> Result<(Subtask, Option<Reload>)> {
     let mut def: SubtaskDef = serde_json::from_value(item.clone())?;
     let id = def.id.clone();
-    // The lead may have retried it with a new description or acceptance criteria, and in a
-    // chosen session; a verification of reworked work checks it again after it.
+    // The lead may have retried it with a new description or acceptance criteria, in a chosen
+    // session, or given it to someone else; a verification of reworked work checks it again after it.
     let mut last_reopen_seq = 0i64;
     let mut reopen = None;
     for e in
@@ -340,6 +339,10 @@ fn restored_subtask(
         }
         if let Some(a) = d["accept"].as_array() {
             def.accept = a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+        }
+        if let Some(m) = d["member"].as_str() {
+            def.member = m.to_string();
+            def.continues = None;
         }
         reopen = Reopen::of_event(&d);
         if let Some(Reopen::Reverify { target }) = &reopen

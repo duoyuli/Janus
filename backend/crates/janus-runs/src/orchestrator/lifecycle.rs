@@ -26,7 +26,7 @@ impl Runs {
         // Work handed out while this driver was on its way out found it still alive, so
         // `ensure_driver` left it to this one, which had already decided it was done: start a
         // driver for it now. A driver that returns leaves nothing runnable that it saw.
-        if result.is_ok() && run.hub.st.lock().unwrap().runnable() {
+        if result.is_ok() && run.runnable(&run.hub.st.lock().unwrap()) {
             self.ensure_driver(run);
         }
         if let Err(err) = result
@@ -169,6 +169,7 @@ impl Runs {
                             && !busy.contains(&t.member)
                             && !stopped.contains(&t.member)
                             && t.due(now)
+                            && !run.unassigned(t)
                         {
                             busy.insert(t.member.clone());
                             running_count += 1;
@@ -183,7 +184,7 @@ impl Runs {
                 let active = st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running);
                 // A subtask that could start but for a pause or the concurrency cap is still work
                 // to do: the run waits instead of delivering without it.
-                let finished = !active && !st.runnable();
+                let finished = !active && !run.runnable(&st);
                 // The lead decides what a failure means (it reads it on the board), so nothing
                 // waits for the person; the run ends once the lead is done and no subtask is running
                 // or can still start.
@@ -339,7 +340,10 @@ impl Runs {
             };
             let round = round_subtasks(&events, since);
             let st = run.hub.st.lock().unwrap();
-            let subtasks: Vec<&Subtask> = st.subtasks.iter().filter(|t| round.contains(t.def.id.as_str())).collect();
+            // One that still waits when the run ends has nobody to do it, or waits for one that has not.
+            let waits = |t: &Subtask| t.status() == SubtaskStatus::Pending;
+            let subtasks: Vec<&Subtask> =
+                st.subtasks.iter().filter(|t| round.contains(t.def.id.as_str()) || waits(t)).collect();
             // Everything the round changed comes first: with a lead that did the work itself, it
             // is the only diff there is.
             let mut deliverables: Vec<Value> = st.run_changes.iter().map(|(_, a)| json!(a)).collect();
@@ -348,6 +352,7 @@ impl Runs {
             let mut acceptance = vec![];
             for t in &subtasks {
                 let unfinished = match t.status() {
+                    _ if run.unassigned(t) => Some("做它的人离开了队伍，没有另派"),
                     SubtaskStatus::Pending | SubtaskStatus::Running => Some("没有执行"),
                     SubtaskStatus::Blocked => Some("依赖失败，没有执行"),
                     SubtaskStatus::Failed => Some("失败"),

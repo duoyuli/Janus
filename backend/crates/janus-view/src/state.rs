@@ -6,12 +6,16 @@ use super::*;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_model::record::Actor;
+use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
+use serde::Deserialize;
+use std::collections::BTreeSet;
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
@@ -485,6 +489,9 @@ pub struct RunState {
     /// items say so (`BoardFold::yours`).
     #[serde(skip)]
     pub quota: Vec<RanOut>,
+    /// The members who left the team (`run.crew_changed`), by id.
+    #[serde(skip)]
+    pub left: BTreeSet<String>,
     pub outputs: Vec<OutputView>,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
@@ -953,7 +960,22 @@ impl RunState {
                     x.status = SubtaskShown::Running;
                 }
             }
-            EventKind::SubtaskReopened => self.on_reopened(d, t.as_deref()),
+            EventKind::SubtaskReopened => {
+                self.on_reopened(d, t.as_deref());
+                // Whoever was on it left: their session went with them.
+                let why = d["reason"].as_str().and_then(ReopenReason::parse);
+                if let Some(id) = t.filter(|_| why == Some(ReopenReason::MemberLeft)) {
+                    self.end_live(&id);
+                }
+            }
+            EventKind::RunCrewChanged => {
+                if let Ok(c) = CrewChanged::deserialize(d) {
+                    self.left.extend(c.left.into_iter().map(|m| m.id));
+                    for m in &c.joined {
+                        self.left.remove(&m.id);
+                    }
+                }
+            }
             EventKind::SubtaskSucceeded => self.on_succeeded(d, t.as_deref()),
             EventKind::RunDelivered => self.on_delivered(e, d),
             EventKind::RunAccepted => {
@@ -1240,6 +1262,11 @@ impl RunState {
             // Rework with revised criteria: the new checks are about these (FL-11).
             if !list(&d["accept"]).is_empty() {
                 x.accept = texts(&d["accept"]);
+            }
+            // Given to someone else, who starts in a session of their own.
+            if let Some(member) = d["member"].as_str() {
+                x.member = member.into();
+                x.continues.clear();
             }
             if self.run.is_done() {
                 self.run.move_to(RecordStatus::Running);

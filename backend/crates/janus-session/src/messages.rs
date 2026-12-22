@@ -30,6 +30,12 @@ impl Sessions {
         Msg { id, text: text.to_string(), from }
     }
 
+    /// Record a message for `to` in record `id`, which is not live: its next session takes it with
+    /// the others that never reached it (`restore_notes`).
+    pub fn record_message(&self, id: &str, from: Actor, to: &str, text: &str) -> Result<()> {
+        self.record(id, message_event(from, to, "", text, &[]).1).map(drop)
+    }
+
     /// `post_message` for the person's message (`Sessions::message`), with what its agent reads beside
     /// its words (`with`, see `ReadWith`). The conversation shows the message as written;
     /// `data.replaces` and `data.questions` (the open questions' keys) keep the rest, so a restart

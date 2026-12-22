@@ -315,3 +315,34 @@ fn a_chat_has_no_timeline() {
     log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "workdir": "/tmp/x" })));
     assert!(log.view().timeline.is_none());
 }
+
+/// One who left keeps what they did, their work cut where they left, and has no track when they did
+/// nothing; the subtask is whoever's it was given to next.
+#[test]
+fn who_left_keeps_what_they_did() {
+    let mut log = Log::default();
+    created(&mut log);
+    board(&mut log, &[("T1", "researcher", "查资料")]);
+    starts(&mut log, "T1", "researcher", 1);
+    log.add(ev("run.crew_changed").actor("user").to("lead").data(json!({
+        "joined": [], "left": [{ "id": "researcher", "name": "小研" }, { "id": "researcher-2", "name": "小研 2" }],
+    })));
+    let back = json!({ "reason": "member.left", "member": "researcher" });
+    log.add(ev("subtask.reopened").actor("janus").subtask("T1").data(back));
+    assert_eq!(log.state().subtasks[0].status, crate::state::SubtaskShown::Pending);
+    let given = json!({ "reason": "lead.reassign", "session": "new", "member": "implementer" });
+    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(given));
+    starts(&mut log, "T1", "implementer", 2);
+    let t = replayed(&log);
+    let ids: Vec<&str> = t.tracks.iter().map(|x| x.member.as_str()).collect();
+    assert_eq!(ids, ["lead", "researcher", "implementer"]);
+    let left = rows(&t, "researcher");
+    assert!(left.len() == 1 && left[0].starts_with("T1#1 查资料") && left[0].contains(" cancelled "), "{left:?}");
+    assert!(rows(&t, "implementer")[0].starts_with("T1#2 查资料"));
+    assert_eq!(log.state().subtasks[0].member, "implementer");
+    let words = Words::of(Lang::Zh, &cast(), jiff::tz::TimeZone::UTC);
+    let members = fold(&log.events).view(true, false, &words, Layout::default()).members;
+    let said: Vec<(&str, bool)> = members.iter().map(|m| (m.pill.text.as_str(), m.left)).collect();
+    assert_eq!((said[1], said[2]), (("已离开", true), ("已离开", true)));
+    assert!(!said[0].1 && !said[3].1);
+}

@@ -13,17 +13,19 @@ use janus_agents::quota::{Needs, choices};
 use janus_agents::session_options::{member_session, session_label};
 use janus_base::lang::Lang;
 use janus_base::util::now_ms;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::Employee;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
+use janus_model::record::crew::CrewChanged;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
 use janus_model::record::quota::{Moved, RanOut, Settled, open};
+use serde::Deserialize;
 use serde_json::json;
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard};
 
 /// How a wait for quota is answered: `to` names the Agent its members go on on, none the same one.
 #[derive(Clone, Copy, Debug)]
@@ -59,14 +61,28 @@ pub fn needs<M: Borrow<Member>>(members: &[M], owner: LogOwner) -> Needs {
 /// The Agent session `sid` of member `id` lives with, when it changed Agents since the session was
 /// last opened: the one it left first.
 fn left_with(events: &[Event], id: &str, sid: &str) -> Option<String> {
-    let opened = events.iter().rposition(|e| {
-        matches!(e.kind(), EventKind::AttemptStarted | EventKind::MemberStatus)
-            && e.data.as_ref().is_some_and(|d| d["session"] == sid)
-    })?;
-    events[opened..].iter().filter(|e| e.kind() == EventKind::QuotaSettled).find_map(|e| {
+    since_opened(events, sid).iter().filter(|e| e.kind() == EventKind::QuotaSettled).find_map(|e| {
         let s: Settled = serde_json::from_value(e.data.clone()?).ok()?;
         (s.to.is_some() && s.members.iter().any(|m| m == id)).then_some(s.agent)
     })
+}
+
+/// Whether member `id` left the team since session `sid` was last opened: who came back since was
+/// taken in anew, on any Agent.
+fn left_since(events: &[Event], id: &str, sid: &str) -> bool {
+    since_opened(events, sid).iter().filter(|e| e.kind() == EventKind::RunCrewChanged).any(|e| {
+        let changed = e.data.as_ref().and_then(|d| CrewChanged::deserialize(d).ok());
+        changed.is_some_and(|c| c.left.iter().any(|m| m.id == id))
+    })
+}
+
+/// The events since session `sid` was last opened; none when it never was.
+fn since_opened<'a>(events: &'a [Event], sid: &str) -> &'a [Event] {
+    let opened = events.iter().rposition(|e| {
+        matches!(e.kind(), EventKind::AttemptStarted | EventKind::MemberStatus)
+            && e.data.as_ref().is_some_and(|d| d["session"] == sid)
+    });
+    opened.map_or(&[], |at| &events[at..])
 }
 
 impl Sessions {
@@ -106,7 +122,8 @@ impl Sessions {
             return Ok(Some(wait));
         }
         let row = self.k.db.record(id)?.context("没有这个记录")?;
-        let wait = ran_out(RecordSnapshot::of(&row.snapshot)?.members(), agent, error);
+        let here: Vec<Member> = stored_members(&row)?.into_iter().filter(|m| !m.left).collect();
+        let wait = ran_out(&here, agent, error);
         if let Some(wait) = &wait {
             self.record(id, wait.event())?;
         }
@@ -133,16 +150,13 @@ impl Sessions {
     /// An answer names an Agent that can take them over (`janus_agents::quota::choices`).
     // @project-doc docs/domains/20261031-run_lifecycle.md#quota
     pub fn settle_quota<H: Holder>(&self, held: &Registry<H>, id: &str, a: Answer<'_>) -> Result<Settled> {
-        // One at a time: two answers never both find the wait open.
-        let _one_at_a_time = self.settling.lock().unwrap();
+        // Two answers never both find the wait open.
+        let _one_at_a_time = self.changing_members();
         let row = self.k.db.record(id)?.context("没有这个记录")?;
         let live = held.get(id);
         let (waits, members) = match &live {
-            Some(h) => (h.hub().st.lock().unwrap().quota.clone(), h.hub().members()),
-            None => {
-                let members = RecordSnapshot::of(&row.snapshot)?.members.unwrap_or_default();
-                (open(&self.k.db.events(id, 0)?), members.into_iter().map(Arc::new).collect())
-            }
+            Some(h) => (h.hub().st.lock().unwrap().quota.clone(), h.hub().everyone()),
+            None => (open(&self.k.db.events(id, 0)?), stored_members(&row)?.into_iter().map(Arc::new).collect()),
         };
         let wait = waits.into_iter().find(|w| w.key == a.key).context("没有这个等额度的请求")?;
         let to = a.to.map(str::trim).filter(|to| !to.is_empty());
@@ -150,7 +164,8 @@ impl Sessions {
             bail!("「以后都这样换」要先选换成哪个 Agent");
         }
         // Those on it now: someone who joined on it since stops with the others, one who left does not.
-        let theirs: Vec<Arc<Member>> = members.iter().filter(|m| m.agent == wait.agent).cloned().collect();
+        let on_it = |m: &Member| !m.left && m.agent == wait.agent;
+        let theirs: Vec<Arc<Member>> = members.iter().filter(|m| on_it(m)).cloned().collect();
         let choice = match to {
             None => None,
             Some(to) => {
@@ -161,9 +176,9 @@ impl Sessions {
             }
         };
         let settled = Settled {
-            key: wait.key,
+            key: wait.key.clone(),
             agent: wait.agent.clone(),
-            agent_name: wait.agent_name,
+            agent_name: wait.agent_name.clone(),
             members: theirs.iter().map(|m| m.id.clone()).collect(),
             names: theirs.iter().map(|m| m.name.clone()).collect(),
             to: to.map(str::to_owned),
@@ -174,7 +189,7 @@ impl Sessions {
         };
         let mut moved = members;
         if let Some(to) = to {
-            for m in moved.iter_mut().filter(|m| m.agent == wait.agent) {
+            for m in moved.iter_mut().filter(|m| on_it(m)) {
                 *m = Arc::new(self.member_on(m, to)?);
             }
             let new: Vec<Member> =
@@ -204,6 +219,12 @@ impl Sessions {
         Ok(settled)
     }
 
+    /// The turn at changing who a record's members are or what they run on: one change at a time,
+    /// each on top of the one before.
+    pub fn changing_members(&self) -> MutexGuard<'_, ()> {
+        self.changing_members.lock().unwrap()
+    }
+
     /// Whether the person set who stands in for `agent` in `h`, and that one can take its members now.
     pub fn has_stand_in<H: Holder + ?Sized>(&self, h: &H, agent: &str) -> bool {
         let members: Vec<Arc<Member>> = h.hub().members().into_iter().filter(|m| m.agent == agent).collect();
@@ -217,9 +238,9 @@ impl Sessions {
         let row = self.k.db.record(id)?.context("没有这个记录")?;
         let members: Vec<Arc<Member>> = match held.get(id) {
             Some(h) => h.hub().members(),
-            None => RecordSnapshot::of(&row.snapshot)?.members.unwrap_or_default().into_iter().map(Arc::new).collect(),
+            None => stored_members(&row)?.into_iter().map(Arc::new).collect(),
         };
-        let theirs: Vec<Arc<Member>> = members.into_iter().filter(|m| m.agent == wait.agent).collect();
+        let theirs: Vec<Arc<Member>> = members.into_iter().filter(|m| !m.left && m.agent == wait.agent).collect();
         self.agents.stand_in_for(&wait.agent, &needs(&theirs, row.kind.owner()))
     }
 
@@ -279,9 +300,13 @@ impl Sessions {
     }
 
     /// Session `sid` of `m`, about to be loaded, as record `events` say where it was: brought over
-    /// to the Agent the member is on now when it changed Agents since.
+    /// to the Agent the member is on now when it changed Agents since. One from before the member
+    /// left the team and came back is not theirs to go on in.
     // @project-doc docs/domains/20261031-run_lifecycle.md#quota_session
     pub fn bring_session(&self, events: &[Event], m: &Member, sid: &str) -> Brought {
+        if left_since(events, &m.id, sid) {
+            return Brought::Left;
+        }
         let Some(from) = left_with(events, &m.id, sid).filter(|from| *from != m.agent) else { return Brought::Stayed };
         if !self.agents.agent(&from).is_ok_and(|a| a.kind == m.kind) {
             return Brought::Left;
@@ -347,6 +372,11 @@ impl Sessions {
         drop(st);
         h.quota_settled();
     }
+}
+
+/// Everyone record `row`'s snapshot has.
+fn stored_members(row: &RecordRow) -> Result<Vec<Member>> {
+    Ok(RecordSnapshot::of(&row.snapshot)?.members.unwrap_or_default())
 }
 
 /// The model, effort and controls (`was`) someone who was on an Agent of `kind` has on `agent`: on

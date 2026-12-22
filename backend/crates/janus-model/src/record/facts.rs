@@ -55,8 +55,8 @@ mod tests {
             GoalWhy::NotQueued,
             GoalWhy::NotResumable,
             GoalWhy::StillWorking,
-            GoalWhy::OnlyChats(RecordOp::Project),
-            GoalWhy::OnlyChats(RecordOp::Crew),
+            GoalWhy::OnlyChats,
+            GoalWhy::Stopped,
         ];
         let solo = [
             SoloWhy::OnLoopPage,

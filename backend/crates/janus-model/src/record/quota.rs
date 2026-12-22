@@ -1,6 +1,7 @@
 //! An Agent out of quota in a record: whose work waits for it (`quota.ran_out`), how that was
 //! settled (`quota.settled`), and which waits are open as the log leaves them.
 
+use super::crew::{CrewChanged, InCrew};
 use super::events::EventKind;
 use super::log::{Ev, Event, ev};
 use crate::record::Actor;
@@ -27,6 +28,12 @@ pub struct RanOut {
 }
 
 impl RanOut {
+    /// Those who `left` the team wait for nothing here any more.
+    pub fn leave(&mut self, left: &[InCrew]) {
+        let theirs = std::mem::take(&mut self.members).into_iter().zip(std::mem::take(&mut self.names));
+        (self.members, self.names) = theirs.filter(|(m, _)| !left.iter().any(|x| x.id == *m)).unzip();
+    }
+
     pub fn text(&self, l: Lang) -> String {
         let (agent, names) = (&self.agent_name, self.names.join(l.pick("、", ", ")));
         tr!(l, "{agent} 的额度用完了，{names}停在这里", "{agent} is out of quota; {names} stopped here")
@@ -37,7 +44,8 @@ impl RanOut {
     }
 }
 
-/// How a wait for quota ended: the members go on on another Agent, or on the same one.
+/// How a wait for quota ended: the members go on on another Agent, or on the same one, or they all
+/// left the team (no `members`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settled {
@@ -60,6 +68,9 @@ pub struct Settled {
 impl Settled {
     pub fn text(&self, l: Lang) -> String {
         let (agent, to, names) = (&self.agent_name, &self.to_name, self.names.join(l.pick("、", ", ")));
+        if self.members.is_empty() {
+            return tr!(l, "等 {agent} 额度的人都离开了队伍", "Everyone who waited for {agent}'s quota left the team");
+        }
         if self.to.is_none() && self.automatic {
             return tr!(l, "{agent} 又有额度了，{names}接着做", "{agent} has quota again; {names} went on");
         }
@@ -116,6 +127,27 @@ impl Moved {
     }
 }
 
+/// Those who `left` the team wait no more in `open`: the waits nobody is left in end, as returned.
+pub fn leave(open: &mut Vec<RanOut>, left: &[InCrew]) -> Vec<Settled> {
+    open.iter_mut().for_each(|w| w.leave(left));
+    let (over, still) = std::mem::take(open).into_iter().partition(|w| w.members.is_empty());
+    *open = still;
+    let over: Vec<RanOut> = over;
+    let ended = over.into_iter().map(|w| Settled {
+        key: w.key,
+        agent: w.agent,
+        agent_name: w.agent_name,
+        members: vec![],
+        names: vec![],
+        to: None,
+        to_name: String::new(),
+        same_kind: true,
+        always: false,
+        automatic: true,
+    });
+    ended.collect()
+}
+
 /// Follow event `e` in the waits `open` as the events before it left them. A record that ended,
 /// was handed over or was stopped waits for nothing any more.
 // @project-doc docs/domains/20261031-run_lifecycle.md#quota
@@ -129,6 +161,11 @@ pub fn follow(open: &mut Vec<RanOut>, e: &Event) {
             }
         }
         EventKind::QuotaSettled => open.retain(|w| w.key != of("key")),
+        EventKind::RunCrewChanged => {
+            if let Some(c) = e.data.as_ref().and_then(|d: &Value| CrewChanged::deserialize(d).ok()) {
+                open.iter_mut().for_each(|w| w.leave(&c.left));
+            }
+        }
         EventKind::RunDelivered | EventKind::RunAccepted | EventKind::RunCancelled | EventKind::RunFailed => {
             open.clear()
         }
@@ -193,6 +230,27 @@ mod tests {
         assert_eq!(keys(vec![a(), ran_out("q3", "a").event()]), ["q3"]);
         assert!(keys(vec![a(), ev(EventKind::RunCancelled, Actor::User, "")]).is_empty());
         assert_eq!(keys(vec![ev(EventKind::RunDelivered, Actor::Janus, ""), b()]), ["q2"], "after a delivery");
+    }
+
+    /// Someone who left the team waits no more; a wait nobody is left in stays until it is settled.
+    #[test]
+    fn who_left_waits_for_nothing() {
+        let gone = |ids: &[&str]| {
+            let left = ids.iter().map(|id| InCrew { id: id.to_string(), name: id.to_string() }).collect();
+            CrewChanged { left, ..Default::default() }.event()
+        };
+        let after = |evs| open(&log(evs)).into_iter().map(|w| (w.members, w.names)).collect::<Vec<_>>();
+        let a = || ran_out("q1", "a").event();
+        assert_eq!(after(vec![a(), gone(&["dev"])]), [(vec!["qa".to_string()], vec!["测试".to_string()])]);
+        assert_eq!(after(vec![a(), gone(&["someone"])])[0].0, ["dev", "qa"]);
+        let mut waits = open(&log(vec![a(), ran_out("q2", "b").event()]));
+        waits[1].members.truncate(1);
+        let over = leave(&mut waits, &[InCrew { id: "dev".into(), name: "开发".into() }]);
+        assert_eq!((waits.len(), over.len(), over[0].key.as_str()), (1, 1, "q2"));
+        let all_left = Settled { key: "q1".into(), ..over[0].clone() };
+        assert_eq!(Settled { agent_name: "A".into(), ..all_left.clone() }.text(Lang::Zh), "等 A 额度的人都离开了队伍");
+        assert_eq!(after(vec![a(), gone(&["dev", "qa"])]), [(vec![], vec![])]);
+        assert!(after(vec![a(), gone(&["dev", "qa"]), all_left.event()]).is_empty());
     }
 
     #[test]

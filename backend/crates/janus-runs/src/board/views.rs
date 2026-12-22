@@ -39,7 +39,7 @@ impl Runs {
                 .subtasks
                 .iter()
                 .find(|x| x.def.id == id)
-                .map(|x| x.status().label_in(lang))
+                .map(|x| run.stands(x))
                 .unwrap_or(lang.pick("不在看板上", "not on the board"));
             tr!(lang, "{id}（{status}）", "{id} ({status})")
         };
@@ -48,7 +48,7 @@ impl Runs {
             titled(lang, subtask, &t.def.title),
             name(&t.member),
             &t.member,
-            t.status().label_in(lang),
+            run.stands(t),
             t.attempts,
             &t.def.description,
         );
@@ -207,7 +207,7 @@ impl Runs {
                     }
                 }
                 let who = run.hub.member_name(&t.member);
-                let (it, status) = (titled(lang, &t.def.id, &t.def.title), t.status().label_in(lang));
+                let (it, status) = (titled(lang, &t.def.id, &t.def.title), run.stands(t));
                 let tags = if tags.is_empty() { String::new() } else { format!(" · {}", tags.join(" · ")) };
                 tr!(lang, "- {it}· {who} · {status}{tags}", "- {it} · {who} · {status}{tags}")
             })

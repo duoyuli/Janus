@@ -33,6 +33,8 @@ wire_enum! {
         /// Others were brought into a chat: from here on it is a goal run, its lead going on from
         /// what was said.
         RunCrew = "run.crew",
+        /// The person changed the team of a goal run (`crew::CrewChanged`).
+        RunCrewChanged = "run.crew_changed",
         /// The lead's round was about to be delivered with failures or rejections it left
         /// unresolved: Janus told it once and holds the delivery for its next turn.
         RunDeliveryHeld = "run.delivery_held",
@@ -198,6 +200,7 @@ impl EventKind {
                 | RunRenamed
                 | RunInProject
                 | RunCrew
+                | RunCrewChanged
                 | RunPaused
                 | RunResumed
                 | RunCancelled
