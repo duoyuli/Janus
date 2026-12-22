@@ -107,7 +107,7 @@ async fn a_time_a_wake_was_already_for_is_not_woken_for_again() {
         solos.sessions.record(&run, ev(kind, Actor::Janus, "").data(data)).unwrap();
     };
     let mut solos = h.solos.clone();
-    let began = |made_up: bool| json!({ "reason": "timer", "n": 1, "due": at, "madeUp": made_up });
+    let began = |made_up: bool| json!({ "reason": "timer", "n": 1, "due": at, "began": at, "madeUp": made_up });
     for (n, kind) in [EventKind::LoopWoke, EventKind::LoopFailed].into_iter().enumerate() {
         // It made up for one itself: that is all.
         note(&solos, EventKind::LoopScheduled, json!({ "until": at, "reason": "timer" }));
@@ -124,6 +124,40 @@ async fn a_time_a_wake_was_already_for_is_not_woken_for_again() {
         wait_until(&solos, &run, "made up for", |_| wakes(&solos, &run).len() == before + 1).await;
         assert_eq!(wakes(&solos, &run).last(), Some(&Some(true)));
     }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A wake that began before Janus was opened and fails after is made up for; one the person took
+/// in with theirs is made up for as Janus's own; and what came back while the Loop was paused does
+/// not wake it at a restart, as it did not when it went on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_makes_up_for_what_janus_began_and_nothing_else() {
+    let h = harness("loop-began", &[("lead", false), ("m1", false)], json!({}));
+    let (_, run) = new_loop(&h.solos, "巡检 [hold]", cron("0 0 1 1 *"), false).await;
+    let note = |solos: &Solos, kind, data| {
+        solos.sessions.record(&run, ev(kind, Actor::Janus, "").data(data)).unwrap();
+    };
+    let began = now_ms();
+    std::thread::sleep(Duration::from_millis(3));
+    let solos = restarted(&h, &h.solos).await;
+    let id = solos.loop_of(&run).unwrap().id;
+    // It fails now, having begun before that.
+    note(&solos, EventKind::LoopFailed, json!({ "reason": "manual", "due": began, "began": began, "madeUp": false }));
+    solos.loops_heard(janus_kernel::told::Happened::Opened);
+    wait_until(&solos, &run, "made up for", |e| has(e, "loop.woke")).await;
+    assert_eq!(wakes(&solos, &run), [Some(true)]);
+    let woke = events(&solos, &run).into_iter().rfind(|e| e.kind.as_str() == "loop.woke").unwrap();
+    assert_eq!(woke.data.unwrap()["reason"], "timer", "not the person's: it waits its turn");
+
+    solos.pause_loop(&id, true).await.unwrap();
+    note(&solos, EventKind::LoopDispatchEnded, json!({ "run": "r-gone" }));
+    solos.pause_loop(&id, false).await.unwrap();
+    let solos = restarted(&h, &solos).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(wakes(&solos, &run).len(), 1, "what came while it was paused is told at its next wake");
+    note(&solos, EventKind::LoopDispatchEnded, json!({ "run": "r-gone" }));
+    let solos = restarted(&h, &solos).await;
+    wait_until(&solos, &run, "what came since wakes it", |_| wakes(&solos, &run).len() == 2).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

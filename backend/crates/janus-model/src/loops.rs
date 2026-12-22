@@ -60,13 +60,13 @@ impl WakeReason {
         }
     }
 
-    /// One wake for two that came while it was awake: the person's goes before its clock's, so a
-    /// timer that comes after an answer does not leave a paused Loop asleep; otherwise the first.
+    /// One wake for two that came while it was awake or in line: the person's goes before the rest,
+    /// so a timer that comes after an answer does not leave a paused Loop asleep; what came back
+    /// before its clock's, so a schedule changed meanwhile takes only the time with it; otherwise
+    /// the first.
     pub fn merge(pending: Option<WakeReason>, new: WakeReason) -> WakeReason {
-        match pending {
-            Some(first) if first.by_person() || !new.by_person() => first,
-            _ => new,
-        }
+        let rank = |r: WakeReason| (r.by_person(), r == WakeReason::Dispatch);
+        pending.filter(|&first| rank(first) >= rank(new)).unwrap_or(new)
     }
 
     /// Why it woke, in words.
@@ -96,5 +96,7 @@ mod tests {
         assert_eq!(WakeReason::merge(Some(Timer), Manual), Manual);
         assert_eq!(WakeReason::merge(Some(Manual), Answer), Manual);
         assert_eq!(WakeReason::merge(Some(Chosen), Timer), Chosen);
+        assert_eq!(WakeReason::merge(Some(Timer), Dispatch), Dispatch);
+        assert_eq!(WakeReason::merge(Some(Dispatch), Timer), Dispatch);
     }
 }

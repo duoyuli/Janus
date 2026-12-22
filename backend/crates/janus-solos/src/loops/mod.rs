@@ -867,6 +867,8 @@ impl Solos {
             }
             timer.due = Some(Try { made_up: true, ..t });
         }
+        // The person's wake may have taken in what was due: made up for, it is Janus's own again.
+        let reason = if reason.by_person() { WakeReason::Timer } else { reason };
         self.wake_loop_later(&def.id, reason);
         Ok(())
     }
@@ -1019,7 +1021,8 @@ impl Solos {
                 None => next_wake(&def, now_ms(), None, &self.k.time_zone()),
             };
             self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
-            let told = began.as_ref().map_or(0, |e| e.seq);
+            // What came back while it was paused did not wake it, and does not once it goes on.
+            let told = began.as_ref().map_or(0, |e| e.seq).max(last(EventKind::LoopResumed)?.map_or(0, |e| e.seq));
             match last(EventKind::LoopDispatchEnded)?.filter(|e| e.seq > told) {
                 Some(ended) => {
                     let missed = Try { slot: ended.ts, at: ended.ts, made_up: false };
@@ -1052,7 +1055,7 @@ impl Solos {
 /// Say in `data` what Janus began a wake for on its own.
 fn note_try(data: &mut Value, tried: Option<Try>) {
     if let Some(t) = tried {
-        (data["due"], data["madeUp"]) = (json!(t.slot), json!(t.made_up));
+        (data["due"], data["began"], data["madeUp"]) = (json!(t.slot), json!(t.at), json!(t.made_up));
     }
 }
 
@@ -1060,8 +1063,8 @@ fn note_try(data: &mut Value, tried: Option<Try>) {
 /// come to that) records, and why it woke; none for the person's, or from before that was recorded.
 fn try_of(e: &Event) -> Option<(Try, WakeReason)> {
     let d = e.data.as_ref()?;
-    let (slot, made_up) = (d["due"].as_i64()?, d["madeUp"].as_bool()?);
-    Some((Try { slot, at: e.ts, made_up }, WakeReason::parse(d["reason"].as_str()?)?))
+    let (slot, at, made_up) = (d["due"].as_i64()?, d["began"].as_i64()?, d["madeUp"].as_bool()?);
+    Some((Try { slot, at, made_up }, WakeReason::parse(d["reason"].as_str()?)?))
 }
 
 /// Whether two paths name the same directory (`/var` and `/private/var` on macOS).
