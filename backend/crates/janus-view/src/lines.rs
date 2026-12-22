@@ -370,7 +370,6 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::ApprovalGranted => "✓",
         K::ApprovalDenied => "✕",
         K::RunDelivered => "★",
-        K::RunAccepted => "✓",
         K::RunMerged => "✓",
         K::SubtaskFailed => "✕",
         K::SubtaskBlocked => "⊘",

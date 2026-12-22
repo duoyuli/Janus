@@ -12,7 +12,7 @@ use serde::Serialize;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InboxKind {
     Pending(PendingKind),
-    /// A delivery waiting for acceptance; `unfinished` when it left work unfinished or its result
+    /// A delivery the person has not looked at; `unfinished` when it left work unfinished or its result
     /// held off the branch (`Review::left_unfinished`).
     Delivered {
         unfinished: bool,

@@ -27,7 +27,7 @@ use janus_model::record::log::Event;
 use janus_model::record::ops::{Common, RecordOp, Why};
 use janus_model::record::status::AttemptStatus;
 use janus_model::record::status::RecordStatus;
-use janus_model::run::event_data::{MergeAt, OutputKind, ReopenReason};
+use janus_model::run::event_data::{OutputKind, ReopenReason};
 use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;

@@ -224,7 +224,7 @@ impl Runs {
             if retarget {
                 self.record_merge_target(run_id, w, &target, Actor::Lead)?;
             }
-            match self.merge_back(run_id, w, &run.base_ref, &commit_message(&run.goal, run_id), false) {
+            match self.merge_back(run_id, w, &run.base_ref, &commit_message(&run.goal, run_id)) {
                 Ok(m) => m,
                 Err(err) => {
                     let hand = merge_handback(&err, MergeAt::Request, lang).ok_or(err)?;
@@ -251,8 +251,8 @@ impl Runs {
 
     /// `run.merged` for a merge the person asked for, and what the lead hears of it.
     fn merged_as_asked(&self, run: &Run, w: &WorktreeOf, m: &MergedBack, quote: &str, basis: Value) -> String {
-        let (lang, branch, at) = (run.hub.lang, &m.branch, short_sha(&m.accepted.result));
-        let aside = |l: Lang| m.accepted.set_aside.as_ref().map(|s| s.words(l)).unwrap_or_default();
+        let (lang, branch, at) = (run.hub.lang, &m.branch, short_sha(&m.back.result));
+        let aside = |l: Lang| m.back.set_aside.as_ref().map(|s| s.words(l)).unwrap_or_default();
         let mut data = merged_data(w, m);
         data["asked"] = basis["asked"].clone();
         data["acceptedIssues"] = basis["acceptedIssues"].clone();
@@ -271,7 +271,7 @@ impl Runs {
         let text = format!(
             "按用户的要求把结果合并到 {}（提交 {at}），依据：「{quote}」{}",
             on_branch(w, branch, Lang::Zh),
-            after(&m.accepted.set_aside)
+            after(&m.back.set_aside)
         );
         self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Lead, text).data(data));
         let push = then_push(w, branch, lang);

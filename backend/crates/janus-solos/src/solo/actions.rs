@@ -46,11 +46,7 @@ impl Solos {
             RecordAction::Goal { .. } => bail!("只有目标任务有目标可改"),
             RecordAction::MergeTarget { .. } => bail!("只有目标任务把结果带回分支"),
             // The rule above refuses these for a Solo.
-            RecordAction::Pause
-            | RecordAction::Resume
-            | RecordAction::Accept
-            | RecordAction::Start
-            | RecordAction::ResumeRun => {
+            RecordAction::Pause | RecordAction::Resume | RecordAction::Start | RecordAction::ResumeRun => {
                 unreachable!("the rule refuses {} for a live Solo", action.name())
             }
             // Done to the chat's record before a Solo is chosen (`act_on_solo`).

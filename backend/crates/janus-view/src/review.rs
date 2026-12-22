@@ -1,32 +1,30 @@
 //! Reviewing a delivery: where the run stands after its latest one (`ReviewStage`), what in it
-//! is still to settle (what is not resolved, the decisions left to the person), and what accepting does.
+//! is still to settle (what is not resolved, the decisions left to the person).
 
-use super::{DeliveryView, RequestKind, RunInfo, RunState, SessionTurn, list, texts};
+use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts};
 use janus_base::pill::Tone;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::status::MergeState;
-use janus_model::run::unfinished::{NotDone, Unfinished};
+use janus_model::run::unfinished::{NotDone, Unfinished, left_unfinished};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
 janus_base::wire_enum! {
-    /// Where a run stands after a delivery: the delivery is reviewed in full only while it waits
-    /// for the person (`awaiting`, `blocked`); otherwise the page says who it waits on now.
+    /// Where a run stands after a delivery: the delivery is shown in full while nothing goes on
+    /// after it (`delivered`, `blocked`); otherwise the page says who it waits on now.
     pub enum ReviewStage {
-        /// The latest delivery waits for acceptance.
-        Awaiting = "awaiting",
+        /// The run rests at its latest delivery.
+        Delivered = "delivered",
         /// The merge conflicted; the lead resolves it, then delivers again.
         Resolving = "resolving",
         /// The result is not on the branch and the person decides (`Review::conflict` says whether
-        /// it is a conflict to hand back to the lead, or something on their side in the way).
+        /// it is a conflict the lead left as it was, or something on their side in the way).
         Blocked = "blocked",
         /// The lead works on what the person asked after the delivery.
         LeadWorking = "lead_working",
         /// Subtasks the lead handed out after the delivery are at work.
         ProjectWorking = "project_working",
-        Accepted = "accepted",
         /// Something waits for the person's answer (an approval, a form, a question).
         Asking = "asking",
         /// The person interrupted the lead and holds it.
@@ -34,28 +32,6 @@ janus_base::wire_enum! {
         /// The run stopped after its delivery (interrupted, failed).
         Stopped = "stopped",
     }
-}
-
-/// The accept button of a delivery under review, in the person's words (`words`).
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct AcceptButton {
-    pub label: String,
-    /// What it does, when the label alone does not say.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub help: String,
-}
-
-/// Putting a result that is on no branch on a new one now, in the person's words (`words`): what
-/// the person can do besides accepting it or leaving it with the lead.
-#[derive(Clone, Debug, Serialize)]
-pub struct NewBranch {
-    /// The branch offered: the run's own new one, or the one its result went to before.
-    pub branch: String,
-    pub label: String,
-    pub help: String,
-    /// The request body of `POST /api/runs/{id}/actions` that does it; another name may take the
-    /// place of `branch` in it.
-    pub body: Value,
 }
 
 /// The latest delivery's review.
@@ -66,24 +42,24 @@ pub struct Review {
     /// At `blocked`: still conflicting after the lead tried (it goes back to the lead), rather
     /// than something on the person's side in the way.
     pub conflict: bool,
-    /// Reviewed in full, with its actions: while it waits for the person (`awaiting`, `blocked`).
-    /// The other stages fold it to one line that says who it waits on.
+    /// Shown in full: while nothing goes on after it (`delivered`, `blocked`). The other stages fold it to one line that says who it waits on.
     pub full: bool,
-    /// Its colour: green while it waits for acceptance, amber where the person decides how it goes
+    /// Its colour: green once delivered with nothing left unfinished, amber where the person decides how it goes
     /// on (`blocked`, `held`), gray at the other stages.
     pub tone: Tone,
     /// The merge did not bring the result to the person's branch and the person decides what
-    /// happens next (`conflict`, `blocked`, `held`), and has not accepted it since: the merge note
-    /// is drawn as a warning.
+    /// happens next (`conflict`, `blocked`, `held`): the merge note is drawn as a warning.
     pub merge_waits: bool,
     /// The result waits in the run's worktree because the work since the last merge-back left
-    /// something unfinished (`MergeState::Held`), and the person has not accepted it yet
-    /// (`held_off_branch`): accepting brings it to the branch.
+    /// something unfinished (`MergeState::Held`), until the person asks for it.
     pub held: bool,
-    /// The accept button in the person's words (`words`): what accepting does at this stage.
-    pub accept: AcceptButton,
-    /// Offered while the delivery waits for the person with its result on no branch.
-    pub new_branch: Option<NewBranch>,
+    /// The person's words the result was merged by (`words`: 「依据你说的：…」); empty for one a
+    /// delivery merged by itself.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub asked: String,
+    /// The person took what is unresolved as it is, by asking for the merge.
+    #[serde(skip)]
+    pub settled: bool,
     /// What the lead leaves for the person to decide, in its words. The app draws the cards they are
     /// answered with (`RecordView::cards`).
     #[serde(skip)]
@@ -97,8 +73,7 @@ pub struct Review {
     /// work. Empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub critique_note: String,
-    /// What the delivery left unfinished: while it waits for acceptance, the run card says so in
-    /// amber and the inbox counts it.
+    /// What the delivery left unfinished: the run card says so in amber and the inbox counts it.
     pub unfinished: Unfinished,
     /// The issues still open, and the subtasks of its round without a result.
     #[serde(skip)]
@@ -110,11 +85,11 @@ pub struct Review {
 }
 
 impl Review {
-    /// It left work unfinished, or its result waits off the branch for that (`held`): while it
-    /// waits for acceptance the run card, the inbox entry and the run's row in the lists say so
-    /// in amber.
+    /// It left work unfinished that the person has not taken as it is, or its result waits off the
+    /// branch for that (`held`): the run card, the inbox entry and the run's row in the lists say
+    /// so in amber.
     pub fn left_unfinished(&self) -> bool {
-        self.unfinished.any() || self.held
+        self.unfinished.any() && !self.settled || self.held
     }
 
     /// How many things it puts before the person besides the result: what to decide, and what is
@@ -132,15 +107,16 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let (stage, conflict) = stage(s, r, live);
     let unfinished = Unfinished::of(&r.d);
     let held = held_off_branch(r);
+    let settled = r.d["merge"]["settled"] == true;
     let tone = match stage {
-        ReviewStage::Awaiting if unfinished.any() || held => Tone::Amber,
-        ReviewStage::Awaiting => Tone::Green,
+        ReviewStage::Delivered if left_unfinished(&r.d) => Tone::Amber,
+        ReviewStage::Delivered => Tone::Green,
         ReviewStage::Blocked | ReviewStage::Held => Tone::Amber,
         _ => Tone::Gray,
     };
-    let full = matches!(stage, ReviewStage::Awaiting | ReviewStage::Blocked);
-    let merge_waits = r.accepted.is_none()
-        && matches!(MergeState::of_delivery(&r.d), Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held));
+    let full = matches!(stage, ReviewStage::Delivered | ReviewStage::Blocked);
+    let merge_waits =
+        matches!(MergeState::of_delivery(&r.d), Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held));
     Some(Review {
         stage,
         conflict,
@@ -148,8 +124,8 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         tone,
         merge_waits,
         held,
-        accept: AcceptButton::default(),
-        new_branch: (full && merge_waits).then(|| new_branch(&s.run)),
+        asked: text(&r.d["merge"]["asked"]),
+        settled,
         decisions: texts(&r.d["decisions"]),
         unresolved: String::new(),
         critique_note: String::new(),
@@ -160,25 +136,17 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
     })
 }
 
-fn new_branch(r: &RunInfo) -> NewBranch {
-    let used = r.last_merge.as_ref().map(|m| m.branch.as_str()).filter(|b| *b == r.target && *b != r.branch);
-    let branch = used.unwrap_or(&r.own_branch).to_string();
-    let body = json!({ "type": "mergeTarget", "branch": branch, "now": true });
-    NewBranch { branch, label: String::new(), help: String::new(), body }
-}
-
 /// Delivery `r`'s result waits in the worktree for what was left unfinished
-/// (`MergeState::Held`), and the person has not accepted it since: accepting brought it back,
-/// whatever the run does after. The one rule for the review, the run page and its Git line.
+/// (`MergeState::Held`). The one rule for the review, the run page and its Git line.
 pub(super) fn held_off_branch(r: &DeliveryView) -> bool {
-    r.accepted.is_none() && MergeState::of_delivery(&r.d) == Some(MergeState::Held)
+    MergeState::of_delivery(&r.d) == Some(MergeState::Held)
 }
 
 fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     let asking = |left: bool| {
         s.inbox.iter().any(|i| match i.kind {
             // The lead's own question (no subtask) left with a delivery is one of its decisions:
-            // the review lists it, and accepting settles it.
+            // the review lists it.
             RequestKind::Question => left || i.subtask.is_some(),
             RequestKind::Approval | RequestKind::Input => true,
             RequestKind::Session => i.subtask.is_some(),
@@ -188,7 +156,7 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
         Some(RecordStatus::Running | RecordStatus::Starting) => {
             return (if asking(true) { ReviewStage::Asking } else { ReviewStage::ProjectWorking }, false);
         }
-        Some(RecordStatus::Delivered | RecordStatus::Accepted) => {}
+        Some(RecordStatus::Delivered) => {}
         _ => return (ReviewStage::Stopped, false),
     }
     if asking(false) {
@@ -206,11 +174,8 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     if !turn.idle {
         return (ReviewStage::LeadWorking, false);
     }
-    if s.run.status == Some(RecordStatus::Accepted) {
-        return (ReviewStage::Accepted, false);
-    }
     if let Some(m @ (MergeState::Conflict | MergeState::Blocked)) = merge {
         return (ReviewStage::Blocked, m == MergeState::Conflict);
     }
-    (ReviewStage::Awaiting, false)
+    (ReviewStage::Delivered, false)
 }

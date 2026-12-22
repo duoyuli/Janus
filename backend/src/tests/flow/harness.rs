@@ -167,3 +167,10 @@ pub(super) async fn post_ok(h: &Harness, path: &str, body: Value) -> Value {
     assert_eq!(status, 200, "{path} {body}: {said}");
     said
 }
+
+/// The id of what the person last told the lead: what the lead's `merge` goes by.
+pub(super) fn said(h: &Harness, run: &str) -> String {
+    let theirs = |e: &Event| e.kind.as_str() == "user.message" && e.actor == "user";
+    let last = events(&h.app, run).into_iter().rfind(theirs).and_then(|e| e.data).unwrap();
+    last["id"].as_str().unwrap().to_string()
+}

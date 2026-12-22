@@ -118,8 +118,7 @@ wire_enum! {
         /// Something that takes judgement (a conflict, the person's uncommitted changes in the
         /// way) that the lead is dealing with now.
         Resolving = "resolving",
-        /// The same stop again after the lead's turn: the person tells the lead what to do, or
-        /// accepts to hand it back.
+        /// The same stop again after the lead's turn: the person tells the lead what to do.
         Conflict = "conflict",
         /// Nobody in the run can deal with it (the worktree or the repository gone).
         Blocked = "blocked",

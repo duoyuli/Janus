@@ -14,7 +14,6 @@ use janus_model::record::log::ev;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
-use janus_session::acp::client::AcpConn;
 use janus_session::action::Refused;
 use janus_session::{Sender, Steer};
 use janus_store::ConfigKind;
@@ -483,7 +482,7 @@ async fn pause_keeps_running_status() {
 }
 
 /// The run's own state follows the board: a lead that finishes while work is paused does not
-/// deliver without it; acceptance only follows delivery; a subtask with two failed dependencies
+/// deliver without it; a delivered run is neither paused nor stopped; a subtask with two failed dependencies
 /// stays blocked until both are settled; what never ran is listed as not done.
 #[tokio::test(flavor = "multi_thread")]
 async fn run_state_follows_the_board() {
@@ -506,8 +505,6 @@ async fn run_state_follows_the_board() {
     })
     .await;
     wait_until(&h.runs, &run, "C blocked", |e| subtask_event(e, "subtask.blocked", "C")).await;
-    let r = h.runs.run(&run).unwrap();
-    assert!(h.runs.action(&r, &action_of(json!({ "type": "accept" }))).is_err(), "nothing delivered yet");
 
     // A is accepted; C still waits on B and says so.
     let blocked_on = |dep: &str| {
@@ -552,13 +549,11 @@ async fn run_state_follows_the_board() {
     let cancelled = d["notDone"].as_array().unwrap().iter().find(|n| n["subtask"] == other).unwrap();
     assert_eq!((&cancelled["status"], &cancelled["reason"]), (&json!("skipped_by_decision"), &json!("不做了")));
 
-    // After acceptance nothing reopens the run.
-    act(&h, &run, json!({ "type": "accept" }));
-    assert_eq!(status(&h.runs, &run), "accepted");
+    // Neither pausing nor stopping touches a delivered run.
     let r = h.runs.run(&run).unwrap();
     assert!(h.runs.action(&r, &action_of(json!({ "type": "pause" }))).is_err());
     assert!(h.runs.action(&r, &action_of(json!({ "type": "cancel" }))).is_err());
-    assert_eq!(status(&h.runs, &run), "accepted");
+    assert_eq!(status(&h.runs, &run), "delivered");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

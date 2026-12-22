@@ -198,8 +198,6 @@ fn a_delivered_lead_stays_in_conversation() {
     st.run.status = Some(RecordStatus::Delivered);
     assert!(at(&st, "lead"));
     assert!(!at(&st, "m1"));
-    st.run.status = Some(RecordStatus::Accepted);
-    assert!(at(&st, "lead"));
     st.run.status = Some(RecordStatus::Cancelled);
     assert!(!at(&st, "lead"));
 }
@@ -284,7 +282,7 @@ fn a_delivery_ends_the_leads_turn_for_the_review_and_the_composer() {
         .view(true, false, &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()), Layout::default())
         .review
         .unwrap();
-    assert_eq!(review.stage, crate::review::ReviewStage::Awaiting);
+    assert_eq!(review.stage, crate::review::ReviewStage::Delivered);
 }
 
 /// A running turn says, from `QUIET_AFTER_MS` after its newest event, that nothing new has come;

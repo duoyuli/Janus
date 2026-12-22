@@ -27,6 +27,7 @@ fn delivered_with_words(h: &Harness, id: &str) {
     let config =
         json!({ "project": { "id": "ws", "name": "ws" }, "members": [member("lead", "李雷"), member("m1", "张小龙")] });
     h.app.k.db.insert_record(id, RecordKind::Goal, "改版首页", "/tmp", &config, now_ms() - 1000).unwrap();
+    h.app.sessions.record(id, ev(EventKind::RunDelivered, Actor::Janus, "交付")).unwrap();
     h.app.k.db.set_run_status(id, RecordStatus::Delivered).unwrap();
     // More than all that is said in a run is given: the person's words are picked out first.
     for _ in 0..6 {

@@ -14,8 +14,7 @@ const PARK_WAIT: Duration = Duration::from_secs(30);
 /// The live holders by id, and the turns of bringing one back.
 pub struct Registry<T> {
     pub(crate) live: Mutex<HashMap<String, Arc<T>>>,
-    /// Taken while a holder that is not live is brought back, accepted from the archive or
-    /// deleted, so two requests for it (two messages sent quickly, a message and a delete) take
+    /// Taken while a holder that is not live is brought back or deleted, so two requests for it (two messages sent quickly, a message and a delete) take
     /// turns and the second finds what the first did.
     revival: tokio::sync::Mutex<()>,
     /// Told whenever a holder leaves memory (`remove`).

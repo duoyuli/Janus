@@ -1,5 +1,5 @@
-//! Messages from the person and the lead: shown, routed and delivered, after delivery and
-//! acceptance too, into a long turn without waiting for it, and with pasted images.
+//! Messages from the person and the lead: shown, routed and delivered, after delivery
+//! too, into a long turn without waiting for it, and with pasted images.
 
 use super::*;
 use janus_session::action::ActionReply;

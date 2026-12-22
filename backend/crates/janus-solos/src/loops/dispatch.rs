@@ -159,7 +159,7 @@ impl Solos {
     /// What a dispatched run that ended came to: its delivery's summary, or why it failed.
     fn dispatch_outcome(&self, run: &str, status: RecordStatus) -> Option<String> {
         match status {
-            RecordStatus::Delivered | RecordStatus::Accepted => self.runs.last_delivery_text(run),
+            RecordStatus::Delivered => self.runs.last_delivery_text(run),
             RecordStatus::Failed => janus_base::config::logged(
                 self.k.db.latest_event(run, EventKind::RunFailed),
                 "reading why a run failed",

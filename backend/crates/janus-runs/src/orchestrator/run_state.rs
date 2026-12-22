@@ -476,8 +476,8 @@ pub type RunSt = HubState<RunState>;
 /// What a goal run's lead does under its hub's lock, with its sessions' state beside its own.
 pub trait LeadUnderLock {
     /// The lead's turn ended with `report` to deliver. The turn is over from here, under the same
-    /// lock: the delivery that follows takes the person's acceptance as soon as it shows, instead
-    /// of telling them the lead is still at work (`lead_off_turn` does the rest of ending the turn).
+    /// lock: a request of the person's right after the delivery that follows does not find the lead
+    /// still at work (`lead_off_turn` does the rest of ending the turn).
     fn lead_ready(&mut self, report: String);
 }
 

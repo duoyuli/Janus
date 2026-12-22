@@ -99,17 +99,9 @@ pub(super) fn push_rule(w: &WorktreeOf, target: &str, lang: Lang) -> String {
 }
 
 /// What the lead is told when the person sends the result somewhere else from the next merge-back
-/// on (`Runs::set_merge_target`), or `put` this delivery's result there already
-/// (`Runs::put_on_branch`).
-pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, put: bool, lang: Lang) -> String {
+/// on (`Runs::set_merge_target`).
+pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> String {
     let (home, push) = (result_home(w, target, lang), push_rule(w, target, lang));
-    if put {
-        return tr!(
-            lang,
-            "[Janus] 用户把这次交付的结果放到了{home}，之后的交付也合并到那里。用户要求推送时，{push}。",
-            "[Janus] The user put this delivery's result on {home}; later deliveries go there too. When the user asks to push, {push}."
-        );
-    }
     tr!(
         lang,
         "[Janus] 用户改了这个任务结果的去向：从下一次交付起，Janus 把结果合并到{home}。用户要求推送时，{push}。",
@@ -293,8 +285,16 @@ pub struct HandBack {
     pub(super) key: String,
     /// What stopped it, for the person.
     pub(super) why: String,
-    /// Where it stopped.
-    pub(super) at: MergeAt,
+}
+
+/// When bringing the run's result back stopped on something that takes judgement. Either way the
+/// turn that deals with it delivers the run again, which merges.
+#[derive(Clone, Copy)]
+pub(super) enum MergeAt {
+    /// The run was being delivered.
+    Delivery,
+    /// The person asked for the merge, and the lead called for it (`merge`).
+    Request,
 }
 
 /// What the lead is told when bringing the result back stopped on something that takes judgement
@@ -309,10 +309,6 @@ pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Op
         MergeAt::Delivery => lang.pick(
             "[Janus] 交付时没能把结果合并到用户的分支",
             "[Janus] Delivery could not merge the result into the user's branch",
-        ),
-        MergeAt::Acceptance => lang.pick(
-            "[Janus] 用户点了验收，但没能合并",
-            "[Janus] The user accepted the delivery, but it could not be merged",
         ),
         MergeAt::Request => lang
             .pick("[Janus] 用户要求合并，但没能合并", "[Janus] The user asked for the merge, but it could not be done"),
@@ -468,7 +464,7 @@ In this worktree:
             )
         }
     };
-    Some(HandBack { prompt, key: stop.key(), why: stop.to_string(), at })
+    Some(HandBack { prompt, key: stop.key(), why: stop.to_string() })
 }
 
 #[cfg(test)]
@@ -527,8 +523,8 @@ mod tests {
                 assert!(back.prompt.contains(said), "{said:?} in {}", back.prompt);
             }
             assert_eq!((back.key, back.why), (key, why));
-            let zh = merge_handback(&err, MergeAt::Acceptance, Lang::Zh).unwrap();
-            assert!(zh.prompt.starts_with("[Janus] 用户点了验收，但没能合并："), "{}", zh.prompt);
+            let zh = merge_handback(&err, MergeAt::Request, Lang::Zh).unwrap();
+            assert!(zh.prompt.starts_with("[Janus] 用户要求合并，但没能合并："), "{}", zh.prompt);
         }
         let conflict = Stop::Conflict {
             branch: "m".into(),

@@ -1,5 +1,5 @@
-//! What each merge-back of a run's result to the person's branch recorded (`run.merged` at a
-//! delivery, `run.accepted` when the person accepted): read for one run (where its next merge-back
+//! What each merge-back of a run's result to the person's branch recorded (`run.merged`: at a
+//! delivery, or when the person asked): read for one run (where its next merge-back
 //! starts) and for every run since a time (which commits of a repository Janus's runs made).
 
 use janus_kernel::records::sql_kinds;
@@ -31,7 +31,7 @@ impl MergeBacksDb for Db {
 }
 
 fn merge_backs(db: &Db, filter: &str, params: impl rusqlite::Params) -> Result<Vec<MergeBack>> {
-    let kinds = sql_kinds(&[EventKind::RunMerged, EventKind::RunAccepted]);
+    let kinds = sql_kinds(&[EventKind::RunMerged]);
     let rows: Vec<(String, i64, Option<String>)> = db.rows(
         &format!("SELECT record_id, ts, data FROM events WHERE type IN ({kinds}) AND {filter}"),
         params,

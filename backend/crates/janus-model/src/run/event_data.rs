@@ -39,21 +39,6 @@ impl OutputKind {
 }
 
 wire_enum! {
-    /// When bringing the run's result back stopped on something that takes judgement and went to
-    /// the lead (`run.merge_handed_back`, `data.at`). Either way the turn that deals with it
-    /// delivers the run again, which merges; after the person's acceptance that delivery does not
-    /// hold the result for work left unfinished: they said it may go on their branch.
-    pub enum MergeAt {
-        /// The run was being delivered.
-        Delivery = "delivery",
-        /// The person accepted a delivery that had not brought its result back.
-        Acceptance = "acceptance",
-        /// The person asked for the merge, and the lead called for it (`merge`).
-        Request = "request",
-    }
-}
-
-wire_enum! {
     /// Why a subtask starts again, as `subtask.reopened` records it (`data.reason`).
     pub enum ReopenReason {
         /// The lead's `retry`.

@@ -132,9 +132,6 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
         "{note}"
     );
     assert!(view["review"]["unresolved"].is_null(), "{}", view["review"]);
-    assert_eq!(
-        (view["capsule"]["text"].as_str(), view["review"]["tone"].as_str()),
-        (Some("已交付 · 等你验收"), Some("green"))
-    );
+    assert_eq!((view["capsule"]["text"].as_str(), view["review"]["tone"].as_str()), (Some("已交付"), Some("green")));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

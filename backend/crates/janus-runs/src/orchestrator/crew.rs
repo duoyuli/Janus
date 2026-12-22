@@ -331,7 +331,7 @@ impl Runs {
     pub(super) fn tell_lead(&self, run: &Run, text: &str) {
         let resting = {
             let st = run.hub.st.lock().unwrap();
-            matches!(st.status, RecordStatus::Delivered | RecordStatus::Accepted) && !st.main.in_turn()
+            st.status == RecordStatus::Delivered && !st.main.in_turn()
         };
         let m = self.sessions.post_message(run, Sender::Janus, "lead", "", text, &[]);
         if resting {

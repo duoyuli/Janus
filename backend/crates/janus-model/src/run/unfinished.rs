@@ -115,8 +115,8 @@ impl Unfinished {
 }
 
 /// Whether delivery `d` left work unfinished the person has not taken as it is
-/// (`merge::follow_up`), or its result held off the branch: what turns a delivery waiting for acceptance amber (`Review::left_unfinished`), for a
-/// list that reads the delivery alone.
+/// (`merge::follow_up`), or its result held off the branch: what turns a
+/// delivery amber (`Review::left_unfinished`), for a list that reads the delivery alone.
 pub fn left_unfinished(d: &serde_json::Value) -> bool {
     let settled = d["merge"]["settled"] == true;
     !settled && Unfinished::of(d).any() || MergeState::of_delivery(d) == Some(MergeState::Held)

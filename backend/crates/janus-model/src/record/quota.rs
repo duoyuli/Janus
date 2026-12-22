@@ -166,9 +166,7 @@ pub fn follow(open: &mut Vec<RanOut>, e: &Event) {
                 open.iter_mut().for_each(|w| w.leave(&c.left));
             }
         }
-        EventKind::RunDelivered | EventKind::RunAccepted | EventKind::RunCancelled | EventKind::RunFailed => {
-            open.clear()
-        }
+        EventKind::RunDelivered | EventKind::RunCancelled | EventKind::RunFailed => open.clear(),
         _ => {}
     }
 }

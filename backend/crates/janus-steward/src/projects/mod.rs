@@ -459,7 +459,7 @@ impl Steward {
             let to = self.passed(&d, l).words(l);
             match d.to.target() {
                 DispatchTarget::Team => {
-                    if matches!(row.status, Accepted | Cancelled | Failed) {
+                    if matches!(row.status, Cancelled | Failed) {
                         continue;
                     }
                     lines.push(format!(

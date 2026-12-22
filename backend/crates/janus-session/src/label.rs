@@ -8,7 +8,7 @@ use janus_kernel::records::RecordRow;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 
-/// A delivery waiting for acceptance that left work unfinished (`Review::left_unfinished`), as the
+/// A delivery that left work unfinished (`Review::left_unfinished`), as the
 /// run card and the run's row in the lists say it.
 pub fn delivered_unfinished(l: Lang) -> Pill {
     Pill { text: l.pick("已交付 · 有没完成的", "Delivered · Some work unfinished").into(), tone: Tone::Amber }
@@ -43,7 +43,6 @@ pub fn row_label(row: &RecordRow, paused: bool, lang: Lang) -> Pill {
         RecordStatus::Starting => pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue),
         RecordStatus::Running => pill(l.pick("干活中", "Working"), Tone::Blue),
         RecordStatus::Delivered => pill(l.pick("已交付", "Delivered"), Tone::Green),
-        RecordStatus::Accepted => pill(l.pick("已验收", "Accepted"), Tone::Green),
         RecordStatus::Failed => pill(l.pick("失败", "Failed"), Tone::Red),
         RecordStatus::Cancelled => pill(l.pick("已停止", "Stopped"), Tone::Gray),
         RecordStatus::Interrupted => pill(l.pick("已中断", "Interrupted"), Tone::Gray),

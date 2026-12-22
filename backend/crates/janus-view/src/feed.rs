@@ -6,7 +6,7 @@
 //! said about it, the back and forth between its collaborator and the lead included. Written here
 //! for every client (docs/decisions/20261126-backend_owns_derived_state.md).
 
-use super::review::{Review, ReviewStage};
+use super::review::Review;
 use super::turns::{Gap, Row};
 use super::words::Words;
 use super::{RunState, list, text, texts, truthy, visible_text};
@@ -107,7 +107,7 @@ pub struct Post {
     /// A delivery's number, from 1.
     #[serde(skip_serializing_if = "is_zero")]
     pub n: usize,
-    /// Waits on the person now: an open ask, the delivery awaiting acceptance. Drawn as a mention.
+    /// Waits on the person now: an open ask, the delivery whose result is on no branch. Drawn as a mention.
     pub you: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tone: Option<Tone>,
@@ -191,7 +191,7 @@ impl FeedFold {
             if let Some(mut p) = post(e, d, st, &mut handed, w) {
                 p.you = match p.kind {
                     PostKind::Ask => st.inbox.iter().any(|r| r.key == p.key && !r.key.is_empty()),
-                    PostKind::Delivery => p.n == delivered && review.is_some_and(|r| r.stage == ReviewStage::Awaiting),
+                    PostKind::Delivery => p.n == delivered && review.is_some_and(|r| r.merge_waits),
                     _ => false,
                 };
                 if p.kind == PostKind::Ask && !p.you {

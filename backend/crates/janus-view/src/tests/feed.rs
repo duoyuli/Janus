@@ -228,17 +228,20 @@ fn the_persons_message_to_a_collaborator_is_in_the_group_and_the_leads_only_in_t
 }
 
 #[test]
-fn each_delivery_is_a_post_and_the_one_awaiting_acceptance_mentions_the_person() {
+fn each_delivery_is_a_post_and_one_off_the_branch_mentions_the_person() {
     let mut log = goal_run();
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了" })));
     log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "交付" })));
     let v = view(&log);
     let d = posts(&v).into_iter().find(|p| p.kind == PostKind::Delivery).unwrap();
-    assert_eq!((d.n, d.you, d.text.as_str()), (1, true, "交付"));
-    assert_eq!(v.feed.mentions, [post_id(d.seq)]);
-    log.add(ev("run.accepted").actor("user"));
+    assert_eq!((d.n, d.you, d.text.as_str()), (1, false, "交付"));
+    assert!(v.feed.mentions.is_empty(), "nothing to answer");
+    let held = json!({ "summary": "再交付", "merge": { "state": "held", "note": "n" } });
+    log.add(ev("run.delivered").actor("lead").data(held));
     let v = view(&log);
-    assert!(!posts(&v).into_iter().find(|p| p.kind == PostKind::Delivery).unwrap().you);
+    let d = posts(&v).into_iter().rfind(|p| p.kind == PostKind::Delivery).unwrap();
+    assert!(d.n == 2 && d.you);
+    assert_eq!(v.feed.mentions, [post_id(d.seq)]);
 }
 
 #[test]

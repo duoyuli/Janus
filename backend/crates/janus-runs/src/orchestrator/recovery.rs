@@ -17,6 +17,10 @@ use janus_model::run::critique::Critiques;
 use janus_model::run::event_data::AfterAttempt;
 use janus_session::history::held_when_stopped;
 
+/// How long the worktree of a run whose result is all on a branch stays after the run last did
+/// anything (`done_with_worktree`): dependencies and build outputs in it are at hand meanwhile.
+const WORKTREE_KEPT_MS: i64 = 7 * 24 * 3600 * 1000;
+
 impl Runs {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     /// Open run `run_id` again for the person (`resume_run_by`).
@@ -57,9 +61,9 @@ impl Runs {
             bail!("对话、值班和整理不是目标任务");
         }
         let previous = row.status;
-        // Delivered and accepted runs reopen as a conversation; interrupted and failed runs
+        // Delivered runs reopen as a conversation; interrupted and failed runs
         // rebuild the board and continue the goal.
-        let conversation = matches!(previous, RecordStatus::Delivered | RecordStatus::Accepted);
+        let conversation = previous == RecordStatus::Delivered;
         janus_model::run::ops::resumes_after(previous)?;
         let events = self.k.db.events(run_id, 0)?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
@@ -74,7 +78,7 @@ impl Runs {
         }
         let base_ref = snapshot.base_ref.clone();
         let workdir = PathBuf::from(row.workdir.as_str());
-        // An accepted run's worktree was removed; working again brings it back where the last
+        // The worktree of a merged run left alone was removed (`recover`); working again brings it back where the last
         // merge-back left the result (or where the run started).
         let worktree = WorktreeOf::of_snapshot(&snapshot);
         if let Some(w) = &worktree {
@@ -171,13 +175,7 @@ impl Runs {
             None => {}
         }
         // Stopped for an Agent's quota, it did nothing since because it waits for the person.
-        let kinds = [
-            EventKind::QuotaRanOut,
-            EventKind::QuotaSettled,
-            EventKind::RunDelivered,
-            EventKind::RunAccepted,
-            EventKind::RunFailed,
-        ];
+        let kinds = [EventKind::QuotaRanOut, EventKind::QuotaSettled, EventKind::RunDelivered, EventKind::RunFailed];
         if !janus_model::record::quota::open(&self.k.db.events_of_kinds(run_id, &kinds)?).is_empty() {
             return Ok((AfterRestart::GoesOn, vec![]));
         }
@@ -243,37 +241,39 @@ impl Runs {
         for run_id in self.k.db.unfinished_runs()? {
             janus_base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
         }
-        // An accepted run kept its worktree while its conversation was open; nothing works there
-        // after a restart, and the result is back where the run started. One whose conversation
-        // worked on files after the acceptance keeps that work and is delivered again, which
-        // merges it. Any other worktree git cannot read (Janus home moved and its repair failed
-        // then) is repaired.
         for row in self.k.db.worktree_runs()? {
             let id = row.id.as_str();
-            let Some(snapshot) =
-                janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
-            else {
-                continue;
-            };
+            let snapshot = janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"));
+            let Some(snapshot) = snapshot else { continue };
             let Some(repo) = snapshot.worktree.as_ref().map(|w| w.repo.as_path()) else { continue };
-            let base_ref = snapshot.base_ref.as_str();
-            if row.status == RecordStatus::Accepted && self.moved_on_since_merge(id, base_ref) {
-                if let Err(err) = self.redeliver_after_restart(id) {
-                    janus_base::config::log(format!("could not deliver accepted run {id} again: {err:#}"));
-                }
-                continue;
-            }
+            // One git cannot read (Janus home moved and its repair failed then) is repaired.
             let _writing = self.worktree_writes.take();
-            if row.status != RecordStatus::Accepted {
-                janus_base::git::heal_worktree(repo, &self.worktree_root(id));
+            let worktree = self.worktree_root(id);
+            janus_base::git::heal_worktree(repo, &worktree);
+            if !self.done_with_worktree(&row, &worktree) {
                 continue;
             }
             let kept = self.k.cfg.layout.deleted_runs();
-            if let Err(err) = janus_model::worktrees::remove(repo, &self.worktree_root(id), &kept, id, "HEAD") {
-                janus_base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
+            if let Err(err) = janus_model::worktrees::remove(repo, &worktree, &kept, id, "HEAD") {
+                janus_base::config::log(format!("could not remove the worktree of merged run {id}: {err:#}"));
             }
         }
         Ok(())
+    }
+
+    /// Whether run `row`'s worktree can go: it was delivered, everything it made is on a branch, and
+    /// nothing happened in it for a while. Going on with the run makes it anew where its last
+    /// merge-back left the result (`resume_run_with`).
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_cleanup
+    fn done_with_worktree(&self, row: &RecordRow, worktree: &Path) -> bool {
+        if row.status != RecordStatus::Delivered || !worktree.exists() {
+            return false;
+        }
+        let id = row.id.as_str();
+        let last = janus_base::config::logged(self.k.db.last_logged(&[id]), "reading when a run last did something");
+        let rested = last.and_then(|l| l.get(id).copied()).is_some_and(|at| now_ms() - at > WORKTREE_KEPT_MS);
+        let merged = || janus_base::config::logged(self.last_merged(id), "reading a run's last merge").flatten();
+        rested && merged().is_some_and(|result| !janus_model::worktrees::moved_on(worktree, &result))
     }
 
     /// Unfinished goal run `run_id` after a restart: back in the queue when it was not set up yet,

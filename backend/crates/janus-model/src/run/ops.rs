@@ -4,7 +4,6 @@
 use crate::record::ops::{Common, Reason, RecordOp, Why};
 use crate::record::status::RecordStatus;
 use janus_base::lang::Lang;
-use janus_base::tr;
 
 /// What the rule reads about a goal run: the service's memory of it when it is live, its record
 /// otherwise.
@@ -13,16 +12,11 @@ pub struct GoalFacts {
     pub status: RecordStatus,
     /// In the service's memory.
     pub live: bool,
-    /// A delivery or acceptance already put its result on the person's branch (or in their
+    /// It already put its result on the person's branch (or in their
     /// folder): not one held off the branch or one that could not merge.
     pub on_branch: bool,
     /// It left the queue but never got its snapshot: it queues again.
     pub never_started: bool,
-    /// The lead is in a turn (what the person asked after a delivery).
-    pub lead_busy: bool,
-    /// A request waits for the person's answer; the questions the lead left with its delivery do
-    /// not count, since accepting settles them.
-    pub asking: bool,
     /// The person paused it (`RecordStatus::holds_pause`): it resumes, it is not paused again.
     pub paused: bool,
 }
@@ -37,9 +31,6 @@ pub enum GoalWhy {
     ResultOnBranch,
     Paused,
     NotPaused,
-    NotDelivered(RecordStatus),
-    LeadBusy,
-    Asking,
     NotQueued,
     NotResumable,
     StillWorking,
@@ -89,28 +80,11 @@ impl Reason for GoalWhy {
             GoalWhy::NotPaused => {
                 l.pick("这个任务没有暂停，不需要继续", "This run is not paused; there is nothing to resume").into()
             }
-            GoalWhy::NotDelivered(status) => tr!(
-                l,
-                "任务现在是「{status}」，只有已交付的任务 可以验收",
-                "This run is {status}; only a delivered run can be accepted"
-            ),
-            GoalWhy::LeadBusy => l
-                .pick(
-                    "负责人还在处理你交代的事，等它这一轮结束后再验收",
-                    "The lead is still working on what you asked; accept once its turn ends",
-                )
-                .into(),
-            GoalWhy::Asking => l
-                .pick(
-                    "还有等你回答的请求，先处理它们再验收",
-                    "Requests still wait for your answer; handle them before accepting",
-                )
-                .into(),
             GoalWhy::NotQueued => l.pick("只有排队中的任务可以立即开始", "Only a queued run can be started now").into(),
             GoalWhy::NotResumable => l
                 .pick(
-                    "只有中断、失败、已交付或已验收的子任务可以继续",
-                    "Only an interrupted, failed, delivered or accepted run can go on",
+                    "只有中断、失败或已交付的任务可以继续",
+                    "Only an interrupted, failed or delivered run can go on",
                 )
                 .into(),
             GoalWhy::StillWorking => {
@@ -130,8 +104,7 @@ impl Reason for GoalWhy {
     }
 }
 
-/// Whether a goal run that is not live goes on after it ended `previous`: delivered and accepted
-/// runs reopen as a conversation; interrupted and failed runs rebuild the board and continue the
+/// Whether a goal run that is not live goes on after it ended `previous`: delivered runs reopen as a conversation; interrupted and failed runs rebuild the board and continue the
 /// goal; a cancelled one does not.
 pub fn resumes_after(previous: RecordStatus) -> Result<(), Why> {
     resumes(previous).map_err(Why::from)
@@ -139,7 +112,7 @@ pub fn resumes_after(previous: RecordStatus) -> Result<(), Why> {
 
 fn resumes(previous: RecordStatus) -> Result<(), GoalWhy> {
     match previous {
-        RecordStatus::Interrupted | RecordStatus::Failed | RecordStatus::Delivered | RecordStatus::Accepted => Ok(()),
+        RecordStatus::Interrupted | RecordStatus::Failed | RecordStatus::Delivered => Ok(()),
         _ => Err(GoalWhy::NotResumable),
     }
 }
@@ -198,10 +171,6 @@ impl GoalFacts {
             }
             self.set_up()?;
             return match op {
-                // Acceptance needs no live agents: a run delivered before a restart is accepted
-                // from its record.
-                RecordOp::Accept if self.status == RecordStatus::Delivered => Ok(()),
-                RecordOp::Accept => Err(GoalWhy::NotDelivered(self.status)),
                 RecordOp::ResumeRun => resumes(self.status),
                 _ => Err(Common::not_going(self.status).into()),
             };
@@ -218,13 +187,6 @@ impl GoalFacts {
             RecordOp::Pause if self.paused => Err(GoalWhy::Paused),
             RecordOp::Resume if !self.paused => Err(GoalWhy::NotPaused),
             RecordOp::Pause | RecordOp::Resume | RecordOp::Cancel => Ok(()),
-            // Only a delivered run has results to accept; a delivery the lead still works on, or
-            // one that waits on the person's answer, is not the result to accept yet.
-            // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
-            RecordOp::Accept if self.status != RecordStatus::Delivered => Err(GoalWhy::NotDelivered(self.status)),
-            RecordOp::Accept if self.lead_busy => Err(GoalWhy::LeadBusy),
-            RecordOp::Accept if self.asking => Err(GoalWhy::Asking),
-            RecordOp::Accept => Ok(()),
             RecordOp::Start => Err(GoalWhy::NotQueued),
             RecordOp::ResumeRun => Err(Common::Live.into()),
             RecordOp::Delete | RecordOp::Project | RecordOp::Crew => unreachable!("answered above"),
@@ -238,15 +200,7 @@ mod tests {
     use crate::record::ops::answers;
 
     fn facts(status: RecordStatus, live: bool) -> GoalFacts {
-        GoalFacts {
-            status,
-            live,
-            on_branch: false,
-            never_started: false,
-            lead_busy: false,
-            asking: false,
-            paused: false,
-        }
+        GoalFacts { status, live, on_branch: false, never_started: false, paused: false }
     }
 
     #[test]
@@ -271,7 +225,6 @@ mod tests {
             (Interrupted, false),
             (Failed, false),
             (Delivered, false),
-            (Accepted, false),
         ] {
             assert!(facts(status, live).rule(RecordOp::Crew).is_ok(), "{status}");
         }
@@ -286,12 +239,11 @@ mod tests {
 
     #[test]
     fn a_finished_goal_that_is_not_live_resumes_as_the_service_allows() {
-        // Delivered and accepted runs reopen as a conversation; a stopped one does not.
+        // Delivered runs reopen as a conversation; a stopped one does not.
         for (status, ok) in [
             (RecordStatus::Interrupted, true),
             (RecordStatus::Failed, true),
             (RecordStatus::Delivered, true),
-            (RecordStatus::Accepted, true),
             (RecordStatus::Cancelled, false),
         ] {
             assert_eq!(facts(status, false).rule(RecordOp::ResumeRun).is_ok(), ok, "{status}");
@@ -299,25 +251,20 @@ mod tests {
         assert_eq!(facts(RecordStatus::Running, true).rule(RecordOp::ResumeRun), Err(Common::Live.into()));
         let never = GoalFacts { never_started: true, ..facts(RecordStatus::Failed, false) };
         assert!(never.rule(RecordOp::ResumeRun).is_ok());
-        assert_eq!(never.rule(RecordOp::Accept), Err(GoalWhy::NeverStarted));
+        assert_eq!(never.rule(RecordOp::Pause), Err(GoalWhy::NeverStarted));
     }
 
     #[test]
-    fn a_live_run_is_stopped_only_before_its_result_is_on_the_branch_and_accepted_only_when_it_rests() {
+    fn a_live_run_is_stopped_only_before_its_result_is_on_the_branch() {
         let running = facts(RecordStatus::Running, true);
         assert!(running.rule(RecordOp::Cancel).is_ok());
         assert!(running.rule(RecordOp::Pause).is_ok());
         assert_eq!(GoalFacts { on_branch: true, ..running }.rule(RecordOp::Cancel), Err(GoalWhy::ResultOnBranch));
         let delivered = facts(RecordStatus::Delivered, true);
-        assert!(delivered.rule(RecordOp::Accept).is_ok());
-        assert_eq!(GoalFacts { lead_busy: true, ..delivered }.rule(RecordOp::Accept), Err(GoalWhy::LeadBusy));
-        assert_eq!(GoalFacts { asking: true, ..delivered }.rule(RecordOp::Accept), Err(GoalWhy::Asking));
         assert_eq!(
             delivered.rule(RecordOp::Pause),
             Err(Common::NotActive(RecordOp::Pause, RecordStatus::Delivered).into())
         );
-        assert_eq!(running.rule(RecordOp::Accept), Err(GoalWhy::NotDelivered(RecordStatus::Running)));
-        assert!(facts(RecordStatus::Delivered, false).rule(RecordOp::Accept).is_ok());
     }
 
     #[test]

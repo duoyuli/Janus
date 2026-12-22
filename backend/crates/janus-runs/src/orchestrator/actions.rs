@@ -1,5 +1,4 @@
-//! What the person does to a goal run: its own actions and accepting an archived delivery. Resuming a run and
-//! recovering after a restart are in `recovery`.
+//! What the person does to a goal run. Resuming a run and recovering after a restart are in `recovery`.
 
 use super::*;
 use crate::lead;
@@ -7,21 +6,10 @@ use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
-use janus_model::session::withdrawal::Withdrawal;
 use janus_session::SendTo;
 use janus_session::action::{By, Reply, Said, SessionTarget};
 
 impl Runs {
-    /// Accepting stopped on something that takes judgement (`janus_model::worktrees::Stop`). Nothing
-    /// changed on the person's side, so the run stays delivered and its lead deals with it
-    /// (`hand_merge_to_lead`), as often as the person accepts.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_handback
-    async fn hand_back_to_lead(self: &Arc<Self>, run_id: &str, hand: &HandBack) -> Result<(), Refused> {
-        let run = self.resume_run(run_id).await?;
-        self.hand_merge_to_lead(&run, hand)?;
-        Ok(())
-    }
-
     /// Bringing the result back stopped on something that takes judgement: the lead deals with it
     /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
     /// turns delivers the run again until one merges (`merge_stop`).
@@ -37,31 +25,21 @@ impl Runs {
     /// more: the lead's turn left it as it was, so the person says what to do instead of the lead
     /// going round in circles. Read from the events, so a parked or restarted run keeps it.
     pub fn merge_stop(&self, run_id: &str) -> Option<String> {
-        self.handed_back_since_merge(run_id).pop().map(|(stop, _)| stop)
-    }
-
-    /// Whether the person accepted the run since its result was last brought back, and bringing it
-    /// back stopped and went to the lead: the person said the result may go on their branch, so
-    /// the delivery after the lead's turn brings it back rather than holding it for what was left
-    /// unfinished (`bring_at_delivery`).
-    pub fn accepted_unmerged(&self, run_id: &str) -> bool {
-        self.handed_back_since_merge(run_id).iter().any(|(_, at)| *at == MergeAt::Acceptance)
+        self.handed_back_since_merge(run_id).pop()
     }
 
     /// The stops handed to the lead (`run.merge_handed_back`) since the result was last brought
-    /// back (`run.merged`, `run.accepted`) or a delivery found nothing new, oldest first, with
-    /// where each stopped.
-    fn handed_back_since_merge(&self, run_id: &str) -> Vec<(String, MergeAt)> {
+    /// back (`run.merged`) or a delivery found nothing new, oldest first.
+    fn handed_back_since_merge(&self, run_id: &str) -> Vec<String> {
         use janus_model::run::status::MergeState;
-        let kinds =
-            [EventKind::RunMergeHandedBack, EventKind::RunDelivered, EventKind::RunMerged, EventKind::RunAccepted];
+        let kinds = [EventKind::RunMergeHandedBack, EventKind::RunDelivered, EventKind::RunMerged];
         let Some(events) =
             janus_base::config::logged(self.k.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")
         else {
             return vec![];
         };
         let brought = |e: &Event| {
-            matches!(e.kind(), EventKind::RunMerged | EventKind::RunAccepted)
+            e.kind() == EventKind::RunMerged
                 || e.kind() == EventKind::RunDelivered
                     && e.data
                         .as_ref()
@@ -72,34 +50,16 @@ impl Runs {
         events[from..]
             .iter()
             .filter(|e| e.kind() == EventKind::RunMergeHandedBack)
-            .filter_map(|e| {
-                let d = e.data.as_ref()?;
-                Some((d["stop"].as_str()?.to_owned(), MergeAt::parse(d["at"].as_str()?)?))
-            })
+            .filter_map(|e| e.data.as_ref()?["stop"].as_str().map(str::to_owned))
             .collect()
     }
 
     /// A person's action on goal run `run_id` (`Holding::request_action` has checked the request).
-    /// One that is not live can be accepted, resumed, or talked to (which resumes it). Accepting
-    /// that stops on something in the run's worktree (the branch's new commits conflict, an
-    /// operation left unfinished there) goes to the lead: it resolves that, not the person.
+    /// One that is not live can be resumed, or talked to (which resumes it).
     pub async fn act_on_run(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
-        match self.run_action(run_id, action).await {
-            Err(Refused::Invalid(err)) => match merge_handback(&err, MergeAt::Acceptance, self.k.run_lang(run_id)) {
-                Some(hand) => self.hand_back_to_lead(run_id, &hand).await,
-                None => Err(Refused::Invalid(err)),
-            },
-            done => done,
-        }
-    }
-
-    async fn run_action(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
         // Only a record of where the result goes: the run needs no session for it.
-        if let RecordAction::MergeTarget { branch, now } = action {
-            return match now {
-                true => self.put_on_branch(run_id, branch).await,
-                false => Ok(self.set_merge_target(run_id, branch)?),
-            };
+        if let RecordAction::MergeTarget { branch } = action {
+            return Ok(self.set_merge_target(run_id, branch)?);
         }
         if let RecordAction::Open = action {
             return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
@@ -136,16 +96,6 @@ impl Runs {
                         return Ok(());
                     }
                     RecordAction::ResumeRun => return Ok(self.resume_run(run_id).await.map(|_| ())?),
-                    // Acceptance needs no live agents, so it also works for runs delivered before a
-                    // restart. Under the registry's revival turn, so no message brings it back
-                    // halfway; one that did meanwhile is accepted as a live run.
-                    RecordAction::Accept => {
-                        let _turn = self.registry.revival().await;
-                        match self.run(run_id) {
-                            Some(run) => run,
-                            None => return Ok(self.accept(run_id, None)?),
-                        }
-                    }
                     _ => {
                         facts.gate()?;
                         match action {
@@ -223,10 +173,9 @@ impl Runs {
                 );
                 self.sessions.send_steer(&**run, SendTo::LEAD, Steer::Goal(m))
             }
-            RecordAction::Accept => self.accept(&run.hub.id, Some(run)),
             // The rule above refuses both for a live run.
             RecordAction::Start | RecordAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
-            // Refused before a run is chosen (`run_action`), or by the rule above.
+            // Refused before a run is chosen (`act_on_run`), or by the rule above.
             RecordAction::Open
             | RecordAction::Rename { .. }
             | RecordAction::MergeTarget { .. }
@@ -415,34 +364,6 @@ impl Runs {
         Ok(())
     }
 
-    /// The person accepts delivered run `run_id`, `live` when the service holds it (the rule let
-    /// it: delivered, its lead resting and nothing waiting on the person). Its result is brought
-    /// back if the delivery could not, `run.accepted` recorded, and the lead's questions left with
-    /// the delivery withdrawn. A live run's lead keeps its conversation open in the worktree, so
-    /// the worktree stays; the next start removes it once nothing works there (`recover`).
-    fn accept(&self, run_id: &str, live: Option<&Run>) -> Result<()> {
-        let row = self.k.db.record(run_id)?.context("run not found")?;
-        if row.status != RecordStatus::Delivered {
-            bail!("只有已交付的任务 可以验收");
-        }
-        let snapshot = RecordSnapshot::of(&row.snapshot)?;
-        let worktree = WorktreeOf::of_snapshot(&snapshot);
-        let (text, data) =
-            self.accept_worktree(run_id, worktree.as_ref(), &snapshot.base_ref, row.goal.as_str(), live.is_none())?;
-        self.sessions.note(&self.registry, run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
-        match live {
-            Some(run) => self.sessions.set_status(run, RecordStatus::Accepted)?,
-            None => self.set_stored_status(run_id, RecordStatus::Accepted)?,
-        }
-        for (key, _) in janus_session::history::open_lead_questions(&self.k.db.events(run_id, 0)?) {
-            if let Some(run) = live {
-                run.hub.st.lock().unwrap().pending.remove(&key);
-            }
-            self.sessions.note(&self.registry, run_id, Withdrawal::Accepted.event(&key))?;
-        }
-        Ok(())
-    }
-
     /// Whether goal run `id` is paused now (by the person or by Janus): the service's memory, as
     /// its run card says; a run it does not hold is not.
     pub fn paused(&self, id: &str) -> bool {
@@ -465,8 +386,6 @@ impl Runs {
                 RecordSnapshot::of(&row.snapshot).ok().and_then(|s| WorktreeOf::of_snapshot(&s)).is_some(),
             ),
             never_started: never_started(row),
-            lead_busy: false,
-            asking: false,
             // A pause lives in the service's memory; a run it does not hold is not at work.
             paused: false,
         }
@@ -477,7 +396,7 @@ impl Runs {
 pub(super) fn handed_back(hand: &HandBack) -> janus_model::record::log::Ev {
     ev(EventKind::RunMergeHandedBack, Actor::Janus, format!("把结果带回时停下，交给负责人处理：{}", hand.why))
         .to(Actor::Lead)
-        .data(json!({ "stop": hand.key, "at": hand.at.as_str() }))
+        .data(json!({ "stop": hand.key }))
 }
 
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot
@@ -490,15 +409,7 @@ pub fn never_started(row: &RecordRow) -> bool {
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
 /// the caller.
 pub(super) fn facts_in(st: &RunSt, on_branch: bool) -> GoalFacts {
-    GoalFacts {
-        status: st.status,
-        live: true,
-        on_branch,
-        never_started: false,
-        lead_busy: st.main.in_turn(),
-        asking: st.pending.values().any(|p| !p.outlives_session()),
-        paused: st.paused(),
-    }
+    GoalFacts { status: st.status, live: true, on_branch, never_started: false, paused: st.paused() }
 }
 
 /// `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it stops the
@@ -532,7 +443,6 @@ mod tests {
             "resume",
             "start",
             "cancel",
-            "accept",
             "resumeRun",
             "open",
             "mergeTarget",

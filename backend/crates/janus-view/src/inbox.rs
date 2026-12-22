@@ -159,14 +159,14 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 janus_base::text::plain(&t).lines().next().unwrap_or("").to_string()
             };
             match review.stage {
-                ReviewStage::Awaiting => {
+                ReviewStage::Delivered => {
                     let title = if n > 1 {
-                        tr!(l, "第 {} 次交付，等你验收", "Delivery {}, waiting for your acceptance", n)
+                        tr!(l, "第 {} 次交付", "Delivery {}", n)
                     } else {
-                        l.pick("已交付，等你验收", "Delivery awaits your review").into()
+                        l.pick("已交付", "Delivered").into()
                     };
                     // What it left unfinished, counted; the other reminders only as a number.
-                    // Held off the branch, it says so: accepting is what brings the result.
+                    // Held off the branch, it says so: the result goes there when they ask.
                     let sub = if review.held {
                         let what = match review.unfinished.any() {
                             true => review.unfinished.text.clone(),
@@ -174,17 +174,17 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                         };
                         tr!(
                             l,
-                            "{what}，还没放进你的分支：看过后验收就放进去",
-                            "{what}; not on your branch yet: accepting after a look puts it there"
+                            "{what}，还没放进你的分支：看过后在对话里说一声就合并",
+                            "{what}; not on your branch yet: say so in the conversation after a look to have it merged"
                         )
-                    } else if review.unfinished.any() {
+                    } else if review.left_unfinished() {
                         review.unfinished.text.clone()
                     } else if review.to_look_at() == 0 {
-                        l.pick("没有需要你看的，核对后验收", "Nothing to look at; check and accept").into()
+                        l.pick("没有没解决的问题", "Nothing unresolved").into()
                     } else {
                         tr!(l, "需要你看的 {} 件", "To look at: {}", review.to_look_at())
                     };
-                    let label = l.pick("等你验收", "Ready to Accept").into();
+                    let label = l.pick("已交付", "Delivered").into();
                     out.push(entry(
                         InboxKind::Delivered { unfinished: review.left_unfinished() },
                         &format!("delivered-{n}"),
@@ -198,13 +198,13 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 ReviewStage::Blocked => {
                     let sub = if review.conflict {
                         l.pick(
-                            "让负责人再解决冲突；忽略的话这一版不会进你的分支",
-                            "Let the lead resolve the conflict again; if ignored, this version never reaches your branch",
+                            "在对话里告诉负责人怎么解决冲突；忽略的话这一版不会进你的分支",
+                            "Tell the lead in the conversation how to resolve the conflict; if ignored, this version never reaches your branch",
                         )
                     } else {
                         l.pick(
-                            "处理好挡路的东西再合并；忽略的话这一版不会进你的分支",
-                            "Clear what is in the way, then merge; if ignored, this version never reaches your branch",
+                            "处理好挡路的东西，在对话里说一声再合并；忽略的话这一版不会进你的分支",
+                            "Clear what is in the way, then say so in the conversation to have it merged; if ignored, this version never reaches your branch",
                         )
                     };
                     let title = l.pick("结果没进你的分支", "The result is not on your branch").into();

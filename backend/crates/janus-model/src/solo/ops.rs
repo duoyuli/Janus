@@ -26,7 +26,7 @@ pub struct SoloFacts {
 pub enum SoloWhy {
     /// A Loop's session is paused and deleted on its Loop's page.
     OnLoopPage,
-    /// Pausing, going on, starting now and accepting are a goal run's.
+    /// Pausing, going on and starting now are a goal run's.
     OnlyGoals(RecordOp),
     /// A consolidation is one turn.
     OneTurn,
@@ -70,9 +70,6 @@ impl Reason for SoloWhy {
                     "A Loop is paused or deleted on its own page, not paused or stopped as a run",
                 )
                 .into(),
-            SoloWhy::OnlyGoals(RecordOp::Accept) => {
-                l.pick("只有目标任务有结果可验收", "Only a goal run has a result to accept").into()
-            }
             SoloWhy::OnlyGoals(RecordOp::Start) => {
                 l.pick("只有排队中的目标任务可以立即开始", "Only a queued goal run can be started now").into()
             }
@@ -142,7 +139,6 @@ impl SoloFacts {
         match op {
             // It goes while it talks.
             RecordOp::Delete => Ok(()),
-            RecordOp::Accept => Err(SoloWhy::OnlyGoals(op)),
             RecordOp::ResumeRun if self.live => Err(Common::Live.into()),
             RecordOp::ResumeRun => resumes(self.kind, self.status),
             RecordOp::Project | RecordOp::Crew if self.kind != SoloKind::Chat => Err(SoloWhy::OnlyChats(op)),
@@ -174,17 +170,13 @@ mod tests {
     /// A chat or a consolidation is stopped, never paused, and has no result to accept, live or
     /// not; only a goal does.
     #[test]
-    fn only_a_goal_pauses_and_is_accepted() {
+    fn only_a_goal_pauses() {
         let chat = facts(SoloKind::Chat, RecordStatus::Running, true);
         assert!(chat.rule(RecordOp::Cancel).is_ok());
         assert_eq!(chat.rule(RecordOp::Pause), Err(SoloWhy::OnlyGoals(RecordOp::Pause)));
         assert_eq!(chat.rule(RecordOp::Resume), Err(SoloWhy::OnlyGoals(RecordOp::Resume)));
         let stored = facts(SoloKind::Chat, RecordStatus::Interrupted, false);
         assert_eq!(stored.rule(RecordOp::Pause), Err(Common::Stopped.into()));
-        for live in [true, false] {
-            let consolidated = facts(SoloKind::Consolidation, RecordStatus::Delivered, live);
-            assert_eq!(consolidated.rule(RecordOp::Accept), Err(SoloWhy::OnlyGoals(RecordOp::Accept)));
-        }
     }
 
     #[test]

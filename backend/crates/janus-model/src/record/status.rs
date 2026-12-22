@@ -25,9 +25,8 @@ wire_enum! {
         #[default]
         Starting = "starting",
         Running = "running",
-        /// Delivered, waiting for the person to accept it.
+        /// Delivered: what the person asks next goes on in its conversation.
         Delivered = "delivered",
-        Accepted = "accepted",
         Cancelled = "cancelled",
         Failed = "failed",
         /// The orchestrator restarted while the Run was unfinished.
@@ -79,9 +78,7 @@ impl RecordStatus {
                 | (Starting | Failed, Queued)
                 | (Starting, Running | Delivered | Failed | Cancelled | Interrupted)
                 | (Running, Delivered | Failed | Cancelled | Interrupted)
-                | (Delivered, Accepted | Running | Failed | Cancelled | Interrupted)
-                // Continuing an accepted run (a new request or goal in its session) reopens it.
-                | (Accepted, Running | Delivered)
+                | (Delivered, Running | Failed | Cancelled | Interrupted)
                 // Resuming rebuilds the run from its event log; the new driver starts running.
                 | (Failed, Running)
                 | (Interrupted, Running)
@@ -312,7 +309,6 @@ mod tests {
             (RecordStatus::Starting, "starting"),
             (RecordStatus::Running, "running"),
             (RecordStatus::Delivered, "delivered"),
-            (RecordStatus::Accepted, "accepted"),
             (RecordStatus::Cancelled, "cancelled"),
             (RecordStatus::Failed, "failed"),
             (RecordStatus::Interrupted, "interrupted"),
@@ -330,32 +326,15 @@ mod tests {
         assert!(!RecordStatus::Queued.can_transition_to(RecordStatus::Running), "a queued run goes through starting");
         assert!(!RecordStatus::Queued.is_active(), "nothing of a queued run is working yet");
         assert!(RecordStatus::Running.can_transition_to(RecordStatus::Delivered));
-        assert!(RecordStatus::Delivered.can_transition_to(RecordStatus::Accepted));
         assert!(RecordStatus::Delivered.can_transition_to(RecordStatus::Running), "a retry reopens delivery");
         assert!(!RecordStatus::Cancelled.can_transition_to(RecordStatus::Running));
-        assert!(RecordStatus::Accepted.can_transition_to(RecordStatus::Delivered), "a new goal delivers again");
-        assert!(RecordStatus::Accepted.can_transition_to(RecordStatus::Running), "new work reopens it");
-        assert!(!RecordStatus::Starting.can_transition_to(RecordStatus::Accepted));
-        // Only a delivered run is accepted.
-        assert!(!RecordStatus::Running.can_transition_to(RecordStatus::Accepted));
-        assert!(
-            [RecordStatus::Cancelled, RecordStatus::Interrupted, RecordStatus::Failed]
-                .iter()
-                .all(|to| !RecordStatus::Accepted.can_transition_to(*to))
-        );
         assert!(RecordStatus::Running.can_transition_to(RecordStatus::Running));
         // Only these states still have work that could write to the run.
         assert!(RecordStatus::Starting.is_active() && RecordStatus::Running.is_active());
         assert!(
-            ![
-                RecordStatus::Delivered,
-                RecordStatus::Accepted,
-                RecordStatus::Cancelled,
-                RecordStatus::Failed,
-                RecordStatus::Interrupted,
-            ]
-            .iter()
-            .any(|s| s.is_active())
+            ![RecordStatus::Delivered, RecordStatus::Cancelled, RecordStatus::Failed, RecordStatus::Interrupted,]
+                .iter()
+                .any(|s| s.is_active())
         );
     }
 }

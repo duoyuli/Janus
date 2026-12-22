@@ -108,7 +108,6 @@ fn a_finished_run_asks_for_a_final_word() {
     assert_eq!(row_entries("r3", RecordKind::Goal, RecordStatus::Failed)[0].kind.as_str(), "failed");
     assert_eq!(stopped[0].tone, Tone::Gray);
     assert_eq!(row_entries("r3", RecordKind::Goal, RecordStatus::Failed)[0].tone, Tone::Red);
-    assert!(row_entries("r4", RecordKind::Goal, RecordStatus::Accepted).is_empty());
     assert!(row_entries("r5", RecordKind::Goal, RecordStatus::Cancelled).is_empty());
 }
 
@@ -120,7 +119,7 @@ fn resting_loops_and_chats_ask_nothing() {
     assert_eq!(row_entries("r6", RecordKind::Goal, RecordStatus::Interrupted).len(), 1);
 }
 
-/// A delivery is the lead's turn ending: the run asks for acceptance once, not also for a reply,
+/// A delivery is the lead's turn ending: the run is in the inbox once, not also for a reply,
 /// whichever of the two events comes first. Before the delivery, a turn that ends still asks.
 #[test]
 fn a_delivered_run_asks_once_not_also_for_a_reply() {
@@ -149,7 +148,7 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     delivered(&mut first, done.clone());
     let e = entries(&first, RecordStatus::Delivered);
     assert_eq!(e.iter().map(|x| x.key.as_str()).collect::<Vec<_>>(), ["r1/delivered-1"]);
-    assert!(e[0].text == "做完了" && e[0].title == "已交付，等你验收" && e[0].sub == "没有需要你看的，核对后验收");
+    assert!(e[0].text == "做完了" && e[0].title == "已交付" && e[0].sub == "没有没解决的问题");
     let mut working = first.clone();
     ask(&mut working, "再改");
     assert!(entries(&working, RecordStatus::Delivered).is_empty(), "the lead works on it");
@@ -160,11 +159,8 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
         ["r1/delivered-2"],
         "a new delivery is a new entry"
     );
-    assert_eq!(second[0].title, "第 2 次交付，等你验收");
-    assert_eq!(
-        entries_in(&working, RecordStatus::Delivered, Lang::En)[0].title,
-        "Delivery 2, waiting for your acceptance"
-    );
+    assert_eq!(second[0].title, "第 2 次交付");
+    assert_eq!(entries_in(&working, RecordStatus::Delivered, Lang::En)[0].title, "Delivery 2");
     let mut held = first.clone();
     ask(&mut held, "再查");
     held.add(ev("session.interrupted").actor("user").to("lead"));
@@ -174,9 +170,6 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     delivered(&mut conflict, json!({ "merge": { "state": "conflict", "note": "仍然冲突" } }));
     let e = entries(&conflict, RecordStatus::Delivered);
     assert!(kinds(&e) == ["merge_blocked"] && e[0].text == "仍然冲突");
-    let mut accepted = first.clone();
-    accepted.add(ev("run.accepted").actor("user"));
-    assert!(entries(&accepted, RecordStatus::Accepted).is_empty());
     // What a delivery left unfinished is counted; the lighter reminders only make the number.
     let mut unfinished = start();
     delivered(
@@ -186,10 +179,10 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
         ] }),
     );
     let e = entries(&unfinished, RecordStatus::Delivered);
-    assert!(e[0].title == "已交付，等你验收" && e[0].sub == "1 个子任务失败", "{:?}", e[0].sub);
+    assert!(e[0].title == "已交付" && e[0].sub == "1 个子任务失败", "{:?}", e[0].sub);
     assert_eq!(e[0].tone, Tone::Amber, "amber as the run card is, not green");
     assert_eq!(entries(&first, RecordStatus::Delivered)[0].tone, Tone::Green);
-    // Held off the branch for what was left unfinished: accepting is what brings it.
+    // Held off the branch for what was left unfinished: asking for it is what brings it.
     let mut held_back = start();
     delivered(
         &mut held_back,
@@ -198,11 +191,14 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
         ] }),
     );
     let e = entries(&held_back, RecordStatus::Delivered);
-    assert_eq!(e[0].sub, "1 个子任务失败，还没放进你的分支：看过后验收就放进去");
+    assert_eq!(e[0].sub, "1 个子任务失败，还没放进你的分支：看过后在对话里说一声就合并");
     assert_eq!(e[0].tone, Tone::Amber);
     let mut asked = start();
     delivered(&mut asked, json!({ "headline": "回答了", "merge": { "state": "held", "note": "没有放进" } }));
-    assert_eq!(entries(&asked, RecordStatus::Delivered)[0].sub, "有没完成的，还没放进你的分支：看过后验收就放进去");
+    assert_eq!(
+        entries(&asked, RecordStatus::Delivered)[0].sub,
+        "有没完成的，还没放进你的分支：看过后在对话里说一声就合并"
+    );
     assert_eq!(entries(&asked, RecordStatus::Delivered)[0].tone, Tone::Amber);
     let mut light = start();
     delivered(&mut light, json!({ "headline": "做完了", "decisions": ["要不要删掉旧接口"] }));

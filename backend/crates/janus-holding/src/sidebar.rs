@@ -272,7 +272,7 @@ mod tests {
                 id: format!("r{i}"),
                 owner: LogOwner::Run,
                 project: None,
-                status: RecordStatus::Accepted,
+                status: RecordStatus::Delivered,
             })
             .collect();
         let picked = pick(&heads.iter().collect::<Vec<_>>(), 5, |id| id == "r1" || id == "r7");

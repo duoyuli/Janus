@@ -172,9 +172,9 @@ pub struct RunInfo {
     pub repo: String,
     /// The branch a run in a worktree started on; empty when it started on a detached HEAD.
     pub branch: String,
-    /// Set once an acceptance or a delivery brought commits back. Its own fact, not the last
-    /// merge-back's: a later one that found the result already there leaves it set, and an
-    /// acceptance recorded before merge-backs named their result sets it with no `last_merge`.
+    /// Set once commits were brought back. Its own fact, not the last
+    /// merge-back's: a later one that found the result already there leaves it set, and one
+    /// recorded before merge-backs named their result sets it with no `last_merge`.
     pub merged: bool,
     /// Where the last merge-back put the result; none before one. The app does not read it.
     #[serde(skip)]
@@ -195,7 +195,7 @@ pub struct RunInfo {
 }
 
 impl RunInfo {
-    /// A merge-back's record (`run.merged`, `run.accepted`): whether it brought commits, and
+    /// A merge-back's record (`run.merged`): whether it brought commits, and
     /// where the result is now.
     pub(super) fn merged_back(&mut self, d: &Value) {
         self.merged |= d["commit"].is_string();
@@ -221,19 +221,13 @@ impl RunInfo {
     }
 
     pub(super) fn is_done(&self) -> bool {
-        matches!(self.status, Some(RecordStatus::Delivered | RecordStatus::Accepted))
+        self.status == Some(RecordStatus::Delivered)
     }
 
     pub(super) fn is_finished(&self) -> bool {
         matches!(
             self.status,
-            Some(
-                RecordStatus::Delivered
-                    | RecordStatus::Accepted
-                    | RecordStatus::Cancelled
-                    | RecordStatus::Failed
-                    | RecordStatus::Interrupted
-            )
+            Some(RecordStatus::Delivered | RecordStatus::Cancelled | RecordStatus::Failed | RecordStatus::Interrupted)
         )
     }
 
@@ -446,7 +440,6 @@ pub struct DeliveryView {
     pub d: Value,
     pub seq: i64,
     pub ts: i64,
-    pub accepted: Option<i64>,
     /// Which delivery of the run it is, from 1.
     pub n: usize,
     /// The seq of the delivery before it (0 for the first): its round is what happened after it.
@@ -706,7 +699,7 @@ impl RunState {
                 self.on_board(d);
                 self.member("lead").phase = MemberStatus::Coordinating;
                 // New work after a delivery: the run is running again until it is delivered anew,
-                // so the earlier delivery is not offered for acceptance meanwhile (FL-10).
+                // so the earlier delivery is not the one to look at meanwhile (FL-10).
                 if self.run.is_done() {
                     self.run.move_to(RecordStatus::Running);
                 }
@@ -963,13 +956,6 @@ impl RunState {
             }
             EventKind::SubtaskSucceeded => self.on_succeeded(d, t.as_deref()),
             EventKind::RunDelivered => self.on_delivered(e, d),
-            EventKind::RunAccepted => {
-                self.run.move_to(RecordStatus::Accepted);
-                if let Some(r) = self.deliveries.last_mut() {
-                    r.accepted = Some(e.ts);
-                }
-                self.run.merged_back(d);
-            }
             // Its chat works in the project's folder from here on.
             EventKind::RunInProject => self.run.workdir = text(&d["workdir"]),
             // Others were brought into the chat: from here on it is a goal run.
@@ -1288,14 +1274,7 @@ impl RunState {
     /// The lead delivering the goal.
     fn on_delivered(&mut self, e: &Event, d: &Value) {
         let since = self.deliveries.last().map_or(0, |r| r.seq);
-        self.deliveries.push(DeliveryView {
-            d: d.clone(),
-            seq: e.seq,
-            ts: e.ts,
-            accepted: None,
-            n: self.deliveries.len() + 1,
-            since,
-        });
+        self.deliveries.push(DeliveryView { d: d.clone(), seq: e.seq, ts: e.ts, n: self.deliveries.len() + 1, since });
         self.run.move_to(RecordStatus::Delivered);
         let a = self.member("lead");
         a.phase = MemberStatus::Idle;

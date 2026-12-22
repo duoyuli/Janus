@@ -111,7 +111,7 @@ impl Runs {
             let _turn = self.registry.revival().await;
             self.sessions.settle_quota(&self.registry, id, Answer { key, to, always, automatic: false })?
         };
-        let delivered = |s: RecordStatus| matches!(s, RecordStatus::Delivered | RecordStatus::Accepted);
+        let delivered = |s: RecordStatus| s == RecordStatus::Delivered;
         let live = self.run(id);
         if let Some(run) = &live {
             self.go_on_after_quota(run);

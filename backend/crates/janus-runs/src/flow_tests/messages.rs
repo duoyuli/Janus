@@ -1,5 +1,5 @@
-//! Messages from the person and the lead: shown, routed and delivered, after delivery and
-//! acceptance too, into a long turn without waiting for it, and with pasted images.
+//! Messages from the person and the lead: shown, routed and delivered, after delivery
+//! too, into a long turn without waiting for it, and with pasted images.
 
 use super::*;
 use janus_kernel::records::RecordsDb;
@@ -109,16 +109,14 @@ async fn a_delivered_goal_stays_open_for_the_next_instruction() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Acceptance does not close the conversation: the person may still give it another subtask.
+/// A delivery does not close the conversation: the person may still give it another subtask.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_accepted_goal_still_takes_instructions() {
-    let h = harness("converse-accepted", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
+async fn a_delivered_goal_still_takes_instructions() {
+    let h = harness("converse-delivered", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
-    act(&h, &run, json!({ "type": "accept" }));
-    wait_until(&h.runs, &run, "accepted", |e| has(e, "run.accepted")).await;
 
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再补一份说明" }));
     wait_until(&h.runs, &run, "follow-up prompt", |evs| {

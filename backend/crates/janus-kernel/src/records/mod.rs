@@ -410,6 +410,10 @@ pub trait RecordsDb {
     /// The goal runs and the chats a Loop dispatched at `since` (ms) or later, newest first.
     fn dispatched_by(&self, loop_id: &str, since: i64, limit: usize) -> Result<Vec<RecordRow>>;
 
+    /// The goal runs of project `project` with a delivery (`run.delivered`) after `after` (ms), by
+    /// their log and whenever they were made, latest delivery first; not the cancelled ones.
+    fn delivered_after(&self, project: &str, after: i64, limit: usize) -> Result<Vec<RecordRow>>;
+
     /// How many runs and chats a Loop dispatched, by status.
     fn dispatched_counts(&self, loop_id: &str) -> Result<Value>;
 
@@ -717,6 +721,16 @@ impl RecordsDb for Db {
         rows.sort_by(|a, b| (b.created_at, &b.id).cmp(&(a.created_at, &a.id)));
         rows.truncate(limit);
         Ok(rows)
+    }
+
+    fn delivered_after(&self, project: &str, after: i64, limit: usize) -> Result<Vec<RecordRow>> {
+        let rest =
+            "JOIN (SELECT record_id, MAX(ts) AS delivered FROM events WHERE type = ?2 AND ts > ?3 GROUP BY record_id)
+               ON record_id = id
+             WHERE json_extract(snapshot, '$.project.id') = ?1 AND status != ?4
+             ORDER BY delivered DESC, id DESC LIMIT ?5";
+        let (delivered, cancelled) = (EventKind::RunDelivered.as_str(), RecordStatus::Cancelled.as_str());
+        self.rows(&select_runs(rest), params![project, delivered, after, cancelled, limit as i64], run_row)
     }
 
     fn dispatched_counts(&self, loop_id: &str) -> Result<Value> {

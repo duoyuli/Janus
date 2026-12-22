@@ -101,14 +101,14 @@ fn a_delivery_folds_to_a_line_once_the_person_wrote_and_copies_as_text() {
     let mut log = goal_run();
     delivered(&mut log, json!({ "headline": "做完了", "summary": "改了 a.rs", "merge": { "note": "已合并到 main" } }));
     let p = page_of(&log, Lang::Zh);
-    assert_eq!(p.review_line, None, "a delivery waiting for review is shown whole");
+    assert_eq!(p.review_line, None, "a delivery nothing goes on after is shown whole");
     let copy = p.summary.unwrap();
     assert!(copy.starts_with("已完成：给 divide 增加除零保护\n做完了\n"), "{copy}");
     assert!(copy.contains("\n已合并到 main\n"), "{copy}");
     assert!(copy.ends_with("\n改了 a.rs"), "{copy}");
     ask(&mut log, "再加个测试");
     let p = page_of(&log, Lang::En);
-    assert_eq!(p.review_line.as_deref(), Some("The lead is working on your message. Accept once it is done."));
+    assert_eq!(p.review_line.as_deref(), Some("The lead is working on your message."));
     delivered(&mut log, json!({ "headline": "加好了" }));
     let p = page_of(&log, Lang::Zh);
     assert!(p.summary.unwrap().contains("\n第 2 次交付\n"));
@@ -140,27 +140,29 @@ fn the_project_page_says_where_the_code_comes_from_and_goes() {
 
     log.add(ev("run.merged").data(json!({ "branch": "main", "commit": "d2db2731", "result": "d2db2731" })));
     assert_eq!(git(&log).to, "结果已合并到 main（d2db2731）");
-    // A later delivery held off the branch for work left unfinished, until the person accepts.
+    // A later delivery held off the branch for work left unfinished, until the person asks for it.
     let mut held = log.clone();
     held.add(ev("run.delivered").data(json!({ "headline": "h", "merge": { "state": "held", "note": "n" } })));
     assert_eq!(git(&held).to, "结果还没放进 main：有没完成的");
     held.add(
-        ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "e3ec3842", "result": "e3ec3842" })),
+        ev("run.merged")
+            .actor("lead")
+            .data(json!({ "branch": "main", "commit": "e3ec3842", "result": "e3ec3842", "note": "已合并到 main" })),
     );
     assert_eq!(git(&held).to, "结果已合并到 main（e3ec3842）");
-    // The person asks for more after accepting: the run works again, the result is on the branch.
+    // The person asks for more after that: the run works again, the result is on the branch.
     held.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T9", "title": "再改", "member": "m1", "deps": [], "accept": ["好"] },
     ]})));
     assert_eq!(git(&held).to, "结果已合并到 main（e3ec3842）");
-    // The person puts a held one on a new branch of a name they chose: it is there, with how to
+    // The person has a held one put on a new branch of a name they chose: it is there, with how to
     // see it, and that branch is among the choices.
     let mut put = log.clone();
     put.add(ev("run.delivered").data(json!({ "headline": "h", "merge": { "state": "held", "note": "n" } })));
     put.add(ev("run.merge_target").actor("user").data(json!({ "branch": "pay page" })));
     put.add(
         ev("run.merged")
-            .actor("user")
+            .actor("lead")
             .data(json!({ "branch": "pay page", "commit": "f1f2f3f4", "result": "f1f2f3f4", "note": "在新分支上" })),
     );
     let g = git(&put);

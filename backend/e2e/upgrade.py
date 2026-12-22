@@ -318,7 +318,8 @@ def insert_unwritable_rows(home, version, teams):
     open follow-ups the steward would have noted (`fu-open`, `fu-done`). The follow-ups' columns are
     the ones every version has; `state`, from data version 104, takes its default. In a release
     whose memories are in the shape of data version 88 on, each team has one (`m-<team>`), noted by
-    the lead in `run-old`. The names of what was written."""
+    the lead in `run-old`. From data version 95 on, a run the person accepted (`run-acc`). The names of
+    what was written."""
     workdir, snapshot = ("workdir", "snapshot") if version >= 95 else ("cwd", "config")
     db = sqlite3.connect(home_db(home))
     snap = db.execute(f"SELECT {snapshot} FROM runs WHERE id = 'run-old'").fetchone()[0]
@@ -326,6 +327,15 @@ def insert_unwritable_rows(home, version, teams):
         db.execute(f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES (?, '旧目标', '/tmp', ?, ?, 3)",
                    (id_, snap, status))
     written = {"runs"}
+    # A run the person accepted, whose acceptance brought back what its delivery had held.
+    if version >= 95 and {"record_id", "owner"} <= {row[1] for row in db.execute("PRAGMA table_info(events)")}:
+        db.execute("INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('run-acc', '旧目标', '/tmp', ?, 'accepted', 4)", (snap,))
+        for seq, kind, actor, text, data in (
+                (1, "run.delivered", "janus", "交付", {"headline": "做完了", "summary": "做完了", "merge": {"state": "held", "note": "没有放进 main"}}),
+                (2, "run.accepted", "user", "核对证据后验收通过", {"repo": "/tmp", "branch": "main", "commit": "0123456789", "result": "0123456789"})):
+            db.execute("INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('run-acc', ?, 4, ?, ?, ?, ?, 'run')",
+                       (seq, kind, actor, text, json.dumps(data, ensure_ascii=False)))
+        written.add("accepted")
     if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'steward_follow_ups'").fetchone():
         for id_, text in (("fu-open", "周五前回复王总的报价"), ("fu-done", "下周一交季度总结")):
             db.execute("INSERT INTO steward_follow_ups (id, text, created_at) VALUES (?, ?, ?)", (id_, text, int(time.time() * 1000)))
@@ -416,6 +426,12 @@ def check_records(project, rows, teams):
     snap = api("GET", "/api/runs/run-old")["run"]["snapshot"]
     check((snap["project"]["id"], snap["who"], snap["team"]["name"]) == (project, {"preset": f"p-{project}"}, "e2e"),
           f"旧任务记着项目、交给了哪个预设和队伍的名字（{snap['project']}，{snap['who']}）")
+    if "accepted" in rows:
+        run = api("GET", "/api/runs/run-acc")
+        merged = [e for e in run["events"] if e["type"] == "run.merged"]
+        check(run["run"]["status"] == "delivered" and len(merged) == 1 and merged[0]["data"]["branch"] == "main",
+              f"验收过的任务升级后是已交付，验收时合并到哪里还在（{run['run']['status']}，{[e['type'] for e in run['events']]}）")
+        check("run-acc" not in {e["run"] for e in api("GET", "/api/inbox")["pending"]}, "验收过的任务升级后不会又出现在收件箱里")
     if "memories" in rows:
         kept = {m["id"]: m for m in api("GET", f"/api/projects/{project}/memories")["memories"]}
         check(set(kept) == {"m-" + t for t in teams} and all((m["body"], m["recordId"]) == ("先停掉旧的服务。", "run-old") for m in kept.values()),
@@ -466,7 +482,7 @@ def check_old_settings(home, seeded, lead, project, folder):
         check("codeMode" not in lib and left == 0, "关掉过的代码模式升级后没有开关了，始终开着")
     if "marks" in seeded:
         db = sqlite3.connect(home_db(home))
-        rows = sorted(db.execute("SELECT key, run, state, snoozed_until FROM inbox_marks").fetchall())
+        rows = sorted(db.execute("SELECT key, run, state, snoozed_until FROM inbox_marks WHERE run != 'run-acc'").fetchall())
         db.close()
         check(rows == [("run-fail/failed", "run-fail", "snoozed", SNOOZED_UNTIL), ("run-int/interrupted", "run-int", "ignored", None)],
               f"收件箱的标记二选一、写明所属的 Run：{rows}")

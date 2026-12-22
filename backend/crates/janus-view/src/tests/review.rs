@@ -25,29 +25,27 @@ fn stage(log: &Log, live: bool) -> Option<ReviewStage> {
 }
 
 #[test]
-fn a_delivery_is_reviewed_only_while_it_waits_for_the_person() {
+fn a_delivery_is_reviewed_while_nothing_goes_on_after_it() {
     let mut log = start();
     assert_eq!(stage(&log, true), None, "nothing to review before a delivery");
     delivered(&mut log, done());
-    assert_eq!(stage(&log, true), Some(ReviewStage::Awaiting));
-    // The person asks for more: the lead works on it, and the delivery waits.
+    assert_eq!(stage(&log, true), Some(ReviewStage::Delivered));
+    // The person asks for more: the lead works on it.
     ask(&mut log, "顺便改一下文案");
     assert_eq!(stage(&log, true), Some(ReviewStage::LeadWorking));
-    assert_eq!(stage(&log, false), Some(ReviewStage::Awaiting), "no lead session is there after a restart");
-    // It answered without changing anything: the same delivery waits again.
+    assert_eq!(stage(&log, false), Some(ReviewStage::Delivered), "no lead session is there after a restart");
+    // It answered without changing anything: the same delivery is shown again.
     let mut answered = log.clone();
     answered.add(ev("member.status").actor("lead").data(idle()));
-    assert_eq!(stage(&answered, true), Some(ReviewStage::Awaiting));
+    assert_eq!(stage(&answered, true), Some(ReviewStage::Delivered));
     // It changed something: a second delivery, of this round.
     delivered(&mut log, done());
     let v = log.view();
     let r = v.state.result().unwrap();
     assert!(r.n == 2 && r.since == 2 && v.state.deliveries.len() == 2);
     let review = v.review.unwrap();
-    assert_eq!(review.stage, ReviewStage::Awaiting);
+    assert_eq!(review.stage, ReviewStage::Delivered);
     assert!(review.full && review.tone == Tone::Green && !review.merge_waits, "reviewed in full, in green");
-    log.add(ev("run.accepted").actor("user"));
-    assert_eq!(stage(&log, true), Some(ReviewStage::Accepted));
 }
 
 #[test]
@@ -82,9 +80,9 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert_eq!(merge("resolving"), Some((ReviewStage::Resolving, false, false, false)));
     assert_eq!(merge("conflict"), Some((ReviewStage::Blocked, true, true, true)));
     assert_eq!(merge("blocked"), Some((ReviewStage::Blocked, false, true, true)));
-    assert_eq!(merge("held"), Some((ReviewStage::Awaiting, false, true, true)), "held: accepting brings it");
-    // A question the lead left with its delivery is one of its decisions: the delivery still
-    // waits to be accepted. A collaborator's question handed to the person holds it up.
+    assert_eq!(merge("held"), Some((ReviewStage::Delivered, false, true, true)), "held: asking for it brings it");
+    // A question the lead left with its delivery is one of its decisions: the delivery is
+    // still shown. A collaborator's question handed to the person holds it up.
     let mut left = start();
     left.add(
         ev("question.escalated")
@@ -93,7 +91,7 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
             .data(json!({ "key": "q-lead-1", "question": "发布吗？", "from": "lead" })),
     );
     delivered(&mut left, json!({ "headline": "做完了", "decisions": ["发布吗？"] }));
-    assert_eq!(stage(&left, true), Some(ReviewStage::Awaiting));
+    assert_eq!(stage(&left, true), Some(ReviewStage::Delivered));
     left.add(ev("question.escalated").to("user").subtask("T1").data(json!({ "key": "q-1", "question": "用哪个？" })));
     assert_eq!(stage(&left, true), Some(ReviewStage::Asking));
     // Stopped after its delivery.
@@ -103,69 +101,53 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert_eq!(stage(&stopped, true), Some(ReviewStage::Stopped));
 }
 
-/// A delivery whose result is on no branch offers a new one; put there by the person, it waits
-/// for acceptance like any other, its note says where it is, and a replay to before still shows
-/// it waiting. A merge-back of Janus's before the next delivery says nothing about this one.
+/// A delivery whose result is on no branch waits; merged since at the person's word, it is shown
+/// like any other, its note says where the result is, their words are beside it and what it left
+/// unfinished no longer counts. A merge-back of Janus's before the next delivery says nothing
+/// about this one.
 #[test]
-fn a_result_on_no_branch_is_offered_a_new_one() {
+fn a_result_on_no_branch_waits_until_the_person_asks() {
     for state in ["held", "conflict", "blocked"] {
         let mut log = Log::default();
         log.add(ev("run.created").actor("user").data(json!({
             "mode": "goal", "goal": "g", "git": true, "worktree": { "repo": "/code/app", "branch": "main" },
         })));
-        delivered(&mut log, json!({ "headline": "h", "merge": { "state": state, "note": "没进分支" } }));
+        delivered(
+            &mut log,
+            json!({
+                "headline": "h", "merge": { "state": state, "note": "没进分支" },
+                "issues": [{ "id": "I1", "what": "漏了单位", "basis": "第 1 行", "by": "qa" }],
+            }),
+        );
         let waits = log.view().review.unwrap();
-        let offered = waits.new_branch.as_ref().unwrap();
-        assert!(waits.merge_waits && offered.label == "先放到新分支", "{state}");
-        assert!(offered.help.contains(&offered.branch) && offered.body["now"] == true, "{offered:?}");
+        assert!(waits.merge_waits && waits.asked.is_empty() && waits.left_unfinished(), "{state}");
         let mut by_janus = log.clone();
         by_janus.add(ev("run.merged").data(json!({ "branch": "main", "commit": "aa", "result": "aa" })));
         assert!(by_janus.view().review.unwrap().merge_waits, "{state}: the next delivery says it");
-        log.add(
-            ev("run.merged")
-                .actor("user")
-                .data(json!({ "branch": offered.branch, "commit": "aa", "result": "aa", "note": "在新分支上" })),
-        );
+        log.add(ev("run.merged").actor("lead").data(json!({
+            "branch": "main", "commit": "aa", "result": "aa", "note": "结果已合并到 main",
+            "asked": { "message": "m-1", "text": "合并吧\n顺便推上去" }, "acceptedIssues": ["I1"],
+        })));
         let v = log.view();
         let r = v.review.unwrap();
-        assert!(r.stage == ReviewStage::Awaiting && !r.merge_waits && !r.held && r.new_branch.is_none(), "{state}");
-        assert_eq!(v.state.result().unwrap().d["merge"], json!({ "state": "merged", "note": "在新分支上" }));
+        assert!(r.stage == ReviewStage::Delivered && !r.merge_waits && !r.held && r.tone == Tone::Green, "{state}");
+        assert!(r.asked.starts_with("依据你说的：「合并吧"), "{}", r.asked);
+        assert!(!r.left_unfinished() && r.unresolved.contains("你要求合并，不再算没完成"), "{}", r.unresolved);
+        assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付", Tone::Green), "{state}");
+        assert_eq!(v.state.result().unwrap().d["merge"]["note"], "结果已合并到 main");
     }
-    let mut merged = start();
-    delivered(&mut merged, done());
-    assert!(merged.view().review.unwrap().new_branch.is_none(), "nothing waits");
 }
 
-/// A result held off the branch for work left unfinished is reviewed like any delivery, in amber
-/// even when the delivery's own round left nothing unfinished, and its accept button says that
-/// accepting puts the result on the branch; the page's Git line says it is not there yet.
+/// A result held off the branch for work left unfinished is shown like any delivery, in amber
+/// even when the delivery's own round left nothing unfinished.
 #[test]
-fn a_result_held_off_the_branch_says_accepting_brings_it() {
+fn a_result_held_off_the_branch_is_amber() {
     let mut log = start();
     delivered(&mut log, json!({ "headline": "回答了问题", "merge": { "state": "held", "note": "还在任务的副本里" } }));
     let v = log.view();
     let review = v.review.as_ref().unwrap();
     assert!(review.held && review.merge_waits && review.tone == Tone::Amber && !review.unfinished.any());
-    assert_eq!(review.accept.label, "放进分支并验收");
-    assert!(review.accept.help.contains("验收时放进你的分支"), "{}", review.accept.help);
     assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 有没完成的", Tone::Amber));
-    let en = log.view_in(Lang::En, true, &json!({})).review.unwrap();
-    assert_eq!(en.accept.label, "Put on Branch and Accept");
-    // Accepted, it is on the branch: nothing about it waits, and its card is no warning.
-    let mut accepted = log.clone();
-    accepted.add(
-        ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "e3ec3842", "result": "e3ec3842" })),
-    );
-    let review = accepted.view().review.unwrap();
-    assert_eq!(review.stage, ReviewStage::Accepted);
-    assert!(!review.held && !review.merge_waits, "{review:?}");
-    // Without a hold the button is the plain one, and after a look at the findings it says so.
-    let mut plain = start();
-    delivered(&mut plain, done());
-    assert_eq!(plain.view().review.unwrap().accept.label, "验收");
-    let mut conflict = start();
-    delivered(&mut conflict, json!({ "merge": { "state": "conflict", "note": "冲突" } }));
-    assert_eq!(conflict.view().review.unwrap().accept.label, "让负责人再解决");
 }
 
 /// A chat has no review.
@@ -195,7 +177,7 @@ fn what_the_person_decides_is_apart_from_what_is_not_resolved() {
     let copy = page_of(&log, Lang::Zh).summary.unwrap();
     let listed = "没解决的问题：\n- I1 空输入崩溃（依据：cargo test 复现 · qa 发现）\n- T3「文档」：没有做成\n";
     assert!(copy.contains(listed), "the text to copy has them all: {copy}");
-    assert_eq!((r.to_look_at(), r.accept.label.as_str()), (3, "看过了，验收"));
+    assert_eq!(r.to_look_at(), 3);
     let en = log.view_in(Lang::En, true, &json!({})).review.unwrap();
     assert_eq!(en.unresolved, "Subtasks failed: 1 · Issues still open: 1");
 }
@@ -250,7 +232,7 @@ fn what_a_delivery_left_unfinished_weighs_more_than_the_rest() {
     let mut light = start();
     delivered(&mut light, json!({ "critique": { "rounds": 0, "sameKind": false, "missing": "failed" } }));
     let v = light.view();
-    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 等你验收", Tone::Green));
+    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付", Tone::Green));
     let review = v.review.unwrap();
     assert!(!review.unfinished.any() && review.unfinished.text.is_empty() && review.tone == Tone::Green);
     assert!(review.unresolved.is_empty() && review.to_look_at() == 0, "{}", review.unresolved);

@@ -1,5 +1,5 @@
-//! What a goal run brought to the person's branch: each merge-back it recorded (`run.merged` at a
-//! delivery, `run.accepted` when the person accepted), the commit message of what it left
+//! What a goal run brought to the person's branch: each merge-back it recorded (`run.merged`: at a
+//! delivery, or when the person asked for it), the commit message of what it left
 //! uncommitted, and the runs a commit message names. The project memory's consolidation reads them to
 //! tell Janus's commits from the person's.
 
@@ -8,7 +8,7 @@ use crate::run::status::MergeState;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// One merge-back that left a result on a branch (an acceptance outside a worktree records none).
+/// One merge-back that left a result on a branch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MergeBack {
     /// The run whose result it brought.
@@ -20,7 +20,7 @@ pub struct MergeBack {
     pub branch: String,
     /// The commit holding the result, which the branch has now.
     pub result: String,
-    /// Where the run's commits on the branch start (`crate::worktrees::Accepted::onto`):
+    /// Where the run's commits on the branch start (`crate::worktrees::BroughtBack::onto`):
     /// `onto..result` are the commits it put there.
     pub onto: Option<String>,
     /// Whether it moved the branch (`commit`); not when the branch had the result already.

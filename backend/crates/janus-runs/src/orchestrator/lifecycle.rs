@@ -269,7 +269,7 @@ impl Runs {
                 }
                 Outcome::Settled => {
                     let status = run.hub.st.lock().unwrap().status;
-                    if !matches!(status, RecordStatus::Delivered | RecordStatus::Accepted) {
+                    if status != RecordStatus::Delivered {
                         self.deliver(run);
                     }
                     return Ok(());

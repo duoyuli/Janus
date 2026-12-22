@@ -9,6 +9,7 @@ use serde_json::json;
 // The upgrades of each area are in their own file under `migrations/tests/`; this file keeps the
 // helpers and the checks of the whole: versions, backups, the data shape. A new migration's test
 // goes into its area's file, or a new one.
+mod acceptances;
 mod agents;
 mod employees;
 mod runs;

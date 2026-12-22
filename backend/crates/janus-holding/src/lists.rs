@@ -165,7 +165,7 @@ impl Holding {
         match row.status {
             // Its place in the queue is on its page: here the row has no room for it.
             RecordStatus::Queued if !self.goals.paused(&row.id) => Some(lang.pick("排队中", "Queued").into()),
-            RecordStatus::Delivered | RecordStatus::Accepted => None,
+            RecordStatus::Delivered => None,
             _ => Some(label.text.clone()),
         }
     }

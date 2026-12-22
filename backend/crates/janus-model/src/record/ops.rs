@@ -22,7 +22,6 @@ wire_enum! {
         Resume = "resume",
         Cancel = "cancel",
         Start = "start",
-        Accept = "accept",
         ResumeRun = "resumeRun",
         Delete = "delete",
         /// Put a temporary chat in a project.

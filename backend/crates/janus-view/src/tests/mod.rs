@@ -122,7 +122,7 @@ fn messages_are_tracked_until_delivered() {
 }
 
 #[test]
-fn a_delivery_is_accepted() {
+fn a_delivery_ends_the_run() {
     let mut log = goal_run();
     log.add(ev("run.delivered").data(json!({
         "summary": "完成", "sharedContextSuggestions": ["定价页在 docs/pricing.md"], "deliverables": [],
@@ -130,10 +130,6 @@ fn a_delivery_is_accepted() {
     let s = log.state();
     assert_eq!(s.run.status, Some(RecordStatus::Delivered));
     assert_eq!(s.result().unwrap().d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md"]));
-    log.add(ev("run.accepted").actor("user"));
-    let s = log.state();
-    assert_eq!(s.run.status, Some(RecordStatus::Accepted));
-    assert!(s.result().unwrap().accepted.is_some());
 }
 
 /// A driver that had decided before the person cancelled may still write its run's end; the run
@@ -201,8 +197,8 @@ fn attempts_record_when_they_end() {
     assert_eq!(t1.attempts.last().unwrap().end, Some(log.last_ts()));
 }
 
-/// A run in its own worktree knows its repository and branch, and whether a delivery (or the
-/// acceptance) merged its result.
+/// A run in its own worktree knows its repository and branch, and whether its result was
+/// merged.
 #[test]
 fn a_worktree_run_says_where_its_result_is() {
     let mut log = Log::default();
@@ -212,10 +208,9 @@ fn a_worktree_run_says_where_its_result_is() {
     })));
     let s = log.state();
     assert!(s.run.repo == "/code/app" && s.run.branch == "main" && !s.run.merged);
-    log.add(ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "abc", "repo": "/code/app" })));
+    log.add(ev("run.merged").data(json!({ "branch": "main", "commit": "abc", "repo": "/code/app" })));
     let s = log.state();
-    assert!(s.run.merged && s.run.last_merge.is_none(), "an old acceptance names no result");
-    // A delivery merged before the person accepted: the result is on the branch.
+    assert!(s.run.merged && s.run.last_merge.is_none(), "an old merge-back names no result");
     let mut delivered = Log::default();
     delivered.add(ev("run.created").actor("user").data(json!({
         "goal": "g", "workdir": "/h/work/goals/r3", "git": true, "worktree": { "repo": "/code/app", "branch": "main" },
@@ -223,19 +218,19 @@ fn a_worktree_run_says_where_its_result_is() {
     delivered
         .add(ev("run.merged").data(json!({ "branch": "main", "commit": "def", "result": "def", "repo": "/code/app" })));
     let merged = delivered.view();
-    assert!(merged.state.run.merged && merged.state.run.status != Some(RecordStatus::Accepted));
+    assert!(merged.state.run.merged);
     let last = LastMerge { branch: "main".into(), result: "def".into() };
     assert_eq!(merged.state.run.last_merge, Some(last.clone()));
-    // Accepting with nothing new keeps that commits were brought, and where the result is.
-    delivered.add(ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": null, "result": "def" })));
+    // A merge-back with nothing new keeps that commits were brought, and where the result is.
+    delivered.add(ev("run.merged").data(json!({ "branch": "main", "commit": null, "result": "def" })));
     let s = delivered.state();
     assert!(s.run.merged && s.run.last_merge == Some(last));
-    // Started on a detached HEAD; an acceptance with nothing new merges nothing.
+    // Started on a detached HEAD; a merge-back with nothing new merges nothing.
     let mut detached = Log::default();
     detached.add(ev("run.created").actor("user").data(json!({
         "goal": "g", "workdir": "/h/work/goals/r2", "git": true, "worktree": { "repo": "/code/app", "branch": null },
     })));
-    detached.add(ev("run.accepted").actor("user").data(json!({ "branch": null, "commit": null, "repo": "/code/app" })));
+    detached.add(ev("run.merged").data(json!({ "branch": null, "commit": null, "repo": "/code/app" })));
     let s = detached.state();
     assert!(s.run.branch.is_empty() && !s.run.merged);
 }

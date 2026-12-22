@@ -3,6 +3,7 @@
 //! current shape, so the rest of Janus keeps only today's logic. A new version's step goes in the
 //! file of what it changes.
 
+pub mod acceptances;
 pub mod agents;
 pub mod employees;
 pub mod library;

@@ -106,7 +106,6 @@ pub enum RecordAction {
     /// Start a queued run now, without waiting for a slot.
     Start,
     Cancel,
-    Accept,
     /// Continue an interrupted, failed or finished record where it was.
     ResumeRun,
     /// The person opened a chat in the app: its session opens if it is closed (`App::open_chat`).
@@ -134,13 +133,9 @@ pub enum RecordAction {
     Crew {
         team: Team,
     },
-    /// Where the result goes from the next merge-back on (`Runs::set_merge_target`); with `now`,
-    /// a delivered result that is not on a branch yet also goes there at once
-    /// (`Runs::put_on_branch`).
+    /// Where the result goes from the next merge-back on (`Runs::set_merge_target`).
     MergeTarget {
         branch: String,
-        #[serde(default)]
-        now: bool,
     },
     /// One of the record's sessions, done the same way for a run and a Solo.
     #[serde(untagged)]
@@ -234,7 +229,6 @@ impl RecordAction {
             RecordAction::Resume => Some(RecordOp::Resume),
             RecordAction::Start => Some(RecordOp::Start),
             RecordAction::Cancel => Some(RecordOp::Cancel),
-            RecordAction::Accept => Some(RecordOp::Accept),
             RecordAction::ResumeRun => Some(RecordOp::ResumeRun),
             RecordAction::Project { .. } => Some(RecordOp::Project),
             RecordAction::Crew { .. } => Some(RecordOp::Crew),
@@ -262,7 +256,6 @@ impl RecordAction {
             RecordAction::Resume => "resume",
             RecordAction::Start => "start",
             RecordAction::Cancel => "cancel",
-            RecordAction::Accept => "accept",
             RecordAction::ResumeRun => "resumeRun",
             RecordAction::Open => "open",
             RecordAction::Quota { .. } => "quota",

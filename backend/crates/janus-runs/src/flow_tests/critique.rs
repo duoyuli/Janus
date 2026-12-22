@@ -418,10 +418,6 @@ async fn rounds_that_get_nowhere_end_with_the_lead() {
     let (state, note) = merge_of(&d);
     assert!(state == "held" && note.contains("1 个问题没解决"), "{d}");
     assert_eq!(head(&h.repo), tip, "the branch did not move");
-    lead_idle(&h.runs, &run).await;
-    act(&h, &run, json!({ "type": "accept" }));
-    assert_eq!(status(&h.runs, &run), "accepted");
-    assert_eq!(std::fs::read_to_string(h.repo.join("a.txt")).unwrap(), "T1\n", "the user took it as it is");
     over(&h, &run);
 }
 

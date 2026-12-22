@@ -155,7 +155,6 @@ impl Critiques {
             // The merge that came with it may have moved the files on: what changes from here on is
             // told from what it brought back (`changed`).
             EventKind::RunMerged => self.base = None,
-            EventKind::RunAccepted if d["result"].is_string() => self.base = None,
             EventKind::CritiqueOpened => {
                 let Some(def) = d["subtasks"].get(0) else { return };
                 self.rounds.push(Round {
@@ -652,9 +651,9 @@ mod tests {
     }
 
     /// An artifact's new version changes the result with no file changed; a delivery starts the
-    /// count over; the person accepting it lets its issues be.
+    /// count over; the person having it merged lets its issues be.
     #[test]
-    fn artifacts_deliveries_and_acceptance() {
+    fn artifacts_deliveries_and_the_merge_asked_for() {
         let mut l = Loop::started();
         let page = || ev("artifact.published").actor("lead").data(json!({ "artifact": "a1" }));
         l.log.add(page());
@@ -668,7 +667,7 @@ mod tests {
         assert!(!l.now().changed("f0", String::new), "the page Janus publishes is no result");
         assert_eq!(l.next("f1"), Step::Critique(1));
         assert_eq!(l.now().issues.open().count(), 1, "what was delivered with is still open");
-        l.add("run.accepted", json!({ "result": "abc" }));
+        l.add("run.merged", json!({ "result": "abc", "acceptedIssues": ["I1"] }));
         assert_eq!(l.now().issues.open().count(), 0);
         assert!(!l.now().changed("f9", || "f9".into()), "from what was merged on");
     }

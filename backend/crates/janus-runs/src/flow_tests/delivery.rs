@@ -1,32 +1,28 @@
 //! Flow tests of what follows a delivery (docs/domains/20261031-run_lifecycle.md#delivery_conditions):
-//! work after acceptance is delivered again, acceptance waits for the lead, and a lead session
+//! work after a delivery is delivered again, a delivered run is not stopped, and a lead session
 //! that ended is reopened by the next message.
 
 use super::*;
 use janus_base::lang::Lang;
-use janus_session::action::ActionReply;
 
 fn deliveries(h: &Harness, run: &str) -> usize {
     events(&h.runs, run).iter().filter(|e| e.kind.as_str() == "run.delivered").count()
 }
 
-/// After acceptance the person asks the lead for more: the files it writes are delivered again, so
-/// a second acceptance brings them back to the person's branch instead of leaving them in the
-/// worktree (FL-03). A question that changes nothing leaves the acceptance as it was.
+/// After a delivery the person asks the lead for more: the files it writes are delivered again,
+/// which brings them back to the person's branch instead of leaving them in the worktree (FL-03).
+/// A question that changes nothing leaves the delivery as it was.
 #[tokio::test(flavor = "multi_thread")]
-async fn work_after_acceptance_is_delivered_again() {
+async fn work_after_a_delivery_is_delivered_again() {
     let h = harness("deliver-again", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = delivered_run(&h).await;
-    act(&h, &run, json!({ "type": "accept" }));
-    assert_eq!(status(&h.runs, &run), "accepted");
-
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "结果是什么？" }));
     // The turn says it ended, so the runs knows the delivery stands and the lead waits again.
     wait_until(&h.runs, &run, "the turn's end", |e| {
         e.iter().any(|x| x.kind.as_str() == "member.status" && x.text == "这一轮已结束，等待你的消息")
     })
     .await;
-    assert_eq!((status(&h.runs, &run).as_str(), deliveries(&h, &run)), ("accepted", 1), "a question changes nothing");
+    assert_eq!((status(&h.runs, &run).as_str(), deliveries(&h, &run)), ("delivered", 1), "a question changes nothing");
     // A note about the delivered T1 (a late stall reminder) does not bring it into the next round.
     let r = h.runs.run(&run).unwrap();
     h.runs.sessions.emit(
@@ -39,7 +35,6 @@ async fn work_after_acceptance_is_delivered_again() {
         e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
     })
     .await;
-    // The new work waits for acceptance.
     wait_status(&h.runs, &run, "delivered").await;
     // The second delivery is this round alone: no subtask worked in it, the lead wrote one file.
     // T1 only had a note since the first, so it is not in it.
@@ -47,14 +42,13 @@ async fn work_after_acceptance_is_delivered_again() {
         events(&h.runs, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
     assert_eq!(second["notDone"], json!([]), "{second}");
     assert_eq!(second["changed"], json!(["extra.md"]), "{second}");
-    act(&h, &run, json!({ "type": "accept" }));
-    assert!(h.repo.join("extra.md").exists(), "accepting brings the follow-up's file back");
+    assert!(h.repo.join("extra.md").exists(), "the second delivery brings the follow-up's file back");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Acceptance waits while the lead still works on what the person asked after delivery.
+/// A delivered run whose result is on the branch is not stopped while the lead works on more.
 #[tokio::test(flavor = "multi_thread")]
-async fn acceptance_waits_for_the_lead() {
+async fn a_run_merged_already_is_not_stopped() {
     let h = harness(
         "deliver-busy",
         &[("lead", false), ("m1", true)],
@@ -68,40 +62,10 @@ async fn acceptance_waits_for_the_lead() {
     })
     .await;
     let r = h.runs.run(&run).unwrap();
-    let refused = h.runs.action(&r, &action_of(json!({ "type": "accept" }))).unwrap_err();
-    assert!(format!("{refused:#}").contains("负责人还在处理"), "{refused:#}");
-    assert_eq!(status(&h.runs, &run), "delivered");
     // The result is on the branch already: stopping would only end the conversation, so it is refused.
     let refused = h.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("已经放进你的分支"), "{refused:#}");
     assert_eq!(status(&h.runs, &run), "delivered");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A run delivered before the service restarted is accepted from its stored record: acceptance
-/// needs no agent, so no session is reopened, and the runs offers it as it does for a live run.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_run_delivered_before_a_restart_is_accepted() {
-    let h = harness("deliver-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
-    let run = delivered_run(&h).await;
-    // Only the stored run is left, as after a restart.
-    let old = h.runs.registry.remove(&run).unwrap();
-    let conns: Vec<Arc<AcpConn>> = old.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
-    for c in conns {
-        c.kill().await;
-    }
-    let loads = || {
-        std::fs::read_to_string(h.dir.join("fake/calls.log"))
-            .unwrap()
-            .lines()
-            .filter(|l| l.starts_with("load "))
-            .count()
-    };
-    let before = loads();
-    assert!(matches!(request_action(&h.runs, &run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
-    assert_eq!(status(&h.runs, &run), "accepted");
-    assert!(has(&events(&h.runs, &run), "run.accepted"));
-    assert!(h.runs.run(&run).is_none() && loads() == before, "accepting opened no session");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -181,7 +145,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let body = json!({ "type": "message", "member": "lead", "text": "再检查一遍" });
-    assert!(matches!(request_action(&h.runs, &run, &req(body)).await, Ok(ActionReply::Done)));
+    assert!(matches!(request_action(&h.runs, &run, &req(body)).await, Ok(janus_session::action::ActionReply::Done)));
     wait_until(&h.runs, &run, "the slow turn", |e| {
         e.iter().any(|x| {
             x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再检查一遍")
@@ -204,29 +168,6 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
     })
     .await;
     assert!(h.repo.join("half.md").exists(), "the person let the turn's work stand");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// Accepting a delivery the service no longer holds settles the lead's questions left with it too.
-#[tokio::test(flavor = "multi_thread")]
-async fn accepting_a_stored_delivery_withdraws_its_questions() {
-    let h = harness("accept-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
-    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "ask_user", json!({ "question": "发布吗？", "why": "不可逆" })).await;
-    assert!(!err, "{text}");
-    wait_until(&h.runs, &run, "T1", |e| has(e, "subtask.succeeded")).await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    stop_runs(&h.runs).await;
-    let restarted = served_runs(&h.dir, |_| {});
-    restarted.recover().unwrap();
-    restarted.sessions.recover().unwrap();
-    assert!(restarted.run(&run).is_none(), "a delivered run comes back only when something needs it");
-    assert!(matches!(request_action(&restarted, &run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
-    let evs = events(&restarted, &run);
-    let asked = evs.iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
-    let withdrawn = evs.iter().find(|e| e.kind.as_str() == "decision.withdrawn").unwrap();
-    assert_eq!(withdrawn.data.as_ref().unwrap()["key"], asked.data.as_ref().unwrap()["key"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -266,11 +207,11 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A turn of the lead's that delivers again ends before its delivery shows: the person accepting it
-/// at once is not told the lead is still at work. (The turn used to count as going until its last
-/// steps ran, after the delivery.)
+/// A turn of the lead's that delivers again ends before its delivery shows: what the person asks of
+/// it at once does not find the lead still at work. (The turn used to count as going until its
+/// last steps ran, after the delivery.)
 #[tokio::test(flavor = "multi_thread")]
-async fn a_delivery_from_a_turn_is_accepted_as_soon_as_it_shows() {
+async fn a_turn_is_over_as_soon_as_its_delivery_shows() {
     let h = harness("deliver-turn-over", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = delivered_run(&h).await;
     let r = h.runs.run(&run).unwrap();
@@ -279,8 +220,7 @@ async fn a_delivery_from_a_turn_is_accepted_as_soon_as_it_shows() {
     r.hub.st.lock().unwrap().main.set_in_turn(true);
     h.runs.turn_after_delivery(&r, "新的目标完成了", true);
     assert_eq!((status(&h.runs, &run).as_str(), deliveries(&h, &run)), ("delivered", 2));
-    act(&h, &run, json!({ "type": "accept" }));
-    assert_eq!(status(&h.runs, &run), "accepted");
+    assert!(!r.hub.st.lock().unwrap().main.in_turn());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

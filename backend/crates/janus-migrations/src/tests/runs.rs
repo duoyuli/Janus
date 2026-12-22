@@ -862,7 +862,7 @@ fn run_events_follow_the_screens() {
     assert_eq!(
         kinds,
         [
-            "run.accepted",
+            "run.merge_asked",
             "member.message",
             "member.thought",
             "member.plan",
@@ -1170,7 +1170,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1)]);
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1), (139, 3)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1274,7 +1274,8 @@ fn trace_notes_leave_trace_gaps() {
     assert_eq!(data[3], json!({ "notDone": [] }));
 }
 
-/// Version 127: a merge stop handed to the lead before it says it stopped at a delivery.
+/// Version 127: a merge stop handed to the lead before it says it stopped at a delivery, which
+/// version 139 takes away again: what follows a stop no longer depends on where it was.
 #[test]
 fn merge_handbacks_say_where() {
     let path = temp_path("merge-at");
@@ -1299,7 +1300,7 @@ fn merge_handbacks_say_where() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2), (137, 1)]);
+    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2), (137, 1), (139, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1308,7 +1309,7 @@ fn merge_handbacks_say_where() {
         .unwrap()
         .map(|d| serde_json::from_str(&d.unwrap()).unwrap())
         .collect();
-    assert_eq!(data[0], json!({ "stop": "conflict:main", "at": "delivery" }));
+    assert_eq!(data[0], json!({ "stop": "conflict:main" }));
     assert!(data[1].get("at").is_none());
 }
 

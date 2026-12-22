@@ -1,6 +1,5 @@
 //! Flow tests of what follows a delivery (docs/domains/20261031-run_lifecycle.md#delivery_conditions):
-//! work after acceptance is delivered again, acceptance waits for the lead, and a lead session
-//! that ended is reopened by the next message.
+//! a lead session that ended is reopened by the next message, and what was asked before stays asked.
 
 use super::*;
 use janus_base::lang::Lang;
@@ -138,19 +137,6 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     })
     .await;
 
-    // Accepting takes the result as it is: a question still left is withdrawn, not in the way.
-    let (text, err) =
-        tool(&restarted, &run, "lead", "ask_user", json!({ "question": "改名吗？", "why": "只有你知道" })).await;
-    assert!(!err, "{text}");
-    let third =
-        events(&restarted, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
-    assert!(matches!(
-        restarted.holding.request_action(&run, &req(json!({ "type": "accept" }))).await,
-        Ok(ActionReply::Done)
-    ));
-    assert!(settled(&events(&restarted, &run), &third));
-    let live = restarted.runs.run(&run).expect("accepted while live");
-    assert!(!live.hub.st.lock().unwrap().pending.contains_key(&third), "its card is gone");
     stop(&restarted).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

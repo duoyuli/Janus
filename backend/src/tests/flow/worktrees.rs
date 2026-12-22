@@ -1,8 +1,6 @@
 //! Runs on a git repository work in their own worktree (docs/decisions/20261119-run_worktrees.md):
-//! delivering commits the result and brings it back to the branch the run started on, and
-//! accepting brings what a delivery could not; a conflict goes to the lead; work after a delivery,
-//! committed or not, is delivered (and merged) again; a restart removes accepted worktrees
-//! (delivering one with work after its acceptance) and brings one back when work resumes, deleting
+//! delivering commits the result and brings it back to the branch the run started on; a conflict
+//! goes to the lead, deleting
 //! keeps work not merged back (committed or not) as a patch, and the person is reminded of uncommitted changes and of
 //! runs still working in a directory outside git.
 
@@ -58,12 +56,16 @@ async fn a_conflict_at_delivery_goes_to_the_lead() {
     assert_eq!(merge(1).0, "conflict");
     assert!(merge(1).1.contains("负责人这一轮之后仍是这样"), "{}", merge(1).1);
     assert_eq!(told(&events(&h.app, &run)).len(), 1, "not handed over again by its own delivery");
-    assert!(
-        h.app.holding.request_action(&run, &req(json!({ "type": "accept" }))).await.is_ok(),
-        "handed to the lead, not refused"
-    );
-    assert!(!has(&events(&h.app, &run), "run.accepted"));
-    assert_eq!(told(&events(&h.app, &run)).len(), 2, "the person's accept hands it over");
+    // The person has it tried again: the lead asks for the merge, reads what is in the way and
+    // delivers again once its turn ends.
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再合并一次" }));
+    let asked = said(&h, &run);
+    lead_idle(&h.app, &run).await;
+    let (text, err) = tool(&h.app, &run, "lead", "merge", json!({ "message": asked })).await;
+    assert!(!err && text.contains("notes.md"), "{text}");
+    assert!(!has(&events(&h.app, &run), "run.merged"));
+    assert_eq!(told(&events(&h.app, &run)).len(), 1, "the lead reads it from the tool");
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "处理一下" }));
     wait_until(&h.app, &run, "delivered a third time", |evs| {
         evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 3
     })

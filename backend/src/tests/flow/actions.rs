@@ -57,7 +57,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Every status a run moves through (from the queue to acceptance) reaches the global stream's subscribers once, in order, so the
+/// Every status a run moves through (from the queue to its delivery) reaches the global stream's subscribers once, in order, so the
 /// app's lists follow without polling; a status set again without changing is not announced.
 #[tokio::test(flavor = "multi_thread")]
 async fn status_changes_reach_the_global_stream() {
@@ -67,14 +67,13 @@ async fn status_changes_reach_the_global_stream() {
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
-    act(&h, &run, json!({ "type": "accept" }));
     let mut seen = vec![];
     while let Ok(c) = rx.try_recv() {
         let Change::Run { run: changed, owner, status, loop_id } = c else { continue };
         assert_eq!((changed.as_str(), owner, loop_id), (run.as_str(), LogOwner::Run, None));
         seen.push(status.as_str());
     }
-    assert_eq!(seen, ["queued", "starting", "running", "delivered", "accepted"]);
+    assert_eq!(seen, ["queued", "starting", "running", "delivered"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

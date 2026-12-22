@@ -21,7 +21,6 @@ wire_enum! {
         RunQueueWaited = "run.queue_waited",
         RunCreated = "run.created",
         RunDelivered = "run.delivered",
-        RunAccepted = "run.accepted",
         RunMerged = "run.merged",
         /// The person asked for the result on a branch, and it goes there with the next delivery:
         /// the lead changed it since, or bringing it stopped on something the lead resolves first.
@@ -208,7 +207,6 @@ impl EventKind {
                 | ApprovalGranted
                 | ApprovalDenied
                 | QuotaSettled
-                | RunAccepted
                 | RunMerged
                 | RunMergeAsked
                 | RunMergeTarget
@@ -280,7 +278,6 @@ mod tests {
             ("quota.settled", "decisions"),
             ("quota.ran_out", "messages"),
             ("session.moved", "messages"),
-            ("run.accepted", "decisions"),
             ("run.merged", "decisions"),
             ("run.merge_asked", "decisions"),
             ("run.merge_target", "decisions"),

@@ -35,7 +35,7 @@ fn leaving_running_ends_the_pause() {
     log.add(ev("run.paused").actor("user"));
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了" })));
     log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "交付" })));
-    assert_eq!(log.view().capsule.text, "已交付 · 等你验收");
+    assert_eq!(log.view().capsule.text, "已交付");
     assert!(!log.state().run.paused, "a delivered run is not paused");
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T9", "title": "追加", "member": "implementer", "deps": [], "accept": ["做完"] },

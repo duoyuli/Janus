@@ -48,7 +48,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 ├── tmp/agents/<agent-id>/                # Agent 的 TMPDIR，启动时清空
 └── logs/goals/<run>/、logs/chats/<run>/、logs/loops/<run>/、logs/consolidations/<run>/   # 每个 ACP 子进程的 stderr
     ├── lead-goal.log                     # 目标模式负责人
-    ├── lead-conversation.log             # 交付或验收后继续对话时的负责人会话
+    ├── lead-conversation.log             # 交付后继续对话时的负责人会话
     ├── chat.log、loop.log、consolidation.log     # 对话、值班和整理的会话
     ├── mcp-<服务器>.log                  # MCP 路由启动的命令服务器
     └── <subtask>-a<n>.log                # 子任务的第 n 次尝试
@@ -103,7 +103,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - 事件按 `seq` 递增，`seq` 在单个 Run 内唯一，由写入事件的那条插入语句分配（见[事件的形状](../interfaces/20261031-events.md#event_shape)）。应用用 `after` 参数从某个 `seq` 之后续读。
 - `runs` 另有索引 `runs_listed (created_at, id)` 和 `runs_queue (status, created_at, id)`，`solos` 另有索引 `solos_listed (kind, created_at, id)` 和 `solos_loop (loop_id, created_at)`：列表按创建时间（Solo 先按种类）翻页，排队名次按状态和创建时间数，不扫整张表（2000 个排队的 Run 时一页列表从约 600 毫秒降到 10 毫秒以内）。`runs_heads` 和 `solos_heads` 含[侧栏](../interfaces/20261206-http_api_runs.md#sidebar)分组要的全部列，读所有记录的归属和状态不打开快照。
 - `events` 另有索引 `events_type_ts (type, ts)`，按时间段的用量用它找出区间里有 `session.usage` 的 Run，不必读全部事件（[时间段用量](../interfaces/20261213-usage.md#period_usage)）。
-- 一个 Janus home 同一时间只有一个服务（[`janus.pid` 的独占锁](../operations/20261031-deployment.md#single_instance)），所以数据库里不记录 Run 归哪个进程驱动。同一个服务里，恢复、验收历史交付和删除一个不在运行的 Run 依次进行（`Runs::revival`），见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
+- 一个 Janus home 同一时间只有一个服务（[`janus.pid` 的独占锁](../operations/20261031-deployment.md#single_instance)），所以数据库里不记录 Run 归哪个进程驱动。同一个服务里，恢复和删除一个不在运行的 Run 依次进行（`Runs::revival`），见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
 - 删除一个 Run 或 Solo 会删掉 `runs` 或 `solos` 和其余各表中属于它的行、它在 `data/`、`work/`、`logs/` 下的目录（`RecordDirs`），以及它的会话在 Agent 配置目录里留下的会话记录；项目的文件夹不受影响。正在进行的 Run 不能删除，规则见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)。
 
 <a id="snapshots"></a>

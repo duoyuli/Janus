@@ -19,7 +19,7 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
     let l = w.lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };
     match st.run.status {
-        // What it waits for says more than that it stopped or failed; a delivery is there to accept.
+        // What it waits for says more than that it stopped or failed; a delivery is there to look at.
         Some(status) if st.out_of_quota() && status != RecordStatus::Delivered => {
             return pill(l.pick("额度用完", "Out of quota"), Tone::Amber);
         }
@@ -34,10 +34,8 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
     match review.map(|r| r.stage) {
         // What the delivery left unfinished colours it, and so does a result held off the branch
         // for what was left unfinished before it; the other reminders do not.
-        Some(ReviewStage::Awaiting) if review.is_some_and(Review::left_unfinished) => return delivered_unfinished(l),
-        Some(ReviewStage::Awaiting) => {
-            return pill(l.pick("已交付 · 等你验收", "Delivered · Awaiting acceptance"), Tone::Green);
-        }
+        Some(ReviewStage::Delivered) if review.is_some_and(Review::left_unfinished) => return delivered_unfinished(l),
+        Some(ReviewStage::Delivered) => return pill(l.pick("已交付", "Delivered"), Tone::Green),
         Some(ReviewStage::Blocked) => {
             return pill(l.pick("结果没进你的分支", "The result is not on your branch"), Tone::Amber);
         }
@@ -48,7 +46,6 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
             return pill(l.pick("负责人在处理你的消息", "Lead working on your message"), Tone::Blue);
         }
         Some(ReviewStage::Held) => return pill(l.pick("你打断了负责人", "You interrupted the lead"), Tone::Amber),
-        Some(ReviewStage::Accepted) => return pill(l.pick("已验收", "Accepted"), Tone::Green),
         _ => {}
     }
     if st.run.status == Some(RecordStatus::Starting) {
@@ -127,7 +124,7 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
                 } else if !note.is_empty() {
                     note.to_string()
                 } else if st.run.status == Some(RecordStatus::Delivered) {
-                    l.pick("已完成最终验收", "Final acceptance complete").into()
+                    l.pick("已交付", "Delivered").into()
                 } else {
                     l.pick("按依赖调度子任务", "Scheduling subtasks by dependency").into()
                 }

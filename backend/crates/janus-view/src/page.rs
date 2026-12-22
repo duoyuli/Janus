@@ -177,7 +177,6 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::ResultSubmitted => "submit",
         EventKind::SubtaskSucceeded
         | EventKind::ApprovalGranted
-        | EventKind::RunAccepted
         | EventKind::RunMerged
         | EventKind::IssueResolved
         | EventKind::ToolCompleted => "done",
@@ -215,7 +214,6 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::ApprovalGranted
         | EventKind::InputAnswered
         | EventKind::RunDelivered
-        | EventKind::RunAccepted
         | EventKind::RunMerged => Some(Tone::Green),
         EventKind::QuestionAsked
         | EventKind::QuestionEscalated
@@ -330,7 +328,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
             .then(|| w.lang.pick("只读 · 这个任务已停止", "Read-only · This run was stopped").to_string()),
         unfinished: unfinished(st, view, w),
         review_line: match (result, review) {
-            (Some(r), Some(rv)) => review_line(r, rv.stage, w),
+            (Some(_), Some(rv)) => review_line(rv.stage, w),
             _ => None,
         },
         summary: result.map(|r| summary(st, r, review, &changes, &headings, title, w)),
@@ -413,10 +411,10 @@ fn unfinished(st: &RunState, view: &super::RecordView, w: &Words) -> Option<Stri
     }
 }
 
-fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String> {
+fn review_line(stage: ReviewStage, w: &Words) -> Option<String> {
     let l = w.lang;
     let line = match stage {
-        ReviewStage::Awaiting | ReviewStage::Blocked => return None,
+        ReviewStage::Delivered | ReviewStage::Blocked => return None,
         ReviewStage::Resolving => l
             .pick(
                 "结果没能直接合并到你的分支，你的目录和分支都没动。负责人在处理，需要你决定时会在对话里问你，处理完再次交付。",
@@ -424,7 +422,7 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
             )
             .into(),
         ReviewStage::LeadWorking => {
-            l.pick("负责人在处理你的消息，处理完再验收。", "The lead is working on your message. Accept once it is done.").into()
+            l.pick("负责人在处理你的消息。", "The lead is working on your message.").into()
         }
         ReviewStage::ProjectWorking => l
             .pick(
@@ -444,26 +442,11 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
                 "You interrupted the lead's turn and it is waiting for you. What this turn changed is not delivered yet.",
             )
             .into(),
-        ReviewStage::Accepted => {
-            let when = r.accepted.map(|t| clock(t, &w.zone)).unwrap_or_default();
-            let mut line = tr!(l, "你已于 {when} 验收了这次交付。", "You accepted this delivery at {when}.");
-            let note = text(&r.d["merge"]["note"]);
-            if !note.is_empty() {
-                line.push(' ');
-                line.push_str(&note);
-            }
-            line
-        }
         ReviewStage::Stopped => {
             l.pick("交付之后任务停下了，原因写在页面顶部。", "The run stopped after this delivery; the top of the page says why.").into()
         }
     };
     Some(line)
-}
-
-/// A time of day in the reader's zone, to the second (the app's `L.clock`).
-fn clock(ms: i64, zone: &jiff::tz::TimeZone) -> String {
-    janus_base::text::Clock { now: ms, zone: zone.clone() }.format(ms, "%H:%M:%S")
 }
 
 /// The delivery under review as text: what its card shows, and the lead's whole report.
@@ -660,7 +643,7 @@ fn issues(st: &RunState, t: &SubtaskView, w: &Words) -> Vec<IssueView> {
     st.critiques.issues.all().iter().filter(about).map(|i| IssueView::of(i, w)).collect()
 }
 
-/// The latest delivery's result waits in the worktree, not accepted yet (`held_off_branch`).
+/// The latest delivery's result waits in the worktree until the person asks for it (`held_off_branch`).
 fn held(st: &RunState) -> bool {
     st.result().is_some_and(super::review::held_off_branch)
 }
@@ -802,25 +785,13 @@ mod tests {
     use serde_json::json;
 
     /// Once a delivery is past review, one line says who it waits on; a delivery still waiting
-    /// for the person is shown whole, with no line. An accepted one says when, and how it merged.
+    /// for the person is shown whole, with no line.
     #[test]
     fn a_delivery_past_review_says_who_it_waits_on() {
         let w = Words::of(janus_base::lang::Lang::En, &json!({}), jiff::tz::TimeZone::UTC);
-        let r = DeliveryView {
-            d: json!({ "merge": { "note": "Merged into main." } }),
-            seq: 9,
-            ts: 0,
-            accepted: Some(3_723_000),
-            n: 1,
-            since: 0,
-        };
-        let line = |stage: ReviewStage| review_line(&r, stage, &w);
-        assert_eq!(line(ReviewStage::Awaiting), None);
+        let line = |stage: ReviewStage| review_line(stage, &w);
+        assert_eq!(line(ReviewStage::Delivered), None);
         assert_eq!(line(ReviewStage::Blocked), None);
-        assert_eq!(
-            line(ReviewStage::Accepted).as_deref(),
-            Some("You accepted this delivery at 01:02:03. Merged into main.")
-        );
         let waits_on = [
             (ReviewStage::Resolving, "The lead is handling it"),
             (ReviewStage::LeadWorking, "working on your message"),
@@ -833,11 +804,5 @@ mod tests {
             let said = line(stage).unwrap();
             assert!(said.contains(says), "{stage:?}: {said}");
         }
-        let no_note = DeliveryView { d: json!({}), ..r };
-        let w = Words::of(janus_base::lang::Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
-        assert_eq!(
-            review_line(&no_note, ReviewStage::Accepted, &w).as_deref(),
-            Some("你已于 01:02:03 验收了这次交付。")
-        );
     }
 }

@@ -1,8 +1,8 @@
 //! Runs on a git repository work in their own worktree (docs/decisions/20261119-run_worktrees.md):
-//! delivering commits the result and brings it back to the branch the run started on, and
-//! accepting brings what a delivery could not; a conflict goes to the lead; work after a delivery,
-//! committed or not, is delivered (and merged) again; a restart removes accepted worktrees
-//! (delivering one with work after its acceptance) and brings one back when work resumes, deleting
+//! delivering commits the result and brings it back to the branch the run started on; a conflict
+//! goes to the lead; work after a delivery, committed or not, is delivered (and merged) again; a
+//! restart removes the worktree of a run left alone since its result was merged, and work resuming
+//! brings one back, deleting
 //! keeps work not merged back (committed or not) as a patch, and the person is reminded of uncommitted changes and of
 //! runs still working in a directory outside git.
 
@@ -12,11 +12,11 @@ use janus_model::record::RecordKind;
 
 /// Two runs on one repository each work in their own worktree, and `.worktreeinclude` brings an
 /// ignored file along. Delivering brings the result back to the person's branch and checkout
-/// while the lead's conversation keeps working in the worktree, and accepting finds it there;
-/// after a restart the accepted worktree is gone, and a new message brings it back at that commit.
+/// while the lead's conversation keeps working in the worktree. A restart soon after leaves the
+/// worktree; one a week later removes it, and a new message brings it back at that commit.
 #[tokio::test(flavor = "multi_thread")]
 async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
-    let h = harness("worktree-accept", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
+    let h = harness("worktree-merge", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     std::fs::write(h.repo.join(".gitignore"), ".env\n").unwrap();
     std::fs::write(h.repo.join(".worktreeinclude"), ".env\n").unwrap();
     sh(&h.repo, &["add", "-A"]);
@@ -50,20 +50,16 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     assert!(delivery["merge"]["note"].as_str().unwrap().contains("结果已合并到"), "{delivery}");
     assert_eq!(delivery["changed"], json!(["notes.md"]), "this round's files, listed before the merge took them");
     assert!(git_out(&h.repo, &["branch", "--list", "janus/*"]).trim().is_empty(), "no branch of its own");
-    act(&h, &run, json!({ "type": "accept" }));
-    let accepted = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "run.accepted").unwrap();
-    assert!(accepted.text.contains("结果已在"), "{}", accepted.text);
-    assert_eq!(accepted.data.unwrap()["commit"], Value::Null, "nothing more to bring");
-    assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), tip);
     assert!(cwd.exists(), "the lead's open conversation still works there");
     assert!(git_out(&cwd, &["symbolic-ref", "-q", "HEAD"]).is_empty(), "detached, so the branch stays free");
 
-    // A restart removes it; working again brings it back on the branch.
-    stop_runs(&h.runs).await;
-    let runs2 = served_runs(&h.dir, |_| {});
-    runs2.recover().unwrap();
-    runs2.sessions.recover().unwrap();
-    assert!(!cwd.exists(), "nothing works there after a restart");
+    // Restarted while it is fresh, the worktree stays; left alone for a week it goes, and working
+    // again brings it back at the result.
+    let runs2 = restarted(&h.dir, &h.runs).await;
+    assert!(cwd.exists(), "the person may still go on with it");
+    a_week_ago(&runs2, &run);
+    let runs2 = restarted(&h.dir, &runs2).await;
+    assert!(!cwd.exists(), "nobody works there any more");
     request_action(&runs2, &run, &req(json!({ "type": "message", "member": "lead", "text": "再补一份说明" })))
         .await
         .ok()
@@ -73,7 +69,7 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
             .any(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
     })
     .await;
-    assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n", "back at the accepted commit");
+    assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n", "back at the merged commit");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -153,8 +149,6 @@ async fn the_person_chooses_where_the_result_goes() {
         let said = refusal(&h.runs, &run, json!({ "type": "mergeTarget", "branch": name })).await;
         assert!(said.contains(why), "{said}");
     }
-    let said = refusal(&h.runs, &run, json!({ "type": "mergeTarget", "branch": "ahead", "now": true })).await;
-    assert!(said.contains("只有交付了"), "at work, nothing to put there yet: {said}");
     assert!(!has(&events(&h.runs, &run), "run.merge_target"), "a refusal records nothing");
     let own = format!("janus/{run}");
     request_action(&h.runs, &run, &choose(&own)).await.ok().unwrap();
@@ -193,16 +187,16 @@ async fn refusal(runs: &Arc<Runs>, run: &str, a: Value) -> String {
     }
 }
 
-/// A new branch the person named is made at the delivery, and later deliveries move it on. One
-/// somebody made under that name meanwhile stays as it is: the delivery says so, and the person
-/// can put the result somewhere else at once.
+/// A new branch the person named is made at the delivery. One
+/// somebody made under that name meanwhile stays as it is: the delivery says so, and the
+/// person chooses another, where the next delivery puts it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chosen_name_taken_before_the_delivery_is_left_alone() {
     let h = harness("worktree-named", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     let tip = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    let choose = |branch: &str, now: bool| req(json!({ "type": "mergeTarget", "branch": branch, "now": now }));
-    request_action(&h.runs, &run, &choose("pay-page", false)).await.ok().unwrap();
+    let choose = |branch: &str| req(json!({ "type": "mergeTarget", "branch": branch }));
+    request_action(&h.runs, &run, &choose("pay-page")).await.ok().unwrap();
     sh(&h.repo, &["branch", "pay-page"]);
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
@@ -214,10 +208,7 @@ async fn a_chosen_name_taken_before_the_delivery_is_left_alone() {
     assert!(d["merge"]["note"].as_str().unwrap().contains("pay-page"), "{d}");
     assert_eq!(git_out(&h.repo, &["rev-parse", "pay-page"]).trim(), tip, "theirs did not move");
     lead_idle(&h.runs, &run).await;
-    request_action(&h.runs, &run, &choose("pay-page-2", true)).await.ok().unwrap();
-    assert_eq!(git_out(&h.repo, &["show", "pay-page-2:notes.md"]), "T1\n");
-
-    // The next delivery goes on the same branch by itself.
+    request_action(&h.runs, &run, &choose("pay-page-2")).await.ok().unwrap();
     request_action(&h.runs, &run, &req(json!({ "type": "message", "member": "lead", "text": "[write lead.md]" })))
         .await
         .ok()
@@ -226,21 +217,20 @@ async fn a_chosen_name_taken_before_the_delivery_is_left_alone() {
         evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 2
     })
     .await;
-    assert!(git_out(&h.repo, &["ls-tree", "--name-only", "pay-page-2"]).contains("lead.md"), "moved on");
+    let there = git_out(&h.repo, &["ls-tree", "--name-only", "pay-page-2"]);
+    assert!(there.contains("lead.md") && there.contains("notes.md"), "{there}");
     assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), tip, "their branch did not");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Outside Git a run changes the folder itself: there is no branch to choose, now or later.
+/// Outside Git a run changes the folder itself: there is no branch to choose.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_outside_git_has_no_branch_to_put_its_result_on() {
     let h = harness("worktree-none", &[("lead", false), ("m1", true)], json!({}));
     std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    for now in [false, true] {
-        let said = refusal(&h.runs, &run, json!({ "type": "mergeTarget", "branch": "x", "now": now })).await;
-        assert!(said.contains("不在 Git 仓库"), "{said}");
-    }
+    let said = refusal(&h.runs, &run, json!({ "type": "mergeTarget", "branch": "x" })).await;
+    assert!(said.contains("不在 Git 仓库"), "{said}");
     h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -399,19 +389,17 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// After the person accepted, the lead commits more work when asked to: a commit leaves nothing
-/// uncommitted, and still the run is delivered again, and that delivery brings the commit back.
-/// Work a restart cut off before its turn ended (after an acceptance) is not removed with the
-/// worktree: the run is delivered again, which brings the work back.
+/// After a delivery the lead commits more work when asked to: a commit leaves nothing uncommitted,
+/// and still the run is delivered again, and that delivery brings the commit back. Work a restart
+/// cut off before its turn ended keeps the worktree however long it was left alone.
 #[tokio::test(flavor = "multi_thread")]
-async fn work_after_acceptance_committed_or_cut_off_is_delivered_again() {
+async fn work_after_a_delivery_committed_or_cut_off_is_not_lost() {
     let h = harness("worktree-after", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     wait_status(&h.runs, &run, "delivered").await;
-    act(&h, &run, json!({ "type": "accept" }));
     let cwd = cwd_of(&h, &run);
 
     request_action(
@@ -431,21 +419,29 @@ async fn work_after_acceptance_committed_or_cut_off_is_delivered_again() {
     assert_eq!(std::fs::read_to_string(h.repo.join("more.md")).unwrap(), "follow-up\n", "on the branch");
     assert_eq!(git_out(&h.repo, &["log", "-1", "--format=%s"]).trim(), "follow-up", "the lead's own commit");
     lead_idle(&h.runs, &run).await;
-    act(&h, &run, json!({ "type": "accept" }));
-    assert_eq!(status(&h.runs, &run), "accepted");
 
-    // A turn after acceptance changed a file when the service stopped.
+    // A turn after it changed a file when the service stopped.
     std::fs::write(cwd.join("cut.md"), "cut off\n").unwrap();
-    stop_runs(&h.runs).await;
-    let runs2 = served_runs(&h.dir, |_| {});
-    runs2.recover().unwrap();
-    runs2.sessions.recover().unwrap();
+    let runs2 = restarted(&h.dir, &h.runs).await;
+    a_week_ago(&runs2, &run);
+    let runs2 = restarted(&h.dir, &runs2).await;
     assert_eq!(status(&runs2, &run), "delivered");
-    let again = events(&runs2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap();
-    assert!(again.data.unwrap()["summary"].as_str().unwrap().contains("服务重启"), "{}", again.text);
-    assert_eq!(std::fs::read_to_string(h.repo.join("cut.md")).unwrap(), "cut off\n", "brought back");
-    request_action(&runs2, &run, &req(json!({ "type": "accept" }))).await.ok().unwrap();
-    assert_eq!(status(&runs2, &run), "accepted");
-    assert!(!cwd.exists(), "nothing works there now");
+    assert_eq!(std::fs::read_to_string(cwd.join("cut.md")).unwrap(), "cut off\n", "it is on no branch yet");
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The service stopped and started again on the same data.
+async fn restarted(dir: &std::path::Path, old: &Arc<Runs>) -> Arc<Runs> {
+    stop_runs(old).await;
+    let runs = served_runs(dir, |_| {});
+    runs.recover().unwrap();
+    runs.sessions.recover().unwrap();
+    runs
+}
+
+/// Everything on record of the run happened a week and a day earlier than it did.
+fn a_week_ago(runs: &Runs, run: &str) {
+    let ago = 8 * 24 * 3600 * 1000_i64;
+    let db = runs.k.db.conn();
+    db.execute("UPDATE events SET ts = ts - ?1 WHERE record_id = ?2", rusqlite::params![ago, run]).unwrap();
 }

@@ -4,7 +4,7 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use super::board::BoardFacts;
-use super::review::{AcceptButton, Review, ReviewStage};
+use super::review::Review;
 use super::timeline::Person;
 use super::{PermissionKind, RunState, text, truthy};
 use janus_base::lang::Lang;
@@ -802,8 +802,8 @@ impl Words {
         issues.chain(not_done).collect()
     }
 
-    /// A delivery's review in words: how much it left unresolved, how it was critiqued, and what
-    /// accepting it does.
+    /// A delivery's review in words: how much it left unresolved, how it was critiqued, and
+    /// the person's words it was merged by.
     pub fn review(&self, r: &mut Review) {
         let l = self.lang;
         r.unfinished.text = r.unfinished.words(l);
@@ -812,6 +812,14 @@ impl Words {
         let cancelled = (cancelled > 0)
             .then(|| tr!(l, "{cancelled} 个子任务负责人取消了", "Subtasks the lead cancelled: {cancelled}"));
         let left = Some(r.unfinished.text.clone()).filter(|t| !t.is_empty());
+        let left = left.map(|t| match r.settled {
+            true => tr!(
+                l,
+                "{t}（你要求合并，不再算没完成）",
+                "{t} (you asked for the merge, so it no longer counts as unfinished)"
+            ),
+            false => t,
+        });
         r.unresolved = left.into_iter().chain(cancelled).collect::<Vec<_>>().join(l.pick("、", " · "));
         if let Some(c) = &r.critique {
             let same_kind = c.same_kind.then(|| {
@@ -823,40 +831,9 @@ impl Words {
             let said = c.missing.map(|m| m.words(l)).into_iter().chain(same_kind);
             r.critique_note = said.collect::<Vec<_>>().join(l.pick("；", "; "));
         }
-        let (label, help) = match r.stage {
-            ReviewStage::Blocked if r.conflict => (
-                l.pick("让负责人再解决", "Let the Lead Resolve It Again"),
-                l.pick(
-                    "把冲突交给负责人，它在任务的副本里解决后再次交付",
-                    "Hand the conflict to the lead; it resolves it in the run's copy and delivers again",
-                ),
-            ),
-            ReviewStage::Blocked => (
-                l.pick("处理好了，合并并验收", "Cleared, Merge and Accept"),
-                l.pick(
-                    "你那边挡路的东西处理掉之后，验收时把结果合并到你的分支",
-                    "Once what is in the way on your side is cleared, accepting merges the result into your branch",
-                ),
-            ),
-            _ if r.held => (
-                l.pick("放进分支并验收", "Put on Branch and Accept"),
-                l.pick(
-                    "这次交付有没完成的，结果还在任务的副本里：验收时放进你的分支",
-                    "This delivery left work unfinished and its result is still in the run's copy: accepting puts it on your branch",
-                ),
-            ),
-            _ if r.to_look_at() == 0 => (l.pick("验收", "Accept"), ""),
-            _ => (l.pick("看过了，验收", "Reviewed, Accept"), ""),
-        };
-        r.accept = AcceptButton { label: label.into(), help: help.into() };
-        if let Some(n) = &mut r.new_branch {
-            let b = &n.branch;
-            n.label = l.pick("先放到新分支", "Put on a New Branch").into();
-            n.help = tr!(
-                l,
-                "现在就把结果放到新分支 {b}，你现在的分支和目录都不动；放好之后仍等你验收",
-                "Put the result on the new branch {b} now, leaving your own branch and folder as they are; it still waits for you to accept it"
-            );
+        if !r.asked.is_empty() {
+            let said = janus_base::text::clip(&r.asked, 120);
+            r.asked = tr!(l, "依据你说的：「{said}」", "Because you said: “{said}”");
         }
     }
 }

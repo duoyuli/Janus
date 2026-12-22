@@ -93,12 +93,7 @@ impl Issues {
 
     /// Take in what `e` says of the list.
     pub fn read(&mut self, e: &Event) {
-        let Some(d) = e.data.as_ref() else {
-            if e.kind() == EventKind::RunAccepted {
-                self.accept();
-            }
-            return;
-        };
+        let Some(d) = e.data.as_ref() else { return };
         match e.kind() {
             EventKind::IssueRaised => {
                 let text = |k: &str| d[k].as_str().map(str::to_owned);
@@ -125,7 +120,6 @@ impl Issues {
                     issue.declined = d["reason"].as_str().map(str::to_owned);
                 }
             }
-            EventKind::RunAccepted => self.accept(),
             EventKind::RunMerged | EventKind::RunMergeAsked => {
                 for id in accepted_issues(d).into_iter().flatten() {
                     self.0.iter_mut().filter(|i| i.id == id && i.open()).for_each(|i| i.accepted = true);
@@ -138,10 +132,6 @@ impl Issues {
     fn named(&mut self, d: &Value) -> Option<&mut Issue> {
         let id = d["id"].as_str()?;
         self.0.iter_mut().find(|i| i.id == id)
-    }
-
-    fn accept(&mut self) {
-        self.0.iter_mut().filter(|i| i.open()).for_each(|i| i.accepted = true);
     }
 
     pub fn get(&self, id: &str) -> Option<&Issue> {

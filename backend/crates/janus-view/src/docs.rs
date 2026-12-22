@@ -129,7 +129,7 @@ impl DocsFold {
 
     /// The documents that exist now, deliverables first, then outputs, then mentions; newest
     /// first in each. Relative paths are read from `workdir`; `moved` maps a worktree that is gone (a
-    /// run accepted before a restart) to the repository its result was brought back to, so files
+    /// run left alone since it was merged) to the repository its result was brought back to, so files
     /// in it are found where they are now (FL-19).
     pub(super) fn existing(
         &self,
