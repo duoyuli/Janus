@@ -5,7 +5,7 @@
 On the screenshots' demonstration data (screenshots.py), with the scripted agent doing the work,
 the steward notes a promise made in Claude Code as a follow-up for the ledger project; it goes to
 its team, the lead breaks it down, the collaborators work and one looks for what is wrong with it, the lead asks one question, the
-team delivers and the delivery is accepted. At each of these moments the app reads every page the
+team delivers and the delivery, once seen, leaves the inbox. At each of these moments the app reads every page the
 demonstration shows, and keeps what the server answered (`tour-mark`, `tour-seal`); the recording,
 `tour-<lang>.json`, is what the app plays back when someone watches the demonstration, with no
 server and no model. Recorded again whenever what the server sends the app changes shape: the
@@ -74,9 +74,19 @@ def frame(app, name, *pages):
     """Frame `name`: everything read afresh, then each of `pages` (lists of commands) shown, and
     the frame closed."""
     app.do(f"tour-mark {name}")
+    show(app, *pages)
+    seal(app, name)
+
+
+def show(app, *pages):
+    """Each of `pages` (lists of commands) shown, long enough to be read."""
     for commands in pages:
         app.do(*commands)
         time.sleep(1.2)
+
+
+def seal(app, name):
+    """Frame `name` closed."""
     app.do("tour-seal")
     say(f"  {name}")
 
@@ -134,17 +144,30 @@ def record(s, out):
     key = card(app.until(card, "任务页列出负责人的提问", f"open run:{run}", "page talk"))["key"]
     frame(app, "asking", *run_pages(run, "C1"), ["open inbox"])
 
-    # Answered as the person would, then delivered.
+    # Answered as the person would, then delivered while the person is not on its page.
     app.do(f"open run:{run}", f"card-pick {key} {t['ask']['options'][0]}", f"card-send {key}")
     wait(lambda: any(e["type"] == "question.answered" for e in s.events(run)), "提问的回答到达服务", 30)
+    app.do("open inbox")
     s.deliver(run, "main")
     time.sleep(2)
-    frame(app, "delivered", *run_pages(run), ["mention"], *AROUND)
 
-    s.api("POST", f"/api/runs/{run}/actions", {"type": "accept"})
-    wait(lambda: any(e["type"] == "run.accepted" for e in s.events(run)), "交付被验收", 60)
-    time.sleep(2)
-    frame(app, "accepted", *run_pages(run), *AROUND)
+    # Opening the run's page sees its delivery, which then leaves the inbox: the page is read first,
+    # and the delivery is put back in the inbox for this frame, where the person has yet to open it.
+    def waiting():
+        return next((e["key"] for e in s.api("GET", "/api/inbox")["pending"] if e["key"].startswith(f"{run}/")), None)
+    delivered = wait(waiting, "交付进收件箱", 30)
+    app.do("tour-mark delivered")
+    show(app, *run_pages(run), ["open inbox"])
+    wait(lambda: not waiting(), "看过的交付离开收件箱", 30)
+    s.api("POST", "/api/inbox/marks", {"key": delivered})
+    show(app, *AROUND)
+    seal(app, "delivered")
+    if not waiting():
+        raise Failure("录交付这一帧时，收件箱里没有这次交付")
+
+    frame(app, "seen", *run_pages(run), *AROUND)
+    if waiting():
+        raise Failure("看过的交付还在收件箱里")
 
     path = os.path.join(out, f"tour-{s.lang}.json")
     app.do(f"tour-save {path} {row['id']} {run}")

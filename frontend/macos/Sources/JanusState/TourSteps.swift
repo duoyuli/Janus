@@ -82,7 +82,7 @@ package struct TourStep: Equatable {
             TourStep(id: .delivery, chapter: .inbox, frame: "delivered", target: .delivery, action: nil,
                      title: L.text("交付的是结论和改动"),
                      text: L.text("交付卡片先说结论，再列出改了什么，有没解决的问题也写在上面。没有问题的已经合并进你的分支；还有问题的先不合并，你在对话里说一声再合并。要改也直接说。")),
-            TourStep(id: .end, chapter: nil, frame: "accepted", target: nil, action: nil,
+            TourStep(id: .end, chapter: nil, frame: "seen", target: nil, action: nil,
                      title: L.text("这就是 Janus 的一圈"),
                      text: L.text("管家记下你说的事，团队把它做完、挑过错再交给你，你在收件箱里拍板。小事只选一个 Agent，和它一对一聊着做。接下来配好你自己的 Agent，就能开始。")),
         ]

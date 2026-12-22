@@ -76,4 +76,7 @@ func theBundledRecordingHoldsEveryStep(lang: String) throws {
     let delivered = try #require(tape.frame("delivered"))
     let inbox = try #require(tape.answer("/api/inbox", at: delivered))
     #expect(inbox["pending"].array.map(InboxEntry.init).contains { $0.run == tape.run }, "the delivery waits in the inbox")
+    let seen = try #require(tape.frame("seen"))
+    let after = try #require(tape.answer("/api/inbox", at: seen))
+    #expect(!after["pending"].array.map(InboxEntry.init).contains { $0.run == tape.run }, "a delivery seen leaves it")
 }
