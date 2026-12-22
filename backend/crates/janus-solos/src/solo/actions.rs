@@ -193,8 +193,10 @@ impl Solos {
     /// the process that held its session, and is put on record as interrupted, one at a time. It
     /// waits for the person, or its Loop's next wake; one that fails is logged and left as it was
     /// (the next start tries it again). Only the database failing to list them stops the service.
+    /// A chat whose files were moving into a project first is there, or back where it was.
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub fn recover(&self) -> anyhow::Result<()> {
+        self.recover_moves();
         for id in self.k.db.unfinished_solos()? {
             let recovered = self
                 .sessions

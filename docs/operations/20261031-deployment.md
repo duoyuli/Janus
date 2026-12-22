@@ -56,7 +56,7 @@
 │   │   ├── outputs/<子任务>/        # 每次尝试的回复和 diff
 │   │   ├── changes/                 # 整个任务相对开始时的改动（diff），按内容命名，负责人每一轮结束时有变化就存一份
 │   │   └── lead-events              # Claude Code 负责人用 Monitor 盯的看板推送，一次推送追加一段
-│   ├── chats/<对话>/                # 对话：bundle/<成员>/、attachments/
+│   ├── chats/<对话>/                # 对话：bundle/<成员>/、attachments/，搬进项目时的 moving.jsonl
 │   ├── loops/<run>/                 # 值班的会话：bundle/<成员>/、attachments/
 │   ├── consolidations/<run>/        # 项目记忆的整理：bundle/<成员>/
 │   ├── deleted-runs/<run>.patch     # 删除 Run 时 worktree 里还没提交的改动

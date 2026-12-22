@@ -1,6 +1,7 @@
 //! Putting a temporary chat in a project: from then on it works in the project's folder, reads its
 //! shared context and memory, and others can be brought in. What was said stays; the files it
-//! wrote in its own directory move to the project's folder with it.
+//! wrote in its own directory move to the project's folder with it. What moves is written down first
+//! (`Brought`), so a move the service was stopped in is finished or taken back when it starts again.
 
 use super::CLOSING;
 use crate::Solos;
@@ -8,20 +9,21 @@ use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
-use janus_kernel::records::RecordRow;
 use janus_kernel::records::solos::SolosDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_model::record::Actor;
-use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
 use janus_model::record::ops::RecordOp;
+use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::status::Parked;
 use janus_model::solo::ops::SoloWhy;
 use janus_session::action::Refused;
-use janus_session::{ProjectOf, SendTo, Steer};
+use janus_session::{ProjectOf, RecordSnapshot, SendTo, Steer};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use tokio::task::block_in_place;
 
@@ -53,25 +55,16 @@ impl Solos {
             // it in its new folder.
             let _moving = self.registry.revival(&row.id).await;
             let was_open = self.close_between_turns(&row.id, RecordOp::Project, Parked::Project).await?;
-            let own = RecordKind::dirs(row.kind, &self.k.cfg.layout, &row.id).work;
+            let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);
             // Between volumes the files are copied, which may take minutes. Not awaited, so that a
             // request given up meanwhile does not leave them moved and the chat where it was.
-            let brought = block_in_place(|| Brought::all(&own, &folder))?;
+            let brought = block_in_place(|| Brought::all(&dirs.work, &folder, dirs.data.join(MOVING)))?;
             let there = json!(ProjectOf::of(&project));
             if let Err(err) = self.k.db.put_solo_in_project(&row.id, &folder.to_string_lossy(), &there) {
                 block_in_place(|| brought.back());
                 return Err(err.into());
             }
-            let moved = block_in_place(|| brought.settled(&own));
-            self.sessions.record(
-                &row.id,
-                ev(EventKind::RunInProject, Actor::User, format!("放进项目「{}」", project.name)).to(Actor::Lead).data(
-                    json!({
-                        "project": { "id": project.id, "name": project.name },
-                        "from": own.canonicalize().unwrap_or(own), "workdir": folder, "files": moved,
-                    }),
-                ),
-            )?;
+            block_in_place(|| self.moved_with(&row.id, &project.id, &project.name, &brought))?;
             was_open
         };
         self.k.tell(Happened::Relisted(&row.id));
@@ -80,6 +73,59 @@ impl Solos {
             janus_base::config::logged(self.resume(&row.id).await, "opening a chat in its project");
         }
         Ok(())
+    }
+
+    /// Chat `id` is stored as project `project`'s: nothing of what it brought stays behind, and its
+    /// log says where it went.
+    fn moved_with(&self, id: &str, project: &str, name: &str, brought: &Brought) -> Result<()> {
+        let settled = brought.settled();
+        // A chat is put in a project once.
+        if self.k.db.latest_event(id, EventKind::RunInProject)?.is_none() {
+            let own = &brought.own;
+            let moved: Vec<&MovedFile> = brought.files.iter().map(|f| &f.file).collect();
+            self.sessions.record(
+                id,
+                ev(EventKind::RunInProject, Actor::User, format!("放进项目「{name}」")).to(Actor::Lead).data(json!({
+                    "project": { "id": project, "name": name },
+                    "from": own.canonicalize().unwrap_or_else(|_| own.clone()), "workdir": brought.folder, "files": moved,
+                })),
+            )?;
+        }
+        brought.over(settled, "a chat's moved file not removed");
+        Ok(())
+    }
+
+    /// After a restart: the chats the service was stopped in while their files moved. One stored as
+    /// the project's is finished; any other goes back to be the temporary chat it was. One that
+    /// fails is logged, and the next start tries it again.
+    pub(super) fn recover_moves(&self) {
+        let chats = RecordKind::Solo(SoloKind::Chat);
+        let all = chats.dirs(&self.k.cfg.layout, "").data;
+        let Ok(entries) = std::fs::read_dir(all) else { return };
+        for entry in entries.flatten() {
+            let id = entry.file_name().to_string_lossy().into_owned();
+            let journal = entry.path().join(MOVING);
+            if journal.exists() {
+                janus_base::config::logged(self.recover_move(&id, journal), &format!("recovering the move of {id}"));
+            }
+        }
+    }
+
+    fn recover_move(&self, id: &str, journal: PathBuf) -> Result<()> {
+        let Some(brought) = Brought::written(journal.clone())? else {
+            // Stopped before it was written: nothing had moved.
+            return Ok(std::fs::remove_file(journal)?);
+        };
+        // A folder on a volume that is not there now says nothing of what is in it.
+        anyhow::ensure!(brought.folder.is_dir(), "{} is not there", brought.folder.display());
+        let row = self.k.db.record(id)?.context("the chat is not there")?;
+        match RecordSnapshot::of(&row.snapshot)?.project.filter(|p| !p.id.is_empty()) {
+            Some(project) => self.moved_with(id, &project.id, &project.name, &brought),
+            None => {
+                brought.back();
+                Ok(())
+            }
+        }
     }
 
     async fn resume(&self, id: &str) -> Result<()> {
@@ -110,66 +156,142 @@ impl Solos {
     }
 }
 
-/// A chat's files brought into a project's folder, until the chat is there too: all of them, or
-/// none.
-struct Brought(Vec<BroughtFile>);
+/// Where a chat's data says what is moving, while it is (`Brought`).
+const MOVING: &str = "moving.jsonl";
 
+/// A chat's files brought into a project's folder, until the chat is there too: all of them, or
+/// none. `journal` says the same on disk, each file before anything happens to it, and goes once
+/// the files are all here or all there.
+struct Brought {
+    own: PathBuf,
+    folder: PathBuf,
+    files: Vec<BroughtFile>,
+    journal: PathBuf,
+}
+
+/// The journal's first line; a `BroughtFile` on each line after it, the last one for a file holds.
+#[derive(Serialize, Deserialize)]
+struct Moving {
+    own: PathBuf,
+    folder: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct BroughtFile {
+    #[serde(flatten)]
     file: MovedFile,
-    from: PathBuf,
-    to: PathBuf,
     /// The folder is on another volume: a copy, the original still in its place.
     copied: bool,
 }
 
 impl Brought {
-    /// Bring what is in `own` into `folder`, top level by top level; when one cannot be, those before
-    /// it go back. A name already taken there is never overwritten nor merged into: it gets a number
+    /// Bring what is in `own` into `folder`, top level by top level; when one cannot be, all go
+    /// back. A name already taken there is never overwritten nor merged into: it gets a number
     /// (「报告 2.md」). The chat's own `.git` stays behind, since it would turn the project into
     /// another repository.
-    fn all(own: &Path, folder: &Path) -> Result<Brought> {
-        let mut brought = Brought(vec![]);
-        let Ok(entries) = std::fs::read_dir(own) else { return Ok(brought) };
+    fn all(own: &Path, folder: &Path, journal: PathBuf) -> Result<Brought> {
+        let mut brought = Brought { own: own.to_path_buf(), folder: folder.to_path_buf(), files: vec![], journal };
+        match brought.bring() {
+            Ok(()) => Ok(brought),
+            Err(err) => {
+                brought.back();
+                Err(err)
+            }
+        }
+    }
+
+    fn bring(&mut self) -> Result<()> {
+        if let Some(data) = self.journal.parent() {
+            std::fs::create_dir_all(data)?;
+        }
+        let mut journal = std::fs::File::create(&self.journal)?;
+        write_line(&mut journal, &Moving { own: self.own.clone(), folder: self.folder.clone() })?;
+        let Ok(entries) = std::fs::read_dir(&self.own) else { return Ok(()) };
         let mut names: Vec<_> = entries.filter_map(|e| Some(e.ok()?.file_name())).filter(|n| n != ".git").collect();
         names.sort();
         for name in names {
-            let (from, name) = (own.join(&name), name.to_string_lossy().into_owned());
+            let (from, name) = (self.own.join(&name), name.to_string_lossy().into_owned());
             let what = if from.is_dir() && !from.is_symlink() { Entry::Folder } else { Entry::File };
-            let to = free_place(folder, &name, what);
-            let copied = match bring(&from, &to) {
-                Ok(copied) => copied,
-                Err(err) => {
-                    brought.back();
-                    return Err(err).with_context(|| format!("「{name}」没能移到 {}", folder.display()));
-                }
-            };
+            let to = free_place(&self.folder, &name, what);
             let called = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            brought.0.push(BroughtFile { file: MovedFile { name, to: called, what }, from, to, copied });
-        }
-        Ok(brought)
-    }
-
-    /// The chat stays where it was: so do its files.
-    fn back(self) {
-        for f in self.0 {
-            let done = if f.copied { remove(&f.to) } else { std::fs::rename(&f.to, &f.from) };
-            janus_base::config::logged(done.map_err(Into::into), "a chat's file not put back");
-        }
-    }
-
-    /// The chat is in the project: nothing of what was brought stays in `own`, nor `own` when
-    /// nothing else is in it. What moved.
-    fn settled(self, own: &Path) -> Vec<MovedFile> {
-        let mut moved = vec![];
-        for f in self.0 {
-            if f.copied {
-                janus_base::config::logged(remove(&f.from).map_err(Into::into), "a chat's moved file not removed");
+            let mut file = BroughtFile { file: MovedFile { name: name.clone(), to: called, what }, copied: false };
+            write_line(&mut journal, &file)?;
+            let mut done = std::fs::rename(&from, &to);
+            if done.as_ref().is_err_and(|err| err.kind() == ErrorKind::CrossesDevices) {
+                file.copied = true;
+                write_line(&mut journal, &file)?;
+                done = copy(&from, &to);
             }
-            moved.push(f.file);
+            self.files.push(file);
+            done.with_context(|| format!("「{name}」没能移到 {}", self.folder.display()))?;
         }
-        let _ = std::fs::remove_dir(own);
-        moved
+        Ok(())
     }
+
+    /// What `journal` says was moving; none when it was not written yet. A last line cut short is
+    /// of a file nothing had happened to.
+    fn written(journal: PathBuf) -> Result<Option<Brought>> {
+        let text = std::fs::read_to_string(&journal)?;
+        let mut lines = text.lines();
+        let Some(Moving { own, folder }) = lines.next().and_then(|l| serde_json::from_str(l).ok()) else {
+            return Ok(None);
+        };
+        let mut files: Vec<BroughtFile> = vec![];
+        for file in lines.map_while(|l| serde_json::from_str::<BroughtFile>(l).ok()) {
+            files.retain(|f| f.file.name != file.file.name);
+            files.push(file);
+        }
+        Ok(Some(Brought { own, folder, files, journal }))
+    }
+
+    /// The chat stays where it was: so do its files. One that had not moved yet stays as it is, and
+    /// so does what has its name in the project.
+    fn back(&self) {
+        let back = self.files.iter().map(|f| {
+            let (from, to) = (self.own.join(&f.file.name), self.folder.join(&f.file.to));
+            match (f.copied, there(&from)) {
+                (true, true) => remove(&to),
+                (false, false) if there(&to) => std::fs::rename(&to, &from),
+                _ => Ok(()),
+            }
+        });
+        self.over(every(back), "a chat's file not put back");
+    }
+
+    /// The chat is in the project: nothing of what was brought stays in its own directory, nor the
+    /// directory when nothing else is in it.
+    fn settled(&self) -> std::io::Result<()> {
+        let gone = every(self.files.iter().filter(|f| f.copied).map(|f| remove(&self.own.join(&f.file.name))));
+        let _ = std::fs::remove_dir(&self.own);
+        gone
+    }
+
+    /// Nothing is moving any more. What could not be `done` is logged, and the next start tries it
+    /// again.
+    fn over(&self, done: std::io::Result<()>, what: &str) {
+        let done = done.and_then(|()| std::fs::remove_file(&self.journal));
+        janus_base::config::logged(done.map_err(Into::into), what);
+    }
+}
+
+/// On disk before what it says happens.
+fn write_line(journal: &mut std::fs::File, line: &impl Serialize) -> Result<()> {
+    writeln!(journal, "{}", serde_json::to_string(line)?)?;
+    Ok(journal.sync_data()?)
+}
+
+/// All of them tried; the first that failed.
+fn every(done: impl Iterator<Item = std::io::Result<()>>) -> std::io::Result<()> {
+    let mut all = Ok(());
+    for one in done {
+        all = all.and(one);
+    }
+    all
+}
+
+/// Whether something is at `path`, a link that leads nowhere too.
+fn there(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
 }
 
 /// `name` in `folder`, numbered when it is taken.
@@ -184,28 +306,15 @@ fn free_place(folder: &Path, name: &str, what: Entry) -> PathBuf {
     std::iter::once(name.to_string())
         .chain((2..).map(|n| format!("{stem} {n}{ext}")))
         .map(|n| folder.join(n))
-        .find(|p| std::fs::symlink_metadata(p).is_err())
+        .find(|p| !there(p))
         .expect("a free number")
 }
 
-/// Rename `from` to `to`, or copy it when they are on different volumes; whether it was copied. A
-/// copy that fails leaves nothing at `to`.
-fn bring(from: &Path, to: &Path) -> std::io::Result<bool> {
-    match std::fs::rename(from, to) {
-        Err(err) if err.kind() == std::io::ErrorKind::CrossesDevices => {}
-        done => return done.map(|()| false),
-    }
-    copy_whole(from, to).map(|()| true)
-}
-
-fn copy_whole(from: &Path, to: &Path) -> std::io::Result<()> {
-    copy(from, to).inspect_err(|_| {
-        let _ = remove(to);
-    })
-}
-
+/// Remove what is at `path`, if anything is.
 fn remove(path: &Path) -> std::io::Result<()> {
-    if path.is_dir() && !path.is_symlink() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) }
+    let gone =
+        if path.is_dir() && !path.is_symlink() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    gone.or_else(|err| if err.kind() == ErrorKind::NotFound { Ok(()) } else { Err(err) })
 }
 
 fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -264,6 +373,54 @@ mod tests {
     use super::*;
     use janus_base::testkit::scratch;
 
+    /// What the journal in `dir` says after it was written with `files`: name, name in the project,
+    /// whether it is a copy.
+    fn moving(dir: &Path, files: &[(&str, &str, bool)]) -> Brought {
+        let journal = dir.join(MOVING);
+        let mut file = std::fs::File::create(&journal).unwrap();
+        write_line(&mut file, &Moving { own: dir.join("own"), folder: dir.join("project") }).unwrap();
+        for (name, to, copied) in files {
+            let moved = MovedFile { name: name.to_string(), to: to.to_string(), what: Entry::File };
+            write_line(&mut file, &BroughtFile { file: moved, copied: *copied }).unwrap();
+        }
+        file.write_all(b"{\"name\":\"cut sh").unwrap();
+        Brought::written(journal).unwrap().unwrap()
+    }
+
+    /// Taken back from what is on disk, wherever it was stopped: what moved goes back, half a copy
+    /// goes, and what the person put in the project under a name that had not moved yet stays.
+    #[test]
+    fn a_move_stopped_half_way_goes_back_by_its_journal() {
+        let dir = scratch::dir("chat-files-stopped");
+        let (own, folder) = (dir.join("own"), dir.join("project"));
+        for at in [&own, &folder] {
+            std::fs::create_dir_all(at).unwrap();
+        }
+        std::fs::write(folder.join("moved 2.md"), "moved").unwrap();
+        std::fs::write(own.join("copied.md"), "whole").unwrap();
+        std::fs::write(folder.join("copied.md"), "who").unwrap();
+        std::fs::write(own.join("next.md"), "chat").unwrap();
+        std::fs::write(folder.join("next.md"), "person").unwrap();
+        let files = [
+            ("moved.md", "moved 2.md", false),
+            ("copied.md", "copied.md", false),
+            ("copied.md", "copied.md", true),
+            ("next.md", "next.md", false),
+        ];
+        // Stopped again while going back, it goes on from there.
+        for _ in 0..2 {
+            moving(&dir, &files).back();
+            let read = |at: &Path, name: &str| std::fs::read_to_string(at.join(name)).ok();
+            for (name, text) in [("moved.md", "moved"), ("copied.md", "whole"), ("next.md", "chat")] {
+                assert_eq!(read(&own, name).as_deref(), Some(text));
+            }
+            assert_eq!(read(&folder, "next.md").as_deref(), Some("person"));
+            assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1, "nothing of the chat's is left there");
+            assert!(!dir.join(MOVING).exists());
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// Names already in the project stay as they are; the chat's files get a number, a folder whole.
     #[test]
     fn a_taken_name_is_numbered_and_nothing_is_overwritten() {
@@ -277,8 +434,10 @@ mod tests {
         {
             std::fs::write(dir.join(at), text).unwrap();
         }
-        let moved = Brought::all(&own, &folder).unwrap().settled(&own);
-        let went: Vec<(&str, &str)> = moved.iter().map(|m| (m.name.as_str(), m.to.as_str())).collect();
+        let brought = Brought::all(&own, &folder, dir.join(MOVING)).unwrap();
+        brought.settled().unwrap();
+        let went: Vec<(&str, &str)> =
+            brought.files.iter().map(|f| (f.file.name.as_str(), f.file.to.as_str())).collect();
         assert_eq!(went, vec![("a.md", "a 2.md"), ("b.md", "b.md"), ("notes", "notes 2")]);
         let read = |at: &str| std::fs::read_to_string(folder.join(at)).unwrap();
         assert_eq!(
@@ -306,19 +465,21 @@ mod tests {
             assert_eq!(std::fs::read_to_string(own.join("a.md")).unwrap(), "chat");
             assert_eq!(std::fs::read_to_string(own.join("locked/in.md")).unwrap(), "chat");
             assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "nothing is left in the project");
+            assert!(!dir.join(MOVING).exists(), "nothing is moving");
         };
         // A folder nobody may write to is not moved: its own `..` would change.
         mode(&own.join("locked"), 0o500);
-        let failed = Brought::all(&own, &folder).map(drop).unwrap_err();
+        let failed = Brought::all(&own, &folder, dir.join(MOVING)).map(drop).unwrap_err();
         mode(&own.join("locked"), 0o700);
         assert!(format!("{failed:#}").contains("「locked」没能移到"), "{failed:#}");
         whole();
-        Brought::all(&own, &folder).unwrap().back();
+        Brought::all(&own, &folder, dir.join(MOVING)).unwrap().back();
         whole();
         // Between volumes, half a copy goes too.
         mode(&own.join("locked/in.md"), 0o000);
-        assert!(copy_whole(&own.join("locked"), &folder.join("locked")).is_err());
+        assert!(copy(&own.join("locked"), &folder.join("locked")).is_err());
         mode(&own.join("locked/in.md"), 0o600);
+        moving(&dir, &[("locked", "locked", true)]).back();
         whole();
         let _ = std::fs::remove_dir_all(dir);
     }

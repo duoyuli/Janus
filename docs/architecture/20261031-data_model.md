@@ -38,7 +38,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   │   ├── outputs/<subtask>/            # 输出：回复和 diff
 │   │   ├── artifacts/<artifact>/v<n>/    # Agent 发布的页面，每个版本一个目录
 │   │   └── changes/                      # 整个任务的改动（run_changes）
-│   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/、artifacts/
+│   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/、artifacts/，搬进项目时的 moving.jsonl
 │   ├── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/、artifacts/
 │   ├── consolidations/<run>/             # 项目记忆的整理
 │   └── steward/images/<消息>/          # 管家对话里随消息发的图片

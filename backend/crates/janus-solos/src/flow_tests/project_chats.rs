@@ -127,6 +127,63 @@ async fn a_chat_whose_agent_stays_in_its_folder_starts_anew_in_the_project() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The service stopped while a chat's files were moving, the chat not in the project yet: they are
+/// back in its own directory when it starts again, and what else is in the project stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_the_service_stopped_in_is_taken_back() {
+    let h = harness("chat-into-stopped", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h.solos, "m1", "你好").await;
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    let row = h.solos.k.db.record(&id).unwrap().unwrap();
+    let own = Path::new(&row.workdir);
+    crate::testkit::restart(&h.solos, &id).await;
+    std::fs::write(h.repo.join("草稿.md"), "项目的").unwrap();
+    std::fs::write(h.repo.join("草稿 2.md"), "写好的").unwrap();
+    let journal = row.kind.dirs(&h.solos.k.cfg.layout, &id).data.join("moving.jsonl");
+    let lines = [
+        json!({ "own": own, "folder": h.repo }),
+        json!({ "name": "草稿.md", "to": "草稿 2.md", "what": "file", "copied": false }),
+    ];
+    std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    std::fs::write(&journal, lines.map(|l| format!("{l}\n")).concat()).unwrap();
+
+    h.solos.recover().unwrap();
+    assert_eq!(std::fs::read_to_string(own.join("草稿.md")).unwrap(), "写好的");
+    assert_eq!(std::fs::read_to_string(h.repo.join("草稿.md")).unwrap(), "项目的");
+    assert!(!h.repo.join("草稿 2.md").exists() && !journal.exists());
+    assert_eq!(count(&events(&h.solos, &id), "run.in_project"), 0, "it is the temporary chat it was");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The service stopped once the chat was the project's, before its log said so: the log says it
+/// when the service starts again, once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_the_service_stopped_after_is_finished() {
+    let h = harness("chat-into-finished", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h.solos, "m1", "你好").await;
+    let over = |e: &[Event]| e.last().and_then(|e| e.data.as_ref()).is_some_and(|d| d["status"] == "waiting_for_input");
+    wait_until(&h.solos, &id, "the first reply's turn over", |e| replied(e, "你好") && over(e)).await;
+    wrote(&h, &id, "草稿.md", "写好的");
+    let stopped = "CREATE TRIGGER stopped BEFORE INSERT ON events WHEN NEW.type = 'run.in_project'
+         BEGIN SELECT RAISE(ABORT, 'stopped'); END";
+    h.solos.k.db.conn().execute_batch(stopped).unwrap();
+    assert!(put_in(&h, &id, "ws").await.is_err());
+    h.solos.k.db.conn().execute_batch("DROP TRIGGER stopped").unwrap();
+    for _ in 0..2 {
+        h.solos.recover().unwrap();
+    }
+    let evs = events(&h.solos, &id);
+    let moved: Vec<&Event> = evs.iter().filter(|e| e.kind() == EventKind::RunInProject).collect();
+    assert_eq!(moved.len(), 1, "said once");
+    let d = moved[0].data.as_ref().unwrap();
+    assert_eq!(d["project"]["id"], "ws");
+    assert_eq!(d["files"], json!([{ "name": "草稿.md", "to": "草稿.md", "what": "file" }]));
+    assert_eq!(std::fs::read_to_string(h.repo.join("草稿.md")).unwrap(), "写好的");
+    let data = RecordKind::Solo(SoloKind::Chat).dirs(&h.solos.k.cfg.layout, &id).data;
+    assert!(!data.join("moving.jsonl").exists());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A chat in a turn is not moved from under its agent.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_at_work_is_not_put_in_a_project() {
