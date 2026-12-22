@@ -60,17 +60,6 @@ pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(&tr!(l, "、", ", ")))
 }
 
-/// The line under the page's title: how many sources it watches and when it last looked.
-fn glance(enabled: usize, last: Option<i64>, c: &Clock, l: Lang) -> String {
-    match (enabled, last) {
-        (0, _) => tr!(l, "还没有在读的信息源", "No source is read yet"),
-        (n, Some(at)) => {
-            tr!(l, "看着 {n} 个信息源 · {}看过一遍", "Watching {n} sources · looked {}", c.date_time(at, l))
-        }
-        (n, None) => tr!(l, "看着 {n} 个信息源", "Watching {n} sources"),
-    }
-}
-
 impl Steward {
     /// Everything the app's steward page shows; `brief` picks the brief it shows (the latest
     /// when none or unknown).
@@ -289,11 +278,6 @@ impl Steward {
                 }))
             })
             .collect::<Result<_>>()?;
-        let last_look = sources
-            .iter()
-            .filter(|s| s.enabled)
-            .filter_map(|s| collected.get(&s.id).filter(|c| c.error().is_none()).map(|c| c.at))
-            .max();
         let briefs = self.k.db.briefs()?;
         let brief_at = s.brief_at.map(crate::DayMinute::text);
         let no_brief = match &brief_at {
@@ -407,7 +391,6 @@ impl Steward {
             "working": working,
             "workingSince": working_since,
             "failure": failure,
-            "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
             "today": {
                 // The plans to tidy a folder waiting for the person.
                 "tidyPlans": plans,

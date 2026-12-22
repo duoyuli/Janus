@@ -68,7 +68,7 @@
 - **很久没被用**（`long_unused`，灰色）：被检索到过，但最近一次被检索和最近一次修改都在 30 天前，之后又交付了 5 个以上目标 Run（`LONG_UNUSED_AFTER_MS`、`LONG_UNUSED_AFTER_RUNS`）：整理刚核对过、改写过的不再算。
 - 都不是时为 `none`。
 
-几种同时成立时按上面的顺序取第一种（`MemoryAttention` 的定义顺序）：文件没了比变了更可能说错，文件的问题又比没人用更要紧。交付的 Run 数要求是为了不把用得少的项目的记忆都算成没人用。检索次数只用来判断这一项，不参与检索排序。名字、颜色和文字都由服务端给（`attention`、`attentionLabel`、`attentionTone`），应用只显示；整理的索引把它们排在前面，见[整理](#consolidation)。
+几种同时成立时按上面的顺序取第一种（`MemoryAttention` 的定义顺序）：文件没了比变了更可能说错，文件的问题又比没人用更要紧。交付的 Run 数要求是为了不把用得少的项目的记忆都算成没人用。检索次数只用来判断这一项，不参与检索排序。名字和文字都由服务端给（`attention`、`attentionLabel`），应用只显示；整理的索引把它们排在前面，见[整理](#consolidation)。
 
 <a id="consolidation"></a>
 ## 整理

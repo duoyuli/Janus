@@ -9,7 +9,6 @@ use crate::memory::store::MemoryDb;
 use crate::memory::store::{ChangeBy, MemoryChange};
 use crate::solo::Solo;
 use crate::solo::kind::KindHooks;
-use janus_base::pill::Tone;
 use janus_base::turn::Turns;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_kernel::told::Happened;
@@ -46,14 +45,6 @@ enum Did {
 }
 
 impl Did {
-    /// The colour what it did is drawn in: a memory taken out reads red, one written or rewritten blue.
-    fn tone(&self) -> Tone {
-        match self {
-            Did::Wrote(_) | Did::Rewrote(_) => Tone::Blue,
-            Did::Merged { .. } | Did::Removed { .. } => Tone::Red,
-        }
-    }
-
     /// Why it took the memory out; nothing for one it wrote.
     fn reason(&self) -> &str {
         match self {
@@ -451,7 +442,6 @@ impl Solos {
                 v["usage"] = json!(facts.usage(&m, lang));
                 v["attention"] = json!(attention);
                 v["attentionLabel"] = json!(attention.label(lang));
-                v["attentionTone"] = json!(attention.tone());
                 v["refsLine"] = json!(refs::describe(&files, lang));
                 v["externalLabel"] = json!(if m.external { outside } else { "" });
                 v
@@ -775,7 +765,6 @@ impl Memories {
                     "id": c.id,
                     "title": c.title,
                     "did": what,
-                    "tone": c.did.tone(),
                     "reason": c.did.reason(),
                     "before": c.before.as_ref().map(|r| history::memory_view(&r.memory, lang)),
                     "after": c.did.after().map(|m| history::memory_view(m, lang)),

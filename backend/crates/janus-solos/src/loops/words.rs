@@ -132,9 +132,8 @@ pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Option<String> {
 /// `scheduleText` (its schedule in words, or that it wakes only when called), `scheduleShape`
 /// (the form's shape of its cron expression; `null` without a schedule), `pill` (its state:
 /// working, paused, error or idle), `wakesAt` (when it wakes next, while it sleeps) and `wakes`
-/// (that time in words, 「明天 09:00 开工」), `phaseLine` (the pill's words with when it wakes),
-/// `asked` (the time it asked for itself and why, when that is what wakes it next, with `text`)
-/// and `dispatchedCount`. Times are written by `clock`, in Janus's time zone.
+/// (that time in words, 「明天 09:00 开工」), and `asked` (the time it asked for itself and why,
+/// when that is what wakes it next, with `text`). Times are written by `clock`, in Janus's time zone.
 // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     let l = lang;
@@ -159,7 +158,6 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
         };
         json!({ "at": at, "why": why, "text": text })
     });
-    let dispatched: i64 = s["dispatched"].as_object().map(|m| m.values().filter_map(Value::as_i64).sum()).unwrap_or(0);
     view["scheduleText"] = json!(match &cron {
         Some(c) => words(c, l),
         None => l.pick("只在你叫它时", "Only when you call it").into(),
@@ -168,12 +166,7 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     view["pill"] = json!({ "text": text, "tone": tone });
     view["wakesAt"] = json!(wakes_at);
     view["wakes"] = json!(when.as_ref().map(|w| tr!(l, "{w} 开工", "wakes {w}")));
-    view["phaseLine"] = json!(match &when {
-        Some(w) => tr!(l, "摸鱼中 · {w} 开工", "Idle · wakes {w}"),
-        None => text.to_string(),
-    });
     view["asked"] = json!(asked);
-    view["dispatchedCount"] = json!(dispatched);
     // A wake asked for while it works only queues another: 「现在开工」 waits for it to rest.
     view["canWake"] = json!(phase != Some(LoopPhase::Awake));
     view
@@ -225,12 +218,9 @@ mod tests {
         let v = shown(sleeping, Lang::Zh, &clock);
         assert_eq!(v["scheduleText"], "工作日 09:00");
         assert_eq!(v["pill"], json!({ "text": "摸鱼中", "tone": "gray" }));
-        assert_eq!((v["wakesAt"].as_i64(), v["dispatchedCount"].as_i64()), (Some(100), Some(3)));
+        assert_eq!(v["wakesAt"], 100);
         assert_eq!(v["asked"], json!({ "at": 100, "why": "再看 CI", "text": "它约了 今天 08:00 再看一次：再看 CI" }));
-        assert_eq!(
-            (v["wakes"].as_str(), v["phaseLine"].as_str()),
-            (Some("今天 08:00 开工"), Some("摸鱼中 · 今天 08:00 开工"))
-        );
+        assert_eq!(v["wakes"], "今天 08:00 开工");
         let elsewhere = Clock { now: 0, zone: jiff::tz::TimeZone::get("America/Chicago").unwrap() };
         assert_eq!(
             shown(v.clone(), Lang::En, &elsewhere)["wakes"],
@@ -243,7 +233,6 @@ mod tests {
         assert!(paused["scheduleShape"].is_null() && paused["wakesAt"].is_null() && paused["asked"].is_null());
         assert_eq!(paused["pill"]["text"], "Paused");
         assert!(paused["wakes"].is_null());
-        assert_eq!(paused["phaseLine"], "Paused");
         assert!(paused["canWake"] == true && v["canWake"] == true, "a resting loop can be woken");
         let working = shown(json!({ "schedule": null, "status": { "phase": "awake" } }), Lang::Zh, &clock);
         assert_eq!(working["canWake"], false, "not while it works");

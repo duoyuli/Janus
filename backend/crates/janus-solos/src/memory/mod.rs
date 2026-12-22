@@ -17,7 +17,6 @@ use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
 use janus_base::lang::Lang;
-use janus_base::pill::Tone;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -105,26 +104,6 @@ impl MemoryAttention {
             MemoryAttention::LongUnused => l.pick("很久没被用", "Not used for long"),
             MemoryAttention::None => "",
         }
-    }
-
-    /// The colour the reason is drawn in: a file that is gone stands out most, one that changed
-    /// next; a memory nobody reads stays quiet.
-    fn tone(self) -> Tone {
-        match self {
-            MemoryAttention::RefsGone => Tone::Red,
-            MemoryAttention::RefsChanged => Tone::Amber,
-            MemoryAttention::NeverUsed | MemoryAttention::LongUnused | MemoryAttention::None => Tone::Gray,
-        }
-    }
-}
-
-/// The colour a memory's kind is drawn in: a trap stands out, a request of the person's reads as
-/// theirs, the rest stay quiet.
-fn kind_tone(kind: MemoryKind) -> Tone {
-    match kind {
-        MemoryKind::Pitfall => Tone::Amber,
-        MemoryKind::Preference => Tone::Violet,
-        MemoryKind::Fact | MemoryKind::Decision | MemoryKind::HowTo => Tone::Gray,
     }
 }
 
@@ -463,7 +442,6 @@ fn basis_label(basis: MemoryBasis, l: Lang) -> &'static str {
 
 fn memory_words(m: &Memory, v: &mut Value, lang: Lang) {
     let l = lang;
-    let (tone, kind) = (kind_tone(m.kind), kind_label(m.kind, l));
     let author = &m.author;
     let source = if m.by_user() {
         l.pick("你", "You").to_string()
@@ -478,8 +456,7 @@ fn memory_words(m: &Memory, v: &mut Value, lang: Lang) {
     };
     let body: Vec<&str> = m.body.lines().map(str::trim).filter(|x| !x.is_empty()).collect();
     let line = format!("{}：{}", m.title, body.join(" "));
-    v["kindLabel"] = json!(kind);
-    v["kindTone"] = json!(tone);
+    v["kindLabel"] = json!(kind_label(m.kind, l));
     v["basisLabel"] = json!(basis_label(m.basis, l));
     v["source"] = json!(source);
     v["sharedContextLine"] = json!(line);
@@ -570,17 +547,6 @@ mod tests {
         assert_eq!(ids("端口被占用"), ["title", "body"]);
         assert_eq!(ids("打标签"), ["body"]);
         assert!(ids("数据库").is_empty());
-    }
-
-    /// A memory's kind is drawn in its colour: a trap stands out, the person's request reads as theirs.
-    #[test]
-    fn a_memorys_kind_has_its_colour() {
-        let mut m = sample("端口", "");
-        m.kind = MemoryKind::Pitfall;
-        let v = history::memory_view(&m, Lang::Zh);
-        assert_eq!((v["kindLabel"].as_str(), v["kindTone"].as_str()), (Some("坑"), Some("amber")));
-        assert_eq!(kind_tone(MemoryKind::Preference), Tone::Violet);
-        assert_eq!(kind_tone(MemoryKind::Fact), Tone::Gray);
     }
 
     fn sample(title: &str, hook: &str) -> Memory {
@@ -719,14 +685,8 @@ mod tests {
         assert_eq!(long.attention(&m, &files(&[Gone]), now), MemoryAttention::None, "its run is still at work");
 
         assert_eq!(
-            MemoryAttention::ALL.iter().map(|a| (a.label(Lang::Zh), a.tone())).collect::<Vec<_>>(),
-            [
-                ("依据的文件没了", Tone::Red),
-                ("依据的文件变了", Tone::Amber),
-                ("从没被用过", Tone::Gray),
-                ("很久没被用", Tone::Gray),
-                ("", Tone::Gray)
-            ]
+            MemoryAttention::ALL.iter().map(|a| a.label(Lang::Zh)).collect::<Vec<_>>(),
+            ["依据的文件没了", "依据的文件变了", "从没被用过", "很久没被用", ""]
         );
     }
 
