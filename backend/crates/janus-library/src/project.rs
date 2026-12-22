@@ -4,6 +4,7 @@
 
 use crate::Library;
 use crate::preset::Crew;
+use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -69,6 +70,8 @@ pub struct ProjectInput {
     pub id: String,
     pub name: Option<String>,
     pub path: Option<String>,
+    /// Where a new project's folder comes from, when it is not one that is there (`path`).
+    pub from: Option<ProjectFrom>,
     pub who: Option<Who>,
     pub shared_context: Option<String>,
     pub about_you: Option<bool>,
@@ -76,6 +79,15 @@ pub struct ProjectInput {
     /// `null` goes back to whoever its work goes to (`Library::keeper`).
     #[serde(deserialize_with = "janus_base::wire::said")]
     pub keeper: Option<Option<One>>,
+}
+
+/// A folder Janus makes for a new project, in the folder `into`, which is there.
+// @project-doc docs/domains/20261031-agents_and_employees.md#project_from
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase", deny_unknown_fields)]
+pub enum ProjectFrom {
+    /// An empty one called `name`.
+    New { name: String, into: String },
 }
 
 impl Library {
@@ -117,6 +129,37 @@ impl Library {
         Ok(path.canonicalize()?)
     }
 
+    /// Where a folder called `name` would be made in `into`: one that is not there, or is there and
+    /// empty. Nothing is made yet.
+    fn folder_to_make(&self, into: &str, name: &str) -> Result<PathBuf> {
+        let name = name.trim();
+        if matches!(name, "" | "." | "..") || name.contains('/') || name.chars().any(char::is_control) {
+            bail!("给文件夹起个名字，不能含「/」");
+        }
+        let dir = self.existing_folder(into)?.join(name);
+        // A link that leads nowhere is there too.
+        if dir.symlink_metadata().is_err() {
+            return Ok(dir);
+        }
+        if !dir.is_dir() {
+            bail!("{} 已经有了，换个名字", dir.display());
+        }
+        let dir = dir.canonicalize()?;
+        self.free_folder(&dir, "")?;
+        if std::fs::read_dir(&dir)?.next().is_some() {
+            bail!("{} 里已经有文件了：换个名字，或者直接选这个文件夹", dir.display());
+        }
+        Ok(dir)
+    }
+
+    /// Refuses folder `dir` when it is a project already, other than project `id`.
+    fn free_folder(&self, dir: &std::path::Path, id: &str) -> Result<()> {
+        match self.project_at(dir).filter(|other| other.id != id) {
+            Some(other) => bail!("这个文件夹已经是项目「{}」了", other.name),
+            None => Ok(()),
+        }
+    }
+
     /// Who consolidates `project`'s memory: whom the person picked, else the one person its work
     /// goes to, or the lead of that team.
     // @project-doc docs/domains/20261123-project_memory.md#consolidation
@@ -153,14 +196,20 @@ impl Library {
             read_commits: true,
             ..Project::default()
         });
-        if let Some(path) = &input.path {
-            let path = self.existing_folder(path)?;
-            if let Some(other) = self.project_at(&path).filter(|other| other.id != project.id) {
-                bail!("这个文件夹已经是项目「{}」了", other.name);
+        let folder = match (&input.path, &input.from) {
+            (Some(_), Some(_)) => bail!("path 和 from 只能写一个"),
+            (None, Some(_)) if !made => bail!("from 只用来新建项目"),
+            (Some(path), None) => {
+                let path = self.existing_folder(path)?;
+                self.free_folder(&path, &project.id)?;
+                Some(path)
             }
-            project.path = path.to_string_lossy().into();
-        } else if made {
-            bail!("选一个文件夹");
+            (None, Some(ProjectFrom::New { name, into })) => Some(self.folder_to_make(into, name)?),
+            (None, None) if made => bail!("选一个文件夹"),
+            (None, None) => None,
+        };
+        if let Some(folder) = &folder {
+            project.path = folder.to_string_lossy().into();
         }
         if let Some(name) = &input.name {
             project.name = name.trim().to_string();
@@ -194,7 +243,17 @@ impl Library {
             }
             project.keeper = keeper.clone();
         }
-        self.k.db.put(&project, now_ms())?;
+        // Made last, so that a project refused leaves nothing behind.
+        let new_folder = folder.filter(|f| !f.exists());
+        if let Some(folder) = &new_folder {
+            std::fs::create_dir(folder).with_context(|| format!("建不了文件夹 {}", folder.display()))?;
+        }
+        if let Err(err) = self.k.db.put(&project, now_ms()) {
+            if let Some(folder) = &new_folder {
+                let _ = std::fs::remove_dir(folder);
+            }
+            return Err(err);
+        }
         let _ = self.k.changes.send(janus_kernel::Change::Projects);
         if made {
             self.k.tell(Happened::ProjectMade(&project.id));
@@ -331,6 +390,50 @@ mod project_tests {
         assert!(err.unwrap_err().to_string().contains("已经是项目「官网」"));
         let long = "字".repeat(SHARED_CONTEXT_LIMIT + 1);
         assert!(save(json!({ "id": made.id, "sharedContext": long })).is_err());
+    }
+
+    /// A new project can have a new empty folder. A name that is no folder's, a folder with files in
+    /// it, another project's, or anything else wrong with the project is refused with nothing made
+    /// and nothing touched.
+    #[test]
+    fn a_project_can_be_made_with_a_new_folder() {
+        let dir = janus_base::testkit::scratch::dir("project-new-folder");
+        let app = test_app(&dir);
+        crate::testkit::people(&app, &[("dev", false)]);
+        let code = app.k.cfg.host_home.join("code");
+        std::fs::create_dir_all(&code).unwrap();
+        let code = code.canonicalize().unwrap();
+        let who = json!({ "employee": "dev" });
+        let save = |v| app.save_project(&janus_base::testkit::input(v));
+        let new = |name: &str| save(json!({ "from": { "new": { "name": name, "into": "~/code" } }, "who": who }));
+        let err = |made: Result<Project>| made.unwrap_err().to_string();
+
+        let made = new(" 博客 ").unwrap();
+        assert_eq!((made.name.as_str(), PathBuf::from(&made.path)), ("博客", code.join("博客")));
+        assert_eq!(std::fs::read_dir(&made.path).unwrap().count(), 0, "empty, not a Git repository");
+        assert!(err(new("博客")).contains("已经是项目「博客」"));
+        std::fs::create_dir(code.join("empty")).unwrap();
+        assert!(new("empty").is_ok(), "an empty folder will do");
+
+        std::fs::create_dir(code.join("full")).unwrap();
+        std::fs::write(code.join("full/a.txt"), "a").unwrap();
+        assert!(err(new("full")).contains("已经有文件了"));
+        std::fs::write(code.join("file"), "a").unwrap();
+        assert!(err(new("file")).contains("已经有了"));
+        for name in ["", " ", ".", "..", "a/b", "../up", "a\nb"] {
+            assert!(err(new(name)).contains("起个名字"), "{name:?}");
+        }
+        let nowhere = json!({ "from": { "new": { "name": "x", "into": "~/nowhere" } }, "who": who });
+        assert!(err(save(nowhere)).contains("目录不存在"));
+        let nobody = json!({ "from": { "new": { "name": "x", "into": "~/code" } }, "who": { "employee": "nobody" } });
+        assert!(save(nobody).is_err() && !code.join("x").exists(), "refused, it leaves no folder");
+        let both = json!({ "path": "~/code", "from": { "new": { "name": "x", "into": "~/code" } }, "who": who });
+        assert!(err(save(both)).contains("只能写一个"));
+        let again = json!({ "id": made.id, "from": { "new": { "name": "x", "into": "~/code" } } });
+        assert!(err(save(again)).contains("只用来新建"));
+        assert_eq!(std::fs::read_to_string(code.join("full/a.txt")).unwrap(), "a");
+        let unknown = json!({ "from": { "new": { "name": "x", "into": "~/code", "git": true } } });
+        assert!(serde_json::from_value::<ProjectInput>(unknown).is_err());
     }
 }
 
