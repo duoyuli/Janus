@@ -64,7 +64,7 @@ impl Sessions {
         id: &str,
         to: &SessionTarget,
     ) -> Result<()> {
-        let _turn = held.revival().await;
+        let _turn = held.revival(record_id).await;
         // Brought back meanwhile: taken back as a live one.
         if let Some(h) = held.get(record_id) {
             return self.retract(&*h, id, to);

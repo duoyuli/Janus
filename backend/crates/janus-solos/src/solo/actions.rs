@@ -118,7 +118,7 @@ impl Solos {
     /// Delete Solo `id` (the service's `delete_record`, or a Loop's session with its Loop): a chat goes
     /// while it talks, its session stopped first.
     pub async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
-        let _solos = self.registry.revival().await;
+        let _solos = self.registry.revival(id).await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         self.sessions.stop_for_delete(&self.registry, id).await;
         Ok(self.sessions.remove_record(&row)?)

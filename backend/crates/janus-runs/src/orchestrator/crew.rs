@@ -174,7 +174,7 @@ impl Runs {
     // @project-doc docs/domains/20261031-run_lifecycle.md#crew_change
     pub(super) async fn change_crew(self: &Arc<Self>, id: &str, team: &Team) -> Result<(), Refused> {
         // Nothing brings the run back halfway through.
-        let _turn = self.registry.revival().await;
+        let _turn = self.registry.revival(id).await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         let live = self.run(id);
         let facts = match &live {

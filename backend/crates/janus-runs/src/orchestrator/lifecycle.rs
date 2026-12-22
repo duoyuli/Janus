@@ -449,7 +449,7 @@ impl Runs {
     /// while it is deleted. A delivered run keeps its lead conversation open for more work: it is
     /// taken out of memory and that session stopped before its worktree and files go.
     pub async fn delete_goal(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
-        let _runs = self.registry.revival().await;
+        let _runs = self.registry.revival(id).await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         self.stored_goal_facts(&row).allowed(RecordOp::Delete)?;
         if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(id)? {

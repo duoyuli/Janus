@@ -51,7 +51,7 @@ impl Solos {
         }
         // A message of the person's that would open it again waits for the new one, and reads the
         // Loop as it is saved here.
-        let _turn = self.registry.revival().await;
+        let _turn = self.registry.revival(&def.solo).await;
         if self.solo(&def.solo).is_some() {
             bail!("值班的会话又打开了，稍后再改");
         }

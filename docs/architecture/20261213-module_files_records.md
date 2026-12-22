@@ -49,7 +49,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/status_move.rs` | 持有者状态的唯一改法（`Sessions::set_status`、`move_status`、`status_moved`），目标 Run 和 Solo 共用：按 `can_transition_to` 检查，先写库再改内存，写库失败什么都不改；结果是 `Moved` |
 | `backend/crates/janus-session/src/snapshot.rs` | 记录开始时的快照（`runs.snapshot`、`solos.snapshot`）读成的类型 `RecordSnapshot`：项目、交给谁、团队的名字、成员、Git 和 worktree、目标图片、语言、Token 参考值；只在这里按字段名读一次。列表怎样称呼一条记录（`row_title`）、它属于哪个项目（`project_of`）也按它读 |
 | `backend/crates/janus-session/src/label.rs` | 一条记录的状态胶囊，列表、运行卡片和收件箱说的是同一句：列表的一行（`row_label`：对话在会话中或已结束、排队的第几位、暂停的目标）、交付了但有没完成的（`delivered_unfinished`）、几件待处理（`pending`） |
-| `backend/crates/janus-session/src/registry.rs` | 内存里的持有者（`Registry`，`App.runs` 和 `App.solos` 各一个）：开始、恢复或打开后登记，删除或会话结束后移走；恢复和删除一个不在内存里的持有者依次进行（`revival`）；消息等正在关闭以让出席位的持有者离开内存（`parked_gone`） |
+| `backend/crates/janus-session/src/registry.rs` | 内存里的持有者（`Registry`，`App.runs` 和 `App.solos` 各一个）：开始、恢复或打开后登记，删除或会话结束后移走；对同一个不在内存里的持有者，恢复和删除依次进行（`revival`）；消息等正在关闭以让出席位的持有者离开内存（`parked_gone`） |
 | `backend/crates/janus-session/src/crew.rs` | 任务改队伍时谁留下、谁新来、谁离开（`Sessions::recrew`），见[进行中改队伍](../domains/20261031-run_lifecycle.md#crew_change) |
 | `backend/crates/janus-session/src/member.rs` | 会话的 Agent 是谁（`Member`）：持有者创建时数字员工的快照，由数字员工和它的 Agent 做成（`employee_member`），Skill 复制进它的资源包（`bundle_members`）；目标 Run 的团队和 Solo 的唯一成员都这样做 |
 | `backend/crates/janus-session/src/ctx.rs` | 会话代表谁说话（`Ctx`：成员、子任务和尝试，以及是否跟随 Agent 的 `/goal`）和一轮所在的会话（`PromptSession`） |

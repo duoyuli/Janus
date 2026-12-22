@@ -149,7 +149,7 @@ impl Solos {
         let solos = self.me.upgrade().context("Janus is stopping")?;
         {
             // Nothing settles the wait or opens the chat while the words are left.
-            let _turn = self.registry.revival().await;
+            let _turn = self.registry.revival(id).await;
             if self.solo(id).is_none() && self.waits_for_quota_of(id)? {
                 let row = self.k.db.record(id)?.context("没有这个对话")?;
                 let lang = RecordSnapshot::of(&row.snapshot)?.language;

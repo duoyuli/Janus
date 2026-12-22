@@ -145,7 +145,7 @@ async fn a_chat_becoming_a_run_refuses_what_comes_meanwhile() {
     let id = talked(&h, "lead", &project).await;
     // Its session is closed: a message would open it again.
     janus_solos::testkit::restart(&h.app.solos, &id).await;
-    let turn = h.app.solos.registry.revival().await;
+    let turn = h.app.solos.registry.revival(&id).await;
     let asked = |body: Value| {
         let (app, path) = (h.app.clone(), format!("/api/solos/{id}/actions"));
         tokio::spawn(async move { post(&app, &path, body).await })

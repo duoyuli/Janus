@@ -1,11 +1,11 @@
 //! The holders Janus keeps in memory, one map per kind of holder (goal runs, Solos): each live
 //! since it was started, revived or opened, until it is deleted or its sessions end. Bringing one
-//! back that is not live goes one at a time (`revival`).
+//! back that is not live, or deleting it, takes that holder's turn (`revival`).
 
 use super::Holder;
 use anyhow::{Result, anyhow};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 /// How long a message waits for a holder closing to free its seat (`park`) to leave memory.
@@ -14,9 +14,8 @@ const PARK_WAIT: Duration = Duration::from_secs(30);
 /// The live holders by id, and the turns of bringing one back.
 pub struct Registry<T> {
     pub(crate) live: Mutex<HashMap<String, Arc<T>>>,
-    /// Taken while a holder that is not live is brought back or deleted, so two requests for it (two messages sent quickly, a message and a delete) take
-    /// turns and the second finds what the first did.
-    revival: tokio::sync::Mutex<()>,
+    /// A turn per holder someone has or waits for (`revival`).
+    turns: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
     /// Told whenever a holder leaves memory (`remove`).
     left: tokio::sync::Notify,
 }
@@ -25,7 +24,7 @@ impl<T> Default for Registry<T> {
     fn default() -> Self {
         Registry {
             live: Mutex::new(HashMap::new()),
-            revival: tokio::sync::Mutex::new(()),
+            turns: Mutex::new(HashMap::new()),
             left: tokio::sync::Notify::new(),
         }
     }
@@ -84,9 +83,39 @@ impl<T: Holder> Registry<T> {
     pub fn all(&self) -> Vec<Arc<T>> {
         self.live.lock().unwrap().values().cloned().collect()
     }
+}
 
-    /// Wait for the turn to bring a holder back or delete it.
-    pub async fn revival(&self) -> tokio::sync::MutexGuard<'_, ()> {
-        self.revival.lock().await
+impl<T> Registry<T> {
+    /// Wait for the turn to bring holder `id` back, delete it or change it while it is not live, so
+    /// two requests for it (two messages sent quickly, a message and a delete) take turns and the
+    /// second finds what the first did. Other holders do not wait: one may take long (a chat's
+    /// files copied to another volume).
+    pub async fn revival(&self, id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let turn = {
+            let mut turns = self.turns.lock().unwrap();
+            turns.retain(|_, turn| turn.strong_count() > 0);
+            let turn = turns.get(id).and_then(Weak::upgrade).unwrap_or_default();
+            turns.insert(id.to_string(), Arc::downgrade(&turn));
+            turn
+        };
+        turn.lock_owned().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two requests for one holder take turns; one for another holder does not wait for them.
+    #[tokio::test]
+    async fn a_turn_is_one_holders() {
+        let held = Registry::<()>::default();
+        let first = held.revival("a").await;
+        let soon = Duration::from_millis(50);
+        assert!(tokio::time::timeout(soon, held.revival("a")).await.is_err(), "its turn is taken");
+        assert!(tokio::time::timeout(soon, held.revival("b")).await.is_ok(), "another's is not");
+        drop(first);
+        assert!(tokio::time::timeout(soon, held.revival("a")).await.is_ok(), "its turn is free again");
+        assert_eq!(held.turns.lock().unwrap().len(), 1, "turns nobody has are not kept");
     }
 }

@@ -108,7 +108,7 @@ impl Runs {
     ) -> Result<(), Refused> {
         let settled = {
             // Nothing brings the run back halfway through its members changing.
-            let _turn = self.registry.revival().await;
+            let _turn = self.registry.revival(id).await;
             self.sessions.settle_quota(&self.registry, id, Answer { key, to, always, automatic: false })?
         };
         let delivered = |s: RecordStatus| s == RecordStatus::Delivered;

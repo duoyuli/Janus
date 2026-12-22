@@ -52,7 +52,7 @@ impl Runs {
         first: impl FnOnce(&Arc<Run>) -> Result<()>,
     ) -> Result<Arc<Run>> {
         self.registry.parked_gone(run_id).await?;
-        let _turn = self.registry.revival().await;
+        let _turn = self.registry.revival(run_id).await;
         if let Some(run) = self.run(run_id) {
             return first(&run).map(|()| run);
         }

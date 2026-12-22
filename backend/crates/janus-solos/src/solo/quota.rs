@@ -25,7 +25,7 @@ impl Solos {
         }
         let id = solo.hub.id.as_str();
         let settled = {
-            let _turn = self.registry.revival().await;
+            let _turn = self.registry.revival(id).await;
             if !self.sessions.has_stand_in(solo, agent) {
                 return false;
             }
@@ -73,7 +73,7 @@ impl Solos {
     ) -> Result<()> {
         let settled = {
             // Nothing brings it back halfway through its member changing.
-            let _turn = self.registry.revival().await;
+            let _turn = self.registry.revival(id).await;
             self.sessions.settle_quota(&self.registry, id, Answer { key, to, always, automatic: false })?
         };
         self.go_on_after_quota(id, settled.to.is_some(), Asker::Person).await
@@ -87,7 +87,7 @@ impl Solos {
             let _ = self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Finish);
         }
         self.registry.parked_gone(id).await?;
-        let _turn = self.registry.revival().await;
+        let _turn = self.registry.revival(id).await;
         let solo = match self.solo(id) {
             Some(solo) => {
                 self.tell_to_go_on(&solo)?;

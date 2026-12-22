@@ -83,7 +83,7 @@ impl Solos {
     // @project-doc docs/domains/20261120-chats.md#chat_session
     pub async fn resume_solo_by(self: &Arc<Self>, id: &str, asker: Asker) -> Result<Arc<Solo>> {
         self.registry.parked_gone(id).await?;
-        let _turn = self.registry.revival().await;
+        let _turn = self.registry.revival(id).await;
         if let Some(solo) = self.solo(id) {
             return Ok(solo);
         }

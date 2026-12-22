@@ -23,6 +23,7 @@ use janus_session::{ProjectOf, SendTo, Steer};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::{Path, PathBuf};
+use tokio::task::block_in_place;
 
 /// A file or folder at the top of the chat's own directory, and where in the project it went.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,16 +51,18 @@ impl Solos {
         let was_open = {
             // Nothing opens it while it moves: a message sent meanwhile waits for this, then opens
             // it in its new folder.
-            let _moving = self.registry.revival().await;
+            let _moving = self.registry.revival(&row.id).await;
             let was_open = self.close_between_turns(&row.id, RecordOp::Project, Parked::Project).await?;
             let own = RecordKind::dirs(row.kind, &self.k.cfg.layout, &row.id).work;
-            let brought = Brought::all(&own, &folder)?;
+            // Between volumes the files are copied, which may take minutes. Not awaited, so that a
+            // request given up meanwhile does not leave them moved and the chat where it was.
+            let brought = block_in_place(|| Brought::all(&own, &folder))?;
             let there = json!(ProjectOf::of(&project));
             if let Err(err) = self.k.db.put_solo_in_project(&row.id, &folder.to_string_lossy(), &there) {
-                brought.back();
+                block_in_place(|| brought.back());
                 return Err(err.into());
             }
-            let moved = brought.settled(&own);
+            let moved = block_in_place(|| brought.settled(&own));
             self.sessions.record(
                 &row.id,
                 ev(EventKind::RunInProject, Actor::User, format!("放进项目「{}」", project.name)).to(Actor::Lead).data(

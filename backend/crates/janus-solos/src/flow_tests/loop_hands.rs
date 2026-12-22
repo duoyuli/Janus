@@ -327,8 +327,8 @@ async fn a_wake_that_waited_for_a_hand_over_is_the_new_watchers() {
 async fn a_hand_over_given_up_half_way_lets_the_loop_wake() {
     let h = harness("loops-hand-over-gone", &[("lead", false), ("m1", false)], json!({}));
     let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI", "to": null })).await;
-    // It stops where the chats and Loops open and close one at a time.
-    let turn = h.solos.registry.revival().await;
+    // It stops where it waits for its turn to change the closed session.
+    let turn = h.solos.registry.revival(&solo).await;
     let input = loop_input(&h.solos, json!({ "prompt": "看看 CI", "to": null, "by": { "employee": "m1" } }));
     let gone = tokio::time::timeout(Duration::from_secs(2), h.solos.update_loop(&id, input)).await;
     assert!(gone.is_err(), "it was still at it");
