@@ -90,7 +90,19 @@ extension View {
     /// within it starts the wait over, and a wait cut short does nothing (typing in a search, a
     /// folder's path).
     package func task<ID: Equatable>(id: ID, debounce delay: Duration, _ work: @escaping @MainActor () async -> Void) -> some View {
-        task(id: id) {
+        modifier(Debounced(id: id, delay: delay, work: work))
+    }
+}
+
+/// A type of this module, so that no other module sees SwiftUI's `task` behind `task(id:debounce:)`.
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
+private struct Debounced<ID: Equatable>: ViewModifier {
+    let id: ID
+    let delay: Duration
+    let work: @MainActor () async -> Void
+
+    func body(content: Content) -> some View {
+        content.task(id: id) {
             do { try await Task.sleep(for: delay) } catch { return }
             await work()
         }

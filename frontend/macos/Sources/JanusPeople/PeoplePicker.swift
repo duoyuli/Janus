@@ -139,11 +139,21 @@ package struct PickDivider: View {
 extension View {
     /// A list to pick from, opening under this view.
     package func picker<Content: View>(isPresented: Binding<Bool>, width: CGFloat, @ViewBuilder content: @escaping () -> Content) -> some View {
-        popover(isPresented: isPresented, arrowEdge: .bottom) {
-            ScrollView { VStack(alignment: .leading, spacing: 0) { content() }.padding(6) }
-                .frame(width: width).frame(maxHeight: 520).fixedSize(horizontal: false, vertical: true)
-                .background(Color.pane)
-                .janusLook()
-        }
+        popover(isPresented: isPresented, arrowEdge: .bottom) { PickerBody(width: width, content: content) }
+    }
+}
+
+/// What a list to pick from shows: a type of this module, so that no other module sees SwiftUI's
+/// `popover` behind `picker`.
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
+private struct PickerBody<Content: View>: View {
+    let width: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView { VStack(alignment: .leading, spacing: 0) { content }.padding(6) }
+            .frame(width: width).frame(maxHeight: 520).fixedSize(horizontal: false, vertical: true)
+            .background(Color.pane)
+            .janusLook()
     }
 }
