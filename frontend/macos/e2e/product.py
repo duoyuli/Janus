@@ -38,8 +38,8 @@ import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
-def build(packaged):
-    """(server binary, app binary, node for the runtimes)."""
+def build(packaged, no_app=False):
+    """(server binary, app binary, node for the runtimes); with `no_app` only the server is built."""
     if packaged:
         app = os.path.join(ROOT, "dist", "Janus.app")
         say("打包 dist/Janus.app（just app）…")
@@ -48,8 +48,12 @@ def build(packaged):
                 os.path.join(app, "Contents", "Resources", "node", "bin", "node"))
     if os.environ.get(SERVER_BUILT) and os.environ.get(APP_BUILT):
         say("服务和应用已经由 just e2e 构建好了")
+    elif no_app:
+        say("构建服务（cargo build）…")
     else:
         say("构建服务（cargo build）和应用（swift build）…")
+    if no_app:
+        return build_server(), None, real_node()
     # Neither needs the other: they build side by side.
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         server, app = pool.submit(build_server), pool.submit(build_app)
@@ -232,7 +236,7 @@ def main():
     n_jobs = jobs(a.jobs)
     machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
     lower_priority()
-    server_bin, app_bin, node = build(a.packaged)
+    server_bin, app_bin, node = build(a.packaged, a.no_app)
     tmp = scratch("janus-e2e-")
     report_dir = os.path.join(tmp, "report")
     os.makedirs(report_dir)
