@@ -19,6 +19,7 @@ wire_enum! {
         Organized = "organized",
         NothingNew = "nothing_new",
         Tried = "tried",
+        Checked = "checked",
         Revisited = "revisited",
         Collected = "collected",
         Brief = "brief",
@@ -128,6 +129,20 @@ pub struct TriedLog {
     pub what: Timed,
     pub slot: i64,
     pub made_up: bool,
+}
+
+/// When a connector was collected, by a source's own times: the row's time is when Janus last began
+/// it because it was due, for `slot`, whatever came of it. What went wrong is not kept, as it can
+/// hold what an account answered. One row for each source (`StewardDb::note_check`), gone with its
+/// sign-in or the consent, and the page does not list it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckedLog {
+    pub source: String,
+    pub slot: i64,
+    pub made_up: bool,
+    /// When it last went well, whoever asked for it.
+    pub went: Option<i64>,
 }
 
 /// The steward revisited the wiki at night; the row is what says tonight's revisit was done.
@@ -394,6 +409,7 @@ activity_data! {
     Organized(OrganizedLog),
     NothingNew(NothingNewLog),
     Tried(TriedLog),
+    Checked(CheckedLog),
     Revisited(RevisitedLog),
     Collected(CollectedLog),
     Brief(BriefLog),

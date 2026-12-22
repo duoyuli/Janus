@@ -214,7 +214,7 @@ impl Steward {
         let waiting = projects["drafts"].as_array().map_or(0, Vec::len) + plans.len();
         let counts = self.k.db.item_counts(0, i64::MAX)?;
         let today = self.k.db.item_counts(midnight, i64::MAX)?;
-        let collected = self.state.collected.lock().unwrap().clone();
+        let collected = self.collected()?;
         let source_rows: Vec<Value> = sources
             .iter()
             .map(|s| {
@@ -584,7 +584,7 @@ mod tests {
         use crate::store::activity::TidiedLog;
         use crate::store::activity::TidyLookedLog;
         use crate::store::activity::WikiLog;
-        use crate::store::activity::{NothingNewLog, Timed, TriedLog};
+        use crate::store::activity::{CheckedLog, NothingNewLog, Timed, TriedLog};
         let row = |data: ActivityData| {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };
@@ -627,6 +627,10 @@ mod tests {
             (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
             (ActivityData::NothingNew(NothingNewLog {}), "Looked: nothing new"),
             (ActivityData::Tried(TriedLog { what: Timed::Brief, slot: 0, made_up: false }), "Began on time"),
+            (
+                ActivityData::Checked(CheckedLog { source: s("s"), slot: 0, made_up: false, went: None }),
+                "Collected on time",
+            ),
             (ActivityData::Revisited(RevisitedLog { changed: 0 }), "Revisited the wiki: nothing needed changing"),
             (ActivityData::Revisited(RevisitedLog { changed: 2 }), "Revisited the wiki: 2 changes"),
             (

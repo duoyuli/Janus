@@ -10,7 +10,9 @@ pub mod tidy;
 pub mod wechat;
 pub mod wiki;
 
-use crate::store::activity::{Activity, ActivityData, ActivityKind, NothingNewLog, Timed, TriedLog, activity_of};
+use crate::store::activity::{
+    Activity, ActivityData, ActivityKind, CheckedLog, NothingNewLog, Timed, TriedLog, activity_of,
+};
 use anyhow::Result;
 use janus_base::wire_enum;
 use janus_kernel::when::Try;
@@ -19,6 +21,53 @@ use janus_store::Db;
 use janus_store::wire;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// When a connector was collected (`CheckedLog`): the last time Janus began it because it was due,
+/// and the last time it went well.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Check {
+    pub tried: Try,
+    pub went: Option<i64>,
+}
+
+impl Check {
+    /// Whether the last one Janus began came to nothing: it failed, was cut off, or is under way.
+    pub fn failed(&self) -> bool {
+        self.went.is_none_or(|at| at < self.tried.at)
+    }
+}
+
+fn check_of(e: Activity) -> Option<(String, Check)> {
+    let ActivityData::Checked(c) = e.data else { return None };
+    Some((c.source, Check { tried: Try { slot: c.slot, at: e.at, made_up: c.made_up }, went: c.went }))
+}
+
+fn check_in(tx: &rusqlite::Transaction, source: &str) -> Result<Option<Check>> {
+    let row = tx
+        .query_row(
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1 AND json_extract(data, '$.source') = ?2",
+            params![ActivityKind::Checked.as_str(), source],
+            activity_of,
+        )
+        .optional()?;
+    Ok(row.and_then(check_of).map(|(_, c)| c))
+}
+
+fn put_check_in(tx: &rusqlite::Transaction, source: &str, c: &Check) -> Result<()> {
+    forget_checks_in(tx, Some(source))?;
+    let Check { tried: t, went } = *c;
+    let log = CheckedLog { source: source.into(), slot: t.slot, made_up: t.made_up, went };
+    add_activity_in(tx, &Activity::new(ActivityData::Checked(log), None, t.at))
+}
+
+/// Forget when connector `source` was collected (none: every one).
+fn forget_checks_in(conn: &rusqlite::Connection, source: Option<&str>) -> rusqlite::Result<usize> {
+    conn.execute(
+        "DELETE FROM steward_activity WHERE kind = ?1 AND (?2 IS NULL OR json_extract(data, '$.source') = ?2)",
+        params![ActivityKind::Checked.as_str(), source],
+    )
+}
 
 /// One thing a source collected: a file, a session's words, a notification (its latest version).
 #[derive(Clone, Debug, PartialEq)]
@@ -316,6 +365,19 @@ pub trait StewardDb {
 
     /// The last time `what` began because it was due.
     fn last_tried(&self, what: Timed) -> Result<Option<Try>>;
+
+    /// Note that connector `source` began to be collected because it was due (`t`), in place of the
+    /// time before; when it last went well stays.
+    fn note_check(&self, source: &str, t: &Try) -> Result<()>;
+
+    /// Note that collecting connector `source` went well at `at`, whoever asked for it.
+    fn note_check_went(&self, source: &str, at: i64) -> Result<()>;
+
+    /// When the connectors were collected, by source.
+    fn checks(&self) -> Result<HashMap<String, Check>>;
+
+    /// Forget when connector `source` was collected (none: every one).
+    fn forget_checks(&self, source: Option<&str>) -> Result<()>;
 
     /// Items that match `words` (`janus_base::search`), best first: a term in an item's title counts
     /// most, then in its summary, then in its text; among equals, the newest. With no words, the
@@ -654,6 +716,38 @@ impl StewardDb for Db {
         }))
     }
 
+    fn note_check(&self, source: &str, t: &Try) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let went = check_in(&tx, source)?.and_then(|c| c.went);
+        put_check_in(&tx, source, &Check { tried: *t, went })?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn note_check_went(&self, source: &str, at: i64) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let tried = check_in(&tx, source)?.map_or(Try { slot: at, at, made_up: false }, |c| c.tried);
+        put_check_in(&tx, source, &Check { tried, went: Some(at) })?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn checks(&self) -> Result<HashMap<String, Check>> {
+        let rows: Vec<Activity> = self.rows(
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1",
+            params![ActivityKind::Checked.as_str()],
+            activity_of,
+        )?;
+        Ok(rows.into_iter().filter_map(check_of).collect())
+    }
+
+    fn forget_checks(&self, source: Option<&str>) -> Result<()> {
+        forget_checks_in(&self.conn(), source)?;
+        Ok(())
+    }
+
     fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
         let mut conn = self.conn();
         let since = since.unwrap_or(0);
@@ -969,11 +1063,12 @@ impl StewardDb for Db {
 
     fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         self.rows(
-            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2, ?3) ORDER BY at DESC, id DESC LIMIT ?4",
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2, ?3, ?4) ORDER BY at DESC, id DESC LIMIT ?5",
             params![
                 ActivityKind::Organized.as_str(),
                 ActivityKind::NothingNew.as_str(),
                 ActivityKind::Tried.as_str(),
+                ActivityKind::Checked.as_str(),
                 limit as i64
             ],
             activity_of,

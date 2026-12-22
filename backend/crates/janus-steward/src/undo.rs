@@ -63,6 +63,7 @@ impl<'a> Undo<'a> {
             | ActivityData::Organized(_)
             | ActivityData::NothingNew(_)
             | ActivityData::Tried(_)
+            | ActivityData::Checked(_)
             | ActivityData::Brief(_)
             | ActivityData::Revisited(_)
             | ActivityData::Collected(_)

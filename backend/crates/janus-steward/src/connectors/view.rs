@@ -278,6 +278,33 @@ impl Steward {
                     got.and_then(|g| g.said()).unwrap_or_default()
                 ),
             ),
+            // Before Janus restarted: what went wrong was not kept, only that it is collected again.
+            _ if c.uses == Use::Collect && !busy && got.is_some_and(Collected::came_to_nothing) => (
+                "down",
+                tr!(l, "没收成", "Not collected"),
+                match self
+                    .k
+                    .db
+                    .checks()?
+                    .get(&s.id)
+                    .map(|k| self.next_check(c, k))
+                    .filter(|at| *at > janus_base::util::now_ms())
+                {
+                    Some(at) => tr!(
+                        l,
+                        "{} 没收成，{} 再收",
+                        "Didn’t go through {}; collected again {}",
+                        when.clone().unwrap_or_default(),
+                        clock.date_time(at, l)
+                    ),
+                    None => tr!(
+                        l,
+                        "{} 没收成，马上再收一次",
+                        "Didn’t go through {}; collected again shortly",
+                        when.clone().unwrap_or_default()
+                    ),
+                },
+            ),
             _ if !fresh.is_empty() => (
                 "newTools",
                 tr!(l, "新工具", "New tools"),

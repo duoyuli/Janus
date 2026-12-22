@@ -27,6 +27,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_kernel::when::Try;
 use janus_library::mcp::client::Backend;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -335,8 +336,7 @@ impl Steward {
 
     /// When source `id` was last collected without an error, else when its newest item happened.
     fn last_collected(&self, id: &str) -> Result<Option<i64>> {
-        let at = self.state.collected.lock().unwrap().get(id).filter(|c| c.error().is_none()).map(|c| c.at);
-        Ok(match at {
+        Ok(match self.k.db.checks()?.remove(id).and_then(|c| c.went) {
             Some(at) => Some(at),
             None => self.k.db.latest_item_at(id)?,
         })
@@ -463,16 +463,18 @@ impl Steward {
     /// The connected accounts that are due at `pace` (`connector_due`; only source `only` when
     /// given), signed in: one signed out has nothing to be reached with until the person signs in
     /// again.
-    pub(crate) fn accounts_due(&self, only: Option<&str>, pace: Pace) -> Result<Vec<(Source, Connector)>> {
-        let mut due = self.connector_sources()?;
-        due.retain(|(s, c)| {
-            s.enabled
+    pub(crate) fn accounts_due(&self, only: Option<&str>, pace: Pace) -> Result<Vec<(Source, Connector, Try)>> {
+        let mut due = vec![];
+        for (s, c) in self.connector_sources()? {
+            let read = s.enabled
                 && c.uses == Use::Collect
                 && c.way != Way::Apple
                 && only.is_none_or(|o| o == s.id)
-                && self.connector_due(&s.id, c, pace)
-                && self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()))
-        });
+                && self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()));
+            if read && let Some(t) = self.connector_due(&s.id, &c, pace)? {
+                due.push((s, c, t));
+            }
+        }
         Ok(due)
     }
 
@@ -494,8 +496,9 @@ impl Steward {
         let l = self.k.language();
         let mut held = vec![];
         let mut due = vec![];
-        for (s, c) in self.accounts_due(only, pace)? {
+        for (s, c, t) in self.accounts_due(only, pace)? {
             if let Some(b) = self.state.sources.try_hold(&s.id) {
+                self.note_collecting(&s.id, pace, &t)?;
                 held.push(b);
                 due.push((s, c));
             }

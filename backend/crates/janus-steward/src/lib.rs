@@ -576,7 +576,8 @@ pub struct StewardState {
     /// Whether a collection the person asked for (「现在收一遍」) is under way: a second is
     /// refused, and the page says so until it is done.
     pub(crate) collecting_now: held::Flag,
-    /// How each source's last collection went, by source id.
+    /// How each source's last collection went, by source id, and what went wrong: a connector's
+    /// times are on record too (`Steward::collected`), its error is not.
     pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
     /// The sources being collected: the minute's collection, the person's "look now" and a
     /// connected account's collection never read the same source at once, and a change of a
@@ -928,6 +929,9 @@ impl Steward {
             let mut s = self.steward_settings()?;
             s.consented_at = ask.agree.then(now_ms);
             self.k.db.put_app_setting(&s, now_ms())?;
+            if s.consented_at.is_none() {
+                self.forget_collected(None)?;
+            }
             s
         };
         if s.consented_at.is_none() {

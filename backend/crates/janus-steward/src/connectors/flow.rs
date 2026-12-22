@@ -747,7 +747,7 @@ impl Steward {
         st.drop_flow(flow);
         st.drop_source(&id);
         st.tools.lock().unwrap().insert(id.clone(), tools);
-        self.state.collected.lock().unwrap().remove(&id);
+        self.forget_collected(Some(&id))?;
         self.steward_changed();
         if c.uses == Use::Collect {
             self.collect_first(&id);

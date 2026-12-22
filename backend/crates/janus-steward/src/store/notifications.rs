@@ -91,6 +91,7 @@ impl NotificationsDb for Db {
         tx.execute("DELETE FROM steward_skips WHERE source = ?1", params![source])?;
         tx.execute("DELETE FROM steward_tidy_plans WHERE source = ?1", params![source])?;
         tx.execute("DELETE FROM steward_notification_cursors WHERE source = ?1", params![source])?;
+        super::forget_checks_in(&tx, Some(source))?;
         tx.commit()?;
         Ok(had > 0)
     }
