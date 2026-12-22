@@ -31,7 +31,7 @@ def run(ctx, c):
 
     # What is handed off, on the panel's 今天: how it goes, then every project, a new one turned on at
     # once, then what it dispatched (nothing yet).
-    pick = lambda a: {k: a["projects"][k] for k in ("flow", "rows", "note", "otherRuns", "dispatched")}
+    pick = lambda a: {k: a["projects"][k] for k in ("flow", "rows", "note", "dispatched")}
     st = same_view(ctx, "应用的「今天」和服务端一致", pick, *page("today"))
     handoffs = st["steward"]["projects"]
     if app:

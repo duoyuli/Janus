@@ -208,7 +208,7 @@ The Steward belongs to no project. It works only for you, and it is the only par
 - **A brief every day.** What changed in your follow-ups, what is due soon and how the work it handed out is going, at 08:30 by default.
 - **Work goes to the right people.** It drafts what you mentioned as a goal, keeping your own words apart from the background it added; nothing starts until you click Dispatch or reply "派1". Each project has one switch: when it is on, the Steward can hand work there and, on your word, reply to, stop or retry the tasks there. Chats you started yourself it can only read.
 - **Reach it in WeChat.** Scan a code to connect your own WeChat ClawBot; briefs, questions and deliveries come to you there, and you answer in your own words.
-- **It can lend a hand.** It follows skills from the library, calls MCP tools, runs commands in the terminal, and tidies your Downloads folder on the schedule you set. Every step is logged, and each ability can be turned off in Settings › Steward.
+- **It can lend a hand.** It follows skills from the library, calls MCP tools, runs commands in the terminal, and tidies your Downloads folder on the schedule you set. Commands and tools run at once, without asking you first, and every step is logged. It starts only once you agree, and you can withdraw that at any time in Settings › Steward.
 
 <p align="center">
   <picture>

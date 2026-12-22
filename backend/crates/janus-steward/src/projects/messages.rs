@@ -1,9 +1,8 @@
 //! What a run the steward dispatched does that the person hears of: a question passed to
 //! them, an approval or a form waiting, a delivery, a failure, a stop, a lead with no sign of work,
 //! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what a chat it started said when a turn ended,
-//! until the person takes the chat over; and, while the person wants to hear of them
-//! (`Settings::other_runs`), the same of the other goal runs of every project but their deliveries
-//! and stops, and a Loop's session waiting long for an agent seat. Janus writes each into the
+//! until the person takes the chat over; and the same of the other goal runs of every project but
+//! their deliveries and stops, and a Loop's session waiting long for an agent seat. Janus writes each into the
 //! steward's conversation from the events, in words of its own, without the model; a run asked
 //! for from WeChat, and the other runs while WeChat is connected, have them sent there too
 //! (`wechat::brief`). Each event is noted once, and numbered, so the person can answer a
@@ -65,7 +64,7 @@ const READ_TO_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
 /// How far before where it had read the runs are looked over again, on starting and when the
 /// listener fell behind: an event is stamped before it is written and sent, so one stamped just
 /// before it noted that may not have reached it yet. Kept short, as an event skipped then (the
-/// switch was off) is weighed again under the settings of now.
+/// steward could not start work in its project) is weighed again under the settings of now.
 const READ_TO_MARGIN: i64 = 5 * 1000;
 
 /// Whose run an event noted in the conversation is of.
@@ -73,8 +72,7 @@ pub(super) enum Noted {
     /// A run the steward dispatched to a project it may still start work in, or a chat it started
     /// there or in none: all it does that the person hears of.
     Dispatched(Box<Dispatch>),
-    /// Any other goal run, or a Loop's session, while the person wants to hear of them
-    /// (`other_writes`). Its project's name, and whether the steward may answer for it there.
+    /// Any other goal run, or a Loop's session, for what `other_writes` names. Its project's name, and whether the steward may answer for it there.
     Other { project: String, open: bool },
 }
 
@@ -316,7 +314,7 @@ impl Steward {
 
     /// Whose run `row` is, an event of kind `kind` in it, when the person hears of it in the conversation: a run the
     /// steward dispatched to a project it may still start work in, or a chat it started there or in
-    /// none; any other goal run, while they want to hear of those; none for the rest.
+    /// none; any other goal run, for what `other_writes` names; none for the rest.
     pub(super) fn noted(
         &self,
         s: &crate::Settings,
@@ -332,7 +330,7 @@ impl Steward {
             }
         }
         // What another run writes is known before its project is looked up.
-        if !s.other_runs || !other_writes(row.kind, kind) {
+        if !other_writes(row.kind, kind) {
             return Ok(None);
         }
         let (project, open) = self.project_of_run(s, row)?;

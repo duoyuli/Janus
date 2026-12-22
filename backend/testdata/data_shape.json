@@ -1,5 +1,5 @@
 {
-  "dataVersion": 136,
+  "dataVersion": 137,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -178,15 +178,12 @@
       "briefWechat",
       "consentedAt",
       "keyVersion",
-      "library",
       "me",
       "model",
       "name",
       "organizeMinutes",
-      "otherRuns",
       "projects",
       "revisitAt",
-      "shell",
       "thinking",
       "wikiRemote"
     ],

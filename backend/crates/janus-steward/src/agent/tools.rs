@@ -481,13 +481,10 @@ impl Steward {
             // checked as it begins, not held through (it waits on the run).
             Purpose::Project if !ready() => return withdrawn(l),
             Purpose::Project => self.steward_project_tool(wake, tool, args, l).await,
-            // The library's servers act out there, and a command acts as the person: consent and
-            // the person's leave are checked as a call begins; the activity it logs, as a tool's,
-            // only while the consent holds.
+            // The library's servers act out there, and a command acts as the person: the consent is
+            // checked as a call begins; the activity it logs, as a tool's, only while it holds.
+            Purpose::Library | Purpose::Shell if !ready() => return withdrawn(l),
             Purpose::Library | Purpose::Shell => {
-                if let Some(refused) = self.refused_outside(p, name, l) {
-                    return refused;
-                }
                 let answer = match p {
                     Purpose::Library => self.library_tool(wake, tool, args, l).await,
                     _ => self.shell_tool(wake, args, l).await,
@@ -510,32 +507,6 @@ impl Steward {
             Ok(text) => (text, false),
             Err(e) => (format!("{e:#}"), true),
         }
-    }
-
-    /// Why a tool that acts outside Janus (`Purpose::Library`, `Purpose::Shell`) may not run
-    /// now: consent withdrawn, or the person turned it off in the settings; none when it may.
-    fn refused_outside(&self, p: Purpose, name: &str, l: Lang) -> Option<(String, bool)> {
-        let s = match self.steward_settings() {
-            Ok(s) => s,
-            Err(e) => return Some((format!("{e:#}"), true)),
-        };
-        if !self.steward_ready(&s) {
-            return Some(withdrawn(l));
-        }
-        let off = match p {
-            Purpose::Library if !s.library => tr!(
-                l,
-                "用户在设置里关掉了资源库，不能用 {name}。",
-                "The person turned the library off in the settings; {name} cannot be used."
-            ),
-            Purpose::Shell if !s.shell => tr!(
-                l,
-                "用户在设置里关掉了 shell，不能运行命令。",
-                "The person turned the shell off in the settings; no command can run."
-            ),
-            _ => return None,
-        };
-        Some((off, true))
     }
 
     fn steward_tool_inner(&self, wake: &mut Wake, tool: Tool, args: &Value, l: Lang) -> Result<String> {

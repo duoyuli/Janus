@@ -50,12 +50,8 @@ package enum SettingsSection: String, Hashable {
     case hostEnv
     /// 管家 › 微信.
     case wechat
-    /// 管家 › 隐私: who the person is and what is never read.
+    /// 管家 › 隐私: 「关于你」, who the person is, and the consent.
     case privacy
-    /// 管家 › 资源库: whether the steward may use the library.
-    case stewardLibrary = "steward-library"
-    /// 管家 › Shell: whether the steward may run commands.
-    case stewardShell = "steward-shell"
     /// 管家 › Wiki: how often it organizes, and the Git repository the wiki syncs to.
     case stewardWiki = "steward-wiki"
 
@@ -63,7 +59,7 @@ package enum SettingsSection: String, Hashable {
         switch self {
         case .updates, .feedback: .about
         case .hostEnv: .permissions
-        case .wechat, .privacy, .stewardLibrary, .stewardShell, .stewardWiki: .steward
+        case .wechat, .privacy, .stewardWiki: .steward
         }
     }
 }

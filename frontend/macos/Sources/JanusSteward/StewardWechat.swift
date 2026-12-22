@@ -44,7 +44,7 @@ struct StewardWechat: View {
             case .connected, .lapsed:
                 if let note = w["note"].string { lines([note]) }
                 Labelled(rows: w["rows"].array.map { ($0["label"].str, $0["value"].str) }).font(.note)
-                lines([w["about"]["text"].str])
+                lines([w["about"]["text"].str, w["otherRuns"].str])
             }
         }
         .settingLine()

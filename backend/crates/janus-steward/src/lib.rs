@@ -289,19 +289,9 @@ pub struct Settings {
     /// The Git repository the wiki is kept in sync with, as the person gave it; none for none
     /// (`wiki::remote`).
     pub wiki_remote: Option<String>,
-    /// Whether the conversation's agent may use the library's skills and MCP servers
-    /// (`agent::library`); on unless the person turns it off.
-    pub library: bool,
-    /// Whether the conversation's agent may run commands as the person (`agent::shell`); on
-    /// unless the person turns it off.
-    pub shell: bool,
     /// Whether chats and goal runs' sessions get 「关于你」 from the person's wiki page
     /// (`Steward::about_you_now`); on unless the person turns it off. Each project can turn it off too.
     pub about_you: bool,
-    /// Whether the runs it did not dispatch are written into its conversation too, as team
-    /// messages: what they ask of the person and their failures (`projects::messages`); on unless the
-    /// person turns it off.
-    pub other_runs: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -323,10 +313,7 @@ impl Default for Settings {
             projects: Default::default(),
             me: vec![],
             wiki_remote: None,
-            library: true,
-            shell: true,
             about_you: true,
-            other_runs: true,
         }
     }
 }
@@ -625,10 +612,8 @@ pub struct StewardState {
     /// Held while a plan is run or undone: one change of the person's folders at a time.
     pub(crate) tidying: Mutex<()>,
     /// The library's MCP servers the conversation's agent started (`agent::library`), stopped
-    /// when idle, with the conversation, or when the person turns the library off.
+    /// when idle or with the conversation.
     pub(crate) router: std::sync::Arc<janus_session::router::McpRouter>,
-    /// Told when the person turns the shell off: the commands under way stop (`agent::shell`).
-    pub(crate) shell_off: tokio::sync::Notify,
 }
 
 /// What the steward asks of the parts beside it, each through its port
@@ -728,9 +713,10 @@ impl From<DayMinute> for u16 {
 
 /// What `PUT /api/steward/settings` changes: each field given, the others stay. `projects`
 /// maps project ids to whether it may start work there, the ones named changed; an empty `key` removes it.
+/// A field that is no setting is refused, so nobody is told a switch Janus no longer has is off.
 /// No `Debug`: it may carry the key.
 #[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettingsAsk {
     pub name: Option<String>,
     pub api: Option<ApiKind>,
@@ -742,10 +728,7 @@ pub struct SettingsAsk {
     pub organize_minutes: Option<u32>,
     /// `HH:00`.
     pub revisit_at: Option<String>,
-    pub library: Option<bool>,
-    pub shell: Option<bool>,
     pub about_you: Option<bool>,
-    pub other_runs: Option<bool>,
     #[serde(default)]
     pub projects: std::collections::BTreeMap<String, bool>,
     pub key: Option<String>,
@@ -846,8 +829,8 @@ impl Steward {
     }
 
     /// Save the settings `ask` names; the others stay. Everything is checked before anything is
-    /// written, and what a change sets off (servers stopped, commands ended, briefs not sent,
-    /// drafts declined) happens once it is saved. Read and written under `acting`, as the consent
+    /// written, and what a change sets off (briefs not sent, drafts declined) happens once it is
+    /// saved. Read and written under `acting`, as the consent
     /// is: a save never writes back a consent withdrawn while it was under way.
     pub fn save_steward_settings(&self, ask: SettingsAsk) -> Result<Value> {
         let acting = self.state.acting.lock().unwrap();
@@ -892,19 +875,9 @@ impl Steward {
             }
             s.brief_wechat = on;
         }
-        if let Some(on) = ask.library {
-            s.library = on;
-        }
-        if let Some(on) = ask.shell {
-            s.shell = on;
-        }
         if let Some(on) = ask.about_you {
             // From the next session on: the ones open keep what they started with.
             s.about_you = on;
-        }
-        if let Some(on) = ask.other_runs {
-            // From the next event on; what was written stays.
-            s.other_runs = on;
         }
         if let Some(every) = ask.organize_minutes {
             if !Settings::ORGANIZE_CHOICES.contains(&every) {
@@ -925,14 +898,6 @@ impl Steward {
         if before.brief_wechat && !s.brief_wechat {
             // What waited to go is not sent.
             self.k.db.forget_unsent_wechat_briefs()?;
-        }
-        if before.library && !s.library {
-            // Its servers stop now; turned on again, the next call starts them.
-            self.state.router.stop_all();
-        }
-        if before.shell && !s.shell {
-            // The commands under way stop now.
-            self.state.shell_off.notify_waiters();
         }
         if ask.organize_minutes.is_some() {
             // The next look is a whole interval from now; it reads from where the last one

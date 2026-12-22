@@ -1,9 +1,9 @@
 //! The steward's shell: the conversation's agent runs a command on this Mac as the person, in
 //! their own login shell, home folder and shell setup, as a new terminal would. Only its agent has
-//! it (`Job::may_use`), only while the person lets it (`Settings::shell`). A command runs as soon
-//! as it is called, done then reported: each goes in the activity under the reply (`RanLog`),
-//! without its output, and nothing of it can be undone. It runs as the leader of its own process
-//! group, which ends at its time limit, with the conversation, or when the shell is turned off.
+//! it (`Job::may_use`), and always, once the person consented. A command runs as soon as it is
+//! called, done then reported: each goes in the activity under the reply (`RanLog`), without its
+//! output, and nothing of it can be undone. It runs as the leader of its own process group, which
+//! ends at its time limit or with the conversation (cleared, or the consent withdrawn).
 
 use crate::Steward;
 use crate::agent::tools::{log_by, tool};
@@ -85,8 +85,7 @@ fn head_and_tail(text: &str, l: Lang) -> String {
 
 impl Steward {
     /// Run `shell` for `wake`: the command in the person's login shell, stopped at its time
-    /// limit, with the conversation or when the shell is turned off; logged under the reply while
-    /// the consent holds.
+    /// limit or with the conversation; logged under the reply while the consent holds.
     // @project-doc docs/domains/20261202-steward.md#shell
     pub(crate) async fn shell_tool(&self, wake: &Wake, args: &Value, l: Lang) -> Result<(String, bool)> {
         let command = args["command"].as_str().map(str::trim).unwrap_or_default();
@@ -118,7 +117,6 @@ impl Steward {
         let out = tokio::spawn(read_stream(child.stdout.take().context("no stdout")?));
         let err = tokio::spawn(read_stream(child.stderr.take().context("no stderr")?));
         let ended = self.state.talking.stop.notified();
-        let off = self.state.shell_off.notified();
         let end = tokio::select! {
             status = child.wait() => match status?.code() {
                 Some(code) => RanEnd::Exited { code },
@@ -126,7 +124,6 @@ impl Steward {
             },
             () = tokio::time::sleep(Duration::from_secs(secs)) => RanEnd::TimedOut,
             () = ended => RanEnd::Stopped,
-            () = off => RanEnd::Stopped,
         };
         if !matches!(end, RanEnd::Exited { .. } | RanEnd::Signaled) {
             if let Some(pid) = pid {
@@ -153,9 +150,7 @@ impl Steward {
             RanEnd::Exited { code } => tr!(l, "退出码 {code}（{secs_taken} 秒）", "Exit code {code} ({secs_taken}s)"),
             RanEnd::Signaled => tr!(l, "被信号结束（{secs_taken} 秒）", "Ended by a signal ({secs_taken}s)"),
             RanEnd::TimedOut => tr!(l, "超过 {secs} 秒，停掉了", "Over {secs}s; stopped"),
-            RanEnd::Stopped => {
-                tr!(l, "对话结束或 shell 被关掉，停掉了", "The conversation ended or the shell was turned off; stopped")
-            }
+            RanEnd::Stopped => tr!(l, "对话结束，停掉了", "The conversation ended; stopped"),
         };
         let mut text = head;
         for (name, s) in [("stdout", &stdout), ("stderr", &stderr)] {

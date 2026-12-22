@@ -1,11 +1,11 @@
-//! The steward's shell (`shell`): only the conversation's agent gets it, only while the person lets
-//! it; a command runs in the person's home and login shell, is logged under the reply without its
-//! output, and stops at its time limit, when the shell is turned off or the conversation ends.
+//! The steward's shell (`shell`): only the conversation's agent gets it, and always; a command
+//! runs in the person's home and login shell, is logged under the reply without its output, and
+//! stops at its time limit or when the conversation ends.
 
+use crate::ConsentAsk;
 use crate::agent::work::{Job, Task, Wake};
 use crate::store::StewardDb;
 use crate::store::activity::{ActivityData, RanEnd, RanLog};
-use crate::testkit::typed;
 use crate::tests::ready;
 use janus_base::lang::Lang;
 use serde_json::json;
@@ -35,7 +35,7 @@ fn ran(app: &crate::Steward) -> Vec<(Option<String>, RanLog)> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_conversation_alone_gets_the_shell_while_the_person_lets_it() {
+async fn the_conversation_alone_gets_the_shell() {
     let (app, _d) = ready("shell-tools");
     app.library
         .create_skill(&json!({ "name": "notes", "description": "记笔记时使用", "content": "先运行 notes init。" }))
@@ -51,7 +51,7 @@ async fn the_conversation_alone_gets_the_shell_while_the_person_lets_it() {
     for job in [Job::Organize, Job::Revisit, Job::Collect, Job::Merge] {
         assert!(!tool_names(&app, job).await.iter().any(|n| n == "shell"), "{job:?}");
     }
-    // With the shell, a skill's commands are run with it.
+    // A skill's commands are run with it.
     let s = app.steward_settings().unwrap();
     let (_, tools) = app.steward_system(Job::Reply, &s, Lang::Zh).await.unwrap();
     assert!(about(&tools, "read_skill").contains("用 shell 运行"), "{}", about(&tools, "read_skill"));
@@ -62,18 +62,22 @@ async fn the_conversation_alone_gets_the_shell_while_the_person_lets_it() {
     let (text, error) = app.steward_tool(&mut look, "shell", &json!({ "command": "echo hi" }), Lang::Zh).await;
     assert!(error && text.contains("shell") && !text.contains("hi\n"), "{text}");
 
-    // Turned off, the conversation has no shell, a call is refused and a skill says it cannot run.
-    app.save_steward_settings(typed(json!({ "shell": false }))).unwrap();
-    let s = app.steward_settings().unwrap();
-    let (_, tools) = app.steward_system(Job::Reply, &s, Lang::Zh).await.unwrap();
-    assert!(!tools.as_array().unwrap().iter().any(|t| t["name"] == "shell"));
-    assert!(about(&tools, "read_skill").contains("不能运行命令"), "{}", about(&tools, "read_skill"));
+    // It has no switch, nor has the library or the other runs' news: a client that still sends one
+    // is refused, not told it is off.
+    for gone in ["shell", "library", "otherRuns"] {
+        let ask = serde_json::from_value::<crate::SettingsAsk>(json!({ gone: false }));
+        assert!(ask.is_err_and(|e| e.to_string().contains(gone)), "{gone}");
+    }
+
+    // The person reads what it may do before they consent; without the consent no command runs.
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let acts = view["setup"]["actsNote"].as_str().unwrap();
+    assert!(acts.contains("运行命令") && acts.contains("资源库") && acts.contains("不能撤销"), "{acts}");
+    app.steward_consent(ConsentAsk { agree: false }).unwrap();
     let mut w = Wake::new(Task::Reply, None, None);
     let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": "echo hi" }), Lang::Zh).await;
-    assert!(error && text.contains("关掉了 shell"), "{text}");
+    assert!(error && text.contains("同意已经撤回"), "{text}");
     assert!(ran(&app).is_empty(), "nothing ran");
-    let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["setup"]["shell"]["on"], json!(false), "{}", view["setup"]["shell"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -119,7 +123,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_command_stops_at_its_time_when_turned_off_and_with_the_conversation() {
+async fn a_command_stops_at_its_time_and_with_the_conversation() {
     let (app, _d) = ready("shell-stop");
     std::fs::create_dir_all(&app.k.cfg.host_home).unwrap();
     let mut w = Wake::new(Task::Reply, None, None);
@@ -129,8 +133,8 @@ async fn a_command_stops_at_its_time_when_turned_off_and_with_the_conversation()
     assert!(error && text.contains("超过 1 秒"), "{text}");
     assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
 
-    // Long commands under way, then the shell turned off, or the conversation ended.
-    for stop in [0, 1] {
+    // One under way when the conversation is cleared, and when the consent is withdrawn.
+    for stop in ["cleared", "withdrawn"] {
         let running = {
             let app = app.clone();
             tokio::spawn(async move {
@@ -139,15 +143,15 @@ async fn a_command_stops_at_its_time_when_turned_off_and_with_the_conversation()
             })
         };
         tokio::time::sleep(Duration::from_millis(500)).await;
-        if stop == 0 {
-            app.save_steward_settings(typed(json!({ "shell": false }))).unwrap();
+        if stop == "cleared" {
+            app.clear_steward_messages().unwrap();
         } else {
-            app.end_steward_conversation();
+            app.steward_consent(ConsentAsk { agree: false }).unwrap();
         }
         let (text, error) = tokio::time::timeout(Duration::from_secs(15), running).await.unwrap().unwrap();
         assert!(error && text.contains("停掉了"), "{stop}: {text}");
-        app.save_steward_settings(typed(json!({ "shell": true }))).unwrap();
     }
+    // The one the withdrawal stopped is not logged: nothing is kept once the consent is gone.
     let ends: Vec<RanEnd> = ran(&app).into_iter().map(|(_, r)| r.end).collect();
-    assert_eq!(ends, [RanEnd::TimedOut, RanEnd::Stopped, RanEnd::Stopped]);
+    assert_eq!(ends, [RanEnd::TimedOut, RanEnd::Stopped]);
 }

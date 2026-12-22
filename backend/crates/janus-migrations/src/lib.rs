@@ -639,12 +639,12 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 99,
         name: "管家能用资源库的 Skill 和 MCP 服务器：设置加上开关（library），已有的都是打开",
-        steps: &[Step::Add { at: Target::Config("steward"), field: "library", default: || serde_json::json!(true) }],
+        steps: &[Step::UndoneBy(137)],
     },
     Migration {
         version: 100,
         name: "管家能运行命令：设置加上开关（shell），已有的都是打开",
-        steps: &[Step::Add { at: Target::Config("steward"), field: "shell", default: || serde_json::json!(true) }],
+        steps: &[Step::UndoneBy(137)],
     },
     Migration {
         version: 101,
@@ -732,7 +732,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 116,
         name: "管家看得到所有团队，不是它派出的任务提问、等你审批、等你输入和失败也写进它的对话：设置加上开关（otherRuns），已有的都是打开",
-        steps: &[Step::Add { at: Target::Config("steward"), field: "otherRuns", default: || serde_json::json!(true) }],
+        steps: &[Step::UndoneBy(137)],
     },
     Migration {
         version: 117,
@@ -839,6 +839,15 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 136,
         name: "任务和对话加一条给侧栏用的索引（runs_heads、solos_heads：项目、创建时间、id、状态），排侧栏时不用打开每条记录的快照。已有的数据不变",
         steps: &[Step::Sql(steps::runs::RECORD_HEADS)],
+    },
+    Migration {
+        version: 137,
+        name: "几个开关去掉了，关掉过的也按打开算：管家始终能用资源库（library）、能运行命令（shell），不是它派出的任务的动静始终写进它的对话（otherRuns）",
+        steps: &[
+            Step::Drop { at: Target::Config("steward"), field: "library" },
+            Step::Drop { at: Target::Config("steward"), field: "shell" },
+            Step::Drop { at: Target::Config("steward"), field: "otherRuns" },
+        ],
     },
 ];
 

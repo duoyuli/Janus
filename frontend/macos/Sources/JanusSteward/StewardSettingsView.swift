@@ -4,7 +4,7 @@ import JanusState
 import SwiftUI
 
 /// Settings › 管家: what is set about the steward as a whole: its name, its model and how hard it
-/// thinks, WeChat, what it may use, how the wiki is kept, and privacy. What belongs to one thing is
+/// thinks, WeChat, how the wiki is kept, and privacy. What belongs to one thing is
 /// set where that is: when the brief is written on the briefs, what a source reads on the source,
 /// which projects it may start work in on the page and on the project. Every line and choice is the
 /// server's view (`GET /api/steward`); each part saves on its own.
@@ -39,13 +39,6 @@ package struct StewardSettingsView: View {
             thinking(setup)
         }
         part(L.text("微信")) { StewardWechat(store: store, steward: steward, w: view["wechat"]) }.id(SettingsSection.wechat)
-        part(L.text("它能用什么")) {
-            // @project-doc docs/domains/20261202-steward.md#library
-            toggle("library", setup["library"]).id(SettingsSection.stewardLibrary)
-            // @project-doc docs/domains/20261202-steward.md#shell
-            toggle("shell", setup["shell"]).id(SettingsSection.stewardShell)
-            toggle("otherRuns", view["projects"]["otherRuns"])
-        }
         part("Wiki") {
             if !status.isNull {
                 SettingLine(title: L.text("多久归纳一次"), detail: status["note"].str) {
@@ -65,10 +58,9 @@ package struct StewardSettingsView: View {
         }
         .id(SettingsSection.stewardWiki)
         part(L.text("隐私")) {
-            toggle("aboutYou", setup["aboutYou"], line: setup["aboutYou"]["line"].str)
+            aboutYou(setup["aboutYou"])
             StewardMe(steward: steward, privacy: setup["privacy"])
-            SettingLine(title: L.text("读取并发给模型"), detail: setup["consented"].string.map { L.text("\($0) 同意的；撤回后管家停下。") + setup["withdrawNote"].str }
-                ?? L.text("还没同意，管家不收集也不干活。")) {
+            SettingLine(title: L.text("读取并发给模型"), detail: consent(setup)) {
                 let agreed = setup["consented"].string != nil
                 AsyncButton(agreed ? L.text("撤回") : L.text("同意")) { await steward.stewardConsent(!agreed) }
                     .buttonStyle(.line).controlSize(.small)
@@ -92,12 +84,20 @@ package struct StewardSettingsView: View {
         .padding(.top, 28)
     }
 
-    /// One of the steward's switches, saved as it is switched (`key` in its settings); the title and
-    /// what it means are the server's.
-    private func toggle(_ key: String, _ setting: JSON, line: String = "") -> some View {
-        SettingLine(title: setting["label"].str, detail: [setting["note"].str, line].filter { !$0.isEmpty }.joined(separator: "\n")) {
+    /// What the consent covers, with where it stands: what it reads goes to the model, and it acts
+    /// as the person without asking (`actsNote`).
+    private func consent(_ setup: JSON) -> String {
+        let stands = setup["consented"].string.map { L.text("\($0) 同意的；撤回后管家停下。") + setup["withdrawNote"].str }
+            ?? L.text("还没同意，管家不收集也不干活。")
+        return stands + "\n" + setup["actsNote"].str
+    }
+
+    /// Whether chats and runs get 「关于你」, saved as it is switched; the title, what it means and
+    /// what they get now are the server's.
+    private func aboutYou(_ setting: JSON) -> some View {
+        SettingLine(title: setting["label"].str, detail: [setting["note"].str, setting["line"].str].filter { !$0.isEmpty }.joined(separator: "\n")) {
             Toggle(setting["label"].str, isOn: Binding(get: { setting["on"].truthy }, set: { on in
-                Task { await steward.setStewardSwitch(key, on) }
+                Task { await steward.setStewardAboutYou(on) }
             }))
         }
     }

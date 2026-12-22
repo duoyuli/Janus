@@ -351,12 +351,13 @@ def tried(what, method, path, body=None):
 
 
 def write_old_settings(team, lead, rows, folder):
-    """Through the old release's API, what it supports of: the steward's settings and consent, code
-    mode off, the library's automatic update off, an ignored and a snoozed inbox entry, the
+    """Through the old release's API, what it supports of: the steward's settings (its library,
+    its shell and the other runs' news turned off) and consent, code mode off, the library's automatic update off, an ignored and a snoozed inbox entry, the
     follow-up `fu-done` marked done (when `rows` has follow-ups), a chat with `lead`, another in
     `folder` and a Loop of `team` that waits for its schedule. What was written, by name."""
     seeded = {}
-    steward = {"name": "小管", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": "", "key": STEWARD_KEY}
+    steward = {"name": "小管", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": "", "key": STEWARD_KEY,
+               "library": False, "shell": False, "otherRuns": False}
     if tried("管家的设置", "PUT", "/api/steward/settings", steward) is not None and tried("管家的同意", "POST", "/api/steward/consent", {"agree": True}):
         seeded["steward"] = steward
     if tried("代码模式", "PUT", "/api/library/code-mode", {"enabled": False}) is not None:
@@ -429,6 +430,11 @@ def check_old_settings(home, seeded, lead, project, folder):
         check((s["name"], s["api"], s["baseUrl"], s["model"]) == (want["name"], want["api"], want["baseUrl"], want["model"])
               and s["consented"] and s["briefAt"] == "",
               f"管家的名字、模型、接口和同意升级后不变（{s['name']}，{s['model']}，同意于 {s['consented']}）")
+        db = sqlite3.connect(home_db(home))
+        row = json.loads(db.execute("SELECT data FROM configs WHERE kind = 'steward'").fetchone()[0])
+        db.close()
+        check(not {"library", "shell", "otherRuns"} & set(row) and "运行命令" in s["actsNote"],
+              "关掉过的「使用资源库」「运行命令」「其他任务的动静」开关升级后没有了，设置里写明管家能做这些")
         check(s["revisitAt"] == "03:00", f"夜里回看的时刻升级后是原来写死的 03:00（{s['revisitAt']}）")
         with open(os.path.join(home, "data", "secrets", "steward", "key.json")) as f:
             kept = json.load(f)["key"]

@@ -379,13 +379,10 @@ impl Steward {
         }
         let mut tools = tools::definitions(l, job, self.has_source_tools(), self.tidies_any()?);
         if let Value::Array(all) = &mut tools {
-            // The library's, while the person lets it use the library; the shell, while they let it
-            // run commands.
-            let shell = job.may_use(tools::Purpose::Shell) && settings.shell;
-            if job.may_use(tools::Purpose::Library) && settings.library {
-                all.extend(self.library_definitions(l, shell).await?);
+            if job.may_use(tools::Purpose::Library) {
+                all.extend(self.library_definitions(l).await?);
             }
-            if shell {
+            if job.may_use(tools::Purpose::Shell) {
                 all.push(super::shell::shell_definition(l));
             }
         }

@@ -542,12 +542,19 @@ impl Steward {
             Bind::Failed(e) => (None, Some(e.clone())),
         };
         let link = self.wechat_creds()?.map(|c| c.link);
+        // Said before connecting, and while connected: these runs are not the steward's own.
+        let other_runs = tr!(
+            l,
+            "不是它派出的任务，提问、等你审批或输入、失败、等得太久时，内容也会发到微信，经过微信的服务器。",
+            "Runs it did not dispatch are sent to WeChat too, through WeChat's servers, when they ask you something, wait for your approval or input, fail, or wait too long."
+        );
         let intro = vec![
             tr!(
                 l,
                 "连上之后，你在微信里发给它的话和它的回答都会经过微信的服务器。它的回答可能写到它从你的通知、会话、文件里读到的内容。",
                 "Once connected, what you write to it in WeChat and its answers go through WeChat's servers. Its answers may mention what it read in your notifications, sessions and files."
             ),
+            other_runs.clone(),
             tr!(
                 l,
                 "只认你扫码的这个微信号发来的消息，别人发的不处理。",
@@ -608,6 +615,7 @@ impl Steward {
         let mut view = json!({
             "intro": intro,
             "about": about,
+            "otherRuns": other_runs,
             "problem": error,
             "binding": null,
             "rows": [],

@@ -1,5 +1,5 @@
-//! The steward's handoffs page: each project with whether the steward may start work there, whether
-//! it tells of the other runs too, the runs it dispatched and the chats it started this week, and
+//! The steward's handoffs page: each project with whether the steward may start work there, the
+//! runs it dispatched and the chats it started this week, and
 //! the drafts waiting for the person's go.
 
 use super::*;
@@ -108,16 +108,6 @@ impl Steward {
                 "In a project turned on, the steward may start work (it asks you first) and reply to, stop or retry the runs there as you say; in one turned off it only looks. A new project starts turned on, and temporary chats need no switch. The steward sees each project's name, folder name, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), your digital employees' names and duties, who is in each team preset, and the state and last words of your chats, which go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the agents that do it.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
-            // Whether the runs it did not dispatch are told in the conversation too.
-            "otherRuns": {
-                "on": s.other_runs,
-                "label": tr!(l, "其他任务的动静也告诉我", "Tell me about other runs too"),
-                "note": tr!(
-                    l,
-                    "不是管家派出的任务提问、等你审批、等你输入、失败时，Janus 也写进对话；连着微信时也发到微信，内容经过微信的服务器。交付和停止只写管家派出的。关掉后不再写新的，已写的留着。",
-                    "When a run the steward did not dispatch asks, waits for your approval or input, or fails, Janus writes it into the conversation too, and to WeChat while it is connected, through WeChat's servers. Deliveries and stops are written only for the runs it dispatched. Turned off, nothing new is written; what was written stays."
-                ),
-            },
             "drafts": drafts,
             // What a draft or a follow-up done in no project is called where a project is picked.
             "temporary": self.project_name("", l),

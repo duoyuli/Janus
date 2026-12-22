@@ -75,12 +75,10 @@ package final class StewardStore {
         await root.mutate(.put, "/api/steward/settings", body, failed: L.text("保存失败"), then: loadSteward) != nil
     }
 
-    /// One of the steward's switches (`library`: its conversation may use the library's skills and
-    /// MCP servers; `shell`: it may run commands; `otherRuns`: the runs it did not dispatch are told
-    /// too). Whether the server took it.
+    /// Whether chats and runs get 「关于你」. Whether the server took it.
     @discardableResult
-    package func setStewardSwitch(_ key: String, _ on: Bool) async -> Bool {
-        await saveStewardSettings([key: JSON(on)])
+    package func setStewardAboutYou(_ on: Bool) async -> Bool {
+        await saveStewardSettings(["aboutYou": JSON(on)])
     }
 
     /// How hard the steward's model thinks before it answers (one of the view's `thinkings`).

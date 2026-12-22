@@ -146,7 +146,7 @@ package final class Snapshots {
             case "memory": store.open(.memory(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:feedback`, `settings:host-env`,
-                // `settings:wechat`, `settings:privacy`, `settings:steward-library`, `settings:steward-shell`).
+                // `settings:wechat`, `settings:privacy`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
                 case "presets": store.openPresets()

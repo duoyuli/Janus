@@ -1124,7 +1124,6 @@
 "存在这台 Mac 上，保存后不再显示。" = "Kept on this Mac, and not shown again once saved.";
 "它只读，不改这些地方的内容；你允许的文件夹，它会提方案帮你收拾。" = "It reads these places and changes nothing in them. For folders you allow, it proposes how to tidy them.";
 "它看你打开的信息源，记下要跟进的事，写每天的简报，也能替你把活派到项目里。" = "It reads the sources you turn on, notes what to follow up, writes a brief each day, and can start work in your projects for you.";
-"它能用什么" = "What it can use";
 "它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。" = "What it reads is sent to this endpoint. It does not use your Claude or Codex account.";
 "就这份问它" = "Ask About It";
 "已交给 %@" = "Handed to %@";
@@ -1133,7 +1132,7 @@
 "想收什么，收了什么" = "What to collect, and what came in";
 "打开今天、跟进、简报和 Wiki" = "Open today, follow-ups, briefs and the wiki";
 "打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。" = "Turn on a few places it can read: coding sessions, folders, notifications, your calendar or mail.";
-"收进来的内容只存在这台 Mac 上，不加密，随时能全部删掉。它能运行命令、用资源库里的工具，不想让它用就在设置里关掉；收拾你的文件夹要你先点头。" = "What comes in stays on this Mac, not encrypted, and can all be deleted at any time. It can run commands and use the library’s tools; turn those off in Settings if you would rather not. It tidies a folder only once you say so.";
+"收进来的内容只存在这台 Mac 上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this Mac, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
 "收集的 Agent 定时用这些工具看一遍，收你想要的" = "A collecting agent looks through these tools on a schedule and brings in what you want";
 "改好了" = "Done";
 "改目标" = "Edit Goal";

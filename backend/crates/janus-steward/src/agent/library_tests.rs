@@ -1,11 +1,10 @@
 //! The library's skills and MCP servers reach the steward's conversation (`library`): only its
-//! agent gets the tools, only while the person lets it; a tool runs at once and is logged under the
+//! agent gets the tools, and always; a tool runs at once and is logged under the
 //! reply; a skill is read from the library, never a file outside it.
 
 use crate::agent::work::{Job, Task, Wake};
 use crate::store::StewardDb;
 use crate::store::activity::{ActivityData, UsedTool};
-use crate::testkit::typed;
 use crate::tests::ready;
 use janus_base::lang::Lang;
 use serde_json::{Value, json};
@@ -37,7 +36,7 @@ fn starts_in(log: &Path) -> usize {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_conversation_alone_gets_the_library_while_the_person_lets_it() {
+async fn the_conversation_alone_gets_the_library() {
     let (app, d) = ready("library-tools");
     library(&app, &d.join("starts.log")).await;
     let library = ["find_tools", "call_tool", "run_code", "find_skills", "read_skill"];
@@ -64,17 +63,6 @@ async fn the_conversation_alone_gets_the_library_while_the_person_lets_it() {
     let mut look = Wake::new(Task::Organize { first_look: false }, None, None);
     let (text, error) = app.steward_tool(&mut look, "find_skills", &json!({}), Lang::Zh).await;
     assert!(error && text.contains("find_skills"), "{text}");
-
-    // Turned off, the conversation has none of them, and a call is refused.
-    app.save_steward_settings(typed(json!({ "library": false }))).unwrap();
-    let names = tool_names(&app, Job::Reply).await;
-    assert!(!names.iter().any(|n| library.contains(&n.as_str())), "{names:?}");
-    let mut w = Wake::new(Task::Reply, None, None);
-    let (text, error) = app.steward_tool(&mut w, "find_tools", &json!({}), Lang::Zh).await;
-    assert!(error && text.contains("关掉了资源库"), "{text}");
-    // The setting is the server's to word.
-    let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["setup"]["library"]["on"], json!(false), "{}", view["setup"]["library"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -110,15 +98,6 @@ async fn a_library_tool_runs_at_once_and_is_logged_under_the_reply() {
     assert_eq!(used, vec![(Some("m1".into()), vec![echo.clone()]), (Some("m1".into()), vec![echo])]);
     assert_eq!(starts_in(&starts), 1, "one process serves the calls");
 
-    // Turning the library off stops its servers; on again, the next call starts one.
-    app.save_steward_settings(typed(json!({ "library": false }))).unwrap();
-    app.save_steward_settings(typed(json!({ "library": true }))).unwrap();
-    let (_, error) = app
-        .steward_tool(&mut w, "call_tool", &json!({ "name": "probe__echo", "arguments": { "text": "又来" } }), Lang::Zh)
-        .await;
-    assert!(!error);
-    assert_eq!(starts_in(&starts), 2, "a new process after the library was turned off");
-
     // A tool no server has is the tool's error, which the model can act on; nothing is logged.
     let rows = app.k.db.activity(100).unwrap().len();
     let (text, error) = app.steward_tool(&mut w, "call_tool", &json!({ "name": "probe__nope" }), Lang::Zh).await;
@@ -136,7 +115,7 @@ async fn a_library_tool_runs_at_once_and_is_logged_under_the_reply() {
         )
         .await;
     assert!(!error);
-    assert_eq!(starts_in(&starts), 3);
+    assert_eq!(starts_in(&starts), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

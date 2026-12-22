@@ -319,7 +319,7 @@ pub enum RanEnd {
     Signaled,
     /// It ran past its time and Janus ended it.
     TimedOut,
-    /// The conversation ended or the person turned the shell off, and Janus ended it.
+    /// The conversation ended, and Janus ended it.
     Stopped,
 }
 

@@ -504,27 +504,6 @@ fn notice_cursors_become_notification_cursors() {
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
-/// Version 99: the steward's settings saved before it may use the library, as new ones do.
-#[test]
-fn the_steward_may_use_the_library() {
-    let path = temp_path("steward-library");
-    drop(open_db(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
-                    "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null });
-    conn.execute(
-        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'steward', ?1, 0)",
-        params![s.to_string()],
-    )
-    .unwrap();
-    rewind(&conn, 98);
-    drop(conn);
-    open_db(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward", "app")["library"], json!(true));
-    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
-}
-
 /// Version 115: the steward's model thinks before it answers, high for a steward set up before.
 #[test]
 fn the_steward_thinks_high_unless_lowered() {
@@ -547,50 +526,44 @@ fn the_steward_thinks_high_unless_lowered() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
-/// Version 116: the steward tells of the runs it did not dispatch too, on for a steward set up
-/// before.
+/// Version 137: the steward always has the library and the shell, and always tells of the runs it
+/// did not dispatch; a person who had turned any of them off, or never had the switches, is left
+/// without them.
 #[test]
-fn the_steward_tells_of_other_runs_unless_turned_off() {
-    let path = temp_path("steward-other-runs");
-    drop(open_db(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    let s = json!({ "name": "", "api": "anthropic", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1,
-                    "briefAt": 510, "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [],
-                    "wikiRemote": null, "library": true, "shell": true, "aboutYou": true });
-    conn.execute(
-        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', ?1, 0)",
-        params![s.to_string()],
-    )
-    .unwrap();
-    rewind(&conn, 115);
-    drop(conn);
-    open_db(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward", "app")["otherRuns"], json!(true));
-    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
-}
-
-/// Version 100: the steward may run commands, on for a steward set up before.
-#[test]
-fn the_steward_may_run_commands() {
-    let path = temp_path("steward-shell");
-    drop(open_db(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
-                    "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null,
-                    "library": false });
-    conn.execute(
-        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'steward', ?1, 0)",
-        params![s.to_string()],
-    )
-    .unwrap();
-    rewind(&conn, 99);
-    drop(conn);
-    open_db(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    let after = config(&conn, "steward", "app");
-    assert_eq!((after["shell"].clone(), after["library"].clone()), (json!(true), json!(false)));
-    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+fn the_steward_has_no_switches_for_what_it_always_does() {
+    for (from, off) in [
+        (136, json!({ "library": false, "shell": false, "otherRuns": false })),
+        (99, json!({ "library": false })),
+        (98, json!({})),
+    ] {
+        let path = temp_path(&format!("steward-no-switches-{from}"));
+        drop(open_db(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        let mut s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
+                            "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "me": [], "wikiRemote": null });
+        let has = s.as_object_mut().unwrap();
+        has.extend(off.as_object().unwrap().clone());
+        let id = if from >= 114 { "app" } else { "steward" };
+        if from >= 132 {
+            let later = json!({ "thinking": "low", "revisitAt": 180, "aboutYou": false, "projects": [] });
+            has.extend(later.as_object().unwrap().clone());
+        } else {
+            has.insert("teams".into(), json!({}));
+        }
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+        rewind(&conn, from);
+        drop(conn);
+        open_db(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        let after = config(&conn, "steward", "app");
+        assert!(["library", "shell", "otherRuns"].iter().all(|k| after.get(k).is_none()), "from {from}: {after}");
+        assert_eq!(after["aboutYou"], json!(from < 132), "the other switches stay as they were: {after}");
+        assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    }
 }
 
 /// Version 105: what the steward handed off went to a team, and every chat was the person's: the

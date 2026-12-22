@@ -162,8 +162,8 @@
 | 96 | 设置里的功能在存储里和界面上的名字一致：设置种类 `lan_access` 改为 `phone_access`（手机访问），`library_item` 改为 `resource`（资源库的资源），`mcp_router` 改为 `code_mode`（代码模式）并把它的 `code` 改名 `enabled`；数字员工的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`（`seed.desc` 改名 `seed.duty`），Run 快照成员的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`，`employees.proposed` 和 `propose_employees` 调用参数里每位的 `desc`、`init` 改名 `duty`、`initials`；项目记忆的写入事件 `memory.saved` 改为 `memory.remembered`。新名字已经存在的不动 |
 | 97 | 对话、值班的会话和整理项目记忆不再是 Run，而是 Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：它们从 `runs` 移到新表 `solos`（`goal` 在那里叫 `title`，索引 `solos_listed`），`runs` 只留目标、去掉 `kind` 列，`runs_listed` 改为 `(created_at, id)`；`events` 加 `owner` 列（`run` 或 `solo`），和 `commands` 一起不再引用 `runs`；值班设置里的 `run` 改名 `solo` |
 | 98 | Run 和 Solo 共用的记录按记录命名：`events`、`commands` 指向所属 Run 或 Solo 的 `run_id` 列改名 `record_id`（主键跟着改），`memories`、`memory_revisions` 记下写它的 Run 或整理的 `run_id` 列也改名 `record_id`；只指向目标 Run 的 `attempts`、`outputs`、`verifications` 和管家表里的 `run_id` 不变 |
-| 99 | 管家的设置加上 `library`（能用资源库的 Skill 和 MCP 服务器），已有的为打开 |
-| 100 | 管家的设置加上 `shell`（能运行命令），已有的为打开 |
+| 99 | 管家的设置加上 `library`（能用资源库的 Skill 和 MCP 服务器）；被版本 137 整个撤销，不再做任何事 |
+| 100 | 管家的设置加上 `shell`（能运行命令）；被版本 137 整个撤销，不再做任何事 |
 | 101 | 新建信息源条目的全文索引 `steward_items_terms`（FTS5），建好时是空的，第一次按词搜索时补齐，见[检索](20261214-search.md#item_index) |
 | 102 | 管家的设置和团队加上 `aboutYou`（会话带上「关于你」），已有的为打开，见[关于你](../domains/20261206-steward_wiki.md#about_you) |
 | 103 | 项目记忆写明从哪来：`memories` 和 `memory_revisions` 加 `basis`（`said`、`checked`、`inferred`），已有的为 `inferred`（`add_memory_basis`），见[项目记忆](../domains/20261123-project_memory.md#memory_model) |
@@ -185,7 +185,7 @@
 | 113 | 管家的连接器只存预设推不出的连接方式：自己加的服务器留 `transport`，MCP 服务器（GitHub、Notion、自己加的）留 `login`，用令牌的再留 `header`；预设的传输、Gmail 和本机应用的登录方式、不用令牌时的 `header` 删掉（`connectors_keep_only_their_own_way`），见[连接器](../domains/20261206-steward_sources.md#connectors) |
 | 114 | 管家的设置也是只有一行的设置（`AppSetting`），存在 id `app` 下，原来是 `steward`（`steward_settings_share_the_app_id`），见[数据模型](20261031-data_model.md#sqlite_tables) |
 | 115 | 管家的设置加上思考级别（`thinking`），已有的都是 `high`，见[管家：思考级别](../domains/20261202-steward.md#thinking) |
-| 116 | 管家的设置加上「其他任务的动静也告诉我」（`otherRuns`），已有的都是打开，见[管家：团队](../domains/20261206-steward_projects.md#teams) |
+| 116 | 管家的设置加上「其他任务的动静也告诉我」（`otherRuns`）；被版本 137 整个撤销，不再做任何事 |
 | 120 | 数字员工每次保存都留一版：新建 `employee_revisions`，已有的每位数字员工补上第 1 版，谁改的记为迁移（`{"kind":"migration"}`），时间是它最后保存的时间；Run 和 Solo 快照的成员加上 `employeeVersion`，已有的都是空（`members_record_their_employee_version`），见[数字员工的历史版本](../domains/20261031-agents_and_employees.md#employee_history) |
 | 121 | 管家连接的账号（GitHub、Gmail、Notion 和自己加的服务器）的连接器加上多久收一次（`every`：`5m`、`15m`、`30m`、`1h`、`2h`、`4h`），已有的按原来写死的间隔：GitHub、Gmail `5m`，Notion 和自己加的 `15m`；本机应用不存（`accounts_pick_how_often`），见[管家的信息源：收集的 Agent](../domains/20261206-steward_sources.md#collect) |
 | 122 | 管家的设置加上每晚回看 Wiki 的时刻（`revisitAt`，一天中的第几分钟，整点），已有的是原来写死的 180（03:00），见[管家：唤醒](../domains/20261202-steward.md#wakes) |
@@ -203,3 +203,4 @@
 | 134 | 值班写明谁来值班和发现之后交给谁：`configs` 里的值班加 `by`（会话快照里的那个人，已经不在时是项目的负责人）和 `to`（项目默认交给谁）；`solos` 加 `loop_id`、`dispatch_key`、`source_url`，索引 `solos_loop` 和唯一索引 `solos_dispatch_key`（`loops_say_who_watches_and_who_gets_it`），见[值班](../domains/20261121-loops.md#loop_model) |
 | 135 | Agent 加 `standIn`（额度用完时直接换成哪个 Agent）和 `outOfQuotaAt`（什么时候发现额度用完）；已有的分别为空（先问用户）和 `null`，见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
 | 136 | `runs` 和 `solos` 各加一条覆盖索引 `runs_heads`、`solos_heads`（`RECORD_HEADS`），侧栏读全部记录的开头几列时不打开快照；数据不改，见[约束](20261031-data_model.md#table_constraints) |
+| 137 | 去掉几个开关，关掉过的也按打开算：管家的设置删掉 `library`、`shell`、`otherRuns`，见[ADR：管家的命令、资源库和其他任务的动静不再有开关](../decisions/20261222-steward_without_switches.md) |

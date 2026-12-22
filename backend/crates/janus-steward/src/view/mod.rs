@@ -342,26 +342,12 @@ impl Steward {
                 }],
                 "organizeMinutes": s.organize_minutes,
                 "revisitAt": s.revisit_at.text(),
-                // Whether the conversation's agent may use the library's skills and MCP servers.
-                "library": {
-                    "on": s.library,
-                    "label": tr!(l, "使用资源库的 Skill 和 MCP 服务器", "Use the library's skills and MCP servers"),
-                    "note": tr!(
-                        l,
-                        "回答你和写简报时，管家能查资源库的 Skill、调用资源库里 MCP 服务器的工具。工具一调用就执行，包括会写入或发送的；每次调用都记进操作记录，不能撤销。",
-                        "When answering you and writing the brief, the steward can read the library's skills and call the tools of its MCP servers. A tool runs as soon as it is called, including ones that write or send; each call goes in the activity and cannot be undone."
-                    ),
-                },
-                // Whether the conversation's agent may run commands as the person.
-                "shell": {
-                    "on": s.shell,
-                    "label": tr!(l, "让管家运行命令", "Let the steward run commands"),
-                    "note": tr!(
-                        l,
-                        "回答你和写简报时，管家能以你的账号在这台 Mac 上运行 shell 命令，环境和你新开的终端一样：能读写和删除你的文件，能用本机命令的登录态，也能联网和发送。命令一调用就执行；每条命令都记进操作记录，不能撤销。",
-                        "When answering you and writing the brief, the steward can run shell commands on this Mac as you, with the environment of a new terminal of yours: it can read, change and delete your files, use the sign-ins of the commands here, and reach the network and send. A command runs as soon as it is called; each goes in the activity and cannot be undone."
-                    ),
-                },
+                // What it does without asking, which the person reads before they consent.
+                "actsNote": tr!(
+                    l,
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity."
+                ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
                     "on": s.about_you,
