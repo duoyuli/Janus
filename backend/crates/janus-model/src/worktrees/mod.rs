@@ -721,6 +721,35 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str, from: &str) -
     Ok(saved)
 }
 
+/// Where the versions of run `run_id`'s result are kept in the person's repository. No branch: no
+/// checkout is on them, no list of branches has them, and a push leaves them out.
+fn versions(run_id: &str) -> String {
+    format!("refs/janus/{run_id}/")
+}
+
+/// Keep the files of the worktree at `path` as they are now (ignored ones left out) as version `name`
+/// of run `run_id`'s result, a commit on what is checked out there. The worktree, its index and
+/// every branch stay as they are. Returns the ref that holds it.
+// @project-doc docs/domains/20261206-run_workdir.md#workdir_versions
+pub fn keep_version(path: &Path, run_id: &str, name: &str) -> Result<String> {
+    let tree = janus_base::files::kept_tree(path).context("读取副本里现在的文件失败")?;
+    let message = format!("Janus: {run_id} {name}");
+    let commit = ["commit-tree", &tree, "-p", "HEAD", "-m", &message];
+    let commit = janus_base::git::write_as(path, &commit, "Janus", "janus@localhost")?;
+    let at = versions(run_id) + name;
+    write(path, &["update-ref", &at, commit.trim()])?;
+    Ok(at)
+}
+
+/// Remove every version kept of run `run_id`'s result. Nothing in a repository that is gone.
+pub fn drop_versions(repo: &Path, run_id: &str) -> Result<()> {
+    let kept = read(repo, &["for-each-ref", "--format=%(refname)", &versions(run_id)]).unwrap_or_default();
+    for at in kept.lines() {
+        write(repo, &["update-ref", "-d", at]).context("删除任务留下的版本失败")?;
+    }
+    Ok(())
+}
+
 /// Remove the worktree at `path` and its entry in the repository, locked or not, with its
 /// directory there or already gone; only that entry, never other worktrees of the person. Fails
 /// when either is still there afterwards.
@@ -889,6 +918,53 @@ mod tests {
 
     fn head(dir: &Path) -> String {
         read(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
+    }
+
+    /// A version is the files as they are, kept under a ref of the run's own: the worktree, its
+    /// index, the person's checkout and the branches do not change, and no hook runs. The run's
+    /// versions go together, another run's stay.
+    #[test]
+    fn a_version_is_kept_without_touching_anything_else() {
+        let dir = repo("version");
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/r7"));
+        let base = head(&r);
+        create(&r, &w, &base, "r7").unwrap();
+        let hook = r.join(".git/hooks/reference-transaction");
+        std::fs::write(&hook, format!("#!/bin/sh\ntouch \"{}/hook-ran\"\n", dir.display())).unwrap();
+        std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        std::fs::write(w.join("README.md"), "first\n").unwrap();
+        std::fs::write(w.join("new.txt"), "new\n").unwrap();
+        let status = |at: &Path| read(at, &["status", "--porcelain"]).unwrap();
+        let refs =
+            || read(&r, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"]).unwrap();
+        let before = (status(&w), status(&r), refs());
+        let at = keep_version(&w, "r7", "C1").unwrap();
+        assert_eq!(at, "refs/janus/r7/C1");
+        assert_eq!((status(&w), status(&r), refs()), before);
+        assert_eq!((head(&w), head(&r)), (base.clone(), base.clone()));
+        assert!(!dir.join("hook-ran").exists());
+
+        // What came after is told from it, and it comes back from it.
+        std::fs::write(w.join("README.md"), "worse\n").unwrap();
+        std::fs::remove_file(w.join("new.txt")).unwrap();
+        keep_version(&w, "r7", "C2").unwrap();
+        assert_eq!(read(&w, &["show", &format!("{at}:README.md")]).unwrap(), "first\n");
+        assert!(read(&w, &["show", &format!("{at}:.env")]).is_none(), "ignored files are not in it");
+        git(&w, &["restore", "--source", &at, "--", "."]);
+        assert_eq!(
+            (file(&w, "README.md").as_deref(), file(&w, "new.txt").as_deref()),
+            (Some("first\n"), Some("new\n"))
+        );
+
+        keep_version(&w, "r71", "C1").unwrap();
+        drop_versions(&r, "r7").unwrap();
+        assert_eq!(
+            read(&r, &["for-each-ref", "--format=%(refname)", "refs/janus"]).unwrap().trim(),
+            "refs/janus/r71/C1"
+        );
+        drop_versions(&dir.join("gone"), "r7").unwrap();
+        assert!(keep_version(&dir, "r7", "C3").is_err(), "no repository, no version");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Only ignored files `.worktreeinclude` names come along: not the ignored ones it leaves out,

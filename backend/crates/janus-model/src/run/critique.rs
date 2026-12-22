@@ -83,6 +83,8 @@ struct Round {
     target: Option<String>,
     opened: i64,
     mark: Mark,
+    /// Where the result as it was then is kept, for a run in a worktree.
+    version: Option<String>,
     same_kind: bool,
     end: Option<End>,
     /// How many issues were left to fix when it ended.
@@ -160,6 +162,7 @@ impl Critiques {
                     target: def["critique"]["target"].as_str().map(str::to_owned),
                     opened: e.seq,
                     mark: Mark { files: files().unwrap_or_default(), artifact: self.artifact },
+                    version: d["version"].as_str().map(str::to_owned),
                     same_kind: d["sameKind"] == true,
                     end: None,
                     left: 0,
@@ -236,6 +239,11 @@ impl Critiques {
     /// Where the log stood when the last critique of `scope` since the last delivery opened.
     pub fn last_opened(&self, scope: Scope<'_>) -> Option<i64> {
         self.rounds(scope).next_back().map(|r| r.opened)
+    }
+
+    /// Each critique since the last delivery whose result as it then was is kept, and where.
+    pub fn versions(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.rounds.iter().filter_map(|r| Some((r.id.as_str(), r.version.as_deref()?)))
     }
 
     /// Whether what a delivery would bring is as `mark` has it, its files being `files` now.

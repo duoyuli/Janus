@@ -103,7 +103,7 @@
 | `backend/crates/janus-model/src/run/ops.rs` 的 `tests` | 各状态下目标 Run 能做的操作和原因：排队的 Run 只能马上开始、取消或删除；不在运行的已结束目标按服务允许的方式继续；在运行的 Run 只在第一次交付前能停止、空闲时才能验收；暂停的只能继续；在做的目标先停再删 |
 | `backend/crates/janus-model/src/run/subtasks.rs` 的 `tests` | `owns` 的路径规则、可能同时执行的子任务不能负责同一批文件、谁负责某个文件（上下游和已结束的子任务不算）、子任务提示中的段落 |
 | `backend/crates/janus-model/src/run/critique.rs` 的 `tests` | 挑错的下一步：成果没变不再挑、发回后再挑、两轮没有减少交给负责人、最多 5 轮、用户提前结束、没交算失败、什么时候请负责人重写结论 |
-| `backend/crates/janus-runs/src/flow_tests/critique.rs`、`backend/crates/janus-runs/src/flow_tests/unresolved.rs` | 交付前挑错的整个流程：谁来挑、看到什么、问题发回给谁、几种停法、重启后接着走，负责人不能删问题；交付前没处理的失败、写明理由取消的子任务，和有没解决的问题时先不合并 |
+| `backend/crates/janus-runs/src/flow_tests/critique.rs`、`backend/crates/janus-runs/src/flow_tests/unresolved.rs` | 交付前挑错的整个流程：谁来挑、看到什么、问题发回给谁、几种停法、没有减少时从头另做一份、每轮前留版本（非 Git 目录不留也不说）、重启后接着走，负责人不能删问题；交付前没处理的失败、写明理由取消的子任务，和有没解决的问题时先不合并 |
 | `backend/crates/janus-model/src/session/goal_settle.rs` 的 `tests` | 只有第一行以 `GOAL_DONE` 开头的回复算负责人确认目标完成，摘要去掉标记 |
 | `backend/crates/janus-model/src/run/traces.rs` 的 `tests` | 结果与痕迹对账（只改负责的文件、用命令改的、负责的文件没有改动、改了范围以外的文件、不是 Git 仓库、没有 `owns`）、工作目录之外的文件另记（不进 diff 范围、不算冲突，单独记成一条提醒、不进对账）、完成后又被别人改过的文件、diff 的范围 |
 | `backend/crates/janus-agents/src/usage/tests.rs`、`usage/words.rs` 的 `tests` | 用量账本：用例（`backend/testdata/usage_cases.json`）、每一轮都相加（单轮数字上涨时也不当成累计）、按模型的上报替换主循环用量、没有 total 时按各部分相加、重复的上下文快照不进 token、缺失与 0 区分、费用取会话最新读数且重置前的保留、出错的 0 读数忽略、不跨币种相加、负责人单列、失败与过期尝试的用量计入、取消 Run 或子任务后尝试的结局和备注、等待时间与墙钟分开、回放前缀与全量一致、提醒只读且不完整时带前缀、数字与时长的写法和应用一致、大日志线性；Run 卡片按上报的顺序列出数字、不写没上报的，空账本写明缺什么并仍有用时 |

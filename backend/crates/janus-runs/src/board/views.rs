@@ -87,7 +87,17 @@ impl Runs {
         if let Some(r) = &t.result {
             out.push(tr!(lang, "结果：{r}", "Result: {r}"));
         }
-        out.extend(issue_lines(&run.critiques.lock().unwrap(), subtask, lang));
+        {
+            let critiques = run.critiques.lock().unwrap();
+            out.extend(issue_lines(&critiques, subtask, lang));
+            if let Some((_, at)) = critiques.versions().find(|(id, _)| *id == subtask) {
+                out.push(tr!(
+                    lang,
+                    "它挑错之前的成果留在：{at}",
+                    "The result as it was before this critique is kept at: {at}"
+                ));
+            }
+        }
         if !t.amendments.is_empty() {
             let amendments = t.amendments.join(lang.item_sep());
             out.push(tr!(

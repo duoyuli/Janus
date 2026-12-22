@@ -455,7 +455,8 @@ impl Runs {
 
     /// A goal run being deleted takes its worktree with it; what the branch does not have of it
     /// (`changes_from`: commits after its last merge-back, or since it started, and changes never
-    /// committed) is kept as a patch first, whose path is returned. Nothing for a run without one.
+    /// committed) is kept as a patch first, whose path is returned. So do the versions kept of its
+    /// result. Nothing for a run without one.
     pub fn remove_worktree_for_delete(&self, row: &RecordRow) -> Result<Option<PathBuf>, Refused> {
         let run_id = row.id.as_str();
         let snapshot = RecordSnapshot::of(&row.snapshot).map_err(Refused::Invalid)?;
@@ -463,6 +464,7 @@ impl Runs {
         let kept = self.k.cfg.layout.deleted_runs();
         let from = self.changes_from(run_id, &w, &snapshot.base_ref);
         let _writing = self.worktree_writes.take();
+        janus_model::worktrees::drop_versions(&w.repo, run_id).map_err(Refused::Invalid)?;
         janus_model::worktrees::remove(&w.repo, &self.worktree_root(run_id), &kept, run_id, &from)
             .map_err(Refused::Invalid)
     }

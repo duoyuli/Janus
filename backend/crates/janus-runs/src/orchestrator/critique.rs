@@ -214,6 +214,7 @@ impl Runs {
             critiqued: false,
             critique: Some(Critique { round, target: scope.map(str::to_owned) }),
         };
+        let version = self.keep_version(run, &id);
         // On record first, as an orchestration is: a restart rebuilds the board from it.
         let opened = ev(
             EventKind::CritiqueOpened,
@@ -221,12 +222,27 @@ impl Runs {
             format!("安排 {} 做{}（{id}）", run.hub.member_name(&member), def.title),
         );
         let changed = self.changed_before(run, scope);
-        let data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind, "changed": changed });
+        let mut data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind, "changed": changed });
+        if let Some(version) = version {
+            data["version"] = json!(version);
+        }
         if self.sessions.emit_kept(run, opened.data(data)).is_none() {
             return;
         }
         run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, member));
         run.wake.notify_one();
+    }
+
+    /// Keep the result as it is before critique `id` of it, so that a change that makes it worse can
+    /// be undone: only in a worktree, never in the person's own folder. Returns where; one that
+    /// could not be kept is logged, and nobody is told there is any.
+    fn keep_version(&self, run: &Run, id: &str) -> Option<String> {
+        run.worktree.as_ref()?;
+        let _writing = self.worktree_writes.take();
+        janus_base::config::logged(
+            janus_model::worktrees::keep_version(&run.hub.workdir, &run.hub.id, id),
+            "keeping the result as it is before a critique",
+        )
     }
 
     /// The files edited since the round of `scope` before the one about to open, or since the last
@@ -586,11 +602,28 @@ impl Run {
     pub fn stalled_words(&self, d: &Value) -> String {
         let lang = self.hub.lang;
         let issues = self.issue_text(&ids_in(&d["issues"]));
+        let kept = self.versions_text();
+        let kept = kept.as_deref().unwrap_or(lang.pick("原来那份先别覆盖。", "Do not overwrite the one there is."));
         tr!(
             lang,
-            "连续两轮挑错，要改的问题都没有减少，Janus 不再自动发回。还没解决的：\n{issues}\n由你决定：换一个思路重做（janus.retry，把新思路写进 note）；让人从头另做一份（janus.orchestrate 派一个新的子任务，不照着原来的改），做完和原来的比较，留下更好的那份；问用户（janus.ask_user）；或者写明为什么不改（janus.issues）。\n原来那份先别覆盖。",
-            "Two rounds of critique in a row left as much to fix, so Janus no longer sends it back by itself. Still unresolved:\n{issues}\nYou decide: redo it another way (janus.retry, with the new approach in note); have someone make another one from scratch (a new subtask with janus.orchestrate, not built on this one), then compare the two and keep the better; ask the user (janus.ask_user); or say why it stays (janus.issues).\nDo not overwrite the one there is."
+            "连续两轮挑错，要改的问题都没有减少，Janus 不再自动发回。还没解决的：\n{issues}\n由你决定：换一个思路重做（janus.retry，把新思路写进 note）；让人从头另做一份（janus.orchestrate 派一个新的子任务，不照着原来的改），做完和原来的比较，留下更好的那份；问用户（janus.ask_user）；或者写明为什么不改（janus.issues）。\n{kept}",
+            "Two rounds of critique in a row left as much to fix, so Janus no longer sends it back by itself. Still unresolved:\n{issues}\nYou decide: redo it another way (janus.retry, with the new approach in note); have someone make another one from scratch (a new subtask with janus.orchestrate, not built on this one), then compare the two and keep the better; ask the user (janus.ask_user); or say why it stays (janus.issues).\n{kept}"
         )
+    }
+
+    /// Where the result as it was before each critique of this round is kept, as the lead reads it;
+    /// None when it is not.
+    fn versions_text(&self) -> Option<String> {
+        let lang = self.hub.lang;
+        let critiques = self.critiques.lock().unwrap();
+        let kept: Vec<String> =
+            critiques.versions().map(|(id, at)| tr!(lang, "{id} 之前 {at}", "before {id} {at}")).collect();
+        let kept = (!kept.is_empty()).then(|| kept.join(lang.list_sep()))?;
+        Some(tr!(
+            lang,
+            "每一轮挑错之前的成果都留着，是不在任何分支上的 Git 提交：{kept}。用 git diff 和现在的比，用 git restore --source 取回。",
+            "The result as it was before each critique is kept, as Git commits on no branch: {kept}. Compare with git diff, bring files back with git restore --source."
+        ))
     }
 }
 

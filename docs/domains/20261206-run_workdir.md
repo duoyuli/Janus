@@ -5,7 +5,7 @@
 <a id="workdir_model"></a>
 ## 工作目录
 
-项目的文件夹是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，每次交付把结果合并回分支，分在下面几节：[Git 仓库上的 worktree](#workdir_worktree)、[交付时合并回分支](#workdir_merge)、[合并不下去时交给负责人](#workdir_handback)、[验收](#workdir_accept)、[删除 Run](#workdir_delete)、[提交、推送和权限](#workdir_commit)。其他目录没有 worktree：
+项目的文件夹是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，每次交付把结果合并回分支，分在下面几节：[Git 仓库上的 worktree](#workdir_worktree)、[交付时合并回分支](#workdir_merge)、[合并不下去时交给负责人](#workdir_handback)、[验收](#workdir_accept)、[每轮挑错前的版本](#workdir_versions)、[删除 Run](#workdir_delete)、[提交、推送和权限](#workdir_commit)。其他目录没有 worktree：
 
 - **非 Git 目录**（以及还没有提交的仓库、裸仓库）：负责人和所有子任务直接在项目的文件夹中运行，没有 diff 输出。同一个目录上已有进行中的 Run 时只提醒，不阻止。
 
@@ -40,10 +40,23 @@
 - **验收**：用户核对交付后验收（`run.accepted`）。交付时已经合并的，验收不再提交，说明写明结果已在哪个提交；交付时没能合并的，或因为有没完成的事先没合并的（`held`），验收时按上面的做法再合并（停止点同样交给负责人，`run.merge_handed_back` 的 `data.at` 为 `acceptance`；负责人处理完再次交付时照常合并，不再因为有没完成的事先不合并，用户已经验收过）。负责人的对话还开着时 worktree 保留，继续对话就接着在里面改，这一轮结束时再次交付并合并；没有会话在用时（例如服务重启后验收）验收后移除，移除失败只记日志（结果已经带回）。服务启动时（`recover`）移除已验收 Run 留下的 worktree，并修复 git 读不了的 worktree（Janus home 移动时没修好的，`worktrees::heal`）；已验收 Run 的 worktree 里有上次合并之后的改动或提交（验收后的一轮被重启打断）时不移除，Run 再次交付并合并（`redeliver_after_restart`；停下时等用户验收再交给负责人）。之后继续这个 Run 时，`resume_run` 从最后一次合并的结果所在的提交（`run.merged` 或 `run.accepted` 的 `data.result`；分支早已包含结果、这次没带回提交时也是它；没有就从基线）重建 worktree（`worktrees::ensure`）。worktree 目录被外部删掉时，重建先清掉仓库里那一条（加了锁的）残留记录再建，只动这一条，不 `prune` 整个仓库，用户自己的其他 worktree 记录不受影响。
 - **合并的前提**：worktree 必须还在。它被外部删除时不合并，验收失败，Run 保持 `delivered`，提示到 `data/deleted-runs/` 找补丁；不会当作「没有改动」验收通过。
 
+<a id="workdir_versions"></a>
+### 每轮挑错前的版本
+
+返工可能越改越坏。Run 在 worktree 里工作时，Janus 在每一轮挑错开始前把 worktree 里现在的文件存成一个版本（`worktrees::keep_version`），后面改坏了能拿它比较和取回。
+
+- **存在哪**：用户仓库里的一个 Git 提交，由引用 `refs/janus/<run>/<挑错的子任务>` 指着，例如 `refs/janus/<run>/C1`。引用写进 `critique.opened` 的 `data.version`。
+- **不影响什么**：worktree 的文件和索引、用户的检出、所有分支都不变，普通的 `git push` 也不会推送它。`git log --all` 会显示它，`git push --mirror` 会推送它。
+- **有什么**：没被忽略的全部文件，新文件也在内；被忽略的（例如复制进来的 `.env`）不进版本。
+- **谁用**：连续两轮没有减少时，Janus 告诉负责人有哪些版本；负责人用 `board` 看挑错的子任务时也看得到。取不取回由负责人决定，Janus 不自动退回。
+- **做不到时不说有**：直接在用户文件夹里工作的 Run 不留版本；存不下来时只记日志，挑错照常进行。这两种情况事件里没有 `version`，给负责人的提示里也不提。
+
+引用随 [Run 删除](#workdir_delete)，之后这些对象由 Git 自己的垃圾回收清理。边界见[安全边界](../operations/20261031-security.md)。
+
 <a id="workdir_delete"></a>
 ### 删除 Run
 
-- **删除 Run**：移除 worktree，分支上还没有的改动先存成补丁 `<Janus home>/data/deleted-runs/<run>.patch`：从上次合并回去的结果（没合并过时从 Run 开始的提交）到 worktree 的全部差异，worktree 里已经提交、还没合并回去的提交（例如交付被扣在副本里时负责人按要求做的提交）也在内，删除后它们没有引用指向，只能从补丁找回；补丁不含被忽略的文件（例如复制进来的 `.env`），以免凭据进补丁。暂存、读出改动、写补丁或移除 worktree 任何一步失败时，worktree 和 Run 都保留，删除返回失败原因，排除后再删一次（`worktrees::remove`）。原仓库被移动或删除、git 读不了这个 worktree 时，整个目录原样移到 `data/deleted-runs/<run>/`，Run 照样能删；这样的 Run 也不能再从中断处继续（重建 worktree 时说明仓库不在了）。停止的 Run 保留 worktree，可以查看，但不能从中断处继续；失败和中断的 Run 保留 worktree，可以从中断处继续。
+- **删除 Run**：删掉[每轮挑错前的版本](#workdir_versions)，移除 worktree，分支上还没有的改动先存成补丁 `<Janus home>/data/deleted-runs/<run>.patch`：从上次合并回去的结果（没合并过时从 Run 开始的提交）到 worktree 的全部差异，worktree 里已经提交、还没合并回去的提交（例如交付被扣在副本里时负责人按要求做的提交）也在内，删除后它们没有引用指向，只能从补丁找回；补丁不含被忽略的文件（例如复制进来的 `.env`），以免凭据进补丁。暂存、读出改动、写补丁或移除 worktree 任何一步失败时，worktree 和 Run 都保留，删除返回失败原因，排除后再删一次（`worktrees::remove`）。原仓库被移动或删除、git 读不了这个 worktree 时，整个目录原样移到 `data/deleted-runs/<run>/`，Run 照样能删；这样的 Run 也不能再从中断处继续（重建 worktree 时说明仓库不在了）。停止的 Run 保留 worktree，可以查看，但不能从中断处继续；失败和中断的 Run 保留 worktree，可以从中断处继续。
 
 <a id="workdir_commit"></a>
 ### 提交、推送和权限

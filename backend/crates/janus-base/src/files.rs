@@ -1,6 +1,6 @@
 //! What a directory's files are at one moment, so that two moments can be compared: whether the
 //! work in it changed (`print`), and which files did (`Files`). Nothing is written to it, nor to
-//! the repository it is in.
+//! the repository it is in, but the objects of a tree asked for to be kept there (`kept_tree`).
 
 use crate::git;
 use std::collections::BTreeMap;
@@ -34,19 +34,37 @@ pub fn print_of_commit(dir: &Path, commit: &str) -> Option<String> {
 /// folder of their own, gone afterwards.
 fn tree(dir: &Path) -> Option<String> {
     let own = tempfile::tempdir().ok()?;
-    let at = |name: &str| git::read(dir, &["rev-parse", "--git-path", name]).map(|p| dir.join(p.trim_end()));
-    let (index, objects) = (own.path().join("index"), own.path().join("objects"));
+    let objects = own.path().join("objects");
     std::fs::create_dir(&objects).ok()?;
+    let shared = git_path(dir, "objects")?;
+    staged_tree(
+        dir,
+        &own.path().join("index"),
+        &[("GIT_OBJECT_DIRECTORY", &objects), ("GIT_ALTERNATE_OBJECT_DIRECTORIES", &shared)],
+    )
+}
+
+/// The same tree with its objects written to the repository, for a commit that keeps it. The index
+/// there is left as it is.
+pub fn kept_tree(dir: &Path) -> Option<String> {
+    let own = tempfile::tempdir().ok()?;
+    staged_tree(dir, &own.path().join("index"), &[])
+}
+
+fn git_path(dir: &Path, name: &str) -> Option<PathBuf> {
+    git::read(dir, &["rev-parse", "--git-path", name]).map(|p| dir.join(p.trim_end()))
+}
+
+/// `dir`'s files staged in `index` and written as a tree, Git told where its objects go by `places`.
+fn staged_tree(dir: &Path, index: &Path, places: &[(&str, &Path)]) -> Option<String> {
     // Its times let Git skip the files it has read before; a repository without one has none.
-    let _ = std::fs::copy(at("index")?, &index);
-    let shared = at("objects")?;
+    let _ = std::fs::copy(git_path(dir, "index")?, index);
     let run = |args: &[&str]| -> Option<String> {
         let out = git::command(dir)
             .args(["-c", "core.hooksPath=/dev/null", "-c", "core.compression=0", "-c", "advice.addEmbeddedRepo=false"])
             .args(args)
-            .env("GIT_INDEX_FILE", &index)
-            .env("GIT_OBJECT_DIRECTORY", &objects)
-            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &shared)
+            .env("GIT_INDEX_FILE", index)
+            .envs(places.iter().copied())
             .output()
             .ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())

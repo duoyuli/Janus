@@ -483,6 +483,74 @@ async fn the_rounds_go_on_after_a_restart() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A run that gets nowhere may have someone make another from scratch: the result as it was before each
+/// critique is there to compare with and to go back to, on no branch, and what replaces it is
+/// critiqued in turn. The user's checkout, index and branches do not change; deleting the run takes
+/// what was kept of it along.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_one_is_made_and_the_earlier_ones_are_there_to_compare() {
+    let (h, run) = changed(
+        "critique-another",
+        THREE,
+        json!({ "C1": ["find:T1"], "C2": ["still"], "C3": ["still"], "T1": ["write:a.txt"], "T2": ["write:b.txt"],
+                "lead-told": ["hold:told-go", "ok"] }),
+    )
+    .await;
+    let refs = || git_out(&h.repo, &["for-each-ref", "--format=%(refname)", "refs/janus"]);
+    let theirs = || {
+        let of = |args: &[&str]| git_out(&h.repo, args);
+        (of(&["branch", "--all"]), of(&["status", "--porcelain"]), of(&["rev-parse", "HEAD"]))
+    };
+    let before = theirs();
+    wait_logged(&h, "lead-told hold:told-go").await;
+    let kept: Vec<String> = ["C1", "C2", "C3"].map(|c| format!("refs/janus/{run}/{c}")).to_vec();
+    assert_eq!(refs().lines().collect::<Vec<_>>(), kept);
+    assert_eq!(theirs(), before);
+    let versions: Vec<Value> =
+        data_of(&events(&h.runs, &run), "critique.opened").iter().map(|d| d["version"].clone()).collect();
+    assert_eq!(json!(versions), json!(kept));
+    let told = lead_told(&h).pop().unwrap();
+    assert!(kept.iter().all(|at| told.contains(at)) && told.contains("git restore --source"), "{told}");
+    let at = |version: &str, file: &str| git_out(&h.repo, &["show", &format!("{version}:{file}")]);
+    assert_eq!((at(&kept[0], "a.txt"), at(&kept[1], "a.txt")), ("T1\n".into(), "T1\nT1\n".into()));
+    let (detail, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "C2" })).await;
+    assert!(!err && detail.contains(&kept[1]), "{detail}");
+
+    let another = json!({ "subtasks": [subtask("T2", "m2", json!({}))] });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", another).await;
+    assert!(!err, "{text}");
+    release(&h, "told-go", "");
+    wait_deliveries(&h, &run, 1).await;
+    let evs = events(&h.runs, &run);
+    assert!(subtask_event(&evs, "subtask.succeeded", "T2"));
+    assert_eq!(count(&evs, "critique.opened"), 4, "what replaces it is critiqued too");
+
+    lead_idle(&h.runs, &run).await;
+    h.runs.delete_goal(&run).await.map_err(|e| format!("{e:?}")).unwrap();
+    assert_eq!(refs(), "", "gone with the run");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A run that works in the user's own folder keeps no earlier result, and says of none.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_worktree_no_earlier_result_is_promised() {
+    let script = json!({ "T1": ["write:a.txt"], "C1": ["find"], "C2": ["still"], "C3": ["still"] });
+    let h = harness("critique-no-versions", THREE, script);
+    std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    assert!(data_of(&evs, "critique.opened").iter().all(|d| d["version"].is_null()));
+    let told = lead_told(&h).pop().unwrap();
+    assert!(told.contains("从头另做一份") && told.contains("原来那份先别覆盖"), "{told}");
+    assert!(!told.contains("refs/") && !told.contains("都留着") && !told.contains("git "), "{told}");
+    let (detail, _) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "C1" })).await;
+    assert!(!detail.contains("留在"), "{detail}");
+    over(&h, &run);
+}
+
 /// An issue the lead leaves as it is, saying why, is sent back no more and does not count towards
 /// getting nowhere, but it is still open: it keeps the result off the branch. Whoever critiques next is told only that it
 /// was not changed, not why; the user is told both.

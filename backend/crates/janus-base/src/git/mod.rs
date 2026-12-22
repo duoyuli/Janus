@@ -146,7 +146,8 @@ pub(crate) const NO_UPKEEP: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "
 
 /// `write`, with the commit's author and committer named here instead of taken from the
 /// repository or the person's settings, and nothing signed: for a repository Janus keeps in its
-/// home (the steward's wiki), where who wrote each line is what the history is for.
+/// home (the steward's wiki), where who wrote each line is what the history is for, and for the
+/// versions of a run's result Janus keeps for itself.
 pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<String> {
     let out = command(dir)
         .args(IN_HOME)
