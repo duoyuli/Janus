@@ -159,7 +159,7 @@ package final class Snapshots {
             default: break
             }
         // What the open record's page shows beside the conversation (`page subtask:T1`, `member:lead`,
-        // `changes`, `plan`, `files`, `audit`), an earlier moment of it (`replay:3`), or the
+        // `changes`, `plan`, `files`, `audit`), given the page or put back (`full`), an earlier moment of it (`replay:3`), or the
         // conversation alone, as it is now (`page talk`).
         case "page":
             guard let r = store.run else { return }
@@ -170,6 +170,7 @@ package final class Snapshots {
             case "plan": r.panel = .plan
             case "files": r.panel = .files
             case "audit": r.panel = .audit
+            case "full": r.panelFull.toggle()
             case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.panel = nil
             default: r.panel = nil; r.replay = nil
             }

@@ -1647,6 +1647,10 @@
 "收起侧栏" = "Hide Sidebar";
 "拖动调整侧栏宽度，双击恢复默认" = "Drag to resize the sidebar; double-click to reset it";
 "侧栏宽度" = "Sidebar Width";
+"铺满页面，收起对话（⌃⌘P）" = "Fill the page and hide the conversation (⌃⌘P)";
+"还原，和对话并排（⌃⌘P）" = "Put back beside the conversation (⌃⌘P)";
+"右侧面板铺满页面" = "Fill Page with Side Panel";
+"右侧面板和对话并排" = "Side Panel Beside Conversation";
 "服务没有应答" = "The service isn't answering";
 "说一件要做的事（⌘N）" = "Say what needs doing (⌘N)";
 "项目" = "Projects";

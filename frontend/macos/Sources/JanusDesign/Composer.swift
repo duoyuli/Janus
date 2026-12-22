@@ -189,6 +189,8 @@ package struct ComposerField: NSViewRepresentable {
         var sendKey = SendKey.standard
         /// Take the keyboard once, when first shown in a window.
         var focusWhenShown = false
+        /// Not covered or otherwise out of reach: only then does it take the cursor.
+        var reached = true
 
         package override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -200,6 +202,26 @@ package struct ComposerField: NSViewRepresentable {
                 window.makeFirstResponder(self)
             }
         }
+        package override func becomeFirstResponder() -> Bool {
+            let took = reached && super.becomeFirstResponder()
+            if took { (delegate as? Coordinator)?.edits(true) }
+            return took
+        }
+        package override func resignFirstResponder() -> Bool {
+            let left = super.resignFirstResponder()
+            if left { (delegate as? Coordinator)?.edits(false) }
+            return left
+        }
+        /// An input method began or ended a composition: not every such step is a change of text.
+        package override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+            super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+            (delegate as? Coordinator)?.composes(hasMarkedText())
+        }
+        package override func unmarkText() {
+            super.unmarkText()
+            (delegate as? Coordinator)?.composes(hasMarkedText())
+        }
+
         /// Where ⌘V and Edit > Paste read from; a test gives it a pasteboard of its own.
         var pasteboard: NSPasteboard = .general
 
@@ -343,6 +365,9 @@ package struct ComposerField: NSViewRepresentable {
         tv.syncText(text)
         tv.isEditable = !disabled
         tv.isSelectable = !disabled
+        tv.reached = context.environment.isEnabled
+        // What is typed goes nowhere the person cannot see (`PanelBeside`).
+        if !tv.reached, let window = tv.window, window.firstResponder === tv { window.makeFirstResponder(nil) }
         tv.onImages = onImages
         tv.onSubmit = onSubmit
         tv.onNavigate = onNavigate

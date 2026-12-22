@@ -52,6 +52,13 @@ package struct JanusCommands: Commands {
             Button(run?.isChat == true && onPage ? L.text("计划") : L.text("验收标准")) { run?.toggle(.plan) }.keyboardShortcut("2").disabled(!onPage)
             Button(L.text("产出")) { run?.toggle(.files) }.keyboardShortcut("3").disabled(!onPage)
             Button(L.text("审计日志")) { run?.toggle(.audit) }.keyboardShortcut("4").disabled(!onPage || run?.isChat == true)
+            // Of the page shown, a task's or the steward's.
+            let steward = store?.screen == .steward && store?.stewardTab != nil
+            let full = steward ? store?.stewardPanelFull == true : run?.panelFull == true
+            Button(full ? L.text("右侧面板和对话并排") : L.text("右侧面板铺满页面")) {
+                if steward { store?.stewardPanelFull.toggle() } else { run?.panelFull.toggle() }
+            }
+            .keyboardShortcut("p", modifiers: [.command, .control]).disabled(!steward && !(onPage && run?.panel != nil))
             Button(side?.open == false ? L.text("显示侧栏") : L.text("隐藏侧栏")) { side?.open.toggle() }
                 .keyboardShortcut("s", modifiers: [.command, .control]).disabled(side == nil)
             // One way back everywhere (docs/architecture/20261206-macos_ui_conventions.md#navigation): to

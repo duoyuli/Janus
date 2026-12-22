@@ -445,6 +445,8 @@ def run(ctx, c):
               lambda a: (a["messages"], a["followUps"], a["wiki"]))
     shot(ctx, c, "steward-home", "应用：管家页的对话和右边的「今天」画出来了（steward-home.png）", "open steward", "size 1280x900", "steward-tab today")
     if app:
+        c(app.do("steward-full", "shot steward-full")["stewardPanelFull"] is True and app.do("steward-full")["stewardPanelFull"] is False,
+          "应用：右边一栏铺满页面，再按一次回到并排（steward-full.png）")
         st = app.do("open steward", "steward-tab followUps", "shot steward-follow-ups")
         c(st["stewardTab"] == "followUps" and drawn(app.picture("steward-follow-ups")), "应用：跟进在右边有自己的一栏（steward-follow-ups.png）")
 

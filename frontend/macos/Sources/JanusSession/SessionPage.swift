@@ -32,28 +32,23 @@ package struct SessionPage<Above: View, Pane: View>: View {
             SessionBar(run: run, st: st, plan: plan)
             above
             GeometryReader { geo in
-                let beside = geo.size.width >= SideRoom.least
-                HStack(spacing: 6) {
+                PanelBeside(width: geo.size.width, open: run.panel != nil, full: run.panelFull) {
                     SessionCard(run: run, st: st, title: run.who("lead").name, info: st.session(.member("lead")), target: .member("lead"), note: note, place: .page)
                         .tourSpot(.session, run.store.tourStage)
                         .pane()
-                    if beside, let open = run.panel {
-                        side(open).pane().frame(width: min(geo.size.width * 0.44, SideRoom.most))
-                    }
+                } panel: {
+                    if let open = run.panel { side(open).pane() }
                 }
                 // What is asked for in the conversation is not left under the panel.
-                .onChange(of: run.jump) { _, to in if !beside, to?.target == .member("lead") { run.panel = nil } }
-                // Too narrow for both: over the conversation.
-                .overlay(alignment: .trailing) {
-                    if !beside, let open = run.panel {
-                        side(open).pane().frame(width: min(480, geo.size.width))
-                            .shadow(color: .black.opacity(0.28), radius: 22, y: 6)
-                    }
+                .onChange(of: run.jump) { _, to in
+                    guard to?.target == .member("lead") else { return }
+                    run.panelFull = false
+                    if PanelRoom.narrow(geo.size.width) { run.panel = nil }
                 }
             }
         }
-        // Esc leaves a replay first, then the panel.
-        .onExitCommand { if run.isReplaying { run.replay = nil } else { run.panel = nil } }
+        // Esc leaves a replay first, then the full page, then the panel.
+        .onExitCommand { if run.isReplaying { run.replay = nil } else if run.panelFull { run.panelFull = false } else { run.panel = nil } }
     }
 
     private func side(_ open: RunPanel) -> some View {
@@ -65,13 +60,6 @@ package struct SessionPage<Above: View, Pane: View>: View {
             }
         }
     }
-}
-
-enum SideRoom {
-    /// With less room than this, the panel goes over the conversation.
-    static let least: CGFloat = 820
-    /// How wide the panel gets beside it.
-    static let most: CGFloat = 520
 }
 
 /// The panel beside a conversation: its tabs, and what the open one shows.
@@ -92,6 +80,7 @@ struct SidePanel<Content: View>: View {
                 // Asked for from the menu or an event, not looked at every day.
                 if open == .audit { tab(.audit, L.text("审计")) }
                 Spacer(minLength: 4)
+                PanelFullButton(full: Bindable(run).panelFull)
                 IconButton(symbol: "xmark", label: L.text("关闭面板（esc）"), size: 11) { run.panel = nil }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
@@ -130,8 +119,9 @@ package struct PanelScroll<Content: View>: View {
     package var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: PanelRoom.text, alignment: .leading)
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
         }
     }
 }

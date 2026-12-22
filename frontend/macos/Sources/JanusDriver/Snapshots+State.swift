@@ -130,7 +130,7 @@ extension Snapshots {
             // What the Loop on its project's page did, wake by wake (null while no page shows one).
             "loopLog": loops.log.map { ["loop": JSON($0.loop), "wakes": JSON.array($0.wakes)] } ?? .null,
             // The steward's page as the app last read it, and the tab shown.
-            "steward": steward.view ?? .null, "stewardTab": JSON(store.stewardTab?.rawValue),
+            "steward": steward.view ?? .null, "stewardTab": JSON(store.stewardTab?.rawValue), "stewardPanelFull": .bool(store.stewardPanelFull),
             // The connect sheet: the step shown, the connection as the server last said, the
             // preview, what the person wants collected as typed, and why the last request was refused.
             "stewardConnect": steward.stewardConnect.map { c in
@@ -319,7 +319,7 @@ extension Snapshots {
                         "meta": JSON(a.meta), "newest": JSON(a.newest), "status": JSON(a.status)]
             })
             j["run"] = [
-                "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "panel": r.panel.map { JSON(panelPart($0)) } ?? .null,
+                "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "panel": r.panel.map { JSON(panelPart($0)) } ?? .null, "panelFull": .bool(r.panelFull),
                 // How it stands as its row in a list says it: a queued run's page shows its place in the queue so.
                 "label": JSON(runLabel(r.runJSON).0),
                 // The window's title over the record's page.

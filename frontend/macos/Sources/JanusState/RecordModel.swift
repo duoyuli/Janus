@@ -209,8 +209,11 @@ package final class RecordModel {
         didSet {
             if let panel, panel.isFocus { focus = panel }
             if panel?.session != oldValue?.session { loadServed() }
+            if panel == nil { panelFull = false }
         }
     }
+    /// The panel takes the page, the conversation put away.
+    package var panelFull = false
     /// Opens the panel at `part`, or closes it when that is what it shows.
     package func toggle(_ part: RunPanel) { panel = panel == part ? nil : part }
     /// The piece of work or the person opened last: its tab stays beside the others.

@@ -82,28 +82,17 @@ private struct StewardDesk: View {
 
     var body: some View {
         GeometryReader { page in
-            let narrow = page.size.width < 820
-            HStack(spacing: 6) {
-                StewardConversation(store: store, steward: steward, view: view)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .pane()
-                if let tab = store.stewardTab, !narrow {
-                    panel(tab).frame(width: min(page.size.width * 0.44, 520))
-                }
+            let narrow = PanelRoom.narrow(page.size.width), full = store.stewardPanelFull
+            PanelBeside(width: page.size.width, open: store.stewardTab != nil, full: full) {
+                StewardConversation(store: store, steward: steward, view: view).pane()
+            } panel: {
+                if let tab = store.stewardTab { StewardPanel(store: store, steward: steward, view: view, tab: tab).pane() }
             }
-            .overlay(alignment: .trailing) {
-                if let tab = store.stewardTab, narrow {
-                    panel(tab)
-                        .frame(width: min(480, page.size.width))
-                        .shadow(color: .black.opacity(0.28), radius: 24, y: 8)
-                        .onExitCommand { store.stewardTab = nil }
-                }
-            }
+            .onExitCommand(perform: full ? { store.stewardPanelFull = false } : narrow && store.stewardTab != nil ? { store.stewardTab = nil } : nil)
             .onChange(of: steward.stewardPanels.draftSought) { _, draft in
-                // A draft is looked at in the conversation: a panel over it steps aside.
-                if draft != nil, narrow { store.stewardTab = nil }
+                if draft != nil { stepAside(narrow) }
             }
-            .onChange(of: steward.stewardPanels.writes) { if narrow { store.stewardTab = nil } }
+            .onChange(of: steward.stewardPanels.writes) { stepAside(narrow) }
             .onAppear {
                 // Where the panel would cover the conversation, the page starts without it, unless
                 // the person was taken to one of its tabs.
@@ -113,12 +102,14 @@ private struct StewardDesk: View {
         }
     }
 
-    private func panel(_ tab: StewardTab) -> some View {
-        StewardPanel(store: store, steward: steward, view: view, tab: tab).pane()
+    /// What is looked at next is in the conversation: a panel over it steps aside.
+    private func stepAside(_ narrow: Bool) {
+        store.stewardPanelFull = false
+        if narrow { store.stewardTab = nil }
     }
 }
 
-/// The panel: its tabs, a way to close it, and the tab shown.
+/// The panel: its tabs, a way to give it the page or close it, and the tab shown.
 private struct StewardPanel: View {
     let store: AppStore
     let steward: StewardStore
@@ -131,14 +122,16 @@ private struct StewardPanel: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 2) { ForEach(StewardTab.allCases) { label($0) } }
                 }
+                PanelFullButton(full: Bindable(store).stewardPanelFull)
                 IconButton(symbol: "xmark", label: L.text("关上右边一栏"), size: 12, color: .dim) { store.stewardTab = nil }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             Color.line.frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) { page }
+                    .frame(maxWidth: PanelRoom.text, alignment: .leading)
                     .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity)
             }
             // Each tab starts at its own top.
             .id(tab)

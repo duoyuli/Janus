@@ -91,7 +91,11 @@ package final class AppStore {
     package var timeZonePick = TimeZonePick()
     /// The tab of the panel beside the steward's conversation, nil while the panel is closed: other
     /// pages and the demonstration take the person to one.
-    package var stewardTab: StewardTab? = .today
+    package var stewardTab: StewardTab? = .today {
+        didSet { if stewardTab == nil { stewardPanelFull = false } }
+    }
+    /// That panel takes the page, the conversation put away.
+    package var stewardPanelFull = false
     package var employeeStats: JSON = .null
     package var runtimes: JSON = .null
     /// The page the window shows.
