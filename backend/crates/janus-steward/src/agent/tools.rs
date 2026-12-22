@@ -21,9 +21,9 @@
 //! | library | `call_tool`, `run_code` | done then reported | run a tool of the library's MCP servers, or a script calling them, as soon as called; logged, cannot be undone |
 //! | shell | `shell` | done then reported | run a command as the person, in their login shell and home folder, as soon as called; logged without its output, cannot be undone (`shell`) |
 //!
-//! With the library and the shell off, none of its tools sends, publishes, deletes for good or pays
-//! (what the library's MCP tools do is up to the servers the person added; the shell can do what
-//! the person can in a terminal), nor has a run's result merged or runs a plan; a run's approval or form goes only as the person's own reply says (`answer_run`),
+//! Only the library's and the shell's tools can send, publish, delete for good or pay: what the
+//! library's MCP tools do is up to the servers the person added, and the shell can do what the
+//! person can in a terminal. None of the others does, nor has a run's result merged or runs a plan; a run's approval or form goes only as the person's own reply says (`answer_run`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a

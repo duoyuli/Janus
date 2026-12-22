@@ -739,13 +739,13 @@ pub struct ConsentAsk {
     pub agree: bool,
 }
 
-/// Hears when a goal run the steward dispatched changes or goes: its handoffs page lists how each
-/// stands, so the steward's view changes too. A consolidation delivered may leave a follow-up
+/// Hears when a goal run the steward dispatched changes or goes, and when a project does: its view
+/// lists how each run stands and every project's switch, so it changes too. A consolidation delivered may leave a follow-up
 /// (`note_consolidation_follow_up`, in the background), and one undone takes it back.
 impl Listener for Steward {
     fn heard(&self, what: Happened<'_>) {
         let Some(app) = self.me.upgrade() else { return };
-        let dispatched = match what {
+        let shows_differently = match what {
             Happened::Status { id, owner: LogOwner::Solo, status: RecordStatus::Delivered } => {
                 let consolidation = app
                     .k
@@ -776,9 +776,11 @@ impl Listener for Steward {
                 app.k.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
             Happened::Gone(row) => row.origin == RunOrigin::Steward,
+            // Its view names every project: one made, renamed or removed shows there.
+            Happened::ProjectSaved(_) => true,
             Happened::ProjectGone(id) => {
                 app.forget_project(id);
-                false
+                true
             }
             // A library item changed or went: its server stops, and runs as it is now next time.
             Happened::ItemChanged(id) => {
@@ -787,7 +789,7 @@ impl Listener for Steward {
             }
             _ => false,
         };
-        if dispatched {
+        if shows_differently {
             app.steward_changed();
         }
     }

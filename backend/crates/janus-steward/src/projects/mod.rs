@@ -227,20 +227,15 @@ impl Steward {
     /// Project `id` is gone: its switch goes too, under `acting` as every setting is written, so
     /// it never writes back what a save meanwhile replaced.
     pub(crate) fn forget_project(&self, id: &str) {
-        let kept = (|| -> Result<bool> {
+        let kept = (|| -> Result<()> {
             let _acting = self.state.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
-            if !s.auto_dispatch.remove(id) {
-                return Ok(false);
+            if s.auto_dispatch.remove(id) {
+                self.k.db.put_app_setting(&s, now_ms())?;
             }
-            self.k.db.put_app_setting(&s, now_ms())?;
-            Ok(true)
+            Ok(())
         })();
-        match kept {
-            Ok(true) => self.steward_changed(),
-            Ok(false) => {}
-            Err(e) => janus_base::config::log(format!("移除的项目没有从管家的设置里去掉：{e:#}")),
-        }
+        janus_base::config::logged(kept, "taking a removed project out of the steward's settings");
     }
 
     /// Call project tool `tool` for the wake answering the person.

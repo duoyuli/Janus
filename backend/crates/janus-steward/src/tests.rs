@@ -1608,6 +1608,12 @@ async fn the_runs_it_dispatched_change_its_view() {
     // Goal runs tell of the run's own change; the steward, here alone, only of its own.
     assert_eq!(told("sent"), [true], "the steward's change");
     assert_eq!(told("own"), Vec::<bool>::new(), "nothing of the steward's");
+    // Its view has a switch for every project.
+    for what in [Happened::ProjectSaved("w1"), Happened::ProjectGone("w1")] {
+        let mut rx = app.k.changes.subscribe();
+        app.k.tell(what);
+        assert!(matches!(rx.try_recv(), Ok(janus_kernel::Change::Steward)), "{what:?}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
