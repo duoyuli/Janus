@@ -38,7 +38,6 @@ impl One {
 /// What somebody is for, as whoever hands out the work is told it (`written` on the employee or on the
 /// seat). An Agent itself with nothing written is there for whatever comes up; an employee with
 /// nothing written (`employee`) has yet to be described.
-// @project-doc docs/domains/20261031-agents_and_employees.md#teams
 pub fn duty(written: &str, employee: bool, lang: Lang) -> &str {
     match written.trim() {
         "" if employee => lang.pick("未填写", "Unspecified"),
