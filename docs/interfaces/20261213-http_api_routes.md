@@ -53,9 +53,10 @@
 | GET | `/api/employees/tidy?lang=` | 招聘顾问整理名单的建议，还没决定的：`{title, line, suggestions: [{n, title, why, action, merge 或 archive}]}`，`merge` 是 `{from: [人], into: 人, duty}`（`duty` 是 `into` 的新职责，不改为空），`archive` 是 `{who: 人}`，人是 `{id, name, color, initials, avatar}`；`title` 和 `line` 写在这块上面，没有建议时为空，`action` 是接受按钮的文字。见[整理名单](../domains/20261031-agents_and_employees.md#tidy) |
 | POST | `/api/employees/tidy/{n}?lang=` | 决定一条建议：body 是 `{accept}`。返回 `{text}`，做了什么的一句话，不要时为 `null`；已经处理过、被新的一批替换或做不成时返回 400，什么都不改 |
 | POST | `/api/employees/tidy/ask` | 请招聘顾问看看名单：开一个和它的临时对话，返回 `{id}`；没有能整理名单的数字员工时返回 400 |
-| GET | `/api/employees/{id}/avatar` | 数字员工的头像，`image/png`；没有头像时 404。见[头像](../domains/20261031-agents_and_employees.md#avatars) |
-| PUT | `/api/employees/{id}/avatar` | 换上头像：body 是 `{"data": "<图片文件的 base64>"}`（可以带 `data:image/…;base64,` 前缀），PNG、JPEG、GIF、WebP 或 BMP，最大 20 MB；服务端从中间裁成正方形、缩到 256 像素、存成 PNG，返回保存后的数字员工（`avatar` 是图片的哈希） |
-| DELETE | `/api/employees/{id}/avatar` | 移除头像，回到文字；返回保存后的数字员工 |
+| GET | `/api/employees/{id}/avatar` | 数字员工的头像，`image/png`；没有图片文件时 404。见[头像](../domains/20261031-agents_and_employees.md#avatars) |
+| PUT | `/api/employees/{id}/avatar` | 换上头像：body 是 `{"data": "<图片文件的 base64>"}`（可以带 `data:image/…;base64,` 前缀），PNG、JPEG、GIF、WebP 或 BMP，最大 20 MB；服务端从中间裁成正方形、缩到 256 像素、存成 PNG（是默认头像时原样保存），返回保存后的数字员工（`avatar` 是图片的哈希） |
+| GET | `/api/faces` | 可以挑的默认头像：`{"faces": [哈希]}` |
+| GET | `/api/faces/{hash}` | 一张默认头像，`image/png`；没有这张时 404 |
 | GET | `/api/employees/{id}/history?lang=` | 数字员工的历史版本，新的在前：`{versions: [{version, title, when, by, reason, changed, current}]}`，`title`（「第 N 版」）、`when`、`by`（谁改的）、`changed`（改了哪些项）按 `?lang=` 写好，`current` 标出最新一版；数字员工不存在返回 404。见[历史版本](../domains/20261031-agents_and_employees.md#employee_history) |
 | GET | `/api/employees/{id}/history/{version}?lang=` | 一版和上一版的对比：列表里的字段加上 `fields`（`[{field, label, before, after}]`，指令以外改了的项，改前改后都写好）和 `prompt`（指令按行对比，`[{change, text}]`，`change` 是 `same`、`added`、`removed` 或 `skipped`）；没有这一版返回 404 |
 | POST | `/api/employees/{id}/history/{version}/restore` | 恢复到这一版：保存成新的一版，谁改的记为恢复，返回保存后的数字员工；和现在一样时不另记一版；没有这一版返回 404 |

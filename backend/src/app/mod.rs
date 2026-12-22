@@ -20,6 +20,7 @@ use std::sync::Arc;
 /// there, so only the service depends on the package that holds them.
 pub(crate) static ASSETS: std::sync::LazyLock<Assets> = std::sync::LazyLock::new(|| Assets {
     employees: janus_model::employee::seeds::EmployeeSeed::all(janus_assets::EMPLOYEE_FILES),
+    faces: janus_model::employee::faces::DefaultFace::all(janus_assets::FACES),
     pi: janus_assets::PI_FILES,
     sidecar: Sidecar {
         script: janus_assets::sidecar::SCRIPT,

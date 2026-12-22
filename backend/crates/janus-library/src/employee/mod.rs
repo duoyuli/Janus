@@ -23,6 +23,7 @@ use janus_base::util::check_id;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
 use janus_kernel::told::{Happened, Listener};
+use janus_model::employee::faces::{DefaultFace, picture_hash};
 use janus_model::employee::file::EmployeeFile;
 use janus_model::employee::seeds::EmployeeSeed;
 use janus_model::who::One;
@@ -62,7 +63,7 @@ pub struct Employee {
     pub propose_employees: bool,
     pub color: String,
     pub initials: String,
-    /// The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
+    /// The hash of its picture (`data/employees/<id>/avatar.png`); empty when it has none.
     pub avatar: String,
     /// When the person archived it: it is chosen for nothing until it is restored
     /// (`Library::archive_employee`). `None` for one at work.
@@ -246,10 +247,11 @@ impl Library {
     /// Write an employee's record, with a new version in its history when something changed
     /// (`edit` says who and why), and tell the app it changed: the `janus` command saves employees
     /// too, and the app shows each one's agent and model from what it last read. The version it
-    /// made, if any.
+    /// made, if any. One without a picture is given a default face here, whoever made it.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
     pub(crate) fn put_employee(&self, employee: &Employee, edit: &Edit) -> Result<Option<i64>> {
-        let version = self.k.db.put_employee(employee, edit, now_ms())?;
+        let faced = if employee.avatar.is_empty() { self.with_face(employee)? } else { None };
+        let version = self.k.db.put_employee(faced.as_ref().unwrap_or(employee), edit, now_ms())?;
         let _ = self.k.changes.send(janus_kernel::Change::Employees);
         Ok(version)
     }
@@ -284,7 +286,7 @@ impl Library {
     pub(crate) fn save_employee_as(&self, input: &EmployeeInput, edit: &Edit) -> Result<Employee> {
         let employee = self.employee_of(input)?;
         self.put_employee(&employee, edit)?;
-        Ok(employee)
+        self.employee(&employee.id)
     }
 
     /// The digital employee `input` saves, checked; nothing written yet (`save_employee`).
@@ -362,37 +364,59 @@ impl Library {
         Ok(())
     }
 
-    /// Give a digital employee its own picture (`image`: the image file the person chose, base64,
-    /// in any still format a browser or the Mac offers), cropped to its largest centered square and
-    /// scaled down here, so every client sends the file as it is; or take it back to its initials
-    /// (`None`). The record keeps the picture's hash, so a client knows there is one and when it
-    /// changed.
+    /// Give a digital employee the picture the person chose (`image`: base64): a default face as it
+    /// is, or an image file in any still format a browser or the Mac offers, cropped to its largest
+    /// centered square and scaled down here, so every client sends the file as it is. The record
+    /// keeps the picture's hash, so a client knows when it changed.
     // @project-doc docs/domains/20261031-agents_and_employees.md#avatars
-    pub fn set_employee_avatar(&self, id: &str, image: Option<&str>) -> Result<Employee> {
+    pub fn set_employee_avatar(&self, id: &str, image: &str) -> Result<Employee> {
         use base64::Engine;
         check_id(id)?;
         let mut employee = self.employee(id)?;
-        let file = self.k.cfg.layout.employee_avatar(id);
-        match image {
-            Some(data) => {
-                let data = data.split_once(";base64,").map_or(data, |(_, d)| d).trim();
-                let bytes = base64::engine::general_purpose::STANDARD.decode(data).context("头像不是有效的 base64")?;
-                if bytes.len() > MAX_AVATAR_SOURCE_BYTES {
-                    bail!("图片超过 {} MB", MAX_AVATAR_SOURCE_BYTES / 1024 / 1024);
-                }
-                let bytes = square_png(&bytes)?;
-                janus_base::util::write_whole(&file, &bytes)?;
-                employee.avatar = avatar_hash(&bytes);
-                self.put_employee(&employee, &Edit::user())?;
-                Ok(employee)
-            }
-            None => {
-                janus_base::layout::remove(&file);
-                employee.avatar = String::new();
-                self.put_employee(&employee, &Edit::user())?;
-                Ok(employee)
-            }
+        let data = image.split_once(";base64,").map_or(image, |(_, d)| d).trim();
+        let mut bytes = base64::engine::general_purpose::STANDARD.decode(data).context("头像不是有效的 base64")?;
+        if bytes.len() > MAX_AVATAR_SOURCE_BYTES {
+            bail!("图片超过 {} MB", MAX_AVATAR_SOURCE_BYTES / 1024 / 1024);
         }
+        if !self.faces().iter().any(|f| f.png == bytes) {
+            bytes = square_png(&bytes)?;
+        }
+        janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(id), &bytes)?;
+        employee.avatar = picture_hash(&bytes);
+        self.put_employee(&employee, &Edit::user())?;
+        Ok(employee)
+    }
+
+    /// The default faces, in the order they are given and shown to choose from.
+    pub fn faces(&self) -> &'static [DefaultFace] {
+        &self.k.assets.faces
+    }
+
+    /// Digital employee `employee`, which has no picture, with one: the default it came from has
+    /// its own, anyone else gets the default face the fewest employees have. `None` when this build
+    /// has no faces.
+    fn with_face(&self, employee: &Employee) -> Result<Option<Employee>> {
+        let mut faced = employee.clone();
+        let from = employee.seed.as_ref().map(|s| s.id.as_str());
+        if let Some(default) = self.k.assets.employees.iter().find(|d| from == Some(d.file.id.as_str())) {
+            self.ship_avatar(default, &mut faced)?;
+            return Ok(Some(faced));
+        }
+        let taken: Vec<String> = self.k.db.list::<Employee>()?.into_iter().map(|e| e.avatar).collect();
+        let Some(face) = self.faces().iter().min_by_key(|f| taken.iter().filter(|t| **t == f.hash).count()) else {
+            return Ok(None);
+        };
+        janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(&faced.id), face.png)?;
+        faced.avatar = face.hash.clone();
+        Ok(Some(faced))
+    }
+
+    /// Give every digital employee without a picture one: those from before each had one.
+    pub fn give_faces(&self) -> Result<()> {
+        for employee in self.k.db.list::<Employee>()?.into_iter().filter(|e| e.avatar.is_empty()) {
+            self.put_employee(&employee, &Edit::by(Editor::Default))?;
+        }
+        Ok(())
     }
 
     /// The digital employee's picture, if it has one.
@@ -473,8 +497,8 @@ impl Library {
                 }
             }
             // The picture follows the same rule: one the person never changed (or one from before
-            // default employees had pictures) becomes this build's; one they chose or removed stays.
-            let shipped = avatar_hash(default.avatar);
+            // default employees had pictures) becomes this build's; one they chose stays.
+            let shipped = picture_hash(default.avatar);
             let given = employee.seed.as_ref().and_then(|s| s.avatar.clone()).unwrap_or_default();
             if given != shipped && (employee.avatar == given || employee.avatar == shipped) {
                 self.ship_avatar(default, &mut employee)?;
@@ -490,7 +514,7 @@ impl Library {
     /// Give a default employee the picture this build ships, recording it as the one it was given.
     fn ship_avatar(&self, default: &EmployeeSeed, employee: &mut Employee) -> Result<()> {
         janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(&default.file.id), default.avatar)?;
-        let hash = avatar_hash(default.avatar);
+        let hash = picture_hash(default.avatar);
         employee.avatar = hash.clone();
         if let Some(seed) = employee.seed.as_mut() {
             seed.avatar = Some(hash);
@@ -569,11 +593,6 @@ pub(crate) fn square_png(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 
-fn avatar_hash(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    janus_base::util::hex(&Sha256::digest(bytes)[..8])
-}
-
 /// The hash a default text is remembered by: the first 16 hex digits of its SHA-256.
 pub(crate) fn text_hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
@@ -597,7 +616,7 @@ pub struct Face {
     pub name: String,
     pub color: String,
     pub initials: String,
-    /// The hash of its picture; empty shows the initials.
+    /// The hash of its picture; empty when it has none.
     pub avatar: String,
     /// What an Agent itself runs on, whose logo is its tile; left out for a digital employee.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -676,31 +695,28 @@ mod seed_tests {
     }
 
     /// A digital employee's picture: any still image file is taken and cropped to its centered
-    /// square on the server; it survives editing the employee, goes back to the initials when removed,
-    /// and goes with the employee.
+    /// square on the server; it survives editing the employee and goes with the employee.
     #[test]
     fn a_employee_keeps_its_own_picture() {
         use base64::Engine;
         let (app, dir) = app("avatar");
         let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
         app.save_employee(&janus_base::testkit::input(json!({ "id": "pic", "name": "画像" }))).unwrap();
-        assert_eq!(employee(&app, "pic").unwrap()["avatar"], "", "a new employee shows its initials");
-        assert!(app.employee_avatar("pic").unwrap().is_none());
 
         let wide = picture(400, 100, image::ImageFormat::Jpeg);
-        assert!(app.set_employee_avatar("pic", Some(&b64(b"GIF89a not a picture"))).is_err(), "only an image");
+        assert!(app.set_employee_avatar("pic", &b64(b"GIF89a not a picture")).is_err(), "only an image");
         assert!(
-            app.set_employee_avatar("pic", Some(&b64(&vec![0xff; MAX_AVATAR_SOURCE_BYTES + 1]))).is_err(),
+            app.set_employee_avatar("pic", &b64(&vec![0xff; MAX_AVATAR_SOURCE_BYTES + 1])).is_err(),
             "not too large"
         );
-        assert!(app.set_employee_avatar("nobody", Some(&b64(&wide))).is_err(), "only an existing employee");
-        assert!(app.set_employee_avatar("../x", Some(&b64(&wide))).is_err(), "an id that leaves its folder");
+        assert!(app.set_employee_avatar("nobody", &b64(&wide)).is_err(), "only an existing employee");
+        assert!(app.set_employee_avatar("../x", &b64(&wide)).is_err(), "an id that leaves its folder");
 
         // A wide JPEG becomes a square PNG of its middle: both halves, red on the left.
-        let saved = app.set_employee_avatar("pic", Some(&format!("data:image/jpeg;base64,{}", b64(&wide)))).unwrap();
+        let saved = app.set_employee_avatar("pic", &format!("data:image/jpeg;base64,{}", b64(&wide))).unwrap();
         let png = app.employee_avatar("pic").unwrap().unwrap();
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-        assert_eq!(saved.avatar, avatar_hash(&png));
+        assert_eq!(saved.avatar, picture_hash(&png));
         let shown = image::load_from_memory(&png).unwrap().to_rgb8();
         assert_eq!(shown.dimensions(), (AVATAR_SIDE, AVATAR_SIDE));
         assert!(
@@ -708,15 +724,12 @@ mod seed_tests {
             "the centered square"
         );
         for format in [image::ImageFormat::Png, image::ImageFormat::Gif, image::ImageFormat::WebP] {
-            assert!(app.set_employee_avatar("pic", Some(&b64(&picture(30, 60, format)))).is_ok(), "{format:?}");
+            assert!(app.set_employee_avatar("pic", &b64(&picture(30, 60, format))).is_ok(), "{format:?}");
         }
-        app.set_employee_avatar("pic", Some(&b64(&wide))).unwrap();
+        app.set_employee_avatar("pic", &b64(&wide)).unwrap();
         app.save_employee(&janus_base::testkit::input(json!({ "id": "pic", "name": "改了名", "avatar": "" }))).unwrap();
         assert_eq!(employee(&app, "pic").unwrap()["avatar"], json!(saved.avatar), "editing keeps the picture");
 
-        assert_eq!(app.set_employee_avatar("pic", None).unwrap().avatar, "");
-        assert!(app.employee_avatar("pic").unwrap().is_none() && !app.k.cfg.layout.employee_avatar("pic").exists());
-        app.set_employee_avatar("pic", Some(&b64(&wide))).unwrap();
         app.delete_employee("pic").unwrap();
         assert!(
             app.k.cfg.layout.employee_paths("pic").iter().all(|p| !p.exists()),
@@ -725,9 +738,38 @@ mod seed_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// No digital employee goes without a picture: a new one, whoever makes it, gets the default
+    /// face the fewest have, and so does one from before there were any. The person can choose
+    /// another, which is kept as it is, so it counts as theirs.
+    #[test]
+    fn everyone_has_a_face() {
+        use base64::Engine;
+        let (app, dir) = app("faces");
+        let [one, two, three] = app.faces() else { panic!("three faces in tests") };
+        let make = |id: &str| app.save_employee(&janus_base::testkit::input(json!({ "id": id, "name": id }))).unwrap();
+        assert_eq!([make("a").avatar, make("b").avatar], [one.hash.clone(), two.hash.clone()], "each a different one");
+        assert_eq!(app.employee_avatar("b").unwrap().as_deref(), Some(two.png));
+
+        let chosen = base64::engine::general_purpose::STANDARD.encode(three.png);
+        assert_eq!(app.set_employee_avatar("a", &chosen).unwrap().avatar, three.hash, "a default face, as it is");
+        assert_eq!(make("c").avatar, one.hash, "the one free again");
+        assert_eq!(make("d").avatar, one.hash, "all taken alike: from the first");
+
+        let mut old = employee(&app, "c").unwrap();
+        old["avatar"] = json!("");
+        app.k.db.put_config(ConfigKind::Employee, "c", &old, 1).unwrap();
+        std::fs::remove_file(app.k.cfg.layout.employee_avatar("c")).unwrap();
+        app.give_faces().unwrap();
+        let given = employee(&app, "c").unwrap()["avatar"].as_str().unwrap().to_string();
+        assert!(!given.is_empty() && app.employee_avatar("c").unwrap().is_some(), "one from before is given one");
+        app.give_faces().unwrap();
+        assert_eq!(employee(&app, "c").unwrap()["avatar"], given, "once");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Default employees come with their pictures. A later build's picture replaces one the person never
-    /// changed (and is given to employees seeded before pictures existed); one they removed or replaced
-    /// with their own stays as they left it.
+    /// changed (and is given to employees seeded before pictures existed); one they replaced with their
+    /// own stays as they left it.
     #[test]
     fn default_employees_follow_their_shipped_pictures() {
         use base64::Engine;
@@ -736,7 +778,7 @@ mod seed_tests {
         for default in assets().employees.iter() {
             assert_eq!(
                 employee(&app, &default.file.id).unwrap()["avatar"],
-                json!(avatar_hash(default.avatar)),
+                json!(picture_hash(default.avatar)),
                 "{}",
                 default.file.id
             );
@@ -748,22 +790,24 @@ mod seed_tests {
         old["seed"].as_object_mut().unwrap().remove("avatar");
         app.k.db.put_config(ConfigKind::Employee, "qiu-bojun", &old, 1).unwrap();
         std::fs::remove_file(app.k.cfg.layout.employee_avatar("qiu-bojun")).unwrap();
-        // One the person took back to initials, one they gave their own picture.
-        app.set_employee_avatar("lei-jun", None).unwrap();
+        // One the person took the picture away from, as they once could; one they gave their own.
+        let mut bare = employee(&app, "lei-jun").unwrap();
+        bare["avatar"] = json!("");
+        app.k.db.put_config(ConfigKind::Employee, "lei-jun", &bare, 1).unwrap();
         let mine = picture(64, 64, image::ImageFormat::Png);
-        app.set_employee_avatar("zhang-yiming", Some(&base64::engine::general_purpose::STANDARD.encode(&mine)))
-            .unwrap();
+        app.set_employee_avatar("zhang-yiming", &base64::engine::general_purpose::STANDARD.encode(&mine)).unwrap();
         let mine = app.employee_avatar("zhang-yiming").unwrap();
 
         app.sync_seeds().unwrap();
+        app.give_faces().unwrap();
         let shipped =
-            |id: &str| avatar_hash(assets().employees.iter().find(|default| default.file.id == id).unwrap().avatar);
+            |id: &str| picture_hash(assets().employees.iter().find(|default| default.file.id == id).unwrap().avatar);
         assert_eq!(
             employee(&app, "qiu-bojun").unwrap()["avatar"],
             json!(shipped("qiu-bojun")),
             "an older employee gets its picture"
         );
-        assert_eq!(employee(&app, "lei-jun").unwrap()["avatar"], "", "a removed picture stays removed");
+        assert_eq!(employee(&app, "lei-jun").unwrap()["avatar"], json!(shipped("lei-jun")), "no one goes without");
         assert_eq!(app.employee_avatar("zhang-yiming").unwrap(), mine, "the person's own picture stays");
         let _ = std::fs::remove_dir_all(&dir);
     }

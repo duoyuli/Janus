@@ -23,6 +23,40 @@ pub const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     ("recruiter", include_str!("../employees/recruiter.md"), include_bytes!("../employees/recruiter.png")),
 ];
 
+/// The default faces, `faces/01.png` and on (256×256): what a digital employee without a picture of
+/// its own is given, in this order, and what the person can choose from. Made up, nobody real.
+// @project-doc docs/domains/20261031-agents_and_employees.md#avatars
+pub const FACES: &[&[u8]] = &[
+    include_bytes!("../faces/01.png"),
+    include_bytes!("../faces/02.png"),
+    include_bytes!("../faces/03.png"),
+    include_bytes!("../faces/04.png"),
+    include_bytes!("../faces/05.png"),
+    include_bytes!("../faces/06.png"),
+    include_bytes!("../faces/07.png"),
+    include_bytes!("../faces/08.png"),
+    include_bytes!("../faces/09.png"),
+    include_bytes!("../faces/10.png"),
+    include_bytes!("../faces/11.png"),
+    include_bytes!("../faces/12.png"),
+    include_bytes!("../faces/13.png"),
+    include_bytes!("../faces/14.png"),
+    include_bytes!("../faces/15.png"),
+    include_bytes!("../faces/16.png"),
+    include_bytes!("../faces/17.png"),
+    include_bytes!("../faces/18.png"),
+    include_bytes!("../faces/19.png"),
+    include_bytes!("../faces/20.png"),
+    include_bytes!("../faces/21.png"),
+    include_bytes!("../faces/22.png"),
+    include_bytes!("../faces/23.png"),
+    include_bytes!("../faces/24.png"),
+    include_bytes!("../faces/25.png"),
+    include_bytes!("../faces/26.png"),
+    include_bytes!("../faces/27.png"),
+    include_bytes!("../faces/28.png"),
+];
+
 /// Janus's launcher for Pi (`janus-pi`, run in place of `pi`) and the scripts it runs, written into
 /// Pi's version directory when Pi is installed: name, text, and whether it is run itself.
 pub const PI_FILES: &[(&str, &str, bool)] = &[

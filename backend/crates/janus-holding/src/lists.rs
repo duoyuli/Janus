@@ -201,7 +201,7 @@ impl Holding {
 
     /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken
     /// but for those who left, each with the picture its digital employee has now (`pictures`, by id; one deleted since
-    /// shows its initials); while a goal waits to be set up, whom it was given to.
+    /// has no picture); while a goal waits to be set up, whom it was given to.
     pub(crate) fn people_of(&self, snapshot: &Value, pictures: &HashMap<String, String>) -> Vec<Face> {
         let Some(members) = snapshot["members"].as_array() else {
             let who = Who::deserialize(&snapshot["who"]).ok();

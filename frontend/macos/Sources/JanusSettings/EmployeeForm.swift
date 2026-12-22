@@ -27,7 +27,7 @@ struct EmployeeForm: View {
                 Button(L.text("换头像")) { face = true }
                     .buttonStyle(.line).controlSize(.small)
                     .help(L.text("选颜色或图片，也可以把图片拖到头像上"))
-                    .popover(isPresented: $face, width: Popover.width) { FacePicker(store: store, edit: edit) { face = false } }
+                    .popover(isPresented: $face, width: Popover.width) { FacePicker(store: store, agents: agents, edit: edit) { face = false } }
                 HStack(spacing: 8) {
                     Text(L.text("分组")).foregroundStyle(Color.dim)
                     GroupField(groups: store.employeeGroups.filter { !$0.isEmpty }, group: text("group"))
@@ -236,6 +236,7 @@ private struct GroupField: View {
 /// A digital employee's face as it stands in the form, and the same to click and to drop a picture on.
 struct EditedFace: View {
     let store: AppStore
+    let agents: AgentsStore
     let edit: EmployeeEdit
     let size: CGFloat
     @Local private var open = false
@@ -245,27 +246,52 @@ struct EditedFace: View {
             .buttonStyle(.plain).hoverable(Face.radius(size))
             .help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
             .dropDestination(for: URL.self) { urls, _ in edit.take(urls.first, store) }
-            .popover(isPresented: $open, width: Popover.width) { FacePicker(store: store, edit: edit) { open = false } }
+            .popover(isPresented: $open, width: Popover.width) { FacePicker(store: store, agents: agents, edit: edit) { open = false } }
     }
 
-    private var person: Person {
-        // Without an id a saved picture is not looked up: the pattern shows once it is taken off.
-        Person(id: edit.picture == .remove ? "" : edit.id, name: edit.draft["name"].str, color: edit.draft["color"].str)
-    }
+    private var person: Person { Person(id: edit.id, name: edit.draft["name"].str, color: edit.draft["color"].str) }
 
-    private var picture: NSImage? { if case .set(let data) = edit.picture { NSImage(data: data) } else { nil } }
+    private var picture: NSImage? { edit.picture.flatMap(NSImage.init(data:)) }
 }
 
-/// The color a digital employee is drawn in, and a picture of its own in place of that.
+/// The picture of a digital employee, a default face or one of the person's own, and the color it
+/// is told apart by where there is no room for a picture.
 private struct FacePicker: View {
     let store: AppStore
+    let agents: AgentsStore
     let edit: EmployeeEdit
     let close: () -> Void
 
     var body: some View {
-        let now = Hue.of(Person(id: edit.id, name: "", color: edit.draft["color"].str))
         VStack(alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 6), count: 7), spacing: 6) {
+                ForEach(agents.faces) { face in
+                    let now = edit.picture == face.data || edit.picture == nil && store.employee(edit.id)?.avatar == face.id
+                    Button {
+                        edit.picture = face.data
+                        close()
+                    } label: {
+                        Image(nsImage: face.image).resizable().frame(width: 40, height: 40)
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.field))
+                            .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.accent, lineWidth: now ? 2 : 0))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.text("默认头像"))
+                    .accessibilityAddTraits(now ? .isSelected : [])
+                }
+            }
+            Button(L.text("选择图片…")) {
+                close()
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.image]
+                panel.message = L.text("选张图片当头像，会裁成正方形")
+                if panel.runModal() == .OK { edit.take(panel.url, store) }
+            }
+            .buttonStyle(.line).controlSize(.small)
+            Divider()
             HStack(spacing: 4) {
+                let now = Hue.of(Person(id: edit.id, name: "", color: edit.draft["color"].str))
                 ForEach(Array(Hue.allCases.dropFirst()), id: \.self) { hue in
                     Button {
                         edit.draft["color"] = JSON(hue.hex)
@@ -281,33 +307,10 @@ private struct FacePicker: View {
                     .accessibilityAddTraits(hue == now ? .isSelected : [])
                 }
             }
-            Text(L.text("它的头像和界面上写到它的地方都用这个颜色。有图片时头像换成图片。")).font(.note).foregroundStyle(Color.faint)
+            Text(L.text("放不下头像的地方，用这个颜色认出它。")).font(.note).foregroundStyle(Color.faint)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Button(L.text("选择图片…")) {
-                    close()
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = [.image]
-                    panel.message = L.text("选张图片当头像，会裁成正方形")
-                    if panel.runModal() == .OK { edit.take(panel.url, store) }
-                }
-                if hasPicture {
-                    Button(L.text("移除图片")) {
-                        edit.picture = .remove
-                        close()
-                    }
-                }
-            }
-            .buttonStyle(.line).controlSize(.small)
         }
-    }
-
-    private var hasPicture: Bool {
-        switch edit.picture {
-        case .set: true
-        case .remove: false
-        case .unchanged: store.employee(edit.id).map { !$0.avatar.isEmpty } == true
-        }
+        .task { await agents.loadFaces() }
     }
 }
 
@@ -321,7 +324,7 @@ extension EmployeeEdit {
             store.show(L.text("这个文件不是图片"))
             return false
         }
-        picture = .set(data)
+        picture = data
         return true
     }
 }
@@ -343,7 +346,7 @@ package struct EmployeeEditor: View {
     package var body: some View {
         let unnamed = edit.draft["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
         SheetLayout(title: L.text("新建数字员工")) {
-            EditedFace(store: store, edit: edit, size: 40)
+            EditedFace(store: store, agents: agents, edit: edit, size: 40)
         } content: {
             VStack(alignment: .leading, spacing: 18) {
                 if store.offersRecruiter(edit.draft), let recruiter = store.employee(AppStore.recruiter) {

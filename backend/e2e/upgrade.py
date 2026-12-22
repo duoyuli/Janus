@@ -659,7 +659,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             if was_key in b:
                 b[key] = b.pop(was_key)
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
-        # `resources`, version 16 added `avatar` (empty: no picture), version 25 `group` and version
+        # `resources`, version 16 added `avatar` (empty, given a default face at the start), version 25 `group` and version
         # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent
         # `agent` (it was `connection`; checked below). `unavailable`, `permLabel`, `setupLine`,
         # `leadChoice` (an older service's `canLead`), `memberChoice`, `displayInit` (`displayInitials`
@@ -670,7 +670,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
                    "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets", "archived")
         differ = {k: (b.get(k), t.get(k)) for k in {**b, **t} if k not in changed and b.get(k) != t.get(k)}
         check(not differ, f"自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变{differ or ''}")
-        check("resources" not in t and t.get("avatar") == "" and t.get("archived") is False, "数字员工不再带选的资源，没有头像（显示文字），没有归档")
+        check("resources" not in t and t.get("avatar") and t.get("archived") is False, "数字员工不再带选的资源，分到一张默认头像，没有归档")
         agents = {c["id"]: c for c in setup["agents"]}
         if custom:
             check(t["agent"] == "", "绑定「自定义命令」Agent 的数字员工改为没有绑定 Agent")

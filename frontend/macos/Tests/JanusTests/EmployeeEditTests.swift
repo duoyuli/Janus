@@ -19,7 +19,7 @@ struct EmployeeEditTests {
         #expect(edit.dirty)
         edit.settle()
         #expect(!edit.dirty && edit.draft["duty"] == "写代码", "let go: the form is the record again")
-        edit.picture = .remove
+        edit.picture = Data([1])
         #expect(edit.dirty, "a picture chosen is a change too")
         edit.settle(["id": "r", "name": "林舟", "duty": "审代码"])
         #expect(!edit.dirty && edit.draft["duty"] == "审代码")

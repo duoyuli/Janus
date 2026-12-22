@@ -176,6 +176,7 @@ pub async fn main() -> Result<()> {
     let app = App::new(db, cfg);
     app.recover()?;
     app.library.sync_seeds()?;
+    app.library.give_faces()?;
     app.library.settle_clones()?;
     app.sessions.reset_stale_checks()?;
     app.sessions.check_outdated_agents()?;

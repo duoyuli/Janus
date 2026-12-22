@@ -2,8 +2,8 @@ import AppKit
 import JanusBase
 import SwiftUI
 
-/// Someone's face: a digital employee's own picture when they have one, else a small pattern in
-/// their color, always the same for the same person; an Agent itself is its kind's mark on grey.
+/// Someone's face: a digital employee's picture when they have one, else head and shoulders in
+/// their color; an Agent itself is its kind's mark on grey.
 package struct Face: View {
     let person: Person
     let size: CGFloat
@@ -33,7 +33,7 @@ package struct Face: View {
         } else if let image = picture ?? avatarImage(person.id) {
             Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
         } else {
-            PixelFace(seed: person.id, color: Hue.of(person).color)
+            Silhouette(color: Hue.of(person).color)
         }
     }
 
@@ -41,33 +41,17 @@ package struct Face: View {
     package static func radius(_ size: CGFloat) -> CGFloat { size * 0.22 }
 }
 
-/// Five by five squares, mirrored left to right, drawn from the person's id.
-struct PixelFace: View {
-    let seed: String
+/// Head and shoulders in the person's color: someone who has no picture.
+private struct Silhouette: View {
     let color: Color
 
     var body: some View {
-        let on = Self.pattern(seed)
         Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color.opacity(0.24)))
-            let unit = size.width / 9
-            var squares = Path()
-            for i in on.indices where on[i] {
-                squares.addRect(CGRect(x: unit * CGFloat(2 + i % 5), y: unit * CGFloat(2 + i / 5), width: unit * 1.02, height: unit * 1.02))
-            }
-            // Filled at once, and a hair over a unit each, so neighbours leave no seam between them.
-            context.fill(squares, with: .color(color))
-        }
-    }
-
-    static func pattern(_ seed: String) -> [Bool] {
-        var h = Hue.seed(seed + "j7")
-        return (0..<5).flatMap { _ in
-            let half = (0..<3).map { _ in
-                h = (h ^ (h >> 13)) &* 1_540_483_477
-                return (h >> 7) % 100 < 56
-            }
-            return [half[0], half[1], half[2], half[1], half[0]]
+            let u = size.width
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(color.opacity(0.2)))
+            var person = Path(ellipseIn: CGRect(x: u * 0.33, y: u * 0.2, width: u * 0.34, height: u * 0.34))
+            person.addEllipse(in: CGRect(x: u * 0.17, y: u * 0.61, width: u * 0.66, height: u * 0.66))
+            context.fill(person, with: .color(color))
         }
     }
 }

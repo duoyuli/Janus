@@ -373,7 +373,7 @@ extension EnvironmentValues {
     }
 
     /// An employee's own picture by its id, as `Avatar` shows it; given by each window's root
-    /// (`AvatarImages`). Without it, avatars show initials.
+    /// (`AvatarImages`). Without it, avatars are silhouettes.
     package var avatarImage: @MainActor (String) -> NSImage? {
         get { self[AvatarImageKey.self] }
         set { self[AvatarImageKey.self] = newValue }

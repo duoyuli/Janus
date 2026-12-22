@@ -814,7 +814,7 @@
 "数字员工头像" = "Digital employee avatar";
 "选择图片…" = "Choose Image…";
 "选张图片当头像，会裁成正方形" = "Choose an image for the avatar; it's cropped to a square";
-"移除图片" = "Remove Image";
+"默认头像" = "Default Face";
 "这个文件不是图片" = "This file is not an image";
 "发送消息" = "Send Messages";
 "⌘↩ 发送" = "⌘↩ Sends";
@@ -1787,7 +1787,7 @@
 "聊着聊着帮你设计新的人，你看过、勾选后才创建" = "Designs new employees as you talk; they are created once you've looked and ticked them";
 "只用来归类，负责人看不到" = "Only for sorting; the lead doesn't see it";
 "新的分组" = "New Group";
-"它的头像和界面上写到它的地方都用这个颜色。有图片时头像换成图片。" = "Its avatar and its name use this color. A picture takes the avatar's place.";
+"放不下头像的地方，用这个颜色认出它。" = "Where there is no room for its picture, this color tells it apart.";
 "干活的程序。每个都在自己的隔离目录里运行，不影响你本机的配置。" = "The programs that do the work. Each runs in its own isolated folder and leaves your own settings alone.";
 "还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。" = "No Agent yet. Pick one below to bring over the settings and credentials you use on this Mac.";
 "再加一个" = "Add Another";

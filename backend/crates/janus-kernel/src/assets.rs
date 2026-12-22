@@ -2,6 +2,7 @@
 //! it in from `janus-assets` when it builds the kernel, so no part below the service depends on
 //! that package: changing a script or a default employee rebuilds only it and the service.
 
+use janus_model::employee::faces::DefaultFace;
 use janus_model::employee::seeds::EmployeeSeed;
 
 /// The files built into Janus that a part writes out or serves.
@@ -10,6 +11,8 @@ use janus_model::employee::seeds::EmployeeSeed;
 pub struct Assets {
     /// Today's default digital employees, read from their files.
     pub employees: Vec<EmployeeSeed>,
+    /// The default faces, for employees without a picture of their own.
+    pub faces: Vec<DefaultFace>,
     /// Pi's launcher and extensions, written into its version directory: (name, content,
     /// executable).
     pub pi: &'static [(&'static str, &'static str, bool)],

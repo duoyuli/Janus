@@ -3,7 +3,7 @@ import JanusWire
 
 /// Digital employees' own pictures, by employee id, as every `Avatar` shows them (`AppServices.avatars`,
 /// handed to the views as `EnvironmentValues.avatarImage`). An employee whose record
-/// has no `avatar` shows its initials; one that has gets its picture loaded once per version (the
+/// has no `avatar` is a silhouette in its color; one that has gets its picture loaded once per version (the
 /// record holds the picture's hash), whenever the employees are read
 /// (docs/domains/20261031-agents_and_employees.md#avatars).
 @Observable @MainActor

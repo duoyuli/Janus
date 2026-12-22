@@ -240,7 +240,7 @@ private struct EmployeePage: View {
 
     private func head(_ edit: EmployeeEdit, _ history: EmployeeHistory) -> some View {
         HStack(spacing: 14) {
-            if employee.archived { Face(employee.person, size: 48).opacity(0.6) } else { EditedFace(store: store, edit: edit, size: 48) }
+            if employee.archived { Face(employee.person, size: 48).opacity(0.6) } else { EditedFace(store: store, agents: agents, edit: edit, size: 48) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(employee.name).font(.ui(20, .semibold)).lineLimit(1)
                 HStack(spacing: 0) {

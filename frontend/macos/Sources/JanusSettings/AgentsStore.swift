@@ -30,6 +30,9 @@ package final class AgentsStore {
     /// 招聘顾问's suggestions for the list (`GET /api/employees/tidy`); null while there are none.
     package var tidy: JSON = .null
 
+    /// The default faces a picture can be chosen from, once the picker asked for them.
+    private(set) var faces: [Face] = []
+
     package init(root: AppStore) {
         self.root = root
         api = root.api
@@ -131,11 +134,7 @@ package final class AgentsStore {
             let picture = edit.picture
             edit.settle(root.employee(id)?.json ?? saved)
             do {
-                switch picture {
-                case .set(let image): try await setAvatar(id, image: image)
-                case .remove: try await setAvatar(id, image: nil)
-                case .unchanged: break
-                }
+                if let picture { try await setAvatar(id, image: picture) }
             } catch {
                 edit.picture = picture
                 throw error
@@ -257,12 +256,29 @@ package final class AgentsStore {
         root.show(L.text("已恢复到第 \(version) 版"))
     }
 
-    /// Give a digital employee its own picture (the image file as chosen; the service crops it
-    /// square), or take it back to its initials.
-    package func setAvatar(_ employee: String, image: Data?) async throws {
-        let path = "/api/employees/\(API.q(employee))/avatar"
-        if let image { _ = try await api.put(path, ["data": JSON(image.base64EncodedString())]) } else { try await api.delete(path) }
+    /// Give a digital employee the picture chosen: a default face, or an image file, which the
+    /// service crops square.
+    package func setAvatar(_ employee: String, image: Data) async throws {
+        _ = try await api.put("/api/employees/\(API.q(employee))/avatar", ["data": JSON(image.base64EncodedString())])
         await root.loadSetup()
+    }
+
+    /// Read the default faces, once: they come with the app.
+    func loadFaces() async {
+        guard faces.isEmpty, let hashes = try? await api.get("/api/faces")["faces"].array.map(\.str) else { return }
+        let api = api
+        let read = await withTaskGroup(of: (Int, Data?).self) { group in
+            for (n, hash) in hashes.enumerated() { group.addTask { (n, try? await api.data("/api/faces/\(API.q(hash))")) } }
+            return await group.reduce(into: [Int: Data]()) { $0[$1.0] = $1.1 }
+        }
+        // One that did not come through is asked for again with the rest next time.
+        guard read.count == hashes.count else { return }
+        faces = hashes.indices.compactMap { n in read[n].flatMap { data in NSImage(data: data).map { Face(id: hashes[n], data: data, image: $0) } } }
+    }
+
+    /// A default face to choose.
+    struct Face: Identifiable {
+        let id: String, data: Data, image: NSImage
     }
 
     /// Take (`adopt`) or decline the newer default text of a field the person edited on a default

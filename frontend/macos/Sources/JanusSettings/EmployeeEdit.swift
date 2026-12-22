@@ -7,15 +7,10 @@ import JanusWire
 /// typed stays while the person looks at someone else; the sheet of a new one has its own.
 @Observable @MainActor
 package final class EmployeeEdit {
-    enum Picture: Equatable {
-        case unchanged
-        case set(Data)
-        case remove
-    }
-
     package private(set) var original: JSON
     package var draft: JSON
-    var picture = Picture.unchanged
+    /// The picture chosen in place of the one it has: a default face or an image file.
+    var picture: Data?
     /// What the server says of the draft (`POST /api/employees/draft`): whether it may lead, its
     /// Agent's controls with the draft's values, and someone much like it.
     package var judged: JSON = .null
@@ -27,7 +22,7 @@ package final class EmployeeEdit {
     }
 
     package var id: String { draft["id"].str }
-    package var dirty: Bool { draft != original || picture != .unchanged }
+    package var dirty: Bool { draft != original || picture != nil }
 
     /// The record was read again: what was not changed here takes its new value, what was stays.
     func follow(_ now: JSON) {
@@ -42,7 +37,7 @@ package final class EmployeeEdit {
     func settle(_ now: JSON? = nil) {
         if let now { original = now }
         draft = original
-        picture = .unchanged
+        picture = nil
     }
 
 }

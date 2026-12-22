@@ -6,6 +6,7 @@ use crate::Library;
 use janus_base::util::now_ms;
 use janus_kernel::Config;
 use janus_kernel::assets::Assets;
+use janus_model::employee::faces::DefaultFace;
 use janus_store::ConfigKind;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -41,10 +42,11 @@ pub fn people(library: &Library, employees: &[(&str, bool)]) {
 }
 
 /// The files built into Janus as these tests need them: today's default employees, read from their
-/// files (`janus_model::testkit::default_employees`).
+/// files (`janus_model::testkit::default_employees`), and three default faces.
 pub fn assets() -> &'static Assets {
     static ASSETS: LazyLock<Assets> = LazyLock::new(|| Assets {
         employees: janus_model::testkit::default_employees().to_vec(),
+        faces: DefaultFace::all(&[b"face 1", b"face 2", b"face 3"]),
         ..Default::default()
     });
     &ASSETS

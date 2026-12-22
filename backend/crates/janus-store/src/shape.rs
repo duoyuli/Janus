@@ -35,7 +35,7 @@ pub const SHAPES: &[Shape] = &[
             "proposeEmployees",
             "color",
             "initials",
-            // The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
+            // The hash of its picture (`data/employees/<id>/avatar.png`); empty until the start that gives it one.
             "avatar",
         ],
         // Default employees remember which default they came from (see `agents::sync_seeds`); an

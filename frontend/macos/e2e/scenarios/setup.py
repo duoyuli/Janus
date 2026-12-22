@@ -321,7 +321,8 @@ def setup_editors(ctx, c):
         ctx.app.do(cmd, f"shot {shot}", "close-sheet")
         c(_drawn(ctx, shot), f"应用：MCP 编辑器 {cmd} 画出来了")
     # Digital employees' pictures: the default ones come with theirs; one of your own, cropped
-    # and scaled by the app, replaces it; removing it shows the initials again.
+    # and scaled by the service, replaces it. Whoever is made without one is given a default face,
+    # and can have another.
     defaults = {"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"}
     st = ctx.app.until(lambda s: defaults <= set(s.get("avatars") or {}), "应用读到默认数字员工的头像", "reload")
     c(all(st["avatars"][r] == 256 for r in defaults), f"应用：7 位默认数字员工都带着 256 像素的头像（{st['avatars']}）")
@@ -343,9 +344,15 @@ def setup_editors(ctx, c):
       "应用：共享资料在单独的表单里编辑，不打开项目设置（shared-context-editor.png）")
     ctx.app.do("close-sheet")
     c(_drawn(ctx, "employee-editor"), "应用：数字员工编辑器画出来了")
-    st = ctx.app.do("avatar qiu-bojun none")
-    code, _ = ctx.api_error("GET", "/api/employees/qiu-bojun/avatar")
-    c(code == 404 and "qiu-bojun" not in (st.get("avatars") or {}), f"移除头像后回到文字头像（{code}）")
+    faces = ctx.api("GET", "/api/faces")["faces"]
+    made = ctx.api("POST", "/api/setup/employees", {"id": "e2e-faced", "name": "新来的"})
+    st = ctx.app.until(lambda s: "e2e-faced" in (s.get("avatars") or {}), "应用读到新数字员工的头像", "reload")
+    c(len(faces) == 28 and made["avatar"] in faces and st["avatars"]["e2e-faced"] == 256, f"新建的数字员工分到一张默认头像（{len(faces)} 张里的 {made['avatar']}）")
+    other = next(f for f in faces if f != made["avatar"])
+    _, png, _ = ctx.api("GET", f"/api/faces/{other}", raw=True)
+    changed = ctx.api("PUT", "/api/employees/e2e-faced/avatar", {"data": base64.b64encode(png).decode()})
+    c(changed["avatar"] == other, "可以换成另一张默认头像，原样保存")
+    ctx.api("DELETE", "/api/setup/employees/e2e-faced")
     # A project's settings, and a team preset's sheet from Settings › 数字员工和团队.
     st = ctx.app.do("project setup", "shot project-editor")
     c(st["sheet"] == "project:setup" and _drawn(ctx, "project-editor"), "应用：项目的设置画出来了（project-editor.png）")

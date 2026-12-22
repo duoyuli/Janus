@@ -328,12 +328,11 @@ package final class Snapshots {
                 store.editAgent(.new(kind: args.dropFirst().first ?? "codex", auth: args.dropFirst(2).first, template: args.dropFirst(3).first == "template"))
             } else { store.editAgent(.existing(arg)) }
         // A digital employee's picture from an image file, cropped and saved the way the editor
-        // does: `avatar <employee> <path>`, or `avatar <employee> none` to take it back to the initials.
+        // does: `avatar <employee> <path>`.
         case "avatar":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2 {
-                let image = p[1] == "none" ? nil : try? Data(contentsOf: URL(fileURLWithPath: p[1]))
-                if p[1] == "none" || image != nil { try? await agents.setAvatar(p[0], image: image) }
+                if let image = try? Data(contentsOf: URL(fileURLWithPath: p[1])) { try? await agents.setAvatar(p[0], image: image) }
             }
         // The open chat's proposal of digital employees, driven as the person does:
         // `proposal-open` opens the sheet, `proposal-edit <n>` clicks employee n on the card (the

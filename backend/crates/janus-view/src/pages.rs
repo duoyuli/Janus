@@ -79,7 +79,7 @@ impl Pages {
         };
         if let Some(timeline) = &mut view.timeline {
             for person in timeline.tracks.iter_mut().map(|t| &mut t.person).filter(|p| !p.employee.is_empty()) {
-                // One deleted since shows its initials.
+                // One deleted since has no picture.
                 person.avatar = self.k.db.get::<Employee>(&person.employee)?.map(|e| e.avatar).unwrap_or_default();
             }
         }

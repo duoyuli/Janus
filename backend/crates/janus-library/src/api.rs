@@ -71,10 +71,9 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/employee-groups/bind", post(bind_employee_group))
         .route("/api/employees/{id}/bind", post(bind_employee))
         .route("/api/employees/{id}/history/{version}/restore", post(restore_employee))
-        .route(
-            "/api/employees/{id}/avatar",
-            get(employee_avatar).put(set_employee_avatar).delete(remove_employee_avatar),
-        )
+        .route("/api/employees/{id}/avatar", get(employee_avatar).put(set_employee_avatar))
+        .route("/api/faces", get(faces))
+        .route("/api/faces/{hash}", get(face))
         .route("/api/employees/stats", get(employee_stats))
         .route("/api/projects/{id}/shared-context/draft", post(shared_context_draft))
 }
@@ -473,7 +472,7 @@ async fn seed_choice(
     reply(library.seed_choice(&id, &c.field, c.adopt)?)
 }
 
-/// A digital employee's picture, PNG; 404 when it shows its initials.
+/// A digital employee's picture, PNG; 404 when it has none.
 async fn employee_avatar(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     match library.employee_avatar(&id)? {
         Some(png) => Ok(([(header::CONTENT_TYPE, "image/png")], png).into_response()),
@@ -493,12 +492,21 @@ async fn set_employee_avatar(
     UrlPath(id): UrlPath<String>,
     Body(a): Body<Avatar>,
 ) -> ApiResult {
-    reply(library.set_employee_avatar(&id, Some(&a.data))?)
+    reply(library.set_employee_avatar(&id, &a.data)?)
 }
 
-/// Take a digital employee back to its initials. Returns the employee.
-async fn remove_employee_avatar(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(library.set_employee_avatar(&id, None)?)
+/// The default faces a digital employee's picture can be chosen from: `{"faces": [hash]}`.
+async fn faces(State(library): State<Arc<Library>>) -> ApiResult {
+    let hashes: Vec<&str> = library.faces().iter().map(|f| f.hash.as_str()).collect();
+    reply(json!({ "faces": hashes }))
+}
+
+/// One default face, PNG.
+async fn face(State(library): State<Arc<Library>>, UrlPath(hash): UrlPath<String>) -> ApiResult {
+    match library.faces().iter().find(|f| f.hash == hash) {
+        Some(face) => Ok(([(header::CONTENT_TYPE, "image/png")], face.png).into_response()),
+        None => Err(ApiError::not_found("没有这个头像")),
+    }
 }
 
 /// A digital employee as an employee file, `text/markdown`, for export.

@@ -46,7 +46,7 @@ fn every_save_that_changes_an_employee_keeps_a_version() {
         out.into_inner()
     };
     use base64::Engine;
-    app.set_employee_avatar("a", Some(&base64::engine::general_purpose::STANDARD.encode(&png))).unwrap();
+    app.set_employee_avatar("a", &base64::engine::general_purpose::STANDARD.encode(&png)).unwrap();
     assert_eq!(app.k.db.employee_version("a").unwrap(), Some(5));
     // Deleting the agent unbinds its employees (`Happened::AgentGone`), a version of its own.
     app.agents.remove_agent("cx").unwrap();
@@ -147,7 +147,7 @@ fn an_earlier_version_is_put_back_as_a_new_one() {
         image::DynamicImage::ImageRgb8(image::RgbImage::new(4, 4)).write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
     };
-    let pictured = app.set_employee_avatar("a", Some(&base64::engine::general_purpose::STANDARD.encode(&png))).unwrap();
+    let pictured = app.set_employee_avatar("a", &base64::engine::general_purpose::STANDARD.encode(&png)).unwrap();
     let back = app.restore_employee("a", 1).unwrap().unwrap();
     assert_eq!((back.name.as_str(), back.prompt.as_str(), back.model.as_str()), ("A", "一\n二\n三", ""));
     assert_eq!(back.avatar, pictured.avatar, "the picture stays as it is now");
