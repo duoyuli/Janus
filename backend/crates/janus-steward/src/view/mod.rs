@@ -458,7 +458,6 @@ fn api_choice(k: crate::ApiKind, l: Lang) -> Value {
 
 pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
     match minutes {
-        1440 => tr!(l, "每天", "Daily"),
         60 => tr!(l, "每小时", "Hourly"),
         m if m % 60 == 0 => {
             let h = m / 60;
@@ -520,6 +519,7 @@ mod tests {
         use crate::store::activity::FollowUpClosedLog;
         use crate::store::activity::FollowUpLog;
         use crate::store::activity::FollowUpWas;
+        use crate::store::activity::NothingNewLog;
         use crate::store::activity::OrganizedLog;
         use crate::store::activity::PassedTo;
         use crate::store::activity::RelayedLog;
@@ -569,6 +569,7 @@ mod tests {
                 "Closed the follow-up \"call Bob\": done",
             ),
             (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
+            (ActivityData::NothingNew(NothingNewLog {}), "Looked: nothing new"),
             (ActivityData::Revisited(RevisitedLog { changed: 0 }), "Revisited the wiki: nothing needed changing"),
             (ActivityData::Revisited(RevisitedLog { changed: 2 }), "Revisited the wiki: 2 changes"),
             (

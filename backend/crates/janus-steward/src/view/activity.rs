@@ -27,6 +27,7 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             tr!(l, "关掉了跟进「{}」：{}", "Closed the follow-up \"{}\": {}", c.text, c.why)
         }
         ActivityData::Organized(o) => tr!(l, "归纳了 {} 条新内容", "Organized {} new items", o.count),
+        ActivityData::NothingNew(_) => tr!(l, "看过了，没有新内容", "Looked: nothing new"),
         ActivityData::Revisited(r) => match r.changed {
             0 => tr!(l, "回看了 Wiki：没有要改的", "Revisited the wiki: nothing needed changing"),
             n => tr!(l, "回看了 Wiki：改了 {n} 处", "Revisited the wiki: {n} changes"),
@@ -183,7 +184,7 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
         ActivityKind::Used => tr!(l, "资源库", "Library"),
         ActivityKind::Ran => "Shell".to_string(),
-        ActivityKind::Organized => return None,
+        ActivityKind::Organized | ActivityKind::NothingNew => return None,
     })
 }
 

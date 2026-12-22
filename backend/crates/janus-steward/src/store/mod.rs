@@ -10,7 +10,7 @@ pub mod tidy;
 pub mod wechat;
 pub mod wiki;
 
-use crate::store::activity::{Activity, ActivityData, ActivityKind, activity_of};
+use crate::store::activity::{Activity, ActivityData, ActivityKind, NothingNewLog, activity_of};
 use anyhow::Result;
 use janus_base::wire_enum;
 use janus_model::record::{Actor, RecordKind};
@@ -302,6 +302,14 @@ pub trait StewardDb {
     /// The latest activity row of `kind`.
     fn latest_activity(&self, kind: ActivityKind) -> Result<Option<Activity>>;
 
+    /// Note at `at` a look over what came in that found nothing, in place of the one before it:
+    /// a look every few minutes leaves one row, not a row each.
+    fn note_nothing_new(&self, at: i64) -> Result<()>;
+
+    /// When a look over what came in was last made, whether it found anything (`Organized`) or
+    /// not (`NothingNew`); none before the first.
+    fn last_look(&self) -> Result<Option<i64>>;
+
     /// Items that match `words` (`janus_base::search`), best first: a term in an item's title counts
     /// most, then in its summary, then in its text; among equals, the newest. With no words, the
     /// newest items. `since` keeps only those that happened after it.
@@ -590,6 +598,25 @@ impl StewardDb for Db {
                 activity_of,
             )
             .optional()?)
+    }
+
+    fn note_nothing_new(&self, at: i64) -> Result<()> {
+        let e = Activity::new(ActivityData::NothingNew(NothingNewLog {}), None, at);
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM steward_activity WHERE kind = ?1", params![e.kind().as_str()])?;
+        add_activity_in(&tx, &e)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn last_look(&self) -> Result<Option<i64>> {
+        let conn = self.conn();
+        Ok(conn.query_row(
+            "SELECT max(at) FROM steward_activity WHERE kind IN (?1, ?2)",
+            params![ActivityKind::Organized.as_str(), ActivityKind::NothingNew.as_str()],
+            |r| r.get(0),
+        )?)
     }
 
     fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
@@ -907,8 +934,8 @@ impl StewardDb for Db {
 
     fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         self.rows(
-            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind != ?1 ORDER BY at DESC, id DESC LIMIT ?2",
-            params![ActivityKind::Organized.as_str(), limit as i64],
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind NOT IN (?1, ?2) ORDER BY at DESC, id DESC LIMIT ?3",
+            params![ActivityKind::Organized.as_str(), ActivityKind::NothingNew.as_str(), limit as i64],
             activity_of,
         )
     }

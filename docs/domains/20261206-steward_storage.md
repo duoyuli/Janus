@@ -59,4 +59,5 @@
 | `ran` | `command`（命令的前 500 字）、`end`（`exited` 带 `code`，或 `signaled`、`timed_out`、`stopped`）、`ms`（用时）；前台运行命令后写，不带输出，见[管家：Shell](20261202-steward.md#shell) | 不能（命令已经执行） |
 | `tidy_looked` | `source`、`name`（文件夹的名字）、`plan`（提了方案时它的 id，没提为空）、`count`（几项）；归纳带上这个文件夹并成功后写，文件夹的间隔靠它判断 | 不能（方案在对话上方的条里执行或不用） |
 | `tidied` | `plan`、`source`、`path`、`title`、`done`（做了的每项，移到废纸篓的带 `trashed`：放到了哪里）、`skipped`（跳过的每项和原因） | 能：按相反的顺序还原，只在信息源还在、还是这个文件夹时；还原不了的项写进撤销的结果，留在这一行上（`done` 只剩它们）等再撤销 |
-| `organized` | `since`、`until`（这次归纳读到的条目收进时间，收集之后取）、`count` | 不能。只在归纳成功后写，下一次归纳从它的 `until` 之后读；「操作记录」不列它，取最新的操作记录时也不取（`Db::activity`） |
+| `organized` | `since`、`until`（这次归纳读到的条目收进时间，收集之后取）、`count` | 不能。只在归纳读到东西并且成功后写，下一次归纳从它的 `until` 之后读；「操作记录」不列它，取最新的操作记录时也不取（`Db::activity`） |
+| `nothing_new` | 无 | 不能。归纳时没有新条目、也没有到期的文件夹，没有唤醒模型；只留最新一行，用来算[下一次归纳](20261202-steward.md#next_look)。「操作记录」不列它 |

@@ -17,6 +17,7 @@ wire_enum! {
         FollowUpChanged = "follow_up_changed",
         FollowUpClosed = "follow_up_closed",
         Organized = "organized",
+        NothingNew = "nothing_new",
         Revisited = "revisited",
         Collected = "collected",
         Brief = "brief",
@@ -101,6 +102,12 @@ pub struct OrganizedLog {
     /// How many were new.
     pub count: usize,
 }
+
+/// A look over what came in found nothing to look at, so the agent was not woken: the look was
+/// made all the same, and the next is an interval after it. Only the newest is kept
+/// (`StewardDb::note_nothing_new`), and where the next look reads from stays `OrganizedLog::until`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NothingNewLog {}
 
 /// The steward revisited the wiki at night; the row is what says tonight's revisit was done.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -364,6 +371,7 @@ activity_data! {
     FollowUpChanged(FollowUpChangedLog),
     FollowUpClosed(FollowUpClosedLog),
     Organized(OrganizedLog),
+    NothingNew(NothingNewLog),
     Revisited(RevisitedLog),
     Collected(CollectedLog),
     Brief(BriefLog),

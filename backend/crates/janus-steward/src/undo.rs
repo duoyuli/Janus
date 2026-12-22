@@ -61,6 +61,7 @@ impl<'a> Undo<'a> {
             ActivityData::Tidied(t) => Undo::Tidied(t),
             ActivityData::Suggested(_)
             | ActivityData::Organized(_)
+            | ActivityData::NothingNew(_)
             | ActivityData::Brief(_)
             | ActivityData::Revisited(_)
             | ActivityData::Collected(_)

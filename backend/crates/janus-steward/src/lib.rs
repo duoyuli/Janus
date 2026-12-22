@@ -323,7 +323,7 @@ impl Settings {
     const NAME_MAX: usize = 20;
     /// The minutes the person can choose between organizing wakes, half an hour the default. A
     /// wake with nothing new calls no model.
-    pub const ORGANIZE_CHOICES: [u32; 8] = [15, 30, 60, 120, 240, 360, 480, 720];
+    pub const ORGANIZE_CHOICES: [u32; 9] = [15, 30, 60, 120, 240, 360, 480, 720, 1440];
 
     /// The times the nightly revisit can be at: each hour of the day.
     pub fn revisit_choices() -> impl Iterator<Item = DayMinute> {
@@ -565,11 +565,10 @@ pub struct StewardState {
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
     /// well: a brief that failed one day is asked for the next.
     pub(crate) failure: Mutex<HashMap<agent::work::Job, Failure>>,
-    /// When it last began to look over what came in, for the interval: none since the service
-    /// started or the interval changed, when the next look waits a whole interval. When the last
-    /// look went well and where the next starts reading are the last look's activity row
-    /// (`Organized`), not this.
-    pub(crate) organized: Mutex<Option<i64>>,
+    /// When it last began to look over what came in since the service started: a look that failed
+    /// leaves nothing else, and is tried again an interval after this (`next_look`). When the last
+    /// look was made and where the next starts reading are in the activity, kept over a restart.
+    pub(crate) look_tried: Mutex<Option<i64>>,
     /// The background's jobs, one at a time (`agent::back`).
     pub(crate) back: agent::back::Back,
     /// Whether the copies named with their kind were folded back since the service started
@@ -899,11 +898,6 @@ impl Steward {
             // What waited to go is not sent.
             self.k.db.forget_unsent_wechat_briefs()?;
         }
-        if ask.organize_minutes.is_some() {
-            // The next look is a whole interval from now; it reads from where the last one
-            // stopped all the same.
-            *self.state.organized.lock().unwrap() = Some(now_ms());
-        }
         for id in &turned_off {
             // Its drafts do not go, nor come back if the project is turned on again.
             self.k.db.decline_drafts_of(id, now_ms())?;
@@ -1010,7 +1004,7 @@ impl Steward {
         self.state.failure.lock().unwrap().clear();
         self.state.wiki_sync.forget();
         // Set up again, it starts afresh: the first look a month back, tonight's revisit.
-        *self.state.organized.lock().unwrap() = None;
+        *self.state.look_tried.lock().unwrap() = None;
         *self.state.revisit_checked.lock().unwrap() = None;
         self.steward_changed();
         Ok(json!({ "ok": true }))
