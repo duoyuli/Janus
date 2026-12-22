@@ -117,14 +117,14 @@ private func rows(_ list: [JSON]) -> [Served.Session.Row] {
     #expect(!SessionScroll.brief(rows([post(3, "result", by: "dev", open: true)])[0]), "opened, it stands apart")
 }
 
-/// A chat's changed files, each once with every change to it, the one changed last first.
-@Test func aChatsChangedFilesAreListedOnce() {
-    func file(_ path: String, _ added: Int, _ removed: Int, seq: Int) -> Served.Session.EditedFile {
-        Served.Session.EditedFile(["path": JSON(path), "added": JSON(added), "removed": JSON(removed), "changes": [["seq": JSON(seq), "index": 0]]])
-    }
-    let all = Served.Session.EditedFile.merged([file("a.md", 3, 1, seq: 4), file("b.md", 1, 0, seq: 5), file("a.md", 2, 2, seq: 8)])
-    #expect(all.map(\.path) == ["a.md", "b.md"])
-    #expect(all[0].added == 5 && all[0].removed == 3 && all[0].changes.map(\.seq) == [4, 8])
+/// A chat's changed files, as the server lists them.
+@Test func aChatsChangedFilesReadBack() {
+    let st = Served.Record(["sessions": ["member:lead": ["edited": [
+        ["path": "a.md", "added": 5, "removed": 3, "changes": [["seq": 4, "index": 0], ["seq": 8, "index": 1]]],
+        ["path": "b.md", "added": 1, "removed": 0, "changes": [["seq": 5, "index": 0]]]]]]])
+    let files = st.session(.member("lead")).edited
+    #expect(files.map(\.path) == ["a.md", "b.md"])
+    #expect(files[0].added == 5 && files[0].removed == 3 && files[0].changes == [.init(seq: 4, index: 0), .init(seq: 8, index: 1)])
 }
 
 // MARK: Out of quota, and who works on it

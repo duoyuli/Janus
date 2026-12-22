@@ -4,7 +4,7 @@
 //! conversation that any message reopens.
 
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
-use super::turns::{self, Row};
+use super::turns::{self, EditedFile, Row};
 use super::{RunState, SessionTurn, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
@@ -274,6 +274,8 @@ pub struct SessionView {
     pub retract: Option<Retract>,
     /// The conversation in turns (`turns`).
     pub rows: Vec<Row>,
+    /// In a chat, which has no diff of its own: the files its turns changed (`turns::edited_files`).
+    pub edited: Vec<EditedFile>,
 }
 
 /// What the conversations are drawn from besides the run's state: the events they show, by seq,
@@ -394,6 +396,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 pending: aside::pending(st, subtask, member, l),
                 requests,
                 retract,
+                edited: if f.chat { turns::edited_files(&rows) } else { vec![] },
                 rows,
                 events,
             },

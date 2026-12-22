@@ -910,6 +910,28 @@ fn edited(items: &[&Event], counts: &dyn Fn(i64, usize) -> (usize, usize)) -> Ve
     files
 }
 
+/// The files a conversation's turns changed, each once with every change to it, the one changed
+/// last first.
+pub fn edited_files(rows: &[Row]) -> Vec<EditedFile> {
+    let turns = rows.iter().filter_map(|r| match r {
+        Row::Edits { files, .. } => Some(files),
+        _ => None,
+    });
+    let mut out: Vec<EditedFile> = vec![];
+    for f in turns.flatten() {
+        let mut f = f.clone();
+        if let Some(i) = out.iter().position(|o| o.path == f.path) {
+            let before = out.remove(i);
+            f.added += before.added;
+            f.removed += before.removed;
+            f.changes.splice(0..0, before.changes);
+        }
+        out.push(f);
+    }
+    out.reverse();
+    out
+}
+
 /// The space above each row, after the row before it (`Gap`).
 fn gaps(rows: &mut [Row], evs: &[&Event]) {
     let opener = |seq: i64| evs.iter().find(|e| e.seq == seq).is_some_and(|e| role(e) == Role::Opener);

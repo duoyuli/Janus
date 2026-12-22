@@ -86,6 +86,46 @@ fn a_chat_always_takes_the_next_message() {
     assert_eq!(session(&log, "member:lead", false, false).composer, Composer::Converse);
 }
 
+/// A chat's changed files, each once over all its turns: every change to it, the lines added up,
+/// the one changed last first. A goal's sessions list none: its own diff has them.
+#[test]
+fn a_chats_changed_files_are_listed_once() {
+    let edit = |log: &mut Log, path: &str, old: &str, new: &str| {
+        log.add(ev("tool.call").actor("lead").data(json!({
+            "callId": format!("c{}", log.events.len()), "tool": "edit", "input": path, "status": "completed",
+            "diffs": [{ "path": path, "old": old, "new": new }],
+        })));
+        log.events.last().unwrap().seq
+    };
+    let mut log = chat_opened();
+    let first = edit(&mut log, "/c/a.md", "", "一\n二");
+    let other = edit(&mut log, "/c/b.md", "", "一");
+    log.add(
+        ev("user.message")
+            .actor("user")
+            .to("lead")
+            .text("再改")
+            .data(json!({ "id": "m2", "text": "再改", "delivery": "pending" })),
+    );
+    log.add(ev("message.delivered").to("lead").data(json!({ "ids": ["m2"] })));
+    let second = edit(&mut log, "/c/a.md", "二", "三");
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
+    let lead = session(&log, "member:lead", true, false);
+    let turns = lead.rows.iter().filter(|r| matches!(r, super::super::turns::Row::Edits { .. })).count();
+    assert_eq!(turns, 2, "in two turns");
+    let files: Vec<_> = lead
+        .edited
+        .iter()
+        .map(|f| (f.path.as_str(), f.added, f.removed, f.changes.iter().map(|c| c.seq).collect::<Vec<_>>()))
+        .collect();
+    assert_eq!(files, [("/c/a.md", 3, 1, vec![first, second]), ("/c/b.md", 1, 0, vec![other])]);
+
+    let mut goal = Log::default();
+    goal.add(ev("run.created").actor("user").data(json!({ "kind": "goal", "workdir": "/c" })));
+    edit(&mut goal, "/c/a.md", "", "一");
+    assert!(session(&goal, "member:lead", true, false).edited.is_empty());
+}
+
 /// A chat just started: its session is still opening, and the person can already write the first
 /// message, which waits for it.
 #[test]

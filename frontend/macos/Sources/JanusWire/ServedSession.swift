@@ -72,6 +72,8 @@ extension Served {
         package var requests: [(key: String, row: Int?)]
         /// The person's newest message here that Esc in an empty composer takes back.
         package var retract: Served.Session.Retract?
+        /// In a chat: every file its turns changed, each once, the one changed last first.
+        package let edited: [Served.Session.EditedFile]
 
         /// `evs`: the session's own events, picked out once for all sessions (`Served.Record.infos`).
         init(_ j: JSON, evs: [Event]) {
@@ -96,6 +98,7 @@ extension Served {
                                                            tone: $0.tone()) }
             requests = j["requests"].array.map { (key: $0["key"].str, row: $0["row"].int) }
             retract = Served.Session.Retract(j["retract"])
+            edited = j["edited"].array.map(Served.Session.EditedFile.init)
             mode = Served.Session.Mode(j["mode"])
         }
     }
@@ -201,25 +204,6 @@ extension Served.Session {
             added = j["added"].int ?? 0
             removed = j["removed"].int ?? 0
             changes = j["changes"].array.map { Change(seq: $0["seq"].int ?? 0, index: $0["index"].int ?? 0) }
-        }
-
-        private init(path: String, added: Int, removed: Int, changes: [Change]) {
-            self.path = path
-            self.added = added
-            self.removed = removed
-            self.changes = changes
-        }
-
-        /// The files of several turns, each once with every change to it, the ones changed last first.
-        package static func merged(_ files: [EditedFile]) -> [EditedFile] {
-            var order: [String] = [], all: [String: EditedFile] = [:]
-            for f in files {
-                let had = all[f.path]
-                order.removeAll { $0 == f.path }
-                order.append(f.path)
-                all[f.path] = EditedFile(path: f.path, added: f.added + (had?.added ?? 0), removed: f.removed + (had?.removed ?? 0), changes: (had?.changes ?? []) + f.changes)
-            }
-            return order.reversed().compactMap { all[$0] }
         }
     }
 

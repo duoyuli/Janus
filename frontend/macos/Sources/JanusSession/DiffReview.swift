@@ -230,7 +230,7 @@ struct ChangesPane: View {
             // Another diff is another review, with its own files open.
             .id(output.path)
         } else {
-            let files = run.isChat ? edited : []
+            let files = st.session(.member("lead")).edited
             PanelScroll {
                 place
                 if files.isEmpty { EmptyNote(run.isChat ? L.text("它用编辑工具改的文件会显示在这里。") : L.text("还没有改动。")) }
@@ -247,12 +247,6 @@ struct ChangesPane: View {
 
     private func label(_ d: Output) -> String {
         d.ofRun ? L.text("整个任务") : "\(d.subtask) \(st.subtasks[d.subtask]?.title ?? d.name)"
-    }
-
-    /// Every file the conversation's turns changed, the newest first, each once.
-    private var edited: [Served.Session.EditedFile] {
-        let turns = SessionCard.rows(run: run, st: st, info: st.session(.member("lead")), target: .member("lead"))
-        return Served.Session.EditedFile.merged(turns.flatMap { turn -> [Served.Session.EditedFile] in if case .edits(_, let files, _) = turn { files } else { [] } })
     }
 }
 
