@@ -39,6 +39,8 @@ package final class StartStore: StartsWork {
     package var swap: [String: String]?
     /// What the server says of all that.
     package private(set) var draft: StartDraft?
+    /// What it was said of (`body`): what is picked since is not in it yet.
+    private var drafted: JSON?
     package private(set) var starting = false
     /// The chat with 招聘顾问 opened from this page, and the page as it was left.
     struct Recruiting {
@@ -126,9 +128,16 @@ package final class StartStore: StartsWork {
     }
 
     package func readDraft() async {
+        let body = body
         let read = try? await root.api.post("/api/start/draft", body)
         guard !Task.isCancelled, let read else { return }
+        take(read, of: body)
+    }
+
+    /// `read` is what the server says of `body`.
+    func take(_ read: JSON, of body: JSON) {
         draft = StartDraft(read)
+        drafted = body
     }
 
     /// Why it can't start as it stands, nil when it can: what is left to pick or write here, and
@@ -144,9 +153,15 @@ package final class StartStore: StartsWork {
 
     package func start() async {
         guard who != nil, hindrance == nil, !starting else { return }
-        var body = body
         starting = true
         defer { starting = false }
+        // Sent right after a pick: what the server said before it was about someone or somewhere else.
+        if drafted != body {
+            await readDraft()
+            guard who != nil, hindrance == nil else { return }
+        }
+        var body = body
+        let draft = drafted == body ? draft : nil
         body["text"] = JSON(text)
         body["images"] = .array(images.map(\.json))
         if let u = draft?.uncommitted, u.canCarry { body["carry"] = JSON(carry) }
@@ -206,6 +221,8 @@ package final class StartStore: StartsWork {
     package func prepare(_ who: Who, in project: String?) {
         if let project { root.open(.start(.project(project))) } else { root.open(.start(.anywhere)) }
         enter(project.map(StartPlace.project) ?? .anywhere)
+        // A team works in a project: the loose chat picked there last is not for it.
+        if who.one == nil { pickedLoose = false }
         pick(who)
     }
 

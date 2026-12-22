@@ -95,4 +95,43 @@ struct StartTests {
         start.started()
         #expect(!start.recruits("c1"))
     }
+
+    /// A team picked in the settings goes to a project, also when a loose chat was picked last.
+    @Test func aPreparedTeamWorksInAProject() {
+        let start = self.stores().start
+        start.enter(.anywhere)
+        start.pick(project: nil)
+        start.prepare(.preset("dev"), in: nil)
+        #expect(start.project != nil && start.who == .preset("dev"))
+        start.pick(project: nil)
+        start.prepare(.one(.agent("a")), in: nil)
+        #expect(start.project == nil && start.who == .one(.agent("a")), "one person can go on in a loose chat")
+    }
+
+    /// Started right after a pick, it goes by what the server says of that (nothing, here), not of
+    /// what was picked before.
+    @Test func itStartsWithWhatWasPickedLast() async throws {
+        let server = FakeStart()
+        let start = AppStores.forTests(API(replay: server)).start
+        start.root.agents = [["id": "a"], ["id": "b"]]
+        start.root.presets = [Preset(["id": "dev", "name": "研发", "lead": ["agent": "a"], "seats": [["agent": "a"], ["agent": "b"]]])]
+        start.root.projects = [Project(["id": "p1", "name": "站点", "path": "/p1", "who": ["preset": "dev"]])]
+        start.enter(.project("p1"))
+        start.text = "加个除法"
+        start.take(["team": true, "uncommitted": ["files": ["a.md"], "line": "带上 1 个没提交的改动", "canCarry": true], "swap": ["b": "a"]], of: start.body)
+        #expect(start.draft?.uncommitted?.files == ["a.md"])
+        start.pick(.one(.agent("b")))
+        await start.start()
+        let sent = try #require(server.started)
+        #expect(sent["who"] == ["agent": "b"] && sent["carry"].isNull && sent["swap"] == [:], "\(sent)")
+    }
+}
+
+/// A server that answers nothing and keeps what was started.
+private final class FakeStart: ServedReplay, @unchecked Sendable {
+    /// Written and read by the one test that has it.
+    private(set) var started: JSON?
+    func answer(_ path: String) -> JSON { [:] }
+    func wrote(_ method: String, _ path: String, _ body: JSON) { if path == "/api/start" { started = body } }
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
 }

@@ -47,8 +47,9 @@ package struct StartView: View {
         }
         .onAppear { start.enter(place) }
         .onChange(of: place) { start.enter(place) }
-        // What the server says follows everything it depends on.
-        .task(id: start.body, debounce: .milliseconds(60)) { await start.readDraft() }
+        // What the server says follows everything it depends on: what is picked here, the agents, and
+        // what was put right in the settings, which cover this page and leave it as it was.
+        .task(id: [start.body, .array(store.agents), JSON(store.showingSettings)], debounce: .milliseconds(60)) { await start.readDraft() }
     }
 
     private var bar: some View {
