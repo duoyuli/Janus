@@ -425,6 +425,62 @@ async fn sources_with_news_update_on_their_own() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An update cut off or failed halfway still waits, also once Janus is started again; the next
+/// one brings the rest, and what it had brought stays as it is.
+#[tokio::test]
+async fn an_update_that_did_not_reach_every_skill_still_waits() {
+    let (app, dir) = app("half-update");
+    let upstream = dir.join("upstream");
+    let names = ["a", "b", "c"];
+    let write = |body: &str| names.iter().for_each(|n| skill_folder(&upstream.join(n), n, body));
+    write("v1");
+    sh(&upstream, &["init", "-q"]);
+    sh(&upstream, &["add", "-A"]);
+    sh(&upstream, &["commit", "-q", "-m", "init"]);
+    let at = sources::RepoAt { repo: "acme/kit".into(), git_ref: String::new(), path: String::new() };
+    let src = app.add_source_at(at, &format!("file://{}", upstream.display())).await.unwrap();
+    let id = src["id"].as_str().unwrap().to_string();
+    app.import_from_source(&id, &names.map(String::from)).await.unwrap();
+    let revisions = |app: &Library| -> std::collections::BTreeMap<String, String> {
+        app.items().unwrap().into_iter().map(|i| (i.name, i.revision)).collect()
+    };
+    let (first, was) = (revisions(&app), app.sources().unwrap().remove(0));
+
+    // One of the three cannot be stored; the person had not checked before updating.
+    write("v2");
+    std::fs::write(upstream.join("b/big.bin"), vec![0u8; crate::skill::store::MAX_BYTES as usize + 1]).unwrap();
+    sh(&upstream, &["add", "-A"]);
+    sh(&upstream, &["commit", "-q", "-m", "v2"]);
+    let why = app.update_source(&id).await.unwrap_err().to_string();
+    assert!(why.starts_with("1 个 Skill 没能更新：b：") && why.contains("20MB"), "{why}");
+    let half = revisions(&app);
+    assert!(half["a"] != first["a"] && half["b"] == first["b"] && half["c"] != first["c"], "one holds back no other");
+
+    janus_store::testkit::detach(&app.k.db);
+    let app = test_app(&dir);
+    let v = app.library_view().unwrap()["sources"][0].clone();
+    assert_eq!(v["updateAvailable"], true, "{v}");
+    let s = app.sources().unwrap().remove(0);
+    assert_eq!((&s.commit, s.fetched_at), (&was.commit, was.fetched_at), "not updated yet");
+
+    // On its own it fails the same way, and says so; a check does not take the update for done.
+    app.save_library_settings(&json!({ "autoUpdate": false })).unwrap();
+    app.update_waiting_sources().await;
+    app.check_sources().await.unwrap();
+    let s = app.sources().unwrap().remove(0);
+    assert!(s.has_news() && s.update_error.contains("b："), "{s:?}");
+    assert_eq!(revisions(&app), half, "done again, nothing changes");
+
+    std::fs::remove_file(upstream.join("b/big.bin")).unwrap();
+    sh(&upstream, &["commit", "-q", "-am", "smaller"]);
+    let done = app.update_source(&id).await.unwrap();
+    assert_eq!(done["updated"], json!(["b"]), "only what was left");
+    assert_eq!(done["source"]["updateAvailable"], false);
+    let s = app.sources().unwrap().remove(0);
+    assert!(s.commit != was.commit && s.update_error.is_empty(), "{s:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Items serialize with their kind beside the other fields, the way the app and run records read them.
 #[test]
 fn items_read_back_as_written() {
