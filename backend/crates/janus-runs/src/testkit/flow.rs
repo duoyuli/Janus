@@ -62,9 +62,18 @@ pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String 
 }
 
 /// The scripted lead (Claude Code) was already told how to wait in its own way and has done
-/// nothing since: its `wait` holds as any lead's does (`NativeWait`).
+/// nothing since: its `wait` holds as any lead's does (`NativeWait`). Only a turn under way can have
+/// been told, so this waits for the lead's.
 pub fn holding_lead(h: &impl Stage<App: GoalServing>, run: &str) {
-    h.app().goal_runs().run(run).unwrap().tell_lead_rests(true);
+    let run = h.app().goal_runs().run(run).unwrap();
+    for _ in 0..1000 {
+        run.tell_lead_rests(true);
+        if run.lead_told() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("the lead has no turn");
 }
 
 pub fn finish_lead(h: &impl Stage) {
