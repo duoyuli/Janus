@@ -4,6 +4,32 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.22.1-rc.7
+
+- 新功能：Codex 的 Agent 现在默认能看和操作这台 Mac 上的应用。Janus 在后台从 OpenAI 下载官方程序，没装过 Codex 也能用。第一次用时，macOS 会请你打开「屏幕录制」和「辅助功能」。权限是「完全访问」时，操作应用前不会逐个问你。
+- 新功能：「设置 › Agent」的 Codex 详情里多了「操作电脑」一行：能不能用、没准备好的原因和重试、是否缺 macOS 权限。
+- 改进：错过或没做成的简报、回看、归纳、收集、整理和值班，下次打开 Janus 或 Mac 醒来时补一次；重启不再把每个账号重收一遍。
+- 改进：Janus 自己做的事一次最多做 2 件，不会一打开就把额度占满；你要它做的仍然马上开始。
+- 改进：关机几天后，到期的跟进仍会提醒一次，多条合成一条消息。
+- 改进：自动更新会等管家做完手上的事；资源库的来源更新到一半中断，再更新会补齐。
+- 改进：设置里每一页的标题和内容都从同一条线开始，不再有的缩进、有的不缩进。
+- 改进：Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok 自己的目录，默认都不带给 Agent；以前改过「不带给 Agent 的路径」的，升级后自动补上这些目录，你去掉的敏感数据等其他默认项保持去掉。原来靠本机 `opencode auth login` 登录的 OpenCode Agent，升级后要在 Janus 里填自己的 API Key。
+- 改进：`~/.janus` 始终不带给 Agent，Janus 的数据放在别处时也一样。
+- 修复：整理项目记忆时不再漏掉开始得早、交付得晚的任务。
+- 数据升级：数据版本升到 139，升级前照常自动备份。
+
+- New: Codex agents can now see and operate the apps on this Mac by default. Janus downloads the official program from OpenAI in the background, so it works even if you never installed Codex. The first time it is used, macOS asks you to turn on Screen Recording and Accessibility. With full access, you are not asked app by app before it operates one.
+- New: a Codex agent's details in Settings › Agents have a “Computer Use” line: whether it can operate the Mac, why it is not ready with a way to try again, and whether a macOS permission is missing.
+- Improved: briefs, nightly reviews, the Steward's organizing and collecting, memory consolidations and Loops that were missed or failed are made up for once when you next open Janus or your Mac wakes. Restarting no longer collects every account again.
+- Improved: Janus does at most two things on its own at a time, so opening it doesn't use up your quota. What you ask for still starts right away.
+- Improved: follow-ups that came due while Janus was closed for a few days are still brought up once, several of them in one message.
+- Improved: app updates wait for the Steward to finish. A library source whose update was cut off is completed by updating again.
+- Improved: titles and content on every settings page now start on the same line, instead of some being indented and some not.
+- Improved: the folders that Codex, Claude Code, Pi, OpenCode, Antigravity and Grok keep for themselves are not shared with agents by default. If you had changed “Paths Not Shared with Agents”, upgrading adds these folders for you; other defaults you removed, such as sensitive data, stay removed. An OpenCode agent that relied on this Mac's `opencode auth login` needs its own API key in Janus after upgrading.
+- Improved: `~/.janus` is never shared with agents, even when Janus keeps its data somewhere else.
+- Fixed: consolidating project memory no longer misses tasks that started early and were delivered late.
+- Data upgrade: the data version goes to 139, with a backup made before upgrading as usual.
+
 ## 2026.12.22.1-rc.6
 
 - 新功能：项目页的「管家」一节可以打开「派活不用我确认」：你对管家说了要做的事，它直接派出，不再等你点确认。默认关，打开前会说明风险。
