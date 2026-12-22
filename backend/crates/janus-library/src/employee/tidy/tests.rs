@@ -98,7 +98,7 @@ fn an_accepted_merge_takes_over_every_place() {
     // Someone who had the Loop open from before does not put web back.
     let stale = LoopDef { name: "改名".into(), ..def.clone() };
     assert!(app.save_loop(Some(&def), &stale, || panic!("nothing is done first")).is_err());
-    assert_eq!(app.loop_defs().unwrap(), [l.clone()]);
+    assert_eq!(app.loop_defs().unwrap(), std::slice::from_ref(&l));
     let back = LoopDef { by: One::Employee("web".into()), ..l.clone() };
     assert!(app.save_loop(Some(&l), &back, || Ok(())).is_err(), "nor name one who is archived");
     app.save_loop(Some(&l), &LoopDef { name: "改名".into(), ..l.clone() }, || Ok(())).unwrap();

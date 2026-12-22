@@ -136,7 +136,7 @@ mod tests {
         let before = app.employee("dev").unwrap();
         // Holding the write stands for the archive that comes first; the picture waits behind it.
         let archiving = app.placing();
-        let png = base64::engine::general_purpose::STANDARD.encode(&app.faces()[0].png);
+        let png = base64::engine::general_purpose::STANDARD.encode(app.faces()[0].png);
         std::thread::scope(|s| {
             let picture = s.spawn(|| app.set_employee_avatar("dev", &png).unwrap());
             std::thread::sleep(std::time::Duration::from_millis(200));
