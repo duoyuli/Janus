@@ -1,13 +1,11 @@
-//! The steward, for the app on this Mac only: what it holds is the person's most
-//! private material, so no paired browser or phone reaches any of these routes.
+//! The steward's routes.
 
 use crate::Steward;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
-use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, post, put};
 use janus_kernel::Kernel;
-use janus_kernel::http::{ApiError, ApiResult, Body, Params, app_only, ok, reply};
+use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
 use janus_kernel::http::{HasKernel, Wording};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -61,9 +59,8 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/wechat/connect", post(wechat_connect))
         .route("/api/steward/wechat/pin", post(wechat_pin))
         .route("/api/steward/wechat/cancel", post(wechat_cancel))
-        .route_layer(from_fn_with_state("管家", app_only))
         // Where the person's browser comes back from signing a connector in: no token (the
-        // browser has none), and only on this Mac's loopback listener (`janus_devices::guard`). The
+        // browser has none), and only to this Mac (`janus_access::guard`). The
         // `state` it carries is what lets it in, once.
         .route("/oauth/steward/callback", get(oauth_callback))
 }

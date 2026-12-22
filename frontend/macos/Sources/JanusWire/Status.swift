@@ -148,14 +148,6 @@ package enum CheckStepState: String, CaseIterable {
     case ok, failed, running, pending
 }
 
-/// Which network a phone pairing link is on (`Network` in `backend/crates/janus-devices/src/lib.rs`).
-package enum PhoneNetwork: String, CaseIterable {
-    case tailscale, lan, local
-
-    /// Of link `l`; nil for one this app does not know.
-    package static func of(_ l: JSON) -> PhoneNetwork? { PhoneNetwork(rawValue: l["network"].str) }
-}
-
 /// A runtime's job (`backend/crates/janus-agents/src/runtimes/mod.rs`): where it is and who started it.
 package enum RuntimeJob {
     package enum State: String, CaseIterable {

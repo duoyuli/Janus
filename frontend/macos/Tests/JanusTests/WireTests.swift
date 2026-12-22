@@ -120,11 +120,6 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Problem.Place.allCases.map(\.rawValue)) == (try backendEnum("Place", in: "crates/janus-base/src/problem/mod.rs")))
 }
 
-/// Which network a phone pairing link is on.
-@Test func phoneNetworksMatchTheBackend() throws {
-    #expect(Set(PhoneNetwork.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-devices/src/lib.rs", "Network")))
-}
-
 /// Where a follow-up is.
 @Test func followUpStatesMatchTheBackend() throws {
     #expect(Set(FollowUpState.allCases.map(\.rawValue)) == (try backendEnum("FollowUpState")))
@@ -256,8 +251,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 }
 
 /// A card's answer is filled where the server's reply says and is ready only when every need is
-/// filled: the app knows no card's rules (`backend/crates/janus-view/src/cards.rs`, `Reply`; the web client
-/// fills it the same way, `frontend/web/src/lib/reply.ts`).
+/// filled: the app knows no card's rules (`backend/crates/janus-view/src/cards.rs`, `Reply`).
 @Test func cardRepliesAreFilledWhereTheServerSays() {
     let question = ServedCard.Reply(["body": ["type": "answer", "key": "q1", "subtask": "T1", "answer": "", "note": ""],
                                      "pick": "answer", "text": "note", "needs": [["at": ["answer"], "title": "回答"]]])

@@ -59,7 +59,7 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     let off = wait_for(&h.app, |n| n == 2).await;
     let off = h.app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).nth(off).unwrap();
     assert!(off.text.contains("要不要发版？"), "{}", off.text);
-    assert!(off.text.trim_end().ends_with("在 Mac 上的 Janus 或手机网页里处理。"), "{}", off.text);
+    assert!(off.text.trim_end().ends_with("在 Mac 上的 Janus 里处理。"), "{}", off.text);
     assert!(!off.text.contains("回复时带上"), "{}", off.text);
     let n = h.app.k.db.team_message(&off.id).unwrap().unwrap().n;
     let refused = say(&h.app, &format!("#{n} 发\ncall answer_run {}", json!({ "n": n, "answer": "发" }))).await;

@@ -37,7 +37,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library"]),
-    ("janus-devices", &["janus-base", "janus-kernel", "janus-store"]),
+    ("janus-access", &["janus-base", "janus-kernel"]),
     (
         "janus-holding",
         &[
@@ -107,11 +107,11 @@ const PACKAGES: &[(&str, &[&str])] = &[
     (
         "janus",
         &[
+            "janus-access",
             "janus-agents",
             "janus-assets",
             "janus-base",
             "janus-code-mode",
-            "janus-devices",
             "janus-holding",
             "janus-kernel",
             "janus-library",
@@ -175,7 +175,7 @@ fn packages_depend_only_on_the_packages_below_them() {
 /// another part asks reads it through a port (`janus_ports`), answered by the leaf where the
 /// service puts them together.
 const LEAVES: &[&str] = &[
-    "janus-devices",
+    "janus-access",
     "janus-holding",
     "janus-migrations",
     "janus-runs",

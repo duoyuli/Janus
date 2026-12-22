@@ -22,16 +22,12 @@
 
 - [macOS 应用](20261031-frontend.md)：应用的形态、与 Janus 服务的关系（连接或启动包内服务、端口被占用）、源码结构、读服务端的状态、同步方式、系统权限、应用内更新、反馈和系统通知。阅读时机：第一次修改 `frontend/macos/`，排查应用连不上服务或界面状态不对，修改同步、权限检查或更新。
 - [macOS 应用的页面](20261206-macos_screens.md)：侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、团队记忆、任务页、跨 Run 的收件箱和文档查看。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
-- [macOS 应用的设置](20261217-macos_settings.md)：「设置」面板的各栏：通用、关于、权限，Agent，数字员工和它的权限编辑，资源库和 MCP 编辑器，服务端写好的设置页文字，本机环境和手机访问。阅读时机：修改 `JanusSettings/` 下的页面，或 `backend/crates/janus-setup/src/view/`、`backend/crates/janus-library/src/view/` 给设置页的结果。
+- [macOS 应用的设置](20261217-macos_settings.md)：「设置」面板的各栏：通用、关于、权限，Agent，数字员工和它的权限编辑，资源库和 MCP 编辑器，服务端写好的设置页文字和本机环境。阅读时机：修改 `JanusSettings/` 下的页面，或 `backend/crates/janus-setup/src/view/`、`backend/crates/janus-library/src/view/` 给设置页的结果。
 - [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)：第一次打开时的新手引导，以及「观看演示」的步骤、录像和回放。阅读时机：修改 `GuideSheet`、`JanusState/Guide.swift`、`JanusState/Tour*.swift`、`JanusShell/Tour*.swift`，或重新打开引导、开始演示的入口。
 - [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页的工作台、右栏、交付卡片或用量显示，`backend/crates/janus-view/src/` 给任务页的结果，或审批、表单和提问卡片。
 - [macOS 应用的会话卡片](20261213-macos_session_card.md)：会话卡片的状态和控制项、输入框的建议和撤回、只建一段行和跟随最新内容、一轮怎样显示、实时预览、会话的资源和会话中的消息。阅读时机：修改 `JanusSession/Session*.swift`、`backend/crates/janus-view/src/` 里会话的行、轮次、建议和预览，或会话的滚动和消息显示。
 - [macOS 应用的管家页](20261206-macos_steward_pages.md)：管家的对话、简报、转交、上下文（信息源、连接的账号、Wiki、操作记录）和「设置 › 管家」。阅读时机：修改 `JanusSteward/Steward*.swift` 或管家的视图（`backend/crates/janus-steward/src/view/mod.rs`）。
 - [macOS 应用的界面约定](20261206-macos_ui_conventions.md)：界面文案、标题层级、五种弹出层的分工、跳转与返回、动效、控件和快捷键、发送键和 SwiftUI 的实现约束。阅读时机：写或改界面文字，加页面、表单、弹出层、菜单、控件或快捷键，改 SwiftUI 视图结构或性能相关代码。
-
-### Web 客户端
-
-- [Web 客户端](20261126-web.md)：`frontend/web/` 中在手机上跟进任务、回答请求的浏览器客户端：嵌进服务的方式、构建、跟进服务端、各页读什么、共用的翻译、布局和配对。阅读时机：修改 `frontend/web/`、`backend/crates/janus-assets/build.rs` 或 `backend/src/api/web.rs`。
 
 <a id="principles"></a>
 ## 设计原则
@@ -78,7 +74,6 @@ Rust 编排器（backend/，axum + tokio）
 | 编排器进程 | 一个 Rust 二进制 `janus`，默认监听 `127.0.0.1:7878`。进行中的 Run 保存在内存的 `App.runs` 中，事实写入 SQLite |
 | ACP 子进程 | 每个 ACP 会话启动一个独立的运行组件子进程（负责人、子任务的尝试、对话、值班各自的会话），总数受座位上限约束、闲置时回收，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
 | 看板 MCP 服务 | 编排器自己提供的 HTTP MCP 端点，供负责人和协作者会话调用，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md) |
-| Web 客户端 | `frontend/web/` 中的浏览器客户端，在手机上跟进任务、回答让任务停下来的请求；编译时嵌进编排器，由编排器提供，见 [Web 客户端](20261126-web.md) |
 | macOS 应用 | `frontend/macos/` 中的 SwiftUI 应用。安装包内带编排器和 Node.js；打开时连接已有的编排器，没有就启动包内的，见 [macOS 应用](20261031-frontend.md) |
 | 运行组件管理 | 按需下载、升级、回滚 运行组件，见 [运行组件管理](20261031-runtimes.md) |
 | 管家 sidecar | `backend/crates/janus-assets/sidecar/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/steward/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[管家](../domains/20261202-steward.md#sidecar) |

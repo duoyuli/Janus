@@ -20,16 +20,15 @@
 
 `.github/workflows/ci.yml` 在推送到 `main`、推送到 `rc/` 开头的分支（测试版在这些分支上打标签，见[发布渠道](#channels)）和手动运行时运行。只改了 `.claude/`（在本仓库里工作的 Claude Code 配置）的推送不跑（`paths-ignore`）；`docs/` 照跑，架构测试要核对文档。Pull Request 不跑 CI，原因见[本机运行器](#local_runner)。推送的运行互不取消、也不分并发组：发布要等标签所在提交的 CI，打完标签后别人再推 main 也不会让它发不出去。
 
-四个任务都排在本机运行器上，互不依赖，推送时一起排队，由这台机器依次执行。整次运行的结论就是 CI 的结论，Release 读的也是它。
+三个任务都排在本机运行器上，互不依赖，推送时一起排队，由这台机器依次执行。整次运行的结论就是 CI 的结论，Release 读的也是它。
 
 | 任务 | 内容 |
 | --- | --- |
 | Orchestrator (cargo fmt + clippy) | `cargo fmt --check`（按 `backend/rustfmt.toml`，格式不一致就失败）、`cargo clippy --all-targets --locked -- -D warnings`（没有诊断才通过） |
-| Orchestrator (cargo test) | 先构建 Web 客户端（`npm ci --ignore-scripts`、`vite build`，约 5 秒），服务编译时把它嵌进去，和发布的服务一样，服务 Web 文件的测试（`http::web`）才有文件可查；然后 `cargo test --locked`（Rust 编排器的全部测试，含流程测试） |
-| Web client (check + test + build) | 用机器上的 Node.js，`npm ci --ignore-scripts`、类型检查（`npm run check`）、单元测试（`npm test`）和打包（`vite build`），见 [Web 客户端](../architecture/20261126-web.md#build)。浏览器端到端测试要 Chrome 和服务，在 `just e2e` 里跑 |
+| Orchestrator (cargo test) | `cargo test --locked`（Rust 编排器的全部测试，含流程测试） |
 | macOS app | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次） |
 
-编排器的前两步本地用 `just lint` 执行，`just fmt` 按配置格式化；Web 的检查和测试本地用 `just test-web`。
+编排器的前两步本地用 `just lint` 执行，`just fmt` 按配置格式化。端到端测试要应用、Chrome 和服务，只在本地的 `just e2e` 里跑。
 
 - **编排器在 macOS 上测**：和本地的 `just test` 一样。测试要 `git` 和 `python3`，用机器上的。
 - **Rust 的编译产物复用本机的缓存**：两个 Orchestrator 任务和 Release 的打包经过 `.github/actions/rust`（见 [Rust 版本](#rust_toolchain)），机器上装了 mbx 时，Cargo 走它的 shim，复用之前构建的产物。每次检出都会清掉工作目录里的 `target`，但缓存在 mbx 自己的目录里。npm 包从机器上 npm 自己的下载缓存装。
@@ -49,12 +48,12 @@
 <a id="dependency_updates"></a>
 ## 依赖更新
 
-`.github/dependabot.yml` 让 GitHub 的 Dependabot 每周检查一次依赖，按生态和目录各开一个合并了所有更新的 Pull Request：Rust crate（`backend/`）、Web 客户端的 npm 包（`frontend/web/`）、管家 sidecar 的 npm 包（`backend/crates/janus-assets/sidecar/`，用户第一次用管家时装到他的 Mac 上）和工作流用到的 Actions，每类最多同时开 2 个。
+`.github/dependabot.yml` 让 GitHub 的 Dependabot 每周检查一次依赖，按生态和目录各开一个合并了所有更新的 Pull Request：Rust crate（`backend/`）、Artifact 页面测试的 npm 包（`backend/e2e/browser/`）、管家 sidecar 的 npm 包（`backend/crates/janus-assets/sidecar/`，用户第一次用管家时装到他的 Mac 上）和工作流用到的 Actions，每类最多同时开 2 个。
 
 - **版本由 lockfile 锁定，有新版本就升**：每次构建用的确切版本由入库的 `backend/Cargo.lock` 锁定，CI 和 `just` 都带 `--locked` 构建。`Cargo.toml` 只写版本范围（`"3.16.0"` 即 `^3.16.0`），不用 `=` 钉死某个版本：`=` 不多一层保护，只会让 Dependabot 升不上去，依赖停在旧版本、漏掉修复。供应链安全靠及时升级，加上合并前的验证。真要钉死某个版本时，在它旁边写明理由，并在架构测试的 `EXACT_ON_PURPOSE` 里按名字放行（`dependencies_are_not_pinned_to_one_version`，见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules)）；现在没有这样的依赖。npm 的两个 `package.json` 写确切版本，由 Dependabot 直接改写，不在此列。
 - **安全告警和安全更新**：仓库设置里打开了 Dependency graph、Dependabot alerts、Malware alerts 和 Dependabot security updates：依赖有已公布的漏洞或恶意版本时 GitHub 发告警，并为它单独开一个升级的 Pull Request，不进上面每周的分组（Grouped security updates 关着）。Automatic dependency submission 关着，它要在 GitHub 托管的运行器上跑，和[只用本机运行器](#local_runner)冲突。安全更新的 Pull Request 和其他的一样不跑 CI，按下面的步骤在本机验证后再合。
 - **不跑 CI**：Dependabot 的分支在本仓库里，但 Pull Request 不触发工作流（见[本机运行器](#local_runner)），它的分支也不是 `main` 或 `rc/`，推送不跑 CI。
-- **合并前在本机验证**：在 worktree 里检出它的分支，跑 `just lint`、`just test` 和 `just test-web`，合并后推到 main 的 CI 再完整跑一遍。管家 sidecar 的包（pi SDK）升级会改变用户装到的版本，合并前跑 `just e2e`；改了工作流 Actions 的大版本时看一眼它的发布说明。
+- **合并前在本机验证**：在 worktree 里检出它的分支，跑 `just lint` 和 `just test`，更新了 `backend/e2e/browser/` 的包时再跑 `just e2e-browser`，合并后推到 main 的 CI 再完整跑一遍。管家 sidecar 的包（pi SDK）升级会改变用户装到的版本，合并前跑 `just e2e`；改了工作流 Actions 的大版本时看一眼它的发布说明。
 - **漏洞检查**：`cargo audit`、`cargo deny` 要从 crates.io 下载工具和漏洞库，是新的下载来源，现在不在 CI 里跑；要加先写 ADR（合并前检查第 5 条）。
 
 <a id="release"></a>
@@ -62,13 +61,13 @@
 
 `.github/workflows/release.yml` 在推送 `v*` 标签时运行两个任务，都排在本机运行器上：`dmg` 打包并上传为工作流产物（第 1 到 7 步），`publish` 排在它之后，读这个提交的 CI 结论，再发布（第 8 步）。本机运行器离线时两个任务都在队列里等它回来。
 
-`publish` 不等 CI：只有一台运行器，`publish` 在上面等 CI，CI 又在等这台机器，两边会一直等下去（2026.12.02.9 的 `dmg` 就是这样等到了 40 分钟上限）。按[发布步骤](#release_steps)先推提交、再打标签时，CI 的四个任务在推送时就已排队，早于标签触发的 `dmg`，轮到 `publish` 时已经跑完；没跑完时 `publish` 失败，提示 CI 通过后重跑它。决策见 [ADR：只用本机运行器](../decisions/20261219-local_runner_only.md)。
+`publish` 不等 CI：只有一台运行器，`publish` 在上面等 CI，CI 又在等这台机器，两边会一直等下去（2026.12.02.9 的 `dmg` 就是这样等到了 40 分钟上限）。按[发布步骤](#release_steps)先推提交、再打标签时，CI 的三个任务在推送时就已排队，早于标签触发的 `dmg`，轮到 `publish` 时已经跑完；没跑完时 `publish` 失败，提示 CI 通过后重跑它。决策见 [ADR：只用本机运行器](../decisions/20261219-local_runner_only.md)。
 
 1. 判断标签属于哪个渠道、能不能发布（`.github/scripts/release-channel.sh`），不行就在打包之前失败，见[发布渠道](#channels)。
-2. 准备 Rust（`.github/actions/rust`，见 [Rust 版本](#rust_toolchain)），打印机器上 Node.js 的版本（Node.js 用来构建嵌进服务的 Web 客户端）。本机运行器是 Apple 芯片，构建出的都是 arm64。
+2. 准备 Rust（`.github/actions/rust`，见 [Rust 版本](#rust_toolchain)）。本机运行器是 Apple 芯片，构建出的都是 arm64。
 3. 不在这里跑测试：测试是 CI 的，标签指向的提交推到 main 时 CI 已经排队，在本机运行器上排在这里的打包前面；发布前读这个提交在 main 上的 CI 运行的结论，没通过（失败、被取消）、还没跑完或找不到这个提交的 CI 时不发布（`publish` 的「CI on this commit」）。找 CI 时从新到旧读 CI 工作流最多 300 次运行（3 页，每页 100），自己按提交和 `push` 挑，读失败时隔 20 秒再试，最多 3 次，不用 GitHub 按提交、分支或事件过滤的查询：那份索引会比新的运行落后十几分钟，2026.12.02.7 因此在 CI 已经通过时判成「找不到 CI」而没发出去。测试版的提交推到 `rc/` 分支时同样会跑 CI。
 4. 有 `MACOS_SIGNING_P12` secret 时，把证书导入临时钥匙串，设置 `JANUS_SIGN_IDENTITY` 和 `JANUS_SIGN_KEYCHAIN`，见[签名](#signing)；没有时用 ad-hoc 签名。
-5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（先按 lockfile 构建 Web 客户端，服务编译时把它嵌进去；服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。这一步带上 Actions 密钥 `JANUS_GITHUB_CLIENT_SECRET`：它是 Janus 在 GitHub 上的 OAuth 应用的密钥，编进服务里给管家的 GitHub 连接器用（见[安全边界](20261206-security_steward.md#steward_connectors)）。打标签发布时缺这个密钥，这一步直接失败；手动跑、不打标签时可以没有。
+5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。这一步带上 Actions 密钥 `JANUS_GITHUB_CLIENT_SECRET`：它是 Janus 在 GitHub 上的 OAuth 应用的密钥，编进服务里给管家的 GitHub 连接器用（见[安全边界](20261206-security_steward.md#steward_connectors)）。打标签发布时缺这个密钥，这一步直接失败；手动跑、不打标签时可以没有。
 6. 检查应用、服务、`janus-code-mode`、`janus-apple` 和内置 Node.js 都是 arm64，校验签名；把两个更新部分重新拼装成应用再校验一次签名（更新器就是这样拼装的）；计算 SHA-256 写入 `SHA256SUMS.txt`（只写文件名，下载后在同一目录执行 `shasum -a 256 -c SHA256SUMS.txt` 即可核对）。
 7. 上传为工作流产物（`Janus-<版本>`），`dmg` 到此结束。最后一步恢复签名改过的钥匙串搜索列表，失败时也执行。
 8. `publish` 在 `dmg` 成功后开始，从 `dmg` 的输出取版本号和渠道，下载这次运行的 `Janus-<版本>` 产物，确认这个提交的 CI 已经通过（见第 3 步），然后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 权限」处理后者。

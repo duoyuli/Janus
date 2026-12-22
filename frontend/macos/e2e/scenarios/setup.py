@@ -228,7 +228,7 @@ def setup_settings(ctx, c):
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["agents"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["employees"]}, "应用：读到默认数字员工")
-    # The tabs no other check pictures: 资源库, 关于 › 更新 (below), 手机访问 (devices), 管家 (steward)
+    # The tabs no other check pictures: 资源库, 关于 › 更新 (below), 管家 (steward)
     # and 反馈 (feedback) are pictured where their content is checked.
     for tab in ("general", "permissions", "agents", "employees", "usage", "about"):
         shot = "settings-" + tab.replace(":", "-")

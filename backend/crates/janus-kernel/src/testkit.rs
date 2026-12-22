@@ -79,11 +79,10 @@ impl TestRecords for Db {
     }
 }
 
-/// Serve a part's `routes` on a loopback port of their own, every request coming from `client` as
-/// the service's device guard would mark it; the base URL. Refusals are worded as the service
-/// words them (`http::word`).
-pub async fn serve(routes: axum::Router, k: Arc<Kernel>, client: crate::http::Client) -> String {
-    let app = routes.layer(axum::Extension(client)).layer(axum::middleware::from_fn_with_state(k, crate::http::word));
+/// Serve a part's `routes` on a loopback port of their own, without the service's check of who
+/// asks; the base URL. Refusals are worded as the service words them (`http::word`).
+pub async fn serve(routes: axum::Router, k: Arc<Kernel>) -> String {
+    let app = routes.layer(axum::middleware::from_fn_with_state(k, crate::http::word));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {

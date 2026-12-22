@@ -9,7 +9,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct PermissionsSettingsView: View {
     let store: AppStore
-    let devices: DevicesStore
+    let hostEnv: HostEnvStore
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -19,7 +19,7 @@ struct PermissionsSettingsView: View {
                     MacPermissionsView(permissions: store.permissions)
                     Divider()
                     SectionTitle(title: L.text("本机环境")).id(SettingsSection.hostEnv)
-                    HostEnvView(store: store, devices: devices)
+                    HostEnvView(store: store, hostEnv: hostEnv)
                 }
                 .frame(maxWidth: 760, alignment: .leading)
                 .padding(20)

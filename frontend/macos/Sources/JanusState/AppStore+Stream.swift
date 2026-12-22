@@ -73,7 +73,7 @@ extension AppStore {
             // What the lists show changes with a `run` notice of its own.
             note(lists: false)
         // What the features' stores read again.
-        case .loop, .memory, .steward, .devices: break
+        case .loop, .memory, .steward: break
         }
     }
 

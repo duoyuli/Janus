@@ -1,11 +1,12 @@
 //! Settings' data versions: a Loop's rhythm becoming a schedule (20), the per-path sharing of the
 //! person's home that the mirrored HOME replaced (21), phone access named as the app names it
-//! (96), and the one-row settings under one id (111).
+//! (96) and gone (131), and the one-row settings under one id (111).
 
 use super::super::edit_configs;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rusqlite::Transaction;
 use serde_json::Value;
+use std::path::Path;
 
 /// Data version 38.
 pub const LOOPS_KEEP_NO_TIME_ZONE: &str = "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';";
@@ -46,6 +47,15 @@ pub fn phone_access_is_named_so(tx: &Transaction) -> Result<usize> {
            AND NOT EXISTS (SELECT 1 FROM configs p WHERE p.kind = 'phone_access' AND p.id = configs.id)",
         [],
     )?)
+}
+
+/// Data version 131: phone access is gone, and with it its switch and what Janus kept of the
+/// browsers and phones paired with it.
+pub fn phone_access_is_gone(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    let rows = tx.execute("DELETE FROM configs WHERE kind = 'phone_access'", [])?;
+    let Some(devices) = home.map(|h| h.join("data/secrets/devices")).filter(|d| d.is_dir()) else { return Ok(rows) };
+    std::fs::remove_dir_all(&devices).with_context(|| format!("删不掉 {}", devices.display()))?;
+    Ok(rows + 1)
 }
 
 /// Data version 111: every one-row setting is stored under the id `app` (`AppSetting`); code mode

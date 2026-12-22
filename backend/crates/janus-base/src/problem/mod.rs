@@ -45,8 +45,6 @@ crate::wire_enum! {
         Agents = "agents",
         /// Settings › 资源库.
         Library = "library",
-        /// Settings › 手机访问.
-        PhoneAccess = "phoneAccess",
         /// The steward's sources (上下文 › 信息源).
         StewardSources = "stewardSources",
         /// The steward's wiki.
@@ -268,7 +266,6 @@ pub fn open_label(place: Place, l: Lang) -> String {
         Place::Steward => l.pick("设置 › 管家", "Settings › Steward"),
         Place::Agents => l.pick("设置 › Agent", "Settings › Agents"),
         Place::Library => l.pick("设置 › 资源库", "Settings › Library"),
-        Place::PhoneAccess => l.pick("设置 › 手机访问", "Settings › Phone Access"),
         Place::StewardSources => l.pick("信息源", "Sources"),
         Place::StewardWiki => "Wiki",
     };
@@ -331,7 +328,6 @@ mod tests {
             Place::Steward,
             Place::Agents,
             Place::Library,
-            Place::PhoneAccess,
             Place::StewardSources,
             Place::StewardWiki,
         ];

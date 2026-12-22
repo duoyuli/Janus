@@ -56,9 +56,6 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::CodeMode, required: &["enabled"], optional: &[] },
     // Whether a Git source with news is updated on its own, one row; none means on.
     Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
-    // Phone access: whether phones on the local network may reach Janus (`devices`), one row; none
-    // means off.
-    Shape { kind: ConfigKind::PhoneAccess, required: &["enabled"], optional: &[] },
     Shape {
         kind: ConfigKind::Agent,
         required: &["id", "kind", "name", "auth", "commandPath", "prompt", "env", "status", "createdAt"],

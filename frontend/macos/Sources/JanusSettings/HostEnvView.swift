@@ -13,7 +13,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261217-macos_settings.md#host_env
 struct HostEnvView: View {
     let store: AppStore
-    let devices: DevicesStore
+    let hostEnv: HostEnvStore
     @Local private var command = ""
     @Local private var trying = false
 
@@ -21,12 +21,12 @@ struct HostEnvView: View {
         VStack(alignment: .leading, spacing: 18) {
             Text(L.text("Agent 和 MCP 服务器用的是你用户目录的镜像：登录、钥匙串、工具链直接能用。只有下面这些路径被挡住，改动立即生效。"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            LoadableView(state: devices.hostEnv, style: .note, store: store, retry: { await devices.loadHostEnv() }) { env in
+            LoadableView(state: hostEnv.hostEnv, style: .note, store: store, retry: { await hostEnv.loadHostEnv() }) { env in
                 hiddenList(env)
                 tryCommand
             }
         }
-        .task { await devices.loadHostEnv() }
+        .task { await hostEnv.loadHostEnv() }
     }
 
     private func hiddenList(_ env: JSON) -> some View {
@@ -34,7 +34,7 @@ struct HostEnvView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(L.text("挡住的路径")).font(.headline)
                 Spacer()
-                Button(L.text("恢复默认")) { Task { await devices.hideFromAgents(nil) } }
+                Button(L.text("恢复默认")) { Task { await hostEnv.hideFromAgents(nil) } }
                     .buttonStyle(.link)
                     .disabled(env["defaults"].bool == true)
                     .help(L.text("回到 Janus 默认挡住的路径：常见 Agent 的配置和敏感数据"))
@@ -51,7 +51,7 @@ struct HostEnvView: View {
                 // and what the person added, so a path they just added does not vanish.
                 ForEach(HostEnv.shown(env["hidden"].array), id: \.self) { h in
                     row("~/" + h["path"].str, label: HostEnv.why(h), here: h["here"].bool == true, removable: true) {
-                        Task { await devices.hideFromAgents(HostEnv.with(devices.hostHidden, h["path"].str, hide: false)) }
+                        Task { await hostEnv.hideFromAgents(HostEnv.with(hostEnv.hostHidden, h["path"].str, hide: false)) }
                     }
                 }
             }
@@ -84,7 +84,7 @@ struct HostEnvView: View {
                 Button(trying ? L.text("正在试…") : L.text("试一下")) { runCommand() }
                     .disabled(trying || command.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            if let result = devices.hostTry {
+            if let result = hostEnv.hostTry {
                 HStack(alignment: .top, spacing: 12) {
                     outcome(L.text("本机"), result["host"])
                     outcome(L.text("Agent"), result["agent"])
@@ -119,15 +119,15 @@ struct HostEnvView: View {
         panel.prompt = L.text("挡住")
         panel.message = L.text("选择 Agent 不该看到的文件夹或文件")
         guard panel.runModal() == .OK else { return }
-        let next = panel.urls.reduce(devices.hostHidden) { HostEnv.with($0, $1.path, hide: true) }
-        Task { await devices.hideFromAgents(next) }
+        let next = panel.urls.reduce(hostEnv.hostHidden) { HostEnv.with($0, $1.path, hide: true) }
+        Task { await hostEnv.hideFromAgents(next) }
     }
 
     private func runCommand() {
         let c = command.trimmingCharacters(in: .whitespaces)
         guard !c.isEmpty else { return }
         $trying.run {
-            _ = await devices.tryOnHost(c)
+            _ = await hostEnv.tryOnHost(c)
         }
     }
 }

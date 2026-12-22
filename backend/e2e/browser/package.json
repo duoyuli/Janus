@@ -1,0 +1,17 @@
+{
+  "name": "janus-browser-e2e",
+  "private": true,
+  "type": "module",
+  "description": "The test of what Janus serves to the browser on this Mac: published Artifact pages (docs/operations/20261206-e2e_tests.md#browser_e2e).",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "check": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

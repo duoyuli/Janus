@@ -1,13 +1,13 @@
 # HTTP API：路由表
 
-本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件、时区和设备的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，对话、值班和团队记忆的接口见 [HTTP API：Solo](20261216-http_api_solos.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/crates/janus-architecture/tests/architecture.rs`）核对这些表和服务注册的路由一致。
+本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件和时区的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，对话、值班和团队记忆的接口见 [HTTP API：Solo](20261216-http_api_solos.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/crates/janus-architecture/tests/architecture.rs`）核对这些表和服务注册的路由一致。
 
 ## 导航
 
 - [应用、语言和时区](#routes_meta)
 - [Agent、数字员工和团队](#routes_setup)
 - [运行组件和资源库](#routes_library)
-- [本机环境、问题反馈和设备](#routes_host)
+- [本机环境和问题反馈](#routes_host)
 - [Run 和 Solo](#routes_runs)
 - [对话](#routes_chats)
 - [值班和团队记忆](#routes_loops)
@@ -17,9 +17,9 @@
 <a id="routes"></a>
 ## 路由
 
-下面各表之外的路径不是接口：`/api/` 和 `/mcp/` 下没有的返回 404，其余返回 [Web 客户端](../architecture/20261126-web.md#serving) 的文件或页面。
+下面各表之外的路径都返回 404。
 
-路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、团队，数字员工的头像、文件、分组、绑定、历史版本和统计，团队的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、团队目录的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，创建目标 Run 和创建前的提醒在 `backend/crates/janus-runs/src/api.rs`，一条记录的视图、新打开的行、输入框的建议、会话的资源和用量账本、记录的事件流和文件在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），列表、收件箱、删除 Agent（要先问有没有 Run 或 Solo 还占着它）和记录页的读取、操作、删除、导出在 `backend/crates/janus-holding/src/api.rs`（记录页同样挂在两个前缀下），管家的在 `backend/crates/janus-steward/src/api.rs`，全局事件流在 `backend/crates/janus-kernel/src/api.rs`，反馈问题的日志在 `backend/crates/janus-agents/src/api.rs`；同时用到几个叶子包的（服务的 meta 和 `janus status`、对话的草稿、Artifact 的页面、Web 客户端）在组合根的 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
+路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、团队，数字员工的头像、文件、分组、绑定、历史版本和统计，团队的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、团队目录的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，创建目标 Run 和创建前的提醒在 `backend/crates/janus-runs/src/api.rs`，一条记录的视图、新打开的行、输入框的建议、会话的资源和用量账本、记录的事件流和文件在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），列表、收件箱、删除 Agent（要先问有没有 Run 或 Solo 还占着它）和记录页的读取、操作、删除、导出在 `backend/crates/janus-holding/src/api.rs`（记录页同样挂在两个前缀下），管家的在 `backend/crates/janus-steward/src/api.rs`，全局事件流在 `backend/crates/janus-kernel/src/api.rs`，反馈问题的日志在 `backend/crates/janus-agents/src/api.rs`；同时用到几个叶子包的（服务的 meta 和 `janus status`、对话的草稿、Artifact 的页面）在组合根的 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
 
 一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
 
@@ -32,7 +32,7 @@
 | GET | `/api/language` | 应用当前的语言 `{"language": ...}`，取 `zh` 或 `en`：之后创建的 Run 给 Agent 的文字用这种语言，没有设置过时为 `zh`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language) |
 | GET | `/api/time-zone?lang=` | Janus 的时区和可选的时区，见[时区](20261031-http_api.md#time_zone) |
 | PUT | `/api/time-zone` | 选时区 `{"zone": "Asia/Shanghai"}`，空字符串跟随系统，见[时区](20261031-http_api.md#time_zone) |
-| PUT | `/api/language` | 应用告诉服务端它的语言 `{"language": "zh"}` 或 `{"language": "en"}`，返回同 GET；其他值返回 400。只有 Mac 应用发它，Web 客户端的语言不改 Agent 的语言，见 [ADR：Web 客户端](../decisions/20261126-web_client.md)第 7 条 |
+| PUT | `/api/language` | 应用告诉服务端它的语言 `{"language": "zh"}` 或 `{"language": "en"}`，返回同 GET；其他值返回 400。只有 Mac 应用发它 |
 
 <a id="routes_setup"></a>
 ### Agent、数字员工和团队
@@ -42,7 +42,7 @@
 | GET | `/api/teams/inspect?path=&lang=` | 检查团队的目录：是否存在、是否 Git 仓库、当前分支、未提交改动数，以及按 `lang` 写好的一行 `text`（团队设置里显示的「✓ Git 仓库 · 当前分支 …」「目录不存在」等） |
 | GET | `/api/agents/local-config?kind=&source=` | 预览 Agent 的「复制本机配置」会复制哪些文件和变量，不含值 |
 | GET | `/api/agents/new-id?kind=&name=` | 根据类型和名字建议一个 Agent ID |
-| GET | `/api/agents/{id}/env` | Agent 环境变量的全部值，私有值从凭据文件读出：`{"env": {"NAME": "value"}, "envText"}`，供编辑器显示；只回答本机的应用和配对的设备，规则同下一行 |
+| GET | `/api/agents/{id}/env` | Agent 环境变量的全部值，私有值从凭据文件读出：`{"env": {"NAME": "value"}, "envText"}`，供编辑器显示 |
 | POST | `/api/agents/env-template` | 把认证方式的模板里还没设置的变量加到环境变量末尾，见[设置对象](20261031-http_api.md#setup) |
 | GET | `/api/setup?lang=` | 一次返回 `agents`、`employees`、`teams` 和设置页的文字，见[设置对象](20261031-http_api.md#setup) |
 | GET | `/api/setup-status?lang=` | 只有本机应用：`janus status` 打印的设置和还差的事，见[命令行：现状](20261205-cli.md#status) |
@@ -53,7 +53,7 @@
 | DELETE | `/api/employees/{id}/avatar` | 移除头像，回到文字；返回保存后的数字员工 |
 | GET | `/api/employees/{id}/history?lang=` | 数字员工的历史版本，新的在前：`{versions: [{version, title, when, by, reason, changed, current}]}`，`title`（「第 N 版」）、`when`、`by`（谁改的）、`changed`（改了哪些项）按 `?lang=` 写好，`current` 标出最新一版；数字员工不存在返回 404。见[历史版本](../domains/20261031-agents_and_employees.md#employee_history) |
 | GET | `/api/employees/{id}/history/{version}?lang=` | 一版和上一版的对比：列表里的字段加上 `fields`（`[{field, label, before, after}]`，指令以外改了的项，改前改后都写好）和 `prompt`（指令按行对比，`[{change, text}]`，`change` 是 `same`、`added`、`removed` 或 `skipped`）；没有这一版返回 404 |
-| POST | `/api/employees/{id}/history/{version}/restore` | 恢复到这一版：保存成新的一版，谁改的记为恢复，返回保存后的数字员工；和现在一样时不另记一版。只给本机的 Janus 应用，配对的手机请求返回 403；没有这一版返回 404 |
+| POST | `/api/employees/{id}/history/{version}/restore` | 恢复到这一版：保存成新的一版，谁改的记为恢复，返回保存后的数字员工；和现在一样时不另记一版；没有这一版返回 404 |
 | GET | `/api/employees/{id}/file` | 数字员工的文件（`text/markdown`），导出用，见[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files) |
 | POST | `/api/employees/draft?lang=` | 数字员工编辑器的草稿算出的显示内容（`canLead`、权限模式等），见[设置对象](20261031-http_api.md#setup) |
 | POST | `/api/employee-groups/rename` | 整组改名：`{from, to}`，返回 `{moved}`。见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
@@ -86,7 +86,7 @@
 | PUT | `/api/library/settings` | 资源库的设置，body：`{"autoUpdate": true \| false}`，打开或关掉 Git 来源的自动更新，返回同样的对象；打开时在后台更新已经有更新的来源，完成后全局事件流通知 `library`。当前值在 `GET /api/library` 的 `autoUpdate`，见 [Git 来源](../domains/20261116-resource_library.md#sources) |
 | PUT | `/api/library/mcp/{id}` | 修改 MCP 服务器，body 同上 |
 | POST | `/api/library/mcp/draft?lang=` | MCP 编辑器的一次编辑，由服务端算出草稿，见[资源库](20261031-http_api.md#library) |
-| GET | `/api/library/mcp/{id}/draft?lang=` | 打开已有 MCP 服务器时编辑器的草稿，值也在里面；只回答本机的应用和配对的设备（设备鉴权只放这两种客户端进来），没有配对的浏览器、伪造或取消配对的 cookie 401，见 [ADR：MCP 的值和 Agent 的环境变量也给配对的设备](../decisions/20261126-credentials_to_paired_devices.md) |
+| GET | `/api/library/mcp/{id}/draft?lang=` | 打开已有 MCP 服务器时编辑器的草稿，值也在里面，见 [ADR：MCP 服务器的值在编辑器里能看能改](../decisions/20261119-mcp_values_visible.md) |
 | GET | `/api/library/recommended?lang=` | 资源库的推荐，见[资源库](20261031-http_api.md#library) |
 | POST | `/api/library/recommended/add?lang=` | 加入一项推荐：body `{kind: "skill" \| "mcp", id}` |
 | POST | `/api/library/mcp/import` | 导入粘贴的 MCP 配置，body：`{"text": "..."}`，返回 `{"resources", "warnings"}` |
@@ -98,21 +98,14 @@
 | DELETE | `/api/library/sources/{id}` | 删除来源；资源库中还有来自它的资源时返回错误 |
 
 <a id="routes_host"></a>
-### 本机环境、问题反馈和设备
+### 本机环境和问题反馈
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/host-env` | 本机环境：Agent 看不到的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、本机有没有 `here`）、在用户目录里的 Janus home（`janusHome`，一直挡着，没有时为 `null`）、清单是否还是默认（`defaults`）；只回答本机的应用，配对的设备 403 |
-| PUT | `/api/host-env` | 从此挡住 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、互相包含的路径、Janus home 返回 400；只回答本机的应用 |
-| POST | `/api/host-env/try` | `{"command": "..."}` 用 `/bin/sh -c` 各跑一次（最多 20 秒）：以本机用户（Janus 的环境，`HOME` 为用户目录）和以 Agent 的方式（`tmp/host-probe/` 里和 Agent 一样镜像的沙箱），返回 `{"host": {"code", "output"}, "agent": {...}}`（输出最多 4000 个字符，没跑完时 `code` 为 `null`）；只回答本机的应用 |
-| POST | `/api/feedback/logs?lang=` | 一个问题反馈时带上的日志，body `{"of": <Problem 的 logs>}`，返回 `{"text": "..."}`，见[问题的日志](20261031-http_api.md#feedback_logs)；只回答本机的应用 |
-| GET | `/api/devices` | 配对的浏览器和手机，见[设备与手机访问](20261031-http_api.md#devices) |
-| POST | `/api/devices/pairing` | 只有本机应用：新的一次性配对码和打开它的链接 |
-| POST | `/api/devices/claim` | 不用 cookie：用配对码配对这台设备，返回设备并设置 cookie |
-| GET | `/api/devices/me` | 请求来自的那台设备 |
-| DELETE | `/api/devices/{id}` | 取消一台设备的配对 |
-| GET | `/api/phone-access` | 手机访问的开关、是否在局域网上监听、打开 Web 版的地址 |
-| PUT | `/api/phone-access` | 只有本机应用：打开或关掉手机访问 |
+| GET | `/api/host-env` | 本机环境：Agent 看不到的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、本机有没有 `here`）、在用户目录里的 Janus home（`janusHome`，一直挡着，没有时为 `null`）、清单是否还是默认（`defaults`） |
+| PUT | `/api/host-env` | 从此挡住 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、互相包含的路径、Janus home 返回 400 |
+| POST | `/api/host-env/try` | `{"command": "..."}` 用 `/bin/sh -c` 各跑一次（最多 20 秒）：以本机用户（Janus 的环境，`HOME` 为用户目录）和以 Agent 的方式（`tmp/host-probe/` 里和 Agent 一样镜像的沙箱），返回 `{"host": {"code", "output"}, "agent": {...}}`（输出最多 4000 个字符，没跑完时 `code` 为 `null`） |
+| POST | `/api/feedback/logs?lang=` | 一个问题反馈时带上的日志，body `{"of": <Problem 的 logs>}`，返回 `{"text": "..."}`，见[问题的日志](20261031-http_api.md#feedback_logs) |
 
 <a id="routes_runs"></a>
 ### Run 和 Solo
@@ -196,7 +189,7 @@
 | POST | `/api/steward/connect` | 开始连接一个账号或远程 MCP 服务器，或给已有的连接器重新登录、改设置 |
 | GET / PUT / DELETE | `/api/steward/connect/{flow}` | 连接进行到哪一步；交令牌、或邮箱和应用专用密码后再连；放弃 |
 | POST | `/api/steward/connect/{flow}/login`、`/api/steward/connect/{flow}/preview`、`/api/steward/connect/{flow}/finish` | 打开 OAuth 登录页的地址、按选的设置预览最近 7 天、保存 |
-| GET | `/oauth/steward/callback?code=&state=&iss=` | 连接器的 OAuth 回到 Janus：只在回环监听上，不要令牌，凭 Janus 给出的 `state` |
+| GET | `/oauth/steward/callback?code=&state=&iss=` | 连接器的 OAuth 回到 Janus：只对回环地址开放，不要令牌，凭 Janus 给出的 `state` |
 | POST | `/api/steward/activity/{id}/undo` | 撤销操作记录里的一步 |
 | POST | `/api/steward/dispatches/{id}/send`、`/api/steward/dispatches/{id}/decline` | 派出管家起草的目标（可带改过的 `goal`）、不派 |
 | GET / PUT / DELETE | `/api/steward/wiki/page` | 读、保存或新建、删除 Wiki 的一页（读和删带 `?name=`） |
@@ -214,7 +207,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET、POST | `/artifact/{owner}/{id}/{artifact}/{version}/{token}/` | Agent 发布的页面外面 Janus 的外壳，在本机的浏览器里打开；`POST` 是外壳发出的评论和表单：只在回环监听上，不要令牌，凭地址里的 `token`，`POST` 还要外壳自己的 `Origin`，见 [Artifacts](20261031-http_api.md#artifacts) |
-| GET | `/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}` | Agent 发布的页面的文件，在外壳的 `<iframe>` 里：只在回环监听上，不要令牌，凭地址里的 `token`，见 [Artifacts](20261031-http_api.md#artifacts) |
+| GET、POST | `/artifact/{owner}/{id}/{artifact}/{version}/{token}/` | Agent 发布的页面外面 Janus 的外壳，在本机的浏览器里打开；`POST` 是外壳发出的评论和表单：只对回环地址开放，不要令牌，凭地址里的 `token`，`POST` 还要外壳自己的 `Origin`，见 [Artifacts](20261031-http_api.md#artifacts) |
+| GET | `/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}` | Agent 发布的页面的文件，在外壳的 `<iframe>` 里：只对回环地址开放，不要令牌，凭地址里的 `token`，见 [Artifacts](20261031-http_api.md#artifacts) |
 | POST | `/mcp/run/{id}/{token}/lead`、`/mcp/run/{id}/{token}/subtask/{subtask}`、`/mcp/solo/{id}/{token}/lead`、`/mcp/solo/{id}/{token}/subtask/{subtask}` | 看板 MCP 服务：目标 Run 和 Solo 各自服务自己会话的 `janus` 工具，路径末尾是会话的席位；响应都在 POST 上返回，`GET` 返回 405 |
 | POST | `/mcp/run/{id}/{token}/lead/tools`、`/mcp/run/{id}/{token}/subtask/{subtask}/tools`、`/mcp/solo/{id}/{token}/lead/tools`、`/mcp/solo/{id}/{token}/subtask/{subtask}/tools` | 资源库的 MCP 路由（`janus-tools`），席位和令牌同上，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router) |

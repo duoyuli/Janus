@@ -127,7 +127,6 @@ You hand the goal to the lead agent. It does the work itself or splits it among 
 - **[Checked before it lands.](#checked-before-it-lands)** Every acceptance criterion needs evidence, and another employee can verify the diff independently.
 - **[One inbox for the calls that are yours.](#only-your-decisions-reach-you)** Approvals, questions and deliveries to accept from every team gather here.
 - **[Loops: teams that wake on their own.](#from-a-run-to-a-loop)** The lead agent looks around on a schedule and dispatches what needs changing as runs.
-- **[Away from your desk? Decide from your phone.](#decide-from-your-phone)** Pair a phone with a QR code, then approve commands and answer questions from it.
 
 ### How it works
 
@@ -203,20 +202,6 @@ A run is one goal, from start to delivery. A Loop wakes a team's lead agent on a
 </p>
 <p align="center"><sub>A team's home page: the goal box, what is pending, its Loops and the run history.</sub></p>
 
-### Decide from your phone
-
-Open Settings › Phone Access on the Mac, and a phone on the same local network or Tailscale network scans a QR code to pair. The Janus service serves the web version itself, so there is nothing to install on the phone. It is built for what you do away from your desk: answer the inbox with a tap, see how far along each subtask is, approve commands with their diff in view, fill in the forms an agent asks for, send the lead agent a line, or start a run with one sentence. Acceptance, settings, Loops and artifacts stay on the Mac.
-
-Every paired device is listed in the Mac's settings, and unpairing one cuts it off at once. Traffic on the local network is plain HTTP, so turn this on only on a network you trust. When away, connect back through Tailscale, and never forward the port to the Internet.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/web-en-dark.png">
-    <img src="docs/assets/screenshots/web-en-light.png" width="560" alt="Janus on the web on a phone: the inbox on the left, with a delivery to accept, a command waiting for approval and a choice from the lead agent; on the right a run page where the lead agent's question and a collaborator's approval are handled in place">
-  </picture>
-</p>
-<p align="center"><sub>The web version on a phone: answer choices from the inbox, and handle questions and approvals on the run page.</sub></p>
-
 ### More details
 
 - **Worktrees that merge back.** On a Git repository each run starts from your `HEAD` in its own worktree, and asks first whether to bring your uncommitted changes along. Each delivery fast-forwards the branch you were on, or goes to a branch of its own if you choose; a delivery that still has a failed subtask or a verification not passed waits for your acceptance instead. When something does not fit, the lead agent asks you.
@@ -242,7 +227,7 @@ What it does with them:
 - **Say it once, and every agent knows.** The Ways of working and Preferences on your own wiki page go to the agent at the start of every chat and every team run, so what you asked for once need not be said again in each team. Only what you said yourself goes in there; nothing from mail or web pages does. Turn it off in Settings › Steward, or for one team on its page.
 - **Follow-ups: promises are not forgotten.** Promises you made, people waiting on you and deadlines become follow-ups. When later information shows one is done or moved, it closes or changes it itself, says why, and you can undo it. When one comes due, it reminds you in the conversation, and in WeChat when connected.
 - **Briefs: one a day.** At 08:30 by default, about changed and upcoming follow-ups, what changed in the wiki and the runs it dispatched. Every brief is kept, so you can page back by date.
-- **Hands work off to a team or a chat.** Work that needs splitting up and accepting goes to a team; work one agent can finish goes to a chat. It writes what you ask as a draft goal, with your own words kept apart from the background it adds, and nothing starts until you click Send or reply "派1". The team's questions, approval requests and deliveries are written back into your conversation; reply in your own words with the request's number (#1) and it passes that on. Acceptance stays on the Mac or the phone's web page.
+- **Hands work off to a team or a chat.** Work that needs splitting up and accepting goes to a team; work one agent can finish goes to a chat. It writes what you ask as a draft goal, with your own words kept apart from the background it adds, and nothing starts until you click Send or reply "派1". The team's questions, approval requests and deliveries are written back into your conversation; reply in your own words with the request's number (#1) and it passes that on. Acceptance stays on the Mac.
 - **Ask it about any team.** It sees every team's runs, Loops and what waits on you, so "what needs me?" gets an answer. For a team that is not Off, you can have it pass on your words, answer a question or approval, stop a run or retry a failed one; it does only what you said in this message, and each step is in the activity log.
 - **Always a message away in WeChat.** Scan a QR code to connect your own WeChat ClawBot. The daily brief can go there too if you choose. Only the account that scanned is listened to, and confirming tidy plans and changing settings stay on the Mac.
 
@@ -264,7 +249,7 @@ The full rules for each are in [the Steward's documentation](docs/domains/202612
 
 - **Your apps and accounts are read only, and what it keeps can be undone.** It only reads your apps and accounts: tools that change things can't be turned on, and it never reads Contacts, Messages or Photos. Folders change only when you allow it and run a plan. Every wiki change, every follow-up it notes or closes and every tidied folder can be undone. Work for a team is only ever drafted; that is in the code, and no prompt can change it. With Shell on, it can do what you can in a terminal, including changing and deleting your files and sending things; what the library's MCP tools can do is up to the servers you add. With both off, it cannot send messages, delete files for good or pay for anything.
 
-Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. To keep something from it, don't add that source, don't tick that app, or say what to leave out in an account's What to collect. Account sign-ins stay only on this Mac and are deleted when you sign out or remove the source. The Steward's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
+Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. To keep something from it, don't add that source, don't tick that app, or say what to leave out in an account's What to collect. Account sign-ins stay only on this Mac and are deleted when you sign out or remove the source. The Steward's API answers only programs on this Mac that carry the token kept in Janus's own folder: the app and the `janus` command. When you connect WeChat, what you and it say there goes through WeChat's servers.
 
 <p align="center">
   <picture>
@@ -292,7 +277,7 @@ Reports, charts, clickable prototypes, comparison tables: instead of a long repl
 - **Forms for what you need to fill in.** What needs your decision or your details, the agent can put in a form on the page; it goes back with your comments. The page also remembers your ticks and counts, across versions.
 - **Big reports go out whole.** A page or chart a script made in the working directory is published straight from the file, so a report of a megabyte or more is not cut down to fit the agent's reply. Only plain files inside the working directory are read, never hidden ones like `.env`.
 - **Every version is kept.** Edits send only what changed; when two agents edit the same page, the later one reads the newest version first, so neither overwrites the other. Artifacts are deleted with their chat or run.
-- **Opens only on this Mac.** Each version has its own address that only a browser on this Mac can open; the page can't reach Janus's credentials or use your browser to call Janus as you. Artifacts don't show on the phone's web page.
+- **Opens only on this Mac.** Each version has its own address that only a browser on this Mac can open; the page can't reach Janus's credentials or use your browser to call Janus as you.
 
 ## Supported agents
 
@@ -348,7 +333,7 @@ The agents' programs live in `~/.janus`: each download is checked against what i
 Janus is built for one machine and one person. Know these boundaries before pointing it at a real project:
 
 - **No OS-level sandbox.** Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working. They can read and write everything in it except the paths you hide. By default those are other agents' configuration and high-risk credentials.
-- **The service is local.** It lets in only the Janus app on this Mac and the phones and browsers you paired from it, over plain HTTP on the local network.
+- **The service is local.** It listens on this Mac only and lets in just the Janus app and the `janus` command; web pages and other devices are refused.
 - **Artifact pages run scripts.** Pages run in the browser's sandbox and can't reach Janus's credentials, but they may load outside resources and reach the network, the same kind of risk as an agent that can go online.
 - **The Steward sends data out.** What you point it at goes to the model endpoint you configure; the goals it passes to a team (your words and the background it adds) go to the team's agents' models; when it looks into an MCP server of your own, the query goes to that server.
 
@@ -367,11 +352,11 @@ Every error says what happened and what to do next, with a button that takes you
 ### How is it built?
 
 <p align="center">
-  <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Janus technical architecture. Top, the control lane: the Mac app, the phone web page and the janus command reach the Rust orchestrator over REST and an SSE event stream; the orchestrator starts six coding agents (Codex, Claude Code, Pi, OpenCode, Antigravity, Grok) through the ACP engine, each in its own process, and they hand structured receipts back through the board MCP. Bottom, three tracks: Teams (lead, board, workers, worktree delivery, Loops, team memory), the Steward (sources, a pi SDK sidecar, a personal wiki, briefs and follow-ups, the shared About you) and the event ledger (events written to SQLite first, then views and the inbox, with 120+ data versions migrated step by step)">
+  <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Janus technical architecture. Top, the control lane: the Mac app and the janus command reach the Rust orchestrator over REST and an SSE event stream; the orchestrator starts six coding agents (Codex, Claude Code, Pi, OpenCode, Antigravity, Grok) through the ACP engine, each in its own process, and they hand structured receipts back through the board MCP. Bottom, three tracks: Teams (lead, board, workers, worktree delivery, Loops, team memory), the Steward (sources, a pi SDK sidecar, a personal wiki, briefs and follow-ups, the shared About you) and the event ledger (events written to SQLite first, then views and the inbox, with 120+ data versions migrated step by step)">
 </p>
 <p align="center"><sub>The whole picture: one Rust orchestrator and one session layer behind Chat, Teams and the Steward, with every step recorded as an event first.</sub></p>
 
-- **One orchestrator for every agent.** A Rust orchestrator starts each agent in its own process over ACP (Agent Client Protocol). The Mac app, the phone's web page and the `janus` command talk to it over REST and an event stream.
+- **One orchestrator for every agent.** A Rust orchestrator starts each agent in its own process over ACP (Agent Client Protocol). The Mac app and the `janus` command talk to it over REST and an event stream.
 - **Structured hand-backs through tools, not parsed replies.** Delegating, handing in results and answering acceptance criteria all go through the board's MCP tools, so Janus gets structured records to check and send back.
 - **Local-first, replayable end to end.** One Mac, no account. Data lives in `~/.janus`, and every step is recorded as an event first: a run replays to any event, and work continues after a restart.
 - **One library for skills and MCP servers.** Kept once and shared by every employee: import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended. Each session reaches them through a single skill and a single MCP server. No agent configuration file is written. Type `/janus:skills` or `/janus:mcp` in a session to see what it got.
@@ -389,7 +374,7 @@ Janus is the Roman god of gates, with one face turned toward what is being creat
 You need the Rust toolchain and Cargo (edition 2024), Swift 6 (Xcode or the Command Line Tools), [just](https://github.com/casey/just), and Node.js 22.19 or later with its npm. The first use of an agent needs network access to download its runtime.
 
 ```sh
-just install   # build the web version, then the service (which embeds it), and install to ~/.janus/bin/janus
+just install   # build the service and install it to ~/.janus/bin/janus
 just start     # run as a service: starts automatically at login (macOS); just run runs it in the foreground
 just mac       # run the app from source and connect it to this service
 ```
@@ -411,7 +396,7 @@ The few words this README relies on; the full list of names and how they differ 
 
 Engineering documentation starts at [docs/index.md](docs/index.md). It is written in Chinese.
 
-- **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, runtime management, macOS app, web client
+- **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, runtime management, macOS app
 - **[Domains](docs/domains/index.md)**: Glossary, what the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / teams and permission modes, chats, artifacts, Loops, team memory, library, steward
 - **[Interfaces](docs/interfaces/index.md)**: HTTP API, events, board MCP tools, ACP integration, the `janus` command, configuration
 - **[Operations](docs/operations/index.md)**: Deployment, CI and releases, runbook, testing, security boundaries

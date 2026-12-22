@@ -42,7 +42,6 @@ pub struct Configs {
     pub runs: janus_runs::RunsConfig,
     pub agents: janus_agents::AgentsConfig,
     pub steward: janus_steward::StewardConfig,
-    pub devices: janus_devices::DevicesConfig,
 }
 
 impl Configs {
@@ -97,15 +96,14 @@ pub struct App {
     pub library: Arc<janus_library::Library>,
 
     // The rest of the app.
-    /// Who may ask Janus: the local token, the browsers and phones paired with it, and the
-    /// network listener (`janus_devices`).
-    pub devices: Arc<janus_devices::Devices>,
+    /// Who may ask Janus: this Mac's own programs, by the local token (`janus_access`).
+    pub access: Arc<janus_access::Access>,
 }
 
 impl App {
     /// An `App` over an open database: no run in memory, nothing in progress.
     pub fn new(db: Db, cfg: Configs) -> Arc<App> {
-        let Configs { shared, mut sessions, runs, agents: agents_cfg, steward, devices } = cfg;
+        let Configs { shared, mut sessions, runs, agents: agents_cfg, steward } = cfg;
         let k = Kernel::new(db, shared, &ASSETS);
         let agents = janus_agents::Agents::new(k.clone(), agents_cfg);
         let library = janus_library::Library::new(k.clone(), agents.clone());
@@ -160,14 +158,19 @@ impl App {
                 memory: memories,
             },
         );
-        let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| {
-            let me = me.clone();
-            let devices = janus_devices::Devices::new(
-                k.clone(),
-                devices,
-                Box::new(move || me.upgrade().map(|app| crate::api::router(app, janus_devices::guard::Via::Lan))),
-            );
-            App { k: k.clone(), sessions, runs, solos, holding, pages, views, agents, steward, library, devices }
+        let access = janus_access::Access::new(k.clone());
+        let app = Arc::new(App {
+            k: k.clone(),
+            sessions,
+            runs,
+            solos,
+            holding,
+            pages,
+            views,
+            agents,
+            steward,
+            library,
+            access,
         });
         k.listen(listeners(&app));
         app

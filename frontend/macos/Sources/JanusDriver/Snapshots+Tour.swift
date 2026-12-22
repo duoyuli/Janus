@@ -16,7 +16,7 @@ extension Snapshots {
         let loops = stores.loops
         let memory = stores.memory
         let library = stores.library
-        let devices = stores.devices
+        let hostEnv = stores.hostEnv
         let agents = stores.agents
         let teams = stores.teams
         switch command {

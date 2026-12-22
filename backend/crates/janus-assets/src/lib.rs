@@ -2,12 +2,6 @@
 //! and the data upgrades depend on this package: a change to a script or a picture rebuilds this
 //! package and them, nothing below.
 
-/// The web client's files (`build.rs`): every path that is not the API's or the agents' is one of
-/// them, or the client's page itself (`api::web`).
-pub mod web {
-    include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
-}
-
 /// The default employees, two files each in `employees/`: `<id>.md` with the metadata in a `---`
 /// header and the employee's instructions as the body, and `<id>.png`, its picture (256×256). They
 /// are built into Janus, in this order: the 产品研发 group, a lead and the specialists (research

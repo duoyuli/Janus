@@ -1,13 +1,12 @@
 //! What every part's HTTP routes share (docs/interfaces/20261031-http_api.md#errors): the refusal
 //! (`ApiError`) and how it is worded in the request's language (`word`), the extractors a handler
-//! reads a request through (`Wording`, `Body`, `Params`), the replies (`reply`, `ok`), who a
-//! request is from (`Client`) and the guard for what only the app on this Mac may do (`app_only`).
-//! Each part serves its own routes over its own service object; the service merges them and adds
-//! the guards that know the devices.
+//! reads a request through (`Wording`, `Body`, `Params`) and the replies (`reply`, `ok`). Each part
+//! serves its own routes over its own service object; the service merges them and puts the check of
+//! who asks (`janus_access::guard`) around them all.
 
 use crate::Kernel;
 use axum::Json;
-use axum::extract::{Extension, Request, State};
+use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -258,32 +257,7 @@ fn detail(text: &str) -> &str {
         .unwrap_or(text)
 }
 
-/// Who a request is from, as the service's device guard found: the app on this Mac (with the local
-/// token, over the loopback listener from a loopback address), or a paired device.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Client {
-    App,
-    Device(String),
-}
-
-/// Refuse to any other client, paired devices too, what only the app on this Mac may do: make a
-/// pairing code, unpair, turn phone access on or off, read or change what of the home folder agents
-/// reach, the steward. A route is the app's where the router says so
-/// (`route_layer(from_fn_with_state("<what>", app_only))`), never by a check inside its handler.
-// @project-doc docs/operations/20261206-security_network.md#paired_devices
-pub async fn app_only(
-    State(what): State<&'static str>,
-    Extension(client): Extension<Client>,
-    req: Request,
-    next: Next,
-) -> Response {
-    match client {
-        Client::App => next.run(req).await,
-        Client::Device(_) => ApiError::forbidden(format!("{what}只给本机的 Janus 应用")).into_response(),
-    }
-}
-
-/// The content type a file is served with, by its name: an Artifact's page and the Web client.
+/// The content type a file is served with, by its name: an Artifact's page.
 pub fn content_type(path: &std::path::Path) -> &'static str {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {

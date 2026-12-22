@@ -1,6 +1,6 @@
 # 安全边界：运行组件与外部来源
 
-本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、Web 客户端的构建依赖、应用更新、维护者的本机运行器和模型价格。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露、配对的设备和本机令牌见[安全边界：网络与设备](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
+本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、测试用的 npm 包、应用更新、维护者的本机运行器和模型价格。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露和本机令牌见[安全边界：网络](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
 
 ## 导航
 
@@ -8,7 +8,7 @@
 - [Pi 的启动方式](#pi_runtime)：修改 Pi 的启动器、扩展、锁定的版本，或评估 Pi 能做什么时阅读。
 - [OpenCode 和 Antigravity 的启动方式](#opencode_antigravity)：修改它们的下载来源、登录方式或系统层文件，或评估它们能做什么时阅读。
 - [Grok 的启动方式](#grok)：修改 Grok 的解压和签名校验、登录或开场，或评估它能做什么时阅读。
-- [Web 客户端的构建依赖](#web_build)：修改 `frontend/web/` 的 npm 依赖或安装方式时阅读。
+- [测试用的 npm 包](#test_npm)：修改 `backend/e2e/browser/` 的 npm 依赖或安装方式时阅读。
 - [应用更新的来源](#app_updates)：修改更新来源和签名时阅读。
 - [本机运行器](#local_runner)：修改工作流的运行环境、处理 Pull Request 前阅读。
 - [模型价格的来源](#model_prices)：修改价格来源时阅读。
@@ -60,17 +60,15 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 - **项目的文件夹信任**：没有终端时 Grok 默认不信任带 `AGENTS.md`、`.grok/` 等文件的项目，会跳过其中的指令、Skill 和 MCP。Janus 设 `GROK_FOLDER_TRUST=0`，项目自己的配置和其他 Agent 一样生效。
 - **兼容目录**：Grok 默认读 `~/.claude`、`~/.cursor`、`~/.agents` 中的 Skill、MCP 和指令，这些都在隐藏列表里；用户把它们移出隐藏列表时，Grok 会用上。
 
-<a id="web_build"></a>
-## Web 客户端的构建依赖
+<a id="test_npm"></a>
+## 测试用的 npm 包
 
-Web 客户端（`frontend/web/`，见 [ADR：Web 客户端](../decisions/20261126-web_client.md)）的 npm 依赖是一个下载来源，只在构建时下载：
+[Artifact 页面测试](20261206-e2e_tests.md#browser_e2e)（`backend/e2e/browser/`）用 Playwright 驱动浏览器，它的 npm 包是一个下载来源，只在开发机上跑测试时下载：
 
-- 依赖和版本锁在 `frontend/web/package-lock.json`：`package.json` 写确切版本，lockfile 带每个包的 `resolved` 地址和 `integrity` 哈希，`npm ci` 按它安装，哈希对不上就失败。新增依赖要能说明为什么需要，并选发布满两周的版本。
-- 安装一律带 `--ignore-scripts`（`just web`、CI 的 Web 任务、`frontend/macos/scripts/package.sh`），不执行包的安装和生命周期脚本；原生部分（Vite 的打包器和 CSS 处理）来自按平台区分的预编译包。
-- 运行时只有 `preact` 和 `@preact/signals` 打进页面；其余（`vite`、`typescript`、`@types/node`、`@playwright/test`）只在开发、测试和打包时运行，不进安装包。
-- 构建结果嵌进 `janus` 二进制；Janus 运行时不访问 npm，用户机器上不安装这些包。
-- 浏览器端到端测试用本机已装的 Chrome（Playwright 的 `channel: "chrome"`），不下载浏览器。
-- 信任边界与在构建机上执行 `npm ci` 相同：被篡改的新版本进不来（版本和哈希都锁定），已锁定版本本身的问题要靠升级前审查。
+- 依赖和版本锁在 `backend/e2e/browser/package-lock.json`，lockfile 带每个包的 `resolved` 地址和 `integrity` 哈希，`npm ci` 按它安装，哈希对不上就失败。新增依赖要能说明为什么需要，并选发布满两周的版本。
+- 安装带 `--ignore-scripts`，不执行包的安装和生命周期脚本；用本机已装的 Chrome（`channel: "chrome"`），不下载浏览器。
+- 这些包不进 `janus` 二进制和安装包，构建和发布都不用它们，用户机器上不安装。
+- 信任边界与在开发机上执行 `npm ci` 相同：被篡改的新版本进不来（版本和哈希都锁定），已锁定版本本身的问题要靠升级前审查。
 
 <a id="app_updates"></a>
 ## 应用更新的来源

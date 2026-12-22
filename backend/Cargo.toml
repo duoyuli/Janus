@@ -42,7 +42,7 @@ unicode-normalization = "0.1"
 janus-agents = { path = "crates/janus-agents" }
 janus-assets = { path = "crates/janus-assets" }
 janus-code-mode = { path = "crates/janus-code-mode" }
-janus-devices = { path = "crates/janus-devices" }
+janus-access = { path = "crates/janus-access" }
 janus-holding = { path = "crates/janus-holding" }
 janus-base = { path = "crates/janus-base" }
 janus-kernel = { path = "crates/janus-kernel" }
@@ -92,7 +92,7 @@ serde_json.workspace = true
 janus-agents.workspace = true
 janus-assets.workspace = true
 janus-base.workspace = true
-janus-devices.workspace = true
+janus-access.workspace = true
 janus-holding.workspace = true
 janus-kernel.workspace = true
 janus-library.workspace = true

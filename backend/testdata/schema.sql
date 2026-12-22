@@ -206,5 +206,5 @@ CREATE UNIQUE INDEX steward_follow_ups_consolidation
 CREATE INDEX steward_team_messages_message ON steward_team_messages (message);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 130;
+PRAGMA user_version = 131;
 COMMIT;

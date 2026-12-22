@@ -31,7 +31,6 @@ janus_base::wire_enum! {
         Teams = "teams",
         Runtimes = "runtimes",
         Inbox = "inbox",
-        Devices = "devices",
         Steward = "steward",
         TimeZone = "timeZone",
         /// A run's preview of what its conversations are doing (a run's stream only).
@@ -100,7 +99,6 @@ pub(crate) async fn all(
         Ok(Change::Teams) => message(StreamEvent::Teams, "{}"),
         Ok(Change::Runtimes) => message(StreamEvent::Runtimes, "{}"),
         Ok(Change::Inbox) => message(StreamEvent::Inbox, "{}"),
-        Ok(Change::Devices) => message(StreamEvent::Devices, "{}"),
         Ok(Change::Steward) => message(StreamEvent::Steward, "{}"),
         Ok(Change::TimeZone) => message(StreamEvent::TimeZone, "{}"),
         Err(_) => lagged(),

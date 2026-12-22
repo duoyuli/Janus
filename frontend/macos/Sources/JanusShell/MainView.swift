@@ -14,7 +14,7 @@ struct MainView: View {
     let stores: AppStores
     private var teams: TeamsStore { stores.teams }
     private var agents: AgentsStore { stores.agents }
-    private var devices: DevicesStore { stores.devices }
+    private var hostEnv: HostEnvStore { stores.hostEnv }
     private var library: LibraryStore { stores.library }
     private var loops: LoopsStore { stores.loops }
     private var memory: MemoryStore { stores.memory }
@@ -31,7 +31,7 @@ struct MainView: View {
             // Settings float over the window in a centered panel instead of opening another one;
             // closing them shows the screen that was there, unchanged.
             if store.showingSettings {
-                SettingsView(store: store, agents: agents, devices: devices, library: library) { StewardSettingsView(store: store, steward: steward) }
+                SettingsView(store: store, agents: agents, hostEnv: hostEnv, library: library) { StewardSettingsView(store: store, steward: steward) }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         }

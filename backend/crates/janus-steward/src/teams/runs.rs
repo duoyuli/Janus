@@ -183,10 +183,10 @@ impl Steward {
         let held = self.held(s, run)?;
         match &held.whose {
             Whose::Team { name, .. } if held.row.kind != RecordKind::Goal => {
-                bail!("这是「{name}」团队的值班或整理的会话：你只能看，请用户在 Mac 上的 Janus 或手机网页里处理")
+                bail!("这是「{name}」团队的值班或整理的会话：你只能看，请用户在 Mac 上的 Janus 里处理")
             }
             Whose::Team { name, access } if !access.open() => bail!(
-                "用户把「{name}」团队设成了「不能派」：你只能看它的任务，不能替用户处理；请用户在 Mac 上的 Janus 或手机网页里处理"
+                "用户把「{name}」团队设成了「不能派」：你只能看它的任务，不能替用户处理；请用户在 Mac 上的 Janus 里处理"
             ),
             Whose::PersonChat => {
                 bail!("这是用户自己开的对话：你只能看它的状态和最后一句话，不能在里面说话或替用户处理")
@@ -430,7 +430,7 @@ impl Steward {
             }
             _ => {
                 if o.mode == Some(janus_model::pending::InputMode::Url) {
-                    bail!("#{n} 要打开链接填写，只能由用户在 Mac 或手机网页上处理");
+                    bail!("#{n} 要打开链接填写，只能由用户在 Mac 上处理");
                 }
                 let member = e.as_ref().map(|e| janus_model::json::text(&e.data.clone().unwrap_or_default()["member"]));
                 let member = member.unwrap_or_default();
@@ -627,7 +627,7 @@ fn pick_loop(defs: Vec<LoopGlance>, name: &str, team: &str, teams: &[Team], s: &
         1 => Ok(open.remove(0)),
         0 => match off.first().and_then(&team_of) {
             Some(t) => bail!(
-                "用户把「{}」团队设成了「不能派」：你只能看它的值班，不能叫醒；请用户在 Mac 上的 Janus 或手机网页里处理",
+                "用户把「{}」团队设成了「不能派」：你只能看它的值班，不能叫醒；请用户在 Mac 上的 Janus 里处理",
                 t.name
             ),
             None => bail!("没有这个值班：用 list_teams 看每个团队的值班"),

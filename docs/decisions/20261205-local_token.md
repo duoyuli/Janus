@@ -1,6 +1,6 @@
 # ADR：本机程序带 Janus home 里的令牌才算本机应用
 
-- 状态：已采纳（accepted），记录于 2026-12-05。方案经用户确认，包括下面写明的挡不住的情况。
+- 状态：已采纳（accepted），记录于 2026-12-05。方案经用户确认，包括下面写明的挡不住的情况。2026-12-22 起没有设备 cookie 这条退路（[ADR：去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)）：第 2 条中不带令牌或不对的请求一律 401，第 4 条的 `app_only` 和配对的设备不再有，其余不变。
 - 修改：[ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md) 第 4 条中「本机应用照旧放行」的条件，多了一条本机令牌。
 - 相关文档：[安全边界](../operations/20261206-security_network.md#local_token)、[HTTP API](../interfaces/20261031-http_api.md#errors)。
 

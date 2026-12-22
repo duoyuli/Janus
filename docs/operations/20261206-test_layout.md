@@ -4,7 +4,7 @@
 
 ## 导航
 
-- [测试分布](#test_layout)：找编排器某类行为的测试在哪里时阅读。按领域分成[基础机制](#tests_foundation)、[存储与数据升级](#tests_storage)、[设置、Agent、数字员工与资源库](#tests_setup)、[HTTP 接口、设备与 Web 客户端](#tests_http)、[会话层与记录](#tests_session)、[目标 Run、视图、收件箱与用量](#tests_goal_run)、[值班、团队记忆与管家](#tests_team_steward)和[编排器与流程测试](#tests_orchestrator_flows)。
+- [测试分布](#test_layout)：找编排器某类行为的测试在哪里时阅读。按领域分成[基础机制](#tests_foundation)、[存储与数据升级](#tests_storage)、[设置、Agent、数字员工与资源库](#tests_setup)、[HTTP 接口与鉴权](#tests_http)、[会话层与记录](#tests_session)、[目标 Run、视图、收件箱与用量](#tests_goal_run)、[值班、团队记忆与管家](#tests_team_steward)和[编排器与流程测试](#tests_orchestrator_flows)。
 
 <a id="test_layout"></a>
 ## 测试分布
@@ -24,7 +24,7 @@
 | `backend/crates/janus-model/src/record/tests.rs` | 认得出 Run 的输出、只有存下的附件能发出 |
 | `backend/crates/janus-model/src/worktrees/mod.rs` 的 `tests` | worktree 只有跟踪的文件和 `.worktreeinclude` 列出的被忽略文件、从 `HEAD` 开始不带未提交的改动；验收把结果作为一个提交快进到用户检出的分支和目录，用户其他文件的改动保留，仓库的钩子一个都不运行；再验收只带回新提交，从带回的提交重建 worktree；源分支有新提交时变基到上面（没有合并提交），冲突时分支、用户目录都不变、结果留在 worktree，停止点（`Stop`）带上分支现在的提交和冲突的文件；未提交的改动和结果冲突时停下并列出文件、什么都不暂存，干净时暂存、快进、放回（两边的改动都在、暂存区原样、stash 列表里不留东西），内容相同的未纳入版本的同名文件随结果合并；分支没有检出时只移动分支；不存在的分支（任务自己的 `janus/<run>`）建在结果上，没有改动时不建，用户的检出不动；删除时把未提交的改动存成补丁；没有改动时什么都不带回；目录被手动删掉的 worktree（仓库里还留着加锁的记录）能重建、能删干净、同一路径能再建，用户自己的过期 worktree 记录不动；建 worktree 中途失败（`.worktreeinclude` 的文件读不了）不留目录和记录；分支被回退到任务开始之前时停下，删掉的历史不回来，任务的提交接到分支现在的提交上之后才快进；用户目录里有被忽略的同名文件时拒绝验收，文件不被覆盖；结果已经在分支上时记下结果所在的提交、从它重建；另一个检出这个分支的 worktree 目录被手动删掉时只移动分支；原仓库被移走时删除 Run 把 worktree 目录原样留下、重建说明仓库不在了；`.worktreeinclude` 里非 ASCII 的文件名照常复制，改名算两个文件都改了 |
 | `backend/crates/janus-base/src/git/mod.rs`、`git/new_files.rs` 的 `tests` | 只读 Git 探测不刷新索引，输出与普通 `git status` 一致；记录 diff 用的 `diff-index` 不改写索引、输出与 `git diff HEAD` 一致，而 `git diff` 即使经过只读入口也会改写索引；`git` 不继承 Janus 启动环境里指向别处的变量；新文件的 diff 和 `git` 打印的一样（有无结尾换行、空文件、二进制、可执行、名字带空格、引号、制表符或中文、符号链接） |
-| `backend/crates/janus-base/src/config.rs` 的 `tests` | 日志时间格式；局域网监听地址是一个地址或所有接口；并发和 token 的设置按范围收紧，忽略非正数 |
+| `backend/crates/janus-base/src/config.rs` 的 `tests` | 日志时间格式；并发和 token 的设置按范围收紧，忽略非正数 |
 | `backend/crates/janus-base/src/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
 | `backend/crates/janus-base/src/search.rs` 的 `tests` | 切词（中日韩切相邻两字、全角折成半角、数字自成一词）、少见的词和标题命中排前面、FTS5 查询给每个词加引号；评测集 `testdata/search_eval.json` 的每条查询要找的记录都在前 3 |
 | `backend/crates/janus-base/src/text.rs`、`lang.rs`、`front_matter.rs` 的 `tests` | 中日韩文字一字算一个 token，写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；front matter 的字段读回和写出的一样 |
@@ -68,15 +68,13 @@
 | `backend/crates/janus-agents/src/host_env.rs` 的 `tests` | 本机环境：路径不出用户目录；沙箱照用户目录摆放、挡住的除外，用户的被挡住时沙箱自己的那份回来，指向不存在或被挡住的链接收回；挡住的列表从默认值开始、整体保存、同时改变所有沙箱，Janus home 总被挡住，互相包含的路径被拒；试的命令以用户和 Agent 两种身份运行，各自给出输出 |
 
 <a id="tests_http"></a>
-### HTTP 接口、设备与 Web 客户端
+### HTTP 接口与鉴权
 
 | 位置 | 内容 |
 | --- | --- |
-| `backend/src/api/devices_tests.rs`、`backend/crates/janus-devices/src/tests.rs`、`guard.rs` 的 `tests` | 经 HTTP、按真实客户端的方式拿凭据：没有 cookie、伪造或取消配对的 cookie 被拒（401），配对码只能用一次、过期和连续配错后作废，令牌只存哈希（`0600` 文件、不进数据库），别的网站的修改被拒（403），取消配对后打开的事件流断开；局域网监听上自称本机的请求也要 cookie、没有 MCP 端点，关掉后拒绝并断流；配对的设备读到编辑器的凭据、读不到本机环境；macOS 上开关真的在所有接口上开始和停止监听，链接列出 tailnet（在前）和局域网的地址，最后是本机；地址按网络分开（Tailscale、私有网络、本机、公网）；同源判断和 cookie 解析 |
-| `backend/crates/janus-agents/src/api.rs`、`backend/crates/janus-library/src/api.rs` 的 `tests` | 包的路由只靠自己的服务对象就能回答（`janus_kernel::testkit::serve`）；只给本机应用的路由（本机环境、试命令、恢复数字员工的历史版本）对配对的设备返回 403，拒绝的文字和服务写的一样 |
+| `backend/src/api/access_tests.rs`、`backend/crates/janus-access/src/guard.rs` 的 `tests` | 经 HTTP、按真实客户端的方式拿凭据：带本机令牌的程序能用接口，没带、带错令牌的程序和浏览器里的网页（带 `Origin`、改绑的域名）一律 401，逐个请求设置、凭据、管家和本机环境的接口；登录回来的地址和 Artifact 页面只对回环地址开放；没有路由的路径 404 |
+| `backend/crates/janus-agents/src/api.rs`、`backend/crates/janus-library/src/api.rs` 的 `tests` | 包的路由只靠自己的服务对象就能回答（`janus_kernel::testkit::serve`），拒绝的文字和服务写的一样 |
 | `backend/src/api/mod.rs` 的 `tests` | 本机应用和网页、重新绑定到回环地址的域名分得开；每条路由用同一种方式读语言；不是可选值的词按名字拒绝，读不了的请求体或查询参数用文字说明拒绝原因 |
-| `backend/src/api/web.rs` 的 `tests` | API 以外的路径返回 Web 客户端的文件或页面（嵌进去的每个文件都按扩展名给出类型），不存在的 API 和 `assets/` 文件是 404；没有构建时返回说明怎样构建的页面 |
-| `frontend/web/tests/` | Web 客户端的单元测试（`node:test`）：读 Mac 应用的翻译表、按 Swift 插值的规则拼键、填值，Web 用到的每个中文键都有英文，以及源码不用只在安全上下文里有的浏览器接口；请求卡片的回答按服务端的 `reply` 填：选的项是回答、写的字是补充说明，只收文字的回答在没选项时文字就是回答，表单发出填好的值、必填项没填时不能发（`reply.test.ts`） |
 
 <a id="tests_session"></a>
 ### 会话层与记录

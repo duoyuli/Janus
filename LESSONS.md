@@ -14,7 +14,7 @@
 <a id="checklist"></a>
 ## 规则与教训的对应
 
-`AGENTS.md`「合并前检查」和「约定」各条的来由见下面两张表。表里没有出现的教训（L-15、L-18 至 L-21、L-24 至 L-27、L-31 至 L-33、L-36 至 L-38、L-44、L-50、L-52、L-53、L-56、L-57、L-59 至 L-62、L-66 至 L-68）不对应某一条规则或约定，是做事过程和设计上的教训。
+`AGENTS.md`「合并前检查」和「约定」各条的来由见下面两张表。表里没有出现的教训（L-15、L-18 至 L-21、L-24 至 L-27、L-31 至 L-33、L-36 至 L-38、L-44、L-50 至 L-53、L-56、L-57、L-59 至 L-62、L-66 至 L-68）不对应某一条规则或约定，是做事过程和设计上的教训。
 
 `AGENTS.md`「合并前检查」各条的来由：
 
@@ -43,7 +43,7 @@
 | 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45)、[L-65](#l65) | [只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)、[共用「关于你」](docs/decisions/20261214-about_you.md)、[用工具交结果](docs/decisions/20261125-hand_in_with_tools.md)、[交付报告是文字](docs/decisions/20261126-lead_report_in_prose.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
-| 客户端只展示；用事件流不轮询；Web 客户端只做跟进和解卡 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47)、[L-51](#l51) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)、[最小的 Web 客户端](docs/decisions/20261129-minimal_web_client.md) |
+| 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
 | 指令只有一份 | [L-14](#l14) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner) |

@@ -82,8 +82,6 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 
 页面里的文件按相对路径引用：以 `/` 开头的路径会指到 Janus 的根目录，所以工具说明要求不以 `/` 开头。CDN 上的脚本和样式照常加载。拿不到地址时，原因写在主窗口右上角。
 
-Web 客户端不显示 Artifacts。
-
 <a id="page_frame"></a>
 ## 外壳和页面
 

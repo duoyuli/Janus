@@ -60,7 +60,6 @@ extension AppStore: ProblemHost {
         case .agents:
             if let item, !item.isEmpty { editAgent(.existing(item)) } else { openSettings(.agents) }
         case .library: openSettings(.library)
-        case .phoneAccess: openSettings(.phoneAccess)
         case .stewardSources:
             showingSettings = false
             open(.steward)

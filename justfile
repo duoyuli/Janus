@@ -39,7 +39,7 @@ diskio *args:
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
 # --jobs N 是同时跑几样（默认 4，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
-# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把 Web 版、服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Web 端到端测试五步，都跑完再汇总
+# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试五步，都跑完再汇总
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
 
@@ -84,25 +84,10 @@ lint:
 mac:
     cd frontend/macos && swift run Janus
 
-# @project-doc docs/architecture/20261126-web.md#build
-# 构建 Web 版到 frontend/web/dist：按 package-lock.json 安装依赖（不执行安装脚本），类型检查后打包；之后构建的 Janus 服务把它嵌进去
-web:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    command -v npm >/dev/null || { echo "找不到 npm：Web 版的构建需要 Node.js 22.19 以上"; exit 1; }
-    cd frontend/web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
-
-# Web 版的开发服务器：改了代码就刷新，/api 转给 JANUS_ADDR（默认 127.0.0.1:7878）上的 Janus 服务
-web-dev:
-    cd frontend/web && npm run dev
-
-# Web 版的类型检查和单元测试（不需要服务和浏览器）
-test-web:
-    cd frontend/web && { [ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund; } && npm run check && npm test
-
-# Web 版的端到端测试：在嵌着 Web 版的真实服务上，用本机的 Chrome 按桌面和手机宽度核对每个页面（--keep 留下临时目录）
-e2e-web *args:
-    python3 -I frontend/web/e2e/web.py {{args}}
+# @project-doc docs/operations/20261206-e2e_tests.md#browser_e2e
+# Artifact 页面测试：在真实服务上，用本机的 Chrome 打开 Agent 发布的页面，写评论、填表单、发回去（--keep 留下临时目录）
+e2e-browser *args:
+    python3 -I backend/e2e/browser/browser.py {{args}}
 
 # macOS 应用的测试（Swift Testing）；参数交给 swift test（--skip-build 用已经构建好的测试，just e2e 这样调）
 # 只装了命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式加载：参数由 swift-test-flags.sh 给出，CI 也用它
@@ -123,8 +108,6 @@ install:
     #!/usr/bin/env bash
     set -euo pipefail
     command -v cargo >/dev/null || { echo "找不到 cargo：先安装 Rust（https://rustup.rs）"; exit 1; }
-    # The service embeds the web client: built first.
-    just web
     (cd backend && cargo build --release --locked)
     mkdir -p "{{janus_home}}/bin"
     # The code mode's helper first: a service that starts finds it beside itself.

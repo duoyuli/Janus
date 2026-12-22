@@ -807,6 +807,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "列出 Artifacts 并进 read_artifact（不写 artifact 就列出全部）：对话和任务里记下的 janus.list_artifacts 调用改为 janus.read_artifact，一轮的汇总照旧把它算作其他操作",
         steps: &[Step::Sql(steps::runs::LISTING_ARTIFACTS_IS_READING)],
     },
+    Migration {
+        version: 131,
+        name: "手机访问整个去掉：删掉它的开关（设置种类 phone_access），以及已配对设备的文件（Janus home 里的 data/secrets/devices/）",
+        steps: &[Step::Home(steps::settings::phone_access_is_gone)],
+    },
 ];
 
 /// The data version this build reads and writes.

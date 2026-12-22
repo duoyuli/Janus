@@ -647,15 +647,12 @@ fn tests_take_their_folders_from_scratch() {
     assert!(direct.is_empty(), "take a test's folder from janus_base::testkit::scratch::dir:\n{}", direct.join("\n"));
 }
 
-/// One Node.js floor: the runtimes, the steward and the web build run on the same Node, so the
-/// check in `runtimes::check_node`, `package.json`, the scripts and the current docs name one
+/// One Node.js floor: the runtimes, and the steward run on the same Node, so the check
+/// in `runtimes::check_node`, the scripts and the current docs name one
 /// version. ADRs and reviews are records of their day and keep theirs.
 #[test]
 fn every_place_names_one_node_floor() {
-    let mut files: Vec<PathBuf> = ["README.md", "README.zh-CN.md", "justfile", "frontend/web/package.json"]
-        .iter()
-        .map(|f| root().join(f))
-        .collect();
+    let mut files: Vec<PathBuf> = ["README.md", "README.zh-CN.md", "justfile"].iter().map(|f| root().join(f)).collect();
     files.extend(service_sources());
     files.extend(sources("backend/e2e", &["py"]));
     files.extend(sources("frontend/macos/scripts", &["sh"]));
@@ -1117,14 +1114,12 @@ fn testkit_is_used_only_by_tests() {
 }
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
-/// listens in `start.rs` (its address) and `janus-devices`' `lan.rs` (phone access on the local
-/// network); a listener anywhere else comes with an ADR and is added here.
+/// listens in `start.rs`, on its address; a listener anywhere else comes with an ADR and is added here.
 #[test]
-fn only_the_start_and_lan_listen_on_the_network() {
-    let allowed = ["backend/src/start.rs", "backend/crates/janus-devices/src/lan.rs"];
+fn only_the_start_listens_on_the_network() {
     let mut found = Vec::new();
     for path in service_sources() {
-        if allowed.contains(&rel(&path).as_str()) {
+        if rel(&path) == "backend/src/start.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -1394,12 +1389,6 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("UsageReceipt", "UsageSummaryCard", false),
     ("用量账单", "用量", false),
     ("复制账单", "复制用量", false),
-    // Settings › 手机访问 (Phone Access).
-    ("/api/lan-access", "/api/phone-access", false),
-    ("lan_access", "phone_access", true),
-    ("LanAccess", "PhoneAccess", false),
-    ("lanAccess", "phoneAccess", false),
-    ("MobileAccessView", "PhoneAccessView", false),
     // The library's 推荐 (Recommended).
     ("/api/library/picks", "/api/library/recommended", false),
     ("setup_view::picks", "setup_view::recommended", false),
@@ -1573,15 +1562,14 @@ fn names(line: &str, name: &str, whole: bool) -> bool {
     })
 }
 
-/// A name the glossary retired stays retired: the service, the Mac app and the web client do not
-/// bring it back. Migrations are history and keep the names of their time, and so do the
+/// A name the glossary retired stays retired: the service and the Mac app do not bring it
+/// back. Migrations are history and keep the names of their time, and so do the
 /// service's tests of upgraded data (`src/tests/upgrade/`).
 #[test]
 fn retired_names_stay_retired() {
     let mut found = Vec::new();
     let mut files = service_sources();
     files.extend(sources("frontend/macos/Sources", &["swift", "strings"]));
-    files.extend(sources("frontend/web/src", &["ts", "tsx"]));
     for path in files {
         if rel(&path).starts_with("backend/crates/janus-migrations/")
             || rel(&path).starts_with("backend/src/tests/upgrade/")

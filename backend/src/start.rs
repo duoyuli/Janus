@@ -106,7 +106,7 @@ pub async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_WIKI_LOCAL_REMOTES (wiki_local_remotes) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_WIKI_LOCAL_REMOTES (wiki_local_remotes) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 janus_base::config::VERSION
             );
             return Ok(());
@@ -171,7 +171,6 @@ pub async fn main() -> Result<()> {
             trash_dir: settings.trash_dir.clone(),
             wiki_local_remotes: settings.wiki_local_remotes,
         },
-        devices: janus_devices::DevicesConfig { lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)? },
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
@@ -268,10 +267,7 @@ pub async fn main() -> Result<()> {
         janus_base::config::VERSION,
         app.k.cfg.layout.home().display()
     ));
-    // Phones on the local network, if the person let them in (`devices`).
-    app.devices.apply_lan();
-    let service = crate::api::router(app, janus_devices::guard::Via::Local)
-        .into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let service = crate::api::router(app).into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, service).await?;
     Ok(())
 }

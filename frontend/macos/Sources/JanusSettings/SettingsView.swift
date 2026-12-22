@@ -4,7 +4,7 @@ import JanusState
 import SwiftUI
 
 /// The settings panel (⌘,): a floating card in the middle of the window. Its sidebar groups the panes by what they
-/// serve: the app (general preferences, permissions, phone access), chats and teams (the Agents with their ACP
+/// serve: the app (general preferences, permissions), chats and teams (the Agents with their ACP
 /// runtimes, the digital employees, the resource library, the usage), the steward (what is set about it as a
 /// whole), and 关于 at the foot (updates, the guide again, feedback). A setting that belongs to one feature stays on
 /// that feature's page. Its red close button at the top left, a click on the dimmed area or Esc closes it and shows
@@ -14,15 +14,15 @@ import SwiftUI
 package struct SettingsView<StewardPane: View>: View {
     let store: AppStore
     let agents: AgentsStore
-    let devices: DevicesStore
+    let hostEnv: HostEnvStore
     let library: LibraryStore
     /// The steward's pane, which the steward's views draw.
     @ViewBuilder let steward: () -> StewardPane
 
-    package init(store: AppStore, agents: AgentsStore, devices: DevicesStore, library: LibraryStore, @ViewBuilder steward: @escaping () -> StewardPane) {
+    package init(store: AppStore, agents: AgentsStore, hostEnv: HostEnvStore, library: LibraryStore, @ViewBuilder steward: @escaping () -> StewardPane) {
         self.store = store
         self.agents = agents
-        self.devices = devices
+        self.hostEnv = hostEnv
         self.library = library
         self.steward = steward
     }
@@ -67,7 +67,6 @@ package struct SettingsView<StewardPane: View>: View {
                 group(L.text("应用"))
                 nav(.general, L.text("通用"), "gearshape")
                 nav(.permissions, L.text("权限"), "lock.shield")
-                nav(.phoneAccess, L.text("手机访问"), "iphone")
                 group(L.text("对话与团队"))
                 nav(.agents, L.text("Agent"), "cpu")
                 nav(.employees, L.text("数字员工"), "person.2")
@@ -105,8 +104,7 @@ package struct SettingsView<StewardPane: View>: View {
     @ViewBuilder private var pane: some View {
         switch store.settingsTab {
         case .general: GeneralSettingsView(store: store)
-        case .permissions: PermissionsSettingsView(store: store, devices: devices)
-        case .phoneAccess: PhoneAccessView(store: store, devices: devices)
+        case .permissions: PermissionsSettingsView(store: store, hostEnv: hostEnv)
         case .agents: AgentsSettingsView(store: store, agents: agents)
         case .employees: EmployeesSettingsView(store: store, agents: agents)
         case .library: LibraryView(store: store, library: library)

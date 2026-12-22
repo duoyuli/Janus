@@ -1,6 +1,6 @@
 # macOS 应用的页面
 
-本文记录 macOS 应用的侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、团队记忆、任务页，以及跨 Run 的收件箱和文档查看。设置的各栏（含本机环境、手机访问和数字员工的权限编辑）见 [macOS 应用的设置](20261217-macos_settings.md)，新手引导和演示见 [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)，任务页和会话见 [macOS 应用的任务页](20261206-macos_run_page.md)，管家的页面见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，标题层级、弹出层和交互约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)，应用的进程、源码结构和同步方式见 [macOS 应用](20261031-frontend.md)。
+本文记录 macOS 应用的侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、团队记忆、任务页，以及跨 Run 的收件箱和文档查看。设置的各栏（含本机环境和数字员工的权限编辑）见 [macOS 应用的设置](20261217-macos_settings.md)，新手引导和演示见 [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)，任务页和会话见 [macOS 应用的任务页](20261206-macos_run_page.md)，管家的页面见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，标题层级、弹出层和交互约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)，应用的进程、源码结构和同步方式见 [macOS 应用](20261031-frontend.md)。
 
 ## 导航
 
@@ -107,7 +107,7 @@
 
 | 入口 | 行为 |
 | --- | --- |
-| 右栏「文件」页 | 只列这个任务改出来的东西，Agent 只读过或提到的文件不列。交付物、Agent 写的文档、改动和各子任务的输出，点「查看」打开。清单由服务端给出（视图的 `page.inspector`：`delivered`、`written`、`diffs`、`files`）：交付物（`run.delivered` 的 `deliverables`，以及它的 `changed` 里的 Markdown 文件）；Agent 写的文档是工具调用改过或新建的 Markdown 文件（工具调用事件的 `data.paths`，`docs` 里 `source` 为 `written`），还没交付的，只在不是 Git 仓库时列出：Git 仓库里改了什么由下面的改动（子任务完成后的 diff、整个任务的 diff）给出，不在干活途中逐个列文件；子任务的输出（`output.created`）。Web 客户端的「文档」菜单列视图 `docs` 里的交付物、子任务的输出和 Agent 写的文档。视图的 `docs` 另有 Agent 提到或读过的文档（`mentioned`），只用来打开会话里点到的路径：从事件的文本和 `data` 中找绝对路径和相对于 Run 目录的路径（`docs::mentions`），不看 `session.prompt` 和 `member.status`；以 `cd <目录> &&` 开头的命令里的相对路径从那个目录算；中文目录名后面的 `/` 是路径的一部分（「南山铝业/FINAL_REPORT.md」整个是一条相对路径）；从长路径末尾读出的文件名（为「生成README.md」这种粘在中文后面的名字准备的）只在长路径不存在时才算，不然会指到工作目录里同名的旧文件；只列出存在的文件，每组按最近一次提到排序，每个文档带菜单上的名字（Run 目录里的写相对路径，其余用 `~`）。服务端随折叠逐事件收集候选，读视图时检查文件是否存在；worktree 已经移除的 Run（例如验收后重启），worktree 里的路径改到它合并回的仓库里找（`docs::Moved`） |
+| 右栏「文件」页 | 只列这个任务改出来的东西，Agent 只读过或提到的文件不列。交付物、Agent 写的文档、改动和各子任务的输出，点「查看」打开。清单由服务端给出（视图的 `page.inspector`：`delivered`、`written`、`diffs`、`files`）：交付物（`run.delivered` 的 `deliverables`，以及它的 `changed` 里的 Markdown 文件）；Agent 写的文档是工具调用改过或新建的 Markdown 文件（工具调用事件的 `data.paths`，`docs` 里 `source` 为 `written`），还没交付的，只在不是 Git 仓库时列出：Git 仓库里改了什么由下面的改动（子任务完成后的 diff、整个任务的 diff）给出，不在干活途中逐个列文件；子任务的输出（`output.created`）。视图的 `docs` 另有 Agent 提到或读过的文档（`mentioned`），只用来打开会话里点到的路径：从事件的文本和 `data` 中找绝对路径和相对于 Run 目录的路径（`docs::mentions`），不看 `session.prompt` 和 `member.status`；以 `cd <目录> &&` 开头的命令里的相对路径从那个目录算；中文目录名后面的 `/` 是路径的一部分（「南山铝业/FINAL_REPORT.md」整个是一条相对路径）；从长路径末尾读出的文件名（为「生成README.md」这种粘在中文后面的名字准备的）只在长路径不存在时才算，不然会指到工作目录里同名的旧文件；只列出存在的文件，每组按最近一次提到排序，每个文档带菜单上的名字（Run 目录里的写相对路径，其余用 `~`）。服务端随折叠逐事件收集候选，读视图时检查文件是否存在；worktree 已经移除的 Run（例如验收后重启），worktree 里的路径改到它合并回的仓库里找（`docs::Moved`） |
 | 交付结果、子任务页的「查看」 | 打开对应的交付物或输出 |
 | 会话和交付总结中的链接 | 指向本机 `.md` 文件的链接在 Janus 中打开（`DocLinks`），其他链接交给系统 |
 | 文件 > 打开 Markdown 文件…（⌘O） | 选择任意 Markdown 文件打开 |

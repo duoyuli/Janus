@@ -13,12 +13,11 @@ use crate::usage::view as summary;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
-use axum::middleware::from_fn_with_state;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use janus_base::wire_enum;
 use janus_kernel::Kernel;
-use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, app_only, reply};
+use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -41,9 +40,9 @@ pub fn routes() -> Router<Arc<Agents>> {
         .route("/api/runtimes", get(runtimes))
         .route("/api/runtimes/{id}/{action}", post(runtime_action))
         .route("/api/runtimes/{id}/log", get(runtime_log))
-        .route("/api/host-env", get(host_env).put(save_host_env).route_layer(from_fn_with_state("本机环境", app_only)))
-        .route("/api/host-env/try", post(try_host_command).route_layer(from_fn_with_state("试命令", app_only)))
-        .route("/api/feedback/logs", post(feedback_logs).route_layer(from_fn_with_state("问题的日志", app_only)))
+        .route("/api/host-env", get(host_env).put(save_host_env))
+        .route("/api/host-env/try", post(try_host_command))
+        .route("/api/feedback/logs", post(feedback_logs))
         .route("/api/usage", get(usage))
         .route("/api/prices/sync", post(sync_prices))
 }
@@ -88,7 +87,7 @@ async fn try_host_command(State(agents): State<Arc<Agents>>, Body(c): Body<HostC
 }
 
 /// An agent's environment with every value, private ones included, for the editor. Like MCP
-/// values, it goes to the app on this Mac and to paired devices only (the service's device guard).
+/// values, it goes to this Mac's own programs only (`janus_access::guard`).
 // @project-doc docs/operations/20261031-security.md#secrets
 async fn agent_env(State(agents): State<Arc<Agents>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     let mut env = agents.agent_env(&id)?;
@@ -219,30 +218,17 @@ async fn sync_prices(State(agents): State<Arc<Agents>>) -> ApiResult {
 #[cfg(test)]
 mod tests {
     use crate::testkit::agents;
-    use janus_kernel::http::Client;
     use janus_kernel::testkit::serve;
 
-    /// The routes answer over the service object alone, and what only the app on this Mac may do
-    /// is refused to a paired device by the route's own layer, worded like every refusal.
+    /// The routes answer over the service object alone.
     #[tokio::test]
-    async fn host_env_is_the_apps_and_runtimes_are_everyones() {
+    async fn the_routes_answer_over_the_agents_alone() {
         let agents = agents(&janus_base::testkit::scratch::dir("agents-api"));
-        let routes = || super::routes().with_state(agents.clone());
+        let base = serve(super::routes().with_state(agents.clone()), agents.k.clone()).await;
         let http = reqwest::Client::builder().no_proxy().build().unwrap();
-        let app = serve(routes(), agents.k.clone(), Client::App).await;
-        let phone = serve(routes(), agents.k.clone(), Client::Device("phone".into())).await;
-        assert_eq!(http.get(format!("{app}/api/host-env")).send().await.unwrap().status(), 200);
-        let refused = http.get(format!("{phone}/api/host-env")).send().await.unwrap();
-        assert_eq!(refused.status(), 403);
-        let said: serde_json::Value = serde_json::from_str(&refused.text().await.unwrap()).unwrap();
-        assert_eq!(said["message"], "本机环境只给本机的 Janus 应用");
-        let tried = http
-            .post(format!("{phone}/api/host-env/try"))
-            .header("content-type", "application/json")
-            .body(r#"{"command": "id"}"#);
-        assert_eq!(tried.send().await.unwrap().status(), 403);
-        assert_eq!(http.get(format!("{phone}/api/runtimes?lang=en")).send().await.unwrap().status(), 200);
-        let unknown = http.get(format!("{phone}/api/runtimes/nope/log")).send().await.unwrap();
+        assert_eq!(http.get(format!("{base}/api/host-env")).send().await.unwrap().status(), 200);
+        assert_eq!(http.get(format!("{base}/api/runtimes?lang=en")).send().await.unwrap().status(), 200);
+        let unknown = http.get(format!("{base}/api/runtimes/nope/log")).send().await.unwrap();
         assert_eq!(unknown.status(), 404);
     }
 }
@@ -254,8 +240,8 @@ struct LogsBody {
     of: Option<janus_base::problem::Logs>,
 }
 
-/// The logs that go with a problem the person reports (`Agents::feedback_logs`): only for the app
-/// on this Mac, which opens GitHub's new-issue page with them for the person to read and submit.
+/// The logs that go with a problem the person reports (`Agents::feedback_logs`): for the app,
+/// which opens GitHub's new-issue page with them for the person to read and submit.
 // @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
 async fn feedback_logs(State(agents): State<Arc<Agents>>, Wording(l): Wording, Body(b): Body<LogsBody>) -> ApiResult {
     let text = janus_kernel::http::blocking(move || Ok(agents.feedback_logs(b.of.as_ref(), l)?)).await?;

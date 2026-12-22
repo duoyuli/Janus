@@ -1,7 +1,7 @@
 # ADR：Web 客户端只做手机上的跟进和解卡
 
-- 状态：已采纳（accepted），记录于 2026-11-29。用户在同一天定下。部分取代 [ADR：Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供](20261126-web_client.md)：「和 macOS 客户端功能对齐」的目标、第 6 条（四个页签的手机布局）和「后果」里逐页对齐 Mac 的约定；技术栈、只展示、由服务提供、共用翻译、npm 只在构建时用、Agent 的语言只由 Mac 决定（第 1 至 5 条和第 7 条）不变。还部分取代 [ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md) 第 6 条中「已配对的设备可以取消自己的配对」，以及 [ADR：任务页是一个群](20261127-run_page_as_group.md) 中为 Web 保留的 `group` 参数和进展时间线。
-- 相关文档：[Web 客户端](../architecture/20261126-web.md)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)、[ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)。
+- 状态：已被取代（superseded），记录于 2026-11-29。用户在同一天定下。2026-12-22 被 [ADR：去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md) 整篇取代：Web 客户端已删除，在外面跟进和回答走管家的微信；第 5 条删掉的服务端代码没有恢复。它当时部分取代 [ADR：Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供](20261126-web_client.md)：「和 macOS 客户端功能对齐」的目标、第 6 条（四个页签的手机布局）和「后果」里逐页对齐 Mac 的约定；技术栈、只展示、由服务提供、共用翻译、npm 只在构建时用、Agent 的语言只由 Mac 决定（第 1 至 5 条和第 7 条）不变。还部分取代 [ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md) 第 6 条中「已配对的设备可以取消自己的配对」，以及 [ADR：任务页是一个群](20261127-run_page_as_group.md) 中为 Web 保留的 `group` 参数和进展时间线。
+- 相关文档：[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)、[ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)。
 
 ## 背景
 

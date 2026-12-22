@@ -2,15 +2,13 @@
 """`just e2e`: every check a requirement needs before it is done, side by side
 (docs/operations/20261031-testing.md#e2e).
 
-Everything is built first, once: the web client (every cargo build embeds frontend/web/dist, which
-must not change under one; left alone when nothing it is built from changed), then the service
-and the app with its tests, side by side. The steps get what was built and build nothing
+Everything is built first, once: the service and the app with its tests, side by side. The steps get what was built and build nothing
 themselves, so none waits on another's lock on a build directory.
 
 Five steps share nothing but the machine, so they run side by side, up to `--jobs` of them at
 once (lib.jobs), the longest first: the Mac app's end-to-end test, the static checks and the
-orchestrator's tests (one cargo step: they share a build directory), the web client's checks and
-end-to-end test, the data upgrade test and the app's tests, each through its own `just` recipe;
+orchestrator's tests (one cargo step: they share a build directory), the test of published
+Artifact pages in Chrome, the data upgrade test and the app's tests, each through its own `just` recipe;
 the product test runs that many scenarios at once too. Everything runs at a lower priority
 (lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
 as it ends, with its time, the end of the log of any that failed, and the product test's summary,
@@ -33,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from app import APP_BUILT, build_app  # noqa: E402
-from lib import JOBS, ROOT, SERVER_BUILT, build_server, build_web, jobs, lower_priority, machine_lock, scratch  # noqa: E402
+from lib import JOBS, ROOT, SERVER_BUILT, build_server, jobs, lower_priority, machine_lock, scratch  # noqa: E402
 
 def main():
     p = argparse.ArgumentParser(add_help=False)
@@ -45,13 +43,7 @@ def main():
     lower_priority()
     logs = scratch("janus-e2e-all-")
     t0 = time.time()
-    print("构建 Web 版（just web）…", flush=True)
-    web_built = build_web()
-    web_seconds = time.time() - t0
-    print(f"  {'构建好了' if web_built else '没有变化，沿用上次的构建'}（{web_seconds:.0f} 秒）", flush=True)
-
     print("构建服务（cargo build）和应用及其测试（swift build --build-tests）…", flush=True)
-    t1 = time.time()
     with open(os.path.join(logs, "build.log"), "w") as log:
         # Neither needs the other: they build side by side.
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
@@ -63,23 +55,23 @@ def main():
             with open(os.path.join(logs, "build.log")) as f:
                 print("\n".join(f.read().splitlines()[-40:]))
             sys.exit(f"没能构建（{' '.join(e.cmd)}），完整输出在 {os.path.join(logs, 'build.log')}")
-    build_seconds = time.time() - t1
+    build_seconds = time.time() - t0
     print(f"  构建好了（{build_seconds:.0f} 秒）", flush=True)
 
     # The longest first: with fewer slots than steps the others queue behind it, in this order.
     steps = [
         ("产品端到端测试", " ".join(["just", "e2e-product"] + args)),
         ("格式、静态检查和后端测试", "just lint && just test"),
-        ("Web 端到端测试", "just test-web && just e2e-web --built"),
+        ("Artifact 页面测试", "just e2e-browser"),
         ("数据升级测试", "just e2e-upgrade"),
         ("应用测试", "just test-mac --skip-build"),
     ]
     print(f"运行 {len(steps)} 步，同时最多 {min(n_jobs, len(steps))} 步（--jobs {n_jobs}），日志在 {logs}", flush=True)
     results, lock, t2 = {}, threading.Lock(), time.time()
-    # Built above: no step builds the web client, the service or the app again (a packaged build,
+    # Built above: no step builds the service or the app again (a packaged build,
     # --packaged, still makes its own release builds of the service and the app). The product
     # test runs as many scenarios at once as there are slots here.
-    env = dict(os.environ, JANUS_WEB_BUILT="1", **{SERVER_BUILT: server_bin, APP_BUILT: app_bin, JOBS: str(n_jobs)})
+    env = dict(os.environ, **{SERVER_BUILT: server_bin, APP_BUILT: app_bin, JOBS: str(n_jobs)})
 
     def step(n, name, cmd):
         log = os.path.join(logs, f"{n}.log")
@@ -98,7 +90,7 @@ def main():
         code, _, log = results[name]
         with open(log) as f:
             lines = f.read().splitlines()
-        if name in ("产品端到端测试", "Web 端到端测试"):
+        if name in ("产品端到端测试", "Artifact 页面测试"):
             # Its own summary: scenarios passed, the failed ones, the report and the rerun command.
             tail = lines[next((i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith(f"{name}：")), max(0, len(lines) - 20)):]
             if code != 0:
@@ -110,11 +102,11 @@ def main():
     total = time.time() - t0
     with open(os.path.join(logs, "summary.json"), "w") as f:
         json.dump({"seconds": round(total, 1), "passed": not failed,
-                   "web": {"seconds": round(web_seconds, 1), "built": web_built}, "build": {"seconds": round(build_seconds, 1)},
+                   "build": {"seconds": round(build_seconds, 1)},
                    "steps": [{"name": name, "command": cmd, "seconds": round(results[name][1], 1), "passed": results[name][0] == 0}
                              for name, cmd in steps]}, f, ensure_ascii=False, indent=1)
     print(f"\n端到端验证：{len(steps) - len(failed)}/{len(steps)} 步通过，用时 {total:.0f} 秒"
-          f"（Web 版 {web_seconds:.0f} 秒，构建 {build_seconds:.0f} 秒，各步 {time.time() - t2:.0f} 秒）"
+          f"（构建 {build_seconds:.0f} 秒，各步 {time.time() - t2:.0f} 秒）"
           + (f"；没通过：{'、'.join(failed)}" if failed else ""))
     sys.exit(1 if failed else 0)
 

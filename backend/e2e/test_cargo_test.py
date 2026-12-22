@@ -64,7 +64,7 @@ class Plan(unittest.TestCase):
                          ("full", "backend/Cargo.toml 等 2 个文件不属于某一个包，每个包的测试都可能受影响"))
 
     def test_nothing_of_the_backend(self):
-        for files in ([], ["docs/index.md", "frontend/web/src/app.tsx"], ["backend/e2e/lib.py"]):
+        for files in ([], ["docs/index.md", "frontend/macos/Package.swift"], ["backend/e2e/lib.py"]):
             self.assertEqual(plan(files, PACKAGES), ("none", None), files)
 
     def test_a_prefix_is_not_a_package(self):

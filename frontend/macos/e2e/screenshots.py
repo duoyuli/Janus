@@ -4,8 +4,7 @@
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures five pages of the app in the light and the dark appearance: the
 inbox, a delivered run's conversation with the lead with its subtasks beside it, a collaborator's session while it works,
-with its topic beside it, a team, and the steward's home; then the web version at a
-phone's width, its inbox and a run waiting on the person side by side (frontend/web/e2e/screenshots.ts).
+with its topic beside it, a team, and the steward's home.
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
 The pictures are converted to sRGB and reduced to 256 colours with ImageMagick.
@@ -28,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import App  # noqa: E402
-from lib import ROOT, Fake, Failure, Registry, Server, build_web, free_addr, git_repo, http, local_token, run, say, stand_in_runtimes, wait  # noqa: E402
+from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, run, say, stand_in_runtimes, wait  # noqa: E402
 from product import build  # noqa: E402
 from scenarios.steward import stand_in_sidecar  # noqa: E402
 
@@ -39,12 +38,7 @@ SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
 # The English delivery stops under "To Look At": the merge line below it is written by the server and
 # is still Chinese in the English interface. Pixel rows kept, the last 40 fading out.
 CUT = {("delivery", "en"): 880}
-# Each picture: the app's own, or the web version's two phone pages side by side.
-PAGES = ("inbox", "delivery", "session", "team", "steward", "web")
-WEB_PAGES = ("web-inbox", "web-run")
-# Around each phone page, and between the two.
-WEB_BORDER = {"light": "#d0d7de", "dark": "#3d444d"}
-WEB_GAP = 48
+PAGES = ("inbox", "delivery", "session", "team", "steward")
 
 EXPORT_PY = '''"""Invoices as CSV rows."""
 import csv
@@ -613,23 +607,9 @@ def stage(lang, server_bin, app_bin, node, raw):
             s.api("POST", "/api/steward/messages", {"text": said}, 120)
         shoot("steward", "open steward", "steward-page home")
 
-        # The web version on a phone: the inbox, and the storefront's run with its approval and question.
-        run([node, os.path.join("e2e", "screenshots.ts"), f"http://{s.addr}", lang, s.store, raw], cwd=os.path.join(ROOT, "frontend", "web"),
-            env=dict(os.environ, JANUS_WEB_TOKEN=local_token(s.home)))
-        say(f"  {lang}：web")
-
 
 def publish(raw, out, lang):
     """The pictures of `lang` in `raw`, converted to sRGB and made small, into `out`."""
-    for look in ("light", "dark"):
-        # The two phone pages side by side, each framed, on a transparent ground.
-        cmd = ["magick", "-background", "none"]
-        for page in WEB_PAGES:
-            cmd += ["(", os.path.join(raw, f"{page}-{lang}-{look}.png"), "-bordercolor", WEB_BORDER[look], "-border", "2", ")"]
-        cmd += ["-splice", f"{WEB_GAP}x0", "+append", "-gravity", "west", "-chop", f"{WEB_GAP}x0", os.path.join(raw, f"web-{lang}-{look}.png")]
-        done = subprocess.run(cmd, capture_output=True, text=True)
-        if done.returncode != 0:
-            raise Failure(f"magick 拼 web-{lang}-{look}.png 失败：{done.stderr.strip()[-400:]}")
     for page in PAGES:
         for look in ("light", "dark"):
             name = f"{page}-{lang}-{look}.png"
@@ -655,10 +635,8 @@ def publish(raw, out, lang):
 
 
 def each_language(langs, keep, do):
-    """Build the service (with the web version it embeds) and the app, then `do(lang, server_bin,
+    """Build the service and the app, then `do(lang, server_bin,
     app_bin, node)` for each of `langs` (all when empty). `BASE` is removed after, unless `keep`."""
-    # The service embeds the web version as built: built first (unless unchanged), as `just install` does.
-    build_web()
     server_bin, app_bin, node = build(False)
     try:
         for lang in langs or sorted(TEXTS):

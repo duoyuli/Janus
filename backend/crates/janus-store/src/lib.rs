@@ -22,7 +22,7 @@ pub trait Setting: Serialize + serde::de::DeserializeOwned {
 }
 
 /// A setting that is the one row of its kind (`configs` row `KIND`, id `app`): the app's
-/// language and time zone, phone access, code mode, the library's settings, the steward's
+/// language and time zone, code mode, the library's settings, the steward's
 /// settings. `Default` is what it is before the person sets it.
 pub trait AppSetting: Serialize + serde::de::DeserializeOwned + Default {
     const KIND: ConfigKind;
@@ -51,9 +51,6 @@ wire_enum! {
         /// The library's settings (`autoUpdate`: whether a source with news is fetched on its own),
         /// one row; none means auto-update on.
         LibrarySettings = "library_settings",
-        /// Phone access: whether phones on the local network may reach Janus (`enabled`), one
-        /// row; none means off.
-        PhoneAccess = "phone_access",
         /// The time zone Janus keeps time in (`zone`), one row; none follows the system.
         TimeZone = "time_zone",
         /// The steward's settings (`steward::Settings`), one row.

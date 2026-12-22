@@ -193,62 +193,10 @@ def lower_priority():
 SERVER_BUILT = "JANUS_SERVER_BUILT"
 
 
-WEB = os.path.join(ROOT, "frontend", "web")
-# What the web client's build reads besides its own folder: the Mac app's English strings
-# (frontend/web/strings-plugin.ts).
-WEB_STRINGS = os.path.join(ROOT, "frontend", "macos", "Sources", "JanusBase", "en.lproj", "Localizable.strings")
-# Folders of frontend/web the build does not read: what it installs and writes, and its tests.
-NOT_BUILT_FROM = {"node_modules", "dist", "e2e", "tests"}
-
-
-def web_state():
-    """What the web client is built from and what was built, as two digests: `dist` is as fresh
-    as the sources while both are what they were after the last build."""
-    sources = hashlib.sha256()
-    paths = [WEB_STRINGS]
-    for top, dirs, files in os.walk(WEB):
-        if top == WEB:
-            dirs[:] = [d for d in dirs if d not in NOT_BUILT_FROM]
-        paths += [os.path.join(top, f) for f in files if f != ".DS_Store"]
-    for path in sorted(paths):
-        with open(path, "rb") as f:
-            sources.update(os.path.relpath(path, ROOT).encode() + b"\0" + f.read() + b"\0")
-    built = hashlib.sha256()
-    dist = os.path.join(WEB, "dist")
-    for top, _, files in sorted(os.walk(dist)):
-        for f in sorted(files):
-            st = os.stat(os.path.join(top, f))
-            built.update(f"{os.path.relpath(os.path.join(top, f), dist)} {st.st_size} {st.st_mtime_ns}\n".encode())
-    return {"sources": sources.hexdigest(), "built": built.hexdigest()}
-
-
-def build_web():
-    """Build the web client unless `dist` is what the last build here left and its sources are
-    unchanged; whether it was built. Building reinstalls `node_modules` and rewrites every file of
-    `dist`, and cargo then compiles the service again for each of its three builds (the service,
-    the tests, Clippy). The state after a build is kept beside the old releases' builds, outside
-    the checkout. `just e2e`, `just e2e-web` and the screenshots all build it this way."""
-    stamp = os.path.join(tempfile.gettempdir(), "janus-e2e-builds", "web-" + hashlib.sha256(ROOT.encode()).hexdigest()[:12] + ".json")
-    try:
-        with open(stamp) as f:
-            last = json.load(f)
-    except (OSError, ValueError):
-        last = None
-    if last == web_state() and os.path.isfile(os.path.join(WEB, "dist", "index.html")):
-        return False
-    if subprocess.run("just web", shell=True, cwd=ROOT, stdout=subprocess.DEVNULL).returncode != 0:
-        sys.exit("Web 版没能构建：运行 just web 查看原因")
-    os.makedirs(os.path.dirname(stamp), exist_ok=True)
-    with open(stamp + ".new", "w") as f:
-        json.dump(web_state(), f)
-    os.replace(stamp + ".new", stamp)
-    return True
-
-
 def build_server(**kw):
     """Build the service from this checkout (debug) and return its binary, wherever cargo puts it
-    (`CARGO_TARGET_DIR` included). The web client inside it is whatever `frontend/web/dist` holds.
-    The one `just e2e` already built is returned as it is. `kw` goes to the build's subprocess."""
+    (`CARGO_TARGET_DIR` included). The one `just e2e` already built is returned as it is.
+    `kw` goes to the build's subprocess."""
     built = os.environ.get(SERVER_BUILT)
     if built:
         if not os.path.isfile(built):
@@ -475,9 +423,7 @@ class Server:
         self.proc = None
 
     def start(self):
-        # Phone access listens on the loopback (`JANUS_LAN_HOST`): on every interface, each build
-        # of the server would wait on the macOS firewall's "accept incoming connections?" dialog.
-        env = dict(os.environ, JANUS_HOME=self.home, JANUS_ADDR=self.addr, JANUS_LAN_HOST="::1",
+        env = dict(os.environ, JANUS_HOME=self.home, JANUS_ADDR=self.addr,
                    JANUS_HOST_HOME=self.host_home, **self.env)
         self.proc = subprocess.Popen([self.binary], env=env, stdout=open(self.log, "a"), stderr=subprocess.STDOUT)
         for _ in range(300):

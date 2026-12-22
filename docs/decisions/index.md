@@ -76,7 +76,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [权限交给 Agent 原生模式](20261031-agent_native_permissions.md)：想在 Janus 层加权限控制之前。
 - [Codex 和 Claude Code 默认不受限运行](20261118-unrestricted_default_mode.md)：修改权限模式默认值之前。
 - [Claude Code 的自定义 API 用环境变量设置](20261120-claude_env_auth.md)（部分被取代：私有变量见[全部显示](20261121-agent_env_visible.md)）：修改 Claude 的认证表单之前。
-- [Agent 的环境变量在编辑器里全部显示，令牌也在](20261121-agent_env_visible.md)（部分被取代：第 2 条见[配对设备](20261126-credentials_to_paired_devices.md)）：修改环境变量的显示之前。
+- [Agent 的环境变量在编辑器里全部显示，令牌也在](20261121-agent_env_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改环境变量的显示之前。
 - [使用官方 ACP 适配器](20261115-official_acp_adapters.md)（部分被取代：Grok 和 Pi 见[两种运行时](20261116-codex_and_claude_only.md)）：修改适配器来源、插话或目标状态之前。
 - [ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)（部分被取代：第 4 条的检查更新和手动升级见[自动升级](20261124-automatic_adapter_updates.md)）：修改适配器的安装方式之前。
 - [自动接受并安装适配器的新版本](20261124-automatic_adapter_updates.md)：修改升级、固定或回滚之前。
@@ -99,7 +99,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [资源库的每项资源都给所有数字员工，只经两个路由提供](20261120-library_routed_only.md)：想按数字员工划分资源之前。
 - [Skill 路由是一份按需查找的目录](20261120-skill_catalog.md)（部分被取代：第 1 条见[只注入协作规则](20261125-collaboration_only_injection.md)）：修改 `janus-skills` 之前。
 - [资源库的精选库随应用发布，一键添加](20261119-library_catalog.md)：增删精选或想接外部目录之前。
-- [MCP 服务器的值在编辑器里能看能改](20261119-mcp_values_visible.md)（部分被取代：第 2 条见[配对设备](20261126-credentials_to_paired_devices.md)）：修改 MCP 值的读写之前。
+- [MCP 服务器的值在编辑器里能看能改](20261119-mcp_values_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改 MCP 值的读写之前。
 - [MCP 路由照 magpie 只给三个工具，Janus 的 MCP 服务器都介绍自己](20261126-mcp_router_three_tools.md)：修改 `janus-tools` 的工具或 `instructions` 之前。
 - [MCP 路由的代码模式](20261126-run_code.md)（部分被取代：运行脚本的程序见[janus-code-mode](20261219-code_mode_helper.md)）：`run_code` 在 QuickJS 里跑脚本。修改它或 `save_as` 之前。
 - [代码模式的脚本由单独的程序 `janus-code-mode` 运行](20261219-code_mode_helper.md)：修改运行脚本的进程、它的安装位置或打包之前。
@@ -109,9 +109,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)（部分被取代：目录划分和第 5 条见[home 分类](20261121-home_layout.md)）：想在 `~/.janus` 外存东西之前。
 - [Janus home 按「丢了能不能再有」分类，路径只从 `Layout` 取](20261121-home_layout.md)：新增写盘或改文件位置之前。
 - [数据随版本自动升级](20261118-data_migrations.md)：改存储的数据或升级与备份之前。
-- [MCP 的值和 Agent 的环境变量也给配对的设备](20261126-credentials_to_paired_devices.md)：改哪些客户端能读凭据之前。
-- [手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)（部分被取代：第 6 条见[只做跟进](20261129-minimal_web_client.md)）：修改监听、配对、设备令牌或鉴权之前。
-- [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)：修改本机应用的判断或命令行进本机接口的方式之前。
+- [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。
+- [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)（设备 cookie 的部分见[去掉手机访问](20261222-remove_phone_access.md)）：修改本机应用的判断或命令行进本机接口的方式之前。
 - [Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md)：修改 `from` 能读哪些文件、怎样校验路径，或想读工作目录以外之前。
 - [给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：修改交付说明或交付卡片的报告之前。
 - [在浏览器的页面上评论 Artifact，一次发回 Agent](20261209-artifact_page_comments.md)：修改外壳、页面脚本、评论接口或 `window.janus` 之前。
@@ -120,7 +119,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ### 客户端
 
-- [用原生 macOS 应用做展示层](20261101-native_macos_app.md)（部分被取代：第 2 条见[Web](20261126-web_client.md)，第 4 条见[服务端算](20261126-backend_owns_derived_state.md)）：想改变应用与服务的关系或打包签名之前。
+- [用原生 macOS 应用做展示层](20261101-native_macos_app.md)（部分被取代：第 4 条见[服务端算](20261126-backend_owns_derived_state.md)）：想改变应用与服务的关系或打包签名之前。
 - [由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)：在客户端加状态或改 `janus-view` 之前。
 - [macOS 应用是按层分的 SwiftPM 模块](20261220-macos_modules.md)：给应用加模块或功能、让一个模块用另一个模块、加 store 或进程级的状态，或想知道应用的驱动为什么在安装版里之前。
 - [任务页是一个群](20261127-run_page_as_group.md)（部分被取代：群的说法见[和负责人对话](20261128-run_page_as_lead_conversation.md)）：修改插进对话的动态之前。
@@ -128,8 +127,6 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [集中引导 macOS 权限，升级后重新检查](20261117-macos_permission_guidance.md)：修改系统权限检查之前。
 - [应用内增量更新，用固定的自签名证书签名](20261102-in_app_updates.md)：修改更新器、发布产物或签名之前。
 - [自动更新](20261123-automatic_updates.md)：没有工作时自动替换重开。修改更新时机之前。
-- [Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供](20261126-web_client.md)（部分被取代：第 6 条见[只做跟进](20261129-minimal_web_client.md)）：修改 `frontend/web/` 技术栈之前。
-- [Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md)：想给 Web 加功能或改 Web 读的接口之前。
 
 ### 发布与 CI
 
@@ -170,6 +167,10 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ## 历史决策
 
+- [Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供](20261126-web_client.md)（已被取代：[去掉手机访问](20261222-remove_phone_access.md)）：想再做一个网页客户端之前。
+- [Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md)（已被取代：[去掉手机访问](20261222-remove_phone_access.md)）：想知道第二个客户端的范围当时怎样定时。
+- [手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)（已被取代：[去掉手机访问](20261222-remove_phone_access.md)）：想再对局域网开放之前，看威胁模型和当时接受的风险。
+- [MCP 的值和 Agent 的环境变量也给配对的设备](20261126-credentials_to_paired_devices.md)（已被取代：[去掉手机访问](20261222-remove_phone_access.md)）：想让本机应用以外的客户端读凭据之前。
 - [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)（已被取代：[托管打包按需](20261203-release_hosted_on_demand.md)、[CI 的托管 Mac 按需](20261217-ci_hosted_on_demand.md)，两者又被[只用本机运行器](20261219-local_runner_only.md)取代）：想知道本机为什么先跑时。
 - [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复托管打包兜底之前。
 - [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复 CI 的托管兜底之前。

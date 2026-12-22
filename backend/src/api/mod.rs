@@ -4,14 +4,13 @@
 //! be shown as it is.
 //!
 //! Every part serves its own routes over its service object (`janus_kernel::api` with the global
-//! event stream, `janus_devices::api`, `janus_agents::api`, `janus_library::api`,
+//! event stream, `janus_agents::api`, `janus_library::api`,
 //! `janus_session::api`, `janus_setup::api`, `janus_runs::api`, `janus_solos::api`,
 //! `janus_holding::api`, `janus_steward::api`, and the view's record pages with a record's stream
 //! and files, `janus_view::api`). `router` merges them, nests the record pages under each owner's
-//! prefix (`records`), and puts the device guard (`janus_devices::guard`) and the wording of
-//! refusals around them all. What it serves itself meets several parts: the service's meta and
-//! `janus status` (`setup`), a chat's draft (`chats`), the Artifact pages (`artifacts`), and the
-//! Web client's files (`web`).
+//! prefix (`records`), and puts the check of who asks (`janus_access::guard`) and the wording
+//! of refusals around them all. What it serves itself meets several parts: the service's meta and
+//! `janus status` (`setup`), a chat's draft (`chats`) and the Artifact pages (`artifacts`).
 
 use crate::app::App;
 use axum::Router;
@@ -19,9 +18,8 @@ use axum::extract::{RawPathParams, Request, State};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use janus_devices::guard::Via;
 use janus_kernel::Kernel;
-use janus_kernel::http::{ApiError, HasKernel, app_only, word};
+use janus_kernel::http::{ApiError, HasKernel, word};
 use janus_model::record::LogOwner;
 use janus_session::action::Refused;
 use std::sync::Arc;
@@ -31,8 +29,7 @@ mod chats;
 mod setup;
 use janus_kernel::records::RecordsDb;
 #[cfg(test)]
-mod devices_tests;
-mod web;
+mod access_tests;
 
 impl HasKernel for App {
     fn kernel(&self) -> &Kernel {
@@ -62,11 +59,7 @@ async fn owned_by(
 /// path, `{owner}`, and check it against the session or the record they open.)
 fn records(app: &Arc<App>) -> Router<Arc<App>> {
     let owned = |owner| from_fn_with_state((app.clone(), owner), owned_by);
-    // Only the app asks for a page's address: refused to anyone else before the owner is checked,
-    // so whether the record exists is not told either.
-    let link = |owner| {
-        get(artifacts::link).route_layer(owned(owner)).route_layer(from_fn_with_state("Artifact 的地址", app_only))
-    };
+    let link = |owner| get(artifacts::link).route_layer(owned(owner));
     let runs = Router::new().nest("/api/runs", record_pages(app)).route_layer(owned(LogOwner::Run));
     let solos = Router::new().nest("/api/solos", record_pages(app)).route_layer(owned(LogOwner::Solo));
     runs.merge(solos)
@@ -82,22 +75,20 @@ fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
         .merge(janus_holding::api::record_pages().with_state(app.holding.clone()))
 }
 
-/// Every route Janus serves on listener `via`, the packages' own merged in, each request through
-/// `janus_devices::guard` and every refusal worded in the request's language (`janus_kernel::http::word`).
+/// Every route Janus serves, the packages' own merged in, each request through
+/// `janus_access::guard` and every refusal worded in the request's language (`janus_kernel::http::word`).
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
-pub fn router(app: Arc<App>, via: Via) -> Router {
+pub fn router(app: Arc<App>) -> Router {
     let work = Router::new()
         .route("/api/chats/draft", post(chats::chat_draft))
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
-        // Every other path is the web client: its files, or its page.
-        .fallback(web::serve)
-        .merge(janus_devices::api::routes().with_state(app.devices.clone()))
+        .fallback(async || ApiError::not_found("没有这个接口"))
         .merge(janus_runs::api::routes().with_state(app.runs.clone()))
         .merge(janus_solos::api::routes().with_state(app.solos.clone()))
         .merge(janus_holding::api::routes().with_state(app.holding.clone()));
-    guarded(app.clone(), via, setup(&app).merge(work))
+    guarded(app.clone(), setup(&app).merge(work))
 }
 
 /// The routes that set Janus up, all the `janus` command reaches: the service's meta and what
@@ -106,7 +97,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
 fn setup(app: &Arc<App>) -> Router<Arc<App>> {
     Router::new()
         .route("/api/meta", get(setup::meta))
-        .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
+        .route("/api/setup-status", get(setup::status))
         .merge(janus_kernel::api::routes().with_state(app.k.clone()))
         .merge(janus_agents::api::routes().with_state(app.agents.clone()))
         .merge(janus_library::api::routes().with_state(app.library.clone()))
@@ -115,17 +106,15 @@ fn setup(app: &Arc<App>) -> Router<Arc<App>> {
         .merge(janus_steward::api::routes().with_state(app.steward.clone()))
 }
 
-/// `routes` as served on listener `via`: each request through `janus_devices::guard` and every
-/// refusal worded in the request's language (`janus_kernel::http::word`).
-fn guarded(app: Arc<App>, via: Via, routes: Router<Arc<App>>) -> Router {
-    if via == Via::Local {
-        // The app and the `janus` command read it from Janus home before their first request.
-        janus_base::config::logged(app.devices.local_token().map(drop), "local token not made");
-    }
+/// `routes` as served: each request through `janus_access::guard` and every refusal
+/// worded in the request's language (`janus_kernel::http::word`).
+fn guarded(app: Arc<App>, routes: Router<Arc<App>>) -> Router {
+    // The app and the `janus` command read it from Janus home before their first request.
+    janus_base::config::logged(app.access.local_token().map(drop), "local token not made");
     routes
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
-        .layer(axum::middleware::from_fn_with_state((app.devices.clone(), via), janus_devices::guard::guard))
+        .layer(axum::middleware::from_fn_with_state(app.access.clone(), janus_access::guard::guard))
         .layer(from_fn_with_state(app.k.clone(), word))
         .with_state(app)
 }
@@ -134,7 +123,7 @@ fn guarded(app: Arc<App>, via: Via, routes: Router<Arc<App>>) -> Router {
 /// runs, the Solos or their views.
 #[cfg(test)]
 pub(crate) fn setup_router(app: Arc<App>) -> Router {
-    guarded(app.clone(), Via::Local, setup(&app))
+    guarded(app.clone(), setup(&app))
 }
 
 /// A client that asks as the app on this Mac asks: with the local token, read from Janus home.
@@ -168,8 +157,7 @@ mod tests {
         let layout = app.k.cfg.layout.clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
-        let service =
-            super::router(app, super::Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
+        let service = super::router(app).into_make_service_with_connect_info::<std::net::SocketAddr>();
         tokio::spawn(async move {
             let _ = axum::serve(listener, service).await;
         });

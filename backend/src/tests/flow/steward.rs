@@ -377,7 +377,10 @@ async fn it_sees_every_team_and_moves_on_only_the_open_ones() {
         format!("call retry_run {}", json!({ "run": theirs })),
     ] {
         let refused = say(&h.app, &call).await;
-        assert!(refused.contains("设成了「不能派」") && refused.contains("手机网页"), "{call}: {refused}");
+        assert!(
+            refused.contains("设成了「不能派」") && refused.contains("在 Mac 上的 Janus 里处理"),
+            "{call}: {refused}"
+        );
     }
     assert!(!events(&h.app, &theirs).iter().any(|e| e.text.contains("来自用户的管家")));
     assert!(h.app.k.db.activity(50).unwrap().is_empty(), "nothing was done");

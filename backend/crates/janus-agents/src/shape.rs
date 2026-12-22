@@ -34,7 +34,6 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::TimeZone
         | ConfigKind::CodeMode
         | ConfigKind::LibrarySettings
-        | ConfigKind::PhoneAccess
         | ConfigKind::Agent => plain(kind, data),
         // Typed structs of the parts above, which read them back themselves.
         ConfigKind::Resource

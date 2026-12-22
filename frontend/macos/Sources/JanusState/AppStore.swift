@@ -293,11 +293,11 @@ package final class AppStore {
     package var backStack: [Screen] = []
     package var forwardStack: [Screen] = []
 
-    /// The settings panel's panes, in the sidebar's order: the app's (general, permissions,
-    /// phone access), what chats and teams run on (the Agents, the digital employees, the resource
+    /// The settings panel's panes, in the sidebar's order: the app's (general, permissions),
+    /// what chats and teams run on (the Agents, the digital employees, the resource
     /// library, usage), the steward, and 关于 at the foot.
     package enum SettingsTab: String, CaseIterable {
-        case general, permissions, phoneAccess, agents, employees, library, usage, steward, about
+        case general, permissions, agents, employees, library, usage, steward, about
     }
 
     /// The settings page's pane. The last one opened comes back.

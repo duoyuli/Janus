@@ -75,7 +75,7 @@ package struct TourStep: Equatable {
                      text: L.text("负责人能定的自己定，遇到只有你能回答的才问你。选一个选项，点「提交」。")),
             TourStep(id: .inbox, chapter: .inbox, frame: "delivered", target: .inboxEntry, action: nil,
                      title: L.text("等你的事都在收件箱"),
-                     text: L.text("所有团队要你审批的、回答的、交付了等你验收的，都汇总在这里。手机上也能看。")),
+                     text: L.text("所有团队要你审批的、回答的、交付了等你验收的，都汇总在这里。")),
             TourStep(id: .open, chapter: .inbox, frame: "delivered", target: .inboxEntry, action: .openRun,
                      title: L.text("任务交付了"),
                      text: L.text("刚才那个目标做完了，等你验收。点开它。")),

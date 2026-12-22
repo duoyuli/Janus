@@ -35,4 +35,4 @@
 
 - Mac 的工作台换成 `GroupView`（`UI/Run/Group.swift`、`Posts.swift`、`GroupSide.swift`），运行卡片、待处理一节、进展时间线、检查器和「团队与权限」页删除；它们的内容分别到了群标题、群里的 @你、群消息和右栏。子任务页和审计页保留。
 - 视图多了 `feed`（`topics`、`mentions`）、`run.goalNow` 和 `group` 参数；负责人会话的 `rows` 在 `group=1` 时多一种 `post` 行；Run 的操作多了 `goal`。
-- Web 的 Run 页暂时和 Mac 不同：仍是运行卡片、待处理、交付、进展时间线、负责人对话、检查器和「团队与权限」页，见 [Web 客户端：Run 页](../architecture/20261126-web.md)。
+- Web 的 Run 页暂时和 Mac 不同：仍是运行卡片、待处理、交付、进展时间线、负责人对话、检查器和「团队与权限」页，见 Web 客户端文档（已随 Web 客户端删除）。

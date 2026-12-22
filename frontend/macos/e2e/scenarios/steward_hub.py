@@ -13,7 +13,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_hub", own=True, budget=40)
 def steward_hub(ctx, c):
-    """管家看得到所有团队：「转交」页有「其他任务的动静也告诉我」的开关，默认打开；用户自己在团队里提的任务，负责人提问时 Janus 也写成团队消息进对话，结尾写「回复时带上 #1」，管家的概况列出这个任务，用户只问现在怎样时管家替用户回答被拒绝，回复里点到 #1 后管家把回答转给负责人；团队设成不能派后，新的提问写明去 Mac 上的 Janus 或手机网页里处理，管家替用户回答被拒绝；概况里这个任务写「（不能派：只能看）」；在转交页关掉开关后，新的提问不再写进对话，已写的留着；打开的团队的值班提问时，概况里写它是「值班的会话：管家只看，不推进」，不写不能派；名额满了、排队的目标等得太久时，对话里写一条「还在排队」的团队消息、收件箱里有一条「排队 N 秒还没开始」，只写事实，开始后收件箱里的这一条消失；应用显示的每一块都和服务端的视图一致"""
+    """管家看得到所有团队：「转交」页有「其他任务的动静也告诉我」的开关，默认打开；用户自己在团队里提的任务，负责人提问时 Janus 也写成团队消息进对话，结尾写「回复时带上 #1」，管家的概况列出这个任务，用户只问现在怎样时管家替用户回答被拒绝，回复里点到 #1 后管家把回答转给负责人；团队设成不能派后，新的提问写明去 Mac 上的 Janus 里处理，管家替用户回答被拒绝；概况里这个任务写「（不能派：只能看）」；在转交页关掉开关后，新的提问不再写进对话，已写的留着；打开的团队的值班提问时，概况里写它是「值班的会话：管家只看，不推进」，不写不能派；名额满了、排队的目标等得太久时，对话里写一条「还在排队」的团队消息、收件箱里有一条「排队 N 秒还没开始」，只写事实，开始后收件箱里的这一条消失；应用显示的每一块都和服务端的视图一致"""
     # One slot, and a wait on the queue told after 3 seconds instead of half an hour.
     with ctx.private("steward-hub", JANUS_MAX_RUNNING_RUNS="1", JANUS_WAIT_NOTICE_AFTER_MS="3000") as ctx:
         run(ctx, c)
@@ -67,8 +67,8 @@ def run(ctx, c):
                    "应用的对话里有第二个提问", "open steward", "steward-page conversation")
     text, parts = notes(st["steward"])[1]
     n = int(parts["src"].split("#")[1])
-    c(text.rstrip().endswith("在 Mac 上的 Janus 或手机网页里处理。") and "回复时带上" not in text,
-      f"不能派的团队，提问的结尾写明去 Mac 或手机网页处理（{text[-40:]}）")
+    c(text.rstrip().endswith("在 Mac 上的 Janus 里处理。") and "回复时带上" not in text,
+      f"不能派的团队，提问的结尾写明去 Mac 处理（{text[-40:]}）")
     app.do("open steward", "steward-page conversation", "shot steward-hub-off")
     c(drawn(app.picture("steward-hub-off")), "应用：不能派的团队的提问卡片画出来了（steward-hub-off.png）")
     refused = said(ask(ctx, f"#{n} 改吧", call("answer_run", {"n": n, "answer": "改"})))

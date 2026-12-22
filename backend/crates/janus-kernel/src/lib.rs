@@ -95,8 +95,6 @@ pub enum Change {
     Runtimes,
     /// The person put an inbox entry off, brought it back or ignored it, from some client.
     Inbox,
-    /// A device was paired or unpaired, or the network switch turned (`devices`).
-    Devices,
     /// The steward: its settings, sources, what it did or is doing (`steward`).
     Steward,
     /// The time zone Janus keeps time in was chosen (`prefs`).

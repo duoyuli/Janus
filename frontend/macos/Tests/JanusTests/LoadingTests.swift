@@ -93,16 +93,11 @@ struct LoadingTests {
         #expect(firstIn)
     }
 
-    /// Phone access that could not be read says so on its page and is read again by the stream;
-    /// the switch's own failure is a card.
-    @Test func phoneAccessNotReadSaysWhy() async {
-        let stores = self.stores()
-        let s = stores.root
-        let devices = stores.devices
-        await devices.loadDevices()
-        #expect(devices.phoneAccess.problem?.context == L.text("读取手机访问失败") && devices.phoneAccess.asked)
-        await devices.setPhoneAccess(true)
-        #expect(s.problems.contains { $0.context == L.text("切换手机访问失败") })
+    /// What agents see of the person's home, when it could not be read, says so on its page.
+    @Test func hostEnvNotReadSaysWhy() async {
+        let hostEnv = stores().hostEnv
+        await hostEnv.loadHostEnv()
+        #expect(hostEnv.hostEnv.problem?.context == L.text("读取本机环境失败") && hostEnv.hostEnv.asked)
     }
 
     /// A change refused says so under its context, and what shows it is read again either way.

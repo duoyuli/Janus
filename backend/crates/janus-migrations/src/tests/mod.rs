@@ -12,6 +12,7 @@ use serde_json::json;
 mod agents;
 mod employees;
 mod runs;
+mod settings;
 mod steward;
 
 #[test]

@@ -32,7 +32,6 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::TimeZone
         | ConfigKind::CodeMode
         | ConfigKind::LibrarySettings
-        | ConfigKind::PhoneAccess
         | ConfigKind::Agent => janus_library::shape::check(kind, data),
     }
 }

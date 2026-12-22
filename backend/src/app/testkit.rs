@@ -20,9 +20,6 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
         runs: janus_runs::testkit::config(),
         agents: janus_agents::testkit::agents_config(),
         steward: janus_steward::testkit::config(dir),
-        // Phone access on the loopback: a test binary listening on the network waits on the macOS
-        // firewall's question, asked again for every build.
-        devices: janus_devices::DevicesConfig { lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()) },
     };
     set(&mut cfg);
     App::new(db(&cfg.shared.layout), cfg)

@@ -10,12 +10,11 @@ use crate::{Library, Resource};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
-use axum::middleware::from_fn_with_state;
 use axum::response::IntoResponse;
 use axum::routing::{get, post, put};
 use janus_base::wire_enum;
 use janus_kernel::Kernel;
-use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Wording, app_only, ok, reply};
+use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Wording, ok, reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -63,10 +62,7 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/employee-groups/rename", post(rename_employee_group))
         .route("/api/employee-groups/bind", post(bind_employee_group))
         .route("/api/employees/{id}/bind", post(bind_employee))
-        .route(
-            "/api/employees/{id}/history/{version}/restore",
-            post(restore_employee).route_layer(from_fn_with_state("恢复数字员工的历史版本", app_only)),
-        )
+        .route("/api/employees/{id}/history/{version}/restore", post(restore_employee))
         .route(
             "/api/employees/{id}/avatar",
             get(employee_avatar).put(set_employee_avatar).delete(remove_employee_avatar),
@@ -144,8 +140,8 @@ async fn resource(
 }
 
 /// A saved server as the MCP editor starts from it, with its values: the draft, written as a
-/// command line and as JSON. Only the app on this Mac and paired devices get it, the only clients
-/// `janus_devices::guard` lets reach any route.
+/// command line and as JSON. Only this Mac's own programs get it, the only clients
+/// `janus_access::guard` lets reach any route.
 // @project-doc docs/domains/20261116-resource_library.md#mcp
 // @project-doc docs/operations/20261031-security.md#secrets
 async fn mcp_draft(
@@ -493,8 +489,7 @@ async fn bind_employee(
     reply(library.bind_employee(&id, &b)?)
 }
 
-/// Put a version of a digital employee back, as a new version; returns the saved employee. The app
-/// on this Mac only (`app_only`).
+/// Put a version of a digital employee back, as a new version; returns the saved employee.
 async fn restore_employee(
     State(library): State<Arc<Library>>,
     UrlPath((id, version)): UrlPath<(String, i64)>,
@@ -523,22 +518,16 @@ async fn employee_stats(State(library): State<Arc<Library>>, Wording(lang): Word
 #[cfg(test)]
 mod tests {
     use crate::testkit::library;
-    use janus_kernel::http::Client;
     use janus_kernel::testkit::serve;
 
-    /// The routes answer over the service object alone; restoring an employee's version is the app's
-    /// on this Mac, refused to a paired device before the employee is even looked up.
+    /// The routes answer over the service object alone, and say what is not there.
     #[tokio::test]
-    async fn restoring_a_version_is_the_apps_and_the_library_is_everyones() {
+    async fn the_routes_answer_over_the_library_alone() {
         let library = library(&janus_base::testkit::scratch::dir("library-api"));
-        let routes = || super::routes().with_state(library.clone());
+        let base = serve(super::routes().with_state(library.clone()), library.k.clone()).await;
         let http = reqwest::Client::builder().no_proxy().build().unwrap();
-        let app = serve(routes(), library.k.clone(), Client::App).await;
-        let phone = serve(routes(), library.k.clone(), Client::Device("phone".into())).await;
-        assert_eq!(http.get(format!("{phone}/api/library?lang=en")).send().await.unwrap().status(), 200);
-        let restore = |base: &str| http.post(format!("{base}/api/employees/nobody/history/1/restore")).send();
-        assert_eq!(restore(&phone).await.unwrap().status(), 403);
-        let missing = restore(&app).await.unwrap();
+        assert_eq!(http.get(format!("{base}/api/library?lang=en")).send().await.unwrap().status(), 200);
+        let missing = http.post(format!("{base}/api/employees/nobody/history/1/restore")).send().await.unwrap();
         assert_eq!(missing.status(), 404);
         let said: serde_json::Value = serde_json::from_str(&missing.text().await.unwrap()).unwrap();
         assert_eq!(said["error"]["title"], "没有数字员工「nobody」");

@@ -40,10 +40,6 @@ pub struct Settings {
     /// The person's own home folder, which agents' and MCP servers' HOME mirrors but for what is hidden
     /// (`host_env`): `JANUS_HOST_HOME`, default `$HOME`.
     pub host_home: PathBuf,
-    /// The one address phone access listens on instead of every interface: `JANUS_LAN_HOST`, for
-    /// tests (`::1`), so a build made a moment ago never waits on the macOS firewall's question.
-    /// A value that is not an address is an error, not every interface (`lan_host`).
-    pub lan_host: Result<Option<std::net::IpAddr>, String>,
     /// Where binding the steward to WeChat starts: `JANUS_WECHAT_URL`, default Tencent's iLink
     /// (`https://ilinkai.weixin.qq.com`). Only the tests set it, to a stand-in on the loopback.
     pub wechat_url: String,
@@ -96,14 +92,6 @@ pub struct Timers {
 /// A wait in milliseconds: a positive whole number, anything else is unset.
 fn parse_millis(env: Option<&str>) -> Option<Duration> {
     parse_positive(env, None).map(|ms| Duration::from_millis(ms as u64))
-}
-
-/// `JANUS_LAN_HOST` read: unset or empty is every interface; anything else must be an address.
-pub fn lan_host(raw: Option<&str>) -> Result<Option<std::net::IpAddr>, String> {
-    match raw.map(str::trim).filter(|v| !v.is_empty()) {
-        None => Ok(None),
-        Some(v) => v.parse().map(Some).map_err(|_| format!("JANUS_LAN_HOST 不是 IP 地址：{v}")),
-    }
 }
 
 pub const DEFAULT_MAX_CONCURRENT_ATTEMPTS: usize = 3;
@@ -175,7 +163,6 @@ pub fn read() -> Settings {
         apple_helper: pick("JANUS_APPLE_HELPER", "apple_helper", ""),
         trash_dir: pick("JANUS_TRASH_DIR", "trash_dir", ""),
         wiki_local_remotes: pick("JANUS_WIKI_LOCAL_REMOTES", "wiki_local_remotes", "") == "1",
-        lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
         timers: {
             let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());
             Timers {
@@ -225,16 +212,6 @@ pub fn utc(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Phone access listens on every interface unless an address is given; a value that is not
-    /// one is an error, never every interface.
-    #[test]
-    fn the_lan_host_is_an_address_or_every_interface() {
-        assert_eq!(lan_host(None), Ok(None));
-        assert_eq!(lan_host(Some("  ")), Ok(None));
-        assert_eq!(lan_host(Some("::1")), Ok(Some(std::net::Ipv6Addr::LOCALHOST.into())));
-        assert!(lan_host(Some("localhost")).is_err());
-    }
 
     #[test]
     fn utc_formats_unix_time() {

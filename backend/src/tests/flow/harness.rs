@@ -89,7 +89,7 @@ pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<App>
         cfg.shared.addr = addr;
         set(cfg)
     });
-    serve(listener, crate::api::router(app.clone(), janus_devices::guard::Via::Local));
+    serve(listener, crate::api::router(app.clone()));
     app
 }
 

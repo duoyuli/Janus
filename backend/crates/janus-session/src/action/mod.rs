@@ -255,7 +255,7 @@ pub enum ActionReply {
     Done,
     /// A request with a `commandId` whose action already took effect: nothing was done again.
     Duplicate,
-    /// An answer to a request somebody already answered or withdrew (on the Mac, on a phone, by
+    /// An answer to a request somebody already answered or withdrew (on the Mac, by
     /// the steward): nothing was done, and there is nothing left to do.
     Settled(Settled),
 }

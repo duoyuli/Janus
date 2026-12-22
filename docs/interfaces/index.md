@@ -8,7 +8,7 @@
 
 ## 文档列表
 
-- [HTTP API](20261031-http_api.md)：通用约定、鉴权，设置对象、资源库、运行组件、读文件、时区和设备与手机访问的接口。阅读时机：修改鉴权或错误响应，或这些对象在各包 `api.rs` 里的处理函数。
+- [HTTP API](20261031-http_api.md)：通用约定、鉴权，设置对象、资源库、运行组件、读文件和时区的接口。阅读时机：修改鉴权或错误响应，或这些对象在各包 `api.rs` 里的处理函数。
 - [HTTP API：路由表](20261213-http_api_routes.md)：服务注册的全部 HTTP 路由，按对象分组，每条一行说明和去处。阅读时机：在功能包的 `api.rs` 或组合根的 `backend/src/api/` 新增、修改或删除路由（架构测试按它核对），或查有哪些接口。
 - [HTTP API：Run](20261206-http_api_runs.md)：Run 和 Solo 共用的创建、列表、全局事件流、创建前的提醒、图片、详情、删除、事件流和导出，以及 Run 操作。阅读时机：修改记录页和事件流的路由（`janus-holding`、`janus-view` 的 `api.rs`，全局事件流在 `janus-kernel` 的 `stream.rs`），`Sessions::request_action`、`Holding::request_action`，或应用调用的 Run 接口。
 - [HTTP API：Solo](20261216-http_api_solos.md)：对话、值班和团队记忆各自的接口：新建对话和它的会话选项、值班的增删改和开工、团队记忆的读写、历史和整理。阅读时机：修改 `janus-solos` 的 `api.rs`、组合根 `backend/src/api/chats.rs` 的对话草稿，或应用调用的对话、值班和团队记忆接口。

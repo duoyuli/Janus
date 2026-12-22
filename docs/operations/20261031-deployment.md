@@ -39,7 +39,6 @@
 │   │   ├── agents/<agent>.json      # Agent 的凭据字段和环境变量中的私有值
 │   │   ├── steward/key.json       # 管家的模型密钥，保存时写、清空或删除管家的数据时删
 │   │   ├── steward/wechat.json    # 管家连着的微信 ClawBot 的 bot_token 和最近一条消息的 context_token，连上时写、收消息时更新，断开、撤回同意或删除管家的数据时删
-│   │   ├── devices/<设备>.json      # 配对的浏览器和手机：名字、时间和设备令牌的 SHA-256，取消配对时删除
 │   │   ├── local-token              # 本机令牌：Mac 应用和 janus 命令进本机接口用，第一次启动时生成，之后沿用
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
 │   ├── employees/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删
@@ -116,7 +115,7 @@
 
 代码中的路径全部来自后端 `backend/crates/janus-base/src/layout/mod.rs` 的 `Layout`（`Kernel::cfg` 的 `layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/JanusBase/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RecordDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261206-http_api_runs.md#run_delete)。
 
-仓库中的 `backend/target`（可以是指向构建缓存的符号链接）、`frontend/macos/.build/`、`frontend/web/dist/`、`frontend/web/node_modules/` 和根目录的 `dist/` 是构建产物和依赖，都在根目录的 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
+仓库中的 `backend/target`（可以是指向构建缓存的符号链接）、`frontend/macos/.build/`、`backend/e2e/browser/node_modules/` 和根目录的 `dist/` 是构建产物和依赖，都在根目录的 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
 
 <a id="new_files"></a>
 ## 新增文件放在哪里
@@ -150,7 +149,7 @@
 2. 第一次打开：安装包没有用 Apple 开发者证书签名，macOS 会提示无法验证开发者。先打开一次 Janus，再到「系统设置 › 隐私与安全性」，在安全性一栏中点「仍要打开」，确认后即可正常使用，以后不再询问。也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/Janus.app` 去掉下载标记。
 3. 只支持 Apple 芯片（M 系列）的 Mac，需要 macOS 15 或更高（只支持最近三个 macOS 大版本，见 [macOS 应用](../architecture/20261031-frontend.md)）。安装包自带 Node.js（运行组件用它运行），不需要 Rust、`just` 和 Node.js。Codex、Claude Code、Pi、OpenCode 和 Grok 的运行组件在第一次使用时从 npm 下载，并自带对应的 CLI（Grok 的程序由 Janus 解压并核对 xAI 的签名）；Antigravity 的 `agy` 从 Google 的发布服务器下载。
 
-应用包里带有 Janus 服务，服务里嵌着 Web 客户端。打开应用时，如果 Janus 已经在运行（例如 `just start` 启动的服务），应用直接连接它；否则启动包内的服务，退出应用时停止。配置的端口被其他程序占用时，应用自动改用空闲端口，并在侧栏底部提示。应用启动的服务使用包内的 Node.js；你在 `JANUS_NODE` 或 `config.toml` 的 `node` 中指定了 Node 时，以你的为准。数据都在 Janus home，与从源码安装的 Janus 共用。细节见 [macOS 应用](../architecture/20261031-frontend.md#server_process)。
+应用包里带有 Janus 服务。打开应用时，如果 Janus 已经在运行（例如 `just start` 启动的服务），应用直接连接它；否则启动包内的服务，退出应用时停止。配置的端口被其他程序占用时，应用自动改用空闲端口，并在侧栏底部提示。应用启动的服务使用包内的 Node.js；你在 `JANUS_NODE` 或 `config.toml` 的 `node` 中指定了 Node 时，以你的为准。数据都在 Janus home，与从源码安装的 Janus 共用。细节见 [macOS 应用](../architecture/20261031-frontend.md#server_process)。
 
 升级：「设置 › 关于 › 更新」中的「自动更新」默认打开，发现新版本就自动下载，没有任务和对话在跑时重开换上。关掉它时，有新版本时侧栏底部显示「Janus <版本> 可以更新」，点击打开「设置 › 关于」并滚到「更新」一节，在那里点「更新到 <版本>」后应用下载更新、退出并重新打开；菜单栏 Janus 图标菜单中的「检查更新…」也打开这一节并立即检查。应用内更新不需要再到「隐私与安全性」中允许，见[应用内更新](../architecture/20261031-frontend.md#updates)。应用不在可写的目录中（例如直接从 DMG 中运行）时不能自动更新，先把它拖进「应用程序」。
 
@@ -167,7 +166,7 @@
 | `just dmg` | 构建 `dist/Janus.app` 和 `dist/Janus-<版本>.dmg` |
 | `just test-mac` | 运行应用的测试，需要 Xcode 或命令行工具 |
 
-`frontend/macos/scripts/package.sh` 只在 Apple 芯片的 Mac 上运行，依次：构建 Web 客户端（`npm ci --ignore-scripts` 后 `npm run build`；`just e2e` 已经构建过时设置 `JANUS_WEB_BUILT` 跳过）、同时构建 release 服务和应用（各自的输出写进 `dist/work/server.log`、`app.log`，失败时打印出来）、下载 Node.js（`NODE_VERSION`，默认 24.22.0，按 nodejs.org 的 SHASUMS256.txt 校验，缓存在 `dist/cache/`）、生成图标、组装 `Janus.app`、签名（设置了 `JANUS_SIGN_IDENTITY` 时用这张证书，否则 ad-hoc）、打出应用内更新用的部件（`Janus-<版本>-app.tar.gz`、`Janus-<版本>-node.tar.gz` 和 `update.json`，见[更新部件](20261101-ci_release.md#update_parts)），最后用 `hdiutil` 打成带「应用程序」快捷方式的 DMG（`--no-dmg` 时不打）。发布由 CI 完成，见 [CI 与发布](20261101-ci_release.md)。
+`frontend/macos/scripts/package.sh` 只在 Apple 芯片的 Mac 上运行，依次：同时构建 release 服务和应用（各自的输出写进 `dist/work/server.log`、`app.log`，失败时打印出来）、下载 Node.js（`NODE_VERSION`，默认 24.22.0，按 nodejs.org 的 SHASUMS256.txt 校验，缓存在 `dist/cache/`）、生成图标、组装 `Janus.app`、签名（设置了 `JANUS_SIGN_IDENTITY` 时用这张证书，否则 ad-hoc）、打出应用内更新用的部件（`Janus-<版本>-app.tar.gz`、`Janus-<版本>-node.tar.gz` 和 `update.json`，见[更新部件](20261101-ci_release.md#update_parts)），最后用 `hdiutil` 打成带「应用程序」快捷方式的 DMG（`--no-dmg` 时不打）。发布由 CI 完成，见 [CI 与发布](20261101-ci_release.md)。
 
 `Janus.app` 的内容：
 
@@ -203,9 +202,9 @@
 just install
 ```
 
-`just install` 先构建 Web 客户端（`just web`，需要 Node.js 22.19 以上和 npm），再执行 `cargo build --release --locked`，把服务安装到 `~/.janus/bin/janus`，把代码模式运行脚本的程序安装到它旁边的 `~/.janus/bin/janus-code-mode`（先装它，启动的服务总能在旁边找到它）。Web 客户端编译时嵌进二进制，服务在它监听的地址上直接提供，见 [Web 客户端](../architecture/20261126-web.md#serving)。安装时先写到临时文件再改名，不会把正在运行的服务替换成写了一半的文件。
+`just install` 执行 `cargo build --release --locked`，把服务安装到 `~/.janus/bin/janus`，把代码模式运行脚本的程序安装到它旁边的 `~/.janus/bin/janus-code-mode`（先装它，启动的服务总能在旁边找到它）。安装时先写到临时文件再改名，不会把正在运行的服务替换成写了一半的文件。
 
-安装后的服务不需要仓库。开发时用 `just dev`（先 `cargo build` 构建所有包，再 `cargo run --bin janus`，`janus-code-mode` 在 `janus` 旁边）启动服务，用 `just mac` 从源码运行应用，用 `just web-dev` 运行 Web 客户端的开发服务器（改了代码页面自己刷新，接口转给 `just dev` 的服务）。
+安装后的服务不需要仓库。开发时用 `just dev`（先 `cargo build` 构建所有包，再 `cargo run --bin janus`，`janus-code-mode` 在 `janus` 旁边）启动服务，用 `just mac` 从源码运行应用。
 
 <a id="run_as_service"></a>
 ## 启动

@@ -61,7 +61,7 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// An answer to a request somebody already answered (the Mac, then a phone) is told so, not
+/// An answer to a request somebody already answered (the person, then the steward) is told so, not
 /// refused, and changes nothing; so is one to a request that was withdrawn. A key nobody ever asked
 /// for is still refused.
 #[tokio::test(flavor = "multi_thread")]
@@ -79,7 +79,7 @@ async fn answering_again_says_the_request_was_settled() {
     let key = d["key"].as_str().unwrap().to_string();
     let approve =
         |option: &str| json!({ "type": "approve", "key": key, "subtask": "T1", "allow": true, "option": option });
-    // Two answers at the same moment (the Mac and a phone): one is taken, and only it is recorded.
+    // Two answers at the same moment (the person and the steward): one is taken, and only it is recorded.
     let (first, second) = (req(approve("a1")), req(approve("a2")));
     let (a, b) = tokio::join!(request_action(&h.runs, &run, &first), request_action(&h.runs, &run, &second));
     let done = [&a, &b].iter().filter(|r| matches!(r, Ok(ActionReply::Done))).count();

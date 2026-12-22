@@ -404,16 +404,14 @@ impl Steward {
                 }
                 lines.push(match o.mode {
                     // The steward may not answer for a team the person set to Off.
-                    _ if matches!(noted, Noted::Other { open: false, .. }) => tr!(
-                        l,
-                        "在 Mac 上的 Janus 或手机网页里处理。",
-                        "This is done in Janus on the Mac or on the phone's web page."
-                    ),
+                    _ if matches!(noted, Noted::Other { open: false, .. }) => {
+                        tr!(l, "在 Mac 上的 Janus 里处理。", "This is done in Janus on the Mac.")
+                    }
                     // A form that opens a link is filled in there, not in words.
                     Some(janus_model::pending::InputMode::Url) => tr!(
                         l,
-                        "要打开链接填写，只能在 Mac 上的 Janus 或手机网页里处理。",
-                        "It opens a link to fill in: this is done in Janus on the Mac or on the phone's web page."
+                        "要打开链接填写，只能在 Mac 上的 Janus 里处理。",
+                        "It opens a link to fill in: this is done in Janus on the Mac."
                     ),
                     // The reply names the number: a team's words in the conversation cannot
                     // answer for the person (`answer_run`).

@@ -95,17 +95,6 @@ impl Layout {
         self.data().join("secrets")
     }
 
-    /// The browsers and phones paired with Janus, one owner-only file per device: its name, its
-    /// times and the SHA-256 of its token (`devices`). Written when a device is paired and as it
-    /// is used, removed when it is unpaired.
-    pub fn devices(&self) -> PathBuf {
-        self.secrets().join("devices")
-    }
-
-    pub fn device(&self, id: &str) -> PathBuf {
-        self.devices().join(format!("{id}.json"))
-    }
-
     /// The local token (`0600`): what the app on this Mac and the `janus` command send to be let
     /// in as this Mac's own programs. Made when Janus first starts, kept across restarts.
     pub fn local_token(&self) -> PathBuf {

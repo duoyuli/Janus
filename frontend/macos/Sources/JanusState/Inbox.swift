@@ -168,7 +168,7 @@ package final class InboxModel {
         var body = a.body
         body["commandId"] = JSON(UUID().uuidString)
         do {
-            // Answered elsewhere meanwhile (a phone, the steward): the server says so, in words.
+            // Answered elsewhere meanwhile (by the steward): the server says so, in words.
             if let note = try await store.api.post("\(e.owner.path(e.run))/actions", body)["note"].string { store.show(note) }
         } catch {
             store.fail(error)

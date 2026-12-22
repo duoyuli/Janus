@@ -1,0 +1,19 @@
+[package]
+name = "janus-access"
+description = "Who may ask Janus anything: the app and the janus command on this Mac, by the local token in Janus home."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+janus-base.workspace = true
+janus-kernel.workspace = true

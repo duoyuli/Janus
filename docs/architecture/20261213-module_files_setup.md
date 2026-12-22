@@ -6,7 +6,7 @@
 
 - [入口、接口与组合根](#files_entry)：找 `main.rs`、`start.rs`、`cli/`、`api/`、`janus-assets`、`janus-kernel` 和 `app/` 下某项职责在哪个文件时阅读。
 - [基础机制](#files_base)：找 `janus-base` 包里某项职责在哪个文件时阅读。
-- [Agent、设置与设备](#files_agents)：找 `agents/`、`janus-session` 的 `checks.rs`、`launch.rs`，`devices/` 和 `setup/` 下某项职责在哪个文件时阅读。
+- [Agent、设置与鉴权](#files_agents)：找 `agents/`、`janus-session` 的 `checks.rs`、`launch.rs`，`janus-access` 和 `setup/` 下某项职责在哪个文件时阅读。
 - [数字员工、团队、资源库与存储](#files_resources)：找 `janus-library`、`janus-agents` 的 `usage/`、`janus-store` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
 - [测试替身与 macOS 应用](#files_tests_app)：找 `backend/testdata/` 和 `frontend/macos/` 下某项职责在哪个文件时阅读。
 
@@ -19,16 +19,15 @@
 | `backend/src/lib.rs` | 组合根这个库：`app/`、`api/`、`cli/`、`start.rs` 和组合根的测试（`tests/`：跨几个叶子包的流程测试 `flow/`、数据升级测试 `upgrade/`） |
 | `backend/src/start.rs` | 命令行参数、启动顺序、按固定间隔运行的后台任务（`periodic`），以及交给 `cli/` 的配置命令 |
 | `backend/src/cli/mod.rs` | `janus guide`、`status`、`agent`、`employee`、`steward`：用户自己的 Agent 配置 Janus 的命令，带本机令牌请求正在运行的服务；给 Agent 的说明在 `backend/crates/janus-assets/cli/guide.*.md`，见[命令行](../interfaces/20261205-cli.md) |
-| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并各包的 `routes()`（`router`），把记录页挂在 `/api/runs`、`/api/solos` 两个前缀下并只回答各自的记录（`owned_by`），每个请求先过 `janus-devices` 的鉴权（`janus_devices::guard::guard`）。自己只留同时用到几个叶子包的路由：`setup`（服务的 meta 和 `janus status`）、`chats`（对话开始前的会话控制项）、`artifacts`（Artifact 的外壳、页面和评论）、`web`（其余路径：编译时嵌进来的 [Web 客户端](20261126-web.md#serving)） |
-| `backend/crates/janus-assets/src/lib.rs` | 编译进 `janus` 的非 Rust 文件：默认数字员工的文件和头像（`EMPLOYEE_FILES`）、Pi 的启动器和扩展（`PI_FILES`）、管家的 sidecar（`sidecar`）、Artifact 的外壳（`artifact_frame`）、`janus guide` 的说明（`cli`）；只有 `janus` 依赖它，改了这些文件只重编它和 `janus`。除了 Web 客户端和 `janus guide` 的说明，组合根把它们装进 `Kernel::assets`（`app/mod.rs` 的 `ASSETS`，默认数字员工在这里由 `EmployeeSeed::all` 解析一次） |
-| `backend/crates/janus-assets/build.rs` | 编译时把 `frontend/web/dist` 的文件嵌进 `janus-assets`（`api/web.rs` 读它生成的 `web::FILES`）；没有构建时什么也不嵌 |
+| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并各包的 `routes()`（`router`），把记录页挂在 `/api/runs`、`/api/solos` 两个前缀下并只回答各自的记录（`owned_by`），每个请求先过 `janus-access` 的鉴权（`janus_access::guard::guard`）。自己只留同时用到几个叶子包的路由：`setup`（服务的 meta 和 `janus status`）、`chats`（对话开始前的会话控制项）、`artifacts`（Artifact 的外壳、页面和评论）；没有路由的路径返回 404 |
+| `backend/crates/janus-assets/src/lib.rs` | 编译进 `janus` 的非 Rust 文件：默认数字员工的文件和头像（`EMPLOYEE_FILES`）、Pi 的启动器和扩展（`PI_FILES`）、管家的 sidecar（`sidecar`）、Artifact 的外壳（`artifact_frame`）、`janus guide` 的说明（`cli`）；只有 `janus` 依赖它，改了这些文件只重编它和 `janus`。除了 `janus guide` 的说明，组合根把它们装进 `Kernel::assets`（`app/mod.rs` 的 `ASSETS`，默认数字员工在这里由 `EmployeeSeed::all` 解析一次） |
 | `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `start.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`janus-store` 和 `janus-kernel` 不认领域 |
 | `backend/src/tests/upgrade/` | 用今天的代码读升级后的数据：升级完的库只有服务登记的对象（`data_shape::problems`），行读得成各领域的类型，见[数据升级测试](../operations/20261206-e2e_tests.md#upgrade_tests) |
-| `backend/src/app/mod.rs` | `App`、编进 Janus 的文件（`ASSETS`，建 kernel 时交给它）和装配 `App` 用的 `Configs`（共享的 `Config` 加上各部分自己的时限和上限：`SessionsConfig`、`RunsConfig`、`AgentsConfig`、`StewardConfig`、`DevicesConfig`，各自定义在所属的模块里，`Configs::shorten` 让测试的设置调短等待）的定义；`App::new` 先建 `Kernel`，再自下而上建各服务对象、把端口的实现交给用的一方，最后按顺序登记监听者（`listeners`）：交汇处的服务对象 `Holding`（全局事件流、关掉最闲的会话）、目标 Run 的 `Runs`、资源库的 `Library`（Agent 删了时绑定它的数字员工改为未绑定）、`janus-solos` 的服务对象 `Solos`（派出的 Run 结束时唤醒值班，团队删了时在后台删掉它的值班和记忆，换了时区时重排下次开工，交付够数时开始整理，资源库的条目改了时停掉各 Solo 的服务器）、`janus-steward` 的服务对象 `Steward`（管家派出的 Run 变了或删了时，管家的视图跟着变）、视图的 `Views`（记录删了时放掉它的折叠）；服务对象都由总线弱持有（`told::weakly`）。`App` 只持有 kernel（`k`）和各部分服务对象的 `Arc`，各部分的状态在它自己的服务对象里，锁和表只有所属的包拿得到 |
-| `backend/crates/janus-kernel/src/lib.rs` | 各部分共用、又不属于任何一部分的东西（`Kernel`，见 [Kernel](20261116-modules.md#kernel)）：数据库、共享的配置 `Config`（布局、监听地址、Node 路径、用户的主目录）、新事件的广播（`events`）、给应用全局事件流的变化（`Change`：Run 的状态、值班、团队记忆、没经应用改动的资源库、Agent、运行组件、收件箱标记、配对的设备、管家、时区，一条广播）、会话预览的广播（`live`）和监听者的总线 |
+| `backend/src/app/mod.rs` | `App`、编进 Janus 的文件（`ASSETS`，建 kernel 时交给它）和装配 `App` 用的 `Configs`（共享的 `Config` 加上各部分自己的时限和上限：`SessionsConfig`、`RunsConfig`、`AgentsConfig`、`StewardConfig`，各自定义在所属的模块里，`Configs::shorten` 让测试的设置调短等待）的定义；`App::new` 先建 `Kernel`，再自下而上建各服务对象、把端口的实现交给用的一方，最后按顺序登记监听者（`listeners`）：交汇处的服务对象 `Holding`（全局事件流、关掉最闲的会话）、目标 Run 的 `Runs`、资源库的 `Library`（Agent 删了时绑定它的数字员工改为未绑定）、`janus-solos` 的服务对象 `Solos`（派出的 Run 结束时唤醒值班，团队删了时在后台删掉它的值班和记忆，换了时区时重排下次开工，交付够数时开始整理，资源库的条目改了时停掉各 Solo 的服务器）、`janus-steward` 的服务对象 `Steward`（管家派出的 Run 变了或删了时，管家的视图跟着变）、视图的 `Views`（记录删了时放掉它的折叠）；服务对象都由总线弱持有（`told::weakly`）。`App` 只持有 kernel（`k`）和各部分服务对象的 `Arc`，各部分的状态在它自己的服务对象里，锁和表只有所属的包拿得到 |
+| `backend/crates/janus-kernel/src/lib.rs` | 各部分共用、又不属于任何一部分的东西（`Kernel`，见 [Kernel](20261116-modules.md#kernel)）：数据库、共享的配置 `Config`（布局、监听地址、Node 路径、用户的主目录）、新事件的广播（`events`）、给应用全局事件流的变化（`Change`：Run 的状态、值班、团队记忆、没经应用改动的资源库、Agent、运行组件、收件箱标记、管家、时区，一条广播）、会话预览的广播（`live`）和监听者的总线 |
 | `backend/crates/janus-kernel/src/assets.rs` | 编进 Janus、由服务交给 kernel 的文件（`Assets`）：今天的默认数字员工、Pi 的启动器和扩展（Pi 的 `Fixed::files` 从这里取）、管家的 sidecar（它的版本是这几个文件的哈希）、Artifact 的外壳 |
 | `backend/crates/janus-kernel/src/told.rs` | 部分之间的事件：发生了什么（`Happened`：记录的状态变了、记录删了、团队删了、Agent 删了、资源库条目改了、会话在等座位、用户换了时区），由 `Kernel::tell` 依次交给登记的每个监听者（`Listener`）。服务在启动时登记一次（`Kernel::listen`），之前说的没人听到；总线不认识任何监听者所在的模块。服务对象自己当监听者时经 `weakly` 登记，总线不让它多活。监听者当场处理，耗时的事放到后台 |
-| `backend/crates/janus-kernel/src/http.rs` | 各部分的 HTTP 路由共用的东西：拒绝（`ApiError`）和最外层按请求的语言写出它的中间件（`word`），处理函数读请求用的提取器（`Wording` 经 `HasKernel` 读应用的语言，`Body`、`Params` 把读不了的请求体和查询参数说成文字），回复（`reply`、`ok`、`blocking`），请求来自谁（`Client`）和只给本机应用的层（`app_only`） |
+| `backend/crates/janus-kernel/src/http.rs` | 各部分的 HTTP 路由共用的东西：拒绝（`ApiError`）和最外层按请求的语言写出它的中间件（`word`），处理函数读请求用的提取器（`Wording` 经 `HasKernel` 读应用的语言，`Body`、`Params` 把读不了的请求体和查询参数说成文字），回复（`reply`、`ok`、`blocking`） |
 | `backend/crates/janus-kernel/src/prefs.rs` | 用户的全局选择，各是 `configs` 里自己一类的一行：应用语言（`/api/language`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)）和 Janus 的时区（`/api/time-zone`，`Kernel::time_zone`、`Kernel::clock`，见 [Janus 的时区](../domains/20261202-time_zone.md)） |
 | `backend/crates/janus-kernel/src/api.rs` | kernel 的路由（`routes()`）：读和改应用语言、时区 |
 | `backend/crates/janus-kernel/src/records/mod.rs` | 每部分都读的记录（`RecordsDb`）：`runs`、`solos` 的一行是 `RecordRow`，记录的状态、事件日志和请求、删除一条记录连同它的索引，值班和管家派出的目标 Run（`dispatch_key`：`dispatched`、`dispatched_runs`、`dispatched_counts`）；子模块 `solos.rs` 是 Solo 自己的列，`chats.rs` 是对话的查询（`ChatsDb`：开过对话的项目、用户最近和哪个 Agent 对话，管家开对话时也读）。各部分自己的表和只有它问的查询跟着它放：目标 Run 的派发队列、尝试、输出和验证（`janus-runs` 的 `store/`，合并回分支的记录在 `merge_backs.rs`），命令（`janus-session` 的 `action/store.rs`），收件箱的推迟和忽略（`inbox/marks.rs`），用量（`usage/store.rs`），Skill 被读的次数（`library/store.rs`），Agent 最近给的命令（`janus-view` 的 `store.rs`），团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/`。`Db` 在 `janus-store`，Rust 不让别的包给它加方法，所以每处的查询是一个 trait（`RecordsDb`、`MemoryDb`、`StewardDb` 这类），用的地方 `use` 它 |
@@ -55,13 +54,12 @@
 | `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `Kernel::cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `janus-model` 的 `record`），见[目录规范](../operations/20261031-deployment.md#layout) |
 
 <a id="files_agents"></a>
-## Agent、设置与设备
+## Agent、设置与鉴权
 
 | 文件 | 职责 |
 | --- | --- |
-| `backend/crates/janus-devices/src/lib.rs` | 谁能访问 Janus（叶子包 `janus-devices`，服务对象 `Devices`）：配对的浏览器和手机、一次性配对码、设备令牌（只存 SHA-256，`data/secrets/devices/`）、本机令牌（`data/secrets/local-token`，本机应用要带它）、取消配对，以及手机访问的开关（`configs` 的 `phone_access`）；见[配对的设备](../operations/20261206-security_network.md#paired_devices) |
-| `backend/crates/janus-devices/src/guard.rs` | 每个请求先过的鉴权（`guard`）：请求来自本机应用还是配对的设备（`Client`），从哪个监听进来（`Via`），本机应用的判断（`from_local_app`）和比较密钥（`same_secret`）；设备取消配对或开关关掉时断开它打开的事件流 |
-| `backend/crates/janus-devices/src/api.rs`、`lan.rs` | 配对、设备和手机访问开关的路由；局域网监听（`Devices::apply_lan`），监听上服务什么由组合根在构造 `Devices` 时给出（`LanService`） |
+| `backend/crates/janus-access/src/lib.rs` | 谁能访问 Janus（叶子包 `janus-access`，服务对象 `Access`）：读出或生成本机令牌（`data/secrets/local-token`，本机应用要带它），见[本机令牌](../operations/20261206-security_network.md#local_token) |
+| `backend/crates/janus-access/src/guard.rs` | 每个请求先过的鉴权（`guard`）：按路径分开看板 MCP、本机浏览器打开的地址和 `/api/`，本机应用的判断（`from_local_app`）和比较密钥（`same_secret`），见[网络暴露](../operations/20261206-security_network.md#network_exposure) |
 | `backend/crates/janus-agents/src/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
 | `backend/crates/janus-agents/src/runtimes/mod.rs` | `Agents` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
 | `backend/crates/janus-agents/src/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |

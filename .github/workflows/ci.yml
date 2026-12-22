@@ -1,6 +1,6 @@
 # Every push to main or to an rc/ branch (release candidates are tagged there), all on the maintainer's
-# own Mac (the local runner): the orchestrator's lints and tests, the web client's checks, tests and
-# build, and the macOS app's build and tests. A push that changes only .claude/ (the Claude Code setup
+# own Mac (the local runner): the orchestrator's lints and tests, and the macOS app's
+# build and tests. A push that changes only .claude/ (the Claude Code setup
 # for working in this repository) runs nothing. Pull requests run nothing: their code would run on the
 # maintainer's machine, so the maintainer checks them locally before merging.
 # See docs/operations/20261101-ci_release.md and docs/decisions/20261219-local_runner_only.md.
@@ -39,36 +39,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      # The service embeds frontend/web/dist when it is built (backend/crates/janus-assets/build.rs), as the released one
-      # does: without it the tests of the served files (http::web) have no file to check.
-      - name: Web client to embed
-        working-directory: frontend/web
-        run: node --version && npm ci --ignore-scripts --no-audit --no-fund && npx vite build
       - name: Test
         working-directory: backend
         run: cargo test --locked
-
-  # The web client (frontend/web/), with the machine's own Node.js: its packages exactly as
-  # package-lock.json names them, without their install scripts; type checks, unit tests and the build
-  # the service embeds. Its end-to-end test needs Chrome and the service and runs in `just e2e`
-  # (docs/operations/20261206-e2e_tests.md#web_e2e).
-  web:
-    name: Web client (check + test + build)
-    runs-on: [self-hosted, macOS, ARM64, janus-local]
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install
-        working-directory: frontend/web
-        run: node --version && npm ci --ignore-scripts --no-audit --no-fund
-      - name: Check
-        working-directory: frontend/web
-        run: npm run check
-      - name: Test
-        working-directory: frontend/web
-        run: npm test
-      - name: Build
-        working-directory: frontend/web
-        run: npx vite build
 
   macos-app:
     name: macOS app

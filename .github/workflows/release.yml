@@ -34,11 +34,6 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/rust
-      # Node.js for building the web client the server embeds (package.sh runs `npm ci` from
-      # frontend/web/package-lock.json, without install scripts) is the machine's own.
-      - name: Node.js
-        run: node --version
-
       - name: Version
         id: v
         run: |

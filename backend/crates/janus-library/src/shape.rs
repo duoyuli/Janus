@@ -30,7 +30,6 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::TimeZone
         | ConfigKind::CodeMode
         | ConfigKind::LibrarySettings
-        | ConfigKind::PhoneAccess
         | ConfigKind::Agent => janus_agents::shape::check(kind, data),
         // Typed structs of the parts above, which read them back themselves.
         ConfigKind::Loop | ConfigKind::Meta | ConfigKind::Steward | ConfigKind::StewardSource => vec![],

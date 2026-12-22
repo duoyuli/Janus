@@ -23,7 +23,7 @@ package final class AppStores {
     package let loops: LoopsStore
     package let memory: MemoryStore
     package let library: LibraryStore
-    package let devices: DevicesStore
+    package let hostEnv: HostEnvStore
     package let agents: AgentsStore
     package let teams: TeamsStore
     /// How stores are built, for the demonstration's.
@@ -31,14 +31,14 @@ package final class AppStores {
     /// The demonstration shown over the window, on stores of its own (`startTour`).
     package private(set) var tour: Tour?
 
-    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, library: LibraryStore, devices: DevicesStore, agents: AgentsStore, teams: TeamsStore, assemble: @escaping Assemble) {
+    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, library: LibraryStore, hostEnv: HostEnvStore, agents: AgentsStore, teams: TeamsStore, assemble: @escaping Assemble) {
         self.root = root
         self.steward = steward
         self.chats = chats
         self.loops = loops
         self.memory = memory
         self.library = library
-        self.devices = devices
+        self.hostEnv = hostEnv
         self.agents = agents
         self.teams = teams
         self.assemble = assemble
@@ -56,12 +56,12 @@ package final class AppStores {
             let loops = LoopsStore(root: root)
             let memory = MemoryStore(root: root)
             let library = LibraryStore(root: root)
-            let devices = DevicesStore(root: root)
+            let hostEnv = HostEnvStore(root: root)
             let agents = AgentsStore(root: root)
             let teams = TeamsStore(root: root)
-            root.listen([steward, loops, memory, library, devices, teams])
+            root.listen([steward, loops, memory, library, teams])
             root.startsChats = chats
-            return AppStores(root: root, steward: steward, chats: chats, loops: loops, memory: memory, library: library, devices: devices, agents: agents, teams: teams, assemble: build)
+            return AppStores(root: root, steward: steward, chats: chats, loops: loops, memory: memory, library: library, hostEnv: hostEnv, agents: agents, teams: teams, assemble: build)
         }
         return build
     }

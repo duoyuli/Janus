@@ -21,7 +21,6 @@ package enum StreamNotice: Equatable {
     case runtimes
     /// Another client put an inbox entry off, brought it back or ignored it.
     case inbox
-    case devices
     case steward
     case timeZone
     /// A new event of a record.
@@ -39,7 +38,6 @@ package enum StreamNotice: Equatable {
         case "teams": self = .teams
         case "runtimes": self = .runtimes
         case "inbox": self = .inbox
-        case "devices": self = .devices
         case "steward": self = .steward
         case "timeZone": self = .timeZone
         case "event": self = .event(content)

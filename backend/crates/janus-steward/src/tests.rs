@@ -22,13 +22,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     let (app, _d) = ready("bodies");
     say(&app, r#"call add_follow_up {"text":"回复王总"}"#).await;
     let f = app.k.db.follow_ups(0).unwrap()[0].id.clone();
-    // As the service serves them to the app on this Mac.
-    let base = janus_kernel::testkit::serve(
-        crate::api::routes().with_state(app.clone()),
-        app.k.clone(),
-        janus_kernel::http::Client::App,
-    )
-    .await;
+    let base = janus_kernel::testkit::serve(crate::api::routes().with_state(app.clone()), app.k.clone()).await;
     let send = |method: reqwest::Method, path: &str, body: Value| {
         let req = reqwest::Client::builder()
             .no_proxy()
