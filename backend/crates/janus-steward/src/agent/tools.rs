@@ -12,8 +12,8 @@
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
 //! | handoffs | `overview`, `list_projects`, `list_people`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, who can do work, where one run or chat stands |
-//! | handoffs | `dispatch` | approved first | draft the person's ask for a project's team or a chat; it goes once they say so (`projects`) |
-//! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a run of a project it may start work in, or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
+//! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a project's team or a chat, which goes once they say so; at once in a project they let it (`projects`) |
+//! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a project's run or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |

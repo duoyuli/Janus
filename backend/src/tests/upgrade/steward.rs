@@ -566,6 +566,40 @@ fn the_steward_has_no_switches_for_what_it_always_does() {
     }
 }
 
+/// Version 138: the steward may start work in every project, whether it was turned on or off there
+/// or nothing was ever said of it, and no project's work goes without the person's go.
+#[test]
+fn every_project_is_open_to_the_steward_and_waits_for_the_person() {
+    for (case, fields, projects) in
+        [("on", 2, Some(json!(["p1", "p2"]))), ("off", 2, Some(json!([]))), ("none", 1, None)]
+    {
+        let path = temp_path(&format!("steward-every-project-{case}"));
+        drop(open_db(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        let mut s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
+                            "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "me": [], "wikiRemote": null,
+                            "thinking": "low", "revisitAt": 180, "aboutYou": true });
+        if let Some(on) = projects {
+            s["projects"] = on;
+        }
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', ?1, 0)",
+            [s.to_string()],
+        )
+        .unwrap();
+        rewind(&conn, 137);
+        drop(conn);
+        let (_, report) = open_db(&path).unwrap();
+        assert_eq!(changed(&report), [(138, fields)], "{case}");
+        let conn = Connection::open(&path).unwrap();
+        let after = config(&conn, "steward", "app");
+        assert!(after.get("projects").is_none(), "{case}: {after}");
+        assert_eq!(after["autoDispatch"], json!([]), "{case}");
+        assert_eq!(after["model"], "m");
+        assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    }
+}
+
 /// Version 105: what the steward handed off went to a team, and every chat was the person's: the
 /// drafts and their activity rows say so, and read as before; a second run changes nothing.
 #[test]
@@ -752,7 +786,7 @@ fn steward_settings_share_the_app_id() {
     drop(conn);
 
     let (db, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2), (132, 2), (137, 1)]);
+    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2), (132, 2), (137, 1), (138, 1)]);
     assert_eq!(db.app_setting::<janus_steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");

@@ -63,7 +63,6 @@ mod view;
 pub mod wechat;
 pub mod wiki;
 use crate::store::StewardDb;
-use crate::store::projects::StewardProjectsDb;
 use crate::store::wechat::WechatDb;
 pub use agent::work::MessageAsk;
 use janus_kernel::records::RecordsDb;
@@ -277,12 +276,11 @@ pub struct Settings {
     /// settings that name its version, so a run never goes to one endpoint with the key saved
     /// for another. Empty for no key.
     pub key_version: String,
-    /// The projects it may start work in, by id: a goal for the project's team or a chat there,
-    /// drafted and sent once the person says so, and its goal runs moved on as the person says. It
-    /// sees every project whether or not it is here. One made from now on is put in
-    /// (`Steward::open_new_project`); one the person turned off, or that is gone, is not.
-    // @project-doc docs/domains/20261206-steward_projects.md#teams
-    pub projects: std::collections::BTreeSet<String>,
+    /// The projects, by id, where what the person asks of it goes at once, as a goal for a team or
+    /// a chat, with no draft waiting for their go. None until the person turns one on; one that is
+    /// gone is taken out (`Steward::forget_project`).
+    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
+    pub auto_dispatch: std::collections::BTreeSet<String>,
     /// Who else the person is (an address, a name), besides what their connected accounts say:
     /// what is theirs is told from what others said to them.
     pub me: Vec<String>,
@@ -310,7 +308,7 @@ impl Default for Settings {
             organize_minutes: 30,
             revisit_at: DayMinute(3 * 60),
             key_version: String::new(),
-            projects: Default::default(),
+            auto_dispatch: Default::default(),
             me: vec![],
             wiki_remote: None,
             about_you: true,
@@ -344,9 +342,10 @@ impl Settings {
         if self.name.is_empty() { "Janus" } else { &self.name }
     }
 
-    /// Whether it may start work in project `id` and move its runs on.
-    pub fn open(&self, id: &str) -> bool {
-        self.projects.contains(id)
+    /// Whether what it hands off to project `id` goes without the person's go. A temporary chat
+    /// (no project) always waits for it.
+    pub fn auto_dispatches(&self, id: &str) -> bool {
+        self.auto_dispatch.contains(id)
     }
 }
 
@@ -710,8 +709,9 @@ impl From<DayMinute> for u16 {
     }
 }
 
-/// What `PUT /api/steward/settings` changes: each field given, the others stay. `projects`
-/// maps project ids to whether it may start work there, the ones named changed; an empty `key` removes it.
+/// What `PUT /api/steward/settings` changes: each field given, the others stay. `auto_dispatch`
+/// maps project ids to whether work handed off there goes without the person's go, the ones named
+/// changed; an empty `key` removes it.
 /// A field that is no setting is refused, so nobody is told a switch Janus no longer has is off.
 /// No `Debug`: it may carry the key.
 #[derive(Deserialize, Default)]
@@ -729,7 +729,7 @@ pub struct SettingsAsk {
     pub revisit_at: Option<String>,
     pub about_you: Option<bool>,
     #[serde(default)]
-    pub projects: std::collections::BTreeMap<String, bool>,
+    pub auto_dispatch: std::collections::BTreeMap<String, bool>,
     pub key: Option<String>,
 }
 
@@ -776,11 +776,6 @@ impl Listener for Steward {
                 app.k.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
             Happened::Gone(row) => row.origin == RunOrigin::Steward,
-            // A project made since: the steward may start work in it until the person turns it off.
-            Happened::ProjectMade(id) => {
-                app.open_new_project(id);
-                false
-            }
             Happened::ProjectGone(id) => {
                 app.forget_project(id);
                 false
@@ -828,7 +823,7 @@ impl Steward {
     }
 
     /// Save the settings `ask` names; the others stay. Everything is checked before anything is
-    /// written, and what a change sets off (briefs not sent, drafts declined) happens once it is
+    /// written, and what a change sets off (briefs not sent) happens once it is
     /// saved. Read and written under `acting`, as the consent
     /// is: a save never writes back a consent withdrawn while it was under way.
     pub fn save_steward_settings(&self, ask: SettingsAsk) -> Result<Value> {
@@ -891,16 +886,12 @@ impl Steward {
                 .filter(|m| Settings::revisit_choices().any(|c| c == *m))
                 .context("回看时间只能选整点，写成 HH:00，例如 03:00")?;
         }
-        let turned_off = self.set_steward_projects(&mut s, &ask.projects)?;
+        self.set_auto_dispatch(&mut s, &ask.auto_dispatch)?;
         self.save_steward_key(&mut s, ask.key.as_deref())?;
         // What the change sets off, now that it is saved.
         if before.brief_wechat && !s.brief_wechat {
             // What waited to go is not sent.
             self.k.db.forget_unsent_wechat_briefs()?;
-        }
-        for id in &turned_off {
-            // Its drafts do not go, nor come back if the project is turned on again.
-            self.k.db.decline_drafts_of(id, now_ms())?;
         }
         drop(acting);
         self.steward_changed();

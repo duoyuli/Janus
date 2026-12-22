@@ -12,7 +12,6 @@ struct StewardToday: View {
     let store: AppStore
     let steward: StewardStore
     let view: JSON
-    @Local private var allowing = false
 
     var body: some View {
         let projects = view["projects"], followUps = view["followUps"]
@@ -31,13 +30,12 @@ struct StewardToday: View {
         if open.isEmpty { quiet(followUps["line"].str) }
         ForEach(open.prefix(3), id: \.["id"].str) { FollowUpRow(store: store, steward: steward, row: $0) }
         BlockTitle(L.text("交出去的")) {
-            link(L.text("管家能动哪些项目")) { allowing = true }
-                .picker(isPresented: $allowing, width: 340) { AllowedProjects(steward: steward, projects: projects) }
-            HowItWorks(title: L.text("交活"), lines: projects["flow"].array.map { L.text("\($0["title"].str)：\($0["detail"].str)") })
+            // Last, what it sees and what goes to whom.
+            HowItWorks(title: L.text("交活"), lines: projects["flow"].array.map { L.text("\($0["title"].str)：\($0["detail"].str)") } + [projects["note"].str])
         }
         .padding(.top, 26).padding(.bottom, 6)
         .help(projects["dispatchedNote"].str)
-        if dispatched.isEmpty { quiet(L.text("最近没有。对它说一件要做的事，它写成一份活给你确认。")) }
+        if dispatched.isEmpty { quiet(L.text("最近没有。对它说一件要做的事，它写好目标，交给合适的人。")) }
         ForEach(Array(dispatched.enumerated()), id: \.offset) { _, r in
             Line { store.openHandedOff(r) } content: {
                 TwoLines(r["title"].str, "\(r["to"].str) · \(r["via"].str) · \(r["at"].str)")
@@ -65,35 +63,6 @@ struct StewardToday: View {
 
     private func quiet(_ text: String) -> some View {
         Text(text).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Each project with the steward's switch for it, and what turning one on lets it do and sends where.
-// @project-doc docs/domains/20261206-steward_projects.md#teams
-private struct AllowedProjects: View {
-    let steward: StewardStore
-    let projects: JSON
-
-    var body: some View {
-        PickSection(L.text("管家能动哪些项目"))
-        ForEach(projects["rows"].array, id: \.["id"].str) { p in
-            if let may = steward.mayDispatch(p["id"].str) {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(p["name"].str).lineLimit(1)
-                        Text(may.wrappedValue ? L.text("派活先问你，也能照你的话推进") : L.text("只能看进展")).font(.note).foregroundStyle(Color.faint)
-                    }
-                    Spacer(minLength: 6)
-                    Toggle(p["name"].str, isOn: may)
-                }
-                .padding(.horizontal, 9).padding(.vertical, 6)
-                .help(L.tilde(p["path"].str))
-            }
-        }
-        if projects["rows"].array.isEmpty { EmptyNote(L.text("还没有项目。")).padding(.horizontal, 9).padding(.bottom, 6) }
-        PickDivider()
-        Text(projects["note"].str).font(.fine).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 9).padding(.vertical, 6)
     }
 }
 

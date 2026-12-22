@@ -6,7 +6,7 @@ import SwiftUI
 /// Settings › 管家: what is set about the steward as a whole: its name, its model and how hard it
 /// thinks, WeChat, how the wiki is kept, and privacy. What belongs to one thing is
 /// set where that is: when the brief is written on the briefs, what a source reads on the source,
-/// which projects it may start work in on the page and on the project. Every line and choice is the
+/// whether work goes without asking on the project. Every line and choice is the
 /// server's view (`GET /api/steward`); each part saves on its own.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_settings
 package struct StewardSettingsView: View {

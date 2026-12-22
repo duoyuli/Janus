@@ -367,7 +367,7 @@ impl Steward {
             system.push_str("\n\n");
             system.push_str(&self.projects_prompt(settings, l)?);
             // Where what it dispatched and the chats it started stand, so it knows without a tool.
-            system.push_str(&self.projects_prompt_tail(settings, l)?);
+            system.push_str(&self.projects_prompt_tail(l)?);
         }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
         if job.may_use(tools::Purpose::Keep) {

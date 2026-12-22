@@ -5,7 +5,7 @@
 import JanusWire
 import Testing
 
-/// The steward hands work off: into which projects it may, and how a draft and a follow-up stand
+/// The steward hands work off: where it goes without asking, and how a draft and a follow-up stand
 /// before they go.
 @MainActor struct StewardHandoffTests {
     private let stores = AppStores.forTests()
@@ -21,13 +21,13 @@ import Testing
     /// Each project has a switch, once the steward works: not before its model and consent, and not
     /// for a project the server does not list.
     @Test func aProjectHasASwitchOnceTheStewardWorks() {
-        let rows: JSON = [["id": "ledger", "on": true], ["id": "notes", "on": false]]
-        #expect(steward.mayDispatch("ledger") == nil, "nothing read yet")
+        let rows: JSON = [["id": "ledger", "autoDispatch": true], ["id": "notes", "autoDispatch": false]]
+        #expect(steward.autoDispatches("ledger") == nil, "nothing read yet")
         steward.read = .loaded(["setup": ["step": "consent"], "projects": ["rows": rows]])
-        #expect(steward.mayDispatch("ledger") == nil, "it does not work yet")
+        #expect(steward.autoDispatches("ledger") == nil, "it does not work yet")
         steward.read = .loaded(["setup": ["step": nil], "projects": ["rows": rows]])
-        #expect(steward.mayDispatch("ledger")?.wrappedValue == true && steward.mayDispatch("notes")?.wrappedValue == false)
-        #expect(steward.mayDispatch("gone") == nil)
+        #expect(steward.autoDispatches("ledger") == true && steward.autoDispatches("notes") == false)
+        #expect(steward.autoDispatches("gone") == nil)
     }
 
     /// A draft goes as the steward wrote it but for what the person changed, and one changed back is

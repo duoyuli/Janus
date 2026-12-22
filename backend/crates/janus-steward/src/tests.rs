@@ -44,7 +44,9 @@ async fn a_body_of_the_wrong_shape_is_refused() {
         (M::PUT, "/api/steward/settings", json!({ "briefWechat": "yes" })),
         (M::PUT, "/api/steward/settings", json!({ "organizeMinutes": "30" })),
         (M::PUT, "/api/steward/settings", json!({ "revisitAt": 180 })),
-        (M::PUT, "/api/steward/settings", json!({ "projects": { "ws": "always" } })),
+        (M::PUT, "/api/steward/settings", json!({ "autoDispatch": { "ws": "always" } })),
+        // The switch of what it may do in a project, gone since.
+        (M::PUT, "/api/steward/settings", json!({ "projects": { "ws": true } })),
         (M::POST, "/api/steward/consent", json!({})),
         (M::POST, "/api/steward/messages", json!({ "text": 1 })),
         (M::POST, "/api/steward/sources", json!({ "kind": "mail" })),
@@ -1400,7 +1402,7 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
 /// the brief), changing only with what the person allows; each background wake has what its end
 /// needs, in code: a look keeps follow-ups and the wiki and proposes a plan for a folder, the
 /// nightly revisit keeps the wiki and the open follow-ups, and only the conversation hands work
-/// off, to a team or a chat, whether or not a project is open to it.
+/// off, to a team or a chat, and only as it answers the person.
 #[tokio::test]
 async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     use crate::agent::tools::definitions;
@@ -1463,10 +1465,21 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let (text, error) =
         app.steward_tool(w.with(Job::Brief), "add_follow_up", &json!({ "text": "回复王总。" }), Lang::Zh).await;
     assert!(error && text.contains("已经记着"), "the same one is not noted twice: {text}");
-    // Moving a run on needs the person's message this turn: the brief's ask is not one, whatever
-    // the run, and nothing is done or logged.
+    // Handing work off and moving a run on need the person's message this turn: the brief's ask is
+    // not one, whatever the run, with a project whose work goes without asking too, and nothing is
+    // done or logged.
+    let who = janus_model::who::Who::Agent("codex-1".into());
+    let ws = janus_library::project::Project { id: "ws".into(), name: "ws".into(), who, ..Default::default() };
+    app.k.db.put(&ws, 0).unwrap();
+    app.save_steward_settings(typed(json!({ "autoDispatch": { "ws": true } }))).unwrap();
     let before = app.k.db.activity(100).unwrap().len();
+    let handoff = json!({ "project": "ws", "goal": "做点什么" });
+    for job in [Job::Organize, Job::Revisit] {
+        let (text, error) = app.steward_tool(w.with(job), "dispatch", &handoff, Lang::Zh).await;
+        assert!(error && text.contains("不能用 dispatch"), "{text}");
+    }
     for (tool, args) in [
+        ("dispatch", handoff),
         ("tell_run", json!({ "run": "r-x", "text": "停下" })),
         ("answer_run", json!({ "n": 1, "choice": "A" })),
         ("stop_run", json!({ "run": "r-x" })),
@@ -1477,6 +1490,8 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
         assert!(error && text.contains("只有回答用户的消息时"), "{tool}: {text}");
     }
     assert_eq!(app.k.db.activity(100).unwrap().len(), before);
+    use crate::store::projects::StewardProjectsDb;
+    assert!(app.k.db.dispatches(0).unwrap().is_empty());
 }
 
 /// A wake may look and keep as much as its work needs: no count holds it back. Only a call that

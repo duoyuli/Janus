@@ -75,17 +75,29 @@ struct ProjectView: View {
                 Text(project.sharedContext.isEmpty ? L.text("写给每个人看的背景：产品是什么、有哪些约定。") : project.sharedContext)
                     .foregroundStyle(Color.dim).lineLimit(6).fixedSize(horizontal: false, vertical: true)
             }
-            if let may = stores.steward.mayDispatch(project.id) {
+            if let auto = stores.steward.autoDispatches(project.id) {
                 VStack(alignment: .leading, spacing: 6) {
                     BlockTitle(L.text("管家"))
                     Line {
-                        TwoLines(L.text("能在这里派活和推进"), may.wrappedValue ? L.text("派活先问你；也能照你的话回复、停止、重试这里的任务") : L.text("只能看进展"))
+                        TwoLines(L.text("派活不用我确认"), auto ? L.text("你对它说了要做的事，它直接派出") : L.text("它先写成草稿，你确认了才派出"))
                     } trail: {
-                        Toggle(L.text("管家能往这里派活"), isOn: may).toggleStyle(.janus)
+                        Toggle(L.text("派活不用我确认"), isOn: Binding(get: { auto }, set: autoDispatch)).toggleStyle(.janus)
                     }
                 }
             }
         }
+    }
+
+    /// Turn the project's switch for work that goes without asking: on only once the person read
+    /// what that risks, off at once.
+    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
+    private func autoDispatch(_ on: Bool) {
+        if on, !confirm(
+            L.text("让管家在「\(project.name)」里直接派活？"),
+            L.text("它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。"),
+            ok: L.text("允许直接派出")
+        ) { return }
+        Task { await stores.steward.setAutoDispatch(project.id, on) }
     }
 }
 

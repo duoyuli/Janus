@@ -92,13 +92,6 @@ pub enum ProjectFrom {
     Git { url: String, into: String },
 }
 
-/// A project as an input makes it, checked and not saved yet.
-pub(crate) struct Checked {
-    pub(crate) project: Project,
-    /// Whether it is new.
-    made: bool,
-}
-
 impl Library {
     pub fn projects(&self) -> Result<Vec<Project>> {
         self.k.db.list::<Project>()
@@ -193,7 +186,7 @@ impl Library {
         if matches!(input.from, Some(ProjectFrom::Git { .. })) {
             bail!("克隆的项目克隆完才保存");
         }
-        let Checked { project, made } = self.checked_project(input)?;
+        let project = self.checked_project(input)?;
         // Made last, so that a project refused leaves nothing behind.
         let new_folder = Some(std::path::Path::new(&project.path)).filter(|f| input.from.is_some() && !f.exists());
         if let Some(folder) = new_folder {
@@ -205,18 +198,14 @@ impl Library {
             }
             return Err(err);
         }
-        self.told_of_project(&project.id, made);
+        self.told_of_project(&project.id);
         Ok(project)
     }
 
     /// Project `id` was written: tell the app (`Change::Projects`): one made by another client is
-    /// otherwise not in its list until it reconnects. A new one (`made`) is told
-    /// (`Happened::ProjectMade`): the steward opens it to drafts.
-    pub(crate) fn told_of_project(&self, id: &str, made: bool) {
+    /// otherwise not in its list until it reconnects.
+    pub(crate) fn told_of_project(&self, id: &str) {
         self.projects_changed();
-        if made {
-            self.k.tell(Happened::ProjectMade(id));
-        }
         self.k.tell(Happened::ProjectSaved(id));
     }
 
@@ -225,8 +214,8 @@ impl Library {
         let _ = self.k.changes.send(janus_kernel::Change::Projects);
     }
 
-    /// The project `input` asks for: everything in it holds, and nothing is written or made.
-    pub(crate) fn checked_project(&self, input: &ProjectInput) -> Result<Checked> {
+    /// The project `input` asks for: everything in it holds, and nothing is written or made yet.
+    pub(crate) fn checked_project(&self, input: &ProjectInput) -> Result<Project> {
         let before = match input.id.as_str() {
             "" => None,
             id => {
@@ -293,7 +282,7 @@ impl Library {
             }
             project.keeper = keeper.clone();
         }
-        Ok(Checked { project, made })
+        Ok(project)
     }
 
     /// Delete a digital employee, unless a preset, a project or a Loop still has it: the person puts

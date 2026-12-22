@@ -37,7 +37,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let h = harness("steward-down", &[("lead", false)], json!({}));
     // Set up as `steward` does, without the listener: Janus is "down" for the conversation.
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": true } }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({}));
     let before = now_ms();
     h.app.k.db.set_team_events_read_to(before).unwrap();
     let run =
@@ -101,7 +101,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
 async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let h = harness("steward-lagged", &[("lead", false)], json!({}));
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": true } }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({}));
     let run =
         h.app.runs.enqueue(NewGoal { goal: "落后时补上".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -142,7 +142,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
         c.sessions.max_agent_sessions = 2;
         c.sessions.wait_notice_after = Duration::from_millis(500);
     });
-    with_steward(&h, true);
+    with_steward(&h);
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 works", |e| {
         e.iter().any(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))

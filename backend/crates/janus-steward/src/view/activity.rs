@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::store::activity::{PassedTo, RanEnd, RanLog};
+use janus_model::record::RecordKind;
 
 /// What activity row `e` says it did. Whether it can be undone now is `Steward::undo_blocked`.
 pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
@@ -188,9 +189,24 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
     })
 }
 
+/// What undoing a row of `kind` is called, and what it says once done: a run sent out is stopped,
+/// what it did by then stays.
+fn undo_words(kind: ActivityKind, l: Lang) -> Value {
+    match kind {
+        ActivityKind::Dispatched => json!({ "do": tr!(l, "停止", "Stop"), "done": tr!(l, "已停止", "Stopped") }),
+        _ => json!({ "do": tr!(l, "撤销", "Undo"), "done": tr!(l, "已撤销", "Undone") }),
+    }
+}
+
 /// What one wake kept, as a reply shows it under its text: each change of the wiki, each
-/// follow-up, to undo where it can be (`can_undo`).
-pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, l: Lang) -> Vec<Value> {
+/// follow-up, to undo where it can be (`can_undo`); each run or chat it sent out, to open while it
+/// is there (`kind_of`: what record it is by now).
+pub(super) fn kept(
+    entries: &[&Activity],
+    can_undo: impl Fn(&Activity) -> bool,
+    kind_of: impl Fn(&str) -> Option<RecordKind>,
+    l: Lang,
+) -> Vec<Value> {
     // Commands are many and cannot be undone: one chip says what they all did, where the first was.
     let ran: Vec<&RanLog> = entries
         .iter()
@@ -217,13 +233,26 @@ pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, 
                 ActivityData::FollowUpClosed(c) => (tr!(l, "关掉：{}", "Closed: {}", c.text), None),
                 _ => (activity_line(e, l), None),
             };
+            let sent = match &e.data {
+                ActivityData::Dispatched(d) => kind_of(&d.run).map(|kind| (&d.run, kind)),
+                _ => None,
+            };
+            let (run, solo) = match sent {
+                Some((run, RecordKind::Goal)) => (Some(run), None),
+                Some((solo, RecordKind::Solo(_))) => (None, Some(solo)),
+                None => (None, None),
+            };
             Some(json!({
                 "id": e.id,
                 "label": label,
                 "text": text,
                 "detail": detail,
+                "run": run,
+                "solo": solo,
+                "open": sent.map(|(_, kind)| crate::projects::messages::open_words(kind, l)),
                 "canUndo": can_undo(e),
                 "undone": e.undone_at.is_some(),
+                "undo": undo_words(e.kind(), l),
             }))
         })
         .collect()
@@ -267,7 +296,7 @@ impl Steward {
                 Some((
                     e.at,
                     json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line, "detail": detail,
-                            "action": action, "target": target, "undone": e.undone_at.is_some() }),
+                            "action": action, "target": target, "undone": e.undone_at.is_some(), "undo": undo_words(e.kind(), l) }),
                 ))
             })
             .collect();

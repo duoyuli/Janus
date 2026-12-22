@@ -1,6 +1,5 @@
 //! The steward as the person's way into every project: what other runs (not the steward's) wait for
-//! is written into its conversation and answered there, while the project is open; a project turned
-//! off says where to go instead; while WeChat is connected they go there too. It has a failed run go on and a Loop
+//! is written into its conversation and answered there; while WeChat is connected they go there too. It has a failed run go on and a Loop
 //! wake now, as the person says. The steward is the stand-in sidecar (testdata/fake_pi.py).
 
 use super::steward::{lead_ready, say, wait_note, with_steward};
@@ -12,20 +11,17 @@ use janus_steward::store::Via;
 use janus_steward::store::activity::ActivityKind;
 use janus_steward::store::projects::TeamMessageKind;
 use janus_steward::store::wechat::WechatDb;
-use janus_steward::testkit::TestStewardDb;
-use janus_steward::testkit::typed;
 
 fn notes(app: &App) -> usize {
     app.k.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count()
 }
 
-/// The person's own run asks: written into the steward's conversation and answered there; once
-/// the project is Off, the next ask says to go to the app and is not answered for them. What the run
-/// delivers is not written (it is not the steward's).
+/// The person's own run asks: written into the steward's conversation and answered there, with no
+/// switch to turn on first. What the run delivers is not written (it is not the steward's).
 #[tokio::test(flavor = "multi_thread")]
 async fn what_other_runs_wait_for_comes_to_the_steward() {
     let h = harness("steward-hub", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let run =
         h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -53,25 +49,11 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     assert!(answer.contains("已把 #1 的回复转给「ws」项目：用 A"), "{answer}");
     assert!(has(&events(&h.app, &run), "question.answered"));
 
-    // Off: still told, but where to answer it; not answered for them.
-    h.app.steward.save_steward_settings(typed(json!({ "projects": { "ws": false } }))).unwrap();
-    let (text, err) = ask("要不要发版？").await;
-    assert!(!err, "{text}");
-    let off = wait_for(&h.app, |n| n == 2).await;
-    let off = h.app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).nth(off).unwrap();
-    assert!(off.text.contains("要不要发版？"), "{}", off.text);
-    assert!(off.text.trim_end().ends_with("在 Mac 上的 Janus 里处理。"), "{}", off.text);
-    assert!(!off.text.contains("回复时带上"), "{}", off.text);
-    let n = h.app.k.db.team_message(&off.id).unwrap().unwrap().n;
-    let refused = say(&h.app, &format!("#{n} 发\ncall answer_run {}", json!({ "n": n, "answer": "发" }))).await;
-    assert!(refused.contains("没有让你在「ws」项目里派活和推进"), "{refused}");
-    assert_eq!(events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "question.answered").count(), 1);
-
     // A delivery of the person's run is theirs to read, not written.
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(notes(&h.app), 2, "{:?}", h.app.k.db.messages(0).unwrap());
+    assert_eq!(notes(&h.app), 1, "{:?}", h.app.k.db.messages(0).unwrap());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -81,7 +63,7 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_project_cannot_answer_for_the_person() {
     let h = harness("steward-injected", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let run =
         h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -116,7 +98,7 @@ async fn what_the_listener_missed_is_caught_up_once() {
     let h = harness("steward-catch-up", &[("lead", false)], json!({}));
     // Set up as `with_steward` does, without the listener: nothing hears the ask as it comes.
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": true } }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({}));
     let run =
         h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -139,7 +121,7 @@ async fn what_the_listener_missed_is_caught_up_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_other_runs_ask_goes_to_wechat_while_connected() {
     let h = harness("steward-hub-wechat", &[("lead", false)], json!({}));
-    with_steward(&h, true);
+    with_steward(&h);
     let run =
         h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -180,7 +162,7 @@ async fn a_run_janus_paused_is_told() {
     let h = harness_with("steward-paused", &[("lead", false)], json!({}), |c| {
         c.runs.retry_after = Duration::from_millis(300)
     });
-    with_steward(&h, true);
+    with_steward(&h);
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
     let run = h.app.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -194,13 +176,13 @@ async fn a_run_janus_paused_is_told() {
 }
 
 /// A run of the person's that failed is written into the conversation and goes on when the
-/// person says so; a Loop of an open project wakes now, one of a project turned off does not.
+/// person says so; a Loop wakes now.
 #[tokio::test(flavor = "multi_thread")]
 async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     let h = harness_with("steward-retry", &[("lead", false)], json!({}), |c| {
         c.runs.retry_after = Duration::from_millis(300)
     });
-    with_steward(&h, true);
+    with_steward(&h);
     std::fs::write(h.dir.join("fake/goal-refuse"), "").unwrap();
     let run = h.app.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -235,11 +217,6 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
         .await
         .unwrap();
     let (id, solo) = (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string());
-    h.app.steward.save_steward_settings(typed(json!({ "projects": { "ws": false } }))).unwrap();
-    let refused = say(&h.app, &format!("call wake_loop {}", json!({ "loop": id }))).await;
-    assert!(refused.contains("没有让你在「ws」项目里派活和推进"), "{refused}");
-    assert!(!has(&events(&h.app, &solo), "loop.woke"));
-    h.app.steward.save_steward_settings(typed(json!({ "projects": { "ws": true } }))).unwrap();
     let woke = say(&h.app, &format!("叫醒值班\ncall wake_loop {}", json!({ "loop": id }))).await;
     assert!(woke.contains("现在醒来"), "{woke}");
     wait_until(&h.app, &solo, "the Loop wakes", |e| has(e, "loop.woke")).await;
@@ -255,7 +232,7 @@ async fn a_quiet_lead_is_told_in_the_conversation() {
     let h = harness_with("steward-quiet", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.sessions.stall_after = Duration::from_secs(1)
     });
-    with_steward(&h, true);
+    with_steward(&h);
     let run =
         h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();

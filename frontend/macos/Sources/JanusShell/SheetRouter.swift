@@ -26,7 +26,7 @@ struct SheetRouter: View {
         switch sheet {
         case .guide: GuideSheet(stores: stores)
         case .newProject: NewProjectSheet(store: store, start: stores.start)
-        case .project(let p): ProjectSheet(store: store, project: p, steward: steward.mayDispatch(p.id))
+        case .project(let p): ProjectSheet(store: store, project: p)
         case .sharedContext(let d): SharedContextSheet(store: store, draft: d)
         case .preset(let d): PresetSheet(store: store, start: stores.start, original: d)
         case .loop(let l): LoopEditor(store: store, loops: loops, original: l)

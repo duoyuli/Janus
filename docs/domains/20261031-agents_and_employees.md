@@ -315,7 +315,7 @@ lead: false
 
 - 保存项目时没有带的字段保持原值，所以客户端可以只改一项。新项目必须有 `who`，和一个文件夹（`path`）或[文件夹从哪里来](#project_from)（`from`）。
 - 移除项目时（`delete_project`）它的值班和记忆一起删除，由各自的监听者处理 `Happened::ProjectGone`。做过的任务和对话留下，它们的快照记着项目当时的 id、名字和文件夹。文件夹不动。
-- 项目的值班、记忆和管家的开关不存在项目里，各自按项目 id 记着：见[值班](20261121-loops.md)、[项目记忆](20261123-project_memory.md)和[管家能动哪些项目](20261206-steward_projects.md)。
+- 项目的值班、记忆和管家派活要不要确认不存在项目里，各自按项目 id 记着：见[值班](20261121-loops.md)、[项目记忆](20261123-project_memory.md)和[派活不用确认](20261206-steward_projects.md#auto_dispatch)。
 
 <a id="project_from"></a>
 ### 新项目的文件夹从哪里来
@@ -330,7 +330,7 @@ lead: false
 
 克隆可能要几分钟，所以请求立即返回，克隆在后台进行（`backend/crates/janus-library/src/clone.rs`）：
 
-- 进行中的和没成功的克隆存成 `ProjectClone`（`configs` 类型 `project_clone`），id 就是将来项目的 id。侧栏把它们列在 [`cloning`](../interfaces/20261206-http_api_runs.md#sidebar) 里，每次变化发 `projects` 通知。克隆完才有项目，这时才发 `ProjectMade`。
+- 进行中的和没成功的克隆存成 `ProjectClone`（`configs` 类型 `project_clone`），id 就是将来项目的 id。侧栏把它们列在 [`cloning`](../interfaces/20261206-http_api_runs.md#sidebar) 里，每次变化发 `projects` 通知。克隆完才有项目。
 - 先克隆进目标旁边的暂存文件夹 `.<名字>.janus-<id>`，成功了再改名过去，所以目标位置不会出现半个仓库。改名之前那里有了别的文件或别的项目时不覆盖，算没成功。
 - 没成功、取消或超过 30 分钟时，Janus 删掉暂存文件夹，写明原因。服务退出时还没克隆完的，下次启动时同样处理（`settle_clones`），不自动重来。
 - 用户可以取消进行中的，去掉没成功的（`DELETE /api/setup/clones/{id}`）。对同一个目标再克隆一次，会代替上次没成功的那条；正在克隆的目标不能再克隆。

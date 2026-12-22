@@ -1107,7 +1107,6 @@
 "去打开" = "Choose Sources";
 "去掉" = "Remove";
 "去掉 %@" = "Remove %@";
-"只能看进展" = "Can only look";
 "同意之前，它不收集也不干活；读哪些地方，之后一个个打开。" = "Until you agree it collects nothing and does nothing; you then turn on each place it reads.";
 "同意，开始" = "Agree and Start";
 "同步到 Git 仓库" = "Sync to a Git repository";
@@ -1138,7 +1137,7 @@
 "改这一页的 Markdown" = "Edit this page’s Markdown";
 "更早" = "Earlier";
 "更早的简报" = "Earlier briefs";
-"最近没有。对它说一件要做的事，它写成一份活给你确认。" = "Nothing lately. Tell it something that needs doing, and it drafts the work for your go.";
+"最近没有。对它说一件要做的事，它写好目标，交给合适的人。" = "Nothing lately. Tell it something to get done: it writes the goal and hands it to the right people.";
 "有什么在等我处理？" = "What is waiting on me?";
 "来自%@" = "From %@";
 "模型名" = "Model name";
@@ -1146,7 +1145,6 @@
 "正在写…" = "Writing…";
 "每天写简报" = "Write a brief each day";
 "每天几点写" = "Written each day at";
-"派活先问你，也能照你的话推进" = "Starts work after asking you, and moves it along as you say";
 "点「下一步」就是同意按上面的方式读，随时可以关掉或移除。" = "Next means you agree to reading as above. You can turn it off or remove it at any time.";
 "现在只查不收：回答你时用勾上的工具查" = "Looks things up only: the chosen tools are used while answering you";
 "看收拾方案" = "See the Plan";
@@ -1155,7 +1153,6 @@
 "管家之后不再用它；历史里还留着。" = "The steward no longer uses it; the history keeps it.";
 "管家做的每件事都记在这里，能撤销的在这里撤销。" = "Everything the steward does is recorded here; what can be undone is undone here.";
 "管家的设置" = "Steward Settings";
-"管家能动哪些项目" = "Projects It May Act In";
 "管家补充" = "Steward’s note";
 "管家靠它们分清你说的、你答应的和别人对你说的。连接的账号自动加上；工作邮箱、常用的称呼可以自己加。" = "The steward uses these to tell what you said and promised from what others said to you. Connected accounts are added by themselves; add a work address or a name you go by yourself.";
 "草稿 #%@" = "Draft #%@";
@@ -1575,8 +1572,6 @@
 "你做事的方式和偏好，来自管家的 Wiki" = "How you like to work, from the steward's wiki";
 "整理记忆时读提交记录" = "Read commits when tidying the memory";
 "把仓库里新的提交也读一遍，记下值得留的" = "Also reads the repository's new commits and keeps what matters";
-"管家能在这里派活和推进" = "The steward can hand out and move work here";
-"派活先问你" = "It asks you before handing out work";
 "移除项目…" = "Remove Project…";
 "文件夹不会动。值班会停掉，做过的事留在侧栏的「已移除」里，还能打开看。" = "The folder is not touched. Its Loops stop; what was done stays under Removed in the sidebar and can still be opened.";
 "产品是什么、有哪些约定、重要文件在哪。在 %@ 里做事的每个人开工时都会读到。" = "What the product is, its conventions, where the important files are. Everyone working in %@ reads it before starting.";
@@ -1638,9 +1633,12 @@
 "在 %@ 里做点什么" = "Do something in %@";
 "在 %@ 里做点什么，默认交给 %@" = "Do something in %@; it goes to %@ by default";
 "写一份" = "Write One";
-"能在这里派活和推进" = "Can hand out and move work here";
-"派活先问你；也能照你的话回复、停止、重试这里的任务" = "It asks before handing out work, and replies to, stops or retries tasks here on your word";
-"管家能往这里派活" = "The steward can hand out work here";
+"派活不用我确认" = "Dispatch without asking me";
+"你对它说了要做的事，它直接派出" = "What you ask it to do is dispatched at once";
+"它先写成草稿，你确认了才派出" = "It drafts first, and dispatches once you confirm";
+"让管家在「%@」里直接派活？" = "Let the steward dispatch work in %@ at once?";
+"它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。" = "It may mishear you, pick the wrong project or person, or be misled by words in an email or a web page, and work begins before you have looked.\n\nThe agents doing it change this project's files, run commands and use up your quota. Work done by one person, or in a folder that is not a Git repository, changes the project folder directly. A team in a Git repository changes a copy, merged automatically on delivery when nothing is left unresolved.\n\nStopping halfway does not take back what was done.";
+"允许直接派出" = "Dispatch Without Asking";
 "已移除的项目" = "Removed Project";
 "这个项目已经移除，做过的事还在这里。文件夹没有动，想接着用就再新建一次。" = "This project was removed; what was done is still here. The folder was not touched: add it again to keep working in it.";
 "等你" = "Waiting for You";

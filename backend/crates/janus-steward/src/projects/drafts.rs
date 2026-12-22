@@ -1,7 +1,8 @@
 //! Drafts: the goal the steward writes waits for the person's go, given in the app or in their own
 //! words (「派3」), which Janus reads before the model wakes; sent, it goes as a goal run of its
 //! project, or as the first message of a chat, with the person's words as they were; or it is
-//! declined or runs out.
+//! declined or runs out. In a project whose work the person lets go without asking
+//! (`Settings::auto_dispatch`) it goes at once, and waits as a draft only when it could not start.
 
 use super::*;
 use crate::store::StewardDb;
@@ -137,12 +138,22 @@ pub(crate) fn fitting(to: DispatchTo) -> Result<DispatchTo> {
 }
 
 impl Steward {
-    pub(super) fn dispatch(self: &Arc<Self>, wake: &Wake, s: &Settings, ask: &DispatchAsk, l: Lang) -> Result<String> {
+    /// Hand off what the person's message asks, as the model wrote it (`ask`): a draft for their
+    /// go, or at once in a project whose work goes without it. Which of the two is read here from
+    /// the person's settings, never from what the model says.
+    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
+    pub(super) fn dispatch(self: &Arc<Self>, wake: &Wake, ask: &DispatchAsk, l: Lang) -> Result<String> {
         let _one = self.state.dispatching.lock().unwrap();
         let said = answering(wake)?;
+        // As the settings are now: one turned off, or the consent withdrawn, since the call began
+        // sends nothing.
+        let s = self.steward_settings()?;
+        if !self.steward_ready(&s) {
+            bail!("管家的同意已经撤回");
+        }
         let project = match ask.project.as_str() {
             "" => None,
-            name => Some(self.open_project(s, name)?),
+            name => Some(self.project_named(name)?),
         };
         // Who it goes to is kept in the draft: a default changed meanwhile does not change it.
         let who = match (ask.who.as_str(), &project) {
@@ -158,6 +169,10 @@ impl Steward {
         if goal.chars().count() > GOAL_MAX || context.chars().count() > CONTEXT_MAX {
             bail!("goal 最多 {GOAL_MAX} 字，context 最多 {CONTEXT_MAX} 字：只写用得上的");
         }
+        let now = now_ms();
+        // One a Janus that stopped left going is settled before it is told of: this message may be
+        // answered again after a restart.
+        self.k.db.settle_sending_drafts(now - DRAFT_LIFE)?;
         if let Some(d) = self.k.db.dispatch_for(&said.id, &to)? {
             let again = match to.target() {
                 DispatchTarget::Team => {
@@ -173,29 +188,94 @@ impl Steward {
             };
             return Ok(format!("{again}{}", self.dispatch_line(&d, l)?));
         }
-        // One past those of the drafts written within a draft's life, sent or not: a number the
-        // person read is not another draft's while it could still be sent.
-        let top = self.k.db.dispatches(now_ms() - DRAFT_LIFE)?.iter().filter_map(|d| d.code).max();
-        let code = top.unwrap_or(0) + 1;
-        let d = Dispatch {
+        let mut d = Dispatch {
             id: new_id("d"),
             asked: Asked::Message(Said { id: said.id.clone(), via: said.via, at: said.at, words: said.text.clone() }),
             to,
             goal: goal.to_string(),
             context: context.to_string(),
             state: DispatchState::Draft,
-            code: Some(code),
+            code: None,
             run: None,
-            created_at: now_ms(),
+            created_at: now,
             decided_at: None,
             chat_sends: 0,
         };
-        self.k.db.put_dispatch(&d)?;
-        let drafted =
-            DraftedLog { dispatch: d.id.clone(), to: self.passed(&d, self.k.language()), goal: goal_title(goal), code };
+        let failed = if s.auto_dispatches(&d.to.project) {
+            // Kept from the first as going, under the id its run or chat will have: stopped half
+            // way, it is settled as a claimed draft is, and never started twice.
+            let run = new_id("r");
+            d.state = DispatchState::Sending;
+            d.run = Some(run.clone());
+            d.decided_at = Some(now);
+            d.chat_sends = i64::from(d.to.target() == DispatchTarget::Chat);
+            self.k.db.put_dispatch(&d)?;
+            let gone = self.start_claimed(&d, &run, wake.by.clone());
+            // Read again: started or not is what is kept, not what the start answered.
+            d = self.k.db.dispatch(&d.id)?.context("派活的记录没有存下")?;
+            match gone {
+                Err(e) if d.state == DispatchState::Draft => Some(e),
+                // Neither started nor waiting for the person: the next check settles it.
+                Err(e) if self.k.db.record(&run)?.is_none() => return Err(e),
+                _ => {
+                    self.steward_changed();
+                    let line = self.dispatch_line(&d, l)?;
+                    return Ok(tr!(
+                        l,
+                        "这个项目的活用户设了不用确认：已经派出，不是草稿。{line}告诉用户派了什么、交给谁、在「今天」的「交出去的」里能打开它，要停就跟你说。",
+                        "The person lets work in this project go without asking them: it went, and is no draft. {line} Tell the person what went and to whom, that it opens from \"Handed off\" in Today, and that they can tell you to stop it."
+                    ));
+                }
+            }
+        } else {
+            // One past those of the drafts written within a draft's life, sent or not: a number the
+            // person read is not another draft's while it could still be sent.
+            d.code = Some(self.k.db.next_draft_code(now - DRAFT_LIFE)?);
+            self.k.db.put_dispatch(&d)?;
+            None
+        };
+        let drafted = DraftedLog {
+            dispatch: d.id.clone(),
+            to: self.passed(&d, self.k.language()),
+            goal: goal_title(goal),
+            code: d.code.context("草稿没有编号")?,
+        };
         log(self, wake, ActivityData::Drafted(drafted))?;
         self.steward_changed();
-        self.dispatch_line(&d, l)
+        let line = self.dispatch_line(&d, l)?;
+        Ok(match failed {
+            Some(e) => tr!(
+                l,
+                "没能直接派出：{e:#}。改成了草稿，把原因也告诉用户。{line}",
+                "It could not go at once: {e:#}. It is a draft now; tell the person why too. {line}"
+            ),
+            None => line,
+        })
+    }
+
+    /// Start `d`, kept as going, as run or chat `run`, and log it under message `by`. One that
+    /// fails to start waits for the person's go.
+    fn start_claimed(self: &Arc<Self>, d: &Dispatch, run: &str, by: Option<String>) -> Result<()> {
+        let said = match d.asked.said() {
+            Some(m) => self.k.db.message(&m.id)?,
+            None => None,
+        };
+        let started = match d.to.target() {
+            DispatchTarget::Team => self.enqueue_dispatch(d, run, said.as_ref()),
+            DispatchTarget::Chat => self.start_dispatch_chat(d, run, said.as_ref()),
+        };
+        if let Err(e) = started {
+            janus_base::config::logged(self.k.db.reopen_draft(&d.id, now_ms() - DRAFT_LIFE), "draft not reopened");
+            return Err(e);
+        }
+        self.k.db.draft_went(&d.id)?;
+        let dispatched = DispatchedLog {
+            from: DispatchedFrom::Dispatch(d.id.clone()),
+            run: run.to_string(),
+            to: self.passed(d, self.k.language()),
+            goal: goal_title(&d.goal),
+        };
+        log_by(self, ActivityData::Dispatched(dispatched), by)
     }
 
     /// Put the goal of `d` on its project's queue as run `run`, with the pictures of the person's
@@ -268,10 +348,9 @@ impl Steward {
         })
     }
 
-    /// Whether draft `d` may still go: not decided, not too old, and its project still there and
-    /// turned on.
-    pub(super) fn draft_open(&self, d: &Dispatch, s: &Settings, now: i64) -> bool {
-        d.state == DispatchState::Draft && now - d.created_at < DRAFT_LIFE && self.place_open(&d.to.project, s)
+    /// Whether draft `d` may still go: not decided, not too old, and its project still there.
+    pub(super) fn draft_open(&self, d: &Dispatch, now: i64) -> bool {
+        d.state == DispatchState::Draft && now - d.created_at < DRAFT_LIFE && self.place_there(&d.to.project)
     }
 
     /// Where draft `d` went as run or chat `run`, and how that stands: 「交给「X」项目（任务 r），排队中。」.
@@ -288,19 +367,17 @@ impl Steward {
     }
 
     /// Why draft `d`, which the person named, no longer waits: sent (where to), not sent, its
-    /// project no longer open, or too old.
-    pub(super) fn draft_gone(&self, d: &Dispatch, s: &Settings, l: Lang) -> Result<String> {
+    /// project gone, or too old.
+    pub(super) fn draft_gone(&self, d: &Dispatch, l: Lang) -> Result<String> {
         let code = d.code.unwrap_or_default();
         Ok(match (d.state, &d.run) {
             (DispatchState::Sending | DispatchState::Dispatched, Some(run)) => {
                 tr!(l, "草稿 {code} 已经派出了：{}", "Draft {code} went already: {}", self.went_to(d, run, l)?)
             }
             (DispatchState::Declined, _) => tr!(l, "草稿 {code} 已经不派了。", "Draft {code} was dropped."),
-            _ if !self.place_open(&d.to.project, s) => tr!(
-                l,
-                "草稿 {code} 的项目已经删了，或者不再让管家派活，不能派了。",
-                "Draft {code} cannot go: its project was deleted or no longer takes work from the steward."
-            ),
+            _ if !self.place_there(&d.to.project) => {
+                tr!(l, "草稿 {code} 的项目已经移除，不能派了。", "Draft {code} cannot go: its project was removed.")
+            }
             _ => tr!(
                 l,
                 "草稿 {code} 等了 24 小时没有派，已经过期；还要做的话再说一次。",
@@ -310,9 +387,9 @@ impl Steward {
     }
 
     /// The drafts that may still go, oldest first.
-    pub(crate) fn open_drafts(&self, s: &Settings) -> Result<Vec<Dispatch>> {
+    pub(crate) fn open_drafts(&self) -> Result<Vec<Dispatch>> {
         let now = now_ms();
-        Ok(self.k.db.drafts()?.into_iter().filter(|d| self.draft_open(d, s, now)).collect())
+        Ok(self.k.db.drafts()?.into_iter().filter(|d| self.draft_open(d, now)).collect())
     }
 
     /// Send draft `d` (with what the person edited, if anything), logged under message `by`; the
@@ -325,7 +402,7 @@ impl Steward {
         }
         // As it is now, not as the caller read it: declined meanwhile, it does not go.
         let mut d = self.k.db.dispatch(&d.id)?.context("没有这个草稿")?;
-        if !self.draft_open(&d, &s, now_ms()) {
+        if !self.draft_open(&d, now_ms()) {
             bail!("这个草稿已经过期或处理过了");
         }
         if let Some(g) = edit.goal.as_deref().map(str::trim).filter(|g| !g.is_empty()) {
@@ -350,27 +427,7 @@ impl Steward {
         if !self.k.db.claim_draft(&d, &run, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
-        let said = match d.asked.said() {
-            Some(m) => self.k.db.message(&m.id)?,
-            None => None,
-        };
-        let started = match d.to.target() {
-            DispatchTarget::Team => self.enqueue_dispatch(&d, &run, said.as_ref()),
-            DispatchTarget::Chat => self.start_dispatch_chat(&d, &run, said.as_ref()),
-        };
-        if let Err(e) = started {
-            janus_base::config::logged(self.k.db.reopen_draft(&d.id), "draft not reopened");
-            return Err(e);
-        }
-        self.k.db.draft_went(&d.id)?;
-        let goal = goal_title(&d.goal);
-        let dispatched = DispatchedLog {
-            from: DispatchedFrom::Dispatch(d.id.clone()),
-            run: run.clone(),
-            to: self.passed(&d, self.k.language()),
-            goal,
-        };
-        log_by(self, ActivityData::Dispatched(dispatched), by)?;
+        self.start_claimed(&d, &run, by)?;
         Ok(run)
     }
 
@@ -418,10 +475,11 @@ impl Steward {
     }
 
     /// Drafts left going, by a Janus that stopped while sending them or could not write down how
-    /// it went: dispatched when their run or chat is there, waiting again when it is not.
+    /// it went: dispatched when their run or chat is there, waiting for the person's go when it is
+    /// not, one that was to go without it too.
     pub fn settle_sending_drafts(&self) -> Result<()> {
         let _one = self.state.dispatching.lock().unwrap();
-        self.k.db.settle_sending_drafts()?;
+        self.k.db.settle_sending_drafts(now_ms() - DRAFT_LIFE)?;
         Ok(())
     }
 
@@ -447,7 +505,6 @@ impl Steward {
         if !(self.k.db.has_message(&said.id)? && still()) {
             return Ok(None);
         }
-        let s = self.steward_settings()?;
         let now = now_ms();
         let recent = self.k.db.dispatches(now - DISPATCHED_DAYS * DAY)?;
         let earlier = self.k.db.messages(said.at - DRAFT_LIFE)?;
@@ -463,13 +520,13 @@ impl Steward {
             })
         };
         let before = before.filter(|b| b.via == said.via && !asked(b));
-        let open = |d: &Dispatch| self.draft_open(d, &s, now);
+        let open = |d: &Dispatch| self.draft_open(d, now);
         let Some(d) = draft_meant(recent, open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
         let l = self.k.language();
         let id = new_id("a");
         let text = match (d, go) {
             (None, _) => tr!(l, "没有编号 {} 的草稿。", "There is no draft {}.", code.unwrap_or_default()),
-            (Some(d), _) if !self.draft_open(&d, &s, now) => self.draft_gone(&d, &s, l)?,
+            (Some(d), _) if !self.draft_open(&d, now) => self.draft_gone(&d, l)?,
             (Some(d), true) => {
                 let code = d.code.unwrap_or_default();
                 match self.send_draft(&d, &DraftSend::default(), Some(id.clone())) {

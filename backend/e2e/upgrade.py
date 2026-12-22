@@ -352,7 +352,7 @@ def tried(what, method, path, body=None):
 
 def write_old_settings(team, lead, rows, folder):
     """Through the old release's API, what it supports of: the steward's settings (its library,
-    its shell and the other runs' news turned off) and consent, code mode turned off, the library's automatic update off, an ignored and a snoozed inbox entry, the
+    its shell and the other runs' news turned off, `team` closed to it) and consent, code mode turned off, the library's automatic update off, an ignored and a snoozed inbox entry, the
     follow-up `fu-done` marked done (when `rows` has follow-ups), a chat with `lead`, another in
     `folder` and a Loop of `team` that waits for its schedule. What was written, by name."""
     seeded = {}
@@ -360,6 +360,8 @@ def write_old_settings(team, lead, rows, folder):
                "library": False, "shell": False, "otherRuns": False}
     if tried("管家的设置", "PUT", "/api/steward/settings", steward) is not None and tried("管家的同意", "POST", "/api/steward/consent", {"agree": True}):
         seeded["steward"] = steward
+    if tried("关掉管家在这个团队里派活", "PUT", "/api/steward/settings", {"teams": {team: "off"}}) is not None:
+        seeded["stewardOff"] = team
     if tried("代码模式", "PUT", "/api/library/code-mode", {"enabled": False}) is not None:
         seeded["codeMode"] = False
     if tried("资源库的自动更新", "PUT", "/api/library/settings", {"autoUpdate": False}) is not None:
@@ -420,6 +422,19 @@ def check_records(project, rows, teams):
               f"两个团队的记忆都成了这个项目的记忆，内容和来自哪个任务不变：{sorted(kept)}")
 
 
+def check_steward_projects(home, closed):
+    """The steward works in every project, `closed` (one the old release had closed to it) too, and
+    what it dispatches waits for the person in each."""
+    db = sqlite3.connect(home_db(home))
+    row = json.loads(db.execute("SELECT data FROM configs WHERE kind = 'steward'").fetchone()[0])
+    db.close()
+    rows = {p["id"]: p for p in api("GET", "/api/steward")["projects"]["rows"]}
+    check("projects" not in row and row["autoDispatch"] == [] and rows and not any(p["autoDispatch"] for p in rows.values()),
+          f"「管家能不能动这个项目」的开关升级后没有了，「派活不用我确认」每个项目都是关（{sorted(rows)}）")
+    if closed:
+        check(closed in rows and "on" not in rows[closed], f"关掉过的 {closed} 和别的项目一样，管家能在里面起草和推进")
+
+
 def check_old_settings(home, seeded, lead, project, folder):
     """What `write_old_settings` wrote is there after the upgrade, with the same values."""
     say(f"  旧版本写了：{', '.join(seeded) or '（这些都没有）'}")
@@ -435,6 +450,7 @@ def check_old_settings(home, seeded, lead, project, folder):
         db.close()
         check(not {"library", "shell", "otherRuns"} & set(row) and "运行命令" in s["actsNote"],
               "关掉过的「使用资源库」「运行命令」「其他任务的动静」开关升级后没有了，设置里写明管家能做这些")
+        check_steward_projects(home, seeded.get("stewardOff"))
         check(s["revisitAt"] == "03:00", f"夜里回看的时刻升级后是原来写死的 03:00（{s['revisitAt']}）")
         with open(os.path.join(home, "data", "secrets", "steward", "key.json")) as f:
             kept = json.load(f)["key"]
@@ -484,8 +500,8 @@ def check_old_settings(home, seeded, lead, project, folder):
 
 def write_projects(ws, fake):
     """Data of a release that has projects, written through its API the way the app writes it: an
-    agent, an edited default digital employee and one of the person's own, two presets, a project,
-    a chat in it and a loose one, and a Loop. How that release serves it (`projects_kept`)."""
+    agent, an edited default digital employee and one of the person's own, two presets, a project
+    closed to the steward, a chat in it and a loose one, and a Loop. How that release serves it (`projects_kept`)."""
     api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
                                       "envText": f"ANTHROPIC_API_KEY=sk-ant-e2e\nFAKE_DIR={fake.dir}"})
     employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
@@ -498,6 +514,7 @@ def write_projects(ws, fake):
     api("POST", "/api/setup/projects", {"id": "e2e", "name": "e2e", "path": ws, "who": {"preset": "p-e2e"}, "sharedContext": "共享资料", "readCommits": False})
     for place in ({"project": "e2e"}, {}):
         api("POST", "/api/start", dict({"who": {"employee": "tester"}}, **place))
+    api("PUT", "/api/steward/settings", {"projects": {"e2e": False}})
     api("POST", "/api/projects/e2e/loops", {"name": "早报", "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "by": lead,
                                             "to": {"preset": "p-e2e"}, "wakeNow": False})
     return projects_kept()
@@ -529,6 +546,7 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, log):
         kept = projects_kept()
         for what, was in wrote.items():
             check(kept[what] == was, f"{what}升级后不变" + ("" if kept[what] == was else f"：\n{was}\n{kept[what]}"))
+        check_steward_projects(home, "e2e")
     finally:
         new.stop()
     check_settled(tag, os.path.dirname(home), home, new, new_bin, old_version, latest)

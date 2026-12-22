@@ -220,5 +220,5 @@ CREATE INDEX solos_heads
                ON solos (kind, json_extract(snapshot, '$.project.id'), created_at, id, status);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 137;
+PRAGMA user_version = 138;
 COMMIT;

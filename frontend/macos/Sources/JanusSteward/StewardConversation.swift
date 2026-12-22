@@ -241,15 +241,19 @@ private struct StewardMessage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Something the steward noted while answering, to take back where it stands.
+    /// Something the steward did while answering, to take back where it stands: a run or a chat it
+    /// sent out, to open too.
     private func noted(_ k: JSON) -> some View {
         let undone = k["undone"].truthy
         return HStack(spacing: 8) {
             Text(verbatim: "\(k["label"].str) · \(k["text"].str)").strikethrough(undone).lineLimit(2)
+            if let open = k["open"].string {
+                Button(open) { store.openHandedOff(k) }.buttonStyle(.textLink).foregroundStyle(Color.ink)
+            }
             if undone {
-                Text(L.text("已撤销"))
+                Text(k["undo"]["done"].str)
             } else if k["canUndo"].truthy {
-                AsyncButton(L.text("撤销")) { await steward.undoSteward(k["id"].str) }.buttonStyle(.textLink).foregroundStyle(Color.ink)
+                AsyncButton(k["undo"]["do"].str) { await steward.undoSteward(k["id"].str) }.buttonStyle(.textLink).foregroundStyle(Color.ink)
             }
         }
         .mark()

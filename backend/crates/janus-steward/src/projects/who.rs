@@ -28,15 +28,6 @@ impl Steward {
         only(named, "项目", name, "list_projects")
     }
 
-    /// The project the model calls `name`, when the steward may start work there.
-    pub(super) fn open_project(&self, s: &Settings, name: &str) -> Result<Project> {
-        let project = self.project_named(name)?;
-        if !s.open(&project.id) {
-            bail!("用户没有让你在「{}」项目里派活：你只能看", project.name);
-        }
-        Ok(project)
-    }
-
     /// Who the model calls `name`: a digital employee, an Agent or a team preset, by id or name.
     /// Someone archived is meant only where no one at work has the name, and refused then.
     pub(super) fn who_named(&self, name: &str) -> Result<Who> {
@@ -80,10 +71,9 @@ impl Steward {
         self.library.temporary_who()?.context("还没有能用的 Agent：请用户先在设置里添加一个")
     }
 
-    /// Whether the steward may start work in project `project` (its id, empty for none) and move on
-    /// what is there: turned on and still there. A temporary chat needs no switch.
-    pub(super) fn place_open(&self, project: &str, s: &Settings) -> bool {
-        project.is_empty() || s.open(project) && self.library.find_project(project).is_ok_and(|p| p.is_some())
+    /// Whether project `project` (its id) is still there, or it is none: a temporary chat's place.
+    pub(super) fn place_there(&self, project: &str) -> bool {
+        project.is_empty() || self.library.find_project(project).is_ok_and(|p| p.is_some())
     }
 
     /// What `who` is called; someone gone since by their id.
