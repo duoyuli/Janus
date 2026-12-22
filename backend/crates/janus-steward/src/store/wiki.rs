@@ -360,13 +360,13 @@ pub trait WikiDb {
     /// due after `after`, oldest due first.
     fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>>;
 
-    /// Write `m`, telling the person follow-up `id` is due at `due`, into the conversation (and
-    /// the WeChat outbox as `wechat`), once for that due time: whether it was written.
+    /// Write `m`, telling the person each follow-up of `due` (its id and due time) is due, into the
+    /// conversation (and the WeChat outbox as `wechat`), once for those due times: whether it was
+    /// written. One of them settled or told of meanwhile, nothing is.
     fn add_due_note(
         &self,
         m: &super::Message,
-        id: &str,
-        due: i64,
+        due: &[(&str, i64)],
         wechat: Option<crate::store::wechat::WechatDelivery>,
     ) -> Result<bool>;
 
@@ -587,24 +587,27 @@ impl WikiDb for Db {
     fn add_due_note(
         &self,
         m: &super::Message,
-        id: &str,
-        due: i64,
+        due: &[(&str, i64)],
         wechat: Option<crate::store::wechat::WechatDelivery>,
     ) -> Result<bool> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        let n = tx.execute(
-            "UPDATE steward_follow_ups SET reminded_due = ?2 WHERE id = ?1 AND state = ?3 AND reminded_due IS NOT ?2",
-            params![id, due, FollowUpState::Open.as_str()],
-        )?;
-        if n > 0 {
-            crate::store::add_message_in(&tx, m)?;
-            if let Some(w) = wechat {
-                super::wechat::put_outbox_in(&tx, &m.id, crate::store::wechat::OutboxKind::Due, w, m.at)?;
+        for (id, due) in due {
+            let n = tx.execute(
+                "UPDATE steward_follow_ups SET reminded_due = ?2 \
+                 WHERE id = ?1 AND due = ?2 AND state = ?3 AND reminded_due IS NOT ?2",
+                params![id, due, FollowUpState::Open.as_str()],
+            )?;
+            if n == 0 {
+                return Ok(false);
             }
         }
+        crate::store::add_message_in(&tx, m)?;
+        if let Some(w) = wechat {
+            super::wechat::put_outbox_in(&tx, &m.id, crate::store::wechat::OutboxKind::Due, w, m.at)?;
+        }
         tx.commit()?;
-        Ok(n > 0)
+        Ok(true)
     }
 
     fn follow_up(&self, id: &str) -> Result<Option<FollowUp>> {

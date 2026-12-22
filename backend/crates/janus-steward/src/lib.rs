@@ -47,6 +47,8 @@ mod briefs;
 mod config;
 pub mod connectors;
 mod corrections;
+#[cfg(test)]
+mod follow_up_due_tests;
 mod follow_ups;
 pub(crate) mod held;
 mod projects;
