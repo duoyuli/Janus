@@ -33,7 +33,7 @@ package struct SettingsView<StewardPane: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding([.top, .trailing, .bottom], 8)
         }
-        .background(WindowGround())
+        .background(Color.base)
         .onExitCommand { store.showingSettings = false }
     }
 

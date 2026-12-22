@@ -85,7 +85,7 @@ struct StartupView: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(WindowGround())
+        .background(Color.base)
         .overlay(alignment: .top) { Color.clear.frame(height: 42).contentShape(Rectangle()).gesture(WindowDragGesture()) }
         .ignoresSafeArea()
     }

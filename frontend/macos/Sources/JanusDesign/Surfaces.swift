@@ -78,16 +78,6 @@ extension EnvironmentValues {
     }
 }
 
-/// The window's own ground: in light a clear blue going over into cyan, in dark one grey.
-package struct WindowGround: View {
-    package init() {}
-
-    package var body: some View {
-        LinearGradient(colors: [Color(light: "#dce7ff", dark: "#18191b"), .base, Color(light: "#e0f4f8", dark: "#18191b")],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-}
-
 /// Points on a grid, fading out toward the middle: the ground of the start page.
 package struct DotGrid: View {
     package init() {}
@@ -101,7 +91,7 @@ package struct DotGrid: View {
                     dots.addEllipse(in: CGRect(x: x - 1, y: y - 1, width: 2, height: 2))
                 }
             }
-            context.fill(dots, with: .color(Color(light: "#2f5bff40", dark: "#ffffff26")))
+            context.fill(dots, with: .color(Color(light: "#35332e1f", dark: "#ffffff26")))
         }
         .overlay {
             GeometryReader { g in
@@ -110,9 +100,6 @@ package struct DotGrid: View {
                     .frame(width: g.size.width, height: g.size.height)
             }
         }
-        // Light falls in from two corners; dark has none.
-        .overlay { RadialGradient(colors: [Color(light: "#2f5bff1f", dark: "#00000000"), Color(light: "#2f5bff00", dark: "#00000000")], center: .topTrailing, startRadius: 0, endRadius: 620) }
-        .overlay { RadialGradient(colors: [Color(light: "#12c4dc1f", dark: "#00000000"), Color(light: "#12c4dc00", dark: "#00000000")], center: .bottomLeading, startRadius: 0, endRadius: 620) }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
