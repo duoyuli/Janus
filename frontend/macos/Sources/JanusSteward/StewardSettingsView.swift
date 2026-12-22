@@ -20,8 +20,11 @@ package struct StewardSettingsView: View {
 
     package var body: some View {
         ScrollViewReader { proxy in
-            ScrollPage(width: 760) {
-                LoadableView(state: steward.read, style: .note, store: store, retry: { await steward.loadSteward() }) { content($0) }
+            VStack(spacing: 6) {
+                Bar { Text(L.text("管家")).font(.strong).accessibilityAddTraits(.isHeader) } trail: {}
+                ScrollPage(width: 720) {
+                    LoadableView(state: steward.read, style: .note, store: store, retry: { await steward.loadSteward() }) { content($0) }
+                }
             }
             .scrollsOnce(proxy, to: Binding(get: { store.settingsSection }, set: { store.settingsSection = $0 }))
         }
