@@ -224,6 +224,43 @@ fn a_digital_employee_leads_before_an_agent_itself() {
     assert_eq!(out["leads"], json!([{ "employee": "pm" }, { "agent": "cx" }]));
 }
 
+/// Those most at work lately come first, in the list and in each group, whoever is in no preset
+/// says so, and who leads by default stays in the order they were made.
+#[test]
+fn those_most_at_work_come_first() {
+    let agents = vec![janus_agents::testkit::test_view("cx", "codex", AgentPhase::Ok, json!({}))];
+    let employees: Vec<EmployeeView> = [
+        json!({ "id": "new", "agent": "cx", "lead": true }),
+        json!({ "id": "some", "agent": "cx", "group": "做事" }),
+        json!({ "id": "was", "agent": "cx", "archivedAt": 1 }),
+        json!({ "id": "most", "agent": "cx", "group": "做事", "lead": true }),
+        json!({ "id": "newer", "agent": "cx" }),
+    ]
+    .into_iter()
+    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default() })
+    .collect();
+    let usage = |id: &str| Usage {
+        runs30: match id {
+            "most" => 9,
+            "some" => 2,
+            _ => 0,
+        },
+        ..Usage::default()
+    };
+    let preset: Preset = serde_json::from_value(json!({
+        "id": "p", "name": "两个人", "seats": [{ "employee": "most" }, { "employee": "new" }], "lead": { "employee": "most" },
+    }))
+    .unwrap();
+    let out = setup(agents, employees, usage, vec![], vec![preset], Zh);
+    let of =
+        |key: &str| -> Vec<Value> { out["employees"].as_array().unwrap().iter().map(|e| e[key].clone()).collect() };
+    assert_eq!(json!(of("id")), json!(["most", "some", "new", "was", "newer"]));
+    assert_eq!(json!(of("spare")), json!([false, true, false, false, true]), "an archived one is not to be put in one");
+    assert_eq!(out["employeeGroups"][0]["employees"], json!(["most", "some"]));
+    assert_eq!(out["employeeGroups"][1]["employees"], json!(["new", "newer"]));
+    assert_eq!(out["leads"], json!([{ "employee": "new" }, { "employee": "most" }, { "agent": "cx" }]));
+}
+
 /// The card's note follows the phase: a sign-in under way, signed out, never checked; the check's
 /// own steps and failure say the rest.
 #[test]

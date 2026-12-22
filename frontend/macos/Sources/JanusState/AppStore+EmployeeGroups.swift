@@ -12,7 +12,7 @@ extension AppStore {
     /// `GET /api/setup`): named ones, then "" (no group).
     package var employeeGroups: [String] { servedEmployeeGroups.map { $0["group"].str } }
 
-    /// The digital employees group by group, in `employeeGroups` order: how Settings › 数字员工, the
+    /// The digital employees group by group, in `employeeGroups` order, those most at work lately first: how Settings › 数字员工, the
     /// start page and the team editor list them.
     package var employeeSections: [(group: String, employees: [Employee])] {
         servedEmployeeGroups.map { g in (g["group"].str, g["employees"].strings.compactMap { employee($0) }) }

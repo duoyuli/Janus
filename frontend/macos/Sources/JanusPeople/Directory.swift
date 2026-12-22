@@ -34,14 +34,12 @@ extension AppStore {
 
     package func canLead(_ one: One) -> Bool { leads.contains(one) }
 
-    /// Everyone who may be picked: the Agents, then the digital employees, the ones most at work
-    /// lately first.
+    /// Everyone who may be picked: the Agents, then the digital employees, in the server's order (the
+    /// ones most at work lately first).
     package var everyone: [One] { everyAgent + everyEmployee }
     package var everyAgent: [One] { agents.map { .agent($0["id"].str) } }
     package var everyEmployee: [One] {
-        employees.filter { !$0.archived }
-            .sorted { ($0.json["usage"]["runs30"].int ?? 0, $1.name) > ($1.json["usage"]["runs30"].int ?? 0, $0.name) }
-            .map { .employee($0.id) }
+        employees.filter { !$0.archived }.map { .employee($0.id) }
     }
 
     /// The team `who` is; nil for one person, and for a preset that is gone.

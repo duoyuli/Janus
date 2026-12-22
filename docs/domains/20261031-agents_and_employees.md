@@ -209,7 +209,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 
 每个数字员工属于一个分组（`group`，最多 40 个字，保存时合成一行、去掉首尾空白），或者不分组。分组只用来管理，负责人说明、协作者名单和任何会话都不提它。归档的人不列在分组里，「整组改用 Agent」也不动他们；「重命名…」连他们一起改，恢复后还在原来的组。设计取舍见 [ADR：数字员工按分组管理，用文件导入导出](../decisions/20261125-role_files.md)（其中的导入已取消，见 [ADR：不做从文件导入数字员工](../decisions/20261126-no_role_import.md)）。
 
-- **列表**：「设置 › 数字员工和团队」按分组列出，分组按名字排序，「未分组」在最后（服务端给出的 `employeeGroups`，`janus_library::employee::groups::employee_groups`）。编辑器的「分组」可以填新名字，也可以从已有的分组里选。
+- **列表**：「设置 › 数字员工和团队」按分组列出，分组按名字排序，「未分组」在最后（服务端给出的 `employeeGroups`，`janus_library::employee::groups::employee_groups`），组里最近 30 天做事多的在前。编辑器的「分组」可以填新名字，也可以从已有的分组里选。
 - **整组操作**：每组标题右边的菜单。「整组改用 Agent」把组里每个人绑到同一个 Agent（`POST /api/employee-groups/bind`，`bind_employee_group`）：原来就在这个 Agent 上的保留模型、推理强度和会话控制项，其余的取 Agent 的默认值，和在编辑器里换 Agent 一样。「重命名…」改组里每个人的 `group`（`POST /api/employee-groups/rename`）。「导出为文件…」在用户选的文件夹里新建以分组命名的文件夹，每人写一个[数字员工文件](#employee_files)，有头像的另写 `<id>.png`；文件由应用写，服务只给出内容（`GET /api/employees/{id}/file`）。未分组的不能改名和导出。
 
 <a id="employee_files"></a>

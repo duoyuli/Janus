@@ -1,5 +1,6 @@
 import Foundation
 @testable import JanusBase
+@testable import JanusPeople
 @testable import JanusSettings
 @testable import JanusShell
 @testable import JanusState
@@ -58,5 +59,13 @@ struct EmployeeEditTests {
         #expect(agents.employeeHistory.list.value != nil && agents.employeeHistory.list.problem == nil)
         await agents.loadEmployeeHistory("s")
         #expect(agents.employeeHistory.list.problem != nil, "their own is taken, here that it cannot be read")
+    }
+
+    /// Whoever can be picked is listed in the server's order; one archived is not.
+    @Test func peopleAreListedInTheServersOrder() {
+        let s = AppStores.forTests().root
+        s.employees = [Employee(["id": "b", "name": "乙"]), Employee(["id": "old", "archived": true]), Employee(["id": "a", "name": "甲", "spare": true])]
+        #expect(s.everyEmployee == [.employee("b"), .employee("a")])
+        #expect(s.employees.map(\.spare) == [false, false, true])
     }
 }

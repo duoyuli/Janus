@@ -53,6 +53,8 @@ package struct Employee: Hashable, Identifiable {
     package var archived: Bool { json["archived"].truthy }
     /// The presets it is in, by id and name.
     package var presets: [JSON] { json["presets"].array }
+    /// In none.
+    package var spare: Bool { json["spare"].truthy }
     /// How much it has worked lately, in words.
     package var usageLine: String { json["usage"]["line"].str }
     /// What it does, its permission choices and whether it has instructions, in one line.

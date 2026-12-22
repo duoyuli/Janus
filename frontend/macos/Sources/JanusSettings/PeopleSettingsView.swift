@@ -62,7 +62,7 @@ struct PeopleSettingsView: View {
 
     /// Who shows before anyone is chosen: the first in the list.
     private var first: Employee? {
-        store.employeeSections.lazy.compactMap { EmployeeList.byUse($0.employees).first }.first ?? store.employees.first
+        store.employeeSections.lazy.compactMap(\.employees.first).first ?? store.employees.first
     }
 }
 
@@ -109,7 +109,7 @@ private struct EmployeeList: View {
     @Local private var newName = ""
 
     var body: some View {
-        let sections = store.employeeSections.map { ($0.group, Self.byUse(found($0.employees))) }.filter { !$0.1.isEmpty }
+        let sections = store.employeeSections.map { ($0.group, found($0.employees)) }.filter { !$0.1.isEmpty }
         let archived = filter == .all ? found(store.employees.filter(\.archived)) : []
         VStack(alignment: .leading, spacing: 0) {
             TextField(L.text("找人：名字或职责"), text: $query).field().accessibilityLabel(L.text("找人"))
@@ -142,21 +142,13 @@ private struct EmployeeList: View {
         }
     }
 
-    /// Those most at work lately first.
-    static func byUse(_ employees: [Employee]) -> [Employee] {
-        employees.enumerated().sorted { a, b in
-            let (x, y) = (a.element.json["usage"]["runs30"].int ?? 0, b.element.json["usage"]["runs30"].int ?? 0)
-            return x == y ? a.offset < b.offset : x > y
-        }.map(\.element)
-    }
-
     private func found(_ employees: [Employee]) -> [Employee] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return employees.filter { e in
             let kept = switch filter {
             case .all: true
             case .idle: e.json["usage"]["idle"].truthy
-            case .spare: e.presets.isEmpty
+            case .spare: e.spare
             }
             return kept && (q.isEmpty || e.name.localizedCaseInsensitiveContains(q) || e.duty.localizedCaseInsensitiveContains(q))
         }

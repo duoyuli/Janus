@@ -466,22 +466,30 @@ pub struct ProjectWho {
 }
 
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
-/// cannot run and how much it is used (`usage`, by id), each project and team preset with what keeps its people from working, the first steps still to take and the employee groups, none of
+/// cannot run and how much it is used (`usage`, by id), those most at work lately first, each project and team preset with what keeps its people from working, the first steps still to take and the employee groups, none of
 /// which has anyone archived.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(
     agents: Vec<AgentView>,
-    employees: Vec<EmployeeView>,
+    mut employees: Vec<EmployeeView>,
     usage: impl Fn(&str) -> Usage,
     projects: Vec<ProjectWho>,
     presets: Vec<Preset>,
     preset_delete_note: impl Fn(&str) -> String,
     lang: Lang,
 ) -> Value {
+    // Who is put in charge does not change with who worked most.
+    let leads = readiness::leads(&employees, &agents);
+    employees.sort_by_cached_key(|view| std::cmp::Reverse(usage(&view.employee.id).runs30));
     let listed: Vec<SetupEmployee> = employees
         .iter()
         .map(|view| {
             let employee = &view.employee;
+            let presets: Vec<Named> = presets
+                .iter()
+                .filter(|p| p.seats.iter().any(|s| s.who.employee() == Some(&employee.id)))
+                .map(|p| Named { id: &p.id, name: &p.name })
+                .collect();
             SetupEmployee {
                 unavailable: readiness::unavailable(employee, &agents, lang),
                 perm_label: readiness::perm_label(employee, &agents, lang),
@@ -489,11 +497,8 @@ pub fn setup(
                 member_choice: readiness::member_choice(employee, &agents),
                 lines: employee_lines(employee, &agents, lang),
                 usage: usage(&employee.id),
-                presets: presets
-                    .iter()
-                    .filter(|p| p.seats.iter().any(|s| s.who.employee() == Some(&employee.id)))
-                    .map(|p| Named { id: &p.id, name: &p.name })
-                    .collect(),
+                spare: presets.is_empty() && !employee.archived(),
+                presets,
                 archived: employee.archived(),
                 employee: view,
             }
@@ -545,7 +550,7 @@ pub fn setup(
         .collect();
     let at_work: Vec<&Employee> = employees.iter().map(AsRef::as_ref).filter(|e: &&Employee| !e.archived()).collect();
     json!({
-        "leads": readiness::leads(&employees, &agents),
+        "leads": leads,
         "agents": agent_views, "employees": listed, "projects": project_views, "presets": preset_views,
         "getStarted": readiness::get_started(&agents, &at_work, projects.len(), lang),
         "employeeGroups": janus_library::employee::groups::employee_groups(&at_work, lang),
@@ -558,7 +563,7 @@ pub fn setup(
 
 /// A digital employee as `GET /api/setup` lists it: the record, why it cannot run, its permission
 /// and setup lines, whether it can be taken into a team, what the lists show of it, how
-/// much it is used, the team presets it is in and whether it is archived.
+/// much it is used, the team presets it is in, if any, and whether it is archived.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetupEmployee<'a> {
@@ -572,6 +577,8 @@ struct SetupEmployee<'a> {
     lines: EmployeeLines,
     usage: Usage,
     presets: Vec<Named<'a>>,
+    /// In no team preset, for the list's 「没编队」.
+    spare: bool,
     archived: bool,
 }
 
