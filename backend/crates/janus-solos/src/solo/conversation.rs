@@ -197,7 +197,7 @@ impl Conversant for Solo {
     }
 
     fn collaboration_label(&self) -> Option<&'static str> {
-        self.kind.collaboration_label()
+        Some(self.kind.collaboration_label())
     }
 
     fn turn_starting(&self) {}

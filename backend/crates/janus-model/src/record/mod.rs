@@ -162,13 +162,13 @@ impl SoloKind {
         }
     }
 
-    /// How the record names what Janus tells its session about working with it (`None`: a chat
-    /// is told nothing of the kind).
-    pub fn collaboration_label(self) -> Option<&'static str> {
+    /// How the record names what Janus tells its session about working with it (a chat
+    /// only what its project gives everyone in it).
+    pub fn collaboration_label(self) -> &'static str {
         match self {
-            SoloKind::Chat => None,
-            SoloKind::Loop => Some("向值班注入值班的工作方式"),
-            SoloKind::Consolidation => Some("向负责人注入整理项目记忆的做法"),
+            SoloKind::Chat => "注入项目的共享资料和记忆",
+            SoloKind::Loop => "向值班注入值班的工作方式",
+            SoloKind::Consolidation => "向负责人注入整理项目记忆的做法",
         }
     }
 
@@ -197,7 +197,7 @@ impl SoloKind {
     pub fn tools(self, propose_employees: bool, dispatches: Dispatches) -> Tools {
         match self {
             // The artifacts, and proposing digital employees when its employee does. A chat
-            // belongs to no project, so it has no project memory.
+            // in a project also has its memory (`janus_solos::tools`).
             SoloKind::Chat => {
                 Tools { own: propose_employees.then_some(Toolset::Proposer), memory: None, artifacts: true }
             }

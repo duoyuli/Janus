@@ -843,7 +843,14 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                     "Memories only: merge duplicates, correct what is outdated, remove what is of no use; with the index of every memory.",
                 ),
             ),
-            _ => (
+            RecordKind::Solo(SoloKind::Chat) => (
+                tr!(l, "项目带给它的 · {via}", "What the Project Gives It · {via}"),
+                l.pick(
+                    "这个项目的共享资料和项目记忆，谁在这里做事都带着。",
+                    "This project's shared context and memory, given to whoever works here.",
+                ),
+            ),
+            RecordKind::Goal => (
                 tr!(l, "团队协作说明 · {via}", "Team Collaboration · {via}"),
                 l.pick(
                     "团队任务专属：分工、看板、派工和验证规则。",
