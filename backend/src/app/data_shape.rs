@@ -24,6 +24,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         ConfigKind::Resource
         | ConfigKind::LibrarySource
         | ConfigKind::Project
+        | ConfigKind::ProjectClone
         | ConfigKind::Preset
         | ConfigKind::Loop
         | ConfigKind::Employee
@@ -104,6 +105,17 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             vec![json!({
                 "id": "w", "name": "n", "path": "/p", "who": { "preset": "p" }, "sharedContext": "", "aboutYou": true,
                 "readCommits": true, "keeper": { "agent": "a" },
+            })],
+        ),
+        (
+            ConfigKind::ProjectClone,
+            back::<janus_library::clone::ProjectClone>,
+            vec![json!({
+                "project": {
+                    "id": "w", "name": "n", "path": "/p", "who": { "preset": "p" }, "sharedContext": "", "aboutYou": true,
+                    "readCommits": true, "keeper": { "agent": "a" },
+                },
+                "url": "https://h/n.git", "startedAt": 1, "failure": { "said": "w" },
             })],
         ),
         (

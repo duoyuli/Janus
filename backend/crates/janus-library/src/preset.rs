@@ -104,7 +104,7 @@ impl Library {
     /// Delete a preset, unless a project's work goes to it by default or a Loop hands it what it
     /// finds: the person gives that someone else first. The runs it did keep its name.
     pub fn delete_preset(&self, id: &str) -> Result<()> {
-        if let Some(p) = self.projects()?.into_iter().find(|p| p.who == Who::Preset(id.to_string())) {
+        if let Some(p) = self.projects_and_to_come()?.into_iter().find(|p| p.who == Who::Preset(id.to_string())) {
             bail!("项目「{}」默认用它，先给项目换一个", p.name);
         }
         let handed = |def: &LoopDef| matches!(&def.to, Some(Who::Preset(p)) if p == id);
@@ -230,7 +230,7 @@ impl Library {
     /// the presets it is in, the projects whose work goes to it or whose memory it consolidates, the
     /// Loops it watches in or that hand it what they find.
     pub fn used_by(&self, one: &One) -> Result<Option<String>> {
-        Ok(used_in(one, &self.presets()?, &self.projects()?, &self.loop_defs()?))
+        Ok(used_in(one, &self.presets()?, &self.projects_and_to_come()?, &self.loop_defs()?))
     }
 }
 

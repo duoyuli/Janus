@@ -38,6 +38,9 @@ wire_enum! {
         Agent = "agent",
         Employee = "employee",
         Project = "project",
+        /// A project on its way from a Git repository, or why it never came
+        /// (`janus_library::clone::ProjectClone`).
+        ProjectClone = "project_clone",
         /// A team the person named, for any project to use (`janus_library::preset::Preset`).
         Preset = "preset",
         Loop = "loop",

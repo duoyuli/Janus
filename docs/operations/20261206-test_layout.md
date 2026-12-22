@@ -24,6 +24,7 @@
 | `backend/crates/janus-model/src/record/tests.rs` | 认得出 Run 的输出、只有存下的附件能发出 |
 | `backend/crates/janus-model/src/worktrees/mod.rs` 的 `tests` | worktree 只有跟踪的文件和 `.worktreeinclude` 列出的被忽略文件、从 `HEAD` 开始不带未提交的改动；验收把结果作为一个提交快进到用户检出的分支和目录，用户其他文件的改动保留，仓库的钩子一个都不运行；再验收只带回新提交，从带回的提交重建 worktree；源分支有新提交时变基到上面（没有合并提交），冲突时分支、用户目录都不变、结果留在 worktree，停止点（`Stop`）带上分支现在的提交和冲突的文件；未提交的改动和结果冲突时停下并列出文件、什么都不暂存，干净时暂存、快进、放回（两边的改动都在、暂存区原样、stash 列表里不留东西），内容相同的未纳入版本的同名文件随结果合并；分支没有检出时只移动分支；不存在的分支（任务自己的 `janus/<run>`）建在结果上，没有改动时不建，用户的检出不动；删除时把未提交的改动存成补丁；没有改动时什么都不带回；目录被手动删掉的 worktree（仓库里还留着加锁的记录）能重建、能删干净、同一路径能再建，用户自己的过期 worktree 记录不动；建 worktree 中途失败（`.worktreeinclude` 的文件读不了）不留目录和记录；分支被回退到任务开始之前时停下，删掉的历史不回来，任务的提交接到分支现在的提交上之后才快进；用户目录里有被忽略的同名文件时拒绝验收，文件不被覆盖；结果已经在分支上时记下结果所在的提交、从它重建；另一个检出这个分支的 worktree 目录被手动删掉时只移动分支；原仓库被移走时删除 Run 把 worktree 目录原样留下、重建说明仓库不在了；`.worktreeinclude` 里非 ASCII 的文件名照常复制，改名算两个文件都改了 |
 | `backend/crates/janus-base/src/git/mod.rs`、`git/new_files.rs` 的 `tests` | 只读 Git 探测不刷新索引，输出与普通 `git status` 一致；记录 diff 用的 `diff-index` 不改写索引、输出与 `git diff HEAD` 一致，而 `git diff` 即使经过只读入口也会改写索引；`git` 不继承 Janus 启动环境里指向别处的变量；新文件的 diff 和 `git` 打印的一样（有无结尾换行、空文件、二进制、可执行、名字带空格、引号、制表符或中文、符号链接） |
+| `backend/crates/janus-base/src/git/remote.rs` 的 `tests` | 接受和拒绝哪些仓库地址；完整克隆、没放开的传输被拒绝；没有回应的服务器到时间或被叫停时结束；Git 的报错里去掉用户名和密码 |
 | `backend/crates/janus-base/src/config.rs` 的 `tests` | 日志时间格式；并发和 token 的设置按范围收紧，忽略非正数 |
 | `backend/crates/janus-base/src/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
 | `backend/crates/janus-base/src/search.rs` 的 `tests` | 切词（中日韩切相邻两字、全角折成半角、数字自成一词）、少见的词和标题命中排前面、FTS5 查询给每个词加引号；评测集 `testdata/search_eval.json` 的每条查询要找的记录都在前 3 |
@@ -53,7 +54,8 @@
 | `backend/crates/janus-agents/src/lib.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/testdata/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
 | `backend/crates/janus-session/src/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
 | `backend/crates/janus-session/src/member.rs` 的 `members_for_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人；协作者的分身各自成为成员、id 不相撞；成员的 id 不用日志里指别人的词 |
-| `backend/crates/janus-library/src/project.rs` 的 `project_tests` | 建议的共享资料加在末尾；带 `~` 的文件夹在用户的主目录下；一个文件夹只有一个项目，没写的字段保持原值；项目还在用的数字员工不能删 |
+| `backend/crates/janus-library/src/project.rs` 的 `project_tests` | 建议的共享资料加在末尾；带 `~` 的文件夹在用户的主目录下；一个文件夹只有一个项目，没写的字段保持原值；项目还在用的数字员工不能删；新建空文件夹时名字不对、已有文件、被别的项目占用都拒绝，被拒绝时什么都不建 |
+| `backend/crates/janus-library/src/clone.rs` 的 `tests` | 克隆完成为项目；地址、文件夹、接手的人不对时开始之前就拒绝，带密码的地址不出现在原因里；失败、取消、重启后不留文件夹，也不碰别人的；位置被占时不覆盖 |
 | `backend/crates/janus-library/src/preset.rs`、`backend/crates/janus-model/src/who.rs` 的 `tests` | `Who` 的四种写法；团队的核对（负责人、每人一次、分身数、至少两人）；预设的名字和「（改过）」、项目还在用的预设不能删 |
 | `backend/crates/janus-assets/src/lib.rs` 的 `tests` | `employees/` 中每个文件都加进了 `EMPLOYEE_FILES`；Pi 的启动器和它运行的脚本说明了 Janus 怎样启动 Pi（不要求批准、带 MCP 服务器和自定义 API 的网关）；管家 sidecar 的 `context.mjs` 通过它自己的测试（`node --test context.test.mjs`） |
 | `backend/crates/janus-library/src/employee/mod.rs` 的 `seed_tests`、`id_tests` | 每个默认数字员工的文件格式正确、`id` 与文件名一致、头像是 PNG，格式错的文件说明缺什么；头像只收大小合适的 PNG，编辑数字员工不丢图片，移除后回到文字，删除数字员工时图片一起删；默认头像首次启动写入，升级时没换过的跟着更新，移除的和自己换的保持不变；首次启动写入默认数字员工并记录来源；删掉的默认数字员工不会恢复；新版本只替换用户没改过的默认职责和指令，改过的保留并提示新版，可以采用或保留；编辑器不能改写来源；会离开自己目录的数字员工和团队 id 在保存时被拒，按这样的 id 删除数字员工碰不到目录以外的东西 |

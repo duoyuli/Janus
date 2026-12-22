@@ -79,6 +79,7 @@ pub fn config(dir: &Path) -> Config {
         // The stand-in runtimes are Python scripts: see `stand_in_runtimes`.
         node: "python3".into(),
         host_home: dir.join("host-home"),
+        local_remotes: true,
     }
 }
 

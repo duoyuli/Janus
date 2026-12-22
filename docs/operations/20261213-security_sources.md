@@ -1,6 +1,6 @@
 # 安全边界：运行组件与外部来源
 
-本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、测试用的 npm 包、应用更新、维护者的本机运行器和模型价格。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露和本机令牌见[安全边界：网络](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
+本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、测试用的 npm 包、应用更新、维护者的本机运行器、模型价格，以及用户新建项目时克隆的仓库。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露和本机令牌见[安全边界：网络](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
 
 ## 导航
 
@@ -12,6 +12,7 @@
 - [应用更新的来源](#app_updates)：修改更新来源和签名时阅读。
 - [本机运行器](#local_runner)：修改工作流的运行环境、处理 Pull Request 前阅读。
 - [模型价格的来源](#model_prices)：修改价格来源时阅读。
+- [克隆用户的仓库](#project_clone)：修改接受哪些仓库地址、克隆的方式或失败后的清理时阅读。
 
 <a id="adapter_install"></a>
 ## 运行组件安装
@@ -100,3 +101,14 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 - 解析后的表写到 `~/.janus/cache/prices.json`，整体替换；下载或解析失败时保留原来的表。
 - 价格只用于时间段用量里的估算，标明仅供参考；不写进事件，不影响调度、交付或 Agent 的会话。被篡改的价格最多让估算不对。
 - 同一份数据里每个模型的思考信息（`reasoning`、`reasoning_options`）也存进这张表，用来列出管家的模型支持哪些思考级别，前提是模型服务自己的模型列表没写；按它请模型思考。被篡改的条目最多让管家按错的级别请模型思考，设置里写明级别来自 models.dev，用户可以改选，见 [ADR：管家的思考级别先按模型服务的模型列表，再按 models.dev](../decisions/20261215-steward_thinking_levels_sources.md)。决策见 [ADR：按 models.dev 的价格估算用量](../decisions/20261115-model_prices.md) 和 [ADR：模型价格改用后端已有的 HTTP 客户端下载](../decisions/20261202-prices_over_reqwest.md)。
+
+<a id="project_clone"></a>
+## 克隆用户的仓库
+
+用户新建项目时可以填一个 Git 仓库，Janus 把它克隆到用户选的文件夹下。决策见 [ADR：新建项目时 Janus 可以建文件夹、克隆仓库](../decisions/20261222-new_project_folders.md)，行为见[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from)。
+
+- **只认 https 和 SSH**（`git::address`，和[管家的 Wiki 同步](20261206-security_steward.md#steward_wiki_remote)同一份检查）：不接受 `http://`、`file:`、本机路径、`ext::`、以 `-` 开头的地址或主机，也不接受空白和控制字符。运行时另设 `GIT_ALLOW_PROTOCOL=https:ssh`，它盖过用户 Git 配置里的 `protocol.*`，所以地址改写（`insteadOf`）和重定向也走不到别的传输上。地址放在 `--` 之后。本机文件夹只在 `JANUS_WIKI_LOCAL_REMOTES=1`（测试用）时放开。
+- **凭据**：带用户名或密码的 https 地址和带密码的 SSH 地址直接拒绝，拒绝的原因里不重复地址。登录用这台 Mac 上 Git 已有的凭据助手和 SSH 密钥，不能提示输入（`GIT_TERMINAL_PROMPT=0`，SSH 用 `BatchMode=yes`）。Git 的报错存进数据库并显示给用户之前，去掉其中地址里的用户名和密码（用户的 `insteadOf` 可能写了令牌），最多 400 字。
+- **不执行仓库里的东西**：关掉钩子（`core.hooksPath=/dev/null`），不拉子模块。用户 Git 配置里的过滤器照常运行，装了 Git LFS 时会从仓库指定的 LFS 服务器下载大文件，和用户自己克隆一样。仓库的内容之后由 Agent 读取和运行，这和用户选一个已有的文件夹相同。
+- **只写自己建的文件夹**：克隆在目标旁边由 Janus 新建的 `.<名字>.janus-<id>` 里进行，成功后改名到目标；目标有文件时改名会失败，不会覆盖。没成功、取消、超过 30 分钟，或服务退出后再启动时，只删这一个文件夹。
+- **结束 Git**：Git 在自己的进程组里运行，取消和超时时整组结束，包括它启动的 ssh 和下载程序。服务突然退出时 Git 可能还会写一会儿，下次启动时一起删掉。

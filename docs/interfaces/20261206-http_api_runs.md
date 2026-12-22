@@ -95,6 +95,7 @@ Content-Type: application/json
 
 | 字段 | 说明 |
 | --- | --- |
+| `cloning` | 正在克隆和没克隆下来的项目，最近开始的在前：`[{id, name, path, url, state, line, why}]`。`state` 是 `cloning`、`stopping`（取消了，还没停下）或 `failed`；`line` 是行尾的字；`why` 是没成功的原因，其余为 `null`。克隆完就变成 `projects` 里 `id` 相同的一项，见[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from) |
 | `projects` | 每个项目一组，新建的在前：`id`、`name`、`waiting`（收件箱里属于它的条数，含值班的）、`working`（在干活的任务、对话和值班数）、`loops`、`records`、`more` |
 | `projects[].loops` | 项目的值班合成的一行：`{count, waiting, line}`，`waiting` 是项目的 `waiting` 里属于值班的条数，`line` 是行尾的字：「进行中」、最早一次开工的时间、「等你叫它」或「已暂停」。没有值班时为 `null` |
 | `loose`、`looseMore` | 临时对话，和没有列出的个数 |
@@ -120,7 +121,7 @@ Content-Type: application/json
 | `library` | `{}` | 资源库在应用之外变了：Agent 用 MCP 路由 `run_code` 的 `save_as` 存下了一个 Skill，一个 MCP 服务器准备完（成功或失败），或 Git 来源的检查有了结果；应用只在读过资源库时重读它（`GET /api/library`） |
 | `agents` | `{"agent"}` | 某个 Agent 的记录变了：配置检查走到下一步或结束、登录开始或结束；应用重读设置（`GET /api/setup`），检查结束时提示结果 |
 | `employees` | `{}` | 有数字员工保存、换组、绑定 Agent 或删除了，不论来自哪个客户端还是 [`janus` 命令](20261205-cli.md)；应用重读设置（`GET /api/setup`） |
-| `projects` | `{}` | 有项目或团队预设保存或移除了，不论来自哪个客户端；应用重读设置（`GET /api/setup`）和侧栏 |
+| `projects` | `{}` | 有项目或团队预设保存或移除了，不论来自哪个客户端，或一个克隆开始、结束或取消了；应用重读设置（`GET /api/setup`）和侧栏 |
 | `runtimes` | `{}` | 某个运行组件开始或结束安装、升级，切换了版本，或查到了更新的版本；应用只在读过运行组件时重读它们（`GET /api/runtimes`） |
 | `inbox` | `{}` | 用户在某个客户端推迟、拿回或忽略了收件箱的一条；各客户端重读收件箱 |
 | `steward` | `{}` | [管家](20261206-http_api_steward.md#steward)变了：设置、信息源、收集的结果（收进了新内容、出错或恢复，以及没收进新内容但页面上写的收集时刻换了一分钟）、唤醒开始或结束、消息、Wiki、跟进、日志；应用只在打开过管家页时重读它（`GET /api/steward`） |

@@ -70,7 +70,6 @@ pub fn config(dir: &Path) -> StewardConfig {
         apple_helper: String::new(),
         // Never the person's Trash.
         trash_dir: dir.join("trash").to_string_lossy().into_owned(),
-        wiki_local_remotes: true,
     }
 }
 

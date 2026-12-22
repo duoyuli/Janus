@@ -6,7 +6,7 @@
 
 use crate::employee::EmployeeInput;
 use crate::preset::PresetInput;
-use crate::project::ProjectInput;
+use crate::project::{ProjectFrom, ProjectInput};
 use crate::{Library, Resource};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
@@ -56,6 +56,7 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/setup/employees/{id}", axum::routing::delete(delete_employee))
         .route("/api/setup/projects", post(save_project))
         .route("/api/setup/projects/{id}", axum::routing::delete(delete_project))
+        .route("/api/setup/clones/{id}", axum::routing::delete(drop_clone))
         .route("/api/setup/presets", post(save_preset))
         .route("/api/setup/presets/{id}", axum::routing::delete(delete_preset))
         .route("/api/employees/{id}/archive", post(archive_employee))
@@ -87,8 +88,24 @@ async fn delete_employee(State(library): State<Arc<Library>>, UrlPath(id): UrlPa
     ok()
 }
 
-async fn save_project(State(library): State<Arc<Library>>, Body(input): Body<ProjectInput>) -> ApiResult {
-    reply(library.save_project(&input)?)
+/// Returns the project; for one from a Git repository, the clone it comes from (`cloning`).
+async fn save_project(
+    State(library): State<Arc<Library>>,
+    Wording(lang): Wording,
+    Body(input): Body<ProjectInput>,
+) -> ApiResult {
+    match &input.from {
+        Some(ProjectFrom::Git { .. }) => reply(json!({ "cloning": library.clone_project(&input, lang)? })),
+        _ => reply(library.save_project(&input)?),
+    }
+}
+
+/// Stop a clone, or forget one that failed.
+async fn drop_clone(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    match library.drop_clone(&id)? {
+        true => ok(),
+        false => Err(ApiError::not_found("没有这个克隆，可能已经克隆完了")),
+    }
 }
 
 async fn delete_project(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {

@@ -324,7 +324,17 @@ lead: false
 
 - **空文件夹**（`{"new": {name, into}}`）：建一个叫 `name` 的空文件夹，不做成 Git 仓库。那里已经有一个空文件夹时直接用；有文件、是一个文件，或已经是别的项目时拒绝。
 
+- **克隆 Git 仓库**（`{"git": {url, into}}`）：把整个仓库克隆成 `into` 下以仓库名命名的文件夹，用这台 Mac 上 Git 已有的登录，见[安全边界：克隆用户的仓库](../operations/20261213-security_sources.md#project_clone)。目标文件夹的要求同上。
+
 其他字段都核对过才建文件夹，被拒绝的请求不留下东西。
+
+克隆可能要几分钟，所以请求立即返回，克隆在后台进行（`backend/crates/janus-library/src/clone.rs`）：
+
+- 进行中的和没成功的克隆存成 `ProjectClone`（`configs` 类型 `project_clone`），id 就是将来项目的 id。侧栏把它们列在 [`cloning`](../interfaces/20261206-http_api_runs.md#sidebar) 里，每次变化发 `projects` 通知。克隆完才有项目，这时才发 `ProjectMade`。
+- 先克隆进目标旁边的暂存文件夹 `.<名字>.janus-<id>`，成功了再改名过去，所以目标位置不会出现半个仓库。改名之前那里有了别的文件或别的项目时不覆盖，算没成功。
+- 没成功、取消或超过 30 分钟时，Janus 删掉暂存文件夹，写明原因。服务退出时还没克隆完的，下次启动时同样处理（`settle_clones`），不自动重来。
+- 用户可以取消进行中的，去掉没成功的（`DELETE /api/setup/clones/{id}`）。对同一个目标再克隆一次，会代替上次没成功的那条；正在克隆的目标不能再克隆。
+- 克隆期间，将要接手项目的数字员工和预设不能删除，和已有的项目一样。有克隆在进行时，应用更新要等它结束（`/api/meta` 的 `atWork`）。
 
 <a id="shared_context"></a>
 ### 共享资料

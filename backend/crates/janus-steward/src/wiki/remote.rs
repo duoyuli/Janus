@@ -11,7 +11,7 @@ use super::store::{Store, title};
 use crate::Steward;
 use crate::agent::work::Job;
 use anyhow::{Context, Result, bail};
-use janus_base::git::Reach;
+use janus_base::git::{Address, Reach, address};
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::tr;
@@ -156,75 +156,6 @@ pub struct AnswerAsk {
     pub choice: Choice,
 }
 
-/// What an address is.
-enum Address {
-    Https,
-    /// An ssh address, and the https one the same host would serve it at.
-    Ssh(String),
-    /// A folder on this Mac: only where the tests let it.
-    Local,
-}
-
-/// What `url` is, or why it cannot be the wiki's repository.
-fn address(url: &str, local: bool, l: Lang) -> Result<Address> {
-    let wrong = || {
-        tr!(
-            l,
-            "只能用 https:// 或 SSH 的地址（git@主机:路径、ssh://主机/路径）",
-            "Only https:// or SSH addresses work (git@host:path, ssh://host/path)"
-        )
-    };
-    if url.is_empty()
-        || url.starts_with('-')
-        || url.contains("::")
-        || url.chars().any(|c| c.is_whitespace() || c.is_control())
-    {
-        bail!("{}", wrong());
-    }
-    if local && (url.starts_with("file://") || url.starts_with('/')) {
-        return Ok(Address::Local);
-    }
-    if url.starts_with("http://") {
-        bail!("{}", tr!(l, "要用 https://：http 不加密", "Use https://: http is not encrypted"));
-    }
-    // A password in the address would be kept in the settings and shown on the page: signing in
-    // is this Mac's Git's.
-    let signed = || {
-        tr!(
-            l,
-            "地址里不要带用户名和密码：登录用这台 Mac 上 Git 已有的",
-            "Leave the user name and password out of the address: this Mac's Git signs in"
-        )
-    };
-    if let Some(rest) = url.strip_prefix("https://") {
-        let host = rest.split('/').next().unwrap_or_default();
-        if host.contains('@') {
-            bail!("{}", signed());
-        }
-        return match !host.is_empty() && rest.contains('/') {
-            true => Ok(Address::Https),
-            false => bail!("{}", wrong()),
-        };
-    }
-    let (host, path) = if let Some(rest) = url.strip_prefix("ssh://") {
-        let (host, path) = rest.split_once('/').with_context(wrong)?;
-        if host.rsplit_once('@').is_some_and(|(user, _)| user.contains(':')) {
-            bail!("{}", signed());
-        }
-        let host = host.rsplit('@').next().unwrap_or(host);
-        (host.split(':').next().unwrap_or(host).to_string(), path.to_string())
-    } else if !url.contains("://") && url.split_once(':').is_some_and(|(h, _)| !h.contains('/')) {
-        let (host, path) = url.split_once(':').with_context(wrong)?;
-        (host.rsplit('@').next().unwrap_or(host).to_string(), path.trim_start_matches('/').to_string())
-    } else {
-        bail!("{}", wrong());
-    };
-    if host.is_empty() || path.is_empty() {
-        bail!("{}", wrong());
-    }
-    Ok(Address::Ssh(format!("https://{host}/{}", path.trim_start_matches('~'))))
-}
-
 /// What a refusal said that means "sign in first": the repository is not open to anyone.
 fn needs_sign_in(why: &str) -> bool {
     const SAID: &[&str] = &[
@@ -255,7 +186,7 @@ fn check(line: String, state: &str, detail: String) -> Value {
 impl Steward {
     /// `git` talking to the wiki's repository with this Mac's sign-ins.
     async fn remote_git(&self, store: &Store, args: &[&str], limit: Duration) -> Result<String> {
-        janus_base::git::remote(&store.dir, args, limit, Reach::Signed, self.cfg.wiki_local_remotes).await
+        janus_base::git::remote(&store.dir, args, limit, Reach::Signed, self.k.cfg.local_remotes).await
     }
 
     /// Test `url` and, when it passes, keep the wiki in sync with it: the lines of the test, and
@@ -266,7 +197,7 @@ impl Steward {
         let mut checks: Vec<Value> = vec![];
         let failed = |checks: Vec<Value>| Ok(json!({ "connected": false, "checks": checks }));
         let what = tr!(l, "地址", "Address");
-        let addr = match address(&url, self.cfg.wiki_local_remotes, l) {
+        let addr = match address(&url, self.k.cfg.local_remotes, l) {
             Ok(a) => a,
             Err(e) => {
                 checks.push(check(what, "failed", format!("{e:#}")));
@@ -298,7 +229,7 @@ impl Steward {
         match open {
             None => checks.push(check(what, "ok", tr!(l, "这台 Mac 上的仓库", "A repository on this Mac"))),
             Some(open) => {
-                let local = self.cfg.wiki_local_remotes;
+                let local = self.k.cfg.local_remotes;
                 match janus_base::git::remote(&store.dir, &["ls-remote", &open], TEST_LIMIT, Reach::Anonymous, local)
                     .await
                 {
@@ -801,38 +732,6 @@ fn fetch_args(url: &str) -> [&str; 5] {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_https_and_ssh_addresses_are_taken() {
-        let l = Lang::Zh;
-        assert!(matches!(address("https://git.example.com/me/wiki.git", false, l), Ok(Address::Https)));
-        match address("git@git.example.com:me/wiki.git", false, l) {
-            Ok(Address::Ssh(open)) => assert_eq!(open, "https://git.example.com/me/wiki.git"),
-            _ => panic!("scp-like ssh"),
-        }
-        match address("ssh://git@git.example.com:2222/me/wiki.git", false, l) {
-            Ok(Address::Ssh(open)) => assert_eq!(open, "https://git.example.com/me/wiki.git"),
-            _ => panic!("ssh://"),
-        }
-        for wrong in [
-            "",
-            "http://git.example.com/me/wiki.git",
-            "ext::sh -c touch% /tmp/x",
-            "-uhelp",
-            "file:///tmp/wiki.git",
-            "/tmp/wiki.git",
-            "https://",
-            "git@host:",
-            "a b",
-            "ext::x",
-            "https://me:token@git.example.com/me/wiki.git",
-            "https://token@git.example.com/me/wiki.git",
-            "ssh://me:secret@git.example.com/me/wiki.git",
-        ] {
-            assert!(address(wrong, false, l).is_err(), "{wrong}");
-        }
-        assert!(matches!(address("/tmp/wiki.git", true, l), Ok(Address::Local)));
-    }
 
     /// A sync under way when everything is forgotten writes nothing after: what it found is of
     /// the wiki that was.

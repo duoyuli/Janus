@@ -18,8 +18,9 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
         "home": app.k.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
         "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().to_string_lossy()),
-        // An app update waits until this is empty: restarting the server would cut these runs off.
-        "atWork": app.holding.at_work(),
+        // An app update waits until this is empty: restarting the server would cut these off, the
+        // runs and the projects being cloned.
+        "atWork": (app.holding.at_work().into_iter().chain(app.library.cloning()).collect::<Vec<_>>()),
         // The audit log's filter each event kind shows under (`EventKind::audit_category`).
         "auditCategories": janus_model::record::events::EventKind::ALL
             .iter()

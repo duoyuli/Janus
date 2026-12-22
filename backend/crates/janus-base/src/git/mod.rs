@@ -1,13 +1,16 @@
 //! Every `git` Janus runs goes through here: queries against a working directory it shares with
 //! running agents (`read_only`, `output`, `read`, `query`), writes to a run's worktree and the
-//! person's repository (`write`), and fetches into Janus home (`fetch`). All of them start from
+//! person's repository (`write`), fetches into Janus home (`fetch`), and what goes to a repository the
+//! person names (`remote`, `clone`). All of them start from
 //! `command`, which keeps the environment Janus was started in out of them.
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 mod new_files;
+mod remote;
 pub use new_files::new_file_diffs;
+pub use remote::{Address, CloneError, Reach, address, clone, remote, repo_name};
 use std::process::Command;
 use std::time::Duration;
 
@@ -178,53 +181,6 @@ async fn talk(cmd: Command, args: &[&str], limit: Duration) -> Result<std::proce
     let mut cmd = tokio::process::Command::from(cmd);
     cmd.args(args).env("GIT_LFS_SKIP_SMUDGE", "1").kill_on_drop(true);
     Ok(tokio::time::timeout(limit, cmd.output()).await??)
-}
-
-/// How `remote` reaches a repository the person named.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reach {
-    /// With this Mac's own sign-ins (its SSH keys, the passwords the keychain keeps for Git).
-    Signed,
-    /// With none: no setting of the person's, no helper that hands over a password. What answers
-    /// then answers anyone.
-    Anonymous,
-}
-
-/// Talking to the remote the person gave the steward's wiki (`cwd`): over https and ssh only (and
-/// a folder on this Mac when `local` lets it, for tests), so a URL cannot run a program (`ext::`)
-/// or read another folder; with the repository's hooks off; ssh never stops to ask on a terminal
-/// (unless the person set their own ssh command); and it gives up after `limit`. A failure gives
-/// what git said, on one line.
-// @project-doc docs/operations/20261206-security_steward.md#steward_wiki_remote
-pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, local: bool) -> Result<String> {
-    let mut cmd = command(cwd);
-    cmd.args(NO_UPKEEP).args(["-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"]);
-    cmd.args(["-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always"]);
-    if local {
-        cmd.args(["-c", "protocol.file.allow=always"]);
-    }
-    match reach {
-        Reach::Signed => {
-            let own_ssh = read(cwd, &["config", "--get", "core.sshCommand"]).is_some_and(|s| !s.trim().is_empty());
-            if std::env::var_os("GIT_SSH_COMMAND").is_none() && !own_ssh {
-                cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
-            }
-        }
-        Reach::Anonymous => {
-            cmd.args(["-c", "credential.helper="])
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_ASKPASS", "/usr/bin/false")
-                .env("SSH_ASKPASS", "/usr/bin/false");
-        }
-    }
-    let out = talk(cmd, args, limit).await.context("连接仓库超时")?;
-    if !out.status.success() {
-        let err = complaint(&out);
-        let lines: Vec<&str> = err.lines().collect();
-        bail!("{}", crate::text::clip(&lines.join(" "), 400));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// What the files of a working tree were at one moment, read without writing anything to the

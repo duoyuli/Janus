@@ -59,9 +59,9 @@ pub struct Settings {
     /// `JANUS_TRASH_DIR`. Empty, the default, for the system's Trash. Only the tests set it, so
     /// nothing they tidy reaches the person's Trash.
     pub trash_dir: String,
-    /// Whether the steward's wiki may be kept in sync with a repository in a folder on this Mac
-    /// (`file://` or a path), besides https and ssh: `JANUS_WIKI_LOCAL_REMOTES=1`. Only the tests
-    /// set it, to a bare repository of their own.
+    /// Whether the steward's wiki may be kept in sync with, and a project cloned from, a repository
+    /// in a folder on this Mac (`file://` or a path), besides https and ssh:
+    /// `JANUS_WIKI_LOCAL_REMOTES=1`. Only the tests set it, to a repository of their own.
     pub wiki_local_remotes: bool,
     /// The waits the end-to-end tests shorten (`Timers`).
     pub timers: Timers,

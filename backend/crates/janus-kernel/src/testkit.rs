@@ -29,6 +29,7 @@ pub fn kernel(name: &str) -> Arc<Kernel> {
         addr: "127.0.0.1:7878".into(),
         node: "node".into(),
         host_home: home.join("host-home"),
+        local_remotes: true,
     };
     Kernel::new(db, cfg, Box::leak(Box::default()))
 }

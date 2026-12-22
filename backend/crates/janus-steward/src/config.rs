@@ -23,7 +23,4 @@ pub struct StewardConfig {
     /// Where the steward's plans move files to the Trash; empty for the system's, a folder in
     /// tests (`steward::tidy::trash`).
     pub trash_dir: String,
-    /// Whether the wiki's repository may be a folder on this Mac; only in tests
-    /// (`steward::wiki::remote`).
-    pub wiki_local_remotes: bool,
 }

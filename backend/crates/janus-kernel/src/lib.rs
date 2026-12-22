@@ -37,6 +37,9 @@ pub struct Config {
     pub node: String,
     /// The person's own home folder, mirrored into every sandbox's HOME but what is hidden (`host_env`).
     pub host_home: PathBuf,
+    /// Whether a repository the person names may be a folder on this Mac; only in tests
+    /// (`janus_base::git::address`).
+    pub local_remotes: bool,
 }
 
 /// What every part shares: the database, where Janus lives, the files built into it, the

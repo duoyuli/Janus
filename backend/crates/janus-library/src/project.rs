@@ -88,6 +88,15 @@ pub struct ProjectInput {
 pub enum ProjectFrom {
     /// An empty one called `name`.
     New { name: String, into: String },
+    /// A clone of the Git repository at `url`, called as it is (`Library::clone_project`).
+    Git { url: String, into: String },
+}
+
+/// A project as an input makes it, checked and not saved yet.
+pub(crate) struct Checked {
+    pub(crate) project: Project,
+    /// Whether it is new.
+    made: bool,
 }
 
 impl Library {
@@ -153,7 +162,7 @@ impl Library {
     }
 
     /// Refuses folder `dir` when it is a project already, other than project `id`.
-    fn free_folder(&self, dir: &std::path::Path, id: &str) -> Result<()> {
+    pub(crate) fn free_folder(&self, dir: &std::path::Path, id: &str) -> Result<()> {
         match self.project_at(dir).filter(|other| other.id != id) {
             Some(other) => bail!("这个文件夹已经是项目「{}」了", other.name),
             None => Ok(()),
@@ -178,10 +187,47 @@ impl Library {
         })
     }
 
-    /// Save a project, new or changed, and tell the app (`Change::Projects`): one made by another client
-    /// is otherwise not in its list until it reconnects. A new one is told (`Happened::ProjectMade`):
-    /// the steward opens it to drafts.
+    /// Save a project, new or changed. One cloned is saved when its clone is done
+    /// (`clone_project`).
     pub fn save_project(&self, input: &ProjectInput) -> Result<Project> {
+        if matches!(input.from, Some(ProjectFrom::Git { .. })) {
+            bail!("克隆的项目克隆完才保存");
+        }
+        let Checked { project, made } = self.checked_project(input)?;
+        // Made last, so that a project refused leaves nothing behind.
+        let new_folder = Some(std::path::Path::new(&project.path)).filter(|f| input.from.is_some() && !f.exists());
+        if let Some(folder) = new_folder {
+            std::fs::create_dir(folder).with_context(|| format!("建不了文件夹 {}", folder.display()))?;
+        }
+        if let Err(err) = self.keep_project(&project, made) {
+            if let Some(folder) = new_folder {
+                let _ = std::fs::remove_dir(folder);
+            }
+            return Err(err);
+        }
+        Ok(project)
+    }
+
+    /// Write a checked project and tell the app (`Change::Projects`): one made by another client is
+    /// otherwise not in its list until it reconnects. A new one (`made`) is told
+    /// (`Happened::ProjectMade`): the steward opens it to drafts.
+    pub(crate) fn keep_project(&self, project: &Project, made: bool) -> Result<()> {
+        self.k.db.put(project, now_ms())?;
+        self.projects_changed();
+        if made {
+            self.k.tell(Happened::ProjectMade(&project.id));
+        }
+        self.k.tell(Happened::ProjectSaved(&project.id));
+        Ok(())
+    }
+
+    /// Tell the app its projects changed.
+    pub(crate) fn projects_changed(&self) {
+        let _ = self.k.changes.send(janus_kernel::Change::Projects);
+    }
+
+    /// The project `input` asks for: everything in it holds, and nothing is written or made.
+    pub(crate) fn checked_project(&self, input: &ProjectInput) -> Result<Checked> {
         let before = match input.id.as_str() {
             "" => None,
             id => {
@@ -205,10 +251,15 @@ impl Library {
                 Some(path)
             }
             (None, Some(ProjectFrom::New { name, into })) => Some(self.folder_to_make(into, name)?),
+            (None, Some(ProjectFrom::Git { url, into })) => {
+                let url = url.trim();
+                janus_base::git::address(url, self.k.cfg.local_remotes, self.k.language())?;
+                Some(self.folder_to_make(into, janus_base::git::repo_name(url))?)
+            }
             (None, None) if made => bail!("选一个文件夹"),
             (None, None) => None,
         };
-        if let Some(folder) = &folder {
+        if let Some(folder) = folder {
             project.path = folder.to_string_lossy().into();
         }
         if let Some(name) = &input.name {
@@ -243,23 +294,7 @@ impl Library {
             }
             project.keeper = keeper.clone();
         }
-        // Made last, so that a project refused leaves nothing behind.
-        let new_folder = folder.filter(|f| !f.exists());
-        if let Some(folder) = &new_folder {
-            std::fs::create_dir(folder).with_context(|| format!("建不了文件夹 {}", folder.display()))?;
-        }
-        if let Err(err) = self.k.db.put(&project, now_ms()) {
-            if let Some(folder) = &new_folder {
-                let _ = std::fs::remove_dir(folder);
-            }
-            return Err(err);
-        }
-        let _ = self.k.changes.send(janus_kernel::Change::Projects);
-        if made {
-            self.k.tell(Happened::ProjectMade(&project.id));
-        }
-        self.k.tell(Happened::ProjectSaved(&project.id));
-        Ok(project)
+        Ok(Checked { project, made })
     }
 
     /// Delete a digital employee, unless a preset, a project or a Loop still has it: the person puts
@@ -277,7 +312,7 @@ impl Library {
     /// deletes itself when it finds its project gone (`create_loop`).
     pub fn delete_project(&self, id: &str) -> Result<()> {
         self.k.db.delete_config(ConfigKind::Project, id)?;
-        let _ = self.k.changes.send(janus_kernel::Change::Projects);
+        self.projects_changed();
         self.k.tell(Happened::ProjectGone(id));
         Ok(())
     }

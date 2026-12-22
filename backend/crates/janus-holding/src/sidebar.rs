@@ -11,6 +11,7 @@ use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::wire_enum;
 use janus_kernel::records::{RecordHead, RecordsDb};
+use janus_library::clone::CloneRow;
 use janus_model::loops::LoopGlance;
 use janus_model::record::status::RecordStatus;
 use serde::Serialize;
@@ -26,6 +27,8 @@ const OF_LIST: usize = 30;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sidebar {
+    /// The projects on their way from a Git repository, and those that did not come.
+    pub cloning: Vec<CloneRow>,
     /// The projects, the newest first.
     pub projects: Vec<ProjectRow>,
     /// The temporary chats, and how many more there are.
@@ -178,6 +181,7 @@ impl Holding {
             of.filter(|h| self.working(&h.id, h.owner, h.status, &busy)).count()
         };
         Ok(Sidebar {
+            cloning: self.library.clone_rows(lang)?,
             projects: projects
                 .iter()
                 .map(|(p, picked)| {

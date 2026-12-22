@@ -39,12 +39,16 @@ async fn status(req: reqwest::RequestBuilder) -> StatusCode {
 }
 
 /// What reads or changes the person's most private things: the steward, what agents reach, the
-/// credentials an editor shows, a published page's address, a reported problem's logs.
+/// credentials an editor shows, their folders, a published page's address, a reported problem's
+/// logs.
 const PRIVATE: &[(Method, &str)] = &[
     (Method::GET, "/api/inbox"),
     (Method::GET, "/api/setup"),
     (Method::POST, "/api/setup/agents"),
     (Method::GET, "/api/setup-status"),
+    // Makes folders in the person's own, and fetches into them.
+    (Method::POST, "/api/setup/projects"),
+    (Method::DELETE, "/api/setup/clones/w1"),
     (Method::GET, "/api/steward"),
     (Method::PUT, "/api/steward/settings"),
     (Method::POST, "/api/steward/connect"),

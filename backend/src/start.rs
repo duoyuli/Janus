@@ -144,6 +144,7 @@ pub async fn main() -> Result<()> {
             addr: settings.addr.clone(),
             node: settings.node.clone(),
             host_home: settings.host_home.clone(),
+            local_remotes: settings.wiki_local_remotes,
         },
         sessions: janus_session::SessionsConfig {
             stall_after: janus_session::config::STALL_AFTER,
@@ -169,13 +170,13 @@ pub async fn main() -> Result<()> {
             mail_url: settings.mail_url.clone(),
             apple_helper: settings.apple_helper.clone(),
             trash_dir: settings.trash_dir.clone(),
-            wiki_local_remotes: settings.wiki_local_remotes,
         },
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
     app.recover()?;
     app.library.sync_seeds()?;
+    app.library.settle_clones()?;
     app.sessions.reset_stale_checks()?;
     app.sessions.check_outdated_agents()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.

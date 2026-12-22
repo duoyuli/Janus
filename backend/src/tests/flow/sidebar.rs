@@ -166,3 +166,42 @@ async fn the_records_page_together() {
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A project from a Git repository is answered at once with its clone, which the sidebar lists until
+/// the project is there; each step reaches the app as a change of its projects.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cloned_project_is_in_the_sidebar_from_the_start() {
+    let h = harness("sidebar-clone", &[("lead", false), ("m1", true)], json!({}));
+    let (of, into) = (h.dir.join("remote/calc"), h.dir.join("code"));
+    std::fs::create_dir_all(&of).unwrap();
+    std::fs::create_dir_all(&into).unwrap();
+    std::fs::write(of.join("a.txt"), "a").unwrap();
+    janus_base::testkit::git(&of, &["init", "-q"]);
+    janus_base::testkit::git(&of, &["add", "a.txt"]);
+    janus_base::testkit::git(&of, &["commit", "-qm", "a"]);
+    let ask = |url: String| json!({ "from": { "git": { "url": url, "into": into } }, "who": { "agent": "fake" } });
+
+    let mut heard = h.app.k.changes.subscribe();
+    let clone = post_ok(&h, "/api/setup/projects?lang=zh", ask(format!("file://{}", of.display()))).await;
+    let id = clone["cloning"]["id"].as_str().unwrap().to_string();
+    assert_eq!((&clone["cloning"]["name"], &clone["cloning"]["state"]), (&json!("calc"), &json!("cloning")));
+    let there = settle(&h.app, Duration::from_secs(30), || {
+        h.app.library.find_project(&id).unwrap().is_some() && h.app.library.cloning().is_empty()
+    })
+    .await;
+    assert!(there, "the project comes");
+    let sidebar = read(&h, "/api/sidebar?lang=zh").await;
+    assert_eq!((&sidebar["cloning"], &at(&sidebar, "projects", &id)["name"]), (&json!([]), &json!("calc")));
+    let told =
+        std::iter::from_fn(|| heard.try_recv().ok()).filter(|c| matches!(c, janus_kernel::Change::Projects)).count();
+    assert!(told >= 2, "the start and the end are told: {told}");
+
+    let gone = post_ok(&h, "/api/setup/projects?lang=zh", ask("file:///nowhere/gone.git".into())).await;
+    let id = gone["cloning"]["id"].as_str().unwrap().to_string();
+    assert!(settle(&h.app, Duration::from_secs(30), || h.app.library.cloning().is_empty()).await);
+    let sidebar = read(&h, "/api/sidebar?lang=zh").await;
+    let row = at(&sidebar, "cloning", &id);
+    assert_eq!((&row["state"], &row["line"]), (&json!("failed"), &json!("没克隆下来")), "{row}");
+    assert!(row["why"].as_str().is_some_and(|w| w.contains("gone")), "{row}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

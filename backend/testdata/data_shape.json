@@ -245,6 +245,23 @@
       "who",
       "who.preset"
     ],
+    "project_clone": [
+      "failure",
+      "failure.said",
+      "project",
+      "project.aboutYou",
+      "project.id",
+      "project.keeper",
+      "project.keeper.agent",
+      "project.name",
+      "project.path",
+      "project.readCommits",
+      "project.sharedContext",
+      "project.who",
+      "project.who.preset",
+      "startedAt",
+      "url"
+    ],
     "preset": [
       "id",
       "lead",

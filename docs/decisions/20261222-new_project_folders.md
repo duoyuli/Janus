@@ -3,7 +3,7 @@
 - 状态：已采纳（accepted），记录于 2026-12-22。用户看过原型后确认新建项目有三种来源：已有的文件夹、克隆 Git 仓库、新建空文件夹。
 - 信任边界：扩大。Janus 第一次按用户的选择在用户的目录里建文件夹，并多了一个下载来源：用户填的 Git 仓库。
 - 扩展：[ADR：先有项目，再选一个人或几个人来做](20261222-projects.md)。
-- 相关文档：[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from)、[安全边界：工作目录访问](../operations/20261031-security.md#workdir_access)。
+- 相关文档：[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from)、[安全边界：克隆用户的仓库](../operations/20261213-security_sources.md#project_clone)、[安全边界：工作目录访问](../operations/20261031-security.md#workdir_access)。
 
 ## 背景
 

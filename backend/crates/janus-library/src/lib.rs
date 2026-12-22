@@ -15,6 +15,7 @@
 use crate::store::LibraryDb;
 pub mod api;
 pub mod artifacts;
+pub mod clone;
 mod deliver;
 pub mod employee;
 pub mod loops;
@@ -70,6 +71,8 @@ pub(crate) struct LibraryState {
     lock: tokio::sync::Mutex<()>,
     /// How preparing each MCP server went, by item id, since this service started.
     pub(crate) warm: std::sync::Mutex<HashMap<String, Warming>>,
+    /// The clones going on, by id: dropping one's sender stops it (`clone`).
+    pub(crate) clones: std::sync::Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>>,
 }
 
 /// Preparing one MCP server: how it stands, and the task doing it, which deleting the server

@@ -39,6 +39,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         // Typed structs of the parts above, which read them back themselves.
         ConfigKind::Resource
         | ConfigKind::LibrarySource
+        | ConfigKind::ProjectClone
         | ConfigKind::Loop
         | ConfigKind::Meta
         | ConfigKind::Steward
