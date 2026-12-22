@@ -26,7 +26,7 @@ struct GuideSheet: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(L.text("先看看 Janus 怎么干活")).font(.strong)
                             Text(L.text("两分钟，用演示数据走一遍：管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。不连模型，也不碰你的东西。"))
-                                .font(.note).foregroundStyle(.secondary)
+                                .font(.note).foregroundStyle(Color.dim)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -34,17 +34,18 @@ struct GuideSheet: View {
                             store.closeGuide()
                             stores.startTour()
                         }
+                        .buttonStyle(.line)
                     }
                 }
                 Text(L.text("最快的配法：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。"))
                     .fixedSize(horizontal: false, vertical: true)
                 AgentSetupLine(store: store)
                 Text(L.text("配置时保持 Janus 开着。想自己配，在「设置 › Agent」里添加 Agent；想再看这一页，在「设置 › 关于 › 新手引导」。"))
-                    .font(.fine).foregroundStyle(.secondary)
+                    .font(.fine).foregroundStyle(Color.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
-            Button(L.text("自己来配")) { store.closeGuide() }
+            Button(L.text("自己来配")) { store.closeGuide() }.buttonStyle(.line)
             Spacer(minLength: 0)
             Button(L.text("复制这句话")) {
                 store.copySetupLine()
@@ -68,12 +69,8 @@ private struct GuideLanguage: View {
         let picked = Binding<AppLanguage>(
             get: { L.serverLanguage == "en" ? .english : .chinese },
             set: { language in Task { await store.chooseLanguage(language) } })
-        Picker(selection: picked) {
-            Text(verbatim: "中文").tag(AppLanguage.chinese)
-            Text(verbatim: "English").tag(AppLanguage.english)
-        } label: {
-            Text(verbatim: "中文 / English")
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        // Each language in its own words, whichever is on.
+        Segmented([AppLanguage.chinese, .english], selection: picked, label: "中文 / English") { $0 == .chinese ? "中文" : "English" }
+            .fixedSize()
     }
 }
