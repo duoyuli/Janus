@@ -5,10 +5,9 @@ sidecar (backend/testdata/fake_pi.py), on a server of its own."""
 import json
 import os
 
-from app import drawn
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import ask, call, same_view, stand_in_sidecar
+from scenarios.steward import ask, call, press, same_view, shot, stand_in_sidecar
 
 PROBE = "janus-shell-probe"
 
@@ -22,7 +21,6 @@ def steward_shell(ctx, c):
 
 def run(ctx, c):
     stand_in_sidecar(ctx.home, ctx.python)
-    app = ctx.app
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     tools_given = lambda: [t["name"] for t in json.load(open(os.path.join(ctx.home, "tmp", "steward", "start.json")))["tools"]]
     marker = os.path.join(ctx.path("steward-shell"), "ran.txt")
@@ -36,8 +34,7 @@ def run(ctx, c):
     c(shell["on"] and "你的账号" in shell["note"] and "一调用就执行" in shell["note"] and "不能撤销" in shell["note"],
       f"「设置 › 管家」的 Shell 一栏默认打开，写明以你的账号运行、一调用就执行、不能撤销（{shell['label']}）")
     same_view(ctx, "应用的 Shell 一栏和服务端一致", lambda a: a["setup"]["shell"])
-    app.do("open settings:steward-shell", "shot steward-shell-settings")
-    c(drawn(app.picture("steward-shell-settings")), "应用：设置 › 管家的 Shell 一栏画出来了（steward-shell-settings.png）")
+    shot(ctx, c, "steward-shell-settings", "应用：设置 › 管家的 Shell 一栏画出来了（steward-shell-settings.png）", "open settings:steward-shell")
 
     # The conversation runs two commands, one of them a script; the reply has their output, the
     # activity only the commands, each on one line, and the reply one chip for both.
@@ -63,11 +60,10 @@ def run(ctx, c):
     c(whole == [script], f"操作记录里那条脚本，鼠标停上去是整段命令：{whole}")
     st = same_view(ctx, "应用的对话和操作记录和服务端一致", lambda a: (a["messages"], a["activity"]))
     c(st["steward"]["messages"][-1]["kept"][0]["label"] == "Shell", "应用的回答下面也是这一行")
-    app.do("open steward", "steward-page conversation", "shot steward-shell-reply")
-    c(drawn(app.picture("steward-shell-reply")), "应用：带着 Shell 那一行的回答画出来了（steward-shell-reply.png）")
+    shot(ctx, c, "steward-shell-reply", "应用：带着 Shell 那一行的回答画出来了（steward-shell-reply.png）", "open steward", "steward-page conversation")
 
     # Off in Settings › 管家: the next turn has no shell, and a call is refused without running.
-    app.do("steward-shell off")
+    press(ctx, "steward-shell off", "PUT", "/api/steward/settings", {"shell": False})
     wait(lambda: not server()["setup"]["shell"]["on"], "设置里关掉了 Shell", 30)
     same_view(ctx, "应用里 Shell 一栏关掉了", lambda a: a["setup"]["shell"])
     ask(ctx, call("shell", {"command": f"touch '{marker}'"}))

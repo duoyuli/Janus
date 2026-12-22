@@ -6,13 +6,102 @@ of their servers on the loopback (backend/testdata/fake_connector.py, `JANUS_CON
 import json
 import os
 import subprocess
+import urllib.request
 
-from app import drawn
-from lib import ROOT, wait
+from lib import ROOT, ApiError, wait
 from scenarios import scenario
-from scenarios.steward import stand_in_sidecar
+from scenarios.steward import press, same_view, shot, stand_in_sidecar
 
 FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
+
+
+class ConnectSheet:
+    """The sheet that connects an account to the steward: the app's, told by its commands and read
+    back as it is; without an app (`--no-app`), the same requests made from here, a step at a time,
+    in the shape the app writes its sheet in."""
+
+    def __init__(self, ctx):
+        self.ctx, self.app, self.s = ctx, ctx.app, None
+
+    def until(self, what, want, *lines):
+        """The sheet after `lines`, once it is as `want` waits for (its step, its connection as the
+        server said)."""
+        if self.app:
+            return self.app.until(lambda s: s.get("stewardConnect") is not None and want(s["stewardConnect"]), what, *lines)["stewardConnect"]
+        self.do(*lines)
+
+        def there():
+            if self.s["flow"]:
+                self.s["flow"] = self.ctx.api("GET", f"/api/steward/connect/{self.s['flow']['flow']}")
+            s = self.state()
+            return s if want(s) else None
+        return wait(there, what)
+
+    def do(self, *lines):
+        """The sheet after `lines`; None once it closed."""
+        if self.app:
+            return self.app.do(*lines)["stewardConnect"]
+        for line in lines:
+            cmd, _, arg = line.partition(" ")
+            if cmd == "steward-connect":
+                presets = self.ctx.api("GET", "/api/steward?lang=zh")["setup"]["presets"]
+                self.s = {"preset": next(p for p in presets if p["preset"] == arg), "at": 0, "flow": None, "preview": None, "error": None, "typed": {}}
+            elif cmd == "steward-connect-set":
+                field, _, value = arg.partition(" ")
+                self.s["typed"][field] = value
+            elif cmd == "steward-connect-login":
+                # The browser: the stand-in's page approves at once and comes back to Janus.
+                url = self.ask("POST", "/login")["url"]
+                urllib.request.urlopen(url, timeout=30).read()
+            elif cmd == "steward-connect-allow":
+                self.ask("PUT", "", {"allow": True})
+            elif cmd == "steward-connect-next":
+                self.next()
+            elif cmd == "steward-connect-cancel":
+                self.ask("DELETE", "")
+                self.s = None
+        return self.state() if self.s else None
+
+    def ask(self, method, path, body=None):
+        """One request about this connection; what it answers of the connection is kept, a refusal
+        is the sheet's error (and None)."""
+        self.s["error"] = None
+        try:
+            r = self.ctx.api(method, f"/api/steward/connect/{self.s['flow']['flow']}{path}", body, timeout=120)
+        except ApiError as e:
+            self.s["error"] = e.text
+            return None
+        if "flow" in r:
+            self.s["flow"] = r
+        return r
+
+    def step(self):
+        return self.s["preset"]["steps"][self.s["at"]]["key"]
+
+    def state(self):
+        flow = self.s["flow"]
+        signed = bool(flow) and flow["signed"] == "done"
+        return {"step": self.step(), "flow": flow, "preview": self.s["preview"], "error": self.s["error"], "want": ((flow or {}).get("want") or {}).get("text"),
+                "ready": signed if self.step() in ("login", "check", "allow", "password") else self.step() != "preview" or self.s["preview"] is not None}
+
+    def next(self):
+        """The main button: begin, give what was typed, preview on the way to the preview, save on
+        the last step."""
+        s, typed = self.s, self.s["typed"]
+        if s["flow"] is None:
+            body = {"preset": s["preset"]["preset"], **({"url": typed["url"]} if "url" in typed else {})}
+            s["flow"] = self.ctx.api("POST", "/api/steward/connect", body, timeout=60)
+        elif self.step() == "password" and s["flow"]["signed"] != "done":
+            self.ask("PUT", "", {"address": typed["address"], "password": typed["password"]})
+            if s["error"] or s["flow"]["signed"] != "done":
+                return
+        if s["at"] == len(s["preset"]["steps"]) - 1:
+            if self.ask("POST", "/finish", {}) is not None:
+                self.s = None
+            return
+        s["at"] += 1
+        if self.step() == "preview":
+            s["preview"] = self.ask("POST", "/preview", {})
 
 
 @scenario("connectors", own=True, budget=60)
@@ -32,47 +121,38 @@ def connectors(ctx, c):
 
 def run(ctx, c, base, log):
     stand_in_sidecar(ctx.home, ctx.python)
-    app = ctx.app
+    app, connect = ctx.app, ConnectSheet(ctx)
+    sheet = connect.until
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
 
     def source(view, name):
         return next((s for s in view["sources"] if s["name"] == name), None)
 
-    def same_card(what, name, want, *lines):
-        """Until the app shows source `name`'s card as the server does, and it is what `want` waits for."""
-        def ok(st):
-            mine = st.get("steward") and source(st["steward"], name)
-            theirs = source(server(), name)
-            return mine is not None and want(mine["connector"]) and mine["connector"] == theirs["connector"]
-        return source(app.until(ok, what, *lines)["steward"], name)
-
-    def sheet(what, want, *lines):
-        """Until the connect sheet is as `want` waits for (its step, its connection as the server said)."""
-        return app.until(lambda s: s.get("stewardConnect") is not None and want(s["stewardConnect"]), what, *lines)["stewardConnect"]
+    def same_card(what, name, want):
+        """Source `name`'s card once the app shows it as the server does, and it is what `want` waits for."""
+        st = same_view(ctx, what, lambda a: source(a, name), want=lambda card: card is not None and want(card["connector"]))
+        return source(st["steward"], name)
 
     ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-connectors-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
     # Who the person is: a name of their own, saved as the settings card does.
-    app.do("steward-privacy " + json.dumps({"me": ["Alex Chen"]}))
-    privacy = app.until(lambda s: s.get("steward") and s["steward"]["setup"]["privacy"]["me"]
-                        and s["steward"]["setup"]["privacy"] == server()["setup"]["privacy"],
-                        "应用的隐私设置和服务端一致")["steward"]["setup"]["privacy"]
+    press(ctx, "steward-privacy " + json.dumps({"me": ["Alex Chen"]}), "PUT", "/api/steward/privacy", {"me": ["Alex Chen"]})
+    privacy = same_view(ctx, "应用的隐私设置和服务端一致", lambda a: a["setup"]["privacy"], want=lambda p: p["me"])["steward"]["setup"]["privacy"]
     c([m["text"] for m in privacy["me"]] == ["Alex Chen"] and not privacy["me"][0]["auto"],
       "「管家认得的你」：自己加的名字存上了")
-    app.do("open settings:privacy", "shot steward-privacy")
-    c(drawn(app.picture("steward-privacy")), "应用：设置 › 管家里的「你是谁」画出来了（steward-privacy.png）")
+    shot(ctx, c, "steward-privacy", "应用：设置 › 管家里的「你是谁」画出来了（steward-privacy.png）", "open settings:privacy")
 
     # Closed half-way, once signed in to GitHub: no source, no token kept, the sign-in gone.
     sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
     sheet("到了 GitHub 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None, "steward-connect-next")
     flow = sheet("GitHub 授权回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")["flow"]["flow"]
-    st = app.do("steward-connect-cancel")
+    closed = connect.do("steward-connect-cancel")
     secrets = os.path.join(ctx.home, "data", "secrets", "steward")
     tokens = [f for d, _, fs in os.walk(secrets) for f in (os.path.join(d, n) for n in fs) if "refresh_token" in open(f).read()]
     code, said = ctx.api_error("GET", f"/api/steward/connect/{flow}")
-    c(st["stewardConnect"] is None and server()["sources"] == [] and tokens == [] and code == 400 and "过期" in said,
+    c(closed is None and server()["sources"] == [] and tokens == [] and code == 400 and "过期" in said,
       f"授权后关上表单：应用里没有表单，服务端没有信息源，密钥目录里没有令牌，这次连接没了（{code}：{said[:40]}）")
 
     # GitHub in the browser with Janus's own app: what it reads first, the preview, then connected.
@@ -80,27 +160,21 @@ def run(ctx, c, base, log):
     c(presets == ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"],
       f"添加菜单里有 GitHub、Gmail、Notion、这台 Mac 上的日历、提醒事项、备忘录和自己的服务器（{presets}）")
     st = sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
-    app.do("shot steward-connect-about")
-    c(drawn(app.picture("steward-connect-about")), "应用：连接 GitHub 先说明会读什么（steward-connect-about.png）")
+    shot(ctx, c, "steward-connect-about", "应用：连接 GitHub 先说明会读什么（steward-connect-about.png）")
     st = sheet("到了 GitHub 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None, "steward-connect-next")
     c(st["flow"]["signed"] == "needed" and st["flow"]["login"] == "oauth" and not st["ready"], "开始连接：等在浏览器里授权，不能往下走")
-    app.do("shot steward-connect-github")
-    c(st["flow"]["loginLine"] == "在浏览器里登录 GitHub" and drawn(app.picture("steward-connect-github")),
-      "应用：登录按钮写「在浏览器里登录 GitHub」（steward-connect-github.png）")
+    c(st["flow"]["loginLine"] == "在浏览器里登录 GitHub", "登录按钮写「在浏览器里登录 GitHub」")
+    shot(ctx, c, "steward-connect-github", "应用：GitHub 登录的一步画出来了（steward-connect-github.png）")
     st = sheet("GitHub 授权回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")
     c(st["flow"]["account"] == "@wanglei" and st["ready"], "浏览器授权后回到本机：表单写着登录的账号 @wanglei")
-    app.do("shot steward-connect-login")
-    c(drawn(app.picture("steward-connect-login")), "应用：GitHub 授权过的一步画出来了（steward-connect-login.png）")
+    shot(ctx, c, "steward-connect-login", "应用：GitHub 授权过的一步画出来了（steward-connect-login.png）")
     st = sheet("到了想收什么", lambda s: s["step"] == "want", "steward-connect-next")
     c(st["want"] and st["want"] == st["flow"]["want"]["default"], f"「想收什么」先填着 GitHub 默认的一段话（{st['want']}）")
-    app.do("shot steward-connect-want")
-    c(drawn(app.picture("steward-connect-want")), "应用：填想收什么的一步画出来了（steward-connect-want.png）")
+    shot(ctx, c, "steward-connect-want", "应用：填想收什么的一步画出来了（steward-connect-want.png）")
     st = sheet("预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
     c("收进 2，跳过 3" in st["preview"]["line"], f"预览按现在的设置算：收进 2，跳过 3（{st['preview']['line']}）")
-    app.do("shot steward-connect-preview")
-    c(drawn(app.picture("steward-connect-preview")), "应用：预览画出来了（steward-connect-preview.png）")
-    st = app.do("steward-connect-next")
-    c(st["stewardConnect"] is None, "连上了：表单关上")
+    shot(ctx, c, "steward-connect-preview", "应用：预览画出来了（steward-connect-preview.png）")
+    c(connect.do("steward-connect-next") is None, "连上了：表单关上")
 
     gh = same_card("GitHub 的卡片收完第一遍", "GitHub", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = gh["connector"]
@@ -108,26 +182,24 @@ def run(ctx, c, base, log):
       f"卡片写今天收进的条数，跳过的 3 条各写着原因（{card['today']['line']}）")
     c([r["title"] for r in card["recent"]] == ["Fix race in session pool", "Add the Gmail connector"]
       and card["recent"][0]["link"].endswith("/pull/482"), "收进来的条目带着链接")
-    app.do("steward-source-open " + gh["id"], "steward-skipped " + gh["id"], "shot steward-connector-card")
-    c(drawn(app.picture("steward-connector-card")), "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）")
+    shot(ctx, c, "steward-connector-card", "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）", "steward-source-open " + gh["id"], "steward-skipped " + gh["id"])
     # How often it is collected, picked on the card: Gmail's and GitHub's 5 minutes until changed,
     # the card's line and the accounts' heading saying so.
     c(card["every"]["every"] == "5m" and card["status"]["line"].endswith(" · 每 5 分钟收一次"),
       f"GitHub 的卡片上写着每 5 分钟收一次（{card['status']['line']}）")
-    app.do("steward-source " + gh["id"] + ' {"every": "1h"}')
+    press(ctx, "steward-source " + gh["id"] + ' {"every": "1h"}', "PUT", "/api/steward/sources/" + gh["id"], {"every": "1h"})
     gh = same_card("GitHub 改成每小时收一次", "GitHub", lambda k: k["every"]["every"] == "1h")
     card = gh["connector"]
     c(card["status"]["line"].endswith(" · 每小时收一次"), f"改了以后卡片上写着每小时收一次（{card['status']['line']}）")
     accounts = server()["setup"]["parts"][2]
     c(accounts["how"] == "GitHub 每小时看一遍；只请求读的权限", f"「账号」一行按卡片上选的写（{accounts['how']}）")
-    mine = app.until(lambda s: s.get("steward") and s["steward"]["setup"]["parts"][2]["how"] == accounts["how"],
-                     "应用的「账号」一行和服务端一致")
-    c(mine, "应用：「账号」一行跟着改了")
-    app.do("shot steward-connector-every")
-    c(drawn(app.picture("steward-connector-every")), "应用：GitHub 卡片上的「多久收一次」画出来了（steward-connector-every.png）")
+    if app:
+        same_view(ctx, "应用的「账号」一行和服务端一致", lambda a: a["setup"]["parts"][2]["how"])
+        c(True, "应用：「账号」一行跟着改了")
+    shot(ctx, c, "steward-connector-every", "应用：GitHub 卡片上的「多久收一次」画出来了（steward-connector-every.png）")
     want = card["want"]["text"]
     first = card["today"]["skipped"][0]
-    app.do("steward-collect-kind " + gh["id"])
+    press(ctx, "steward-collect-kind " + gh["id"], "POST", f"/api/steward/sources/{gh['id']}/collect-kind", {"key": first["key"]})
     gh = same_card("跳过的一条改成以后收", "GitHub", lambda k: k["want"]["text"] != want)
     added = f"像「{first['title']}」这类也要收（之前因为「{first['reason']}」跳过了）。"
     c(gh["connector"]["want"]["text"].endswith(added) and first["title"] not in [r["title"] for r in gh["connector"]["today"]["skipped"]],
@@ -147,13 +219,12 @@ def run(ctx, c, base, log):
     refused = st["flow"]["problem"]
     c("应用专用密码" in refused["fix"] and refused["actions"][0]["to"]["kind"] == "link" and st["step"] == "password",
       f"密码错：表单说要用应用专用密码、给出生成它的链接，停在这一步（{refused}）")
-    app.do("shot steward-connect-password")
-    c(drawn(app.picture("steward-connect-password")), "应用：填应用专用密码的一步画出来了（steward-connect-password.png）")
+    shot(ctx, c, "steward-connect-password", "应用：填应用专用密码的一步画出来了（steward-connect-password.png）")
     st = sheet("密码对了", lambda s: s["step"] == "want", "steward-connect-set password abcd efgh ijkl mnop", "steward-connect-next")
     c(st["flow"]["account"] == "me@example.com" and "me@example.com" in st["flow"]["signedLine"], "密码对了：往下走，写着连上的邮箱")
     st = sheet("Gmail 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
     c("收进 2，跳过 2" in st["preview"]["line"], f"Gmail 预览：收进 2，跳过 2（{st['preview']['line']}）")
-    c(app.do("steward-connect-next")["stewardConnect"] is None, "Gmail 连上了：表单关上")
+    c(connect.do("steward-connect-next") is None, "Gmail 连上了：表单关上")
     gm = same_card("Gmail 的卡片收完第一遍", "Gmail", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = gm["connector"]
     c(card["today"]["line"] == "今天收进 2 条" and any("GitHub" in r["reason"] for r in card["today"]["skipped"]),
@@ -166,7 +237,7 @@ def run(ctx, c, base, log):
     st = sheet("Notion 登录回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")
     c(st["ready"], "浏览器登录后回到本机，表单可以往下走")
     sheet("Notion 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next", "steward-connect-next")
-    c(app.do("steward-connect-next")["stewardConnect"] is None, "Notion 连上了：表单关上")
+    c(connect.do("steward-connect-next") is None, "Notion 连上了：表单关上")
     notion = same_card("Notion 的卡片收完第一遍", "Notion", lambda k: k["status"]["kind"] == "ok" and k["recent"])
     c(notion["connector"]["recent"], f"Notion 收进了页面（{[r['title'] for r in notion['connector']['recent']]}）")
 
@@ -178,10 +249,9 @@ def run(ctx, c, base, log):
     tools = {t["name"]: t for t in st["flow"]["tools"]}
     locked = [n for n, t in tools.items() if not t.get("readOnly")]
     c(locked and not any(tools[n]["on"] for n in locked), f"没标只读的工具勾不上（{locked}）")
-    app.do("shot steward-connect-tools")
-    c(drawn(app.picture("steward-connect-tools")), "应用：选工具的一步画出来了（steward-connect-tools.png）")
+    shot(ctx, c, "steward-connect-tools", "应用：选工具的一步画出来了（steward-connect-tools.png）")
     sheet("自己的服务器：怎么用", lambda s: s["step"] == "use", "steward-connect-next")
-    c(app.do("steward-connect-next")["stewardConnect"] is None, "自己的服务器连上了：表单关上")
+    c(connect.do("steward-connect-next") is None, "自己的服务器连上了：表单关上")
     own = [s for s in server()["sources"] if s.get("connector") and s["connector"]["status"]["kind"] == "lookup"]
     c(len(own) == 1, "自己的服务器只查不收")
     mine = same_card("自己的服务器的卡片", own[0]["name"], lambda k: k["status"]["kind"] == "lookup")
@@ -190,23 +260,19 @@ def run(ctx, c, base, log):
       f"应用：自己的服务器的卡片上有「也收」开关，关着（{use}）")
     # The switch turned on, as the card's toggle does: collected from by what it wants; then off again.
     own_id = own[0]["id"]
-    app.do("steward-source-open " + own_id)
-    app.do("steward-source " + own_id + ' {"uses": "collect"}')
+    press(ctx, ["steward-source-open " + own_id, "steward-source " + own_id + ' {"uses": "collect"}'], "PUT", "/api/steward/sources/" + own_id, {"uses": "collect"})
     mine = same_card("自己的服务器切到也收", own[0]["name"], lambda k: k["use"]["collect"] and k["status"]["kind"] != "lookup")
     c(mine["connector"]["want"] and mine["connector"]["want"]["text"], f"切到也收后卡片上能改「想收什么」（{mine['connector']['want']}）")
-    app.do("scroll-end")
-    app.do("shot steward-connector-use")
-    c(drawn(app.picture("steward-connector-use")), "应用：打开了「也收」的卡片画出来了（steward-connector-use.png）")
-    app.do("steward-source " + own_id + ' {"uses": "lookup"}')
+    shot(ctx, c, "steward-connector-use", "应用：打开了「也收」的卡片画出来了（steward-connector-use.png）", "scroll-end")
+    press(ctx, "steward-source " + own_id + ' {"uses": "lookup"}', "PUT", "/api/steward/sources/" + own_id, {"uses": "lookup"})
     mine = same_card("自己的服务器切回只查", own[0]["name"], lambda k: not k["use"]["collect"] and k["status"]["kind"] == "lookup")
     c(mine["connector"]["want"] is None, "切回只查后不再显示「想收什么」")
 
     # Signing GitHub out: its card says to sign in again, what it collected stays.
-    app.do("steward-sign-out " + gh["id"])
+    press(ctx, "steward-sign-out " + gh["id"], "POST", f"/api/steward/sources/{gh['id']}/sign-out")
     gh = same_card("GitHub 退出登录", "GitHub", lambda k: k["status"]["kind"] == "login")
     c(gh["connector"]["status"]["line"].startswith("登录已失效"), f"退出后卡片说需要登录（{gh['connector']['status']['line']}）")
-    app.do("open steward", "steward-page sources", "shot steward-connectors")
-    c(drawn(app.picture("steward-connectors")), "应用：四个连接的卡片画出来了（steward-connectors.png）")
+    shot(ctx, c, "steward-connectors", "应用：四个连接的卡片画出来了（steward-connectors.png）", "open steward", "steward-page sources")
 
     # The app password went nowhere but Gmail's sign-in file.
     secrets = os.path.join(ctx.home, "data", "secrets")

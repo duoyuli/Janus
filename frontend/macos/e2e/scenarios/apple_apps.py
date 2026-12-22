@@ -6,9 +6,9 @@ import json
 import os
 import time
 
-from app import drawn
 from scenarios import scenario
-from scenarios.steward import stand_in_sidecar
+from scenarios.connectors import ConnectSheet
+from scenarios.steward import same_view, shot, stand_in_sidecar
 
 FAKE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "backend", "testdata", "fake_apple.py")
 H = 3600 * 1000
@@ -52,7 +52,8 @@ def apple_apps(ctx, c):
 
 def run(ctx, c, file, now):
     stand_in_sidecar(ctx.home, ctx.python)
-    app = ctx.app
+    connect = ConnectSheet(ctx)
+    sheet = connect.until
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     asked = lambda: open(file + ".log").read() if os.path.exists(file + ".log") else ""
 
@@ -60,14 +61,8 @@ def run(ctx, c, file, now):
         return next((s for s in view["sources"] if s["name"] == name), None)
 
     def same_card(what, name, want):
-        def ok(st):
-            mine = st.get("steward") and source(st["steward"], name)
-            theirs = source(server(), name)
-            return mine is not None and want(mine["connector"]) and mine["connector"] == theirs["connector"]
-        return source(app.until(ok, what)["steward"], name)
-
-    def sheet(what, want, *lines):
-        return app.until(lambda s: s.get("stewardConnect") is not None and want(s["stewardConnect"]), what, *lines)["stewardConnect"]
+        st = same_view(ctx, what, lambda a: source(a, name), want=lambda card: card is not None and want(card["connector"]))
+        return source(st["steward"], name)
 
     ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-apple-0123456789"})
@@ -86,22 +81,20 @@ def run(ctx, c, file, now):
     st = sheet("到了允许访问的一步", lambda s: s["step"] == "allow" and s["flow"] is not None, "steward-connect-next")
     c(st["flow"]["login"] == "system" and st["flow"]["signed"] == "needed" and not st["ready"] and not asked(),
       "允许访问：点按钮之前不问 macOS，不能往下走")
-    app.do("shot steward-allow-calendar")
-    c(st["flow"]["allow"]["line"] == "允许 Janus 读日历…" and drawn(app.picture("steward-allow-calendar")),
-      "应用：按钮写「允许 Janus 读日历…」（steward-allow-calendar.png）")
+    c(st["flow"]["allow"]["line"] == "允许 Janus 读日历…", "按钮写「允许 Janus 读日历…」")
+    shot(ctx, c, "steward-allow-calendar", "应用：允许访问的一步画出来了（steward-allow-calendar.png）")
     st = sheet("macOS 允许了", lambda s: s["flow"]["signed"] == "done", "steward-connect-allow")
     c(st["ready"] and "macOS 已允许" in st["flow"]["signedLine"] and asked().count("calendar allow") == 1,
       f"点了以后问了 macOS 一次，表单写「{st['flow']['signedLine']}」")
     st = sheet("日历的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
     c(st["preview"]["line"] == "过去一天和之后两周：收进 2" and not st["preview"]["skipped"],
       f"预览按固定的规则读：收进 2，节假日不收也不列出来（{st['preview']['line']}）")
-    c(app.do("steward-connect-next")["stewardConnect"] is None, "日历连上了：表单关上")
+    c(connect.do("steward-connect-next") is None, "日历连上了：表单关上")
     cal = same_card("日历的卡片收完第一遍", "日历", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = cal["connector"]
     c(card["today"]["line"] == "今天收进 2 条" and not card["today"]["skipped"] and not card["canSignOut"] and "隐私与安全性 › 日历" in card["revoke"],
       f"卡片写今天收进 2 条，没有退出登录，收回授权去系统设置（{card['today']['line']}）")
-    st = app.until(lambda s: s.get("steward") is not None and s["steward"]["setup"]["parts"] == server()["setup"]["parts"],
-                   "应用的添加菜单跟上服务端", "open steward")
+    st = same_view(ctx, "应用的添加菜单跟上服务端", lambda a: a["setup"]["parts"])
     part = st["steward"]["setup"]["parts"][1]
     apple = part["items"]
     c([(i["preset"], i["added"]) for i in apple[1:]] == [("calendar", True), ("reminders", False), ("notes", False)]
@@ -116,16 +109,14 @@ def run(ctx, c, file, now):
     denied = st["flow"]["problem"]
     c("自动化 › Janus" in denied["fix"] and allow["settings"] and allow["line"] == "再检查一次" and not st["ready"],
       f"macOS 不允许：表单说去哪里打开，给出打开系统设置的按钮（{denied}）")
-    app.do("shot steward-allow-denied")
-    c(drawn(app.picture("steward-allow-denied")), "应用：被拒绝的一步画出来了（steward-allow-denied.png）")
+    shot(ctx, c, "steward-allow-denied", "应用：被拒绝的一步画出来了（steward-allow-denied.png）")
     with open(file, "w") as f:
         json.dump(data(now, notes_allowed=True), f, ensure_ascii=False)
     st = sheet("再检查一次", lambda s: s["flow"]["signed"] == "done", "steward-connect-allow")
     c(st["ready"] and st["flow"]["allow"]["settings"] is None, "在系统设置里打开后再检查一次：可以往下走")
     sheet("备忘录的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
-    c(app.do("steward-connect-next")["stewardConnect"] is None, "备忘录连上了：表单关上")
+    c(connect.do("steward-connect-next") is None, "备忘录连上了：表单关上")
     notes = same_card("备忘录的卡片收完第一遍", "备忘录", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     c(notes["connector"]["today"]["line"] == "今天收进 1 条" and [r["title"] for r in notes["connector"]["recent"]] == ["2027 年计划"],
       f"备忘录收进改过的，空的不收（{notes['connector']['today']['line']}）")
-    app.do("open steward", "steward-page sources", "shot steward-apple-apps")
-    c(drawn(app.picture("steward-apple-apps")), "应用：日历和备忘录的卡片画出来了（steward-apple-apps.png）")
+    shot(ctx, c, "steward-apple-apps", "应用：日历和备忘录的卡片画出来了（steward-apple-apps.png）", "open steward", "steward-page sources")

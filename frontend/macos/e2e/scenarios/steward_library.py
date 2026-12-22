@@ -6,10 +6,9 @@ reads a skill and calls a tool of a library MCP server, each call logged under t
 import json
 import os
 
-from app import drawn
 from lib import ROOT, wait
 from scenarios import scenario
-from scenarios.steward import ask, call, same_view, stand_in_sidecar
+from scenarios.steward import ask, call, press, same_view, shot, stand_in_sidecar
 
 FAKE_MCP = os.path.join(ROOT, "backend", "testdata", "fake_mcp.py")
 LIBRARY_TOOLS = ["find_tools", "call_tool", "run_code", "find_skills", "read_skill"]
@@ -24,7 +23,6 @@ def steward_library(ctx, c):
 
 def run(ctx, c):
     stand_in_sidecar(ctx.home, ctx.python)
-    app = ctx.app
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     starts = os.path.join(ctx.path("steward-library"), "starts.log")
     count = lambda: sum(1 for l in open(starts).read().splitlines() if l.strip() == "start") if os.path.exists(starts) else 0
@@ -47,8 +45,7 @@ def run(ctx, c):
     c(library["on"] and "一调用就执行" in library["note"] and "不能撤销" in library["note"],
       f"「设置 › 管家」的资源库一栏默认打开，写明工具一调用就执行、不能撤销（{library['label']}）")
     same_view(ctx, "应用的资源库一栏和服务端一致", lambda a: a["setup"]["library"])
-    app.do("open settings:steward-library", "shot steward-library-settings")
-    c(drawn(app.picture("steward-library-settings")), "应用：设置 › 管家的资源库一栏画出来了（steward-library-settings.png）")
+    shot(ctx, c, "steward-library-settings", "应用：设置 › 管家的资源库一栏画出来了（steward-library-settings.png）", "open settings:steward-library")
 
     # The conversation finds a skill and reads it, then finds a tool and runs it.
     ask(ctx,
@@ -70,11 +67,10 @@ def run(ctx, c):
     c(count() == warmed + 1, f"管家用时才启动自己的服务器，一次（准备 {warmed} 次之后 {count()}）")
     st = same_view(ctx, "应用的对话和操作记录和服务端一致", lambda a: (a["messages"], a["activity"]))
     c(st["steward"]["messages"][-1]["kept"][0]["text"] == "用了 probe · echo", "应用的回答下面也是这一行")
-    app.do("open steward", "steward-page conversation", "shot steward-library-reply")
-    c(drawn(app.picture("steward-library-reply")), "应用：带着资源库那一行的回答画出来了（steward-library-reply.png）")
+    shot(ctx, c, "steward-library-reply", "应用：带着资源库那一行的回答画出来了（steward-library-reply.png）", "open steward", "steward-page conversation")
 
     # Off in Settings › 管家: the next turn has none of the tools, and a call is refused.
-    app.do("steward-library off")
+    press(ctx, "steward-library off", "PUT", "/api/steward/settings", {"library": False})
     wait(lambda: not server()["setup"]["library"]["on"], "设置里关掉了资源库", 30)
     same_view(ctx, "应用里资源库一栏关掉了", lambda a: a["setup"]["library"])
     ask(ctx, call("call_tool", {"name": "probe__echo", "arguments": {"text": "关掉以后"}}))
