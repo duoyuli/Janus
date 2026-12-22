@@ -1,6 +1,7 @@
 import AppKit
 @testable import JanusDesign
 @testable import JanusState
+import SwiftUI
 import Testing
 
 /// A composer field holding an input method's composition of `text`.
@@ -28,6 +29,56 @@ private func composing(_ text: String) -> ComposerField.TextView {
     #expect(!tv.hasMarkedText() && tv.string == "你")
     tv.syncText("你好")
     #expect(tv.string == "你好")
+}
+
+/// While an input method is composing, what it shows is not in the draft, so the field says so for
+/// the grey text to make way; committing it, or giving it up, ends that.
+@Test @MainActor func aCompositionIsToldFromAnEmptyField() {
+    var text = "", composing = false
+    let field = ComposerField(text: Binding { text } set: { text = $0 }, height: .constant(0), composing: Binding { composing } set: { composing = $0 },
+                              disabled: false, sendKey: .standard) {}
+    let coordinator = field.makeCoordinator(), tv = ComposerField.TextView(frame: NSRect(x: 0, y: 0, width: 240, height: 60))
+    tv.delegate = coordinator
+    let nowhere = NSRange(location: NSNotFound, length: 0)
+    tv.setMarkedText("d'fa's", selectedRange: NSRange(location: 6, length: 0), replacementRange: nowhere)
+    #expect(composing && text.isEmpty)
+    tv.insertText("的发生", replacementRange: nowhere)
+    #expect(!composing && text == "的发生")
+    tv.string = ""
+    tv.setMarkedText("d", selectedRange: NSRange(location: 1, length: 0), replacementRange: nowhere)
+    #expect(composing)
+    tv.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: nowhere)
+    #expect(!composing)
+}
+
+/// The same in a form's box: its grey text goes while composing and is back once that is given up.
+@Test @MainActor func aFormsBoxHidesItsGreyTextWhileComposing() async throws {
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.ignoresMouseEvents = true
+    window.alphaValue = 0
+    let host = NSHostingView(rootView: TextArea(text: .constant(""), placeholder: "占位文字").frame(width: 300, height: 120))
+    window.contentView = host
+    window.orderFrontRegardless()
+    defer { window.close() }
+    func find(_ v: NSView) -> NSTextView? { v as? NSTextView ?? v.subviews.lazy.compactMap(find).first }
+    host.layoutSubtreeIfNeeded()
+    let field = try #require(find(host))
+    window.makeFirstResponder(field)
+    field.insertionPointColor = .clear
+    func drawn() async throws -> Data {
+        for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return try #require(rep.tiffRepresentation)
+    }
+    let nowhere = NSRange(location: NSNotFound, length: 0)
+    let empty = try await drawn()
+    // A blank stands for what is composed: with nothing else drawn, only the grey text is gone.
+    field.setMarkedText(" ", selectedRange: NSRange(location: 1, length: 0), replacementRange: nowhere)
+    #expect(try await drawn() != empty)
+    field.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: nowhere)
+    #expect(try await drawn() == empty)
 }
 
 /// Text that really changes from outside replaces the field's text but keeps the caret in it.
@@ -129,4 +180,29 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     #expect(SendKeySetting(defaults: defaults).value == .returnKey)
     SendKeySetting(defaults: defaults).value = .commandReturn
     #expect(SendKeySetting(defaults: defaults).value == .commandReturn)
+}
+
+/// Covered by the panel beside it (`PanelBeside`), the box lets go of the cursor and cannot get it
+/// back: what is typed would go where nobody sees it.
+@Test @MainActor func aCoveredBoxHasNoCursor() throws {
+    func page(covered: Bool) -> some View {
+        PanelBeside(width: 900, open: true, full: covered) {
+            ComposerField(text: .constant("写了一半"), height: .constant(40), disabled: false, sendKey: .returnKey, onSubmit: {})
+        } panel: { Color.clear }
+    }
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+    let host = NSHostingView(rootView: page(covered: false))
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    func box(in view: NSView) -> ComposerField.TextView? { view as? ComposerField.TextView ?? view.subviews.lazy.compactMap(box).first }
+    let tv = try #require(box(in: host))
+    #expect(window.makeFirstResponder(tv) && window.firstResponder === tv)
+    host.rootView = page(covered: true)
+    host.layoutSubtreeIfNeeded()
+    #expect(window.firstResponder !== tv)
+    window.makeFirstResponder(tv)
+    #expect(window.firstResponder !== tv, "nor when something asks for it")
+    host.rootView = page(covered: false)
+    host.layoutSubtreeIfNeeded()
+    #expect(window.makeFirstResponder(tv) && window.firstResponder === tv && tv.string == "写了一半")
 }

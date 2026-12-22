@@ -27,6 +27,11 @@ package struct Composer<Footer: View>: View {
     var large: Bool
     var footer: Footer
     @Local private var height: CGFloat = 0
+    /// An input method is composing: what it shows is not in `text` yet, and nothing grey goes
+    /// under it.
+    @Local private var composing = false
+    /// The cursor is in it.
+    @Local private var editing = false
     @Environment(\.sendKey) private var sendKey
 
     package init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
@@ -72,7 +77,9 @@ package struct Composer<Footer: View>: View {
 
     private var field: some View {
         ZStack(alignment: .topLeading) {
-            if text.isEmpty {
+            if composing {
+                EmptyView()
+            } else if text.isEmpty {
                 Text(placeholder).font(.ui(fontSize)).foregroundStyle(Color.faint).lineLimit(1).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             } else if let ghost, !text.contains("\n") {
                 // Laid out like the field's own line: what is typed, invisible, then the grey rest.
@@ -80,7 +87,7 @@ package struct Composer<Footer: View>: View {
                     .font(.ui(fontSize)).lineLimit(1)
                     .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             }
-            ComposerField(text: $text, height: $height, disabled: disabled, sendKey: sendKey, fontSize: fontSize, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
+            ComposerField(text: $text, height: $height, composing: $composing, editing: $editing, disabled: disabled, sendKey: sendKey, fontSize: fontSize, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
                 .frame(height: max(minHeight, min(max(height, 18), 240)))
                 .accessibilityLabel(placeholder)
         }
@@ -161,6 +168,8 @@ private struct AttachmentThumb: View {
 package struct ComposerField: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
+    @Binding var composing: Bool
+    @Binding var editing: Bool
     var disabled: Bool
     var sendKey: SendKey
     var fontSize: CGFloat = 14
@@ -169,9 +178,11 @@ package struct ComposerField: NSViewRepresentable {
     var onImages: (([PastedImage]) -> Void)?
     var onNavigate: ((ComposerNav) -> Bool)?
     var onSubmit: () -> Void
-    package init(text: Binding<String>, height: Binding<CGFloat>, disabled: Bool, sendKey: SendKey, fontSize: CGFloat = 14, focus: Int = 0, focusOnAppear: Bool = false, onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
+    package init(text: Binding<String>, height: Binding<CGFloat>, composing: Binding<Bool> = .constant(false), editing: Binding<Bool> = .constant(false), disabled: Bool, sendKey: SendKey, fontSize: CGFloat = 14, focus: Int = 0, focusOnAppear: Bool = false, onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
         _text = text
         _height = height
+        _composing = composing
+        _editing = editing
         self.disabled = disabled
         self.sendKey = sendKey
         self.fontSize = fontSize
@@ -319,8 +330,12 @@ package struct ComposerField: NSViewRepresentable {
             guard let tv = n.object as? NSTextView else { return }
             // Only committed text goes into the draft; a composition belongs to the input method.
             if !tv.hasMarkedText() { parent.text = tv.string }
+            composes(tv.hasMarkedText())
             measure(tv)
         }
+        func composes(_ now: Bool) { if parent.composing != now { parent.composing = now } }
+        /// Later: the cursor may move while SwiftUI is updating.
+        func edits(_ now: Bool) { DispatchQueue.main.async { if self.parent.editing != now { self.parent.editing = now } } }
         func measure(_ tv: NSTextView) {
             guard let lm = tv.layoutManager, let tc = tv.textContainer else { return }
             lm.ensureLayout(for: tc)

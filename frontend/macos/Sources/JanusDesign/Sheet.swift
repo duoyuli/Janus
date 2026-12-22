@@ -227,6 +227,10 @@ package struct TextArea: View {
     var invalid = false
     /// What VoiceOver calls it.
     var label = ""
+    @FocusState private var focused: Bool
+    /// An input method is composing here: what it shows is not in `text` yet, and the grey text
+    /// makes way for it.
+    @Local private var composing = false
     package init(text: Binding<String>, placeholder: String = "", minHeight: CGFloat = 120, maxHeight: CGFloat = .infinity, mono: Bool = false, invalid: Bool = false, label: String = "") {
         _text = text
         self.placeholder = placeholder
@@ -244,7 +248,11 @@ package struct TextArea: View {
                 .font(font)
                 .scrollContentBackground(.hidden)
                 .accessibilityLabel(label.isEmpty ? placeholder : label)
-            if text.isEmpty && !placeholder.isEmpty {
+                .focused($focused)
+                // Each step of a composition moves the caret, though the text may not say it changed.
+                .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { composes($0) }
+                .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) { composes($0) }
+            if text.isEmpty && !composing && !placeholder.isEmpty {
                 // TextEditor insets its text by 5 points; the hint starts where typing does.
                 Text(verbatim: placeholder).font(font).foregroundStyle(.tertiary)
                     .padding(.leading, 5)
@@ -256,6 +264,12 @@ package struct TextArea: View {
         .frame(minHeight: minHeight, maxHeight: maxHeight)
         .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.field))
         .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(invalid ? Color.del : Color.line2))
+    }
+
+    private func composes(_ told: Notification) {
+        guard focused, let field = told.object as? NSTextView else { return }
+        // Asked once this step is over: a composition given up is still marked while the caret moves.
+        DispatchQueue.main.async { composing = field.hasMarkedText() }
     }
 }
 
