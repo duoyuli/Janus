@@ -116,6 +116,16 @@ impl ArtifactTool {
     }
 }
 
+/// The items of the list `key` in `args`, none when it is not given. Anything else in its place is
+/// refused: passed over, the version before would be published again as if it had been changed.
+fn items<'a>(args: &'a Value, key: &str, lang: Lang) -> std::result::Result<&'a [Value], String> {
+    match &args[key] {
+        Value::Null => Ok(&[]),
+        Value::Array(items) => Ok(items),
+        _ => Err(tr!(lang, "{key} 要写成数组", "{key} must be an array")),
+    }
+}
+
 /// The files a publish gives: the page when it has one, then each other file's text, base64, the
 /// file `from` names in the session's working directory `workdir`, or the passages to replace in
 /// the version before. Past a version's limits it stops at once, before reading any more files.
@@ -130,7 +140,7 @@ fn new_files(args: &Value, workdir: &Path, lang: Lang) -> std::result::Result<Ve
         }
         None => {}
     }
-    for f in args["files"].as_array().into_iter().flatten() {
+    for f in items(args, "files", lang)? {
         let path = f["path"].as_str().unwrap_or("").to_string();
         let bytes = match (f["text"].as_str(), f["base64"].as_str(), f["from"].as_str(), &f["edits"]) {
             (Some(text), None, None, Value::Null) => text.as_bytes().to_vec(),
@@ -416,14 +426,14 @@ impl Sessions {
                         )
                         .into());
                 }
-                let remove = args["remove"].as_array().into_iter().flatten();
+                let remove = items(args, "remove", lang)?;
                 let p = Publish {
                     artifact,
                     base: args["base_version"].as_u64().map(|n| n as u32),
                     title: args["title"].as_str().unwrap_or(""),
                     description: args["description"].as_str().unwrap_or(""),
                     files: new_files(args, &h.hub().workdir, lang)?,
-                    remove: remove.filter_map(|r| r.as_str().map(String::from)).collect(),
+                    remove: remove.iter().filter_map(|r| r.as_str().map(String::from)).collect(),
                 };
                 self.publish_artifact(h, seat, p)
             }

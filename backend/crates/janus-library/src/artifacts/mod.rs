@@ -295,6 +295,23 @@ pub fn publish(root: &Path, p: Publish, lang: Lang) -> Result<std::result::Resul
             .into(),
         );
     }
+    // A change that did not come through (a field under another name, a file not yet written) must
+    // not read as published.
+    let as_before = |b: &Version| {
+        let holds = |(path, bytes): &(String, Vec<u8>)| {
+            file(root, &artifact, b.version, path).and_then(|f| std::fs::read(f).ok()).as_ref() == Some(bytes)
+        };
+        let described = description.is_empty() || description == b.description;
+        title == b.title && described && b.files.len() == checked.len() && checked.iter().all(holds)
+    };
+    if let Some(b) = base.as_ref().filter(|b| as_before(b)) {
+        return refuse(tr!(
+            lang,
+            "这一版和 v{} 完全一样，没有发布：要改的文件写在 html 或 files 里",
+            "This version is the same as v{} and was not published: give the files to change in html or files",
+            b.version
+        ));
+    }
     let size = checked.iter().map(|(_, b)| b.len() as u64).sum();
     let dir = root.join(&artifact);
     std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;

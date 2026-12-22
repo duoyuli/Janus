@@ -66,6 +66,10 @@ fn a_file_is_given_whole_or_as_edits() {
         let refused = given(f.clone()).err().unwrap();
         assert!(refused.contains(why), "{f}: {refused}");
     }
+    for files in [json!({ "path": "x.css", "edits": edit }), json!("[]")] {
+        let refused = new_files(&json!({ "files": files }), &work, Lang::En).err().unwrap();
+        assert_eq!(refused, "files must be an array");
+    }
 }
 
 /// A file is read from a line on, as many lines as asked, saying where to go on.

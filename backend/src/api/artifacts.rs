@@ -208,8 +208,8 @@ fn from_the_frame(headers: &HeaderMap) -> bool {
     matches!((read(header::HOST), read(header::ORIGIN)), (Some(host), Some(origin)) if origin == format!("http://{host}"))
 }
 
-/// What the person left on a version's page, sent from its frame: to the session that published
-/// it, as one message.
+/// What the person left on a version's page, sent from its frame: to the session that publishes
+/// here (a goal run's lead, a Solo's one session), as one message.
 pub(super) async fn comments(
     State(app): State<Arc<App>>,
     UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,

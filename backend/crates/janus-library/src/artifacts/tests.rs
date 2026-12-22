@@ -81,6 +81,25 @@ fn a_new_version_must_be_built_on_the_newest() {
     assert_eq!(versions(&root, &v1.artifact).len(), 2, "the stale one was not stored");
 }
 
+/// A new version with nothing changed is refused, the files given or not; a new title or
+/// description alone is a change.
+#[test]
+fn a_new_version_must_change_something() {
+    let root = janus_base::testkit::scratch::dir("artifacts_unchanged");
+    let v1 = ok(publish(&root, new("t", page("one")), Lang::En));
+    for files in [vec![], page("one")] {
+        let same = refused(publish(&root, next(&v1.artifact, 1, files), Lang::En));
+        assert!(same.contains("the same as v1"), "{same}");
+    }
+    assert_eq!(versions(&root, &v1.artifact).len(), 1, "nothing was stored");
+    let mut described = next(&v1.artifact, 1, vec![]);
+    described.description = "what it shows";
+    ok(publish(&root, described, Lang::En));
+    let mut renamed = next(&v1.artifact, 2, vec![]);
+    renamed.title = "u";
+    assert_eq!(ok(publish(&root, renamed, Lang::En)).version, 3);
+}
+
 /// Without a title the page's `<title>` names it; without either it is refused.
 #[test]
 fn the_title_comes_from_the_page() {
