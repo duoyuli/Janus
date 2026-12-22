@@ -4,6 +4,26 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.22.1-rc.8
+
+- 新功能：任务交付前，Janus 会请没做这件事的人来挑错，挑出的问题直接发回去改，改完换一个新会话再挑，直到挑不出新问题。连续两轮没有进展，或挑满 5 轮，就停下来交付，并写明还有什么没解决。
+- 新功能：没解决的问题列在一个 Artifact 里。你可以逐条选「要改」或「可以不改」，写一句说明，一次发回负责人。
+- 新功能：反复改都没有进展时，负责人可以让人从头另做一份，和原来的比较。在 Git 仓库里，每轮挑错前的成果都留有一个版本。
+- 改进：去掉「验收」按钮。交付之后有话直接在对话里说；没有没解决的问题时照旧自动合并进你的分支，有的话先不合并，你说一声才合并，合并结果旁写着依据的是你哪句话。推送也一样，你说了才推。
+- 改进：交付卡片只留结论、改动、没解决的问题和合并到了哪里，不再逐条列核对和证据。
+- 改进：收件箱的「等你验收」改成「已交付」，打开看过就不再列出。
+- 升级后：以前验收过的任务都显示为已交付，合并到哪里照样查得到。以前因为独立验证没通过而停住的后续子任务会接着做，那些意见转成没解决的问题，结果仍要你说了才合并。
+- 数据升级：数据版本升到 140，升级前照常自动备份。
+
+- New: before a task is delivered, Janus has someone who did not do the work look for problems in it. What they find goes straight back to be fixed, and a new session looks again, until nothing new turns up. After two rounds without progress, or five in all, it is delivered with what is still unresolved written down.
+- New: unresolved issues are listed in an artifact. For each one, choose whether to fix it or let it be, add a line if you like, and send all your answers to the lead at once.
+- New: when fixing gets nowhere, the lead can have another one made from scratch and compare the two. In a Git repository, the result is kept as a version before each round of critique.
+- Improved: the Accept button is gone. After a delivery, just say what you want in the conversation. A result with nothing unresolved is still merged into your branch by itself; one with unresolved issues waits until you ask for the merge, and the words of yours it went by are shown next to it. Pushing works the same way: only when you ask.
+- Improved: the delivery card keeps the conclusion, the changes, the unresolved issues and where the result was merged, without a list of every check and its evidence.
+- Improved: “Ready to Accept” in the inbox is now “Delivered”, and leaves the list once you have opened it.
+- After upgrading: tasks you had accepted show as delivered, and where they were merged is still there. Subtasks that were held up because an independent verification did not pass go on; what it said becomes unresolved issues, and the result is still merged only when you ask.
+- Data upgrade: the data version goes to 140, with a backup made before upgrading as usual.
+
 ## 2026.12.22.1-rc.7
 
 - 新功能：Codex 的 Agent 现在默认能看和操作这台 Mac 上的应用。Janus 在后台从 OpenAI 下载官方程序，没装过 Codex 也能用。第一次用时，macOS 会请你打开「屏幕录制」和「辅助功能」。权限是「完全访问」时，操作应用前不会逐个问你。
@@ -262,10 +282,10 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 2026.12.18 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
-- **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，另一个人独立验证，最后带着证据交付。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
+- **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。
 - **值班**：按时间表或它自己约的时间醒来看一遍，发现要改的派成任务，拿不准的问你。
-- **收件箱**：审批、提问、等验收的交付和被耽搁的任务都汇总到一处，可以就地回答、推迟或忽略。
+- **收件箱**：审批、提问、交付和被耽搁的任务都汇总到一处，可以就地回答、推迟或忽略。
 - **数字员工**：默认带一支产品研发团队，也能自己建；指令、头像和历史版本都能改，用 Markdown 文件导入导出。招聘顾问按你的要求提议新人，也能调整已有的人。
 - **团队记忆和「关于你」**：Agent 把之后用得上的事记下来，定期整理，也从 Git 提交记录里学；你的做事方式和偏好带进每个会话。
 - **Agent**：接入 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，由 Janus 下载并核对它们的程序，可以沿用本机的配置和登录，也可以填 API Key 或自定义 API；显示用量、费用和剩余额度。
@@ -277,10 +297,10 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 What 2026.12.18 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
-- **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, someone else verifies the result, and it is delivered with evidence. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
+- **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
 - **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it.
 - **Loops**: wakes on a schedule, or when it chose to, takes a look, hands out what needs changing as tasks and asks you when unsure.
-- **Inbox**: approvals, questions, deliveries to accept and tasks held up, all in one place, to answer there, snooze or ignore.
+- **Inbox**: approvals, questions, deliveries and tasks held up, all in one place, to answer there, snooze or ignore.
 - **Digital employees**: a product team comes with Janus and you can add your own; instructions, avatars and past versions can be edited, and employees go in and out as Markdown files. The recruiter proposes new people to your brief and adjusts the ones you have.
 - **Team memory and About You**: agents note what later work will need, the notes are tidied regularly, and Git history is learned from too; how you like to work comes along in every session.
 - **Agents**: Codex, Claude Code, Pi, OpenCode, Antigravity and Grok. Janus downloads and checks their programs; use the setup and sign-in on your Mac, an API key or a custom API; usage, cost and remaining quota are shown.
