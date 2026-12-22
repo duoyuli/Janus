@@ -20,7 +20,7 @@ import SwiftUI
 ///     new-project | project <id> | shared-context <id> | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
 ///     loop <id> (its project's page, on it) | loop-new <project> | loop-edit <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     memory <id> (its sheet) | memory-filter all|attention|<kind> [words] | consolidate <project>
-///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the open employee editor's 「历史版本…」) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
+///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
@@ -269,28 +269,20 @@ package final class Snapshots {
         // wrote through the API (instead of the app's own editors) shows up.
         case "reload":
             await store.loadSetup(); await library.loadLibrary(); await loops.loadLoops(); await store.loadRuns(); await store.loadRuntimes(quiet: true)
-        // The editor is a sheet of the settings panel, as when a person opens it from there.
+        // A digital employee where it is edited: its own page of the settings, or the sheet for a
+        // new one. Done once its form is on screen, so the next command finds it.
         case "employee":
-            // Done once its sheet is on the window, so the next command finds it up. Asked for
-            // while the settings panel was still going on a loaded Mac, the editor never showed, and
-            // asking again for the same employee changes nothing: one still not up is taken down
-            // first. (Returning at once, a sheet still coming up was found missing by the next
-            // command, sent half a second later, and taken down again and again.)
-            if store.editingEmployee != nil, sheets == 0 {
-                store.closeEmployeeEditor()
-                try? await Task.sleep(nanoseconds: 300_000_000)
-            }
             if arg == "new" { store.newEmployee() } else if let employee = store.employee(arg) { store.editEmployee(employee.json) }
-            let end = Date().addingTimeInterval(5)
-            while store.editingEmployee != nil, sheets == 0, Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
-        // The open employee editor's 「历史版本…」: `employee-history` shows the list,
+            let wanted = arg == "new" ? "" : arg, end = Date().addingTimeInterval(5)
+            while agents.employeeEdit?.id != wanted, Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
+        // The history of the one on screen: `employee-history` shows the list,
         // `employee-version <n>` opens a version (`list` goes back), `employee-restore <n>` puts it back.
         case "employee-history":
-            if let id = store.editingEmployee?["id"].str { await agents.showEmployeeHistory(id) }
+            if let id = agents.employeeEdit?.id { await agents.showEmployeeHistory(id) }
         case "employee-version":
-            if let id = store.editingEmployee?["id"].str { await agents.openEmployeeVersion(id, Int(arg)) }
+            if let id = agents.employeeEdit?.id { await agents.openEmployeeVersion(id, Int(arg)) }
         case "employee-restore":
-            if let id = store.editingEmployee?["id"].str, let version = Int(arg) { await agents.restoreEmployee(id, version: version) }
+            if let id = agents.employeeEdit?.id, let version = Int(arg) { await agents.restoreEmployee(id, version: version) }
         // The sheets of a project and of a preset.
         case "new-project": store.show(.newProject)
         case "project": if let p = store.project(arg) { store.show(.project(p)) }

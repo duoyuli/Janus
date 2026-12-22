@@ -89,10 +89,10 @@ package final class Tour {
         if let frame = replay.tape.frame(s.frame) { replay.go(to: frame) }
         switch s.id {
         case .welcome, .sidebar:
-            store.stewardPage = .conversation
+            store.stewardTab = .today
             store.present(.steward)
         case .followUp, .send:
-            store.stewardPage = .followUps
+            store.stewardTab = .followUps
             store.present(.steward)
         case .plan, .work, .ask, .accept:
             if store.screen != .run(stage.run) { store.present(.run(stage.run)) }

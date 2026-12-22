@@ -128,7 +128,7 @@ extension Snapshots {
                  "wakes": $0["status"]["wakes"], "when": JSON(LoopText.when($0)), "to": JSON(LoopText.to($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),
             // The steward's page as the app last read it, and the tab shown.
-            "steward": steward.view ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardBackstage": JSON(store.stewardBackstage.rawValue),
+            "steward": steward.view ?? .null, "stewardTab": JSON(store.stewardTab.rawValue),
             // The connect sheet: the step shown, the connection as the server last said, the
             // preview, what the person wants collected as typed, and why the last request was refused.
             "stewardConnect": steward.stewardConnect.map { c in
@@ -137,22 +137,21 @@ extension Snapshots {
             } ?? .null,
             "stewardSkippedOpen": JSON.array(steward.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
             "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
-            "stewardGoalDraft": steward.stewardGoalDraft.map { JSON($0) } ?? .null,
-            "stewardPlan": steward.stewardPlan.map { JSON($0) } ?? .null,
+            // The drafts as they go when sent, with what the person changed, and the plans open.
+            "stewardDrafts": JSON.array((steward.view?["projects"]["drafts"].array ?? []).map { d in
+                let to = steward.draftChoice(d)
+                return ["id": d["id"], "goal": JSON(to.goal), "project": JSON(to.project), "who": to.who?.json ?? .null]
+            }),
+            "stewardPlans": JSON.array(steward.stewardPanels.plansOpen.sorted().map { JSON($0) }),
             // The form connecting the wiki to a Git repository: the address, and the lines of the last test.
             "stewardWikiRemote": steward.stewardWikiRemote.map { f in
                 ["url": JSON(f.url), "testing": JSON(f.testing), "checks": JSON.array(f.checks)]
             } ?? .null,
             // The wiki page open (its name, and the page as the app last read it), and the
-            // follow-up opened to send (`id`, `goal`, and `team`, or `project` and `with` for a chat).
+            // follow-up opened to send.
             "stewardWikiName": steward.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": steward.stewardWikiPage ?? .null,
             "stewardSend": steward.stewardSend.map { s in
-                var out: JSON = ["id": JSON(s.id), "goal": JSON(s.goal)]
-                switch s.to {
-                case .team(let id, _): out["team"] = JSON(id)
-                case .chat(let project, let with): out["project"] = JSON(project); out["with"] = JSON(with.stored)
-                }
-                return out
+                ["id": JSON(s.id), "goal": JSON(s.goal), "project": JSON(s.project), "who": s.who?.json ?? .null]
             } ?? .null,
             // The guide: whether it shows and was seen, the line it gives to copy, the app's
             // language, and the first steps the server counts.
@@ -202,22 +201,25 @@ extension Snapshots {
             "updateChannel": JSON(model.services.updater.channel.rawValue),
             // Whether this app would update itself: never while a test drives it.
             "updateEnabled": JSON(model.services.updater.enabled),
-            // Settings › 数字员工 as listed: each group's title and its employees, in order.
-            // The digital employee being edited, whether its editor offers 招聘顾问 (a new one), and
-            // what it shows of leading: whether it may and the line under the switch.
-            "editingEmployee": store.editingEmployee.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
-                                                    "canLead": agents.employeeEditorJudged?.judged["canLead"] ?? .null,
-                                                    "leadNote": agents.employeeEditorJudged?.judged["leadNote"] ?? .null,
-                                                    // The effort levels the editor offers for its model, as the server lists them.
-                                                    "efforts": JSON.array((store.agent($0["agent"].str)?["options"]["effortFor"][$0["model"].str]["options"].array ?? []).map { $0["value"] })] } ?? .null,
-            // The editor's history popover as drawn: the versions listed, and the one opened with
+            // The digital employee on screen to edit: what is not saved yet, whether it offers
+            // 招聘顾问 (a new one), and what it shows of leading: whether it may and the line under the switch.
+            "employeeEdit": agents.employeeEdit.map { e in
+                ["id": JSON(e.id), "draft": e.draft, "dirty": JSON(e.dirty), "offersRecruiter": JSON(store.offersRecruiter(e.draft)),
+                 "canLead": e.judged["canLead"], "leadNote": e.judged["leadNote"], "similar": e.judged["similar"],
+                 // The effort levels the editor offers for its model, as the server lists them.
+                 "efforts": JSON.array((store.agent(e.draft["agent"].str)?["options"]["effortFor"][e.draft["model"].str]["options"].array ?? []).map { $0["value"] })]
+            } ?? .null,
+            // Its history as drawn: the versions listed, and the one opened with
             // what it changed (fields before and after, the instructions line by line).
             "employeeHistory": agents.employeeHistory.shown
                 ? ["versions": agents.employeeHistory.list.value?["versions"] ?? .null,
                    "opened": agents.employeeHistory.opened.map { _ in agents.employeeHistory.revision.value ?? .null } ?? .null]
                 : .null,
+            // What the recruiter suggests to tidy, as the page lists it.
+            "tidy": agents.tidy,
             // What the server allows a team and a shared context.
             "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
+            // Settings › 数字员工和团队 as listed: each group's title and its employees, in order.
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
                 ["group": g["group"], "title": g["title"], "employees": g["employees"]]
             }),

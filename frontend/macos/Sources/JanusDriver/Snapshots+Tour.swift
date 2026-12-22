@@ -46,7 +46,7 @@ extension Snapshots {
         case .sendFollowUp:
             let steward = tour.stores.steward
             guard let row = steward.view?["followUps"]["open"].array.first(where: { $0["id"].str == stage.followUp }) else { return }
-            steward.prepareFollowUpSend(row, to: .team(id: row["team"]["id"].str, name: row["team"]["name"].str))
+            steward.prepareFollowUpSend(row)
             await steward.confirmFollowUpSend()
         case .openRun:
             s.open(.run(stage.run))

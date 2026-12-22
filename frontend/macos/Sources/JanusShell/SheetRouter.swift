@@ -36,21 +36,6 @@ struct SheetRouter: View {
         case .mcp(let e):
             McpEditor(store: store, library: library, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { library.remove(i) } })
         case .proposal: ProposalSheetView(store: store)
-        case .stewardDraft(let id):
-            let projects = steward.view?["projects"] ?? .null
-            if let d = projects["drafts"].array.first(where: { $0["id"].str == id }) {
-                StewardDraftSheet(store: store, steward: steward, draft: d, projects: projects) { steward.stewardGoalDraft = nil }
-            } else {
-                // Sent, let go or lapsed meanwhile.
-                gone(L.text("这个草稿已经处理过了"))
-            }
-        case .stewardPlan(let id):
-            if let p = steward.view?["today"]["tidyPlans"].array.first(where: { $0["id"].str == id }) {
-                StewardPlanSheet(steward: steward, plan: p) { steward.stewardPlan = nil }
-            } else {
-                // Run, set aside or replaced meanwhile.
-                gone(L.text("这份收拾方案已经处理过了"))
-            }
         case .followUpSend: StewardFollowUpSendSheet(store: store, steward: steward)
         case .wikiPage(let p): StewardWikiEditor(steward: steward, page: p)
         case .connect: StewardConnectSheet(store: store, steward: steward)
