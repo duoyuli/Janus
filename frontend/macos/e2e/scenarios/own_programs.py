@@ -76,11 +76,11 @@ def own_programs(ctx, c):
       f"检查逐个切换模型：默认模型没有推理强度，deep 有自己的一组（{options['effortByModel']}）")
     c(options["effortFor"][""] is None and options["effortFor"]["deep"] == deep, "设置接口按模型给出编辑器的推理强度选项")
     def effort(picks):
-        controls = ctx.api("POST", "/api/chats/draft", {"agent": agent_id, "controls": picks})["controls"]
+        controls = ctx.api("POST", "/api/start/draft", {"who": {"agent": agent_id}, "controls": picks})["controls"]
         return next((x for x in controls if x["id"] == "effort"), None)
     picked = effort({"model": "deep", "effort": "max"})
     c(effort({}) is None and picked and picked["current"] == "max",
-      f"新对话页按所选模型给推理强度：默认模型没有，选 deep 后可以选 max（{picked}）")
+      f"开始页按所选模型给推理强度：默认模型没有，选 deep 后可以选 max（{picked}）")
     ctx.api("POST", "/api/setup/employees", {"id": "own-deep", "name": "深思", "duty": "x", "agent": agent_id, "model": "deep", "effort": "max"})
 
     # A team led by Grok, with a Grok collaborator.

@@ -720,6 +720,10 @@ class Team:
         r = self.ctx.api("POST", "/api/start", dict({"text": goal, "project": self.project["id"], "who": {"preset": self.preset["id"]}}, **extra))
         return RunH(self.ctx, r["id"], self.fake)
 
+    def draft(self, **extra):
+        """What the page says before the team starts on something here (`/api/start/draft`)."""
+        return self.ctx.api("POST", "/api/start/draft?lang=zh", dict({"project": self.project["id"], "who": {"preset": self.preset["id"]}}, **extra))
+
 
 class RunH:
     """One run, seen through the API (as the app sees it) and, for a team's goal, the lead's board

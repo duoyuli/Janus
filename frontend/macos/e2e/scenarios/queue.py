@@ -6,13 +6,13 @@ from scenarios import scenario
 
 @scenario("queue", own=True)
 def queue(ctx, c):
-    """派发队列：同时在做的任务满了时新目标排队，按先后开始；排队的任务只能马上开工或取消；暂停的任务让出位置；应用显示排位；队列跨团队，服务重启后在做的目标先自动继续、排队的目标等它让出位置"""
+    """派发队列：同时在做的任务满了时新目标排队，按先后开始；排队的任务只能马上开工或取消；暂停的任务让出位置；应用显示排位；队列跨项目，服务重启后在做的目标先自动继续、排队的目标等它让出位置"""
     # A server of its own with one slot.
     with ctx.private("queue", JANUS_MAX_RUNNING_RUNS="1") as ctx:
         t = ctx.team("queue", members=("m1",), script={"Q1": ["slow"]})
 
         def rows(s):
-            return {r["id"]: r for r in (s.get("histories") or {}).get(t.ws["id"], [])}
+            return {r["id"]: r for r in (s.get("histories") or {}).get(t.project["id"], [])}
 
         first = t.run("占着位置的目标")
         first.orchestrate(subtask("Q1", t.member("m1")))
@@ -26,15 +26,15 @@ def queue(ctx, c):
         c(second.detail()["run"].get("queuePosition") == 1 and third.detail()["run"].get("queuePosition") == 2, "详情按先后给出排位 1、2")
         served = third.detail()["run"]["label"]["text"]
         c(served in ("排队中 · 第 2 位", "Queued · #2"), f"详情带写好的排队胶囊（{served}）")
-        listed = {r["id"]: r for r in ctx.api("GET", f"/api/runs?team={t.ws['id']}")["runs"]}
+        listed = {r["id"]: r for r in ctx.api("GET", f"/api/records?project={t.project['id']}")["records"]}
         c(listed[third.id].get("queuePosition") == 2, "列表里的行也带排位")
         ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["queueLabel"] == served and r["goal"] == "排在第二位的目标",
                "排队的任务显示目标和服务端写好的排位 2", pages=("workbench",))
         if ctx.app:
-            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("label") in ("排队中 · 第 2 位", "Queued · #2"), "团队的任务记录写出排位",
-                          "reload", f"open home:{t.ws['id']}")
+            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("label") in ("排队中 · 第 2 位", "Queued · #2"), "项目的记录写出排位",
+                          "reload", f"open home:{t.project['id']}")
             ctx.app.do("shot queue-home")
-            c(True, "应用：团队页的任务记录写「排队中 · 第 2 位」（queue-home.png）")
+            c(True, "应用：项目页的记录写「排队中 · 第 2 位」（queue-home.png）")
 
         code, _ = second.act_error("message", member="lead", text="你好")
         c(code == 409, "排队的目标不能发消息（409）")
@@ -57,20 +57,20 @@ def queue(ctx, c):
         fourth.wait_status("running")
         c(True, "「马上开工」越过位置开始排队的目标")
         if ctx.app:
-            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("status") == "cancelled", "团队的任务记录读到取消的目标",
-                          "reload", f"open home:{t.ws['id']}")
-            c(True, "应用：团队页列出排队后取消的目标")
+            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("status") == "cancelled", "项目的记录读到取消的目标",
+                          "reload", f"open home:{t.project['id']}")
+            c(True, "应用：项目页列出排队后取消的目标")
         for r in (first, second, fourth):
             r.act("cancel")
             r.wait_status("cancelled")
 
         # One queue for every team, and it survives the service stopping.
         u = ctx.team("queue-other", members=("m1",), script={"Q2": ["slow"]})
-        blocker = u.run("另一个团队占着位置的目标")
+        blocker = u.run("另一个项目占着位置的目标")
         blocker.orchestrate(subtask("Q2", u.member("m1")))
         blocker.wait_event("attempt.started", subtask="Q2")
-        waiting = t.run("排在另一个团队后面的目标")
-        c(waiting.status() == "queued", "队列跨团队：另一个团队的目标占着唯一的位置，这个目标排队")
+        waiting = t.run("排在另一个项目后面的目标")
+        c(waiting.status() == "queued", "队列跨项目：另一个项目的目标占着唯一的位置，这个目标排队")
         ctx.server.stop()
         ctx.server.start()
         blocker.wait_event("run.recovered")

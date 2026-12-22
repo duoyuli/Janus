@@ -13,8 +13,11 @@ HAN = re.compile(r"[\u4e00-\u9fff]")
 def language(ctx, c):
     """注入的语言跟随应用：英文界面的应用连上服务后，服务端记下英文；之后的任务里，负责人说明、协作者约定、看板工具的说明都是英文"""
     with ctx.private("language", settings={"janus.language": "en"}) as ctx:
-        wait(lambda: ctx.api("GET", "/api/language")["language"] == "en", "应用把界面语言告诉服务端", 60)
-        c(True, "英文界面的应用连上服务后，服务端记下 en")
+        if ctx.app:
+            wait(lambda: ctx.api("GET", "/api/language")["language"] == "en", "应用把界面语言告诉服务端", 60)
+            c(True, "英文界面的应用连上服务后，服务端记下 en")
+        else:
+            ctx.api("PUT", "/api/language", {"language": "en"})
 
         t = ctx.team("language", members=("m1",), script={"T1": ["ok"]})
         m1 = t.member("m1")

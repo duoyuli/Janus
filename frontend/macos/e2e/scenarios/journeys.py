@@ -30,7 +30,7 @@ def goal_codex(ctx, c):
     c("[Image 1]" in brief and "/attachments/" in brief, "随目标粘贴的图片以路径写进负责人说明")
     c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "ask_user", "settle_questions",
                        "recall", "remember", "publish_artifact", "read_artifact"],
-      "负责人有 9 个看板工具（含撤回已答问题的 settle_questions）、团队记忆的读写和 Artifacts 的 2 个工具")
+      "负责人有 9 个看板工具（含撤回已答问题的 settle_questions）、项目记忆的读写和 Artifacts 的 2 个工具")
 
     # Validation first: every problem at once, and nothing starts.
     text, err = lead.call("orchestrate", {"subtasks": [
@@ -49,7 +49,7 @@ def goal_codex(ctx, c):
     # Each session's board URL is bound to its owner.
     t1 = t.fake.board(run.id, "T1")
     c(t1.tools() == ["board_post", "board", "submit", "ask", "recall", "remember"],
-      "协作者只有自己的 4 个工具（含交结果的 submit 和提问的 ask）和团队记忆的读写，没有 Artifacts 的工具")
+      "协作者只有自己的 4 个工具（含交结果的 submit 和提问的 ask）和项目记忆的读写，没有 Artifacts 的工具")
     text, err = t1.call("board_post", {"kind": "progress", "text": "笔记写了一半"})
     c(not err, "协作者写回进展")
     c(Mcp(t1.url.rsplit("/", 1)[0] + "/lead").post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[0] == 403,
@@ -168,7 +168,7 @@ def goal_claude(ctx, c):
     t.fake.finish_lead("页脚也加好了")
     wait(lambda: len(run.has("run.delivered")) >= 2, "第二次交付")
     c(True, "新的目标完成后再次交付")
-    code, text = ctx.api_error("POST", "/api/runs", {"goal": "x", "team": t.ws["id"], "images": [{"data": "bm90IGFuIGltYWdl", "name": "a.png"}]})
+    code, text = ctx.api_error("POST", "/api/start", {"text": "x", "project": t.project["id"], "who": {"preset": t.preset["id"]}, "images": [{"data": "bm90IGFuIGltYWdl", "name": "a.png"}]})
     c(code == 400, f"不是图片的附件被拒绝（{text.strip()[:60]}）")
     ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and {x["id"] for x in r["subtasks"]} == {"T1", "T2"},
            "两个目标的任务都在，Run 已交付", pages=("workbench", "member:lead"))

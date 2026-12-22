@@ -1,4 +1,4 @@
-"""The recruiter's answer to a consolidation's follow-up, with a real agent (`--real`): a team whose
+"""The recruiter's answer to a consolidation's follow-up, with a real agent (`--real`): a project whose
 collaborator the person corrected twice in a run (「别用 7878 端口」), a consolidation that keeps it as
 a preference, and the follow-up Janus notes from it passed to the recruiter (招聘顾问), who runs on a
 copy of the person's Claude Code agent (`--real-from`, ~/.janus). The recruiter must propose a change
@@ -26,7 +26,7 @@ KEPT = {"kind": "preference", "title": "测试别用 7878 端口", "hook": "用�
 
 @scenario("real-recruiter", own=True, real=True, budget=None)
 def real_recruiter(ctx, c):
-    """招聘顾问用真实的 Claude Code 接手团队记忆整理的跟进：用户在任务里两次对韩梅梅说「别用 7878 端口」，整理记成偏好，Janus 记下交给招聘顾问的跟进；交出后招聘顾问提议改韩梅梅的指令（写进这条纠正），没提议改没被纠正的王芳和负责人，建议把人人要守的约定写进共享资料，提议等用户确认，数字员工没有被直接改掉"""
+    """招聘顾问用真实的 Claude Code 接手项目记忆整理的跟进：用户在任务里两次对韩梅梅说「别用 7878 端口」，整理记成偏好，Janus 记下交给招聘顾问的跟进；交出后招聘顾问提议改韩梅梅的指令（写进这条纠正），没提议改没被纠正的王芳和负责人，建议把人人要守的约定写进共享资料，提议等用户确认，数字员工没有被直接改掉"""
     # A server of its own that installs Claude Code from npm, run in the person's own home folder
     # (logins, keychain), as the real scenario's are.
     real = copy.copy(ctx)
@@ -65,8 +65,8 @@ def real_recruiter(ctx, c):
             c(True, f"任务里用户两次对{CORRECTED['name']}说别用 7878 端口（{r.id}）")
 
             # The consolidation keeps it as a preference.
-            ws = t.ws["id"]
-            solo = ctx.api("POST", f"/api/teams/{ws}/memories/consolidate")["solo"]
+            ws = t.project["id"]
+            solo = ctx.api("POST", f"/api/projects/{ws}/memories/consolidate")["solo"]
             text, err = t.fake.board(solo, "lead").call("remember", KEPT)
             c.must(not err, f"整理记下一条偏好（{text[:30]}）")
             t.fake.wait_call("consolidation prompt")
@@ -81,7 +81,7 @@ def real_recruiter(ctx, c):
                    f"跟进建议交给招聘顾问，目标里有这条纠正（{(f.get('suggest') or {}).get('label')}）")
 
             # Passed to the recruiter: a chat on the real agent, its first message the goal.
-            chat = ctx.api("POST", f"/api/steward/follow-ups/{f['id']}/send", {"to": "employee", "employee": "recruiter", "goal": f["goal"]})["run"]
+            chat = ctx.api("POST", f"/api/steward/follow-ups/{f['id']}/send", {"who": {"employee": "recruiter"}, "goal": f["goal"]})["run"]
             c(True, f"交给招聘顾问（对话 {chat}）")
 
             def turn_over():
@@ -105,7 +105,7 @@ def real_recruiter(ctx, c):
                 c(CORRECTED["prompt"].split("，")[0] in mine["prompt"], "在原来的指令上改，没有整篇重写掉原来的做法")
             others = sorted(set(changes) - {t.member("backend")})
             c(not others, f"没被纠正的{UNTOUCHED['name']}和负责人没有被提议修改（{others}）")
-            c(any("共享资料" in x for x in replies), "人人要守的端口约定，回复里建议写进团队的共享资料")
+            c(any("共享资料" in x for x in replies), "人人要守的端口约定，回复里建议写进项目的共享资料")
             after = {e["id"]: e["prompt"] for e in ctx.api("GET", "/api/setup")["employees"]}
             c(after == before and not any(e["type"] == "employees.created" for e in evs),
               "提议等用户确认：数字员工一个都没有被直接改掉")

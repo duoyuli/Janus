@@ -1,6 +1,6 @@
 """「关于你」 (docs/domains/20261206-steward_wiki.md#about_you): the two sections of the person's wiki
 page go into every chat's and team run's system layer, recorded on the session; Settings › 管家 ›
-隐私 turns it off for all, each team for its own runs. On a server of its own, since it switches
+隐私 turns it off for all, each project for what is done in it. On a server of its own, since it switches
 what every session gets."""
 
 import json
@@ -30,7 +30,7 @@ def lead_layer(fake, before, what):
 
 @scenario("about-you", own=True, budget=60)
 def about_you(ctx, c):
-    """关于你：Wiki「我」页的「做事的方式」「偏好」两节在对话和团队任务开始时进了会话的系统层，「身份与工作」「习惯」不带；会话页记着带了几条和「我」页的提交；「设置 › 管家 › 隐私」的总开关默认打开、写明会发给 Agent 的服务商，关掉后新对话不带；团队页的「关于你」写着带上，团队单独关掉后它的任务不带、对话照样带；「我」页上写着现在带几条；应用显示的和服务端一致"""
+    """关于你：Wiki「我」页的「做事的方式」「偏好」两节在对话和团队任务开始时进了会话的系统层，「身份与工作」「习惯」不带；会话页记着带了几条和「我」页的提交；「设置 › 管家 › 隐私」的总开关默认打开、写明会发给 Agent 的服务商，关掉后新对话不带；项目默认带上「关于你」，项目单独关掉后在里面做的任务和对话都不带、临时对话照样带；「我」页上写着现在带几条；应用显示的和服务端一致"""
     with ctx.private("about-you") as ctx:
         run(ctx, c)
 
@@ -38,7 +38,7 @@ def about_you(ctx, c):
 def run(ctx, c):
     app = ctx.app
     t = ctx.team("about-you", members=("m1",))
-    ws = t.ws["id"]
+    ws = t.project["id"]
     ctx.api("PUT", "/api/steward/wiki/page", {"name": "我", "text": ME})
 
     # A chat opened now: the two sections in its system layer, after nothing and before the
@@ -59,7 +59,7 @@ def run(ctx, c):
                "对话开头列出的系统层里有「关于你」", pages=("open solo:" + chat,), on=("density detail",))
         app.do("density summary")
 
-    # A team's run: the lead gets it after its collaboration text; the team page says so.
+    # A team's run: the lead gets it after its collaboration text; the project says so.
     before = len(layers(t.fake))
     r = t.run("写一份周报")
     layer = lead_layer(t.fake, before, "负责人的会话打开")
@@ -67,31 +67,34 @@ def run(ctx, c):
     c(any((e.get("data") or {}).get("channel") == "about_you" for e in r.events() if e["type"] == "session.prompt"),
       "任务里记着向负责人注入了「关于你」")
     r.finish()
-    team = next(x for x in ctx.api("GET", "/api/setup?lang=zh")["teams"] if x["id"] == ws)
-    c(team["aboutYou"] is True and team["aboutYouStatus"] == "带上", f"团队默认带上「关于你」（{team['aboutYouStatus']}）")
+    def project():
+        return next(x for x in ctx.api("GET", "/api/setup?lang=zh")["projects"] if x["id"] == ws)
+    c(project()["aboutYou"] is True and project()["aboutYouStatus"] == "带上", f"项目默认带上「关于你」（{project()['aboutYouStatus']}）")
     me = ctx.api("GET", f"/api/steward/wiki/page?name={quote('我')}&lang=zh")
     c(me["aboutYou"] == "现在会带 2 条。", f"「我」页上写着现在带几条（{me['aboutYou']}）")
     if app:
-        st = app.until(lambda s: (s.get("home") or {}).get("aboutYou") == "带上", "团队页的「关于你」写着带上",
+        st = app.until(lambda s: (s.get("home") or {}).get("aboutYou") == "带上", "项目页的「关于你」写着带上",
                        f"open home:{ws}", "shot about-you-team")
-        c(drawn(app.picture("about-you-team")), "应用：团队页有「关于你」一块（about-you-team.png）")
+        c(drawn(app.picture("about-you-team")), "应用：项目页有「关于你」一块（about-you-team.png）")
 
-    # The team turns it off: its runs go without, a chat still gets it.
-    body = {k: team[k] for k in ("id", "name", "path", "lead", "members", "sharedContext")}
-    ctx.api("POST", "/api/setup/teams", dict(body, aboutYou=False))
-    team = next(x for x in ctx.api("GET", "/api/setup?lang=zh")["teams"] if x["id"] == ws)
-    c(team["aboutYou"] is False and team["aboutYouStatus"] == "已关闭", "团队单独关掉了「关于你」")
-    ctx.api("POST", "/api/setup/teams", body)
-    c(next(x for x in ctx.api("GET", "/api/setup")["teams"] if x["id"] == ws)["aboutYou"] is False,
-      "保存团队时不带这个开关，它保持原样")
+    # The project turns it off: what is done in it goes without, alone or as a team; a temporary
+    # chat still gets it.
+    ctx.api("POST", "/api/setup/projects", {"id": ws, "aboutYou": False})
+    c(project()["aboutYou"] is False and project()["aboutYouStatus"] == "已关闭", "项目单独关掉了「关于你」")
+    ctx.api("POST", "/api/setup/projects", {"id": ws, "name": "about-you"})
+    c(project()["aboutYou"] is False, "保存项目时不带这个开关，它保持原样")
     before = len(layers(t.fake))
     r2 = t.run("再写一份周报")
-    c("关于你（" not in lead_layer(t.fake, before, "第二个任务的负责人会话打开"), "关掉之后，这个团队的任务不带「关于你」")
+    c("关于你（" not in lead_layer(t.fake, before, "第二个任务的负责人会话打开"), "关掉之后，这个项目里的任务不带「关于你」")
     r2.finish()
+    before = len(layers(t.fake))
+    ctx.api("POST", "/api/start", {"project": ws, "who": {"employee": t.member("m1")}})
+    alone = wait(lambda: layers(t.fake)[before:], "项目里的对话打开会话", 60)[0]
+    c("关于你（" not in alone, "一个人在这个项目里做也不带")
     ctx.chat(t.member("m1"), "还在吗")
-    c("关于你（" in layers(t.fake)[-1], "团队关掉不影响对话")
+    c("关于你（" in layers(t.fake)[-1], "项目关掉不影响临时对话")
     if app:
-        app.until(lambda s: (s.get("home") or {}).get("aboutYou") == "已关闭", "团队页的「关于你」写着已关闭",
+        app.until(lambda s: (s.get("home") or {}).get("aboutYou") == "已关闭", "项目页的「关于你」写着已关闭",
                   "reload", f"open home:{ws}")
 
     # Settings › 管家 › 隐私: on by default, saying where it goes; off, a new chat goes without.

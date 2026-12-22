@@ -55,7 +55,7 @@ def unfinished(ctx, c):
     entry = next(e for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"] if e["run"] == run.id)
     c(entry["sub"] == "1 个子任务失败，还没放进你的分支：看过后验收就放进去",
       f"服务端：收件箱写明几个子任务失败、结果还没放进分支（{entry['sub']!r}）")
-    row = next(r for r in ctx.api("GET", "/api/runs?lang=zh")["runs"] if r["id"] == run.id)
+    row = next(r for r in ctx.api("GET", "/api/records?limit=500&lang=zh")["records"] if r["id"] == run.id)
     c(entry["tone"] == "amber" and row["label"] == {"text": "已交付 · 有没完成的", "tone": "amber"},
       f"服务端：收件箱这一条和任务列表里这一行也是橙色的「已交付 · 有没完成的」（{entry['tone']}，{row['label']}）")
     st = ctx.ui(c, run.id, lambda r, s: r["capsule"] == "已交付 · 有没完成的" and r["capsuleTone"] == "amber"

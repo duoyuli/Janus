@@ -38,14 +38,14 @@ def seats(ctx, c):
 
         # A Loop between wakes gives its seat back the same way; that is how it rests, not a
         # stopped run waiting on the person.
-        made = ctx.api("POST", f"/api/teams/{t.ws['id']}/loops", {"prompt": "巡检", "schedule": None, "wakeNow": True})
+        made = ctx.api("POST", f"/api/projects/{t.project['id']}/loops", {"prompt": "巡检", "schedule": None, "wakeNow": True, "by": {"employee": employee}, "to": None})
         loop_id, loop_run = made["id"], made["solo"]
         wait(lambda: [e for e in events(loop_run) if e["type"] == "loop.slept"], "值班醒来一次", 60)
         fourth, fifth = ctx.chat(employee, "四"), ctx.chat(employee, "五")
         wait(lambda: ctx.api("GET", ctx.at(loop_run))["run"]["status"] == "interrupted", "值班的会话让出位置，记为已关闭", 30)
         c([e for e in events(loop_run) if e["type"] == "session.parked"], "两个位置都占着时，闲着的值班让出位置")
         if ctx.app:
-            st = ctx.app.until(lambda s: any(l["id"] == loop_id for l in s.get("loops", [])), "应用读到值班", "reload", f"open home:{t.ws['id']}")
+            st = ctx.app.until(lambda s: any(l["id"] == loop_id for l in s.get("loops", [])), "应用读到值班", "reload", f"open home:{t.project['id']}")
             mine = [e for e in st.get("pending", []) if e["run"] == loop_run]
             c(not mine, f"应用：让出位置的值班不在收件箱里（{[e['kind'] for e in mine]}）")
         ctx.api("DELETE", f"/api/loops/{loop_id}")

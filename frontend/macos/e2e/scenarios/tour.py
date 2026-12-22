@@ -17,13 +17,13 @@ STEPS = [
 
 @scenario("tour", own=True, budget=60)
 def tour(ctx, c):
-    """观看演示：在应用自己的页面上回放录好的一次任务，三章、每章亲手点一下（派给团队、回答提问、验收），每一步指着的东西都在屏幕上；回放不连服务、不改用户自己的数据（任务、团队、跟进、收件箱），结尾「开始配置」回到引导"""
+    """观看演示：在应用自己的页面上回放录好的一次任务，三章、每章亲手点一下（派给团队、回答提问、验收），每一步指着的东西都在屏幕上；回放不连服务、不改用户自己的数据（任务、项目、跟进、收件箱），结尾「开始配置」回到引导"""
     if ctx.no_app:
         c(True, "没有应用，跳过")
         return
     with ctx.private("tour") as ctx:
-        # What is the person's own: their runs, teams, the steward's follow-ups and the inbox.
-        mine = lambda: (ctx.api("GET", "/api/runs")["runs"], ctx.api("GET", "/api/setup")["teams"],
+        # What is the person's own: their runs, projects, the steward's follow-ups and the inbox.
+        mine = lambda: (ctx.api("GET", "/api/records?limit=500")["records"], ctx.api("GET", "/api/setup")["projects"],
                         ctx.api("GET", "/api/steward?lang=zh")["followUps"], ctx.api("GET", "/api/inbox?lang=zh"))
         before = mine()
         st = ctx.app.do("open inbox")
@@ -41,7 +41,7 @@ def tour(ctx, c):
             c(st["tour"]["at"] == i and st["tour"]["target"] == target and (target is None or st["tour"]["spot"]) and not st["tour"]["problems"],
               f"{step}：指着 {target or '（无，卡片居中）'}，它在屏幕上，回放没有报错")
             if step == "send":
-                c("「派给 ledger」" in st["tour"]["text"], f"卡片说要点的按钮，用的是跟进记下的团队名：{st['tour']['text']}")
+                c("「派给 ledger」" in st["tour"]["text"], f"卡片说要点的按钮，用的是跟进记下的项目名：{st['tour']['text']}")
             # The layers redraw a moment after the page moves (they follow the screen five times a second).
             time.sleep(0.5)
             print("   tour state:", ctx.app.do(f"shot tour-{i:02d}-{step}")["tour"])
@@ -59,7 +59,7 @@ def tour(ctx, c):
         st = ctx.app.do("tour-end setup")
         c(not st["tour"]["on"] and st["guide"]["shown"], "结尾点「开始配置」：演示关上，打开配置的引导")
         ctx.app.do("guide-close")
-        c(mine() == before, "演示里派出、回答、验收都没有发到服务：用户自己的任务、团队、管家的跟进和收件箱都没变")
+        c(mine() == before, "演示里派出、回答、验收都没有发到服务：用户自己的任务、项目、管家的跟进和收件箱都没变")
 
         st = ctx.app.until(lambda s: s["tour"]["on"], "再打开一次演示", "tour")
         st = ctx.app.do("tour-end")

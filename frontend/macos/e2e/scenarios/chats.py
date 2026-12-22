@@ -10,10 +10,10 @@ from scenarios import scenario
 
 @scenario("chats", budget=90)
 def chats(ctx, c):
-    """单 Agent 对话：点一名数字员工就打开会话（只带数字员工的指令，等用户先说），在自己新建的工作目录里来回发消息，第一条消息作为标题，用户可以在侧栏改名；没有看板，不进任务列表，删除时目录一起删除"""
+    """单 Agent 对话：点一名数字员工就打开会话（只带数字员工的指令，等用户先说），在自己新建的工作目录里来回发消息，第一条消息作为标题，用户可以在侧栏改名；没有看板，在侧栏列为临时对话，和任务一起按页读取，删除时目录一起删除"""
     t = ctx.team("chats", members=("m1",))
     employee = t.member("m1")
-    code, _ = ctx.api_error("POST", "/api/chats", {"employee": "chats-nobody"})
+    code, _ = ctx.api_error("POST", "/api/start", {"who": {"employee": "chats-nobody"}})
     c(code == 400, f"不存在的数字员工不能对话（{code}）")
 
     h = ctx.open_chat(employee)
@@ -40,30 +40,34 @@ def chats(ctx, c):
     cwd = row["workdir"]
     home = os.path.realpath(ctx.home)
     c(os.path.isdir(cwd) and os.path.realpath(cwd) == os.path.join(home, "work", "chats", chat), f"对话在 Janus home 下自己的目录里，和任务分开：{cwd}")
-    c([m["employee"] for m in row["snapshot"]["members"]] == [employee], "团队只有选中的数字员工")
+    c([m["employee"] for m in row["snapshot"]["members"]] == [employee] and row["snapshot"].get("project") is None,
+      "对话里只有选中的数字员工，不属于任何项目")
     servers = [line for line in t.fake.calls().splitlines() if line.startswith("mcp ")]
     c(servers and '"name": "janus"' in servers[-1], "对话的会话连着 janus 服务器（只有 Artifacts 的工具，没有看板）")
     c(f"chat session {os.path.realpath(cwd)}" in t.fake.calls() or f"chat session {cwd}" in t.fake.calls(), "会话在对话自己的目录里")
 
-    goals = [r["id"] for r in ctx.api("GET", "/api/runs")["runs"]]
-    chats_ = [r["id"] for r in ctx.api("GET", "/api/solos?kind=chat")["runs"]]
-    c(chat not in goals and chat in chats_, "对话不在任务列表里，在对话列表里")
-    code, _ = ctx.api_error("GET", "/api/solos?kind=bogus")
-    c(code == 400, f"未知的类型被拒绝（{code}）")
+    listed = next(r for r in ctx.api("GET", "/api/records?loose=1&limit=500")["records"] if r["id"] == chat)
+    c((listed["kind"], listed["owner"], listed["project"]) == ("chat", "solo", None) and [p["id"] for p in listed["people"]] == [employee],
+      f"列表里它是一个临时对话，写着和谁聊（{listed['kind']}，{[p['name'] for p in listed['people']]}）")
+    bar = ctx.api("GET", "/api/sidebar")
+    c(chat in [r["id"] for r in bar["loose"]] and not any(r["id"] == chat for p in bar["projects"] for r in p["records"]),
+      "侧栏把它列在临时对话里，不在任何项目下")
+    code, _ = ctx.api_error("GET", "/api/records?loose=1&project=chats")
+    c(code == 400, f"临时对话和项目不能一起选（{code}）")
     # Lists come a page at a time, so every chat can be reached however many there are.
     # Other scenarios open chats meanwhile, so the pages are walked to the end, not counted.
     other = ctx.open_chat(employee, opened=False).id
-    page, pages = ctx.api("GET", "/api/solos?kind=chat&limit=1"), []
+    page, pages = ctx.api("GET", "/api/records?loose=1&limit=1"), []
     while True:
-        pages.append([r["id"] for r in page["runs"]])
+        pages.append([r["id"] for r in page["records"]])
         if page["next"] is None or len(pages) > 200:
             break
-        page = ctx.api("GET", f"/api/solos?kind=chat&limit=1&cursor={page['next']}")
+        page = ctx.api("GET", f"/api/records?loose=1&limit=1&cursor={page['next']}")
     ids = [i for p in pages for i in p]
     c(all(len(p) == 1 for p in pages) and len(ids) == len(set(ids)) and other in ids and chat in ids
       and ids.index(other) < ids.index(chat) and page["next"] is None,
-      f"对话列表按页读取：一页一个，下一页接着上一页，新的在前，最后一页没有 next（{len(pages)} 页）")
-    code, _ = ctx.api_error("GET", "/api/solos?kind=chat&cursor=nonsense")
+      f"临时对话按页读取：一页一个，下一页接着上一页，新的在前，最后一页没有 next（{len(pages)} 页）")
+    code, _ = ctx.api_error("GET", "/api/records?loose=1&cursor=nonsense")
     c(code == 400, f"不对的 cursor 被拒绝（{code}）")
     ctx.api("DELETE", ctx.at(other))
 
@@ -256,8 +260,8 @@ def chats(ctx, c):
         ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "rename", "title": f" {title} "})
     row = ctx.api("GET", ctx.at(chat))["run"]
     c(row["goal"] == title, f"服务端记下去掉首尾空白的新标题（{row['goal']}）")
-    listed = next(r for r in ctx.api("GET", "/api/solos?kind=chat")["runs"] if r["id"] == chat)
-    c(listed["title"] == title, f"对话列表用新标题（{listed['title']}）")
+    listed = next(r for r in ctx.api("GET", "/api/records?loose=1&limit=500")["records"] if r["id"] == chat)
+    c(listed["title"] == title, f"列表用新标题（{listed['title']}）")
 
     with open(os.path.join(cwd, "notes.md"), "w") as f:
         f.write("scratch\n")

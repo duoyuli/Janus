@@ -78,12 +78,12 @@ def controls(ctx, c):
     c(gone.get("note") is None and not os.path.exists(patch), f"没有没提交的改动时，删除不存补丁，回答也不提（{gone.get('note')}）")
     code, _ = ctx.api_error("GET", ctx.at(run.id))
     c(code == 404, "删除后 Run 不存在（404）")
-    c(run.id not in [r["id"] for r in ctx.api("GET", "/api/runs")["runs"]], "删除后不在 Run 列表中")
+    c(run.id not in [r["id"] for r in ctx.api("GET", "/api/records?limit=500")["records"]], "删除后不在 Run 列表中")
     # Uncommitted changes of a deleted worktree are kept on purpose, as `data/deleted-runs/<run>.patch`.
     left = [p for p in paths_with(ctx.home, run.id) if os.sep + os.path.join("data", "deleted-runs") + os.sep not in p]
     c(not left, f"删除后 Janus home 中没有留下这个 Run 的任何东西（输出、日志、资源包、worktree）：{left}")
     if ctx.app:
-        ctx.app.until(lambda s: run.id not in [x["id"] for x in s["runs"]], "应用的 Run 列表不再有它", "reload", f"open home:{t.ws['id']}")
+        ctx.app.until(lambda s: run.id not in [x["id"] for x in s["runs"]], "应用的 Run 列表不再有它", "reload", f"open home:{t.project['id']}")
         c(True, "应用：删除的 Run 不再出现")
 
     # Delivered while paused: the delivery ends the pause, so the card shows the delivery and

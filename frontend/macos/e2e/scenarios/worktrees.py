@@ -22,10 +22,10 @@ def worktrees(ctx, c):
         f.write("KEY=1\n")
     with open(os.path.join(t.repo, "draft.md"), "w") as f:
         f.write("half done\n")
-    pre = ctx.api("GET", f"/api/runs/preflight?team={t.ws['id']}")
-    warnings = pre["warnings"]
-    c(len(warnings) == 1 and "draft.md" in warnings[0] and pre["uncommitted"] == ["draft.md"],
-      f"创建前提醒：有未提交的 draft.md，可以带进任务（{warnings[0][:40] if warnings else '没有提醒'}，{pre['uncommitted']}）")
+    pre = t.draft()
+    c(pre["uncommitted"]["files"] == 1 and pre["uncommitted"]["canCarry"] is True and pre["warnings"] == []
+      and pre["place"]["line"].startswith("在副本里做，交付时合并回"),
+      f"开始之前：在副本里做，有 1 个文件没提交，可以带进任务（{pre['place']['line']}，{pre['uncommitted']['line']}）")
     # Brought along at the person's choice: the run's copy has it, theirs stays as it was.
     carried = t.run("带上改动的任务", carry=True)
     created = carried.wait_event("run.created")["data"]
@@ -59,10 +59,10 @@ def worktrees(ctx, c):
     first.wait_event("subtask.succeeded", subtask="T1")
     second.wait_event("subtask.succeeded", subtask="T2")
     a, b = first.workdir(), second.workdir()
-    c(a != b and a != t.repo and b != t.repo, "两个任务各有一个 worktree，都不是团队目录")
+    c(a != b and a != t.repo and b != t.repo, "两个任务各有一个 worktree，都不是项目的文件夹")
     c(read_file(f"{a}/a.txt") == "T1\n" and read_file(f"{b}/a.txt") == "T2\n",
       "两个任务同时改同一个文件 a.txt，各改各的")
-    c(not os.path.exists(f"{t.repo}/a.txt"), "团队目录不受影响")
+    c(not os.path.exists(f"{t.repo}/a.txt"), "项目的文件夹不受影响")
     c(read_file(f"{a}/.env") == "KEY=1\n" and not os.path.exists(f"{a}/draft.md"),
       ".worktreeinclude 带上了被忽略的 .env，未提交的 draft.md 没有带进去")
     c(not first.has("subtask.conflict") and not second.has("subtask.conflict"), "两个任务之间没有冲突")
@@ -89,7 +89,7 @@ def worktrees(ctx, c):
       f"交付时结果作为一个提交合并回 {branch}（快进，没有合并提交），记为 Janus 的 run.merged")
     c(read_file(f"{t.repo}/a.txt") == text and read_file(f"{t.repo}/draft.md") == "half done\n"
       and _git(t.repo, "branch", "--show-current").strip() == branch,
-      "团队目录里有了结果，用户没提交的 draft.md 原样保留，还在原来的分支上")
+      "项目的文件夹里有了结果，用户没提交的 draft.md 原样保留，还在原来的分支上")
     c(kept(), "合并时用户改了没提交的 README.md 原样保留，没有留下 stash")
     c(not _git(t.repo, "branch", "--list", "janus/*").strip(), "不新建 janus/ 分支")
     ctx.ui(c, won.id, lambda r, s: r["status"] == "delivered" and r.get("branch") == branch and r.get("merged"),
@@ -150,7 +150,7 @@ def worktrees(ctx, c):
       and not os.path.exists(f"{t.repo}/extra.md") and _git(t.repo, "show", f"{own}:extra.md"),
       f"选了新分支 {own}：结果放在新分支上，用户的 {branch} 和目录都没动")
     after = place(won)
-    c(after["to"].startswith(f"结果已合并到 {own}") and [x["chosen"] for x in after["targets"]] == [False, True],
+    c(after["to"].startswith(f"结果在新分支 {own}") and [x["chosen"] for x in after["targets"]] == [False, True],
       f"去向改成新分支：{after['to']}")
     ctx.ui(c, won.id, lambda r, s: r.get("git") == after, "应用显示结果已放到新分支")
 
@@ -161,7 +161,8 @@ def worktrees(ctx, c):
     run.orchestrate(subtask("P1", plain.member("m1")))
     run.wait_event("attempt.started", subtask="P1")
     c(os.path.realpath(run.workdir()) == os.path.realpath(plain.repo), "非 Git 目录上的任务直接在目录里运行")
-    warnings = ctx.api("GET", f"/api/runs/preflight?team={plain.ws['id']}")["warnings"]
-    c(len(warnings) == 1 and "正在运行的任务" in warnings[0], "非 Git 目录上有任务在跑时，创建前提醒")
+    pre = plain.draft()
+    c(len(pre["warnings"]) == 1 and "非 Git 目录上的任务" in pre["warnings"][0] and "不是 Git 仓库" in pre["place"]["line"],
+      f"非 Git 目录上有任务在跑时，开始之前提醒（{pre['warnings']}）")
     run.act("cancel")
     wait(lambda: run.status() == "cancelled", "非 Git 目录上的任务取消", 30)

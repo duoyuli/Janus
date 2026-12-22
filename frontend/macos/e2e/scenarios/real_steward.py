@@ -17,12 +17,12 @@ from lib import wait
 from scenarios import scenario
 from scenarios.steward import PNG
 
-# The conversation's tools with no team, account tool or folder opened to it (`tools::definitions`),
+# The conversation's tools with no project turned on, account tool or folder opened to it (`tools::definitions`),
 # and the shell, on by default (`agent::shell`).
 FRONT = sorted(["search_items", "read_item", "wiki_pages", "read_page", "wiki_search", "edit_page",
                 "add_follow_up", "update_follow_up", "close_follow_up", "shell",
-                # Handing work off: to a chat when no team is open; every team and run seen.
-                "overview", "list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run", "stop_run",
+                # Handing work off: to a temporary chat when no project is on; every project and run seen.
+                "overview", "list_projects", "list_people", "run_status", "dispatch", "tell_run", "answer_run", "stop_run",
                 "retry_run", "wake_loop"])
 
 
@@ -127,7 +127,7 @@ class Model:
 
 @scenario("real-steward", own=True, real=True, budget=None)
 def real_steward(ctx, c):
-    """管家的真实 sidecar：从 npm 安装锁定版本的 pi SDK，回答用户的第一句话：一次回答只发一次请求，带的是对话固定的那组工具（没打开团队、账号工具和文件夹时不带它们），密钥只在请求头里；发图片时图片作为这句话的一部分发给模型，换成 OpenAI Responses 也一样；模型说太长了时 sidecar 先请它写摘要，Janus 存下并显示"""
+    """管家的真实 sidecar：从 npm 安装锁定版本的 pi SDK，回答用户的第一句话：一次回答只发一次请求，带的是对话固定的那组工具（没打开项目、账号工具和文件夹时不带它们），密钥只在请求头里；发图片时图片作为这句话的一部分发给模型，换成 OpenAI Responses 也一样；模型说太长了时 sidecar 先请它写摘要，Janus 存下并显示"""
     model = Model()
     # A server of its own that installs from npm, as the person's would.
     real = copy.copy(ctx)
@@ -141,7 +141,7 @@ def real_steward(ctx, c):
             asked = list(model.others)
             tools = [sorted(t["function"]["name"] for t in b.get("tools", [])) for b in asked]
             c(len(asked) == 1, f"真实的 sidecar 装好后回答了第一句话，模型只收到 1 次请求（{len(asked)} 次）")
-            c(tools == [FRONT], f"请求带着对话固定的那组工具（没有打开的团队也有转交的工具，能开对话），没有账号工具、文件夹和收集的工具（{tools}）")
+            c(tools == [FRONT], f"请求带着对话固定的那组工具（没有打开的项目也有转交的工具，能开对话），没有账号工具、文件夹和收集的工具（{tools}）")
             c("sk-e2e-not-a-key" not in json.dumps(asked, ensure_ascii=False), "密钥只在请求头里，不在请求体里")
             effort = [b.get("reasoning_effort") for b in asked]
             c(ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinking"] == "high" and effort == ["high"],

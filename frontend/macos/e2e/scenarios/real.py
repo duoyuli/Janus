@@ -80,11 +80,12 @@ def real(ctx, c):
         api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], agent=ids["claude"]))
         api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent=ids["claude"]))
         # No first consolidation from the commits beside the run: it would take a real agent too.
-        api("POST", "/api/setup/teams", {"id": "calc", "name": "calc", "path": repo, "lead": "zhang-yiming", "readCommits": False,
-                                              "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
+        api("POST", "/api/setup/presets", {"id": "calc", "name": "calc", "lead": {"employee": "zhang-yiming"},
+                                           "seats": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
+        api("POST", "/api/setup/projects", {"id": "calc", "name": "calc", "path": repo, "who": {"preset": "calc"}, "readCommits": False})
         # Outside the working directory and the agent's own temp dir: a sandboxed lead would have to ask.
         mark = os.path.join(ctx.path("real", "outside"), "lead-ran")
-        run = api("POST", "/api/runs", {"goal": GOAL.format(mark=mark), "team": "calc"})["id"]
+        run = api("POST", "/api/start", {"project": "calc", "text": GOAL.format(mark=mark)})["id"]
         c(True, f"提交目标（Run {run}）")
         status = _drive(api, run, c, timeout=30 * 60)
         c.must(status == "delivered", f"Run 交付（状态 {status}）")
@@ -139,7 +140,7 @@ def real(ctx, c):
         c(tests.returncode == 0, f"worktree 里的测试通过：{(tests.stderr or tests.stdout).strip().splitlines()[-1:]}")
         usage = api("GET", f"/api/runs/{run}/usage")
         c(usage["run"]["tokens"]["total"], f"真实 Agent 上报了用量：{usage['run']['tokens']}")
-        c("def mod" in open(os.path.join(repo, "calc.py")).read(), "交付时结果合并回团队目录所在的分支")
+        c("def mod" in open(os.path.join(repo, "calc.py")).read(), "交付时结果合并回项目文件夹所在的分支")
         api("POST", f"/api/runs/{run}/actions", {"type": "accept"})
     finally:
         server.stop()
