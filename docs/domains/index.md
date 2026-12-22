@@ -4,16 +4,16 @@
 
 ## 范围
 
-本分类记录 Janus 的业务规则和状态机：Run 与子任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、团队和权限模式之间的规则，以及对话、团队值班、项目记忆和管家各自的规则。负责人、协作者和编排器的分工写在本索引的[协作三方](#collaboration)一节。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
+本分类记录 Janus 的业务规则和状态机：Run 与子任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、项目、团队和权限模式之间的规则，以及对话、值班、项目记忆和管家各自的规则。负责人、协作者和编排器的分工写在本索引的[协作三方](#collaboration)一节。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
 
 ## 文档列表
 
 ### 通用
 
-- [词汇表](20261213-glossary.md)：Janus 领域名字的唯一来源：Agent 与团队、任务、收件箱和设置、管家四张表列出每个概念的中英文界面叫法和代码、存储、路由里的名字，另有容易混的名字怎样区分。阅读时机：给新概念起名、改名或删除一个概念，在代码、存储、路由、文档或界面文字里拿不准用哪个词，或检索退役的旧名（`RETIRED_NAMES`）。
-- [Agent、数字员工与团队](20261031-agents_and_employees.md)：Agent 类型、配置检查、会话控制项与权限模式、数字员工和团队规则、分组与数字员工文件（默认和导出）、提议数字员工的开关、数字员工的历史版本、成员快照。阅读时机：修改 `backend/crates/janus-agents/src/` 或 `backend/crates/janus-library/src/employee/`、`employee_revisions` 表、数字员工编辑器或团队设置，或新增一种 Agent。
+- [词汇表](20261213-glossary.md)：Janus 领域名字的唯一来源：项目与团队、任务、收件箱和设置、管家四张表列出每个概念的中英文界面叫法和代码、存储、路由里的名字，另有容易混的名字怎样区分。阅读时机：给新概念起名、改名或删除一个概念，在代码、存储、路由、文档或界面文字里拿不准用哪个词，或检索退役的旧名（`RETIRED_NAMES`）。
+- [Agent、数字员工、项目与团队](20261031-agents_and_employees.md)：Agent 类型、配置检查、会话控制项与权限模式、数字员工、项目（文件夹、默认谁来做、共享资料）、团队预设和谁来做、分组与数字员工文件（默认和导出）、提议数字员工的开关、数字员工的历史版本、成员快照。阅读时机：修改 `backend/crates/janus-agents/src/`，`backend/crates/janus-library/src/` 的 `employee/`、`project.rs`、`preset.rs`，`employee_revisions` 表，数字员工、项目或团队预设的编辑器，或新增一种 Agent。
 - [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器的资源模型、内容存储、凭据、Git 来源与更新、Run 的资源包，以及会话怎样只经 Skill 路由和 MCP 路由拿到全部资源。阅读时机：修改 `backend/crates/janus-library/src/`、`members_for` 中的资源、会话的 `_meta` 和 `mcpServers`，或应用的资源库页面和数字员工的资源选择。
-- [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、文件随调用传或从工作目录读）、两个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），以及评论和表单怎样回到发布的会话。阅读时机：修改 `artifacts.rs`、`orchestrator/artifacts.rs`、`api/artifacts.rs`、`janus-assets/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
+- [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、文件随调用传或从工作目录读）、两个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），以及评论和表单怎样回到发布的会话。阅读时机：修改 `janus-library` 的 `artifacts/`、`janus-session` 的 `artifact_tool/`、`backend/src/api/artifacts.rs`、`janus-assets/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
 - [Janus 的时区](20261202-time_zone.md)：设置 › 通用里选的时区（默认跟随系统），值班按时间表开工、管家写简报、界面上的时刻都按它；换时区时值班重排下次开工。阅读时机：修改 `prefs.rs` 的时区、`schedule.rs`、`text::Clock`，或任何按钟点算时间的地方。
 
 ### 任务与协作
@@ -24,20 +24,20 @@
 
 ### 对话
 
-- [对话](20261120-chats.md)：和一个 Agent 或一名数字员工一对一对话：对话是 `kind` 为 `chat` 的 Solo，在新建的工作目录或用户的项目文件夹里，没有看板和交付，会话没了由下一条消息重新打开；应用的对话页。阅读时机：修改 `start_chat`、`SoloKind`、`said_so_far`，或应用的对话页和对话的输入框。
+- [对话](20261120-chats.md)：和一个 Agent 或一名数字员工一对一对话：对话是 `kind` 为 `chat` 的 Solo，在项目的文件夹里，或是不属于项目的临时对话，没有看板和交付，会话没了由下一条消息重新打开；临时对话放进项目，给对话拉人变成任务。阅读时机：修改 `start_chat`、`SoloKind`、`said_so_far`、`put_in_project`、`bring_in`，或应用的对话页和对话的输入框。
 
 ### 值班与项目记忆
 
 - [值班](20261121-loops.md)：一个人按时间表（cron）醒来的会话：一次醒来一轮，看、判断，要改的交给选定的人或团队（开对话或派目标 Run，按 key 只派一次，有了结果时唤醒值班），或只告诉用户；换人和换去处，日志和时间线；提问进收件箱、回答唤醒它；下次醒来的时刻记在 `loop.scheduled`；问题不随会话撤回；值班的会话是 `kind` 为 `loop` 的 Solo。阅读时机：修改 `janus-solos` 的 `loops/`、值班的工具或系统层、`SoloKind::Loop`、`runs.origin`，或应用的值班页和表单。
-- [项目记忆](20261123-project_memory.md)：团队里 Agent 记下、之后的 Run 读到的记忆：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨团队，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由负责人整理（`kind` 为 `consolidation` 的 Solo），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `janus-solos` 的 `memory/` 下的模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的项目记忆一节、整理和撤销，或应用的项目记忆一节和整理页。
+- [项目记忆](20261123-project_memory.md)：项目里 Agent 记下、之后的任务、对话和值班读到的记忆：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨项目，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由整理的人整理（`kind` 为 `consolidation` 的 Solo），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `janus-solos` 的 `memory/` 下的模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的项目记忆一节、整理和撤销，或应用的项目记忆一节和整理页。
 
 ### 管家
 
-- [管家](20261202-steward.md)：用户自己的 Agent，和团队、对话分开：由哪几部分组成、设置的三步、pi SDK 的 sidecar、只有管家自己的工具和由代码判定的自主等级、前台怎样用资源库的 Skill 和 MCP 服务器和运行命令（Shell）、前台的常驻 Agent（回答消息和每日简报，新消息插进进行中的一轮）和它压缩成的摘要、按用户说到的名字附给它的 Wiki 页、后台做完就退出的 Agent（归纳、夜里回看、收集外部账号、合并冲突）、不让管家开口的团队消息和到期提醒、简报的请求和回顾；各部分的细节链接到下面几篇。阅读时机：第一次修改 `backend/crates/janus-steward/src/` 或 `backend/crates/janus-assets/sidecar/`，修改管家的设置、sidecar、工具（含 `agent/library.rs`）、前台和后台做什么、简报，、回答带多少对话、上下文怎样压缩，或按名字附页。
+- [管家](20261202-steward.md)：用户自己的 Agent，和项目里的工作分开：由哪几部分组成、设置的三步、pi SDK 的 sidecar、只有管家自己的工具和由代码判定的自主等级、前台怎样用资源库的 Skill 和 MCP 服务器和运行命令（Shell）、前台的常驻 Agent（回答消息和每日简报，新消息插进进行中的一轮）和它压缩成的摘要、按用户说到的名字附给它的 Wiki 页、后台做完就退出的 Agent（归纳、夜里回看、收集外部账号、合并冲突）、不让管家开口的团队消息和到期提醒、简报的请求和回顾；各部分的细节链接到下面几篇。阅读时机：第一次修改 `backend/crates/janus-steward/src/` 或 `backend/crates/janus-assets/sidecar/`，修改管家的设置、sidecar、工具（含 `agent/library.rs`）、前台和后台做什么、简报、回答带多少对话、上下文怎样压缩，或按名字附页。
 - [管家的存储](20261206-steward_storage.md)：管家的 `steward_*` 表各存什么、读写在哪个文件，操作记录每种 `kind` 的数据和能不能撤销。阅读时机：修改 `backend/crates/janus-steward/src/store/` 或管家的其他表，新增一种操作记录。
 - [管家的信息源](20261206-steward_sources.md)：本机的信息源按写死的规则读（文件夹、Agent 会话里用户说的话、勾选应用的系统通知、日历、提醒事项、备忘录），外部账号（GitHub、Gmail、Notion、用户自己的远程 MCP）由收集的 Agent 按「想收什么」去收，连接和登录、收拾文件夹和「管家认得的你」。阅读时机：修改 `sources.rs`、`notifications.rs`、`notification_items.rs`、`connectors/`、`tidy.rs`，或应用里信息源的卡片和连接表单。
-- [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解写在 Markdown 文件加 Git 的 Wiki 里：页的格式、管家改页的规则、用户写的只提建议、用户在别处的编辑、历史和撤销、私有页。阅读时机：修改 `backend/crates/janus-steward/src/wiki/`、`db/wiki.rs`，或应用的 Wiki 页。
-- [管家接入微信](20261206-steward_wechat.md)：用户的微信 ClawBot 连到管家：iLink 协议、扫码连接、只认扫码的人、收发消息和回复期限、简报和团队消息发到微信、连接失效。阅读时机：修改 `backend/crates/janus-steward/src/wechat/`、`db/wechat.rs`，或应用里微信的设置。
+- [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解写在 Markdown 文件加 Git 的 Wiki 里：页的格式、管家改页的规则、用户写的只提建议、用户在别处的编辑、历史和撤销、私有页。阅读时机：修改 `backend/crates/janus-steward/src/wiki/`、`store/wiki.rs`，或应用的 Wiki 页。
+- [管家接入微信](20261206-steward_wechat.md)：用户的微信 ClawBot 连到管家：iLink 协议、扫码连接、只认扫码的人、收发消息和回复期限、简报和团队消息发到微信、连接失效。阅读时机：修改 `backend/crates/janus-steward/src/wechat/`、`store/wechat.rs`，或应用里微信的设置。
 - [管家的跟进与转交](20261206-steward_projects.md)：管家记下并维护的跟进、到期提醒，和把事转交给团队或对话：每个项目的开关、在哪个项目做和谁来做、只起草由用户确认、团队消息、管家能对派出的 Run 和开的对话做什么、用户怎样接手。阅读时机：修改 `backend/crates/janus-steward/src/` 的 `follow_ups.rs`、`projects/`、`store/projects.rs`，或应用里管家的草稿、「交出去的」和跟进列表。
 
 <a id="collaboration"></a>
@@ -60,7 +60,7 @@
 - 独立验证不强制：负责人可以派协作者验证，也可以自己核对；自己核对不单独记录，交付时由它在摘要里交代。
 - 负责人只看到协作者的名字和职责，按职责选人。
 - 协作者之间不直接沟通，一切经过负责人（星形）；看板工具 `board` 让协作者看到别人做了什么。
-- 团队在 Run 中固定，缺什么能力由负责人告诉用户。
+- 负责人不能给团队加人，缺什么能力由它告诉用户；只有用户能中途[改队伍](20261031-run_lifecycle.md#crew_change)。
 - 用户可以直接介入协作者的会话，负责人会在看板上读到。
 
 <a id="agent_tools"></a>

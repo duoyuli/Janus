@@ -5,9 +5,9 @@
 <a id="workdir_model"></a>
 ## 工作目录
 
-团队目录是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，每次交付把结果合并回分支，分在下面几节：[Git 仓库上的 worktree](#workdir_worktree)、[交付时合并回分支](#workdir_merge)、[合并不下去时交给负责人](#workdir_handback)、[验收](#workdir_accept)、[删除 Run](#workdir_delete)、[提交、推送和权限](#workdir_commit)。其他目录没有 worktree：
+项目的文件夹是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，每次交付把结果合并回分支，分在下面几节：[Git 仓库上的 worktree](#workdir_worktree)、[交付时合并回分支](#workdir_merge)、[合并不下去时交给负责人](#workdir_handback)、[验收](#workdir_accept)、[删除 Run](#workdir_delete)、[提交、推送和权限](#workdir_commit)。其他目录没有 worktree：
 
-- **非 Git 目录**（以及还没有提交的仓库、裸仓库）：负责人和所有子任务直接在团队目录中运行，没有 diff 输出。同一个目录上已有进行中的 Run 时只提醒，不阻止。
+- **非 Git 目录**（以及还没有提交的仓库、裸仓库）：负责人和所有子任务直接在项目的文件夹中运行，没有 diff 输出。同一个目录上已有进行中的 Run 时只提醒，不阻止。
 
 设计取舍见 [ADR：Git 仓库上的每个任务在自己的 worktree 中运行](../decisions/20261119-run_worktrees.md)、[ADR：worktree 写入用户仓库的边界](../decisions/20261119-worktree_trust_boundary.md) 、[ADR：验收时把结果合并回任务开始时的分支](../decisions/20261120-merge_back_on_accept.md)、[ADR：交付时把结果合并回分支](../decisions/20261123-merge_back_on_delivery.md) 和 [ADR：合并不下去时由负责人处理](../decisions/20261128-lead_handles_merge_back.md)。
 
@@ -16,7 +16,7 @@
 
 - **Git 仓库（有提交）**：每个 Run 在自己的 worktree 中运行（`janus_model::worktrees`），位置是 `<Janus home>/work/goals/<run>`，从创建时的 `HEAD` 开始、处于 detached HEAD、用 `git worktree lock` 锁住。Run 的负责人和所有子任务共用这个 worktree，改动彼此立即可见；同一个仓库上的其他 Run 和用户自己的目录都不受影响。`runs.workdir` 是 worktree 的路径（规范化后的真实路径，和 Agent 自己的工具报告的路径一致），`runs.snapshot.worktree.repo` 是原仓库，`runs.snapshot.worktree.branch` 是创建时检出的分支（处于 detached HEAD 时为 `null`）。
 - **worktree 里有什么**：仓库跟踪的文件，加上原仓库根目录 `.worktreeinclude`（`.gitignore` 语法，用户自己维护）列出、并且被忽略的文件，创建时复制过去（跳过符号链接，不覆盖已有文件；文件名不限于 ASCII），复制了哪些记在 `run.created` 的 `data.worktree.included`。用户目录里没提交的改动默认不带过去，创建前提醒，用户可以选择带上（[开始之前](../interfaces/20261206-http_api_runs.md#start_draft)，`carry`）：Janus 用 `git stash create` 把跟踪文件的改动做成一个提交（不改用户的文件）在 worktree 里应用，再复制没纳入版本、没被忽略的新文件（只复制普通文件），带上了哪些记在 `run.created` 的 `data.worktree.carried`（`worktrees::carry`）。交付时用户目录里同样的改动和结果合并是干净的，合并后这些文件就是结果。依赖、构建产物等不复制，负责人说明和子任务提示告诉 Agent 按项目自己的方式在 worktree 里准备环境、改了依赖就重新安装。
-- **团队目录是仓库中的一个目录**（例如 `apps/client`）：worktree 仍是整个仓库的，会话从 worktree 里对应的目录开始（`runs.workdir` 是这个目录，worktree 的根是 `<Janus home>/work/goals/<run>`），所以团队目录里的相对路径在任务中指向同一个文件。合并、删除和重建都按整个 worktree 进行。
+- **项目的文件夹是仓库中的一个目录**（例如 `apps/client`）：worktree 仍是整个仓库的，会话从 worktree 里对应的目录开始（`runs.workdir` 是这个目录，worktree 的根是 `<Janus home>/work/goals/<run>`），所以项目文件夹里的相对路径在任务中指向同一个文件。合并、删除和重建都按整个 worktree 进行。
 - **依次写入**：`git worktree add` 会读同一仓库所有 worktree 的元数据，另一个正在建的还没写完时会失败；两个任务同时合并进同一个分支会争它的提交。所以 Janus 里对 worktree 和原仓库的写操作（新建、重建、合并、移除、修复）都依次进行（`WorktreeWrites`）。
 - **创建失败不留东西**：`git worktree add` 之后加锁或复制 `.worktreeinclude` 的文件失败时，worktree 当场收回；worktree 建好之后，资源包或图片保存失败时，这次的 worktree 和 `data/goals/<run>/` 目录一并收回，不留下没有记录的 worktree。用户另一个检出这个分支的 worktree 目录被手动删掉（没有 prune）时，Janus 当作分支没有检出，只移动分支。
 
@@ -49,4 +49,4 @@
 ### 提交、推送和权限
 
 - **提交和推送**：用户要求提交时，负责人可以在 worktree 里自己提交，也可以留给交付时由 Janus 提交；Agent 的沙箱不让它写 worktree 的 Git 数据时（例如 Codex 的 `workspace-write`，它把 linked worktree 的 gitdir 设为只读）只能是后者。用户要求推送或发布时，负责人先在 worktree 里 `git rebase <分支>` 把工作放到最新的分支上（冲突在这里解决，再跑检查），再推 `HEAD`；交付时用户的分支快进到同一个提交，本地和远端一致。负责人不在用户的仓库目录里运行 git，也不在 worktree 里切换分支。
-- 一个子任务能否修改文件，完全由它的 Agent 权限模式决定，见 [Agent、数字员工与团队](20261031-agents_and_employees.md#permission_modes)。负责人和协作者只在用户要求时提交、推送或部署；没有要求时改动保持未提交，交付时由 Janus 提交并合并回源分支。Janus 自己从不推送。Janus 只隔离文件，端口、本机数据库这类共享资源由项目自己避免冲突。
+- 一个子任务能否修改文件，完全由它的 Agent 权限模式决定，见 [Agent、数字员工、项目与团队](20261031-agents_and_employees.md#permission_modes)。负责人和协作者只在用户要求时提交、推送或部署；没有要求时改动保持未提交，交付时由 Janus 提交并合并回源分支。Janus 自己从不推送。Janus 只隔离文件，端口、本机数据库这类共享资源由项目自己避免冲突。

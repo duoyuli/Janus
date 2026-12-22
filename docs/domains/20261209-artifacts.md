@@ -24,7 +24,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 
 协作者和整理项目记忆的负责人没有：工具清单和服务器的说明里都不列，按名字调用返回「没有这个工具」。协作者做的页面写进工作目录（任务的所有会话共用一个），由负责人用 `files` 的 `from` 发布，用户在页面上说的也就回到负责人那里；负责人的说明里写着这一条。
 
-所以每个对话都有 `janus` 服务器；没有看板的对话只有这两个工具，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#artifact_tools)。
+所以每个对话都有 `janus` 服务器；临时对话只有这两个工具，项目里的对话还有项目记忆的 `recall` 和 `remember`，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#artifact_tools)。
 
 <a id="storage"></a>
 ## 存储与版本
