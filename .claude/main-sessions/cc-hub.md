@@ -13,10 +13,22 @@
 
 ## 后台会话
 
-用 `claude` 自带的后台会话，命令和参数以当前的 `claude --help`、`claude agents --help` 为准，不凭记忆写。
+用 `claude --bg` 派后台会话，不用子 Agent 代替。照这个示例跑；跑不通多半是 Claude Code 升级后改了用法，再看 `--help`。
 
-- 每个会话有自己的名字和 worktree，权限设成无人值守也能跑完。
-- 续跑要接着原会话，不能另起副本：先停掉再续，只给指令、不带别的参数。输出说起了副本，就是没续对。
+```sh
+# 派出：任务说明先写成 scratchpad 里的文件
+claude --bg -n fix-delivery-retry -w fix-delivery-retry --permission-mode bypassPermissions "$(cat <scratchpad>/fix-delivery-retry.md)"
+
+# 等它停下：用 Monitor 运行，带回状态、sessionId 和最后一条回复
+python3 -I .claude/main-sessions/watch_agents.py fix-delivery-retry
+
+# 续跑：先停再续，不带别的参数，否则会另起副本
+claude stop <编号>
+claude --bg --resume <sessionId> "用第二种做法，继续"
+
+# 收尾：连同 worktree 和分支一起删掉
+claude rm <编号>
+```
+
 - 任务说明里要写明：需要人决定时，把问题写在回复里并结束这一轮，不用提问对话框。对话框会卡住会话，消息也送不进去。
-- 会话停下时不会通知你。派出或续跑后用 Monitor 挂 `.claude/main-sessions/watch_agents.py`（用法见文件开头），它会带回会话的状态和最后一条回复；到期还有会话在跑就重挂。不在前台等。
-- 要自己查时，状态看会话列表的 JSON 输出，经过看会话转写。日志命令的输出夹着终端控制字符，不适合你读。
+- 会话停下时不会通知你，所以派出或续跑后都要挂上 Monitor；到期还有会话在跑就重挂。不在前台等。
