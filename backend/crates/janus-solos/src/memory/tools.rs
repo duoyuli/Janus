@@ -66,15 +66,24 @@ impl Memories {
         }
     }
 
-    /// The project of a session's record, or why it has no project memory.
+    /// The project of a session's record, or why it has no project memory. A session goes on after
+    /// its project is removed; what it wrote then would come back with no project to show it in.
     fn session_project(&self, c: &dyn Caller) -> std::result::Result<String, String> {
-        self.sessions.run_project(c.id()).ok_or_else(|| {
+        let project = self.sessions.run_project(c.id()).ok_or_else(|| {
             tr!(
                 c.lang(),
                 "这个会话不属于任何项目，没有项目记忆",
                 "This session belongs to no project, so it has no project memory"
             )
-        })
+        })?;
+        match self.library.find_project(&project).map_err(|e| format!("{e:#}"))? {
+            Some(_) => Ok(project),
+            None => Err(tr!(
+                c.lang(),
+                "用户已经移除这个项目，项目记忆也一起删掉了",
+                "The user removed this project, and its project memory went with it"
+            )),
+        }
     }
 
     /// A memory of this session's project; a memory of another project is as good as missing.
