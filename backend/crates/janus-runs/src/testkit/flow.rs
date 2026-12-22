@@ -52,7 +52,11 @@ pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String 
     let new = janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
     let run = runs.enqueue(new).await.unwrap();
     let open = settle(h.app(), Duration::from_secs(60), || {
-        runs.run(&run).is_some_and(|r| r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead))
+        runs.run(&run).is_some_and(|r| {
+            let open = r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead);
+            // Its turn is under way: what `wait` tells it before that is lost.
+            open && r.hub.with_watch(&SessionKey::Lead, 0, |_| ()).is_some()
+        })
     })
     .await;
     assert!(open, "the lead's session of {run} never opened");
@@ -62,18 +66,9 @@ pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String 
 }
 
 /// The scripted lead (Claude Code) was already told how to wait in its own way and has done
-/// nothing since: its `wait` holds as any lead's does (`NativeWait`). Only a turn under way can have
-/// been told, so this waits for the lead's.
+/// nothing since: its `wait` holds as any lead's does (`NativeWait`).
 pub fn holding_lead(h: &impl Stage<App: GoalServing>, run: &str) {
-    let run = h.app().goal_runs().run(run).unwrap();
-    for _ in 0..1000 {
-        run.tell_lead_rests(true);
-        if run.lead_told() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    panic!("the lead has no turn");
+    h.app().goal_runs().run(run).unwrap().tell_lead_rests(true);
 }
 
 pub fn finish_lead(h: &impl Stage) {
