@@ -12,7 +12,7 @@ import Testing
 }
 
 /// Text in progress is light on a dark window, in its secondary color and under the light: the
-/// system colors, left dynamic, resolved in the default light appearance and drew it black.
+/// app's colors, left dynamic, resolved in the default light appearance and drew it black.
 @Test @MainActor func shimmerTextFollowsTheAppearance() throws {
     let view = ShimmerView()
     view.appearance = NSAppearance(named: .darkAqua)
@@ -23,5 +23,5 @@ import Testing
     view.appearance = NSAppearance(named: .aqua)
     view.viewDidChangeEffectiveAppearance()
     #expect(try brightness(view, layer: 0) < 0.5)
-    #expect(try brightness(view, layer: 1) < 0.1)
+    #expect(try brightness(view, layer: 1) < 0.15)
 }

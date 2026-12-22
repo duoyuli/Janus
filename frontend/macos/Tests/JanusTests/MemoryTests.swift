@@ -1,3 +1,4 @@
+@testable import JanusBase
 @testable import JanusSolos
 import JanusWire
 import Testing

@@ -35,7 +35,8 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
 /// A project's problems and an employee's reason it cannot run read as the server wrote them.
 @Test func projectProblemsAndEmployeeReasonsReadAsServed() {
     let project = Project(["id": "w", "problems": [["text": "还没绑 Agent：文档", "action": "打开数字员工设置", "tab": "employees"]]])
-    #expect(project.problems.map(\.text) == ["还没绑 Agent：文档"] && project.problems.first?.tab == .employees)
+    #expect(project.problems.map(\.text) == ["还没绑 Agent：文档"])
+    #expect(project.problems.first?.tab == "employees")
     #expect(Employee(["id": "r", "unavailable": "还没有绑定 Agent"]).unavailable == "还没有绑定 Agent")
     #expect(Employee(["id": "r", "unavailable": .null]).unavailable == nil)
 }
@@ -83,9 +84,8 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     let first = "/tmp/x", second = "codex", percent = 25
     #expect(L.text("在 \(first) 没有找到 \(second) 的配置。", bundle: en) == "Could not find settings for codex at /tmp/x.")
     #expect(L.text("上下文 \(percent)%", bundle: en) == "Context 25%")
-    let key = SendKey.returnKey.symbol
-    #expect(L.text("\(name) · ⌘V 贴截图 · \(key) 发送", bundle: en) == "实现者 · ⌘V to paste a screenshot · ↩ to send")
-    #expect(L.text("\(name) · ⌘V 贴截图 · \(key) 发送", bundle: zh) == "实现者 · ⌘V 贴截图 · ↩ 发送")
+    #expect(L.text("\(name) 第 \(2) 次交付", bundle: en) == "实现者, delivery 2")
+    #expect(L.text("\(name) 第 \(2) 次交付", bundle: zh) == "实现者 第 2 次交付")
 }
 
 /// Patterns compiled once behave like the string methods they replace.

@@ -108,7 +108,7 @@ private let smallestWindow = CGSize(width: 980, height: 640)
 /// named, and `everySheetFitsTheSmallestWindow` fails until it has a sample.
 private enum SheetKind: CaseIterable {
     case guide, newProject, project, sharedContext, preset, loop, memory, employee, agent, skill, mcp, proposal
-    case followUpSend, wikiPage, connect
+    case followUpSend, wikiPage, connect, goal
 }
 
 private func kind(_ sheet: AppSheet) -> SheetKind {
@@ -128,6 +128,7 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     case .followUpSend: .followUpSend
     case .wikiPage: .wikiPage
     case .connect: .connect
+    case .goal: .goal
     }
 }
 
@@ -142,12 +143,14 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     s.projects = [Project(["id": "p1", "name": long, "path": long])]
     let crew = Crew(["lead": ["agent": "a"], "seats": [["agent": "a"], ["agent": "b"]]])
     let proposal = AppStore.ProposalSheet(chat: "c", proposal: Proposal(["proposal": 1, "employees": [["n": "1", "name": long, "duty": long, "prompt": long]]])!, agent: "a")
+    let run = RecordModel(id: "r", owner: .run, store: s)
+    run.show(view: Served.Record(["run": ["goal": long]]))
     let sheets: [AppSheet] = [
         .guide, .newProject, .project(Project(record)), .sharedContext(SharedContextDraft(project: "p1", text: longSummary)),
         .preset(PresetDraft(id: "d1", name: longSummary, crew: crew)), .loop(record), .memory(record), .employee(record), .agent(record), .skill(record),
         .mcp(.init(edit: McpEdit(["draft": record, "line": long, "text": long]), item: record, note: longSummary)), .proposal(proposal),
         .followUpSend(FollowUpSend(id: "f1", project: longSummary, who: .preset(longSummary), goal: longSummary)), .wikiPage(record),
-        .connect(StewardConnect(preset: ["preset": "github", "title": long, "lead": long, "steps": [["key": "about"], ["key": "login"]]])),
+        .connect(StewardConnect(preset: ["preset": "github", "title": long, "lead": long, "steps": [["key": "about"], ["key": "login"]]])), .goal(run),
     ]
     #expect(Set(sheets.map(kind)) == Set(SheetKind.allCases), "a sample of every kind of sheet")
     for sheet in sheets {

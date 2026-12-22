@@ -28,17 +28,13 @@ private func contrast(_ a: NSColor, _ b: NSColor) -> CGFloat {
     return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
-/// What an agent says along the way stays well behind its reply in both appearances: in dark the
-/// system's secondary label stood on the card almost as bright as the reply.
+/// What an agent says along the way stays well behind its reply in both appearances, and readable.
 @Test @MainActor func asideTextStaysBehindTheReply() throws {
     for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-        let card = try resolved(NSColor(Color.card), in: appearance, over: .black)
-        let aside = try resolved(.aside, in: appearance, over: card)
-        let reply = try resolved(.labelColor, in: appearance, over: card)
-        #expect(contrast(aside, card) > 3.5, "\(appearance.rawValue): still readable")
-        #expect(contrast(reply, card) / contrast(aside, card) > 2.5, "\(appearance.rawValue): apart from the reply")
+        let page = try resolved(NSColor(Color.pane), in: appearance, over: .black)
+        let aside = try resolved(NSColor(Color.dim), in: appearance, over: page)
+        let reply = try resolved(NSColor(Color.ink), in: appearance, over: page)
+        #expect(contrast(aside, page) > 3.5, "\(appearance.rawValue): still readable")
+        #expect(contrast(reply, page) / contrast(aside, page) > 1.9, "\(appearance.rawValue): apart from the reply")
     }
-    // Light keeps the system's secondary label.
-    let light = try resolved(.aside, in: .aqua, over: .white), secondary = try resolved(.secondaryLabelColor, in: .aqua, over: .white)
-    #expect(contrast(light, secondary) < 1.01)
 }

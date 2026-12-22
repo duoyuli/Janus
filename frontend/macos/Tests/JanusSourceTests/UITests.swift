@@ -25,10 +25,11 @@ private func pageLines(containing text: String) throws -> [String] {
     #expect(found.isEmpty, "use Card: \(found)")
 }
 
-/// A short inline label on a tinted ground is `.chip`: one shape and one strength of tint.
+/// A short inline label is `.chip` on a tinted ground (one shape, one strength of tint) or `Tag`
+/// (in Surfaces) on the quiet one.
 @Test func chipsAreDrawnByChip() throws {
-    let found = try lines(containing: "in: RoundedRectangle(cornerRadius: Radius.chip)", except: ["Components.swift"])
-    #expect(found.isEmpty, "use .chip(): \(found)")
+    let found = try lines(containing: "in: RoundedRectangle(cornerRadius: Radius.chip)", except: ["Components.swift", "Surfaces.swift"])
+    #expect(found.isEmpty, "use .chip() or Tag: \(found)")
 }
 
 /// Text is one of `Font`'s own sizes (docs/architecture/20261206-macos_ui_conventions.md#design_tokens), in the

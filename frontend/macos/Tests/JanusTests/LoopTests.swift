@@ -1,4 +1,6 @@
 import Foundation
+@testable import JanusBase
+@testable import JanusShell
 @testable import JanusSolos
 import JanusState
 import JanusWire

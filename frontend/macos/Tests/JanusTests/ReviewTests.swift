@@ -26,3 +26,11 @@ import Testing
     #expect(r.signals[1].source == .janus && r.signals[1].detail == "改了 c.rs" && r.signals[1].subtask == "T2")
 }
 
+/// A result the merge left off the branch can go on a new one first; one that is on it cannot.
+@Test func aResultOffTheBranchCanGoOnANewOne() {
+    let r = ServedReview(["stage": "blocked", "conflict": false, "full": true, "mergeWaits": true, "newBranch": [
+        "label": "先放到新分支", "help": "现在就把结果放到新分支", "body": ["type": "mergeTarget", "branch": "janus/r1", "now": true]]])
+    #expect(r.mergeWaits && r.newBranch?.label == "先放到新分支")
+    #expect(r.newBranch?.body == ["type": "mergeTarget", "branch": "janus/r1", "now": true], "sent as the server prepared it")
+    #expect(ServedReview(["stage": "awaiting"]).newBranch == nil)
+}

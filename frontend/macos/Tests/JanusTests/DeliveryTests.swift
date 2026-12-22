@@ -8,17 +8,17 @@ import Foundation
 import SwiftUI
 import Testing
 
-// The workbench's density rules (W1 F2, F6, F9): the summary line, the delivery overview and
-// acceptance rows, and the width they wrap at, all read here without a screenshot.
+// The delivery in the conversation and each subtask's criteria in the panel, as numbers and as
+// pictures (docs/architecture/20261206-macos_run_page.md#review, #evidence_methods).
 
-// MARK: Run card summary
+// MARK: The usage line
 
-/// The run card's line puts the subtasks' progress before the server's items, and while the run
+/// The usage line puts the subtasks' progress before the server's items, and while the run
 /// ticks counts its wall-clock item on from the start; the reading for VoiceOver does the same.
-@Test func runCardLinePutsProgressFirstAndCountsTheTime() {
+@Test func usageLinePutsProgressFirstAndCountsTheTime() {
     var l = UsageLedger()
     l.run.durationMs = 59_000
-    l.words = UsageWords(hasUsage: true, card: ["用量 15.4K tokens（部分上报）", "耗时 59 秒（总时长）"],
+    l.words = UsageWords(card: ["用量 15.4K tokens（部分上报）", "耗时 59 秒（总时长）"],
                          voice: ["用量 15,400 tokens（部分上报）", "耗时 59 秒（总时长）"], elapsed: 1)
     let still = l.cardLine(progress: "子任务 2 / 3", at: 2_000_000, since: 1_000_000, ticking: false)
     #expect(still.line == "子任务 2 / 3 · 用量 15.4K tokens（部分上报） · 耗时 59 秒（总时长）")
@@ -28,20 +28,9 @@ import Testing
     #expect(ticking.voice.contains(L.dur(61_000)))
 }
 
-@Test func ledgerControlStaysWhileOpenWhereNothingWasReported() {
-    // A replayed position before any usage: no control while folded, but an already open ledger
-    // keeps the control so it can be folded again.
-    let empty = UsageLedger()
-    #expect(!empty.showsLedgerControl(open: false))
-    #expect(empty.showsLedgerControl(open: true))
-    var reported = UsageLedger()
-    reported.words.hasUsage = true
-    #expect(reported.showsLedgerControl(open: false) && reported.showsLedgerControl(open: true))
-}
+// MARK: Rows of criteria
 
-// MARK: Delivery rows
-
-/// A delivery row reads what the server worked out, and VoiceOver reads it whole.
+/// A row reads what the server worked out, and VoiceOver reads it whole.
 @Test func deliveryRowReadsTheServedNumbersAndMarkers() {
     let row = DeliveryAcceptance(["subtask": "T3", "title": "清理旧构建", "status": "succeeded", "criteria": 5, "passed": 4,
                                   "counts": "测试 1 条、命令 2 条", "metrics": "通过 4 / 5 条 · 测试 1 条、命令 2 条",
@@ -52,24 +41,18 @@ import Testing
     #expect(row.voice(open: true) == expectedCopy("T3，清理旧构建，通过 4 / 5 条，测试 1 条、命令 2 条，已展开，提醒 1 条", "T3, 清理旧构建, Passed 4 of 5, 测试 1 条、命令 2 条, Expanded, 提醒 1 条"))
 }
 
-// MARK: Layout rules
+// MARK: Pictures
 
-@Test func deliveryRowsStackUnderTheirWidth() {
-    #expect(WorkbenchLayout.deliveryRowStacks(837) && !WorkbenchLayout.deliveryRowStacks(838))
-}
-
-// MARK: Rendered cards
-
-/// The cards the workbench shows, drawn off screen: the fresh group header and the delivery's default
-/// and opened rows, in both appearances. The pictures are read beside the real-window shots; the
-/// assertions keep them from silently turning into blank images.
-@Test @MainActor func workbenchCardsRenderFoldedAndOpen() throws {
-    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("janus-workbench", isDirectory: true)
+/// The delivery's card and the criteria's rows, folded and open, drawn off screen in both
+/// appearances. The pictures are read beside the real window's; the assertions keep them from
+/// silently turning into blank images.
+@Test @MainActor func deliveriesRenderFoldedAndOpen() throws {
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("janus-delivery", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     func render(_ name: String, dark: Bool, width: CGFloat, _ view: some View) throws {
         // The background sits inside the scheme so the page (not just the card) is dark.
         let lit = view.padding(16).frame(width: width, alignment: .leading)
-            .background(Color.page)
+            .background(Color.pane)
             .environment(\.colorScheme, dark ? .dark : .light)
         let renderer = ImageRenderer(content: lit)
         renderer.scale = 2
@@ -80,16 +63,6 @@ import Testing
         try data.write(to: dir.appendingPathComponent("\(name).png"))
         #expect(data.count > 10_000, "\(name) is not blank")
     }
-
-    // A run that just started: one created event, so its duration is under a second.
-    var fresh: [Event] = []
-    fresh.append(Event(["seq": 1, "ts": 1_000_000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "刚创建的目标"]]))
-    let freshRun = RecordModel(id: "fresh", owner: .run, store: testStore)
-    freshRun.replay = fresh.count
-    let freshState = Served.Record(["run": ["status": "running", "goal": "刚创建的目标", "start": 1_000_000, "now": 1_000_000]], events: fresh)
-    try render("workbench-header-fresh-light", dark: false, width: 1100, WorkbenchHeader(run: freshRun, st: freshState))
-    try render("workbench-header-fresh-dark", dark: true, width: 1100, WorkbenchHeader(run: freshRun, st: freshState))
-    try render("workbench-header-fresh-narrow-light", dark: false, width: 600, WorkbenchHeader(run: freshRun, st: freshState, wide: false).frame(width: 600))
 
     // A delivery with two subtasks: one clean and folded, one with a failed criterion, a trace gap
     // and a risk, which starts open.
@@ -167,16 +140,14 @@ import Testing
         ]],
     ], events: events)
     #expect(st.delivery?.subtasks.count == 2)
-    try render("delivery-card-light", dark: false, width: 1100, DeliveryCard(run: run, st: st, width: 1100))
-    try render("delivery-card-dark", dark: true, width: 1100, DeliveryCard(run: run, st: st, width: 1100))
-    // Every row closed: what the delivery looks like before anything is opened.
+    try render("delivery-light", dark: false, width: 760, DeliveryCard(run: run, st: st))
+    try render("delivery-dark", dark: true, width: 760, DeliveryCard(run: run, st: st))
+    // In the panel's width: folded, then every check, verification, trace gap and risk.
+    let rows = VStack(spacing: 0) { ForEach(st.orderedSubtasks, id: \.id) { AcceptanceRow(run: run, st: st, task: $0) } }
     for t in ["T1", "T2"] { run.subtaskOpen[t] = false }
-    try render("delivery-card-all-closed-light", dark: false, width: 1100, DeliveryCard(run: run, st: st, width: 1100))
-    // Every row open: every check, verification, trace gap and risk.
+    try render("criteria-folded-light", dark: false, width: 480, rows)
     for t in ["T1", "T2"] { run.subtaskOpen[t] = true }
-    try render("delivery-card-all-open-light", dark: false, width: 1100, DeliveryCard(run: run, st: st, width: 1100))
-    try render("delivery-card-all-open-dark", dark: true, width: 1100, DeliveryCard(run: run, st: st, width: 1100))
-    // The narrow layout: numbers wrap under the title instead of being cut off.
-    try render("delivery-card-all-open-narrow-light", dark: false, width: 800, DeliveryCard(run: run, st: st, width: 800).frame(width: 800))
-    print("workbench screenshots: \(dir.path)")
+    try render("criteria-open-light", dark: false, width: 480, rows)
+    try render("criteria-open-dark", dark: true, width: 480, rows)
+    print("delivery pictures: \(dir.path)")
 }

@@ -149,12 +149,9 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(StewardMessageKind.allCases.map(\.rawValue)) == (try backendEnum("MessageKind")).union(["summary"]))
 }
 
-/// Who a chat is with and where it works, as its record keeps them.
-@Test func chatPlacesMatchTheBackend() throws {
-    #expect(Set(ChatPlace.With.allCases.map(\.rawValue)) == (try backendEnum("ChatWith")))
-    #expect(Set(ChatPlace.Dir.allCases.map(\.rawValue)) == (try backendEnum("ChatDir")))
-    let c = ChatPlace(["snapshot": ["chat": ["with": "agent", "dir": "project"]]])
-    #expect(c.with == .agent && c.dir == .project)
+/// What a stretch on a task's timeline is.
+@Test func timelineStatesMatchTheBackend() throws {
+    #expect(Set(ServedTimeline.Segment.State.allCases.map(\.rawValue)) == (try backendEnum("SegmentState")))
 }
 
 /// The library's kinds the app tells apart: an item's kind, an MCP server's transport and where an
@@ -230,7 +227,9 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
                             .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeOver(lead), .handBack(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .accept, .resumeRun, .open, .rename("周报"),
                             // Where the result goes: the body the server writes (`page.git`).
-                            .served(["type": "mergeTarget", "branch": "janus/r1"])]
+                            .served(["type": "mergeTarget", "branch": "janus/r1"]),
+                            // Who works on it, the project a chat goes into, and who takes over an account that ran out.
+                            .crew(Crew(["seats": [["agent": "a"]]])), .project("p1"), .quota(key: "k1", to: nil, always: false)]
     #expect(Set(all.map(\.name)) == names)
     #expect(RunAction.message(.subtask("T1"), text: "hi", images: []).body == ["type": "message", "subtask": "T1", "member": "", "text": "hi"])
     #expect(RunAction.goal("只加除法").body == ["type": "goal", "text": "只加除法"])

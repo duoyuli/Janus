@@ -67,7 +67,7 @@ import Testing
         let lit = view.environment(\.colorScheme, dark ? .dark : .light)
             .padding(16)
             .frame(width: 620, alignment: .leading)
-            .background(Color.page)
+            .background(Color.pane)
         let renderer = ImageRenderer(content: lit)
         renderer.scale = 2
         let image = try #require(renderer.nsImage, "SwiftUI drew the view")
@@ -77,15 +77,13 @@ import Testing
         try data.write(to: dir.appendingPathComponent(name))
         return data.count
     }
-    let runCard = try render("workbench-header-light.png", dark: false, WorkbenchHeader(run: run, st: st))
-    let runCardDark = try render("workbench-header-dark.png", dark: true, WorkbenchHeader(run: run, st: st))
-    let runCardNarrow = try render("workbench-header-narrow-light.png", dark: false, WorkbenchHeader(run: run, st: st, wide: false).frame(width: 560))
-    let detail = try render("run-usage-detail-light.png", dark: false, Card { UsageSection(run: run, st: st) })
-    // The session card's header is the other place the numbers appear: it labels them 本会话/上一轮.
+    let detail = try render("run-usage-light.png", dark: false, UsageSection(run: run, st: st))
+    let detailDark = try render("run-usage-dark.png", dark: true, UsageSection(run: run, st: st))
+    // A session's composer is the other place the numbers appear: it labels them 本会话/上一轮.
     let chat = SessionCard(run: run, st: st, title: "调研者", info: st.session(.subtask("T1")), target: .subtask("T1"))
         .frame(width: 560, height: 260)
-    let session = try render("session-header-light.png", dark: false, chat)
-    #expect(detail > 10_000 && session > 10_000)
+    let session = try render("session-light.png", dark: false, chat)
+    #expect(detail > 10_000 && detailDark > 10_000 && session > 10_000, "they drew: \(detail)/\(detailDark)/\(session) bytes")
     // The period's usage in the settings, from an answer shaped like `GET /api/usage`.
     let worded: JSON = [
         "title": "用量", "meta": [["label": "区间", "value": "2025年10月9日 – 2025年11月7日"]], "headline": "$6,389.62",
@@ -103,7 +101,6 @@ import Testing
     #expect(summary.headline == "$6,389.62" && summary.totalRows.last?.value == "97%" && summary.groups[0].models[0].name == "gpt-6-astra")
     let periodCard = try render("period-usage-light.png", dark: false, UsageSummaryView(store: AppStores.forTests().root, summary: summary).padding(22).frame(width: 720))
     #expect(periodCard > 10_000)
-    #expect(runCard > 10_000 && runCardDark > 10_000 && runCardNarrow > 10_000, "the cards drew: \(runCard)/\(runCardDark)/\(runCardNarrow) bytes")
     print("usage card screenshots: \(dir.path)")
 }
 

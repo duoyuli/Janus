@@ -146,12 +146,12 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
 /// A member's card says what it is responsible for and how it runs, as the view words it; the
 /// person and Janus have none.
 @Test func aMembersCardSaysItsDutyAndSetup() {
-    let line = MemberLine(["id": "m1", "displayInitials": "财", "setup": "Claude · 默认模型 · high · Bypass permissions", "pill": ["text": "", "tone": "gray"]])
-    #expect(line.initials == "财" && line.setup == "Claude · 默认模型 · high · Bypass permissions")
+    let line = MemberLine(["id": "m1", "setup": "Claude · 默认模型 · high · Bypass permissions", "pill": ["text": "", "tone": "gray"]])
+    #expect(line.setup == "Claude · 默认模型 · high · Bypass permissions")
     let m: JSON = ["id": "m1", "name": "何嘉言", "duty": "负责三表分析"]
-    let w = RecordModel.Who(id: "m1", name: "何嘉言", initials: line.initials, color: "#8a5a2b", agentName: "Claude", model: "", lead: false, m: m, setup: line.setup)
+    let w = RecordModel.Who(id: "m1", name: "何嘉言", agentName: "Claude", model: "", lead: false, m: m, person: Person(id: "m1", name: "何嘉言"), setup: line.setup)
     #expect(w.duty == "负责三表分析")
-    let none = RecordModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", agentName: "", model: "", lead: false, m: .null)
+    let none = RecordModel.Who(id: "janus", name: "Janus", agentName: "", model: "", lead: false, m: .null, person: Person(id: "janus", name: "Janus"))
     #expect(none.duty.isEmpty && none.setup.isEmpty)
 }
 
@@ -166,18 +166,8 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     #expect(StreamingMarkdown.split(text + "\n```\n\n后面") == ("看这段：\n\n```python\nx = 1\n\ny = 2\n```", "后面"))
 }
 
-/// The view is read for the one session on screen: the group's (the lead's) on the workbench and
-/// the audit, a collaborator's opened where the group is, a subtask's or an agent's page.
-@Test func theViewIsReadForTheSessionOnScreen() {
-    #expect(RecordModel.shown(page: .workbench, sessionTab: nil) == .member("lead"))
-    #expect(RecordModel.shown(page: .audit, sessionTab: nil) == .member("lead"))
-    #expect(RecordModel.shown(page: .workbench, sessionTab: "T2") == .subtask("T2"))
-    #expect(RecordModel.shown(page: .subtask("T1"), sessionTab: "T2") == .subtask("T1"))
-    #expect(RecordModel.shown(page: .member("m1"), sessionTab: nil) == .member("m1"))
-}
-
 /// An opening conversation builds its newest rows first, a step a frame up to the batch; rows
-/// the person loaded (or a row 「@你」 goes to) are built whatever the step.
+/// the person loaded (or a row the status goes to) are built whatever the step.
 @Test func anOpeningConversationBuildsItsNewestRowsFirst() {
     let ids = Array(1...200)
     #expect(SessionWindow.start(ids, from: nil, step: 0) == 200 - SessionWindow.steps[0])

@@ -10,7 +10,8 @@ import Testing
     let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
     let stores = AppStores.forTests(API(replay: TourReplay(tape)))
     let s = stores.root
-    s.chatAttention = [["id": "c1", "atWork": true]]
+    s.sidebar = SidebarView(["byState": [["key": "working", "records": [["id": "c1", "owner": "solo", "atWork": true]]]]])
+    #expect(s.working.count == 1)
     var asked = false
     #expect(await s.mayQuit { asked = true; return false })
     #expect(!asked)

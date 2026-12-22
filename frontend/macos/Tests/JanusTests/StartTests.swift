@@ -1,4 +1,5 @@
 import Foundation
+@testable import JanusBase
 @testable import JanusProjects
 @testable import JanusShell
 @testable import JanusState
@@ -48,7 +49,7 @@ struct StartTests {
         #expect(start.hindrance == L.text("先写下想做的事"))
         start.text = "加个除法"
         #expect(start.hindrance == nil)
-        start.pick(Crew(["seats": [["agent": "a"]]]))
+        start.pick(Crew(["seats": [["agent": "a"], ["agent": "b"]]]))
         #expect(start.hindrance == L.text("队伍里要有一位能当负责人的"))
     }
 

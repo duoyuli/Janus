@@ -189,13 +189,12 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(RunStatus("idle") == .unknown)
 }
 
-/// Saving the shared context on its own keeps the team's members, lead, name and folder.
-@MainActor @Test func savingTheSharedContextKeepsTheTeam() {
-    let team: JSON = ["id": "w", "name": "商城", "path": "/tmp/shop", "lead": "pmo", "sharedContext": "旧的",
-                    "members": [["employee": "pmo"], ["employee": "generalist", "clones": 3]]]
-    let body = Team.body(team, sharedContext: "新的")
+/// Changing one thing of a project keeps the rest as it was: who its work goes to, its folder, who keeps its memory.
+@Test func changingAProjectKeepsTheRest() {
+    let project = Project(["id": "w", "name": "商城", "path": "/tmp/shop", "who": ["preset": "dev"], "sharedContext": "旧的", "aboutYou": true, "keeper": ["agent": "a"]])
+    let body = project.body { $0["sharedContext"] = "新的" }
     #expect(body["sharedContext"] == "新的")
-    for k in ["id", "name", "path", "lead", "members"] { #expect(body[k] == team[k], "\(k)") }
+    for k in ["id", "name", "path", "who", "aboutYou", "keeper"] { #expect(body[k] == project.json[k], "\(k)") }
 }
 
 /// An installed app does not use a Janus service of another release (its data upgrade has not run);

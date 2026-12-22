@@ -29,7 +29,7 @@ let serverLedger: JSON = [
     "sessions": [["key": "s1", "actor": "researcher", "subtask": "T1", "attempt": 1, "tokens": ["total": 15400], "turns": 1, "context": ["used": 52000, "size": 200000, "reports": 2], "cost": [], "firstMs": 1000, "lastMs": 59000]],
     "time": ["workMs": 58000, "verifyMs": 0, "reworkMs": 0, "spanMs": 58000],
     "reminders": [["kind": "oneSubtask", "subtask": "T1", "total": 16900, "share": 0.91], ["kind": "costUnknown"]],
-    "words": ["hasUsage": true, "card": ["用量 16.9K tokens（部分上报）", "费用 0.25 USD", "耗时 59 秒（总时长）", "上下文 26%"],
+    "words": ["card": ["用量 16.9K tokens（部分上报）", "费用 0.25 USD", "耗时 59 秒（总时长）", "上下文 26%"],
               "voice": ["用量 16,900 tokens（部分上报）", "费用 0.25 USD", "耗时 59 秒（总时长）", "上下文 52,000 / 200,000（26%） · 峰值 61,000"],
               "elapsed": 2, "reminders": "提醒（按已上报数据）：大部分用量集中在一个子任务：T1 占 16,900 的 91%",
               "rows": [["label": "Token", "value": "16,900 tokens（部分上报）", "help": "h"]], "sessions": "3 个会话",
@@ -43,7 +43,7 @@ let serverLedger: JSON = [
     #expect(l.run.tokens.total == 16900 && l.run.durationMs == 59000)
     #expect(UsageLedger.server(["run": ["tokens": [:]]]).run.tokens.total == nil, "a count nobody reported stays unreported")
     #expect(l.time == UsageTime(workMs: 58000, verifyMs: 0, reworkMs: 0))
-    #expect(l.words.hasUsage && l.words.elapsed == 2 && l.words.reminders?.contains("91%") == true)
+    #expect(l.words.elapsed == 2 && l.words.reminders?.contains("91%") == true)
     #expect(l.words.rows.first?.label == "Token" && l.words.subtasks.first?.id == "T1" && l.words.sessions == "3 个会话")
 }
 
