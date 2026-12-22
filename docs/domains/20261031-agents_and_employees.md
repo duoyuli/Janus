@@ -160,7 +160,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 <a id="product_launch_employees"></a>
 ### 默认数字员工：产品研发和对话两个组
 
-默认团队是「产品研发」组：一位负责人和 4 个专职数字员工，分别以中国企业家的名字命名，id 是名字的拼音。新建团队的预设是负责人所在的组里绑定了 Agent 的人（服务端 `GET /api/setup` 的 `newTeam`，`agents::readiness::new_team`；负责人不在任何组时是所有绑定了 Agent 的人）。「对话」组的两位用于[对话](20261120-chats.md)。
+默认团队是「产品研发」组：一位负责人和 4 个专职数字员工，分别以中国企业家的名字命名，id 是名字的拼音。「对话」组的两位用于[对话](20261120-chats.md)。
 
 通用数字员工（`generalist`，「通用」组）不在默认数字员工中。
 
@@ -265,7 +265,7 @@ lead: false
 用不上的数字员工可以归档（`POST /api/employees/{id}/archive`，`Library::archive_employee`），随时能恢复（`/unarchive`）。归档的人不再接新的事，记录、历史版本、头像和做过的事都留着。
 
 - **能归档谁**：谁都可以，包括默认数字员工和招聘顾问；默认数字员工归档后，没改过的职责和指令照旧跟着新版更新，恢复时就是新的。团队预设或项目里还在用的不能归档，提示里写明是哪个。
-- **归档后**：选人的地方不再列出（`GET /api/setup` 里 `memberChoice`、`leadChoice` 为假，`employeeGroups`、`newTeam`、`getStarted` 不算它，`janus status` 和管家的 `list_people` 不列）。开始对话、开始或排队任务、保存预设和项目时点名它会被拒绝，提示先恢复：这些入口都经 `Library::person` 查人，新增入口也要经它，不直接读记录（`Library::employee` 只给看资料、编辑和写名字用）。
+- **归档后**：选人的地方不再列出（`GET /api/setup` 里 `memberChoice`、`leadChoice` 为假，`employeeGroups`、`getStarted` 不算它，`janus status` 和管家的 `list_people` 不列）。开始对话、开始或排队任务、保存预设和项目时点名它会被拒绝，提示先恢复：这些入口都经 `Library::person` 查人，新增入口也要经它，不直接读记录（`Library::employee` 只给看资料、编辑和写名字用）。
 - **已经开始的事不受影响**：成员在开始时已经定下。还在排队、点名了它的任务，轮到时才定成员，会在开始时失败并写明原因，和删除一样。
 - **招聘顾问归档后**：管家不再把改指令的跟进建议给它；「让招聘顾问看看」改由另一位能提议数字员工的人来看，一个也没有时提示怎样打开。
 

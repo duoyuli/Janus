@@ -12,7 +12,6 @@ use janus_model::who::{One, Team};
 use serde::Serialize;
 use serde_json::Value;
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 
 /// Where a problem is fixed: the settings page of the Agents or of the digital employees.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -29,24 +28,6 @@ pub struct Problem {
     /// The button that goes there.
     pub action: String,
     pub tab: FixAt,
-}
-
-/// The lead and members a new team starts with, and each group's when one is taken as a team's members.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct NewTeam {
-    /// The first lead-capable employee marked to lead; empty when there is none.
-    pub lead: String,
-    /// The lead's group (the lead and everyone in its group who has an Agent); a lead in no
-    /// group, or no lead, takes every employee that has an Agent.
-    pub members: Vec<String>,
-    /// By group: its members bound to an Agent, and of them the ones that can lead, in order.
-    pub groups: BTreeMap<String, GroupTeam>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct GroupTeam {
-    pub members: Vec<String>,
-    pub leads: Vec<String>,
 }
 
 /// The agent `id` names, when there is one.
@@ -145,39 +126,6 @@ pub fn problems(who: &[One], employees: &[impl AsRef<Employee>], agents: &[Agent
         ));
     }
     out
-}
-
-/// The lead and members a new team starts with, from the employees and the Agents they are bound to.
-// @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
-pub fn new_team(employees: &[impl AsRef<Employee>], agents: &[AgentView]) -> NewTeam {
-    let employees: Vec<&Employee> = employees.iter().map(AsRef::as_ref).collect();
-    let lead = employees
-        .iter()
-        .find(|employee| lead_choice(employee, agents))
-        .map(|employee| employee.id.clone())
-        .unwrap_or_default();
-    let group = employees
-        .iter()
-        .find(|employee| employee.id == lead)
-        .map(|employee| employee.group.as_str())
-        .filter(|g| !g.is_empty());
-    let members = employees
-        .iter()
-        .filter(|employee| member_choice(employee, agents))
-        .filter(|employee| group.is_none_or(|g| employee.group == g || employee.id == lead))
-        .map(|employee| employee.id.clone())
-        .collect();
-    let mut groups: BTreeMap<String, GroupTeam> = BTreeMap::new();
-    for employee in employees.iter().filter(|employee| !employee.group.is_empty()) {
-        let g = groups.entry(employee.group.clone()).or_default();
-        if member_choice(employee, agents) {
-            g.members.push(employee.id.clone());
-        }
-        if lead_choice(employee, agents) {
-            g.leads.push(employee.id.clone());
-        }
-    }
-    NewTeam { lead, members, groups }
 }
 
 /// An employee's permission choices in its Agent's own words ("Sandbox Full access · Plan Off"): each
@@ -434,25 +382,5 @@ mod tests {
         pm.archived_at = Some(1);
         assert!(!lead_choice(&pm, &agents()) && !member_choice(&pm, &agents()));
         assert_eq!(unavailable(&pm, &agents(), Lang::Zh).as_deref(), Some("已归档，恢复后才能用"));
-    }
-
-    #[test]
-    fn a_new_team_starts_with_the_leads_group() {
-        let mut employees = employees(vec![
-            json!({ "id": "pm", "agent": "c1", "lead": true, "group": "产品研发" }),
-            json!({ "id": "dev", "agent": "c1", "group": "产品研发" }),
-            json!({ "id": "free", "agent": "c1", "group": "" }),
-            json!({ "id": "w", "agent": "c1", "group": "写作", "lead": true }),
-            json!({ "id": "none", "agent": "", "group": "写作" }),
-            json!({ "id": "stale", "agent": "gone", "group": "" }),
-        ]);
-        let t = new_team(&employees, &agents());
-        assert_eq!((t.lead.as_str(), t.members.clone()), ("pm", vec!["pm".to_string(), "dev".to_string()]));
-        assert_eq!(t.groups["写作"], GroupTeam { members: vec!["w".into()], leads: vec!["w".into()] });
-        let t = new_team(&employees[1..3], &agents());
-        assert_eq!((t.lead.as_str(), t.members.len()), ("", 2), "no lead: every employee with an Agent");
-        // A lead in no group takes every employee with an Agent.
-        employees[0].group = String::new();
-        assert_eq!(new_team(&employees, &agents()).members, ["pm", "dev", "free", "w"]);
     }
 }

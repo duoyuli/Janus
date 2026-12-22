@@ -466,8 +466,7 @@ pub struct ProjectWho {
 }
 
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
-/// cannot run and how much it is used (`usage`, by id), each project and team preset with what keeps its people from working, the lead and
-/// members a new team starts with, the first steps still to take and the employee groups, none of
+/// cannot run and how much it is used (`usage`, by id), each project and team preset with what keeps its people from working, the first steps still to take and the employee groups, none of
 /// which has anyone archived.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(
@@ -537,6 +536,7 @@ pub fn setup(
             dress_agent(&mut c, &kinds, lang);
             c["unavailable"] = json!(readiness::unavailable(&bare, &agents, lang));
             c["permLabel"] = json!(readiness::perm_label(&bare, &agents, lang));
+            c["leadChoice"] = json!(view.agent.kind.profile().can_lead());
             c["deleteNote"] = json!(delete_note(&view.agent.id, &employees, lang));
             c
         })
@@ -544,7 +544,6 @@ pub fn setup(
     let at_work: Vec<&Employee> = employees.iter().map(AsRef::as_ref).filter(|e: &&Employee| !e.archived()).collect();
     json!({
         "agents": agent_views, "employees": listed, "projects": project_views, "presets": preset_views,
-        "newTeam": readiness::new_team(&at_work, &agents),
         "getStarted": readiness::get_started(&agents, &at_work, projects.len(), lang),
         "employeeGroups": janus_library::employee::groups::employee_groups(&at_work, lang),
         "limits": {
