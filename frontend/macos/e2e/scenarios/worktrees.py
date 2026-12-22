@@ -15,7 +15,7 @@ def _git(repo, *args):
 
 @scenario("worktrees")
 def worktrees(ctx, c):
-    """worktree：同一个仓库上的两个任务各自在 worktree 里改同一个文件互不干扰、.worktreeinclude 带上被忽略的文件、未提交改动的提醒和带上它们开始、删除时把副本里没提交的改动存成补丁、交付时合并回任务开始时的分支且不碰用户没提交的改动、验收后负责人按要求做的提交再次交付并合并、冲突时不动用户目录并交给负责人一次；非 Git 目录上有任务在跑时提醒"""
+    """worktree：同一个仓库上的两个任务各自在 worktree 里改同一个文件互不干扰、.worktreeinclude 带上被忽略的文件、未提交改动的提醒和带上它们开始、删除时把副本里没提交的改动存成补丁、交付时合并回任务开始时的分支且不碰用户没提交的改动、交付后负责人按要求做的提交再次交付并合并、冲突时不动用户目录并交给负责人一次；非 Git 目录上有任务在跑时提醒"""
     t = ctx.team("worktrees", members=("m1", "m2"), script={"T1": ["write:a.txt"], "T2": ["write:a.txt"]},
                  files={"README.md": "wt\n", ".gitignore": ".env\n", ".worktreeinclude": ".env\n"})
     with open(os.path.join(t.repo, ".env"), "w") as f:
@@ -108,27 +108,30 @@ def worktrees(ctx, c):
     c(lost.has("run.delivered")[1]["data"]["merge"]["state"] == "conflict" and "负责人这一轮之后仍是这样" in lost.has("run.delivered")[1]["data"]["merge"]["note"] and len(told()) == 1,
       "负责人这一轮没解决时再次交付说明仍是这样，同一个冲突不再自动交给负责人")
     lost.wait_status("delivered")
-    lost.act("accept")
-    c(not lost.has("run.accepted") and lost.status() == "delivered" and len(told()) == 2,
-      "用户点验收时仍然冲突：再交给负责人一次，不算验收")
+    lost.act("message", member="lead", text="帮我合并进去 [merge]")
+    asked = lost.wait_event("run.merge_asked", actor="lead")
+    said = wait(lambda: [e["data"]["text"] for e in lost.has("member.message", actor="lead") if "没能合并" in e["data"]["text"]], "负责人读到为什么没能合并")[0]
+    lost.wait_status("delivered")
+    c(asked["data"]["asked"]["text"] == "帮我合并进去 [merge]" and "a.txt" in said and "git rebase" in said
+      and not lost.has("run.merged") and _git(t.repo, "rev-parse", "HEAD").strip() == head,
+      f"用户要求合并时仍然冲突：告诉负责人怎么解决，下一次交付时再合并，用户的分支不动（{said.splitlines()[0]}）")
 
-    won.act("accept")
-    accepted = won.wait_event("run.accepted")
-    c("结果已在" in accepted["text"] and accepted["data"].get("commit") is None
+    text, err = won.lead().call("merge", {"message": won.say("合并了吗？没有就合并")})
+    c(not err and "没有新的改动要合并" in text and len(won.has("run.merged")) == 1
       and _git(t.repo, "rev-parse", "HEAD").strip() == head,
-      "验收时结果已经在分支里，不再提交")
-    # After the acceptance the person asks the lead for more and for a commit: committed in the
+      f"结果已经在分支里时要求合并：不再提交，照实说（{text}）")
+    # After the delivery the person asks the lead for more and for a commit: committed in the
     # worktree, it is delivered again, and that delivery brings the lead's commit to the branch.
     # The person already has the same more.md, not committed: it is no reason to stop.
     with open(f"{t.repo}/more.md", "w") as f:
         f.write("follow-up\n")
     won.act("message", member="lead", text="再补一份说明 [write more.md] 并提交 [commit]")
-    wait(lambda: len(won.has("run.delivered")) == 2, "验收后负责人提交的改动再次交付", 60)
+    wait(lambda: len(won.has("run.delivered")) == 2, "交付后负责人提交的改动再次交付", 60)
     won.wait_status("delivered")
     c(not _git(won_cwd, "status", "--porcelain").strip() and read_file(f"{t.repo}/more.md") == "follow-up\n"
       and _git(t.repo, "log", "-1", "--format=%s").strip() == "follow-up"
       and not _git(t.repo, "status", "--porcelain", "more.md").strip(),
-      "验收后负责人按要求提交，再次交付时它的提交直接出现在用户的分支和目录里；用户目录里内容相同、没纳入版本的 more.md 不挡路")
+      "交付后负责人按要求提交，再次交付时它的提交直接出现在用户的分支和目录里；用户目录里内容相同、没纳入版本的 more.md 不挡路")
     c(len(won.has("run.merged")) == 2, "第二次交付也记一条 run.merged")
 
     # Where the code came from and where it goes, as the server words it, beside the run's lists;

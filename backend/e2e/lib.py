@@ -790,6 +790,15 @@ class RunH:
         seen = sorted({line for line in board.splitlines() if line.startswith("[")})
         raise Failure(f"看板上等不到期望的内容，读到的消息：{' | '.join(seen)[-1500:]}")
 
+    def say(self, text):
+        """What the person says to the lead in the conversation, once it has answered: the message's id."""
+        self.act("message", member="lead", text=text)
+        said = lambda: next((e for e in self.has("user.message", actor="user") if e["data"].get("text") == text), None)  # noqa: E731
+        at = wait(said, f"{self.id} 收到「{text}」")
+        wait(lambda: any(e["seq"] > at["seq"] and e["data"].get("status") == "waiting_for_input"
+                         for e in self.has("member.status", actor="lead")), f"负责人答完「{text}」")
+        return at["data"]["id"]
+
     def finish(self, text="目标已完成", timeout=60):
         self.fake.finish_lead(text)
         return self.wait_event("run.delivered", timeout)

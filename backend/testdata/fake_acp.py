@@ -68,6 +68,7 @@ session that is not a lead's waits in session/new (a session still opening); wit
 session/new fails once ("Authentication required"; the file is removed).
 A prompt that is not a subtask's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
+One that names "[merge]" has Janus merge the result by that very message, in the turn it asks in (logged "merge taken|refused"), and says what came of it.
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[stream]" writes the reply in 40
@@ -859,6 +860,13 @@ def prompt(msg):
             subprocess.run(["git", "add", "-A"], check=True)
             subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", "commit", "-q", "-m", "follow-up"], check=True)
         say(sid, f"已写 {w.group(1)}")
+        return {"stopReason": "end_turn"}
+    asked = re.search(r"\[merge\].*(?:message 填|merge with message) (\w+)", text, re.S)
+    if asked:
+        # The person asks for the merge: the lead goes by the message Janus names in the same prompt.
+        came, err = tool(sid, "merge", {"message": asked.group(1)})
+        log(f"merge {'refused' if err else 'taken'}")
+        say(sid, came)
         return {"stopReason": "end_turn"}
     looked = critique_of(text)
     m = looked or subtask_of(text)

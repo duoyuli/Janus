@@ -98,8 +98,8 @@ def controls(ctx, c):
     held.finish("暂停中完成")
     view = ctx.api("GET", f"{ctx.at(held.id)}/view")
     ok = {k: v["ok"] for k, v in view["actions"].items()}
-    c(view["capsule"]["text"] in ("已交付 · 等你验收", "Delivered · Awaiting acceptance") and not view["run"]["paused"]
-      and not ok["pause"] and not ok["resume"] and ok["accept"],
-      f"暂停中交付的 Run 显示已交付、等你验收，不再暂停（{view['capsule']['text']}，{ok}）")
+    c(view["capsule"]["text"] in ("已交付", "Delivered") and not view["run"]["paused"]
+      and not ok["pause"] and not ok["resume"],
+      f"暂停中交付的 Run 显示已交付，不再暂停（{view['capsule']['text']}，{ok}）")
     ctx.ui(c, held.id, lambda r, s: r["status"] == "delivered" and not r["paused"] and r["capsule"] == view["capsule"]["text"],
-           "暂停中交付的任务显示已交付、等你验收，不显示已暂停", pages=("talk",))
+           "暂停中交付的任务显示已交付，不显示已暂停", pages=("talk",))

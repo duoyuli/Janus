@@ -77,10 +77,14 @@ def critique(ctx, c):
     c(name in told[0] and "要改" in told[0] and told[0].startswith("用户在 Janus 列的「没解决的问题」"), f"回复送到负责人，写明是哪一条（{told[0]}）")
     c(len(run.has("issue.resolved")) == 1 and not run.has("run.merged") and not os.path.exists(f"{t.repo}/notes.md"),
       "回复不改问题的状态，也不触发合并")
-    wait(lambda: ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["review"]["stage"] == "awaiting", "负责人答完这条回复")
-    run.act("accept")
-    run.wait_status("accepted")
-    c(read_file(f"{t.repo}/notes.md") == "T1\nT1\n", "验收后结果带着这个问题放进分支")
+    wait(lambda: ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["review"]["stage"] == "delivered", "负责人答完这条回复")
+    # The comment is not the person asking for the merge in the conversation; saying so there is.
+    page_said = run.has("user.message", to="lead")[-1]["data"]["id"]
+    text, err = run.lead().call("merge", {"message": page_said})
+    c(err and "页面上的评论或表单" in text and not os.path.exists(f"{t.repo}/notes.md"), f"页面上的回复不能当合并的依据（{text.splitlines()[0]}）")
+    text, err = run.lead().call("merge", {"message": run.say("这个问题先不管，合并吧")})
+    c(not err and read_file(f"{t.repo}/notes.md") == "T1\nT1\n" and run.has("run.merged")[-1]["data"]["acceptedIssues"] == [left[0]["id"]],
+      f"用户在对话里要求合并后，结果带着这个问题放进分支，问题记为用户已接受（{text}）")
 
     # Nothing changed: nobody has anything to look at.
     quiet = ctx.team("critique-none", members=("m1",))

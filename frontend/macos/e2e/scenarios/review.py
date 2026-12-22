@@ -25,7 +25,7 @@ def review(ctx, c):
     c(first["merge"]["state"] == "merged" and first["changed"] == ["notes.md"],
       f"合并结果和这一轮改的文件（{first['merge']['state']}，{first['changed']}）")
     c(first["issues"] == [] and first["notDone"] == [], "没有没解决的问题，也没有没做成的子任务")
-    st = ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "awaiting"
+    st = ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "delivered"
                 and r["review"]["headline"] == first["headline"] and r["review"]["decisions"] == first["decisions"]
                 and r["review"]["changed"] == first["changed"] and r["review"]["merge"] == "merged"
                 and r["review"]["unresolved"] == "" and r["review"]["issuesPage"] is None,
@@ -39,8 +39,8 @@ def review(ctx, c):
         served = [post(r["post"]) for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "post"]
         kinds = [p["kind"] for p in served]
         c(st["run"]["posts"] == served and kinds[:2] == ["dispatch", "start"] and "result" in kinds
-          and kinds[-1] == "delivery" and served[-1]["you"],
-          f"应用：团队动态（派工、开工、交结果、等你验收的交付）和服务端排的一致，按事件顺序插在负责人的对话里（{kinds}）")
+          and kinds[-1] == "delivery" and not served[-1]["you"],
+          f"应用：团队动态（派工、开工、交结果、已经合并的交付）和服务端排的一致，按事件顺序插在负责人的对话里（{kinds}）")
         # The run page reads its record and the view, which brings the events its conversation is
         # drawn from; the whole log only for the audit page.
         record = ctx.api("GET", f"{ctx.at(run.id)}?events=0")
@@ -55,7 +55,7 @@ def review(ctx, c):
         topics = {k: [post(p) for p in v] for k, v in view["feed"]["topics"].items()}
         c(st["run"]["topics"] == topics and [p["kind"] for p in topics["T1"]] == ["start", "result"],
           f"应用：T1 的话题和服务端一致：开工、交结果（{[p['kind'] for p in st['run']['topics'].get('T1', [])]}）")
-        c(st["run"]["mentions"] == len(view["feed"]["mentions"]) == 1, "应用：「@你」只有等你验收的这一件")
+        c(st["run"]["mentions"] == len(view["feed"]["mentions"]) == 0, "应用：已经合并的交付不等你做什么，没有「@你」")
         # A subtask opens beside the conversation with the lead, its session and topic with it;
         # closed, the conversation has the page to itself again.
         focus = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T1", f"shot {run.id}-focus")["run"]
@@ -63,11 +63,6 @@ def review(ctx, c):
           f"应用：打开 T1，它在和负责人的对话右边（{focus['panel']}，{run.id}-focus.png）")
         back = ctx.app.do("page talk")["run"]
         c(back["panel"] is None, "应用：关掉右边，只剩和负责人的对话")
-        # The bar's status, clicked with a subtask open: to what waits, in the conversation with the lead.
-        ctx.app.do("page subtask:T1")
-        mention = ctx.app.do("mention", f"shot {run.id}-mention")["run"]
-        c(mention["jump"] == view["feed"]["mentions"][0] and drawn(ctx.app.picture(f"{run.id}-mention")),
-          f"应用：T1 开着时点「@你」，和负责人的对话跳到等你处理的那条（{mention['jump']}，{run.id}-mention.png）")
         members = [{"id": m["id"], "phase": m["phase"], "line": m["line"], "stats": m.get("stats"), "version": m.get("version")} for m in view["members"]]
         c(st["run"]["capsule"] == view["capsule"]["text"] and st["run"]["members"] == members and len(members) == 2,
           f"应用：任务标题的状态和成员栏每个成员的一行与服务端一致（{st['run']['capsule']}，{st['run']['members']}）")
@@ -87,7 +82,7 @@ def review(ctx, c):
     wait(lambda: len(run.has("run.delivered")) >= 2, "第二次交付")
     second = run.has("run.delivered")[1]["data"]
     c(second["changed"] == ["extra.md"], f"第二次交付只含这一轮：负责人自己改的文件（{second['changed']}）")
-    ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("n") == 2 and r["review"]["stage"] == "awaiting"
+    ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("n") == 2 and r["review"]["stage"] == "delivered"
            and r["review"]["changed"] == second["changed"],
            "第二次交付：只列这一轮改的文件", pages=("talk",))
 

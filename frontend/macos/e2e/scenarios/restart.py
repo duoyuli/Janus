@@ -134,17 +134,17 @@ def restart(ctx, c):
         wait(lambda: run.id not in ctx.api("GET", "/api/meta")["atWork"], "交付后负责人在等人，不再算在干活")
         c(True, "交付后负责人等你的消息，atWork 里不再有它，应用可以自动更新")
 
-        # Delivered before the restart, it is no longer in the service's memory and still waits for
-        # the person: the card offers acceptance and the page is not marked read-only.
+        # Delivered before the restart, it is no longer in the service's memory: the
+        # card is shown in full and the page is not marked read-only, for the person to go on.
         st = ctx.ui(c, done.id, lambda r, s: r["status"] == "delivered" and r["review"], "重启前交付的 Run 在应用中已交付")
         if st:
             rv = st["run"]["review"]
-            c(not st["run"]["live"] and rv["stage"] == "awaiting" and rv["actions"] and not st["run"]["readOnly"],
-              f"应用：重启前交付、不在服务内存里的 Run 仍等你验收，给出「验收」和「让负责人改…」，不标只读"
-              f"（live {st['run']['live']}，阶段 {rv['stage']}，按钮 {rv['actions']}，只读 {st['run']['readOnly']}）")
+            c(not st["run"]["live"] and rv["stage"] == "delivered" and rv["full"] and not st["run"]["readOnly"],
+              f"应用：重启前交付、不在服务内存里的 Run 完整显示交付，不标只读"
+              f"（live {st['run']['live']}，阶段 {rv['stage']}，只读 {st['run']['readOnly']}）")
             ok = same_actions(ctx, c, st, done.id, "重启前交付的 Run ")
-            c(ok["accept"] and ok["resumeRun"] and not ok["cancel"] and ok["delete"],
-              "重启前交付的 Run 能验收、能继续（服务端允许交付过的 Run 继续），不能停止，可以删除")
+            c("accept" not in ok and ok["resumeRun"] and not ok["cancel"] and ok["delete"],
+              "重启前交付的 Run 能继续（服务端允许交付过的 Run 继续），不能停止，可以删除")
             # Replaying it shows the lead's session read-only: a draft typed there stays and is not sent.
             shot = f"{done.id}-replay-draft"
             ctx.app.do(f"open {ctx.owner(done.id)}:{done.id}", "page replay:3", "draft member:lead 回放时写的草稿", f"shot {shot}")

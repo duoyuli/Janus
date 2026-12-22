@@ -139,7 +139,6 @@ def real(ctx, c):
         usage = api("GET", f"/api/runs/{run}/usage")
         c(usage["run"]["tokens"]["total"], f"真实 Agent 上报了用量：{usage['run']['tokens']}")
         c("def mod" in open(os.path.join(repo, "calc.py")).read(), "交付时结果合并回项目文件夹所在的分支")
-        api("POST", f"/api/runs/{run}/actions", {"type": "accept"})
     finally:
         server.stop()
         # The copied credentials do not outlive the test, even with --keep.
@@ -229,7 +228,7 @@ def _drive(api, run, c, timeout):
     while time.time() < end:
         d = api("GET", f"/api/runs/{run}")
         status = d["run"]["status"]
-        if status in ("delivered", "accepted", "failed", "cancelled", "interrupted"):
+        if status in ("delivered", "failed", "cancelled", "interrupted"):
             return status
         closed = {(e.get("data") or {}).get("key") for e in d["events"] if e["type"] in (
             "approval.granted", "approval.denied", "input.answered", "question.answered", "decision.withdrawn")}

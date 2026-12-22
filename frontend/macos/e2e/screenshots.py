@@ -502,13 +502,13 @@ class Stage:
         wait(lambda: any(e["type"] == "run.delivered" for e in self.events(run)), f"{key} 交付", 120)
 
     def history(self):
-        """What the other projects have going: an accepted run in the ledger's history, the handbook's
+        """What the other projects have going: a delivery seen in the ledger's history, the handbook's
         delivery with nothing to look at, and the storefront's approval and question from the lead,
         both waiting for the person (its run is `self.store`)."""
         t = self.t
         old = self.start("ledger", t["old_goal"])
         self.deliver(old, "old")
-        self.api("POST", f"/api/runs/{old}/actions", {"type": "accept"})
+        self.api("POST", "/api/inbox/marks", {"key": f"{old}/delivered-1", "ignored": True})
         hand = self.start("handbook", t["hand_goal"])
         self.lead(hand, "orchestrate", {"subtasks": t["hand_subtasks"]})
         wait(lambda: self.done(hand, "H1", "H2"), "handbook 的子任务完成", 120)
@@ -579,12 +579,14 @@ def stage(lang, server_bin, app_bin, node, raw):
         time.sleep(3)
 
         # Two things wait on it, the question and the delivery: the second is where the card starts.
-        # Taller than the others, for the whole card and its buttons.
+        # Taller than the others, for the whole card.
         app.do("size 1280x880")
         shoot("delivery", f"open run:{main_run}", "page plan", "mention", "mention")
         app.do("size 1280x800")
         shoot("project", "open project:ledger")
         shoot("start", "open start:ledger")
+        # Its page was open, so the delivery has been seen: back in the inbox for the picture.
+        s.api("POST", "/api/inbox/marks", {"key": f"{main_run}/delivered-1"})
         shoot("inbox", "open inbox")
 
         steward_setup(s.api, t, s.lines)

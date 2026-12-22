@@ -1,4 +1,4 @@
-"""The main journeys: a goal from submission to acceptance, with each built-in lead."""
+"""The main journeys: a goal from submission to delivery, with each built-in lead."""
 
 import base64
 import json
@@ -18,7 +18,7 @@ PNG = base64.b64encode(bytes.fromhex(
 
 @scenario("goal-codex")
 def goal_codex(ctx, c):
-    """目标全流程（Codex 负责人）：编排校验、看板令牌、进展与提问、交付、输出、导出、事件流、验收"""
+    """目标全流程（Codex 负责人）：编排校验、看板令牌、进展与提问、交付、输出、导出、事件流、过期和重复的操作"""
     t = ctx.team("goal-codex", members=("m1", "m2"), script={"T1": ["write:notes.md"], "T2": ["ask", "ok"]})
     m1, m2 = t.member("m1"), t.member("m2")
     run = t.run("写一份笔记", images=[{"data": PNG, "name": "草图.png", "mimeType": "image/png"}])
@@ -28,9 +28,9 @@ def goal_codex(ctx, c):
     c(("你是 Janus 团队的负责人" in brief or "You are the lead of the Janus team" in brief) and "janus.orchestrate" not in brief,
       "负责人说明在系统层注入，先于 /goal；说明里不列工具，工具由看板服务器的 instructions 列出")
     c("[Image 1]" in brief and "/attachments/" in brief, "随目标粘贴的图片以路径写进负责人说明")
-    c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "issues", "ask_user", "settle_questions",
-                       "recall", "remember", "publish_artifact", "read_artifact"],
-      "负责人有 10 个看板工具（含写明哪些问题不改的 issues、撤回已答问题的 settle_questions）、项目记忆的读写和 Artifacts 的 2 个工具")
+    c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "issues", "merge", "ask_user",
+                       "settle_questions", "recall", "remember", "publish_artifact", "read_artifact"],
+      "负责人有 11 个看板工具（含写明哪些问题不改的 issues、撤回已答问题的 settle_questions、按用户的要求合并的 merge）、项目记忆的读写和 Artifacts 的 2 个工具")
 
     # Validation first: every problem at once, and nothing starts.
     text, err = lead.call("orchestrate", {"subtasks": [
@@ -91,13 +91,12 @@ def goal_codex(ctx, c):
     c(seqs[:len(before)] == before and "ndjson" in {k.lower(): v for k, v in headers.items()}.get("content-type", ""), f"导出的 NDJSON 与 Run 详情的事件一致（{len(seqs)} 条）")
     c(_sse(ctx, run.id), "SSE 事件流先发送历史事件")
 
-    code, _ = run.act_error("accept", expectedSequence=1)
+    code, _ = run.act_error("rename", title="改过名的任务", expectedSequence=1)
     c(code == 409, "带过期 expectedSequence 的操作返回 409")
-    run.act("accept", commandId="accept-1")
-    dup = run.act("accept", commandId="accept-1")
+    run.act("rename", title="改过名的任务", commandId="rename-1")
+    dup = run.act("rename", title="改过名的任务", commandId="rename-1")
     c(dup.get("duplicate") is True, "同一个 commandId 只执行一次")
-    run.wait_status("accepted")
-    c(True, "验收后 Run 是已验收")
+    c(run.status() == "delivered", "交付就是结束，任务停在已交付")
     code, _ = ctx.api_error("DELETE", f"{ctx.at(run.id)}x")
     c(code == 404, "删除不存在的 Run 返回 404")
     if ctx.app:
@@ -106,7 +105,7 @@ def goal_codex(ctx, c):
         # In Git the 文件 page shows changes as diffs, not each file an agent wrote or read.
         c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded", "C1": "succeeded"}
-           and r["delivered"] and r["accepted"], "T1、T2 和交付前的挑错 C1 已完成，Run 已交付并验收",
+           and r["delivered"], "T1、T2 和交付前的挑错 C1 已完成，Run 已交付",
            pages=("talk", "audit", "subtask:T2", "member:lead"))
 
 
@@ -134,7 +133,7 @@ def _sse(ctx, run):
 
 @scenario("goal-claude")
 def goal_claude(ctx, c):
-    """Claude Code 负责人：看板消息推送进会话、交付后新的 /goal（期间提问仍归负责人）、随目标和消息粘贴的图片、在收件箱忽略和推迟验收项"""
+    """Claude Code 负责人：看板消息推送进会话、交付后新的 /goal（期间提问仍归负责人）、随目标和消息粘贴的图片、看过的交付离开收件箱、在收件箱忽略和推迟它"""
     t = ctx.team("goal-claude", lead="claude", members=("m1",), script={"T1": ["ask", "ok"], "T2": ["ask", "ok"]}, fake_files=("steer",))
     m1 = t.member("m1")
     run = t.run("按截图修好页面", images=[{"data": PNG, "name": "截图.png", "mimeType": "image/png"}])
@@ -187,12 +186,17 @@ def goal_claude(ctx, c):
            "两个目标的任务都在，Run 已交付", pages=("talk", "member:lead"))
     if ctx.app:
         key = f"{run.id}/delivered-{len(run.has('run.delivered'))}"
-        st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("pending", [])), "收件箱出现等你验收", "reload", "open inbox")
+        # The page above showed it, so it has been seen: gone here and on the server. Brought back to
+        # go on with, with the inbox open, not its page.
+        ctx.app.until(lambda s: not [e for e in s["pending"] + s["later"] if e["run"] == run.id], "看过的交付离开收件箱", "open inbox")
+        c(not [e for e in ctx.api("GET", "/api/inbox")["pending"] if e["run"] == run.id], "应用显示过任务页，这次交付就从收件箱消失，服务端也没有")
+        ctx.api("POST", "/api/inbox/marks", {"key": key})
+        st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("pending", [])), "拿回来的交付又在收件箱里")
         mine = [e["kind"] for e in st["pending"] if e["run"] == run.id]
-        c(mine == ["delivered"], f"应用：交付后这个 Run 在收件箱只有「等你验收」一条，负责人这一轮结束不再另算一条（{mine}）")
+        c(mine == ["delivered"], f"应用：交付后这个 Run 在收件箱只有「已交付」一条，负责人这一轮结束不再另算一条（{mine}）")
         st = ctx.app.do("shot inbox-waiting", f"ignore {key}", "shot inbox-ignored")
-        c(all(e["key"] != key for e in st.get("pending", []) + st.get("later", [])), "应用：忽略后，等你验收的这一项离开收件箱（inbox-ignored.png）")
-        c(run.status() == "delivered", "忽略只是不再提醒，Run 仍是已交付、等你验收")
+        c(all(e["key"] != key for e in st.get("pending", []) + st.get("later", [])), "应用：忽略后，已交付的这一项离开收件箱（inbox-ignored.png）")
+        c(run.status() == "delivered", "忽略只是不再提醒，Run 仍是已交付")
         server = ctx.api("GET", "/api/inbox")
         c(all(e["key"] != key for e in server["pending"] + server["later"]), "服务端：忽略记在服务端，别的客户端读收件箱也没有这一项")
         # Another client brings it back: the app follows the global stream's `inbox`, no reload.
