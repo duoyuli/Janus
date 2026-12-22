@@ -42,7 +42,7 @@ struct ProjectView: View {
                 .padding(.top, 26)
             }
         }
-        .task(id: project.path) { folder = try? await store.api.get("/api/projects/inspect?path=\(API.q(project.path))") }
+        .task(id: project.path) { folder = await store.inspect(folder: project.path) }
     }
 
     /// Looks like the box to write in, and goes to it.

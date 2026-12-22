@@ -84,7 +84,7 @@ package struct StartView: View {
         }
         .frame(minHeight: 56, alignment: .bottomLeading)
         .padding(.bottom, 18)
-        .animation(still ? nil : .spring(duration: 0.28, bounce: 0.35), value: faces.map(\.id))
+        .animation(Motion.quick, value: faces.map(\.id))
         .accessibilityHidden(true)
     }
 
@@ -154,11 +154,11 @@ package struct StartView: View {
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).opacity(0.6)
             }
             .padding(.leading, 11).padding(.trailing, 9)
-            .background(Color.up2, in: RoundedRectangle(cornerRadius: 9))
+            .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.field))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .hoverable(9)
+        .hoverable(Radius.field)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
     }

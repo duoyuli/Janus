@@ -116,7 +116,7 @@ struct FolderField: View {
         }
         .task(id: path, debounce: .milliseconds(250)) {
             guard !path.trimmingCharacters(in: .whitespaces).isEmpty else { found = nil; return }
-            found = try? await store.api.get("/api/projects/inspect?path=\(API.q(path))")
+            found = await store.inspect(folder: path)
         }
     }
 }

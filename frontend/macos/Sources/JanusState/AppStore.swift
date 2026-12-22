@@ -352,6 +352,9 @@ package final class AppStore {
     package func agent(_ id: String) -> JSON? { agents.first { $0["id"].str == id } }
     package func employee(_ id: String) -> Employee? { employees.first { $0.id == id } }
     package func project(_ id: String) -> Project? { projects.first { $0.id == id } }
+    /// What a folder is to a project: whether it is there, a Git repository, on which branch
+    /// (`GET /api/projects/inspect`); nil when the server did not say.
+    package func inspect(folder path: String) async -> JSON? { try? await api.get("/api/projects/inspect?path=\(API.q(path))") }
     package func preset(_ id: String) -> Preset? { presets.first { $0.id == id } }
     package var okAgents: [JSON] { agents.filter { AgentPhase.of($0) == .ok } }
 

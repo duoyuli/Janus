@@ -51,7 +51,7 @@ import Testing
         ("Window(", ["Janus/App.swift"], one),
         ("WindowGroup", ["Janus/App.swift"], one),
         (".sheet(", ["JanusShell/MainView.swift", "JanusShell/RootView.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
-        ("NavigationSplitView", ["JanusShell/MainView.swift"], split),
+        ("NavigationSplitView", [], split),
         ("HSplitView", ["JanusSession/DiffReview.swift"], split),
         ("VSplitView", [], split),
         (".inspector(", [], split),

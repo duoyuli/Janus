@@ -6,7 +6,7 @@ import Testing
 // (card borders at three strengths and four radii, popovers at five widths).
 
 /// The interface's sources: the shared components and every page.
-private let ui = ["JanusDesign", "JanusSession", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell"]
+private let ui = ["JanusDesign", "JanusPeople", "JanusSession", "JanusProjects", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell"]
 
 /// The pages among them: the features' stores beside them left out.
 private func pages() throws -> [Source] { try ui.flatMap(sources).filter { !$0.isStore } }
@@ -29,6 +29,15 @@ private func pageLines(containing text: String) throws -> [String] {
 @Test func chipsAreDrawnByChip() throws {
     let found = try lines(containing: "in: RoundedRectangle(cornerRadius: Radius.chip)", except: ["Components.swift"])
     #expect(found.isEmpty, "use .chip(): \(found)")
+}
+
+/// Text is one of `Font`'s own sizes (docs/architecture/20261206-macos_ui_conventions.md#design_tokens), in the
+/// app's typeface: a system style is another face at another size. A symbol takes the size of what
+/// it stands beside, so `.system(size:)` stays for those.
+@Test func textUsesTheAppsFonts() throws {
+    let styles = ["largeTitle", "title", "title2", "title3", "headline", "subheadline", "body", "callout", "caption", "caption2", "footnote"]
+    let found = try styles.flatMap { s in try [")", ".", ","].flatMap { try lines(containing: ".font(.\(s)\($0)") } }
+    #expect(found.isEmpty, "use Font.text, .note, .fine and the like: \(found)")
 }
 
 /// A corner is one of `Radius`'s few sizes, or follows from one (`inside`, `Avatar.radius`): the

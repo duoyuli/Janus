@@ -249,7 +249,7 @@ package struct SendButton: View {
             }
             .foregroundStyle(Color.onInk)
             .frame(width: 32, height: 32)
-            .background(Color.ink, in: RoundedRectangle(cornerRadius: 9))
+            .background(Color.ink, in: RoundedRectangle(cornerRadius: Radius.field))
             .opacity(enabled || busy ? 1 : 0.35)
             .contentShape(Rectangle())
         }
