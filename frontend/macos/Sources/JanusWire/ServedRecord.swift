@@ -376,6 +376,10 @@ extension Served {
         /// Above the run card while Janus has paused the run itself: who broke off, why, and 「继续」.
         package var pauseNote: Problem?
         package var tokenNote: String?
+        /// The Agents out of quota someone waits on, each with who could go on instead.
+        package var quota: [QuotaWait] = []
+        /// Who worked on what, when; nil for a chat and a Loop, and before a task starts.
+        package var timeline: ServedTimeline?
         /// The run page's own lines and lists around the board, as the server writes them.
         package var page = ServedPage()
         /// The checks events carry (a result, a verification), by seq, as the server writes them
@@ -426,6 +430,8 @@ extension Served {
             resumeNote = j["resumeNote"].string
             pauseNote = Problem(j["pauseNote"])
             tokenNote = j["tokenNote"].string
+            quota = j["board"]["pending"].array.compactMap(QuotaWait.init)
+            timeline = ServedTimeline(j["timeline"])
             page = ServedPage(j["page"])
             checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v, in: lines)) } }, uniquingKeysWith: { a, _ in a })
             feed = Feed(j["feed"])
@@ -433,6 +439,21 @@ extension Served {
             events = j["events"].array.map(Event.init)
             // An initializer sets `events` without its observer.
             infos = Self.infos(sessions, events: events)
+        }
+
+        /// Puts in conversation `key` as the view read for it has it (`other`), with what its rows are
+        /// drawn from: the panel shows one conversation beside the one in the middle, and a view lays
+        /// out only the one it was asked for.
+        package mutating func add(session key: String, of other: Record) {
+            guard let session = other.sessions[key] else { return }
+            sessions[key] = session
+            let more = other.events.filter { event($0.seq) == nil }
+            lines.merge(other.lines) { mine, _ in mine }
+            diffs.merge(other.diffs) { mine, _ in mine }
+            checks.merge(other.checks) { mine, _ in mine }
+            for (id, theirs) in other.page.subtasks where !theirs.trace.isEmpty { page.subtasks[id] = theirs }
+            // Works the sessions out again, with the one put in.
+            events = (events + more).sorted { $0.seq < $1.seq }
         }
 
         /// What rows just opened draw (`GET /api/runs/{id}/drawn`): their events, in seq order with
@@ -467,12 +488,13 @@ extension Served {
 /// what it is doing, what it is on, and how its work in this run went.
 package struct MemberLine {
     package let id: String
-    /// What its tile shows without a picture.
     /// How it runs: its Agent, model, effort and permission mode, in the server's words.
     package let setup: String
     /// 「数字员工第 3 版」: the version of its employee it was made from; none for older runs.
     package let version: String?
     let lead: Bool
+    /// No longer in the team: what they did stays, nothing more goes to them.
+    package let left: Bool
     /// What it is doing as a phase: the panel draws `pill`; the end-to-end state reports this one.
     package let phase: MemberStatus
     /// What it is doing, in the server's words and colour.
@@ -489,6 +511,7 @@ package struct MemberLine {
         setup = j["setup"].str
         version = j["version"].string
         lead = j["lead"].bool ?? false
+        left = j["left"].bool ?? false
         phase = MemberStatus(j["phase"].str)
         pill = servedPill(j["pill"])
         line = j["line"].str
@@ -580,7 +603,7 @@ struct BoardFacts {
 }
 /// What the run page shows around the board, as the server writes it (`page` of the view,
 /// `backend/crates/janus-view/src/page.rs`): the delivery in one line and as text to copy, what the round
-/// changed, the deliveries before, the inspector's lists, each subtask page's trace and setting.
+/// changed, the deliveries before, the lists of changes and files, each subtask's trace and setting.
 package struct ServedPage {
     package struct Earlier { package let n: Int; package let seq: Int; package let line: String; package let accepted: Bool }
     package struct SubtaskPage {
@@ -633,6 +656,8 @@ package struct ServedPage {
         package struct Target { package let label: String; package let chosen: Bool; package let body: JSON }
         package let from, to: String
         package let targets: [Target]
+        /// How to see a result that is on a new branch: in words, and the command.
+        package let look: (text: String, command: String)?
     }
 
     init() {}
@@ -661,7 +686,7 @@ package struct ServedPage {
         let g = j["git"]
         git = g.isNull ? nil : GitPlace(from: g["from"].str, to: g["to"].str, targets: g["targets"].array.map {
             GitPlace.Target(label: $0["label"].str, chosen: $0["chosen"].bool ?? false, body: $0["body"])
-        })
+        }, look: g["look"].isNull ? nil : (g["look"]["text"].str, g["look"]["command"].str))
     }
 }
 

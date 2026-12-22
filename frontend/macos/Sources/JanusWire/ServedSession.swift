@@ -202,6 +202,25 @@ extension Served.Session {
             removed = j["removed"].int ?? 0
             changes = j["changes"].array.map { Change(seq: $0["seq"].int ?? 0, index: $0["index"].int ?? 0) }
         }
+
+        private init(path: String, added: Int, removed: Int, changes: [Change]) {
+            self.path = path
+            self.added = added
+            self.removed = removed
+            self.changes = changes
+        }
+
+        /// The files of several turns, each once with every change to it, the ones changed last first.
+        package static func merged(_ files: [EditedFile]) -> [EditedFile] {
+            var order: [String] = [], all: [String: EditedFile] = [:]
+            for f in files {
+                let had = all[f.path]
+                order.removeAll { $0 == f.path }
+                order.append(f.path)
+                all[f.path] = EditedFile(path: f.path, added: f.added + (had?.added ?? 0), removed: f.removed + (had?.removed ?? 0), changes: (had?.changes ?? []) + f.changes)
+            }
+            return order.reversed().compactMap { all[$0] }
+        }
     }
 
     /// The agent's line at the top of its turn.
@@ -454,7 +473,7 @@ package struct ServedDiff: Equatable {
     }
 }
 
-/// A Markdown file of the run, as the inspector's 文件 page lists it (`page.inspector.delivered`,
+/// A Markdown file of the run, as the panel's 产出 lists it (`page.inspector.delivered`,
 /// `page.inspector.written`).
 package struct RunDoc: Equatable {
     package let path: String

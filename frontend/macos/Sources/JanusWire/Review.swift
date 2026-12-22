@@ -88,6 +88,8 @@ package struct ServedReview {
     package let mergeWaits: Bool
     /// The accept button as the server words it for this stage: what accepting does.
     package let accept: (label: String, help: String)
+    /// Putting a result the merge left off the branch on a new one first; nil while it is not offered.
+    package let newBranch: QuickAction?
     package let signals: [ReviewSignal]
     /// What the person asked the lead for in this round; nothing for the first delivery.
     package let requests: [(seq: Int, text: String)]
@@ -98,6 +100,7 @@ package struct ServedReview {
         tone = j.tone()
         mergeWaits = j["mergeWaits"].bool ?? false
         accept = (j["accept"]["label"].str, j["accept"]["help"].str)
+        newBranch = j["newBranch"].isNull ? nil : QuickAction(j["newBranch"])
         signals = j["signals"].array.map(ReviewSignal.init)
         requests = j["requests"].array.map { (seq: $0["seq"].int ?? 0, text: $0["text"].str) }
     }

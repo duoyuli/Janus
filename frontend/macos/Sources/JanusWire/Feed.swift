@@ -1,7 +1,7 @@
 import Foundation
 import JanusBase
 
-/// The run page as a group chat, as the server writes it (`backend/crates/janus-view/src/feed.rs`): the
+/// The team's updates in a task's conversation, as the server writes them (`backend/crates/janus-view/src/feed.rs`): the
 /// posts everyone should see sit in the lead's conversation at their place (`Served.Session.Row.post`);
 /// each subtask's topic holds everything said about it; who is at work is one line each. The app
 /// decodes and draws them; it groups and words nothing itself
@@ -77,11 +77,4 @@ package struct Feed {
         topics = j["topics"].object.mapValues { $0.array.map(Post.init) }
         mentions = j["mentions"].array.compactMap(\.int)
     }
-}
-
-/// What the workbench's inspector shows: the subtasks, the files, or one subtask's topic (its
-/// collaborator's session opens in the middle, `RecordModel.sessionTab`).
-package enum InspectorTab: Hashable {
-    case subtasks, files
-    case topic(String)
 }

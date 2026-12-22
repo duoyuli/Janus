@@ -20,6 +20,14 @@ package enum RunAction: Equatable {
     case open
     /// The title the person gives a goal run or a chat; its goal stays as it was.
     case rename(String)
+    /// Who works on it from now on: others brought into a chat, which becomes a task with its id
+    /// kept, or a task's team changed.
+    case crew(Crew)
+    /// Puts a loose chat in a project, by its id.
+    case project(String)
+    /// How those an Agent out of quota stopped go on: on another one (`to`, `always` from now on),
+    /// or on the same once the person dealt with it.
+    case quota(key: String, to: String?, always: Bool)
     /// A request body the server prepared (a quick answer, `QuickAction.body`, or a card's reply
     /// with the person's values in it, `ServedCard.Reply`), sent as it is.
     case served(JSON)
@@ -43,6 +51,9 @@ package enum RunAction: Equatable {
         case .resumeRun: return "resumeRun"
         case .open: return "open"
         case .rename: return "rename"
+        case .crew: return "crew"
+        case .project: return "project"
+        case .quota: return "quota"
         case .served(let b): return b["type"].str
         }
     }
@@ -69,6 +80,13 @@ package enum RunAction: Equatable {
             b = ["text": JSON(text)]
         case .rename(let title):
             b = ["title": JSON(title)]
+        case .crew(let crew):
+            b = ["team": crew.json]
+        case .project(let id):
+            b = ["project": JSON(id)]
+        case let .quota(key, to, always):
+            b = ["key": JSON(key)]
+            if let to { b["to"] = JSON(to); if always { b["always"] = true } }
         case let .control(to, id, value, via):
             b = to.body
             b["id"] = JSON(id); b["value"] = JSON(value); b["via"] = JSON(via)
