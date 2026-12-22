@@ -48,4 +48,15 @@ struct EmployeeEditTests {
         agents.hides(second)
         #expect(agents.employeeEdit == nil)
     }
+
+    /// The versions of whoever was looked at before, come late, do not take the place of those on screen.
+    @Test func historyIsOfTheOneOnScreen() async {
+        let agents = AppStores.forTests().agents
+        await agents.openEmployee("s")
+        agents.employeeHistory.list = .loaded(["versions": [["version": 2]]])
+        await agents.loadEmployeeHistory("r")
+        #expect(agents.employeeHistory.list.value != nil && agents.employeeHistory.list.problem == nil)
+        await agents.loadEmployeeHistory("s")
+        #expect(agents.employeeHistory.list.problem != nil, "their own is taken, here that it cannot be read")
+    }
 }

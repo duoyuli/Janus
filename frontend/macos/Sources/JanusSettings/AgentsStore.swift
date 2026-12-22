@@ -224,18 +224,19 @@ package final class AgentsStore {
 
     /// Show employee `id`'s history from its list.
     package func showEmployeeHistory(_ id: String) async {
-        employeeHistory = EmployeeHistory(shown: true, list: employeeHistory.list)
+        employeeHistory = EmployeeHistory(of: id, shown: true, list: employeeHistory.of == id ? employeeHistory.list : .idle)
         await loadEmployeeHistory(id)
     }
 
     /// Employee `id` came on screen: their versions, for the one they are at.
     func openEmployee(_ id: String) async {
-        employeeHistory = EmployeeHistory()
+        employeeHistory = EmployeeHistory(of: id)
         await loadEmployeeHistory(id)
     }
 
     func loadEmployeeHistory(_ id: String) async {
-        if let read = await Loadable.read(L.text("读取历史版本失败"), { try await api.get("/api/employees/\(API.q(id))/history") }) {
+        if let read = await Loadable.read(L.text("读取历史版本失败"), { try await api.get("/api/employees/\(API.q(id))/history") }),
+           employeeHistory.of == id {
             employeeHistory.list = read
         }
     }
@@ -246,7 +247,7 @@ package final class AgentsStore {
         guard let version else { employeeHistory.revision = .idle; return }
         employeeHistory.revision = .loading
         if let read = await Loadable.read(L.text("读取历史版本失败"), { try await api.get("/api/employees/\(API.q(id))/history/\(version)") }),
-           employeeHistory.opened == version {
+           employeeHistory.of == id, employeeHistory.opened == version {
             employeeHistory.revision = read
         }
     }
@@ -255,8 +256,10 @@ package final class AgentsStore {
     package func restoreEmployee(_ id: String, version: Int) async {
         guard await root.mutate(.post, "/api/employees/\(API.q(id))/history/\(version)/restore", failed: L.text("恢复历史版本失败"),
                            then: root.loadSetup) != nil else { return }
-        employeeHistory.shown = false
-        await openEmployeeVersion(id, nil)
+        if employeeHistory.of == id {
+            employeeHistory.shown = false
+            await openEmployeeVersion(id, nil)
+        }
         edits[id]?.settle(root.employee(id)?.json)
         root.show(L.text("已恢复到第 \(version) 版"))
     }
