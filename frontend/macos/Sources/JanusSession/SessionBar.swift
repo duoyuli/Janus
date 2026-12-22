@@ -14,6 +14,7 @@ package struct SessionBar: View {
     let plan: String?
     /// The title is being changed here. The lists have their own field for it (`AppStore.renaming`).
     @Local private var renaming = false
+    @Local private var overTitle = false
     @AppStorage(SessionDensity.key, store: .janus) private var density = SessionDensity.summary
     @Environment(\.reveal) private var reveal
 
@@ -27,14 +28,19 @@ package struct SessionBar: View {
         Bar {
             if let project = run.projectName { Crumb(project) { run.store.open(.project(run.projectId)) } }
             if renaming {
-                RenameField(title: st.title, bare: true, commit: { t in
+                RenameField(title: st.title, in: .bar, commit: { t in
                     renaming = false
                     Task { await run.store.rename(run.id, owner: run.owner, to: t) }
                 }, cancel: { renaming = false })
             } else {
-                Text(verbatim: st.title).font(.ui(14, .semibold)).truncationMode(.tail).help(st.title)
-                    .onTapGesture(count: 2) { renaming = true }
-                    .accessibilityAddTraits(.isHeader)
+                title
+            }
+            // Apart from the title's pencil: the title is only what the lists call it, the goal is
+            // what the lead works toward.
+            if !run.isChat, plan != nil {
+                Button { run.store.show(.goal(run)) } label: { Label(L.text("目标"), systemImage: "scope") }
+                    .buttonStyle(.option).fixedSize()
+                    .help(L.text("看整段目标，或者改了告诉负责人"))
             }
         } trail: {
             // One that waits in the queue says so, and what can be done, on its page.
@@ -50,6 +56,23 @@ package struct SessionBar: View {
             }
             menu
         }
+    }
+
+    /// The title, with a pencil while the pointer is there: a click on either changes the name alone.
+    private var title: some View {
+        Button { renaming = true } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: st.title).font(.ui(14, .semibold)).truncationMode(.tail)
+                Image(systemName: "pencil").font(.system(size: 11)).foregroundStyle(Color.faint).opacity(overTitle ? 1 : 0).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(run.isReplaying)
+        .onHover { overTitle = $0 && !run.isReplaying }
+        .help(L.text("\(st.title)\n点一下改名字，目标不变"))
+        .accessibilityLabel(st.title).accessibilityHint(L.text("重命名"))
+        .accessibilityAddTraits(.isHeader)
     }
 
     /// What waits on the person, else the clock while it works, else how it stands. A chat that
@@ -132,9 +155,6 @@ package struct SessionBar: View {
         MoreMenu {
             let store = run.store
             Button(L.text("重命名")) { renaming = true }.disabled(run.isReplaying)
-            if !run.isChat {
-                Button(L.text("改目标…")) { store.show(.goal(run)) }
-            }
             if let git = st.page.git, git.targets.count > 1, !run.isReplaying {
                 Menu(L.text("结果合并到哪里")) { MergeTargets(run: run, git: git) }
             }
@@ -145,7 +165,10 @@ package struct SessionBar: View {
             Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: dir)) }
                 .disabled(dir.isEmpty || !FileManager.default.fileExists(atPath: dir))
             Divider()
-            Toggle(L.text("显示全部过程"), isOn: Binding(get: { density == .detail }, set: { density = $0 ? .detail : .summary }))
+            // Not a Toggle: the app's own switch style does not draw in a menu.
+            Button { density = density == .detail ? .summary : .detail } label: {
+                if density == .detail { Label(L.text("显示全部过程"), systemImage: "checkmark") } else { Text(L.text("显示全部过程")) }
+            }
             if st.page.summary != nil { Button(L.text("复制交付摘要")) { run.copySummary() } }
             if !run.isChat { Button(L.text("查看审计日志")) { run.showAudit() } }
             Button(L.text("导出审计日志…")) { run.exportLog() }

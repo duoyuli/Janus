@@ -170,3 +170,90 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     stores.root.projects = [Project(["id": "p1", "name": JSON(longSummary), "path": JSON("/" + longSummary)])]
     #expect(smallest(Sidebar(stores: stores)).height <= smallestWindow.height)
 }
+
+/// The sidebar is as wide as the person made it, within its bounds and never past what the page
+/// beside it needs; a wider window gives it back the width it had.
+@Test @MainActor func theSidebarIsAsWideAsItWasMade() {
+    let key = "janus.sidebarWidth", kept = UserDefaults.janus.object(forKey: key)
+    defer { UserDefaults.janus.set(kept, forKey: key) }
+    let side = AppStores.forTests().sidebar
+    side.window = 1320
+    side.resize(to: 420)
+    #expect(side.shownWidth == 420 && AppStores.forTests().sidebar.width == 420, "kept for the next launch")
+    side.window = 980
+    #expect(side.shownWidth == 340 && side.width == 420, "a narrow window leaves it less, and does not forget")
+    side.resize(to: 100)
+    #expect(side.shownWidth == SidebarModel.widths.lowerBound)
+    side.window = 3000
+    side.resize(to: 2000)
+    #expect(side.shownWidth == SidebarModel.widths.upperBound)
+}
+
+/// Dragging the sidebar's edge resizes it with the pointer; a double click puts its usual width back.
+@Test @MainActor func theSidebarFollowsItsEdge() throws {
+    let key = "janus.sidebarWidth", kept = UserDefaults.janus.object(forKey: key)
+    defer { UserDefaults.janus.set(kept, forKey: key) }
+    let stores = AppStores.forTests()
+    stores.sidebar.width = SidebarModel.usualWidth
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1320, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: HStack(spacing: 0) { Sidebar(stores: stores); Color.clear })
+    window.contentView?.layoutSubtreeIfNeeded()
+    func event(_ type: NSEvent.EventType, _ x: CGFloat, clicks: Int = 1) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 300), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
+    }
+    // What a press there lands on, as the window finds it.
+    func edge(_ x: CGFloat) throws -> NSView {
+        window.contentView?.layoutSubtreeIfNeeded()
+        return try #require(window.contentView?.hitTest(CGPoint(x: x, y: 300)))
+    }
+    let pressed = try edge(264)
+    pressed.mouseDown(with: try event(.leftMouseDown, 264))
+    for x in stride(from: CGFloat(284), through: 364, by: 20) { pressed.mouseDragged(with: try event(.leftMouseDragged, x)) }
+    pressed.mouseUp(with: try event(.leftMouseUp, 364))
+    #expect(stores.sidebar.shownWidth == SidebarModel.usualWidth + 100)
+    try edge(364).mouseDown(with: try event(.leftMouseDown, 364, clicks: 2))
+    #expect(stores.sidebar.shownWidth == SidebarModel.usualWidth)
+}
+
+/// The panel beside a conversation gives the page back when it closes: opened again, it is beside
+/// the conversation.
+@Test @MainActor func aPanelClosedIsNoLongerFull() {
+    let store = AppStores.forTests().root
+    store.stewardTab = .wiki
+    store.stewardPanelFull = true
+    store.stewardTab = .briefs
+    #expect(store.stewardPanelFull, "another tab keeps it")
+    store.stewardTab = nil
+    #expect(!store.stewardPanelFull)
+}
+
+/// A title is being renamed only while the cursor is in it. A press elsewhere ends that: with
+/// nothing changed the press goes on to what it was on; with a changed title it stops there, and
+/// the person is asked whether to keep it.
+@Test(arguments: [(String?.none, true), ("新名字", true), ("新名字", false)])
+@MainActor func aPressElsewhereEndsRenaming(typed: String?, keep: Bool) async throws {
+    var kept: String?, ended = 0, asked = 0
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+    let host = NSHostingView(rootView: RenameField(title: "旧名字", ask: { _ in asked += 1; return keep }, commit: { kept = $0; ended += 1 }, cancel: { ended += 1 })
+        .frame(width: 200).frame(width: 400, height: 200))
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    func first<V: NSView>(_ type: V.Type, in view: NSView) -> V? { view as? V ?? view.subviews.lazy.compactMap { first(type, in: $0) }.first }
+    let field = try #require(first(NSTextField.self, in: host)), listener = try #require(first(PressElsewhere.Listener.self, in: host))
+    window.makeFirstResponder(field)
+    let editor = try #require(window.firstResponder as? NSTextView)
+    if let typed { editor.string = typed }
+    func press(_ x: CGFloat, _ y: CGFloat) throws -> Bool {
+        listener.takes(try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: x, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    }
+    #expect(try !press(200, 100), "a press in the field moves its cursor")
+    #expect(ended == 0)
+    #expect(try press(20, 20) == (typed != nil))
+    for _ in 0..<100 where ended == 0 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(ended == 1)
+    #expect(asked == (typed == nil ? 0 : 1))
+    #expect(kept == (keep ? typed : nil))
+}

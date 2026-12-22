@@ -12,7 +12,7 @@ struct RecordLine: View {
     var project = false
 
     var body: some View {
-        if store.renaming == record.id {
+        if store.renaming == .init(record.id, in: .page) {
             RenameField(title: record.title, commit: { t in Task { await store.rename(record.id, owner: record.owner, to: t) } }, cancel: { store.renaming = nil })
                 .padding(.vertical, 5)
         } else {
@@ -33,7 +33,7 @@ struct RecordLine: View {
                     .frame(minWidth: 64, alignment: .trailing)
             }
             .help(record.label.0)
-            .contextMenu { RecordMenu(store: store, record: record) }
+            .contextMenu { RecordMenu(store: store, record: record, list: .page) }
         }
     }
 }
@@ -53,10 +53,11 @@ extension RecordRow {
 struct RecordMenu: View {
     let store: AppStore
     let record: RecordRow
+    let list: AppStore.Renaming.List
     @Environment(\.reveal) private var reveal
 
     var body: some View {
-        Button(L.text("重命名")) { store.renaming = record.id }
+        Button(L.text("重命名")) { store.renaming = .init(record.id, in: list) }
         if let id = record.project, store.project(id) != nil {
             Button(L.text("在这个项目里新建")) { store.open(.start(.project(id))) }
         }

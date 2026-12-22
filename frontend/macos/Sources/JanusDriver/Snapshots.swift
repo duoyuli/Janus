@@ -384,7 +384,7 @@ package final class Snapshots {
         // opens the field, `rename <id>|<title>` keeps what was typed as ↩ does.
         case "rename":
             let p = arg.components(separatedBy: "|")
-            store.renaming = p[0]
+            store.renaming = .init(p[0], in: .sidebar)
             if p.count == 2 {
                 await store.rename(p[0], owner: owner(p[0], store), to: p[1])
             }

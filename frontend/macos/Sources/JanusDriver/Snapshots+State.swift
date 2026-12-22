@@ -113,7 +113,7 @@ extension Snapshots {
             // The open agent editor's environment text, as the person sees it.
             "agentEditorEnv": agents.agentEditorEnv.map(JSON.init) ?? .null,
             // The run or chat whose title is being edited in place in a list (`RenameField`).
-            "renaming": JSON(store.renaming),
+            "renaming": JSON(store.renaming?.id),
             // The start page as shown: where and who, what is written, what the server said of it,
             // and why 「开始」 is off.
             "start": ["project": JSON(start.project?.id), "who": start.who?.json ?? .null, "whoName": JSON(start.draft?.whoName), "team": start.team?.json ?? .null,

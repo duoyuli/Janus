@@ -209,10 +209,14 @@ struct Sidebar: View {
         }
     }
 
-    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false) -> some View {
-        if store.renaming == r.id {
-            RenameField(title: r.title, commit: { t in Task { await store.rename(r.id, owner: r.owner, to: t) } }, cancel: { store.renaming = nil })
-                .padding(.vertical, 1)
+    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false, inside: Bool = false) -> some View {
+        if store.renaming == .init(r.id, in: .sidebar) {
+            // The mark and the words stay where they were: the box opens round the words.
+            HStack(spacing: 1) {
+                PeopleDots(r.people, pace: r.pace).frame(width: 16)
+                RenameField(title: r.title, in: .sidebar, commit: { t in Task { await store.rename(r.id, owner: r.owner, to: t) } }, cancel: { store.renaming = nil })
+            }
+            .padding(.leading, inside ? 9 + sidebarInset : 9)
         } else {
             SidebarRow(title: r.title, selected: store.shownRun == r.id, bright: r.waiting > 0 || r.atWork,
                        help: [r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),

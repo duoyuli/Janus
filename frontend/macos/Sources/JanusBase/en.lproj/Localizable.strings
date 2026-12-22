@@ -991,6 +991,7 @@
 "不知道怎么写职责和指令？和招聘顾问聊聊你要做的事，它帮你设计好，你确认后创建。" = "Not sure what Duty and Instructions to write? Tell the Recruiter what you need done; it designs them and you create the ones you approve.";
 "找招聘顾问" = "Ask the Recruiter";
 "没有合适的人？找招聘顾问" = "Nobody suits? Ask the Recruiter";
+"说说你要做的事，它设计好数字员工，你确认后创建" = "Tell it what you need done; it designs digital employees and you create the ones you approve";
 "加进刚才的队伍，接着开始" = "Add to Your Team and Continue";
 "我想做的事：%@\n现有的数字员工里没有合适的，帮我看看缺什么人。" = "What I want done: %@\nNone of my digital employees suits it. Who is missing?";
 "自动更新 GitHub 来源" = "Auto-Update GitHub Sources";
@@ -1982,7 +1983,8 @@
 "排队时就停下了，没有人开始做。" = "It was stopped while it waited. Nobody had started.";
 "提醒（不影响是否通过）：" = "Reminders (they don’t change the verdict):";
 "改完告诉负责人：它把这当作新的目标；正在忙的话，先打断这一轮再交给它。" = "Your lead takes it as the new goal. If it is busy, this turn is interrupted first.";
-"改目标…" = "Change Goal…";
+"看整段目标，或者改了告诉负责人" = "See the whole goal, or change it and tell the lead";
+"%@\n点一下改名字，目标不变" = "%@\nClick to rename; the goal stays the same";
 "改这条评论" = "Edit this comment";
 "放进哪个项目" = "Move to which project";
 "放进项目" = "Move to Project";
@@ -2018,3 +2020,6 @@
 "采纳后，之后在这个项目里做事的每个人都能看到。" = "Once taken, everyone who works in this project sees it.";
 "关闭面板（esc）" = "Close Panel (esc)";
 "到对话里等你处理的地方，再点看下一件" = "Go to what waits for you in the conversation; click again for the next";
+"保存新标题？" = "Save the new title?";
+"改成「%@」。" = "It becomes “%@”.";
+"不保存" = "Don’t Save";

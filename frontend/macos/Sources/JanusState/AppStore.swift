@@ -106,7 +106,7 @@ package final class AppStore {
     /// Why the server is not on its configured address (a taken port), if it is not.
     package var serverNotice: String?
     /// The goal run or chat whose title is edited in place in a list (right click › 重命名), by id.
-    package var renaming: String?
+    package var renaming: Renaming?
     /// Starts work for the pages that are not the start page (`StartsWork`), plugged in by the
     /// composition root.
     @ObservationIgnored package weak var startsWork: (any StartsWork)?

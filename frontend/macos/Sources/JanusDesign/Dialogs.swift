@@ -3,10 +3,10 @@ import JanusBase
 
 /// Asks before something that cannot be undone. With `dontAskAgainFor`, the alert offers a
 /// "不再提醒" checkbox whose state is remembered in the given `UserDefaults` key; once set, the
-/// answer is yes without asking.
+/// answer is yes without asking. `no` names the other answer, which Esc gives.
 @MainActor
 package func confirm(
-    _ title: String, _ message: String = "", ok: String = L.text("继续"), destructive: Bool = true,
+    _ title: String, _ message: String = "", ok: String = L.text("继续"), no: String = L.text("取消"), destructive: Bool = true,
     dontAskAgainFor key: String? = nil
 ) -> Bool {
     if let key, UserDefaults.janus.bool(forKey: key) { return true }
@@ -16,7 +16,7 @@ package func confirm(
     a.alertStyle = destructive ? .warning : .informational
     a.addButton(withTitle: ok)
     // A Chinese "取消" is not recognized as Cancel, so give it Esc (and ⌘.) explicitly.
-    a.addButton(withTitle: L.text("取消")).keyEquivalent = "\u{1b}"
+    a.addButton(withTitle: no).keyEquivalent = "\u{1b}"
     if destructive { a.buttons.first?.hasDestructiveAction = true }
     if key != nil {
         a.showsSuppressionButton = true
