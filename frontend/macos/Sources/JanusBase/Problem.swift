@@ -15,7 +15,7 @@ package struct Problem: Equatable, Identifiable {
 
     /// A place in the app a button opens (`Place` in `backend/crates/janus-base/src/problem/mod.rs`).
     package enum Place: String, CaseIterable {
-        case general, permissions, steward, agents, library, stewardSources, stewardWiki
+        case general, permissions, steward, agents, library, stewardSources, stewardWiki, preset, project, loops
     }
 
     /// Where a button takes the person, or what it does.

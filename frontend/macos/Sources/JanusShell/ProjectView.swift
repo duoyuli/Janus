@@ -19,9 +19,7 @@ struct ProjectView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Bar { Text(project.name).font(.strong) } trail: {
-                MoreMenu(label: L.text("项目操作")) { ProjectMenu(stores: stores, project: project) }
-            }
+            Bar(menuLabel: L.text("项目操作")) { Text(project.name).font(.strong) } menu: { ProjectMenu(stores: stores, project: project) }
             ScrollPage {
                 Text(project.name).font(.display).lineLimit(1)
                 HStack(spacing: 14) {

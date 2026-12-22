@@ -23,7 +23,7 @@ import SwiftUI
 ///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold review|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
-///     delete-project <id> | delete-leftovers (删除项目… and 全部删除…, asked first) | answer yes|no (what every such question gets from now on, no at first) | shot-asked <name> (the last question)
+///     delete-project <id> | delete-leftovers (删除项目… and 全部删除…, asked first) | answer yes|no (what every such question, and one before a digital employee or a preset is deleted, gets from now on, no at first; the last one, since then, is `asked`) | shot-asked <name> (the last question)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
@@ -37,7 +37,8 @@ import SwiftUI
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser; the card of that version when given)
 ///     report-open [issues] (the first page on the open run's delivery card, or the one that lists what is unresolved, as its 「打开」 opens it in the browser)
-///     click <label> (a button on screen that is probed) | click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`)
+///     click <label> (a button on screen that is probed) | click-at <x,y> | double-click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`)
+///     row-menu employee:<id>|preset:<id> [item] (the menu of a row in Settings › 数字员工和团队: listed as `rightClicked`, and `item` run)
 ///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
 package final class Snapshots {
@@ -288,7 +289,7 @@ package final class Snapshots {
         case "new-project": store.show(.newProject)
         case "project": if let p = store.project(arg) { store.show(.project(p)) }
         case "preset":
-            if let p = store.preset(arg) { store.show(.preset(PresetDraft(id: p.id, name: p.name, crew: p.crew))) }
+            if let p = store.preset(arg) { store.show(.preset(PresetDraft(p))) }
             else { store.show(.preset(PresetDraft(crew: Crew(lead: nil, seats: [])))) }
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
@@ -511,6 +512,10 @@ package final class Snapshots {
         // picture large.
         case "click": await probes.click(arg)
         case "click-at": click(at: arg)
+        case "double-click-at": click(at: arg, times: 2)
+        case "row-menu":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if let whose = p.first { rightClicked = rowMenu(whose, choose: p.count > 1 ? p[1] : nil, store: store, agents: agents) }
         case "right-click":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             rightClicked = rightClick(at: p.first ?? "", choose: p.count > 1 ? p[1] : nil)

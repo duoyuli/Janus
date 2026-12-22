@@ -289,3 +289,50 @@ def employees(ctx, c):
     ctx.api("POST", f"{ctx.at(other)}/actions", {"type": "message", "member": "lead", "text": "也开一家网店 [team]"})
     wait(lambda: [e for e in ctx.api("GET", ctx.at(other))["events"] if e["type"] == "member.message"], "它回复了", 60)
     c(ctx.api("GET", f"/api/chats/{other}/proposal") is None, "不能提议数字员工的对话交不出这一批")
+
+
+@scenario("employees-delete")
+def employees_delete(ctx, c):
+    """应用里从名单一行的菜单删除：没选中的数字员工删掉后选中不变；还在预设里的直接说明在哪里用；正被项目使用的预设能删"""
+    if not ctx.app:
+        c(True, "（--no-app：跳过）")
+        return
+    # (docs/domains/20261031-agents_and_employees.md#employee_delete)
+    t = ctx.team("employees-delete", members=("m1",))
+    shown = t.member("m1")
+    temp = employee(ctx, name="临时工", duty="帮几天忙", agent=t.member_agent["id"])["id"]
+    squad = ctx.api("POST", "/api/setup/presets", {"name": "要删的小队", "lead": t.preset["lead"], "seats": t.preset["seats"]})
+    shop = ctx.api("POST", "/api/setup/projects", {"name": "用着小队的项目", "path": ctx.path("employees-delete-squad"), "who": {"preset": squad["id"]}, "readCommits": False})
+
+    def served(kind):
+        return {x["id"]: x for x in ctx.api("GET", "/api/setup?lang=zh")[kind]}
+
+    def shows(s):
+        return (s.get("employeeEdit") or {}).get("id") == shown
+    items = ["试聊", "归档", "导出为文件…", "", "删除…"]
+    ctx.app.until(lambda s: shows(s) and s["rightClicked"] == items, f"应用：数字员工一行的菜单是 {items}",
+                  "reload", "open settings:employees", f"employee {shown}", f"row-menu employee:{temp}")
+    st = ctx.app.until(lambda s: s.get("toast") == "已删除 临时工", "应用：从一行的菜单删掉没选中的数字员工",
+                       "answer yes", f"row-menu employee:{temp} 删除…")
+    c("临时工" in st["asked"]["title"] and temp not in served("employees") and shows(st), f"应用：先确认再删，选中的还是原来那位（{st['asked']}）")
+
+    # One the presets still have: where, at once, and the way there; nobody is asked to confirm.
+    member = shown
+    st = ctx.app.until(lambda s: s["problems"], "应用：删还在预设里的人，直接说明还在哪里用", "answer yes", f"row-menu employee:{member} 删除…", "shot employee-in-use")
+    said, why = st["problems"][-1], served("employees")[member]["inUse"]
+    c((said["title"], said["fix"]) == (why["title"], why["fix"]) and t.preset["name"] in said["fix"] and not st["asked"] and shows(st),
+      f"应用：原因和服务端写的一样，没有弹出确认框（{said['title']} {said['fix']}）")
+    c(drawn(ctx.app.picture("employee-in-use")), "应用：还在哪里用画出来了（employee-in-use.png）")
+    way = why["actions"][0]
+    st = ctx.app.until(lambda s: s["sheet"] == f"preset:{way['to']['item']}", f"应用：点「{way['label']}」打开那个预设的表单", f"click {way['label']}")
+    c(not st["problems"] and member in served("employees"), "应用：去了那里，说明就收起，人还在")
+    ctx.app.do("close-sheet")
+
+    st = ctx.app.do("open settings:presets", f"row-menu preset:{squad['id']}")
+    c(st["rightClicked"] == ["修改…", "用它开始", "", "删除…"], f"应用：团队预设一行的菜单（{st['rightClicked']}）")
+    st = ctx.app.until(lambda s: all(p["id"] != squad["id"] for p in s["presets"]), "应用：从一行的菜单删掉正被项目使用的预设",
+                       "answer yes", f"row-menu preset:{squad['id']} 删除…")
+    c("「用着小队的项目」" in st["asked"]["text"], f"应用：确认框写明谁在用它（{st['asked']}）")
+    kept = served("projects")[shop["id"]]["who"]
+    c(squad["id"] not in served("presets") and kept == {"team": {"lead": t.preset["lead"], "seats": t.preset["seats"]}}, f"项目改成直接记下这几个人（{kept}）")
+    ctx.api("DELETE", f"/api/setup/projects/{shop['id']}")

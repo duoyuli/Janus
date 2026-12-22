@@ -85,8 +85,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::Overview,
             tr!(
                 l,
-                "概况：所有项目在做的任务和值班、在做的对话、等用户处理的事（带对话里的 #N）和失败或中断的任务，每项带 id；你只能看、不能推进的，写着为什么：项目已移除，或者是值班、整理的会话。用户问「现在怎样」「有什么要我处理」时先用它。",
-                "An overview: the runs and Loops at work in every project, the chats at work, what waits on the person (with its #N in the conversation) and the runs that failed or stopped, each with its id; what you may only look at says why: its project was removed, or it is a Loop's or a consolidation's session. Use it first when the person asks how things stand or what waits on them."
+                "概况：所有项目在做的任务和值班、在做的对话、等用户处理的事（带对话里的 #N）和失败或中断的任务，每项带 id；你只能看、不能推进的，写着为什么：项目已经不在了，或者是值班、整理的会话。用户问「现在怎样」「有什么要我处理」时先用它。",
+                "An overview: the runs and Loops at work in every project, the chats at work, what waits on the person (with its #N in the conversation) and the runs that failed or stopped, each with its id; what you may only look at says why: its project is no longer there, or it is a Loop's or a consolidation's session. Use it first when the person asks how things stand or what waits on them."
             ),
             json!({}),
             &[],
@@ -870,7 +870,7 @@ mod tests {
         assert_eq!(acts(), [false, false, true, false]);
         for run in ["r-goal", "r-chat"] {
             let why = app.acting_on(run).err().unwrap().to_string();
-            assert!(why.contains("项目已经移除"), "{why}");
+            assert!(why.contains("项目已经不在了"), "{why}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -914,7 +914,7 @@ mod tests {
         app.library.begin_deletion(&site.id).unwrap();
         assert!(!told("r-put") && !told("r-team"));
         let why = app.acting_on("r-put").err().unwrap().to_string();
-        assert!(why.contains("项目已经移除"), "{why}");
+        assert!(why.contains("项目已经不在了"), "{why}");
         let tail = app.projects_prompt_tail(Lang::Zh).unwrap();
         assert!(!tail.contains("r-put") && !tail.contains("r-team"), "{tail}");
         let _ = std::fs::remove_dir_all(&dir);

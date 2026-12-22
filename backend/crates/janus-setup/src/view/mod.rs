@@ -7,6 +7,7 @@
 use crate::readiness;
 use janus_agents::AgentView;
 use janus_base::lang::Lang;
+use janus_base::problem::Problem;
 use janus_base::tr;
 use janus_base::util::s;
 use janus_library::employee::usage::Usage;
@@ -466,13 +467,14 @@ pub struct ProjectWho {
 }
 
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
-/// cannot run and how much it is used (`usage`, by id), those most at work lately first, each project and team preset with what keeps its people from working, the first steps still to take and the employee groups, none of
-/// which has anyone archived.
+/// cannot run, how much it is used and what keeps it from being deleted (`use_of`), those most at
+/// work lately first, each project and team preset with what keeps its people from working, the first
+/// steps still to take and the employee groups, none of which has anyone archived.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(
     agents: Vec<AgentView>,
-    mut employees: Vec<EmployeeView>,
-    usage: impl Fn(&str) -> Usage,
+    employees: Vec<EmployeeView>,
+    use_of: impl Fn(&Employee) -> (Usage, Option<Problem>),
     projects: Vec<ProjectWho>,
     presets: Vec<Preset>,
     preset_delete_note: impl Fn(&str) -> String,
@@ -480,10 +482,19 @@ pub fn setup(
 ) -> Value {
     // Who is put in charge does not change with who worked most.
     let leads = readiness::leads(&employees, &agents);
-    employees.sort_by_cached_key(|view| std::cmp::Reverse(usage(&view.employee.id).runs30));
+    let mut used: Vec<_> = employees
+        .into_iter()
+        .map(|view| {
+            let of = use_of(&view.employee);
+            (view, of)
+        })
+        .collect();
+    used.sort_by_key(|(_, (usage, _))| std::cmp::Reverse(usage.runs30));
+    let (employees, uses): (Vec<EmployeeView>, Vec<(Usage, Option<Problem>)>) = used.into_iter().unzip();
     let listed: Vec<SetupEmployee> = employees
         .iter()
-        .map(|view| {
+        .zip(uses)
+        .map(|(view, (usage, in_use))| {
             let employee = &view.employee;
             let presets: Vec<Named> = presets
                 .iter()
@@ -496,7 +507,8 @@ pub fn setup(
                 setup_line: readiness::setup_line(employee, &agents, lang),
                 member_choice: readiness::member_choice(employee, &agents),
                 lines: employee_lines(employee, &agents, lang),
-                usage: usage(&employee.id),
+                usage,
+                in_use,
                 spare: presets.is_empty() && !employee.archived(),
                 presets,
                 archived: employee.archived(),
@@ -563,7 +575,8 @@ pub fn setup(
 
 /// A digital employee as `GET /api/setup` lists it: the record, why it cannot run, its permission
 /// and setup lines, whether it can be taken into a team, what the lists show of it, how
-/// much it is used, the team presets it is in, if any, and whether it is archived.
+/// much it is used, what keeps it from being deleted, the team presets it is in, if any, and whether
+/// it is archived.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetupEmployee<'a> {
@@ -576,6 +589,7 @@ struct SetupEmployee<'a> {
     #[serde(flatten)]
     lines: EmployeeLines,
     usage: Usage,
+    in_use: Option<Problem>,
     presets: Vec<Named<'a>>,
     /// In no team preset, for the list's 「没编队」.
     spare: bool,

@@ -190,10 +190,10 @@ impl Steward {
                 bail!("这是「{name}」项目的值班或整理的会话：你只能看，请用户在 Mac 上的 Janus 里处理")
             }
             Whose::Project { name, there: false } => {
-                bail!("「{name}」项目已经移除：它的任务你只能看，请用户在 Mac 上的 Janus 里处理")
+                bail!("「{name}」项目已经不在了：它的任务你只能看，请用户在 Mac 上的 Janus 里处理")
             }
             Whose::StewardChat(d) if !self.place_there(&d.to.project) => bail!(
-                "「{}」项目已经移除：这个对话你只能看，请用户在 Mac 上的 Janus 里处理",
+                "「{}」项目已经不在了：这个对话你只能看，请用户在 Mac 上的 Janus 里处理",
                 self.project_name(&d.to.project, self.k.language())
             ),
             Whose::PersonChat => {

@@ -27,6 +27,8 @@ package final class AgentsStore {
     package private(set) var employeeEdit: EmployeeEdit?
     /// The history of the digital employee on screen, while it shows in place of the form.
     package var employeeHistory = EmployeeHistory()
+    /// Who the list is asked to show (`AgentsStore+List.swift`).
+    package var filter = EmployeeFilter()
     /// 招聘顾问's suggestions for the list (`GET /api/employees/tidy`); null while there are none.
     package var tidy: JSON = .null
 

@@ -34,22 +34,29 @@ extension Snapshots {
         }
     }
 
-    /// Presses with two fingers at `x,y`: the titles of the menu that opens (a separator is empty),
-    /// which closes at once; none where none does. `choose` runs the item of that title.
+    /// Presses with two fingers at `x,y`: the titles of the menu the view there answers with (a
+    /// separator is empty), none where there is none. The view is asked for it as AppKit asks before it
+    /// shows it; the menu itself never comes up, which would take the person's pointer and keyboard.
+    /// `choose` runs the item of that title.
     func rightClick(at arg: String, choose: String?) -> [String] {
-        guard let (window, at) = aimed(arg) else { return [] }
-        var titles: [String] = []
-        let seen = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
-            MainActor.assumeIsolated {
-                guard let menu = note.object as? NSMenu else { return }
-                titles = menu.items.map(\.title)
-                menu.cancelTrackingWithoutAnimation()
-                if let choose, let i = menu.items.firstIndex(where: { $0.title == choose && $0.isEnabled }) { menu.performActionForItem(at: i) }
+        guard let (window, at) = aimed(arg), let content = window.contentView,
+              let e = NSEvent.mouseEvent(with: .rightMouseDown, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return [] }
+        var view = content.superview?.hitTest(at) ?? content.hitTest(at)
+        while let v = view {
+            if let menu = v.menu(for: e) {
+                menu.update()
+                return run(menu, choose)
             }
+            view = v.superview
         }
-        defer { NotificationCenter.default.removeObserver(seen) }
-        send(.rightMouseDown, window, at)
-        send(.rightMouseUp, window, at)
+        return []
+    }
+
+    /// The titles of `menu`'s items, once the one titled `choose` ran.
+    func run(_ menu: NSMenu, _ choose: String?) -> [String] {
+        let titles = menu.items.map(\.title)
+        if let choose, let i = menu.items.firstIndex(where: { $0.title == choose && $0.isEnabled }) { menu.performActionForItem(at: i) }
         return titles
     }
 }

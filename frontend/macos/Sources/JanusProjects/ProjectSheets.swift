@@ -272,7 +272,7 @@ package struct PresetSheet: View {
                 }
             }
         } footer: {
-            if !original.id.isEmpty { SheetDelete(title: L.text("删除预设…")) { remove() } }
+            if !original.id.isEmpty { SheetDelete(title: L.text("删除预设…")) { Task { if await store.remove(preset: original.id) { dismiss() } } } }
             SheetActions(primary: L.text("保存"), dirty: draft != original, busy: saving, disabled: missing != nil, help: missing ?? "") { save() }
         }
         .frame(width: 640).frame(minHeight: 360, idealHeight: 480)
@@ -289,15 +289,6 @@ package struct PresetSheet: View {
         }
     }
 
-    private func remove() {
-        guard confirm(L.text("删除「\(original.name)」？"), store.preset(original.id)?.deleteNote ?? "", ok: L.text("删除")) else { return }
-        Task {
-            do {
-                try await store.delete(.presets, original.id)
-                dismiss()
-            } catch { store.fail(error) }
-        }
-    }
 }
 
 extension PresetDraft {

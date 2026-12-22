@@ -15,17 +15,35 @@ extension View {
     }
 }
 
-/// The bar over a page: where it is (crumbs, its title) at the start, what can be done to it at the end.
-package struct Bar<Lead: View, Trail: View>: View {
+/// The bar over a page: where it is (crumbs, its title) at the start, what can be done to it at the
+/// end. With `menu`, that is a 「…」 there and the same menu on a right click anywhere on the bar.
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#interaction_actions
+package struct Bar<Lead: View, Trail: View, Items: View>: View {
     @ViewBuilder var lead: Lead
     @ViewBuilder var trail: Trail
+    var menuLabel = ""
+    var menu: Items?
     @Environment(\.sidebarToggle) private var sidebar
-    package init(@ViewBuilder lead: () -> Lead, @ViewBuilder trail: () -> Trail) {
+    package init(menuLabel: String = L.text("更多操作"), @ViewBuilder lead: () -> Lead, @ViewBuilder trail: () -> Trail, @ViewBuilder menu: () -> Items) {
         self.lead = lead()
         self.trail = trail()
+        self.menuLabel = menuLabel
+        self.menu = menu()
     }
 
     package var body: some View {
+        if let menu {
+            bar
+                // Where nothing is on it, the bar still drags the window: a view with a menu of its own
+                // keeps the presses on it from what is behind it.
+                .background { Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()) }
+                .contextMenu { menu }
+        } else {
+            bar
+        }
+    }
+
+    private var bar: some View {
         HStack(spacing: 6) {
             if let sidebar {
                 // The window's own buttons sit where the sidebar was.
@@ -34,6 +52,7 @@ package struct Bar<Lead: View, Trail: View>: View {
             lead
             Spacer(minLength: 12)
             trail
+            if let menu { MoreMenu(label: menuLabel) { menu } }
         }
         .lineLimit(1)
         .padding(.leading, 8).padding(.trailing, 4)
@@ -41,8 +60,21 @@ package struct Bar<Lead: View, Trail: View>: View {
     }
 }
 
-extension Bar where Trail == EmptyView {
+extension Bar where Items == EmptyView {
+    package init(@ViewBuilder lead: () -> Lead, @ViewBuilder trail: () -> Trail) {
+        self.lead = lead()
+        self.trail = trail()
+    }
+}
+
+extension Bar where Trail == EmptyView, Items == EmptyView {
     package init(@ViewBuilder lead: () -> Lead) { self.init(lead: lead, trail: { EmptyView() }) }
+}
+
+extension Bar where Trail == EmptyView {
+    package init(menuLabel: String, @ViewBuilder lead: () -> Lead, @ViewBuilder menu: () -> Items) {
+        self.init(menuLabel: menuLabel, lead: lead, trail: { EmptyView() }, menu: menu)
+    }
 }
 
 /// A step up from here in the bar: the project a session is in.

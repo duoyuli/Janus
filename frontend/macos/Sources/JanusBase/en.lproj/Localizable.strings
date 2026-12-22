@@ -131,7 +131,6 @@
 "共 %@" = "Total: %@";
 "共享资料" = "Shared Context";
 "关闭" = "Close";
-"这个项目已经移除了" = "This project was removed";
 "关闭后，这次的修改不会保存。" = "Closing will discard the changes you made.";
 "其中等待你 %@" = "Waiting for you: %@";
 "每行一个 KEY=value，可以直接贴 export 行；写 KEY= 表示清空。" = "One KEY=value per line; export lines paste fine. KEY= clears it.";
@@ -1002,6 +1001,7 @@
 "显示更早的 %lld 次调用" = "Show %lld earlier calls";
 "已修改" = "Changed";
 "修改" = "Change";
+"修改…" = "Change…";
 "保存前改它的名字、职责、分组或指令" = "Change its name, duty, group or instructions before saving it";
 "还原" = "Undo changes";
 "放弃你的改动，按提议的样子保存" = "Drop your changes and save it as proposed";

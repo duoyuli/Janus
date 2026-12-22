@@ -431,7 +431,7 @@ package final class AppStore {
     @discardableResult
     package func change(project id: String, _ change: (inout JSON) -> Void) async -> Bool {
         guard let project = project(id) else {
-            fail(Problem(title: L.text("这个项目已经移除了")))
+            fail(Problem(title: L.text("这个项目已经不在了")))
             return false
         }
         do {
@@ -446,6 +446,22 @@ package final class AppStore {
     package func delete(_ kind: SetupKind, _ id: String) async throws {
         try await api.delete("/api/setup/\(kind.rawValue)/\(API.q(id))")
         await loadSetup()
+    }
+
+    /// Delete preset `id`, once the person agrees to what becomes of what goes to it, as the server says
+    /// (`deleteNote`). Whether it went.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#preset_delete
+    package func remove(preset id: String) async -> Bool {
+        guard let preset = preset(id) else { return false }
+        guard services.effects.ask(question(L.text("删除「\(preset.name)」？"), preset.deleteNote, ok: L.text("删除"))) else { return false }
+        do {
+            try await delete(.presets, id)
+            show(L.text("已删除 \(preset.name)"))
+            return true
+        } catch {
+            fail(error)
+            return false
+        }
     }
 
     /// Delete a task or a chat with everything Janus kept for it. One still working is refused by the

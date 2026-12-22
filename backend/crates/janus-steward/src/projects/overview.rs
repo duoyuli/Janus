@@ -180,7 +180,9 @@ impl SeenOnly {
     /// The words after the project's name.
     fn words(self, l: Lang) -> String {
         match self {
-            SeenOnly::ProjectGone => tr!(l, "（项目已移除：只能看）", " (the project was removed: seen only)"),
+            SeenOnly::ProjectGone => {
+                tr!(l, "（项目已经不在了：只能看）", " (the project is no longer there: seen only)")
+            }
             SeenOnly::NotAGoal(SoloKind::Consolidation) => tr!(
                 l,
                 "（整理项目记忆的会话：管家只看，不推进）",
@@ -213,8 +215,8 @@ mod tests {
         assert_eq!(SeenOnly::of(RecordKind::Goal, true), None);
         let gone = SeenOnly::of(RecordKind::Goal, false).unwrap();
         assert_eq!(gone, SeenOnly::ProjectGone);
-        assert_eq!(gone.words(Lang::Zh), "（项目已移除：只能看）");
-        assert_eq!(gone.words(Lang::En), " (the project was removed: seen only)");
+        assert_eq!(gone.words(Lang::Zh), "（项目已经不在了：只能看）");
+        assert_eq!(gone.words(Lang::En), " (the project is no longer there: seen only)");
         let looped = SeenOnly::of(RecordKind::Solo(SoloKind::Loop), true).unwrap();
         assert_eq!(looped, SeenOnly::NotAGoal(SoloKind::Loop));
         assert_eq!(looped.words(Lang::Zh), "（值班的会话：管家只看，不推进）");

@@ -200,7 +200,7 @@ fn an_agent_says_how_a_chat_with_it_runs() {
         ),
         janus_agents::testkit::test_view("cc", "claude", AgentPhase::Unchecked, json!({ "name": "Claude Code" })),
     ];
-    let out = setup(agents, vec![], |_| Usage::default(), vec![], vec![], |_| String::new(), Zh);
+    let out = setup(agents, vec![], |_| (Usage::default(), None), vec![], vec![], |_| String::new(), Zh);
     let (cx, cc) = (&out["agents"][0], &out["agents"][1]);
     assert_eq!((cx["permLabel"].as_str(), &cx["unavailable"]), (Some("Full access"), &Value::Null));
     assert_eq!(cc["unavailable"], "Agent「Claude Code」还没通过检查");
@@ -220,7 +220,7 @@ fn a_digital_employee_leads_before_an_agent_itself() {
     .into_iter()
     .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default() })
     .collect();
-    let out = setup(agents, employees, |_| Usage::default(), vec![], vec![], |_| String::new(), Zh);
+    let out = setup(agents, employees, |_| (Usage::default(), None), vec![], vec![], |_| String::new(), Zh);
     assert_eq!(out["leads"], json!([{ "employee": "pm" }, { "agent": "cx" }]));
 }
 
@@ -239,19 +239,19 @@ fn those_most_at_work_come_first() {
     .into_iter()
     .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default() })
     .collect();
-    let usage = |id: &str| Usage {
-        runs30: match id {
+    let use_of = |e: &Employee| {
+        let runs30 = match e.id.as_str() {
             "most" => 9,
             "some" => 2,
             _ => 0,
-        },
-        ..Usage::default()
+        };
+        (Usage { runs30, ..Usage::default() }, None)
     };
     let preset: Preset = serde_json::from_value(json!({
         "id": "p", "name": "两个人", "seats": [{ "employee": "most" }, { "employee": "new" }], "lead": { "employee": "most" },
     }))
     .unwrap();
-    let out = setup(agents, employees, usage, vec![], vec![preset], Zh);
+    let out = setup(agents, employees, use_of, vec![], vec![preset], |_| String::new(), Zh);
     let of =
         |key: &str| -> Vec<Value> { out["employees"].as_array().unwrap().iter().map(|e| e[key].clone()).collect() };
     assert_eq!(json!(of("id")), json!(["most", "some", "new", "was", "newer"]));

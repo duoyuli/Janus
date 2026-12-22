@@ -33,11 +33,11 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
             Ok(ProjectWho { name: library.who_name(&project.who, lang)?, people, project })
         })
         .collect::<anyhow::Result<_>>()?;
-    let usages = library.employee_usages(lang)?;
+    let (usages, in_use) = (library.employee_usages(lang)?, library.employees_in_use(lang)?);
     let mut view = crate::view::setup(
         library.agents.agents()?,
         library.employees()?,
-        |id| usages.of(id),
+        |e| (usages.of(&e.id), in_use(&e.id, &e.name)),
         projects,
         library.presets()?,
         library.preset_delete_notes(lang)?,

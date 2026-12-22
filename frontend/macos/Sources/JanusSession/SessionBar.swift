@@ -15,8 +15,6 @@ package struct SessionBar: View {
     /// The title is being changed here. The lists have their own field for it (`AppStore.renaming`).
     @Local private var renaming = false
     @Local private var overTitle = false
-    @AppStorage(SessionDensity.key, store: .janus) private var density = SessionDensity.summary
-    @Environment(\.reveal) private var reveal
 
     package init(run: RecordModel, st: Served.Record, plan: String?) {
         self.run = run
@@ -54,7 +52,8 @@ package struct SessionBar: View {
                     toggle(.files, "doc.text", L.text("产出"))
                 }
             }
-            menu
+        } menu: {
+            SessionMenu(run: run, st: st, renaming: $renaming)
         }
     }
 
@@ -150,32 +149,46 @@ package struct SessionBar: View {
             .background(on ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .accessibilityAddTraits(on ? .isSelected : [])
     }
+}
 
-    private var menu: some View {
-        MoreMenu {
-            let store = run.store
-            Button(L.text("重命名")) { renaming = true }.disabled(run.isReplaying)
-            if let git = st.page.git, git.targets.count > 1, !run.isReplaying {
-                Menu(L.text("结果合并到哪里")) { MergeTargets(run: run, git: git) }
-            }
-            if store.project(run.projectId) != nil {
-                Button(L.text("在这个项目里新建")) { store.open(.start(.project(run.projectId))) }
-            }
-            let dir = st.run.workdir
-            Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: dir)) }
-                .disabled(dir.isEmpty || !FileManager.default.fileExists(atPath: dir))
-            Divider()
-            // Not a Toggle: the app's own switch style does not draw in a menu.
-            Button { density = density == .detail ? .summary : .detail } label: {
-                if density == .detail { Label(L.text("显示全部过程"), systemImage: "checkmark") } else { Text(L.text("显示全部过程")) }
-            }
-            if st.page.summary != nil { Button(L.text("复制交付摘要")) { run.copySummary() } }
-            if !run.isChat { Button(L.text("查看审计日志")) { run.showAudit() } }
-            Button(L.text("导出审计日志…")) { run.exportLog() }
-            Divider()
-            Button(L.text("删除…"), role: .destructive) { Task { await run.delete() } }
-                .disabled(!run.state.allowed.ok("delete"))
+/// What can be done to the open task or chat: the bar's 「…」, and a right click on the bar.
+package struct SessionMenu: View {
+    let run: RecordModel
+    let st: Served.Record
+    /// The title's own field in the bar.
+    @Binding var renaming: Bool
+    @AppStorage(SessionDensity.key, store: .janus) private var density = SessionDensity.summary
+    @Environment(\.reveal) private var reveal
+
+    package init(run: RecordModel, st: Served.Record, renaming: Binding<Bool>) {
+        self.run = run
+        self.st = st
+        _renaming = renaming
+    }
+
+    package var body: some View {
+        let store = run.store
+        Button(L.text("重命名")) { renaming = true }.disabled(run.isReplaying)
+        if let git = st.page.git, git.targets.count > 1, !run.isReplaying {
+            Menu(L.text("结果合并到哪里")) { MergeTargets(run: run, git: git) }
         }
+        if store.project(run.projectId) != nil {
+            Button(L.text("在这个项目里新建")) { store.open(.start(.project(run.projectId))) }
+        }
+        let dir = st.run.workdir
+        Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: dir)) }
+            .disabled(dir.isEmpty || !FileManager.default.fileExists(atPath: dir))
+        Divider()
+        // Not a Toggle: the app's own switch style does not draw in a menu.
+        Button { density = density == .detail ? .summary : .detail } label: {
+            if density == .detail { Label(L.text("显示全部过程"), systemImage: "checkmark") } else { Text(L.text("显示全部过程")) }
+        }
+        if st.page.summary != nil { Button(L.text("复制交付摘要")) { run.copySummary() } }
+        if !run.isChat { Button(L.text("查看审计日志")) { run.showAudit() } }
+        Button(L.text("导出审计日志…")) { run.exportLog() }
+        Divider()
+        Button(L.text("删除…"), role: .destructive) { Task { await run.delete() } }
+            .disabled(!run.state.allowed.ok("delete"))
     }
 }
 

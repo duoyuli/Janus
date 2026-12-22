@@ -13,7 +13,7 @@ struct PeopleSettingsView: View {
     let agents: AgentsStore
 
     var body: some View {
-        let shown = store.settingsPeople == .employees ? store.employee(store.settingsEmployee ?? "") ?? first : nil
+        let shown = store.settingsPeople == .employees ? agents.shownEmployee : nil
         SettingsPage(L.text("数字员工和团队"), width: 1000) {
             switch store.settingsPeople {
             case .employees:
@@ -59,11 +59,6 @@ struct PeopleSettingsView: View {
         .onChange(of: store.employees, initial: true) { agents.followEmployees() }
         .task { await agents.loadTidy() }
     }
-
-    /// Who shows before anyone is chosen: the first in the list.
-    private var first: Employee? {
-        store.employeeSections.lazy.compactMap(\.employees.first).first ?? store.employees.first
-    }
 }
 
 /// What was changed of the one shown and is not saved: keeps it or lets it go. Saved by hand, not
@@ -94,26 +89,22 @@ private struct UnsavedBar: View {
 // MARK: The list
 
 /// Everyone, to find by name or by what they do: by group, those most at work lately first, the
-/// archived ones last. A group's own menu renames it, puts it on one Agent or writes it to files.
+/// archived ones last (`AgentsStore+List.swift`). A group's own menu renames it, puts it on one Agent or
+/// writes it to files; each person's has what can be done to them (`EmployeeMenu`).
 // @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
 private struct EmployeeList: View {
-    enum Filter: CaseIterable { case all, idle, spare }
-
     let store: AppStore
     let agents: AgentsStore
     let shown: String?
-    @Local private var query = ""
-    @Local private var filter = Filter.all
     /// The group being renamed, and its new name.
     @Local private var renaming: String?
     @Local private var newName = ""
 
     var body: some View {
-        let sections = store.employeeSections.map { ($0.group, found($0.employees)) }.filter { !$0.1.isEmpty }
-        let archived = filter == .all ? found(store.employees.filter(\.archived)) : []
+        let sections = agents.listedSections, archived = agents.listedArchived
         VStack(alignment: .leading, spacing: 0) {
-            TextField(L.text("找人：名字或职责"), text: $query).field().accessibilityLabel(L.text("找人"))
-            Segmented(Filter.allCases, selection: $filter, label: L.text("看哪些人")) { f in
+            TextField(L.text("找人：名字或职责"), text: Bindable(agents).filter.query).field().accessibilityLabel(L.text("找人"))
+            Segmented(EmployeeFilter.Part.allCases, selection: Bindable(agents).filter.part, label: L.text("看哪些人")) { f in
                 switch f {
                 case .all: L.text("全部")
                 case .idle: L.text("闲着")
@@ -122,7 +113,7 @@ private struct EmployeeList: View {
             }
             .help(L.text("闲着：用过，但最近 30 天没有。没编队：不在任何团队预设里"))
             .padding(.top, 8)
-            ForEach(sections, id: \.0) { group, members in
+            ForEach(sections, id: \.group) { group, members in
                 heading(AppStore.groupTitle(group)) { menu(group) }
                 ForEach(members) { row($0) }
             }
@@ -139,18 +130,6 @@ private struct EmployeeList: View {
                 if let from = renaming { Task { await agents.renameEmployeeGroup(from, to: newName) } }
                 renaming = nil
             }
-        }
-    }
-
-    private func found(_ employees: [Employee]) -> [Employee] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return employees.filter { e in
-            let kept = switch filter {
-            case .all: true
-            case .idle: e.json["usage"]["idle"].truthy
-            case .spare: e.spare
-            }
-            return kept && (q.isEmpty || e.name.localizedCaseInsensitiveContains(q) || e.duty.localizedCaseInsensitiveContains(q))
         }
     }
 
@@ -177,16 +156,17 @@ private struct EmployeeList: View {
                 if employee.lead && !employee.archived { Tag(L.text("负责人")) }
             }
             .foregroundStyle(employee.archived ? Color.faint : .ink)
-            .padding(.horizontal, 9).padding(.vertical, 6)
+            .padding(.leading, 9).padding(.trailing, RowMenu.width).padding(.vertical, 6)
             .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverable(Radius.control)
-        // The ground goes a little past the face and the words, which stay on the page's line.
-        .padding(.horizontal, -9)
         .help(employee.duty)
         .accessibilityAddTraits(on ? .isSelected : [])
+        .rowMenu(L.text("\(employee.name) 的更多操作")) { EmployeeMenu(store: store, agents: agents, employee: employee) }
+        // The ground goes a little past the face and the words, which stay on the page's line.
+        .padding(.leading, -9).padding(.trailing, -6)
     }
 
     private func menu(_ group: String) -> some View {
@@ -219,6 +199,8 @@ private struct EmployeePage: View {
         let edit = agents.edit(of: employee), history = agents.employeeHistory
         VStack(alignment: .leading, spacing: 16) {
             head(edit, history)
+                .contentShape(Rectangle())
+                .contextMenu { EmployeeMenu(store: store, agents: agents, employee: employee) }
             if history.shown {
                 EmployeeHistoryView(store: store, agents: agents, edit: edit)
             } else if employee.archived {
@@ -261,12 +243,8 @@ private struct EmployeePage: View {
                     .buttonStyle(.line)
                     .help(L.text("不再出现在选人的名单里，随时能恢复"))
             }
-            MoreMenu(label: L.text("\(employee.name) 的更多操作")) {
-                Button(L.text("导出为文件…")) { Task { await agents.exportEmployee(employee) } }
-                Divider()
-                Button(L.text("删除…"), role: .destructive) { remove() }
-            }
-            .atRowEnd()
+            MoreMenu(label: L.text("\(employee.name) 的更多操作")) { EmployeeMenu(store: store, agents: agents, employee: employee) }
+                .atRowEnd()
         }
     }
 
@@ -287,18 +265,6 @@ private struct EmployeePage: View {
             if let why = employee.unavailable { Fact(L.text("现在")) { Text(why).foregroundStyle(Color.you) } }
         }
     }
-
-    private func remove() {
-        guard confirm(L.text("删除「\(employee.name)」？"), L.text("历史版本也会删掉，找不回来。只是不常用的话，归档就行。"), ok: L.text("删除")) else { return }
-        Task {
-            do { try await store.delete(.employees, employee.id) } catch { store.fail(error) }
-        }
-    }
-}
-
-extension PresetDraft {
-    /// The preset `p` as its sheet opens on it.
-    init(_ p: Preset) { self.init(id: p.id, name: p.name, crew: p.crew) }
 }
 
 // MARK: What 招聘顾问 suggests
@@ -366,7 +332,7 @@ private struct TidyBox: View {
 // MARK: The presets
 
 /// The teams kept to be used again, in any project: who is in each, which projects' work goes to it
-/// by default, and what keeps it from working. A click changes one.
+/// by default, and what keeps it from working. A click changes one; its menu does the rest (`PresetMenu`).
 private struct PresetList: View {
     let store: AppStore
 
@@ -401,6 +367,8 @@ private struct PresetList: View {
                 }
                 Button(L.text("用它开始")) { store.startsWork?.prepare(.preset(p.id), in: nil) }.buttonStyle(.line).controlSize(.small)
             }
+            .padding(.trailing, RowMenu.width - 2)
         }
+        .rowMenu(L.text("\(p.name) 的更多操作")) { PresetMenu(store: store, preset: p) }
     }
 }

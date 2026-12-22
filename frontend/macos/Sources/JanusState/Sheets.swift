@@ -80,6 +80,8 @@ package struct PresetDraft: Equatable {
         self.crew = crew
         self.from = from
     }
+    /// The preset `p` as its sheet opens on it.
+    package init(_ p: Preset) { self.init(id: p.id, name: p.name, crew: p.crew) }
 }
 
 extension AppStore {

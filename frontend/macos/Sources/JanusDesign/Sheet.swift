@@ -299,9 +299,12 @@ package struct TextArea: View {
 package struct MoreMenu<Items: View>: View {
     /// What VoiceOver and the hover help call it, such as 「团队操作」.
     var label = L.text("更多操作")
+    /// Quieter in every row of a list than over a page.
+    var color = Color.dim
     @ViewBuilder var items: Items
-    package init(label: String = L.text("更多操作"), @ViewBuilder items: () -> Items) {
+    package init(label: String = L.text("更多操作"), color: Color = .dim, @ViewBuilder items: () -> Items) {
         self.label = label
+        self.color = color
         self.items = items()
     }
 
@@ -309,7 +312,7 @@ package struct MoreMenu<Items: View>: View {
         Menu { items } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.dim)
+                .foregroundStyle(color)
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }

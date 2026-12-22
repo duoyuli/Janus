@@ -13,9 +13,9 @@ package final class DriverEffects: SystemEffects {
     private(set) var revealed: [URL] = []
     /// What the app last put on the clipboard for the person.
     private(set) var copied: String?
-    /// The last question the app asked (`ask`), and what the test answers: no, until it says yes.
+    /// The last question the app asked (`ask`) since the test said what it answers: no, until it says yes.
     private(set) var asked: NSAlert?
-    var answer = false
+    var answer = false { didSet { asked = nil } }
     /// Whether the app is out of the person's way (`QuietWindows`): then it never comes forward.
     let quiet: Bool
 

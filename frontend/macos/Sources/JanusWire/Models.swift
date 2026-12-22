@@ -29,6 +29,9 @@ package struct Employee: Hashable, Identifiable {
     package let json: JSON
     /// Why it cannot run now (no Agent, or its Agent not checked), as the server says; nil when it can.
     package var unavailable: String? { json["unavailable"].string }
+    /// What keeps it from being deleted: where it is used, what to do and the buttons that go there;
+    /// nil when nothing does.
+    package var inUse: Problem? { Problem(json["inUse"]) }
     /// Whether a team can take it in (it is bound to an Agent), as the server says.
     package var memberChoice: Bool { json["memberChoice"].bool == true }
 
