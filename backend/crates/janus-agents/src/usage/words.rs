@@ -92,7 +92,7 @@ pub fn words(ledger: &Ledger, lang: Lang) -> UsageWords {
             .map(|s| {
                 let text = subtask_detail(s, l);
                 let cost = cost_detail(&s.cost, l);
-                let help = tr!(l, "{text} · {cost}，点按打开子任务页", "{text} · {cost}, open subtask");
+                let help = tr!(l, "{text} · {cost}，点按打开子任务", "{text} · {cost}, open subtask");
                 Detail { id: s.id.clone(), text, help }
             })
             .collect(),

@@ -1,7 +1,6 @@
 /* Swift localization keys. Interpolated values use Foundation format specifiers. */
 " · 上下文 %@" = " · Context: %@";
 " · 峰值 %@" = " · Peak: %@";
-" · 有负责人" = " · Lead assigned";
 " · 独立验证：" = " · Independent verification: ";
 " · 负责人" = " · Lead";
 " · 负责人：%@" = " · Lead: %@";
@@ -13,11 +12,10 @@
 "%@ / %@（%@）" = "%@ / %@ (%@)";
 "%@ tokens · %lld 轮" = "%@ tokens · Turns: %lld";
 "%@ tokens（%@）" = "%@ tokens (%@)";
-"%@ · %@，点按打开子任务页" = "%@ · %@, open subtask";
+"%@ · %@，点按打开子任务" = "%@ · %@, open subtask";
 "%@ · %lld 个会话" = "%@ · Sessions: %lld";
 "%@ · 尝试 %lld · sha256 %@…" = "%@ · Attempt %lld · SHA-256 %@…";
 "%@ 失败：%@" = "%@ failed: %@";
-"%@ 担任负责人" = "Make %@ the lead";
 "%@ 未确认（%@）" = "%@ unconfirmed (%@)";
 "%@ 没有权限模式：工具直接执行，不经审批，能改工作目录里的文件。" = "%@ has no permission modes: tools run without approval and can change files in the working directory.";
 "%@ 的校验和不符，可能下载不完整" = "The checksum for %@ does not match. The download may be incomplete.";
@@ -32,13 +30,10 @@
 "%@，正在启动 Janus 服务…" = "%@ Starting the Janus service…";
 "%@：%@" = "%@: %@";
 "%lld 个" = "%lld";
-"%lld 个任务在干活，需要你拍板时会出现在这里。" = "%lld runs working. Anything that needs your call shows up here.";
-"%lld 个任务在干活" = "Runs working: %lld";
 "%lld 个会话" = "Sessions: %lld";
 "%lld 个会话没上报 Token，没算进来。" = "%lld sessions reported no tokens and aren't counted.";
 "%lld 个子任务" = "Subtasks: %lld";
 "%lld 个分身" = "Clones: %lld";
-"%lld 个数字员工（共 %lld 个分身）" = "Digital employees: %lld · Clones: %lld";
 "%lld 个文件" = "Files: %lld";
 "%lld 个模型" = "Models: %lld";
 "%lld 个资源来源有更新" = "Resource sources with updates: %lld";
@@ -98,23 +93,17 @@
 "下载 %@ 失败" = "Could not download %@";
 "下载 update.json 失败" = "Could not download update.json";
 "不再提醒" = "Don’t ask again";
-"忽略：不再提醒；对方会一直等着，在任务页还能处理" = "Ignore: stop reminding me. The member who asked keeps waiting, and you can still answer on the run page";
-"忽略：不再提醒；任务保持原样，在任务记录里还能找到" = "Ignore: stop reminding me. The run stays as it is and remains in Run History";
 "不到 1 秒" = "Under 1 sec";
 "跳过，让 Agent 接着干" = "Skip it and let the Agent carry on";
 "不是 Git 仓库：直接改这个目录，没有 diff" = "Not a Git repository: work happens right in this folder, with no diff";
 "不认识的证据方法" = "Unknown evidence method";
 "不满足" = "Violated";
-"为这个产品规划并上线一个新功能：先确认目标用户和成功标准，写 PRD，实现并测试，准备发布说明" = "Plan and launch a feature for this product. Identify the target users and success criteria, write a PRD, implement and test the feature, and prepare release notes.";
 "之后可以在「设置 › 权限」接着来。" = "Pick this up later in Settings › Permissions.";
-"也没有在干活的任务。" = "Nothing's running either.";
 "事件 %lld，在审计日志中查看" = "Event %lld, view in the audit log";
 "事件流打开失败（HTTP %lld）" = "Could not open the event stream (HTTP %lld)";
 "事件类别" = "Event Category";
 "交给负责人" = "Send to Lead";
-"正在交给负责人…" = "Sending to Lead…";
 "交还托管" = "Hand Back";
-"产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。" = "Positioning, users, conventions, key files… The team gets this at the start of every run, so it won't re-research or ask again.";
 "今天 %@" = "Today at %@";
 "从 %@ 复制" = "Copy from %@";
 "从中断处继续" = "Resume Interrupted Run";
@@ -132,7 +121,6 @@
 "估算按 models.dev 的 API 价格（不含长上下文加价），仅供参考。" = "Estimated at models.dev API rates, excluding long-context surcharges, for reference only.";
 "你" = "You";
 "你的回答" = "Your Answer";
-"使用这个文件夹" = "Use This Folder";
 "上游出错" = "Upstream failed";
 "保存" = "Save";
 "改文件" = "Editing files";
@@ -140,9 +128,7 @@
 "停止" = "Stop";
 "停止任务…" = "Stop Run…";
 "停止这个任务？" = "Stop This Run?";
-"先写下你想要的结果" = "Describe the outcome first";
 "写点什么，或者贴张图" = "Type something or paste an image";
-"先启用这个数字员工" = "Enable this digital employee first";
 "先填写名称" = "Enter a name first";
 "全不选" = "Deselect All";
 "全选" = "Select All";
@@ -164,15 +150,12 @@
 "会话正在打开，打开后可以切换" = "The session is opening. You can change this once it is open.";
 "刚刚" = "Just now";
 "创建" = "Create";
-"创建团队" = "Create Team";
 "删除" = "Delete";
 "删除 %@？" = "Delete %@?";
 "删除…" = "Delete…";
 "删除「%@」和它的独立目录（包括登录凭据）？" = "Delete “%@” and its dedicated directory, including credentials?";
 "删除任务…" = "Delete Run…";
 "删除任务？" = "Delete Run?";
-"删除团队…" = "Delete Team…";
-"删除团队「%@」？" = "Delete team “%@”?";
 "删除来源 %@？" = "Delete source %@?";
 "判定：%@" = "Verdict: %@";
 "到 %@" = "Until %@";
@@ -182,10 +165,8 @@
 "协作者多但没有有效产出：%lld 个协作者，%lld 分钟内没有任何子任务成功" = "No subtasks completed in %2$lld minutes with %1$lld collaborators";
 "协调中" = "Coordinating";
 "原因" = "Reason";
-"去处理" = "Open Request";
 "参与者" = "Participant";
 "参数：%@" = "Parameters: %@";
-"发布前检查" = "Release Readiness";
 "发给%@" = "Send to %@";
 "发送" = "Send";
 "取消" = "Cancel";
@@ -200,10 +181,7 @@
 "可能卡住了" = "May Be Stuck";
 "同步价格" = "Sync Prices";
 "名称" = "Name";
-"可选，默认用目录名" = "Optional, defaults to the folder name";
 "启动 Agent" = "Start Agent";
-"启用 %@" = "Enable %@";
-"启用的数字员工" = "Enabled Digital Employees";
 "告诉 Agent 取消这次请求" = "Tell the Agent to cancel this request";
 "命令" = "Command";
 "回到实时" = "Return to Live";
@@ -259,13 +237,8 @@
 "待开工" = "Ready";
 "屏幕录制" = "Screen Recording";
 "展开" = "Expand";
-"展开全部" = "Show All";
 "工作区干净" = "Clean working tree";
-"团队 = 一个目录 + 一组数字员工" = "A team = a folder + a group of digital employees";
 "团队操作" = "Team Actions";
-"团队设置 · %@" = "Team Settings · %@";
-"团队设置…" = "Team Settings…";
-"工作台" = "Workbench";
 "工作目录" = "Working Directory";
 "工具" = "Tool";
 "已中断" = "Interrupted";
@@ -274,7 +247,6 @@
 "已保存 %@" = "Saved %@";
 "已保存 %@，正在检查配置" = "Saved %@. Checking its configuration.";
 "已保存 Skill %@" = "Saved skill %@";
-"已保存团队 %@" = "Team %@ saved";
 "已保存数字员工 %@" = "Saved digital employee %@";
 "已保存，留空表示不修改" = "Saved. Leave blank to keep it.";
 "已派活" = "Assigned";
@@ -298,7 +270,6 @@
 "已添加 %@；跳过：%@" = "Added %@. Skipped: %@";
 "已过期但仍计入" = "Expired, usage included";
 "已验收" = "Accepted";
-"分身数：大于 1 时可以同时接多个子任务" = "Clones: above 1, it can take several subtasks at once";
 "应用程序管理" = "App Management";
 "生成于" = "Generated";
 "开发版" = "Development Build";
@@ -315,7 +286,6 @@
 "成功平均 %@ 分钟" = "Average successful run: %@ min";
 "我已完成" = "I’ve Finished";
 "所有团队" = "All Teams";
-"所有团队的待处理" = "Pending across all teams";
 "所有会话都会结束，已有改动保留。停了就不能再继续。" = "All sessions end and existing changes are kept. A stopped run can't continue.";
 "手动添加" = "Added Manually";
 "打不开这个任务" = "Could not open this run";
@@ -327,7 +297,6 @@
 "打开共享资料，把这些内容加到末尾，确认后保存" = "Open the shared context with these items appended, to review before saving";
 "打开数字员工设置" = "Open Digital Employee Settings";
 "打开系统设置" = "Open System Settings";
-"打开这个任务，看完整的请求" = "Open the run to view the full request";
 "打断这一轮" = "Interrupt Turn";
 "干活中" = "Working";
 "执行操作" = "Perform an operation";
@@ -350,14 +319,10 @@
 "收起" = "Collapse";
 "改了 %lld 个文件" = "Files changed: %lld";
 "改动 %lld" = "Changes %lld";
-"推迟：先放一放，到点再提醒。没人在等，推迟不会卡住任务" = "Snooze: set it aside until later. Nothing is waiting on it, so the run won't stall";
 "放弃更改" = "Discard Changes";
 "放弃未保存的更改？" = "Discard Unsaved Changes?";
 "数字员工" = "Digital Employees";
-"新功能上线" = "Launch a Feature";
 "新建 Skill" = "New Skill";
-"新建团队" = "New Team";
-"新建团队…" = "New Team…";
 "新建数字员工" = "New Digital Employee";
 "新数字员工" = "New Digital Employee";
 "新文件" = "New File";
@@ -418,17 +383,13 @@
 "检查更新" = "Check for Updates";
 "自动更新" = "Automatic Updates";
 "现在更新" = "Update Now";
-"Janus %@ 已下载，空闲时更新" = "Janus %@ Downloaded, Updates When Idle";
-"没有任务和对话在跑时自动重开换上；去「设置 › 关于 › 更新」可以现在更新" = "Janus reopens on the new version when no run or chat is going; update now in Settings › About › Updates";
 "检查更新…" = "Check for Updates…";
-"检查这个产品是否可以发布：核对主要用户流程、已知缺陷、回滚方式和发布说明，给出质量结论" = "Assess whether this product is ready to release. Check the main user flows, known defects, rollback plan, and release notes, then give a verdict.";
 "模型" = "Model";
 "模式" = "Mode";
 "正在下载 %@（%lld/%lld，%@）…" = "Downloading %@ (%lld/%lld, %@)…";
 "正在保存…" = "Saving…";
 "正在同步价格…" = "Syncing prices…";
 "正在启动 Janus 服务…" = "Starting the Janus service…";
-"干活中的任务默认收起，需要你时会冒出来" = "Working runs stay collapsed and pop up when they need you";
 "正在接上会话" = "Picking up the session";
 "正在拉取…" = "Fetching…";
 "正在更新…" = "Updating…";
@@ -445,10 +406,8 @@
 "没有会话上报 Token" = "No session reported tokens";
 "没有匹配的 Skill" = "No matching skills";
 "没有时长记录" = "No duration recorded";
-"没有在干活的任务" = "Nothing running";
 "没有比例" = "No ratio reported";
 "没有给出证据" = "No evidence provided";
-"清空了，没有待处理的事。" = "All clear. Nothing pending.";
 "没通过" = "Failed";
 "验收没通过" = "Acceptance failed";
 "活跃天数" = "Active Days";
@@ -489,9 +448,7 @@
 "移除这个变量和它的值" = "Remove this variable and its value";
 "移除这张图片" = "Remove this image";
 "推迟" = "Snooze";
-"已推迟（%lld）" = "Snoozed (%lld)";
 "摸鱼中" = "Idle";
-"竞品与定位" = "Competitors & Positioning";
 "端口 %@ 被其他程序占用，改用 %@" = "Port %@ is in use. Using %@ instead.";
 "第 %lld 条，" = "Criterion %lld, ";
 "第 %lld 条，共 %lld 条" = "Event %lld of %lld";
@@ -518,7 +475,6 @@
 "编辑" = "Edit";
 "编辑 %@" = "Edit %@";
 "编辑 Skill" = "Edit Skill";
-"编辑…" = "Edit…";
 "缺少 %@ 的下载地址" = "Missing download URL for %@";
 "缺少应用部分" = "App part missing";
 "耗时" = "Elapsed";
@@ -544,23 +500,18 @@
 "试运行" = "Trial Run";
 "详情" = "Details";
 "想要什么结果？" = "What result do you want?";
-"可以 ⌘V 贴截图" = "Paste a screenshot with ⌘V";
 "%lld 字" = "%lld characters";
-"每个任务都带上" = "Given to every run";
-"需要时检索" = "Searched when needed";
 "还没写" = "Empty";
 "还没有记忆" = "No memories yet";
 "%lld 条记忆" = "%lld memories";
 "从已安装的 Janus.app 打开这页。源码运行时权限可能记在终端名下。" = "Open this page from the installed Janus.app. From source, permissions may belong to the terminal.";
 "用安装包里的 Janus" = "Use the Installed App";
-"先选一个目录" = "Choose a folder first";
 "轮次" = "Turns";
 "读不了这个 diff" = "Could not read the diff";
 "读不到新版本的签名" = "Could not read the update’s signature";
 "翻文件" = "Reading files";
 "调度" = "Scheduling";
 "用工具" = "Using tools";
-"调研这个产品的主要竞品和目标用户，整理定位差异和三个最值得做的机会，给出依据" = "Research this product’s main competitors and target users. Explain how its positioning differs and recommend three opportunities, with evidence.";
 "负责 %@" = "Owns %@";
 "负责人" = "Lead";
 "负责人 %@ · 协作者 %@" = "Lead: %@ · Collaborators: %@";
@@ -590,12 +541,8 @@
 "运行自动化测试得到的结果" = "Result from an automated test";
 "近 30 天" = "Last 30 Days";
 "近 7 天" = "Last 7 Days";
-"返回（⌘[）" = "Back (⌘[)";
 "前进" = "Forward";
-"前进（⌘]）" = "Forward (⌘])";
 "还有必填项：%@" = "Required fields remaining: %@";
-"还有数字员工不能运行" = "Some digital employees cannot run yet";
-"还没保存 · 保存后下个任务起生效" = "Unsaved · Applies from the next run once saved";
 "还没有分配子任务。" = "No subtasks have been assigned.";
 "还没有填写职责" = "No duty specified";
 "还没有子任务和会话。" = "No subtasks or sessions yet.";
@@ -606,7 +553,6 @@
 "还没有团队" = "No Teams Yet";
 "还没有接入 Agent" = "No Agents Connected";
 "还没有数字员工" = "No Digital Employees Yet";
-"还没有数字员工，先去「设置 › 数字员工」建一个。" = "No digital employees yet. Create one in Settings › Digital Employees.";
 "还没有核对这条标准" = "This criterion has not been checked";
 "这一行要怎么改" = "What should change on this line?";
 "这个 diff 是空的" = "This diff is empty";
@@ -623,7 +569,6 @@
 "进展" = "Progress";
 "进度与工具" = "Progress & Tools";
 "进行中" = "In Progress";
-"干活中（%lld）" = "Working (%lld)";
 "连不上 Janus 服务：%@" = "Can't reach the Janus service: %@";
 "退出" = "Quit";
 "退出 Janus" = "Quit Janus";
@@ -631,7 +576,6 @@
 "退出回放（Esc）" = "Exit Replay (Esc)";
 "选择 Agent" = "Choose Agent";
 "选择一个 Skill 文件夹，或包含多个 Skill 的父文件夹" = "Choose a skill folder or a parent folder containing multiple skills";
-"选择文件夹…" = "Choose Folder…";
 "选择要附上的图片" = "Choose Images to Attach";
 "逐条验收：" = "Acceptance checklist:";
 "通过" = "Passed";
@@ -726,7 +670,6 @@
 "提交 %@" = "commit %@";
 "已合并到 %@" = "Merged into %@";
 "交付时合并到 %@" = "Merged into %@ on delivery";
-"继续执行？" = "Continue anyway?";
 "展开详情" = "Show Details";
 "新建" = "New";
 "来源中已删除" = "Removed upstream";
@@ -830,34 +773,17 @@
 "%@的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 %@ 里的文件不受影响。" = "The messages and logs of %1$@ are deleted for good; a live session stops. The files in the project %2$@ stay as they are.";
 "想让 %@ 做什么？" = "What should %@ do?";
 "先写下想做的事" = "Write what you want done first";
-"数字员工 · %@" = "Digital Employees · %@";
-"选 Agent" = "Choose Agent";
-"在这里对话" = "Chat Here";
-"在这个项目里开新对话" = "New Chat in This Project";
 "试聊" = "Try";
 "和 %@ 开一个对话试试" = "Try %@ in a chat";
 
-"新对话：和一个 Agent 或数字员工一对一聊（⌥⌘N）" = "New chat: talk one-on-one with an Agent or a digital employee (⌥⌘N)";
-"和 %@ 的对话%@，%@" = "Chat with %1$@%2$@, %3$@";
 "和 %@ 开始对话" = "Start a chat with %@";
 "正在打开" = "Opening";
 
 "开始对话" = "Start Chat";
 
-"这名数字员工" = "the digital employee";
-
-
-
-"所有团队，%lld 件待处理" = "All teams, %lld pending";
-
 "还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。" = "Runs or chats are still going. Quitting interrupts them; runs pick up on their own the next time Janus opens.";
 
-"任务记录会保留，在侧栏的「团队」里还能找到。" = "Its Run History is kept and can still be found under Team in the sidebar.";
-"已删除的团队" = "Deleted team";
-"团队已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个团队。" = "This team was deleted. The runs in its Run History can still be opened, continued, or deleted. To set a new goal here, create a team.";
 "%@（已删除）" = "%@ (deleted)";
-"已删除的团队，留下 %lld 个任务记录" = "Deleted team; %lld runs left in its Run History";
-
 
 /* A runtime line under each Agent: Janus keeps it up to date; the person only ever picks an older version. */
 "运行组件" = "Runtime";
@@ -916,7 +842,6 @@
 "派出的任务" = "Dispatched Runs";
 "删除值班「%@」？" = "Delete the Loop “%@”?";
 "值班没能开工" = "The Loop could not wake";
-"已删除的值班" = "Deleted Loop";
 "每小时" = "Every hour";
 
 "每天" = "Every day";
@@ -953,9 +878,6 @@
 "等你验收" = "Ready to Accept";
 "%lld 件事" = "%lld Items";
 "%lld 项" = "%lld items";
-"来自值班：%@" = "From Loop: %@";
-"共享资料 · %@" = "Shared Context · %@";
-"已保存共享资料" = "Shared context saved";
 "等空位" = "Waiting for a Seat";
 "你加的" = "Yours";
 "挡住的路径" = "Hidden Paths";
@@ -972,8 +894,6 @@
 "没有跑完" = "Did Not Finish";
 "（没有输出）" = "(No output)";
 "选择 Agent 不该看到的文件夹或文件" = "Choose the folders or files Agents should not see";
-"添加共享资料" = "Add Shared Context";
-"编辑共享资料" = "Edit Shared Context";
 
 /* Project memory: words shared with other pages */
 "删除记忆「%@」？" = "Delete the memory “%@”?";
@@ -984,10 +904,6 @@
 "%@ · %@ · %@" = "%1$@ · %2$@ · %3$@";
 "团队记忆" = "Team Memory";
 "%@怎么工作" = "How %@ Works";
-"你写的，只有你能改；Agent 不能直接写进来。" = "You write it and only you can change it; agents cannot write to it.";
-"每个任务开始时原样交给负责人和每个协作者，值班开工时也带上；和本次目标冲突时以目标为准。" = "Every run hands it as it is to the lead and every collaborator, and every Loop wake takes it along; when it disagrees with the goal, the goal wins.";
-"任务开始时就固定下来，之后的修改从下一个任务起生效。" = "A run keeps the version it started with; changes apply from the next run.";
-"负责人交付时会建议值得长期保留的新事实，你点「加入共享资料…」、确认保存后才写入。" = "When it delivers, the lead suggests new facts worth keeping; they are added only once you click Add to Shared Context… and save.";
 "整理中" = "Consolidating";
 "恢复" = "Bring Back";
 "历史版本…" = "History…";
@@ -1003,7 +919,6 @@
 "它改写的记忆回到整理之前，删掉的恢复，新写的移到「整理删掉的」。之后又被改过的记忆不动。" = "The memories it rewrote go back to how they were, the ones it removed come back, and the ones it wrote move to Removed by consolidation. Memories changed since are left alone.";
 "撤销" = "Undo";
 "现在整理" = "Consolidate Now";
-"展开全部（%lld）" = "Show All (%lld)";
 "类型" = "Kind";
 "标题" = "Title";
 "正文" = "Body";
@@ -1073,8 +988,6 @@
 "不用了" = "No Thanks";
 "查看并创建…" = "Review and Create…";
 "可以在对话里提议数字员工" = "Can propose digital employees in a chat";
-"按分组选…" = "Choose by Group…";
-"只启用这个分组里绑定了 Agent 的数字员工，其中能担任负责人的当负责人" = "Turn on only this group’s digital employees that have an Agent; one that can lead becomes the lead";
 "不知道怎么写职责和指令？和招聘顾问聊聊你要做的事，它帮你设计好，你确认后创建。" = "Not sure what Duty and Instructions to write? Tell the Recruiter what you need done; it designs them and you create the ones you approve.";
 "找招聘顾问" = "Ask the Recruiter";
 "自动更新 GitHub 来源" = "Auto-Update GitHub Sources";
@@ -1123,7 +1036,6 @@
 "已交付" = "Delivered";
 "负责人上岗中" = "Lead getting started";
 "和 %@ 的新对话" = "New chat with %@";
-"团队设置" = "Team Settings";
 "增加" = "Increase";
 "已复制" = "Copied";
 "打开子任务" = "Open subtask";
@@ -1134,13 +1046,8 @@
 "目标" = "Goal";
 "最初的目标" = "First goal";
 "显示更早的 %lld 条（还有 %lld 条）" = "Show %lld earlier (%lld more)";
-"超出 %lld 字，删掉一些再保存" = "Over %lld characters: cut some before saving";
-"所有团队的待处理 · %lld 件" = "Pending across all teams · %lld";
 "标题、摘要和正文都要写" = "Write a title, a summary and the note";
 "先勾选要创建的数字员工" = "Tick the digital employees to create first";
-"带上还没提交的改动吗？" = "Bring the Changes Not Committed Yet?";
-"带上这些改动" = "Bring These Changes";
-"不带，从最近的提交开始" = "Start from the Last Commit Only";
 "结果合并到哪里" = "Where the Result Goes";
 "代码" = "Code";
 "新任务" = "New Run";
@@ -1317,7 +1224,6 @@
 "移除…" = "Remove…";
 "通知中心里还没有通知" = "Notification Center has no notifications yet";
 "内容" = "Text";
-"删掉这条" = "Delete this";
 "隐私" = "Privacy";
 "%@ 同意的；撤回后管家停下" = "Agreed %@. Withdrawing stops the steward";
 "同意" = "Agree";
@@ -1341,17 +1247,12 @@
 "展开摘要" = "Expand the summary";
 "转交" = "Handoffs";
 "打开任务" = "Open run";
-"%@ 开的" = "Started by %@";
 "看" = "View";
 "看看" = "Review";
 "模型回了「%@」· %@" = "The model answered \"%1$@\" · %2$@";
 "没连上：%@" = "Couldn't reach it: %@";
 "正在试连… %@ 秒" = "Trying… %@ s";
 "时区" = "Time zone";
-"每日简报什么时候写" = "When the daily brief is written";
-"每天写一份" = "Write one every day";
-"简报同时发到" = "Also send the brief to";
-"值班按时间表开工、管家写简报，以及界面上的时间都按这个时区" = "Loops wake on their schedules, the steward writes its brief, and times are shown in this zone";
 "时间" = "Time";
 "按 Janus 的时区（%@）" = "In Janus's time zone (%@)";
 "删除「%@」？" = "Delete \"%@\"?";
@@ -1410,7 +1311,6 @@
 "改「%@」" = "Edit \"%@\"";
 "你的原话" = "Your words";
 "管家补充的背景" = "Background the steward added";
-"管家转来的：目标里有你的原话" = "Dispatched by the steward: the goal carries your words";
 "来自管家" = "From the steward";
 
 /* Feedback */
@@ -1431,7 +1331,6 @@
 "欢迎来到 Janus" = "Welcome to Janus";
 "接入 Agent" = "Connect an Agent";
 "你定目标，一支 Agent 团队替你干活。" = "You set the goal; a team of Agents does the work.";
-"和一个 Agent 或数字员工一对一聊" = "Talk one-on-one with an Agent or a digital employee";
 "还没做" = "To Do";
 "新手引导" = "Guide";
 "重新看一遍" = "Show Again";
@@ -1474,7 +1373,6 @@
 "服务器地址" = "Server Address";
 "要 https 地址，只有本机地址可以用 http。" = "An https address; only this Mac’s addresses may use http.";
 "第 %lld 步，共 %lld 步：%@" = "Step %lld of %lld: %@";
-"读什么" = "Reads";
 "改…" = "Change…";
 "收起跳过的" = "Hide Skipped";
 "看跳过的" = "Show Skipped";
@@ -1510,7 +1408,6 @@
 "正在收拾…" = "Tidying…";
 "全部执行" = "Run all";
 "执行选中的 %lld 项" = "Run the %lld selected";
-"这份收拾方案已经处理过了" = "This tidy plan was already handled";
 "已撤销，有几项没能放回：%@" = "Undone, but some couldn't be put back: %@";
 "没开始收拾" = "Couldn't start tidying";
 "没收拾成" = "Couldn't tidy";
@@ -1523,7 +1420,6 @@
 "读取运行组件失败" = "Couldn't Read the Runtimes";
 "没打开" = "Couldn't Open It";
 "导出失败" = "Export Failed";
-"创建失败" = "Couldn't Create It";
 "删除失败" = "Couldn't Delete It";
 "改时区失败" = "Couldn't Change the Time Zone";
 "读取设置失败" = "Couldn't Read the Settings";
@@ -1578,19 +1474,12 @@
 "用量" = "Usage";
 "关于" = "About";
 "关于你" = "About You";
-"Wiki「我」页的「做事的方式」「偏好」两节，每个任务和值班开始时交给负责人和每个协作者；本次目标、共享资料和你这次说的话优先。" = "The Ways of working and Preferences sections of your wiki page go to the lead and every collaborator when each run and Loop starts; the goal, the shared context and what you say now come first.";
-"管家只把你自己说过的话写进这两节；你在 Wiki 里能改能删。" = "The steward writes only what you said yourself into these sections; you can change or remove anything in the wiki.";
-"所有对话和团队的总开关在「设置 › 管家 › 隐私」。" = "The switch for every chat and team is in Settings › Steward › Privacy.";
-"这个团队的任务带上「关于你」" = "Give this team's runs About You";
 "管家记下你说的事" = "The steward notes what you said";
 "团队把它做完" = "A team gets it done";
 "你在收件箱里拍板" = "You decide in the Inbox";
 "两分钟看懂 Janus" = "Janus in two minutes";
 "用一份演示数据走一遍：你随口答应的一件事，怎样变成一支 Agent 团队交回来、经过验收的结果。演示不连模型、不花 token，也不碰你的任何东西，随时可以退出。" = "Walk through demo data: how something you promised in passing becomes an accepted result handed back by a team of agents. The demo connects to no model, spends no tokens, touches nothing of yours, and you can leave any time.";
-"Janus 有三块" = "Janus has three parts";
-"管家是只为你工作的助理；团队是一支分工协作的 Agent 团队；对话是你和一个 Agent 一对一。最上面的收件箱汇总所有等你处理的事。" = "The steward is an assistant that works only for you; a team is a group of agents splitting the work; a chat is you and one agent, one to one. The Inbox at the top gathers everything waiting for you.";
 "管家记得你答应过什么" = "The steward remembers what you promised";
-"你在 Claude Code 里答应过别人一件事。管家读到了，记成一条跟进，到期会提醒你，还看出这件事该交给哪个团队。" = "You promised someone something in Claude Code. The steward read it, noted it as a follow-up that reminds you when it's due, and saw which team should take it.";
 "一键交给团队" = "Hand it to a team";
 "管家已经把它写成了目标。点「派给 %@」，看一眼目标，再点「派出」。" = "The steward has already written it up as a goal. Click “Dispatch to %@”, look over the goal, then click “Dispatch”.";
 "负责人拆解目标" = "The lead breaks the goal down";
@@ -1600,13 +1489,11 @@
 "只有该你拍板的事才来找你" = "Only your calls come to you";
 "负责人能定的自己定，遇到只有你能回答的才问你。选一个选项，点「提交」。" = "The lead decides what it can and asks you only what only you can answer. Pick an option and click “Submit”.";
 "等你的事都在收件箱" = "Everything waiting for you is in the Inbox";
-"所有团队要你审批的、回答的、交付了等你验收的，都汇总在这里。" = "Approvals, questions and deliveries to accept from every team gather here.";
 "任务交付了" = "The run is delivered";
 "刚才那个目标做完了，等你验收。点开它。" = "That goal is done and waiting for you to accept it. Open it.";
 "每条验收标准都有证据" = "Every criterion comes with evidence";
 "交付卡片里，每条验收标准都附上了证据：跑过的测试、改过的文件。看过了点「验收」，任务就完成了；不满意就让负责人改。" = "In the delivery card, each acceptance criterion carries its evidence: the tests run, the files changed. Once you've looked, click “Accept” and the run is done; if it isn’t right, ask the lead to change it.";
 "这就是 Janus 的一圈" = "That's the Janus loop";
-"管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。想自己动手时，在「对话」里和一个 Agent 一对一。接下来配好你自己的 Agent，就能开始。" = "The steward notes what you said, a team gets it done and shows the evidence, and you decide in the Inbox. When you want to do it yourself, work one to one with an agent in Chat. Next, set up your own agents and you're ready.";
 "这个版本没有带演示" = "This version has no demo";
 "第 %lld 章 · %@" = "Chapter %lld · %@";
 "演示" = "Demo";
@@ -1618,10 +1505,8 @@
 "点亮起来的地方继续" = "Click the highlighted spot to go on";
 "观看演示" = "Watch the Demo";
 "看一次演示" = "Watch a Demo";
-"先看一次演示" = "Watch a Demo First";
 "先看看 Janus 怎么干活" = "First, see how Janus works";
 "两分钟，用演示数据走一遍：管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。不连模型，也不碰你的东西。" = "Two minutes on demo data: the steward notes what you said, a team gets it done and shows the evidence, and you decide in the Inbox. No model, and nothing of yours is touched.";
-"读取任务列表失败" = "Couldn't Read the Task Lists";
 "读取任务记录失败" = "Couldn't Read the Task History";
 "读取值班失败" = "Couldn't Read the Loops";
 "读取整理的改动失败" = "Couldn't Read the Consolidation's Changes";
