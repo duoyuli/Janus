@@ -40,7 +40,9 @@ async fn a_chat_asks_and_goes_on_on_another_agent() {
     act(&h, &id, say("还有别的吗"));
     wait_until(&h.solos, &id, "it asks", |e| has(e, "quota.ran_out")).await;
     assert_eq!(status(&h.solos, &id), "failed");
-    assert!(stored_agent(&h, "fake")["outOfQuotaAt"].is_i64());
+    // Kept with the Agent right after it asks.
+    let kept = || stored_agent(&h, "fake")["outOfQuotaAt"].is_i64();
+    assert!(settle(&h.solos, Duration::from_secs(20), kept).await);
     // Only an Agent there is can take it over, and only the wait it has is settled.
     assert!(answer(&h, &id, json!({ "to": "fake" })).await.is_err());
     assert!(answer(&h, &id, json!({ "to": "other", "key": "nope" })).await.is_err());
