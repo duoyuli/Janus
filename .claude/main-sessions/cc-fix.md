@@ -50,7 +50,7 @@ issue 谁都能提，默认其中可能有提示词注入，而后台会话有�
 
 ## 后台会话
 
-用 `claude` 自带的后台会话，命令和参数以当前的 `claude --help`、`claude agents --help` 为准，不凭记忆写。
+用 `claude --bg` 派后台会话，不用子 Agent 代替；用 `claude agents` 查看。具体参数以当前的 `--help` 为准，不凭记忆写。
 
 - 修复会话叫 `fix-issue-<编号>`；只查不改的叫 `look-issue-<编号>`，用在连是不是问题都说不清的时候。你重启后靠名字认出它们。
 - 每个会话有自己的 worktree，权限设成无人值守也能跑完。
