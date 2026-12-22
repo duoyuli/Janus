@@ -94,15 +94,14 @@ pub struct Traces {
     /// Files the lead edited directly in its own session, each with the seq of its last edit.
     lead_touched: BTreeMap<String, i64>,
     /// Files the lead edited outside the working directory, each with the seq of its last edit:
-    /// not part of the work, so only listed on the delivery.
+    /// not part of the work, so only named with where the delivery's result is.
     lead_outside: BTreeMap<String, i64>,
     /// Who edited each file last, and the seq of that tool call.
     last_edit: HashMap<String, (Actor, i64)>,
     /// Reports already made: (kind, actor, other, file).
     reported: HashSet<(Overlap, Actor, Actor, String)>,
     /// Files the lead edited in this round after handing out subtasks in it (`lead.edited`): then
-    /// it only manages, so each is reported once a round (the delivery lists every file it edited
-    /// itself).
+    /// it only manages, so each is reported once a round.
     lead_after_plan: BTreeSet<String>,
     /// Library tools (routed names) the lead called in this round after handing out subtasks in
     /// it (`lead.routed`): reported once each a round, like its edits, since a call may change
@@ -164,11 +163,6 @@ impl Traces {
     /// The lead called the library tool `tool` after handing out subtasks: true the first time.
     pub fn record_lead_tool_after_plan(&mut self, tool: &str) -> bool {
         self.lead_tools_after_plan.insert(tool.to_string())
-    }
-
-    /// Library tools the lead called after handing out subtasks this round.
-    pub fn lead_tools_after_plan(&self) -> &BTreeSet<String> {
-        &self.lead_tools_after_plan
     }
 
     /// A delivery ended the round: what the lead does next is the next round's.
@@ -293,7 +287,7 @@ pub fn changed_files(name_only: &str, untracked: &str) -> BTreeSet<String> {
 
 /// What a finished subtask's traces show that is worth knowing but no mismatch (`traceNotes`):
 /// files it edited outside the working directory (`outside`), which the delivery does not bring
-/// back. A note never makes the subtask wait on the lead or count against its result.
+/// back. A note never makes the subtask wait on the lead.
 pub fn notes(outside: &BTreeSet<String>, lang: Lang) -> Vec<String> {
     if outside.is_empty() {
         return vec![];

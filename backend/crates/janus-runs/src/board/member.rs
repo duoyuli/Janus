@@ -6,8 +6,6 @@
 use crate::Runs;
 use crate::board::tools::no_subtask;
 use crate::board::tools::*;
-use crate::orchestrator::prompts::result_from_json;
-use crate::orchestrator::prompts::*;
 use crate::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
@@ -16,7 +14,6 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::run::event_data::BoardPostKind;
-use janus_model::run::evidence::Check;
 use janus_model::run::issues::Found;
 use janus_model::run::subtasks::SubtaskDef;
 use serde_json::Value;
@@ -25,14 +22,33 @@ use serde_json::json;
 /// What a collaborator's session handed in during its attempt, kept until the turn ends.
 #[derive(Clone, Debug)]
 pub enum Handed {
-    /// Its result; `warned` once Janus told it a criterion is unmet and it may hand in once more,
-    /// `again` when Janus told it so on taking this one; `at` when it was taken.
-    Result { attempt: String, result: SubtaskResult, warned: bool, again: bool, at: std::time::Instant },
+    /// Its result; `at` when it was taken.
+    Result { attempt: String, result: HandedIn, at: std::time::Instant },
     /// A question for the lead; `split` when a split proposal went with it this turn (such a
     /// pause does not count against the questions an attempt may ask).
     Question { attempt: String, question: Question, split: bool },
     /// What a critique came to (`janus.report_issues`); `at` when it was taken.
     Critique { attempt: String, report: Report, at: std::time::Instant },
+}
+
+/// A result as `janus.submit` takes it: what whoever goes on from it has to know, in the
+/// assignee's words, and what it did not do or could not check, for the run's issues.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HandedIn {
+    pub summary: String,
+    pub unresolved: Vec<Found>,
+}
+
+impl HandedIn {
+    /// What stands for the result of a subtask the person ended before its agent handed one in: it
+    /// says so and nothing more (the reply is not read for one).
+    pub fn person_ended(lang: Lang) -> HandedIn {
+        let summary = lang.pick(
+            "用户在会话里直接结束了这个子任务，Agent 没有交结果；做到哪里以工作目录里的现状为准",
+            "The user ended this subtask in its session before the agent handed in a result; what is in the working directory now is what was done",
+        );
+        HandedIn { summary: summary.into(), unresolved: vec![] }
+    }
 }
 
 /// What whoever critiqued the work found: the new issues, and which of the earlier ones are gone.
@@ -90,66 +106,50 @@ impl Runs {
         }
     }
 
-    /// `janus.submit`: take the subtask's result. One that leaves out a criterion, gives no
-    /// evidence, names a method that does not exist or has too long a handoff goes back with every
-    /// problem; one that reports a criterion unmet is kept, and the first time the agent hears it
-    /// may fix it and hand in once more.
+    /// `janus.submit`: take the subtask's result: a paragraph on it, and what is left
+    /// unresolved, each with its basis. Handed in without the paragraph, too long, or with something unresolved
+    /// that rests on nothing, it goes back with every problem.
     // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     pub fn board_submit(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let (attempt, def) = self.running(run, subtask)?;
-        let mut result = result_from_json(args);
-        // The checks answer the criteria in order: each is named by the criterion it answers.
-        for (c, criterion) in result.checks.iter_mut().zip(&def.accept) {
-            c.criterion = criterion.clone();
-        }
-        // What is wrong with its form: every criterion answered with evidence and a known method.
-        // A criterion reported unmet is not a problem of form.
-        let as_formed: Vec<Check> = result.checks.iter().map(|c| Check { passed: true, ..c.clone() }).collect();
-        let mut malformed = janus_model::run::evidence::gaps(&def.accept, &result.summary, &as_formed, lang);
-        let handoff = args["handoff"].as_str().map_or(0, |h| h.trim().chars().count());
-        if handoff > HANDOFF_LIMIT {
-            malformed.push(tr!(
+        let (attempt, _) = self.running(run, subtask)?;
+        let summary = args["summary"].as_str().unwrap_or("").trim().to_string();
+        let mut wrong = vec![];
+        let length = summary.chars().count();
+        if length == 0 {
+            wrong.push(lang.pick("summary 不能为空", "summary cannot be empty").to_string());
+        } else if length > SUMMARY_MAX_CHARS {
+            wrong.push(tr!(
                 lang,
-                "handoff 有 {handoff} 个字符，最多 {HANDOFF_LIMIT} 个：只留下游要用的",
-                "handoff is {handoff} characters long, at most {HANDOFF_LIMIT}: keep what downstream needs"
+                "summary 有 {length} 个字符，最多 {SUMMARY_MAX_CHARS} 个：长内容写进文件，这里给出路径",
+                "summary is {length} characters long, at most {SUMMARY_MAX_CHARS}: put long content in a file and give its path here"
             ));
         }
-        let unmet: Vec<&str> =
-            def.accept.iter().zip(&result.checks).filter(|(_, c)| !c.passed).map(|(a, _)| a.as_str()).collect();
-        if !malformed.is_empty() {
-            let list = malformed.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n");
+        let mut unresolved = match &args["unresolved"] {
+            Value::Null => vec![],
+            given => Found::read(given, "unresolved", lang).unwrap_or_else(|errors| {
+                wrong.extend(errors);
+                vec![]
+            }),
+        };
+        if !wrong.is_empty() {
+            let list = wrong.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n");
             return Err(tr!(lang, "结果没有收下：\n{list}", "The result was not taken:\n{list}"));
         }
-        let mut st = run.hub.st.lock().unwrap();
-        let before = st.handed.get(subtask).filter(|h| h.attempt() == attempt);
-        let warned_before = matches!(before, Some(Handed::Result { warned: true, .. }));
-        // A result after a question in the same turn: the agent settled it itself.
-        let dropped = matches!(before, Some(Handed::Question { .. }));
-        let warn = !unmet.is_empty() && !warned_before;
+        unresolved.iter_mut().for_each(|f| f.subtask = Some(subtask.to_string()));
         let taken = Handed::Result {
-            attempt,
-            result,
-            warned: warned_before || warn,
-            again: warn,
+            attempt: attempt.clone(),
+            result: HandedIn { summary, unresolved },
             at: std::time::Instant::now(),
         };
-        st.handed.insert(subtask.to_string(), taken);
-        drop(st);
-        let dropped = if dropped {
-            lang.pick("之前的提问不再转给负责人。", " Your earlier question no longer goes to the lead.")
-        } else {
-            ""
-        };
-        if warn {
-            let list = unmet.iter().map(|u| format!("- {u}")).collect::<Vec<_>>().join("\n");
-            return Ok(tr!(
-                lang,
-                "已收下，但这些标准你写了没达到：\n{list}\n能修好就修好再交一次，否则结束这一轮。{dropped}",
-                "Taken, but you reported these criteria as not met:\n{list}\nFix them and hand in once more if you can; otherwise end your turn.{dropped}"
-            ));
+        let before = run.hub.st.lock().unwrap().handed.insert(subtask.to_string(), taken);
+        // A result after a question in the same turn: the agent settled it itself.
+        Ok(match before.filter(|h| h.attempt() == attempt) {
+            Some(Handed::Question { .. }) => lang
+                .pick("已收下。之前的提问不再转给负责人。", "Taken. Your earlier question no longer goes to the lead."),
+            _ => lang.pick("已收下。", "Taken."),
         }
-        Ok(tr!(lang, "已收下。{dropped}", "Taken.{dropped}"))
+        .into())
     }
 
     /// `janus.ask`: a question for the lead. It goes to the lead when the turn ends; the answer
@@ -166,8 +166,8 @@ impl Runs {
         {
             return Err(lang
                 .pick(
-                    "这一轮你已经交了结果，不能再提问。还要负责人决定的事写进结果的 risks，再用 janus.submit 交一次（替换这一份），负责人会看到。",
-                    "You already handed in a result this turn, so you cannot ask now. Put what still needs the lead's decision in the result's risks and hand it in again with janus.submit (it replaces this one); the lead will see it.",
+                    "这一轮你已经交了结果，不能再提问。还要负责人决定的事写进结果的 unresolved，再用 janus.submit 交一次（替换这一份），负责人会看到。",
+                    "You already handed in a result this turn, so you cannot ask now. Put what still needs the lead's decision in the result's unresolved and hand it in again with janus.submit (it replaces this one); the lead will see it.",
                 )
                 .into());
         }

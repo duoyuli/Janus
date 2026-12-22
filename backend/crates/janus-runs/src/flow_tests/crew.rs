@@ -196,8 +196,12 @@ async fn a_delivery_names_what_nobody_took_on() {
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
     assert_eq!(data_of(&evs, "run.delivery_held")[0]["subtasks"], json!(["T1"]));
-    let risks = data_of(&evs, "run.delivered")[0]["risks"].to_string();
-    assert!(risks.contains("T1：做它的人离开了队伍，没有另派") && risks.contains("T2：没有执行"), "{risks}");
+    let not_done = data_of(&evs, "run.delivered")[0]["notDone"].clone();
+    assert_eq!(
+        not_done.as_array().unwrap().iter().map(|n| (&n["subtask"], &n["nobody"])).collect::<Vec<_>>(),
+        [(&json!("T1"), &json!(true)), (&json!("T2"), &Value::Null)],
+        "{not_done}"
+    );
     // The lead rests after the delivery: it reads of a new team with the person's next message.
     lead_idle(&h.runs, &run).await;
     change(&h.runs, &run, people("lead", &["m2", "m3"])).await.unwrap();

@@ -45,10 +45,8 @@ async fn work_after_acceptance_is_delivered_again() {
     // T1 only had a note since the first, so it is not in it.
     let second =
         events(&h.runs, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
-    assert_eq!(second["acceptance"], json!([]), "{second}");
-    assert_eq!(second["evidence"], json!([]), "{second}");
+    assert_eq!(second["notDone"], json!([]), "{second}");
     assert_eq!(second["changed"], json!(["extra.md"]), "{second}");
-    assert_eq!(second["leadEdits"], json!(["extra.md"]), "{second}");
     act(&h, &run, json!({ "type": "accept" }));
     assert!(h.repo.join("extra.md").exists(), "accepting brings the follow-up's file back");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -150,7 +148,6 @@ async fn work_after_delivery_outside_git_is_delivered_again() {
     .await;
     let second =
         events(&h.runs, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
-    assert_eq!(second["leadEdits"], json!(["extra.md"]), "{second}");
     assert_eq!(second["changed"], json!(["extra.md"]), "{second}");
     assert_eq!(second["merge"]["state"], "in_place", "{second}");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -233,30 +230,6 @@ async fn accepting_a_stored_delivery_withdraws_its_questions() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The round's last subtask was cancelled by the lead and left no reply: the delivery still carries
-/// the newest reply of the round instead of no deliverable at all.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_cancelled_last_subtask_leaves_the_newest_reply_delivered() {
-    let h = harness(
-        "deliver-cancelled",
-        &[("lead", false), ("m1", false), ("m2", false)],
-        json!({ "T1": ["ok"], "T2": ["hold:go"] }),
-    );
-    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
-    wait_until(&h.runs, &run, "T2 started", |e| subtask_event(e, "attempt.started", "T2")).await;
-    let (cancelled, err) =
-        tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T2"], "reason": "换个做法" })).await;
-    assert!(!err, "{cancelled}");
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let evs = events(&h.runs, &run);
-    let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
-    let names: Vec<&str> = d["deliverables"].as_array().unwrap().iter().filter_map(|a| a["name"].as_str()).collect();
-    assert!(names.iter().any(|n| n.starts_with("T1-") && n.ends_with("-report.md")), "{names:?}");
-    std::fs::write(h.dir.join("fake/go"), "").unwrap();
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
 /// A round after delivery in which the lead hands out more work: the subtask finishing while the
 /// lead is still in its turn delivers nothing (the last report is not this round's); the round is
 /// delivered once, when the lead ends its turn (TA-01).
@@ -290,11 +263,6 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
     wait_status(&h.runs, &run, "delivered").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(deliveries(&h, &run), 2, "delivered once");
-    let second =
-        events(&h.runs, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
-    let subtasks: Vec<&str> =
-        second["acceptance"].as_array().unwrap().iter().filter_map(|a| a["subtask"].as_str()).collect();
-    assert_eq!(subtasks, ["T2"], "{second}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

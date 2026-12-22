@@ -120,7 +120,7 @@
       );
       let body;
       if (n.kind === "form") {
-        body = h("dl", { class: "fields" }, Object.entries(n.data && typeof n.data === "object" ? n.data : { "": n.data }).map(([k, v]) => [h("dt", {}, k), h("dd", {}, typeof v === "string" ? v : JSON.stringify(v))]));
+        body = h("dl", { class: "fields" }, Object.entries(n.data && typeof n.data === "object" ? n.data : { "": n.data }).map(([k, v]) => [h("dt", {}, k), h("dd", {}, [v].flat().map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" · "))]));
       } else {
         body = h("textarea", { placeholder: T.commentPlaceholder, "data-comment": String(n.id), oninput: (e) => ((n.text = e.target.value), keep(), counts()) });
         body.value = n.text || "";

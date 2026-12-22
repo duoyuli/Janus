@@ -17,7 +17,7 @@ use janus_base::tr;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::run::event_data::{ReopenReason, failures_in};
+use janus_model::run::event_data::ReopenReason;
 use janus_model::run::issues::Issue;
 use janus_session::watch::StallReason;
 use serde::Serialize;
@@ -31,7 +31,7 @@ janus_base::wire_enum! {
         Dispatch = "dispatch",
         /// An attempt at a subtask started.
         Start = "start",
-        /// A subtask's result (`checks` by its seq), or what a critique found.
+        /// A subtask's result, or what a critique found.
         Result = "result",
         /// A subtask failed, or an attempt at it did.
         Failed = "failed",
@@ -246,6 +246,11 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 EventKind::CritiqueOpened => l.pick("安排挑错", "Asks for a critique").into(),
                 _ => tr!(l, "派了 {n} 件事", "Dispatched {n}"),
             };
+            let changed = texts(&d["changed"]);
+            if !changed.is_empty() {
+                let changed = changed.join(w.and());
+                p.lines.push(tr!(l, "这之前改过：{changed}", "Changed before it: {changed}"));
+            }
         }
         EventKind::AttemptStarted => {
             let t = st.subtask(&id)?;
@@ -268,13 +273,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.kind = PostKind::Failed;
             p.by = Actor::Janus;
             let n = e.attempt.unwrap_or(1);
-            p.text = match failures_in(d)[..] {
-                [] => tr!(l, "第 {n} 次没做成：{}", "Attempt {n} did not finish: {}", clip(&text(&d["error"]), 200)),
-                _ => l
-                    .pick("交上来的结果没有达到验收标准", "The result handed in does not meet its acceptance criteria")
-                    .into(),
-            };
-            p.lines = texts(&d["failures"]);
+            p.text = tr!(l, "第 {n} 次没做成：{}", "Attempt {n} did not finish: {}", clip(&text(&d["error"]), 200));
             p.tone = Some(Tone::Amber);
             subtask.as_ref()?;
         }
@@ -306,38 +305,18 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.by = Actor::of(&t.member);
             p.group = true;
             p.text = text(&d["summary"]);
-            let accepted_by_lead = janus_model::record::actor::named(&d["acceptedBy"]) == Some(Actor::Lead);
-            (p.title, p.tone) = match accepted_by_lead {
-                true => (l.pick("负责人接受了结果", "The lead took the result").into(), Some(Tone::Amber)),
-                false => (l.pick("交了结果", "Handed in").into(), Some(Tone::Green)),
-            };
-            if accepted_by_lead {
-                p.by = Actor::Lead;
-                p.text = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-            }
-            let handoff = text(&d["handoff"]);
-            if !handoff.is_empty() {
-                p.lines.push(tr!(l, "交接给下游：{handoff}", "For downstream: {handoff}"));
-            }
-            for r in texts(&d["risks"]) {
-                p.lines.push(tr!(l, "风险：{r}", "Risk: {r}"));
-            }
+            (p.title, p.tone) = (l.pick("交了结果", "Handed in").into(), Some(Tone::Green));
             for g in texts(&d["traceGaps"]) {
                 p.lines.push(tr!(l, "对不上：{g}", "Mismatch: {g}"));
             }
             p.lines.extend(texts(&d["traceNotes"]));
-            p.meta = checks_line(list(&d["checks"]), w);
         }
         EventKind::SubtaskFailed => {
             p.kind = PostKind::Failed;
             p.by = Actor::Janus;
             p.group = true;
             p.tone = Some(Tone::Red);
-            p.text = if d["reason"] == janus_model::run::event_data::FailReason::Verification.as_str() {
-                tr!(l, "{id} 没通过验收，不会自动重试", "{id} failed its acceptance and will not be retried")
-            } else {
-                tr!(l, "{id} 失败了：{}", "{id} failed: {}", clip(&text(&d["error"]), 200))
-            };
+            p.text = tr!(l, "{id} 失败了：{}", "{id} failed: {}", clip(&text(&d["error"]), 200));
             subtask.as_ref()?;
         }
         EventKind::SubtaskReopened => {
@@ -610,35 +589,6 @@ fn scope(st: &RunState, id: &str, w: &Words) -> String {
     parts.join(" · ")
 }
 
-/// A result's acceptance in a line: how many criteria passed, and by which methods.
-fn checks_line(checks: &[Value], w: &Words) -> String {
-    let l = w.lang;
-    if checks.is_empty() {
-        return String::new();
-    }
-    let n = checks.len();
-    let ok = checks.iter().filter(|c| truthy(&c["passed"])).count();
-    let mut counts: Vec<(&str, usize)> = vec![];
-    for c in checks {
-        let m = c["method"].as_str().unwrap_or("");
-        let label = match m {
-            "test" => l.pick("测试", "test"),
-            "command" => l.pick("命令", "command"),
-            "inspection" => l.pick("检查", "inspection"),
-            "reasoning" => l.pick("推理", "reasoning"),
-            "unverified" => l.pick("未核实", "unverified"),
-            _ => continue,
-        };
-        match counts.iter_mut().find(|(k, _)| *k == label) {
-            Some(x) => x.1 += 1,
-            None => counts.push((label, 1)),
-        }
-    }
-    let methods: Vec<String> = counts.iter().map(|(k, c)| tr!(l, "{k} {c} 条", "{c} {k}")).collect();
-    let head = tr!(l, "验收 {ok}/{n}", "Criteria {ok}/{n}");
-    if methods.is_empty() { head } else { format!("{head} · {}", methods.join(w.and())) }
-}
-
 /// What a stall report says about `who`.
 fn stalled(who: &str, d: &Value, w: &Words) -> String {
     let l = w.lang;
@@ -724,18 +674,16 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
 }
 
 /// In the summary, a result or what a critique found in the lead's conversation shows its title, the opening
-/// of what it says (`summary`) and its numbers; its checks, handoffs and risks wait until the person
-/// opens it. `checked`:
-/// the post's event carries checks.
+/// of what it says (`summary`); the rest waits until the person opens it.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
-pub(super) fn summarize_results(rows: &mut [Row], checked: impl Fn(i64) -> bool) {
+pub(super) fn summarize_results(rows: &mut [Row]) {
     for r in rows {
         let Row::Post { post, summary, open, .. } = r else { continue };
         if post.kind != PostKind::Result {
             continue;
         }
         *summary = janus_base::text::excerpt(&post.text, super::turns::SUMMARY_CHARS);
-        if summary.is_some() || !post.lines.is_empty() || checked(post.seq) {
+        if summary.is_some() || !post.lines.is_empty() {
             *open = Some(false);
         }
     }

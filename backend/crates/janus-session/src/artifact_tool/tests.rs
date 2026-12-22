@@ -1,4 +1,5 @@
 use super::*;
+use janus_model::record::LogOwner;
 
 fn comments(v: Value) -> Vec<PageComment> {
     serde_json::from_value(v).unwrap()
@@ -13,7 +14,9 @@ fn the_comments_are_one_message_saying_where_each_is() {
         { "kind": "comment", "text": "配色太暗" },
         { "kind": "form", "label": "报名", "data": { "name": "张三", "days": ["一", "三"] } }
     ]));
-    let said = comments_message("季度报告", "a0123456789abcdef", 1, &batch, Lang::Zh);
+    let by = |who: Actor| ev(EventKind::ArtifactPublished, who, "").into_event("r1", LogOwner::Run);
+    let whose = whose_page(&by(Actor::Lead), "季度报告", "a0123456789abcdef", 1, Lang::Zh);
+    let said = comments_message(&whose, &batch, Lang::Zh);
     assert_eq!(
         said,
         "用户在你发布的 Artifact「季度报告」（a0123456789abcdef v1）的页面上发来 2 条评论和 1 份表单：\n\n\
@@ -22,12 +25,15 @@ fn the_comments_are_one_message_saying_where_each_is() {
          表单「报名」\n```json\n{\n  \"name\": \"张三\",\n  \"days\": [\n    \"一\",\n    \"三\"\n  ]\n}\n```"
     );
     let form = comments(json!([{ "kind": "form", "data": { "pick": "B" } }]));
-    let said = comments_message("Plan", "a0123456789abcdef", 2, &form, Lang::En);
+    let whose = whose_page(&by(Actor::Lead), "Plan", "a0123456789abcdef", 2, Lang::En);
+    let said = comments_message(&whose, &form, Lang::En);
     assert!(
         said.starts_with("The person sent 1 form(s) from the page of the artifact you published, \"Plan\""),
         "{said}"
     );
     assert!(said.contains("\n\nForm\n```json"), "{said}");
+    let whose = whose_page(&by(Actor::Janus), "没解决的问题", "a0123456789abcdef", 1, Lang::Zh);
+    assert_eq!(whose, " Janus 列的「没解决的问题」（a0123456789abcdef v1）上", "not the lead's own page");
 }
 
 /// What a batch may not be: empty, too many, an empty or too long comment, a form too big.

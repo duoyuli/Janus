@@ -10,6 +10,7 @@ pub mod loops;
 pub mod memories;
 pub mod projects;
 mod projects_steward;
+pub mod results;
 pub mod runs;
 pub mod settings;
 pub mod steward;

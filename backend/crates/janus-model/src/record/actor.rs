@@ -54,7 +54,7 @@ impl Actor {
     }
 }
 
-/// Who a field of an event's data names (`acceptedBy`, `from`), when it names anyone.
+/// Who a field of an event's data names (`by`, `from`), when it names anyone.
 pub fn named(v: &serde_json::Value) -> Option<Actor> {
     v.as_str().map(Actor::of)
 }

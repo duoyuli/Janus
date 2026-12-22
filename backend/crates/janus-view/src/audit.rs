@@ -1,5 +1,5 @@
 //! The audit page's system rules, checked over the whole log: at most one attempt of a subtask at a
-//! time, retries numbered in order, subtask states changed only by Janus, results and evidence before
+//! time, retries numbered in order, subtask states changed only by Janus, a result handed in before
 //! completion, a question with something to answer. Counted event by event.
 
 use super::words::Words;
@@ -32,7 +32,6 @@ pub(super) struct AuditFold {
     /// `subtask#attempt` of every submitted result.
     submitted: HashSet<String>,
     overlap: usize,
-    no_evidence: usize,
     unsubmitted: usize,
     bad_question: usize,
     bad_actor: usize,
@@ -66,14 +65,7 @@ impl AuditFold {
             EventKind::SubtaskSucceeded => {
                 self.active.remove(&subtask);
                 self.succeeded += 1;
-                // Evidence is given per criterion (`checks[].evidence`); the list beside them is
-                // only what belongs to no single criterion.
-                let evidence =
-                    !list(&d["evidence"]).is_empty() || list(&d["checks"]).iter().any(|c| truthy(&c["evidence"]));
-                if !truthy(&d["summary"]) || !evidence {
-                    self.no_evidence += 1;
-                }
-                if !self.submitted.contains(&format!("{subtask}#{n}")) {
+                if !truthy(&d["summary"]) || !self.submitted.contains(&format!("{subtask}#{n}")) {
                     self.unsubmitted += 1;
                 }
             }
@@ -124,8 +116,8 @@ impl AuditFold {
                 l.pick("Agent 只提交进度与结果", "Agents submit progress and results").into(),
             ),
             rule(
-                l.pick("标记完成前已提交结构化结果和证据", "Structured results and evidence precede completion"),
-                self.no_evidence == 0 && self.unsubmitted == 0,
+                l.pick("标记完成前已交过结果", "A result is handed in before completion"),
+                self.unsubmitted == 0,
                 tr!(l, "{succeeded} 次完成", "Completions: {succeeded}"),
             ),
             rule(

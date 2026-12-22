@@ -9,7 +9,7 @@ fn held(evs: &[Event]) -> Vec<&Event> {
 }
 
 /// The lead ends its goal with a failed subtask on the board: it is told once, and when it ends
-/// again the round is delivered with it as a risk, its reply to the word as the report.
+/// again the round is delivered with it listed, its reply to the word as the report.
 #[tokio::test]
 async fn failures_left_alone_are_told_to_the_lead_once() {
     let h = harness("unresolved-told", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "work-fail"] }));
@@ -34,14 +34,13 @@ async fn failures_left_alone_are_told_to_the_lead_once() {
         .and_then(|e| e.data.as_ref()?["text"].as_str().map(str::to_owned))
         .unwrap_or_default();
     assert!(word.contains("T1「T1」：失败了"), "{word}");
-    assert!(word.contains("作为风险列在交付里") && !word.contains("janus.retry"), "{word}");
+    assert!(word.contains("它们会原样列给用户") && !word.contains("janus.retry"), "{word}");
     assert_eq!(h.calls().lines().filter(|l| *l == "delivery check").count(), 1, "{}", h.calls());
 
-    // The reply to it is the report; what is still unresolved is a risk.
+    // The reply to it is the report; what was not done is listed.
     let d = evs[delivered].data.clone().unwrap();
     assert!(d["headline"].as_str().unwrap().contains("核对过了"), "{d}");
-    let risks = d["risks"].to_string();
-    assert!(risks.contains("T1：失败，没有交付结果"), "{risks}");
+    assert_eq!(d["notDone"], json!([{ "subtask": "T1", "title": "T1", "status": "failed" }]));
     h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -70,7 +69,7 @@ async fn a_lead_told_before_delivery_can_send_the_work_back() {
     assert_eq!(held(&evs).len(), 1);
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert!(d["headline"].as_str().unwrap().contains("返工后完成"), "{d}");
-    assert!(!d["risks"].to_string().contains("T1："), "{d}");
+    assert_eq!(d["notDone"], json!([]), "{d}");
     h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -94,11 +93,8 @@ async fn a_restart_does_not_tell_the_lead_again() {
     let evs = events(&runs2, &run);
     assert_eq!(held(&evs).len(), 1, "told once across the restart");
     assert_eq!(h.calls().lines().filter(|l| *l == "delivery check").count(), 1, "{}", h.calls());
-    assert!(
-        evs.iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.as_ref().unwrap()["risks"]
-            .to_string()
-            .contains("T1：失败")
-    );
+    let d = evs.iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.as_ref().unwrap();
+    assert_eq!(d["notDone"][0]["subtask"], "T1");
     runs2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -206,20 +202,20 @@ async fn a_later_round_hears_what_still_holds_the_result() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// After a held delivery the lead accepts the failed subtask's result: what waited on it runs then
+/// After a held delivery the lead has the failed subtask tried again: what waited on it runs then
 /// (nothing else would start it), and the next delivery brings the result back.
 #[tokio::test(flavor = "multi_thread")]
-async fn accepting_a_failed_result_after_delivery_runs_what_waited_on_it() {
+async fn a_failed_subtask_retried_after_delivery_runs_what_waited_on_it() {
     let h = harness(
-        "unresolved-accept-late",
+        "unresolved-retry-late",
         &[("lead", false), ("m1", true), ("m2", true)],
-        json!({ "T0": ["write:t0.md"], "T1": ["unmet"], "T2": ["write:t2.md"] }),
+        json!({ "T0": ["write:t0.md"], "T1": ["fail", "work-fail", "ok"], "T2": ["write:t2.md"] }),
     );
     let run = start(
         &h,
         json!([
             subtask("T0", "m2", json!({})),
-            subtask("T1", "m1", json!({ "accept": ["页面能打开"] })),
+            subtask("T1", "m1", json!({})),
             subtask("T2", "m1", json!({ "deps": ["T1"] })),
         ]),
     )
@@ -233,16 +229,9 @@ async fn accepting_a_failed_result_after_delivery_runs_what_waited_on_it() {
     let first = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     assert_eq!(merge_of(&first).0, "held", "{first}");
 
-    let (text, err) = tool(
-        &h.runs,
-        &run,
-        "lead",
-        "amend",
-        json!({ "subtask": "T1", "text": "我打开过页面，可以用", "accept": true }),
-    )
-    .await;
+    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
     assert!(!err, "{text}");
-    wait_until(&h.runs, &run, "T2 after the accept", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    wait_until(&h.runs, &run, "T2 after the retry", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     wait_until(&h.runs, &run, "delivered again", |e| {
         e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
     })
@@ -281,8 +270,8 @@ async fn a_subtask_cancelled_with_a_reason_is_listed_and_holds_nothing() {
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert_eq!(merge_of(&d).0, "merged", "{d}");
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
-    let risks = d["risks"].to_string();
-    assert!(risks.contains("T2：被负责人取消") && risks.contains("理由：用户不要这一页了"), "{risks}");
+    let listed = &d["notDone"][0];
+    assert_eq!((&listed["subtask"], &listed["reason"]), (&json!("T2"), &json!("用户不要这一页了")), "{d}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

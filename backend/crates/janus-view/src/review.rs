@@ -1,13 +1,13 @@
 //! Reviewing a delivery: where the run stands after its latest one (`ReviewStage`), what in it
-//! the person should look at before accepting (`Signal`), and what they asked for in its round.
+//! is still to settle (what is not resolved, the decisions left to the person), and what accepting does.
 
-use super::{DeliveryView, RequestKind, RunInfo, RunState, SessionTurn, list, text, texts};
+use super::{DeliveryView, RequestKind, RunInfo, RunState, SessionTurn, list, texts};
 use janus_base::pill::Tone;
 use janus_model::record::status::RecordStatus;
-use janus_model::run::critique::{self, Missing};
+use janus_model::run::critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::status::MergeState;
-use janus_model::run::unfinished::Unfinished;
+use janus_model::run::unfinished::{NotDone, Unfinished};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -36,76 +36,6 @@ janus_base::wire_enum! {
     }
 }
 
-janus_base::wire_enum! {
-    /// One thing in a delivery the person should look at.
-    pub enum SignalKind {
-        /// A question the lead leaves for the person (`text`).
-        Decision = "decision",
-        /// A risk Janus found (`text`, about `subtask` if any).
-        Risk = "risk",
-        /// `count` acceptance criteria of `subtask` did not pass.
-        FailedChecks = "failed_checks",
-        /// `subtask`'s result disagrees with the working directory in `count` places (`lines`).
-        TraceGaps = "trace_gaps",
-        /// Something found wrong that is still so (`text`, about `subtask` if any), with why the lead
-        /// leaves it when it does.
-        Issue = "issue",
-        /// Nobody critiqued the result, or not after its last change (`text`).
-        NotCritiqued = "not_critiqued",
-        /// Those who critiqued it run on the same kind of Agent as those who did the work.
-        SameKind = "same_kind",
-        /// The lead changed `count` files itself (`lines`): no subtask's acceptance covers them.
-        LeadEdits = "lead_edits",
-        /// What `subtask`'s traces showed that is no mismatch (`lines`): files it changed outside
-        /// the working directory.
-        TraceNotes = "trace_notes",
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Signal {
-    /// `lead` for the lead's own questions, `janus` for what Janus found.
-    pub source: &'static str,
-    pub kind: SignalKind,
-    /// What to look at, in the person's language (`words`).
-    pub text: String,
-    /// Where to look, or what the lead says about it.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub detail: String,
-    /// The subtask it is about, to open.
-    pub subtask: Option<String>,
-    pub count: usize,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub lines: Vec<String>,
-    /// About work the delivery left unfinished (`Unfinished`): a subtask that failed or never ran,
-    /// an issue still open. The rest are listed the same, but colour nothing.
-    pub serious: bool,
-    /// The issue it is, for `words` to say where it comes from.
-    #[serde(skip)]
-    pub issue: Option<Issue>,
-    /// Why nobody critiqued it, for `words`.
-    #[serde(skip)]
-    pub missing: Option<Missing>,
-}
-
-impl Signal {
-    fn janus(kind: SignalKind) -> Signal {
-        Signal {
-            source: "janus",
-            kind,
-            serious: false,
-            text: String::new(),
-            detail: String::new(),
-            subtask: None,
-            count: 0,
-            lines: vec![],
-            issue: None,
-            missing: None,
-        }
-    }
-}
-
 /// The accept button of a delivery under review, in the person's words (`words`).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct AcceptButton {
@@ -126,13 +56,6 @@ pub struct NewBranch {
     /// The request body of `POST /api/runs/{id}/actions` that does it; another name may take the
     /// place of `branch` in it.
     pub body: Value,
-}
-
-/// A request the person made in a delivery's round.
-#[derive(Clone, Debug, Serialize)]
-pub struct Asked {
-    pub seq: i64,
-    pub text: String,
 }
 
 /// The latest delivery's review.
@@ -161,15 +84,29 @@ pub struct Review {
     pub accept: AcceptButton,
     /// Offered while the delivery waits for the person with its result on no branch.
     pub new_branch: Option<NewBranch>,
-    /// What the person should look at, in order: the lead's questions first, then what Janus
-    /// found, what the delivery left unfinished before the rest. The executors' own risks stay
-    /// with their subtasks.
-    pub signals: Vec<Signal>,
+    /// What the lead leaves for the person to decide, in its words. The app draws the cards they are
+    /// answered with (`RecordView::cards`).
+    #[serde(skip)]
+    pub decisions: Vec<String>,
+    /// How much is not resolved, in one line (`words`): which, and the person's say on each, is on the page
+    /// Janus publishes with the delivery (`Page::issues_page`). Empty when there is nothing.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub unresolved: String,
+    /// How the result was critiqued, when there is something to know of it: nobody did, or not
+    /// after its last change, or those who did run on the same kind of Agent as those who did the
+    /// work. Empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub critique_note: String,
     /// What the delivery left unfinished: while it waits for acceptance, the run card says so in
     /// amber and the inbox counts it.
     pub unfinished: Unfinished,
-    /// What the person asked the lead for in this round; nothing for the first delivery.
-    pub requests: Vec<Asked>,
+    /// The issues still open, and the subtasks of its round without a result.
+    #[serde(skip)]
+    pub issues: Vec<Issue>,
+    #[serde(skip)]
+    pub not_done: Vec<NotDone>,
+    #[serde(skip)]
+    pub critique: Option<critique::Summary>,
 }
 
 impl Review {
@@ -179,6 +116,12 @@ impl Review {
     pub fn left_unfinished(&self) -> bool {
         self.unfinished.any() || self.held
     }
+
+    /// How many things it puts before the person besides the result: what to decide, and what is
+    /// not resolved.
+    pub fn to_look_at(&self) -> usize {
+        self.decisions.len() + self.issues.len() + self.not_done.len()
+    }
 }
 
 /// The review of the run's latest delivery; `None` before the first one, and for a chat, a Loop
@@ -187,7 +130,6 @@ impl Review {
 pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let r = s.result().filter(|_| !s.run.kind.solo().is_some())?;
     let (stage, conflict) = stage(s, r, live);
-    let requests = s.round_requests(r).into_iter().map(|(seq, text)| Asked { seq, text }).collect();
     let unfinished = Unfinished::of(&r.d);
     let held = held_off_branch(r);
     let tone = match stage {
@@ -208,9 +150,13 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         held,
         accept: AcceptButton::default(),
         new_branch: (full && merge_waits).then(|| new_branch(&s.run)),
-        signals: signals(r, &unfinished),
+        decisions: texts(&r.d["decisions"]),
+        unresolved: String::new(),
+        critique_note: String::new(),
+        issues: list(&r.d["issues"]).iter().filter_map(|i| Issue::deserialize(i).ok()).collect(),
+        not_done: NotDone::of(&r.d),
+        critique: critique::Summary::of(&r.d),
         unfinished,
-        requests,
     })
 }
 
@@ -267,75 +213,4 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
         return (ReviewStage::Blocked, m == MergeState::Conflict);
     }
     (ReviewStage::Awaiting, false)
-}
-
-/// What the person should look at in delivery `r`, which left `unfinished`.
-fn signals(r: &DeliveryView, unfinished: &Unfinished) -> Vec<Signal> {
-    let d = &r.d;
-    let mut out: Vec<Signal> = texts(&d["decisions"])
-        .into_iter()
-        .map(|q| Signal { source: "lead", text: q, ..Signal::janus(SignalKind::Decision) })
-        .collect();
-    for i in list(&d["issues"]).iter().filter_map(|i| Issue::deserialize(i).ok()) {
-        out.push(Signal {
-            text: i.what.clone(),
-            subtask: i.subtask.clone(),
-            serious: true,
-            issue: Some(i),
-            ..Signal::janus(SignalKind::Issue)
-        });
-    }
-    let critique = critique::Summary::of(d);
-    if let Some(missing) = critique.and_then(|c| c.missing) {
-        out.push(Signal { missing: Some(missing), ..Signal::janus(SignalKind::NotCritiqued) });
-    }
-    if critique.is_some_and(|c| c.same_kind) {
-        out.push(Signal::janus(SignalKind::SameKind));
-    }
-    for risk in list(&d["risks"]) {
-        let says = text(&risk["text"]);
-        if !says.is_empty() {
-            let subtask = risk["subtask"].as_str().map(str::to_owned);
-            let serious = subtask.as_ref().is_some_and(|t| unfinished.is_about(t));
-            out.push(Signal { text: says, subtask, serious, ..Signal::janus(SignalKind::Risk) });
-        }
-    }
-    let records: Vec<_> = list(&d["acceptance"]).iter().filter(|a| !text(&a["subtask"]).is_empty()).collect();
-    for a in &records {
-        let subtask = text(&a["subtask"]);
-        let failed = a["criteria"].as_i64().unwrap_or(0) - a["passed"].as_i64().unwrap_or(0);
-        if failed > 0 || list(&a["checks"]).iter().any(|c| c["passed"] != true) {
-            out.push(Signal {
-                serious: unfinished.is_about(&subtask),
-                subtask: Some(subtask.clone()),
-                count: failed.max(1) as usize,
-                ..Signal::janus(SignalKind::FailedChecks)
-            });
-        }
-        let gaps = texts(&a["traceGaps"]);
-        if !gaps.is_empty() {
-            out.push(Signal {
-                subtask: Some(subtask.clone()),
-                count: gaps.len(),
-                lines: gaps,
-                ..Signal::janus(SignalKind::TraceGaps)
-            });
-        }
-        let notes = texts(&a["traceNotes"]);
-        if !notes.is_empty() {
-            out.push(Signal {
-                subtask: Some(subtask),
-                count: notes.len(),
-                lines: notes,
-                ..Signal::janus(SignalKind::TraceNotes)
-            });
-        }
-    }
-    let edits = texts(&d["leadEdits"]);
-    if !edits.is_empty() {
-        out.push(Signal { count: edits.len(), lines: edits, ..Signal::janus(SignalKind::LeadEdits) });
-    }
-    // The lead's questions stay first; what was left unfinished comes before the rest.
-    out.sort_by_key(|s| (s.kind != SignalKind::Decision, !s.serious));
-    out
 }

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --line: rgba(0, 0, 0, 0.12);
+    --accent: #2f6fed;
+    --accent-text: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e20;
+      --text: #f2f2f4;
+      --muted: #a1a1a6;
+      --line: rgba(255, 255, 255, 0.14);
+      --accent: #4c86ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    max-width: 720px;
+    padding: 32px 24px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+  }
+  h1 { margin: 0; font-size: 22px; line-height: 1.3; }
+  p { margin: 6px 0 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  fieldset { margin: 24px 0 0; padding: 20px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+  h2 span { margin-right: 8px; color: var(--muted); font-weight: 400; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: 13px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .answer { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 12px; }
+  .answer input[type="text"] { flex: 1 1 260px; }
+  input[type="text"] {
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+  }
+  button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 14px; }
+  button[type="submit"] { border-color: transparent; background: var(--accent); color: var(--accent-text); }
+  button:disabled { opacity: 0.45; }
+  .foot { display: flex; gap: 8px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<h1>{{title}}</h1>
+<p>{{about}}</p>
+<p class="muted">{{how}}</p>
+<form data-janus="{{form}}">
+{{items}}
+<div class="foot"><button type="submit" disabled>{{add}}</button><button type="reset">{{clear}}</button></div>
+</form>
+<script>
+  // An answer is the choice and the words beside it, under one name; the words left empty are
+  // left out, and nothing is handed in until something is filled.
+  const form = document.querySelector("form");
+  const words = [...form.querySelectorAll('input[type="text"]')];
+  const filled = () => words.some((w) => w.value.trim()) || !!form.querySelector("input:checked");
+  const ready = () => (form.querySelector('[type="submit"]').disabled = !filled());
+  form.addEventListener("input", ready);
+  form.addEventListener("reset", () => setTimeout(ready));
+  form.addEventListener("formdata", (e) => {
+    for (const { name } of words) {
+      const given = e.formData.getAll(name).filter((v) => v.trim());
+      e.formData.delete(name);
+      given.forEach((v) => e.formData.append(name, v));
+    }
+  });
+  addEventListener("janus:sent", () => form.reset());
+</script>
+</body>
+</html>

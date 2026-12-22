@@ -324,10 +324,7 @@ fn notes_carry_their_mark() {
     log.add(ev("lead.edited").actor("lead").data(json!({ "paths": ["a.rs", "b.rs"] })));
     log.add(ev("subtask.succeeded").subtask("T1").actor("researcher").text("完成"));
     let v = log.view_in(Lang::En, true, &json!({ "members": [{ "id": "researcher", "name": "Ada" }] }));
-    assert_eq!(
-        note_of(&v, 5),
-        "⚠ Edited files after handing out subtasks: a.rs, b.rs · listed on their own in the delivery"
-    );
+    assert_eq!(note_of(&v, 5), "⚠ Edited files after handing out subtasks: a.rs, b.rs");
 }
 
 /// A waiting approval is a card with the agent's own options; once answered it is one line.

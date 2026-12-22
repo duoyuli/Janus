@@ -842,8 +842,11 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 137,
-        name: "交付前的挑错取代独立验证：已有的验证子任务（verifies）改为针对那个子任务的一轮挑错（critique），判定写在它的结果摘要开头；没有通过的判定改为一条问题（issue.raised），后来重新验证通过的记为已解决（issue.resolved），交付里没有得到确认的列在 issues。子任务的验收核对不再单独记事件，没通过的原因记在那次尝试的失败里（attempt.failed 的 failures）；删掉只写不读的 verifications 表",
-        steps: &[Step::Custom(steps::verifications::verifications_become_critiques)],
+        name: "交付前的挑错取代独立验证：已有的验证子任务（verifies）改为针对那个子任务的一轮挑错（critique），判定写在它的结果摘要开头；没有通过的判定改为一条问题（issue.raised），后来重新验证通过的记为已解决（issue.resolved），交付里没有得到确认的列在 issues。子任务的结果只剩一段话：以前记的逐条核对、依据、风险和交接写进结果的文字，验收核对不再单独记事件，没通过的原因写进那次尝试失败的原因；交付记下没有做成的子任务（notDone），其余写进交付报告；删掉只写不读的 verifications 表",
+        steps: &[
+            Step::Custom(steps::verifications::verifications_become_critiques),
+            Step::Custom(steps::results::results_say_it_in_words),
+        ],
     },
 ];
 

@@ -15,6 +15,11 @@ pub fn clip(s: &str, n: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
+/// `s` as text in HTML, an attribute's value included.
+pub fn html(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
 /// About how many tokens a model reads `s` as, on the high side: a character of Chinese,
 /// Japanese or Korean (or a full-width form) is one, other text one per 3.5 characters, as the
 /// steward's sidecar counts (`tokensOf`).

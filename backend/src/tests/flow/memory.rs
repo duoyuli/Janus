@@ -456,16 +456,15 @@ async fn enough_delivered_runs_start_a_consolidation() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(state(&h)["running"].is_null(), "four runs are not enough");
     let fifth = delivered(4);
-    // What was said along the way: the person's words, rework the lead asked for, a failed check.
+    // What was said along the way: the person's words, rework the lead asked for, an issue found.
     for e in [
         ev(EventKind::UserMessage, Actor::User, "先给我看计划").to(Actor::Lead).data(json!({ "text": "先给我看计划" })),
         ev(EventKind::UserMessage, Actor::Janus, "继续").to(Actor::Lead).data(json!({ "text": "Janus 的提醒" })),
         ev(EventKind::SubtaskReopened, Actor::Lead, "返工")
             .subtask("T1")
             .data(json!({ "description": "改用空闲端口" })),
-        ev(EventKind::AttemptFailed, Actor::Janus, "T1 没有通过")
-            .subtask("T1")
-            .data(json!({ "failures": ["cargo test 失败"] })),
+        ev(EventKind::IssueRaised, Actor::of("m1"), "I1：空输入会崩溃")
+            .data(json!({ "id": "I1", "what": "空输入会崩溃", "basis": "cargo test", "subtask": "T1" })),
     ] {
         h.app.sessions.record(&fifth, e).unwrap();
     }
@@ -488,7 +487,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
     assert!(prompt.contains("r-done-4"), "it is told the runs since: {prompt}");
     assert!(
         prompt.contains(
-            "过程中：\n  · 用户说：先给我看计划\n  · 负责人要求 子任务 T1 返工：改用空闲端口\n  · 子任务 T1 的核对没通过：cargo test 失败"
+            "过程中：\n  · 用户说：先给我看计划\n  · 负责人要求 子任务 T1 返工：改用空闲端口\n  · 子任务 T1 的成果里发现的问题：空输入会崩溃"
         ) && !prompt.contains("Janus 的提醒"),
         "{prompt}"
     );

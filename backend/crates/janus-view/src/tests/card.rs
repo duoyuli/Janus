@@ -33,7 +33,7 @@ fn the_card_says_the_first_state_that_applies() {
 fn leaving_running_ends_the_pause() {
     let mut log = goal_run();
     log.add(ev("run.paused").actor("user"));
-    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了" })));
     log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "交付" })));
     assert_eq!(log.view().capsule.text, "已交付 · 等你验收");
     assert!(!log.state().run.paused, "a delivered run is not paused");
@@ -65,12 +65,12 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r[3].line, "负责人没有给它派子任务");
     assert!(r[1].stats.is_none(), "nothing ended yet");
 
-    // A result that did not pass counts, once it is done.
-    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "failures": ["没有测试"], "next": "failed" })));
-    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "error": "断了", "next": "retry" })));
+    log.add(ev("attempt.started").to("researcher").subtask("T1").attempt(2).data(json!({ "session": "s2" })));
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好了" })));
     let r = rows(&log);
     assert_eq!(r[1].line, "派给它的子任务都做完了");
-    assert_eq!(r[1].stats.as_deref(), Some("本次 0/1 首次通过 · 验证没通过 1"));
+    assert_eq!(r[1].stats.as_deref(), Some("本次 0/1 一次做成"));
     assert_eq!(r[2].line, "下一步 T2 · 等待 调度");
 }
 

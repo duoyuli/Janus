@@ -47,6 +47,13 @@ impl Event {
         self.to.as_deref().map(Actor::of)
     }
 
+    /// An agent published an Artifact: part of the work. The page Janus publishes of what a delivery
+    /// leaves unresolved is not, so it is neither critiqued nor listed as a result.
+    // @project-doc docs/domains/20261209-artifacts.md#issues_page
+    pub fn published_work(&self) -> bool {
+        self.kind() == EventKind::ArtifactPublished && self.actor() != Actor::Janus
+    }
+
     /// Part of the lead's own session: the lead's step, or what reached it, outside any subtask.
     pub fn in_lead_session(&self) -> bool {
         self.subtask.is_none() && (self.actor() == Actor::Lead || self.to() == Some(Actor::Lead))

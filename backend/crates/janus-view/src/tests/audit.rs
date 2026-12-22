@@ -10,14 +10,7 @@ fn kept(v: &RecordView) -> Vec<bool> {
 fn a_clean_log_keeps_every_rule_and_says_what_it_counted() {
     let mut log = goal_run();
     log.add(ev("result.submitted").actor("researcher").subtask("T1").attempt(1).data(json!({ "summary": "好" })));
-    // The evidence comes with each criterion's check, as submit asks for it.
-    let checks = json!([{ "criterion": "能算", "passed": true, "evidence": "calc.py:3" }]);
-    log.add(
-        ev("subtask.succeeded")
-            .subtask("T1")
-            .attempt(1)
-            .data(json!({ "summary": "好", "evidence": [], "checks": checks })),
-    );
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "好" })));
     let v = log.view();
     assert_eq!(kept(&v), [true; 5]);
     assert_eq!(
@@ -32,7 +25,7 @@ fn each_broken_rule_is_reported() {
     let mut log = goal_run();
     // A second attempt while the first runs, numbered out of order, started by an agent.
     log.add(ev("attempt.started").actor("researcher").subtask("T1").attempt(3));
-    // Done without a submitted result or evidence.
+    // Done without a submitted result.
     log.add(ev("subtask.succeeded").subtask("T1").attempt(3).data(json!({ "summary": "" })));
     // A question with nothing to choose.
     log.add(

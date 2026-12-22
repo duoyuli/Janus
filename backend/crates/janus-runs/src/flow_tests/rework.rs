@@ -8,13 +8,13 @@ use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
 
 /// A subtask that continues another works in its session, with what its other upstream subtasks hand on:
-/// their handoff and risks go in its prompt whole. Someone else cannot continue it.
+/// their results go in its prompt whole. Someone else cannot continue it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_subtask_continues_the_session_of_the_one_it_names() {
     let h = harness(
         "collab-continue",
         &[("lead", false), ("m1", true), ("m2", false)],
-        json!({ "T1": ["ok"], "T2": ["handoff"], "T3": ["ok"] }),
+        json!({ "T1": ["ok"], "T2": ["interface"], "T3": ["ok"] }),
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 and T2 done", |e| {
@@ -35,8 +35,7 @@ async fn a_subtask_continues_the_session_of_the_one_it_names() {
     assert_eq!(t3["continuation"]["loaded"], true, "{t3}");
     let prompt = t3["prompt"].as_str().unwrap();
     assert!(prompt.starts_with("你在子任务 T1 的原会话中继续工作") && prompt.contains("空输入返回错误"), "{prompt}");
-    assert!(prompt.contains("交接说明：接口签名：parse(input: &str)"), "{prompt}");
-    assert!(prompt.contains("上游风险：空字符串边界尚未压测"), "{prompt}");
+    assert!(prompt.contains("接口签名：parse(input: &str)"), "{prompt}");
     assert!(h.calls().contains(&format!("load {}", t1["session"].as_str().unwrap())), "{}", h.calls());
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;

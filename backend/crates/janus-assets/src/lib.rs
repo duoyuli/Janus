@@ -82,6 +82,10 @@ pub mod artifact_frame {
     pub const BRIDGE_JS: &str = include_str!("../artifact_frame/bridge.js");
 }
 
+/// The page Janus publishes of what a delivery leaves unresolved, with `{{title}}` and so on to fill
+/// in.
+pub const ISSUES_PAGE: &str = include_str!("../issues_page/index.html");
+
 /// The guide `janus guide` gives an agent, with `{kinds}`, `{leads}` and `{others}` naming the
 /// kinds of agent from their profiles.
 pub mod cli {

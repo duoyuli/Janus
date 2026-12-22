@@ -9,15 +9,13 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::run::event_data::failures_in;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
 
 impl Library {
     /// How each employee's subtasks went in recent runs (the ones `runs()` lists): how many finished,
-    /// passed on their first attempt, failed verification, and how long a success took. The
-    /// numbers behind choosing an employee's agent and model, or rewriting its instructions.
+    /// were done in one attempt or failed, and how long a success took. The numbers behind choosing an employee's agent and model, or rewriting its instructions.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_stats
     pub fn employee_stats(&self) -> Result<Value> {
         let mut out: HashMap<String, EmployeeStat> = HashMap::new();
@@ -38,8 +36,8 @@ impl Library {
                 match stat.outcome {
                     Some(true) => {
                         s.succeeded += 1;
-                        if stat.attempts == 1 && stat.verification_failures == 0 {
-                            s.first_pass += 1;
+                        if stat.attempts == 1 {
+                            s.first_try += 1;
                         }
                         if let (Some(a), Some(b)) = (stat.started, stat.ended) {
                             s.success_ms += b - a;
@@ -48,9 +46,6 @@ impl Library {
                     Some(false) => s.failed += 1,
                     None => continue,
                 }
-                if stat.verification_failures > 0 {
-                    s.verification_failed += 1;
-                }
             }
         }
         let employees: serde_json::Map<String, Value> = out
@@ -58,8 +53,7 @@ impl Library {
             .map(|(k, s)| {
                 let done = s.succeeded + s.failed;
                 (k, json!({
-                    "subtasks": done, "succeeded": s.succeeded, "failed": s.failed, "firstPass": s.first_pass,
-                    "verificationFailed": s.verification_failed,
+                    "subtasks": done, "succeeded": s.succeeded, "failed": s.failed, "firstTry": s.first_try,
                     "avgMinutes": if s.succeeded > 0 { (s.success_ms as f64 / s.succeeded as f64 / 60000.0 * 10.0).round() / 10.0 } else { 0.0 },
                 }))
             })
@@ -72,8 +66,7 @@ impl Library {
 pub(crate) struct EmployeeStat {
     succeeded: i64,
     failed: i64,
-    first_pass: i64,
-    verification_failed: i64,
+    first_try: i64,
     success_ms: i64,
 }
 
@@ -82,7 +75,6 @@ pub(crate) struct EmployeeStat {
 pub(crate) struct SubtaskOutcome {
     member: Option<String>,
     attempts: i64,
-    verification_failures: i64,
     started: Option<i64>,
     ended: Option<i64>,
     /// Some(true) succeeded, Some(false) failed or cancelled after trying, None never finished.
@@ -93,7 +85,6 @@ pub(crate) struct SubtaskOutcome {
 const OUTCOME_EVENTS: &[EventKind] = &[
     EventKind::SubtaskAssigned,
     EventKind::AttemptStarted,
-    EventKind::AttemptFailed,
     EventKind::SubtaskSucceeded,
     EventKind::SubtaskFailed,
     EventKind::SubtaskReopened,
@@ -119,7 +110,6 @@ pub(crate) fn subtask_outcomes(events: &[Event]) -> HashMap<String, SubtaskOutco
                     t.member = e.to.clone();
                 }
             }
-            EventKind::AttemptFailed if !failures_in(d).is_empty() => t.verification_failures += 1,
             EventKind::SubtaskSucceeded => {
                 t.outcome = Some(true);
                 t.ended = Some(e.ts);
@@ -134,21 +124,17 @@ pub(crate) fn subtask_outcomes(events: &[Event]) -> HashMap<String, SubtaskOutco
 }
 
 /// The line under a digital employee's name in its editor: how its subtasks went in the recent
-/// runs, e.g. "最近 27 个任务：10 个子任务 · 首次通过 70% · 成功平均 5.2 分钟". None when it had none.
+/// runs, e.g. "最近 27 个任务：10 个子任务 · 一次做成 70% · 成功平均 5.2 分钟". None when it had none.
 pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
     let subtasks = x["subtasks"].as_i64().filter(|t| *t > 0)?;
-    let pct = (x["firstPass"].as_i64().unwrap_or(0) as f64 / subtasks as f64 * 100.0).round() as i64;
+    let pct = (x["firstTry"].as_i64().unwrap_or(0) as f64 / subtasks as f64 * 100.0).round() as i64;
     let mut parts = vec![
         tr!(lang, "{subtasks} 个子任务", "Subtasks: {subtasks}"),
-        tr!(lang, "首次通过 {pct}%", "Passed first time: {pct}%"),
+        tr!(lang, "一次做成 {pct}%", "Done in one attempt: {pct}%"),
     ];
     let failed = x["failed"].as_i64().unwrap_or(0);
     if failed > 0 {
         parts.push(tr!(lang, "失败 {failed}", "Failures: {failed}"));
-    }
-    let unverified = x["verificationFailed"].as_i64().unwrap_or(0);
-    if unverified > 0 {
-        parts.push(tr!(lang, "验证没通过 {unverified}", "Verification failures: {unverified}"));
     }
     if let Some(m) = x["avgMinutes"].as_f64().filter(|m| *m > 0.0) {
         parts.push(tr!(lang, "成功平均 {m} 分钟", "Average successful run: {m} min"));
@@ -165,15 +151,12 @@ mod tests {
     #[test]
     fn a_stat_line_counts_what_went_well_and_what_did_not() {
         assert_eq!(stat_line(&json!({ "subtasks": 0 }), 3, Zh), None);
-        let x = json!({ "subtasks": 10, "firstPass": 7, "failed": 2, "verificationFailed": 0, "avgMinutes": 5.2 });
+        let x = json!({ "subtasks": 10, "firstTry": 7, "failed": 2, "avgMinutes": 5.2 });
         assert_eq!(
             stat_line(&x, 27, Zh).unwrap(),
-            "最近 27 个任务：10 个子任务 · 首次通过 70% · 失败 2 · 成功平均 5.2 分钟"
+            "最近 27 个任务：10 个子任务 · 一次做成 70% · 失败 2 · 成功平均 5.2 分钟"
         );
-        let y = json!({ "subtasks": 3, "firstPass": 1, "failed": 0, "verificationFailed": 1, "avgMinutes": 0.0 });
-        assert_eq!(
-            stat_line(&y, 5, En).unwrap(),
-            "Last 5 runs: Subtasks: 3 · Passed first time: 33% · Verification failures: 1"
-        );
+        let y = json!({ "subtasks": 3, "firstTry": 1, "failed": 0, "avgMinutes": 0.0 });
+        assert_eq!(stat_line(&y, 5, En).unwrap(), "Last 5 runs: Subtasks: 3 · Done in one attempt: 33%");
     }
 }

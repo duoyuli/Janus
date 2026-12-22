@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn page_of(log: &Log, lang: Lang) -> crate::page::Page {
+pub(super) fn page_of(log: &Log, lang: Lang) -> crate::page::Page {
     let f = fold(&log.events);
     let words = Words::of(
         lang,
@@ -112,8 +112,6 @@ fn a_delivery_folds_to_a_line_once_the_person_wrote_and_copies_as_text() {
     delivered(&mut log, json!({ "headline": "加好了" }));
     let p = page_of(&log, Lang::Zh);
     assert!(p.summary.unwrap().contains("\n第 2 次交付\n"));
-    assert_eq!(p.earlier.len(), 1);
-    assert_eq!(p.earlier[0].line, "做完了");
 }
 
 #[test]
@@ -181,65 +179,6 @@ fn the_project_page_says_where_the_code_comes_from_and_goes() {
     );
 }
 
-#[test]
-fn a_check_reads_as_the_apps_drew_it() {
-    use crate::checks::{CheckLine, CheckTable, Mark, MethodTag};
-    fn written(
-        t: &mut CheckTable,
-        n: Option<usize>,
-        criterion: &str,
-        check: Option<&Value>,
-        l: Lang,
-    ) -> (MethodTag, CheckLine) {
-        let at = t.line(n, criterion, check, l);
-        let line = t.check_lines[at].clone();
-        (t.check_methods[line.method].clone(), line)
-    }
-    let mut t = CheckTable::default();
-    let mut line = |n, criterion, check: Option<&Value>, l| written(&mut t, n, criterion, check, l);
-    let (method, none) = line(Some(2), "有除零保护", None, Lang::Zh);
-    assert_eq!(
-        (none.mark, method.text.as_str(), none.voice.as_str()),
-        (Mark::Unchecked, "未核对", "第 2 条，未核对，有除零保护")
-    );
-    let (method, ran) =
-        line(None, "", Some(&json!({ "passed": true, "method": "test", "evidence": "cargo test 通过" })), Lang::En);
-    assert_eq!(
-        (ran.mark, method.text.as_str(), method.icon, ran.criterion.as_str()),
-        (Mark::Passed, "Test", "checkmark.seal", "(No criterion specified)")
-    );
-    let (method, odd) =
-        line(Some(1), "x", Some(&json!({ "passed": false, "method": "vibes", "evidence": "" })), Lang::Zh);
-    assert_eq!(
-        (odd.mark, method.text.as_str(), odd.no_evidence.as_deref()),
-        (Mark::Failed, "证据方法「vibes」不认识（没说明）", Some("没有给出证据"))
-    );
-    assert!(
-        line(None, "x", Some(&json!({ "passed": true, "evidence": "a\nb" })), Lang::Zh).1.folds,
-        "several lines fold"
-    );
-}
-
-/// A line the view shows in several places is written once, and so is a method many lines name.
-#[test]
-fn the_same_check_line_and_method_are_written_once_per_view() {
-    use crate::checks::CheckTable;
-    let mut t = CheckTable::default();
-    let checks = [
-        json!({ "criterion": "测试通过", "passed": true, "evidence": "cargo test", "method": "test" }),
-        json!({ "criterion": "能处理空输入", "passed": true, "evidence": "pytest -k empty", "method": "test" }),
-    ];
-    let result = t.lines(&checks, Lang::Zh);
-    assert_eq!(t.lines(&checks, Lang::Zh), result, "the same checks again are the same lines");
-    assert_eq!(t.line(Some(1), "测试通过", Some(&checks[0]), Lang::Zh), result[0], "a criterion's row is that line");
-    assert_eq!((t.check_lines.len(), t.check_methods.len()), (2, 1), "two lines, both by test");
-    assert_ne!(
-        t.line(Some(2), "测试通过", Some(&checks[0]), Lang::Zh),
-        result[0],
-        "another place reads out differently"
-    );
-}
-
 /// The reports a delivery lists are what the lead published from its own conversation in that
 /// round, each at the version it reached; a subtask's pages and an earlier round's are not.
 #[test]
@@ -258,9 +197,9 @@ fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
     let reports: Vec<_> =
         p.changes.reports.iter().map(|r| (r.artifact.as_str(), r.version, r.title.as_str())).collect();
     assert_eq!(reports, [("a0000000000000001", 2, "下周展望")]);
-    assert!(p.changes.report_only, "nothing but the report was delivered");
+    assert!(p.changes.files.is_empty() && p.changes.diff.is_none(), "nothing but the report was delivered");
     let copy = p.summary.unwrap();
-    assert!(copy.contains("\n报告：下周展望（Artifact a0000000000000001 v2）\n"), "{copy}");
+    assert!(copy.contains("\n成果：\n- 下周展望（Artifact a0000000000000001 v2）"), "{copy}");
 
     ask(&mut log, "补一下风险");
     log.add(published("a0000000000000003", 1, "风险补充"));
@@ -268,12 +207,36 @@ fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
     let p = page_of(&log, Lang::Zh);
     let reports: Vec<_> = p.changes.reports.iter().map(|r| r.title.as_str()).collect();
     assert_eq!(reports, ["风险补充"], "the second round's own");
+    assert!(p.issues_page.is_none());
 
     ask(&mut log, "顺便改一下 README");
     log.add(published("a0000000000000003", 2, "风险补充"));
     delivered(&mut log, json!({ "headline": "都改好了", "changed": ["README.md"] }));
     let p = page_of(&log, Lang::Zh);
-    assert!(!p.changes.reports.is_empty() && !p.changes.report_only, "a round that also changed files shows them");
+    assert!(!p.changes.reports.is_empty());
+    assert_eq!(p.changes.files, "改了 1 个文件：README.md", "named: there is no diff to open");
+}
+
+/// The page Janus publishes of what a delivery leaves unresolved is no result: the delivery shows it
+/// beside the line that says how much there is, and only the delivery that listed something does.
+#[test]
+fn the_page_of_the_unresolved_is_apart_from_the_reports() {
+    let mut log = goal_run();
+    log.add(ev("artifact.published").actor("janus").data(json!({
+        "artifact": "a0000000000000001", "version": 1, "title": "没解决的问题", "description": "第 1 次交付", "files": 1, "size": 10,
+    })));
+    let issue = json!({ "id": "I1", "what": "空输入崩溃", "basis": "复现", "by": "m1" });
+    delivered(&mut log, json!({ "issues": [issue] }));
+    let p = page_of(&log, Lang::Zh);
+    assert!(p.changes.reports.is_empty());
+    let card = p.issues_page.unwrap();
+    assert_eq!((card.artifact.as_str(), card.version, card.title.as_str()), ("a0000000000000001", 1, "没解决的问题"));
+    let lead = serde_json::to_string(&log.view().sessions["member:lead"]).unwrap();
+    assert!(!lead.contains("a0000000000000001"), "no card of its own in the conversation: {lead}");
+
+    ask(&mut log, "改掉它");
+    delivered(&mut log, json!({ "headline": "改好了" }));
+    assert!(page_of(&log, Lang::Zh).issues_page.is_none(), "nothing left, nothing to open");
 }
 
 /// Where a subtask works is the path its attempt started in, the words around it in the reader's
@@ -396,43 +359,42 @@ fn an_unfinished_consolidation_says_the_notes_it_changed_stay() {
     assert_eq!(page_as(&goal, Lang::Zh, false, None).unfinished, None, "not a consolidation");
 }
 
-/// The delivery card's headings: once there was an earlier delivery, they say they are this
-/// round's.
+/// The delivery card's headings: once there was an earlier delivery, what it made is this round's.
 #[test]
 fn the_delivery_headings_name_the_round_after_the_first() {
     let mut log = goal_run();
     delivered(&mut log, json!({ "headline": "做完了" }));
     let first = page_of(&log, Lang::Zh).headings;
-    assert_eq!((first.changes.as_str(), first.subtasks.as_str()), ("改了什么", "子任务"));
+    assert_eq!(
+        (first.result.as_str(), first.unresolved.as_str(), first.decisions.as_str()),
+        ("成果", "没解决的问题", "要你决定的事")
+    );
     ask(&mut log, "再改一下");
     delivered(&mut log, json!({ "headline": "又做完了" }));
-    let again = page_of(&log, Lang::Zh).headings;
-    assert_eq!((again.changes.as_str(), again.subtasks.as_str()), ("这一轮改了什么", "这一轮的子任务"));
-    let en = page_of(&log, Lang::En).headings;
-    assert_eq!((en.changes.as_str(), en.subtasks.as_str()), ("What This Round Changed", "This Round's Subtasks"));
-    let en_first = page_of(&goal_run(), Lang::En).headings;
-    assert_eq!((en_first.changes.as_str(), en_first.subtasks.as_str()), ("What Changed", "Subtasks"));
+    assert_eq!(page_of(&log, Lang::Zh).headings.result, "这一轮的成果");
+    assert_eq!(page_of(&log, Lang::En).headings.result, "What This Round Made");
 }
 
-/// The copied summary checks off each subtask: how many criteria passed, by what evidence.
+/// The copied delivery says what its card does: the conclusion, what it made, what is not resolved
+/// with who found it and why it stays, what to decide, and the lead's report.
 #[test]
-fn the_copied_summary_lists_the_acceptance_checklist() {
+fn the_copied_summary_says_what_the_card_does() {
     let mut log = goal_run();
-    let record = |subtask: &str, passed: usize| {
+    delivered(
+        &mut log,
         json!({
-            "subtask": subtask, "title": subtask, "status": "succeeded", "criteria": 2, "passed": passed,
-            "methods": [{ "method": "test", "count": 2 }], "unspecified": 0, "invalid": [], "reminders": [],
-            "checks": [], "traceGaps": [], "risks": [],
-        })
-    };
-    let acceptance = [record("T1", 2), record("T2", 1)];
-    delivered(&mut log, json!({ "summary": "", "acceptance": acceptance }));
-    let copy = page_of(&log, Lang::En).summary.unwrap();
-    let checklist = "Acceptance checklist:\n\
-        - T1: passed 2 of 2 · Evidence: test 2\n\
-        - T2: passed 1 of 2 · Evidence: test 2";
-    assert!(copy.ends_with(checklist), "{copy}");
-    assert!(copy.contains("\nTo look at:\n- T2: 1 criteria not met\n"), "{copy}");
+            "headline": "加法做好了", "summary": "完整报告", "decisions": ["要不要支持小数？"],
+            "changed": ["calc.py", "test.py"],
+            "issues": [{ "id": "I1", "what": "空输入崩溃", "basis": "复现", "by": "qa", "declined": "以后再做" }],
+            "notDone": [{ "subtask": "T2", "title": "文档", "status": "failed" }],
+        }),
+    );
     let copy = page_of(&log, Lang::Zh).summary.unwrap();
-    assert!(copy.contains("\n逐条验收：\n- T1：通过 2/2 · 证据：测试 2 条\n"), "{copy}");
+    let rest = copy.split_once('\n').unwrap().1;
+    assert_eq!(
+        rest,
+        "加法做好了\n\n成果：\n- 改了 2 个文件：calc.py、test.py\n\n\
+         没解决的问题：\n- I1 空输入崩溃（依据：复现 · qa 发现 · 负责人不改：以后再做）\n- T2「文档」：没有做成\n\n\
+         要你决定的事：\n- 要不要支持小数？\n\n完整报告"
+    );
 }

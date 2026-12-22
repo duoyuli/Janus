@@ -1,4 +1,5 @@
-//! Version 137: independent verifications and result checks become what the critiques write.
+//! Version 137: independent verifications become what the critiques write, and what results,
+//! failures and deliveries kept in fields of their own is said in their words.
 
 use super::*;
 use janus_model::record::LogOwner;
@@ -124,13 +125,15 @@ fn a_verdict_becomes_the_state_of_an_issue() {
         data(4),
         json!({ "id": "I1", "what": "登录不了", "basis": "能登录：点了没反应", "subtask": "T1", "critique": "V1" })
     );
-    assert_eq!(data(5)["summary"], "判定：需要修改。登录不了");
+    let summary = "判定：需要修改。登录不了\n\n验收标准：\n- 没达到：能登录。依据：点了没反应";
+    assert_eq!((data(5)["summary"].as_str(), data(5).get("checks")), (Some(summary), None));
     assert!(data(2).get("verdict").is_none() && data(5).get("verdict").is_none());
     assert_eq!(data(6), json!({ "dependency": "V1" }));
     let delivered = data(7);
-    assert_eq!(delivered["acceptance"], json!([{ "subtask": "T1" }]));
+    assert_eq!(delivered["notDone"], json!([]));
     assert_eq!((&delivered["issues"][0]["id"], &delivered["issues"][0]["by"]), (&json!("I1"), &json!("m2")));
-    assert_eq!(delivered["risks"], row(false)["risks"], "what it said stays as it said it");
+    let said = "风险：\n- T1：独立验证 V1 判定为「需要修改」，结论没有得到确认";
+    assert_eq!(delivered["summary"], said, "what it said stays as it said it");
     assert_eq!(data(8), json!({ "reason": "lead.retry", "session": "continue", "note": "按 V1 的意见做。先看表单" }));
     assert_eq!(data(9), json!({ "reason": "upstream.retry", "upstream": "T1" }));
     assert_eq!(data(10), json!({ "reopen": { "reason": "lead.retry", "session": "continue" } }));
@@ -186,7 +189,7 @@ fn a_failed_result_check_is_said_where_the_attempt_failed() {
     assert_eq!(left, [(1, "orchestration.accepted"), (4, "attempt.failed"), (7, "subtask.succeeded")]);
     assert_eq!(
         after[1].data.as_ref().unwrap(),
-        &json!({ "error": "没有通过验收核对", "class": "acceptance", "failures": failures })
+        &json!({ "error": "没有通过验收核对\n「能登录」没有证据", "class": "acceptance" })
     );
     assert!(Issues::of(&after).all().is_empty());
 
@@ -199,15 +202,117 @@ fn a_failed_result_check_is_said_where_the_attempt_failed() {
             json!({ "subtasks": [{ "id": "C1", "critique": { "round": 1 } }], "outcome": "f" }),
         ),
         ("issue.raised", "m2", None, None, json!({ "id": "I1", "what": "错", "basis": "看", "critique": "C1" })),
-        (
-            "run.delivered",
-            "janus",
-            None,
-            None,
-            json!({ "acceptance": [{ "subtask": "T1" }], "issues": [{ "id": "I1" }] }),
-        ),
+        ("run.delivered", "janus", None, None, json!({ "summary": "好了", "notDone": [], "issues": [{ "id": "I1" }] })),
     ];
     let (_, after) = upgraded("today", &today);
     let same: Vec<_> = after.iter().map(|e| e.data.clone().unwrap()).collect();
     assert_eq!(same, today.map(|e| e.4));
+}
+
+/// A result is a paragraph: what stood beside it is said after it, in the run's language, whoever
+/// took it. A field that said nothing leaves nothing, and a second pass changes nothing.
+#[test]
+fn what_stood_beside_a_result_is_said_in_it() {
+    let t1 = Some("T1");
+    let checks = json!([
+        { "criterion": "能登录", "passed": true, "evidence": "cargo test", "method": "test" },
+        { "criterion": "能退出", "passed": false, "evidence": "" },
+    ]);
+    let full = json!({ "attemptId": "a", "summary": "做了登录。", "checks": checks, "evidence": ["截图 a.png"],
+        "risks": ["没压测"], "handoff": "看 login()", "acceptance": { "criteria": 2 }, "traceGaps": ["x"] });
+    let events = [
+        ("result.submitted", "m1", t1, Some(1), full.clone()),
+        (
+            "subtask.succeeded",
+            "lead",
+            t1,
+            Some(1),
+            json!({ "summary": "好", "checks": [], "evidence": [], "risks": [], "acceptedBy": "lead", "reason": "够用了" }),
+        ),
+        (
+            "context.handoff",
+            "janus",
+            Some("T2"),
+            None,
+            json!({ "from": "T1", "summary": "好", "handoff": null, "risks": 1, "riskItems": ["没压测"], "files": ["a.rs"] }),
+        ),
+        (
+            "subtask.failed",
+            "janus",
+            t1,
+            None,
+            json!({ "error": "差一条", "reason": "verification", "failures": ["差一条"] }),
+        ),
+        ("subtask.failed", "janus", t1, None, json!({ "error": "断了", "reason": "attempts", "failures": [] })),
+    ];
+    let (_, after) = upgraded("results", &events);
+    let data = |i: usize| after[i].data.clone().unwrap();
+    let said = "做了登录。\n\n交接说明：看 login()\n\n验收标准：\n- 达到（测试）：能登录。依据：cargo test\n- 没达到：能退出\n\n\
+                其他依据：\n- 截图 a.png\n\n风险：\n- 没压测";
+    assert_eq!(data(0), json!({ "attemptId": "a", "summary": said, "traceGaps": ["x"] }));
+    assert_eq!(data(1), json!({ "summary": "好\n\n负责人接受了这个结果：够用了" }));
+    assert_eq!(data(2), json!({ "from": "T1", "summary": "好\n\n风险：\n- 没压测", "files": ["a.rs"] }));
+    assert_eq!(data(3), json!({ "error": "差一条" }));
+    assert_eq!(data(4), json!({ "error": "断了", "reason": "attempts" }));
+
+    // An English run, and the same step once more.
+    let path = temp_path("results-english");
+    drop(open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at)
+         VALUES ('r', 'g', '/tmp', '{\"language\":\"en\"}', 'accepted', 0);",
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO events (record_id, seq, ts, type, actor, subtask, attempt, text, data, owner)
+         VALUES ('r', 1, 0, 'result.submitted', 'm1', 'T1', 1, '', ?1, 'run')",
+        [full.to_string()],
+    )
+    .unwrap();
+    let again = |conn: &mut Connection| {
+        let tx = conn.transaction().unwrap();
+        let n = crate::steps::results::results_say_it_in_words(&tx).unwrap();
+        tx.commit().unwrap();
+        n
+    };
+    assert_eq!((again(&mut conn), again(&mut conn)), (1, 0));
+    let data: String = conn.query_row("SELECT data FROM events", [], |r| r.get(0)).unwrap();
+    let data: Value = serde_json::from_str(&data).unwrap();
+    let summary = data["summary"].as_str().unwrap();
+    assert!(summary.contains("Handoff: 看 login()"), "{summary}");
+    assert!(summary.contains("- Met (test): 能登录. Evidence: cargo test\n- Not met: 能退出"), "{summary}");
+}
+
+/// A delivery lists the subtasks it had no result of and says the rest in its report: what Janus
+/// found, and the files the lead changed itself. How a subtask ended is not said twice.
+#[test]
+fn a_delivery_lists_what_was_not_done_and_says_the_rest() {
+    let delivered = json!({
+        "headline": "做了一部分", "summary": "报告正文",
+        "acceptance": [
+            { "subtask": "T1", "title": "登录", "status": "succeeded", "criteria": 1, "passed": 1, "checks": [] },
+            { "subtask": "T2", "title": "文档", "status": "failed", "criteria": 1, "passed": 0 },
+            { "subtask": "T3", "title": "收尾", "status": "pending", "criteria": 1, "passed": 0 },
+        ],
+        "evidence": [{ "subtask": "T1", "text": "cargo test" }, { "text": "跑过全量" }],
+        "risks": [
+            { "subtask": "T2", "text": "T2：失败，没有交付结果" },
+            { "subtask": "T3", "text": "T3：做它的人离开了队伍，没有另派，没有交付结果" },
+            { "text": "负责人改了工作目录之外的文件：/tmp/a" },
+        ],
+        "leadEdits": ["README.md"], "changed": ["README.md"],
+    });
+    let (_, after) = upgraded("deliveries", &[("run.delivered", "janus", None, None, delivered)]);
+    assert_eq!(
+        after[0].data.clone().unwrap(),
+        json!({
+            "headline": "做了一部分", "changed": ["README.md"],
+            "summary": "报告正文\n\n依据：\n- 跑过全量\n\n风险：\n- 负责人改了工作目录之外的文件：/tmp/a\n\n负责人自己改的文件：\n- README.md",
+            "notDone": [
+                { "subtask": "T2", "title": "文档", "status": "failed" },
+                { "subtask": "T3", "title": "收尾", "status": "pending", "nobody": true },
+            ],
+        })
+    );
 }

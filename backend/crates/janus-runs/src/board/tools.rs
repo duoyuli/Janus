@@ -1,7 +1,6 @@
 //! What the board offers: the tool schemas and the orchestration check. What it says to the lead is
 //! in `entries`.
 
-use crate::orchestrator::prompts::*;
 use crate::orchestrator::*;
 use anyhow::Result;
 use janus_agents::kinds::BoardWait;
@@ -56,8 +55,8 @@ impl LeadTool {
             "retry, cancel: send an ended subtask back for rework, or give one to someone else; cancel a subtask no longer needed.",
         ),
         (
-            "amend：修订已完成子任务的结论，让下游用修订后的；或接受没完全达标但可以接受的结果。",
-            "amend: correct a finished subtask's findings so downstream work uses the correction, or accept a result that falls short but is acceptable.",
+            "amend：修订已完成子任务的结论，让下游用修订后的。",
+            "amend: correct a finished subtask's findings so downstream work uses the correction.",
         ),
         (
             "issues：看问题清单；把你自己发现的问题记进去，或写明某个问题为什么不改。",
@@ -80,8 +79,8 @@ impl LeadTool {
         let mut d = match self {
             LeadTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：描述、验收标准、用量、完整结果（逐条验收、证据方法、全部证据、风险）、挑错发现的问题、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。janus.wait 里的完成消息只有摘要，需要细节时传 subtask。",
-                    "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, the full result (each check, the evidence methods, all evidence, risks), the issues critiques found in it, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. Completion messages in janus.wait carry only a summary; pass subtask for the details."
+                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：描述、验收标准、用量、结果、问题、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。",
+                    "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, its result, the issues in it, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks."
                 ),
                 "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
                 "annotations": read_hints()
@@ -148,8 +147,8 @@ impl LeadTool {
             }),
             LeadTool::Amend => json!({
                 "description": t(
-                    "修订一个子任务的结论，之后以修订为准。已完成的子任务：修订它的结论（例如推翻它的判断）；正在执行的下游子任务立即收到修订，还没开始的在交接时拿到，已经基于旧结论完成的下游子任务会列出来，由你决定是否重做。没通过验收核对的子任务（执行者自认没达到某条标准）：你核对后认为结果可以接受时，带 accept: true 接受这个结果；子任务算作完成，没达到的部分记为风险，依赖它的子任务继续执行。挑错的结论不能用它改。",
-                    "Revise a subtask's conclusion; the revision then stands. For a finished subtask, revise its conclusion (for example, overturn its judgment): running downstream subtasks get it at once, those not started get it at handoff, and downstream subtasks already finished on the old conclusion are listed for you to decide whether to redo them. For a subtask that failed its acceptance check (the assignee reported falling short of a criterion), pass accept: true to accept the result once you have checked it and find it acceptable: the subtask counts as done, the shortfall is recorded as a risk, and subtasks that depend on it go on. It cannot change what a critique found."
+                    "修订一个已完成子任务的结论（例如推翻它的判断），之后以修订为准。正在执行的下游子任务立即收到修订，还没开始的在开始时拿到，已经基于旧结论完成的会列出来，由你决定是否重做。挑错的结论不能用它改。",
+                    "Revise the conclusion of a finished subtask (for example, overturn its judgment); the revision then stands. Running downstream subtasks get it at once, those not started get it when they start, and those already finished on the old conclusion are listed for you to decide whether to redo them. It cannot change what a critique found."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -157,12 +156,8 @@ impl LeadTool {
                     "properties": {
                         "subtask": { "type": "string" },
                         "text": { "type": "string", "description": t(
-                            "修订后的结论，以及和原结论的区别；接受没达到标准的结果时，写你核对了什么、为什么没达到的部分不影响目标",
-                            "The revised conclusion, and how it differs from the original; when accepting a result that fell short, what you checked and why the shortfall does not affect the goal"
-                        ) },
-                        "accept": { "type": "boolean", "description": t(
-                            "接受没通过验收核对的子任务的结果；修订已完成子任务的结论时不带",
-                            "Accept the result of a subtask that failed its acceptance check; leave out to revise a finished subtask's conclusion"
+                            "修订后的结论，以及和原结论的区别",
+                            "The revised conclusion, and how it differs from the original"
                         ) }
                     }
                 },
@@ -274,8 +269,8 @@ fn orchestration_schema(lang: Lang) -> Value {
                             "Ids of subtasks that must succeed first"
                         ) },
                         "accept": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": t(
-                            "可核对的验收标准：做到什么、怎样算做到。执行者自己决定怎么验证，逐条回报是否达到和证据",
-                            "Checkable acceptance criteria: the outcome and how to tell it is reached. The assignee chooses how to verify and reports, per criterion, whether it is met and the evidence"
+                            "可核对的验收标准：做到什么、怎样算做到。执行者照它做，挑错的人对照它找问题",
+                            "Checkable acceptance criteria: the outcome and how to tell it is reached. The assignee works to them, and whoever critiques the work checks it against them"
                         ) },
                         "owns": { "type": "array", "items": { "type": "string" }, "description": t(
                             "这个子任务负责修改的文件或目录（相对工作目录，目录包含其下所有文件）。可能同时执行的子任务不能重叠",
@@ -319,8 +314,8 @@ fn wait_description(lang: Lang, wait: &BoardWait) -> String {
     let max = wait.limit_secs;
     tr!(
         lang,
-        "从共享看板取回发给你的新消息：子任务开始、完成（摘要、证据、风险、输出）、失败，协作者写回的进展、备注和拆分提议，协作者的提问和用户的回答。有子任务完成、需要你处理的消息或发给你的消息时立即返回，连同之前攒下的开始、进展等消息；否则最多等 timeout_sec 秒（默认也是最大值 {max}），超时返回攒下的消息和运行中子任务的实时进展。Janus 已经推送进你会话的看板消息算作读过，不会再出现在这里。",
-        "Fetch the new board messages for you: subtasks started, finished (summary, evidence, risks, outputs) or failed, progress, notes and split proposals from collaborators, their questions and the user's answers. Returns as soon as a subtask finishes, something needs you or a message for you arrives, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds ({max} by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
+        "从共享看板取回发给你的新消息：子任务开始、完成（结果、没解决的问题、输出）、失败，协作者写回的进展、备注和拆分提议，协作者的提问和用户的回答。有子任务完成、需要你处理的消息或发给你的消息时立即返回，连同之前攒下的开始、进展等消息；否则最多等 timeout_sec 秒（默认也是最大值 {max}），超时返回攒下的消息和运行中子任务的实时进展。Janus 已经推送进你会话的看板消息算作读过，不会再出现在这里。",
+        "Fetch the new board messages for you: subtasks started, finished (its result, what it left unresolved, outputs) or failed, progress, notes and split proposals from collaborators, their questions and the user's answers. Returns as soon as a subtask finishes, something needs you or a message for you arrives, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds ({max} by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
     )
 }
 
@@ -342,6 +337,7 @@ pub fn no_subtask(lang: Lang, subtask: &str) -> String {
 /// What one collaborator call may put on the board: enough for any real report, not enough to
 /// flood the database or the lead's context (AT-17). The tools' schemas state them too.
 pub const POST_MAX_CHARS: usize = 8000;
+pub const SUMMARY_MAX_CHARS: usize = 2000;
 pub const SPLIT_MAX_SUBTASKS: usize = 8;
 
 wire_enum! {
@@ -367,8 +363,8 @@ impl MemberTool {
             "board_post: post progress or a note on the board; it does not stop you.",
         ),
         (
-            "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的完整结果。",
-            "board: see the other subtasks' status, owned and changed files, and any subtask's full result.",
+            "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的结果。",
+            "board: see the other subtasks' status, owned and changed files, and any subtask's result.",
         ),
     ];
 
@@ -399,47 +395,29 @@ impl MemberTool {
             }),
             MemberTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整描述、结果和负责人的修订，例如上游子任务的证据。",
-                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result and the lead's revisions, for example an upstream subtask's evidence."
+                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整描述、结果、问题和负责人的修订。",
+                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result, issues and the lead's revisions."
                 ),
                 "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
                 "annotations": read_hints()
             }),
             MemberTool::Submit => json!({
                 "description": t(
-                    "交子任务的结果。Janus 当场核对：漏了标准、没有证据、方法不合法时不收下，返回全部问题，改好再交。同一轮里再交会替换上一份。",
-                    "Hand in your subtask's result. Janus checks it at once: a result that leaves out a criterion, gives no evidence or names a method that does not exist is not taken, and every problem comes back for you to fix and hand in again. Handing in again in the same turn replaces the earlier result."
+                    "交子任务的结果。同一轮里再交会替换上一份。",
+                    "Hand in your subtask's result. Handing in again in the same turn replaces the earlier one."
                 ),
                 "inputSchema": {
                     "type": "object",
-                    "required": ["summary", "checks"],
+                    "required": ["summary"],
                     "properties": {
-                        "summary": { "type": "string", "description": t("一句话结果", "The result in one sentence") },
-                        "checks": {
-                            "type": "array",
-                            "description": t("每条验收标准一项，按顺序", "One item per acceptance criterion, in order"),
-                            "items": {
-                                "type": "object",
-                                "required": ["passed", "evidence"],
-                                "properties": {
-                                    "passed": { "type": "boolean", "description": t("是否达到", "Whether it is met") },
-                                    "evidence": { "type": "string", "description": t(
-                                        "你怎样核实的、看到了什么；没达到时写原因",
-                                        "How you verified it and what you observed; for an unmet one, why"
-                                    ) },
-                                    "method": { "type": "string", "enum": ["test", "command", "inspection", "reasoning", "unverified"], "description": t(
-                                        "证据方法：test（你运行的自动化测试）、command（命令或脚本）、inspection（检查代码、文件、界面或实际状态）、reasoning（推理或判断）、unverified（证据缺失、无法复现或现在无法核实）",
-                                        "Evidence method: test (an automated test you ran), command (a command or script), inspection (code, files, UI, or actual state), reasoning (inference or judgment), unverified (evidence missing, irreproducible, or not checkable now)"
-                                    ) }
-                                }
-                            }
-                        },
-                        "handoff": { "type": "string", "maxLength": HANDOFF_LIMIT, "description": t(
-                            "给下游子任务的接口、关键决定和注意事项",
-                            "Interfaces, key decisions, and caveats for downstream subtasks"
+                        "summary": { "type": "string", "maxLength": SUMMARY_MAX_CHARS, "description": t(
+                            "一段话：做成了什么，接着做的人要知道什么（接口、关键决定、要注意的）。负责人和下游子任务读的就是它",
+                            "A short paragraph: what is done, and what whoever goes on from it needs to know (interfaces, key decisions, caveats). The lead and the downstream subtasks read exactly this"
                         ) },
-                        "evidence": { "type": "array", "items": { "type": "string" }, "description": t("不属于某条验收标准的其他可核实证据", "Other verifiable evidence that belongs to no single criterion") },
-                        "risks": { "type": "array", "items": { "type": "string" }, "description": t("已知风险", "Known risks") }
+                        "unresolved": { "type": "array", "items": found_schema(lang, false), "description": t(
+                            "没做到或没核实的，一条写一个，原样进这个任务的问题清单；没有就不填",
+                            "What you did not do or could not check, one each; they go on the run's list of issues as you word them. Leave it out when there are none"
+                        ) }
                     }
                 },
                 "annotations": act_hints()

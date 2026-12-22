@@ -436,10 +436,9 @@ impl BoardFold {
         }
         for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::Failed) {
             let seq = t.attempts.last().map(|a| a.seq);
-            let mut o = fact(PendingKey::Failed(&t.id), PendingKind::Failed, seq, false)
+            let o = fact(PendingKey::Failed(&t.id), PendingKind::Failed, seq, false)
                 .about(&[&t.id], &[&t.member, "lead"])
                 .says(&t.error);
-            o.lines = t.verification_failures.clone();
             open.push(o);
         }
         for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::Blocked) {

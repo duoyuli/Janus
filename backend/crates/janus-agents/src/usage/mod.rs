@@ -27,7 +27,7 @@ use janus_base::lang::Lang;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::run::event_data::{ReopenReason, failures_in};
+use janus_model::run::event_data::ReopenReason;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -491,8 +491,6 @@ pub enum AttemptState {
     Unfinished,
     Succeeded,
     Failed,
-    /// Its result did not pass the result check.
-    VerificationFailed,
     /// An expired attempt's result was ignored; its usage still counts.
     Expired,
     Cancelled,
@@ -504,7 +502,6 @@ impl AttemptState {
             AttemptState::Unfinished => lang.pick("未完成", "unfinished"),
             AttemptState::Succeeded => lang.pick("成功", "succeeded"),
             AttemptState::Failed => lang.pick("失败", "failed"),
-            AttemptState::VerificationFailed => lang.pick("验证没通过", "failed its check"),
             AttemptState::Expired => lang.pick("已过期但仍计入", "expired, still counted"),
             AttemptState::Cancelled => lang.pick("已取消", "cancelled"),
         }
@@ -854,11 +851,7 @@ impl Scan {
                 }
             }
             EventKind::AttemptFailed => {
-                let state = match failures_in(data).is_empty() {
-                    true => AttemptState::Failed,
-                    false => AttemptState::VerificationFailed,
-                };
-                self.attempt_ended(e, state, data["error"].as_str().map(str::to_owned))
+                self.attempt_ended(e, AttemptState::Failed, data["error"].as_str().map(str::to_owned))
             }
             EventKind::AttemptLateResult => {
                 self.attempt_ended(e, AttemptState::Expired, Some("过期尝试的结果被忽略，用量照常计入".into()))
@@ -867,7 +860,6 @@ impl Scan {
             EventKind::SubtaskFailed => {
                 let note = data["reason"].as_str().and_then(janus_model::run::event_data::FailReason::parse).map(|r| {
                     match r {
-                        janus_model::run::event_data::FailReason::Verification => "验收没通过",
                         janus_model::run::event_data::FailReason::NoResult => "没交结果",
                         janus_model::run::event_data::FailReason::Attempts => "用完尝试次数",
                     }

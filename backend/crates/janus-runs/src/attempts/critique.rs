@@ -175,7 +175,7 @@ impl Runs {
     /// The newest version of each artifact in `scope`, and where its page is.
     fn artifact_lines(&self, run: &Run, scope: Scope<'_>, events: &[Event]) -> Vec<String> {
         let mut newest: BTreeMap<&str, (u32, &str)> = BTreeMap::new();
-        for e in events.iter().filter(|e| e.kind() == EventKind::ArtifactPublished) {
+        for e in events.iter().filter(|e| e.published_work()) {
             if scope.is_some() && e.subtask.as_deref() != scope {
                 continue;
             }
@@ -216,8 +216,7 @@ impl Runs {
             (_, 0) => tr!(lang, "没有发现新问题", "Found nothing new"),
             (_, n) => tr!(lang, "发现 {n} 个问题", "Found {n} issue(s)"),
         };
-        let result = SubtaskResult { summary: summary.clone(), ..Default::default() };
-        if !settle_success(run, id, attempt_id, |t| t.result = Some(result)) {
+        if !settle_success(run, id, attempt_id, |t| t.result = Some(summary.clone())) {
             self.late_success(run, id, n, attempt_id);
             return;
         }

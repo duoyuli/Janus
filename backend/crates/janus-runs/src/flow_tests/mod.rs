@@ -34,7 +34,6 @@ mod collaboration;
 mod crew;
 mod critique;
 mod delivery;
-mod evidence;
 mod lead;
 mod library_router;
 mod live;
@@ -45,6 +44,7 @@ mod owners;
 mod pi;
 mod queue;
 mod quota;
+mod results;
 mod rework;
 mod skill_router;
 mod subtasks;
@@ -221,14 +221,14 @@ async fn watchdog_reports_stalled_subtasks() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A result that misses a criterion goes to the lead instead of a fresh retry; the lead accepts, retries,
-/// cancels or hands a decision to the person, and blocked subtasks follow without re-orchestration.
+/// A subtask that failed for good goes to the lead, which retries, cancels or hands a decision to the
+/// person, and blocked subtasks follow without re-orchestration.
 #[tokio::test(flavor = "multi_thread")]
 async fn lead_resolves_failed_subtasks() {
     let h = harness(
         "resolve",
         &[("lead", false), ("m1", true), ("m2", true)],
-        json!({ "T1": ["unmet"], "T2": ["ok"], "T3": ["slow", "ok"], "T4": ["ok"] }),
+        json!({ "T1": ["fail", "work-fail", "ok"], "T2": ["ok"], "T3": ["slow", "ok"], "T4": ["ok"] }),
     );
     let run =
         h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
@@ -238,7 +238,7 @@ async fn lead_resolves_failed_subtasks() {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    // Every subtask needs acceptance criteria: the executor verifies against them.
+    // Every subtask needs acceptance criteria: the executor works to them.
     let (text, err) = tool(
         &h.runs,
         &run,
@@ -249,7 +249,7 @@ async fn lead_resolves_failed_subtasks() {
     .await;
     assert!(err && text.contains("缺少 accept"), "{text}");
 
-    // T1's executor cannot meet its criterion, even after the fix round; T2 waits on T1.
+    // T1 fails for good; T2 waits on T1.
     let (text, err) = tool(
         &h.runs,
         &run,
@@ -261,35 +261,14 @@ async fn lead_resolves_failed_subtasks() {
     .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
-    let evs = events(&h.runs, &run);
-    assert_eq!(
-        evs.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1")).count(),
-        1,
-        "no fresh retry for a criterion missed"
-    );
-    assert!(!subtask_event(&evs, "subtask.retry_scheduled", "T1"));
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
-    assert!(board.contains("[没通过验收] T1") && board.contains("\n  - 自认没有达到「页面能打开」"), "{board}");
+    assert!(board.contains("[失败] T1"), "{board}");
     // A finished subtask does not take messages: they would land in some later session.
     let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "继续" })).await;
     assert!(err && text.contains("已经结束"), "{text}");
-    // Accepting is said, not read from the subtask's state: without accept nothing is revised.
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "amend", json!({ "subtask": "T1", "text": "我打开过页面，可以用" })).await;
-    assert!(err && text.contains("accept: true"), "{text}");
-    let (text, err) = tool(
-        &h.runs,
-        &run,
-        "lead",
-        "amend",
-        json!({ "subtask": "T1", "text": "我打开过页面，可以用", "accept": true }),
-    )
-    .await;
+    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
     assert!(!err, "{text}");
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "amend", json!({ "subtask": "T1", "text": "再接受一次", "accept": true })).await;
-    assert!(err && text.contains("已经完成"), "{text}");
-    wait_until(&h.runs, &run, "T2 after accept", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    wait_until(&h.runs, &run, "T2 after the retry", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
 
     // Cancelling a running subtask stops it and drops what depends on it; retry brings them back.
     let (text, err) = tool(
@@ -341,62 +320,6 @@ async fn lead_resolves_failed_subtasks() {
 
     finish_lead(&h);
     wait_until(&h.runs, &run, "delivery", |e| has(e, "run.delivered")).await;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A result handed in with a criterion unmet is taken, and the agent hears once that it may fix it
-/// and hand in again in the same turn. One that does gets through; one that does not goes to the
-/// lead, still within one attempt and without another round.
-#[tokio::test(flavor = "multi_thread")]
-async fn an_unmet_criterion_may_be_handed_in_once_more() {
-    let h = harness(
-        "fix",
-        &[("lead", false), ("m1", true), ("m2", true)],
-        json!({ "T1": ["unmet", "ok"], "T2": ["unmet"] }),
-    );
-    let run = start(
-        &h,
-        json!([
-            subtask("T1", "m1", json!({ "accept": ["做好 done 功能", "写清用法"] })),
-            subtask("T2", "m2", json!({}))
-        ]),
-    )
-    .await;
-    wait_until(&h.runs, &run, "T1 done and T2 failed", |e| {
-        subtask_event(e, "subtask.succeeded", "T1") && subtask_event(e, "subtask.failed", "T2")
-    })
-    .await;
-    let evs = events(&h.runs, &run);
-    let count = |kind: &str, t: &str| evs.iter().filter(|e| e.kind == kind && e.subtask.as_deref() == Some(t)).count();
-    let submits = |t: &str| -> Vec<String> {
-        evs.iter()
-            .filter(|e| e.kind.as_str() == "tool.completed" && e.subtask.as_deref() == Some(t))
-            .filter_map(|e| e.data.as_ref())
-            .filter(|d| d["tool"] == "janus.submit")
-            .map(|d| d["output"].as_str().unwrap_or("").to_string())
-            .collect()
-    };
-    assert_eq!(count("attempt.started", "T1"), 1, "fixed in the same session, no new attempt");
-    let t1 = submits("T1");
-    assert!(
-        t1.len() == 2 && t1[0].contains("已收下，但这些标准你写了没达到") && t1[0].contains("- 做好 done 功能"),
-        "{t1:?}"
-    );
-    assert!(t1[1].starts_with("已收下。"), "the second hand-in is simply taken: {t1:?}");
-    assert_eq!(count("subtask.failed", "T1"), 0, "the result that counts met every criterion");
-    assert_eq!(count("attempt.started", "T2"), 1);
-    assert_eq!(submits("T2").len(), 1, "it did not hand in again");
-    let failed =
-        evs.iter().find(|e| e.kind.as_str() == "subtask.failed" && e.subtask.as_deref() == Some("T2")).unwrap();
-    assert_eq!(failed.data.as_ref().unwrap()["reason"], "verification");
-
-    // The numbers per employee: T1 succeeded but not on first pass, T2 failed.
-    finish_lead(&h);
-    wait_until(&h.runs, &run, "delivery", |e| has(e, "run.delivered")).await;
-    let stats = h.runs.library.employee_stats().unwrap();
-    assert_eq!(stats["employees"]["m1"]["succeeded"], 1);
-    assert_eq!(stats["employees"]["m1"]["firstPass"], 1, "its result passed the first check");
-    assert_eq!(stats["employees"]["m2"]["failed"], 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -560,7 +483,7 @@ async fn pause_keeps_running_status() {
 
 /// The run's own state follows the board: a lead that finishes while work is paused does not
 /// deliver without it; acceptance only follows delivery; a subtask with two failed dependencies
-/// stays blocked until both are settled; what never ran is listed as a risk.
+/// stays blocked until both are settled; what never ran is listed as not done.
 #[tokio::test(flavor = "multi_thread")]
 async fn run_state_follows_the_board() {
     let h = harness(
@@ -624,8 +547,9 @@ async fn run_state_follows_the_board() {
     wait_delivered(&h.runs, &run).await;
     assert!(subtask_event(&events(&h.runs, &run), "subtask.succeeded", "E"));
     let delivered = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
-    let risks = delivered.data.unwrap()["risks"].to_string();
-    assert!(risks.contains(&format!("{other}：被负责人取消")), "{risks}");
+    let d = delivered.data.unwrap();
+    let cancelled = d["notDone"].as_array().unwrap().iter().find(|n| n["subtask"] == other).unwrap();
+    assert_eq!((&cancelled["status"], &cancelled["reason"]), (&json!("skipped_by_decision"), &json!("不做了")));
 
     // After acceptance nothing reopens the run.
     act(&h, &run, json!({ "type": "accept" }));

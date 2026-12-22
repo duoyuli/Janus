@@ -1,4 +1,4 @@
-//! One attempt of a subtask: its prompt, its turns until it hands in a result, and the result check.
+//! One attempt of a subtask: its prompt, and its turns until it hands in a result.
 //! The session it works in is opened in `session`; what it changed is kept in `changes`.
 
 use crate::store::RunsDb;
@@ -8,7 +8,7 @@ pub mod session;
 use crate::Runs;
 use crate::attempts::critique::{Ended, critic_rules};
 use crate::attempts::session::*;
-use crate::board::member::{Handed, Question};
+use crate::board::member::{Handed, HandedIn, Question};
 use crate::orchestrator::prompts::*;
 use crate::orchestrator::run_state::NoResult;
 use crate::orchestrator::*;
@@ -32,7 +32,6 @@ use janus_model::run::critique::Critique;
 use janus_model::run::event_data::AfterAttempt;
 use janus_model::run::event_data::FailReason;
 use janus_model::run::event_data::OutputKind;
-use janus_model::run::evidence::Summary;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
@@ -80,8 +79,8 @@ struct AttemptStart {
 
 /// What an attempt's session ended with, before the subtask is settled.
 enum Finished {
-    /// The result it handed in, checked, and the session's id.
-    Result { result: SubtaskResult, sid: String },
+    /// The result it handed in, and the session's id.
+    Result { result: HandedIn, sid: String },
     /// What a critique came to.
     Critique { of: Critique, ended: Ended },
 }
@@ -122,15 +121,9 @@ impl Runs {
     /// run; left alone when the lead cancelled or retried it meanwhile. `agent` is the Agent it ran on.
     fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, agent: &str, err: &anyhow::Error) {
         let msg = format!("{err:#}");
-        // Why its result did not pass its acceptance check, when that is what ended it.
-        let failures = err.downcast_ref::<VerificationFailed>().map(|v| v.0.clone());
         // Only an attempt that broke off is tried again; one that ended on what the agent did
         // would end the same way.
-        let reason = match (&failures, err.downcast_ref::<NoResult>()) {
-            (Some(_), _) => FailReason::Verification,
-            (None, Some(_)) => FailReason::NoResult,
-            (None, None) => FailReason::Attempts,
-        };
+        let reason = if err.is::<NoResult>() { FailReason::NoResult } else { FailReason::Attempts };
         let again = reason == FailReason::Attempts;
         // Its Agent has no quota left: another try fails the same way until that is dealt with.
         let out_of_quota = again && !agent.is_empty() && janus_base::problem::agent::out_of_quota(&msg);
@@ -228,7 +221,7 @@ impl Runs {
             return;
         }
         self.store_attempt_end(run, id, n, AttemptStatus::Failed, Some(&msg));
-        let mut failed = json!({
+        let failed = json!({
             "error": msg,
             "next": match next {
                 AfterFailure::Retry => AfterAttempt::Retry,
@@ -237,9 +230,6 @@ impl Runs {
                 _ => AfterAttempt::Failed,
             },
         });
-        if let Some(failures) = &failures {
-            failed["failures"] = json!(failures);
-        }
         self.sessions.emit(
             run,
             ev(EventKind::AttemptFailed, Actor::Janus, format!("{id} 第 {n} 次尝试失败"))
@@ -270,14 +260,10 @@ impl Runs {
         } else {
             let title = match (&critique, reason) {
                 (Some(c), _) => format!("{id} 第 {} 轮挑错没有做成", c.round),
-                (None, FailReason::Verification) => format!("{id} 没有达到验收标准，交给负责人决定"),
                 (None, FailReason::NoResult) => format!("{id} 没有交结果，交给负责人处理"),
                 (None, FailReason::Attempts) => format!("{id} 已用完尝试次数，交给负责人处理"),
             };
-            let mut data = json!({
-                "error": msg, "maxAttempts": max_attempts,
-                "reason": reason, "failures": failures.unwrap_or_default(),
-            });
+            let mut data = json!({ "error": msg, "maxAttempts": max_attempts, "reason": reason });
             if let Some(c) = &critique {
                 data["critique"] = json!(c);
             }
@@ -520,9 +506,11 @@ impl Runs {
                 (Ending::Critiqued { report, skipped }, Some(of)) => {
                     Finished::Critique { of, ended: Ended { report, skipped, edited: None, sid } }
                 }
-                (ending, _) => {
-                    Finished::Result { result: self.hand_in_result(run, &ctx, attempt_id, &start.def, ending)?, sid }
+                (Ending::Submitted(result), _) => {
+                    self.result_submitted(run, &ctx, attempt_id, &result);
+                    Finished::Result { result, sid }
                 }
+                (Ending::Critiqued { .. }, None) => bail!("只有挑错的子任务交检查结论"),
             })
         }
         .await;
@@ -534,13 +522,13 @@ impl Runs {
         self.check_aborted(run, id, &mut ctl)?;
         match finished {
             Finished::Result { result, sid } => {
-                // The result is taken (`result.submitted`, its check passed): Janus failing to keep its
+                // The result is taken (`result.submitted`): Janus failing to keep its
                 // diff is Janus's, logged, and does not turn the attempt into a failed one (#32).
                 janus_base::config::logged(
                     self.record_changes(run, id, n, member_id, &workdir),
                     "saving what a finished attempt changed",
                 );
-                self.attempt_succeeded(run, &ctx, attempt_id, &start.def, (result, sid), started_ms);
+                self.attempt_succeeded(run, &ctx, attempt_id, (result, sid), started_ms);
             }
             Finished::Critique { of, mut ended } => {
                 ended.edited = match &files_before {
@@ -724,9 +712,8 @@ impl Runs {
 
     /// The turn that started at `started` ended in `err`. A result `janus.submit` took during it,
     /// or what `janus.report_issues` did, stays handed in (the model API turned the closing request away, the agent process died):
-    /// it passed every check as it came in, and only the closing words were left. Not one Janus
-    /// asked it to fix and hand in again, nor one from an earlier turn: the agent was still at work
-    /// on it. The session says so; a cancel still ends the attempt.
+    /// it was taken as it came in, and only the closing words were left. Not one from an earlier
+    /// turn: the agent was still at work on it. The session says so; a cancel still ends the attempt.
     // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     fn broke_off(
         &self,
@@ -742,7 +729,7 @@ impl Runs {
         }
         let (id, lang) = (ctx.subtask.unwrap_or_default(), run.hub.lang);
         let handed = match self.take_handed(run, id, attempt_id) {
-            Some(h @ (Handed::Result { again: false, at, .. } | Handed::Critique { at, .. })) if at >= started => h,
+            Some(h @ (Handed::Result { at, .. } | Handed::Critique { at, .. })) if at >= started => h,
             _ => return Err(err),
         };
         let title = lang.pick(
@@ -880,74 +867,33 @@ impl Runs {
         }
     }
 
-    /// Record the result the session handed in, then check it. Janus does not run commands of its
-    /// own to verify a subtask: the agent checks each criterion in whatever way it judges right and
-    /// reports it; Janus checks that every one was answered, with evidence and a method there is,
-    /// and that none was reported unmet.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#verification
-    fn hand_in_result(
-        &self,
-        run: &Run,
-        ctx: &Ctx<'_>,
-        attempt_id: &str,
-        def: &SubtaskDef,
-        ending: Ending,
-    ) -> Result<SubtaskResult> {
-        let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        let person_ended = matches!(ending, Ending::PersonEnded);
-        let result = match ending {
-            Ending::Submitted(result) => result,
-            Ending::PersonEnded | Ending::Critiqued { .. } => Ending::person_ended(run.hub.lang),
-        };
-        let mut submitted_data = json!({
-            "attemptId": attempt_id,
-            "summary": result.summary, "evidence": result.evidence, "risks": result.risks, "checks": result.checks
-        });
-        if let Some(h) = &result.handoff {
-            submitted_data["handoff"] = json!(h);
-        }
+    /// Record the result the session handed in, as it was handed in.
+    fn result_submitted(&self, run: &Run, ctx: &Ctx<'_>, attempt_id: &str, result: &HandedIn) {
+        let HandedIn { summary, unresolved } = result;
+        let unresolved: Vec<Value> = unresolved.iter().map(|f| json!({ "what": f.what, "basis": f.basis })).collect();
         self.sessions.emit(
             run,
-            ev(
-                EventKind::ResultSubmitted,
-                Actor::of(ctx.member),
-                format!("提交结构化结果：{}", clip(&result.summary, 60)),
-            )
-            .subtask(id)
-            .attempt(n)
-            .data(submitted_data),
+            ev(EventKind::ResultSubmitted, Actor::of(ctx.member), format!("交结果：{}", clip(summary, 60)))
+                .subtask(ctx.subtask.unwrap_or_default())
+                .attempt(ctx.attempt.unwrap_or(0))
+                .data(json!({ "attemptId": attempt_id, "summary": summary, "unresolved": unresolved })),
         );
-        // A result is taken only in good form; one still short of a criterion it reported unmet
-        // was offered a second hand-in as it came in, so now it goes to the lead. A subtask the
-        // person ended without a result goes to the lead as that, not as unchecked criteria.
-        let failures = if person_ended {
-            vec![run.hub.lang.pick(
-                "你在会话中直接结束了这个子任务，Agent 没有交结果；由负责人决定接受（amend）还是返工（retry）",
-                "You ended this subtask in its session before the agent handed in a result; the lead decides whether to accept it (amend) or send it back (retry)",
-            ).to_string()]
-        } else {
-            janus_model::run::evidence::gaps(&def.accept, &result.summary, &result.checks, run.hub.lang)
-        };
-        if !failures.is_empty() {
-            return Err(VerificationFailed(failures).into());
-        }
-        Ok(result)
     }
 
     /// Settle the subtask with the attempt's result, unless the lead cancelled or retried it
-    /// meanwhile, and put the result on the board with what the attempt cost.
+    /// meanwhile, and put the result on the board with what the attempt cost. What it left
+    /// unresolved goes on the run's list of issues first, found by whoever did the work.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#issues
     fn attempt_succeeded(
         self: &Arc<Self>,
         run: &Arc<Run>,
         ctx: &Ctx<'_>,
         attempt_id: &str,
-        def: &SubtaskDef,
-        (result, sid): (SubtaskResult, String),
+        (result, sid): (HandedIn, String),
         started_ms: i64,
     ) {
         let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        // The result against what the subtask left in the working directory: the lead sees where they
-        // differ, and what else is worth knowing (files outside it) as notes that need nothing.
+        // The files it changed against its role: the lead sees where they differ, and what else is worth knowing (files outside it) as notes that need nothing.
         let (gaps, notes) = {
             let changed = run.git.then(|| {
                 janus_model::run::traces::changed_files(
@@ -966,8 +912,10 @@ impl Runs {
                 })
                 .unwrap_or_default()
         };
+        // Issue ids are given one at a time.
+        let _one_at_a_time = run.orchestrating.lock().unwrap();
         let current = settle_success(run, id, attempt_id, |t| {
-            t.result = Some(result.clone());
+            t.result = Some(result.summary.clone());
             t.trace_gaps = gaps.clone();
             t.trace_notes = notes.clone();
         });
@@ -975,20 +923,18 @@ impl Runs {
             self.late_success(run, id, n, attempt_id);
             return;
         }
+        let issues: Vec<String> =
+            result.unresolved.iter().map(|f| self.raise_issue(run, Actor::of(ctx.member), f, None)).collect();
+        // The conclusion carries the result, so the app, the board and a resumed run read it from
+        // this one event.
         let mut succeeded_data = json!({
-            "attemptId": attempt_id,
-            // The conclusion carries the whole result, so the app, the delivery and a resumed
-            // run read it from this one event.
-            "summary": result.summary, "evidence": result.evidence, "risks": result.risks, "traceGaps": gaps, "traceNotes": notes,
-            "checks": result.checks, "acceptance": Summary::of(&def.accept, &result.checks)
+            "attemptId": attempt_id, "summary": result.summary, "issues": issues,
+            "traceGaps": gaps, "traceNotes": notes,
         });
-        if let Some(h) = &result.handoff {
-            succeeded_data["handoff"] = json!(h);
-        }
         self.add_cost(run, &mut succeeded_data, &sid, started_ms);
         let seq = self.sessions.emit(
             run,
-            ev(EventKind::SubtaskSucceeded, Actor::Janus, format!("校验结构化结果与证据后，将 {id} 标记为完成"))
+            ev(EventKind::SubtaskSucceeded, Actor::Janus, format!("{id} 完成"))
                 .subtask(id)
                 .attempt(n)
                 .data(succeeded_data),
@@ -1026,7 +972,7 @@ impl Runs {
     }
 
     /// Stop an attempt whose run was cancelled, even if the cancel reached it while it was not
-    /// listening (between turns or during verification).
+    /// listening (between turns).
     pub fn check_aborted(&self, run: &Run, id: &str, ctl: &mut Control) -> Result<()> {
         // The lead's replies are about this subtask; the person's messages are for the agent.
         let mut late = vec![];
@@ -1090,10 +1036,10 @@ fn settle_success(run: &Run, id: &str, attempt_id: &str, with: impl FnOnce(&mut 
     true
 }
 
-/// What upstream subtask `u` hands the subtask that uses its result: a line for the prompt and the
-/// handoff record.
+/// What upstream subtask `u` hands the subtask that uses its result: what it handed in, the lead's
+/// revisions and where its work is, for the prompt, and the `context.handoff` record.
 fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
-    let r = u.result.clone().unwrap_or_default();
+    let summary = u.result.clone().unwrap_or_default();
     let files: Vec<String> = u.outputs.iter().map(|a| a.path.clone()).collect();
     let names: Vec<&str> = u.outputs.iter().map(|a| a.name.as_str()).collect();
     let amended = if u.amendments.is_empty() {
@@ -1105,15 +1051,6 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
             "\n  负责人修订了这个结论，以修订为准：{amendments}",
             "\n  The lead amended this result; the amendment holds: {amendments}"
         )
-    };
-    let handoff_note =
-        r.handoff.as_deref().map(|h| tr!(lang, "\n  交接说明：{h}", "\n  Handoff: {h}")).unwrap_or_default();
-    let risk_note = if r.risks.is_empty() {
-        String::new()
-    } else {
-        let risks =
-            r.risks.iter().take(5).map(|x| clip(x, INLINE_ITEM)).collect::<Vec<_>>().join(lang.pick("；", "; "));
-        tr!(lang, "\n  上游风险：{risks}", "\n  Upstream risks: {risks}")
     };
     // Where to look, not only what it said: the files it changed, and which of them
     // others changed after it finished.
@@ -1138,16 +1075,14 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
         }
     );
     let (uid, title, member, status) = (&u.def.id, &u.def.title, &u.member, u.status());
-    let summary = clip(&r.summary, INLINE_SUMMARY);
     let outputs = if files.is_empty() { lang.pick("无", "none").into() } else { files.join(lang.pick("，", ", ")) };
     let line = tr!(
         lang,
-        "- {uid} {title}（{member}，状态 {status}）：{summary}{handoff_note}{risk_note}{amended}{traces}\n  输出：{outputs}",
-        "- {uid} {title} ({member}, status {status}): {summary}{handoff_note}{risk_note}{amended}{traces}\n  Outputs: {outputs}"
+        "- {uid} {title}（{member}，状态 {status}）：{summary}{amended}{traces}\n  输出：{outputs}",
+        "- {uid} {title} ({member}, status {status}): {summary}{amended}{traces}\n  Outputs: {outputs}"
     );
     let handoff = json!({
-        "from": u.def.id, "fromMember": u.member, "status": u.status(), "summary": r.summary,
-        "handoff": r.handoff, "outputs": names, "risks": r.risks.len(), "riskItems": r.risks,
+        "from": u.def.id, "fromMember": u.member, "status": u.status(), "summary": summary, "outputs": names,
         "amendments": u.amendments, "files": edited,
         "stale": stale.iter().map(|(p, by)| json!({ "path": p, "by": by.label(Lang::Zh) })).collect::<Vec<_>>()
     });

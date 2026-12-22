@@ -1,5 +1,5 @@
 //! End-to-end tests for the multi-agent collaboration improvements (`C-01`..`C-13`): event-driven
-//! `wait` + live subtask pulse, structured `handoff`, multi-step loop detection, Lead edit
+//! `wait` + live subtask pulse, multi-step loop detection, Lead edit
 //! conflict/stale tracking, employee `clones` + concurrency cap, observational token budget, collaborator
 //! split proposals, and abnormal-session usage capture. Rework is in `rework.rs`, what finds fault with
 //! the work in `critique.rs`.
@@ -255,7 +255,7 @@ async fn a_collaborators_split_request_wakes_the_lead() {
 
 /// Before the lead hands out a subtask it may do the work itself; once one is on the board it only
 /// manages. Janus does not stop an edit (the agent's own permission mode decides) but reports each
-/// file the lead edits after delegating once, on the board, and lists it as a delivery risk. The
+/// file the lead edits after delegating once, on the board. The
 /// board no longer suggests the lead take over a failed subtask. Each round counts on its own: after
 /// a delivery the lead may work alone again until it hands out more.
 #[tokio::test(flavor = "multi_thread")]
@@ -302,10 +302,9 @@ async fn the_lead_only_manages_once_it_delegates() {
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     let d = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
-    assert_eq!(d["leadEdits"], json!(["api.rs", "small.rs"]), "what the lead changed itself goes on the delivery");
     // A file outside the working directory is not part of the work, but the delivery says so.
-    let risks = d["risks"].to_string();
-    assert!(risks.contains("负责人改了工作目录之外的文件：/tmp/lead-notes.md（不会随交付合并）"), "{risks}");
+    let note = d["merge"]["note"].as_str().unwrap_or_default();
+    assert!(note.contains("/tmp/lead-notes.md"), "{d}");
 
     // The next round: on its own the lead works alone; once it hands out more, it manages again.
     let edited = || events(&h.runs, &run).into_iter().filter(|e| e.kind.as_str() == "lead.edited").count();
@@ -341,8 +340,7 @@ async fn the_lead_hears_when_the_person_steps_into_a_collaborators_session() {
     assert!(board.contains("以用户的意思为准，不要改回去"), "{board}");
 
     act(&h, &run, json!({ "type": "finish", "subtask": "T1" }));
-    // Ended with an empty reply, the result fails its acceptance check: the lead decides next.
-    wait_until(&h.runs, &run, "T1 ended by the person", |e| subtask_event(e, "subtask.failed", "T1")).await;
+    wait_until(&h.runs, &run, "T1 ended by the person", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("用户让 m1 以当前结果结束这个子任务"), "{board}");
     finish_lead(&h);
@@ -365,10 +363,7 @@ async fn ending_a_held_session_is_on_record_for_the_lead() {
     })
     .await;
     act(&h, &run, json!({ "type": "finish", "subtask": "T1" }));
-    wait_until(&h.runs, &run, "T1 ended", |e| {
-        subtask_event(e, "subtask.failed", "T1") || subtask_event(e, "subtask.succeeded", "T1")
-    })
-    .await;
+    wait_until(&h.runs, &run, "T1 ended", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let finished = events(&h.runs, &run)
         .into_iter()
         .filter(|e| e.kind.as_str() == "session.interrupted" && e.data.as_ref().is_some_and(|d| d["finish"] == true))
@@ -415,8 +410,8 @@ async fn a_message_in_the_session_answers_the_collaborators_question() {
 }
 
 /// Ending the subtask while its question is open answers the question with that, and the subtask
-/// ends with what it has without another turn. The agent handed nothing in, so the lead is told
-/// the person ended it (not that criteria went unchecked) and decides; it can accept it (TA-04).
+/// is done with what it has, without another turn. The agent handed nothing in, so the result says
+/// the person ended it (TA-04).
 #[tokio::test(flavor = "multi_thread")]
 async fn finishing_a_subtask_answers_its_open_question() {
     let h = harness("finish-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
@@ -424,18 +419,11 @@ async fn finishing_a_subtask_answers_its_open_question() {
     wait_until(&h.runs, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
 
     act(&h, &run, json!({ "type": "finish", "subtask": "T1" }));
-    wait_until(&h.runs, &run, "T1 ended", |e| subtask_event(e, "subtask.failed", "T1")).await;
+    wait_until(&h.runs, &run, "T1 ended", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.runs, &run);
-    let failed = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "subtask.failed", "T1")).unwrap();
-    let error = failed.data.as_ref().unwrap()["error"].as_str().unwrap();
-    assert!(error.contains("Agent 没有交结果") && !error.contains("没有核对"), "{error}");
     let submitted = evs.iter().find(|e| subtask_event(std::slice::from_ref(e), "result.submitted", "T1")).unwrap();
-    assert_eq!(submitted.data.as_ref().unwrap()["summary"], "你在会话中直接结束了这个子任务，Agent 没有交结果");
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "amend", json!({ "subtask": "T1", "text": "做到这里就够了", "accept": true }))
-            .await;
-    assert!(!err, "{text}");
-    wait_until(&h.runs, &run, "T1 accepted", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let said = submitted.data.as_ref().unwrap()["summary"].as_str().unwrap();
+    assert!(said.contains("用户在会话里直接结束了这个子任务，Agent 没有交结果"), "{said}");
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "（直接以当前结果完成）");
     assert!(evs.iter().any(|e| e.kind.as_str() == "session.interrupted"
         && e.subtask.as_deref() == Some("T1")

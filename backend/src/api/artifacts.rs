@@ -106,7 +106,7 @@ pub(super) async fn shell(
             "formAdded": t("表单已加入待发送，点「发给 Agent」一起发出。", "The form is kept with the rest: press Send to Agent to send it all."),
             "send": t("发给 Agent", "Send to Agent"),
             "sending": t("正在发送…", "Sending…"),
-            "sent": t("已发给 Agent。它改好后会发布新版本，在浏览器里打开。", "Sent to the agent. When it has made the changes it publishes a new version, which opens in your browser."),
+            "sent": t("已发给 Agent。页面改了会有新的版本。", "Sent to the agent. A page it changes gets a new version."),
             "failed": t("没发出去：", "Not sent: "),
             "notice": t("页面里的脚本会运行，也可能访问网络。", "The page's scripts run, and may reach the network."),
         }
@@ -120,7 +120,7 @@ pub(super) async fn shell(
          <body><script id=\"janus-page\" type=\"application/json\" nonce=\"{nonce}\">{data}</script>\
          <script nonce=\"{nonce}\">{shell_js}</script></body></html>",
         lang = lang.pick("zh-CN", "en"),
-        title = escape(&v.title),
+        title = janus_base::text::html(&v.title),
         shell_css = app.k.assets.artifact_frame.shell_css,
         shell_js = app.k.assets.artifact_frame.shell_js,
     );
@@ -136,11 +136,6 @@ pub(super) async fn shell(
         (header::CACHE_CONTROL, "no-store".into()),
     ];
     Ok((headers, html).into_response())
-}
-
-/// `s` as text in HTML.
-fn escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
 /// `html` with the frame's script put in ahead of the page's own: right after `<head>`, else after

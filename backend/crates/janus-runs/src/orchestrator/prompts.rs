@@ -2,7 +2,7 @@
 //! result it hands in.
 
 use super::*;
-use crate::board::member::{Handed, Report};
+use crate::board::member::{Handed, HandedIn, Report};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_library::project::{Wins, shared_context_section};
@@ -46,11 +46,7 @@ Working directory: {workdir}{note}{shared_context}"
     );
     if !upstream.is_empty() {
         let lines = upstream.join("\n");
-        p.push_str(&tr!(
-            lang,
-            "\n\n上游子任务的结果（摘要）：\n{lines}",
-            "\n\nResults of upstream subtasks (summaries):\n{lines}"
-        ));
+        p.push_str(&tr!(lang, "\n\n上游子任务的结果：\n{lines}", "\n\nResults of upstream subtasks:\n{lines}"));
     }
     if !peers.is_empty() {
         let lines = peers.join("\n");
@@ -177,8 +173,8 @@ pub fn reopen_section(reopen: &Reopen, issues: &str, lang: Lang) -> String {
     if !issues.is_empty() {
         p.push_str(&tr!(
             lang,
-            "\n\n检查出来、还没解决的问题：\n{issues}\n逐条改好。不同意的、和任务范围冲突的不要硬改，交结果时写明是哪一条、为什么，或请负责人决定。",
-            "\n\nIssues found in this work and not resolved yet:\n{issues}\nFix each of them. Do not force a change for one you disagree with, or one that conflicts with the subtask's scope: say which and why when you hand in, or ask the lead to decide."
+            "\n\n检查出来、还没解决的问题：\n{issues}\n逐条改好。不同意的、和任务范围冲突的不要硬改，交结果时在那段话里写明是哪一条、为什么，或请负责人决定。它们已经在问题清单里，没改的不用再写进 unresolved。",
+            "\n\nIssues found in this work and not resolved yet:\n{issues}\nFix each of them. Do not force a change for one you disagree with, or one that conflicts with the subtask's scope: say which and why in what you hand in, or ask the lead to decide. They are on the list already: do not repeat one you left in unresolved."
         ));
     }
     if let Reopen::Given { .. } = reopen {
@@ -195,7 +191,7 @@ pub fn reopen_section(reopen: &Reopen, issues: &str, lang: Lang) -> String {
 
 /// The prompt for an attempt back in the subtask's own session. The session holds the subtask and the
 /// work so far, so only what is new goes in: the issues to fix, the lead's note, a revised subtask,
-/// the last failure, and the criteria to report against.
+/// the last failure, and the acceptance criteria.
 pub fn continued_prompt(
     def: &SubtaskDef,
     n: i64,
@@ -237,47 +233,40 @@ pub fn continued_prompt(
     p
 }
 
-/// How a collaborator works with Janus, for the whole session: reporting against the criteria,
-/// the working directory, questions and handing in. It goes in the system layer (every agent has
-/// one, `InstructionChannel`). The board's tools explain themselves.
+/// How a collaborator works with Janus, for the whole session: the working directory, questions and
+/// handing in. It goes in the system layer (every agent has one, `InstructionChannel`). The
+/// board's tools explain themselves.
 /// Like the lead's collaboration text, it is listed in `employees/recruiter.md`.
 // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
 pub fn collaborator_rules(lang: Lang) -> String {
     lang.pick(
-        "你是 Janus 团队的协作者，完成负责人交给你的子任务，按下面的约定回报。
+        "你是 Janus 团队的协作者，完成负责人交给你的子任务。
 
 工作方式：
-- 直接在工作目录里工作，改动对其他成员立即可见；不要改工作目录之外的文件。Janus 会拿你的结果和你实际改过的文件对账。
+- 直接在工作目录里工作，改动对其他成员立即可见；不要改工作目录之外的文件。
 - 只在子任务描述要求时 commit、push 或部署，并且只做到要求的程度。
 
 需要决定时：遇到超出你权限的决定，向负责人提问，然后结束这一轮；回答会作为下一条消息送来。
 
-完成时：交结果，按验收标准的顺序逐条回报是否达到和证据。没达到的写明原因；标准本身不合理或在这里无法核实时，向负责人提问请它修改。交上以后结束这一轮，子任务才算交了。",
-        "You are a collaborator on the Janus team: do the subtask the lead gives you and report as below.
+完成时：交结果，然后结束这一轮，子任务才算交了。别人看的是成果本身，之后可能有没做过它的人来挑错，挑出的问题会发回给你改。没做到或没核实的如实写出来，不影响子任务完成；验收标准本身不合理或在这里做不到时，向负责人提问请它修改。",
+        "You are a collaborator on the Janus team: do the subtask the lead gives you.
 
 How you work:
-- Work directly in the working directory; your changes are visible to other members at once. Do not change files outside it. Janus checks your result against the files you actually changed.
+- Work directly in the working directory; your changes are visible to other members at once. Do not change files outside it.
 - Commit, push, or deploy only when your subtask's description asks for it, and only as far as it asks.
 
 When you need a decision: If a decision is beyond your authority, ask the lead and end your turn; the answer comes as your next message.
 
-When you finish: Hand in your result, reporting each acceptance criterion in order with whether it is met and the evidence. Say why an unmet one is not met; if a criterion is unreasonable or cannot be checked here, ask the lead to revise it. Once it is taken, end your turn: that hands the subtask in.",
+When you finish: Hand in your result, then end your turn: that hands the subtask in. Others look at the work itself; someone who did none of it may find fault with it later, and what they find comes back to you to fix. Say plainly what you did not do or could not check; the subtask still counts as done. If an acceptance criterion is unreasonable or cannot be met here, ask the lead to revise it.",
     )
     .to_string()
 }
 
-/// Read the checks of a result, with their evidence methods; a check without one reports 「未说明」.
-pub(super) fn checks_from(d: &Value) -> Vec<Check> {
-    d["checks"].as_array().map(|a| a.iter().map(Check::from_json).collect()).unwrap_or_default()
-}
-
 /// How the work of an attempt came to an end.
 pub enum Ending {
-    /// The session handed its result in with `janus.submit` (before the person ended it, too).
-    Submitted(SubtaskResult),
-    /// The person ended the subtask in its session before the agent handed anything in: there is no
-    /// result to check against the criteria, so the lead decides whether what was done stands.
-    PersonEnded,
+    /// The session handed its result in with `janus.submit`, or the person ended the subtask
+    /// before it did (`HandedIn::person_ended`).
+    Submitted(HandedIn),
     /// The critique handed in what it found with `janus.report_issues`; `skipped` when the person
     /// ended it, with whatever it had handed in by then.
     Critiqued { report: Report, skipped: bool },
@@ -288,61 +277,11 @@ impl Ending {
     /// a critique when `critique`.
     pub fn by_person(handed: Option<Handed>, critique: bool, lang: Lang) -> Ending {
         match handed {
-            Some(Handed::Result { mut result, .. }) => {
-                result.evidence.push(person_trace(lang));
-                Ending::Submitted(result)
-            }
+            Some(Handed::Result { result, .. }) => Ending::Submitted(result),
             Some(Handed::Critique { report, .. }) => Ending::Critiqued { report, skipped: true },
             _ if critique => Ending::Critiqued { report: Report::default(), skipped: true },
-            _ => Ending::PersonEnded,
+            _ => Ending::Submitted(HandedIn::person_ended(lang)),
         }
-    }
-
-    /// The result handed in: the agent's, or, when the person ended the subtask first, a stand-in that
-    /// says so and nothing more (the reply is not read for a summary).
-    pub fn person_ended(lang: Lang) -> SubtaskResult {
-        SubtaskResult {
-            summary: lang
-                .pick(
-                    "你在会话中直接结束了这个子任务，Agent 没有交结果",
-                    "You ended this subtask in its session before the agent handed in a result",
-                )
-                .into(),
-            evidence: vec![person_trace(lang)],
-            ..Default::default()
-        }
-    }
-}
-
-fn person_trace(lang: Lang) -> String {
-    lang.pick(
-        "人工接管会话中的对话（见执行轨迹）",
-        "The conversation in the session the person took over (see the trace)",
-    )
-    .into()
-}
-
-pub const HANDOFF_LIMIT: usize = 1200;
-
-fn parse_handoff(v: &Value) -> Option<String> {
-    v["handoff"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(|s| clip(s, HANDOFF_LIMIT))
-}
-
-/// A result as JSON: the arguments of `janus.submit`, or a result recorded in an event
-/// (`result.submitted`, `subtask.succeeded`).
-// @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
-pub fn result_from_json(d: &Value) -> SubtaskResult {
-    let strings = |v: &Value| -> Vec<String> {
-        v.as_array()
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).filter(|s| !s.trim().is_empty()).collect())
-            .unwrap_or_default()
-    };
-    SubtaskResult {
-        summary: d["summary"].as_str().unwrap_or("").trim().to_string(),
-        handoff: parse_handoff(d),
-        evidence: strings(&d["evidence"]),
-        risks: strings(&d["risks"]),
-        checks: checks_from(d),
     }
 }
 

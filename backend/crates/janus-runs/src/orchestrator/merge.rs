@@ -327,13 +327,12 @@ impl Runs {
         let events =
             janus_base::config::logged(self.k.db.events(run_id, since), "reading the work since the last merge-back")?;
         let worked = round_subtasks(&events, since);
-        let records: Vec<Value> = {
+        let worked: Vec<SubtaskStatus> = {
             let st = run.hub.st.lock().unwrap();
             let work = |t: &&Subtask| t.def.critique.is_none() && worked.contains(t.def.id.as_str());
-            st.subtasks.iter().filter(work).map(|t| json!({ "subtask": t.def.id, "status": t.status() })).collect()
+            st.subtasks.iter().filter(work).map(Subtask::status).collect()
         };
-        let critiques = run.critiques.lock().unwrap();
-        let unfinished = Unfinished::of_records(&records, critiques.issues.open().map(|i| i.subtask.as_deref()));
+        let unfinished = Unfinished::from(worked, run.critiques.lock().unwrap().issues.open().count());
         unfinished.any().then(|| unfinished.words(run.hub.lang))
     }
 
@@ -588,11 +587,9 @@ impl Runs {
             "decisions": [],
             "sharedContextSuggestions": [],
             "deliverables": [],
-            "evidence": [],
-            "acceptance": [],
-            "risks": [],
             "changed": changed,
-            "leadEdits": [],
+            "issues": [],
+            "notDone": [],
             "merge": { "state": state, "note": note },
         });
         self.sessions.record(

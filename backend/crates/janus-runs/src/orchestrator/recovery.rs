@@ -399,13 +399,13 @@ fn restored_subtask(events: &[Event], item: &Value) -> Result<(Subtask, Option<R
                 && matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::SubtaskReopened)
         })
         .filter(|e| e.kind() == EventKind::SubtaskSucceeded);
-    // A finished subtask's conclusion carries its whole result; an unfinished one has the last
-    // result it submitted.
+    // A finished subtask's conclusion carries its result; an unfinished one has the last it
+    // submitted.
     let concluded = succeeded.and_then(|e| e.data.clone());
     let result = concluded
         .as_ref()
         .or_else(|| mine(EventKind::ResultSubmitted).last().and_then(|e| e.data.as_ref()))
-        .map(result_from_json);
+        .and_then(|d| d["summary"].as_str().map(str::to_owned));
     let traces = |field: &str| -> Vec<String> {
         concluded
             .as_ref()

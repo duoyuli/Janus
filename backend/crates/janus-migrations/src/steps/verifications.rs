@@ -2,7 +2,7 @@
 //! in the log becomes what the critiques write today. A verification (a subtask with `verifies`)
 //! is a critique of that subtask; one that did not approve the work raised an issue, which a later
 //! one that approved it, or that found something else, resolved. The result check of an ordinary
-//! subtask is no event of its own any more: what failed it is said where the attempt failed. What
+//! subtask is no event of its own any more: what failed it goes to the attempt it failed. What
 //! a verification judged stays readable, in its summary.
 //!
 //! No event is added, since the places in a run's log (`seq`) are taken: an issue is written over

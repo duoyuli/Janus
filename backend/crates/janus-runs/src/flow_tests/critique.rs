@@ -118,10 +118,10 @@ async fn a_published_page_is_critiqued() {
 
 /// Whoever critiques has the goal, all the user said and answered, the criteria, the work as it is and
 /// what Janus recorded while it was done, marked as a record. What whoever did the work, or the
-/// lead, says of it is not in there: not a result's summary, handoff or risks, nor the report.
+/// lead, says of it is not in there: not a result, nor the report.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_critique_sees_the_work_and_the_record_never_what_its_makers_say() {
-    let h = harness("critique-sees", THREE, json!({ "T1": ["handoff"], "T2": ["rich"], "C1": ["find:T1"] }));
+    let h = harness("critique-sees", THREE, json!({ "T1": ["interface"], "T2": ["rich"], "C1": ["find:T1"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({ "accept": ["parse 接口完整"] }))])).await;
     let asks = json!({ "question": "用哪种颜色？", "why": "目标没写", "options": ["红", "蓝"] });
     let (text, err) = tool(&h.runs, &run, "lead", "ask_user", asks).await;
@@ -159,13 +159,15 @@ async fn a_critique_sees_the_work_and_the_record_never_what_its_makers_say() {
     let workdir = cwd_of(&h, &run);
     assert!(p.contains(&format!("- 工作目录：{}", workdir.display())), "{p}");
     let layer = layer(&h.runs, &run, Some("C1"));
-    for never in ["完成核心接口", "接口签名", "空字符串边界", "负责人说全都做好了"] {
+    for never in ["完成核心接口", "接口签名", "负责人说全都做好了"] {
         assert!(!p.contains(never) && !layer.contains(never), "{never}: {p}");
     }
     assert!(layer.contains("只检查，不改"), "{layer}");
+    // What the executor said is not resolved is an issue like any other, and the round answers for it.
+    assert!(p.contains("还没解决的问题") && p.contains("- I1：空字符串边界还没测"), "{p}");
     // The next round is told what the last one found.
     let p = prompt(&evs, "C2", 1);
-    assert!(p.contains("还没解决的问题") && p.contains("- I1：C1 发现的第 1 个问题"), "{p}");
+    assert!(p.contains("还没解决的问题") && p.contains("- I2：C1 发现的第 1 个问题"), "{p}");
     over(&h, &run);
 }
 
@@ -256,7 +258,7 @@ async fn the_leads_agent_critiques_without_the_leads_part() {
     for (name, args) in [
         ("orchestrate", json!({ "subtasks": [] })),
         ("issues", json!({ "decline": [{ "issue": "I1", "reason": "不用改" }] })),
-        ("submit", json!({ "summary": "好", "checks": [] })),
+        ("submit", json!({ "summary": "好" })),
     ] {
         let (text, err) = call_with_cred(&h.runs, &run, &token, &seat, name, args.clone()).await.unwrap();
         assert!(err && text.contains("没有这个工具"), "{name}: {text}");
@@ -511,6 +513,58 @@ async fn an_issue_left_with_a_reason_stays_open_and_is_not_counted() {
     over(&h, &run);
 }
 
+/// What a delivery leaves unresolved is a page Janus publishes, each issue in its own words with why
+/// the lead leaves it; the next delivery with something left is a new version of the same page. It is
+/// no result: a turn that changes nothing is not critiqued for it, and whoever critiques next is
+/// not pointed to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_unresolved_is_a_page_that_is_no_result() {
+    let script = json!({ "C1": ["find"], "C2": ["still find"], "lead-told": ["decline:I1", "decline:I2"] });
+    let (h, run) = changed("critique-issues-page", THREE, script).await;
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    let pages = |evs: &[Event]| -> Vec<Value> {
+        let by_janus = |e: &&Event| e.kind() == EventKind::ArtifactPublished && e.actor() == Actor::Janus;
+        evs.iter().filter(by_janus).filter_map(|e| e.data.clone()).collect()
+    };
+    let first = pages(&evs);
+    assert_eq!((first.len(), &first[0]["version"], &first[0]["title"]), (1, &json!(1), &json!("没解决的问题")));
+    let at = |kind: &str| evs.iter().position(|e| e.kind == kind).unwrap();
+    assert!(at("artifact.published") < at("run.delivered"), "in the round it is about");
+    let artifact = first[0]["artifact"].as_str().unwrap();
+    let live = h.runs.run(&run).unwrap();
+    let root = h.runs.sessions.dirs(&*live).artifacts();
+    let file = |v: u32| janus_library::artifacts::file(&root, artifact, v, "index.html").unwrap();
+    let page = std::fs::read_to_string(file(1)).unwrap();
+    for said in ["I1 C1 发现的第 1 个问题", "照 C1 的步骤能看到", "用户要的就是这样", "第 1 次交付：1 个问题没解决"]
+    {
+        assert!(page.contains(said), "{said}: {page}");
+    }
+    assert!(page.contains("value=\"要改\"") && page.contains("value=\"可以不改\"") && !page.contains("{{"), "{page}");
+
+    let critiques = count(&evs, "critique.opened");
+    lead_idle(&h.runs, &run).await;
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "I1 是什么意思" }));
+    wait_until(&h.runs, &run, "the answer", |e| {
+        e.iter().any(|e| e.kind == "session.prompt" && e.data.as_ref().is_some_and(|d| d["prompt"] == "I1 是什么意思"))
+    })
+    .await;
+    lead_idle(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!((count(&evs, "critique.opened"), count(&evs, "run.delivered")), (critiques, 1), "nothing changed");
+
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再写一份 [write more.md]" }));
+    wait_deliveries(&h, &run, 2).await;
+    let evs = events(&h.runs, &run);
+    let all = pages(&evs);
+    assert_eq!(all.len(), 2);
+    assert_eq!((&all[1]["artifact"], &all[1]["version"]), (&first[0]["artifact"], &json!(2)), "the same page");
+    let page = std::fs::read_to_string(file(2)).unwrap();
+    assert!(page.contains("I1 C1 发现的第 1 个问题") && page.contains("I2 C2 发现的第 1 个问题"), "{page}");
+    assert!(!prompt(&evs, "C2", 1).contains("Artifact"), "not among the work to look at");
+    over(&h, &run);
+}
+
 /// Left as it is, and then whoever critiques finds it is not one after all: it is resolved like any
 /// other, and holds nothing.
 #[tokio::test(flavor = "multi_thread")]
@@ -562,6 +616,27 @@ async fn a_change_made_while_concluding_is_critiqued_too() {
     assert!(d["headline"].as_str().unwrap().contains("按现在的成果重写"), "{d}");
     assert!(d["critique"]["missing"].is_null(), "looked at as it is delivered: {d}");
     assert_eq!(std::fs::read_to_string(h.repo.join("late.txt")).unwrap(), "lead\n");
+    over(&h, &run);
+}
+
+/// What was found changed the work under a page the lead had published: writing its conclusion again it
+/// brings the page up to date, and the new version is looked at before it is delivered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_brought_up_to_date_while_concluding_is_critiqued_too() {
+    let script = json!({ "T1": ["write:a.txt", "edit:a.txt"], "C1": ["find:T1"], "lead-told": ["publish"] });
+    let h = harness("critique-conclude-page", THREE, script);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    release(&h, "lead-go", "## 结论\n见页面。[artifact]");
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    let versions: Vec<Value> = data_of(&evs, "artifact.published").iter().map(|d| d["version"].clone()).collect();
+    assert_eq!(versions, [json!(1), json!(2)]);
+    assert_eq!((count(&evs, "critique.opened"), count(&evs, "critique.settled")), (3, 1));
+    let told = &lead_told(&h)[0];
+    assert!(told.contains("发布过的 Artifact 也跟着更新"), "{told}");
+    assert!(prompt(&evs, "C3", 1).contains("- Artifact「季度报告」v2："), "the version it is delivered with");
+    assert!(delivered(&evs)["critique"]["missing"].is_null());
     over(&h, &run);
 }
 

@@ -42,11 +42,13 @@ pub fn people(library: &Library, employees: &[(&str, bool)]) {
 }
 
 /// The files built into Janus as these tests need them: today's default employees, read from their
-/// files (`janus_model::testkit::default_employees`), and three default faces.
+/// files (`janus_model::testkit::default_employees`), three default faces, and the page of what a
+/// delivery leaves unresolved.
 pub fn assets() -> &'static Assets {
     static ASSETS: LazyLock<Assets> = LazyLock::new(|| Assets {
         employees: janus_model::testkit::default_employees().to_vec(),
         faces: DefaultFace::all(&[b"face 1", b"face 2", b"face 3"]),
+        issues_page: include_str!("../../janus-assets/issues_page/index.html"),
         ..Default::default()
     });
     &ASSETS

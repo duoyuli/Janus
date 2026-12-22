@@ -1,14 +1,15 @@
 //! What the run page shows around the board, written once for every client: the delivery folded
-//! to one line, the delivery as text to copy, what the round changed and the deliveries before it,
-//! the inspector's lists of changes, files and deliverables, each subtask page's trace and setting,
+//! to one line, the delivery as text to copy, what the round made, the
+//! inspector's lists of changes, files and deliverables, each subtask page's trace and setting,
 //! and the project page's notes on where the run works.
 
 use super::aside::SectionNote;
 use super::docs::{Doc, Source, tilde};
-use super::evidence::{AcceptanceRow, DeliveryEvidence};
+use super::issues::IssueView;
 use super::review::{Review, ReviewStage};
+use super::state::{Published, Publisher};
 use super::words::Words;
-use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts};
+use super::{DeliveryView, OutputView, RunState, SubtaskShown, SubtaskView, list, text, texts};
 use janus_base::pill::Tone;
 use janus_base::text::{clip, short_sha};
 use janus_base::tr;
@@ -17,6 +18,7 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
+use janus_model::run::issues::Issue;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -38,16 +40,17 @@ pub struct Page {
     /// The latest delivery in one line, at every stage but the two that wait for the person's
     /// review (`awaiting`, `blocked`); `None` then and before any delivery.
     pub review_line: Option<String>,
-    /// The latest delivery as text to copy: the conclusion, what needs looking at, where the result
-    /// is, each subtask's numbers and the report. `None` before any delivery.
+    /// The latest delivery as text to copy: the conclusion, what it made, what is not resolved, what
+    /// to decide, where the result is, and the report. `None` before any delivery.
     pub summary: Option<String>,
     /// The run card's 「子任务 2 / 3」 (succeeded of all), before the ledger's numbers; `None`
     /// before the lead hands out any.
     pub progress: Option<String>,
-    /// What the latest delivery's round changed: the diff to review and the other deliverables.
+    /// What the latest delivery's round made.
     pub changes: Changes,
-    /// The deliveries before the latest one, newest first.
-    pub earlier: Vec<Earlier>,
+    /// The page Janus published of what the latest delivery leaves unresolved, as its card; `None` when
+    /// it left nothing.
+    pub issues_page: Option<super::lines::ArtifactLine>,
     /// Beside the lead's conversation: each subtask's newest diff (the whole run's first), its newest
     /// other outputs, and the documents the deliveries hand over that are not among those.
     pub inspector: Inspector,
@@ -59,10 +62,13 @@ pub struct Page {
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Headings {
-    /// Over what the round changed.
-    pub changes: String,
-    /// Over the round's subtasks.
-    pub subtasks: String,
+    /// Over what the round made.
+    pub result: String,
+    /// Over what is not resolved, in the text to copy.
+    #[serde(skip)]
+    pub unresolved: String,
+    /// Over what the lead leaves for the person to decide.
+    pub decisions: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -70,35 +76,11 @@ pub struct Headings {
 pub struct Changes {
     /// The round's diff output, to review.
     pub diff: Option<OutputView>,
-    /// The other deliverables as the delivery lists them (`name`, `desc`, `path`, `seq`).
-    pub others: Vec<Value>,
-    /// The reports the lead published as Artifacts in the round, each at its newest version then,
+    /// 「改了 2 个文件」, with their names when there is no diff to open; empty when none changed.
+    pub files: String,
+    /// The pages the lead published as Artifacts in the round, as their cards in the conversation read, each at its newest version then,
     /// in the order first published.
-    pub reports: Vec<ReportLink>,
-    /// The round delivered reports and nothing else: no subtasks, no changed files, no other
-    /// deliverables. The card then shows the reports as the result and leaves out what has nothing
-    /// to say.
-    pub report_only: bool,
-}
-
-/// A report the lead published in a round: what opens it and what it is called.
-// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReportLink {
-    pub artifact: String,
-    pub version: u32,
-    pub title: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Earlier {
-    pub n: usize,
-    pub seq: i64,
-    /// Its conclusion, or its report's first line.
-    pub line: String,
-    pub accepted: bool,
+    pub reports: Vec<super::lines::ArtifactLine>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -124,6 +106,8 @@ pub struct SubtaskPage {
     pub structure: String,
     /// Its latest attempt's setting: Agent, isolation, session and working directory.
     pub env: Vec<Line>,
+    /// The issues found with its work; for a critique, those it found.
+    pub issues: Vec<IssueView>,
 }
 
 /// One row of a subtask's execution trace (the apps' `TimelineRow`).
@@ -159,8 +143,7 @@ pub struct AttemptHead {
 }
 
 /// What a trace row shows under its text: the call and its answer (`call`), a note in a tone
-/// (`note`), a command (`code`), or the checks of a result with its risks (`checks`: the result's
-/// lines are the view's `checks` at the row's seq).
+/// (`note`), or a command (`code`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detail {
@@ -337,27 +320,30 @@ impl TraceFold {
 /// The run page's lines and lists for `view` once it has its documents and title.
 // @project-doc docs/architecture/20261206-macos_screens.md#run_page
 pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, w: &Words, only: Option<&str>) -> Page {
-    let (review, delivery, docs, title, sessions) =
-        (view.review.as_ref(), view.delivery.as_ref(), &view.docs, view.title.as_str(), &view.sessions);
-    let result = st.result().filter(|_| !st.run.kind.solo().is_some());
+    let (review, docs, title, sessions) = (view.review.as_ref(), &view.docs, view.title.as_str(), &view.sessions);
+    let headings = headings(st.deliveries.len() > 1, w.lang);
+    let changes = result_of(st).map(|r| changes(st, r, w)).unwrap_or_default();
+    let result = result_of(st);
     Page {
         title: page_title(st.run.kind, title, w),
         subtitle: (st.run.kind == RecordKind::Goal && view.read_only)
             .then(|| w.lang.pick("只读 · 这个任务已停止", "Read-only · This run was stopped").to_string()),
         unfinished: unfinished(st, view, w),
-        headings: headings(st.deliveries.len() > 1, w.lang),
         review_line: match (result, review) {
             (Some(r), Some(rv)) => review_line(r, rv.stage, w),
             _ => None,
         },
-        summary: result.map(|r| summary(st, r, review, delivery, title, w)),
+        summary: result.map(|r| summary(st, r, review, &changes, &headings, title, w)),
+        headings,
         progress: (!st.subtasks.is_empty()).then(|| {
             let (done, all) =
                 (st.subtasks.iter().filter(|t| t.status == SubtaskShown::Succeeded).count(), st.subtasks.len());
             tr!(w.lang, "子任务 {done} / {all}", "Subtasks: {done} / {all}")
         }),
-        changes: result.map(|r| changes(st, r)).unwrap_or_default(),
-        earlier: result.map(|r| earlier(st, r)).unwrap_or_default(),
+        changes,
+        issues_page: result
+            .and_then(|r| published(st, r, Publisher::Janus).last())
+            .map(|p| super::lines::artifact(p, st, w.lang)),
         inspector: inspector(st, docs),
         subtasks: st
             .subtasks
@@ -372,15 +358,22 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
     }
 }
 
+/// The run's latest delivery, for a goal run.
+fn result_of(st: &RunState) -> Option<&DeliveryView> {
+    st.result().filter(|_| !st.run.kind.solo().is_some())
+}
+
 /// The delivery card's headings, `again` after an earlier delivery.
 fn headings(again: bool, l: janus_base::lang::Lang) -> Headings {
-    let (changes, subtasks) = match again {
-        true => {
-            (l.pick("这一轮改了什么", "What This Round Changed"), l.pick("这一轮的子任务", "This Round's Subtasks"))
+    Headings {
+        result: match again {
+            true => l.pick("这一轮的成果", "What This Round Made"),
+            false => l.pick("成果", "What It Made"),
         }
-        false => (l.pick("改了什么", "What Changed"), l.pick("子任务", "Subtasks")),
-    };
-    Headings { changes: changes.into(), subtasks: subtasks.into() }
+        .into(),
+        unresolved: l.pick("没解决的问题", "Unresolved Problems").into(),
+        decisions: l.pick("要你决定的事", "For You to Decide").into(),
+    }
 }
 
 /// The page's title for a run of `kind` the lists call `listed`.
@@ -418,13 +411,6 @@ fn unfinished(st: &RunState, view: &super::RecordView, w: &Words) -> Option<Stri
         ),
         _ => None,
     }
-}
-
-/// A delivery in one line: its conclusion, or its report's first line.
-fn first_line(d: &Value) -> String {
-    let headline = text(&d["headline"]);
-    let t = if headline.is_empty() { text(&d["summary"]) } else { headline };
-    t.lines().next().unwrap_or("").to_string()
 }
 
 fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String> {
@@ -480,13 +466,13 @@ fn clock(ms: i64, zone: &jiff::tz::TimeZone) -> String {
     janus_base::text::Clock { now: ms, zone: zone.clone() }.format(ms, "%H:%M:%S")
 }
 
-/// The delivery under review as text: the conclusion, what needs looking at, where the result is,
-/// each subtask's numbers, and the report.
+/// The delivery under review as text: what its card shows, and the lead's whole report.
 fn summary(
     st: &RunState,
     r: &DeliveryView,
     review: Option<&Review>,
-    delivery: Option<&DeliveryEvidence>,
+    made: &Changes,
+    heads: &Headings,
     title: &str,
     w: &Words,
 ) -> String {
@@ -501,91 +487,70 @@ fn summary(
     if !headline.is_empty() {
         lines.push(headline);
     }
-    for p in reports(st, r) {
-        let (title, artifact, version) = (&p.title, &p.artifact, p.version);
-        lines.push(tr!(
-            l,
-            "报告：{title}（Artifact {artifact} v{version}）",
-            "Report: {title} (artifact {artifact} v{version})"
-        ));
-    }
-    let signals = review.map(|rv| rv.signals.as_slice()).unwrap_or_default();
-    if !signals.is_empty() {
-        lines.push(String::new());
-        lines.push(l.pick("需要你看的：", "To look at:").into());
-        for s in signals {
-            let detail = &s.detail;
-            let more = if detail.is_empty() { String::new() } else { tr!(l, "（{detail}）", " ({detail})") };
-            lines.push(format!("- {}{more}", s.text));
+    let mut section = |head: &str, items: Vec<String>| {
+        if !items.is_empty() {
+            lines.push(String::new());
+            lines.push(format!("{head}{}", l.pick("：", ":")));
+            lines.extend(items.into_iter().map(|i| format!("- {i}")));
         }
+    };
+    let reports = made.reports.iter().map(|p| {
+        let (title, artifact, version) = (&p.title, &p.artifact, p.version);
+        tr!(l, "{title}（Artifact {artifact} v{version}）", "{title} (artifact {artifact} v{version})")
+    });
+    let files = Some(made.files.clone()).filter(|f| !f.is_empty());
+    section(&heads.result, reports.chain(files).collect());
+    if let Some(rv) = review {
+        section(&heads.unresolved, w.unresolved(rv));
+        section(&heads.decisions, rv.decisions.clone());
     }
-    let note = text(&d["merge"]["note"]);
-    if !note.is_empty() {
-        lines.push(String::new());
-        lines.push(note);
-    }
-    lines.push(String::new());
-    lines.push(delivery.map(|e| e.facts.clone()).unwrap_or_default());
-    let rows = delivery.map(|e| e.subtasks.as_slice()).unwrap_or_default();
-    if !rows.is_empty() {
-        lines.push(String::new());
-        lines.push(l.pick("逐条验收：", "Acceptance checklist:").into());
-        lines.extend(rows.iter().map(|a| checklist_line(a, w)));
-    }
-    let report = text(&d["summary"]);
-    if !report.is_empty() {
-        lines.push(String::new());
-        lines.push(report);
+    for more in [text(&d["merge"]["note"]), text(&d["summary"])] {
+        if !more.is_empty() {
+            lines.push(String::new());
+            lines.push(more);
+        }
     }
     lines.join("\n")
 }
 
-/// One subtask in the copied checklist: criteria passed and evidence.
-fn checklist_line(a: &AcceptanceRow, w: &Words) -> String {
-    let l = w.lang;
-    let (subtask, passed, criteria, counts) = (&a.subtask, a.passed, a.criteria, &a.counts);
-    tr!(
-        l,
-        "- {subtask}：通过 {passed}/{criteria} · 证据：{counts}",
-        "- {subtask}: passed {passed} of {criteria} · Evidence: {counts}"
-    )
-}
+/// How many changed files are named where there is no diff to open.
+const NAMED_FILES: usize = 5;
 
-/// The round's diff to review, the deliverables that are not it, and the lead's reports.
-fn changes(st: &RunState, r: &DeliveryView) -> Changes {
+/// What the round made: its diff to review, the files it changed and the lead's reports.
+fn changes(st: &RunState, r: &DeliveryView, w: &Words) -> Changes {
+    let l = w.lang;
     let is_diff = |path: &str| st.outputs.iter().find(|a| a.path == path && a.kind.is_diff());
-    let deliverables = list(&r.d["deliverables"]);
-    let reports = reports(st, r);
-    let subtasks = list(&r.d["acceptance"]).iter().any(|a| !text(&a["subtask"]).is_empty());
-    Changes {
-        diff: deliverables.iter().find_map(|a| is_diff(&text(&a["path"]))).cloned(),
-        others: deliverables.iter().filter(|a| is_diff(&text(&a["path"])).is_none()).cloned().collect(),
-        report_only: !reports.is_empty() && !subtasks && deliverables.is_empty() && list(&r.d["changed"]).is_empty(),
-        reports,
+    let diff = list(&r.d["deliverables"]).iter().find_map(|a| is_diff(&text(&a["path"]))).cloned();
+    let changed = texts(&r.d["changed"]);
+    let n = changed.len();
+    let mut files = if n == 0 { String::new() } else { tr!(l, "改了 {n} 个文件", "Files changed: {n}") };
+    if diff.is_none() && n > 0 {
+        let names = changed.iter().take(NAMED_FILES).cloned().collect::<Vec<_>>().join(w.and());
+        let more = if n > NAMED_FILES { "…" } else { "" };
+        files += &tr!(l, "：{names}{more}", " · {names}{more}");
     }
+    Changes { diff, files, reports: reports(st, r, w) }
 }
 
 /// What the lead published from its own conversation in `r`'s round, between the delivery before
 /// it and it: one per artifact, at the version it had reached.
-fn reports(st: &RunState, r: &DeliveryView) -> Vec<ReportLink> {
-    let mut out: Vec<ReportLink> = vec![];
-    for p in st.artifacts.iter().filter(|p| p.by_lead && p.seq > r.since && p.seq < r.seq) {
-        let link = ReportLink { artifact: p.artifact.clone(), version: p.version, title: p.title.clone() };
+// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
+fn reports(st: &RunState, r: &DeliveryView, w: &Words) -> Vec<super::lines::ArtifactLine> {
+    let mut out: Vec<super::lines::ArtifactLine> = vec![];
+    for p in published(st, r, Publisher::Lead) {
+        let card = super::lines::artifact(p, st, w.lang);
         match out.iter_mut().find(|o| o.artifact == p.artifact) {
-            Some(o) => *o = link,
-            None => out.push(link),
+            Some(o) => *o = card,
+            None => out.push(card),
         }
     }
     out
 }
 
-fn earlier(st: &RunState, r: &DeliveryView) -> Vec<Earlier> {
-    st.deliveries
-        .iter()
-        .filter(|e| e.seq < r.seq)
-        .rev()
-        .map(|e| Earlier { n: e.n, seq: e.seq, line: first_line(&e.d), accepted: e.accepted.is_some() })
-        .collect()
+/// What `by` published in `r`'s round.
+fn published<'a>(st: &'a RunState, r: &DeliveryView, by: Publisher) -> impl Iterator<Item = &'a Published> {
+    let (from, to) = (r.since, r.seq);
+    st.artifacts.iter().filter(move |p| p.by == by && p.seq > from && p.seq < to)
 }
 
 /// The newest output of each subtask and kind (and name, for files): an older attempt's is history.
@@ -682,7 +647,17 @@ fn subtask_page(
                 last.map(|a| a.workdir.clone()).unwrap_or_else(|| "—".into()),
             ),
         ],
+        issues: issues(st, t, w),
     }
+}
+
+/// The issues found with subtask `t`'s work; for a critique, those it found.
+fn issues(st: &RunState, t: &SubtaskView, w: &Words) -> Vec<IssueView> {
+    let about = |i: &&Issue| match t.critique {
+        Some(_) => i.critique.as_ref() == Some(&t.id),
+        None => i.subtask.as_ref() == Some(&t.id),
+    };
+    st.critiques.issues.all().iter().filter(about).map(|i| IssueView::of(i, w)).collect()
 }
 
 /// The latest delivery's result waits in the worktree, not accepted yet (`held_off_branch`).
@@ -802,14 +777,8 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             Tone::Gray,
         ),
         EventKind::ResultSubmitted => {
-            let risks = texts(&d["risks"]);
-            let text = if risks.is_empty() {
-                String::new()
-            } else {
-                let r = risks.join(l.pick("；", " · "));
-                tr!(l, "风险：{r}", "Risks: {r}")
-            };
-            Some(Detail { kind: "checks", text, tone: Tone::Amber })
+            let unresolved = super::lines::unresolved_lines(d, l);
+            (!unresolved.is_empty()).then(|| Detail { kind: "note", text: unresolved.join("\n"), tone: Tone::Amber })
         }
         EventKind::ApprovalRequested => {
             plain("code", format!("$ {}", janus_base::text::show_hidden(&text(&d["command"]))), Tone::Gray)

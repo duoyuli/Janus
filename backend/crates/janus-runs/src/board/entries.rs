@@ -2,7 +2,6 @@
 //! one entry in the lead's words.
 
 use crate::attempts::session::*;
-use crate::orchestrator::prompts::result_from_json;
 use crate::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::span;
@@ -14,7 +13,6 @@ use janus_model::record::log::Event;
 use janus_model::run::event_data::AfterAttempt;
 use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::event_data::FailReason;
-use janus_model::run::evidence::Summary;
 use janus_model::session::delivery::Delivery;
 use janus_session::LOOP_REPEAT;
 use janus_session::watch::StallReason;
@@ -109,19 +107,6 @@ fn paths(d: &Value, lang: Lang) -> String {
     d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(lang.list_sep())
 }
 
-/// The first few items of a list, each clipped, and whether anything was left out.
-pub fn inline_list(items: &[String], lang: Lang) -> (String, bool) {
-    let shown: Vec<String> = items.iter().take(INLINE_ITEMS).map(|x| clip(x, INLINE_ITEM)).collect();
-    let clipped =
-        items.len() > INLINE_ITEMS || items.iter().take(INLINE_ITEMS).any(|x| x.chars().count() > INLINE_ITEM);
-    let mut text = shown.join(lang.item_sep());
-    if items.len() > INLINE_ITEMS {
-        let n = items.len();
-        text.push_str(&tr!(lang, "；等共 {n} 条", "; {n} in all"));
-    }
-    (text, clipped)
-}
-
 /// The person's step into a collaborator's session (a message, a takeover, handing it back, an
 /// interrupt or ending the subtask with the result so far) as the lead reads it; `None` for
 /// anything else, and for the lead's own session.
@@ -136,7 +121,7 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let name = run.hub.member_name(&member).to_string();
     let what = match e.kind() {
         EventKind::UserMessage => {
-            let text = clip(d["text"].as_str().unwrap_or(&e.text), INLINE_SUMMARY);
+            let text = clip(d["text"].as_str().unwrap_or(&e.text), INLINE_SAID);
             tr!(lang, "对 {name} 说：{text}", "said to {name}: {text}")
         }
         EventKind::SessionTakenOver => tr!(lang, "接管了 {name} 的会话", "took over {name}'s session"),
@@ -226,8 +211,6 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
             let error = d["error"].as_str().unwrap_or(&e.text);
             tr!(lang, "- [挑错没做成] {it}· {name}：{error}", "- [Critique failed] {it} · {name}: {error}")
         }
-        // Inlined up to a budget: enough to decide what to do next; the full result stays one
-        // `janus.board` call away, so a long run does not fill the lead's context.
         EventKind::SubtaskSucceeded => succeeded_entry(run, e, &d, subtask, &it, &name)?,
         EventKind::SubtaskConflict if d["byLead"] == true => {
             let paths = paths(&d, lang);
@@ -279,20 +262,6 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 lang,
                 "- [尝试失败] {it}· {name}，第 {n} 次尝试：{error}{next}",
                 "- [Attempt failed] {it} · {name}, attempt {n}: {error}{next}"
-            )
-        }
-        EventKind::SubtaskFailed if d["reason"] == FailReason::Verification.as_str() => {
-            let output = d["failures"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(|f| format!("\n  - {f}"))
-                .collect::<String>();
-            tr!(
-                lang,
-                "- [没通过验收] {it}· {name} 交的结果有标准没达到：{output}",
-                "- [Acceptance not met] {it} · {name} handed in a result with criteria unmet:{output}"
             )
         }
         EventKind::SubtaskFailed if d["reason"] == FailReason::NoResult.as_str() => {
@@ -450,8 +419,8 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
         let paths = paths(d, lang);
         return Some(tr!(
             lang,
-            "- [负责人改了文件] 派出子任务后你改了 {paths}，这些改动没有经过任何子任务的验收。",
-            "- [Lead changed files] After handing out subtasks you changed {paths}; no subtask's acceptance covered these changes."
+            "- [负责人改了文件] 派出子任务后你改了 {paths}。派出去的工作由协作者来改。",
+            "- [Lead changed files] After handing out subtasks you changed {paths}. Work handed out is the collaborators' to change."
         ));
     }
     // The lead's own call to a library tool after it handed out subtasks: noted, never blocked.
@@ -459,37 +428,26 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
         let tool = d["tool"].as_str().unwrap_or_default();
         return Some(tr!(
             lang,
-            "- [负责人用了资源库工具] 派出子任务后你调用了 {tool}，这次调用会列为交付风险。",
-            "- [Lead used a library tool] After handing out subtasks you called {tool}; the call is listed as a delivery risk."
+            "- [负责人用了资源库工具] 派出子任务后你调用了 {tool}。派出去的工作由协作者来做。",
+            "- [Lead used a library tool] After handing out subtasks you called {tool}. Work handed out is the collaborators' to do."
         ));
     }
     None
 }
 
-/// A subtask's result as `board_entry` gives it, inlined up to a budget; `it` and `name` name the
-/// subtask and its member.
+/// A subtask's result as `board_entry` gives it: what it handed in, as this event recorded it (the
+/// subtask may have been reopened since), what it left unresolved, and what Janus saw of the work;
+/// `it` and `name` name the subtask and its member.
 fn succeeded_entry(run: &Run, e: &Event, d: &Value, subtask: &str, it: &str, name: &str) -> Option<String> {
     let (lang, sep) = (run.hub.lang, run.hub.lang.list_sep());
-    // The result this event recorded: the subtask may have been reopened since, and the lead reads
-    // what was handed in then.
-    let r = result_from_json(d);
-    let st = run.hub.st.lock().unwrap();
-    let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
     // Only what was handed in by then: a later attempt's diff replaces this one's in `outputs`.
-    let arts: Vec<String> = t.outputs.iter().filter(|a| a.seq < e.seq).map(|a| a.path.clone()).collect();
-    let checks: Vec<String> = r.checks.iter().map(|c| clip(&c.line(lang), 60 + INLINE_ITEM)).collect();
-    let (evidence, more_evidence) = inline_list(&r.evidence, lang);
-    let (risks, more_risks) = inline_list(&r.risks, lang);
-    let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
-    let (reminders, more_reminders) = inline_list(&totals.reminders, lang);
-    let clipped = more_evidence
-        || more_risks
-        || more_reminders
-        || r.summary.chars().count() > INLINE_SUMMARY
-        || r.checks.iter().any(|c| c.line(lang).chars().count() > 60 + INLINE_ITEM);
-    let gaps: Vec<&str> = d["traceGaps"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
-    let notes: Vec<&str> = d["traceNotes"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
-    let summary = clip(&r.summary, INLINE_SUMMARY);
+    let outputs: Vec<String> = {
+        let st = run.hub.st.lock().unwrap();
+        let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
+        t.outputs.iter().filter(|a| a.seq < e.seq).map(|a| a.path.clone()).collect()
+    };
+    let texts = |k: &str| -> Vec<&str> { d[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect() };
+    let summary = d["summary"].as_str().unwrap_or_default();
     let mut msg = tr!(lang, "- [完成] {it}· {name}：{summary}", "- [Done] {it} · {name}: {summary}");
     if let Some(ms) = d["durationMs"].as_i64() {
         // The tokens the session carries into a follow-up, and their share of the window.
@@ -503,46 +461,30 @@ fn succeeded_entry(run: &Run, e: &Event, d: &Value, subtask: &str, it: &str, nam
         let took = janus_base::text::duration(ms, lang);
         msg.push_str(&tr!(lang, "\n  用时：{took}{context}", "\n  Time: {took}{context}"));
     }
-    let (criteria, passed) = (totals.criteria, totals.passed);
-    msg.push_str(&tr!(
-        lang,
-        "\n  验收标准：{criteria} 条，通过 {passed} 条",
-        "\n  Acceptance criteria: {criteria}, {passed} passed"
-    ));
-    for line in totals.method_lines(&reminders, lang) {
-        msg.push_str(&format!("\n  {line}"));
+    let left: Vec<String> = texts("issues").into_iter().map(str::to_owned).collect();
+    if !left.is_empty() {
+        let left = run.issue_text(&left).replace('\n', "\n  ");
+        msg.push_str(&tr!(
+            lang,
+            "\n  它写明没解决的，已记进问题清单：\n  {left}",
+            "\n  What it says is unresolved, now on the list of issues:\n  {left}"
+        ));
     }
-    if !checks.is_empty() {
-        let checks = checks.join(lang.item_sep());
-        msg.push_str(&tr!(lang, "\n  逐条验收：{checks}", "\n  Checks: {checks}"));
+    if !outputs.is_empty() {
+        let outputs = outputs.join(sep);
+        msg.push_str(&tr!(lang, "\n  输出：{outputs}", "\n  Outputs: {outputs}"));
     }
-    if !evidence.is_empty() {
-        msg.push_str(&tr!(lang, "\n  其他证据：{evidence}", "\n  Other evidence: {evidence}"));
-    }
-    if !risks.is_empty() {
-        msg.push_str(&tr!(lang, "\n  风险：{risks}", "\n  Risks: {risks}"));
-    }
-    if !arts.is_empty() {
-        let arts = arts.join(sep);
-        msg.push_str(&tr!(lang, "\n  输出：{arts}", "\n  Outputs: {arts}"));
-    }
+    let gaps = texts("traceGaps");
     if !gaps.is_empty() {
         let gaps = gaps.join(lang.item_sep());
         msg.push_str(&tr!(
             lang,
-            "\n  痕迹核对（结果和工作目录对不上）：{gaps}",
-            "\n  Trace check (the result and the working directory disagree): {gaps}"
+            "\n  痕迹核对（和工作目录对不上）：{gaps}",
+            "\n  Trace check (it and the working directory disagree): {gaps}"
         ));
     }
-    for note in notes {
+    for note in texts("traceNotes") {
         msg.push_str(&format!("\n  {note}"));
-    }
-    if clipped {
-        msg.push_str(&tr!(
-            lang,
-            "\n  （有删节，完整结果见 janus.board {subtask}）",
-            "\n  (Clipped; janus.board {subtask} has the full result)"
-        ));
     }
     Some(msg)
 }

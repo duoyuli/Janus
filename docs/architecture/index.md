@@ -24,7 +24,7 @@
 - [macOS 应用的页面](20261206-macos_screens.md)：侧栏、开始页、项目页、项目与共享资料和团队预设的表单、值班、项目记忆、任务页、跨项目的收件箱和文档查看。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
 - [macOS 应用的设置](20261217-macos_settings.md)：「设置」面板的各栏：通用、关于、权限，Agent，数字员工和它的权限编辑，资源库和 MCP 编辑器，服务端写好的设置页文字和本机环境。阅读时机：修改 `JanusSettings/` 下的页面，或 `backend/crates/janus-setup/src/view/`、`backend/crates/janus-library/src/view/` 给设置页的结果。
 - [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)：第一次打开时的新手引导，以及「观看演示」的步骤、录像和回放。阅读时机：修改 `GuideSheet`、`JanusState/Guide.swift`、`JanusState/Tour*.swift`、`JanusShell/Tour*.swift`，或重新打开引导、开始演示的入口。
-- [macOS 应用的会话页](20261206-macos_run_page.md)：任务和对话共用的页面：标题栏、时间线、和负责人的对话、右侧面板、请求卡片、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改 `JanusRuns/`、`JanusSession/` 里的页面、面板、交付卡片或用量显示，`backend/crates/janus-view/src/` 给会话页的结果，或审批、表单、提问和额度用完的卡片。
+- [macOS 应用的会话页](20261206-macos_run_page.md)：任务和对话共用的页面：标题栏、时间线、和负责人的对话、右侧面板、请求卡片、diff 和交付的审阅、问题清单、用量账本和时间段用量。阅读时机：修改 `JanusRuns/`、`JanusSession/` 里的页面、面板、交付卡片或用量显示，`backend/crates/janus-view/src/` 给会话页的结果，或审批、表单、提问和额度用完的卡片。
 - [macOS 应用的会话卡片](20261213-macos_session_card.md)：会话卡片的状态和控制项、输入框的建议和撤回、只建一段行和跟随最新内容、一轮怎样显示、实时预览、会话的资源和会话中的消息。阅读时机：修改 `JanusSession/Session*.swift`、`backend/crates/janus-view/src/` 里会话的行、轮次、建议和预览，或会话的滚动和消息显示。
 - [macOS 应用的管家页](20261206-macos_steward_pages.md)：管家的开始页、对话和草稿，右边一栏的今天、跟进、简报、Wiki、信息源和记录，以及「设置 › 管家」。阅读时机：修改 `JanusSteward/Steward*.swift` 或管家的视图（`backend/crates/janus-steward/src/view/mod.rs`）。
 - [macOS 应用的界面约定](20261206-macos_ui_conventions.md)：界面文案、标题层级、五种弹出层的分工、跳转与返回、动效、控件和快捷键、发送键和 SwiftUI 的实现约束。阅读时机：写或改界面文字，加页面、表单、弹出层、菜单、控件或快捷键，改 SwiftUI 视图结构或性能相关代码。

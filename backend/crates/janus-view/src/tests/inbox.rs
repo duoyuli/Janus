@@ -181,8 +181,8 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     let mut unfinished = start();
     delivered(
         &mut unfinished,
-        json!({ "headline": "做了一部分", "leadEdits": ["a.rs"], "acceptance": [
-            { "subtask": "T1", "title": "改", "status": "failed", "criteria": 1, "passed": 0 },
+        json!({ "headline": "做了一部分", "notDone": [
+            { "subtask": "T1", "title": "改", "status": "failed" },
         ] }),
     );
     let e = entries(&unfinished, RecordStatus::Delivered);
@@ -193,8 +193,8 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     let mut held_back = start();
     delivered(
         &mut held_back,
-        json!({ "headline": "做了一部分", "merge": { "state": "held", "note": "没有放进" }, "acceptance": [
-            { "subtask": "T1", "title": "改", "status": "failed", "criteria": 1, "passed": 0 },
+        json!({ "headline": "做了一部分", "merge": { "state": "held", "note": "没有放进" }, "notDone": [
+            { "subtask": "T1", "title": "改", "status": "failed" },
         ] }),
     );
     let e = entries(&held_back, RecordStatus::Delivered);
@@ -205,7 +205,7 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     assert_eq!(entries(&asked, RecordStatus::Delivered)[0].sub, "有没完成的，还没放进你的分支：看过后验收就放进去");
     assert_eq!(entries(&asked, RecordStatus::Delivered)[0].tone, Tone::Amber);
     let mut light = start();
-    delivered(&mut light, json!({ "headline": "做完了", "leadEdits": ["a.rs"] }));
+    delivered(&mut light, json!({ "headline": "做完了", "decisions": ["要不要删掉旧接口"] }));
     assert_eq!(entries(&light, RecordStatus::Delivered)[0].sub, "需要你看的 1 件");
     assert_eq!(entries(&light, RecordStatus::Delivered)[0].tone, Tone::Green, "light reminders colour nothing");
 }

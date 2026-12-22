@@ -13,7 +13,7 @@
 - [词汇表](20261213-glossary.md)：Janus 领域名字的唯一来源：项目与团队、任务、收件箱和设置、管家四张表列出每个概念的中英文界面叫法和代码、存储、路由里的名字，另有容易混的名字怎样区分。阅读时机：给新概念起名、改名或删除一个概念，在代码、存储、路由、文档或界面文字里拿不准用哪个词，或检索退役的旧名（`RETIRED_NAMES`）。
 - [Agent、数字员工、项目与团队](20261031-agents_and_employees.md)：Agent 类型、配置检查、会话控制项与权限模式、数字员工、项目（文件夹、默认谁来做、共享资料）、团队预设和谁来做、分组与数字员工文件（默认和导出）、提议数字员工的开关、数字员工的历史版本、成员快照。阅读时机：修改 `backend/crates/janus-agents/src/`，`backend/crates/janus-library/src/` 的 `employee/`、`project.rs`、`preset.rs`，`employee_revisions` 表，数字员工、项目或团队预设的编辑器，或新增一种 Agent。
 - [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器的资源模型、内容存储、凭据、Git 来源与更新、Run 的资源包，以及会话怎样只经 Skill 路由和 MCP 路由拿到全部资源。阅读时机：修改 `backend/crates/janus-library/src/`、`members_for` 中的资源、会话的 `_meta` 和 `mcpServers`，或应用的资源库页面和数字员工的资源选择。
-- [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、文件随调用传或从工作目录读）、两个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），以及评论和表单怎样回到发布的会话。阅读时机：修改 `janus-library` 的 `artifacts/`、`janus-session` 的 `artifact_tool/`、`backend/src/api/artifacts.rs`、`janus-assets/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
+- [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、文件随调用传或从工作目录读）、两个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），评论和表单怎样回到发布的会话，以及 Janus 列出没解决的问题的那一页。阅读时机：修改 `janus-library` 的 `artifacts/`、`janus-session` 的 `artifact_tool/`、`backend/src/api/artifacts.rs`、`janus-assets/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
 - [Janus 的时区](20261202-time_zone.md)：设置 › 通用里选的时区（默认跟随系统），值班按时间表开工、管家写简报、界面上的时刻都按它；换时区时值班重排下次开工。阅读时机：修改 `prefs.rs` 的时区、`schedule.rs`、`text::Clock`，或任何按钟点算时间的地方。
 
 ### 任务与协作
@@ -80,7 +80,7 @@
 | 调度 | 依赖都完成、执行者空闲、未超过并发上限时启动子任务，就绪的挑错先占空位；依赖失败时下游标为无法开始，处理好后自动恢复；要求先挑错的子任务，挑错结束才放行下游 | [子任务调度](20261031-run_lifecycle.md#scheduling) |
 | 会话 | 每次尝试启动一个 ACP 进程，注入模型、权限模式、Skill、MCP 和协作约定；按需用 `session/load` 续接原会话（`continues`、`retry` 的 `continue`、把问题发回去改、失败后的自动重试），上下文超过 75%、Agent 不支持加载或加载失败时新开（`retry` 的 `continue` 和 `orchestrate` 的 `continues` 遇到已超过 75% 的会话当场拒绝，由负责人改用新会话）；尝试结束即关闭进程 | [一次尝试](20261031-run_lifecycle.md#attempt) |
 | 提示 | 拼出子任务描述、验收标准、上游结果和交接说明、同时进行的子任务、上次失败的原因；挑错的人只拿到用户的要求、成果和命令记录；回到原会话时只发新的内容 | [一次尝试](20261031-run_lifecycle.md#attempt) |
-| 核对结果 | `submit` 时当场检查格式：每条标准都有回答和证据、方法合法，不合格就退回；有自认不通过的，第一次提醒可以修好再交。这一轮结束时没交结果的提醒一次，仍没交就标为失败交给负责人；交上的结果仍有不通过的标准就标为失败交给负责人。不运行验证命令 | [核对结果](20261031-run_lifecycle.md#verification) |
+| 核对结果 | `submit` 时当场检查格式：有那段话，写明没解决的每条有依据，不合格就退回。这一轮结束时没交结果的提醒一次，仍没交就标为失败交给负责人。不判断做得对不对，不运行验证命令 | [核对结果](20261031-run_lifecycle.md#verification) |
 | 失败重试 | 进程退出、服务商报错、连接中断这类失败，还有次数时等 30 秒自动重试，回到原会话从中断处继续（每个子任务最多尝试 2 次） | [重试、返工与失败](20261031-run_lifecycle.md#retry) |
 | 停滞检测 | 很久没有动静，或连续重复同一个调用（含 2 步、3 步交替）时，往看板报「[停滞]」；只报告，不打断 | [停滞检测](20261031-run_lifecycle.md#watchdog) |
 | 文件痕迹 | 记录每个子任务和负责人改过的文件；两个子任务改同一个文件、改了别人负责的文件时立即报告；完成时把结果和实际改动对账；保存每个子任务的 diff；告诉下游哪些文件在上游完成后又被改过 | [工作目录里的痕迹](20261031-goal_mode.md#traces) |
@@ -93,4 +93,4 @@
 | 收尾 | 负责人的目标一直不自己结束时问它是否完成；没有子任务在跑、负责人也结束时，成果变了先挑错，再生成交付 | [目标不自己结束时](20261031-goal_mode.md#goal_settle)、[交付条件](20261031-run_lifecycle.md#delivery_conditions) |
 | 记录与恢复 | 每件事写成事件；服务重启后从事件重建看板，中断的尝试和负责人都用原会话续接，负责人另外收到重启时的看板状况 | [中断与恢复](20261031-run_lifecycle.md#recovery) |
 
-其中「没达到的标准提醒再交一次」「没交结果提醒一次」和「失败后自动重试」是编排器自己决定再给一次机会，但只看格式、自报的结论和进程状态，不评判结果的好坏，属于机械的部分。
+其中「没交结果提醒一次」和「失败后自动重试」是编排器自己决定再给一次机会，但只看有没有交和进程状态，不评判结果的好坏，属于机械的部分。

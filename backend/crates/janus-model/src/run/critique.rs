@@ -143,7 +143,7 @@ impl Critiques {
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         let files = || d["outcome"].as_str().map(str::to_owned);
         match e.kind() {
-            EventKind::ArtifactPublished => self.artifact = e.seq,
+            EventKind::ArtifactPublished if e.published_work() => self.artifact = e.seq,
             EventKind::RunCreated | EventKind::RunCrew | EventKind::RunDelivered => {
                 self.base = files().map(|files| Mark { files, artifact: self.artifact });
                 self.base_artifact = self.artifact;
@@ -231,6 +231,11 @@ impl Critiques {
     /// The last critique of `scope` since the last delivery.
     pub fn last<'a>(&'a self, scope: Scope<'a>) -> Option<&'a str> {
         self.rounds(scope).next_back().map(|r| r.id.as_str())
+    }
+
+    /// Where the log stood when the last critique of `scope` since the last delivery opened.
+    pub fn last_opened(&self, scope: Scope<'_>) -> Option<i64> {
+        self.rounds(scope).next_back().map(|r| r.opened)
     }
 
     /// Whether what a delivery would bring is as `mark` has it, its files being `files` now.
@@ -642,14 +647,16 @@ mod tests {
     #[test]
     fn artifacts_deliveries_and_acceptance() {
         let mut l = Loop::started();
-        l.add("artifact.published", json!({ "id": "a1" }));
+        let page = || ev("artifact.published").actor("lead").data(json!({ "artifact": "a1" }));
+        l.log.add(page());
         assert!(l.now().changed("f0", String::new));
         l.round("f0", 1);
-        l.add("artifact.published", json!({ "id": "a1" }));
+        l.log.add(page());
         l.decided("issue.sent_back");
         assert_eq!(l.next("f0"), Step::Critique(2));
         l.add("run.delivered", json!({ "outcome": "f0" }));
-        assert!(!l.now().changed("f0", String::new));
+        l.log.add(ev("artifact.published").data(json!({ "artifact": "a2" })));
+        assert!(!l.now().changed("f0", String::new), "the page Janus publishes is no result");
         assert_eq!(l.next("f1"), Step::Critique(1));
         assert_eq!(l.now().issues.open().count(), 1, "what was delivered with is still open");
         l.add("run.accepted", json!({ "result": "abc" }));

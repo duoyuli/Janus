@@ -127,7 +127,7 @@ impl Runs {
     /// contract before fanning out), so it is not a conflict.
     pub fn record_lead_edits(&self, run: &Run, paths: &[String], seq: i64) {
         // Once this round handed out a subtask the lead only manages: an edit of its own is
-        // reported to it, and the delivery lists it (`leadEdits`). Janus does not stop it; what the
+        // reported to it. Janus does not stop it; what the
         // lead may do is up to its agent's own permission mode. A round that hands out nothing
         // (the lead working alone, or resolving what stopped bringing the result back) is its own,
         // and so is what it fixes when Janus hands it issues.

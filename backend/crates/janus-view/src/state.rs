@@ -317,10 +317,6 @@ pub struct SubtaskView {
     /// Its open session's turn; `None` while it has none.
     pub session: Option<SessionTurn>,
     pub blocked_by: String,
-    /// The checks of its result, as the agent handed them in.
-    pub checks: Vec<Value>,
-    /// Why its last result did not pass its acceptance check, a line per criterion.
-    pub verification_failures: Vec<String>,
     pub error: String,
     /// What `error` means for the person; the view fills it in (`Words::problems`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -328,9 +324,6 @@ pub struct SubtaskView {
     pub question: Option<QuestionView>,
     pub amendments: Vec<String>,
     pub summary: String,
-    pub evidence: Vec<String>,
-    /// The risks the executor reported with its result.
-    pub risks: Vec<String>,
     /// Files the subtask owns, as its orchestration gave them.
     pub owns: Vec<String>,
     /// It is a critique Janus put on the board: which round, and of what.
@@ -339,11 +332,6 @@ pub struct SubtaskView {
     /// The lead asked to have its work critiqued before what depends on it starts.
     pub critiqued: bool,
     pub continues: String,
-    pub handoff: String,
-    /// Where the finished result disagrees with what the subtask left in the working directory.
-    pub trace_gaps: Vec<String>,
-    /// What else its traces showed, no mismatch: files it changed outside the working directory.
-    pub trace_notes: Vec<String>,
 }
 
 impl SubtaskView {
@@ -363,22 +351,15 @@ impl SubtaskView {
             outputs: vec![],
             session: None,
             blocked_by: String::new(),
-            checks: vec![],
-            verification_failures: vec![],
             error: String::new(),
             problem: None,
             question: None,
             amendments: vec![],
             summary: String::new(),
-            evidence: vec![],
-            risks: vec![],
             owns: texts(&x["owns"]),
             critique: Critique::deserialize(&x["critique"]).ok(),
             critiqued: truthy(&x["critiqued"]),
             continues: text(&x["continues"]),
-            handoff: String::new(),
-            trace_gaps: vec![],
-            trace_notes: vec![],
         }
     }
 }
@@ -472,6 +453,17 @@ pub struct DeliveryView {
     pub since: i64,
 }
 
+/// Whose page a published one is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Publisher {
+    /// The lead, from its own conversation (or a chat's agent, or a Loop's).
+    Lead,
+    /// A collaborator, in a subtask: only runs of an earlier Janus have these.
+    Member,
+    /// Janus: what a delivery leaves unresolved.
+    Janus,
+}
+
 /// A version published in the run, as `artifact.published` records it.
 #[derive(Clone, Debug)]
 pub struct Published {
@@ -479,8 +471,30 @@ pub struct Published {
     pub artifact: String,
     pub version: u32,
     pub title: String,
-    /// Published from the lead's own conversation (or a chat's, or a loop's), not a subtask's.
-    pub by_lead: bool,
+    pub description: String,
+    /// How many files it has and how large they are together, in bytes.
+    pub files: u64,
+    pub size: u64,
+    pub by: Publisher,
+}
+
+impl Published {
+    pub fn of(e: &Event, d: &Value) -> Published {
+        Published {
+            seq: e.seq,
+            artifact: text(&d["artifact"]),
+            version: d["version"].as_u64().unwrap_or(0) as u32,
+            title: text(&d["title"]),
+            description: text(&d["description"]),
+            files: d["files"].as_u64().unwrap_or(0),
+            size: d["size"].as_u64().unwrap_or(0),
+            by: match e.subtask {
+                _ if !e.published_work() => Publisher::Janus,
+                Some(_) => Publisher::Member,
+                None => Publisher::Lead,
+            },
+        }
+    }
 }
 
 /// The run's state at one point of its log. `subtasks` are in the order the lead put them on the
@@ -525,9 +539,6 @@ pub struct RunState {
     pub artifacts: Vec<Published>,
     /// The newest event folded in.
     pub seq: i64,
-    /// The person's messages to the lead outside any subtask, for the requests a round answers.
-    #[serde(skip)]
-    pub(super) lead_asks: Vec<(i64, String)>,
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
     #[serde(skip)]
     pub(super) sessions: sessions::SessionFold,
@@ -667,13 +678,7 @@ impl RunState {
         }
         self.proposals.apply(e, d);
         if e.kind() == EventKind::ArtifactPublished {
-            self.artifacts.push(Published {
-                seq: e.seq,
-                artifact: text(&d["artifact"]),
-                version: d["version"].as_u64().unwrap_or(0) as u32,
-                title: text(&d["title"]),
-                by_lead: e.subtask.is_none(),
-            });
+            self.artifacts.push(Published::of(e, d));
         }
         if let Some(member) = e.actor().member().filter(|m| !m.is_empty()) {
             self.member(member).beat = e.ts;
@@ -735,13 +740,6 @@ impl RunState {
             }
             EventKind::RunPaused => self.run.paused = true,
             EventKind::RunResumed => self.run.paused = false,
-            EventKind::ResultSubmitted => {
-                if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
-                    t.checks = list(&d["checks"]).to_vec();
-                    t.risks = texts(&d["risks"]);
-                    t.handoff = text(&d["handoff"]);
-                }
-            }
             EventKind::SubtaskReady => {
                 let ids =
                     if d["subtasks"].is_null() { e.subtask.iter().cloned().collect() } else { texts(&d["subtasks"]) };
@@ -919,10 +917,6 @@ impl RunState {
                     if let Some(at) = x.attempts.last_mut() {
                         at.status = AttemptShown::Failed;
                         at.error = Some(text(&d["error"]));
-                    }
-                    let failures = texts(&d["failures"]);
-                    if !failures.is_empty() {
-                        x.verification_failures = failures;
                     }
                     // The scheduler says what follows: another attempt, or the subtask failed (its
                     // `subtask.failed` comes next, and until then it is not shown as waiting to start).
@@ -1106,11 +1100,12 @@ impl RunState {
     /// A message the person sent.
     fn on_user_message(&mut self, e: &Event, d: &Value) {
         if let Some(id) = d["id"].as_str() {
-            if e.actor() == Actor::User && e.to() == Some(Actor::Lead) && e.subtask.is_none() {
-                self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
-                if let Some(goal) = janus_model::session::goal_settle::goal_set(&text(&d["text"])) {
-                    self.run.goal_now = Some(goal.to_string());
-                }
+            if e.actor() == Actor::User
+                && e.to() == Some(Actor::Lead)
+                && e.subtask.is_none()
+                && let Some(goal) = janus_model::session::goal_settle::goal_set(&text(&d["text"]))
+            {
+                self.run.goal_now = Some(goal.to_string());
             }
             self.msgs.push(MsgView {
                 id: id.into(),
@@ -1253,13 +1248,10 @@ impl RunState {
         if let Some(id) = t {
             let x = self.subtask_mut(id).expect("subtask");
             x.amendments.clear();
-            x.trace_gaps.clear();
-            x.trace_notes.clear();
-            x.handoff.clear();
             if let Some(description) = d["description"].as_str().filter(|s| !s.is_empty()) {
                 x.description = description.into();
             }
-            // Rework with revised criteria: the new checks are about these (FL-11).
+            // Rework with revised criteria: the new attempt is about these (FL-11).
             if !list(&d["accept"]).is_empty() {
                 x.accept = texts(&d["accept"]);
             }
@@ -1280,16 +1272,6 @@ impl RunState {
             let x = self.subtask_mut(id).expect("subtask");
             x.progress = 100.0;
             x.summary = text(&d["summary"]);
-            x.evidence = texts(&d["evidence"]);
-            x.handoff = text(&d["handoff"]);
-            // The conclusion carries the whole result: its checks with their methods and
-            // its risks.
-            x.checks = list(&d["checks"]).to_vec();
-            x.risks = texts(&d["risks"]);
-            if janus_model::record::actor::named(&d["acceptedBy"]) != Some(Actor::Lead) {
-                x.trace_gaps = texts(&d["traceGaps"]);
-                x.trace_notes = texts(&d["traceNotes"]);
-            }
             self.end_live(id);
             let x = self.subtask_mut(id).expect("subtask");
             if let Some(at) = x.attempts.last_mut().filter(|a| a.status == AttemptShown::Running) {
@@ -1319,16 +1301,5 @@ impl RunState {
         a.phase = MemberStatus::Idle;
         a.hush();
         self.drop_session(SessionTarget::Member("lead".into()));
-    }
-
-    /// What the person asked the lead between the delivery before the one at `seq` (`since`) and
-    /// it: the requests this round answers.
-    pub fn round_requests(&self, r: &DeliveryView) -> Vec<(i64, String)> {
-        if r.n <= 1 {
-            return vec![];
-        }
-        // A message the person took back is not something this round answers.
-        let taken_back = |seq: i64| self.msgs.iter().any(|m| m.seq == seq && m.retracted.is_some());
-        self.lead_asks.iter().filter(|(seq, _)| *seq > r.since && *seq < r.seq && !taken_back(*seq)).cloned().collect()
     }
 }

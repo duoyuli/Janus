@@ -55,10 +55,10 @@ pub fn lagged() -> Result<SseEvent, Infallible> {
 }
 
 /// The global stream's notice of a run's new event: which run, which event, what kind; a
-/// published artifact names itself and its version too, for the app to open it.
+/// page an agent published names its artifact and version too, for the app to open it.
 fn event_notice(e: &janus_model::record::log::Event) -> Value {
     let mut notice = json!({ "run": e.record_id, "owner": e.owner, "seq": e.seq, "type": e.kind });
-    if e.kind() == janus_model::record::events::EventKind::ArtifactPublished
+    if e.published_work()
         && let Some(d) = &e.data
     {
         notice["artifact"] = d["artifact"].clone();

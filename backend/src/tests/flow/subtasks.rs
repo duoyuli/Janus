@@ -111,14 +111,10 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     );
     let board = view["board"].to_string();
     assert!(!board.contains("和工作目录对不上") && !board.contains("\"trace\""), "{board}");
-    assert_eq!(
-        view["subtasks"].as_array().unwrap().iter().find(|t| t["id"] == "T1").unwrap()["traceNotes"],
-        json!([line(&scratch)])
-    );
     assert!(!evs.iter().any(|e| e.kind.as_str() == "subtask.conflict"), "a scratch file is no conflict");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
-    // On the delivery it is listed and marks nothing: no mismatch count, nothing unfinished.
+    // The delivery says it beside where the result is, and nothing is unfinished or unresolved.
     let view = json!(
         h.app
             .pages
@@ -126,12 +122,16 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
             .unwrap()
             .unwrap()
     );
-    let t1 = view["delivery"]["subtasks"].as_array().unwrap().iter().find(|a| a["subtask"] == "T1").unwrap().clone();
-    assert!(t1["traceGaps"] == json!([]) && t1["traceNotes"] == json!([line(&scratch)]), "{t1}");
-    assert!(!t1["markers"].to_string().contains("对不上") && t1["needsAttention"] != true, "{t1}");
-    let signals = view["review"]["signals"].as_array().unwrap().clone();
-    assert!(signals.iter().any(|s| s["kind"] == "trace_notes" && s["serious"] == false), "{signals:?}");
-    assert!(!signals.iter().any(|s| s["kind"] == "trace_gaps"), "{signals:?}");
+    let note = view["deliveries"][0]["d"]["merge"]["note"].as_str().unwrap();
+    assert!(
+        note.contains(&format!(
+            "改了工作目录之外的文件：{}、{}（不会随交付合并）",
+            recheck.display(),
+            scratch.display()
+        )),
+        "{note}"
+    );
+    assert!(view["review"]["unresolved"].is_null(), "{}", view["review"]);
     assert_eq!(
         (view["capsule"]["text"].as_str(), view["review"]["tone"].as_str()),
         (Some("已交付 · 等你验收"), Some("green"))

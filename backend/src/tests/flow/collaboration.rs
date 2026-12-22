@@ -1,5 +1,5 @@
 //! End-to-end tests for the multi-agent collaboration improvements (`C-01`..`C-13`): event-driven
-//! `wait` + live subtask pulse, structured `handoff`, multi-step loop detection, Lead edit
+//! `wait` + live subtask pulse, multi-step loop detection, Lead edit
 //! conflict/stale tracking, employee `clones` + concurrency cap, observational token budget, collaborator
 //! split proposals, and abnormal-session usage capture. Continuing a session is
 //! in `rework.rs`.
@@ -29,7 +29,7 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
     let h = harness(
         "collab-loop-lead-edits",
         &[("lead", true), ("m1", true), ("m2", true)],
-        json!({ "T1": ["handoff"], "T2": ["loop2"], "T3": ["ask", "ok"], "T4": ["ok"], "T5": ["ok"] }),
+        json!({ "T1": ["interface"], "T2": ["loop2"], "T3": ["ask", "ok"], "T4": ["ok"], "T5": ["ok"] }),
     );
     let run = start(
         &h,
@@ -118,7 +118,7 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
 #[tokio::test(flavor = "multi_thread")]
 async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     let h =
-        harness("collab-token-budget", &[("lead", false), ("m1", true)], json!({ "T1": ["handoff"], "T2": ["ok"] }));
+        harness("collab-token-budget", &[("lead", false), ("m1", true)], json!({ "T1": ["interface"], "T2": ["ok"] }));
     let run = h
         .app
         .runs

@@ -110,7 +110,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-solos/src/solo/crew.rs` | 给对话拉人：查团队、关掉会话、交给目标 Run（`bring_in`），见[对话中途拉人](../domains/20261120-chats.md#bring_in) |
 | `backend/crates/janus-solos/src/solo/in_project.rs` | 临时对话放进项目：关掉会话、搬文件、改到项目名下（`put_in_project`），以及加载原会话后要告诉它的话（`moved_note`），见[临时对话放进项目](../domains/20261120-chats.md#into_project) |
 | `backend/crates/janus-solos/src/solo/actions.rs` | 用户对 Solo 的操作（`solo_action`）和停止（`cancel_solo`）；不在内存里的 Solo 先重新打开再处理（`dispatch_stored_solo`）；应用打开对话页时重新打开会话（`open_chat`）；重启后把没结束的 Solo 记为中断（`Solos::recover`） |
-| `backend/crates/janus-view/src/lib.rs` | 客户端看到的一条记录（目标 Run 或 Solo，叶子包 `janus-view`）：从事件日志逐条折叠出子任务、尝试、Agent、等人处理的请求、消息和交付（`state.rs` 的 `RunState`），`board.rs` 是看板事实，`review.rs` 是交付的审阅阶段和需要看的信号，`sessions.rs` 是每个会话的事件、轮次和输入框模式，`turns.rs` 把会话排成按轮显示的行，`lines.rs` 是每个事件在会话里的一行字，`aside.rs` 是会话旁边的计划、控制项、命令、用量、Git 信息和待发送的消息，`feed.rs` 是任务页上团队的动态，`card.rs` 是 Run 卡片和团队面板的状态，`cards.rs` 是等人处理的请求卡片（含表单的字段和回答的骨架），`checks.rs` 和 `evidence.rs` 是验收标准、检查和证据给人看的样子，`page.rs` 是任务页看板以外的内容（交付、改动、文件、输出），`audit.rs` 是审计页的系统规则检查，`suggest.rs` 是输入框的建议，`preview.rs` 是事件流发出的实时预览，`docs.rs` 是 Run 的 Markdown 文档清单，`words.rs` 按中文或英文写出这些条目的文字，`testkit.rs`（一直编译、只有测试用）把 `janus_model::testkit` 造的事件日志折叠回视图，视图和收件箱的测试共用，`api.rs` 是包自己的记录页路由（用量），由服务挂在 `/api/runs`、`/api/solos` 下；`Views` 为每个被问到的 Run 留一个折叠，只折叠新事件。只读，不改调度，见 [ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md) |
+| `backend/crates/janus-view/src/lib.rs` | 客户端看到的一条记录（目标 Run 或 Solo，叶子包 `janus-view`）：从事件日志逐条折叠出子任务、尝试、Agent、等人处理的请求、消息和交付（`state.rs` 的 `RunState`），`board.rs` 是看板事实，`review.rs` 是交付的审阅阶段、还有几个没解决，`sessions.rs` 是每个会话的事件、轮次和输入框模式，`turns.rs` 把会话排成按轮显示的行，`lines.rs` 是每个事件在会话里的一行字，`aside.rs` 是会话旁边的计划、控制项、命令、用量、Git 信息和待发送的消息，`feed.rs` 是任务页上团队的动态，`card.rs` 是 Run 卡片和团队面板的状态，`cards.rs` 是等人处理的请求卡片（含表单的字段和回答的骨架），`issues.rs` 是问题给人看的样子，`page.rs` 是任务页看板以外的内容（交付、改动、文件、输出），`audit.rs` 是审计页的系统规则检查，`suggest.rs` 是输入框的建议，`preview.rs` 是事件流发出的实时预览，`docs.rs` 是 Run 的 Markdown 文档清单，`words.rs` 按中文或英文写出这些条目的文字，`testkit.rs`（一直编译、只有测试用）把 `janus_model::testkit` 造的事件日志折叠回视图，视图和收件箱的测试共用，`api.rs` 是包自己的记录页路由（用量），由服务挂在 `/api/runs`、`/api/solos` 下；`Views` 为每个被问到的 Run 留一个折叠，只折叠新事件。只读，不改调度，见 [ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md) |
 | `backend/crates/janus-view/src/issues.rs` | 问题在视图里的样子（`IssueView`）：原话、依据、谁发现的、现在怎样、负责人为什么不改 |
 | `backend/crates/janus-view/src/folds.rs` | 视图的服务对象 `Views`：为被问到的每条记录留一个折叠，下次只折叠新事件（`current`），或从日志读出回放到某个位置的（`with_fold`、`fold_until`），以及它的用量账本（`usage_ledger`）；记录页、撤回消息（`SaidSource`）和别的部分经端口 `RecordViews` 问的（目标 Run 的概况、谁暂停了一条记录、用量、一条记录现在要你处理什么和它在收件箱里的那一份）都从这里读，目标 Run 和 Solo 一样；记录删了（`Happened::Gone`）就放掉它的折叠 |
 | `backend/crates/janus-view/src/pages.rs` | 一条记录的页面（服务对象 `Pages`）：某个位置的视图（`record_view`，回放时按事件前缀重算）、新打开的行带来的内容（`drawn`）、输入框的建议（`suggest`）、会话从资源库拿到了什么（`session_resources`）。记录在不在内存里、能做哪些操作经端口 `Records` 问交汇处，值班的名字经 `SoloStarts` 问 Solo；`api.rs` 是这几页和用量账本的路由 |
@@ -167,6 +167,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/attempts/critique.rs` | 一轮挑错的尝试：它的约定（`critic_rules`）和提示（`critique_prompt`），结束时把发现的问题记下来 |
 | `backend/crates/janus-runs/src/attempts/session.rs` | 尝试在哪个会话里做：回到重启或失败打断的会话、接着上游或自己之前的会话，或新开一个，并记下要求接续却没接上的原因 |
 | `backend/crates/janus-runs/src/orchestrator/critique.rs` | 交付前：告诉负责人没处理的失败，再安排挑错、选人、把问题发回去、请负责人决定或重写结论，都做完才交付（`deliver_once_sound`） |
+| `backend/crates/janus-runs/src/orchestrator/issues_page.rs` | 交付时没解决的问题和没做成的子任务，写成用户逐条回复的那一页（`publish_issues_page`），见[没解决的问题那一页](../domains/20261209-artifacts.md#issues_page) |
 | `backend/crates/janus-runs/src/orchestrator/changes.rs` | Run 的改动存成输出：每个子任务的 diff、下次交付要合并回去的整个 Run 的 diff，以及保存输出本身 |
 | `backend/crates/janus-runs/src/orchestrator/edits.rs` | 会话的工具调用改过的文件：记成痕迹，和其他子任务的冲突报给负责人，并提醒正在进行的一轮 |
 | `backend/crates/janus-runs/src/orchestrator/prompts.rs` | 发给会话的说明和子任务提示，以及结构化结果的解析 |
@@ -177,7 +178,6 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/run/subtasks.rs` | 编排中的团队结构：看板上的子任务（`SubtaskDef`）和每个子任务的尝试次数上限（`MAX_ATTEMPTS`）、子任务负责的文件（`owns`）和续接会话（`continues`）的校验、谁负责某个文件、协作者提示中的对应段落、负责人说明中「团队怎么组织」一节 |
 | `backend/crates/janus-model/src/run/critique.rs` | 挑错进行到哪里（`Critiques`，从事件推出）和下一步做什么（`Critiques::next`），一次交付最多几轮，交付写明的挑错情况（`Summary`、`Missing`） |
 | `backend/crates/janus-model/src/run/issues.rs` | 问题和问题清单（`Issue`、`Issues`），一条问题现在怎样（`Standing`），工具交来的一条怎样读和核对（`Found`） |
-| `backend/crates/janus-model/src/run/evidence.rs` | 验收证据：check 的证据方法、结果核对（`gaps`）、证据汇总（`Summary`）和交付中每个子任务的验收记录 |
 | `backend/crates/janus-model/src/run/diff/mod.rs` | 改动怎样给人看：保存的 diff 输出按文件、代码块和行解析（两边的行号），一次编辑的改动行加前后各 3 行，增删行数（最短编辑），以及把对 diff 的审阅意见写成一条消息 |
 | `backend/crates/janus-model/src/run/traces.rs` | 子任务在工作目录里留下的痕迹：每个子任务改过的文件和每个文件最后的修改者、diff 输出的范围、结果与痕迹的对账、完成后又被改过的文件 |
 | `backend/crates/janus-model/src/run/status.rs` | 目标 Run 各部分的状态枚举：子任务（合法转移集中在 `SubtaskStatus::can_transition_to`）、结果怎样带回分支（`MergeState`） |

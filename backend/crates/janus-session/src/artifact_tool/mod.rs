@@ -329,9 +329,21 @@ fn comments_refused(comments: &[PageComment]) -> Option<String> {
     })
 }
 
+/// Which page the person writes on, as its lead reads it: `e` published it.
+fn whose_page(e: &Event, title: &str, artifact: &str, version: u32, lang: Lang) -> String {
+    if e.published_work() {
+        return tr!(
+            lang,
+            "你发布的 Artifact「{title}」（{artifact} v{version}）的页面上",
+            "the page of the artifact you published, \"{title}\" ({artifact} v{version})"
+        );
+    }
+    tr!(lang, " Janus 列的「{title}」（{artifact} v{version}）上", "Janus's list \"{title}\" ({artifact} v{version})")
+}
+
 /// The message the comments on `title` (`artifact` v`version`) is to the agent: what came,
 /// then each comment with where it is, and each form with what was filled in.
-fn comments_message(title: &str, artifact: &str, version: u32, comments: &[PageComment], lang: Lang) -> String {
+fn comments_message(whose: &str, comments: &[PageComment], lang: Lang) -> String {
     let written = comments.iter().filter(|n| matches!(n, PageComment::Text { .. })).count();
     let forms = comments.len() - written;
     let what = match (written, forms) {
@@ -339,11 +351,7 @@ fn comments_message(title: &str, artifact: &str, version: u32, comments: &[PageC
         (0, f) => tr!(lang, "{f} 份表单", "{f} form(s)"),
         (c, f) => tr!(lang, "{c} 条评论和 {f} 份表单", "{c} comment(s) and {f} form(s)"),
     };
-    let mut out = tr!(
-        lang,
-        "用户在你发布的 Artifact「{title}」（{artifact} v{version}）的页面上发来 {what}：",
-        "The person sent {what} from the page of the artifact you published, \"{title}\" ({artifact} v{version}):"
-    );
+    let mut out = tr!(lang, "用户在{whose}发来 {what}：", "The person sent {what} from {whose}:");
     let mut c = 0;
     for comment in comments {
         out.push_str("\n\n");
@@ -426,6 +434,13 @@ impl Sessions {
                         )
                         .into());
                 }
+                if let Some(id) = artifact.filter(|id| self.issues_page(&h.hub().id).as_deref() == Some(*id)) {
+                    return Err(tr!(
+                        lang,
+                        "{id} 是 Janus 列的「没解决的问题」，只能读，不能改；要给用户看别的，发布一个新的 Artifact",
+                        "{id} is Janus's list of what is unresolved: read it, but it cannot be changed. For anything else to show the user, publish a new artifact"
+                    ));
+                }
                 let remove = items(args, "remove", lang)?;
                 let p = Publish {
                     artifact,
@@ -472,19 +487,7 @@ impl Sessions {
         p: Publish,
     ) -> std::result::Result<String, String> {
         let lang = h.hub().lang;
-        let root = self.dirs(h).artifacts();
-        let v = store::publish(&root, p, lang).map_err(|e| format!("{e:#}"))??;
-        let e = ev(
-            EventKind::ArtifactPublished,
-            Actor::of(seat.who()),
-            format!("发布了 Artifact「{}」v{}", v.title, v.version),
-        )
-        .data(json!({
-            "artifact": v.artifact, "version": v.version, "title": v.title, "description": v.description,
-            "files": v.files.len(), "size": v.size,
-        }))
-        .in_session(seat);
-        self.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
+        let v = self.publish_version(h, Actor::of(seat.who()), seat, p)?;
         Ok(tr!(
             lang,
             "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布。用户在页面上写的评论和填的表单会作为一条消息发给你。",
@@ -492,6 +495,57 @@ impl Sessions {
             version_line(&v, lang),
             v.version
         ))
+    }
+
+    /// Store version `p` and record that `by` published it, in the session at `seat`.
+    fn publish_version<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        by: Actor,
+        seat: &SessionKey,
+        p: Publish,
+    ) -> std::result::Result<Version, String> {
+        let lang = h.hub().lang;
+        let v = store::publish(&self.dirs(h).artifacts(), p, lang).map_err(|e| format!("{e:#}"))??;
+        let e = ev(EventKind::ArtifactPublished, by, format!("发布了 Artifact「{}」v{}", v.title, v.version))
+            .data(json!({
+                "artifact": v.artifact, "version": v.version, "title": v.title, "description": v.description,
+                "files": v.files.len(), "size": v.size,
+            }))
+            .in_session(seat);
+        self.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
+        Ok(v)
+    }
+
+    /// Publish `html` as Janus: what a delivery of `h` leaves unresolved, for the person to answer one
+    /// by one. A run has one such artifact; each delivery with something to list is a new version.
+    // @project-doc docs/domains/20261209-artifacts.md#issues_page
+    pub fn publish_issues_page<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        title: &str,
+        description: &str,
+        html: String,
+    ) -> std::result::Result<(), String> {
+        let artifact = self.issues_page(&h.hub().id);
+        let versions = |id: &String| store::versions(&self.dirs(h).artifacts(), id);
+        let p = Publish {
+            artifact: artifact.as_deref(),
+            base: artifact.as_ref().and_then(|id| versions(id).pop()).map(|v| v.version),
+            title,
+            description,
+            files: vec![NewFile { path: store::ENTRY.into(), content: Content::Whole(html.into_bytes()) }],
+            remove: vec![],
+        };
+        self.publish_version(h, Actor::Janus, &SessionKey::Lead, p).map(|_| ())
+    }
+
+    /// The artifact Janus lists the unresolved in, in run `run_id`; `None` before it published one.
+    fn issues_page(&self, run_id: &str) -> Option<String> {
+        let published = self.k.db.events_of(run_id, EventKind::ArtifactPublished, 0);
+        let published = janus_base::config::logged(published, "reading what was published").unwrap_or_default();
+        let e = published.iter().find(|e| !e.published_work())?;
+        e.data.as_ref()?["artifact"].as_str().map(str::to_owned)
     }
 
     /// What the person left on version `version` of `artifact`'s page (`POST /artifact/…`): their
@@ -519,7 +573,8 @@ impl Sessions {
         };
         let title = e.data.as_ref().and_then(|d| d["title"].as_str()).unwrap_or("");
         let lang = Lang::of_snapshot(&row.snapshot);
-        let text = comments_message(title, artifact, version, comments, lang);
+        let whose = whose_page(e, title, artifact, version, lang);
+        let text = comments_message(&whose, comments, lang);
         let to = SessionTarget { member: SessionKey::Lead.who().into(), subtask: String::new() };
         let message = RecordAction::Message { text, images: vec![], to, by: By::Page };
         Ok(ActionRequest { command_id: None, expected_sequence: None, action: message })

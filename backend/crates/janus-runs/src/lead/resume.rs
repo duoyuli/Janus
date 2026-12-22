@@ -97,7 +97,7 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
             let mut parts: Vec<String> = vec![];
             match t.status() {
                 SubtaskStatus::Succeeded => {
-                    let summary = t.result.as_ref().map(|r| clip(&r.summary, 200)).unwrap_or_default();
+                    let summary = t.result.as_ref().map(|r| clip(r, 200)).unwrap_or_default();
                     parts.push(tr!(lang, "已完成：{summary}", "done: {summary}"));
                 }
                 SubtaskStatus::Pending => {
@@ -163,7 +163,7 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                         lang.pick("会重新开始", "starts again").into()
                     });
                     if let Some(r) = &t.result {
-                        let summary = clip(&r.summary, 160);
+                        let summary = clip(r, 160);
                         parts.push(tr!(
                             lang,
                             "之前一次尝试的结果：{summary}",

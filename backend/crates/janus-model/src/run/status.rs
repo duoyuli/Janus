@@ -14,8 +14,7 @@ use janus_base::wire_enum;
 
 wire_enum! {
     /// A subtask on the shared board. These are the states the scheduler writes; the run view derives
-    /// display states (`ready`, `assigned`, `verifying`, `verification_failed`, `waiting_for_input`,
-    /// `waiting_for_approval`) from events (`view::state::SubtaskShown`), see
+    /// display states (`ready`, `assigned`, `waiting_for_input`, `waiting_for_approval`) from events (`view::state::SubtaskShown`), see
     /// `docs/domains/20261031-run_lifecycle.md`.
     #[derive(Default)]
     pub enum SubtaskStatus {
@@ -51,7 +50,7 @@ impl SubtaskStatus {
         }
     }
 
-    /// No further work starts from this state without an explicit retry or acceptance.
+    /// No further work starts from this state without an explicit retry.
     pub fn terminal(self) -> bool {
         matches!(
             self,
@@ -86,7 +85,7 @@ impl SubtaskStatus {
                 // The lead's retry (subtask.reopened) reopens failed and cancelled subtasks, and a
                 // finished one goes back for rework, on its word or for the issues found in it.
                 | (Succeeded, Pending)
-                | (Failed, Pending | Succeeded | SkippedByDecision)
+                | (Failed, Pending | SkippedByDecision)
                 | (Cancelled, Pending | SkippedByDecision)
                 | (SkippedByDecision, Pending)
         )
@@ -188,13 +187,13 @@ mod tests {
         assert!(SubtaskStatus::Running.can_transition_to(SubtaskStatus::Succeeded));
         assert!(SubtaskStatus::Running.can_transition_to(SubtaskStatus::Failed));
         assert!(SubtaskStatus::Failed.can_transition_to(SubtaskStatus::Pending), "the lead retries it");
-        assert!(SubtaskStatus::Failed.can_transition_to(SubtaskStatus::Succeeded), "the lead accepts it");
         assert!(
             SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Pending),
             "the lead sends it back for rework"
         );
         assert!(!SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Running));
         assert!(!SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Failed));
+        assert!(!SubtaskStatus::Failed.can_transition_to(SubtaskStatus::Succeeded), "only another attempt does it");
         assert!(!SubtaskStatus::Pending.can_transition_to(SubtaskStatus::Succeeded));
         assert!(!SubtaskStatus::Blocked.terminal());
         assert!(SubtaskStatus::Failed.terminal());

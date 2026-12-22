@@ -2,7 +2,6 @@
 //! or failed, what follows a failed attempt, and what a collaborator posted on the board.
 
 use janus_base::wire_enum;
-use serde_json::Value;
 
 wire_enum! {
     /// What follows the lead's session breaking off (`lead.failed`, `data.next`).
@@ -82,20 +81,12 @@ wire_enum! {
 wire_enum! {
     /// Why a subtask failed (`subtask.failed` `data.reason`): which way it went to the lead.
     pub enum FailReason {
-        /// Its result did not pass the acceptance check: another attempt would hand in the same.
-        Verification = "verification",
         /// The agent ended without handing in a result, or kept asking: trying again in the
         /// same session would end the same way.
         NoResult = "no_result",
         /// Its attempts broke off (the process, the connection, the provider) until none were left.
         Attempts = "attempts",
     }
-}
-
-/// Why a result did not pass its acceptance check, a line per criterion (`attempt.failed` and
-/// `subtask.failed` `data.failures`); empty when that is not what ended it.
-pub fn failures_in(d: &Value) -> Vec<&str> {
-    d["failures"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
 }
 
 wire_enum! {
@@ -114,7 +105,7 @@ wire_enum! {
     pub enum AfterAttempt {
         /// Another attempt follows.
         Retry = "retry",
-        /// The subtask failed: no attempts are left, or its result did not pass; the lead decides.
+        /// The subtask failed: no attempts are left, or its agent handed nothing in; the lead decides.
         Failed = "failed",
         /// An automatic retry broke off again without doing anything: not counted, the subtask
         /// waits pending and Janus pauses the run for the person.

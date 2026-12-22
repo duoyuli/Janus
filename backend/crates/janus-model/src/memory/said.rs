@@ -14,8 +14,8 @@ pub enum Speaker {
     Denied,
     /// The lead, asking for a subtask to be done again.
     Rework,
-    /// Janus's check of a subtask's acceptance criteria.
-    Check,
+    /// Whoever found something wrong with the work.
+    Issue,
 }
 
 impl Speaker {
@@ -75,8 +75,8 @@ impl Said {
             }
             (Speaker::Rework, None) => lang.pick("负责人要求返工", "The lead asked for rework").into(),
             (Speaker::Rework, Some(to)) => tr!(lang, "负责人要求 {to}返工", "The lead asked {to} for rework"),
-            (Speaker::Check, None) => lang.pick("核对没通过", "A check failed").into(),
-            (Speaker::Check, Some(to)) => tr!(lang, "{to}的核对没通过", "A check of {to} failed"),
+            (Speaker::Issue, None) => lang.pick("发现的问题", "An issue found").into(),
+            (Speaker::Issue, Some(to)) => tr!(lang, "{to}的成果里发现的问题", "An issue found in the work of {to}"),
         }
     }
 }
@@ -100,13 +100,13 @@ mod tests {
         assert_eq!(said(Speaker::Person, to("", false, Some("T2"))), "用户对 子任务 T2 说");
         assert_eq!(said(Speaker::Person, None), "用户说");
         assert_eq!(said(Speaker::Rework, to("", false, Some("T1"))), "负责人要求 子任务 T1 返工");
-        assert_eq!(said(Speaker::Check, to("Bob", false, None)), "Bob 的核对没通过");
+        assert_eq!(said(Speaker::Issue, to("Bob", false, None)), "Bob 的成果里发现的问题");
         assert_eq!(said(Speaker::Denied, to("张小龙", false, None)), "用户拒绝了 张小龙的请求");
         assert_eq!(said(Speaker::Rework, to("张小龙", false, Some("T2"))), "负责人要求 张小龙（子任务 T2）返工");
-        assert_eq!(said(Speaker::Check, to("张小龙", false, Some("T2"))), "张小龙（子任务 T2）的核对没通过");
+        assert_eq!(said(Speaker::Issue, to("张小龙", false, Some("T2"))), "张小龙（子任务 T2）的成果里发现的问题");
         assert_eq!(
-            (said(Speaker::Rework, None), said(Speaker::Check, None)),
-            ("负责人要求返工".into(), "核对没通过".into())
+            (said(Speaker::Rework, None), said(Speaker::Issue, None)),
+            ("负责人要求返工".into(), "发现的问题".into())
         );
         let en = Said { who: Speaker::Person, to: to("Zhang", false, Some("T2")), text: String::new() };
         assert_eq!(en.label(Lang::En), "The person said to Zhang (subtask T2)");

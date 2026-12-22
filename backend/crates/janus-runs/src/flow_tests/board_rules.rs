@@ -70,40 +70,22 @@ async fn collaborator_input_has_limits() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What submit takes: each check is named by the criterion it answers, which the agent does not
-/// repeat; a handoff over the limit goes back. A result with no evidence of its own keeps none: Janus
-/// does not stand in for it (TA-18).
+/// What submit takes: a paragraph within the limit, and only what the tool names.
 #[tokio::test(flavor = "multi_thread")]
-async fn submit_names_checks_by_criterion_and_refuses_what_it_cannot_use() {
-    let h = harness(
-        "submit-form",
-        &[("lead", false), ("m1", true), ("m2", true)],
-        json!({ "T1": ["hold:t1-go"], "T2": ["ok"] }),
-    );
-    let run =
-        start(&h, json!([subtask("T1", "m1", json!({ "accept": ["页面能打开"] })), subtask("T2", "m1", json!({}))]))
-            .await;
+async fn submit_takes_a_paragraph_within_the_limit() {
+    let h = harness("submit-form", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let checks = json!([{ "passed": true, "evidence": "打开了", "method": "inspection" }]);
-    let long = json!({ "summary": "做完了", "checks": checks, "handoff": "长".repeat(1201) });
-    let (text, err) = tool(&h.runs, &run, "T1", "submit", long).await;
-    assert!(err && text.contains("handoff") && text.contains("1200"), "{text}");
+    for (args, says) in [
+        (json!({}), "summary"),
+        (json!({ "summary": "长".repeat(2001) }), "2000"),
+        (json!({ "summary": "好", "unresolved": [{ "what": "没测" }] }), "basis"),
+    ] {
+        let (text, err) = tool(&h.runs, &run, "T1", "submit", args).await;
+        assert!(err && text.contains(says), "{says}: {text}");
+    }
     std::fs::write(h.dir.join("fake/t1-go"), "").unwrap();
-    wait_until(&h.runs, &run, "T1 and T2 done", |e| {
-        subtask_event(e, "subtask.succeeded", "T1") && subtask_event(e, "subtask.succeeded", "T2")
-    })
-    .await;
-    let evs = events(&h.runs, &run);
-    let t2 = evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some("T2")).unwrap();
-    assert_eq!(t2.data.as_ref().unwrap()["evidence"], json!([]));
-    let criterion = |subtask: &str| {
-        let e = evs
-            .iter()
-            .find(|e| e.kind.as_str() == "result.submitted" && e.subtask.as_deref() == Some(subtask))
-            .unwrap();
-        e.data.as_ref().unwrap()["checks"][0]["criterion"].as_str().unwrap_or_default().to_string()
-    };
-    assert_eq!(criterion("T1"), "页面能打开");
+    wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -118,8 +100,7 @@ async fn a_question_cannot_replace_a_result_handed_in_the_same_turn() {
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let (text, err) = tool(&h.runs, &run, "T1", "ask", json!({ "text": "用哪个名字？" })).await;
     assert!(!err, "{text}");
-    let checks = json!([{ "passed": true, "evidence": "看过了", "method": "inspection" }]);
-    let result = json!({ "summary": "做完了", "checks": checks });
+    let result = json!({ "summary": "做完了" });
     let (text, err) = tool(&h.runs, &run, "T1", "submit", result).await;
     assert!(!err && text.contains("之前的提问不再转给负责人"), "{text}");
     let (text, err) = tool(&h.runs, &run, "T1", "ask", json!({ "text": "还是想问一下" })).await;

@@ -114,7 +114,7 @@ Content-Type: application/json
 | SSE 事件 | `data` | 含义 |
 | --- | --- | --- |
 | `ready` | `{}` | 流已打开：应用此时读一次侧栏和收件箱 |
-| `event` | `{"run", "owner", "seq", "type"}`，`artifact.published` 另带 `artifact` 和 `version` | 某个 Run 或 Solo 有了一条新事件（`run` 是它的 id，`owner` 是 `run` 或 `solo`）；应用重读一次收件箱（`GET /api/inbox`）和侧栏（`GET /api/sidebar`），服务端只把这个 Run 推进到新事件。Agent 发布了 Artifact 时，Mac 应用拿这一版的地址在浏览器里打开（见 [Artifacts](../domains/20261209-artifacts.md#viewer)） |
+| `event` | `{"run", "owner", "seq", "type"}`，Agent 发布的 `artifact.published` 另带 `artifact` 和 `version`（Janus 自己发布的不带） | 某个 Run 或 Solo 有了一条新事件（`run` 是它的 id，`owner` 是 `run` 或 `solo`）；应用重读一次收件箱（`GET /api/inbox`）和侧栏（`GET /api/sidebar`），服务端只把这个 Run 推进到新事件。Agent 发布了 Artifact 时，Mac 应用拿这一版的地址在浏览器里打开（见 [Artifacts](../domains/20261209-artifacts.md#viewer)） |
 | `run` | `{"run", "owner", "status", "loop"}` | 列表上的某个 Run 或 Solo 变了（`owner` 同上）：新建、删除、状态变了（`set_status`、历史交付的验收），标题变了（对话的第一条消息给了它标题或被撤回，用户给目标 Run 或对话改了名，值班改了名字），目标 Run 被暂停、继续（列表的「已暂停」和 `atWork` 跟着变），或它离开了服务的内存（会话结束后：停止、让出座位、Agent 退出；最后一条事件和状态通知发出时它还在内存里，要等 Agent 进程退出才离开，这之前读到的视图仍是 `live`，「继续」被拒），`status` 是它现在的状态；应用重读侧栏和打开着的列表。值班派出的 Run 带 `loop`（值班的 id），应用也重读值班列表（`GET /api/loops`） |
 | `loop` | `{"loop"}` | 某个值班变了（设置、下次醒来的时刻、醒着与否、派出的 Run）；应用重读值班列表（`GET /api/loops`）：列表的顺序由服务端按要不要先看排好，一个值班的状态变了顺序也会变 |
 | `memory` | `{"project"}` | 某个[项目记忆](20261216-http_api_solos.md#memories)变了（写、改、删记忆，整理开始或结束）；应用只在读过这个项目记忆时重读它 |

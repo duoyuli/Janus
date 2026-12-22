@@ -4,7 +4,7 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use super::board::BoardFacts;
-use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind};
+use super::review::{AcceptButton, Review, ReviewStage};
 use super::timeline::Person;
 use super::{PermissionKind, RunState, text, truthy};
 use janus_base::lang::Lang;
@@ -787,12 +787,41 @@ impl Words {
             .collect()
     }
 
-    /// A delivery's review in words: what it left unfinished, and each thing to look at.
+    /// Each thing a delivery leaves unresolved, a line each, for the text to copy: the open issues,
+    /// then what was not done.
+    pub(super) fn unresolved(&self, r: &Review) -> Vec<String> {
+        let l = self.lang;
+        let issues = r.issues.iter().map(|i| {
+            let (id, what, detail) = (&i.id, &i.what, super::issues::detail(i, self));
+            tr!(l, "{id} {what}（{detail}）", "{id} {what} ({detail})")
+        });
+        let not_done = r.not_done.iter().map(|n| match (n.words(l), &n.reason) {
+            (what, Some(why)) => tr!(l, "{what}（负责人的理由：{why}）", "{what} (the lead's reason: {why})"),
+            (what, None) => what,
+        });
+        issues.chain(not_done).collect()
+    }
+
+    /// A delivery's review in words: how much it left unresolved, how it was critiqued, and what
+    /// accepting it does.
     pub fn review(&self, r: &mut Review) {
         let l = self.lang;
         r.unfinished.text = r.unfinished.words(l);
-        for s in &mut r.signals {
-            self.signal(s);
+        // What the lead cancelled is listed too, and holds nothing.
+        let cancelled = r.not_done.iter().filter(|n| !n.holds()).count();
+        let cancelled = (cancelled > 0)
+            .then(|| tr!(l, "{cancelled} 个子任务负责人取消了", "Subtasks the lead cancelled: {cancelled}"));
+        let left = Some(r.unfinished.text.clone()).filter(|t| !t.is_empty());
+        r.unresolved = left.into_iter().chain(cancelled).collect::<Vec<_>>().join(l.pick("、", " · "));
+        if let Some(c) = &r.critique {
+            let same_kind = c.same_kind.then(|| {
+                l.pick(
+                    "挑错的和做的是同一种 Agent",
+                    "Those who critiqued it run on the same kind of Agent as those who did the work",
+                )
+            });
+            let said = c.missing.map(|m| m.words(l)).into_iter().chain(same_kind);
+            r.critique_note = said.collect::<Vec<_>>().join(l.pick("；", "; "));
         }
         let (label, help) = match r.stage {
             ReviewStage::Blocked if r.conflict => (
@@ -816,7 +845,7 @@ impl Words {
                     "This delivery left work unfinished and its result is still in the run's copy: accepting puts it on your branch",
                 ),
             ),
-            _ if r.signals.is_empty() => (l.pick("验收", "Accept"), ""),
+            _ if r.to_look_at() == 0 => (l.pick("验收", "Accept"), ""),
             _ => (l.pick("看过了，验收", "Reviewed, Accept"), ""),
         };
         r.accept = AcceptButton { label: label.into(), help: help.into() };
@@ -828,52 +857,6 @@ impl Words {
                 "现在就把结果放到新分支 {b}，你现在的分支和目录都不动；放好之后仍等你验收",
                 "Put the result on the new branch {b} now, leaving your own branch and folder as they are; it still waits for you to accept it"
             );
-        }
-    }
-
-    /// What a delivery asks the person to look at, in words.
-    fn signal(&self, s: &mut Signal) {
-        let l = self.lang;
-        let subtask = s.subtask.clone().unwrap_or_default();
-        match s.kind {
-            SignalKind::Decision | SignalKind::Risk => {}
-            SignalKind::FailedChecks => {
-                s.text = tr!(l, "{} 有 {} 条验收标准没通过", "{}: {} criteria not met", subtask, s.count)
-            }
-            SignalKind::TraceGaps => {
-                s.text = tr!(
-                    l,
-                    "{} 的结果和工作目录对不上 {} 处",
-                    "{} differs from the working directory: {}",
-                    subtask,
-                    s.count
-                );
-                s.detail = s.lines.join(self.semi());
-            }
-            SignalKind::Issue => {
-                s.detail = s.issue.as_ref().map(|i| super::issues::detail(i, self)).unwrap_or_default();
-            }
-            SignalKind::NotCritiqued => {
-                s.text = s.missing.map(|m| m.words(l)).unwrap_or_default().into();
-            }
-            SignalKind::SameKind => {
-                s.text = l
-                    .pick(
-                        "挑错的和做的是同一种 Agent",
-                        "Those who critiqued it run on the same kind of Agent as those who did the work",
-                    )
-                    .into();
-            }
-            SignalKind::TraceNotes => s.text = format!("{subtask}{}{}", l.pick("：", ": "), s.lines.join(self.semi())),
-            SignalKind::LeadEdits => {
-                s.text = tr!(
-                    l,
-                    "负责人自己改了 {} 个文件，没有经过子任务的验收",
-                    "Files the lead changed itself: {}, with no subtask acceptance",
-                    s.count
-                );
-                s.detail = s.lines.join(self.and());
-            }
         }
     }
 }

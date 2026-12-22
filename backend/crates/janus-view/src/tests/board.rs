@@ -107,12 +107,9 @@ fn traces_open_on_the_board_until_the_lead_acts() {
     })));
     let v = log.view();
     assert!(!v.board.pending.iter().any(|o| o.title.contains("负责的文件")), "the subtask that stepped over stopped");
-    assert_eq!(v.state.subtask("T1").unwrap().trace_gaps.len(), 1);
     assert!(v.board.pending.iter().any(|o| o.title == "T1 的结果和工作目录对不上" && o.text.contains("calc.py")));
     log.add(ev("result.amended").actor("lead").subtask("T1").data(json!({ "text": "calc.py 的改动由 T2 负责" })));
     assert!(!log.view().board.pending.iter().any(|o| o.title.contains("对不上")), "the lead corrected it");
-    log.add(ev("subtask.reopened").actor("lead").subtask("T1").data(json!({ "reason": "lead.retry" })));
-    assert!(log.state().subtask("T1").unwrap().trace_gaps.is_empty());
 }
 
 #[test]
@@ -162,16 +159,13 @@ fn split_proposals_and_lead_conflicts() {
     assert!(titles(&en).contains(&"The lead edited files owned by T1".to_string()));
 
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
-        "summary": "初版", "handoff": "parse() 返回 Result",
-        "checks": [{ "criterion": "接口可用", "passed": true, "method": "test", "evidence": "ok" }],
+        "summary": "初版：parse() 返回 Result",
     })));
     log.add(ev("attempt.started").to("qa").subtask("V1").attempt(1).data(json!({ "session": "s2" })));
     log.add(ev("subtask.succeeded").subtask("V1").attempt(1).data(json!({
         "summary": "空输入崩溃",
-        "checks": [{ "criterion": "边界通过", "passed": false, "method": "test", "evidence": "cargo test panic" }],
     })));
     let v2 = log.view();
-    assert_eq!(v2.state.subtask("T1").unwrap().handoff, "parse() 返回 Result");
     assert_eq!(v2.state.subtask("V1").unwrap().status, SubtaskShown::Succeeded);
     assert_eq!(v2.state.run.status, Some(RecordStatus::Running));
     assert!(!v2.board.pending.iter().any(|o| o.kind == PendingKind::SplitRequest));

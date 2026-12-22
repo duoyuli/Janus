@@ -904,7 +904,7 @@ mod tests {
             vec![
                 Said { who: Speaker::Person, to: None, text: "先给我看计划".into() },
                 Said { who: Speaker::Person, to: to.clone(), text: "别用 7878".into() },
-                Said { who: Speaker::Check, to, text: "cargo test 失败".into() },
+                Said { who: Speaker::Issue, to, text: "cargo test 失败".into() },
             ]
         };
         let told = Told { day: &|_| "2026-12-02".into(), delivery: &|_| "Added mod with tests".into(), said: &said };
@@ -916,7 +916,7 @@ mod tests {
         );
         assert!(
             p.contains(
-                "过程中：\n  · 用户说：先给我看计划\n  · 用户对 张小龙（子任务 T2）说：别用 7878\n  · 张小龙（子任务 T2）的核对没通过：cargo test 失败"
+                "过程中：\n  · 用户说：先给我看计划\n  · 用户对 张小龙（子任务 T2）说：别用 7878\n  · 张小龙（子任务 T2）的成果里发现的问题：cargo test 失败"
             ),
             "{p}"
         );

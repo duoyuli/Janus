@@ -1,7 +1,7 @@
 //! What an event says in the person's language when the log keeps no words for it: the run's
 //! lists, the inbox, the lead's board and the steward's messages read it the same way.
 
-use crate::json::text;
+use crate::json::{list, text, texts};
 use crate::pending::Approval;
 use crate::record::Actor;
 use crate::record::crew::CrewChanged;
@@ -22,7 +22,8 @@ use serde_json::Value;
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
 /// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
 /// restart interrupted, a run or a chat the person renamed, an Agent out of quota, a call of the
-/// `janus` server, a session closed between turns, what Janus says of a session. Any other event says
+/// `janus` server, a session closed between turns, what Janus says of a session, a round of critique,
+/// what it found and what became of it. Any other event says
 /// its own text.
 pub fn said(e: &Event, l: Lang) -> String {
     let null = Value::Null;
@@ -107,6 +108,63 @@ pub fn said(e: &Event, l: Lang) -> String {
             (Some(why), Some(n)) => why.text(l, n),
             _ => e.text.clone(),
         },
+        EventKind::CritiqueOpened => {
+            let def = &d["subtasks"][0];
+            let (id, title) = (text(&def["id"]), text(&def["title"]));
+            let changed = texts(&d["changed"]);
+            match changed.is_empty() {
+                true => tr!(l, "安排{title}（{id}）", "Asks for a critique: {title} ({id})"),
+                false => {
+                    let changed = changed.join(l.list_sep());
+                    tr!(
+                        l,
+                        "安排{title}（{id}），这之前改过：{changed}",
+                        "Asks for a critique: {title} ({id}). Changed before it: {changed}"
+                    )
+                }
+            }
+        }
+        EventKind::CritiqueStalled => {
+            let ids = texts(&d["issues"]).join(l.list_sep());
+            tr!(
+                l,
+                "连续两轮挑错，要改的问题没有减少，交给负责人决定：{ids}",
+                "Two rounds of critique in a row left as much to fix; the lead decides: {ids}"
+            )
+        }
+        EventKind::CritiqueSettled => l
+            .pick(
+                "挑错结束，负责人按改过的成果重写结论",
+                "The critique is over; the lead writes its conclusion again for the changed result",
+            )
+            .into(),
+        EventKind::IssueRaised => {
+            let (id, what, basis) = (text(&d["id"]), text(&d["what"]), text(&d["basis"]));
+            tr!(l, "{id}：{what}（依据：{basis}）", "{id}: {what} (basis: {basis})")
+        }
+        EventKind::IssueResolved => {
+            let id = text(&d["id"]);
+            tr!(l, "{id} 已经解决", "{id} is resolved")
+        }
+        EventKind::IssueDeclined => {
+            let (id, reason) = (text(&d["id"]), text(&d["reason"]));
+            tr!(l, "{id} 不改：{reason}", "{id} is left as it is: {reason}")
+        }
+        EventKind::IssueSentBack => {
+            let mut to: Vec<String> = list(&d["subtasks"])
+                .iter()
+                .map(|s| {
+                    let (id, issues) = (text(&s["subtask"]), texts(&s["issues"]).join(l.list_sep()));
+                    tr!(l, "{issues} 发回 {id}", "{issues} to {id}")
+                })
+                .collect();
+            let lead = texts(&d["lead"]).join(l.list_sep());
+            if !lead.is_empty() {
+                to.push(tr!(l, "{lead} 交给负责人", "{lead} to the lead"));
+            }
+            let (critique, to) = (text(&d["critique"]), to.join(l.pick("；", "; ")));
+            tr!(l, "{critique} 发现的问题发回去改：{to}", "What {critique} found goes back to be fixed: {to}")
+        }
         _ => e.text.clone(),
     }
 }

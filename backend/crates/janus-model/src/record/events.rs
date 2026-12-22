@@ -172,6 +172,8 @@ wire_enum! {
     pub enum AuditCategory {
         Subtasks = "subtasks",
         Messages = "messages",
+        /// Each round of critique: what it found and what was changed after it.
+        Critiques = "critiques",
         Outputs = "outputs",
         Decisions = "decisions",
         Progress = "progress",
@@ -224,6 +226,8 @@ impl EventKind {
             AuditCategory::Messages
         } else if matches!(self, MemberMessage | TurnStopped) {
             AuditCategory::Progress
+        } else if matches!(family, "critique" | "issue") {
+            AuditCategory::Critiques
         } else if family == "output" || self == ContextHandoff {
             AuditCategory::Outputs
         } else if family == "tool" || self == MemberStatus {
@@ -295,6 +299,9 @@ mod tests {
             ("tool.completed", "progress"),
             ("output.created", "outputs"),
             ("context.handoff", "outputs"),
+            ("critique.opened", "critiques"),
+            ("issue.raised", "critiques"),
+            ("issue.sent_back", "critiques"),
             ("subtask.succeeded", "subtasks"),
             ("attempt.started", "subtasks"),
             ("run.created", "subtasks"),

@@ -69,10 +69,9 @@ impl BrokeOff {
 /// Board events that need the lead are gathered this long before they go into its session, so
 /// a burst arrives as one message.
 pub const PUSH_SETTLE: Duration = Duration::from_secs(2);
-/// How much of a result the board inlines; the rest is one `janus.board` call away.
-pub const INLINE_SUMMARY: usize = 300;
+/// How much of what someone said the board inlines.
+pub const INLINE_SAID: usize = 300;
 pub const INLINE_ITEM: usize = 160;
-pub const INLINE_ITEMS: usize = 3;
 
 /// Where a run's driver starts: from scratch, back into the lead's goal (`resumed` when
 /// continuing an interrupted run), or executing the board's subtasks after the lead is done.
@@ -89,20 +88,6 @@ pub fn release_prompt(lang: janus_base::lang::Lang) -> &'static str {
     )
 }
 
-/// The agent finished but its result did not pass its acceptance check: it reported criteria
-/// unmet (after being told once it may fix them), each listed. Another attempt would report the
-/// same, so the lead decides.
-#[derive(Debug)]
-pub struct VerificationFailed(pub Vec<String>);
-
-impl std::fmt::Display for VerificationFailed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "验收没通过：{}", self.0.join("；"))
-    }
-}
-
-impl std::error::Error for VerificationFailed {}
-
 /// An attempt whose agent ended without handing in a result after being reminded, or kept asking
 /// instead. Its session works; another attempt in it is told to carry on and goes the same way, so
 /// the lead decides (TA-23).
@@ -116,18 +101,6 @@ impl std::fmt::Display for NoResult {
 }
 
 impl std::error::Error for NoResult {}
-
-#[derive(Clone, Debug, Default)]
-pub struct SubtaskResult {
-    pub summary: String,
-    /// Downstream handoff notes (interfaces, contracts, gotchas), separate from the one-line summary.
-    pub handoff: Option<String>,
-    pub evidence: Vec<String>,
-    pub risks: Vec<String>,
-    /// The agent's own check of each acceptance criterion, in order; `evidence::Check` carries the
-    /// method behind each one.
-    pub checks: Vec<Check>,
-}
 
 /// Where a subtask is, with what only that state has: the attempt a running subtask is on, the failed
 /// dependency a blocked one waits on, the subtask whose cancellation dropped a skipped one. Leaving a
@@ -177,7 +150,8 @@ pub struct Subtask {
     /// Changed only through `set_phase` (or `restore` when the board is rebuilt from events).
     pub phase: SubtaskPhase,
     pub attempts: i64,
-    pub result: Option<SubtaskResult>,
+    /// What it handed in, in its own words (`janus.submit`): all its downstream and the lead are told.
+    pub result: Option<String>,
     /// The seq of its latest `subtask.succeeded`: kept after it is reopened, since what others took
     /// from that result is judged against it. Whether it is succeeded now, and where, is
     /// `success_seq()`.
@@ -882,7 +856,7 @@ impl Holder for Run {
     }
 
     /// After handing out subtasks in a round the lead only looks: a library tool it calls is put
-    /// in front of it on the board, once per tool a round, and goes on the delivery as a risk.
+    /// in front of it on the board, once per tool a round.
     // @project-doc docs/domains/20261031-goal_mode.md#lead_role
     fn routed_call_ended(&self, seat: &SessionKey, tool: &str, server: &str) {
         let Some(runs) = self.runs() else { return };

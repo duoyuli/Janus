@@ -4,6 +4,7 @@
 //! this says what it reads, so no client words an event itself
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
+use super::state::Published;
 use super::words::Words;
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use janus_base::lang::Lang;
@@ -63,14 +64,11 @@ pub enum Line {
     Bubbles {
         items: Vec<Bubble>,
     },
-    /// A submitted result: its title, its counts, its evidence and risks.
+    /// A submitted result: its title, and what it says is not resolved, a line each.
     Result {
         title: String,
-        pills: Vec<Pill>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        evidence: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        risks: Option<String>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        unresolved: Vec<String>,
     },
     /// An approval or a form: answered with its card while `open`, else one line (`text`);
     /// `docked` is the line while its card sits above the composer.
@@ -601,11 +599,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         EventKind::LeadEdited => {
             let paths = texts(&d["paths"]).join(and);
             note(
-                tr!(
-                    l,
-                    "⚠ 派出子任务后改了文件：{paths} · 交付时会单独列出",
-                    "⚠ Edited files after handing out subtasks: {paths} · listed on their own in the delivery"
-                ),
+                tr!(l, "⚠ 派出子任务后改了文件：{paths}", "⚠ Edited files after handing out subtasks: {paths}"),
                 Some(Tone::Amber),
             )
         }
@@ -614,8 +608,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(
                 tr!(
                     l,
-                    "⚠ 派出子任务后调用了资源库工具 {tool} · 会写进交付风险",
-                    "⚠ Called the library tool {tool} after handing out subtasks · Listed as a delivery risk"
+                    "⚠ 派出子任务后调用了资源库工具 {tool}",
+                    "⚠ Called the library tool {tool} after handing out subtasks"
                 ),
                 Some(Tone::Amber),
             )
@@ -659,7 +653,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         // One line in the conversation; each criterion is a click away (and on the subtask page).
         EventKind::EmployeesProposed => Some(proposal(e, d, st, w)),
-        EventKind::ArtifactPublished => Some(artifact(d, st, l)),
+        EventKind::ArtifactPublished => Some(Line::Artifact(artifact(&Published::of(e, d), st, l))),
         EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
         EventKind::MemberStatus => {
@@ -968,39 +962,25 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     Some(Line::Bubbles { items })
 }
 
-/// A result handed in, with its checks and risks.
+/// A result handed in, with what it says is not resolved.
 fn result_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let l = c.words.lang;
-    let checks = list(&d["checks"]);
-    let passed = checks.iter().filter(|c| truthy(&c["passed"])).count();
-    let total = checks.len();
-    let risks = texts(&d["risks"]);
-    let evidence = texts(&d["evidence"]);
-    let semi = l.pick("；", " · ");
     let summary = if d["summary"].is_string() { text(&d["summary"]) } else { e.text.clone() };
-    let mut pills = vec![];
-    if total > 0 {
-        pills.push(Pill {
-            text: tr!(l, "{passed}/{total} 通过", "{passed}/{total} passed"),
-            tone: if passed == total { Tone::Green } else { Tone::Amber },
-        });
-    }
-    if !risks.is_empty() {
-        let n = risks.len();
-        pills.push(Pill { text: tr!(l, "{n} 个风险", "Risks: {n}"), tone: Tone::Amber });
-    }
     Some(Line::Result {
         title: tr!(l, "⇪ 提交结果：{summary}", "⇪ Result submitted: {summary}"),
-        pills,
-        evidence: (!evidence.is_empty()).then(|| {
-            let t = evidence.join(semi);
-            tr!(l, "证据：{t}", "Evidence: {t}")
-        }),
-        risks: (!risks.is_empty()).then(|| {
-            let t = risks.join(semi);
-            tr!(l, "风险：{t}", "Risks: {t}")
-        }),
+        unresolved: unresolved_lines(d, l),
     })
+}
+
+/// What a submitted result `d` says is not resolved, each with what it rests on.
+pub(super) fn unresolved_lines(d: &Value, l: janus_base::lang::Lang) -> Vec<String> {
+    list(&d["unresolved"])
+        .iter()
+        .map(|u| {
+            let (what, basis) = (text(&u["what"]), text(&u["basis"]));
+            tr!(l, "没解决：{what}（依据：{basis}）", "Unresolved: {what} (basis: {basis})")
+        })
+        .collect()
 }
 
 /// A Loop's wake: when it started and why.
@@ -1281,25 +1261,26 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
     }
 }
 
-/// The card of a published version (`Line::Artifact`).
+/// The card of a published version, in the conversation (`Line::Artifact`) and in the delivery that
+/// hands it over (`Changes::reports`) or lists what it leaves unresolved in it (`Page::issues_page`).
 // @project-doc docs/domains/20261209-artifacts.md#artifact_card
-fn artifact(d: &Value, st: &RunState, l: Lang) -> Line {
-    let (artifact, version) = (text(&d["artifact"]), d["version"].as_u64().unwrap_or(0) as u32);
-    let newest = st.newest_version(&artifact).max(version);
-    let files = d["files"].as_u64().unwrap_or(0);
-    let size = janus_base::text::file_size(d["size"].as_u64().unwrap_or(0));
-    let meta = tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}");
-    let status =
-        if newest > version { tr!(l, "已有新版本 v{newest}", "Newer version: v{newest}") } else { String::new() };
-    Line::Artifact(ArtifactLine {
-        artifact,
+pub(super) fn artifact(p: &Published, st: &RunState, l: Lang) -> ArtifactLine {
+    let (version, files) = (p.version, p.files);
+    let newest = st.newest_version(&p.artifact).max(version);
+    let size = janus_base::text::file_size(p.size);
+    ArtifactLine {
+        artifact: p.artifact.clone(),
         version,
-        title: text(&d["title"]),
-        description: text(&d["description"]),
-        meta,
+        title: p.title.clone(),
+        description: p.description.clone(),
+        meta: tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}"),
         newest,
-        status,
-    })
+        status: if newest > version {
+            tr!(l, "已有新版本 v{newest}", "Newer version: v{newest}")
+        } else {
+            String::new()
+        },
+    }
 }
 
 /// The card of the proposal `e` (`Line::Proposal`).

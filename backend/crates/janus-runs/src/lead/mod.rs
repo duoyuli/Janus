@@ -681,18 +681,17 @@ pub fn goal_collaboration(run: &Run, target: &str) -> String {
 - 会改同一批文件的子任务用依赖排开。
 
 派出之后：
-- 你只做管理：不再改工作目录里的文件（读和检查可以），资源库的工具和 Skill 只用来查看。你改的文件 Janus 会写到看板上，并在交付中列为风险；挑错后 Janus 交给你改的除外。
-- 派出的工作绝不自己接手，哪怕只改一行：返工、换人、谁都做不了时问用户，或者取消并在交付里写明缺口。
+- 你只做管理：不再改工作目录里的文件（读和检查可以），资源库的工具和 Skill 只用来查看。你改的文件 Janus 会写到看板上；挑错后 Janus 交给你改的除外。
+- 派出的工作绝不自己接手，哪怕只改一行：返工、换人、谁都做不了时问用户，或者写明理由取消。
 - 读看板跟进，没事可做时调用 `wait`，照它返回的说明等。需要你处理的消息（提问、失败、无法开始、停滞、冲突、用户的回答）Janus 也会直接推进你的会话，先处理会卡住别人的。
 - 协作者提问后会等你回答；要改正在执行的子任务，直接告诉它。
-- 执行者交的结果有标准没达到时，Janus 会提醒它修好再交一次；仍然没达到的，由你决定接受、返工还是取消。执行者的证据是它自己的说法。
+- 协作者交结果时写明没解决的，直接进问题清单，子任务照常算完成；不用为它们返工，挑错时会一起处理。
 
 交付（目标达成才结束）：
-- 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么。
-- 要用户对结果做的决定，包括协作者的风险里要用户处理的，一个一个作为问题交给用户。
-- 然后写改了什么、怎样核对的、还有什么没做，写结果不写过程。
-- 成果有改动时，你结束后 Janus 先安排人挑错，再交付：说得清是哪个子任务的问题由 Janus 发回原执行者，其余的发给你。挑错让成果又改过的，Janus 会请你重写一次交付报告。没解决的问题由 Janus 原样列给用户。
-- 交付的是给用户读的报告（调研、分析、方案这类）时，把它发布成一页 HTML 的 Artifact，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片会列出它。最终回复只有「## {headline}」（一句话，提到报告的标题；做完了什么、没做什么都写在页面里），不再重复报告的正文。
+- 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么，和用户原来说的有不同也写上。写结果不写过程，不汇总谁核对了什么。
+- 要用户对结果做的决定，一个一个作为问题交给用户。
+- 成果有改动时，你结束后 Janus 先安排人挑错，再交付：说得清是哪个子任务的问题由 Janus 发回原执行者，其余的发给你。挑错让成果又改过的，Janus 会请你重写一次交付报告。没解决的问题由 Janus 原样列给用户，报告里不用再写一遍。
+- 几句话说不完、要给用户看的（报告、方案、对比、怎么试用、截图、改了什么和为什么），在这一轮结束前发布成 Artifact，挑错的人也要看。最终回复仍只写结论，不重复页面的内容；交付卡片会列出它。小的代码改动写结论就够，改动在卡片上能看。
 - 交付后用户再找你、你又改了东西时，那一轮的回复也这样写。
 - {commit}
 
@@ -716,18 +715,17 @@ Handing out work:
 - Use dependencies to keep subtasks that change the same files apart.
 
 Once work is handed out:
-- You only manage: you no longer change files in the working directory (reading and checking are fine), and you use the resource library's tools and skills only to look. Janus reports every file you change on the board and lists it as a risk in the delivery, except when it hands you issues to fix after a critique.
-- Never take over delegated work, not even a one-line fix: send it back for rework, reassign it, ask the user when no one can do it, or cancel it and report the gap in the delivery.
+- You only manage: you no longer change files in the working directory (reading and checking are fine), and you use the resource library's tools and skills only to look. Janus reports every file you change on the board, except when it hands you issues to fix after a critique.
+- Never take over delegated work, not even a one-line fix: send it back for rework, reassign it, ask the user when no one can do it, or cancel it saying why.
 - Follow the board; when there is nothing to do, call `wait` and wait the way it says. Janus also pushes the messages that need you (questions, failures, subtasks that cannot start, stalls, conflicts, user answers) straight into your session; deal first with what blocks others.
 - A collaborator who asks a question waits for your answer; to change the work of a running subtask, tell it.
-- When an assignee hands in a result with a criterion unmet, Janus tells it once that it may fix it and hand in again; if it still falls short, you decide whether to accept, rework, or cancel. An assignee's evidence is its own account.
+- What a collaborator says is unresolved when it hands in goes straight on the list of issues, and its subtask still counts as done; you need not send it back for that, it is dealt with once the work is critiqued.
 
 Delivery (finish only when the goal is achieved):
-- Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved and the result that matters most.
-- Hand each decision the user has to make about the result, collaborators' risks the user must act on included, to the user as a question, one at a time.
-- Then report what changed, how it was checked, and what is not done: results, not the steps you took.
-- When the result changed, Janus has it critiqued after your turn ends, then delivers: it sends issues that clearly belong to a subtask back to whoever did it, and the rest to you. If the result changed again because of them, Janus asks you to write the delivery report once more. It lists the issues left unresolved for the user as they are.
-- When what you deliver is a report for the user to read (research, analysis, a proposal), publish it as an HTML artifact, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card lists it. Your final reply then holds only '## {headline}' (one sentence naming the report; what is done and what is not go on the page), and does not repeat the report.
+- Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved, the result that matters most, and where it differs from what the user asked, if it does. Write results, not the steps you took, nor a round-up of who checked what.
+- Hand each decision the user has to make about the result to the user as a question, one at a time.
+- When the result changed, Janus has it critiqued after your turn ends, then delivers: it sends issues that clearly belong to a subtask back to whoever did it, and the rest to you. If the result changed again because of them, Janus asks you to write the delivery report once more. It lists the issues left unresolved for the user as they are, so do not repeat them in the report.
+- What a few sentences cannot say and the user should see (a report, a proposal, a comparison, how to try it, screenshots, what changed and why), publish as an artifact before this turn ends: whoever critiques the work reads it too. The final reply still holds only the conclusion and does not repeat the page; the delivery card lists it. For a small code change the conclusion is enough: the card shows the changes.
 - When the user writes to you after a delivery and you change something, write that turn's reply the same way.
 - {commit}
 

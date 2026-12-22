@@ -14,7 +14,7 @@ use janus_model::run::subtasks::{MAX_ATTEMPTS, owns_clashes};
 
 /// What a subtask of the round leaves undone, as the board has it.
 enum Undone {
-    /// It failed, and nobody retried, amended or cancelled it.
+    /// It failed, and nobody retried or cancelled it.
     Failed,
     /// It waits for someone to do it: whoever was to left the team.
     Nobody,
@@ -220,12 +220,27 @@ impl Runs {
             Actor::Janus,
             format!("安排 {} 做{}（{id}）", run.hub.member_name(&member), def.title),
         );
-        let data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind });
+        let changed = self.changed_before(run, scope);
+        let data = json!({ "subtasks": [def], "outcome": files, "sameKind": same_kind, "changed": changed });
         if self.sessions.emit_kept(run, opened.data(data)).is_none() {
             return;
         }
         run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, member));
         run.wake.notify_one();
+    }
+
+    /// The files edited since the round of `scope` before the one about to open, or since the last
+    /// delivery: for one subtask's work, those it edited.
+    fn changed_before(&self, run: &Run, scope: Scope<'_>) -> Vec<String> {
+        let last = run.critiques.lock().unwrap().last_opened(scope);
+        let since = last.unwrap_or_else(|| self.last_delivery_seq(&run.hub.id));
+        let st = run.hub.st.lock().unwrap();
+        let mut changed = st.traces.edited_since(since);
+        if let Some(target) = scope {
+            let own = st.traces.files(target);
+            changed.retain(|p| own.contains(p));
+        }
+        changed.into_iter().collect()
     }
 
     /// Who critiques `scope` next, and whether that is the kind of agent that did the work.
@@ -254,7 +269,7 @@ impl Runs {
                 .filter_map(|e| Some(e.to()?.as_str().to_string()))
                 .collect(),
         };
-        let lead_published = || events.iter().any(|e| e.kind() == EventKind::ArtifactPublished);
+        let lead_published = || events.iter().any(Event::published_work);
         if scope.is_none() && (did.is_empty() || !st.traces.lead_edited_since(since).is_empty() || lead_published()) {
             did.insert(Actor::Lead.as_str().to_string());
         }
@@ -382,8 +397,8 @@ impl Runs {
             run,
             &tr!(
                 lang,
-                "挑错结束了，成果在你上次写交付报告之后又改过。\n改过的文件：{changed}\n{open}",
-                "The critique is over, and the result changed after you last wrote your delivery report.\nFiles changed: {changed}\n{open}"
+                "挑错结束了，成果在你上次写交付报告之后又改过。\n改过的文件：{changed}\n{open}\n内容过时了的，发布过的 Artifact 也跟着更新。",
+                "The critique is over, and the result changed after you last wrote your delivery report.\nFiles changed: {changed}\n{open}\nBring any artifact you published up to date too, if it no longer matches."
             ),
         );
     }
@@ -468,8 +483,8 @@ impl Runs {
         };
         let text = tr!(
             lang,
-            "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会作为风险列在交付里。这条核对每一轮只发一次。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
-            "[Janus] Before delivery: {work} these undone.\n{lines}\nDelivering now {merge}lists them as risks in the delivery. Janus checks this once a round. The last reply of this turn is the delivery report, in the delivery format of your brief."
+            "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会原样列给用户。这条核对每一轮只发一次。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
+            "[Janus] Before delivery: {work} these undone.\n{lines}\nDelivering now {merge}lists them for the user as they are. Janus checks this once a round. The last reply of this turn is the delivery report, in the delivery format of your brief."
         );
         let ids: Vec<&str> = left.iter().map(|(id, ..)| id.as_str()).collect();
         self.sessions.emit(

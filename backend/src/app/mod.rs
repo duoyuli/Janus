@@ -33,6 +33,7 @@ pub(crate) static ASSETS: std::sync::LazyLock<Assets> = std::sync::LazyLock::new
         shell_css: janus_assets::artifact_frame::SHELL_CSS,
         bridge_js: janus_assets::artifact_frame::BRIDGE_JS,
     },
+    issues_page: janus_assets::ISSUES_PAGE,
 });
 
 /// Everything `App` is built with: what every part reads (`Config`) and each part's own waits and

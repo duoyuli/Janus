@@ -377,14 +377,7 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
 }
 
 #[test]
-fn long_results_are_clipped_on_the_board() {
-    let items: Vec<String> = (0..5).map(|i| format!("证据{i}")).collect();
-    let (text, clipped) = inline_list(&items, janus_base::lang::Lang::Zh);
-    assert!(clipped && text.contains("证据2") && !text.contains("证据3") && text.ends_with("等共 5 条"), "{text}");
-    let (text, clipped) = inline_list(&items[..2], janus_base::lang::Lang::Zh);
-    assert!(!clipped && text == "证据0；证据1");
-    let (text, _) = inline_list(&items, janus_base::lang::Lang::En);
-    assert!(text.ends_with("; 5 in all"), "{text}");
+fn an_edit_names_its_files_in_the_working_directory() {
     let edit = json!({ "kind": "edit", "locations": [{ "path": "/w/src/a.rs" }, { "path": "/w/src/a.rs" }] });
     assert_eq!(edited_paths(&edit, Path::new("/w")), ["src/a.rs"]);
     assert!(edited_paths(&json!({ "kind": "read", "locations": [{ "path": "/w/a" }] }), Path::new("/w")).is_empty());

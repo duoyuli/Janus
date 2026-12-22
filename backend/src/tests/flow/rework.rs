@@ -8,11 +8,11 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
     let h = harness(
         "collab-continue-fallback",
         &[("lead", false), ("m1", true)],
-        json!({ "T1": ["high-ctx"], "T2": ["unmet", "unmet", "ok"] }),
+        json!({ "T1": ["high-ctx"], "T2": ["fail", "work-fail", "ok"] }),
     );
     let run =
         start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "continues": "T1" }))])).await;
-    wait_until(&h.app, &run, "T2 fell short of its criteria", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    wait_until(&h.app, &run, "T2 failed for good", |e| subtask_event(e, "subtask.failed", "T2")).await;
 
     let evs = events(&h.app, &run);
     let t1_sid = evs
@@ -67,12 +67,12 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
     .await;
     assert!(!err);
     wait_until(&h.app, &run, "T2 succeeded on retry", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
-    let t2_a2 = events(&h.app, &run)
+    let t2_a3 = events(&h.app, &run)
         .into_iter()
-        .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T2") && e.attempt == Some(2))
+        .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T2") && e.attempt == Some(3))
         .and_then(|e| e.data)
         .unwrap();
-    assert_eq!(t2_a2["continuation"]["fallback"], "unsupported", "{t2_a2}");
+    assert_eq!(t2_a3["continuation"]["fallback"], "unsupported", "{t2_a3}");
 
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

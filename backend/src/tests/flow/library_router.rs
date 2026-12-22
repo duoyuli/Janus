@@ -171,15 +171,14 @@ async fn command_servers_are_served_by_the_runs_router() {
             .is_err()
     );
 
-    // After handing out subtasks the lead only looks: each tool it calls is noted once, for it on
-    // the board and as a delivery risk.
+    // After handing out subtasks the lead only looks: each tool it calls is noted once, for it
+    // on the board.
     router_tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await;
     router_tool(&h, &lead, "probe__echo", json!({ "text": "again" })).await;
     let noted: Vec<Value> =
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.routed").filter_map(|e| e.data).collect();
     assert_eq!(noted.iter().filter(|d| d["tool"] == "probe__echo").count(), 1, "once per tool: {noted:?}");
     let live = h.app.runs.run(&run).unwrap();
-    assert!(live.hub.st.lock().unwrap().traces.lead_tools_after_plan().contains("probe__echo"));
 
     // A session that closes leaves the run's server, and what it spawned, to the run.
     let shared_child = text(&router_tool(&h, &at, "probe__spawn", json!({})).await);

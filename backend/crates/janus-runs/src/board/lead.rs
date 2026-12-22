@@ -1,5 +1,5 @@
 //! The lead's tools on the shared board: putting subtasks on it, waiting for it, answering,
-//! sending work back, correcting or accepting results, cancelling, and handing decisions to the
+//! sending work back, correcting results, cancelling, and handing decisions to the
 //! person. Each tool's usage is in its description (`LeadTool::definition`).
 
 use crate::Runs;
@@ -8,7 +8,6 @@ use crate::board::entries::*;
 use crate::board::tools::no_subtask;
 use crate::board::tools::*;
 use crate::lead::*;
-use crate::orchestrator::prompts::*;
 use crate::orchestrator::*;
 use janus_agents::kinds::NativeWait;
 use janus_base::lang::Lang;
@@ -20,7 +19,6 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
-use janus_model::run::event_data::FailReason;
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
@@ -782,67 +780,6 @@ impl Runs {
         Ok(reply)
     }
 
-    /// `amend` on a subtask that failed its acceptance check: the lead accepts the result it handed
-    /// in. The subtask counts as done; the failure stays on record as a risk, with `reason`. What
-    /// waited on it starts: after a delivery no driver is left
-    /// to start them, so one is started as `retry` does.
-    fn accept_result(
-        self: &Arc<Self>,
-        run: &Arc<Run>,
-        subtask: &str,
-        reason: &str,
-    ) -> std::result::Result<String, String> {
-        let lang = run.hub.lang;
-        let kinds = [EventKind::SubtaskFailed, EventKind::ResultSubmitted];
-        let events = self.k.db.events_of_kinds(&run.hub.id, &kinds).map_err(|e| format!("{e:#}"))?;
-        let mine =
-            |kind: EventKind| events.iter().rev().find(|e| e.kind() == kind && e.subtask.as_deref() == Some(subtask));
-        let failed = mine(EventKind::SubtaskFailed)
-            .filter(|e| e.data.as_ref().is_some_and(|d| d["reason"] == FailReason::Verification.as_str()));
-        let submitted = mine(EventKind::ResultSubmitted).filter(|r| failed.is_some_and(|f| r.seq < f.seq));
-        let (Some(failed), Some(submitted)) = (failed, submitted) else {
-            return Err(tr!(
-                lang,
-                "{subtask} 不是没通过验收的子任务，没有可以接受的结果",
-                "{subtask} did not fail its acceptance check, so there is no result to accept"
-            ));
-        };
-        let d = submitted.data.clone().unwrap_or_default();
-        // The accepted result keeps the checks and handoff, so its evidence methods are still shown.
-        let mut result = result_from_json(&d);
-        let error = failed.data.as_ref().and_then(|d| d["error"].as_str()).unwrap_or("验证失败").to_string();
-        result.risks.push(format!("{error}；负责人接受了结果：{reason}"));
-        {
-            // Checked and settled in one step, so a retry or cancel in between is not overwritten.
-            let mut st = run.hub.st.lock().unwrap();
-            let Some(t) = Run::subtask_mut(&mut st, subtask).filter(|t| t.status() == SubtaskStatus::Failed) else {
-                return Err(tr!(lang, "{subtask} 已经不在失败状态", "{subtask} is no longer failed"));
-            };
-            t.set_phase(SubtaskPhase::Succeeded { seq: None });
-            t.result = Some(result.clone());
-        }
-        let mut event_data = json!({
-            "summary": result.summary, "evidence": result.evidence, "risks": result.risks,
-            "checks": result.checks, "acceptedBy": Actor::Lead, "reason": reason
-        });
-        if let Some(h) = &result.handoff {
-            event_data["handoff"] = json!(h);
-        }
-        let seq = self.sessions.emit(
-            run,
-            ev(EventKind::SubtaskSucceeded, Actor::Lead, format!("负责人接受 {subtask} 的结果：{}", clip(reason, 60)))
-                .subtask(subtask)
-                .attempt(submitted.attempt.unwrap_or(0))
-                .data(event_data),
-        );
-        if let Some(t) = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), subtask) {
-            t.success_recorded(seq);
-        }
-        self.ensure_driver(run);
-        run.wake.notify_one();
-        Ok(tr!(lang, "已接受 {subtask} 的结果。", "Accepted {subtask}'s result."))
-    }
-
     /// Tell the takers of a changed result: a running one in its turn, one between attempts with
     /// a note its next attempt reads. Returns what the lead is told about who heard.
     fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, text: &str) -> String {
@@ -870,9 +807,7 @@ impl Runs {
 
     /// The lead corrects the conclusion of a finished subtask. Subtasks that build on it hear about it:
     /// running ones right away, ones that have not started with their handoff. Finished ones are
-    /// named in the reply so the lead can decide whether they need redoing. With `accept`, the lead
-    /// accepts the result of a subtask that failed its acceptance check instead (`accept_result`); a
-    /// subtask in the other state is refused, not taken for what the lead did not say.
+    /// named in the reply so the lead can decide whether they need redoing.
     pub fn board_amend(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
@@ -883,30 +818,6 @@ impl Runs {
         if run.is_critique(subtask) {
             return Err(not_the_leads(lang, subtask));
         }
-        let status = {
-            let st = run.hub.st.lock().unwrap();
-            st.subtasks.iter().find(|t| t.def.id == subtask).map(|t| t.status())
-        };
-        // Which of the two it is, the lead says (`accept`); the subtask's state only has to agree.
-        let accept = args["accept"].as_bool().unwrap_or(false);
-        match (status, accept) {
-            (Some(SubtaskStatus::Failed), true) => return self.accept_result(run, subtask, text),
-            (Some(SubtaskStatus::Failed), false) => {
-                return Err(tr!(
-                    lang,
-                    "{subtask} 失败了，没有可修订的结论：没通过验收核对的，核对后要接受它的结果时带上 accept: true；否则用 janus.retry 返工或 janus.cancel 取消",
-                    "{subtask} failed, so it has no conclusion to revise: if it failed its acceptance check and you find its result acceptable, pass accept: true; otherwise rework it with janus.retry or cancel it with janus.cancel"
-                ));
-            }
-            (Some(SubtaskStatus::Succeeded), true) => {
-                return Err(tr!(
-                    lang,
-                    "{subtask} 已经完成，没有要接受的结果；要修订它的结论，去掉 accept",
-                    "{subtask} is already finished, so there is no result to accept; to revise its conclusion, leave out accept"
-                ));
-            }
-            _ => {}
-        }
         let takers = {
             let mut st = run.hub.st.lock().unwrap();
             let Some(t) = Run::subtask_mut(&mut st, subtask) else {
@@ -916,8 +827,8 @@ impl Runs {
                 let status = t.status().label_in(lang);
                 return Err(tr!(
                     lang,
-                    "{subtask} 现在是「{status}」：只能修订已完成子任务的结论，或接受没通过验收核对的结果；还在执行的用 janus.reply",
-                    "{subtask} is {status}: only a finished subtask's conclusion can be revised, or the result of one that failed its acceptance check accepted. For one still running, use janus.reply"
+                    "{subtask} 现在是「{status}」，没有可修订的结论：失败的用 janus.retry 返工或 janus.cancel 取消，还在执行的用 janus.reply",
+                    "{subtask} is {status}, so it has no conclusion to revise: rework a failed one with janus.retry or cancel it with janus.cancel; for one still running, use janus.reply"
                 ));
             }
             t.amendments.push(text.to_string());

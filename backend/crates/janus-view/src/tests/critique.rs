@@ -82,16 +82,19 @@ fn an_issue_shows_beside_the_work_and_the_critique_with_where_it_stands() {
     log.add(ev("issue.declined").actor("lead").data(json!({ "id": "I2", "reason": "用户说过不用" })));
     log.add(ev("issue.resolved").actor("implementer").data(json!({ "id": "I1", "critique": "C2" })));
     let v = log.view();
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
+    let page = fold(&log.events).page(&v, &words, None);
     let of = |id: &str| -> Vec<(String, String, String)> {
-        v.evidence[id].issues.iter().map(|i| (i.id.clone(), i.pill.text.clone(), i.reason.clone())).collect()
+        page.subtasks[id].issues.iter().map(|i| (i.id.clone(), i.pill.text.clone(), i.detail.clone())).collect()
     };
-    let s = |x: &str| x.to_string();
-    assert_eq!(of("T1"), [(s("I1"), s("已解决"), s(""))]);
-    assert_eq!(of("C1"), [(s("I1"), s("已解决"), s("")), (s("I2"), s("负责人不改"), s("用户说过不用"))]);
-    assert_eq!(v.evidence["C1"].issues[0].by, "implementer");
+    let (first, second) = (of("T1"), of("C1"));
+    assert_eq!(first.len(), 1);
+    assert!(first[0].1 == "已解决" && first[0].2.ends_with(" · implementer 发现"), "{first:?}");
+    assert_eq!(second.iter().map(|i| i.1.as_str()).collect::<Vec<_>>(), ["已解决", "负责人不改"]);
+    assert!(second[1].0 == "I2" && second[1].2.ends_with("负责人不改：用户说过不用"), "{second:?}");
     assert_eq!(posts(&v).last().map(|p| (p.title.as_str(), p.text.as_str())), Some(("I2 不改", "用户说过不用")));
     let handed_in = v.audit.iter().find(|r| r.text.starts_with("标记完成前")).unwrap();
-    assert_eq!(handed_in.note, "1 次完成", "a critique hands in issues, not a result with evidence");
+    assert_eq!(handed_in.note, "1 次完成", "a critique hands in issues, not a result");
 }
 
 /// What builds on a subtask waits for its critique too, and does not read as queued meanwhile.

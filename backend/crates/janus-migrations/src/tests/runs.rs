@@ -386,9 +386,11 @@ fn delivery_evidence_names_its_task_apart() {
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let data: String = conn.query_row("SELECT data FROM events WHERE seq = 1", [], |r| r.get(0)).unwrap();
-    let e = serde_json::from_str::<serde_json::Value>(&data).unwrap()["evidence"].clone();
-    assert_eq!(e[0], json!({ "subtask": "T1", "text": "cargo test 通过：12 个", "seq": 3 }));
-    assert_eq!(e[1], json!({ "text": "整体：没有子任务", "seq": 4 }));
+    // Version 137 leaves a subtask's piece to its own result and says the rest in the report.
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&data).unwrap(),
+        json!({ "summary": "完成\n\n依据：\n- 整体：没有子任务", "notDone": [] })
+    );
 }
 
 /// Version 80: a finished verification that kept no verdict takes the one judged from its checks
@@ -432,10 +434,12 @@ fn verifications_from_before_get_their_verdict() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    // Version 137 says it in front of the summary.
+    // Version 137 says it in front of the summary, and the checks after it.
     let judged = |seq: i64| -> Option<String> {
-        conn.query_row("SELECT json_extract(data, '$.summary') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
-            .unwrap()
+        let said: Option<String> = conn
+            .query_row("SELECT json_extract(data, '$.summary') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
+            .unwrap();
+        said.map(|s| s.lines().next().unwrap_or_default().to_owned())
     };
     assert_eq!(judged(2), None, "not a verification");
     assert_eq!(judged(3).as_deref(), Some("判定：通过"));
@@ -756,12 +760,11 @@ fn tasks_become_subtasks() {
     assert_eq!(
         event(5).2,
         json!({
-            "risks": [{ "subtask": "T1", "text": "r" }, { "text": "整体" }],
-            "evidence": [{ "subtask": "T1", "text": "e", "seq": 3 }],
-            "acceptance": [{ "subtask": "T1" }],
+            "summary": "风险：\n- r\n- 整体",
+            "notDone": [],
             "issues": [],
         }),
-        "version 137 lists what was not confirmed as issues"
+        "version 137 says it in words"
     );
     assert_eq!(
         event(6).2,
@@ -1254,7 +1257,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2), (137, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1266,9 +1269,8 @@ fn trace_notes_leave_trace_gaps() {
     assert_eq!((&data[0]["traceGaps"], &data[0]["traceNotes"]), (&json!([mismatch]), &json!([outside])));
     assert_eq!((&data[1]["traceGaps"], &data[1]["traceNotes"]), (&json!([]), &json!([en])));
     assert!(data[2].get("traceNotes").is_none(), "{}", data[2]);
-    let a = &data[3]["acceptance"];
-    assert_eq!((&a[0]["traceGaps"], &a[0]["traceNotes"]), (&json!([]), &json!([outside])));
-    assert_eq!(a[1]["traceNotes"], json!([]));
+    // The delivery is the third of version 125; version 137 leaves these lines to the subtasks.
+    assert_eq!(data[3], json!({ "notDone": [] }));
 }
 
 /// Version 127: a merge stop handed to the lead before it says it stopped at a delivery.

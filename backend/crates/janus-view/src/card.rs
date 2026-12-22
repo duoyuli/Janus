@@ -10,7 +10,6 @@ use janus_model::record::status::RecordStatus;
 use janus_model::session::status::MemberStatus;
 use janus_session::label::{delivered_unfinished, pending};
 use serde::Serialize;
-use std::collections::BTreeMap;
 
 /// The run card's status: out of quota with nobody to go on, stopped, failed or interrupted first, then paused, then where the
 /// delivery's review stands, then the lead starting, then what waits on the person, else the collaborators
@@ -91,7 +90,7 @@ pub struct MemberLine {
     /// Its newest event while it works (ms), for 「最近活动」.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub beat: Option<i64>,
-    /// A collaborator's record in this run: 「本次 2/3 首次通过 · 验证没通过 1」.
+    /// A collaborator's record in this run: 「本次 2/3 一次做成」.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<String>,
     /// How far its running subtask is, when it said.
@@ -99,9 +98,8 @@ pub struct MemberLine {
     pub progress: Option<f64>,
 }
 
-/// Each of the run's members in the snapshot's order; `failed_checks` counts each subtask's
-/// results that did not pass their acceptance check.
-pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w: &Words) -> Vec<MemberLine> {
+/// Each of the run's members in the snapshot's order.
+pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
     let l = w.lang;
     let finished = st.run.is_finished();
     w.members
@@ -176,20 +174,10 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                     .filter(|t| t.critique.is_none())
                     .filter(|t| matches!(t.status, SubtaskShown::Succeeded | SubtaskShown::Failed))
                     .collect();
-                let vf = |t: &str| failed_checks.get(t).copied().unwrap_or(0);
-                let first = ended
-                    .iter()
-                    .filter(|t| t.status == SubtaskShown::Succeeded && t.attempts.len() == 1 && vf(&t.id) == 0)
-                    .count();
-                let vfail = ended.iter().filter(|t| vf(&t.id) > 0).count();
+                let first =
+                    ended.iter().filter(|t| t.status == SubtaskShown::Succeeded && t.attempts.len() == 1).count();
                 let n = ended.len();
-                let fails = if vfail > 0 {
-                    tr!(l, " · 验证没通过 {vfail}", " · Verification failures: {vfail}")
-                } else {
-                    String::new()
-                };
-                (n > 0)
-                    .then(|| tr!(l, "本次 {first}/{n} 首次通过{fails}", "Passed on first attempt: {first}/{n}{fails}"))
+                (n > 0).then(|| tr!(l, "本次 {first}/{n} 一次做成", "Done in one attempt: {first}/{n}"))
             });
             let progress = cur
                 .filter(|c| c.status == SubtaskShown::Running)

@@ -5,6 +5,7 @@ use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::status::MergeState;
+use janus_model::run::unfinished::NotDone;
 use janus_session::Deleted;
 
 impl Runs {
@@ -292,10 +293,9 @@ impl Runs {
         }
     }
 
-    /// The lead's goal ended and nothing can still run: hand over its report, with this round's
-    /// subtasks (their evidence, acceptance record, trace gaps and risks), the files the round
-    /// changed and the lead's own edits, the issues still open, how the result was critiqued, and
-    /// unfinished subtasks listed as risks.
+    /// The lead's goal ended and nothing can still run: hand over its report, what the round
+    /// changed, the issues still open, the subtasks of the round that have no result, what the
+    /// person is to decide, and how the result was critiqued.
     /// A round is what happened since the last delivery: the person reviews only that.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
@@ -332,21 +332,9 @@ impl Runs {
         // What the next round's changes are told from.
         let outcome = if merge.is_some() { self.files_print(run) } else { files };
         let result = {
-            // Where a finished subtask's result disagreed with the working directory, from its own event.
             // Delivered whatever: without its events the note leaves out the round's subtasks.
             let events = janus_base::config::logged(self.k.db.events(&run.hub.id, 0), "reading the round to deliver")
                 .unwrap_or_default();
-            let traces = |id: &str, field: &str| -> Vec<String> {
-                events
-                    .iter()
-                    .rev()
-                    .find(|e| e.kind() == EventKind::SubtaskSucceeded && e.subtask.as_deref() == Some(id))
-                    .and_then(|e| e.data.as_ref()?[field].as_array().cloned())
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|g| g.as_str().map(str::to_owned))
-                    .collect()
-            };
             let round = round_subtasks(&events, since);
             let st = run.hub.st.lock().unwrap();
             // One that still waits when the run ends has nobody to do it, or waits for one that has not.
@@ -360,81 +348,35 @@ impl Runs {
                 let of =
                     |e: &&Event| e.kind() == EventKind::SubtaskSkippedByDecision && e.subtask.as_deref() == Some(id);
                 let reason = events.iter().rfind(of)?.data.as_ref()?["reason"].as_str()?;
-                (!reason.is_empty()).then(|| format!("，理由：{reason}"))
+                (!reason.is_empty()).then(|| reason.to_string())
             };
-            // Everything the round changed comes first: with a lead that did the work itself, it
-            // is the only diff there is.
-            let mut deliverables: Vec<Value> = st.run_changes.iter().map(|(_, a)| json!(a)).collect();
-            let mut evidence = vec![];
-            let mut risks: Vec<Value> = vec![];
-            let mut acceptance = vec![];
-            for t in &subtasks {
-                let unfinished = match t.status() {
-                    _ if run.unassigned(t) => Some("做它的人离开了队伍，没有另派"),
-                    SubtaskStatus::Pending | SubtaskStatus::Running => Some("没有执行"),
-                    SubtaskStatus::Blocked => Some("依赖失败，没有执行"),
-                    SubtaskStatus::Failed => Some("失败"),
-                    SubtaskStatus::Cancelled => Some("已取消"),
-                    SubtaskStatus::SkippedByDecision => Some("被负责人取消"),
-                    _ => None,
-                };
-                if let Some(state) = unfinished {
-                    let why = why(&t.def.id).filter(|_| t.status() == SubtaskStatus::SkippedByDecision);
-                    let (id, why) = (&t.def.id, why.unwrap_or_default());
-                    risks.push(json!({ "subtask": id, "text": format!("{id}：{state}，没有交付结果{why}") }));
-                }
-                let r = t.result.clone().unwrap_or_default();
-                for a in t.outputs.iter().filter(|a| a.kind == OutputKind::SubtaskChanges) {
-                    deliverables.push(json!(a));
-                }
-                // Every piece of evidence the subtask reported, not only the first.
-                for e in &r.evidence {
-                    evidence.push(json!({ "subtask": t.def.id, "text": e, "seq": t.last_success_seq }));
-                }
-                let gaps = if t.trace_gaps.is_empty() { traces(&t.def.id, "traceGaps") } else { t.trace_gaps.clone() };
-                let notes =
-                    if t.trace_notes.is_empty() { traces(&t.def.id, "traceNotes") } else { t.trace_notes.clone() };
-                // The subtask's own risks stay with its record: the delivery's `risks` are what Janus
-                // found, so the two are never the same list twice.
-                acceptance.push(SubtaskAcceptance {
+            let not_done: Vec<NotDone> = subtasks
+                .iter()
+                .filter(|t| t.status() != SubtaskStatus::Succeeded)
+                .map(|t| NotDone {
                     subtask: t.def.id.clone(),
                     title: t.def.title.clone(),
                     status: t.status(),
-                    label: t.status().label(),
-                    summary: Summary::of(&t.def.accept, &r.checks),
-                    checks: r.checks.clone(),
-                    trace_gaps: gaps,
-                    trace_notes: notes,
-                    risks: r.risks,
-                });
+                    nobody: run.unassigned(t),
+                    reason: why(&t.def.id).filter(|_| t.status() == SubtaskStatus::SkippedByDecision),
+                })
+                .collect();
+            // Everything the round changed comes first: with a lead that did the work itself, it
+            // is the only diff there is.
+            let mut deliverables: Vec<Value> = st.run_changes.iter().map(|(_, a)| json!(a)).collect();
+            for t in &subtasks {
+                deliverables.extend(t.outputs.iter().filter(|a| a.kind.is_diff()).map(|a| json!(a)));
             }
-            // What the lead changed itself this round: no subtask's acceptance covers it, so its
-            // report has to say how it checked it.
-            let lead_edits = st.traces.lead_edited_since(since);
-            let lead_tools = st.traces.lead_tools_after_plan();
-            let lead_outside = st.traces.lead_outside_since(since);
-            if !lead_outside.is_empty() {
-                risks.push(json!({ "text": format!(
-                    "负责人改了工作目录之外的文件：{}（不会随交付合并）",
-                    lead_outside.join("、")
-                ) }));
-            }
-            if !lead_tools.is_empty() {
-                risks.push(json!({ "text": format!(
-                    "负责人在派出子任务后自己调用了资源库工具：{}。它们做的事没有经过子任务的验收",
-                    lead_tools.iter().cloned().collect::<Vec<_>>().join("、")
-                ) }));
-            }
-            // The newest final reply of the round: a last subtask the lead cancelled, or one that
-            // never answered, leaves none of its own, and the delivery must not come out empty.
-            if let Some(report) =
-                subtasks.iter().rev().find_map(|t| t.outputs.iter().rev().find(|a| a.kind == OutputKind::Report))
-            {
-                deliverables.push(json!(report));
-            }
+            // Files outside the working directory are no part of what is brought back.
+            let outside: std::collections::BTreeSet<String> = subtasks
+                .iter()
+                .flat_map(|t| st.traces.outside_files(&t.def.id))
+                .chain(st.traces.lead_outside_since(since))
+                .collect();
             // Without Git, the files come from the edits the lead and the round's subtasks reported.
             let changed: Vec<String> = unmerged.unwrap_or_else(|| {
-                let mut files: std::collections::BTreeSet<String> = lead_edits.iter().cloned().collect();
+                let mut files: std::collections::BTreeSet<String> =
+                    st.traces.lead_edited_since(since).into_iter().collect();
                 for t in &subtasks {
                     files.extend(st.traces.files(&t.def.id));
                 }
@@ -445,12 +387,16 @@ impl Runs {
                 LeadPhase::Ready(text) => LeadReport::of(text),
                 _ => LeadReport::default(),
             };
-            let merge = match &merge {
+            let mut merge = match &merge {
                 Some((merge, _)) => merge.clone(),
                 None => {
                     json!({ "state": MergeState::InPlace, "note": tr!(run.hub.lang, "改动直接在工作目录 {} 中，Janus 没有提交。", "The changes are in the working folder {} itself; Janus committed nothing.", run.hub.workdir.display()) })
                 }
             };
+            for note in janus_model::run::traces::notes(&outside, run.hub.lang) {
+                let said = merge["note"].as_str().unwrap_or_default();
+                merge["note"] = json!(tr!(run.hub.lang, "{said}{note}。", "{said} {note}."));
+            }
             // The questions the lead handed the person and nobody answered yet: they stay open,
             // and the delivery lists them for the person to decide.
             let decisions: Vec<String> =
@@ -461,12 +407,9 @@ impl Runs {
                 "decisions": decisions,
                 "sharedContextSuggestions": shared_context_suggestions(&events, since),
                 "deliverables": deliverables,
-                "evidence": evidence,
-                "acceptance": acceptance,
-                "risks": risks,
                 "changed": changed,
-                "leadEdits": lead_edits,
                 "issues": issues,
+                "notDone": not_done,
                 "outcome": outcome,
                 "merge": merge,
             });
@@ -475,6 +418,7 @@ impl Runs {
             }
             result
         };
+        self.publish_issues_page(run, &result);
         {
             let mut st = run.hub.st.lock().unwrap();
             st.lead.delivered();

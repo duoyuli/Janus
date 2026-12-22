@@ -1,6 +1,6 @@
 # ADR：Artifact 的工具并成两个，只由负责人发布
 
-- 状态：已采纳（accepted），记录于 2026-12-22。部分取代 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md)：第 1 条中有哪些工具、协作者也有这组工具；和 [ADR：给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：第 2 条中页面一律代替结论。沿用 [ADR：精简 Agent 的协作工具](20261125-fewer_agent_tools.md) 的原则。
+- 状态：已采纳（accepted），记录于 2026-12-22。部分取代 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md)：第 1 条中有哪些工具、协作者也有这组工具；和 [ADR：给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：第 2 条中页面一律代替结论。同一天由 [ADR：交付前有人挑错，改到挑不出新问题](20261222-critique_until_sound.md) 修订两处：除了负责人，Janus 自己也发布一页，列出交付时没解决的问题，负责人只能读；第 5 条的 `reportOnly` 去掉，交付卡片始终是结论加页面的卡片。沿用 [ADR：精简 Agent 的协作工具](20261125-fewer_agent_tools.md) 的原则。
 - 相关文档：[Artifacts](../domains/20261209-artifacts.md)、[看板 MCP 工具：Artifacts](../interfaces/20261031-board_mcp.md#artifact_tools)、[数据升级](../architecture/20261213-data_migrations.md#migration_history)。
 
 ## 背景

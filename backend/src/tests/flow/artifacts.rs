@@ -371,6 +371,63 @@ async fn a_page_a_collaborator_published_before_is_the_leads_to_change() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The page Janus publishes of what a delivery leaves unresolved: the lead reads it and cannot
+/// publish over it. What the person answers on it reaches the lead even with its session closed, and
+/// says which issue it is about; it settles nothing and brings nothing to the branch.
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_on_the_page_of_the_unresolved_reach_the_lead() {
+    let h = harness(
+        "unresolved-page",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["write:a.txt"], "C1": ["find"], "C2": ["still"], "lead-told": ["decline:I1"] }),
+    );
+    let tip = head(&h.repo);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let evs = events(&h.app, &run);
+    let published = evs.iter().find(|e| e.kind() == EventKind::ArtifactPublished).unwrap();
+    assert_eq!(published.actor(), Actor::Janus);
+    let artifact = published.data.as_ref().unwrap()["artifact"].as_str().unwrap().to_string();
+
+    let (text, err) = tool(&h.app, &run, "lead", "read_artifact", json!({ "artifact": artifact })).await;
+    assert!(!err && text.contains("I1 C1 发现的第 1 个问题"), "{text}");
+    let over = json!({ "artifact": artifact, "base_version": 1, "html": "<h1>都解决了</h1>" });
+    let (text, err) = tool(&h.app, &run, "lead", "publish_artifact", over).await;
+    assert!(err && text.contains("只能读"), "{text}");
+    let count = |app: &App, kind: EventKind| events(app, &run).iter().filter(|e| e.kind() == kind).count();
+    assert_eq!(count(&h.app, EventKind::ArtifactPublished), 1);
+
+    stop(&h.app).await;
+    let app = served_app(&h.dir, |_| {});
+    app.recover().unwrap();
+    assert!(app.runs.run(&run).is_none(), "nobody has the lead's session open");
+    let base = format!("http://{}", app.k.cfg.addr);
+    let link = format!("{base}/api/runs/{run}/artifacts/{artifact}/1/link");
+    let r = crate::api::as_this_mac(&app.k.cfg.layout).get(link).send().await.unwrap();
+    let path = r.json::<Value>().await.unwrap()["path"].as_str().unwrap().to_string();
+    let answer = json!({ "I1 C1 发现的第 1 个问题": ["要改", "空的时候写「暂无」"] });
+    let form = json!({ "comments": [{ "kind": "form", "label": "没解决的问题", "data": answer }] });
+    let r = reqwest::Client::builder().no_proxy().build().unwrap().post(format!("{base}{path}"));
+    let r = r.header("origin", &base).header("content-type", "application/json").body(form.to_string());
+    let r = r.send().await.unwrap();
+    assert_eq!(r.status(), 200, "{}", r.text().await.unwrap());
+    wait_until(&app, &run, "the answer to the lead", |e| {
+        e.iter().any(|e| {
+            let said = e.data.as_ref().and_then(|d| d["text"].as_str()).unwrap_or_default();
+            e.kind() == EventKind::UserMessage
+                && e.to() == Some(Actor::Lead)
+                && said.starts_with(&format!("用户在 Janus 列的「没解决的问题」（{artifact} v1）上发来 1 份表单："))
+                && ["I1 C1 发现的第 1 个问题", "要改", "空的时候写「暂无」"].iter().all(|t| said.contains(t))
+        })
+    })
+    .await;
+    assert_eq!(count(&app, EventKind::IssueResolved) + count(&app, EventKind::RunMerged), 0);
+    assert_eq!(head(&h.repo), tip, "nothing of it is on the branch");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The person comments `text` on version `version` of `artifact`'s page in goal run `run`: it is
 /// on record as a message to the lead, and to no subtask.
 async fn comment(h: &Harness, run: &str, artifact: &str, version: u32, text: &str) {

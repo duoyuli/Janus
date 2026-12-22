@@ -1,6 +1,6 @@
 # Artifacts
 
-Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型、对比表这类要看、要点的东西，也可以是要用户填的表单。Agent 用工具发布，Mac 应用随即在用户的浏览器里打开它，对话里在发布处出现一张卡片。页面外面是 Janus 的外壳：用户在页面上点选位置写评论、填页面里的表单，攒好后一次发给 Agent，作为一条消息回到发布的会话；团队的任务里只有负责人发布，协作者做的页面也由它发布。为什么这样做、页面的脚本为什么能运行，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)、[ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md)、[ADR：在浏览器的页面上评论 Artifact](../decisions/20261209-artifact_page_comments.md) 和 [ADR：Artifact 的工具并成两个，只由负责人发布](../decisions/20261222-two_artifact_tools.md)。
+Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型、对比表这类要看、要点的东西，也可以是要用户填的表单。Agent 用工具发布，Mac 应用随即在用户的浏览器里打开它，对话里在发布处出现一张卡片。页面外面是 Janus 的外壳：用户在页面上点选位置写评论、填页面里的表单，攒好后一次发给 Agent，作为一条消息回到发布的会话；团队的任务里只有负责人发布，协作者做的页面也由它发布；交付时没解决的问题，由 Janus 自己列成一页。为什么这样做、页面的脚本为什么能运行，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)、[ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md)、[ADR：在浏览器的页面上评论 Artifact](../decisions/20261209-artifact_page_comments.md) 和 [ADR：Artifact 的工具并成两个，只由负责人发布](../decisions/20261222-two_artifact_tools.md)。
 
 ## 导航
 
@@ -11,6 +11,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 - [打开页面](#viewer)：修改页面的地址、何时在浏览器里打开时阅读。
 - [外壳和页面](#page_frame)：修改外壳的样子、评论怎样选位置、表单和 `window.janus` 时阅读。
 - [发回评论](#comments)：修改评论和表单怎样回到 Agent 时阅读。
+- [没解决的问题那一页](#issues_page)：修改交付时 Janus 发布什么、用户怎样逐条回复时阅读。
 
 <a id="who_publishes"></a>
 ## 谁能发布
@@ -23,6 +24,8 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 | 目标 Run 的负责人、值班 | 负责人的会话 |
 
 协作者和整理项目记忆的负责人没有：工具清单和服务器的说明里都不列，按名字调用返回「没有这个工具」。协作者做的页面写进工作目录（任务的所有会话共用一个），由负责人用 `files` 的 `from` 发布，用户在页面上说的也就回到负责人那里；负责人的说明里写着这一条。
+
+工具以外只有 Janus 自己发布一种页面，见[没解决的问题那一页](#issues_page)。
 
 所以每个对话都有 `janus` 服务器；临时对话只有这两个工具，项目里的对话还有项目记忆的 `recall` 和 `remember`，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#artifact_tools)。
 
@@ -70,14 +73,14 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 | `newest` | 这个 Artifact 现在的最新版本（视图按事件推出，`RunState::artifacts` 记着每次发布） |
 | `status` | 有了更新的版本时写「已有新版本 v2」，否则没有 |
 
-卡片上的「打开」在浏览器里打开这一版的外壳。负责人在一轮里发布的 Artifact 列在这一轮的交付卡片上，只交付了报告时代替结论，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
+卡片上的「打开」在浏览器里打开这一版的外壳。负责人在一轮里发布的 Artifact 也以同样的卡片列在这一轮的交付卡片上，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
 
 <a id="viewer"></a>
 ## 打开页面
 
 每个版本有一个地址 `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`（`owner` 是 `run` 或 `solo`），打开的是这一版的外壳，不要令牌，只开这一版，只在本机的浏览器里打得开。应用用 `GET /api/runs/{id}/artifacts/{artifact}/{version}/link`（对话的在 `/api/solos/{id}/…`，按全局事件流通知里的 `owner`）拿到它，接在自己的服务地址后面。地址怎样派生、为什么只开这一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
 
-- **发布后自动打开**：Agent 发布后，全局事件流的 `event` 通知带着 `artifact` 和 `version`，应用（`AppStore.openArtifact`）拿到地址就在系统浏览器里打开，每发布一版打开一次。应用没在运行时不打开，重新连上时不补开。
+- **发布后自动打开**：Agent 发布后，全局事件流的 `event` 通知带着 `artifact` 和 `version`，应用（`AppStore.openArtifact`）拿到地址就在系统浏览器里打开，每发布一版打开一次。应用没在运行时不打开，重新连上时不补开。Janus 自己发布的不带这两个字段，所以不自动打开。
 - **卡片的「打开」**：同样在浏览器里打开那一版。应用里没有内嵌的网页视图。
 
 页面里的文件按相对路径引用：以 `/` 开头的路径会指到 Janus 的根目录，所以工具说明要求不以 `/` 开头。CDN 上的脚本和样式照常加载。拿不到地址时，原因写在主窗口右上角。
@@ -125,3 +128,16 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 评论按发来的顺序编号，表单的内容按填写的顺序写成 JSON。一批最多 50 条，一条评论最多 4000 字，一份表单的 JSON 最多 64 KB，超过或一条也没有时退回。
 
 消息像 `message` 操作一样发给这条记录里发布 Artifact 的会话：目标 Run 的负责人，或 Solo 唯一的会话。协作者以前发布的页面（事件带子任务），评论也发给负责人：协作者已经不能再出新版本。会话关着时先恢复，和用户在对话里发消息相同。
+
+<a id="issues_page"></a>
+## 没解决的问题那一页
+
+团队的任务交付时还有没解决的问题，或有没做成、被取消的子任务，Janus 在 `run.delivered` 之前发布一页列出它们（`Runs::publish_issues_page`，`backend/crates/janus-runs/src/orchestrator/issues_page.rs`）；都没有就不发布，发布不成只记日志，照常交付。它和别的 Artifact 用同样的存储、版本、外壳和评论，区别只有下面几条：
+
+- **谁写的**：`artifact.published` 的 `actor` 是 `janus`（`Event::published_work` 据此分开）。内容从交付的 `issues`、`notDone` 原样写进模板（`backend/crates/janus-assets/issues_page/index.html`，按任务的语言，跟随浅色和深色，不加载外部资源），问题里的 HTML 转义成文字。每条写明编号、原文、依据、谁发现的、负责人不改的理由。
+- **一个任务一个**：第一次发布时生成 id，之后每次交付还有问题时在最新的一版上出新版本。
+- **负责人只能读**：对它调用 `publish_artifact` 时退回，说明要给用户看别的就发布一个新的；`read_artifact` 照常。
+- **不算成果**：不进挑错时比较成果用的指纹，不让负责人算作做过成果，也不列给挑错的人；交付卡片不放进成果，放在「N 个问题没解决」这一行下面（视图的 `page.issuesPage`）；对话里没有它自己的卡片。
+- **逐条回复**：页面是一个 `data-janus` 表单，每条可选「要改」或「可以不改」（没做成的子任务是「要做」「可以不做」），再写一句话，填几条都行。一条的选择和文字用同一个字段名，字段名就是编号和原文，所以负责人收到的 JSON 里写明了是哪一条；空着的不发。点位置写评论照样能用。消息开头写「用户在 Janus 列的「没解决的问题」（… v1）上发来……」。
+
+回复只是一条消息：不改问题的状态，不合并，也没有别的接口。

@@ -20,6 +20,8 @@ pub struct Assets {
     pub sidecar: Sidecar,
     /// The frame an Artifact's page is shown in.
     pub artifact_frame: ArtifactFrame,
+    /// The page of what a delivery leaves unresolved, to fill in (`{{title}}` and so on).
+    pub issues_page: &'static str,
 }
 
 /// The steward's sidecar: its script, the script that keeps its context within the model's

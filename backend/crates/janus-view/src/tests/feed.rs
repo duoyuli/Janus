@@ -179,8 +179,7 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
             .data(json!({ "other": "T2", "paths": ["a.py"], "owned": true })),
     );
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
-        "summary": "列好了", "handoff": "看 calls.md",
-        "checks": [{ "criterion": "列出调用方", "passed": true, "method": "inspection" }],
+        "summary": "列好了", "traceGaps": ["没有看到改动"],
     })));
     log.add(ev("context.handoff").subtask("T2").data(json!({ "from": "T1" })));
     log.add(ev("attempt.started").to("implementer").subtask("T2").attempt(1).data(json!({ "session": "s2" })));
@@ -192,11 +191,8 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
     let kinds: Vec<&str> = p.iter().map(|p| p.kind.as_str()).collect();
     assert_eq!(kinds, ["dispatch", "start", "conflict", "result", "start", "rework"]);
     assert_eq!(p[2].text, "T1 改了 T2 负责的 a.py，已提醒它别再改");
-    assert_eq!(
-        (p[3].title.as_str(), p[3].text.as_str(), p[3].meta.as_str()),
-        ("交了结果", "列好了", "验收 1/1 · 检查 1 条")
-    );
-    assert_eq!(p[3].lines, ["交接给下游：看 calls.md"]);
+    assert_eq!((p[3].title.as_str(), p[3].text.as_str()), ("交了结果", "列好了"));
+    assert_eq!(p[3].lines, ["对不上：没有看到改动"]);
     assert_eq!(p[4].text, "T1 的结果交给了 T2 · implementer 开始 T2");
     assert_eq!((p[5].title.as_str(), p[5].text.as_str(), p[5].by.as_str()), ("返工 T2", "补测试", "lead"));
     // A conflict is in both subtasks' topics.
@@ -204,7 +200,6 @@ fn results_handoffs_rework_and_conflicts_are_posts_everyone_sees() {
 
     let en = view_in(&log, Lang::En);
     let p = posts(&en);
-    assert_eq!(p[3].meta, "Criteria 1/1 · 1 inspection");
     assert_eq!(p[4].text, "T1 handed over to T2 · implementer starts T2");
 }
 
@@ -310,8 +305,7 @@ fn a_result_in_the_group_shows_its_opening_in_the_summary() {
     let mut log = goal_run();
     let long = format!("调用方都列好了，共 12 处，分布在三个模块。\n\n{}", "每一处的细节。".repeat(60));
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
-        "summary": long, "handoff": "看 calls.md",
-        "checks": [{ "criterion": "列出调用方", "passed": true, "method": "inspection" }],
+        "summary": long,
     })));
     log.add(ev("subtask.succeeded").subtask("T2").attempt(1).data(json!({ "summary": "没过" })));
     let folds = |v: &RecordView| -> Vec<(Option<String>, Option<bool>)> {

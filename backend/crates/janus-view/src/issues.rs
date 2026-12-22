@@ -1,5 +1,5 @@
-//! The run's issues (`janus_model::run::issues`) as the person reads them: what is wrong, how to see
-//! it, who found it, where it stands and why the lead leaves it when it does.
+//! The run's issues (`janus_model::run::issues`) as the person reads them: what is wrong, what
+//! it rests on, who found it, where it stands and why the lead leaves it when it does.
 
 use super::words::Words;
 use janus_base::pill::{Pill, Tone};
@@ -11,14 +11,10 @@ use serde::Serialize;
 pub struct IssueView {
     pub id: String,
     /// In the words of whoever found it.
-    pub what: String,
-    pub basis: String,
-    /// Who found it, by name.
-    pub by: String,
+    pub text: String,
+    /// What it rests on, who found it, and why the lead leaves it when it does (`detail`).
+    pub detail: String,
     pub pill: Pill,
-    /// Why the lead leaves it as it is, in the lead's words; empty when it did not say so.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub reason: String,
 }
 
 impl IssueView {
@@ -32,11 +28,9 @@ impl IssueView {
         };
         IssueView {
             id: i.id.clone(),
-            what: i.what.clone(),
-            basis: i.basis.clone(),
-            by: w.name(&i.by),
+            text: i.what.clone(),
+            detail: detail(i, w),
             pill: Pill { text: text.into(), tone },
-            reason: i.declined.clone().unwrap_or_default(),
         }
     }
 }

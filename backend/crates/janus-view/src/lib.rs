@@ -21,9 +21,7 @@ mod audit;
 mod board;
 mod card;
 mod cards;
-pub mod checks;
 pub mod docs;
-mod evidence;
 pub mod feed;
 mod files;
 mod folds;
@@ -58,7 +56,7 @@ use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
-use janus_model::run::event_data::{OutputKind, failures_in};
+use janus_model::run::event_data::OutputKind;
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::status::MemberStatus;
 use serde::Serialize;
@@ -80,15 +78,11 @@ pub use words::Words;
 pub struct Fold {
     pub state: RunState,
     board: board::BoardFold,
-    /// How many of each subtask's results did not pass their acceptance check.
-    failed_checks: BTreeMap<String, usize>,
     audit: audit::AuditFold,
     shown: HashMap<i64, Event>,
     diffs: BTreeMap<i64, Vec<DiffView>>,
     docs: docs::DocsFold,
     traces: page::TraceFold,
-    /// The checks events carry (a result), by seq.
-    checks: BTreeMap<i64, Vec<Value>>,
     /// What a consolidation of the project memory changed, as its last `memory.consolidated` says.
     consolidated: Option<Value>,
     /// The events the group's posts are made from.
@@ -125,21 +119,12 @@ impl Fold {
         self.audit.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
         let null = Value::Null;
         let d = e.data.as_ref().unwrap_or(&null);
-        if let (EventKind::AttemptFailed, Some(t)) = (e.kind(), &e.subtask)
-            && !failures_in(d).is_empty()
-        {
-            *self.failed_checks.entry(t.clone()).or_default() += 1;
-        }
         self.docs.apply(e, d);
         self.traces.apply(e, d);
         self.feed.apply(e);
         self.timeline.apply(&self.state, e, d);
         if e.kind() == EventKind::MemoryConsolidated {
             self.consolidated = Some(d.clone());
-        }
-        let checks = list(&d["checks"]);
-        if !checks.is_empty() {
-            self.checks.insert(e.seq, checks.to_vec());
         }
         if sessions::in_conversation(e, d) {
             // A tool call's edits are its `diffs` (`old`, `new`); an approval's are the diffs in the
@@ -247,7 +232,7 @@ impl Fold {
                 .collect();
             feed::merge(&mut lead.rows, &posts, &pushes);
             if !detail {
-                feed::summarize_results(&mut lead.rows, |seq| self.checks.contains_key(&seq));
+                feed::summarize_results(&mut lead.rows);
             }
         }
         // The events of the session shown: only their lines and diffs are written out.
@@ -307,28 +292,20 @@ impl Fold {
         let mut state = self.state.clone();
         words.pills(&mut state);
         words.problems(&mut state);
-        let mut check_table = checks::CheckTable::default();
-        let checks = self.checks.iter().map(|(seq, c)| (*seq, check_table.lines(c, words.lang))).collect();
-        let evidence = evidence::subtasks(&self.state, words, &mut check_table);
-        let delivery = evidence::delivery(&self.state, words, &mut check_table);
         let audit = self.audit.rules(words);
         RecordView {
             state,
             lines,
             cards,
-            checks,
             board,
             review,
             sessions,
             diffs,
             docs: vec![],
             capsule,
-            members: card::members(&self.state, &self.failed_checks, words),
+            members: card::members(&self.state, words),
             audit_line: audit::line(&audit, self.state.seq, words),
             audit,
-            evidence,
-            delivery,
-            check_table,
             live,
             at_work: status.is_some_and(RecordStatus::is_active),
             actions: BTreeMap::new(),
@@ -476,11 +453,6 @@ pub struct RecordView {
     pub lines: BTreeMap<i64, lines::Line>,
     /// The card each request waiting on the person is answered with, in the order they wait.
     pub cards: Vec<cards::RequestCard>,
-    /// The checks events carry (a result), by seq: each a line of `check_table`.
-    pub checks: BTreeMap<i64, Vec<usize>>,
-    /// Every check line `checks`, `evidence` and `delivery` show, each once, and their methods.
-    #[serde(flatten)]
-    pub check_table: checks::CheckTable,
     pub board: BoardFacts,
     pub review: Option<Review>,
     /// Each conversation's events and what its composer offers, by `subtask:<id>` or `member:<id>`.
@@ -498,10 +470,6 @@ pub struct RecordView {
     pub audit: Vec<audit::Rule>,
     /// The audit page's line over those rules: whether they all hold and how many do not.
     pub audit_line: audit::RulesLine,
-    /// Each subtask's acceptance evidence, by its id.
-    pub evidence: BTreeMap<String, evidence::SubtaskEvidence>,
-    /// The latest delivery's evidence: the round's numbers and each subtask's row.
-    pub delivery: Option<evidence::DeliveryEvidence>,
     /// The run is in the service's memory.
     pub live: bool,
     /// At work at this position (`RecordStatus::is_active`: its lead starting, or running): its
