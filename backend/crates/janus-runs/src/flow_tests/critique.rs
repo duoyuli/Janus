@@ -271,7 +271,7 @@ async fn the_leads_agent_critiques_without_the_leads_part() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
-    wait_until(&h.runs, &run, "C1 at work", |e| subtask_event(e, "attempt.started", "C1")).await;
+    wait_logged(&h, "C1 hold:c1-go").await;
     // Everything put in the session of `id`, its system layer included.
     let given = |id: Option<&str>| -> String {
         let evs = events(&h.runs, &run);
