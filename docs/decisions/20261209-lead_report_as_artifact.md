@@ -1,6 +1,6 @@
 # ADR：给人读的交付报告，负责人发布成 Artifact
 
-- 状态：部分被取代（superseded），记录于 2026-12-09。第 2 条中「卡片用它们代替结论」已被 [ADR：Artifact 的工具并成两个，只由负责人发布](20261222-two_artifact_tools.md) 取代：只有这一轮只交付了报告时才代替，其他时候结论照常显示，页面列在下面。之后 [ADR：交付前有人挑错，改到挑不出新问题](20261222-critique_until_sound.md) 又放宽了第 1 条：不只是报告，凡是一句结论说不完、要给用户看的都发布；第 2 条的 `reportOnly` 去掉，结论始终显示。其余仍然有效。补充 [ADR：负责人的交付报告和目标确认仍写在回复里](20261126-lead_report_in_prose.md)：最后一条回复仍是交付报告，只是给人读的报告正文挪进 Artifact。
+- 状态：部分被取代（superseded），记录于 2026-12-09。第 2 条中「卡片用它们代替结论」已被 [ADR：Artifact 的工具并成两个，只由负责人发布](20261222-two_artifact_tools.md) 取代：只有这一轮只交付了报告时才代替，其他时候结论照常显示，页面列在下面。之后 [ADR：交付前有人挑错，最多两轮](20261222-critique_until_sound.md) 又放宽了第 1 条：不只是报告，凡是一句结论说不完、要给用户看的都发布；第 2 条的 `reportOnly` 去掉，结论始终显示。其余仍然有效。补充 [ADR：负责人的交付报告和目标确认仍写在回复里](20261126-lead_report_in_prose.md)：最后一条回复仍是交付报告，只是给人读的报告正文挪进 Artifact。
 - 相关文档：[目标模式中的交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)、[交付的审阅](../architecture/20261206-macos_run_page.md#review)、[Artifacts](../domains/20261209-artifacts.md)。
 
 ## 背景

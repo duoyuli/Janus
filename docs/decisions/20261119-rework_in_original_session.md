@@ -1,6 +1,6 @@
 # ADR：返工由负责人用 `retry` 发回原任务，会话由负责人每次选择
 
-- 状态：部分被取代（superseded），记录于 2026-11-19。第 1 条（Janus 不自动返工）、第 4 条（`from`）和第 5 条（复审回到验证者的会话）已被 [ADR：交付前有人挑错，改到挑不出新问题](20261222-critique_until_sound.md) 取代（2026-12-22），其余各条仍然有效。
+- 状态：部分被取代（superseded），记录于 2026-11-19。第 1 条（Janus 不自动返工）、第 4 条（`from`）和第 5 条（复审回到验证者的会话）已被 [ADR：交付前有人挑错，最多两轮](20261222-critique_until_sound.md) 取代（2026-12-22），其余各条仍然有效。
 - 取代：[ADR：基于 `session/load` 复用前置任务会话](20261118-session_continuation.md) 的第 2 条（`retry` 的布尔参数 `continue_session`）和「验证没通过后派修复子任务」的用法；该 ADR 的 `continues`、75% 回退和能力检查仍然有效。
 - 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#retry)、[目标模式与共享看板](../domains/20261031-goal_mode.md#team_structure)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#retry_tool)、[事件](../interfaces/20261031-events.md)、[macOS 应用](../architecture/20261213-macos_session_card.md#session_view)。
 

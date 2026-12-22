@@ -134,10 +134,10 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 
 团队的任务交付时还有没解决的问题，或有没做成、被取消的子任务，Janus 在 `run.delivered` 之前发布一页列出它们（`Runs::publish_issues_page`，`backend/crates/janus-runs/src/orchestrator/issues_page.rs`）；都没有就不发布，发布不成只记日志，照常交付。它和别的 Artifact 用同样的存储、版本、外壳和评论，区别只有下面几条：
 
-- **谁写的**：`artifact.published` 的 `actor` 是 `janus`（`Event::published_work` 据此分开）。内容从交付的 `issues`、`notDone` 原样写进模板（`backend/crates/janus-assets/issues_page/index.html`，按任务的语言，跟随浅色和深色，不加载外部资源），问题里的 HTML 转义成文字。每条写明编号、原文、依据、谁发现的、负责人不改的理由。
+- **谁写的**：`artifact.published` 的 `actor` 是 `janus`（`Event::published_work` 据此分开）。内容从交付的 `issues`、`notDone` 原样写进模板（`backend/crates/janus-assets/issues_page/index.html`，按任务的语言，跟随浅色和深色，不加载外部资源），问题里的 HTML 转义成文字。每条写明编号、原文、依据、谁发现的、负责人不改的理由；改过、还没有人再确认的写「现在：已经改过，还没有人再确认」。
 - **一个任务一个**：第一次发布时生成 id，之后每次交付还有问题时在最新的一版上出新版本。
 - **负责人只能读**：对它调用 `publish_artifact` 时退回，说明要给用户看别的就发布一个新的；`read_artifact` 照常。
 - **不算成果**：不进挑错时比较成果用的指纹，不让负责人算作做过成果，也不列给挑错的人；交付卡片不放进成果，放在「N 个问题没解决」这一行下面（视图的 `page.issuesPage`）；对话里没有它自己的卡片。
-- **逐条回复**：页面是一个 `data-janus` 表单，每条可选「要改」或「可以不改」（没做成的子任务是「要做」「可以不做」），再写一句话，填几条都行。一条的选择和文字用同一个字段名，字段名就是编号和原文，所以负责人收到的 JSON 里写明了是哪一条；空着的不发。点位置写评论照样能用。消息开头写「用户在 Janus 列的「没解决的问题」（… v1）上发来……」。
+- **逐条回复**：页面是一个 `data-janus` 表单，每条可选「要改」或「可以不改」（没做成的子任务是「要做」「可以不做」，改过还没有人确认的问题是「还要改」「可以了」），再写一句话，填几条都行。一条的选择和文字用同一个字段名，字段名就是编号和原文，所以负责人收到的 JSON 里写明了是哪一条；空着的不发。点位置写评论照样能用。消息开头写「用户在 Janus 列的「没解决的问题」（… v1）上发来……」。
 
 回复只是一条消息：不改问题的状态，不合并，也没有别的接口。
