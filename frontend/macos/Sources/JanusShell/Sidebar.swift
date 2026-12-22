@@ -16,7 +16,7 @@ package final class SidebarModel: StreamListener {
     package enum Grouping: String { case project, state }
 
     /// A group whose records can all be listed.
-    enum Whole: Hashable {
+    package enum Whole: Hashable {
         case project(String), loose
 
         var list: String {
@@ -30,24 +30,24 @@ package final class SidebarModel: StreamListener {
     package var open = !UserDefaults.janus.bool(forKey: "janus.sidebarClosed") {
         didSet { UserDefaults.janus.set(!open, forKey: "janus.sidebarClosed") }
     }
-    var grouping = Grouping(rawValue: UserDefaults.janus.string(forKey: "janus.sidebarGrouping") ?? "") ?? .project {
+    package var grouping = Grouping(rawValue: UserDefaults.janus.string(forKey: "janus.sidebarGrouping") ?? "") ?? .project {
         didSet { UserDefaults.janus.set(grouping.rawValue, forKey: "janus.sidebarGrouping") }
     }
-    private(set) var folded = Set(UserDefaults.janus.stringArray(forKey: "janus.sidebarFolded") ?? []) {
+    package private(set) var folded = Set(UserDefaults.janus.stringArray(forKey: "janus.sidebarFolded") ?? []) {
         didSet { UserDefaults.janus.set(folded.sorted(), forKey: "janus.sidebarFolded") }
     }
     /// What the groups asked to list everything have read, a page at a time.
-    private(set) var whole: [Whole: RecordPager] = [:]
+    package private(set) var whole: [Whole: RecordPager] = [:]
     private let api: API
 
     init(api: API) { self.api = api }
 
-    func fold(_ id: String) {
+    package func fold(_ id: String) {
         if folded.contains(id) { folded.remove(id) } else { folded.insert(id) }
     }
 
     /// List everything done in `group`.
-    func showAll(_ group: Whole) async {
+    package func showAll(_ group: Whole) async {
         guard whole[group] == nil else { return }
         let pager = RecordPager(list: group.list, api: api)
         await pager.refresh()

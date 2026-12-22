@@ -14,11 +14,13 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261217-macos_tests.md#snapshot_commands).
 ///
-///     open inbox | open new-chat | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
-///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
-///     memory <id> (its sheet) | memory-panel <team> [attention] (the memory popover of its page, filtered as 「需要关注的（N）」 does; no team closes it)
+///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
+///     start-project <id>|loose | start-who <who, as JSON> | start-control <id> <value> | start-carry on|off | start-swap <agent> <instead>|own | start-text <text> | start-go (the start page) | try-chat <employee>
+///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar all <project>|loose
+///     new-project | project <id> | shared-context <id> | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
+///     loop <id> (its project's page, on it) | loop-new <project> | loop-edit <id> | host-hide <path> on|off | host-defaults | host-try <command>
+///     memory <id> (its sheet) | memory-filter all|attention|<kind> [words] | consolidate <project>
 ///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the open employee editor's 「历史版本…」) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
-///     goal-draft <text> (what is written in the open team's goal box)
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
@@ -122,13 +124,13 @@ package final class Snapshots {
         }
         let store = stores.root
         let steward = stores.steward
-        let chats = stores.chats
+        let start = stores.start
+        let side = stores.sidebar
         let loops = stores.loops
         let memory = stores.memory
         let library = stores.library
         let hostEnv = stores.hostEnv
         let agents = stores.agents
-        let teams = stores.teams
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -137,15 +139,17 @@ package final class Snapshots {
             case "run": store.open(.run(kv.last ?? ""))
             case "solo": store.open(.solo(kv.last ?? ""))
             case "inbox": store.open(.inbox)
-            case "new-chat": store.open(.newChat)
-            // The settings panel covers the window: the person closes it before going elsewhere.
             case "steward": store.open(.steward)
-            case "home": store.open(.home(kv.last ?? ""))
+            case "start": store.open(.start(kv.count < 2 ? .anywhere : kv[1] == "loose" ? .loose : .project(kv[1])))
+            case "project": store.open(.project(kv.last ?? ""))
+            case "loops": store.open(.loops(kv.last ?? ""))
+            case "memory": store.open(.memory(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:feedback`, `settings:host-env`,
                 // `settings:wechat`, `settings:privacy`, `settings:steward-library`, `settings:steward-shell`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
+                case "presets": store.openPresets()
                 case let section? where SettingsSection(rawValue: section) != nil: store.openSettings(SettingsSection(rawValue: section)!)
                 // The library's tabs: `library:skill`, `library:mcp`.
                 case let tab? where tab.hasPrefix("library:"):
@@ -234,23 +238,33 @@ package final class Snapshots {
                 if let e = NSEvent(cgEvent: cg) { chat.scrollWheel(with: e) }
                 try? await Task.sleep(nanoseconds: 16_000_000)
             }
-        // The new-chat page as the person uses it: who with (`chat-with agent:<id>` or `employee:<id>`),
-        // a project (`chat-project <path>`, empty for none), a control to start with
-        // (`chat-control <id> <value>`), what is written (`chat-draft`)
-        // and 发送 (`chat-send`); 在这里对话 on a folder (`chat-in <path>`), and 试聊 in Settings ›
-        // 数字员工 (`try-chat <employee>`).
-        case "chat-with": chats.chatWith = ChatWith(arg)
-        case "chat-project": await chats.useChatProject(arg)
-        case "chat-control":
-            let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
-            if parts.count == 2 { chats.chatPicks[parts[0]] = parts[1] }
-        case "chat-in": chats.chatIn(arg)
-        case "chat-draft": chats.chatDraft = arg
-        // What is written in a team's goal box, as the person types it.
-        case "goal-draft": teams.goalDraft = arg
+        // The start page as the person uses it: the project (`loose` for none), who does it (as
+        // `/api/start` takes it: `{"agent":"cx"}`, `{"preset":"p1"}`, `{"team":{…}}`), a control to
+        // start with, whether what was not committed comes along, who stands in for an Agent out of
+        // quota (`own` keeps it), what is written, and 「开始」; and 「试聊」 beside a digital employee.
+        case "start-project": start.pick(project: arg == "loose" ? nil : arg)
+        case "start-who": if let who = (try? JSON.parse(Data(arg.utf8))).flatMap(Who.init) { start.pick(who) }
+        case "start-control":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if p.count == 2 { start.controls[p[0]] = p[1] }
+        case "start-carry": start.carry = arg != "off"
+        case "start-swap":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 2 { start.swap = (start.swap ?? start.draft?.swap ?? [:]).merging([p[0]: p[1]]) { $1 }.filter { $0.value != "own" } }
+        case "start-text": start.text = arg
+        case "start-go": await start.start()
+        case "try-chat": await start.chat(with: .employee(arg))
+        // The sidebar as the person keeps it: open or not, grouped by project or by state, a group
+        // folded (or unfolded), everything of a group listed.
+        case "sidebar":
+            let p = arg.split(separator: " ").map(String.init)
+            switch p.first {
+            case "group": side.grouping = SidebarModel.Grouping(rawValue: p.last ?? "") ?? .project
+            case "fold": side.fold(p.last ?? "")
+            case "all": await side.showAll(p.last == "loose" ? .loose : .project(p.last ?? ""))
+            default: side.open = arg != "closed"
+            }
         case "steward-draft": steward.stewardDraft = arg
-        case "chat-send": await chats.startChat()
-        case "try-chat": await chats.tryChat(employee: arg)
         // Read settings, the library and the run list again, as a fresh launch would: what a test
         // wrote through the API (instead of the app's own editors) shows up.
         case "reload":
@@ -277,7 +291,12 @@ package final class Snapshots {
             if let id = store.editingEmployee?["id"].str { await agents.openEmployeeVersion(id, Int(arg)) }
         case "employee-restore":
             if let id = store.editingEmployee?["id"].str, let version = Int(arg) { await agents.restoreEmployee(id, version: version) }
-        case "team": store.editingTeam = store.team(arg)?.json
+        // The sheets of a project and of a preset.
+        case "new-project": store.show(.newProject)
+        case "project": if let p = store.project(arg) { store.show(.project(p)) }
+        case "preset":
+            if let p = store.preset(arg) { store.show(.preset(PresetDraft(id: p.id, name: p.name, crew: p.crew))) }
+            else { store.show(.preset(PresetDraft(crew: Crew(lead: nil, seats: [])))) }
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
             let p = arg.split(separator: " ").map(String.init)
@@ -285,23 +304,23 @@ package final class Snapshots {
             if let path = p.first { await hostEnv.hideFromAgents(HostEnv.with(hostEnv.hostHidden, path, hide: p.last == "on")) }
         case "host-defaults": await hostEnv.hideFromAgents(nil)
         case "host-try": _ = await hostEnv.tryOnHost(arg)
-        // Team `arg`'s shared context, in its own sheet.
-        case "shared-context": store.editingSharedContext = store.team(arg)?.json
-        // The form for a new Loop in team `arg`.
-        case "loop-new": loops.editingLoop = LoopsStore.blankLoop(arg)
-        // One memory of a team memory, in its sheet: `memory <id>` (its page must have shown).
+        case "shared-context": await store.editSharedContext(of: arg)
+        // A project's switch, as the person flips it in its settings.
+        case "project-switch":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 3 { await store.change(project: p[0]) { $0[p[1]] = .bool(p[2] == "on") } }
+        // A Loop on its project's page, the form for a new one in project `arg`, and the form of one.
+        case "loop": if let l = loops.loops.first(where: { $0["id"].str == arg }) { loops.open(l) }
+        case "loop-new": loops.newLoop(in: arg)
+        case "loop-edit": loops.editingLoop = loops.loops.first { $0["id"].str == arg }
+        // One memory of a project, in its sheet: `memory <id>` (its page must have shown).
         case "memory": memory.editingMemory = memory.memories.values.flatMap { $0["memories"].array }.first { $0["id"].str == arg }
-        // The memory popover of team `team`'s page, as its tile opens it (`memory-panel <team>`), listing only the
-        // memories that need a look as 「需要关注的（N）」 does (`memory-panel <team> attention`); `memory-panel` closes it.
-        case "memory-panel":
-            let p = arg.split(separator: " ").map(String.init)
-            memory.memoryPanel = p.first.map { MemoryPanelPlace(team: $0, onlyAttention: p.dropFirst().first == "attention") }
-        // Consolidate a team memory now, as the button on its page does.
+        // Which memories the page lists: `memory-filter all|attention|<kind> [words]`.
+        case "memory-filter":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            memory.filter = MemoryFilter(part: p.first == "attention" ? .attention : p.first.flatMap { $0 == "all" ? nil : .kind($0) } ?? .all, query: p.count > 1 ? p[1] : "")
+        // Consolidate a project's memory now, as the button on its page does.
         case "consolidate": await memory.consolidate(arg)
-        // A team's own switch, as the person flips it beside what it changes: `team-switch <team> <key> on|off`.
-        case "team-switch":
-            let p = arg.split(separator: " ").map(String.init)
-            if p.count == 3 { await store.setTeamSwitch(p[0], p[1], p[2] == "on") }
         // The library's MCP editor: `mcp-edit new|<name>|recommended:<id> [json]`.
         case "mcp-edit":
             let p = arg.split(separator: " ").map(String.init)
@@ -371,8 +390,7 @@ package final class Snapshots {
             let p = arg.components(separatedBy: "|")
             store.renaming = p[0]
             if p.count == 2 {
-                let owner: Owner = store.chats.contains { $0["id"].str == p[0] } ? .solo : .run
-                await store.rename(p[0], owner: owner, to: p[1])
+                await store.rename(p[0], owner: owner(p[0], store), to: p[1])
             }
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
@@ -392,7 +410,7 @@ package final class Snapshots {
             // The person who ticked 「不再提醒」 is not asked; the setting is put back after.
             let key = "janus.deleteRunNoConfirm", was = UserDefaults.janus.object(forKey: key)
             UserDefaults.janus.set(true, forKey: key)
-            await store.deleteRun(arg)
+            await store.deleteRecord(arg, owner: owner(arg, store), title: arg, project: nil, allowed: .null)
             UserDefaults.janus.set(was, forKey: key)
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
@@ -473,11 +491,10 @@ package final class Snapshots {
                 v.window?.makeFirstResponder(v)
                 v.keyDown(with: e)
             }
-        // An image about to be sent taken out, as the × on its thumbnail does (the goal's, a new
-        // chat's or the steward's composer): `unattach <id>`.
+        // An image about to be sent taken out, as the × on its thumbnail does (the start
+        // page's or the steward's composer): `unattach <id>`.
         case "unattach":
-            teams.goalImages.removeAll { $0.id.uuidString == arg }
-            chats.chatImages.removeAll { $0.id.uuidString == arg }
+            start.images.removeAll { $0.id.uuidString == arg }
             steward.stewardImages.removeAll { $0.id.uuidString == arg }
         // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its
         // picture large.
@@ -589,6 +606,9 @@ package final class Snapshots {
         default: break
         }
     }
+
+    /// Whose record `id` is, as the sidebar lists it.
+    private func owner(_ id: String, _ store: AppStore) -> Owner { store.sidebar.rows.first { $0.id == id }?.owner ?? .run }
 
     /// The first composer of the key window, or of another visible window when the key one has
     /// none: scenarios share the app, and a sheet another one left open (a note, the shared

@@ -410,14 +410,13 @@ package final class AppStore {
             return
         }
         guard owner == .solo ? confirmDeleteChat(title, project: project) : confirmDeleteRun(title) else { return }
-        await removeRun(id, owner, done: owner == .solo ? L.text("已删除对话") : L.text("已删除任务"))
+        await removeRecord(id, owner, done: owner == .solo ? L.text("已删除对话") : L.text("已删除任务"))
     }
 
     /// Delete run or Solo `id` on the server, then let it go everywhere: the open page closes, the
-    /// lists and the inbox are read again and the history forgets it; `done` says so.
-    /// Delete a run or a chat. The server's `note` (where the run's uncommitted changes were kept)
-    /// takes the place of `done`.
-    private func removeRun(_ id: String, _ owner: Owner, done: String) async {
+    /// lists and the inbox are read again and the history forgets it. `done` says so, or the
+    /// server's `note` (where the run's uncommitted changes were kept).
+    private func removeRecord(_ id: String, _ owner: Owner, done: String) async {
         let reply: JSON
         do {
             reply = try await api.send(.delete, owner.path(id))

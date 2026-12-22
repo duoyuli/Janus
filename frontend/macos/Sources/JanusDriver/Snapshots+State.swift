@@ -18,31 +18,30 @@ extension Snapshots {
     func state(_ name: String, stores: AppStores, model: AppModel, dir: String) {
         let store = stores.root
         let steward = stores.steward
-        let chats = stores.chats
+        let start = stores.start
+        let side = stores.sidebar
         let loops = stores.loops
         let memory = stores.memory
         let library = stores.library
         let hostEnv = stores.hostEnv
         let agents = stores.agents
-        let teams = stores.teams
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
         }
-        let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"], "label": JSON(runLabel($0).0), "origin": $0["origin"], "loopId": $0["loopId"]] }) }
-        // Runs as a list draws them: also how many wait in each (the sidebar's number beside a
-        // chat) and the pill a run record shows (`RunRows.label`).
-        let runRows = { (xs: [JSON]) in JSON.array(zip(ids(xs).array, xs).map { row, r in
-            var row = row
-            row["waiting"] = JSON(store.inbox.waiting(run: r["id"].str))
-            row["shown"] = JSON(RunRows.label(r, store: store).0)
-            // Its title as the row draws it: the person's, else its goal or first message.
-            row["title"] = r["title"]
-            row["origin"] = r["origin"]
-            // A chat in a project has the project's name at the row's end.
-            row["project"] = r["project"]
-            return row
-        }) }
+        let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"]] }) }
+        // Records as the sidebar draws them.
+        let records = { (xs: [RecordRow]) in
+            JSON.array(xs.map { ["id": JSON($0.id), "owner": JSON($0.owner.rawValue), "title": JSON($0.title), "label": JSON($0.label.0), "waiting": JSON($0.waiting),
+                                 "time": JSON($0.time), "atWork": JSON($0.atWork), "project": JSON($0.project), "origin": JSON($0.origin?.rawValue),
+                                 "people": JSON.array($0.people.map { JSON($0.name) })] })
+        }
+        let groups = { (xs: [SidebarView.Group]) in
+            JSON.array(xs.map { g in
+                ["id": JSON(g.id), "name": JSON(g.name), "waiting": JSON(g.waiting), "working": JSON(g.working), "more": JSON(g.more), "records": records(g.records),
+                 "loops": g.loops.map { ["count": JSON($0.count), "waiting": JSON($0.waiting), "line": JSON($0.line)] } ?? .null]
+            })
+        }
         var j: JSON = [
             "screen": JSON(store.screen?.driverName), "settings": JSON(store.showingSettings),
             "toast": store.toast.map { JSON($0) } ?? .null,
@@ -54,14 +53,15 @@ extension Snapshots {
             "settingsTab": JSON(store.settingsTab.rawValue),
             // The demonstration over the window, if it shows (`tourState`).
             "tour": tourState(stores),
-            // Which sheet of a team is open: its settings or its shared context.
-            "editingTeam": store.editingTeam?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
+            // The form sheet open, by what it opens on (`AppSheet.id`), and the shared context in it.
+            "sheet": store.sheet.map { JSON($0.id) } ?? .null,
+            "sharedContext": { if case .sharedContext(let d) = store.sheet { JSON(d.text) } else { .null } }(),
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
             "hostEnv": hostEnv.hostEnv.value.map { ["hidden": JSON.array(hostEnv.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
             "hostTry": hostEnv.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
             "pending": entries(store.inbox.pending), "later": entries(store.inbox.later),
-            // The inbox's 「干活中」 group, by run id.
-            "working": JSON.array(store.goalsAtWork.map { $0["id"] }),
+            // The inbox's 「干活中」 group, by record id.
+            "working": JSON.array(store.working.map { JSON($0.id) }),
             "dock": JSON(NSApp.activationPolicy() == .regular),
             // Windows with a sheet on them (`close-sheet` waits for none).
             "sheets": JSON(sheets),
@@ -89,33 +89,43 @@ extension Snapshots {
                              "shown": f.hunks.map { JSON($0.reduce(0) { $0 + $1.lines.count }) } ?? .null]
                         })]
             } ?? .null,
-            "agents": ids(store.agents), "employees": ids(store.employees.map(\.json)), "teams": ids(store.teams.map(\.json)), "runs": ids(store.runs),
+            "agents": ids(store.agents), "employees": ids(store.employees.map(\.json)), 
+            // The projects and the presets as the settings read gave them.
+            "projects": JSON.array(store.projects.map { p in
+                ["id": JSON(p.id), "name": JSON(p.name), "path": JSON(p.path), "who": p.who?.json ?? .null, "whoName": JSON(p.whoName), "sharedContext": JSON(p.sharedContext),
+                 "aboutYou": JSON(p.aboutYou), "readCommits": JSON(p.readCommits), "problems": JSON.array(p.problems.map { JSON($0.text) })]
+            }),
+            "presets": JSON.array(store.presets.map { p in
+                ["id": JSON(p.id), "name": JSON(p.name), "line": JSON(p.line), "crew": p.crew.json, "usedBy": JSON.array(p.usedBy.map { JSON($0) })]
+            }),
+            // The sidebar: how the person keeps it, and what it lists.
+            "sidebar": ["open": JSON(side.open), "grouping": JSON(side.grouping.rawValue), "folded": JSON.array(side.folded.sorted().map { JSON($0) }),
+                        "projects": groups(store.sidebar.projects), "removed": groups(store.sidebar.removed), "byState": groups(store.sidebar.byState),
+                        "loose": records(store.sidebar.loose), "looseMore": JSON(store.sidebar.looseMore),
+                        "cloning": JSON.array(store.sidebar.cloning.map { ["id": JSON($0.id), "name": JSON($0.name), "failed": JSON($0.failed), "line": JSON($0.line), "why": JSON($0.why)] }),
+                        // The groups asked to list everything, with what they read.
+                        "whole": .object(Dictionary(uniqueKeysWithValues: side.whole.map { g, pager in
+                            (switch g { case .project(let id): id; case .loose: "loose" }, records(pager.records))
+                        }))],
             "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.agents.filter {
                 store.envAuth($0["kind"].str, $0["auth"].str)
             }.map { ($0["id"].str, $0["envText"]) })),
             // The open agent editor's environment text, as the person sees it.
             "agentEditorEnv": agents.agentEditorEnv.map(JSON.init) ?? .null,
-            "chats": runRows(store.chats),
             // The run or chat whose title is being edited in place in a list (`RenameField`).
             "renaming": JSON(store.renaming),
-            // The new-chat page as shown: who with, its name and permission mode, the controls
-            // it starts with as labelled, the project
-            // and the server's line and warnings for it, and the recent projects.
-            "newChat": { () -> JSON in
-                let pick = chats.chatPick
-                let (name, permission) = chats.chatLabel(pick)
-                return ["with": JSON(pick.stored), "name": JSON(name), "permission": JSON(permission), "project": JSON(chats.chatProject),
-                        "controls": JSON.array(chats.chatControls.map { JSON($0.label) }),
-                        "line": chats.chatProjectNote?["line"] ?? .null, "warnings": chats.chatProjectNote?["warnings"] ?? .array([]),
-                        "projects": JSON.array(chats.chatProjects.map { $0["name"] }), "draft": JSON(chats.chatDraft)]
-            }(),
-            // Each chat's title as the sidebar has it (its first message; empty before one).
-            "chatTitles": .object(Dictionary(store.chats.map { ($0["id"].str, $0["goal"]) }, uniquingKeysWith: { a, _ in a })),
-            // Every team's Loops as the app shows them: what each is doing and how it reads.
+            // The start page as shown: where and who, what is written, what the server said of it,
+            // and why 「开始」 is off.
+            "start": ["project": JSON(start.project?.id), "who": start.who?.json ?? .null, "whoName": JSON(start.draft?.whoName), "team": start.team?.json ?? .null,
+                      "text": JSON(start.text), "images": JSON.array(start.images.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
+                      "controls": JSON.array((start.draft?.controls ?? []).map { JSON($0.label) }), "place": JSON(start.draft?.place?.line), "carry": JSON(start.carry),
+                      "uncommitted": JSON(start.draft?.uncommitted?.line), "warnings": JSON((start.draft?.warnings ?? [])), "problems": JSON.array((start.draft?.problems ?? []).map { JSON($0.text) }),
+                      "quota": JSON.array((start.draft?.quota ?? []).map { q in ["agent": JSON(q.agent), "instead": JSON(q.instead), "line": JSON(q.line), "swapped": JSON(start.draft?.swap[q.agent])] }),
+                      "hindrance": JSON(start.hindrance)],
+            // Every project's Loops as the app shows them: what each is doing and how it reads.
             "loops": JSON.array(loops.loops.map {
-                ["id": $0["id"], "solo": $0["solo"], "team": $0["team"], "name": $0["name"], "phase": $0["status"]["phase"],
-                 "wakes": $0["status"]["wakes"], "label": JSON(LoopText.phase($0).0),
-                 "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
+                ["id": $0["id"], "solo": $0["solo"], "project": $0["project"], "title": $0["title"], "phase": $0["status"]["phase"], "label": $0["pill"]["text"],
+                 "wakes": $0["status"]["wakes"], "when": JSON(LoopText.when($0)), "to": JSON(LoopText.to($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),
             // The steward's page as the app last read it, and the tab shown.
             "steward": steward.view ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardBackstage": JSON(store.stewardBackstage.rawValue),
@@ -206,8 +216,8 @@ extension Snapshots {
                 ? ["versions": agents.employeeHistory.list.value?["versions"] ?? .null,
                    "opened": agents.employeeHistory.opened.map { _ in agents.employeeHistory.revision.value ?? .null } ?? .null]
                 : .null,
-            // The new-chat page and the team editor list them the same way.
-            "setupLimits": ["clones": JSON(store.maxClones), "leadClones": JSON(store.cloneLimit(lead: true)), "sharedContext": JSON(store.sharedContextLimit)],
+            // What the server allows a team and a shared context.
+            "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
                 ["group": g["group"], "title": g["title"], "employees": g["employees"]]
             }),
@@ -225,28 +235,19 @@ extension Snapshots {
             "avatars": .object(model.services.avatars.images.mapValues { img in
                 JSON(img.representations.first.map { $0.pixelsWide } ?? 0)
             }),
-            // The memory popover where it is open: whether its window is on screen, the link that
-            // filters it, and the memories it lists, each with what its row shows.
-            "memoryPanel": memory.memoryPanel.map { p -> JSON in
-                let memories = memory.memoryList(of: p.team)
-                let attention = memories.filter(MemoryText.needsAttention).count
-                return ["team": JSON(p.team), "onlyAttention": JSON(p.onlyAttention),
-                        "shown": JSON(NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }),
-                        "filter": attention > 0 ? JSON(MemoryPanel.filterLabel(attention: attention, onlyAttention: p.onlyAttention)) : .null,
-                        "listed": JSON.array(MemoryPanel.listed(memories, onlyAttention: p.onlyAttention).map {
-                            ["id": $0["id"], "usage": $0["usage"], "attention": JSON(MemoryText.needsAttention($0) ? $0["attentionLabel"].str : ""),
-                             "attentionTone": JSON(MemoryText.attentionTone($0).rawValue)]
-                        })]
-            } ?? .null,
-            // Each team memory as its page shows it: the memories (kind, title, the
+            // The memories the open project's memory page lists, filtered as the person left it.
+            "memoryListed": {
+                guard case .memory(let project) = store.screen else { return .null }
+                return JSON.array(memory.filter.listed(memory.memoryList(of: project)).map { $0["id"] })
+            }(),
+            // Each project's memory as its page shows it: the memories (kind, title, the
             // line under them, the lines beside them, how often found and why one needs a look), the memories a consolidation took out, and
-            // the consolidation, by team.
+            // the consolidation, by project.
             "memories": .object(memory.memories.mapValues { m in
                 ["memories": JSON.array(m["memories"].array.map {
-                    ["id": $0["id"], "kind": $0["kindLabel"], "tone": JSON(MemoryText.tone($0).rawValue), "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
+                    ["id": $0["id"], "kind": $0["kindLabel"], "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
                      "facts": JSON.array(MemoryText.facts($0).map(JSON.init)), "usage": $0["usage"],
-                     "attention": JSON(MemoryText.needsAttention($0) ? $0["attentionLabel"].str : ""),
-                     "attentionTone": JSON(MemoryText.attentionTone($0).rawValue)]
+                     "attention": $0["attentionLabel"]]
                  }),
                  "takenOut": JSON.array(m["takenOut"].array.map { $0["id"] }),
                  "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["solo"],
@@ -256,43 +257,10 @@ extension Snapshots {
             // What each consolidation page shown lists: the memories it changed (what it did,
             // whether still so), whether it can be undone and what undoing it did.
             "consolidationChanges": .object(memory.consolidationChanges.mapValues { d in
-                ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "tone": JSON(MemoryText.didTone($0).rawValue), "still": $0["still"]] }),
+                ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "still": $0["still"]] }),
                  "canUndo": d["canUndo"], "undone": d["undone"]]
             }),
             "editingMemory": memory.editingMemory?["id"] ?? .null,
-            // Whether each team's consolidations read its repository's commits, as its switch shows.
-            "readCommits": .object(Dictionary(uniqueKeysWithValues: store.teams.map { ($0.id, JSON($0.json["readCommits"].truthy)) })),
-            // The run records each team page read, by team.
-            "histories": .object(teams.histories.mapValues { runRows($0.runs) }),
-            // Each team's count in the sidebar (its goals' and its Loops' open items).
-            "sidebar": .object(Dictionary(uniqueKeysWithValues: store.teams.map { team in
-                (team.id, JSON(store.inbox.waiting(team: team.id)))
-            })),
-            // The open team page as shown: what waits on the person, one row per goal or
-            // Loop, and the run records listed below it (those waiting are not listed again).
-            "home": {
-                guard case .home(let id) = store.screen, let w = store.team(id) else { return .null }
-                let waiting = WaitingRow.rows(in: w, store: store, loops: loops)
-                let hidden = Set(waiting.map(\.id))
-                let knowledge = HomeView.knowledge(w, memory: memory)
-                let rows: [JSON] = waiting.map { w -> JSON in
-                    let loop: JSON = w.loop?["id"] ?? .null
-                    return ["run": JSON(w.id), "loop": loop, "title": JSON(w.title), "label": JSON(w.label), "items": JSON(w.entries.count)]
-                }
-                let history: [JSON] = teams.histories[id]?.runs ?? []
-                let records: [JSON] = history.filter { !hidden.contains($0["id"].str) }.map { $0["id"] }
-                let loops: [JSON] = loops.loops(of: id).map { $0["id"] }
-                let focused = NSApp.windows.contains { $0.firstResponder is ComposerField.TextView && $0.isVisible && $0.canBecomeMain }
-                var home: [String: JSON] = ["waiting": JSON.array(rows), "records": JSON.array(records)]
-                // What the three tiles beside the name say, the Loops in the order of their
-                // column, and whether the goal box has the keyboard.
-                home["sharedContext"] = JSON(knowledge.sharedContext)
-                home["memory"] = JSON(knowledge.memory)
-                home["aboutYou"] = JSON(knowledge.aboutYou)
-                home["loops"] = JSON.array(loops)
-                home["goalFocused"] = JSON(focused)
-                return .object(home)
-            }(),
             // Each Agent card's runtime line as the settings page shows it
             // (docs/architecture/20261031-runtimes.md#api_shape): what the server says, the
             // state word the line derives, what its version menu holds, and — for a failed
@@ -476,7 +444,7 @@ extension Snapshots {
                     ] as JSON)
                 })),
                 "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.latestDelivery != nil),
-                "goal": JSON(s.run.goal), "queueLabel": JSON(runLabel(r.runJSON).0),
+                "goal": JSON(s.run.goal), 
                 "accepted": JSON(s.latestDelivery?.accepted != nil), "events": JSON(r.replay ?? r.lastSeq),
                 // The delivery under review as its card shows it (docs/architecture/20261206-macos_run_page.md#review).
                 "review": s.latestDelivery.map { res -> JSON in
@@ -606,17 +574,20 @@ extension Snapshots {
 }
 
 extension Screen {
-    /// The page as `open` names it (`inbox`, `home:<team>`, `run:<id>`, `solo:<id>`), for `state`:
+    /// The page as `open` names it (`inbox`, `project:<id>`, `run:<id>`, `solo:<id>`), for `state`:
     /// the same whatever the app's module and types are called.
     var driverName: String {
         switch self {
+        case .start(.anywhere): "start"
+        case .start(.loose): "start:loose"
+        case .start(.project(let id)): "start:\(id)"
         case .inbox: "inbox"
-        case .newChat: "new-chat"
         case .steward: "steward"
-        case .home(let team): "home:\(team)"
+        case .project(let id): "project:\(id)"
+        case .loops(let id): "loops:\(id)"
+        case .memory(let id): "memory:\(id)"
         case .run(let id): "run:\(id)"
         case .solo(let id): "solo:\(id)"
-        case .newTeam: "new-team"
         }
     }
 }
