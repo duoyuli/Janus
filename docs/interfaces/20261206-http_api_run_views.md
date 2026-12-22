@@ -63,7 +63,7 @@
 ### Run、子任务和等你处理的事
 
 - `run.goal` 是创建时的目标；`run.goalNow` 是用户之后给负责人的新目标（`goal` 操作，或直接发给负责人的 `/goal …` 消息），取最新的一个、去掉命令，没有时为 `null`。
-- `run.error`、子任务的 `error` 和每次尝试的 `error` 是失败的原话；同级的 `problem` 是读好的 [Problem](20261031-http_api.md#errors)（`RunWords::problems`）：Agent 没登录、额度用完这类认得出的，标题点名是哪个数字员工，按钮去「设置 › 数字员工和团队」；认不出的用原话第一行做标题。Run 失败、子任务和尝试有原话时才有，其余为 `null`。客户端显示 `problem`。
+- `run.error`、子任务的 `error` 和每次尝试的 `error` 是失败的原话；同级的 `problem` 是读好的 [Problem](20261031-http_api.md#errors)（`RunWords::problems`）：Agent 没登录、额度用完这类认得出的，标题点名是哪个数字员工，按钮去「设置 › Agent」；认不出的用原话第一行做标题。Run 失败、子任务和尝试有原话时才有，其余为 `null`。客户端显示 `problem`。
 - `subtasks` 按负责人放上看板的顺序；`status` 除了调度器的 7 个状态，还有只用于显示的 `ready`、`assigned`、`verifying`、`verification_failed`、`waiting_for_input`、`waiting_for_approval`。
 - `subtasks` 的每一项和其中 `attempts` 的每一项带 `pill`：它的状态按 `lang` 写的文字和色调（`{text, tone}`，`backend/crates/janus-view/src/words.rs` 的 `subtask_pill`、`attempt_pill`），客户端照着画，不自己按 `status` 配词和颜色。试过不止一次的子任务另带 `attemptLabel`：它在第几次尝试，按 `lang` 写好（「第 2 次尝试」，`words.rs` 的 `attempt_label`）；只试过一次或还没开始时不带。
 - `inbox` 是这个 Run 里等人处理的请求：`question`、`approval`、`input` 带 `key`（回答时用），`session` 是某个会话这一轮结束、等用户回话（`subtask`，或子任务之外的 `member`），另带它所在对话的键 `session`（`subtask:<id>` 或 `member:<id>`）。
@@ -95,7 +95,7 @@
 
 - 团队动态（`backend/crates/janus-view/src/feed.rs`）每条是 `{seq, ts, kind, by, subtask, other, group, title, text, lines, meta, subtasks, key, settled, n, you, tone}`，文字都按 `lang` 写好：`kind` 是 `dispatch`（负责人派出子任务，`subtasks` 每项是 `{id, scope}`，`scope` 是「负责 … · 依赖 …」或「独立验证 …」）、`start`（一次尝试开始，`text` 写谁开始、第几次、收到谁的交接）、`result`（交了结果或验证判定，`title` 是「交了结果」「验证通过 T2」等，`text` 是总结，`meta` 是「验收 3/3 · 测试 2 条」，`lines` 是交接、风险和对不上的地方，验证的每条 check 在 `checks` 的同一个 `seq`）、`failed`、`rework`（负责人返工，`title` 写按谁的意见）、`lead`（负责人取消、修订结论或自己接受结果）、`conflict`、`stuck`（可能卡住、等的上游失败了）、`note`（协作者在看板上写的进展和备注，`title` 是哪一种）、`question`（协作者问负责人、提议拆分）、`message`（你或负责人发给协作者的话、对提问的回答）、`ask`（等你处理的提问、审批和表单，`key` 是 `cards` 里那张卡片；不再等你时 `settled` 写怎样了结的）、`delivery`（第 `n` 次交付，`text` 是结论的第一行）。`by` 是成员 id、`user` 或 `janus`；`subtask` 是它说的子任务，冲突另有 `other`；`group` 为真的也插进和负责人的对话（派工、开工、结果、返工、冲突、卡住、你发的话、等你处理的和交付），其余只在子任务的话题里；`you` 是它现在在等你（还开着的 `ask`、等你验收的那次交付）；`tone` 是卡片边框的颜色。
 - `feed` 是对话旁边的东西：`topics` 按子任务 id 给出每个话题的团队动态（和它有关的全部，冲突两边的话题都有），`mentions` 是负责人对话里等你处理的消息的行 `id`，「@你」按顺序跳过去。
-- `capsule` 是运行卡片的状态胶囊 `{text, tone}`（`tone`：`gray`、`blue`、`green`、`amber`、`red`、`violet`）；`members` 按团队快照的顺序给出每个成员一行 `{id, name, displayInitials, setup, lead, left, phase, pill, line, beat, stats, progress}`：`name` 是快照里的名字，`displayInitials` 是头像上的文字（规则同数字员工的 `displayInitials`），`left` 只在他[离开了队伍](../domains/20261031-run_lifecycle.md#crew_change)时有（`true`），这时排在最后，`pill` 是「已离开」，`setup` 是它怎样运行的一行（Agent、模型或「默认模型」、推理强度、权限模式或「Agent 没有权限模式」），没有进行中子任务的协作者 `phase` 是 `idle`，`pill` 是 `phase` 按 `lang` 写的文字和色调（`{text, tone}`），`line` 是在做什么或下一步等什么，`beat` 是干活时最新事件的时刻，`stats` 是协作者本次的首次通过率，`progress` 是进行中子任务报告的进度。
+- `capsule` 是运行卡片的状态胶囊 `{text, tone}`（`tone`：`gray`、`blue`、`green`、`amber`、`red`、`violet`）；`members` 按成员快照的顺序给出每个成员一行 `{id, name, displayInitials, setup, lead, left, phase, pill, line, beat, stats, progress}`：`name` 是快照里的名字，`displayInitials` 是头像上的文字（规则同数字员工的 `displayInitials`），`left` 只在他[离开了队伍](../domains/20261031-run_lifecycle.md#crew_change)时有（`true`），这时排在最后，`pill` 是「已离开」，`setup` 是它怎样运行的一行（Agent、模型或「默认模型」、推理强度、权限模式或「Agent 没有权限模式」），没有进行中子任务的协作者 `phase` 是 `idle`，`pill` 是 `phase` 按 `lang` 写的文字和色调（`{text, tone}`），`line` 是在做什么或下一步等什么，`beat` 是干活时最新事件的时刻，`stats` 是协作者本次的首次通过率，`progress` 是进行中子任务报告的进度。
 
 <a id="run_view_timeline"></a>
 ### 时间线
@@ -104,7 +104,7 @@
 
 - `from`、`to` 是横轴的两头。进行中时 `to` 比现在多留一成，最短两分半；结束后停在最后一段的末尾。`now` 是现在（回放时是那个位置的时刻），没有人会再动时为 `null`。客户端在两次读取之间自己把「现在」往后推，推过 `to` 时画在 `to`。
 - `line` 是标题旁那句：「3 个人同时在做」「小研 在做，1 个人在等你」「已暂停」，结束后是「3 个人一共做了 12 分钟」（几个人同时做的时间只算一遍）。`ticks` 是刻度，每个 `{at, label}`，`label` 是从开始算起的时间。
-- `tracks` 按团队快照的顺序，每个成员一行，分身各一行，负责人在最前，没做过事的成员也有一行（`segments` 为空）。`person` 是头像要的东西，`avatar` 是数字员工现在的头像，数字员工删掉后为空；`kind` 是它的 Agent 类型。
+- `tracks` 按成员快照的顺序，每个成员一行，分身各一行，负责人在最前，没做过事的成员也有一行（`segments` 为空）。`person` 是头像要的东西，`avatar` 是数字员工现在的头像，数字员工删掉后为空；`kind` 是它的 Agent 类型。
 - 段是 `{subtask, attempt, title, startedAt, endedAt, state, pill}`，还在继续的 `endedAt` 为 `null`。`state` 是 `working`、`waiting`、`done`、`failed`、`cancelled`（用户停止，或负责人不要了）、`interrupted`（随服务或任务断掉）；`pill` 是它按 `lang` 写的文字和色调，等待的写明在等什么。
 - 协作者的段来自它的尝试。等审批、等输入、等回答、你接管后等你的消息、等负责人回答时，尝试从那里切开，中间是 `waiting`；切开前的一截是 `done`，尝试最后怎样结束写在最后一截上。尝试开始前等空位也是 `waiting`，`attempt` 为 `null`。
 - 负责人的段来自它的轮次，`subtask`、`attempt` 为 `null`，`title` 是「规划」「看结果」「收尾」「自己做」（没有派子任务）「处理你的消息」「处理合并」。它在 `wait` 里、或一轮结束后等看板叫醒时不画，`wait` 返回后真的做了什么才从返回那一刻起画。「收尾」和「自己做」到交付时才知道，交付后改写这一轮的段。
@@ -135,7 +135,7 @@
 { "rows": [{ "label": "/review", "detail": "审查改动 · 参数：要审查什么", "group": "Agent 命令", "source": "agent", "from": "Agent", "completion": "/review " }], "ghost": null, "note": null, "blocked": null, "janus": null }
 ```
 
-- 草稿以 `/` 开头、还没有空白时，`rows` 是这个会话的 Agent 提供的斜杠命令，按来源分组（`source`：`agent` 是 Agent 自己的命令，`skill` 是它作为命令提供的 Skill，`janus` 是 Janus 自己的 `/janus:mcp` 和 `/janus:skills`，这两行带 `janus`：`mcp` 或 `skills`），每行的 `from` 是名字后面的灰字。Janus 命令总在，和 Agent 同名的命令（Agent 的 `/mcp`）各自列出，`/mcp`、`/skills` 也能匹配到它们。组内按 Lody 的六档排序，每组最多 30 条；最匹配的一条所在的组排在前面，只输入 `/` 时按 `agent`、`skill`、`janus` 的顺序；有两组以上时各组第一行带 `group`。最后一个词以 `@` 开头时，`rows` 是工作目录中路径包含后面那段的文件（Git 跟踪的和未被忽略的未跟踪文件，文件名以那段开头的在前），最多 8 个。工作目录的文件清单（`git ls-files`，连同每个路径的小写形式）在服务里留 3 秒（`Sessions` 的 `files`，`acp::updates::FileIndex`），边打字边问时不再每次列一遍整个仓库（5 万个文件：首次约 39 毫秒，之后约 1 毫秒）；列的时候不占着别的团队，也不占着这个 Run 的视图（只在取 Agent 的命令时用一下），列失败的不留。其他草稿没有建议。
+- 草稿以 `/` 开头、还没有空白时，`rows` 是这个会话的 Agent 提供的斜杠命令，按来源分组（`source`：`agent` 是 Agent 自己的命令，`skill` 是它作为命令提供的 Skill，`janus` 是 Janus 自己的 `/janus:mcp` 和 `/janus:skills`，这两行带 `janus`：`mcp` 或 `skills`），每行的 `from` 是名字后面的灰字。Janus 命令总在，和 Agent 同名的命令（Agent 的 `/mcp`）各自列出，`/mcp`、`/skills` 也能匹配到它们。组内按 Lody 的六档排序，每组最多 30 条；最匹配的一条所在的组排在前面，只输入 `/` 时按 `agent`、`skill`、`janus` 的顺序；有两组以上时各组第一行带 `group`。最后一个词以 `@` 开头时，`rows` 是工作目录中路径包含后面那段的文件（Git 跟踪的和未被忽略的未跟踪文件，文件名以那段开头的在前），最多 8 个。工作目录的文件清单（`git ls-files`，连同每个路径的小写形式）在服务里留 3 秒（`Sessions` 的 `files`，`acp::updates::FileIndex`），边打字边问时不再每次列一遍整个仓库（5 万个文件：首次约 39 毫秒，之后约 1 毫秒）；列的时候不占着别的任务和对话，也不占着这个 Run 的视图（只在取 Agent 的命令时用一下），列失败的不留。其他草稿没有建议。
 - `completion` 是选中这一行后的草稿，客户端直接换上。
 - `ghost` 是草稿正好是选中的命令加一个空格（`/review `）时，这个命令还要的参数提示。
 - 命令是这个会话最新的 `session.commands`。`note` 是列表上方的一行说明，命令不是开着的会话自己的时候才有：会话已关闭时用它上一次的命令（「上次会话的命令，接上后可能有变」）；这个会话还没给过命令时，用同一个 Agent 在本机任何 Run 里最近一次给的（「这个 Agent 上次会话的命令，会话打开后可能有变」）。`blocked` 是草稿发不出去的原因：以 `/` 开头、读得出命令（`/Users/...` 这样的路径不算），但名字不在命令里，客户端写在输入框下并禁用发送；没有命令时为 `null`。`janus` 是草稿整个就是一条 Janus 命令（后面可以有空格）时它是哪条，客户端打开它显示的内容（见[会话的资源](#run_resources)），什么都不发给 Agent。Run 不存在时返回 404。

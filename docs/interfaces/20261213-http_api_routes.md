@@ -69,7 +69,7 @@
 | POST | `/api/agents/{id}/quota/clear` | 额度已经好了：清掉 Agent 的 `outOfQuotaAt`，返回保存后的 Agent；Agent 不存在返回 404。见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
 | POST | `/api/agents/{id}/login` | 启动 Codex 的 ChatGPT 账号登录；登录结束、本机有了账号凭据时，服务接着开始配置检查 |
 | GET | `/api/employees/stats?lang=` | 最近的 Run 中各数字员工的子任务统计，见[数字员工的执行统计](../domains/20261031-agents_and_employees.md#employee_stats) |
-| POST | `/api/projects/{id}/shared-context/draft` | 打开共享资料时的草稿：请求体 `{lines}`（负责人的建议或一条记忆），返回 `{text, limit}`，`text` 是保存的共享资料末尾加上这些行（每行一个 `- `），还没保存；`limit` 是共享资料的字数上限。Mac 和 Web 采纳建议、把记忆加入共享资料时都用它 |
+| POST | `/api/projects/{id}/shared-context/draft` | 打开共享资料时的草稿：请求体 `{lines}`（负责人的建议或一条记忆），返回 `{text, limit}`，`text` 是保存的共享资料末尾加上这些行（每行一个 `- `），还没保存；`limit` 是共享资料的字数上限。采纳建议、把记忆加入共享资料时都用它 |
 
 <a id="routes_library"></a>
 ### 运行组件和资源库

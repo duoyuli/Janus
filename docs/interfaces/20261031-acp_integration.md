@@ -1,6 +1,6 @@
 # ACP 集成
 
-本文说明 Janus 作为 ACP 客户端，怎样与运行组件子进程通信：传输方式、使用的方法、`_meta` 扩展、会话设置和用户请求的回复格式。Agent 类型和权限模式的业务规则见 [Agent、数字员工与团队](../domains/20261031-agents_and_employees.md)。
+本文说明 Janus 作为 ACP 客户端，怎样与运行组件子进程通信：传输方式、使用的方法、`_meta` 扩展、会话设置和用户请求的回复格式。Agent 类型和权限模式的业务规则见 [Agent、数字员工、项目与团队](../domains/20261031-agents_and_employees.md)。
 
 ## 导航
 
@@ -141,7 +141,7 @@ Grok：
 
 一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于各轮提示：
 
-1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理项目记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写记忆的会话（负责人、协作者、值班）在说明末尾接项目记忆一节（`memory_section`）。对话没有这一段。这一段和之前的对话由持有者给出（目标 Run 的 `Runs::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
+1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理项目记忆的会话是整理说明（`consolidation_collaboration`）。能写记忆的会话（负责人、协作者、值班）在说明末尾接项目记忆一节（`memory_section`）。项目里的对话没有协作机制要说，这一段只有共享资料和项目记忆一节；临时对话没有这一段。这一段和之前的对话由持有者给出（目标 Run 的 `Runs::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
 2. **关于你**：Wiki「我」页的「做事的方式」「偏好」两节的快照，对话和团队的会话都带，用户关掉时不带，见[管家的 Wiki：关于你](../domains/20261206-steward_wiki.md#about_you)。它由持有者给出（`Conversant::about_you`，负责人和协作者的会话在 `lead_goal`、`attempt` 里取）。
 3. **之前的对话**：对话、值班和整理新开会话时的最近对话（`said_so_far`）。
 4. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。整理项目记忆的会话只带 Provider 的自定义提示词，不带数字员工的指令，见[整理](../domains/20261123-project_memory.md#consolidation)。
@@ -161,7 +161,7 @@ Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语
 | Grok | 系统提示 | `session/new` 的 `_meta.rules` |
 | Codex | 开发者指令 | 运行组件启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个运行组件进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)） |
 
-Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作说明（`channel` 为 `collaboration`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作说明」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。带了「关于你」的会话另记一条（`channel` 为 `about_you`，标为「关于你」，带「我」页的提交和条数）。
+Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。有 Janus 说明的会话记两条：协作说明（`channel` 为 `collaboration`，负责人说明、协作约定、值班说明或整理说明，会话页标为「团队协作说明」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。临时对话没有前一条；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。带了「关于你」的会话另记一条（`channel` 为 `about_you`，标为「关于你」，带「我」页的提交和条数）。
 
 <a id="reload_system_layer"></a>
 ### 恢复会话时的系统层
@@ -334,7 +334,7 @@ Janus 为 Claude Code 设置 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`：Janus �
 
 负责人的进程另外设三项，让一次 `janus.wait` 能挂到 30 分钟（[`wait`](20261031-board_mcp.md#wait)）：`MCP_TOOL_TIMEOUT=2400000`（一次 MCP 调用的上限，默认 60 秒），`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`（不按没有输出判超时），`BUN_CONFIG_HTTP_IDLE_TIMEOUT=2400`（HTTP 连接的空闲上限，默认 300 秒）。协作者和对话不设，它们的 MCP 调用仍是 60 秒。三项来自 `Goal::board_wait`，替换 Agent 上填写的同名变量。
 
-Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；团队的知识放在[项目记忆](../domains/20261123-project_memory.md#native_memory)里。
+Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；项目的知识放在[项目记忆](../domains/20261123-project_memory.md#native_memory)里。
 
 官方 Claude Code 运行组件不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `member.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
 
