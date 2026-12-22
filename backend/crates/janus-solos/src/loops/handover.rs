@@ -24,23 +24,12 @@ impl Solos {
     /// reads who watches now.
     // @project-doc docs/domains/20261121-loops.md#handing_over
     pub(super) async fn hand_over(self: &Arc<Self>, was: &LoopDef, def: &LoopDef) -> Result<()> {
-        self.hold_wakes(was)?;
-        let handed = self.open_anew(was, def).await;
-        let pending = {
-            let mut timers = self.loops.timers.lock().unwrap();
-            timers.get_mut(&def.id).and_then(|t| {
-                t.free();
-                t.pending.take()
-            })
-        };
-        if let Some(reason) = pending {
-            self.wake_loop_later(&def.id, reason);
-        }
-        handed
+        let _held = self.hold_wakes(was)?;
+        self.open_anew(was, def).await
     }
 
-    /// Take Loop `def`'s wake without waking it, so none starts until it is let go.
-    fn hold_wakes(&self, def: &LoopDef) -> Result<()> {
+    /// Take Loop `def`'s wake without waking it, so none starts until what this returns is dropped.
+    fn hold_wakes(&self, def: &LoopDef) -> Result<HeldWakes<'_>> {
         let talking = self.solo(&def.solo).is_some_and(|s| s.hub.st.lock().unwrap().main.in_turn());
         let mut timers = self.loops.timers.lock().unwrap();
         let t = timers.entry(def.id.clone()).or_default();
@@ -48,7 +37,7 @@ impl Solos {
             bail!("值班正在干活，等它这次干完再改谁来值班、发现之后交给谁");
         }
         t.wake = Some(Wake::default());
-        Ok(())
+        Ok(HeldWakes { solos: self, id: def.id.clone() })
     }
 
     /// Finish the session of Loop `was` and leave the next to open as `def` says, saved with it:
@@ -168,6 +157,26 @@ impl Solos {
         self.sessions.bundle_members(&dirs, std::slice::from_ref(&member), lang)?;
         row.snapshot["members"] = json!([member]);
         self.k.db.set_solo_snapshot(&row.id, &row.snapshot)
+    }
+}
+
+/// A Loop's wakes held while it is handed over (`Solos::hold_wakes`). Let go when dropped, also when
+/// the request that asked for it is gone half way (its connection closed): one that came meanwhile
+/// starts then.
+struct HeldWakes<'a> {
+    solos: &'a Solos,
+    id: String,
+}
+
+impl Drop for HeldWakes<'_> {
+    fn drop(&mut self) {
+        let pending = self.solos.loops.timers.lock().unwrap().get_mut(&self.id).and_then(|t| {
+            t.free();
+            t.pending.take()
+        });
+        if let Some(reason) = pending {
+            self.solos.wake_loop_later(&self.id, reason);
+        }
     }
 }
 

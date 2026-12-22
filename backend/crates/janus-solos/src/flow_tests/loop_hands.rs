@@ -321,6 +321,24 @@ async fn a_wake_that_waited_for_a_hand_over_is_the_new_watchers() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The request that hands a Loop over is gone half way, as when the app quits: the Loop stays as it
+/// was and wakes again, also for what came meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hand_over_given_up_half_way_lets_the_loop_wake() {
+    let h = harness("loops-hand-over-gone", &[("lead", false), ("m1", false)], json!({}));
+    let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI", "to": null })).await;
+    // It stops where the chats and Loops open and close one at a time.
+    let turn = h.solos.registry.revival().await;
+    let input = loop_input(&h.solos, json!({ "prompt": "看看 CI", "to": null, "by": { "employee": "m1" } }));
+    let gone = tokio::time::timeout(Duration::from_secs(2), h.solos.update_loop(&id, input)).await;
+    assert!(gone.is_err(), "it was still at it");
+    drop(turn);
+    assert_eq!(h.solos.loop_def(&id).unwrap().by.id(), "lead", "nothing changed");
+    h.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    wait_until(&h.solos, &solo, "it wakes", |e| count(e, "loop.slept") == 2).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// What the app sends is refused when it leaves out or misnames something, or names someone who is
 /// not there; nothing is kept of it.
 #[tokio::test(flavor = "multi_thread")]
