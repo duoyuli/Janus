@@ -127,10 +127,10 @@ FILES = {
     "H1": {"docs/onboarding.md": "# Onboarding\n\nStart with the [handbook](https://example.com/handbook).\n"},
     "S1": {"config/flags.yaml": "checkout_v2:\n  rollout: 5\n"},
 }
-TOKENS = {"T1": 38400, "T2": 52100, "T3": 41700, "V1": 29300, "H1": 12800, "H2": 9400, "S1": 17600}
-CONTEXT = {"T1": 41000, "T2": 58000, "T3": 36000, "V1": 47000, "H1": 22000, "H2": 19000, "S1": 26000}
-COST = {"T1": 0.21, "T2": 0.29, "T3": 0.23, "V1": 0.16, "H1": 0.07, "H2": 0.05, "S1": 0.1}
-SECONDS = {"T1": 34, "T2": 46, "T3": 26, "V1": 30}
+TOKENS = {"T1": 38400, "T2": 52100, "T3": 41700, "C1": 29300, "C2": 11200, "C3": 24600, "H1": 12800, "H2": 9400, "S1": 17600}
+CONTEXT = {"T1": 41000, "T2": 58000, "T3": 36000, "C1": 47000, "C2": 21000, "C3": 39000, "H1": 22000, "H2": 19000, "S1": 26000}
+COST = {"T1": 0.21, "T2": 0.29, "T3": 0.23, "C1": 0.16, "C2": 0.06, "C3": 0.13, "H1": 0.07, "H2": 0.05, "S1": 0.1}
+SECONDS = {"T1": 34, "T2": 46, "T3": 26, "C1": 30}
 
 TEXTS = {
     "en": {
@@ -140,31 +140,28 @@ TEXTS = {
         "employees": {
             "zhang-yiming": ("Zhang Yiming", "Lead: breaks the goal down, sequences and assigns the work, tracks progress and risk, delivers"),
             "qiu-bojun": ("Qiu Bojun", "Designs, writes code, fixes bugs and adds tests; code and configuration changes go here"),
-            "lei-jun": ("Lei Jun", "Designs and runs tests and independently verifies others' changes; reads, never edits, while verifying"),
+            "lei-jun": ("Lei Jun", "Designs and runs tests and looks for what is wrong with others' changes; reads, never edits, while at it"),
         },
         "shared_context": "Python 3.12 with pytest. Money is Decimal, never float. Public API changes need an entry in docs/api.md.",
         "old_goal": "Fix rounding in tax totals",
         "old_report": "## Conclusion\nTax totals now round half-up per line before summing; the three invoices from the bug report come out right.",
         "goal": "Add CSV export for invoices, with tests and API docs",
         "report": ("## Conclusion\nInvoices can now be exported as CSV: `GET /invoices/export` streams the file, with tests and API docs. "
-                   "Lei Jun verified it independently on the result.\n\n"
+                   "Lei Jun looked for what is wrong with it and found one error, fixed before this delivery.\n\n"
                    "## What was done\n\n- **T1** Qiu Bojun added the CSV serializer in `ledger/export.py`, with unit tests.\n"
                    "- **T2** Qiu Bojun exposed `GET /invoices/export`; it streams rows and rejects oversized ranges with 422.\n"
                    "- **T3** Qiu Bojun documented the endpoint and added a changelog entry.\n"
-                   "- **V1** Lei Jun ran the full suite and checked a real export against the database.\n"),
+                   "- **Critique** Lei Jun checked a real export against the database: it sent invoices without the last day of the range. Fixed in T2.\n"),
         "subtasks": [
             {"id": "T1", "title": "CSV serializer for invoices", "member": "qiu-bojun-1", "owns": ["ledger/export.py", "tests/test_export.py"],
              "description": "Add ledger/export.py that turns invoices into CSV rows, as a generator so the endpoint can stream it.",
              "accept": ["Amounts keep two decimals and the currency code", "Fields with commas, quotes or newlines are escaped"]},
-            {"id": "T2", "title": "GET /invoices/export endpoint", "member": "qiu-bojun-1", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
+            {"id": "T2", "title": "GET /invoices/export endpoint", "member": "qiu-bojun-1", "deps": ["T1"], "critique": True, "owns": ["ledger/api.py", "tests/test_api.py"],
              "description": "Expose the export over HTTP for a date range. Stream it; refuse ranges that are too large.",
              "accept": ["Rows are streamed, not collected in memory", "Ranges over 10,000 rows are rejected with 422"]},
             {"id": "T3", "title": "API docs and changelog", "member": "qiu-bojun-1", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
              "description": "Document the new endpoint in docs/api.md and add a changelog entry.",
              "accept": ["docs/api.md lists the parameters, the columns and the 422 error", "CHANGELOG.md has an entry under Unreleased"]},
-            {"id": "V1", "title": "Independent verification of the export", "member": "lei-jun", "verifies": "T2",
-             "description": "Verify the export on your own: run the suite and check a real export against the data.",
-             "accept": ["The full test suite passes", "An exported file has the right columns and amounts"]},
         ],
         "results": {
             "T1": {"thought": "The endpoint will stream, so this should be a generator over the csv module rather than one big string.",
@@ -189,13 +186,16 @@ TEXTS = {
                               {"method": "command", "evidence": "git diff --stat CHANGELOG.md: 1 insertion under Unreleased"}],
                    "evidence": ["markdownlint docs/api.md: no issues"],
                    "command": "markdownlint docs/api.md CHANGELOG.md"},
-            "V1": {"thought": "Run everything from a clean checkout, then compare a real export with the database.",
+        },
+        # The critiques of the main run, by round: C1 and C2 of the endpoint, C3 of the whole result.
+        "critiques": {
+            "C1": {"thought": "Run everything from a clean checkout, then compare a real export with the database.",
                    "plan": ["Run the full suite", "Export October from a seeded database", "Compare with the rows in the database"],
-                   "summary": "Verified independently: the suite passes and an export of October matches the database row for row.", "verdict": "approved",
-                   "checks": [{"method": "test", "evidence": "pytest -q: 41 passed in 3.2s"},
-                              {"method": "command", "evidence": "curl -s 'localhost:8000/invoices/export?start=2026-10-01&end=2026-10-31' | head -3: header plus INV-2031 1280.00 EUR and INV-2032 96.50 EUR, as in the database"}],
-                   "evidence": ["pytest -q: 41 passed in 3.2s"],
-                   "command": "pytest -q"},
+                   "command": "pytest -q", "output": "41 passed in 3.2s",
+                   "found": [{"subtask": "T2", "what": "The last day of the range is left out: an export of October has no invoice from the 31st.",
+                              "basis": "curl -s 'localhost:8000/invoices/export?start=2026-10-01&end=2026-10-31' | wc -l prints 211; the database has 218 invoices in October, 7 of them issued on the 31st."}]},
+            "C2": {"command": "pytest -q", "output": "42 passed in 3.3s"},
+            "C3": {"command": "pytest -q", "output": "42 passed in 3.3s"},
         },
         "memories": [
             {"kind": "howto", "title": "Running the tests", "hook": "uv run pytest -q; API tests need LEDGER_DB=:memory:", "body": "Run `uv run pytest -q`. The API tests read `LEDGER_DB`; set it to `:memory:`."},
@@ -223,13 +223,13 @@ TEXTS = {
         "hand_subtasks": [
             {"id": "H1", "title": "Fix broken links", "member": "qiu-bojun-1", "owns": ["docs/onboarding.md"],
              "description": "Find and fix the broken links in docs/onboarding.md.", "accept": ["The link checker reports no broken links"]},
-            {"id": "H2", "title": "Verify the links", "member": "lei-jun", "verifies": "H1",
+            {"id": "H2", "title": "Check the links", "member": "lei-jun", "deps": ["H1"],
              "description": "Check every link in the guide yourself.", "accept": ["Every link in the guide resolves"]},
         ],
         "hand_results": {
             "H1": {"summary": "Fixed 6 broken links in docs/onboarding.md.", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
                    "evidence": ["lychee docs/onboarding.md: 23 OK, 0 errors"]},
-            "H2": {"summary": "All 23 links resolve.", "verdict": "approved", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
+            "H2": {"summary": "All 23 links resolve.", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
                    "evidence": ["lychee docs/onboarding.md: 23 OK, 0 errors"]},
         },
         # The steward: a Downloads folder it reads, what the person said in Claude
@@ -265,24 +265,21 @@ TEXTS = {
         "old_goal": "修复税额合计的舍入",
         "old_report": "## 结论\n税额现在逐行四舍五入后再求和，缺陷报告里的三张发票都算对了。",
         "goal": "给发票加上 CSV 导出，补上测试和接口文档",
-        "report": ("## 结论\n发票可以导出成 CSV 了：`GET /invoices/export` 以流的方式返回文件，测试和接口文档都已补上，雷军在结果上做了独立验证。\n\n"
+        "report": ("## 结论\n发票可以导出成 CSV 了：`GET /invoices/export` 以流的方式返回文件，测试和接口文档都已补上。雷军给成果挑错时找到一处错误，交付之前已经改好。\n\n"
                    "## 做了什么\n\n- **T1** 求伯君在 `ledger/export.py` 里加了 CSV 序列化，带单元测试。\n"
                    "- **T2** 求伯君加了 `GET /invoices/export`，逐行输出，范围过大时返回 422。\n"
                    "- **T3** 求伯君写了接口文档和更新记录。\n"
-                   "- **V1** 雷军跑了全部测试，并把一次真实导出和数据库逐行比对。\n"),
+                   "- **挑错** 雷军把一次真实导出和数据库逐行比对，发现漏了范围里的最后一天，已在 T2 改好。\n"),
         "subtasks": [
             {"id": "T1", "title": "发票的 CSV 序列化", "member": "qiu-bojun-1", "owns": ["ledger/export.py", "tests/test_export.py"],
              "description": "新增 ledger/export.py，把发票转成 CSV 行；写成生成器，接口可以直接流式输出。",
              "accept": ["金额保留两位小数并带币种", "含逗号、引号或换行的字段正确转义"]},
-            {"id": "T2", "title": "GET /invoices/export 接口", "member": "qiu-bojun-1", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
+            {"id": "T2", "title": "GET /invoices/export 接口", "member": "qiu-bojun-1", "deps": ["T1"], "critique": True, "owns": ["ledger/api.py", "tests/test_api.py"],
              "description": "按日期范围通过 HTTP 导出发票。流式输出；范围过大时拒绝。",
              "accept": ["逐行输出，不在内存里拼出整个文件", "超过 10,000 行的范围返回 422"]},
             {"id": "T3", "title": "接口文档和更新记录", "member": "qiu-bojun-1", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
              "description": "在 docs/api.md 里写明新接口，并在更新记录里加一条。",
              "accept": ["docs/api.md 写明参数、各列和 422 错误", "CHANGELOG.md 的 Unreleased 下有一条记录"]},
-            {"id": "V1", "title": "独立验证导出", "member": "lei-jun", "verifies": "T2",
-             "description": "自己验证导出：跑全部测试，再拿一次真实导出和数据比对。",
-             "accept": ["全部测试通过", "导出的文件列和金额都正确"]},
         ],
         "results": {
             "T1": {"thought": "接口要流式输出，所以这里用 csv 模块写成生成器，不拼一个大字符串。",
@@ -307,13 +304,15 @@ TEXTS = {
                               {"method": "command", "evidence": "git diff --stat CHANGELOG.md：Unreleased 下新增 1 行"}],
                    "evidence": ["markdownlint docs/api.md：没有问题"],
                    "command": "markdownlint docs/api.md CHANGELOG.md"},
-            "V1": {"thought": "在干净的目录里跑全部测试，再拿一次真实导出和数据库比对。",
+        },
+        "critiques": {
+            "C1": {"thought": "在干净的目录里跑全部测试，再拿一次真实导出和数据库比对。",
                    "plan": ["运行全部测试", "从有数据的库里导出 10 月", "和数据库里的行比对"],
-                   "summary": "独立验证通过：测试全部通过，10 月的导出和数据库逐行一致。", "verdict": "approved",
-                   "checks": [{"method": "test", "evidence": "pytest -q：41 passed in 3.2s"},
-                              {"method": "command", "evidence": "curl -s 'localhost:8000/invoices/export?start=2026-10-01&end=2026-10-31' | head -3：表头加 INV-2031 1280.00 EUR 和 INV-2032 96.50 EUR，与数据库一致"}],
-                   "evidence": ["pytest -q：41 passed in 3.2s"],
-                   "command": "pytest -q"},
+                   "command": "pytest -q", "output": "41 passed in 3.2s",
+                   "found": [{"subtask": "T2", "what": "漏了范围里的最后一天：导出 10 月时没有 31 日的发票。",
+                              "basis": "curl -s 'localhost:8000/invoices/export?start=2026-10-01&end=2026-10-31' | wc -l 得到 211 行；数据库里 10 月有 218 张发票，其中 7 张是 31 日开的。"}]},
+            "C2": {"command": "pytest -q", "output": "42 passed in 3.3s"},
+            "C3": {"command": "pytest -q", "output": "42 passed in 3.3s"},
         },
         "memories": [
             {"kind": "howto", "title": "怎么跑测试", "hook": "uv run pytest -q；接口测试要设 LEDGER_DB=:memory:", "body": "运行 `uv run pytest -q`。接口测试读 `LEDGER_DB`，设成 `:memory:`。"},
@@ -340,13 +339,13 @@ TEXTS = {
         "hand_subtasks": [
             {"id": "H1", "title": "修复失效链接", "member": "qiu-bojun-1", "owns": ["docs/onboarding.md"],
              "description": "找出并修好 docs/onboarding.md 里的失效链接。", "accept": ["链接检查不再报失效链接"]},
-            {"id": "H2", "title": "验证链接", "member": "lei-jun", "verifies": "H1",
+            {"id": "H2", "title": "检查链接", "member": "lei-jun", "deps": ["H1"],
              "description": "自己把指南里的每个链接检查一遍。", "accept": ["指南里的每个链接都能打开"]},
         ],
         "hand_results": {
             "H1": {"summary": "修好了 docs/onboarding.md 里的 6 个失效链接。", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
                    "evidence": ["lychee docs/onboarding.md：23 OK，0 errors"]},
-            "H2": {"summary": "23 个链接都能打开。", "verdict": "approved", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
+            "H2": {"summary": "23 个链接都能打开。", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
                    "evidence": ["lychee docs/onboarding.md：23 OK，0 errors"]},
         },
         "steward": {
@@ -384,13 +383,18 @@ def content(t):
         if command:
             d["commands"] = [{"title": command, "output": r["evidence"][0]}]
         subtasks[tid] = d
-    # T3 and V1 stay at work until their sessions are pictured.
-    subtasks["T3"]["hold"] = "hold-T3"
-    subtasks["V1"]["hold"] = "hold-V1"
+    critiques = {}
+    for cid, r in t["critiques"].items():
+        d = dict(r, tokens=TOKENS[cid], context=CONTEXT[cid], cost=COST[cid], seconds=SECONDS.get(cid, 2))
+        d["commands"] = [{"title": d.pop("command"), "output": d.pop("output")}]
+        critiques[cid] = d
+    # The first critique stays at work until its session is pictured.
+    critiques["C1"]["hold"] = "hold-C1"
     # The storefront's subtask asks before it pushes, and waits for the answer.
     subtasks["S1"] = {"files": FILES["S1"], "permission": "git push origin checkout-v2-flag", "tokens": TOKENS["S1"], "context": CONTEXT["S1"], "cost": COST["S1"]}
     return {
         "subtasks": subtasks,
+        "critiques": {t["goal"]: critiques},
         "goals": {
             t["old_goal"]: {"key": "old", "report": t["old_report"], "tokens": 14200, "cost": 0.08},
             t["goal"]: {"key": "main", "report": t["report"], "tokens": 23800, "cost": 0.14, "context": 37000},
@@ -474,7 +478,7 @@ class Stage:
         self.fake = Fake(os.path.join(BASE, "agent"))
         given = content(t)
         self.fake.touch("content.json", json.dumps(given, ensure_ascii=False))
-        self.fake.script({tid: ["content"] for tid in given["subtasks"]})
+        self.fake.script({tid: ["content"] for tid in [*given["subtasks"], *t["critiques"]]})
         # Agents, checked the way Settings does; the default digital employees, bound to them.
         envtext = f"FAKE_DIR={self.fake.dir}"
         self.api("POST", "/api/setup/agents", {"id": "codex", "kind": "codex", "name": "Codex", "auth": "apikey", "apiKey": "sk-demo-not-a-key", "envText": envtext})
@@ -484,7 +488,7 @@ class Stage:
             self.api("POST", f"/api/agents/{c}/check")
         wait(lambda: all(c.get("phase") == "ok" for c in self.api("GET", "/api/setup")["agents"]), "两个 Agent 的配置检查通过", 90)
         employees = {r["id"]: r for r in self.api("GET", "/api/setup")["employees"]}
-        for rid, agent in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
+        for rid, agent in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "codex")):
             r = dict(employees[rid], agent=agent, lead=rid == "zhang-yiming")
             if rid in t["employees"]:
                 r["name"], r["duty"] = t["employees"][rid]
@@ -584,18 +588,17 @@ def stage(lang, server_bin, app_bin, node, raw):
             s.picture(f"{page}-{lang}", *commands)
             say(f"  {lang}：{page}")
 
-        # The main run: T3 and V1 are pictured at work, then it is delivered.
+        # The main run: whoever critiques the endpoint is pictured at work, then it is delivered.
         main_run = s.start("ledger", t["goal"])
         s.lead(main_run, "orchestrate", {"subtasks": t["subtasks"]})
         for memory in t["memories"]:
             s.lead(main_run, "remember", memory)
         wait(lambda: s.done(main_run, "T2"), "T2 完成", 180)
-        wait(lambda: s.working(main_run, "T3", "V1"), "T3 和 V1 在干活", 120)
+        wait(lambda: s.working(main_run, "C1"), "C1 在挑错", 120)
         time.sleep(2)
-        shoot("session", f"open run:{main_run}", "page subtask:V1")
-        s.fake.touch("hold-T3")
-        s.fake.touch("hold-V1")
-        wait(lambda: s.done(main_run, "T3", "V1"), "T3 和 V1 完成", 120)
+        shoot("session", f"open run:{main_run}", "page subtask:C1")
+        s.fake.touch("hold-C1")
+        wait(lambda: s.done(main_run, "C2", "T3"), "T2 改好，T3 完成", 180)
         # A decision the lead hands the person, still open at delivery: the review lists it first.
         s.lead(main_run, "ask_user", t["ask"])
         s.deliver(main_run, "main")

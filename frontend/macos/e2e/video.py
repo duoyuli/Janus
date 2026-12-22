@@ -3,7 +3,7 @@
 
 On the screenshots' demonstration data (screenshots.py), the app goes through one run from
 start to finish, as the person would: a goal written on the ledger project's start page and handed to
-its team, the lead's subtasks, the collaborators at work, the independent verification, the
+its team, the lead's subtasks, the collaborators at work, the critique, the
 lead's question answered on the run page, the delivery, the inbox and the steward. The app
 pictures its own window at each step, in the dark and the light appearance; ImageMagick puts a
 caption under each picture and joins them, each held as long as it takes to read, into an
@@ -43,7 +43,7 @@ CAPTIONS = {
         "goal": "In a project, say what needs doing and who does it",
         "plan": "The lead breaks it down into subtasks, each with acceptance criteria",
         "work": "Each digital employee works in view: plan, thinking, every edit",
-        "verify": "Another employee verifies the work independently",
+        "critique": "Before it is delivered, another employee looks for what is wrong with it",
         "ask": "Only the decisions that are yours come to you",
         "delivery": "The delivery shows the evidence for every criterion",
         "inbox": "What every project needs from you, in one inbox",
@@ -54,7 +54,7 @@ CAPTIONS = {
         "goal": "在项目里说一件要做的事，交给一支团队",
         "plan": "负责人拆解目标、分派子任务，每个子任务都带验收标准",
         "work": "数字员工各自动手：计划、思考、每一处改动都看得见",
-        "verify": "另一名数字员工独立验证",
+        "critique": "交付之前，另一名数字员工来挑错",
         "ask": "只有需要你拍板的事，才来找你",
         "delivery": "交付时，每条验收标准都拿出证据",
         "inbox": "各个项目等你处理的事，都在收件箱",
@@ -120,16 +120,15 @@ def record(s):
     reel.take("work", 3.0, "page subtask:T2")
     say(f"  {s.lang}：work")
 
-    # T3 and V1 hold at work while V1 is pictured.
+    # The critique of T2 holds at work while it is pictured.
     wait(lambda: s.done(run, "T2"), "T2 完成", 180)
-    wait(lambda: s.working(run, "T3", "V1"), "T3 和 V1 在干活", 120)
+    wait(lambda: s.working(run, "C1"), "C1 在挑错", 120)
     time.sleep(2)
-    reel.take("verify", 3.0, "page subtask:V1")
-    reel.take("verify", 2.5, "page plan")
-    s.fake.touch("hold-T3")
-    s.fake.touch("hold-V1")
-    wait(lambda: s.done(run, "T3", "V1"), "T3 和 V1 完成", 120)
-    say(f"  {s.lang}：verify")
+    reel.take("critique", 3.0, "page subtask:C1")
+    reel.take("critique", 2.5, "page plan")
+    s.fake.touch("hold-C1")
+    wait(lambda: s.done(run, "C2", "T3"), "T2 改好，T3 完成", 180)
+    say(f"  {s.lang}：critique")
 
     # The lead's question, answered on the run page.
     s.lead(run, "ask_user", t["ask"])

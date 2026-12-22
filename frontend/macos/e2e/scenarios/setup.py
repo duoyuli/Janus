@@ -165,13 +165,13 @@ def setup(ctx, c):
     c(code == 400 and "默认项目" in text, f"项目默认用着的团队预设不能删除，写明是哪个项目（{text.strip()[:80]}）")
 
     team = Team(ctx, "setup", fake, repo, project, preset, {"qiu-bojun": "qiu-bojun", "lei-jun": "lei-jun"}, cs["setup-codex"], cs["setup-claude"])
-    fake.script({"T1": ["write:hello.py"], "V1": ["approve"]})
+    fake.script({"T1": ["write:hello.py"], "T2": ["ok"]})
     run = team.run("写一个 hello.py")
     fake.wait_call("goal 写一个 hello.py")
     c(True, "负责人（Codex 替身）收到 /goal")
-    run.orchestrate(subtask("T1", "qiu-bojun", owns=["hello.py"]), subtask("V1", "lei-jun", verifies="T1"))
-    board = run.read_board(lambda b: "[完成] V1" in b)
-    c("[完成] T1" in board and "[完成] V1" in board, "研发完成，质量工程师（Claude 替身）独立验证完成")
+    run.orchestrate(subtask("T1", "qiu-bojun", owns=["hello.py"]), subtask("T2", "lei-jun", deps=["T1"]))
+    board = run.read_board(lambda b: "[完成] T2" in b)
+    c("[完成] T1" in board and "[完成] T2" in board, "研发完成，质量工程师（Claude 替身）接着做完")
     sessions = [line for line in fake.calls().splitlines() if line.startswith("mcp ") and f"/mcp/run/{run.id}/" in line and '/T1"' in line]
     servers = json.loads(sessions[-1][len("mcp "):]) if sessions else []
     c(sorted(x["name"] for x in servers) == ["janus", "janus-tools"], f"T1 的 session/new 只有看板和 janus-tools：{[x['name'] for x in servers]}")
@@ -387,9 +387,8 @@ def setup_run(ctx, c):
     shown = next(p for p in st["projects"] if p["id"] == "setup")
     c(st["start"]["whoName"] == served["whoName"] == shown["whoName"] and shown["sharedContext"] == served["sharedContext"] and _drawn(ctx, "start-setup"),
       f"应用：开始页默认交给项目的队伍，共享资料和服务端一致（{st['start']['whoName']}，start-setup.png）")
-    ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["subtasks"]} == {"T1": "succeeded", "V1": "succeeded"}
-           and next(t for t in r["subtasks"] if t["id"] == "V1")["verdict"] == "approved",
-           "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("talk", "audit", "subtask:T1", "subtask:V1", "member:lead"))
+    ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded", "C1": "succeeded"},
+           "Run 已交付，T1、T2 和交付前的挑错 C1 已完成", pages=("talk", "audit", "subtask:T1", "subtask:C1", "member:lead"))
 
 
 def _drawn(ctx, name):

@@ -28,9 +28,9 @@ def goal_codex(ctx, c):
     c(("你是 Janus 团队的负责人" in brief or "You are the lead of the Janus team" in brief) and "janus.orchestrate" not in brief,
       "负责人说明在系统层注入，先于 /goal；说明里不列工具，工具由看板服务器的 instructions 列出")
     c("[Image 1]" in brief and "/attachments/" in brief, "随目标粘贴的图片以路径写进负责人说明")
-    c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "ask_user", "settle_questions",
+    c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "issues", "ask_user", "settle_questions",
                        "recall", "remember", "publish_artifact", "read_artifact"],
-      "负责人有 9 个看板工具（含撤回已答问题的 settle_questions）、项目记忆的读写和 Artifacts 的 2 个工具")
+      "负责人有 10 个看板工具（含写明哪些问题不改的 issues、撤回已答问题的 settle_questions）、项目记忆的读写和 Artifacts 的 2 个工具")
 
     # Validation first: every problem at once, and nothing starts.
     text, err = lead.call("orchestrate", {"subtasks": [
@@ -105,8 +105,8 @@ def goal_codex(ctx, c):
         st = ctx.ui(c, run.id, lambda r, s: any(p.endswith("/notes.md") for p in r["deliverables"]), "右栏「文件」的交付物列出这一轮改的文档")
         # In Git the 文件 page shows changes as diffs, not each file an agent wrote or read.
         c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
-    ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded"}
-           and r["delivered"] and r["accepted"], "T1、T2 已完成，Run 已交付并验收",
+    ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded", "C1": "succeeded"}
+           and r["delivered"] and r["accepted"], "T1、T2 和交付前的挑错 C1 已完成，Run 已交付并验收",
            pages=("talk", "audit", "subtask:T2", "member:lead"))
 
 
@@ -251,9 +251,9 @@ def usage(ctx, c):
     want = ledger["run"]["tokens"]["total"]
     ctx.ui(c, run.id, lambda r, s: r.get("tokens") == want, f"应用算出的 Run 用量与服务一致（{want} tokens）",
            pages=("subtask:T1",))
-    # Where the subtasks' time went: three first attempts, all work, no verification or rework.
+    # Where the subtasks' time went: three first attempts, all work, no critique or rework.
     tm = ledger["time"]
-    c(tm["workMs"] > 0 and tm["verifyMs"] == 0 and tm["reworkMs"] == 0, f"账本把子任务的时间记为执行（{tm}）")
-    ctx.ui(c, run.id, lambda r, s: r.get("subtaskMs") == {"work": tm["workMs"], "verify": 0, "rework": 0}
+    c(tm["workMs"] > 0 and tm["critiqueMs"] == 0 and tm["reworkMs"] == 0, f"账本把子任务的时间记为执行（{tm}）")
+    ctx.ui(c, run.id, lambda r, s: r.get("subtaskMs") == {"work": tm["workMs"], "critique": 0, "rework": 0}
            and bool(r.get("subtaskTime")),
            "应用的用量明细写出子任务用时，数字与服务一致", pages=("talk", "plan"))

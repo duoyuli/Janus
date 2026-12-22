@@ -2,7 +2,7 @@
 docs/domains/20261206-run_workdir.md#workdir_merge, docs/architecture/20261206-macos_run_page.md#review):
 the lead is told once before delivery what its round left failed, the delivery says so in its pill
 and its inbox entry, and its result stays off the person's branch until they accept it; reminders
-that need no work, such as a change without an independent verification, don't, and that delivery is
+that need no work, such as a critique done on the same kind of Agent, don't, and that delivery is
 merged at once."""
 
 import os
@@ -20,7 +20,7 @@ REPORT = "## 结论\n能做的都做了。\n\n## 风险\nT1 没做成"
 
 @scenario("unfinished")
 def unfinished(ctx, c):
-    """交付前核对和交付提醒的轻重：这一轮有失败的子任务时交付前告诉负责人一次再交付，状态胶囊、收件箱这一条和任务列表这一行都变橙色「已交付 · 有没完成的」，收件箱写明几个失败；结果先不放进用户的分支，交付卡片的按钮是「放进分支并验收」，验收后才合并；只有「没有独立验证」这类提醒时照常「已交付 · 等你验收」，交付时就合并"""
+    """交付前核对和交付提醒的轻重：这一轮有失败的子任务时交付前告诉负责人一次再交付，状态胶囊、收件箱这一条和任务列表这一行都变橙色「已交付 · 有没完成的」，收件箱写明几个失败；结果先不放进用户的分支，交付卡片的按钮是「放进分支并验收」，验收后才合并；只有「挑错的和做的是同一种 Agent」这类提醒时照常「已交付 · 等你验收」，交付时就合并"""
     t = ctx.team("unfinished", members=("m1", "m2"), script={"T1": ["fail", "work-fail"], "T2": ["write:notes.md"]})
     start = _head(t.repo)
     branch = subprocess.run(["git", "-C", t.repo, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
@@ -51,7 +51,7 @@ def unfinished(ctx, c):
       f"服务端：交付卡片的按钮是「放进分支并验收」，右栏写结果还没放进分支（{review['accept']}，{view['page']['git']['to']}）")
     c(any(s["serious"] for s in review["signals"] if s.get("subtask") == "T1")
       and not any(s["serious"] for s in review["signals"] if s.get("subtask") == "T2"),
-      f"服务端：T1 的提醒算重的，T2「没有独立验证」算轻的（{[(s['kind'], s.get('subtask'), s['serious']) for s in review['signals']]}）")
+      f"服务端：T1 的提醒算重的，T2 没有重的提醒（{[(s['kind'], s.get('subtask'), s['serious']) for s in review['signals']]}）")
     entry = next(e for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"] if e["run"] == run.id)
     c(entry["sub"] == "1 个子任务失败，还没放进你的分支：看过后验收就放进去",
       f"服务端：收件箱写明几个子任务失败、结果还没放进分支（{entry['sub']!r}）")
@@ -75,17 +75,16 @@ def unfinished(ctx, c):
     c(read_file(f"{t.repo}/notes.md") == "T2\n" and _head(t.repo) != start and "结果已合并到" in accepted["text"],
       f"验收后结果放进分支：notes.md 进了用户的目录（{accepted['text']}）")
 
-    # Only light reminders: the change has no independent verification. Nothing failed, so the lead
-    # isn't told and the delivery reads as usual.
+    # Only light reminders: whoever critiqued the change runs on the same kind of Agent as whoever
+    # made it. Nothing failed, so the lead isn't told and the delivery reads as usual.
     # A team of its own: the first run's word to finish (FAKE_DIR/lead-go) would end this one at once.
-    light_team = ctx.team("unfinished-light", members=("m1",), script={"T2": ["write:notes.md"]})
+    light_team = ctx.team("unfinished-light", members=("m1",), lead="claude", script={"T2": ["write:notes.md"]})
     clean = light_team.run("只写一份笔记")
     clean.orchestrate(subtask("T2", light_team.member("m1")))
     clean.read_board(lambda b: "[完成] T2" in b)
     done = clean.finish(REPORT)["data"]
-    unverified = [a["subtask"] for a in done["acceptance"] if a.get("unverified")]
-    c(not clean.has("run.delivery_held") and unverified == ["T2"],
-      f"没有失败的子任务时不核对，直接交付；改了文件没有独立验证照常列出（{unverified}，{done['acceptance']}）")
+    c(not clean.has("run.delivery_held") and done["critique"] == {"rounds": 1, "sameKind": True} and done["issues"] == [],
+      f"没有失败的子任务时不核对，挑过错就交付；挑错的和做的是同一种 Agent，照常列出（{done['critique']}，{done['issues']}）")
     c(done["merge"]["state"] == "merged" and read_file(f"{light_team.repo}/notes.md") == "T2\n",
       f"只有轻提醒时交付就合并进分支（{done['merge']}）")
     light = ctx.api("GET", f"{ctx.at(clean.id)}/view?lang=zh")

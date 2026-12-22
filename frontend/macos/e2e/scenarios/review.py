@@ -88,7 +88,7 @@ def review(ctx, c):
           f"应用：交付的一行数字和每个子任务的一行（通过数、方法计数、标记、是否展开、证据强度）与服务端一致（{rv['facts']}，{rv['rows']}）")
         # Each check line is written once in the view, its method once too, and named by place where
         # it shows: the app holds the same lines in the result card, the audit page and the subtask's
-        # trace (by event), on the subtask page (its rows and verifications) and in each delivery row.
+        # trace (by event), on the subtask page (its rows) and in each delivery row.
         view = ctx.api("GET", f"{ctx.at(run.id)}/view")
         table, methods = view["checkLines"], view["checkMethods"]
 
@@ -98,15 +98,13 @@ def review(ctx, c):
             return {"mark": x["mark"], "method": m["text"], "help": m["help"], "criterion": x["criterion"],
                     "evidence": x["evidence"], "voice": x["voice"]}
         want = {"byEvent": {seq: [line(i) for i in ids] for seq, ids in view["checks"].items()},
-                "evidence": {t: {"rows": [line(r["line"]) for r in e["rows"]],
-                                 "verifications": [[line(i) for i in v["lines"]] for v in e["verifications"]]}
-                             for t, e in view["evidence"].items()},
+                "evidence": {t: [line(r["line"]) for r in e["rows"]] for t, e in view["evidence"].items()},
                 "delivery": {r["subtask"]: [line(i) for i in r["lines"]] for r in view["delivery"]["subtasks"]}}
-        shown = sum(len(x) for x in want["byEvent"].values()) + sum(len(e["rows"]) for e in want["evidence"].values()) \
+        shown = sum(len(x) for x in want["byEvent"].values()) + sum(len(x) for x in want["evidence"].values()) \
             + sum(len(x) for x in want["delivery"].values())
         lines = ctx.app.until(lambda s: s["run"]["loaded"] and s["run"]["checkLines"] == want, "应用的验收行和服务端一致",
                               f"open {ctx.owner(run.id)}:{run.id}", "page talk")["run"]["checkLines"]
-        c(lines == want and len(want["byEvent"]) >= 2 and want["evidence"]["T1"]["rows"] and want["delivery"]["T1"]
+        c(lines == want and len(want["byEvent"]) >= 2 and want["evidence"]["T1"] and want["delivery"]["T1"]
           and len(table) < shown and len(methods) <= len(table),
           f"应用：交结果的卡片、审计页、子任务页和交付每一行的验收与服务端逐条一致；视图里每行只写一次（{len(table)} 行，显示在 {shown} 处，方法 {len(methods)} 种）")
         # Wide enough for the subtask page's acceptance card to sit beside its conversation.
