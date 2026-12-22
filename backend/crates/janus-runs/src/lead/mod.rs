@@ -633,7 +633,7 @@ pub fn goal_collaboration(run: &Run, target: &str) -> String {
 - 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么。
 - 要用户对结果做的决定，包括协作者的风险里要用户处理的，一个一个作为问题交给用户。
 - 然后写改了什么、怎样核对的、还有什么没做，写结果不写过程。交付会标出改了文件却没有独立验证的子任务，逐个说明是否核对过、怎样核对的。
-- 交付的是给用户读的报告（调研、分析、方案这类）时，把它发布成一页 HTML 的 Artifact，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片用它代替结论。最终回复只有「## {headline}」（一句话，提到报告的标题；做完了什么、没做什么都写在页面里），不再重复报告的正文。
+- 交付的是给用户读的报告（调研、分析、方案这类）时，把它发布成一页 HTML 的 Artifact，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片会列出它。最终回复只有「## {headline}」（一句话，提到报告的标题；做完了什么、没做什么都写在页面里），不再重复报告的正文。
 - 交付后用户再找你、你又改了东西时，那一轮的回复也这样写。
 - {commit}
 
@@ -667,7 +667,7 @@ Delivery (finish only when the goal is achieved):
 - Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved and the result that matters most.
 - Hand each decision the user has to make about the result, collaborators' risks the user must act on included, to the user as a question, one at a time.
 - Then report what changed, how it was checked, and what is not done: results, not the steps you took. The delivery marks each subtask that changed files without an independent verification; say for each whether and how it was checked.
-- When what you deliver is a report for the user to read (research, analysis, a proposal), publish it as an HTML artifact, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card shows it in place of your conclusion. Your final reply then holds only '## {headline}' (one sentence naming the report; what is done and what is not go on the page), and does not repeat the report.
+- When what you deliver is a report for the user to read (research, analysis, a proposal), publish it as an HTML artifact, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card lists it. Your final reply then holds only '## {headline}' (one sentence naming the report; what is done and what is not go on the page), and does not repeat the report.
 - When the user writes to you after a delivery and you change something, write that turn's reply the same way.
 - {commit}
 

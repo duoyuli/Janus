@@ -611,10 +611,12 @@ package struct ServedPage {
     package var progress: String?
     package var diff: Output?
     package var others: [JSON] = []
-    /// The reports the lead published as Artifacts in the round (`changes.reports`).
+    /// The pages the lead published as Artifacts in the round (`changes.reports`).
     package var reports: [ReportLink] = []
     /// The round delivered nothing but those reports (`changes.reportOnly`).
     package var reportOnly = false
+    /// Whether the delivery card shows the lead's conclusion: a report that is all there is stands for it.
+    package var showsConclusion: Bool { !reportOnly }
     package var earlier: [Earlier] = []
     package var diffs: [Output] = []
     package var files: [Output] = []

@@ -5,7 +5,7 @@ import JanusWire
 import SwiftUI
 
 // The delivery in the run's group, reviewed one round at a time. While it waits for the person the
-// card is the whole review: the lead's conclusion (or the report it published), what needs looking at, what changed, the action,
+// card is the whole review: the lead's conclusion (the report it published, when that is all there is), what needs looking at, what changed, the action,
 // then the subtasks and the rest folded. At any other stage it folds to one line that says who it
 // waits on now (docs/architecture/20261206-macos_run_page.md#review).
 
@@ -90,9 +90,11 @@ struct ReviewBody: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             requests
-            // A delivered report is the result: it stands where the conclusion would, and a round
-            // that delivered nothing else leaves out what has nothing to say.
-            if st.page.reports.isEmpty { conclusion } else { reports }
+            // A round that delivered a report and nothing else has it as the result: it stands where
+            // the conclusion would, and what has nothing to say is left out. Beside other work a page
+            // may be anything (a prototype, a collaborator's page), so the conclusion stays above it.
+            if st.page.showsConclusion { conclusion }
+            reports
             if !st.page.reportOnly { facts(evidence) }
             if !(st.page.reportOnly && signals.isEmpty) { attention(signals) }
             if !st.page.reportOnly { changes }
@@ -149,8 +151,7 @@ struct ReviewBody: View {
         }
     }
 
-    /// The reports the lead published this round as Artifacts, in place of its conclusion, each
-    /// opening in the browser.
+    /// The pages the lead published this round as Artifacts, each opening in the browser.
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     @ViewBuilder private var reports: some View {
         ForEach(st.page.reports, id: \.artifact) { r in
@@ -275,7 +276,7 @@ struct ReviewBody: View {
     /// The lead's whole report (its reply, when a report it published stands for it), the other
     /// evidence and the deliveries before this one, folded.
     @ViewBuilder private var folds: some View {
-        if !st.page.reports.isEmpty {
+        if !st.page.showsConclusion {
             let reply = [d.headline, d.summary].filter { !$0.isEmpty }.joined(separator: "\n\n")
             if !reply.isEmpty {
                 DisclosureGroup(L.text("负责人的回复")) { MarkdownText(text: reply).padding(.top, 4) }

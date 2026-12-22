@@ -1,6 +1,6 @@
 # ADR：Artifact 的工具并成两个，只由负责人发布
 
-- 状态：已采纳（accepted），记录于 2026-12-22。部分取代 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md)：第 1 条中有哪些工具、协作者也有这组工具。沿用 [ADR：精简 Agent 的协作工具](20261125-fewer_agent_tools.md) 的原则。
+- 状态：已采纳（accepted），记录于 2026-12-22。部分取代 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md)：第 1 条中有哪些工具、协作者也有这组工具；和 [ADR：给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：第 2 条中页面一律代替结论。沿用 [ADR：精简 Agent 的协作工具](20261125-fewer_agent_tools.md) 的原则。
 - 相关文档：[Artifacts](../domains/20261209-artifacts.md)、[看板 MCP 工具：Artifacts](../interfaces/20261031-board_mcp.md#artifact_tools)、[数据升级](../architecture/20261213-data_migrations.md#migration_history)。
 
 ## 背景
@@ -22,7 +22,8 @@
 2. **`read_artifact` 兼管列出**：不写 `artifact` 时列出这里发布过的全部。没写 `artifact` 却写了 `version`、`path` 等参数时返回错误：Agent 想读的是某一版，给它清单会被当成那一版的内容。
 3. **协作者不带 Artifact 工具**：团队的任务里只有负责人发布。协作者把 HTML 写进工作目录，负责人用 `from` 发布，用户的评论也就回到负责人那里。负责人的说明里写明这一条，否则它会让协作者去发布。
 4. **协作者以前发布的页面归负责人**：照常打开、显示卡片，负责人能读、能出新版本；用户在上面写的评论发给负责人，因为协作者已经改不了它。
-5. **已经记下的调用**：`janus.list_artifacts` 由迁移（数据版本 130）改为 `janus.read_artifact`，一轮的汇总照旧把它算作其他操作。`janus.edit_artifact` 不改：视图没有单独认它，改成发布会让以前的轮次多出发布的次数。
+5. **交付卡片保留结论**：负责人发布的页面现在可能是协作者做的原型，不一定是报告，一律用它代替结论会把「做完了、但支付还没接」这样的话藏起来。只有这一轮只交付了报告（`reportOnly`）时报告才代替结论，其他时候结论在上、页面列在下面。不让 Agent 标明哪一页是报告：多一个参数，也多一处会填错的地方。
+6. **已经记下的调用**：`janus.list_artifacts` 由迁移（数据版本 130）改为 `janus.read_artifact`，一轮的汇总照旧把它算作其他操作。`janus.edit_artifact` 不改：视图没有单独认它，改成发布会让以前的轮次多出发布的次数。
 
 ## 看过但不合并的
 
