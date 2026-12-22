@@ -14,21 +14,22 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 - [事件是唯一事实来源](20261031-events_as_source_of_truth.md)：想加独立的状态表、改事件格式或恢复方式之前。
 - [负责人以 /goal 推进目标](20261031-goal_mode_lead.md)（第 5 条的交付前核对见[交付前告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)）：修改负责人的启动、交付条件或谁能当负责人之前。
-- [交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)（第 2 条的消息内容见[先不放进分支](20261217-hold_unfinished_off_branch.md)）：修改交付前的核对、想硬拦截带风险的交付或加「接受风险」工具之前。
+- [交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)（第 2 条的消息内容见[先不放进分支](20261217-hold_unfinished_off_branch.md)，核对的范围见[挑错](20261222-critique_until_sound.md)）：修改交付前的核对、想硬拦截带风险的交付或加「接受风险」工具之前。
+- [交付前有人挑错，改到挑不出新问题](20261222-critique_until_sound.md)：修改挑错的时机、选人、停法、问题清单、`submit` 的字段或交付卡片的内容，或想恢复逐条证据和判定之前。
 - [通过 MCP 看板协作](20261031-board_over_mcp.md)：修改看板工具、编排校验或两者间的信息流之前。
 - [需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)：修改看板推送、插话或负责人读看板的方式之前。
 - [负责人把等待交给 Agent 自带的机制，由事件叫醒](20261219-lead_waits_natively.md)：修改负责人怎样等看板、`wait` 的上限，或给负责人进程单独的环境之前。
 - [协作者认领文件，Janus 读回工作目录里的痕迹](20261113-claims_and_traces.md)（部分被取代：第 2 条认领见[精简工具](20261125-fewer_agent_tools.md)）：修改越界检测、对账或 diff 范围之前。
 - [多 Agent 协作的分工：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)：修改负责人说明、交付的验证，或想让协作者直接沟通之前。
-- [按验收标准自行验证](20261101-criteria_over_commands.md)（部分被取代：第 5 条见[只注入协作规则](20261125-collaboration_only_injection.md)）：想让 Janus 执行验证命令之前。
-- [协作者用工具交结果和提问](20261125-hand_in_with_tools.md)：修改 `janus.submit`、`janus.ask` 或看板认出调用方之前。
+- [按验收标准自行验证](20261101-criteria_over_commands.md)（部分被取代：第 5 条见[只注入协作规则](20261125-collaboration_only_injection.md)，逐条回报证据见[挑错](20261222-critique_until_sound.md)）：想让 Janus 执行验证命令之前。
+- [协作者用工具交结果和提问](20261125-hand_in_with_tools.md)（部分被取代：`submit` 的字段见[挑错](20261222-critique_until_sound.md)）：修改 `janus.submit`、`janus.ask` 或看板认出调用方之前。
 - [负责人的交付报告和目标确认仍写在回复里](20261126-lead_report_in_prose.md)：想解析报告或给负责人加交付工具之前。
 - [精简 Agent 的协作工具](20261125-fewer_agent_tools.md)：想加工具、拆开合并的工具或恢复认领之前。
 - [Artifact 的工具并成两个，只由负责人发布](20261222-two_artifact_tools.md)：想给 Artifact 加工具、让协作者自己发布，或再合并负责人和协作者的看板工具之前。
 - [Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md)（部分被取代：第 5 条中 MCP 的 `instructions` 见[三个工具](20261126-mcp_router_three_tools.md)）：想往注入的说明里加做事方法之前。
 - [Janus 写给 Agent 的文字跟随应用语言](20261125-prompt_language.md)：新增写给 Agent 的文字或改语言来源之前。
 - [基于 `session/load` 复用前置任务会话](20261118-session_continuation.md)（部分被取代：第 2 条见[返工](20261119-rework_in_original_session.md)）：修改 `continues` 或任务会话的打开之前。
-- [返工由负责人用 `retry` 发回原任务，会话由负责人每次选择](20261119-rework_in_original_session.md)：修改 `retry`、复审或想自动返工之前。
+- [返工由负责人用 `retry` 发回原任务，会话由负责人每次选择](20261119-rework_in_original_session.md)（部分被取代：第 1、4、5 条见[挑错](20261222-critique_until_sound.md)）：修改 `retry` 或会话的选择之前。
 - [断掉的会话回到原处继续](20261125-resume_after_failure.md)：修改失败后的重试或负责人会话异常结束后的处理之前。
 - [重开一次仍没有进展就暂停任务](20261217-pause_when_retry_makes_no_progress.md)：修改自动重试没有进展时的处理、Janus 自己暂停任务的条件，或想按错误文本区分额度和限流之前。
 - [服务重启后，进行中的目标 Run 自动从中断处继续](20261125-continue_after_restart.md)：修改 `recover`、`continue_after_restart` 或中断后的去向之前。
@@ -64,7 +65,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md)（部分被取代：第 4 条见[合并不下去](20261128-lead_handles_merge_back.md)）：修改变基冲突的处理之前。
 - [交付时把结果合并回分支](20261123-merge_back_on_delivery.md)（部分被取代：第 2 条见[合并不下去](20261128-lead_handles_merge_back.md)，第 1 条在有没完成的事时见[先不放进分支](20261217-hold_unfinished_off_branch.md)）：修改交付或写分支的时机之前。
 - [结果没进分支时，用户可以先放到新分支](20261222-put_result_on_new_branch.md)：修改「先放到新分支」、新分支的名字，或想自动放到新分支之前。
-- [交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)：修改交付时合并的条件、想加「总是先不合并」的设置或另做「确认合并」「丢弃」按钮之前。
+- [交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)（「没完成」按问题清单判断，见[挑错](20261222-critique_until_sound.md)）：修改交付时合并的条件、想加「总是先不合并」的设置或另做「确认合并」「丢弃」按钮之前。
 - [合并不下去时由负责人处理](20261128-lead_handles_merge_back.md)：修改合并失败的处理或 `janus/<run>` 之前。
 - [新建任务时可以带上未提交的改动](20261128-start_with_uncommitted_changes.md)：修改任务从哪里开始或创建前的提醒之前。
 - [合并时保留用户未提交的改动](20261128-merge_over_uncommitted_changes.md)：修改在用户目录里快进的方式之前。

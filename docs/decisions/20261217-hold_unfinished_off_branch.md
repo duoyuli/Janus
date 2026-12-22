@@ -1,6 +1,6 @@
 # ADR：交付里有没完成的事时，结果等用户验收再放进分支
 
-- 状态：已采纳（accepted），记录于 2026-12-17。
+- 状态：已采纳（accepted），记录于 2026-12-17。第 1 条「没完成」的判断被 [ADR：交付前有人挑错，改到挑不出新问题](20261222-critique_until_sound.md) 修订（2026-12-22）：按问题清单上挡住合并的问题。
 - 部分取代：[ADR：交付时把结果合并回分支](20261123-merge_back_on_delivery.md) 第 1 条「交付时合并」的适用范围：上次合并之后的子任务里还有没完成的事时，交付不合并，验收时再合并；其余情况和合并的做法不变。
 - 修订：[ADR：交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md) 第 2 条消息里「现在交付会怎样」：worktree 中的 Run 改为「结果不会放进用户的分支，等用户看过再决定」。
 - 相关文档：[工作目录：交付时合并回分支](../domains/20261206-run_workdir.md#workdir_merge)、[验收](../domains/20261206-run_workdir.md#workdir_accept)、[交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions)、[安全边界](../operations/20261031-security.md#workdir_access)、[Run 页的审阅](../architecture/20261206-macos_run_page.md#review)。

@@ -1,6 +1,6 @@
 # ADR：协作者用工具交结果和提问
 
-- 状态：已采纳（accepted），记录于 2026-11-25。取代协作者在回复末尾写 ```` ```json ```` 结构化结果、由 Janus 从回复正文里解析的做法。
+- 状态：部分被取代（superseded），记录于 2026-11-25。`janus.submit` 的字段（逐条 `checks`、`evidence`、`risks`、`handoff`、`verdict`）已被 [ADR：交付前有人挑错，改到挑不出新问题](20261222-critique_until_sound.md) 取代（2026-12-22），用工具交和当场核对仍然有效。取代协作者在回复末尾写 ```` ```json ```` 结构化结果、由 Janus 从回复正文里解析的做法。
 - 相关文档：[交结果和提问](../domains/20261031-run_lifecycle.md#structured_result)、[验证](../domains/20261031-run_lifecycle.md#verification)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#member_tools)、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)。
 
 ## 背景
