@@ -124,7 +124,7 @@ wire_enum! {
         Blocked = "blocked",
         /// Not brought back: the work since the last merge-back leaves something unfinished
         /// (failed, not run, or an issue still open, by the rule that colours a delivery),
-        /// so it waits in the worktree for the person to accept it.
+        /// so it waits in the worktree until the person asks for it.
         Held = "held",
         /// Not a Git repository: the run changed the person's folder directly.
         InPlace = "in_place",

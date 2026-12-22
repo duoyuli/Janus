@@ -399,7 +399,7 @@ async fn an_issue_of_someone_who_left_is_the_leads() {
 
 /// Two rounds in a row that leave as much to fix hand it to the lead, once, with what it can do; it
 /// leaves the result as it is, so it is delivered with the issue and stays off the user's branch
-/// until they accept it.
+/// until they ask for it.
 #[tokio::test(flavor = "multi_thread")]
 async fn rounds_that_get_nowhere_end_with_the_lead() {
     let (h, run) =

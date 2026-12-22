@@ -85,7 +85,7 @@ impl<T: Holder> Registry<T> {
         self.live.lock().unwrap().values().cloned().collect()
     }
 
-    /// Wait for the turn to bring a holder back, accept it from the archive or delete it.
+    /// Wait for the turn to bring a holder back or delete it.
     pub async fn revival(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.revival.lock().await
     }

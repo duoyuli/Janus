@@ -839,7 +839,7 @@ impl Runs {
     }
 
     /// The lead's turn is over and it waits for the person's next message: out of its turn before
-    /// that is on record, so whoever reads the run on that event can accept it (`lead_off_turn`
+    /// that is on record, so whoever reads the run on that event finds it idle (`lead_off_turn`
     /// does the rest right after).
     pub fn lead_turn_idle(&self, run: &Run) {
         run.hub.st.lock().unwrap().main.set_in_turn(false);

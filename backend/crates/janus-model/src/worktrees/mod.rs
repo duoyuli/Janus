@@ -1,8 +1,8 @@
 //! Worktrees on the person's git repositories, for the goal runs and the project Loops that work in
 //! them. Each run on a git repository works in its own worktree under `<Janus home>/work/goals`, so runs
 //! on one repository do not write over each other. The worktree starts from the person's `HEAD`,
-//! detached, and each delivery brings the run's result back (`accept`, called by
-//! `orchestrator/merge.rs`; accepting does it for a delivery that could not): one commit, after any
+//! detached, and each delivery brings the run's result back (`bring_back`, called by
+//! `orchestrator/merge.rs`; for a delivery that did not, once the person asks for it): one commit, after any
 //! the run made itself, fast-forwarded onto the branch the person was on (or the run's own new
 //! branch). Janus never leaves a half-done merge in the person's checkout and never loses their
 //! uncommitted changes: changes that merge cleanly with the result are set aside and put back on
@@ -580,7 +580,7 @@ fn unfinished(path: &Path) -> Option<Stop> {
     Some(Stop::Unfinished { what, files })
 }
 
-/// What accepting a run came to.
+/// What bringing a run's result back came to.
 #[derive(Debug, PartialEq)]
 pub struct BroughtBack {
     /// The commit holding the run's result, which the branch has now: where its worktree comes
@@ -803,7 +803,7 @@ pub fn moved_on(path: &Path, result: &str) -> bool {
 /// Where the run's own changes in the worktree at `path` start: the newest commit both it and
 /// `branch` have, when that is `since` (where the run started, or its last merge-back) or after
 /// it; otherwise `since`. Commits of the branch the worktree took in (resolving a conflict,
-/// rebasing onto it) are not the run's: what accepting would bring is the diff from here.
+/// rebasing onto it) are not the run's: what a merge would bring is the diff from here.
 pub fn fork_point(path: &Path, branch: &str, since: &str) -> String {
     read(path, &["merge-base", "HEAD", &format!("refs/heads/{branch}")])
         .map(|m| m.trim().to_string())
@@ -994,7 +994,7 @@ mod tests {
     /// The run's result comes back to the branch the person is on as one commit, with the files
     /// in their checkout; their uncommitted change to another file stays, and no hook runs.
     #[test]
-    fn accepting_fast_forwards_the_branch_the_person_is_on() {
+    fn bringing_back_fast_forwards_the_branch_the_person_is_on() {
         let dir = repo("accept");
         let (r, w) = (dir.join("repo"), dir.join("home/work/goals/r2"));
         let base = head(&r);
@@ -1041,7 +1041,7 @@ mod tests {
 
     /// The branch moved on while the run worked: the run's commit is replayed on top of it
     /// (linear history). A conflicting replay leaves the branch and the checkout as they were and
-    /// says what the lead needs to resolve it; once it has, accepting fast-forwards.
+    /// says what the lead needs to resolve it; once it has, bringing back fast-forwards.
     #[test]
     fn a_branch_that_moved_on_gets_the_result_replayed_on_top_or_nothing() {
         let dir = repo("moved");
@@ -1118,7 +1118,7 @@ mod tests {
         let err = bring_back(&r, &w, &branch, &base, "e").unwrap_err();
         let Some(Stop::Conflict { onto, .. }) = err.downcast_ref::<Stop>() else { panic!("a conflict: {err}") };
         assert_eq!(onto, &x);
-        // The lead starts the replay and stops halfway: accepting now commits nothing.
+        // The lead starts the replay and stops halfway: bringing back now commits nothing.
         let halfway = head(&w);
         assert!(!Command::new("git").args(["rebase", "-q", &x]).current_dir(&w).status().unwrap().success());
         let err = bring_back(&r, &w, &branch, &base, "e").unwrap_err();
@@ -1280,7 +1280,7 @@ mod tests {
 
     /// The person's uncommitted changes set aside for the fast-forward cannot go back (here a
     /// filter fails on writing the file the third time): the result is on the branch, and what
-    /// accepting came to says where their changes are, still in the stash list.
+    /// the bringing back came to says where their changes are, still in the stash list.
     #[test]
     fn uncommitted_changes_that_cannot_go_back_are_named_with_the_result() {
         let dir = repo("set-aside-left");
@@ -1454,7 +1454,7 @@ mod tests {
     }
 
     /// A file the result adds that the person's checkout has untracked, ignored ones included, is
-    /// not overwritten: accepting fails and names it.
+    /// not overwritten: bringing back fails and names it.
     #[test]
     fn an_ignored_file_in_the_way_is_not_overwritten() {
         let dir = repo("ignored");
@@ -1471,7 +1471,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The person brought the result over already: accepting brings nothing, and records the commit
+    /// The person brought the result over already: bringing back brings nothing, and records the commit
     /// that holds it, so the worktree comes back with it.
     #[test]
     fn a_result_already_on_the_branch_is_recorded() {

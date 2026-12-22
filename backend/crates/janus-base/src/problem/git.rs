@@ -84,8 +84,8 @@ pub fn failed(raw: &str, l: Lang) -> Option<Problem> {
         Problem::user(
             l.pick("磁盘空间不够了", "The disk is full"),
             l.pick(
-                "腾出这台 Mac 的磁盘空间后重试。Git 仓库上的每个任务都有一份仓库的副本，验收或删除不再需要的任务，就会移除它们的副本。",
-                "Free up space on this Mac, then try again. Each task on a Git repository has its own copy of the repository; accepting or deleting the tasks you no longer need removes theirs.",
+                "腾出这台 Mac 的磁盘空间后重试。Git 仓库上的每个任务都有一份仓库的副本，删除不再需要的任务，就会移除它们的副本。",
+                "Free up space on this Mac, then try again. Each task on a Git repository has its own copy of the repository; deleting the tasks you no longer need removes theirs.",
             ),
         )
     } else if says(raw, &["not a git repository"]) {
