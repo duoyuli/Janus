@@ -113,10 +113,15 @@ pub(crate) struct Place {
     pub line: String,
 }
 
+/// How many of the person's changed files the page names; the line says how many there are.
+const NAMED_CHANGES: usize = 20;
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Uncommitted {
-    pub files: usize,
+    /// Which, the first `NAMED_CHANGES` of them.
+    pub files: Vec<String>,
+    /// How many there are, and what becomes of them.
     pub line: String,
     /// Whether the person can choose to bring them (`Start::carry`): a team works in a copy.
     pub can_carry: bool,
@@ -280,13 +285,15 @@ impl App {
             }
         };
         out.place = Some(Place { folder: p.path.clone(), branch, line });
-        if let Some(files) = git.map(|g| g.dirty).filter(|n| *n > 0) {
+        if let Some(mut changed) = git.map(|g| g.changed).filter(|c| !c.is_empty()) {
+            let files = changed.len();
             let line = if copy {
                 tr!(l, "带上 {files} 个没提交的改动", "Bring {files} uncommitted changes")
             } else {
                 tr!(l, "{files} 个文件有没提交的改动", "{files} files have uncommitted changes")
             };
-            out.uncommitted = Some(Uncommitted { files, line, can_carry: copy });
+            changed.truncate(NAMED_CHANGES);
+            out.uncommitted = Some(Uncommitted { files: changed, line, can_carry: copy });
         }
         if !copy {
             let at_work = self.sessions.at_work_in(folder, l)?;

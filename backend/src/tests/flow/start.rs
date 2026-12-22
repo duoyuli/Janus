@@ -71,7 +71,7 @@ async fn the_page_is_told_what_starting_would_do() {
     let d = draft(json!({ "project": "ws", "who": team })).await;
     assert_eq!((&d["team"], &d["whoName"], &d["controls"]), (&json!(true), &json!("临时队伍"), &json!([])));
     assert!(d["place"]["line"].as_str().unwrap().starts_with("在副本里做，交付时合并回"), "{d}");
-    assert_eq!((&d["uncommitted"]["files"], &d["uncommitted"]["canCarry"]), (&json!(1), &json!(true)));
+    assert_eq!((&d["uncommitted"]["files"], &d["uncommitted"]["canCarry"]), (&json!(["draft.md"]), &json!(true)));
     assert_eq!(d["problems"], json!([]));
 
     let d = draft(json!({ "project": "ws", "who": one })).await;

@@ -30,7 +30,7 @@ def project_chats(ctx, c):
     note = draft()
     c(note["who"] == {"agent": agent} and note["team"] is False and note["problems"] == [], f"不选人时用项目默认交给的那个（{note['whoName']}）")
     c(note["place"]["folder"] == project and note["place"]["line"].startswith("直接改这个文件夹") and note["place"]["branch"]
-      and note["uncommitted"]["files"] == 1 and note["uncommitted"]["canCarry"] is False and note["warnings"] == [],
+      and len(note["uncommitted"]["files"]) == 1 and note["uncommitted"]["canCarry"] is False and note["warnings"] == [],
       f"开始之前：服务端说明直接改、分支和没提交的文件数（{note['place']}，{note['uncommitted']}）")
     code, _ = ctx.api_error("POST", "/api/start", {"who": {"agent": agent}, "project": "nowhere"})
     c(code == 400, f"不存在的项目不能开对话（{code}）")

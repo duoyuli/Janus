@@ -92,17 +92,31 @@ fn answer(args: &[&str], out: std::process::Output) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// A Git repository's branch and how many of its files have changes not committed.
+/// A Git repository's branch and which of its files have changes not committed.
 pub struct GitState {
     pub branch: String,
-    pub dirty: usize,
+    pub changed: Vec<String>,
+}
+
+/// The files `git status --porcelain -z` names in `out`, those a rename or copy came from too.
+pub fn status_files(out: &str) -> Vec<String> {
+    let mut files = vec![];
+    let mut entries = out.split('\0').filter(|e| !e.is_empty());
+    while let Some(e) = entries.next() {
+        files.extend(e.get(3..).map(str::to_owned));
+        // A rename or copy names where it came from next: both are changed.
+        if matches!(e.as_bytes().first(), Some(b'R' | b'C')) {
+            files.extend(entries.next().map(str::to_owned));
+        }
+    }
+    files
 }
 
 /// Folder `path`'s Git state; `None` outside a Git repository.
 pub async fn state(path: &Path) -> Option<GitState> {
     let branch = query(path, &["rev-parse", "--abbrev-ref", "HEAD"]).await.ok()?.trim().to_string();
-    let dirty = query(path, &["status", "--porcelain"]).await.map(|s| s.lines().count()).unwrap_or(0);
-    Some(GitState { branch, dirty })
+    let changed = query(path, &["status", "--porcelain", "-z"]).await.map(|s| status_files(&s)).unwrap_or_default();
+    Some(GitState { branch, changed })
 }
 
 /// `git` writing in `dir`, with the repository's hooks switched off: they are code in the

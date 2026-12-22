@@ -46,7 +46,7 @@ Content-Type: application/json
 | --- | --- |
 | `who`、`whoName`、`team` | 谁来做、怎样称呼、是不是团队。没写 `who` 时取项目的默认；没有项目时取用户上次聊的 Agent，没聊过取第一个能用的，一个都没有时为 `null` |
 | `place` | `{folder, branch, line}`，在哪做。`line` 写明是直接改这个文件夹，还是在副本里做、交付时合并回哪个分支。临时对话为 `null` |
-| `uncommitted` | `{files, line, canCarry}`，文件夹里没提交的改动；没有时为 `null`。`canCarry` 为真时可以选择带上 |
+| `uncommitted` | `{files, line, canCarry}`，文件夹里没提交的改动；没有时为 `null`。`files` 是文件名，最多 20 个，一共几个写在 `line` 里。`canCarry` 为真时可以选择带上 |
 | `controls` | `[{id, name, via, current, options, value, label}]`，一个人时的模型、推理强度和模式，和对话里输入框下的控件同一个形状。`current` 是开始时会用的值：这次选的，否则数字员工自己的（Agent 本身是上次聊时用的），否则 Agent 的默认值。只有一个可选值的不列；Agent 还没通过检查时为空 |
 | `quota` | 这次要用、但上次用到时额度用完了的 Agent，每个是 `{agent: {id, name}, members, instead, line, swappedLine}`：谁在用它，建议换成谁（没有能换的为 `null`），照旧用它和换掉时各写什么。都没有用完时为空 |
 | `swap` | 这次换掉的 Agent，`{原来的 id: 换成的 id}`。请求没写 `swap` 时就是建议的那些；写 `{}` 表示都用自己的。`controls` 和 `problems` 按换掉以后的 Agent 给 |

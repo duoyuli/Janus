@@ -614,7 +614,7 @@ pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
         return json!({ "exists": false, "path": path, "text": l.pick("目录不存在", "Directory does not exist") });
     }
     let git = janus_base::git::state(path).await;
-    let (branch, dirty) = (git.as_ref().map(|g| g.branch.clone()), git.as_ref().map_or(0, |g| g.dirty));
+    let (branch, dirty) = (git.as_ref().map(|g| g.branch.clone()), git.as_ref().map_or(0, |g| g.changed.len()));
     let text = match &branch {
         None => l
             .pick(

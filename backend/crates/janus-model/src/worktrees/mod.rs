@@ -816,16 +816,7 @@ pub fn uncommitted(repo: &Path) -> Vec<String> {
 /// fails), where changes cannot be seen.
 pub fn changed_files(dir: &Path) -> Option<Vec<String>> {
     let out = read(dir, &["status", "--porcelain", "-z", "--untracked-files=normal"])?;
-    let mut files = vec![];
-    let mut entries = out.split('\0').filter(|e| !e.is_empty());
-    while let Some(e) = entries.next() {
-        files.extend(e.get(3..).map(str::to_owned));
-        // A rename or copy names where it came from next: both are changed.
-        if matches!(e.as_bytes().first(), Some(b'R' | b'C')) {
-            files.extend(entries.next().map(str::to_owned));
-        }
-    }
-    Some(files)
+    Some(janus_base::git::status_files(&out))
 }
 
 /// Copy the ignored files `.worktreeinclude` names from the checkout into the worktree, the way

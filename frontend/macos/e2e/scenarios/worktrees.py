@@ -23,7 +23,7 @@ def worktrees(ctx, c):
     with open(os.path.join(t.repo, "draft.md"), "w") as f:
         f.write("half done\n")
     pre = t.draft()
-    c(pre["uncommitted"]["files"] == 1 and pre["uncommitted"]["canCarry"] is True and pre["warnings"] == []
+    c(len(pre["uncommitted"]["files"]) == 1 and pre["uncommitted"]["canCarry"] is True and pre["warnings"] == []
       and pre["place"]["line"].startswith("在副本里做，交付时合并回"),
       f"开始之前：在副本里做，有 1 个文件没提交，可以带进任务（{pre['place']['line']}，{pre['uncommitted']['line']}）")
     # Brought along at the person's choice: the run's copy has it, theirs stays as it was.
