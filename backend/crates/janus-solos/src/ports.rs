@@ -111,7 +111,7 @@ impl Holds for Solos {
     }
 
     fn holds_agent(&self, agent: &str) -> bool {
-        self.all().iter().any(|s| s.hub.members.iter().any(|m| m.agent == agent) && s.holds_agents())
+        self.all().iter().any(|s| s.hub.members().iter().any(|m| m.agent == agent) && s.holds_agents())
     }
 }
 

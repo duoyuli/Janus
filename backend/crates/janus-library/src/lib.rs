@@ -22,6 +22,7 @@ pub mod mcp;
 mod offers;
 pub mod preset;
 pub mod project;
+pub mod quota;
 pub mod shape;
 pub mod skill;
 mod sources;

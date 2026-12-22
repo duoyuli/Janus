@@ -8,7 +8,7 @@ use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -35,6 +35,7 @@ impl Solos {
         self.registry.insert(solo.clone());
         let solos = self.clone();
         tokio::spawn(async move {
+            let agent = solo.hub.lead().map(|m| m.agent.clone()).unwrap_or_default();
             let Err(err) = solos.sessions.hold_conversation(&solo).await else { return };
             if err.downcast_ref::<Cancelled>().is_some()
                 || solo.hub.st.lock().unwrap().status == RecordStatus::Cancelled
@@ -43,11 +44,15 @@ impl Solos {
             }
             // Nobody else would tell the person why it stopped.
             let error = format!("{err:#}");
+            if solos.goes_on_elsewhere(&solo, &agent, &error).await {
+                return;
+            }
             solos.kinds.of(solo.kind).broke_off(&solos, &solo, &error);
             solos.registry.remove(&solo.hub.id);
             solos.sessions.emit(&*solo, RecordFailure::SessionEnded.event(&error));
             janus_base::config::logged(solos.sessions.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
             janus_base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
+            solos.waits_for_quota(&solo, &agent, &error);
         });
     }
 
@@ -70,6 +75,19 @@ impl Solos {
         let row = self.k.db.record(id)?.context("run not found")?;
         let kind = row.kind.solo().context("这不是对话、值班或整理")?;
         janus_model::solo::ops::resumes_after(kind, row.status)?;
+        self.revive(&row, asker, |_| Ok(()))
+    }
+
+    /// Solo `row`, not live, goes live again as its log left it, `first` done to it before its
+    /// session opens. The caller holds the registry's revival turn.
+    pub(super) fn revive(
+        self: &Arc<Self>,
+        row: &RecordRow,
+        asker: Asker,
+        first: impl FnOnce(&Arc<Solo>) -> Result<()>,
+    ) -> Result<Arc<Solo>> {
+        let id = row.id.as_str();
+        let kind = row.kind.solo().context("这不是对话、值班或整理")?;
         let snapshot = janus_session::RecordSnapshot::of(&row.snapshot)?;
         let member = snapshot.members().iter().find(|m| m.lead).cloned().context("no lead")?;
         self.sessions.spec_for(&member.agent)?;
@@ -89,10 +107,12 @@ impl Solos {
         // the questions it asked the person wait again.
         let events = self.k.db.events(id, 0)?;
         restore_notes(&mut solo.hub.st.lock().unwrap(), &events, solo.hub.lang);
+        solo.hub.st.lock().unwrap().quota = janus_model::record::quota::open(&events);
         for (key, _) in open_lead_questions(&events) {
             let _ =
                 self.sessions.add_pending(&*solo, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
         }
+        first(&solo)?;
         self.open_solo(solo.clone());
         Ok(solo)
     }

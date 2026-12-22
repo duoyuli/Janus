@@ -56,6 +56,14 @@ impl Sessions {
         }
         .with_context(|| format!("storing the status of {}", hub.id))?;
         st.take_status(status);
+        // A record handed over or stopped waits for no Agent's quota, as its log reads
+        // (`janus_model::record::quota::follow`).
+        if matches!(
+            status,
+            RecordStatus::Delivered | RecordStatus::Accepted | RecordStatus::Cancelled | RecordStatus::Failed
+        ) {
+            st.quota.clear();
+        }
         Ok(if from == status { Moved::Same } else { Moved::Changed })
     }
 

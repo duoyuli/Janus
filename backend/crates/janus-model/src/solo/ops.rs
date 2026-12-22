@@ -39,6 +39,8 @@ pub enum SoloWhy {
     NoProject,
     /// Nothing was said in it: a team would have nothing to work on.
     NothingSaid,
+    /// Its Agent is out of quota, and how it goes on is not settled: the team would wait for that too.
+    OutOfQuota,
     /// Its session has to be between turns.
     Busy(RecordOp),
     Common(Common),
@@ -54,7 +56,7 @@ impl Reason for SoloWhy {
     fn conflict(&self) -> bool {
         match self {
             SoloWhy::Common(c) => c.conflict(),
-            SoloWhy::Busy(_) | SoloWhy::InProject => true,
+            SoloWhy::Busy(_) | SoloWhy::InProject | SoloWhy::OutOfQuota => true,
             _ => false,
         }
     }
@@ -98,6 +100,12 @@ impl Reason for SoloWhy {
             SoloWhy::NothingSaid => {
                 l.pick("先说说要做什么，再拉人", "Say what there is to do first, then bring others in").into()
             }
+            SoloWhy::OutOfQuota => l
+                .pick(
+                    "它的 Agent 额度用完了，先选好怎么接着做，再拉人",
+                    "Its Agent is out of quota; choose how it goes on first, then bring others in",
+                )
+                .into(),
             SoloWhy::Busy(RecordOp::Crew) => l
                 .pick("它还在忙，等这一轮说完再拉人", "It is still at work; bring others in once its turn ends")
                 .into(),

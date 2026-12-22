@@ -128,6 +128,9 @@ wire_enum! {
         SessionTakenOver = "session.taken_over",
         /// The person handed the session back (`handBack`): the agent goes on by itself.
         SessionHandedBack = "session.handed_back",
+        /// A member that changed Agents opened its session there: the same one goes on, or a new
+        /// one was told where things stand (`quota::Moved`).
+        SessionMoved = "session.moved",
         // Requests that wait on someone
         QuestionAsked = "question.asked",
         QuestionEscalated = "question.escalated",
@@ -139,6 +142,11 @@ wire_enum! {
         InputRequested = "input.requested",
         InputAnswered = "input.answered",
         DecisionWithdrawn = "decision.withdrawn",
+        /// An Agent of the record is out of quota: its members stop until the person says who goes
+        /// on (`quota::RanOut`).
+        QuotaRanOut = "quota.ran_out",
+        /// They go on, on another Agent or on the same one (`quota::Settled`).
+        QuotaSettled = "quota.settled",
         // Digital employees a chat proposes (`propose_employees`) and what the person did with them
         EmployeesProposed = "employees.proposed",
         EmployeesCreated = "employees.created",
@@ -160,13 +168,15 @@ wire_enum! {
 }
 
 impl EventKind {
-    /// What answers or withdraws a request (`data.key`): a question, an approval or a form.
-    pub const SETTLES_REQUEST: [EventKind; 5] = [
+    /// What answers or withdraws a request (`data.key`): a question, an approval, a form, or an
+    /// Agent out of quota.
+    pub const SETTLES_REQUEST: [EventKind; 6] = [
         EventKind::QuestionAnswered,
         EventKind::ApprovalGranted,
         EventKind::ApprovalDenied,
         EventKind::InputAnswered,
         EventKind::DecisionWithdrawn,
+        EventKind::QuotaSettled,
     ];
 
     /// The audit log's filter that shows this kind (`GET /api/meta` gives every kind's, so the
@@ -181,6 +191,7 @@ impl EventKind {
                 | InputAnswered
                 | ApprovalGranted
                 | ApprovalDenied
+                | QuotaSettled
                 | RunAccepted
                 | RunMerged
                 | RunMergeTarget
@@ -193,7 +204,10 @@ impl EventKind {
         ) {
             AuditCategory::Decisions
         } else if matches!(family, "question" | "answer" | "session")
-            || matches!(self, ApprovalRequested | InputRequested | UserMessage | MessageDelivered | MessageRetracted)
+            || matches!(
+                self,
+                ApprovalRequested | InputRequested | QuotaRanOut | UserMessage | MessageDelivered | MessageRetracted
+            )
         {
             AuditCategory::Messages
         } else if matches!(self, MemberMessage | TurnStopped) {
@@ -242,6 +256,9 @@ mod tests {
             ("input.answered", "decisions"),
             ("approval.granted", "decisions"),
             ("approval.denied", "decisions"),
+            ("quota.settled", "decisions"),
+            ("quota.ran_out", "messages"),
+            ("session.moved", "messages"),
             ("run.accepted", "decisions"),
             ("run.merged", "decisions"),
             ("run.merge_target", "decisions"),

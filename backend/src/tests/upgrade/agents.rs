@@ -267,11 +267,11 @@ fn a_connection_keeps_its_base_and_drops_its_kind() {
     expected.as_object_mut().unwrap().remove("kind");
     let now: Value = serde_json::from_str(&data).unwrap();
     assert_eq!(now, expected);
-    // Data versions 90 and 92 name it and its fields as the screens do; then it reads as the latest
-    // shape.
-    for version in [90, 92] {
-        let named = &MIGRATIONS.iter().find(|m| m.version == version).unwrap().steps[0];
-        assert_eq!(apply(&tx, named, &given(None)).unwrap(), 1, "version {version}");
+    // Data versions 90 and 92 name it and its fields as the screens do, 135 gives it its quota's
+    // fields; then it reads as the latest shape.
+    let steps = |version: u32| MIGRATIONS.iter().find(|m| m.version == version).unwrap().steps;
+    for step in [&steps(90)[0], &steps(92)[0], &steps(135)[0], &steps(135)[1]] {
+        assert_eq!(apply(&tx, step, &given(None)).unwrap(), 1);
     }
     let data: String = tx.query_row("SELECT data FROM configs WHERE id = 'cc'", [], |r| r.get(0)).unwrap();
     assert!(crate::app::data_shape::check(ConfigKind::Agent, &serde_json::from_str(&data).unwrap()).is_empty());

@@ -142,7 +142,10 @@ impl Runs {
                     }
                 }
                 let mut starts = vec![];
-                if !st.paused() {
+                // Members whose Agent is out of quota start nothing until that is settled; nobody
+                // does while the lead is one of them.
+                let stopped = run.out_of_quota(&st);
+                if !st.paused() && !run.lead_out_of_quota(&st) {
                     let mut running_count = st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Running).count();
                     let mut busy: HashSet<String> = st
                         .subtasks
@@ -162,7 +165,11 @@ impl Runs {
                         }
                         let t = &mut st.subtasks[i];
                         // An automatic retry waits for its moment; the member is free meanwhile.
-                        if t.def.deps.iter().all(|d| succeeded.contains(d)) && !busy.contains(&t.member) && t.due(now) {
+                        if t.def.deps.iter().all(|d| succeeded.contains(d))
+                            && !busy.contains(&t.member)
+                            && !stopped.contains(&t.member)
+                            && t.due(now)
+                        {
                             busy.insert(t.member.clone());
                             running_count += 1;
                             t.attempts += 1;

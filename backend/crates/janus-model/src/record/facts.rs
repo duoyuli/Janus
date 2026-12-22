@@ -70,6 +70,7 @@ mod tests {
             SoloWhy::InProject,
             SoloWhy::NoProject,
             SoloWhy::NothingSaid,
+            SoloWhy::OutOfQuota,
             SoloWhy::Busy(RecordOp::Project),
             SoloWhy::Busy(RecordOp::Crew),
         ];

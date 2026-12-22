@@ -63,18 +63,19 @@ impl Pages {
         let live = until.is_none() && self.records.live(id);
         let facts = self.records.facts(&row);
         let work = row.kind.dirs(&self.k.cfg.layout, id).work;
-        let show = |f: &Fold, replaying: bool| {
+        let mut show = |f: &Fold, replaying: bool| -> Result<RecordView> {
+            self.views.quota_choices(&row, &f.state, &mut words)?;
             let mut view = f.view(live, replaying, &words, layout.clone());
             view.state.report_problems_with_logs(id);
             view.docs = f.docs(&work, &self.k.cfg.host_home);
             view.title = words.title.clone();
             view.token_note = words.token_note(token_reference);
             view.page = f.page(&view, &words, layout.session.as_deref());
-            view
+            Ok(view)
         };
         let mut view = match until {
-            Some(until) => show(&self.views.fold_until(id, until)?, true),
-            None => self.views.current(id, |f| show(f, false))?,
+            Some(until) => show(&self.views.fold_until(id, until)?, true)?,
+            None => self.views.current(id, |f| show(f, false))??,
         };
         if let Some(timeline) = &mut view.timeline {
             for person in timeline.tracks.iter_mut().map(|t| &mut t.person).filter(|p| !p.employee.is_empty()) {

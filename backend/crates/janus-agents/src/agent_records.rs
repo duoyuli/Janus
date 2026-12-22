@@ -68,6 +68,44 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
     }
 }
 
+/// Copy the record of session `sid` from one agent's configuration directory to another's of the
+/// same `kind`, over one left there before, so the session goes on under the other account. Only
+/// the session's own files (with its subagents' beside it) go, never a link and nothing of the
+/// account's. False when there is nothing to copy: a kind whose sessions do not go on this way, or
+/// no record of it.
+// @project-doc docs/domains/20261031-run_lifecycle.md#quota_session
+pub fn carry(kind: AgentKind, from: &Path, to: &Path, sid: &str) -> std::io::Result<bool> {
+    fn file(from: &Path, to: &Path) -> std::io::Result<()> {
+        // Whole or not at all: an agent reads it as soon as it is there.
+        let part = to.with_extension("janus-part");
+        std::fs::copy(from, &part)?;
+        std::fs::rename(&part, to)
+    }
+    /// What `dir` holds of the session (all of it once `inside` it), into the same place below `to`.
+    fn walk(dir: &Path, to: &Path, sid: &str, depth: u8, inside: bool) -> std::io::Result<bool> {
+        let Ok(entries) = std::fs::read_dir(dir) else { return Ok(false) };
+        let mut found = false;
+        for e in entries.flatten() {
+            let (name, kind) = (e.file_name(), e.file_type()?);
+            let its = inside || of_session(&name.to_string_lossy(), sid);
+            if kind.is_file() && its && Path::new(&name).extension().is_some_and(|x| x == "jsonl") {
+                std::fs::create_dir_all(to)?;
+                file(&e.path(), &to.join(&name))?;
+                found |= !inside;
+            } else if kind.is_dir() && depth > 0 {
+                found |= walk(&e.path(), &to.join(&name), sid, depth - 1, its)?;
+            }
+        }
+        Ok(found)
+    }
+    let Some(records) = kind.profile().records.as_ref().filter(|r| r.carries && from != to) else { return Ok(false) };
+    if sid.is_empty() || Path::new(sid).file_name().and_then(|n| n.to_str()) != Some(sid) {
+        return Ok(false);
+    }
+    let top = records.layout.dir;
+    walk(&from.join(top), &to.join(top), sid, records.layout.depth + 2, false)
+}
+
 /// Whether a file or directory name in the agent's configuration directory is session `sid`'s:
 /// `<sid>`, `<sid>.jsonl`, Codex's `rollout-<time>-<sid>.jsonl`, Pi's `<time>_<sid>.jsonl`, or
 /// Antigravity's `<sid>.pb` and `<sid>.pbtxt`.
@@ -244,6 +282,55 @@ mod tests {
         assert!(of_session("2026-12-02T13-51-00-000Z_abc.jsonl", "abc"));
         assert!(!of_session("xabc.jsonl", "abc"));
         assert!(!of_session("abc.jsonl", ""));
+    }
+
+    /// A session's own files go to the other account's directory, over older ones, and nothing
+    /// else does: no other session, no credentials, nothing a link points at.
+    #[test]
+    fn a_session_is_carried_to_another_account() {
+        let write = |path: PathBuf, text: &str| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let (from, to) = (dir("carry-codex-a"), dir("carry-codex-b"));
+        let day = "sessions/2026/12/22";
+        write(from.join("auth.json"), "secret");
+        write(from.join(format!("{day}/rollout-2026-12-22T10-00-00-abc.jsonl")), "new");
+        write(from.join(format!("{day}/rollout-2026-12-22T11-00-00-xyz.jsonl")), "other");
+        write(from.join(format!("{day}/abc.json")), "not a record");
+        write(from.join("outside.jsonl"), "outside");
+        std::os::unix::fs::symlink(from.join("outside.jsonl"), from.join("sessions/2026/12/21-abc.jsonl")).unwrap();
+        write(to.join(format!("{day}/rollout-2026-12-22T10-00-00-abc.jsonl")), "old");
+        assert!(carry(AgentKind::Codex, &from, &to, "abc").unwrap());
+        let mut files: Vec<String> = vec![];
+        let mut dirs = vec![to.clone()];
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(d).unwrap().flatten() {
+                match e.path().is_dir() {
+                    true => dirs.push(e.path()),
+                    false => files.push(e.path().strip_prefix(&to).unwrap().to_string_lossy().into_owned()),
+                }
+            }
+        }
+        assert_eq!(files, [format!("{day}/rollout-2026-12-22T10-00-00-abc.jsonl")]);
+        assert_eq!(std::fs::read_to_string(to.join(&files[0])).unwrap(), "new");
+
+        // Claude Code's subagents go with it.
+        let (from, to) = (dir("carry-claude-a"), dir("carry-claude-b"));
+        write(from.join(".credentials.json"), "secret");
+        write(from.join("projects/-tmp-w/s1.jsonl"), "main");
+        write(from.join("projects/-tmp-w/s1/subagents/agent-1.jsonl"), "sub");
+        write(from.join("projects/-tmp-w/s2.jsonl"), "other");
+        assert!(carry(AgentKind::Claude, &from, &to, "s1").unwrap());
+        assert!(to.join("projects/-tmp-w/s1/subagents/agent-1.jsonl").exists());
+        assert!(!to.join("projects/-tmp-w/s2.jsonl").exists() && !to.join(".credentials.json").exists());
+
+        // No record of it, a kind whose sessions do not go on this way, no plain session id.
+        assert!(!carry(AgentKind::Claude, &from, &to, "s3").unwrap());
+        assert!(!carry(AgentKind::Pi, &from, &to, "s1").unwrap());
+        for sid in ["", "..", "../s1", "-tmp-w/s1"] {
+            assert!(!carry(AgentKind::Claude, &from, &to, sid).unwrap(), "{sid}");
+        }
     }
 
     #[test]

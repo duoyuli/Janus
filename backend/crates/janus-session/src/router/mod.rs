@@ -245,7 +245,7 @@ fn stopped(lang: Lang) -> anyhow::Error {
 
 /// The member whose snapshot serves the session `seat`: the lead's, or that of the member the
 /// subtask is assigned to.
-fn session_member<'a, H: Holder + ?Sized>(run: &'a H, seat: &SessionKey) -> Option<&'a Member> {
+fn session_member<H: Holder + ?Sized>(run: &H, seat: &SessionKey) -> Option<Arc<Member>> {
     match seat {
         SessionKey::Lead => run.hub().lead().ok(),
         SessionKey::Subtask(_) => run.seat_member(seat).and_then(|a| run.hub().member(&a)),

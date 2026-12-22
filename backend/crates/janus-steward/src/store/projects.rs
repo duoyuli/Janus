@@ -84,6 +84,8 @@ wire_enum! {
         /// Janus paused the run: a session it reopened broke off again with nothing done
         /// (`run.paused` by Janus).
         Paused = "paused",
+        /// One of its Agents is out of quota and its members stopped (`quota.ran_out`).
+        OutOfQuota = "out_of_quota",
     }
 }
 

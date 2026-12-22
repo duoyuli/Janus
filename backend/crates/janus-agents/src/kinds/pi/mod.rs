@@ -104,6 +104,7 @@ pub(super) static PROFILE: Profile = Profile {
         layout: RecordLayout { dir: "sessions", depth: 1, by_year: false, prefix: "" },
         line: record_line,
         usage: None,
+        carries: false,
     }),
     session_dirs: &["sessions"],
 };

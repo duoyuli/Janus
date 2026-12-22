@@ -19,23 +19,7 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
     let name = who.name;
     let settings = |p: Problem| p.open(open_label(Place::Agents, l), Place::Agents, who.agent);
     let code = status(raw).or_else(|| embedded_status(raw));
-    let p = if says(
-        raw,
-        &[
-            "authentication required",
-            "invalid api key",
-            "invalid x-api-key",
-            "unauthorized",
-            "not logged in",
-            "please run /login",
-            "login required",
-            "auth_required",
-            "oauth token has expired",
-            "凭据无效",
-            "authentication_error",
-        ],
-    ) || matches!(code, Some(401))
-    {
+    let p = if signed_out(raw) {
         settings(Problem::user(
             tr!(l, "{name} 没有登录，或凭据失效了", "{name} is not signed in, or its credentials expired"),
             tr!(
@@ -44,17 +28,7 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
                 "In Settings › Agents, open {name}, sign in again or enter another API key, and run Check before trying again."
             ),
         ))
-    } else if says(
-        raw,
-        &[
-            "no such file or directory",
-            "enoent",
-            "command not found",
-            "not found in path",
-            "找不到命令",
-            "program not found",
-        ],
-    ) {
+    } else if program_missing(raw) {
         settings(Problem::user(
             tr!(l, "找不到 {name} 的程序", "Could not find {name}'s program"),
             tr!(
@@ -63,18 +37,7 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
                 "{name} may not be installed, or was moved. Run Check in Settings › Agents and Janus reinstalls its runtime; if you set your own command, check its path."
             ),
         ))
-    } else if says(
-        raw,
-        &[
-            "credit balance is too low",
-            "insufficient_quota",
-            "usage limit",
-            "quota exceeded",
-            "exceeded your current quota",
-            "billing",
-            "额度",
-        ],
-    ) {
+    } else if out_of_quota(raw) {
         settings(Problem::user(
             tr!(l, "{name} 的账户额度用完了", "{name}'s account is out of quota"),
             tr!(
@@ -126,6 +89,66 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
     Some(p.detail(raw))
 }
 
+/// Whether `raw` says the Agent's account has no quota left: asked again it answers the same, so
+/// the Agent is left alone until the person did something about it, or its members run on another
+/// (`janus_agents::quota`). A rate limit is not that: it passes by itself in minutes.
+// @project-doc docs/domains/20261031-run_lifecycle.md#quota
+pub fn out_of_quota(raw: &str) -> bool {
+    !signed_out(raw)
+        && !program_missing(raw)
+        // What git and the system say of a full disk is no account's.
+        && !says(raw, &["disk quota"])
+        && says(
+            raw,
+            &[
+                "credit balance is too low",
+                "insufficient_quota",
+                "usage limit",
+                "usage_limit",
+                "hit your limit",
+                "quota exceeded",
+                "exceeded your current quota",
+                "billing",
+                "额度",
+            ],
+        )
+}
+
+/// Whether `raw` says the Agent is not signed in, or its credentials are no good any more.
+fn signed_out(raw: &str) -> bool {
+    says(
+        raw,
+        &[
+            "authentication required",
+            "invalid api key",
+            "invalid x-api-key",
+            "unauthorized",
+            "not logged in",
+            "please run /login",
+            "login required",
+            "auth_required",
+            "oauth token has expired",
+            "凭据无效",
+            "authentication_error",
+        ],
+    ) || matches!(status(raw).or_else(|| embedded_status(raw)), Some(401))
+}
+
+/// Whether `raw` says the Agent's program is not there to start.
+fn program_missing(raw: &str) -> bool {
+    says(
+        raw,
+        &[
+            "no such file or directory",
+            "enoent",
+            "command not found",
+            "not found in path",
+            "找不到命令",
+            "program not found",
+        ],
+    )
+}
+
 /// A status inside a provider's JSON (`"status":429`, `API Error: 529`), for Agents that wrap it.
 fn embedded_status(raw: &str) -> Option<u16> {
     let at = raw.find("API Error: ").map(|i| i + "API Error: ".len())?;
@@ -164,5 +187,29 @@ mod tests {
         );
         assert!(failed("Agent 进程已退出", CLAUDE, Lang::Zh).unwrap().actions[0].to == Target::Resume);
         assert!(failed("模型说它做完了", CLAUDE, Lang::Zh).is_none());
+    }
+
+    #[test]
+    fn only_an_account_with_nothing_left_is_out_of_quota() {
+        for raw in [
+            "You've hit your usage limit. Upgrade to Pro or try again at 5:14 PM.",
+            "Claude AI usage limit reached|1767225600",
+            "You've hit your limit · resets 3pm (Asia/Shanghai)",
+            "Your credit balance is too low to access the Anthropic API",
+            "429 {\"error\":{\"code\":\"insufficient_quota\",\"message\":\"You exceeded your current quota\"}}",
+        ] {
+            assert!(out_of_quota(raw), "{raw}");
+            assert!(failed(raw, CLAUDE, Lang::Zh).unwrap().title.contains("额度用完"), "{raw}");
+        }
+        for raw in [
+            "429 Too Many Requests",
+            "rate limit reached, try again in 20s",
+            "fatal: sha1 file write error: Disk quota exceeded",
+            "401 Unauthorized: check your billing account",
+            "启动 codex-acp 失败: No such file or directory (os error 2)",
+            "scripted failure",
+        ] {
+            assert!(!out_of_quota(raw), "{raw}");
+        }
     }
 }

@@ -1,0 +1,152 @@
+//! A Solo whose Agent is out of quota: a chat asks and goes on, a Loop's wake and a
+//! consolidation go on on the stand-in or fail with the reason.
+
+use super::*;
+use crate::testkit::{chat, cron, new_loop, wake_prompts};
+
+/// `lead` on Agent `fake`, with another account of its kind and one of another kind to go to.
+fn scene_of(name: &str) -> Harness {
+    let h = harness(name, &[("lead", false)], json!({}));
+    account(&h, "other", "claude");
+    account(&h, "cx", "codex");
+    h
+}
+
+async fn answer(h: &Harness, chat: &str, more: Value) -> Result<(), String> {
+    let out = data_of(&events(&h.solos, chat), "quota.ran_out").pop().expect("a wait");
+    let mut a = json!({ "type": "quota", "key": out["key"] });
+    for (k, v) in more.as_object().unwrap() {
+        a[k] = v.clone();
+    }
+    let row = h.solos.k.db.record(chat).unwrap().unwrap();
+    h.solos.act_on_solo(&row, &action_of(a)).await.map_err(|err| format!("{err:?}"))
+}
+
+fn say(text: &str) -> Value {
+    json!({ "type": "message", "member": "lead", "text": text })
+}
+
+/// A chat stops and asks; on another account it goes on in the same session with what broke off,
+/// on another kind in a new one that has the conversation.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_asks_and_goes_on_on_another_agent() {
+    let h = scene_of("quota-chat");
+    std::fs::write(h.dir.join("fake/own-sessions"), "").unwrap();
+    let id = chat(&h.solos, "lead", "你好").await;
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    let sid =
+        data_of(&events(&h.solos, &id), "member.status").iter().find_map(|d| d["session"].as_str().map(str::to_owned));
+    quota_out(&h, "fake", true);
+    act(&h, &id, say("还有别的吗"));
+    wait_until(&h.solos, &id, "it asks", |e| has(e, "quota.ran_out")).await;
+    assert_eq!(status(&h.solos, &id), "failed");
+    assert!(stored_agent(&h, "fake")["outOfQuotaAt"].is_i64());
+    // Only an Agent there is can take it over, and only the wait it has is settled.
+    assert!(answer(&h, &id, json!({ "to": "fake" })).await.is_err());
+    assert!(answer(&h, &id, json!({ "to": "other", "key": "nope" })).await.is_err());
+    assert!(!has(&events(&h.solos, &id), "quota.settled"));
+
+    // Its page opened it again meanwhile: the open session closes before it moves.
+    h.solos
+        .act_on_solo(&h.solos.k.db.record(&id).unwrap().unwrap(), &action_of(json!({ "type": "open" })))
+        .await
+        .unwrap();
+    settle(&h.solos, Duration::from_secs(20), || {
+        h.solos.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.sid().is_some())
+    })
+    .await;
+    answer(&h, &id, json!({ "to": "other" })).await.unwrap();
+    wait_until(&h.solos, &id, "it goes on", |e| replied(e, "[Janus] 你上一轮没做完就停了")).await;
+    let evs = events(&h.solos, &id);
+    let moved = data_of(&evs, "session.moved");
+    assert!(moved.len() == 1 && moved[0]["carried"] == true && moved[0]["agent"] == "other", "{moved:?}");
+    let opened: Vec<Value> = data_of(&evs, "member.status").into_iter().filter(|d| d["session"].is_string()).collect();
+    assert_eq!(opened.last().unwrap()["session"].as_str(), sid.as_deref(), "the same session goes on");
+    assert_eq!(h.solos.solo(&id).unwrap().hub.lead().unwrap().agent, "other");
+
+    quota_out(&h, "other", true);
+    act(&h, &id, say("继续"));
+    wait_until(&h.solos, &id, "it asks again", |e| count(e, "quota.ran_out") == 2).await;
+    answer(&h, &id, json!({ "to": "cx" })).await.unwrap();
+    wait_until(&h.solos, &id, "a new session", |e| count(e, "session.moved") == 2).await;
+    let moved = data_of(&events(&h.solos, &id), "session.moved");
+    assert_eq!((&moved[1]["carried"], &moved[1]["agent"]), (&json!(false), &json!("cx")));
+    let history = events(&h.solos, &id)
+        .iter()
+        .rfind(|e| e.data.as_ref().is_some_and(|d| d["channel"] == "history"))
+        .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap().to_string());
+    assert!(history.is_some_and(|h| h.contains("你好") && h.contains("继续")), "it knows what was said");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The quota is back before the person says so: the next message that is answered settles the
+/// wait and clears the Agent's mark. Said to be back, the chat goes on without the message again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_goes_on_on_the_same_agent() {
+    let h = scene_of("quota-chat-back");
+    let id = chat(&h.solos, "lead", "你好").await;
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    quota_out(&h, "fake", true);
+    act(&h, &id, say("还有别的吗"));
+    wait_until(&h.solos, &id, "it asks", |e| has(e, "quota.ran_out")).await;
+    quota_out(&h, "fake", false);
+    answer(&h, &id, json!({})).await.unwrap();
+    wait_until(&h.solos, &id, "it goes on", |e| replied(e, "[Janus] 你上一轮没做完就停了")).await;
+    assert!(stored_agent(&h, "fake")["outOfQuotaAt"].is_null());
+    assert!(data_of(&events(&h.solos, &id), "session.moved").is_empty());
+
+    quota_out(&h, "fake", true);
+    act(&h, &id, say("再问一句"));
+    wait_until(&h.solos, &id, "it asks again", |e| count(e, "quota.ran_out") == 2).await;
+    quota_out(&h, "fake", false);
+    let row = h.solos.k.db.record(&id).unwrap().unwrap();
+    h.solos.act_on_solo(&row, &action_of(say("好了吗"))).await.unwrap();
+    wait_until(&h.solos, &id, "it settles itself", |e| count(e, "quota.settled") == 2).await;
+    let settled = data_of(&events(&h.solos, &id), "quota.settled");
+    assert!(settled[1]["automatic"] == true && settled[1]["to"].is_null(), "{settled:?}");
+    assert!(stored_agent(&h, "fake")["outOfQuotaAt"].is_null());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Loop's wake goes on on the stand-in with its prompt; without one it fails with the reason,
+/// and asks nobody.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_goes_on_on_its_stand_in_or_fails() {
+    let h = scene_of("quota-loop");
+    quota_out(&h, "fake", true);
+    let (id, solo) = new_loop(&h.solos, "看看有没有新问题", cron("0 9 * * *"), true).await;
+    wait_until(&h.solos, &solo, "the wake fails", |e| has(e, "loop.failed")).await;
+    let failed = data_of(&events(&h.solos, &solo), "loop.failed");
+    assert!(failed[0]["error"].as_str().unwrap().contains("usage limit"), "{failed:?}");
+    settle(&h.solos, Duration::from_secs(20), || status(&h.solos, &solo) == "failed").await;
+    assert!(!has(&events(&h.solos, &solo), "quota.ran_out"), "nobody is asked");
+    assert!(stored_agent(&h, "fake")["outOfQuotaAt"].is_i64());
+
+    h.solos.agents.stand_in("fake", "other").unwrap();
+    h.solos.wake_loop_now(&id).unwrap();
+    wait_until(&h.solos, &solo, "the wake ends", |e| has(e, "loop.slept")).await;
+    let evs = events(&h.solos, &solo);
+    assert_eq!((count(&evs, "loop.failed"), count(&evs, "loop.woke")), (1, 2), "the second wake is one wake");
+    let settled = data_of(&evs, "quota.settled");
+    assert!(settled.len() == 1 && settled[0]["automatic"] == true && settled[0]["to"] == "other", "{settled:?}");
+    let last = wake_prompts(&h.dir).pop().unwrap();
+    assert!(last.starts_with("[Janus]") && last.contains("看看有没有新问题"), "{last}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A consolidation has one turn and no person: on the stand-in it still gets done.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_consolidation_goes_on_on_its_stand_in_or_fails() {
+    let h = scene_of("quota-consolidation");
+    crate::testkit::write_memory(&h.solos.k.db, "ws", "m1", "先装依赖");
+    quota_out(&h, "fake", true);
+    let failed = h.solos.consolidate("ws").await.map_err(|err| format!("{err:?}")).unwrap();
+    wait_status(&h.solos, &failed, "failed").await;
+    h.solos.agents.stand_in("fake", "other").unwrap();
+    let done = h.solos.consolidate("ws").await.map_err(|err| format!("{err:?}")).unwrap();
+    wait_until(&h.solos, &done, "it moved", |e| has(e, "quota.settled")).await;
+    release(&h, "consolidation-go", "合并了 1 条");
+    wait_status(&h.solos, &done, "delivered").await;
+    assert!(has(&events(&h.solos, &done), "memory.consolidated"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

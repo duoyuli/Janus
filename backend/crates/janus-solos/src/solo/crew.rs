@@ -2,8 +2,9 @@
 //! (`GoalRuns::take_chat`), and no Solo any more.
 
 use crate::Solos;
-use janus_kernel::records::RecordRow;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::record::ops::{RecordOp, Why};
+use janus_model::record::quota::open;
 use janus_model::solo::ops::SoloWhy;
 use janus_model::who::Team;
 use janus_session::Parked;
@@ -17,6 +18,9 @@ impl Solos {
         // Without a word said it has no title, and the team would have nothing to work on.
         if row.goal.trim().is_empty() {
             return Err(Why::from(SoloWhy::NothingSaid).into());
+        }
+        if !open(&self.k.db.events(&row.id, 0)?).is_empty() {
+            return Err(Why::from(SoloWhy::OutOfQuota).into());
         }
         let team = self.library.checked_team(team)?;
         self.sessions.startable_members(&team)?;

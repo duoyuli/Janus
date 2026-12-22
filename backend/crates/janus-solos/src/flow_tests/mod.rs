@@ -28,3 +28,4 @@ mod loops;
 mod memory;
 mod memory_history;
 mod project_chats;
+mod quota;

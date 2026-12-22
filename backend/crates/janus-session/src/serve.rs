@@ -31,7 +31,7 @@ pub trait Caller: Sync {
     /// Where its sessions work.
     fn workdir(&self) -> &Path;
     /// What its member `id` is called (`id` itself when it has no such member).
-    fn member_name<'a>(&'a self, id: &'a str) -> &'a str;
+    fn member_name(&self, id: &str) -> String;
     /// The member whose session `seat` is (`Holder::seat_member`).
     fn seat_member(&self, seat: &SessionKey) -> Option<String>;
     /// Write `e` to its log; its seq (0 when it could not be stored).
@@ -57,7 +57,7 @@ impl<H: Holder + Sync + ?Sized> Caller for Calling<'_, H> {
         &self.holder.hub().workdir
     }
 
-    fn member_name<'a>(&'a self, id: &'a str) -> &'a str {
+    fn member_name(&self, id: &str) -> String {
         self.holder.hub().member_name(id)
     }
 

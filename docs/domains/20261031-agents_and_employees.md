@@ -91,6 +91,8 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 `GET /api/setup` 的 `agents` 为每个 Agent 额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（登录命令正在运行；服务重启时登录命令随旧进程结束，启动时把留下的 `login.state=running` 改为 `failed`，和中途重启的配置检查改回 `unchecked` 一样，见 `reset_stale_checks`）、`logged_out`（需要账号登录但本机没有 `auth.json`）、`checking`、`ok`、`error`、`unchecked`。`GET /api/setup` 的 Agent 另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`AgentPhase::pill`），Agent 卡片照着画。
 
+Agent 另有两个和额度有关的字段：`standIn` 是额度用完时直接换成哪个 Agent（空为先问用户；要是另一个现有的 Agent，它被删掉时改回空），`outOfQuotaAt` 是上次发现额度用完的时刻，没有用完时为 `null`。`outOfQuotaAt` 由服务记，保存 Agent 时保持不变；有它时，通过了检查的 Agent 的 `pill` 是「额度用完了」。规则见[额度用完](20261031-run_lifecycle.md#quota)。
+
 <a id="permission_modes"></a>
 ## 会话控制项与权限模式
 
@@ -377,5 +379,7 @@ lead: false
 - 事件的 `actor`、`to` 用 `user`、`janus`、`steward`、`lead` 指用户、Janus、管家和负责人（`Actor::RESERVED`）。成员 id 和它们或前面的人相同时，数字员工加后缀 `-employee`，Agent 本身加后缀 `-agent`，它做的事不会被当成别人做的。
 - 有分身的席位展开为多个独立的成员（`<id>-1`、`<id>-2`，被占用时再加后缀），各有自己的看板身份和资源快照目录，但记着同一个 `employee`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
 - Agent 本身没有 `employee` 和版本，职责是席位上的 `job`。
+
+快照写好以后，只有[额度用完](20261031-run_lifecycle.md#quota)时换 Agent 会改成员：Agent、类型、模型、强度、控制项和自定义提示词换成新 Agent 的，这个人的名字、职责、指令和资源不变。
 
 这些字段同时用于：打开会话时设置控制项、负责人说明中的协作者名单、应用里成员头像的悬停提示。

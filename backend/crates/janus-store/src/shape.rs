@@ -61,7 +61,19 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
     Shape {
         kind: ConfigKind::Agent,
-        required: &["id", "kind", "name", "auth", "commandPath", "prompt", "env", "status", "createdAt"],
+        required: &[
+            "id",
+            "kind",
+            "name",
+            "auth",
+            "commandPath",
+            "prompt",
+            "env",
+            "status",
+            "createdAt",
+            "standIn",
+            "outOfQuotaAt",
+        ],
         // Plus the plain (non-secret) fields of the kind's sign-in methods; see `agent_fields`.
         optional: &[
             "importedEnv",

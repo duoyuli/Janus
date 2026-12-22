@@ -87,6 +87,15 @@ pub enum RecordAction {
     ResumeRun,
     /// The person opened a chat in the app: its session opens if it is closed (`App::open_chat`).
     Open,
+    /// An Agent is out of quota (`quota.ran_out`): its members go on on Agent `to`, or on the same
+    /// one, which has some again; `always` uses `to` from now on without asking.
+    Quota {
+        key: String,
+        #[serde(default)]
+        to: Option<String>,
+        #[serde(default)]
+        always: bool,
+    },
     /// The person gives a goal run or a chat its title (`Sessions::rename`).
     Rename {
         #[serde(default)]
@@ -209,10 +218,11 @@ impl RecordAction {
         }
     }
 
-    /// The request an answer, an approval or a form's reply settles.
+    /// The request an answer, an approval, a form's reply or an answer about quota settles.
     pub fn request_key(&self) -> Option<&str> {
         match self {
             RecordAction::Answer { key, .. }
+            | RecordAction::Quota { key, .. }
             | RecordAction::Session(SessionAction::Approve { key, .. } | SessionAction::Input { key, .. }) => Some(key),
             _ => None,
         }
@@ -231,6 +241,7 @@ impl RecordAction {
             RecordAction::Accept => "accept",
             RecordAction::ResumeRun => "resumeRun",
             RecordAction::Open => "open",
+            RecordAction::Quota { .. } => "quota",
             RecordAction::Rename { .. } => "rename",
             RecordAction::MergeTarget { .. } => "mergeTarget",
             RecordAction::Project { .. } => "project",
@@ -404,6 +415,9 @@ mod tests {
             read(r#"{"type":"takeOver","member":"lead"}"#).action,
             RecordAction::Session(SessionAction::TakeOver(_))
         ));
+        let r = read(r#"{"type":"quota","key":"q1","to":"codex-2","always":true}"#);
+        assert!(r.action.request_key() == Some("q1") && r.action.name() == "quota" && r.action.op().is_none());
+        assert!(serde_json::from_str::<ActionRequest>(r#"{"type":"quota","to":"codex-2"}"#).is_err());
         // An unknown type, or a session's action without what it needs, is refused.
         assert!(serde_json::from_str::<ActionRequest>(r#"{"type":"nope"}"#).is_err());
         assert!(serde_json::from_str::<ActionRequest>(r#"{"type":"approve"}"#).is_err());

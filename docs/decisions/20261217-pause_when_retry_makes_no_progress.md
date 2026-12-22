@@ -1,6 +1,7 @@
 # ADR：重开一次仍没有进展就暂停任务
 
-- 状态：已采纳（accepted），记录于 2026-12-17。部分取代 [ADR：断掉的会话回到原处继续](20261125-resume_after_failure.md) 的第 5 条（负责人重开后没进展又断掉时 Run 失败）和「不为额度和限流单独处理」一条。
+- 状态：部分被取代（superseded），记录于 2026-12-17。[ADR：项目](20261222-projects.md) 第 12 条（2026-12-22）取代「不按文本分类」里的额度用完：文字认得出的只停用那个 Agent 的人，不重试也不暂停任务；认不出的和其他原因照本文处理。
+- 本文部分取代 [ADR：断掉的会话回到原处继续](20261125-resume_after_failure.md) 的第 5 条（负责人重开后没进展又断掉时 Run 失败）和「不为额度和限流单独处理」一条。
 - 相关文档：[Run 生命周期：重试、返工与失败](../domains/20261031-run_lifecycle.md#retry)、[目标模式：失败处理](../domains/20261031-goal_mode.md#failures_in_goal_mode)、[事件](../interfaces/20261031-events.md#run_events)。
 
 ## 背景

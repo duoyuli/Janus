@@ -827,6 +827,14 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "值班记下谁来值班（by，一名数字员工或一个 Agent）和发现之后交给谁（to，一个人、预设或团队，没有就只告诉用户）：已有的值班照旧，by 是它的会话里的那个人，to 是项目默认交给的；值班交给一个人时开的是对话，对话记下是哪个值班开的（solos 的 loop_id、dispatch_key、source_url），同一个项目里一个 key 只有一个",
         steps: &[Step::Custom(steps::loops::loops_say_who_watches_and_who_gets_it)],
     },
+    Migration {
+        version: 135,
+        name: "Agent 记下额度用完时换成谁（standIn，空为先问用户）和什么时候发现额度用完（outOfQuotaAt）：已有的都先问用户，都没有用完",
+        steps: &[
+            Step::Add { at: Target::Config("agent"), field: "standIn", default: || serde_json::json!("") },
+            Step::Add { at: Target::Config("agent"), field: "outOfQuotaAt", default: || serde_json::Value::Null },
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

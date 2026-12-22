@@ -3,8 +3,9 @@
 //! what the record pages, a retracted message, a run's usage and the other parts' questions
 //! through `janus_ports::RecordViews` are read from, for a goal run and a Solo alike.
 
-use super::{Fold, Folds, Words, fold, last_from_person, retractable};
+use super::{Fold, Folds, RunState, Words, fold, last_from_person, retractable};
 use anyhow::Result;
+use janus_agents::quota::{choices, suggested};
 use janus_agents::usage::{Ledger, Running};
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
@@ -15,6 +16,8 @@ use janus_model::pending::{LoggedPause, RecordAsks};
 use janus_model::record::Actor;
 use janus_model::run::glance::{GoalGlance, SubtaskGlance};
 use janus_model::session::message::LastSaid;
+use janus_session::quota::needs;
+use janus_session::{Member, RecordSnapshot};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -83,6 +86,22 @@ impl Views {
     /// Record `id`'s fold up to and including seq `until`.
     pub fn fold_until(&self, id: &str, until: i64) -> Result<Fold> {
         Ok(fold(&self.k.db.events_until(id, until)?))
+    }
+
+    /// Fill in `words` which Agents the members of record `row` that wait for quota in `state` can
+    /// go on on now (`Words::quota`).
+    pub(crate) fn quota_choices(&self, row: &RecordRow, state: &RunState, words: &mut Words) -> Result<()> {
+        if state.quota.is_empty() {
+            return Ok(());
+        }
+        let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        for wait in &state.quota {
+            let on: Vec<&Member> = snapshot.members().iter().filter(|m| wait.members.contains(&m.id)).collect();
+            let able = choices(&self.k, &wait.agent, &needs(&on, row.kind.owner()), words.lang)?;
+            let best = suggested(&self.k, &wait.agent, &able)?;
+            words.quota.insert(wait.key.clone(), (able, best));
+        }
+        Ok(())
     }
 
     /// `with` over record `id`'s fold now, or at seq `until`; `None` when there is no such record.

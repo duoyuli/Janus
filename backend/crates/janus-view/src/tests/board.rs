@@ -1,7 +1,7 @@
 //! The shared board's facts: what holds work up, results and who took them, decisions.
 
 use super::*;
-use janus_model::pending::PendingKind;
+use janus_model::pending::{PendingKind, QuotaChoice};
 
 fn titles(v: &RecordView) -> Vec<String> {
     v.board.pending.iter().map(|o| o.title.clone()).collect()
@@ -360,4 +360,69 @@ fn a_pause_by_janus_lists_every_session_and_outlives_a_restart() {
     assert!(note.fix.contains("从中断处继续"), "{}", note.fix);
     log.add(ev("run.recovered").data(json!({ "status": "running" })));
     assert!(log.view().pause_note.is_none(), "going on is over it");
+}
+
+/// The collaborator's Agent is out of quota: `members` stopped, and the attempt it was on waits.
+fn out_of_quota(log: &mut Log, members: Value, names: Value) {
+    log.add(ev("quota.ran_out").actor("janus").to("user").data(json!({
+        "key": "q-1", "agent": "cx", "agentName": "Codex", "members": members, "names": names, "error": "usage limit", "at": 1
+    })));
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "error": "usage limit", "next": "quota" })));
+}
+
+/// The person is asked once per Agent, told who stopped and who goes on, and can answer with the
+/// suggested Agent or with the same one; what waits for it says so until it is settled.
+#[test]
+fn an_agent_out_of_quota_asks_the_person() {
+    let mut log = goal_run();
+    out_of_quota(&mut log, json!(["researcher"]), json!(["研究员"]));
+    let mut words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
+    let other =
+        QuotaChoice { agent: "cx2".into(), name: "Codex 2".into(), same_kind: true, line: "换个账号".into() };
+    words.quota.insert("q-1".into(), (vec![other], "cx2".into()));
+    let v = fold(&log.events).view(true, false, &words, Layout::default());
+    let o = v.board.pending.iter().find(|o| o.kind == PendingKind::Quota).unwrap();
+    assert!(o.you && o.title == "Codex 的额度用完了" && o.text.starts_with("研究员停在这里"), "{o:?}");
+    assert!(o.text.contains("其他人不受影响"), "{}", o.text);
+    assert_eq!(o.subtasks, ["T1"]);
+    let q = serde_json::to_value(o.quota.as_ref().unwrap()).unwrap();
+    assert_eq!((&q["agent"]["id"], &q["members"], &q["suggested"]), (&json!("cx"), &json!(["研究员"]), &json!("cx2")));
+    assert_eq!(q["choices"][0]["sameKind"], true);
+    let bodies: Vec<&Value> = o.actions.iter().map(|a| &a.body).collect();
+    assert_eq!(
+        bodies,
+        [&json!({ "type": "quota", "key": "q-1", "to": "cx2" }), &json!({ "type": "quota", "key": "q-1" })]
+    );
+    assert_eq!(v.state.subtask("T1").unwrap().pill.as_ref().unwrap().text, "等额度");
+    assert_eq!(v.capsule.text, "1 件待处理");
+    // Nobody can take it over: only "I dealt with it" is left.
+    let alone = log.view();
+    let o = alone.board.pending.iter().find(|o| o.kind == PendingKind::Quota).unwrap();
+    assert!(o.actions.len() == 1 && o.quota.as_ref().unwrap().suggested.is_empty());
+
+    log.add(ev("quota.settled").actor("user").data(json!({ "key": "q-1", "agent": "cx", "members": ["researcher"] })));
+    let v = log.view();
+    assert!(!v.board.pending.iter().any(|o| o.kind == PendingKind::Quota));
+    assert_ne!(v.state.subtask("T1").unwrap().pill.as_ref().unwrap().text, "等额度");
+}
+
+/// The lead's Agent is out: the whole run waits, and its card, its member and every subtask that
+/// has not started say so.
+#[test]
+fn a_lead_out_of_quota_holds_the_whole_run() {
+    let mut log = goal_run();
+    out_of_quota(&mut log, json!(["lead"]), json!(["负责人"]));
+    let v = log.view_in(Lang::Zh, true, &json!({ "members": [{ "id": "lead", "name": "负责人", "lead": true }] }));
+    let o = v.board.pending.iter().find(|o| o.kind == PendingKind::Quota).unwrap();
+    assert!(o.text.contains("整个任务停在这里"), "{}", o.text);
+    assert_eq!((v.capsule.text.as_str(), v.members[0].pill.text.as_str()), ("额度用完", "额度用完了"));
+    assert_eq!(v.state.subtask("T1").unwrap().pill.as_ref().unwrap().text, "等额度", "another Agent's, too");
+    let shown: Vec<i64> = v.sessions["member:lead"].events.clone();
+    let asked = log.events.iter().find(|e| e.kind() == EventKind::QuotaRanOut).unwrap().seq;
+    assert!(shown.contains(&asked), "the lead's conversation says it");
+    assert!(serde_json::to_string(&v.lines[&asked]).unwrap().contains("Codex 的额度用完了"));
+    log.add(ev("run.cancelled").actor("user"));
+    let v = log.view();
+    assert_eq!(v.capsule.text, "已停止");
+    assert!(!v.board.pending.iter().any(|o| o.kind == PendingKind::Quota), "a stopped run asks nothing");
 }

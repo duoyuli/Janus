@@ -950,6 +950,15 @@ impl KindHooks for LoopHooks {
         solos.loop_session_ended(solo, error);
     }
 
+    /// The wake that broke off goes on: its turn in the new session is watched as the first was.
+    fn went_on(&self, solos: &Solos, solo: &Arc<Solo>) {
+        let Some(def) = solos.loop_of(&solo.hub.id) else { return };
+        if solos.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some()) {
+            solos.sessions.watch_session(solo, &SessionKey::Lead, 0);
+            solos.watch_wake(solo, &def.id);
+        }
+    }
+
     /// A Loop does not wait for the answer to its question: the answer wakes it.
     fn answered(&self, solos: &Solos, solo: &Solo) {
         if let Some(def) = solos.loop_of(&solo.hub.id) {

@@ -82,6 +82,13 @@ struct Finished {
     sid: String,
 }
 
+/// The earlier session an attempt goes on from, as `first_prompt` words it.
+struct Back<'a> {
+    resumed: Option<&'a BrokeOff>,
+    handed_over: bool,
+    followup_from: Option<&'a str>,
+}
+
 /// Where the subtask of an attempt that failed goes, decided under the lock that settles it.
 enum AfterFailure {
     /// The lead cancelled or retried the subtask while this attempt was ending: it is not this
@@ -92,20 +99,24 @@ enum AfterFailure {
     /// An automatic retry broke off again with nothing done: not counted, the subtask waits pending
     /// and the run is paused for the person.
     Paused,
+    /// Its Agent is out of quota: not counted, the subtask waits pending until that is settled
+    /// (`Runs::after_quota`).
+    Quota,
     Failed,
 }
 
 impl Runs {
     pub async fn run_attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) {
-        if let Err(err) = self.attempt(run, id, n, attempt_id).await {
-            self.attempt_failed(run, id, n, attempt_id, &err);
+        let mut agent = String::new();
+        if let Err(err) = self.attempt(run, id, n, attempt_id, &mut agent).await {
+            self.attempt_failed(run, id, n, attempt_id, &agent, &err);
         }
         run.wake.notify_one();
     }
 
     /// Settle the subtask of an attempt that ended in `err`: tried again, failed, or cancelled with the
-    /// run; left alone when the lead cancelled or retried it meanwhile.
-    fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, err: &anyhow::Error) {
+    /// run; left alone when the lead cancelled or retried it meanwhile. `agent` is the Agent it ran on.
+    fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, agent: &str, err: &anyhow::Error) {
         let msg = format!("{err:#}");
         // Why its result did not pass its acceptance check, when that is what ended it.
         let failures = err.downcast_ref::<VerificationFailed>().map(|v| v.0.clone());
@@ -117,6 +128,8 @@ impl Runs {
             (None, None) => FailReason::Attempts,
         };
         let again = reason == FailReason::Attempts;
+        // Its Agent has no quota left: another try fails the same way until that is dealt with.
+        let out_of_quota = again && !agent.is_empty() && janus_base::problem::agent::out_of_quota(&msg);
         // A retry Janus started itself that broke off again before the agent did anything: the
         // cause will not go away by itself (a quota, credentials, a gateway), so the person hears
         // of it instead of the subtask using up its attempts.
@@ -129,6 +142,7 @@ impl Runs {
         // failure at once, and a cancel by the lead meanwhile reaches a pending subtask (AT-10).
         let retry_at = std::time::Instant::now() + self.cfg.retry_after;
         let mut paused_by = None;
+        let mut waits = None;
         let (next, max_attempts) = {
             let mut st = run.hub.st.lock().unwrap();
             let cancelled = st.cancelled();
@@ -138,6 +152,8 @@ impl Runs {
                 Some(t) => {
                     let next = if cancelled {
                         AfterFailure::Cancelled
+                    } else if out_of_quota {
+                        AfterFailure::Quota
                     } else if stuck && st_holds_pause {
                         AfterFailure::Paused
                     } else if again && t.attempts - t.retry_base < t.def.max_attempts {
@@ -154,7 +170,7 @@ impl Runs {
                             t.retry_at = Some(retry_at);
                         }
                         // Not counted: the attempts left stay for when the cause is dealt with.
-                        AfterFailure::Paused => {
+                        AfterFailure::Paused | AfterFailure::Quota => {
                             t.set_phase(SubtaskPhase::Pending);
                             t.retry_base += 1;
                         }
@@ -167,7 +183,7 @@ impl Runs {
                     // the agent read and did is still there, so it picks up instead of starting
                     // over. A subtask that never opened a session starts a new one, and one the
                     // lead reopened whose session never opened starts as the lead asked (`reopen`).
-                    if matches!(next, AfterFailure::Retry | AfterFailure::Paused)
+                    if matches!(next, AfterFailure::Retry | AfterFailure::Paused | AfterFailure::Quota)
                         && t.reopen.is_none()
                         && let Some(session) = self.last_subtask_session(&run.hub.id, id)
                     {
@@ -183,6 +199,10 @@ impl Runs {
             // and its event (A8). `holds_pause` was checked under this lock: it cannot fail.
             if let Some(member) = &paused_by {
                 self.janus_pause(run, &mut st, Some(id), member, &msg);
+            }
+            // So does the wait: the scheduler never sees the subtask pending without it.
+            if matches!(settled.0, AfterFailure::Quota) {
+                waits = self.sessions.stop_for_quota(run, &mut st, agent, &msg);
             }
             settled
         };
@@ -212,6 +232,7 @@ impl Runs {
                     "next": match next {
                         AfterFailure::Retry => AfterAttempt::Retry,
                         AfterFailure::Paused => AfterAttempt::Paused,
+                        AfterFailure::Quota => AfterAttempt::Quota,
                         _ => AfterAttempt::Failed,
                     },
                 }),
@@ -219,6 +240,8 @@ impl Runs {
         );
         if matches!(next, AfterFailure::Paused) {
             self.after_janus_pause(run);
+        } else if matches!(next, AfterFailure::Quota) {
+            self.after_quota(run, agent, waits.as_ref());
         } else if matches!(next, AfterFailure::Retry) {
             let wait = self.cfg.retry_after;
             self.sessions.emit(
@@ -324,10 +347,19 @@ impl Runs {
         );
     }
 
-    pub async fn attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) -> Result<()> {
+    /// Attempt `n` of `id`, on the Agent its member is on now, which `agent` says from here.
+    async fn attempt(
+        self: &Arc<Self>,
+        run: &Arc<Run>,
+        id: &str,
+        n: i64,
+        attempt_id: &str,
+        agent: &mut String,
+    ) -> Result<()> {
         let start = self.attempt_start(run, id)?;
         let member_id = start.member.as_str();
-        let member = run.hub.member(member_id).context("member missing")?.clone();
+        let member = run.hub.member(member_id).context("member missing")?;
+        agent.clone_from(&member.agent);
         let standing = standing_instructions(&member, run.hub.lang);
         let channel = member.kind.profile().instructions;
         // The collaborator rules, then the person's standing rules, in the system layer. Codex and
@@ -356,20 +388,21 @@ impl Runs {
         let ctx = Ctx { member: member_id, subtask: Some(id), attempt: Some(n), goal: None };
         let outcome = async {
             let resume = self.session_resume(run, id, n, start.reopen.as_ref(), start.def.continues.as_deref());
+            let brought = self.bring_resumed(run, &member, resume.as_ref())?;
             let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
             let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
                 if !member.kind.profile().takes_http_mcp(&conn.capabilities) {
                     bail!("{member_id} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
                 }
                 let opening = opening();
-                let opened = self.attempt_session(run, id, &conn, &mut rx, &opening, resume).await?;
+                let opened = self.attempt_session(run, id, &conn, &mut rx, &opening, (resume, brought)).await?;
                 let mut applied = configure_session(&conn, &opened.session, &member).await?;
                 applied["resources"] = json!(opening.resources);
                 Ok::<_, anyhow::Error>((opened, applied))
             })
             .await
             .map_err(|_| anyhow!("打开 ACP 会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
-            let (Opened { session, resumed, followup_from, continuation }, applied) = opened;
+            let (Opened { session, resumed, handed_over, followup_from, continuation, brought }, applied) = opened;
             let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
             // Taken over before a restart or the failure, and back in that session: nothing goes in
             // until the person writes. A new session has nothing of the subtask yet and starts on it.
@@ -381,8 +414,10 @@ impl Runs {
             } else {
                 self.sessions.take_notes(run, member_id, Some(id))
             };
-            let prompt =
-                (!held).then(|| first_prompt(run, id, n, &start, resumed.as_ref(), followup_from.as_deref(), &notes));
+            let prompt = (!held).then(|| {
+                let back = Back { resumed: resumed.as_ref(), handed_over, followup_from: followup_from.as_deref() };
+                first_prompt(run, id, n, &start, back, &notes)
+            });
             self.k.db.update_attempt(
                 &run.hub.id,
                 id,
@@ -415,6 +450,7 @@ impl Runs {
                     .to(Actor::of(member_id))
                     .data(started_data),
             );
+            self.sessions.record_moved(&**run, &ctx, &member, brought, resumed.is_some() || followup_from.is_some());
             // Watched before it is held, so the watchdog knows it waits for the person (A3).
             self.sessions.watch_session(run, &owner.session, n);
             if held {
@@ -1223,17 +1259,11 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
 /// The first prompt of attempt `n` of `id`. Back in a session a restart or a failure broke off, it
 /// says so and asks to carry on; back in the subtask's own session, it holds only what is new; in
 /// another subtask's session it is the new subtask, saying whose session it is; else the whole subtask
-/// prompt. `notes` are the messages kept for the agent since its last session.
-fn first_prompt(
-    run: &Run,
-    id: &str,
-    n: i64,
-    start: &AttemptStart,
-    resumed: Option<&BrokeOff>,
-    followup_from: Option<&str>,
-    notes: &str,
-) -> String {
+/// prompt, with what the session it could not go back into left. `notes` are the messages kept for
+/// the agent since its last session.
+fn first_prompt(run: &Run, id: &str, n: i64, start: &AttemptStart, back: Back<'_>, notes: &str) -> String {
     let lang = run.hub.lang;
+    let Back { resumed, handed_over, followup_from } = back;
     let AttemptStart { def, collaboration, upstream, peers, last_error, reopen, review, .. } = start;
     if let Some(broke) = resumed {
         let why = match broke {
@@ -1266,6 +1296,15 @@ fn first_prompt(
                 lang,
                 "你在子任务 {from} 的原会话中继续工作，之前的上下文和读过的文件都还在。请按下面新的子任务要求和验收标准执行。\n\n{subtask}{notes}",
                 "You go on working in the session of subtask {from}; its context and the files you read are still here. Do the new subtask below to its acceptance criteria.\n\n{subtask}{notes}"
+            )
+        }
+        (None, _) if handed_over => {
+            // Its Agent's quota says nothing about the subtask, so what broke it off is left out.
+            let subtask = subtask_prompt(run, def, collaboration, upstream, peers, None);
+            tr!(
+                lang,
+                "{subtask}\n\n这个子任务之前已经做了一部分，那个会话接不上了，已有的改动都在工作目录里。先看清楚做到哪了（用 git diff 或直接读文件），再从那里接着做，不要重做已经完成的部分。{notes}",
+                "{subtask}\n\nPart of this subtask was already done in a session that could not go on; the changes so far are in the working directory. See where it stands first (git diff, or read the files), then carry on from there; do not redo finished parts.{notes}"
             )
         }
         (None, _) => format!(

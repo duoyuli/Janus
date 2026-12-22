@@ -12,6 +12,7 @@ pub mod feedback;
 pub(crate) mod host_env;
 pub mod kinds;
 pub mod local_config;
+pub mod quota;
 pub mod runtimes;
 pub mod sandbox;
 pub mod session_options;
@@ -251,6 +252,12 @@ pub struct Agent {
     pub reply: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     login: Option<Login>,
+    /// The Agent its members run on once its quota is out, without asking the person; empty: ask
+    /// them (`quota`).
+    pub stand_in: String,
+    /// When it was found out of quota, until it answers again or the person says it is back
+    /// (`quota`). When its quota comes back is not known.
+    pub out_of_quota_at: Option<i64>,
 }
 
 impl Setting for Agent {
@@ -288,6 +295,8 @@ impl Agent {
             options: None,
             reply: None,
             login: None,
+            stand_in: String::new(),
+            out_of_quota_at: None,
         }
     }
 
@@ -304,6 +313,7 @@ impl Agent {
     }
 
     pub fn set_check(&mut self, to: AgentCheck) {
+        let to_ok = to == AgentCheck::Ok;
         self.status = match to {
             AgentCheck::Unchecked => CheckStatus::Unchecked,
             AgentCheck::Checking { .. } => CheckStatus::Checking,
@@ -318,6 +328,10 @@ impl Agent {
         // started at another time, is told apart by it (`Check::owns`).
         if let AgentCheck::Checking { started } = to {
             self.check_started_at = Some(started);
+        }
+        // A check passes on the Agent's reply to its trial prompt.
+        if to_ok && self.out_of_quota_at < self.check_started_at {
+            self.out_of_quota_at = None;
         }
     }
 
@@ -394,7 +408,12 @@ impl Agent {
     }
 }
 
-/// Saving an agent, one at a time: a new agent's id is chosen and written before the next save
+/// `Agents::logged_in`, for what reads the Agents over the kernel alone.
+fn logged_in(k: &Kernel, c: &Agent) -> Option<bool> {
+    c.account_login().map(|login| k.cfg.layout.agent_config(&c.id).join(login.credentials).exists())
+}
+
+/// Saving or changing an agent, one at a time: a new agent's id is chosen and written before the next save
 /// looks for a free one (`Agents::save_agent`).
 #[derive(Default)]
 pub(crate) struct AgentSaves(std::sync::Mutex<()>);
@@ -424,6 +443,8 @@ pub struct AgentInput {
     pub model: String,
     pub api_key: String,
     pub token: String,
+    /// The Agent to use once this one's quota is out, empty to ask; none keeps what is set.
+    pub stand_in: Option<String>,
 }
 
 impl AgentInput {
@@ -492,7 +513,7 @@ impl Agents {
     /// For an account login, whether the account's credentials are in its home; `None` for an
     /// agent that does not log in through Janus.
     pub fn logged_in(&self, c: &Agent) -> Option<bool> {
-        c.account_login().map(|login| self.agent_config(&c.id).join(login.credentials).exists())
+        logged_in(&self.k, c)
     }
 
     pub fn redact(&self, id: &str, text: &str) -> String {
@@ -621,8 +642,12 @@ impl Agents {
             bail!("自定义 API 已经有 API Key，环境变量里不要再写 ANTHROPIC_API_KEY");
         }
         // A saved agent is checked again before it runs (`start_check`).
-        let created = prev.map_or_else(now_ms, |p| p.created_at);
+        let created = prev.as_ref().map_or_else(now_ms, |p| p.created_at);
         let mut config = Agent::new(id.clone(), kind, name, auth, created);
+        (config.stand_in, config.out_of_quota_at) = prev.map(|p| (p.stand_in, p.out_of_quota_at)).unwrap_or_default();
+        if let Some(to) = &input.stand_in {
+            config.stand_in = self.checked_stand_in(&id, to)?;
+        }
         config.command_path = input.command_path.trim().to_string();
         config.prompt = input.prompt.trim().to_string();
 
@@ -718,6 +743,7 @@ impl Agents {
         // The id names the paths removed below.
         check_id(id)?;
         self.k.db.delete_config(ConfigKind::Agent, id)?;
+        self.no_longer_stands_in(id)?;
         for path in self.k.cfg.layout.agent_paths(id) {
             janus_base::layout::remove(&path);
         }
@@ -754,7 +780,8 @@ mod tests {
         }
         // A record from before a check wrote its reason reads, the reason empty.
         let old = json!({ "id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
-            "commandPath": "", "prompt": "", "env": {}, "status": "unchecked", "createdAt": 1 });
+            "commandPath": "", "prompt": "", "env": {}, "status": "unchecked", "createdAt": 1,
+            "standIn": "", "outOfQuotaAt": null });
         let typed: Agent = serde_json::from_value(old).unwrap();
         let back = json!(typed);
         assert_eq!(

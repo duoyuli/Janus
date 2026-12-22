@@ -13,6 +13,9 @@ wire_enum! {
         /// Reopened once already and broke off again without doing anything: Janus pauses the run
         /// and the lead goes back to its session when the person continues it.
         Pause = "pause",
+        /// Its Agent is out of quota: it goes back once the person says who goes on
+        /// (`quota.ran_out`).
+        Quota = "quota",
     }
 }
 
@@ -105,10 +108,18 @@ wire_enum! {
         /// An automatic retry broke off again without doing anything: not counted, the subtask
         /// waits pending and Janus pauses the run for the person.
         Paused = "paused",
+        /// Its Agent is out of quota: not counted, the subtask waits pending until the person says
+        /// who goes on (`quota.ran_out`).
+        Quota = "quota",
     }
 }
 
 impl AfterAttempt {
+    /// The attempt does not count: what broke it off was neither the subtask's nor the agent's.
+    pub fn uncounted(self) -> bool {
+        matches!(self, AfterAttempt::Paused | AfterAttempt::Quota)
+    }
+
     /// The subtask goes on in another attempt, back in the session that broke off.
     pub fn tries_again(self) -> bool {
         self != AfterAttempt::Failed

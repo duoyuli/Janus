@@ -395,6 +395,9 @@ pub trait RecordsDb {
 
     /// The title the person gave record `id` (`runs.title` for a goal run, `solos.title` for a Solo).
     fn set_title(&self, id: &str, owner: LogOwner, title: &str) -> Result<()>;
+
+    /// Store what a run or a Solo was set up with, changed since (its members on other Agents).
+    fn set_snapshot(&self, id: &str, owner: LogOwner, snapshot: &Value) -> Result<()>;
 }
 
 impl RecordsDb for Db {
@@ -688,11 +691,14 @@ impl RecordsDb for Db {
     }
 
     fn set_title(&self, id: &str, owner: LogOwner, title: &str) -> Result<()> {
-        let table = match owner {
-            LogOwner::Run => "runs",
-            LogOwner::Solo => "solos",
-        };
-        self.conn().execute(&format!("UPDATE {table} SET title = ?2 WHERE id = ?1"), params![id, title])?;
+        let sql = format!("UPDATE {} SET title = ?2 WHERE id = ?1", table_of(owner));
+        self.conn().execute(&sql, params![id, title])?;
+        Ok(())
+    }
+
+    fn set_snapshot(&self, id: &str, owner: LogOwner, snapshot: &Value) -> Result<()> {
+        let sql = format!("UPDATE {} SET snapshot = ?2 WHERE id = ?1", table_of(owner));
+        self.conn().execute(&sql, params![id, snapshot.to_string()])?;
         Ok(())
     }
 
@@ -720,6 +726,14 @@ impl RecordsDb for Db {
 /// Run `?1`'s events that also match `filter`, oldest first. The rows are read under the
 /// connection's lock and their JSON parsed after it is let go: a long run's log took the one
 /// connection for as long as it took to parse every event, and held every other query up.
+/// The table a record of `owner` is a row of.
+fn table_of(owner: LogOwner) -> &'static str {
+    match owner {
+        LogOwner::Run => "runs",
+        LogOwner::Solo => "solos",
+    }
+}
+
 fn read_events(db: &Db, filter: &str, params: impl rusqlite::Params) -> Result<Vec<Event>> {
     let raw: Vec<(Event, Option<String>)> = {
         let conn = db.conn();

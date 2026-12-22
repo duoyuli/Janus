@@ -108,7 +108,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
         description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        member: run.hub.members[1].id.clone(),
+        member: run.hub.members()[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,

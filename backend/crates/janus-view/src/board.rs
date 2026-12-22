@@ -3,7 +3,7 @@
 //! kind's title in the person's language.
 
 use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
-use janus_model::pending::{Approval, InputMode, PauseCause, PendingFact, PendingKind};
+use janus_model::pending::{AgentName, Approval, InputMode, PauseCause, PendingFact, PendingKind, QuotaAsk};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -23,6 +23,7 @@ enum PendingKey<'a> {
     Paused(i64),
     QueueWait(i64),
     SeatWait(i64),
+    Quota(i64),
     Conflict(i64),
     Split(&'a str, i64),
     Gap(i64),
@@ -46,6 +47,7 @@ impl PendingKey<'_> {
             PendingKey::Paused(seq) => format!("opaused{seq}"),
             PendingKey::QueueWait(seq) => format!("oqueue{seq}"),
             PendingKey::SeatWait(seq) => format!("oseat{seq}"),
+            PendingKey::Quota(seq) => format!("oquota{seq}"),
             PendingKey::Conflict(seq) => format!("conflict:{seq}"),
             PendingKey::Split(subtask, seq) => format!("split:{subtask}:{seq}"),
             PendingKey::Gap(seq) => format!("gap:{seq}"),
@@ -155,6 +157,8 @@ pub(super) struct BoardFold {
     seat_waits: Vec<(String, String, Notice)>,
     /// A Loop's last wake: files it changed in its copy, or why it could not wake.
     loop_notice: Option<(i64, i64, PendingKind, String, Vec<String>)>,
+    /// The event that said an Agent is out of quota, by the wait's key (`RunState::quota`).
+    quota: HashMap<String, Notice>,
     conflicts: Vec<Conflict>,
     /// Collaborator split proposals waiting on the lead's decision.
     splits: HashMap<String, (i64, String)>,
@@ -234,6 +238,9 @@ impl BoardFold {
             EventKind::RunInterrupted | EventKind::RunFailed | EventKind::RunCancelled | EventKind::RunRecovered => {
                 self.seat_waits.clear()
             }
+            EventKind::QuotaRanOut => {
+                self.quota.insert(text(&d["key"]), Notice::of(e));
+            }
             EventKind::LoopWoke => self.loop_notice = None,
             EventKind::LoopTouched => {
                 self.loop_notice = Some((e.seq, e.ts, PendingKind::LoopTouched, e.text.clone(), texts(&d["files"])))
@@ -295,10 +302,25 @@ impl BoardFold {
     }
 
     /// What waits on the person: the requests, a Loop's last wake that changed files or failed,
-    /// a lead that showed no sign of work, and a run or a session that has waited long for a slot
+    /// an Agent out of quota, a lead that showed no sign of work, and a run or a session that has waited long for a slot
     /// or a seat.
     pub(super) fn yours(&self, st: &RunState) -> Vec<PendingFact> {
         let mut open: Vec<PendingFact> = st.inbox.iter().map(|r| request_fact(st, r)).collect();
+        for (wait, n) in st.quota.iter().filter_map(|w| Some((w, self.quota.get(&w.key)?))) {
+            let members: Vec<&str> = wait.members.iter().map(String::as_str).collect();
+            // Its members' subtasks that wait for them now.
+            let held = |t: &&super::SubtaskView| wait.members.contains(&t.member) && t.status.is_waiting_to_start();
+            let subtasks: Vec<&str> = st.subtasks.iter().filter(held).map(|t| t.id.as_str()).collect();
+            let mut o = n.fact(PendingKey::Quota(n.seq), PendingKind::Quota, &subtasks, &members);
+            o.who = members.first().copied().unwrap_or_default().to_string();
+            o.decision = wait.key.clone();
+            o.quota = Some(QuotaAsk {
+                agent: AgentName { id: wait.agent.clone(), name: wait.agent_name.clone() },
+                members: wait.names.clone(),
+                ..QuotaAsk::default()
+            });
+            open.push(o);
+        }
         if let Some((seq, ts, kind, says, files)) = &self.loop_notice {
             let mut o = fact(PendingKey::Loop(*seq), *kind, Some(*seq), true).about(&[], &["lead"]).says(says);
             o.lines = files.clone();

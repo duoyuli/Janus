@@ -324,7 +324,8 @@ fn check_problem(c: &Value, lang: Lang) -> Option<janus_base::problem::Problem> 
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
     let phase = janus_agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(janus_agents::AgentPhase::Unchecked);
-    c["pill"] = json!(phase.pill(lang));
+    let out = phase == janus_agents::AgentPhase::Ok && !c["outOfQuotaAt"].is_null();
+    c["pill"] = json!(if out { janus_agents::quota::pill(lang) } else { phase.pill(lang) });
     c["checkNote"] = json!(check_note(c, lang));
     c["problem"] = json!(check_problem(c, lang));
     c["summary"] = json!(agent_summary(c, kind, lang));

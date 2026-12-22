@@ -188,6 +188,17 @@ impl Runs {
             Some(LoggedPause::Person) => return Ok((AfterRestart::Paused, vec![])),
             None => {}
         }
+        // Stopped for an Agent's quota, it did nothing since because it waits for the person.
+        let kinds = [
+            EventKind::QuotaRanOut,
+            EventKind::QuotaSettled,
+            EventKind::RunDelivered,
+            EventKind::RunAccepted,
+            EventKind::RunFailed,
+        ];
+        if !janus_model::record::quota::open(&self.k.db.events_of_kinds(run_id, &kinds)?).is_empty() {
+            return Ok((AfterRestart::GoesOn, vec![]));
+        }
         let recovered = self.k.db.latest_event(run_id, EventKind::RunRecovered)?;
         let since = recovered.as_ref().map(|e| e.seq).unwrap_or(0);
         if recovered.is_some_and(|e| e.data.is_some_and(|d| d["auto"] == true)) {
@@ -349,8 +360,8 @@ fn restored_subtask(
     // Counted as the scheduler counts them, when it hands each one out: an attempt whose session
     // never opened has a number too, so the next one does not take it again.
     let attempts = mine(EventKind::AttemptLaunchRequested).len() as i64;
-    // The current retry budget starts at the last user retry; an attempt that paused the run
-    // (`next: paused`) since is not counted either.
+    // The current retry budget starts at the last user retry; an attempt since that does not count
+    // (`AfterAttempt::uncounted`) is left out too.
     let reopened = events
         .iter()
         .rposition(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()));
@@ -362,14 +373,15 @@ fn restored_subtask(
                 .count() as i64
         })
         .unwrap_or(0);
-    let paused_since = events[reopened.map_or(0, |j| j + 1)..]
+    let uncounted_since = events[reopened.map_or(0, |j| j + 1)..]
         .iter()
         .filter(|e| e.kind() == EventKind::AttemptFailed && e.subtask.as_deref() == Some(id.as_str()))
         .filter(|e| {
-            e.data.as_ref().and_then(|d| d["next"].as_str()).and_then(AfterAttempt::parse) == Some(AfterAttempt::Paused)
+            let next = e.data.as_ref().and_then(|d| d["next"].as_str()).and_then(AfterAttempt::parse);
+            next.is_some_and(AfterAttempt::uncounted)
         })
         .count() as i64;
-    let retry_base = launched_before + paused_since;
+    let retry_base = launched_before + uncounted_since;
     // Only an attempt that was still open when the orchestrator stopped is reloaded;
     // a finished one (failed or succeeded) starts a fresh session.
     let interrupted_attempt = events

@@ -41,7 +41,7 @@ impl Solos {
     // @project-doc docs/domains/20261123-project_memory.md#memory_read
     pub fn session_tools(&self, solo: &Solo) -> Tools {
         let dispatches = self.loop_of(&solo.hub.id).map_or(Dispatches::Nothing, |def| def.dispatches());
-        let mut tools = solo.kind.tools(solo.hub.members[0].propose_employees, dispatches);
+        let mut tools = solo.kind.tools(solo.hub.lead().is_ok_and(|m| m.propose_employees), dispatches);
         if solo.kind == SoloKind::Chat && self.sessions.run_project(&solo.hub.id).is_some() {
             tools.memory = Some(MemoryAccess::Write);
         }

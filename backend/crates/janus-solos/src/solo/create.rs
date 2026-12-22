@@ -79,6 +79,6 @@ impl Solos {
 /// What `run.created` says of a Solo: its kind, directory and the employee it is.
 pub fn created_data(solo: &Solo, employee: &str) -> Value {
     json!({
-        "kind": solo.kind, "workdir": solo.hub.workdir, "git": false, "employee": { "id": employee, "name": solo.hub.members[0].name },
+        "kind": solo.kind, "workdir": solo.hub.workdir, "git": false, "employee": { "id": employee, "name": solo.hub.member_name("lead") },
     })
 }

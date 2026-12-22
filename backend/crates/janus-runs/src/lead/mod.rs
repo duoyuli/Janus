@@ -53,6 +53,7 @@ use janus_session::history::recent_exchanges;
 use janus_session::mcp::random_token;
 use janus_session::messages::HandingBack;
 use janus_session::messages::Peeked;
+use janus_session::quota::Brought;
 use janus_session::status_ev;
 use serde_json::Value;
 use serde_json::json;
@@ -96,6 +97,11 @@ impl Runs {
         tokio::spawn(async move { runs.push_loop(&r).await });
         let (runs, r) = (self.clone(), run.clone());
         tokio::spawn(async move {
+            // A run that comes back while its lead's Agent is still out of quota waits for that first.
+            if !runs.until_quota(&r).await {
+                return;
+            }
+            let mut agent = r.lead_agent();
             let mut outcome = runs.lead_goal(&r, board).await;
             // A lead whose session broke off before the goal was done goes back into it, as after a
             // restart, after a pause for whatever made it fail (a dropped connection, an error from
@@ -113,10 +119,15 @@ impl Runs {
                 }
                 let work = since.map(|seq| runs.lead_work_since(&r, seq));
                 let worked = work.is_none_or(|w| streak.worked(w));
+                let error = format!("{err:#}");
+                let mut waits = None;
                 let next = {
-                    let st = r.hub.st.lock().unwrap();
+                    let mut st = r.hub.st.lock().unwrap();
                     if err.downcast_ref::<GoalRefused>().is_some() || st.lead.phase().ended() {
                         LeadNext::Stop
+                    } else if janus_base::problem::agent::out_of_quota(&error) {
+                        waits = runs.sessions.stop_for_quota(&*r, &mut st, &agent, &error);
+                        LeadNext::Quota
                     } else if worked {
                         LeadNext::Reopen
                     } else if st.status.holds_pause() {
@@ -125,7 +136,6 @@ impl Runs {
                         LeadNext::Stop
                     }
                 };
-                let error = format!("{err:#}");
                 let text = match next {
                     LeadNext::Reopen => format!(
                         "负责人的会话异常结束：{}。{} 秒后回到它的会话继续推进目标",
@@ -140,6 +150,9 @@ impl Runs {
                         "负责人重新打开会话后没有任何进展又断了：{}。任务暂停，你点「继续」后它回到原来的会话",
                         clip(&error, 120)
                     ),
+                    LeadNext::Quota => {
+                        format!("负责人用的 Agent 额度用完了：{}。处理好以后它接着推进目标", clip(&error, 120))
+                    }
                     LeadNext::Stop => format!("负责人的会话异常结束：{}", clip(&error, 120)),
                 };
                 runs.sessions.emit(
@@ -160,11 +173,19 @@ impl Runs {
                         }
                         streak.reset();
                     }
+                    LeadNext::Quota => {
+                        runs.after_quota(&r, &agent, waits.as_ref());
+                        if !runs.until_quota(&r).await {
+                            return;
+                        }
+                        streak.reset();
+                    }
                 }
                 if r.hub.st.lock().unwrap().cancelled() {
                     return;
                 }
                 since = Some(r.hub.log.last_seq());
+                agent = r.lead_agent();
                 // It is told where the board stands now; `wait` and the pushes go on from where it
                 // last read, so what came in while it was away still reaches it.
                 outcome = match runs.k.db.events(&r.hub.id, 0) {
@@ -185,13 +206,16 @@ impl Runs {
             };
             // The lead sets this when its first goal completes, while the session stays open for
             // conversation. Do not replace the delivered summary with a later chat reply.
-            let first = r.hub.st.lock().unwrap().lead.end_goal(done);
+            let first = r.hub.st.lock().unwrap().lead.end_goal(done.clone());
             if first {
                 runs.lead_off_turn(&r);
             } else {
                 // The conversation after delivery ended (the agent exited): nothing listens in
                 // this run any more, so it leaves memory once no driver is left, and the next
                 // message reopens it as a conversation (`resume_run`) with what waited for it.
+                if let LeadPhase::Failed(error) = &done {
+                    runs.conversation_broke_off(&r, &agent, error);
+                }
                 runs.forget_once_idle(&r).await;
             }
             r.lead_nudge.notify_one();
@@ -453,7 +477,7 @@ impl Runs {
         let from_chat = FromChat::starting(&events);
         let resume = resume.filter(|_| from_chat.is_none());
         let resumed = resume.is_some();
-        let lead = run.hub.lead()?.clone();
+        let lead = run.hub.lead()?;
         let standing = standing_instructions(&lead, run.hub.lang);
         let channel = lead.kind.profile().instructions;
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
@@ -476,7 +500,9 @@ impl Runs {
         let system = system_layer(&[&collaboration, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let goes_back = from_chat.as_ref().map_or(resumed, |chat| chat.loads(&lead, &run.hub.workdir, &events));
         let old_session = if goes_back { last_lead_session(&events) } else { None };
-        let old = previous_system(&events, old_session.as_deref(), &standing);
+        let brought =
+            old_session.as_deref().map_or(Brought::Stayed, |sid| self.sessions.bring_session(&events, &lead, sid));
+        let old = previous_system(&events, old_session.as_deref().filter(|_| brought != Brought::Left), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = self
             .sessions
@@ -523,6 +549,7 @@ impl Runs {
             }
             self.sessions.watch_session(run, &owner.session, 0);
             let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: lead.kind.profile().goal.as_ref() };
+            self.sessions.record_moved(&**run, &ctx, &lead, brought, loaded);
             // A loaded session may not return its options: keep the ones on record then.
             if !loaded || has_controls(&controls) {
                 self.sessions.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
@@ -718,7 +745,7 @@ impl std::error::Error for GoalRefused {}
 pub fn member_lines(run: &Run) -> String {
     let lines: Vec<String> = run
         .hub
-        .members
+        .members()
         .iter()
         .filter(|m| !m.lead)
         .map(|m| {

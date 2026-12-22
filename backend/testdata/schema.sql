@@ -216,5 +216,5 @@ CREATE UNIQUE INDEX solos_dispatch_key
            ON solos (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 134;
+PRAGMA user_version = 135;
 COMMIT;

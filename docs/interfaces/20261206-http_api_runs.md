@@ -190,6 +190,7 @@ Content-Type: application/json
 | `answer` | `key`、`subtask`、`answer`、`note` | 回答提问；回答负责人用 `ask_user` 提的问题时 `subtask` 为空 |
 | `approve` | `key`、`subtask`、`member`、`allow`、`option`、`label` | 处理审批请求，`option` 是 Agent 给出的 `optionId` |
 | `input` | `key`、`subtask`、`member`、`action`、`content` | 处理表单请求，`action` 是 `accept`、`decline` 或 `cancel` |
+| `quota` | `key`、`to`（可选）、`always`（可选） | 一个 Agent 额度用完以后怎样接着做：`to` 是这些成员换成的 Agent，只能是待处理里列出的 `choices` 之一；不带是「我处理好了」，还用原来的。`always` 把 `to` 记成这个 Agent 的备用，以后直接换，要和 `to` 一起带。没有这个 `key`（处理过了）、`to` 不能接手、`always` 没带 `to` 时返回 400。任务和对话都有效，不在服务里时先打开，见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
 | `message` | `text`、`images`（可选，见[图片](#images)），`member` 或 `subtask` | 给会话发消息，`text` 和 `images` 至少有一个；Run 已中断时先恢复。已交付和已验收的 Run 作为普通对话继续；服务重启后第一次发消息会重新打开负责人会话（能加载原会话就加载，否则新建会话并带上简要上下文），不重跑已有子任务。`text` 中的 `@路径` 作为文件引用交给 Agent，见 [ACP 集成](20261031-acp_integration.md#methods) |
 | `goal` | `text` | 给目标 Run 的负责人一个新目标：服务端把它写成负责人的 `/goal <目标>`（换行并成空格，和创建时一样截到 3800 个字符）发给负责人：负责人正在做时打断这一轮（`message.routed` 的 `delivery` 为 `interrupt`），新目标紧接着作为下一轮单独发出，空闲时直接作为新的一轮，用户接管着负责人时等于交还（记一条 `session.handed_back`），再照上面处理；Agent 用自己的 `/goal` 换掉目标；之后视图的 `run.goalNow` 是它。`text` 为空、或 Run 不是目标（对话、值班）时返回 400；Run 不在服务里时和 `message` 一样先恢复 |
 | `retract` | `id`，`member` 或 `subtask` | 撤回用户在这个会话里最近发的一条消息（`id` 是视图里这个会话的 `retract.id`）：还没送到的从队列或留言里拿掉，Agent 已经读到的先停下正在进行的这一轮，下一条消息告诉它以新的为准，见[撤回消息](../domains/20261031-run_lifecycle.md#retract)。不是最近一条、已经撤回过或是斜杠命令时返回 400。Run 不在服务里时只写记录，不重新打开会话 |

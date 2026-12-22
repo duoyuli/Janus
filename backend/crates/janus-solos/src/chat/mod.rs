@@ -74,7 +74,7 @@ impl Solos {
         let line = line(&member.name);
         // Titled by its first message, once there is one (`title_by_first_message`).
         let solo = self.new_solo((SoloKind::Chat, origin), &id, member, workdir, "", snapshot)?;
-        let name = solo.hub.members[0].name.clone();
+        let name = solo.hub.lead()?.name.clone();
         let mut data = created_data(&solo, &employee.id);
         if let Some(p) = &project {
             data["project"] = json!({ "id": p.id, "name": p.name });

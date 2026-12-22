@@ -347,6 +347,44 @@ pub fn cwd_of(h: &impl Stage, run: &str) -> PathBuf {
     PathBuf::from(serde_json::to_value(row).unwrap()["workdir"].as_str().unwrap())
 }
 
+/// Another account the scripted agent runs on: Agent `id` of `kind`, checked.
+pub fn account(h: &impl Stage, id: &str, kind: &str) {
+    let fake = h.dir().join("fake");
+    let agent = janus_agents::testkit::test_agent(
+        id,
+        kind,
+        json!({ "env": { "FAKE_DIR": fake.to_string_lossy(), "FAKE_ACCOUNT": id } }),
+    );
+    h.app().kernel().db.put_config(ConfigKind::Agent, id, &agent, now_ms()).unwrap();
+}
+
+/// `employee` runs on Agent `agent` from its next record on.
+pub fn on_agent(h: &impl Stage, employee: &str, agent: &str) {
+    let db = &h.app().kernel().db;
+    let mut r = db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
+    r["agent"] = json!(agent);
+    db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
+}
+
+/// Agent `account` of the scene has no quota left, or has some again.
+pub fn quota_out(h: &impl Stage, account: &str, out: bool) {
+    let file = h.dir().join(format!("fake/quota-{account}"));
+    match out {
+        true => std::fs::write(file, "").unwrap(),
+        false => std::fs::remove_file(file).unwrap(),
+    }
+}
+
+/// Agent `id` as it is stored now.
+pub fn stored_agent(h: &impl Stage, id: &str) -> Value {
+    h.app().kernel().db.get_config(ConfigKind::Agent, id).unwrap().unwrap()
+}
+
+/// The data of `kind`'s events, in order.
+pub fn data_of(evs: &[Event], kind: &str) -> Vec<Value> {
+    evs.iter().filter(|e| e.kind == kind).map(|e| e.data.clone().unwrap_or_default()).collect()
+}
+
 /// `employee` runs on a Pi agent with the scripted agent behind it.
 pub fn on_pi(h: &impl Stage, employee: &str) {
     let fake = h.dir().join("fake");

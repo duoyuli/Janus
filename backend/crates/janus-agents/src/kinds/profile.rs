@@ -237,6 +237,9 @@ pub struct Records {
     /// runtime reports instead.
     // @project-doc docs/interfaces/20261213-usage.md#usage_records
     pub usage: Option<fn() -> Box<dyn UsageRecords>>,
+    /// Whether a session goes on under another agent of the kind once its record is in that one's
+    /// config directory (`agent_records::carry`); tried with real accounts.
+    pub carries: bool,
 }
 
 /// Where an agent's session records are inside its config directory.

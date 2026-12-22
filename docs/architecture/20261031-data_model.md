@@ -110,7 +110,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 <a id="snapshots"></a>
 ## Run 快照
 
-目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。排队中的 Run 的 `runs.snapshot` 只有团队、`goalImages`、`language` 和 `tokenReference`，`runs.workdir` 是团队目录；开始时才写入下面的完整快照。服务端读快照时一次解析成 `RecordSnapshot`，不按字段名逐处读；没有 `members` 就是还没准备好（出了队但没建好，`RecordSnapshot::set_up`），重启时这样的 Run 重新排队：
+目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。快照写好后只在[额度用完](../domains/20261031-run_lifecycle.md#quota)换 Agent 时改成员（`RecordsDb::set_snapshot`）。排队中的 Run 的 `runs.snapshot` 只有团队、`goalImages`、`language` 和 `tokenReference`，`runs.workdir` 是团队目录；开始时才写入下面的完整快照。服务端读快照时一次解析成 `RecordSnapshot`，不按字段名逐处读；没有 `members` 就是还没准备好（出了队但没建好，`RecordSnapshot::set_up`），重启时这样的 Run 重新排队：
 
 - 团队成员（数字员工和它的第几版 `employeeVersion`、模型、会话控制项、权限摘要和资源）写入 `runs.snapshot.members`，团队（含[共享资料](../domains/20261031-agents_and_employees.md#shared_context)）写入 `runs.snapshot.team`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有团队。
 - 成员的资源（`resources`）是整个资源库当时的完整记录，Skill 复制到成员的资源包 `data/goals/<run>/bundle/<member>/`（对话在 `data/chats/<run>/` 下），之后修改资源库不影响已有 Run，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。

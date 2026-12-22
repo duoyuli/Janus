@@ -70,8 +70,12 @@ impl Sessions {
         ctl: Option<&mut Control>,
     ) -> Result<String> {
         let mut turn = crate::acp::updates::Turn::default();
+        let started = now_ms();
         let out = self.stream_turn(h, session, text, ctx, ctl, &mut turn).await;
         self.end_calls(h, &mut turn, ctx);
+        if let Ok(text) = &out {
+            self.turn_answered(h, ctx, started, text);
+        }
         out
     }
 

@@ -57,7 +57,8 @@ impl Solos {
             RecordAction::Open
             | RecordAction::Rename { .. }
             | RecordAction::Project { .. }
-            | RecordAction::Crew { .. } => {
+            | RecordAction::Crew { .. }
+            | RecordAction::Quota { .. } => {
                 unreachable!("{} does not go through a live Solo", action.name())
             }
             RecordAction::Session(a) => self.sessions.session_action(&**solo, a, ""),
@@ -81,6 +82,10 @@ impl Solos {
         }
         if let RecordAction::Crew { team } = action {
             return self.bring_in(row, team).await;
+        }
+        // Settled on the record, whether its session is open or not.
+        if let RecordAction::Quota { key, to, always } = action {
+            return Ok(self.answer_quota(&row.id, key, to.as_deref(), *always).await?);
         }
         match self.solo(&row.id) {
             Some(solo) => Ok(self.solo_action(&solo, action)?),

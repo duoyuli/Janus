@@ -466,7 +466,8 @@ pub fn validate_orchestration(
         errors.push(tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array"));
         return Err(errors);
     };
-    let members: Vec<&str> = run.hub.members.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
+    let everyone = run.hub.members();
+    let members: Vec<&str> = everyone.iter().filter(|m| !m.lead).map(|m| m.id.as_str()).collect();
     let mut ids: Vec<String> = vec![];
     let mut defs = vec![];
     for (i, t) in items.iter().enumerate() {

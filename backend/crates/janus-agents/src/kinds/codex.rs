@@ -101,6 +101,7 @@ pub(super) static PROFILE: Profile = Profile {
         layout: RecordLayout { dir: "sessions", depth: 4, by_year: true, prefix: "rollout-" },
         line: record_line,
         usage: Some(|| Box::new(Usage::default())),
+        carries: true,
     }),
     session_dirs: &["sessions"],
 };

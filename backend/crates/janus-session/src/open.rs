@@ -200,6 +200,14 @@ async fn drain_replay(conn: &AcpConn, rx: &mut mpsc::UnboundedReceiver<Incoming>
     }
 }
 
+/// How long Codex may take to let go of a session whose process just stopped.
+const WRITER_GONE: Duration = Duration::from_secs(15);
+
+/// Codex refuses to load a thread another process of its still writes (`thread_active_writer`).
+fn held_by_a_writer(err: &anyhow::Error) -> bool {
+    format!("{err:#}").contains("thread_active_writer")
+}
+
 /// Go back into session `sid` (`session/load` with `params`): its replayed history swallowed, and
 /// the reply naming the session, which `session/load` does not.
 pub async fn load_session(
@@ -208,7 +216,16 @@ pub async fn load_session(
     params: Value,
     sid: &str,
 ) -> Result<Value> {
-    let r = conn.request("session/load", params).await?;
+    let give_up = tokio::time::Instant::now() + WRITER_GONE;
+    let r = loop {
+        match conn.request("session/load", params.clone()).await {
+            // The agent process that had the session is still letting go of it.
+            Err(err) if held_by_a_writer(&err) && tokio::time::Instant::now() < give_up => {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            r => break r?,
+        }
+    };
     drain_replay(conn, rx).await;
     let mut session = if r.is_object() { r } else { json!({}) };
     session["sessionId"] = json!(sid);

@@ -12,11 +12,13 @@ impl Runs {
     pub fn spawn_conversation(self: &Arc<Self>, run: Arc<Run>) {
         let runs = self.clone();
         tokio::spawn(async move {
+            let agent = run.lead_agent();
             let Err(err) = runs.sessions.hold_conversation(&run).await else { return };
             if err.downcast_ref::<Cancelled>().is_some() || run.hub.st.lock().unwrap().cancelled() {
                 return;
             }
             janus_base::config::log(format!("conversation {} ended: {err:#}", run.hub.id));
+            runs.conversation_broke_off(&run, &agent, &format!("{err:#}"));
         });
     }
 

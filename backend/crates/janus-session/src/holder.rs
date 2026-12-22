@@ -48,6 +48,10 @@ pub trait Holder {
     /// the next queued one.
     fn status_changed(&self);
 
+    /// A wait for an Agent's quota ended by itself, as the Agent answered again (`turn_answered`):
+    /// what waited for it goes on.
+    fn quota_settled(&self);
+
     /// Its main session's agent waits in its own way for work still open (a goal's lead on its
     /// board): its quiet is not a sign the goal is done.
     fn waits_for_board(&self) -> bool;
@@ -104,6 +108,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).status_changed()
     }
 
+    fn quota_settled(&self) {
+        (**self).quota_settled()
+    }
+
     fn waits_for_board(&self) -> bool {
         (**self).waits_for_board()
     }
@@ -146,6 +154,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn status_changed(&self) {
         (**self).status_changed()
+    }
+
+    fn quota_settled(&self) {
+        (**self).quota_settled()
     }
 
     fn waits_for_board(&self) -> bool {

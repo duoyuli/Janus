@@ -12,7 +12,7 @@ use janus_session::label::{delivered_unfinished, pending};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// The run card's status: stopped, failed or interrupted first, then paused, then where the
+/// The run card's status: out of quota with nobody to go on, stopped, failed or interrupted first, then paused, then where the
 /// delivery's review stands, then the lead starting, then what waits on the person, else the collaborators
 /// at work.
 // @project-doc docs/architecture/20261206-macos_screens.md#run_page
@@ -20,6 +20,10 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
     let l = w.lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };
     match st.run.status {
+        // What it waits for says more than that it stopped or failed; a delivery is there to accept.
+        Some(status) if st.out_of_quota() && status != RecordStatus::Delivered => {
+            return pill(l.pick("额度用完", "Out of quota"), Tone::Amber);
+        }
         Some(RecordStatus::Cancelled) => return pill(l.pick("已停止", "Stopped"), Tone::Gray),
         Some(RecordStatus::Failed) => return pill(l.pick("任务失败", "Run Failed"), Tone::Red),
         Some(RecordStatus::Interrupted) => return pill(l.pick("已中断", "Interrupted"), Tone::Gray),
@@ -51,8 +55,9 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
     if st.run.status == Some(RecordStatus::Starting) {
         return pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue);
     }
-    if !st.inbox.is_empty() {
-        return pending(st.inbox.len(), l);
+    let waiting = st.inbox.len() + st.quota.len();
+    if waiting > 0 {
+        return pending(waiting, l);
     }
     pill(l.pick("团队干活中", "Team working"), Tone::Blue)
 }
@@ -106,7 +111,10 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             let said = if finished { MemberStatus::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
             let phase = if !lead && cur.is_none() && said != MemberStatus::Error { MemberStatus::Idle } else { said };
             let note = a.map(|a| a.note_in(l)).unwrap_or_default();
-            let line = if *lead {
+            let no_quota = !finished && cur.is_none() && st.quota.iter().any(|w| w.members.contains(id));
+            let line = if no_quota {
+                l.pick("停在这里，等额度", "Stopped here, waiting for quota").into()
+            } else if *lead {
                 if !st.inbox.is_empty() {
                     let n = st.inbox.len();
                     tr!(l, "{n} 件待处理，其他子任务照常推进", "{n} pending · other subtasks keep going")
@@ -154,6 +162,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             } else {
                 l.pick("待命", "Standing by").into()
             };
+            let phase = if no_quota { MemberStatus::Idle } else { phase };
             let beat = a.map(|a| a.beat).filter(|b| phase != MemberStatus::Idle && *b > 0);
             let stats = (!lead).then(|| {
                 let ended: Vec<_> = mine
@@ -187,7 +196,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 version: w.version(id),
                 lead: *lead,
                 phase,
-                pill: w.phase_pill(phase),
+                pill: if no_quota { janus_agents::quota::pill(l) } else { w.phase_pill(phase) },
                 line,
                 beat,
                 stats: stats.flatten(),

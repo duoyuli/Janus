@@ -12,7 +12,8 @@ use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, span};
 use janus_base::tr;
-use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction};
+use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
+use janus_model::record::RecordKind;
 use janus_model::session::status::MemberStatus;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
@@ -40,6 +41,9 @@ pub struct Words {
     pub title: String,
     /// A Loop's session: the Loop's name as it is now (`LoopDef::title`), while the Loop exists.
     pub loop_title: Option<String>,
+    /// The Agents the members of one out of quota can go on on, and which to suggest, by the wait's
+    /// key (`Views::quota_choices`): the Agents as they are now, not as the log left them.
+    pub quota: HashMap<String, (Vec<QuotaChoice>, String)>,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
     pub zone: jiff::tz::TimeZone,
 }
@@ -79,6 +83,7 @@ impl Words {
             members,
             title: String::new(),
             loop_title: None,
+            quota: HashMap::new(),
             zone,
         }
     }
@@ -211,7 +216,8 @@ impl Words {
     /// attempt) says what it waits for, not 「等上游」 (D6): in a run at work, its turn (the run's
     /// concurrency cap, or its member finishing another subtask), 「排队中」; in a paused run, the
     /// pause, 「已暂停」; in a run interrupted or failed, the person continuing it, 「等你继续」. In a
-    /// finished run nothing starts it, so it keeps the scheduler's word.
+    /// finished run nothing starts it, so it keeps the scheduler's word. One whose member's Agent (or
+    /// the lead's) is out of quota waits for that, 「等额度」.
     pub fn subtask_pill_on(&self, st: &RunState, t: &super::SubtaskView) -> Pill {
         use super::SubtaskShown;
         use janus_model::record::status::RecordStatus;
@@ -226,6 +232,9 @@ impl Words {
         match st.run.status {
             _ if !waiting => self.subtask_pill(t.status),
             Some(RecordStatus::Running) if st.run.paused => pill(l.pick("已暂停", "Paused")),
+            _ if st.waits_for_quota(&t.member) => {
+                Pill { text: l.pick("等额度", "Waiting for quota").into(), tone: Tone::Amber }
+            }
             Some(RecordStatus::Running) if t.status == SubtaskShown::Pending => pill(l.pick("排队中", "Queued")),
             Some(RecordStatus::Interrupted | RecordStatus::Failed) => {
                 pill(l.pick("等你继续", "Waiting for you to resume"))
@@ -404,6 +413,7 @@ impl Words {
             PendingKind::Input => l.pick("等你输入", "Waiting for your input"),
             PendingKind::Question => l.pick("等你拍板", "Your Call"),
             PendingKind::Session => l.pick("等你回话", "Waiting for You"),
+            PendingKind::Quota => l.pick("额度用完了", "Out of Quota"),
             PendingKind::LeadStall => l.pick("负责人没有动静", "Lead Quiet"),
             PendingKind::RunPaused => l.pick("已暂停", "Paused"),
             PendingKind::QueueWait => l.pick("还在排队", "Still Queued"),
@@ -455,6 +465,7 @@ impl Words {
             PendingKind::Session => {
                 o.title = tr!(l, "「{}」这一轮结束，等你回话", "{} finished its turn and is waiting for you", who)
             }
+            PendingKind::Quota => self.quota_ask(o, st),
             PendingKind::LoopTouched => {
                 o.title = l.pick("值班在自己的副本里改了文件", "The Loop changed files in its own copy").into();
                 o.sub = o.lines.iter().take(5).cloned().collect::<Vec<_>>().join(self.and());
@@ -597,6 +608,73 @@ impl Words {
                 format!("{subtask} · {}", o.subtask_title)
             };
         }
+    }
+
+    /// An Agent out of quota: who stopped and who goes on, the Agents they can go on on, and the two
+    /// likeliest answers.
+    // @project-doc docs/interfaces/20261206-http_api_run_views.md#pending_quota
+    fn quota_ask(&self, o: &mut PendingFact, st: &RunState) {
+        let l = self.lang;
+        let Some(q) = &mut o.quota else { return };
+        let name = q.agent.name.clone();
+        o.title = tr!(l, "{name} 的额度用完了", "{name} is out of quota");
+        let names = q.members.join(self.and());
+        q.line = if st.run.kind != RecordKind::Goal {
+            tr!(
+                l,
+                "{names}停在这里，说过的话和改好的文件都在。",
+                "{names} stopped here; what was said and the files changed stay."
+            )
+        } else if o.members.iter().any(|m| m == "lead") {
+            tr!(
+                l,
+                "负责人用的也是它，所以整个任务停在这里，改好的文件都在。",
+                "The lead is on it too, so the whole run stopped here; the files changed stay."
+            )
+        } else {
+            tr!(
+                l,
+                "{names}停在这里，改好的文件都在。其他人不受影响，照常干活。",
+                "{names} stopped here; the files changed stay. Everyone else keeps working."
+            )
+        };
+        q.note = l
+            .pick(
+                "充了值、换了密钥，或者额度已经恢复。从停下的地方接着做。",
+                "You topped up, changed the key, or the quota is back. Work goes on from where it stopped.",
+            )
+            .into();
+        if let Some((choices, suggested)) = self.quota.get(&o.decision) {
+            (q.choices, q.suggested) = (choices.clone(), suggested.clone());
+        }
+        o.text = q.line.clone();
+        o.sub = l
+            .pick(
+                "换一个 Agent 接着做，或者处理好以后还用它",
+                "Go on on another Agent, or on this one once you have dealt with it",
+            )
+            .into();
+        let answer = |label: String, help: &str, to: Option<&str>| {
+            let mut body = json!({ "type": "quota", "key": o.decision });
+            if let Some(to) = to {
+                body["to"] = json!(to);
+            }
+            QuickAction {
+                label,
+                help: help.into(),
+                prominent: to.is_some(),
+                disabled: false,
+                deny: false,
+                body,
+                kind: None,
+            }
+        };
+        let swap = q.choices.iter().find(|c| c.agent == q.suggested).map(|c| {
+            let to = &c.name;
+            answer(tr!(l, "换成 {to} 接着做", "Go on on {to}"), &c.line, Some(&c.agent))
+        });
+        let back = answer(tr!(l, "我处理好了，还用 {name}", "Dealt with it; stay on {name}"), &q.note, None);
+        o.actions = swap.into_iter().chain([back]).collect();
     }
 
     /// An approval's options as answers, in the agent's order. The suggested one is the first

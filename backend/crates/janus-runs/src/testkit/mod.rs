@@ -193,7 +193,7 @@ pub fn test_run(project_size: usize) -> Run {
 /// A collaborator of `kind` named Reviewer on Codex, with its agent's and its employee's
 /// instructions.
 pub fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
-    let mut m = test_run(1).hub.members.remove(0);
+    let mut m = (*test_run(1).hub.members()[0]).clone();
     m.name = "Reviewer".into();
     m.kind = kind;
     m.agent_name = "Codex".into();

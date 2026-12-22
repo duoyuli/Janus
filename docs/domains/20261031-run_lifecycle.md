@@ -8,6 +8,7 @@
 - [图片附件](#attachments)：修改 `backend/crates/janus-model/src/attachments/`、目标或消息的图片、提示中的图片块时阅读。
 - [工作目录](20261206-run_workdir.md#workdir_model)：涉及任务在哪里读写、diff 和 Git 时阅读。
 - [子任务调度](#scheduling)、[一次尝试](#attempt)、[验证](#verification)、[重试、返工与失败](#retry)：修改调度循环、尝试流程或 `retry` 时阅读。
+- [额度用完](#quota)：修改一个 Agent 额度用完时谁停下、换成谁、怎样接着做，或备用 Agent 时阅读。
 - [停滞检测](#watchdog)：修改 `watchdog`、`watch_call`，或调整什么算「没有进展」时阅读。
 - [交付条件](#delivery_conditions)：修改 `execute` 的结果判断时阅读。
 - [Run 状态](#run_statuses)、[用户操作](#user_actions)、[中断与恢复](#recovery)：修改 Run 状态的含义、停止和暂停等操作，或服务重启后的恢复时阅读。
@@ -169,7 +170,8 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 ## 重试、返工与失败
 
 - 每个子任务最多尝试 2 次（`MAX_ATTEMPTS`）。尝试中断（Agent 进程退出、服务商报错、连接中断、自行取消等，不含验证没通过和没交结果）后还有剩余次数时，失败当场记下（`attempt.failed`、`subtask.retry_scheduled`），子任务立即回到 `pending`，看板和负责人马上就能看到；下一次尝试要等 30 秒（`RETRY_AFTER`，即 `Config.retry_after`）才开始，让启动失败、连接中断、服务商短暂故障这类原因过去。这个时刻只在内存里（子任务的 `retry_at`），调度循环跳过还没到时刻的子任务，并按它缩短下一次唤醒；等待中的子任务仍算还有活，Run 不会提前交付，这个成员的其他子任务可以先开始。下一次尝试回到这个子任务最近打开的会话（`Reload`，`BrokeOff::Failure` 带失败原因，和子任务回到 `pending` 在同一把锁里记下）：`session/load` 后只告诉它上一次因为什么中断、之前做过和读过的都还在、从中断的地方继续，不重发子任务说明。用户接管或打断着这个会话、还没交还时（`held_when_stopped`，和重启时的判断相同），回到原会话后仍由用户接管：不发继续的提示，记一条 `actor` 为 `janus` 的 `session.taken_over`（「m1 的会话断开前你接管着它」），等用户发消息或交还；等待重试期间留给它的消息也等着，交还时一起发出。原会话上下文已超过 75%、Agent 不支持加载、加载失败，或这个子任务从来没打开过会话时，新开会话，发完整的子任务提示并带上上次失败的原因（这时不再由用户接管，新会话里还没有子任务）。等待期间子任务是 `pending`，负责人的 `cancel` 照常生效，用户停止 Run 时调度循环直接退出。服务在等待期间重启时，恢复看到最后一条是 `next` 为 `retry` 的 `attempt.failed`、之后还没有新的尝试开始，就重建 `BrokeOff::Failure` 的 `Reload`，继续后仍回到原会话（重启本身就是间隔，不再等）。见 [ADR：断掉的会话回到原处继续](../decisions/20261125-resume_after_failure.md)。
-- **重开一次仍没有进展就暂停**：自动重试的那次尝试（上一次尝试中断后 Janus 自己开的；负责人的 `retry`、服务重启后的继续都不算）里 Agent 没有任何进展（`EventKind::is_agent_progress`：没说话、没思考、没写计划、没调用工具、没交结果）就又断了，问题不会自己消失（额度用完、凭据失效、网关坏了、持续限流）。这时子任务不判失败，这次尝试也不计入次数（`retry_base` 加一），子任务留在 `pending`、带着回原会话的 `Reload`（`attempt.failed` 的 `next` 为 `paused`），Janus 暂停 Run（`run.paused`，`actor` 为 `janus`，`to` 为 `user`）。暂停和它的事件在同一把锁里改和写（用户的暂停、继续也一样），事件的先后和内存一致。Run 已经被 Janus 暂停时，又一个会话这样断掉不再写 `run.paused`，只留它的 `attempt.failed`（或 `lead.failed`）；任务页和收件箱的同一条 `run_paused` 列出每个断掉的会话和各自的原因（`board::JanusPause`），用户点一次「继续」它们都回到原会话。判断从事件日志读（`retried_without_progress`），不看错误文本或状态码；一轮出错结束时，Agent 已经发来的更新、还没显示的话和思考、还开着的工具调用先记下再结束（`stream_turn`），说了话、想了一阵、写了计划或调用了工具再断掉的那次不会被当成没有进展；错误文本只用来写给人看的说明（`problem::agent::failed`，例如「账户额度用完了」），分类不出时写原始错误。正在执行的其他尝试照常跑完。用户处理好后点「继续」（`resume`），子任务回到原会话；它再次没有进展就断掉，Run 再暂停一次。负责人重开后没有进展又断掉时也一样，见[目标模式：失败处理](20261031-goal_mode.md#failures_in_goal_mode)。等待中服务重启时，Run 中断（`data.after` 为 `janus_paused`，`data.causes` 是每个断掉的会话），任务页仍显示 Janus 暂停的原因，收件箱的「已中断」也写明原因，用户处理好后从中断处继续；恢复把 `next` 为 `paused` 的尝试重建为不计次数（`retry_base`）、回原会话。只用在团队的任务上，不做退避，也不自动到点继续。见 [ADR：重开一次仍没有进展就暂停任务](../decisions/20261217-pause_when_retry_makes_no_progress.md)。
+- **额度用完不算失败**：错误认得出是 Agent 的额度用完时不重试，也不计入尝试次数，这个 Agent 的成员停下等用户，见[额度用完](#quota)。
+- **重开一次仍没有进展就暂停**：自动重试的那次尝试（上一次尝试中断后 Janus 自己开的；负责人的 `retry`、服务重启后的继续都不算）里 Agent 没有任何进展（`EventKind::is_agent_progress`：没说话、没思考、没写计划、没调用工具、没交结果）就又断了，问题不会自己消失（凭据失效、网关坏了、持续限流，或文字认不出来的额度用完）。这时子任务不判失败，这次尝试也不计入次数（`retry_base` 加一），子任务留在 `pending`、带着回原会话的 `Reload`（`attempt.failed` 的 `next` 为 `paused`），Janus 暂停 Run（`run.paused`，`actor` 为 `janus`，`to` 为 `user`）。暂停和它的事件在同一把锁里改和写（用户的暂停、继续也一样），事件的先后和内存一致。Run 已经被 Janus 暂停时，又一个会话这样断掉不再写 `run.paused`，只留它的 `attempt.failed`（或 `lead.failed`）；任务页和收件箱的同一条 `run_paused` 列出每个断掉的会话和各自的原因（`board::JanusPause`），用户点一次「继续」它们都回到原会话。判断从事件日志读（`retried_without_progress`），不看错误文本或状态码；一轮出错结束时，Agent 已经发来的更新、还没显示的话和思考、还开着的工具调用先记下再结束（`stream_turn`），说了话、想了一阵、写了计划或调用了工具再断掉的那次不会被当成没有进展；错误文本只用来写给人看的说明（`problem::agent::failed`，例如「登录过期了」），分类不出时写原始错误。正在执行的其他尝试照常跑完。用户处理好后点「继续」（`resume`），子任务回到原会话；它再次没有进展就断掉，Run 再暂停一次。负责人重开后没有进展又断掉时也一样，见[目标模式：失败处理](20261031-goal_mode.md#failures_in_goal_mode)。等待中服务重启时，Run 中断（`data.after` 为 `janus_paused`，`data.causes` 是每个断掉的会话），任务页仍显示 Janus 暂停的原因，收件箱的「已中断」也写明原因，用户处理好后从中断处继续；恢复把 `next` 为 `paused` 的尝试重建为不计次数（`retry_base`）、回原会话。只用在团队的任务上，不做退避，也不自动到点继续。见 [ADR：重开一次仍没有进展就暂停任务](../decisions/20261217-pause_when_retry_makes_no_progress.md)。
 - 用完次数或验证没通过后子任务变为 `failed`（`subtask.failed`），Run 不停下，由负责人在看板上读到后用 `retry`、`amend`（接受没通过验收核对的结果）、`cancel` 处理。负责人已经派出了子任务，不自己接手（见[负责人的职责](20261031-goal_mode.md#lead_role)）。被它阻塞的子任务不需要重新编排。
 - 只有负责人能让结束的子任务再做一次（看板的 [`retry`](../interfaces/20261031-board_mcp.md#retry_tool)）：失败、已取消、被负责人取消的子任务，以及已完成但需要返工的子任务。重试重新给满尝试次数（`subtask.reopened`，`reason: "lead.retry"`），依赖它的 `blocked` 子任务在它成功后自动恢复。用户想重做某个子任务时，给负责人发消息。
 - **会话由负责人每次选择**：`session` 必填，`continue` 回到这个子任务自己上一次的会话，`new` 新开会话（`SessionChoice`）。不设默认值，让负责人每次判断原来的上下文还有没有用。原会话上下文已超过 75% 时，`continue` 当场返回错误，说明占用多少、新会话不记得之前做过什么，让负责人改用 `new` 并在 `note` 里写清这一轮要知道的：做到哪一步、改过哪些文件、还差什么。这样负责人不会误以为执行者还记得之前的工作。一个协作者可以同时有多个会话，每个子任务一个；返工回到的是被返工子任务自己的会话。
@@ -179,6 +181,44 @@ Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；�
 - 重开的原因、会话选择和 `from` 是子任务上的 `Reopen`（`Retry` 或 `Reverify`），在下一次尝试的会话打开、写下 `attempt.started` 时取走（`reopen_taken`）。会话没开起来就失败的尝试（启动 Agent、`session/new` 出错，凭据过期、断网）不取走它，也不挂回原会话的 `Reload`：自动重试仍按负责人的选择开会话，带上 `note`、验证意见和复审要求，不回到返工前的旧会话。服务重启时从最后一条 `subtask.reopened` 重建，之后已经有尝试开始的不再重建；重建出 `Reopen` 的子任务同样不挂 `Reload`。设计取舍见 [ADR：返工由负责人用 `retry` 发回原任务](../decisions/20261119-rework_in_original_session.md)。
 - 被打断而没有任何输出的一轮不保存回复输出。
 - 尝试结束后，它名下未处理的提问、审批和表单被撤回（`decision.withdrawn`）。过期尝试返回的结果被忽略（`attempt.late_result`）。
+
+<a id="quota"></a>
+### 额度用完
+
+`problem::agent::out_of_quota` 从错误文字认出一个 Agent 的额度用完了（说明是额度、余额或用量上限；只说「太多请求」的限流不算）。认不出的照[重试](#retry)的规则处理。回复正文里提到额度的不算失败。
+
+发现额度用完时，Janus 给这个 Agent 记下时刻（`Agent.outOfQuotaAt`），并在这条记录里停下用它的成员（`Sessions::stop_for_quota`）：
+
+- 记一条 `quota.ran_out`（`to` 为 `user`），带请求的 `key`、是哪个 Agent、停了谁和原来的错误。一条记录里同一个 Agent 同时只有一条，几个会话先后碰到也只问一次。
+- **目标 Run**：这个 Agent 的成员不再开始新的子任务，断掉的子任务回到 `pending`（`attempt.failed` 的 `next` 为 `quota`，不计入次数），排好的子任务显示「等额度」。其他成员照常做。负责人在看板上读到这个人暂时停下，不用重派。
+- **负责人也在其中**：没有负责人就没人派活和验收，整个任务停下：正在做的尝试做完，不再开始新的，也不占派发队列的名额（`Run::lead_out_of_quota`）。
+- **对话**：会话结束（状态为 `failed`），等用户说怎样接着做。
+- **值班和整理**：没有人在等，不问用户。这个 Agent 没有备用时，照「值班没能开工」「没整理完」处理，原因就是这个错误。
+
+用户在待处理里回答（操作 `quota`），或这个 Agent 有备用时由 Janus 直接处理（`Sessions::settle_quota`），记一条 `quota.settled`：
+
+- **换一个 Agent**（`to`）：停下的成员从现在起用它。只改这条记录的快照，数字员工的设置不变。可以换成谁由 `janus_agents::quota::choices` 给出：通过了配置检查、自己没有用完额度的，负责人在其中时还要能担任负责人；同类的另一个账号排在最前。同类时模型、强度和控制项不变，那个账号没有这个模型时用它的默认模型；不同类时这几项都用新 Agent 的默认值。
+- **还用它**（没有 `to`）：清掉 `outOfQuotaAt`，从停下的地方接着做。
+- **以后都这样换**（`always`）：把 `to` 记成这个 Agent 的备用（`Agent.standIn`）。以后它的额度用完时，备用能接手就直接换，`quota.settled` 的 `automatic` 为真；备用接不了手（没通过检查、自己也用完了、不能担任负责人）时照旧问用户。
+
+`outOfQuotaAt` 只说明上次用到时用完了，不拦着新的任务和对话用这个 Agent：可能已经恢复了。在它之后开始的一轮得到了回复、在它之后开始的配置检查通过了，或用户在设置里点「已经好了」（`POST /api/agents/{id}/quota/clear`），就清掉。那一轮就在停着的记录里时，记录里等着的请求也随之了结；在设置里清掉不影响各条记录里等着的请求。Janus 不显示什么时候恢复，因为各家 Agent 给的时间不可靠。
+
+等着的请求从事件日志读回（`quota::open`），服务重启后还在：任务自动继续，没停的成员接着做，停下的继续等。交付、验收、停止和失败使它不再等。
+
+开始之前，`Library::out_of_quota` 按这次由谁来做列出上次用完了额度的 Agent 和建议换成谁，`Sessions::swap_agents` 在成员进入快照之前按用户的选择换掉。
+
+决定见 [ADR：项目](../decisions/20261222-projects.md) 第 12 条。
+
+<a id="quota_session"></a>
+#### 换了 Agent 以后的会话
+
+换到同类的另一个账号时，尽量接着原来的会话（`Sessions::bring_session`）：把这个会话的记录文件从原来那个 Agent 的配置目录复制到新 Agent 的配置目录（`agent_records::carry`），再用 `session/load` 打开。
+
+- 只在 Janus home 的 `data/agents/<id>/config` 之间复制，只复制这个会话自己的 `.jsonl` 记录和它的子 Agent 的记录。凭据、设置、别的会话都不复制，链接不跟随。
+- 只有试过能接上的类型才复制（`Records.carries`：Codex 和 Claude Code）。别的类型、没有记录文件、加载失败的，新开会话。
+- 新会话带上接着做需要的：子任务的完整说明、上一次做到哪里和工作目录里已有的改动；负责人的是目标和看板的状况；对话的是最近的消息；值班和整理的是这一次的提示原文。
+- 打开以后记一条 `session.moved`，写明是接着原来的会话（`carried` 为真），还是新开的。
+- Codex 刚关掉的会话几秒内再加载会报 `thread_active_writer`，Janus 在 15 秒内重试，超过才算加载失败。
 
 <a id="timeouts"></a>
 ### 时间限制
@@ -268,6 +308,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 - **回答与审批**：`answer`、`approve`、`input`。
 - **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
 - **改名**：`rename` 给 Run 另起一个标题，目标不变，见[改名](#record_title)。
+- **额度用完**：`quota` 回答一个 Agent 额度用完以后怎样接着做，见[额度用完](#quota)。
 - **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。结果放进过用户的分支或目录之后（worktree 中的 Run 有过 `run.merged` 或 `run.accepted`；不在 worktree 中的 Run 交付过一次，`Runs::result_brought`）`cancel` 返回错误：停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。交付了但结果没进分支（先不合并的 `held`，或合并不下去）时可以停止，停止后可以删除任务。
 - **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的输出、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`starting`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
 
@@ -303,7 +344,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 编排器启动时按顺序恢复：目标 Run 处理自己的尝试和 Run（`Runs::recover`），Solo 处理自己的记录（`Solos::recover`），最后会话层处理所有记录共有的命令和请求（`Sessions::recover`）。每一步逐条处理下面的记录：某一条写不进去（例如磁盘写满）时记进日志、保持原样，下次启动再处理，其余照常恢复，服务照常启动；只有数据库连列出这些记录都失败时服务才起不来。
 
 - 仍在进行的尝试标记为 `interrupted`。
-- 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；仍在 Janus 自己的暂停中为 `janus_paused`，`data.causes` 列出每个断掉的会话（`member`、协作者的 `subtask`、`error`），任务页继续显示原因，直到从中断处继续；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、思考、写计划、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理项目记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
+- 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；仍在 Janus 自己的暂停中为 `janus_paused`，`data.causes` 列出每个断掉的会话（`member`、协作者的 `subtask`、`error`），任务页继续显示原因，直到从中断处继续；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、思考、写计划、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）、也不是在等[额度](#quota)的为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理项目记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
 - 服务开始监听后（`continue_after_restart`），`goes_on` 的 Run 逐个从中断处继续，和用户「从中断处继续」走同一条路，只是由「时间表」发起（`Asker::Schedule`，座位排在用户在等的会话之后）：`run.recovered` 的 `actor` 为 `janus`、`data.auto` 为 `true`。它们重新开始之前就算作在做（`App.continuing`），[补位](#dispatch_queue)不会先把名额交给排队的新 Run。自动继续失败时 Run 保持中断，再记一条 `run.interrupted`（`after` 为 `person`，带 `error`），等用户处理。
 - 上一个进程没做完的用户操作命令标记为 `interrupted`（是否生效不知道）。等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。负责人和值班用 `ask_user` 交出的提问除外（`question.escalated` 的 `data.from` 为 `lead`），它们重启后重新等待回答，回答时先把 Run 重新打开，见[提问的流转](20261031-goal_mode.md#question_routing)。
 - 已验收的 Run 留下的 worktree 被移除（结果已经合并回源分支）。worktree 里有上次合并之后的改动或提交时保留，Run 再次交付（`redeliver_after_restart`，带上一次交付的内容）并合并回源分支，等用户验收。

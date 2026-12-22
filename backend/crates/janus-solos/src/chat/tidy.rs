@@ -20,7 +20,7 @@ impl Solos {
         let lang = run.hub.lang;
         let TidyArgs { suggestions } = serde_json::from_value(args.clone())
             .map_err(|e| tr!(lang, "参数不对：{e}", "The arguments are not right: {e}"))?;
-        let me = &run.hub.members[0].employee;
+        let me = &run.hub.members()[0].employee;
         let titles = self.library.suggest_tidy(&run.hub.id, me, suggestions, lang)?;
         let what = titles.join(lang.item_sep());
         Ok(tr!(

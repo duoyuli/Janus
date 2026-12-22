@@ -156,13 +156,14 @@ impl Holding {
     }
 
     /// Record `row`'s part of the inbox, from its view; nothing for a record the inbox does not
-    /// read (a status that asks nothing, a chat with no open session: the next message reopens it).
+    /// read (a status that asks nothing, a chat that ended in good order). One that broke off asks only
+    /// when its Agent is out of quota, which its view says.
     /// `names` are the projects' names by id.
     fn record_entries(&self, row: &RecordRow, names: &HashMap<String, String>, lang: Lang) -> Result<RecordEntries> {
         let chat = row.kind == RecordKind::Solo(SoloKind::Chat);
         if !KINDS.contains(&row.kind)
             || !RecordStatus::ASKING.contains(&row.status)
-            || (chat && !row.status.is_active())
+            || (chat && row.status == RecordStatus::Delivered)
         {
             return Ok(RecordEntries::default());
         }

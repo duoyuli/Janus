@@ -14,7 +14,9 @@
     "login": {
       "state": "running",
       "at": 7
-    }
+    },
+    "standIn": "",
+    "outOfQuotaAt": null
   },
   {
     "id": "cx-api",
@@ -44,7 +46,9 @@
         "ok": null,
         "detail": "…"
       }
-    ]
+    ],
+    "standIn": "",
+    "outOfQuotaAt": null
   },
   {
     "id": "cx-import",
@@ -59,7 +63,9 @@
     "errorLog": null,
     "source": "",
     "env": {},
-    "importedEnv": []
+    "importedEnv": [],
+    "standIn": "",
+    "outOfQuotaAt": null
   },
   {
     "id": "cc-oauth",
@@ -122,7 +128,9 @@
     "login": {
       "state": "done",
       "at": 3
-    }
+    },
+    "standIn": "",
+    "outOfQuotaAt": null
   },
   {
     "id": "cc-api",
@@ -155,7 +163,9 @@
         "ok": false,
         "detail": "401"
       }
-    ]
+    ],
+    "standIn": "",
+    "outOfQuotaAt": null
   },
   {
     "id": "cc-import",
@@ -170,7 +180,9 @@
     "errorLog": null,
     "source": "~/.claude",
     "env": {},
-    "importedEnv": []
+    "importedEnv": [],
+    "standIn": "",
+    "outOfQuotaAt": null
   },
   {
     "id": "pi-api",
@@ -186,7 +198,9 @@
     "env": {
       "ANTHROPIC_API_KEY": null,
       "PI_X": null
-    }
+    },
+    "standIn": "",
+    "outOfQuotaAt": null
   },
   {
     "id": "pi-import",
@@ -201,6 +215,8 @@
     "errorLog": null,
     "source": "",
     "env": {},
-    "importedEnv": []
+    "importedEnv": [],
+    "standIn": "",
+    "outOfQuotaAt": null
   }
 ]

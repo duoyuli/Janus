@@ -7,6 +7,7 @@ use crate::acp::client::{AcpConn, Incoming};
 use crate::mcp::random_token;
 use crate::messages::{Batch, HandingBack};
 use crate::open::*;
+use crate::quota::Brought;
 use crate::requests::*;
 use crate::*;
 use anyhow::{Result, anyhow, bail};
@@ -617,7 +618,7 @@ impl Sessions {
     /// leaves memory and the next message opens it again.
     // @project-doc docs/domains/20261120-chats.md#chat_session
     pub async fn hold_conversation<H: Conversant>(self: &Arc<Self>, h: &Arc<H>) -> Result<()> {
-        let lead = h.hub().lead()?.clone();
+        let lead = h.hub().lead()?;
         let standing = standing_instructions(&lead, h.hub().lang);
         let channel = lead.kind.profile().instructions;
         let events = self.k.db.events(&h.hub().id, 0)?;
@@ -629,7 +630,8 @@ impl Sessions {
         // One whose agent cannot take its session to another folder starts a new one there.
         let loadable =
             old_session.as_deref().filter(|_| lead.kind.profile().loads_elsewhere || !moved_since_session(&events));
-        let old = previous_system(&events, loadable, &standing);
+        let brought = loadable.map_or(Brought::Stayed, |sid| self.bring_session(&events, &lead, sid));
+        let old = previous_system(&events, loadable.filter(|_| brought != Brought::Left), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let opened = self
             .open_conversation(
@@ -659,6 +661,7 @@ impl Sessions {
             h.hub().st.lock().unwrap().main.opened(&sid);
             h.session_opened();
             let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: lead.kind.profile().goal.as_ref() };
+            self.record_moved(&**h, &ctx, &lead, brought, loaded);
             // A loaded session may not return its options. Keep the controls already in the
             // event log instead of replacing them with an empty list.
             if has_controls(&controls) {

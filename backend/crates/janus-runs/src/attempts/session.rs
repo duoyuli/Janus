@@ -9,9 +9,11 @@ use janus_base::lang::Lang;
 use janus_base::wire_enum;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
+use janus_session::Member;
 use janus_session::acp::client::AcpConn;
 use janus_session::acp::client::Incoming;
 use janus_session::open::*;
+use janus_session::quota::Brought;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -32,6 +34,8 @@ wire_enum! {
         LoadFailed = "load_failed",
         /// The subtask to continue never opened a session (for example cancelled before it started).
         NoSession = "no_session",
+        /// Its member changed to an Agent the session does not go on on (`Sessions::bring_session`).
+        OtherAgent = "other_agent",
     }
 }
 
@@ -64,6 +68,10 @@ impl Fallback {
             Fallback::ContextOverLimit => lang.pick("上下文已经超过 75%", "its context is over 75%"),
             Fallback::Unsupported => lang.pick("这个 Agent 不支持加载会话", "this agent cannot load sessions"),
             Fallback::LoadFailed => lang.pick("加载失败", "loading failed"),
+            Fallback::OtherAgent => lang.pick(
+                "成员换了 Agent，原来的会话接不上",
+                "its member is on another agent, where the session cannot go on",
+            ),
             Fallback::NoSession => lang.pick("它从来没开过会话", "it never opened a session"),
         }
     }
@@ -86,10 +94,15 @@ pub struct Opened {
     pub session: Value,
     /// What broke off the session it went back into, when it did.
     pub resumed: Option<BrokeOff>,
+    /// The session that broke off could not come along to the Agent its member is on now: this new
+    /// one goes on from what it left in the working directory.
+    pub handed_over: bool,
     /// The subtask whose session it continues, when that session loaded.
     pub followup_from: Option<String>,
     /// How a continuation asked for went: loaded, or a new session and why.
     pub continuation: Option<Continuation>,
+    /// Where the earlier session it asked for was, when its member changed Agents since.
+    pub brought: Brought,
 }
 
 impl Runs {
@@ -122,6 +135,17 @@ impl Runs {
         }
     }
 
+    /// Where the session `resume` goes back into is for `member`, who may have changed Agents since:
+    /// brought along when it can be.
+    pub fn bring_resumed(&self, run: &Run, member: &Member, resume: Option<&SessionResume>) -> Result<Brought> {
+        match resume {
+            Some(SessionResume::BrokeOff(Reload { session, .. }) | SessionResume::Followup { session, .. }) => {
+                Ok(self.sessions.bring_session(&self.k.db.events(&run.hub.id, 0)?, member, session))
+            }
+            Some(SessionResume::Missing { .. }) | None => Ok(Brought::Stayed),
+        }
+    }
+
     /// The session attempt `id` works in: back in the one a restart or a failure broke off, or in
     /// the one a follow-up continues, when the agent can load it and it has room left; else a new
     /// one, with the reason a continuation fell back on record.
@@ -132,13 +156,17 @@ impl Runs {
         conn: &AcpConn,
         rx: &mut mpsc::UnboundedReceiver<Incoming>,
         opening: &Opening,
-        resume: Option<SessionResume>,
+        (resume, brought): (Option<SessionResume>, Brought),
     ) -> Result<Opened> {
         let workdir = run.hub.workdir.as_path();
+        let broke_off = matches!(resume, Some(SessionResume::BrokeOff(_)));
         let mut resumed: Option<BrokeOff> = None;
         let mut followup_from: Option<String> = None;
         let mut continuation: Option<Continuation> = None;
         let session = match resume {
+            Some(SessionResume::BrokeOff(_)) if brought == Brought::Left => {
+                new_session(conn, rx, workdir, opening).await?
+            }
             // A session a failure broke off is only worth going back to with room left in it;
             // one a restart broke off was working fine and goes on whatever its size.
             Some(SessionResume::BrokeOff(Reload { session: old, broke, .. }))
@@ -160,7 +188,9 @@ impl Runs {
                 }
             }
             Some(SessionResume::Followup { from, session: old }) => {
-                let unloaded = if self.session_too_full(run, &old).is_some() {
+                let unloaded = if brought == Brought::Left {
+                    Some(Fallback::OtherAgent)
+                } else if self.session_too_full(run, &old).is_some() {
                     Some(Fallback::ContextOverLimit)
                 } else if conn.capabilities["loadSession"] != true {
                     Some(Fallback::Unsupported)
@@ -191,7 +221,8 @@ impl Runs {
             }
             _ => new_session(conn, rx, workdir, opening).await?,
         };
-        Ok(Opened { session, resumed, followup_from, continuation })
+        let handed_over = broke_off && resumed.is_none() && brought != Brought::Stayed;
+        Ok(Opened { session, resumed, handed_over, followup_from, continuation, brought })
     }
 
     /// Last non-empty ACP `sessionId` opened for `subtask` in this run.

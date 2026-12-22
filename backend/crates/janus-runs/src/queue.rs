@@ -237,12 +237,18 @@ impl Runs {
         if queued.is_empty() {
             return vec![];
         }
-        // A slot is held by a starting or running goal run that is not paused, and by a run
+        // A slot is held by a starting or running goal run that is not paused or stopped whole for
+        // its lead's quota, and by a run
         // continuing after a restart while it is set up again (still `interrupted` in the table).
         let continuing = self.queue.continuing();
         let held: HashSet<&str> = working
             .iter()
-            .filter(|id| !self.run(id).is_some_and(|r| r.hub.st.lock().unwrap().paused()))
+            .filter(|id| {
+                !self.run(id).is_some_and(|r| {
+                    let st = r.hub.st.lock().unwrap();
+                    st.paused() || r.lead_out_of_quota(&st)
+                })
+            })
             .chain(&continuing)
             .map(String::as_str)
             .collect();

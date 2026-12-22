@@ -6,16 +6,18 @@ use crate::pending::Approval;
 use crate::record::Actor;
 use crate::record::events::EventKind;
 use crate::record::log::Event;
+use crate::record::quota::{Moved, RanOut, Settled};
 use crate::record::status::{AfterRestart, RecordFailure};
 use crate::session::withdrawal::Withdrawal;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use serde::Deserialize;
 use serde_json::Value;
 
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
 /// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
-/// restart interrupted, a run or a chat the person renamed. Any other event says its own text.
+/// restart interrupted, a run or a chat the person renamed, an Agent out of quota. Any other event says its own text.
 pub fn said(e: &Event, l: Lang) -> String {
     let null = Value::Null;
     let d = e.data.as_ref().unwrap_or(&null);
@@ -67,6 +69,9 @@ pub fn said(e: &Event, l: Lang) -> String {
             Some(after) => after.text(l, &text(&d["error"])),
             None => e.text.clone(),
         },
+        EventKind::QuotaRanOut => RanOut::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
+        EventKind::QuotaSettled => Settled::deserialize(d).map_or_else(|_| e.text.clone(), |q| q.text(l)),
+        EventKind::SessionMoved => Moved::deserialize(d).map_or_else(|_| e.text.clone(), |m| m.text(l)),
         EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
             Some(why) => why.text(l).to_string(),
             None => e.text.clone(),

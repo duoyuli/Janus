@@ -9,6 +9,7 @@ pub mod create;
 pub mod crew;
 pub mod in_project;
 pub mod kind;
+mod quota;
 
 use crate::Solos;
 use janus_model::record::SoloKind;
@@ -16,6 +17,7 @@ use janus_model::record::SoloKind;
 use janus_base::lang::Lang;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_kernel::records::RecordRow;
+use janus_kernel::told::Happened;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
@@ -164,6 +166,13 @@ impl Holder for Solo {
 
     /// A Solo takes no slot of the dispatch queue.
     fn status_changed(&self) {}
+
+    /// Its lists show it goes on.
+    fn quota_settled(&self) {
+        if let Some(solos) = self.solos() {
+            solos.k.tell(Happened::Relisted(&self.hub.id));
+        }
+    }
 
     /// A Solo has no board.
     fn waits_for_board(&self) -> bool {

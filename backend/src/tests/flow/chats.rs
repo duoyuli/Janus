@@ -465,7 +465,7 @@ async fn a_chat_is_deleted_with_its_directory() {
             (e.kind.as_str() == "member.status").then(|| e.data?["session"].as_str().map(str::to_owned)).flatten()
         })
         .unwrap();
-    let agent = h.app.solos.solo(&id).unwrap().hub.members[0].agent.clone();
+    let agent = h.app.solos.solo(&id).unwrap().hub.members()[0].agent.clone();
     let config = h.app.k.cfg.layout.agent_config(&agent);
     let transcript = config.join("projects/-chat").join(format!("{sid}.jsonl"));
     let other = config.join("projects/-chat/00000000-0000-4000-8000-000000000000.jsonl");

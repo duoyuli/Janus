@@ -182,8 +182,8 @@ pub fn event_mark(kind: EventKind) -> EventMark {
     let icon = match kind {
         EventKind::RunCreated => "created",
         EventKind::RunCancelled | EventKind::RunInterrupted => "stop",
-        EventKind::RunPaused => "pause",
-        EventKind::RunResumed | EventKind::AttemptStarted => "start",
+        EventKind::RunPaused | EventKind::QuotaRanOut => "pause",
+        EventKind::RunResumed | EventKind::AttemptStarted | EventKind::QuotaSettled => "start",
         EventKind::SubtaskReady => "next",
         EventKind::SubtaskAssigned => "assign",
         EventKind::AttemptFailed
@@ -214,7 +214,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::SubtaskSkippedByDecision | EventKind::SessionPrompt => "forward",
         EventKind::VerificationStarted | EventKind::SessionParked => "waiting",
         EventKind::ToolCall | EventKind::ToolStarted => "tool",
-        EventKind::MessageRouted | EventKind::MessageDelivered => "route",
+        EventKind::MessageRouted | EventKind::MessageDelivered | EventKind::SessionMoved => "route",
         EventKind::MemberMessage => "quote",
         EventKind::SessionTakenOver => "hand",
         EventKind::SessionInterrupted => "interrupt",
@@ -241,6 +241,7 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::ApprovalRequested
         | EventKind::InputRequested
         | EventKind::RunPaused
+        | EventKind::QuotaRanOut
         | EventKind::SessionTakenOver
         | EventKind::SessionInterrupted
         | EventKind::UserMessage

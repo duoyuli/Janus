@@ -15,7 +15,7 @@ use std::sync::Arc;
 pub fn test_agent(id: &str, kind: &str, extra: Value) -> Value {
     let mut c = json!({
         "id": id, "kind": kind, "name": id, "auth": "apikey", "commandPath": "", "prompt": "", "env": {},
-        "status": "ok", "createdAt": 1,
+        "status": "ok", "createdAt": 1, "standIn": "", "outOfQuotaAt": null,
     });
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {
         c[k] = v;

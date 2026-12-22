@@ -7,6 +7,7 @@ use super::{Note, Pending, SendTo, Steer};
 
 use crate::acp::client::AcpConn;
 use janus_base::util::now_ms;
+use janus_model::record::quota::RanOut;
 use janus_model::session::SessionKey;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
@@ -21,6 +22,8 @@ pub struct HubState<X> {
     /// Messages for an agent that had no open session, by agent; delivered with its next session
     /// (one about a subtask, with that subtask's).
     pub notes: HashMap<String, Vec<Note>>,
+    /// The Agents out of quota its members wait for, as its log has them open (`quota`).
+    pub quota: Vec<RanOut>,
     /// Secret in the holder's MCP URL, so only its own sessions reach its tools.
     pub mcp_token: String,
     /// The main session: the lead's, a chat's, a Loop's or a consolidation's.
@@ -34,6 +37,7 @@ impl<X> HubState<X> {
             pending: HashMap::new(),
             sessions: HashMap::new(),
             notes: HashMap::new(),
+            quota: vec![],
             mcp_token: String::new(),
             main: MainSession::default(),
             holder,

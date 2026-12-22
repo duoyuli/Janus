@@ -266,7 +266,7 @@ impl Sessions {
     /// On record: the person took back a message to `agent` in its session (`subtask`, attempt `n`).
     pub fn retracted<H: Holder + ?Sized>(&self, h: &H, member: &str, subtask: &str, n: i64, taken: Taken<'_>) {
         let name = h.hub().member_name(member);
-        self.emit(h, retracted_event(member, name, subtask, n, taken));
+        self.emit(h, retracted_event(member, &name, subtask, n, taken));
     }
 
     /// Leave message `m` for `member` to read with what it is told next, without opening a turn for

@@ -58,6 +58,7 @@ mod native_wait;
 mod pi;
 mod project_chats;
 mod queue;
+mod quota;
 mod retract;
 mod rework;
 mod seats;

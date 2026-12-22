@@ -10,6 +10,7 @@ use anyhow::Result;
 use janus_model::record::SoloKind;
 use janus_model::session::AboutYou;
 use janus_session::converse::Next;
+use std::sync::Arc;
 
 /// What a kind of Solo does that only its own module knows. Each hook has the plain Solo's
 /// behaviour by default.
@@ -33,6 +34,10 @@ pub trait KindHooks: Send + Sync {
 
     /// Its session broke off on `error`.
     fn broke_off(&self, _solos: &Solos, _solo: &Solo, _error: &str) {}
+
+    /// Its session broke off for its Agent's quota, and it goes on in `solo`, on the stand-in or as
+    /// the person settled it.
+    fn went_on(&self, _solos: &Solos, _solo: &Arc<Solo>) {}
 
     /// The person answered a question its session asked.
     fn answered(&self, _solos: &Solos, _solo: &Solo) {}

@@ -53,6 +53,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionInterrupted,
     EventKind::TurnStopped,
     EventKind::SessionNotice,
+    // The member's session as it changed Agents: the same one, or a new one.
+    EventKind::SessionMoved,
     EventKind::ResultSubmitted,
     EventKind::AttemptFailed,
     EventKind::LeadEdited,
@@ -64,7 +66,8 @@ const SHOWN: &[EventKind] = &[
 ];
 
 /// Janus's own events that belong in the lead's conversation: the run it works on, where a chat
-/// went on (in a project, with others brought in) and a Loop's wakes.
+/// went on (in a project, with others brought in), a Loop's wakes, and an Agent of the record out of
+/// quota until its members go on.
 const LEAD_MARKS: &[EventKind] = &[
     EventKind::RunCreated,
     EventKind::RunInProject,
@@ -72,6 +75,8 @@ const LEAD_MARKS: &[EventKind] = &[
     EventKind::LoopWoke,
     EventKind::LoopSlept,
     EventKind::LoopFailed,
+    EventKind::QuotaRanOut,
+    EventKind::QuotaSettled,
 ];
 
 /// The key of a subtask's conversation, `subtask:<id>`, and of a member's, `member:<id>`: subtask ids and

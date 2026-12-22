@@ -37,6 +37,7 @@ pub fn routes() -> Router<Arc<Agents>> {
         .route("/api/agents/new-id", get(suggest_id))
         .route("/api/agents/env-template", post(env_template))
         .route("/api/agents/{id}/env", get(agent_env))
+        .route("/api/agents/{id}/quota/clear", post(quota_back))
         .route("/api/runtimes", get(runtimes))
         .route("/api/runtimes/{id}/{action}", post(runtime_action))
         .route("/api/runtimes/{id}/log", get(runtime_log))
@@ -49,6 +50,16 @@ pub fn routes() -> Router<Arc<Agents>> {
 
 async fn save_agent(State(agents): State<Arc<Agents>>, Body(input): Body<crate::AgentInput>) -> ApiResult {
     reply(agents.save_agent(&input)?)
+}
+
+/// 「已经好了」 beside an Agent found out of quota: it has some again.
+// @project-doc docs/domains/20261031-run_lifecycle.md#quota
+async fn quota_back(State(agents): State<Arc<Agents>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    if agents.k.db.get::<crate::Agent>(&id)?.is_none() {
+        return Err(ApiError::not_found(format!("Agent {id} 不存在")));
+    }
+    agents.quota_back(&id)?;
+    reply(agents.agent(&id)?)
 }
 
 wire_enum! {
@@ -229,6 +240,14 @@ mod tests {
         assert_eq!(http.get(format!("{base}/api/host-env")).send().await.unwrap().status(), 200);
         assert_eq!(http.get(format!("{base}/api/runtimes?lang=en")).send().await.unwrap().status(), 200);
         let unknown = http.get(format!("{base}/api/runtimes/nope/log")).send().await.unwrap();
+        assert_eq!(unknown.status(), 404);
+
+        let codex = crate::testkit::test_agent("codex", "codex", serde_json::json!({ "outOfQuotaAt": 5 }));
+        agents.k.db.put_config(janus_store::ConfigKind::Agent, "codex", &codex, 1).unwrap();
+        let back = http.post(format!("{base}/api/agents/codex/quota/clear")).send().await.unwrap();
+        assert_eq!(back.status(), 200);
+        assert_eq!(agents.agent("codex").unwrap().out_of_quota_at, None);
+        let unknown = http.post(format!("{base}/api/agents/nope/quota/clear")).send().await.unwrap();
         assert_eq!(unknown.status(), 404);
     }
 }

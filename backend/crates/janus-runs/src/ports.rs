@@ -121,6 +121,6 @@ impl Holds for Runs {
     }
 
     fn holds_agent(&self, agent: &str) -> bool {
-        self.all().iter().any(|r| r.hub.members.iter().any(|m| m.agent == agent) && r.holds_agents())
+        self.all().iter().any(|r| r.hub.members().iter().any(|m| m.agent == agent) && r.holds_agents())
     }
 }

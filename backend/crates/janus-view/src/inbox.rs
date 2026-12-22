@@ -32,8 +32,11 @@ impl Views {
     /// What record `row` asks of the person now, worded in `lang`, as the inbox reads it
     /// (`Fold::asks`); `live` when it is in memory.
     pub fn asks_of(&self, row: &RecordRow, live: bool, lang: Lang) -> Result<Asks> {
-        let words = Words::of(lang, &row.snapshot, self.k.time_zone());
-        self.current(&row.id, |f| f.asks(live, &words))
+        let mut words = Words::of(lang, &row.snapshot, self.k.time_zone());
+        self.current(&row.id, |f| {
+            self.quota_choices(row, &f.state, &mut words)?;
+            Ok(f.asks(live, &words))
+        })?
     }
 
     /// Record `row`'s entries in the inbox under its project's name `project_name`, the reply of a chat
@@ -56,10 +59,22 @@ impl Views {
         };
         let c = Candidate { row, project_name, why };
         let words = Words::of(lang, &row.snapshot, self.k.time_zone());
-        let read = reads_events(row);
+        let read = reads_events(row) || self.stopped_for_quota(row)?;
         let asks = if read { Some(self.asks_of(row, live, lang)?) } else { None };
         let reply = asks.as_ref().and_then(|a| reply(row, a, lang));
         Ok(RecordEntries { entries: inbox_entries(&c, asks.as_ref(), &words), reply, read })
+    }
+
+    /// Chat `row` broke off with its Agent out of quota, and may still wait for the person to say
+    /// how it goes on: an ended chat asks nothing else, so only then are its events read.
+    fn stopped_for_quota(&self, row: &RecordRow) -> Result<bool> {
+        if row.kind != RecordKind::Solo(SoloKind::Chat)
+            || !matches!(row.status, RecordStatus::Failed | RecordStatus::Interrupted)
+        {
+            return Ok(false);
+        }
+        let last = self.k.db.last_event_of(&row.id, &[EventKind::QuotaRanOut, EventKind::QuotaSettled])?;
+        Ok(last.is_some_and(|e| e.kind() == EventKind::QuotaRanOut))
     }
 }
 

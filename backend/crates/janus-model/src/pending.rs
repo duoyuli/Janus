@@ -19,6 +19,9 @@ janus_base::wire_enum! {
         Question = "question",
         Approval = "approval",
         Input = "input",
+        /// An Agent is out of quota and its members stopped (`quota.ran_out`): on which Agent they
+        /// go on.
+        Quota = "quota",
         /// A session whose turn ended, waiting for the person's reply.
         Session = "session",
         /// A Loop changed files in its own copy on its last wake.
@@ -102,6 +105,10 @@ pub struct PendingFact {
     pub other: String,
     /// A conflict or an overstep is the lead's own edit.
     pub by_lead: bool,
+    /// The Agent out of quota, who stopped and which Agents they can go on on; none for the other
+    /// kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quota: Option<QuotaAsk>,
     /// An approval as the agent put it, which its one-click answers follow (`Words::pending_fact`).
     #[serde(skip)]
     pub approval: Option<Approval>,
@@ -136,6 +143,7 @@ impl PendingFact {
             mode: None,
             other: String::new(),
             by_lead: false,
+            quota: None,
             approval: None,
             data: Value::Null,
         }
@@ -151,6 +159,42 @@ impl PendingFact {
         self.text = text.into();
         self
     }
+}
+
+/// An Agent out of quota, as the person is asked about it.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaAsk {
+    pub agent: AgentName,
+    /// What it did to the record: who stopped, who goes on.
+    pub line: String,
+    /// Beside "I dealt with it": what counts as that.
+    pub note: String,
+    /// Who stopped, by name.
+    pub members: Vec<String>,
+    /// The Agents they can go on on, the likeliest first.
+    pub choices: Vec<QuotaChoice>,
+    /// The one of them to suggest; empty when there is none.
+    pub suggested: String,
+}
+
+/// An Agent the members of one out of quota can go on on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaChoice {
+    pub agent: String,
+    pub name: String,
+    /// It is of the same kind: another account, the models and the settings are the same.
+    pub same_kind: bool,
+    /// What changes for them, in words.
+    pub line: String,
+}
+
+/// An Agent by its id and name.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct AgentName {
+    pub id: String,
+    pub name: String,
 }
 
 janus_base::wire_enum! {

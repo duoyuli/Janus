@@ -144,10 +144,14 @@ impl Runs {
 
     /// What still waits in `run` as its agents start again: every message not delivered, not joined
     /// into a turn (steer / prompt) and not taken back (one sent after taking back a message the
-    /// agent read says so again), and the lead's questions to the person, which outlive the session
-    /// that asked.
+    /// agent read says so again), the lead's questions to the person, which outlive the session that
+    /// asked, and the Agents out of quota its members wait for: they stay stopped.
     pub(crate) fn restore_waiting(&self, run: &Run, events: &[Event]) {
-        restore_notes(&mut run.hub.st.lock().unwrap(), events, run.hub.lang);
+        {
+            let mut st = run.hub.st.lock().unwrap();
+            restore_notes(&mut st, events, run.hub.lang);
+            st.quota = janus_model::record::quota::open(events);
+        }
         for (key, _) in open_lead_questions(events) {
             let _ =
                 self.sessions.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);

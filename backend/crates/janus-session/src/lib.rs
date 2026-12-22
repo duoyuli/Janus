@@ -34,6 +34,7 @@ pub mod mcp;
 mod member;
 pub mod messages;
 pub mod open;
+pub mod quota;
 mod records;
 mod recover;
 pub mod registry;
@@ -89,6 +90,8 @@ pub struct Sessions {
     pub checks: checks::CheckState,
     /// 「关于你」, from the steward's wiki.
     about_you: Arc<dyn AboutYouSource>,
+    /// Held while a wait for quota is settled (`settle_quota`).
+    settling: std::sync::Mutex<()>,
     /// What the person said last in a conversation, from the record view.
     said: Arc<dyn SaidSource>,
 }
@@ -113,6 +116,7 @@ impl Sessions {
             seats,
             files: Default::default(),
             checks: Default::default(),
+            settling: Default::default(),
             about_you,
             said,
         })

@@ -1,6 +1,6 @@
 //! What a run the steward dispatched does that the person hears of: a question passed to
 //! them, an approval or a form waiting, a delivery, a failure, a stop, a lead with no sign of work,
-//! a long wait on the queue or for an agent seat, Janus pausing the run; what a chat it started said when a turn ended,
+//! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what a chat it started said when a turn ended,
 //! until the person takes the chat over; and, while the person wants to hear of them
 //! (`Settings::other_runs`), the same of the other goal runs of every project but their deliveries
 //! and stops, and a Loop's session waiting long for an agent seat. Janus writes each into the
@@ -52,6 +52,7 @@ const RUN_KINDS: &[EventKind] = &[
     EventKind::RunQueueWaited,
     EventKind::MemberSeatWaited,
     EventKind::RunPaused,
+    EventKind::QuotaRanOut,
 ];
 /// Of a chat the steward started, a turn ending: looked over again only in those chats' logs, as
 /// every session writes many.
@@ -83,7 +84,9 @@ enum Noted {
 fn other_writes(record: RecordKind, kind: TeamMessageKind) -> bool {
     use TeamMessageKind::*;
     match record {
-        RecordKind::Goal => matches!(kind, Question | Approval | Input | Failed | Quiet | Queued | SeatWait | Paused),
+        RecordKind::Goal => {
+            matches!(kind, Question | Approval | Input | Failed | Quiet | Queued | SeatWait | Paused | OutOfQuota)
+        }
         RecordKind::Solo(SoloKind::Loop) => kind == SeatWait,
         RecordKind::Solo(_) => false,
     }
@@ -112,6 +115,7 @@ fn holdup(kind: TeamMessageKind) -> Option<PendingKind> {
         TeamMessageKind::Queued => Some(PendingKind::QueueWait),
         TeamMessageKind::SeatWait => Some(PendingKind::SeatWait),
         TeamMessageKind::Paused => Some(PendingKind::RunPaused),
+        TeamMessageKind::OutOfQuota => Some(PendingKind::Quota),
         _ => None,
     }
 }
@@ -131,6 +135,7 @@ fn message_kind(e: &Event) -> Option<TeamMessageKind> {
         EventKind::MemberSeatWaited if !resolved(e) => TeamMessageKind::SeatWait,
         // Only Janus's own pause: the person's they know of.
         EventKind::RunPaused if e.actor() == Actor::Janus => TeamMessageKind::Paused,
+        EventKind::QuotaRanOut => TeamMessageKind::OutOfQuota,
         _ => return None,
     })
 }
@@ -218,6 +223,7 @@ fn kind_words(kind: TeamMessageKind, n: i64, l: Lang) -> String {
         TeamMessageKind::Queued => tr!(l, "还在排队", "Still queued"),
         TeamMessageKind::SeatWait => tr!(l, "等空位", "Waiting for a seat"),
         TeamMessageKind::Paused => tr!(l, "Janus 暂停了", "Paused by Janus"),
+        TeamMessageKind::OutOfQuota => tr!(l, "额度用完了", "Out of quota"),
     }
 }
 
@@ -447,9 +453,14 @@ impl Steward {
                 )
             }
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
-            TeamMessageKind::Quiet | TeamMessageKind::Queued | TeamMessageKind::SeatWait | TeamMessageKind::Paused => {
+            TeamMessageKind::Quiet
+            | TeamMessageKind::Queued
+            | TeamMessageKind::SeatWait
+            | TeamMessageKind::Paused
+            | TeamMessageKind::OutOfQuota => {
                 // Only while it still holds the run up: a lead that moved again, a run that
-                // started, a seat that came, a run continued meanwhile is not told.
+                // started, a seat that came, a run continued or moved to another Agent meanwhile is not
+                // told.
                 let asks = self.ports.records.asks(&row, l)?;
                 let current = asks.pending.iter().find(|o| o.seq == Some(e.seq) && Some(o.kind) == holdup(kind));
                 let Some(o) = current else { return Ok(None) };
@@ -697,12 +708,24 @@ mod tests {
         let mine = janus_model::record::log::ev(EventKind::RunPaused, Actor::User, "")
             .into_event("r1", janus_model::record::LogOwner::Run);
         assert_eq!(message_kind(&mine), None);
+        assert_eq!(kind(EventKind::QuotaRanOut, json!({ "key": "q-1" })), Some(TeamMessageKind::OutOfQuota));
         // Told of any goal run while the person wants to hear of the others.
-        for k in [TeamMessageKind::Quiet, TeamMessageKind::Queued, TeamMessageKind::SeatWait, TeamMessageKind::Paused] {
+        for k in [
+            TeamMessageKind::Quiet,
+            TeamMessageKind::Queued,
+            TeamMessageKind::SeatWait,
+            TeamMessageKind::Paused,
+            TeamMessageKind::OutOfQuota,
+        ] {
             assert!(other_writes(RecordKind::Goal, k) && holdup(k).is_some(), "{k:?}");
         }
-        for k in [EventKind::LeadStalled, EventKind::RunQueueWaited, EventKind::MemberSeatWaited, EventKind::RunPaused]
-        {
+        for k in [
+            EventKind::LeadStalled,
+            EventKind::RunQueueWaited,
+            EventKind::MemberSeatWaited,
+            EventKind::RunPaused,
+            EventKind::QuotaRanOut,
+        ] {
             assert!(RUN_KINDS.contains(&k), "{k:?}");
         }
         // Of a Loop's session only a long wait for a seat; of a consolidation nothing.

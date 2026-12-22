@@ -938,6 +938,12 @@ impl Holder for Run {
     /// not reached it yet (pushes wait a moment for more): Janus does not ask it whether the goal
     /// is done.
     // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
+    fn quota_settled(&self) {
+        if let Some(runs) = self.runs() {
+            runs.go_on_after_quota(self);
+        }
+    }
+
     fn waits_for_board(&self) -> bool {
         if !self.lead_rests() {
             return false;

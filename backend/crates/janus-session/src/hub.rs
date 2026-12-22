@@ -22,8 +22,9 @@ pub struct Hub<X> {
     pub lang: Lang,
     /// Where its sessions work: a goal run's worktree, a project or project folder, or its own.
     pub workdir: PathBuf,
-    /// The members as the holder was created with them (its snapshot), the lead among them.
-    pub members: Vec<Member>,
+    /// The members as its snapshot has them, the lead among them: as the holder was created with
+    /// them, or moved to another Agent since (`Sessions::settle_quota`).
+    members: RwLock<Vec<Arc<Member>>>,
     /// Who this opening of the holder is for: its main session's agent waits for a seat in that
     /// order (`seats`).
     pub asker: Asker,
@@ -59,7 +60,7 @@ impl<X> Hub<X> {
             id,
             lang,
             workdir,
-            members,
+            members: RwLock::new(members.into_iter().map(Arc::new).collect()),
             asker,
             log,
             files: RwLock::new(()),
@@ -71,18 +72,31 @@ impl<X> Hub<X> {
         }
     }
 
-    pub fn member(&self, id: &str) -> Option<&Member> {
-        self.members.iter().find(|m| m.id == id)
+    /// Its members as they are now.
+    pub fn members(&self) -> Vec<Arc<Member>> {
+        self.members.read().unwrap().clone()
+    }
+
+    /// Its members are `members` from now on, as its snapshot says too. Sessions open now go on as
+    /// they are; the next ones open for the new members.
+    pub fn set_members(&self, members: Vec<Arc<Member>>) {
+        *self.members.write().unwrap() = members;
+        // A session carried to another Agent has its record in another place.
+        self.records.lock().unwrap().clear();
+    }
+
+    pub fn member(&self, id: &str) -> Option<Arc<Member>> {
+        self.members.read().unwrap().iter().find(|m| m.id == id).cloned()
     }
 
     /// The member in its main session; every holder has one.
-    pub fn lead(&self) -> Result<&Member> {
-        self.members.iter().find(|m| m.lead).context("no lead")
+    pub fn lead(&self) -> Result<Arc<Member>> {
+        self.members.read().unwrap().iter().find(|m| m.lead).cloned().context("no lead")
     }
 
     /// What the person calls member `id`: its name, or the id itself when no member has it.
-    pub fn member_name<'a>(&'a self, id: &'a str) -> &'a str {
-        self.member(id).map_or(id, |m| m.name.as_str())
+    pub fn member_name(&self, id: &str) -> String {
+        self.member(id).map_or_else(|| id.to_string(), |m| m.name.clone())
     }
 
     /// Change what the watchdog knows about attempt `n` of a session, if that attempt is open.

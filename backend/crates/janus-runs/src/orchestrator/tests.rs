@@ -83,7 +83,7 @@ fn subtask_prompts_carry_the_shared_context() {
         description: "d".into(),
         deps: vec![],
         accept: vec!["a".into()],
-        member: run.hub.members[1].id.clone(),
+        member: run.hub.members()[1].id.clone(),
         max_attempts: 2,
         owns: vec![],
         verifies: None,
@@ -487,9 +487,12 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
 #[test]
 fn the_lead_is_told_each_collaborator() {
     let mut run = test_run(2);
-    run.hub.members[1].duty = "独立检查变更，寻找风险与反例".into();
-    run.hub.members[1].agent_name = "Codex".into();
-    run.hub.members[1].permission = "Full access".into();
+    let mut members = run.hub.members();
+    let told = Arc::make_mut(&mut members[1]);
+    told.duty = "独立检查变更，寻找风险与反例".into();
+    told.agent_name = "Codex".into();
+    told.permission = "Full access".into();
+    run.hub.set_members(members);
     let lines = crate::lead::member_lines(&run);
     assert_eq!(lines, "- m1：成员1 · 职责：独立检查变更，寻找风险与反例", "only who and what for");
     assert!(!lines.contains("m0"), "the lead is not its own collaborator: {lines}");

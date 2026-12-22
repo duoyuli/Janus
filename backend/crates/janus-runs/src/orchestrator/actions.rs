@@ -113,6 +113,10 @@ impl Runs {
             let Some(row) = self.k.db.record(run_id)? else { return Err(Refused::NotFound) };
             return Ok(self.sessions.rename(&self.registry, &row, title)?);
         }
+        // Settled on the record whether the run is live or not; one that is not is opened again then.
+        if let RecordAction::Quota { key, to, always } = action {
+            return self.answer_quota(run_id, key, to.as_deref(), *always).await;
+        }
         let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
             Some(run) => run,
@@ -217,7 +221,8 @@ impl Runs {
             | RecordAction::Rename { .. }
             | RecordAction::MergeTarget { .. }
             | RecordAction::Project { .. }
-            | RecordAction::Crew { .. } => {
+            | RecordAction::Crew { .. }
+            | RecordAction::Quota { .. } => {
                 unreachable!("{} does not go through a live run", action.name())
             }
             RecordAction::Session(a) => self.sessions.session_action(&**run, a, &self.assignee(run, a.subtask())),

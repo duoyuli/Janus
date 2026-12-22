@@ -255,6 +255,11 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
                     "（重试也没有进展，Janus 暂停了任务，等用户处理）",
                     " (its retry got nowhere either; Janus paused the run for the person)"
                 ),
+                Some(AfterAttempt::Quota) => tr!(
+                    lang,
+                    "（{name} 暂时停下，用户正在处理，处理好了它回来接着做；不用重派，先推进不依赖它的工作）",
+                    " ({name} is stopped for now while the user deals with it, and carries on after that; do not reassign it, go on with work that does not depend on it)"
+                ),
                 _ => String::new(),
             };
             tr!(

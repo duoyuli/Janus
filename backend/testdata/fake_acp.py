@@ -81,6 +81,9 @@ A consolidation of a project memory (its system layer says "consolidating this p
 「你在整理项目记忆」 in Chinese)
 logs "consolidation prompt <json>" and keeps its one turn going until FAKE_DIR/consolidation-go exists, then ends it with that file's
 text (and removes it), so a test can call the memory tools meanwhile.
+While FAKE_DIR/quota-<FAKE_ACCOUNT> exists (FAKE_ACCOUNT in its environment, "fake" without it), every prompt fails as an
+account with nothing left does, a turn waiting for a file too. With an `own-sessions` file a session loads only when the
+agent's own config directory holds its transcript.
 With a `content.json` in FAKE_DIR the agent says and writes what the file gives it (frontend/macos/e2e/screenshots.py stages
 demonstration data this way): the outcome "content" works on its subtask as `subtasks.<subtask id>` describes (`thought`, `plan`,
 `files` it writes and reports as edits with diffs, `commands` of which the last stays in progress while it works,
@@ -123,6 +126,8 @@ OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("
 # Started as Grok (its GROK_HOME set): its opening is `_meta.rules` and `_meta.pluginDirs`, and it reports its goal in
 # its own notification (docs/interfaces/20261031-acp_integration.md#goal_status).
 GROK = bool(os.environ.get("GROK_HOME"))
+# Which account this agent runs on, for the ones a `quota-<account>` file says have nothing left.
+ACCOUNT = os.environ.get("FAKE_ACCOUNT", "fake")
 
 
 def content():
@@ -416,11 +421,36 @@ def ask_client(method, params):
     sys.exit(0)
 
 
+def check_quota():
+    """Fail as an account with nothing left does, while FAKE_DIR/quota-<FAKE_ACCOUNT> exists."""
+    if os.path.exists(os.path.join(DIR, "quota-" + ACCOUNT)):
+        log("quota " + ACCOUNT)
+        raise RuntimeError("Internal error: You've hit your usage limit. Try again later.")
+
+
+def transcript(sid):
+    """Where the agent's own config directory keeps session `sid`, as its kind lays it out."""
+    if os.environ.get("CODEX_HOME"):
+        return os.path.join(os.environ["CODEX_HOME"], "sessions", "2026", "01", "01", f"rollout-2026-01-01T00-00-00-{sid}.jsonl")
+    project = re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
+    return os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "projects", project, sid + ".jsonl")
+
+
+def keep_transcript(sid):
+    """With an `own-sessions` file in FAKE_DIR an account knows only the sessions its own config directory holds."""
+    if os.path.exists(os.path.join(DIR, "own-sessions")):
+        path = transcript(sid)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a") as f:
+            f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "go"}}) + "\n")
+
+
 def wait_cancel(seconds):
     """Sleep, but stop early when the client sends session/cancel. Steering joins meanwhile."""
     import time
     end = time.time() + seconds
     while time.time() < end:
+        check_quota()
         if STDIN.ready(0.1):
             line = STDIN.readline()
             if not line:
@@ -567,6 +597,8 @@ def content_turn(sid, subtask, d):
 def prompt(msg):
     sid = msg["params"]["sessionId"]
     text = msg["params"]["prompt"][0]["text"]
+    keep_transcript(sid)
+    check_quota()
     if re.search(r"^You are the Loop of the project|^你是项目「[^」]*」（[^）]*）的值班", SYSTEM.get(sid, "")):
         # A wake sends the Loop's prompt as it is; the tests talk to a Loop as the person with "[me] ".
         if text.startswith("[me] "):
@@ -1327,6 +1359,8 @@ for line in STDIN:
             if os.path.exists(os.path.join(DIR, "fail-load")):
                 raise RuntimeError("session load failed")
             sid = msg["params"]["sessionId"]
+            if os.path.exists(os.path.join(DIR, "own-sessions")) and not os.path.exists(transcript(sid)):
+                raise RuntimeError(f"no session {sid} here")
             msg["params"] = as_kind(msg["params"])
             log(f"load {sid}")
             log(f"loaded in {msg['params'].get('cwd', '')}")

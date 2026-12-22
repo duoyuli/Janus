@@ -56,6 +56,7 @@ mod unresolved;
 use merge::DeliveryMerge;
 pub mod parking;
 pub mod prompts;
+mod quota;
 #[cfg(test)]
 mod tests;
 
@@ -124,6 +125,6 @@ impl Runs {
 
     /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
     pub fn usage_names(run: &Run) -> janus_agents::usage::Names {
-        run.hub.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
+        run.hub.members().iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

@@ -57,7 +57,7 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
     assert_eq!(lib["skillRouter"]["order"], json!([notes.id, alpha.id]), "the used one first, as the catalog lists it");
 
     // The next run's catalog lists the used skill first, though alpha comes first by name.
-    let members = h.runs.run(&run).unwrap().hub.members.clone();
+    let members: Vec<_> = h.runs.run(&run).unwrap().hub.members().iter().map(|m| (**m).clone()).collect();
     let next = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, "next");
     h.runs.sessions.bundle_members(&next, &members, janus_base::lang::Lang::Zh).unwrap();
     let md = std::fs::read_to_string(next.bundle("m1").join("skills/janus-skills/SKILL.md")).unwrap();

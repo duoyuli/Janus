@@ -12,6 +12,7 @@ pub mod facts;
 pub mod glance;
 pub mod log;
 pub mod ops;
+pub mod quota;
 pub mod said;
 pub mod status;
 pub mod title;

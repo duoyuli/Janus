@@ -6,6 +6,7 @@ use super::*;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_model::record::Actor;
+use janus_model::record::quota::RanOut;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::message::{MsgView, Retraction};
@@ -480,6 +481,10 @@ pub struct RunState {
     pub members: BTreeMap<String, MemberView>,
     /// What waits on someone, in the order it arrived.
     pub inbox: Vec<Request>,
+    /// The Agents out of quota whose members stopped, until the person says who goes on: the board's
+    /// items say so (`BoardFold::yours`).
+    #[serde(skip)]
+    pub quota: Vec<RanOut>,
     pub outputs: Vec<OutputView>,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
@@ -541,6 +546,17 @@ impl RunState {
     pub fn newest_version(&self, artifact: &str) -> u32 {
         self.artifacts.iter().filter(|p| p.artifact == artifact).map(|p| p.version).max().unwrap_or(0)
     }
+
+    /// The record itself waits for an Agent's quota: its lead is on it, or its only member.
+    pub(super) fn out_of_quota(&self) -> bool {
+        self.quota.iter().any(|w| self.run.kind != RecordKind::Goal || w.members.iter().any(|m| m == "lead"))
+    }
+
+    /// Whether `member` waits for quota, its own or the lead's: nobody goes on without the lead.
+    pub(super) fn waits_for_quota(&self, member: &str) -> bool {
+        self.out_of_quota() || self.quota.iter().any(|w| w.members.iter().any(|m| m == member))
+    }
+
     pub fn subtask(&self, id: &str) -> Option<&SubtaskView> {
         self.subtasks.iter().find(|t| t.id == id)
     }
@@ -627,6 +643,7 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
+        janus_model::record::quota::follow(&mut self.quota, e);
         if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor() == Actor::Lead {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
