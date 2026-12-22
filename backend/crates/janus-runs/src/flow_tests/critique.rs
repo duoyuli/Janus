@@ -335,6 +335,7 @@ async fn a_critique_that_hands_nothing_in_is_not_one_that_found_nothing() {
     assert_ne!(by[0], by[1], "someone else the second time");
     let d = delivered(&evs);
     assert_eq!(d["critique"]["missing"], "failed", "{d}");
+    assert_eq!((&d["merge"]["state"], &d["issues"]), (&json!("merged"), &json!([])), "said, and not held for it: {d}");
     over(&h, &run);
 }
 
