@@ -80,7 +80,7 @@
   - 每行有 `kind`、`id`（事件的 `seq`，或由起始 `seq` 算出的负数，事件到来时不变）和 `gap`（上方的间距：`none`、`round`、`block`、`half`、`line`、`loose`）。`section`（`seq`，`injected` 是注入系统层的事件，「摘要」档为空）、`item`（`seq`）、`text`（`events`，`reply` 是结束这一轮的回复，「摘要」档里进行中的一轮最新一段后面还没有调用的文字也是；「摘要」档里更早几轮的长回复另有截好的开头一段 `brief` 和开始时的 `open: false`，最新一条回复没有）、`edits`（`files`：每个文件的 `path`、`added`、`removed` 和 `changes`，每次改动是事件的 `seq` 和它在 `diffs` 中的序号 `index`）。
   - `head` 是 Agent 的一行：`turn`（这一轮第一条事件的 `seq`）、`member`、`running`、`start`、`end`、`stats`（这一轮的工具做了什么），结束的一轮另有写好的 `summary`（「工作了 2 分 13 秒 · …」，没有回复又没有一行说明怎样结束时加「没有回复」）。`open` 是开始时展开没有：「详细」档为 `true`，「摘要」档为 `false`（进行中的一轮也是）；`null` 表示这一轮只有回复、没有可收起的。`step` 只在「摘要」档进行中的一轮有：最新那次工具调用的 `seq`，客户端按它的 `lines`（运行中按预览帧）写在这一行后面；这条事件算在一开始看得见的事件里（`turns::in_view`）。进行中的一轮从发出去起就有 `head`。
   - `activity` 是一组工具调用和思考：`events`、写好的组头 `summary`、开始时的 `open`（`null` 表示不另起组头）。
-  - `post` 只出现在负责人的会话里：`post` 是一条团队动态（见下面的 `feed`），它和一轮一样单独成段，从不随一轮收起。「摘要」档里的交结果和挑错的结论（`kind: result`，没通过核对的除外）带开始时的 `open: false`：收起时只画标题、开头一段（总结长时另有 `brief`）和 `meta`，每条 check 和 `lines` 点开再看；没有可收起的内容时不带。
+  - `post` 只出现在负责人的会话里：`post` 是一条团队动态（见下面的 `feed`），它和一轮一样单独成段，从不随一轮收起。交结果和挑错的结论（`kind: result`）带写好的一行 `brief`（它说的第一段的第一行，去掉 Markdown 记号；没有话时不带，只有 `title`）。「摘要」档里它有更多内容时带开始时的 `open: false`：收起时画这一行，全文和 `lines` 点开再看；没有可收起的内容时不带。
   - 行带 `turn` 和 `fold` 时，这一轮的 `head` 被收起后不显示。
 
 <a id="run_view_lines"></a>

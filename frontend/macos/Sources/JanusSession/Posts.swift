@@ -111,7 +111,7 @@ package struct PostRow: View {
             FoldLine(open: whole, action: folded == nil ? { run.showSubtask(post.subtask) } : toggle) {
                 if !inTopic, let subtask = post.subtask { SubtaskId(subtask) }
                 Face(w.person, size: 16)
-                Text(verbatim: L.text("\(w.name)：\(whole ? post.title : brief)"))
+                Text(verbatim: L.text("\(w.name)：\(whole || post.brief.isEmpty ? post.title : post.brief)"))
                     .foregroundStyle(post.tone == .red || post.tone == .amber ? Color.you : Color.faint).lineLimit(1)
             }
             .help(L.clock(post.ts))
@@ -127,13 +127,6 @@ package struct PostRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The first line of what a result says, the marks of its Markdown taken out.
-    private var brief: String {
-        let text = folded?.text ?? post.text
-        let line = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? post.title
-        return String(MD.inline(line.trimmingCharacters(in: CharacterSet(charactersIn: "#>*- "))).characters)
     }
 
     /// What waits on the person: its card while open (a question left with the delivery has it there),

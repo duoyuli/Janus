@@ -223,9 +223,8 @@ extension Served.Session {
         package let step: Int?
     }
 
-    /// A long reply or a result the summary shows in brief: the opening the server cut (`text`;
-    /// none for a result whose own words are short, which then hides only its checks and lines),
-    /// and whether the person opened it whole.
+    /// A long reply or a result the summary shows in brief: the opening the server cut of a reply
+    /// (`text`; a result has its line in `Post.brief`), and whether the person opened it whole.
     package struct Folded: Equatable {
         package let text: String?
         package let open: Bool

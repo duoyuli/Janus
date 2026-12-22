@@ -301,37 +301,37 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     assert!(!page.subtasks["T1"].trace.is_empty(), "its own trace for the subtask page");
 }
 
-/// In the summary, a result in the group shows its opening and its numbers until it is opened;
-/// at the detail level every result shows whole.
+/// A result's one line is how it opens, without its Markdown marks. In the summary, one in the
+/// group with more to it shows only that until it is opened; at the detail level every result
+/// shows whole.
 #[test]
-fn a_result_in_the_group_shows_its_opening_in_the_summary() {
+fn a_result_in_the_group_is_one_line_in_the_summary() {
     let mut log = goal_run();
-    let long = format!("调用方都列好了，共 12 处，分布在三个模块。\n\n{}", "每一处的细节。".repeat(60));
+    let long = format!(
+        "# 结果\n\n- **调用方**都列好了，共 `12` 处，见 [清单](a.md)。\n- 分布在三个模块。\n\n{}",
+        "每一处的细节。".repeat(60)
+    );
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({
         "summary": long,
     })));
     log.add(ev("subtask.succeeded").subtask("T2").attempt(1).data(json!({ "summary": "没过" })));
-    let folds = |v: &RecordView| -> Vec<(Option<String>, Option<bool>)> {
+    let folds = |v: &RecordView| -> Vec<(String, Option<bool>)> {
         v.sessions[&member_key("lead")]
             .rows
             .iter()
             .filter_map(|r| match r {
-                Row::Post { post, summary, open, .. } if post.kind == PostKind::Result => {
-                    Some((summary.clone(), *open))
-                }
+                Row::Post { post, open, .. } if post.kind == PostKind::Result => Some((post.brief.clone(), *open)),
                 _ => None,
             })
             .collect()
     };
-    assert_eq!(
-        folds(&view(&log)),
-        [(Some("调用方都列好了，共 12 处，分布在三个模块。".into()), Some(false)), (None, None)]
-    );
+    let line = "调用方都列好了，共 12 处，见 清单。";
+    assert_eq!(folds(&view(&log)), [(line.into(), Some(false)), ("没过".into(), None)]);
     let detail = fold(&log.events).view(
         true,
         false,
         &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
         Layout { detail: true, session: None, events: false, open: vec![] },
     );
-    assert!(folds(&detail).iter().all(|f| *f == (None, None)));
+    assert_eq!(folds(&detail), [(line.into(), None), ("没过".into(), None)]);
 }

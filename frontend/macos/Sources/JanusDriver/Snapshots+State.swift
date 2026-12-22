@@ -532,7 +532,7 @@ extension Snapshots {
     /// A post as the end-to-end test compares it with the server's.
     func post(_ p: Post) -> JSON {
         ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "subtask": JSON(p.subtask), "title": JSON(p.title),
-         "text": JSON(p.text), "you": .bool(p.you), "settled": JSON(p.settled)]
+         "text": JSON(p.text), "brief": JSON(p.brief), "you": .bool(p.you), "settled": JSON(p.settled)]
     }
 
     /// One conversation row as the test reads it: its kind, and what it shows in words.

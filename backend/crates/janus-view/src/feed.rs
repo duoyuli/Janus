@@ -7,7 +7,7 @@
 //! for every client (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use super::review::Review;
-use super::turns::{Gap, Row};
+use super::turns::{Gap, Row, SUMMARY_CHARS};
 use super::words::Words;
 use super::{RunState, list, text, texts, truthy, visible_text};
 use janus_base::lang::Lang;
@@ -88,6 +88,10 @@ pub struct Post {
     /// What it says: the agent's own words, or Janus's line.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// A result in one line, its Markdown marks taken out: how it opens. Empty when it says nothing
+    /// beyond its title.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub brief: String,
     /// The lines under it: a handoff, a question's options, an answer's note.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
@@ -189,6 +193,9 @@ impl FeedFold {
                     PostKind::Delivery => p.n == delivered && review.is_some_and(|r| r.merge_waits),
                     _ => false,
                 };
+                if p.kind == PostKind::Result {
+                    p.brief = brief(&p.text);
+                }
                 if p.kind == PostKind::Ask && !p.you {
                     p.settled = settled(st, &p.key, e.kind(), w);
                 }
@@ -214,6 +221,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         group: false,
         title: String::new(),
         text: String::new(),
+        brief: String::new(),
         lines: vec![],
         subtasks: vec![],
         key: String::new(),
@@ -631,7 +639,6 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
     let row = |p: &Post| Row::Post {
         id: super::turns::post_id(p.seq),
         post: Box::new(p.clone()),
-        summary: None,
         open: None,
         gap: Gap::Round,
     };
@@ -656,17 +663,27 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
     *rows = out;
 }
 
-/// In the summary, a result or what a critique found in the lead's conversation shows its title, the opening
-/// of what it says (`summary`); the rest waits until the person opens it.
+/// The opening of what a result says, on one line without its Markdown marks.
+fn brief(said: &str) -> String {
+    let opening = janus_base::text::excerpt(said, SUMMARY_CHARS);
+    let line = opening.as_deref().unwrap_or(said).lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let mut words = line;
+    while let Some(rest) = ["- ", "* ", "> "].iter().find_map(|mark| words.strip_prefix(mark)) {
+        words = rest.trim_start();
+    }
+    clip(&janus_base::text::plain(words), SUMMARY_CHARS)
+}
+
+/// In the summary, a result or what a critique found in the lead's conversation shows as one line
+/// (`Post::brief`) when there is more to it; the rest waits until the person opens it.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 pub(super) fn summarize_results(rows: &mut [Row]) {
     for r in rows {
-        let Row::Post { post, summary, open, .. } = r else { continue };
+        let Row::Post { post, open, .. } = r else { continue };
         if post.kind != PostKind::Result {
             continue;
         }
-        *summary = janus_base::text::excerpt(&post.text, super::turns::SUMMARY_CHARS);
-        if summary.is_some() || !post.lines.is_empty() {
+        if janus_base::text::excerpt(&post.text, SUMMARY_CHARS).is_some() || !post.lines.is_empty() {
             *open = Some(false);
         }
     }

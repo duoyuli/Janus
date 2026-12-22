@@ -351,14 +351,12 @@ pub enum Row {
     #[serde(rename_all = "camelCase")]
     Edits { id: i64, turn: i64, files: Vec<EditedFile>, gap: Gap },
     /// A project update in the lead's conversation (`feed::merge`): it stands apart like a
-    /// turn and never folds with one. In the summary, a result shows its opening (`summary`) and its
-    /// numbers until the person opens it (`feed::summarize_results`).
+    /// turn and never folds with one. In the summary, a result shows as one line (`Post::brief`)
+    /// until the person opens it (`feed::summarize_results`).
     #[serde(rename_all = "camelCase")]
     Post {
         id: i64,
         post: Box<super::feed::Post>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        summary: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         open: Option<bool>,
         gap: Gap,

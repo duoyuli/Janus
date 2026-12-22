@@ -23,6 +23,8 @@ package struct Post: Equatable, Identifiable {
     let group: Bool
     package let title: String
     package let text: String
+    /// A result in one line; empty when it says nothing beyond its title.
+    package let brief: String
     package let lines: [String]
     /// A dispatch's subtasks, each with what it covers.
     package let subtasks: [(id: String, scope: String)]
@@ -48,6 +50,7 @@ package struct Post: Equatable, Identifiable {
         group = j["group"].bool ?? false
         title = j["title"].str
         text = j["text"].str
+        brief = j["brief"].str
         lines = j["lines"].strings
         subtasks = j["subtasks"].array.map { (id: $0["id"].str, scope: $0["scope"].str) }
         key = j["key"].str
