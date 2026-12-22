@@ -109,8 +109,8 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/host-env` | 本机环境：不带给 Agent 的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、本机有没有 `here`）、在用户目录里的 Janus home（`janusHome`，总不带给 Agent，没有时为 `null`）、清单是否还是默认（`defaults`） |
-| PUT | `/api/host-env` | 从此不带给 Agent 的是 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、互相包含的路径、Janus home 返回 400 |
+| GET | `/api/host-env` | 本机环境：不带给 Agent 的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、此刻本机有没有 `here`；在另一个路径里面的不列）、Janus 自己的数据在用户目录里的位置（`janus`，总不带给 Agent：默认位置 `.janus`，正在用的 Janus home 在用户目录的别处时也列出）、清单是否还是默认（`defaults`） |
+| PUT | `/api/host-env` | 从此不带给 Agent 的是 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、Janus 自己的数据、用户加的路径在另一个路径里面时返回 400 |
 | POST | `/api/host-env/try` | `{"command": "..."}` 用 `/bin/sh -c` 各跑一次（最多 20 秒）：以本机用户（Janus 的环境，`HOME` 为用户目录）和以 Agent 的方式（`tmp/host-probe/` 里和 Agent 一样链接到用户目录的沙箱），返回 `{"host": {"code", "output"}, "agent": {...}}`（输出最多 4000 个字符，没跑完时 `code` 为 `null`） |
 | POST | `/api/feedback/logs?lang=` | 一个问题反馈时带上的日志，body `{"of": <Problem 的 logs>}`，返回 `{"text": "..."}`，见[问题的日志](20261031-http_api.md#feedback_logs) |
 

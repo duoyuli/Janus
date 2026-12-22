@@ -56,6 +56,8 @@ pub(super) static PROFILE: Profile = Profile {
     },
     runtime: &RUNTIME,
     home: "~/.grok",
+    // Grove is the part of it that keeps worktrees.
+    host_paths: &[".grok", ".config/grove", ".local/share/grove", ".agents"],
     driver: &Grok,
     // Its settings, sign-in, sessions and skills.
     config_dir: ConfigDir::Var("GROK_HOME"),

@@ -54,10 +54,8 @@ struct HostEnvView: View {
             }
             .buttonStyle(.line).controlSize(.small)
             .padding(.top, 14)
-            if let janus = env["janusHome"].string {
-                Text(L.text("Janus 自己的数据（~/\(janus)）也不带给 Agent，不能改。"))
-                    .font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
-            }
+            Text(L.text("Janus 自己的数据（\(env["janus"].array.map { "~/" + $0.str }.joined(separator: L.text("、")))）也不带给 Agent，不能改。"))
+                .font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
         }
     }
 

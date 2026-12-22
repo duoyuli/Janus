@@ -1843,7 +1843,7 @@
 "还有 %lld 个没导入" = "%lld not imported";
 "导入 %lld 个" = "Import %lld";
 "Agent 和 MCP 服务器能用你终端里的登录和工具，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置或用到敏感数据。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。" = "Agents and MCP servers use the sign-ins and tools of your terminal, and what they change is your real files. These are not shared with them, so your own Agent settings don't mix in and sensitive data isn't used. This is not a security boundary: an Agent can still read them by their full path. Changes apply at once.";
-"Janus 自己的数据（~/%@）也不带给 Agent，不能改。" = "Janus's own data (~/%@) is not shared either; that can't be changed.";
+"Janus 自己的数据（%@）也不带给 Agent，不能改。" = "Janus's own data (%@) is not shared either; that can't be changed.";
 "这台 Mac 上没有" = "Not on this Mac";
 "从清单移除 %@" = "Remove %@ from the list";
 "同一条命令在本机和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。" = "Runs one command on this Mac and in the Agents' environment, to see whether a tool works. Waits up to 20 seconds.";

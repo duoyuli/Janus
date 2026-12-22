@@ -1,5 +1,5 @@
 {
-  "dataVersion": 138,
+  "dataVersion": 139,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -112,7 +112,8 @@
     },
     "host_env": {
       "required": [
-        "paths"
+        "added",
+        "removed"
       ],
       "optional": []
     },

@@ -863,6 +863,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config("steward"), field: "autoDispatch", default: || serde_json::json!([]) },
         ],
     },
+    Migration {
+        version: 139,
+        name: "不带给 Agent 的路径改存用户加的（added）和去掉的默认项（removed），不再存整份清单，以后新增的默认项改过清单的人也有。Janus 能用的 6 种 Agent 自己的目录全部补上；其余默认项里，原来清单没有的算用户去掉了；没有改过的不再存",
+        steps: &[Step::Custom(steps::settings::hidden_paths_are_changes)],
+    },
 ];
 
 /// The data version this build reads and writes.

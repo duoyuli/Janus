@@ -31,7 +31,7 @@
    驱动挂在 `Profile.driver` 上，`kind.driver()` 是 `kind.profile().driver` 的简写。
 5. **名单由 Profile 拼出**：服务说出的 Agent 名单都由 `kinds::names` 和 `AgentKind::leads` 拼出，包括负责人提示、CLI 说明（`{kinds}`、`{leads}`、`{others}` 占位）、CLI 用法和数据检查的提示。「复制本机配置」的来源目录占位取自 `Profile.home`。「添加 Agent」里条目的说明（`note`）仍整句写在 Profile 里，因为应用按整句翻译条目的文字；测试检查只有不能当负责人的 Agent 在说明里这样写。
 6. **测试守住一致**：
-   - 每种 Agent 的 `Profile` 自洽：本机配置目录在默认挡住的路径里，自定义 API 的字段与检查方式一致，只有 Janus 替它登录的才有登录方式，条目说明写「不能担任负责人」的正是没有 `/goal` 的。
+   - 每种 Agent 的 `Profile` 自洽：本机配置目录在它自己的位置（`host_paths`，默认都不带给 Agent）里，自定义 API 的字段与检查方式一致，只有 Janus 替它登录的才有登录方式，条目说明写「不能担任负责人」的正是没有 `/goal` 的。
    - 架构测试：服务代码（迁移除外）不手写两种以上 Agent 的名单。
 
 ## 取舍

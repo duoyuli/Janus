@@ -1,6 +1,7 @@
 //! Settings' data versions: a Loop's rhythm becoming a schedule (20), the per-path sharing of the
 //! person's home that the mirrored HOME replaced (21), phone access named as the app names it
-//! (96) and gone (131), and the one-row settings under one id (111).
+//! (96) and gone (131), the one-row settings under one id (111), and the paths hidden from agents
+//! kept as changes to the default list (139).
 
 use super::super::edit_configs;
 use anyhow::{Context, Result};
@@ -72,4 +73,76 @@ pub fn app_settings_share_one_id(tx: &Transaction) -> Result<usize> {
 /// `steward`. One already moved is left alone, so it can run again.
 pub fn steward_settings_share_the_app_id(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute("UPDATE configs SET id = 'app' WHERE kind = 'steward' AND id = 'steward'", [])?)
+}
+
+/// The default list at data version 139: what the agents Janus runs keep in the home folder.
+const AGENT_PATHS: &[&str] = &[
+    ".agents",
+    ".cache/opencode",
+    ".claude",
+    ".claude.json",
+    ".claude.json.backup",
+    ".codex",
+    ".config/claude",
+    ".config/codex",
+    ".config/grove",
+    ".config/opencode",
+    ".gemini",
+    ".grok",
+    ".local/share/grove",
+    ".local/share/opencode",
+    ".local/state/opencode",
+    ".opencode",
+    ".pi",
+    "Library/Application Support/Claude",
+    "Library/Caches/claude-cli-nodejs",
+];
+
+/// And the rest of it, which had not changed since the list came (data version 21).
+const OTHER_PATHS: &[&str] = &[
+    ".codeium",
+    ".config/github-copilot",
+    ".copilot",
+    ".cursor",
+    ".kiro",
+    ".qwen",
+    ".windsurf",
+    "Library/Application Support/Cursor",
+    ".aws",
+    ".azure",
+    ".config/gcloud",
+    ".gnupg",
+    ".kube",
+    ".password-store",
+    "Library/Application Support/1Password",
+    "Library/Application Support/Google/Chrome",
+    "Library/Application Support/Firefox",
+    "Library/Cookies",
+    "Library/Mail",
+    "Library/Messages",
+];
+
+/// Data version 139: the paths hidden from agents are kept as what the person added to the default
+/// list and took out of it, not as a whole list, which froze the defaults of the day it was
+/// changed. Which defaults such a list had seen is not recorded: the agents' own paths, some of
+/// them added since, are all hidden again; of the rest, one the list lacks was taken out, unless it
+/// is inside a path that is on it. `~/.janus` is hidden always now, and leaves the list.
+pub fn hidden_paths_are_changes(tx: &Transaction) -> Result<usize> {
+    let within = |path: &str, folder: &str| path == folder || path.starts_with(&format!("{folder}/"));
+    let changed = edit_configs(tx, "host_env", |_, o| {
+        let Some(paths) = o.remove("paths") else { return false };
+        let listed: Vec<&str> = paths.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let known = |p: &str| AGENT_PATHS.contains(&p) || OTHER_PATHS.contains(&p) || within(p, ".janus");
+        let added: Vec<&str> = listed.iter().copied().filter(|p| !known(p)).collect();
+        let hidden = |p: &str| listed.iter().any(|l| within(p, l));
+        let removed: Vec<&str> = OTHER_PATHS.iter().copied().filter(|p| !hidden(p)).collect();
+        o.insert("added".into(), serde_json::json!(added));
+        o.insert("removed".into(), serde_json::json!(removed));
+        true
+    })?;
+    tx.execute(
+        "DELETE FROM configs WHERE kind = 'host_env' AND data ->> '$.added' = '[]' AND data ->> '$.removed' = '[]'",
+        [],
+    )?;
+    Ok(changed)
 }

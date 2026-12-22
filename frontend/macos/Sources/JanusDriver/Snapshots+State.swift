@@ -59,7 +59,7 @@ extension Snapshots {
             "sheet": store.sheet.map { JSON($0.id) } ?? .null,
             "sharedContext": { if case .sharedContext(let d) = store.sheet { JSON(d.text) } else { .null } }(),
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
-            "hostEnv": hostEnv.hostEnv.value.map { ["hidden": JSON.array(hostEnv.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
+            "hostEnv": hostEnv.hostEnv.value.map { ["hidden": JSON.array(hostEnv.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janus": $0["janus"]] } ?? .null,
             "hostTry": hostEnv.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
             "pending": entries(store.inbox.pending), "later": entries(store.inbox.later),
             // The inbox's 「干活中」 group, by record id.
