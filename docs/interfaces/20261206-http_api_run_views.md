@@ -63,7 +63,7 @@
 ### Run、子任务和等你处理的事
 
 - `run.goal` 是创建时的目标；`run.goalNow` 是用户之后给负责人的新目标（`goal` 操作，或直接发给负责人的 `/goal …` 消息），取最新的一个、去掉命令，没有时为 `null`。
-- `run.error`、子任务的 `error` 和每次尝试的 `error` 是失败的原话；同级的 `problem` 是读好的 [Problem](20261031-http_api.md#errors)（`RunWords::problems`）：Agent 没登录、额度用完这类认得出的，标题点名是哪个数字员工，按钮去「设置 › 数字员工」；认不出的用原话第一行做标题。Run 失败、子任务和尝试有原话时才有，其余为 `null`。客户端显示 `problem`。
+- `run.error`、子任务的 `error` 和每次尝试的 `error` 是失败的原话；同级的 `problem` 是读好的 [Problem](20261031-http_api.md#errors)（`RunWords::problems`）：Agent 没登录、额度用完这类认得出的，标题点名是哪个数字员工，按钮去「设置 › 数字员工和团队」；认不出的用原话第一行做标题。Run 失败、子任务和尝试有原话时才有，其余为 `null`。客户端显示 `problem`。
 - `subtasks` 按负责人放上看板的顺序；`status` 除了调度器的 7 个状态，还有只用于显示的 `ready`、`assigned`、`verifying`、`verification_failed`、`waiting_for_input`、`waiting_for_approval`。
 - `subtasks` 的每一项和其中 `attempts` 的每一项带 `pill`：它的状态按 `lang` 写的文字和色调（`{text, tone}`，`backend/crates/janus-view/src/words.rs` 的 `subtask_pill`、`attempt_pill`），客户端照着画，不自己按 `status` 配词和颜色。试过不止一次的子任务另带 `attemptLabel`：它在第几次尝试，按 `lang` 写好（「第 2 次尝试」，`words.rs` 的 `attempt_label`）；只试过一次或还没开始时不带。
 - `inbox` 是这个 Run 里等人处理的请求：`question`、`approval`、`input` 带 `key`（回答时用），`session` 是某个会话这一轮结束、等用户回话（`subtask`，或子任务之外的 `member`），另带它所在对话的键 `session`（`subtask:<id>` 或 `member:<id>`）。

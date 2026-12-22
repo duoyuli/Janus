@@ -133,7 +133,6 @@
 "任务记录" = "Run History";
 "会话" = "Session";
 "会话已结束" = "Session Ended";
-"会话选项" = "Session Options";
 "估算 · Token" = "Estimate · Tokens";
 "估算按 models.dev 的 API 价格（不含长上下文加价），仅供参考。" = "Estimated at models.dev API rates, excluding long-context surcharges, for reference only.";
 "你" = "You";
@@ -233,7 +232,6 @@
 "在用户目录里选要挡住的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示" = "Pick folders or files in your home folder to hide; select several at once. Hidden items are shown.";
 "在 Finder 中显示" = "Show in Finder";
 "在 Finder 中显示 Janus" = "Show Janus in Finder";
-"在 Janus 中新建" = "Created in Janus";
 "去「系统设置 › 隐私与安全性 › %@」打开 Janus。列表里没有就点 + 添加当前的 Janus.app，回来会自动检测。" = "Turn on Janus in System Settings › Privacy & Security › %@. If it isn't listed, click + and add this Janus.app; Janus checks again when you come back.";
 "在审计日志中查看" = "View in Audit Log";
 "在审计日志中查看这条事件" = "View this event in the audit log";
@@ -248,7 +246,6 @@
 "复制交付摘要" = "Copy Delivery Summary";
 "复制代码" = "Copy Code";
 "复制内容" = "Copy Contents";
-"复制本机配置" = "Copy Local Settings";
 "共用本机 Google 登录" = "This Mac's Google Sign-in";
 "复制自 %@" = "Copied from %@";
 "复制用量" = "Copy Usage";
@@ -306,7 +303,6 @@
 "已保存团队 %@" = "Team %@ saved";
 "已保存数字员工 %@" = "Saved digital employee %@";
 "已保存，留空表示不修改" = "Saved. Leave blank to keep it.";
-"已停止" = "Stopped";
 "已派活" = "Assigned";
 "已删除 %@" = "Deleted %@";
 "已删除任务" = "Run deleted";
@@ -726,7 +722,6 @@
 "验证没通过" = "Verification failed";
 "验证没通过 %@" = "Verification failures: %@";
 "高级设置" = "Advanced Settings";
-"默认" = "Default";
 "默认模型" = "Default Model";
 "（%@）" = " (%@)";
 "（可选）" = "(optional)";
@@ -821,7 +816,6 @@
 "MCP 服务器" = "MCP Server";
 "例如 github" = "e.g. github";
 "请求头" = "Headers";
-"描述" = "Description";
 "例如：店里的数据库，只读" = "e.g. The shop's database, read only";
 "从资源库删除…" = "Delete from Library…";
 "添加 %lld 个服务器" = "Add %lld Servers";
@@ -958,7 +952,6 @@
 "第一次检查 Agent 时会自动装。装不上时可以在这里再来一次。" = "It installs the first time you check the Agent. If that doesn't work, try again here.";
 "换头像：选颜色或图片，也可以直接把图片拖进来" = "Change the avatar: pick a color or an image, or drop an image on it";
 "数字员工头像" = "Digital employee avatar";
-"头像" = "Avatar";
 "选择图片…" = "Choose Image…";
 "选张图片当头像，会裁成正方形" = "Choose an image for the avatar; it's cropped to a square";
 "移除图片" = "Remove Image";
