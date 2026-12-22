@@ -120,7 +120,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     let run = h
         .app
         .runs
-        .create_run(NewRun {
+        .enqueue(NewGoal {
             goal: "受控预算".into(),
             project: "ws".into(),
             token_reference: Some(1_000),

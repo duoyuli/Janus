@@ -363,7 +363,7 @@ async fn it_sees_every_project_and_moves_on_only_the_open_ones() {
 
     // A run the person started in it: seen in the overview and on its own, moved on not at all.
     let theirs =
-        h.app.runs.create_run(NewRun { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
+        h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let theirs = theirs.unwrap();
     lead_ready(&h.app, &theirs).await;
     let seen = say(&h.app, "call overview {}").await;

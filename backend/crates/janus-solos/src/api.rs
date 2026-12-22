@@ -1,12 +1,10 @@
-//! The Solos' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): starting a
-//! chat, what it does in a project and a chat's proposals; the project Loops; a project's memories and
-//! their consolidations; and the MCP servers of their sessions (`tools`). The lists, a Solo's
-//! pages and the actions on it are served where goal runs and Solos meet, which knows both; so is
-//! a chat's draft, which the record view labels.
+//! The Solos' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): a chat's
+//! proposals; the project Loops; a project's memories and their consolidations; and the MCP servers
+//! of their sessions (`tools`). Starting a chat, the lists, a Solo's pages and the actions on it are
+//! served where goal runs and Solos meet, which knows both.
 //! Agents reach the memories through the `janus` MCP tools, never here.
 
 use crate::Solos;
-use crate::chat::NewChat;
 use crate::loops::words;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
@@ -33,8 +31,6 @@ impl HasKernel for Solos {
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Solos>> {
     Router::new()
-        .route("/api/chats", post(create_chat))
-        .route("/api/chats/project", get(chat_project))
         .route("/api/chats/{id}/proposal", get(proposal).post(create_proposed))
         .route("/api/chats/{id}/proposal/decline", post(decline_proposed))
         .route("/api/loops", get(loops))
@@ -56,23 +52,6 @@ pub fn routes() -> Router<Arc<Solos>> {
 }
 
 // Chats.
-
-/// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
-/// a project of the person's, with its first message if there is one.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
-async fn create_chat(State(solos): State<Arc<Solos>>, Body(req): Body<NewChat>) -> ApiResult {
-    reply(json!({ "id": solos.create_chat(req).await? }))
-}
-
-#[derive(Deserialize)]
-struct ProjectQuery {
-    id: String,
-}
-
-/// What a chat in a project will do there, and what else is at work in it.
-async fn chat_project(State(solos): State<Arc<Solos>>, Params(q): Params<ProjectQuery>) -> ApiResult {
-    reply(json!(solos.project_note(&q.id).await?))
-}
 
 /// Solo `id` is on record: a goal run's id, or one that does not exist, is not found, as under
 /// `/api/solos/`.

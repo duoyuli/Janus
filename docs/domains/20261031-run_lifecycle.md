@@ -4,7 +4,7 @@
 
 ## 导航
 
-- [创建 Run](#create_run)、[派发队列](#dispatch_queue)：修改 `create_run`、快照内容，或同时在做的 Run 数和排队规则时阅读。
+- [创建 Run](#create_run)、[派发队列](#dispatch_queue)：修改 `enqueue`、快照内容，或同时在做的 Run 数和排队规则时阅读。
 - [图片附件](#attachments)：修改 `backend/crates/janus-model/src/attachments/`、目标或消息的图片、提示中的图片块时阅读。
 - [工作目录](20261206-run_workdir.md#workdir_model)：涉及任务在哪里读写、diff 和 Git 时阅读。
 - [子任务调度](#scheduling)、[一次尝试](#attempt)、[验证](#verification)、[重试、返工与失败](#retry)：修改调度循环、尝试流程或 `retry` 时阅读。
@@ -18,22 +18,22 @@
 <a id="create_run"></a>
 ## 创建 Run
 
-每个目标 Run 都先进[派发队列](#dispatch_queue)，有名额时立即开始。`Runs::create_run`（`orchestrator/queue.rs`）依次执行：
+每个目标 Run 都先进[派发队列](#dispatch_queue)，有名额时立即开始。`Runs::enqueue`（`queue.rs`）依次执行：
 
-1. 目标不能为空（只附了图片时目标记为「按附图完成」），团队和工作目录必须存在，每个成员都能构建运行环境（`spec_for`）；缺少 CLI 或运行组件没有安装时直接报错，不排队。
-2. 保存随目标粘贴的图片，写入状态为 `queued` 的 Run（快照只有团队、`goalImages` 和可选的 Token 展示参考值 `tokenReference`），记一条 `run.queued`。
+1. 目标不能为空（只附了图片时目标记为「按附图完成」），项目和它的文件夹必须存在，团队要合规则（[谁来做](20261031-agents_and_employees.md#teams)），每个成员都能构建运行环境（`spec_for`）；缺少 CLI 或运行组件没有安装时直接报错，不排队。
+2. 保存随目标粘贴的图片，写入状态为 `queued` 的 Run（快照只有项目 `project`、交给谁 `who`、`goalImages` 和可选的 Token 展示参考值 `tokenReference`），记一条 `run.queued`。
 3. 有名额时这个 Run 立即离开队列并开始，开始完才返回，和不排队时一样；否则留在队列里，返回 id。
 
-开始（`start_run`）时按团队当时的设置准备：
+开始（`start_run`）时按项目和团队当时的设置准备：
 
-1. 重新读取团队和成员，检查目录和每个成员的运行环境；团队已被删除或 Agent 不能用时，Run 记为 `failed`（`run.failed`，「任务没能开始」）。
+1. 重新读取项目和成员，检查目录和每个成员的运行环境；项目已被移除或 Agent 不能用时，Run 记为 `failed`（`run.failed`，「任务没能开始」）。
 2. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workdir.md#workdir_worktree)。
-3. 复制 Skill，写入完整的 Run 快照（团队、是否 Git、基线、团队、worktree），见[数据模型与存储](../architecture/20261031-data_model.md#snapshots)和[图片附件](#attachments)。
+3. 复制 Skill，写入完整的 Run 快照（项目、团队、成员、是否 Git、基线、worktree），见[数据模型与存储](../architecture/20261031-data_model.md#snapshots)和[图片附件](#attachments)。
 4. 启动驱动它的后台任务，记 `run.created`，进入负责人的目标会话（`goal`）。
 
 Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；同一毫秒内创建的 Run 依次加一，id 不会重复。
 
-Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_employees.md#shared_context)，之后修改团队的共享资料不影响这个 Run，从中断处继续时也使用快照中的版本。
+快照中的项目带着开始时的[共享资料](20261031-agents_and_employees.md#shared_context)，之后修改项目的共享资料不影响这个 Run，从中断处继续时也使用快照中的版本。
 
 <a id="dispatch_queue"></a>
 ## 派发队列

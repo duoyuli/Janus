@@ -116,7 +116,7 @@ async fn runs_created_together_get_distinct_ids() {
         .map(|i| {
             let runs = h.runs.clone();
             tokio::spawn(async move {
-                runs.create_run(NewRun { goal: format!("目标 {i}"), project: "ws".into(), ..Default::default() }).await
+                runs.enqueue(NewGoal { goal: format!("目标 {i}"), project: "ws".into(), ..Default::default() }).await
             })
         })
         .collect();
@@ -157,7 +157,7 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
 async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     h.runs
         .k
         .db

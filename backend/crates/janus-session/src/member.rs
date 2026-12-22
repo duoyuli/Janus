@@ -4,8 +4,10 @@
 
 use crate::Sessions;
 use anyhow::{Result, bail};
+use janus_agents::Agent;
 use janus_agents::kinds::AgentKind;
 use janus_agents::session_options::{member_session, session_label};
+use janus_kernel::records::chats::ChatsDb;
 use janus_library::employee::Employee;
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_library::store::LibraryDb;
@@ -56,6 +58,19 @@ pub struct Member {
 }
 
 impl Sessions {
+    /// Who a temporary chat is with unless someone is named: the Agent the person chatted with
+    /// last, else the first Agent that can run; `None` when none can.
+    pub fn temporary_who(&self) -> Result<Option<One>> {
+        let runs = |id: &String| self.spec_for(id).is_ok();
+        let last = self.k.db.last_chat_agent()?.filter(runs);
+        let first = || Ok::<_, anyhow::Error>(self.k.db.list::<Agent>()?.into_iter().map(|a| a.id).find(runs));
+        Ok(match last {
+            Some(id) => Some(id),
+            None => first()?,
+        }
+        .map(One::Agent))
+    }
+
     /// An employee as a run member: its agent, model, controls, standing instructions and the library
     /// pinned for the run. The id is the lead's fixed `lead` when `lead` is set, otherwise the
     /// employee's id; a project renames the instances of an employee with several clones.

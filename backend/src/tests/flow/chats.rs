@@ -5,11 +5,11 @@ use super::*;
 use janus_kernel::records::RecordsDb;
 use janus_library::employee::history::Editor;
 use janus_library::employee::history::store::EmployeeHistoryDb;
+use janus_model::chat::NewChat;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::who::One;
 use janus_session::action::ActionReply;
-use janus_solos::chat::NewChat;
 use janus_solos::testkit::{chat, restart, with_library_server};
 
 /// A chat is a run of its own kind: its session opens right away with the system layer and waits

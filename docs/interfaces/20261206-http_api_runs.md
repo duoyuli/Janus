@@ -1,35 +1,54 @@
 # HTTP API：Run
 
-本文是 Run 的接口参考：创建、列表、全局事件流、创建前的提醒、图片、详情、删除、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班和项目记忆各自的接口见 [HTTP API：Solo](20261216-http_api_solos.md)。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量账本见[用量](20261213-usage.md)，通用约定和鉴权见 [HTTP API](20261031-http_api.md)，全部路由见 [HTTP API：路由表](20261213-http_api_routes.md)。
+本文是 Run 的接口参考：开始、列表、全局事件流、图片、详情、删除、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班和项目记忆各自的接口见 [HTTP API：Solo](20261216-http_api_solos.md)。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量账本见[用量](20261213-usage.md)，通用约定和鉴权见 [HTTP API](20261031-http_api.md)，全部路由见 [HTTP API：路由表](20261213-http_api_routes.md)。
 
 ## 导航
 
-- [Run](#runs)：修改 Run 的创建、列表、详情、删除、事件流和全局事件流时阅读。
+- [Run](#runs)：修改开始一件事、列表、详情、删除、事件流和全局事件流时阅读。
 - [Run 操作](#run_actions)：修改发消息、停止、验收等操作时阅读。
 
 <a id="runs"></a>
 ## Run
 
-### 创建
+<a id="start"></a>
+### 开始
 
 ```http
-POST /api/runs
+POST /api/start
 Content-Type: application/json
 
-{ "goal": "为 calc 增加除法", "team": "w123" }
+{ "project": "w123", "who": { "preset": "p1" }, "text": "为 calc 增加除法" }
 ```
+
+开始一件事只有这一个接口。是对话还是任务由服务端按 `who` 决定：一个人（数字员工或 Agent 本身）是[对话](../domains/20261120-chats.md)，团队（预设或临时队伍）是任务。实现在 `backend/src/api/start.rs`。
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `goal` | 是 | 目标，不能为空；带 `images` 时可以为空 |
-| `team` | 是 | 团队 id |
-| `images` | 否 | 随目标粘贴的图片，见[图片](#images) |
-| `tokenReference` | 否 | 本次 Run 的 Token 用量参考值（正整数），默认取 `JANUS_RUN_TOKEN_REFERENCE`。达到参考值后所有子任务照常运行 |
-| `carry` | 否 | `true` 时任务的 worktree 带上团队目录里还没提交的改动（跟踪文件的改动和没纳入版本、没被忽略的新文件），用户目录里的改动原样保留，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)；默认 `false`，从 `HEAD` 开始 |
+| `who` | 是 | 谁来做，四种写法见[谁来做](../domains/20261031-agents_and_employees.md#teams) |
+| `project` | 否 | 项目 id。不写就是临时对话，在自己的目录里，只能和一个人聊 |
+| `text` | 团队必填 | 任务的目标，带 `images` 时可以为空；对话的第一条消息，可以不写，会话打开后等用户先说 |
+| `images` | 否 | 一起粘贴的图片，见[图片](#images) |
+| `controls` | 否 | 只有一个人时能带：这次的会话选项，按选项 id。只对这个对话有效，不改数字员工；Agent 不提供的值不用 |
+| `carry` | 否 | 只有团队时能带：`true` 时任务的副本带上项目文件夹里还没提交的改动（跟踪文件的改动和没纳入版本、没被忽略的新文件），用户文件夹里的改动原样保留，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)；默认从 `HEAD` 开始 |
+| `tokenReference` | 否 | 只有团队时能带：Token 用量参考值（正整数），默认取 `JANUS_RUN_TOKEN_REFERENCE`。达到参考值后所有子任务照常运行 |
 
-请求体只能有上表的字段，多出的字段（例如已经去掉的 `maxCostUsd`）返回 400，不创建 Run。Run 先进[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)：有名额时开始准备好才返回；没有名额时返回 id，Run 的状态是 `queued`，空出名额后自动开始。团队、团队或 Agent 不能用时直接返回 400，不排队。
+返回 `{"id", "owner"}`：`owner` 是 `run` 时用 `/api/runs/{id}` 读，是 `solo` 时用 `/api/solos/{id}` 读。
 
-返回 `{"id": "<run id>"}`。校验规则见 [Run 生命周期](../domains/20261031-run_lifecycle.md#create_run)。团队目录是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，`GET /api/runs/{id}` 的 `run.workdir` 是 worktree 的路径，`run.snapshot.worktree.repo` 是原仓库，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)。
+下面的情况返回 400，什么都不创建：不认识的字段、不该一起出现的字段、项目或人不存在、数字员工没有绑定 Agent、Agent 的运行环境不完整、文件夹不在了、团队不合规则。对话已经建好、只是第一条消息发不出去（例如图片无效）时照常返回 id，对话里写明原因。任务先进[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)：有名额时准备好才返回；没有名额时状态是 `queued`，空出名额后自动开始。
+
+<a id="start_draft"></a>
+### 开始之前
+
+`POST /api/start/draft?lang=` 收 `project`、`who` 和 `controls`，都可以不写，返回开始页要显示的东西，不创建任何东西：
+
+| 字段 | 说明 |
+| --- | --- |
+| `who`、`whoName`、`team` | 谁来做、怎样称呼、是不是团队。没写 `who` 时取项目的默认；没有项目时取用户上次聊的 Agent，没聊过取第一个能用的，一个都没有时为 `null` |
+| `place` | `{folder, branch, line}`，在哪做。`line` 写明是直接改这个文件夹，还是在副本里做、交付时合并回哪个分支。临时对话为 `null` |
+| `uncommitted` | `{files, line, canCarry}`，文件夹里没提交的改动；没有时为 `null`。`canCarry` 为真时可以选择带上 |
+| `controls` | `[{id, name, via, current, options, value, label}]`，一个人时的模型、推理强度和模式，和对话里输入框下的控件同一个形状。`current` 是开始时会用的值：这次选的，否则数字员工自己的（Agent 本身是上次聊时用的），否则 Agent 的默认值。只有一个可选值的不列；Agent 还没通过检查时为空 |
+| `warnings` | 正在同一个文件夹里干活的对话和任务，每个一句。只是提醒，不阻止开始。在副本里做时没有 |
+| `problems` | `[{text, action, tab}]`，现在开始不了的原因：人被删除、没绑 Agent、Agent 没通过检查、团队不合规则、文件夹不在了。`action` 和 `tab` 是修好它的按钮和设置页，没有对应的设置页时为 `null` |
 
 <a id="run_list"></a>
 ### 列表
@@ -40,7 +59,7 @@ Content-Type: application/json
 | --- | --- |
 | `kind` | 只有 `/api/solos`，必填：`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[项目记忆的整理](20261216-http_api_solos.md#memories)）；没有或其他值返回 400 |
 | `loop` | 只有 `/api/runs`：只列这个值班派出的目标 Run |
-| `team` | 只有 `/api/runs`：只列这个团队的 Run（快照中的 `snapshot.team.id`） |
+| `project` | 只有 `/api/runs`：只列这个项目的 Run（快照中的 `snapshot.project.id`） |
 | `attention` | `1` 时只列可能需要用户的 Run（`queued`、`starting`、`running`、`delivered`、`interrupted`、`failed`），不论有多旧；收件箱和退出确认读它 |
 | `limit` | 每页几个，默认 50，最多 500 |
 | `cursor` | 上一页返回的 `next`，读它后面的一页；格式不对返回 400 |
@@ -74,22 +93,10 @@ Content-Type: application/json
 
 同一状态再设一次不发通知。一批通知在应用里合并处理（300 毫秒内的合成一次读取）。Mac 应用打开着的 Run 页仍用自己的 `/api/runs/{id}/stream`（Solo 是 `/api/solos/{id}/stream`）读完整事件，收到这个 Run 的 `run` 时也重读一次视图（离开内存不写事件）。
 
-<a id="run_preflight"></a>
-### 创建前的提醒
-
-`GET /api/runs/preflight?team=<团队 id>` 返回 `{"warnings": ["…"], "uncommitted": ["…"]}`，是创建这个团队的 Run 之前要告诉用户的事，只是提醒，不阻止创建。文字按应用的语言写。
-
-- Git 仓库里有还没提交的改动：`uncommitted` 列出这些文件，`warnings` 一条列出前 5 个，说明任务可以带上这些改动开始，不带时从 `HEAD` 开始。应用问「带上还没提交的改动吗？」：「带上这些改动」以 `carry: true` 创建，「不带，从最近的提交开始」照常创建，也可以取消。
-- 非 Git 目录上有进行中（`starting`、`running`）的 Run：每个一条，说明两个任务会直接改同一批文件；在这个目录里开着的对话也各一条。
-
-- 非 Git 目录时 `uncommitted` 为空，有要提醒的事时应用弹出「继续执行？」，用户确认后照常 `POST /api/runs`。
-
-没有要提醒的事时两个都是空数组。团队不存在或团队无效时返回 400，和创建时的错误相同。
-
 <a id="images"></a>
 ### 图片
 
-`POST /api/runs` 和 `message` 操作都可以带 `images`：
+`POST /api/start` 和 `message` 操作都可以带 `images`：
 
 ```json
 { "images": [{ "data": "<base64，也可以是 data URL>", "name": "截图.png", "mimeType": "image/png" }] }

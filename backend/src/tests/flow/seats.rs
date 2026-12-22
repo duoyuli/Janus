@@ -3,9 +3,9 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_session::action::ActionReply;
-use janus_solos::chat::NewChat;
 use janus_view::Layout;
 
 fn parked(evs: &[Event], why: &str) -> bool {

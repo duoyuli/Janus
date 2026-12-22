@@ -78,31 +78,10 @@ impl DispatchQueue {
 }
 
 impl Runs {
-    /// Put the person's goal on the queue of its project.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
-    pub async fn create_run(self: &Arc<Self>, req: NewRun) -> Result<String> {
-        if req.goal.trim().is_empty() && req.images.is_empty() {
-            bail!("目标不能为空");
-        }
-        let goal = match req.goal.trim() {
-            "" => "按附图完成",
-            g => g,
-        };
-        self.enqueue(NewGoal {
-            project: req.project,
-            who: req.who,
-            goal: goal.to_string(),
-            images: req.images,
-            token_reference: req.token_reference,
-            carry: req.carry,
-            origin: Origin::User,
-        })
-        .await
-    }
-
     /// Put a goal on the queue of its project. What can be checked now is checked now (the
     /// project, the team's members, their agents), so whoever asked hears at once; the run starts
     /// when a slot is free, which with a free slot is right away.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub async fn enqueue(self: &Arc<Self>, goal: NewGoal) -> Result<String> {
         // Until this request has had its own turn at the slots, no other pump hands this run out,
         // so with a free slot it is set up before whoever asked is answered.
@@ -142,7 +121,12 @@ impl Runs {
         let who = self.library.checked_who(&new.who.unwrap_or_else(|| project.who.clone()))?;
         let workdir = self.project_dir(&project)?;
         self.startable_members(&self.team_of(&who)?)?;
-        let (goal, origin) = (new.goal.as_str(), &new.origin);
+        let origin = &new.origin;
+        let goal = match new.goal.trim() {
+            "" if new.images.is_empty() => bail!("目标不能为空"),
+            "" => "按附图完成",
+            goal => goal,
+        };
         let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
         let goal_images = janus_model::attachments::save(&dirs, &new.images).inspect_err(|_| {
             janus_base::layout::remove(&dirs.data);

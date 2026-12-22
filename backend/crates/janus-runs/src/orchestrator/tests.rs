@@ -683,14 +683,6 @@ fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
     assert_eq!(DepGate::of(&subtasks).holds(&subtasks[1]), Some(("V1".into(), Some(Verdict::Rejected))));
 }
 
-/// A goal with a field this build does not know is refused rather than quietly done without it:
-/// a cost ceiling from an older client is not kept any more.
-#[test]
-fn a_goal_with_an_unknown_field_is_refused() {
-    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "project": "w" })).is_ok());
-    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "project": "w", "maxCostUsd": 1 })).is_err());
-}
-
 /// `wait` never holds longer than the lead's agent lets an MCP call last, whatever it is asked,
 /// and says so: a longer one only ever came back as an error (L-44). Claude Code's lead is
 /// started with its MCP timeouts lifted (`BoardWait::env`); Codex gives a call 300 seconds,

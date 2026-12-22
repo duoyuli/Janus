@@ -4,7 +4,7 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
-use janus_model::chat::ChatOpening;
+use janus_model::chat::NewChat;
 use janus_model::record::Actor;
 use janus_model::record::log::Event;
 
@@ -16,7 +16,8 @@ impl Steward {
         let who = d.to.who.one().context("对话只能和一个人")?;
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
         let text = goal_text(d, &self.k.clock(), self.k.language());
-        let start = ChatOpening { id: run.to_string(), who, project: d.to.project.clone(), text, images };
+        let start =
+            NewChat { id: run.to_string(), who, project: d.to.project.clone(), text, images, ..NewChat::default() };
         self.ports.solos.start_chat(start, janus_model::record::status::RunOrigin::Steward)?;
         Ok(())
     }

@@ -1290,7 +1290,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("\"slots\"", "\"clones\"", false),
     // A chat's project.
     ("chat_folders", "projects", false),
-    ("/api/chats/folder", "/api/chats/project", false),
+    ("/api/chats/folder", "/api/start/draft", false),
     ("ProjectFolder", "Project", false),
     // The steward's notifications source.
     ("steward_notice_cursors", "steward_notification_cursors", false),

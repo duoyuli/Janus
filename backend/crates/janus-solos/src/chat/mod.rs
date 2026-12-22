@@ -8,7 +8,6 @@
 
 use crate::Solos;
 use janus_kernel::records::chats::ChatsDb;
-mod projects;
 mod propose;
 
 pub use propose::*;
@@ -23,7 +22,8 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
 use janus_library::employee::Employee;
-use janus_library::project::{Project, Wins, shared_context_section};
+use janus_library::project::{Wins, shared_context_section};
+use janus_model::chat::NewChat;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::Actor;
 use janus_model::record::SoloKind;
@@ -38,72 +38,26 @@ use janus_session::action::RecordAction;
 use janus_session::action::SessionTarget;
 use serde::Deserialize;
 use serde::Serialize;
-use serde_json::Value;
 use serde_json::json;
+use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// What a chat starts with: its id (the steward's chosen before it starts, so a draft starts it
-/// once); who it is with, as the person or the steward picked them; the project it works in
-/// (`None` for a temporary chat, in a directory of its own); its first message.
-pub struct ChatStart {
-    pub id: String,
-    pub employee: Employee,
-    pub project: Option<Project>,
-    pub text: String,
-    pub images: Vec<Value>,
-}
-
-/// A conversation with one person (`POST /api/chats`): a digital employee or an Agent itself
-/// (`who`); the project it works in (`project`, by id; empty for a temporary chat, in a directory of
-/// its own); and its first message, if the person wrote one before it started (`text`, `images`),
-/// which goes to it as soon as its session is open.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct NewChat {
-    pub who: One,
-    #[serde(default)]
-    pub project: String,
-    #[serde(default)]
-    pub text: String,
-    #[serde(default)]
-    pub images: Vec<Value>,
-    /// The session controls picked on the new-chat page, by control id (the model and the effort
-    /// by theirs): this chat's session opens with them, the employee keeps its own.
-    #[serde(default)]
-    pub controls: serde_json::Map<String, Value>,
-}
-
 impl Solos {
-    /// Start a chat with a digital employee or an Agent itself (`NewChat`): snapshot it as the
-    /// Solo's one member, work in the project's folder or a directory made for the chat,
-    /// and open its session, which takes the first message as soon as it is open (or waits for
-    /// one). An Agent itself is a member with no instructions of its own, given the library the
-    /// same way as an employee.
+    /// Start chat `c`, for the person or for the steward (`origin`); its id. Whoever it is with is
+    /// snapshotted as the Solo's one member, works in the project's folder or a directory made for
+    /// the chat, and takes the first message as soon as its session is open (or waits for one). An
+    /// Agent itself is a member with no instructions of its own, given the library the same way
+    /// as an employee.
     // @project-doc docs/domains/20261120-chats.md#chat_model
-    pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
-        let start = ChatStart {
-            id: janus_base::util::new_id("r"),
-            employee: self.chat_with(&req)?,
-            project: self.chat_project(&req.project)?,
-            text: req.text,
-            images: req.images,
+    pub fn start_chat(self: &Arc<Self>, c: NewChat, origin: RunOrigin) -> Result<String> {
+        let employee = self.chat_with(&c.who, &c.controls)?;
+        let project = match c.project.as_str() {
+            "" => None,
+            id => Some(self.library.project(id)?),
         };
-        self.start_chat(start, RunOrigin::User)
-    }
-
-    /// The project a chat asked for in `id` works in; `None` for no project.
-    pub fn chat_project(&self, id: &str) -> Result<Option<Project>> {
-        match id.trim() {
-            "" => Ok(None),
-            id => Ok(Some(self.library.project(id)?)),
-        }
-    }
-
-    /// Start chat `c`, for the person or for the steward (`origin`), as `create_chat` says; its id.
-    pub fn start_chat(self: &Arc<Self>, c: ChatStart, origin: RunOrigin) -> Result<String> {
-        let ChatStart { id, employee, project, text, images } = c;
+        let NewChat { id, text, images, .. } = c;
+        let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
         let member = self.single_member(&employee)?;
         let (workdir, snapshot) = match &project {
             Some(p) => (self.library.existing_folder(&p.path)?, json!({ "project": ProjectOf::of(p) })),
@@ -139,11 +93,15 @@ impl Solos {
         Ok(id)
     }
 
-    /// Who the steward's chat with an Agent itself is with: the Agent, with the model, effort and
-    /// session controls the person last chatted with it in, or its defaults when they never did.
-    pub fn agent_as_last_chatted(&self, agent: &str) -> Result<Employee> {
-        let mut employee = self.library.person(&One::Agent(agent.to_string()))?;
-        if let Some(row) = self.k.db.last_chat_with_agent(agent)?
+    /// Who a chat with `who` is with: the digital employee, or the Agent itself with the model,
+    /// effort and controls the person last chatted with it in; with `picks` over them (`with_picks`).
+    fn chat_with(&self, who: &One, picks: &Map<String, Value>) -> Result<Employee> {
+        if who.id().is_empty() {
+            bail!("选一名数字员工或一个 Agent");
+        }
+        let mut employee = self.library.person(who)?;
+        if let One::Agent(agent) = who
+            && let Some(row) = self.k.db.last_chat_with_agent(agent)?
             && let Some(member) =
                 janus_session::RecordSnapshot::of(&row.snapshot)?.members.and_then(|m| m.into_iter().next())
         {
@@ -153,25 +111,16 @@ impl Solos {
                 employee.session = member.session;
             }
         }
-        Ok(employee)
-    }
-
-    /// Who chat `req` is with, with the controls picked for this chat over its own (`with_picks`).
-    fn chat_with(&self, req: &NewChat) -> Result<Employee> {
-        if req.who.id().is_empty() {
-            bail!("选一名数字员工或一个 Agent");
-        }
-        let employee = self.library.person(&req.who)?;
         let options = self.agents.agent(&employee.agent).ok().and_then(|c| c.options).unwrap_or_default();
-        Ok(with_picks(employee, &req.controls, &options))
+        Ok(with_picks(employee, picks, &options))
     }
 
-    /// The session options chat `req` would open with (`POST /api/chats/draft`): its Agent's,
-    /// each at the value the chat takes (the pick, else the employee's choice, else the Agent's
-    /// default). Null before the Agent's first passing check.
+    /// The session options a chat with `who` would open with (`POST /api/start/draft`): its
+    /// Agent's, each at the value the chat takes (`chat_with`, else the Agent's default). Null
+    /// before the Agent's first passing check.
     // @project-doc docs/domains/20261120-chats.md#chat_app
-    pub fn chat_options(&self, req: &NewChat) -> Result<Value> {
-        let employee = self.chat_with(req)?;
+    pub fn chat_options(&self, who: &One, picks: &Map<String, Value>) -> Result<Value> {
+        let employee = self.chat_with(who, picks)?;
         let Ok(agent) = self.agents.agent(&employee.agent) else { return Ok(Value::Null) };
         let Some(mut options) = agent.options.clone() else { return Ok(Value::Null) };
         options["effort"] = janus_agents::session_options::effort_on(&options, &employee.model);
@@ -222,7 +171,7 @@ fn unsent_first_message(lang: Lang, err: &str, text: &str) -> janus_model::recor
 /// `employee` with the controls picked for one chat over its own choices: the model and the effort
 /// when the Agent offers the picked value (the effort on the model the chat takes), everything else
 /// into its session controls (where `employee_session` keeps only what the Agent offers).
-fn with_picks(mut employee: Employee, picks: &serde_json::Map<String, Value>, options: &Value) -> Employee {
+fn with_picks(mut employee: Employee, picks: &Map<String, Value>, options: &Value) -> Employee {
     let offers =
         |offer: &Value, v: &Value| offer["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == *v));
     let picked =

@@ -1,59 +1,12 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
-use janus_base::tr;
 use janus_kernel::records::RecordsDb;
-use janus_model::record::{RecordKind, SoloKind};
+use janus_model::record::RecordKind;
 use janus_model::run::status::MergeState;
 use janus_session::Deleted;
 
 impl Runs {
-    /// What the person is reminded of before a run starts in `project`; they may go ahead
-    /// anyway. A git repository's run starts in its own worktree from `HEAD`, and from the changes
-    /// not committed yet only when the person chooses to bring them (`Preflight::uncommitted`); a
-    /// directory outside git has no worktree, so another run still working there would edit the
-    /// same files.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
-    pub async fn preflight(&self, project: &str) -> Result<Preflight> {
-        let project = self.library.project(project)?;
-        let cwd = PathBuf::from(&project.path);
-        if janus_base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
-            let uncommitted = janus_model::worktrees::uncommitted(&cwd);
-            if uncommitted.is_empty() {
-                return Ok(Preflight::default());
-            }
-            let l = self.k.language();
-            let n = uncommitted.len();
-            let shown = uncommitted.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(l.pick("、", ", "));
-            let more = if n > 5 { tr!(l, " 等 {n} 个文件", " and more, {n} files in all") } else { String::new() };
-            let warnings = vec![tr!(
-                l,
-                "工作目录里有还没提交的改动（{shown}{more}）。任务在单独的副本里进行，可以带上这些改动开始；不带时从最近一次提交开始。",
-                "The working directory has changes not committed yet ({shown}{more}). The run works in its own copy: it can start with these changes, or from the last commit only."
-            )];
-            return Ok(Preflight { warnings, uncommitted });
-        }
-        let l = self.k.language();
-        let warnings = self
-            .sessions
-            .at_work_in(&cwd, l)?
-            .into_iter()
-            .map(|(kind, title)| match kind {
-                RecordKind::Solo(SoloKind::Chat) => tr!(
-                    l,
-                    "这个目录里开着对话「{title}」。这个目录不是 Git 仓库，任务会和对话直接改同一批文件。",
-                    "A chat is open in this directory: “{title}”. It is not a Git repository, so the run and the chat would edit the same files."
-                ),
-                _ => tr!(
-                    l,
-                    "这个目录上有一个正在运行的任务「{title}」。这个目录不是 Git 仓库，两个任务会直接改同一批文件。",
-                    "A run is still working in this directory: “{title}”. It is not a Git repository, so both runs would edit the same files."
-                ),
-            })
-            .collect();
-        Ok(Preflight { warnings, uncommitted: vec![] })
-    }
-
     pub fn launch(self: &Arc<Self>, run: Arc<Run>, phase: Phase) {
         run.hub.driving.set(true);
         let runs = self.clone();

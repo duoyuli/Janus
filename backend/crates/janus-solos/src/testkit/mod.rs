@@ -5,7 +5,6 @@
 //! session as a restart does, and reading the stand-in agent's wake prompts, as flow tests do. Always compiled, used only by tests (`testkit_is_used_only_by_tests`).
 
 use crate::Solos;
-use crate::chat::NewChat;
 use crate::loops::LoopDef;
 use crate::memory::Memories;
 use crate::memory::store::{MemoryDb, MemoryWrite};
@@ -17,6 +16,7 @@ use janus_base::util::now_ms;
 use janus_kernel::Config;
 use janus_kernel::records::RecordsDb;
 use janus_library::Library;
+use janus_model::chat::NewChat;
 use janus_model::memory::MemoryKind;
 use janus_model::pending::LoggedPause;
 use janus_model::record::Actor;
@@ -163,6 +163,13 @@ pub fn write_memory(db: &Db, project: &str, id: &str, title: &str) {
 /// What a session passes `remember` to keep a how-to titled `title`.
 pub fn remember(title: &str) -> Value {
     json!({ "kind": "howto", "title": title, "hook": "跑测试之前先装依赖", "body": "先运行 just setup，再运行 just test。" })
+}
+
+impl Solos {
+    /// Start chat `c` for the person.
+    pub async fn create_chat(self: &Arc<Self>, c: NewChat) -> anyhow::Result<String> {
+        self.start_chat(c, janus_model::record::status::RunOrigin::User)
+    }
 }
 
 /// Start a chat with `employee` and send it `text` once its session is open, as the app does.

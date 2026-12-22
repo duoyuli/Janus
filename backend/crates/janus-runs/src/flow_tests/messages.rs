@@ -443,7 +443,7 @@ async fn a_message_while_the_lead_starts_goes_in() {
     let h = harness("lead-starting-note", &[("lead", false)], json!({}));
     std::fs::write(h.dir.join("fake/start-hold"), "").unwrap();
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_logged(&h, "start held").await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "启动时发的话" }));
     let evs = events(&h.runs, &run);
@@ -762,7 +762,7 @@ async fn pasted_images_reach_the_agent() {
     let shot = base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-message");
     let run = h
         .runs
-        .create_run(NewRun {
+        .enqueue(NewGoal {
             goal: "照着图改".into(),
             project: "ws".into(),
             images: vec![json!({ "data": png, "name": "设计稿.png" })],

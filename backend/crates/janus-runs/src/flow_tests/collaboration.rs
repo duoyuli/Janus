@@ -333,7 +333,7 @@ async fn the_lead_only_manages_once_it_delegates() {
         json!({ "T1": ["fail", "work-fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
     );
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;

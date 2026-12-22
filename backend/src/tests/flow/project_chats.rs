@@ -5,9 +5,9 @@ use super::*;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_library::project::{Project, ProjectInput};
+use janus_model::chat::NewChat;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::who::{One, Who};
-use janus_solos::chat::NewChat;
 use janus_solos::testkit::{chat, remember, with_library_server};
 
 /// A second project, 「笔记」, with a file in it, outside Git. The scripted agent answers
@@ -31,8 +31,7 @@ fn notes(h: &Harness) -> Project {
 /// An Agent itself, started with its first message in a project: it is the one member,
 /// named after the Agent, with no instructions of its own but the whole library through the same
 /// router as an employee; the session works in the project's folder itself, and the message goes to
-/// it as soon as it is open and titles the chat. The lists name the project. The new-chat page says
-/// what a chat there does; deleting the chat leaves the folder as it is.
+/// it as soon as it is open and titles the chat. The lists name the project. Deleting the chat leaves the folder as it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_itself_works_in_a_project() {
     let h = harness("chat-project", &[("lead", false), ("m1", true)], json!({}));
@@ -73,16 +72,6 @@ async fn an_agent_itself_works_in_a_project() {
         (Some(project.id.as_str()), Some("笔记")),
         "the lists name the project"
     );
-    let note = h.app.solos.project_note(&project.id).await.unwrap();
-    assert!(note.line.contains("不是 Git 仓库"), "{}", note.line);
-    assert!(
-        note.warnings.len() == 1 && note.warnings[0].contains("还开着对话「你好」"),
-        "another chat there is pointed out: {:?}",
-        note.warnings
-    );
-    std::fs::write(h.dir.join("repo/draft.md"), "x\n").unwrap();
-    let in_git = h.app.solos.project_note("ws").await.unwrap();
-    assert!(in_git.line.contains("分支") && in_git.line.contains("1 个文件有没提交的改动"), "{}", in_git.line);
 
     // An open chat is deleted as it is, session and all.
     h.app.holding.delete_record(&id).await.unwrap();
@@ -151,7 +140,7 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     agent["options"]["model"] = json!({ "id": "model", "current": "m-a", "options": models });
     h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let labels = |req: &NewChat| -> Vec<String> {
-        let options = h.app.solos.chat_options(req).unwrap();
+        let options = h.app.solos.chat_options(&req.who, &req.controls).unwrap();
         janus_view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()
     };
     let employee = NewChat { who: One::Employee("m1".into()), ..NewChat::default() };

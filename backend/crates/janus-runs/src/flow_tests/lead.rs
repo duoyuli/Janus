@@ -9,11 +9,8 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn questions_left_by_the_lead_go_to_the_person() {
     let h = harness("goal-left", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
-    let run = h
-        .runs
-        .create_run(NewRun { goal: "定个名字".into(), project: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.runs.enqueue(NewGoal { goal: "定个名字".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
@@ -50,11 +47,8 @@ async fn goal_mode_resumes_the_leads_own_session() {
     let h = harness("goal-resume", &[("lead", false), ("m1", true)], json!({ "T1": ["ok", "hold:t1-go"] }));
     // Left over from earlier work: not this run's change.
     std::fs::write(h.repo.join("leftover.txt"), "old\n").unwrap();
-    let run = h
-        .runs
-        .create_run(NewRun { goal: "两步完成".into(), project: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.runs.enqueue(NewGoal { goal: "两步完成".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     let calls = h.dir.join("fake/calls.log");
     let logged = |needle: &'static str| {
         let calls = calls.clone();
@@ -215,7 +209,7 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
     });
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.runs, &run, "goal active", |e| {
         e.iter().any(|e| e.kind.as_str() == "goal.status" && e.data.as_ref().unwrap()["status"] == "active")
     })
@@ -246,7 +240,7 @@ async fn a_silent_lead_is_reported_to_the_person() {
         c.sessions.stall_after = Duration::from_secs(1)
     });
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     let stalls = |e: &[Event], resolved: bool| {
         e.iter()
             .filter(|e| {
@@ -274,7 +268,7 @@ async fn a_lead_that_breaks_off_goes_back_into_its_session() {
     });
     std::fs::write(h.dir.join("fake/lead-exit"), "").unwrap();
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.runs, &run, "the lead reopened", |e| has(e, "lead.failed")).await;
     for _ in 0..100 {
         if h.calls().contains("lead resumed") {
@@ -307,7 +301,7 @@ async fn a_lead_that_only_thinks_before_breaking_off_pauses_the_run() {
     });
     std::fs::write(h.dir.join("fake/lead-thinks-dies"), "").unwrap();
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.runs, &run, "the run paused", |e| has(e, "run.paused")).await;
     let evs = events(&h.runs, &run);
     let failed: Vec<&Event> = evs.iter().filter(|e| e.kind == "lead.failed").collect();
@@ -327,7 +321,7 @@ async fn a_lead_that_refuses_the_goal_stops() {
     let h = harness("lead-refuses", &[("lead", false), ("m1", true)], json!({}));
     std::fs::write(h.dir.join("fake/goal-refuse"), "").unwrap();
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_status(&h.runs, &run, "failed").await;
     let evs = events(&h.runs, &run);
     let failed = evs.iter().find(|e| e.kind == "lead.failed").unwrap();
@@ -348,7 +342,7 @@ async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
     );
     finish_lead(&h);
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_delivered(&h.runs, &run).await;
     let stalls = |e: &[Event]| {
         e.iter().filter(|e| e.kind.as_str() == "lead.stalled" && e.data.as_ref().unwrap()["resolved"] != true).count()
@@ -371,7 +365,7 @@ async fn a_bare_confirmation_keeps_the_report_before_it() {
     std::fs::write(h.dir.join("fake/goal-check-bare"), "").unwrap();
     release(&h, "lead-go", "## 结论\n目标已完成，报告在这里");
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
@@ -393,7 +387,7 @@ async fn a_goal_command_is_carried_on_in_a_turn_of_its_own() {
     h.runs.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     std::fs::write(h.dir.join("fake/goal-command"), "").unwrap();
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.runs, &run, "carried on", |e| {
         e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().unwrap()["channel"] == "followup")
     })

@@ -20,7 +20,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     let run = h
         .app
         .runs
-        .create_run(NewRun { goal: "写一份笔记".into(), project: "ws".into(), ..Default::default() })
+        .enqueue(NewGoal { goal: "写一份笔记".into(), project: "ws".into(), ..Default::default() })
         .await
         .unwrap();
     let calls = h.dir.join("fake/calls.log");
@@ -256,7 +256,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     let run = h
         .app
         .runs
-        .create_run(NewRun { goal: "两步完成".into(), project: "ws".into(), ..Default::default() })
+        .enqueue(NewGoal { goal: "两步完成".into(), project: "ws".into(), ..Default::default() })
         .await
         .unwrap();
     let calls = h.dir.join("fake/calls.log");
@@ -324,12 +324,8 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
         c.runs.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
-    let run = h
-        .app
-        .runs
-        .create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run =
+        h.app.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
     let evs = events(&h.app, &run);
     let next: Vec<String> = evs

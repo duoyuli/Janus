@@ -2,8 +2,8 @@
 //! turns of a conversation, what the person sends while one runs, reopening after a restart.
 
 use super::*;
-use crate::chat::NewChat;
 use crate::testkit::{chat, new_loop, restart};
+use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_session::action::{ActionReply, Refused};
 

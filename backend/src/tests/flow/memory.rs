@@ -266,7 +266,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_project() {
     let cancelled = h
         .app
         .runs
-        .create_run(NewRun { goal: "试试另一条路".into(), project: "ws".into(), ..Default::default() })
+        .enqueue(NewGoal { goal: "试试另一条路".into(), project: "ws".into(), ..Default::default() })
         .await
         .unwrap();
     let (said, err) = tool(&h.app, &cancelled, "lead", "remember", remember("被取消的结论")).await;

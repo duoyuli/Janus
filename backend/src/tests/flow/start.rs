@@ -1,0 +1,113 @@
+//! Starting something (`POST /api/start`, `/api/start/draft`): who does it decides whether it is a
+//! chat or a goal run, and the page is told what it would do first.
+
+use super::*;
+use janus_kernel::records::RecordsDb;
+use janus_library::project::ProjectInput;
+use janus_model::record::{RecordKind, SoloKind};
+
+/// One person is a chat, a team a goal run, a preset by the people it has now; each works in the
+/// project it was started in.
+#[tokio::test(flavor = "multi_thread")]
+async fn who_does_it_decides_what_it_is() {
+    let h = harness("start", &[("lead", false), ("m1", true)], json!({}));
+    let kind_of = |started: &Value| {
+        let row = h.app.k.db.record(started["id"].as_str().unwrap()).unwrap().unwrap();
+        assert_eq!(row.snapshot["project"]["id"], "ws");
+        (row.kind, started["owner"].as_str().unwrap().to_string())
+    };
+    let one = post_ok(&h, "/api/start", json!({ "project": "ws", "who": { "employee": "m1" }, "text": "你好" })).await;
+    assert_eq!(kind_of(&one), (RecordKind::Solo(SoloKind::Chat), "solo".into()));
+    let preset = json!({ "name": "两人", "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] });
+    let preset = post_ok(&h, "/api/setup/presets", preset).await;
+    let several = json!({ "project": "ws", "who": { "preset": preset["id"] }, "text": "两步完成" });
+    let several = post_ok(&h, "/api/start", several).await;
+    assert_eq!(kind_of(&several), (RecordKind::Goal, "run".into()));
+    let temporary = post_ok(&h, "/api/start", json!({ "who": { "agent": "fake" } })).await;
+    let row = h.app.k.db.record(temporary["id"].as_str().unwrap()).unwrap().unwrap();
+    assert_eq!((row.kind, &row.snapshot["project"]), (RecordKind::Solo(SoloKind::Chat), &Value::Null));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What only a team or only one person can take is refused with the other, a team with no project
+/// too, and so is a field this build does not know: nothing starts.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_does_not_go_together_starts_nothing() {
+    let h = harness("start-refused", &[("lead", false), ("m1", true)], json!({}));
+    let team =
+        json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
+    let alone = json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }] } });
+    for (body, why) in [
+        (json!({ "who": team, "text": "做" }), "临时对话只能和一个人聊"),
+        (json!({ "project": "ws", "who": team, "text": " " }), "目标不能为空"),
+        (json!({ "project": "ws", "who": team, "text": "做", "controls": { "mode": "full" } }), "每个人用自己的"),
+        (json!({ "project": "ws", "who": { "employee": "m1" }, "carry": true }), "只有交给团队时"),
+        (json!({ "project": "ws", "who": alone, "text": "做" }), "至少还需要一名成员"),
+        (json!({ "project": "gone", "who": { "employee": "m1" } }), "项目 gone 不存在"),
+        (json!({ "project": "ws", "who": { "employee": "nobody" } }), ""),
+        (json!({ "project": "ws", "who": { "employee": "m1" }, "maxCostUsd": 1 }), "maxCostUsd"),
+    ] {
+        let (status, said) = post(&h.app, "/api/start", body.clone()).await;
+        assert_eq!(status, 400, "{body}");
+        assert!(said.to_string().contains(why), "{why}: {said}");
+    }
+    assert!(h.app.k.db.records(RecordKind::Goal).unwrap().is_empty());
+    assert!(h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The page is told where the work is done and how, the changes there and what else is at work,
+/// for one person and for a team: a team in a repository works in a copy and can bring the
+/// changes, everyone else works in the folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_is_told_what_starting_would_do() {
+    let h = harness("start-draft", &[("lead", false), ("m1", true)], json!({}));
+    let draft = async |body: Value| post_ok(&h, "/api/start/draft?lang=zh", body).await;
+    std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
+    let team =
+        json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
+    let one = json!({ "employee": "m1" });
+
+    let d = draft(json!({ "project": "ws", "who": team })).await;
+    assert_eq!((&d["team"], &d["whoName"], &d["controls"]), (&json!(true), &json!("临时队伍"), &json!([])));
+    assert!(d["place"]["line"].as_str().unwrap().starts_with("在副本里做，交付时合并回"), "{d}");
+    assert_eq!((&d["uncommitted"]["files"], &d["uncommitted"]["canCarry"]), (&json!(1), &json!(true)));
+    assert_eq!(d["problems"], json!([]));
+
+    let d = draft(json!({ "project": "ws", "who": one })).await;
+    assert_eq!((&d["team"], &d["uncommitted"]["canCarry"]), (&json!(false), &json!(false)));
+    assert_eq!(d["place"]["line"], "直接改这个文件夹，不另建副本");
+    assert_eq!(d["controls"][0]["label"], "模式：ask", "the choice of its Agent");
+
+    // Outside Git a team works in the folder too, where a chat is open.
+    let dir = h.dir.join("chats").join("notes");
+    std::fs::create_dir_all(&dir).unwrap();
+    let project = h
+        .app
+        .library
+        .save_project(&ProjectInput {
+            path: Some(dir.to_string_lossy().into()),
+            who: Some(serde_json::from_value(one.clone()).unwrap()),
+            ..ProjectInput::default()
+        })
+        .unwrap();
+    post_ok(&h, "/api/start", json!({ "project": project.id, "who": one, "text": "你好" })).await;
+    let d = draft(json!({ "project": project.id, "who": team })).await;
+    assert!(d["place"]["line"].as_str().unwrap().contains("不是 Git 仓库") && d["place"]["branch"].is_null(), "{d}");
+    assert!(d["warnings"][0].as_str().unwrap().contains("还开着对话「你好」"), "{d}");
+
+    // Nobody named: the project's own, or whom the person last chatted with.
+    assert_eq!(draft(json!({ "project": project.id })).await["who"], one);
+    let d = draft(json!({})).await;
+    assert_eq!((&d["who"], &d["place"]), (&json!({ "agent": "fake" }), &Value::Null));
+
+    // What keeps it from starting is said here, not only on starting it.
+    let gone =
+        json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "x" }] } });
+    let d = draft(json!({ "project": "ws", "who": gone })).await;
+    assert!(d["problems"][0]["text"].as_str().unwrap().contains("已被删除"), "{d}");
+    let alone = json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }] } });
+    let d = draft(json!({ "project": "ws", "who": alone })).await;
+    assert!(d["problems"][0]["text"].as_str().unwrap().contains("至少还需要一名成员"), "{d}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

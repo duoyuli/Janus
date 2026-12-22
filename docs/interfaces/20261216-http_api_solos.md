@@ -2,30 +2,17 @@
 
 > 上级索引：[接口文档](index.md)
 
-本文是对话、值班和项目记忆各自的接口：新建对话和它的会话选项、值班的增删改和开工，项目记忆的读写、历史和整理。对话、值班的会话和整理都是 [Solo](../decisions/20261210-solos_and_session_layer.md)，它们的列表（`GET /api/solos?kind=`）、详情、事件流、操作、删除和导出与目标 Run 是同一份接口，只是路径在 `/api/solos/{id}/…` 下，见 [HTTP API：Run](20261206-http_api_runs.md)；规则见[对话](../domains/20261120-chats.md)、[团队值班](../domains/20261121-loops.md)和[项目记忆](../domains/20261123-project_memory.md)。
+本文是对话、值班和项目记忆各自的接口：对话、值班的增删改和开工，项目记忆的读写、历史和整理。对话、值班的会话和整理都是 [Solo](../decisions/20261210-solos_and_session_layer.md)，它们的列表（`GET /api/solos?kind=`）、详情、事件流、操作、删除和导出与目标 Run 是同一份接口，只是路径在 `/api/solos/{id}/…` 下，见 [HTTP API：Run](20261206-http_api_runs.md)；规则见[对话](../domains/20261120-chats.md)、[值班](../domains/20261121-loops.md)和[项目记忆](../domains/20261123-project_memory.md)。
 
 <a id="chats"></a>
 ## 对话
 
-```http
-POST /api/chats
-Content-Type: application/json
-
-{ "agent": "codex", "project": "~/code/notes", "controls": { "model": "gpt-5.5", "mode": "full-access" }, "text": "把 README 改短", "images": [] }
-```
-
-和谁聊二选一：`agent` 是 Agent 的 id（Agent 本身，不带数字员工的指令），`employee` 是数字员工 id（必须绑定了 Agent）；两个都给或都不给返回 400。`project` 是用户的项目文件夹（`~` 开头按用户主目录展开），对话直接在里面干活，不另建副本；不给时对话在自己的目录里。`controls` 是新对话页上选的会话选项，按选项 id（模型和推理强度也按 Agent 给它们的 id）：会话一打开就用它们，盖过数字员工自己的选择，只对这个对话有效，不改数字员工；Agent 不提供的值不用。`text` 和 `images`（同 `message` 操作）是可选的第一条消息，给了就在会话打开后发出，成为对话的标题（`run.goal`，之前为空；用户先用 `rename` 改过名时不再改）；不给时用户之后用 `message` 操作发送。返回 `{"id": "<对话的 Solo id>"}`，这时会话已经开始打开。对话是 `kind` 为 `chat` 的 Solo：`GET /api/solos/{id}`、事件流、`message` 和 `rename` 等操作、用量账本、[读文件](20261031-http_api.md#run_files_read)和删除都和目标 Run 用同一组接口，只是前缀是 `/api/solos/`；`GET /api/solos?kind=chat` 列出对话。规则见[对话](../domains/20261120-chats.md)。数字员工或 Agent 不存在、没有绑定 Agent、Agent 的运行环境不完整、`project` 不是已有的目录时返回 400，不创建任何东西；对话建好了而第一条消息没有发出时也返回 400，说明对话已经开始。
-
-`POST /api/chats/draft` 收和 `POST /api/chats` 一样的 `employee`、`agent` 和 `controls`，返回 `{"controls": [{id, name, via, current, options, value, label}]}`：这个对话开始时的模型、推理强度、模式等会话选项，和对话里输入框下的控件同一个形状，`current` 是开始时会用的值（选了的、否则数字员工自己的、否则 Agent 的默认值），`value` 是当前选项的名字，`label` 按应用的语言写好（「模型：GPT-5」）。只有一个可选值的选项不列；Agent 还没通过检查时是空列表。
-
-`GET /api/chats/projects` 返回 `{"projects": [{path, name}]}`：新对话页「选项目」菜单里的项目文件夹，先是最近开过对话的项目文件夹（新的在前），再是团队的目录，去掉重复和已经不存在的，最多 6 个；`name` 是同目录团队的名字，没有时是文件夹名。
-
-`GET /api/chats/project?path=<目录>` 返回 `{path, name, line, warnings}`，是选了这个项目文件夹后输入框下面显示的东西，按应用的语言写好：`line` 一行说明对话直接在里面改、Git 分支和有几个文件没提交（不是 Git 仓库时写明），`warnings` 是正在这个文件夹里干活的对话和目标 Run，每个一条，说明会改同一批文件，只是提醒。目录不存在时返回 400。
+和一个人开始对话用 [`POST /api/start`](20261206-http_api_runs.md#start)，开始页显示的东西用 [`POST /api/start/draft`](20261206-http_api_runs.md#start_draft)。对话是 `kind` 为 `chat` 的 Solo：`GET /api/solos/{id}`、事件流、`message` 和 `rename` 等操作、用量账本、[读文件](20261031-http_api.md#run_files_read)和删除都和任务用同一组接口，前缀是 `/api/solos/`；`GET /api/solos?kind=chat` 列出对话。规则见[对话](../domains/20261120-chats.md)。
 
 <a id="loops"></a>
 ## 值班（Loop）
 
-团队的值班见 [团队值班](../domains/20261121-loops.md)。
+见 [值班](../domains/20261121-loops.md)。
 
 `GET /api/loops`（`?team=` 只列一个团队的）按要不要用户看排好：出错了的在最前，然后是干活中，再按下次开工的时刻（没有时刻的排在有时刻的后面），已暂停的在最后，同类按创建的顺序。客户端照这个顺序显示，不自己排。
 

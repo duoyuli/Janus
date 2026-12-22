@@ -10,7 +10,7 @@
 //! and files, `janus_view::api`). `router` merges them, nests the record pages under each owner's
 //! prefix (`records`), and puts the check of who asks (`janus_access::guard`) and the wording
 //! of refusals around them all. What it serves itself meets several parts: the service's meta and
-//! `janus status` (`setup`), a chat's draft (`chats`) and the Artifact pages (`artifacts`).
+//! `janus status` (`setup`), starting a chat or a team's work (`start`) and the Artifact pages (`artifacts`).
 
 use crate::app::App;
 use axum::Router;
@@ -25,8 +25,8 @@ use janus_session::action::Refused;
 use std::sync::Arc;
 
 mod artifacts;
-mod chats;
 mod setup;
+mod start;
 use janus_kernel::records::RecordsDb;
 #[cfg(test)]
 mod access_tests;
@@ -80,7 +80,8 @@ fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn router(app: Arc<App>) -> Router {
     let work = Router::new()
-        .route("/api/chats/draft", post(chats::chat_draft))
+        .route("/api/start", post(start::start))
+        .route("/api/start/draft", post(start::draft))
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))

@@ -3,14 +3,13 @@
 //! it, for goal runs; what a consolidation kept of the person's corrections, for the steward).
 
 use crate::Solos;
-use crate::chat::ChatStart;
 use crate::loops::{LoopDef, LoopState};
 use crate::memory::Memories;
 use crate::solo::Solo;
 use anyhow::{Context, Result, anyhow};
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordRow;
-use janus_model::chat::ChatOpening;
+use janus_model::chat::NewChat;
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
 use janus_model::record::RecordKind;
@@ -19,7 +18,6 @@ use janus_model::record::status::RunOrigin;
 use janus_model::session::SessionKey;
 use janus_model::solo::ops::SoloFacts;
 use janus_model::tools::Tools;
-use janus_model::who::One;
 use janus_ports::{Boxed, Holds, ProjectMemory, SoloStarts};
 use janus_session::action::{RecordAction, Refused};
 use janus_session::converse::Conversant;
@@ -29,15 +27,9 @@ use serde_json::Value;
 use std::sync::Arc;
 
 impl SoloStarts for Solos {
-    fn start_chat(&self, c: ChatOpening, origin: RunOrigin) -> Result<String> {
+    fn start_chat(&self, c: NewChat, origin: RunOrigin) -> Result<String> {
         let solos = self.me.upgrade().context("Janus is stopping")?;
-        let employee = match &c.who {
-            One::Employee(id) => self.library.employee(id)?,
-            One::Agent(id) => self.agent_as_last_chatted(id)?,
-        };
-        let project = self.chat_project(&c.project)?;
-        let start = ChatStart { id: c.id, employee, project, text: c.text, images: c.images };
-        solos.start_chat(start, origin)
+        solos.start_chat(c, origin)
     }
 
     fn loops(&self) -> Result<Vec<LoopGlance>> {

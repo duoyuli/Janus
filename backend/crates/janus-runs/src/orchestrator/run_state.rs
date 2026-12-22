@@ -81,38 +81,6 @@ pub enum Phase {
     Goal { resumed: bool },
 }
 
-/// A goal for a project (`POST /api/runs`). A field this build does not know is refused, so a
-/// client that asks for something no longer done (a cost ceiling) hears so.
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct NewRun {
-    pub goal: String,
-    pub project: String,
-    /// The team that works on it; the one the project's work goes to when left out.
-    #[serde(default)]
-    pub who: Option<janus_model::who::Who>,
-    /// Images pasted with the goal: `[{data (base64), name}]`, see `attachments`.
-    #[serde(default)]
-    pub images: Vec<Value>,
-    /// Optional display-only token reference overriding `Config.run_token_reference`.
-    #[serde(default, rename = "tokenReference")]
-    pub token_reference: Option<i64>,
-    /// Start from the person's uncommitted changes too, not only from their last commit
-    /// (`janus_model::worktrees::carry`); the preflight offers it when there are any.
-    #[serde(default)]
-    pub carry: bool,
-}
-
-/// What the person should know before a run starts in a project (`Runs::preflight`).
-#[derive(Serialize, Default)]
-pub struct Preflight {
-    /// Reminders, each a sentence.
-    pub warnings: Vec<String>,
-    /// The files with changes not committed yet in a Git repository, which the run can start
-    /// from too (`NewRun::carry`); empty outside one.
-    pub uncommitted: Vec<String>,
-}
-
 pub fn release_prompt(lang: janus_base::lang::Lang) -> &'static str {
     lang.pick(
         "人工介入结束。请结合上面的对话，自主完成原来的子任务。",

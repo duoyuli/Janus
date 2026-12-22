@@ -218,24 +218,18 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Before a run starts the person is reminded of the changes not committed in a git repository,
-/// which the run can start from too: then its worktree has them (a tracked file's edit, a new
-/// file) and the person's checkout keeps them as they are. Outside git the person is reminded of
-/// a run still working in the same directory.
+/// A run can start from the person's changes not committed too: its worktree has them (a tracked
+/// file's edit, a new file) and the person's checkout keeps them as they are. Outside git a run
+/// works in the folder itself.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes() {
-    let h = harness("worktree-preflight", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
-    let clean = h.runs.preflight("ws").await.unwrap();
-    assert!(clean.warnings.is_empty() && clean.uncommitted.is_empty(), "a clean checkout needs no reminder");
+async fn a_run_can_bring_the_persons_changes() {
+    let h = harness("worktree-carry", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
     std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
     std::fs::write(h.repo.join("README.md"), "edited\n").unwrap();
-    let dirty = h.runs.preflight("ws").await.unwrap();
-    assert!(dirty.warnings.len() == 1 && dirty.warnings[0].contains("draft.md"), "{:?}", dirty.warnings);
-    assert_eq!(dirty.uncommitted, ["README.md", "draft.md"]);
 
     let carried = h
         .runs
-        .create_run(NewRun { goal: "带上改动".into(), project: "ws".into(), carry: true, ..Default::default() })
+        .enqueue(NewGoal { goal: "带上改动".into(), project: "ws".into(), carry: true, ..Default::default() })
         .await
         .unwrap();
     wait_until(&h.runs, &carried, "created", |e| has(e, "run.created")).await;
@@ -252,9 +246,6 @@ async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes(
     std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     assert_eq!(cwd_of(&h, &run), h.repo.canonicalize().unwrap(), "outside git a run works in place");
-    let outside = h.runs.preflight("ws").await.unwrap();
-    assert!(outside.warnings.len() == 1 && outside.warnings[0].contains("正在运行的任务"), "{:?}", outside.warnings);
-    assert!(outside.uncommitted.is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -269,13 +260,13 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
     };
     let before = count();
     for _ in 0..2 {
-        let bad = NewRun {
+        let bad = NewGoal {
             goal: "带一张坏图".into(),
             project: "ws".into(),
             images: vec![json!({ "data": "not base64!", "name": "x.png" })],
             ..Default::default()
         };
-        assert!(h.runs.create_run(bad).await.is_err());
+        assert!(h.runs.enqueue(bad).await.is_err());
     }
     assert_eq!(count(), before, "git has no worktree left from the failed runs");
     let left: Vec<_> = std::fs::read_dir(h.runs.k.cfg.layout.home().join("work/goals"))

@@ -5,9 +5,9 @@ use super::*;
 use janus_base::lang::Lang;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
+use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_session::action::ActionReply;
-use janus_solos::chat::NewChat;
 use janus_view::Layout;
 
 /// Requests for a run that is not live take turns: two messages sent at once to a delivered run

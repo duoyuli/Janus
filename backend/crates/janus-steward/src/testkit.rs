@@ -15,7 +15,7 @@ use janus_base::layout::Layout;
 use janus_base::pill::{Pill, Tone};
 use janus_kernel::Config;
 use janus_kernel::records::RecordRow;
-use janus_model::chat::ChatOpening;
+use janus_model::chat::NewChat;
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -210,7 +210,7 @@ impl janus_ports::GoalRuns for Nothing {
 }
 
 impl janus_ports::SoloStarts for Nothing {
-    fn start_chat(&self, _: ChatOpening, _: RunOrigin) -> Result<String> {
+    fn start_chat(&self, _: NewChat, _: RunOrigin) -> Result<String> {
         bail!("no chats in this test")
     }
 

@@ -6,19 +6,9 @@
 use super::*;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
+use janus_model::chat::NewChat;
 use janus_model::who::One;
-use janus_solos::chat::NewChat;
 use janus_view::Layout;
-
-/// A client that asks as the app on this Mac asks.
-fn mac(app: &App) -> reqwest::Client {
-    crate::api::as_this_mac(&app.k.cfg.layout)
-}
-
-async fn get(app: &App, path: &str) -> (u16, String) {
-    let r = mac(app).get(format!("http://{}{path}", app.k.cfg.addr)).send().await.unwrap();
-    (r.status().as_u16(), r.text().await.unwrap())
-}
 
 fn q(s: &str) -> String {
     s.bytes()

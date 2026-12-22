@@ -1,17 +1,23 @@
-//! A chat as the parts beside the Solos start one, and what a folder is called.
+//! A chat to start, and what a folder is called.
 
 use crate::who::One;
+use serde_json::{Map, Value};
 
-/// A chat another part starts (`janus_ports::SoloStarts::start_chat`): its id, chosen before it
-/// starts so a draft starts it once; who it is with (an Agent itself with the settings the person
-/// last chatted with it in); the project it works in, by id (empty for a temporary one, in a
-/// directory of its own); its first message.
-pub struct ChatOpening {
+/// A chat to start (`janus_ports::SoloStarts::start_chat`), for the person or the steward: who it
+/// is with; the project it works in, by id (empty for a temporary one, in a directory of its own);
+/// its first message, if there is one, which goes to it as soon as its session is open.
+// @project-doc docs/domains/20261120-chats.md#chat_model
+#[derive(Clone, Debug, Default)]
+pub struct NewChat {
+    /// Chosen before it starts, so a draft starts it once; empty for one made now.
     pub id: String,
     pub who: One,
     pub project: String,
     pub text: String,
-    pub images: Vec<serde_json::Value>,
+    pub images: Vec<Value>,
+    /// The session controls picked for this chat, by control id (the model and the effort by
+    /// theirs): its session opens with them, the digital employee keeps its own.
+    pub controls: Map<String, Value>,
 }
 
 /// What a folder is called where nobody named it: its own name, or the whole path for one

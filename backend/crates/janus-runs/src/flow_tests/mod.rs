@@ -6,7 +6,6 @@
 
 use crate::Runs;
 use crate::board::entries::*;
-use crate::orchestrator::*;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
@@ -14,6 +13,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::log::ev;
 use janus_model::record::status::RecordStatus;
+use janus_model::run::origin::NewGoal;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::SessionKey;
 use janus_session::acp::client::AcpConn;
@@ -230,7 +230,7 @@ async fn lead_resolves_failed_subtasks() {
         json!({ "T1": ["unmet"], "T2": ["ok"], "T3": ["slow", "ok"], "T4": ["ok"] }),
     );
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
@@ -537,7 +537,7 @@ async fn retry_revives_a_failed_subtask_and_its_dependent() {
 async fn pause_keeps_running_status() {
     let h = harness("pause", &[("lead", false), ("m1", false)], json!({}));
     let run =
-        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;

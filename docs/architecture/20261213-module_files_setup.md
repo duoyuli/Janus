@@ -19,7 +19,7 @@
 | `backend/src/lib.rs` | 组合根这个库：`app/`、`api/`、`cli/`、`start.rs` 和组合根的测试（`tests/`：跨几个叶子包的流程测试 `flow/`、数据升级测试 `upgrade/`） |
 | `backend/src/start.rs` | 命令行参数、启动顺序、按固定间隔运行的后台任务（`periodic`），以及交给 `cli/` 的配置命令 |
 | `backend/src/cli/mod.rs` | `janus guide`、`status`、`agent`、`employee`、`steward`：用户自己的 Agent 配置 Janus 的命令，带本机令牌请求正在运行的服务；给 Agent 的说明在 `backend/crates/janus-assets/cli/guide.*.md`，见[命令行](../interfaces/20261205-cli.md) |
-| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并各包的 `routes()`（`router`），把记录页挂在 `/api/runs`、`/api/solos` 两个前缀下并只回答各自的记录（`owned_by`），每个请求先过 `janus-access` 的鉴权（`janus_access::guard::guard`）。自己只留同时用到几个叶子包的路由：`setup`（服务的 meta 和 `janus status`）、`chats`（对话开始前的会话控制项）、`artifacts`（Artifact 的外壳、页面和评论）；没有路由的路径返回 404 |
+| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并各包的 `routes()`（`router`），把记录页挂在 `/api/runs`、`/api/solos` 两个前缀下并只回答各自的记录（`owned_by`），每个请求先过 `janus-access` 的鉴权（`janus_access::guard::guard`）。自己只留同时用到几个叶子包的路由：`setup`（服务的 meta 和 `janus status`）、`start`（开始一个对话或任务，和开始页显示的东西）、`artifacts`（Artifact 的外壳、页面和评论）；没有路由的路径返回 404 |
 | `backend/crates/janus-assets/src/lib.rs` | 编译进 `janus` 的非 Rust 文件：默认数字员工的文件和头像（`EMPLOYEE_FILES`）、Pi 的启动器和扩展（`PI_FILES`）、管家的 sidecar（`sidecar`）、Artifact 的外壳（`artifact_frame`）、`janus guide` 的说明（`cli`）；只有 `janus` 依赖它，改了这些文件只重编它和 `janus`。除了 `janus guide` 的说明，组合根把它们装进 `Kernel::assets`（`app/mod.rs` 的 `ASSETS`，默认数字员工在这里由 `EmployeeSeed::all` 解析一次） |
 | `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `start.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`janus-store` 和 `janus-kernel` 不认领域 |
 | `backend/src/tests/upgrade/` | 用今天的代码读升级后的数据：升级完的库只有服务登记的对象（`data_shape::problems`），行读得成各领域的类型，见[数据升级测试](../operations/20261206-e2e_tests.md#upgrade_tests) |

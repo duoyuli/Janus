@@ -19,7 +19,7 @@
 
 下面各表之外的路径都返回 404。
 
-路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、项目、团队预设，数字员工的头像、文件、分组、绑定、历史版本和统计，项目的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、项目文件夹的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，创建目标 Run 和创建前的提醒在 `backend/crates/janus-runs/src/api.rs`，一条记录的视图、新打开的行、输入框的建议、会话的资源和用量账本、记录的事件流和文件在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），列表、收件箱、删除 Agent（要先问有没有 Run 或 Solo 还占着它）和记录页的读取、操作、删除、导出在 `backend/crates/janus-holding/src/api.rs`（记录页同样挂在两个前缀下），管家的在 `backend/crates/janus-steward/src/api.rs`，全局事件流在 `backend/crates/janus-kernel/src/api.rs`，反馈问题的日志在 `backend/crates/janus-agents/src/api.rs`；同时用到几个叶子包的（服务的 meta 和 `janus status`、对话的草稿、Artifact 的页面）在组合根的 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
+路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、项目、团队预设，数字员工的头像、文件、分组、绑定、历史版本和统计，项目的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、项目文件夹的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，目标 Run 的 MCP 服务在 `backend/crates/janus-runs/src/api.rs`，开始一件事和开始页在服务的 `backend/src/api/start.rs`，一条记录的视图、新打开的行、输入框的建议、会话的资源和用量账本、记录的事件流和文件在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），列表、收件箱、删除 Agent（要先问有没有 Run 或 Solo 还占着它）和记录页的读取、操作、删除、导出在 `backend/crates/janus-holding/src/api.rs`（记录页同样挂在两个前缀下），管家的在 `backend/crates/janus-steward/src/api.rs`，全局事件流在 `backend/crates/janus-kernel/src/api.rs`，反馈问题的日志在 `backend/crates/janus-agents/src/api.rs`；同时用到几个叶子包的（服务的 meta 和 `janus status`、对话的草稿、Artifact 的页面）在组合根的 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
 
 一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
 
@@ -112,12 +112,12 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| POST | `/api/start` | 开始一件事：一个人是对话，团队是任务，见[开始](20261206-http_api_runs.md#start) |
+| POST | `/api/start/draft?lang=` | 开始页显示的东西：在哪做、会话选项、提醒和开始不了的原因，见[开始之前](20261206-http_api_runs.md#start_draft) |
 | GET | `/api/runs?project=&loop=&attention=&cursor=&limit=&lang=` | 目标 Run 列表，从新到旧，一次一页，见[列表](20261206-http_api_runs.md#run_list) |
 | GET | `/api/solos?kind=&attention=&cursor=&limit=&lang=` | 一种 Solo 的列表（`kind` 必填：`chat`、`loop` 或 `consolidation`），翻页同上，见[列表](20261206-http_api_runs.md#run_list) |
 | GET | `/api/runs/projects` | 目标 Run 所在的全部项目（按快照里的 `id`、名称、文件夹，含已移除的），每个带 Run 数、最近一次的创建时间和 `deleted`（项目已移除）；`working` 是现在有东西在干活的项目 id（它的目标排队中、规划中或进行中，或它的值班正在开工），侧栏据此标出：`{"projects": [...], "working": [...]}` |
 | GET | `/api/stream` | 全局事件流，见[全局事件流](20261206-http_api_runs.md#global_stream) |
-| GET | `/api/runs/preflight?project=` | 创建 Run 前要提醒用户的事，见[创建前的提醒](20261206-http_api_runs.md#run_preflight) |
-| POST | `/api/runs` | 创建 Run |
 | DELETE | `/api/runs/{id}`、`/api/solos/{id}` | 删除 Run 或 Solo 和它的全部数据，见[删除](20261206-http_api_runs.md#run_delete) |
 | POST | `/api/prices/sync` | 立即从 models.dev 同步价格，见[模型价格](20261213-usage.md#prices) |
 | GET | `/api/usage?period=&lang=` | 一段时间的用量和设置页显示的用量摘要，见[时间段用量](20261213-usage.md#period_usage) |
@@ -144,9 +144,6 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/chats` | 和一个 Agent 或一名数字员工开始对话，见[对话](20261216-http_api_solos.md#chats) |
-| POST | `/api/chats/draft` | 一个对话开始时的会话选项，见[对话](20261216-http_api_solos.md#chats) |
-| GET | `/api/chats/project?path=` | 在一个项目文件夹里开对话会怎样，见[对话](20261216-http_api_solos.md#chats) |
 | GET | `/api/chats/{id}/proposal?lang=` | <a id="proposed_employees"></a>对话里还没处理的数字员工提议，见[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)：`{proposal, employees}`，`proposal` 是 `employees.proposed` 事件的 `seq`，`employees` 是 `[{n, id, name, desc, group, color, init, displayInitials, lead, prompt, existing, change}]`，`n` 是从 1 开始的编号，`displayInitials` 是头像上的文字（`initials`，没有时取名字的前两个字），`existing` 是新的人同名的已有数字员工的 id；`change` 只有修改已有的人时才有：`{id, was, fields, summary}`，`id` 是要修改的数字员工，`was` 是它现在的样子（已经删除时为 `null`），`fields` 是这次改了的项（`name`、`duty`、`group`、`avatar`、`lead`、`instructions`），`summary` 是按 `?lang=` 写好的说明；`groups` 是 `[{group, title, employees}]`：这一批按设置里列数字员工的分组排好（有名字的分组按名字、未分组的在最后，`janus_library::employee::groups::employee_groups`），`title` 按 `?lang=` 写好，`employees` 是这一组的编号 `n`；没有时返回 `null` |
 | POST | `/api/chats/{id}/proposal` | 保存提议里勾选的人：body 是 `{proposal, picks, edits, agent}`，`picks` 是勾选的编号，`edits` 可选，是用户改过的人（`{"<编号>": {name, desc, group, color, init, lead, prompt}}`，每位整份给出），服务端按提议的规则核对，`agent` 是新的人用的 Agent，可以为空；新的人创建，修改写到所指的数字员工身上（不动它的 Agent、模型和会话控制项）；返回新建和修改了的数字员工，并在对话里记 `employees.created`。`picks` 为空、提议已经处理过、被新的替换，编号不在这一批里，改过的人（包括没有勾选的）不合格，或勾选的修改所指的人已经删除（写明第几位）时返回 400，一个也不保存 |
 | POST | `/api/chats/{id}/proposal/decline` | 不要这一批：body 是 `{proposal}`，在对话里记 `employees.declined`；已经处理过或被替换时返回 400 |

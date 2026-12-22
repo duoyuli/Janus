@@ -49,8 +49,8 @@ pub async fn wait_delivered(app: &impl HasKernel, run: &str) {
 /// subtasks ask for theirs: the orchestration waits for that, not just for the lead's token.
 pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String {
     let runs = h.app().goal_runs();
-    let new = crate::orchestrator::NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() };
-    let run = runs.create_run(new).await.unwrap();
+    let new = janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+    let run = runs.enqueue(new).await.unwrap();
     let open = settle(h.app(), Duration::from_secs(60), || {
         runs.run(&run).is_some_and(|r| r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead))
     })
@@ -86,8 +86,8 @@ pub fn subtask_event(evs: &[Event], kind: &str, subtask: &str) -> bool {
 
 /// The goal run `goal` in project `ws`, made as the person makes one.
 pub async fn new_run(app: &impl GoalServing, goal: &str) -> String {
-    let new = crate::orchestrator::NewRun { goal: goal.into(), project: "ws".into(), ..Default::default() };
-    app.goal_runs().create_run(new).await.unwrap()
+    let new = janus_model::run::origin::NewGoal { goal: goal.into(), project: "ws".into(), ..Default::default() };
+    app.goal_runs().enqueue(new).await.unwrap()
 }
 
 /// Wait until goal run `run` is at work in memory.

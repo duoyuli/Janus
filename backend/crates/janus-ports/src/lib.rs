@@ -12,7 +12,7 @@ use janus_agents::usage::Ledger;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::RecordRow;
-use janus_model::chat::ChatOpening;
+use janus_model::chat::NewChat;
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -96,9 +96,10 @@ pub trait ProjectMemory: Send + Sync {
 /// What the steward asks of the Solos: start a chat, see the projects' Loops, wake one. The Solo
 /// kinds (chats, Loops) answer it.
 pub trait SoloStarts: Send + Sync {
-    /// Start chat `c` for `origin` (the steward's: `RunOrigin::Steward`); its id. With an Agent
-    /// itself, the chat has the model, effort and controls the person last chatted with it in.
-    fn start_chat(&self, c: ChatOpening, origin: RunOrigin) -> Result<String>;
+    /// Start chat `c` for `origin`, the person or the steward; its id. With an Agent itself, the
+    /// chat has the model, effort and controls the person last chatted with it in, under the ones
+    /// picked for it.
+    fn start_chat(&self, c: NewChat, origin: RunOrigin) -> Result<String>;
 
     /// Every project's Loops, each with whether it is awake now.
     fn loops(&self) -> Result<Vec<LoopGlance>>;

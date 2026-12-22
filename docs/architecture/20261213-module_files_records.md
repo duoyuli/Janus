@@ -141,7 +141,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），可以关的里面最闲的一个（`idlest`），以及记下它关了（`session.parked`） |
 | `backend/crates/janus-runs/src/config.rs` | 目标 Run 的时限和上限（`RunsConfig`：失败后重试的等待、同时进行的尝试和 Run 的上限、用量的参考值），由组合根从设置构造 |
 | `backend/crates/janus-runs/src/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
-| `backend/crates/janus-runs/src/api.rs` | 目标 Run 自己的 HTTP 路由：创建（`POST /api/runs`）、创建前的提醒（`/api/runs/preflight`）和会话的 MCP 服务（`/mcp/run/…`），由服务合并；列表、记录页和操作在交汇处 |
+| `backend/crates/janus-runs/src/api.rs` | 目标 Run 自己的 HTTP 路由：会话的 MCP 服务（`/mcp/run/…`），由服务合并；列表、记录页和操作在交汇处 |
 | `backend/crates/janus-runs/src/serve.rs` | 目标 Run 会话的 `janus` 工具（`SessionServers for Runs`）：按席位给出说明和工具列表，调用依次交给项目记忆（经 `ProjectMemory` 端口）、Artifact 和看板（`board_tool`） |
 | `backend/crates/janus-runs/src/ports.rs` | 别的部分经端口 `GoalRuns` 问的目标 Run（`Runs` 实现）：排进团队的队列、最后一次交付的文字、是否暂停、合并回分支的记录；由组合根交给用的一方（值班和整理的 `Solos`、管家的 `StewardPorts`），见[端口](../decisions/20261219-ports_between_packages.md) |
 | `backend/crates/janus-runs/src/orchestrator/lifecycle.rs` | 驱动 Run：开始前的提醒、调度循环、交付，删除时去掉它的 worktree |
@@ -183,5 +183,5 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-holding/src/inbox/mod.rs` | 跨记录的收件箱（`Holding::inbox`：挑出需要关注的记录，经端口 `RecordViews` 问每条的那一份，按用户的推迟和忽略分好，再按团队和 Run 归拢，侧栏和团队页的数字由它来），以及推迟、忽略的记录（`Holding::mark_inbox`） |
 | `backend/crates/janus-holding/src/inbox/marks.rs` | 收件箱条目的推迟和忽略（`InboxMark`、`InboxMarksDb`，`inbox_marks` 表） |
 | `backend/crates/janus-holding/src/inbox/ports.rs` | 管家和记录页经端口 `Records` 问的记录（`Holding` 实现）：在不在内存里、操作规则读到的事实、现在要用户处理什么、状态胶囊、列表的一行、收件箱，以及像页面上的按钮一样做操作；由组合根交给管家的 `StewardPorts` 和记录页的 `Pages` |
-| `backend/crates/janus-model/src/chat.rs` | 对话的记录里存的两项选择（`ChatPlace`）：和谁说（`ChatWith`）、在哪个目录（`ChatDir`）。是基础模块，对话之下的视图和列表也读它；别的部分开的对话（`ChatOpening`，和谁是 `ChatWho`），项目文件夹的名字（`project_name`） |
-| `backend/crates/janus-solos/src/chat/mod.rs` | 和一个 Agent 或一名数字员工的对话：创建对话（`create_chat`，用 `solo/create.rs` 建 Solo）、它的工作目录（自己的目录或用户的项目文件夹）；`projects.rs` 是新对话页的项目文件夹，`propose.rs` 是对话里提议数字员工的工具和提议，见[对话](../domains/20261120-chats.md) |
+| `backend/crates/janus-model/src/chat.rs` | 要开始的一个对话（`NewChat`，用户和管家都用它），和文件夹没起名时怎样称呼（`project_name`） |
+| `backend/crates/janus-solos/src/chat/mod.rs` | 和一个 Agent 或一名数字员工的对话：开始对话（`start_chat`，用 `solo/create.rs` 建 Solo）、它的工作目录（项目的文件夹，临时对话是自己的目录）、开始时的会话选项（`chat_options`）；`propose.rs` 是对话里提议数字员工的工具和提议，见[对话](../domains/20261120-chats.md) |

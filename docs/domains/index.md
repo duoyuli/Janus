@@ -18,13 +18,13 @@
 
 ### 任务与协作
 
-- [Run 生命周期](20261031-run_lifecycle.md)：创建、派发队列、Agent 进程的上限、子任务调度、尝试、结构化结果、验证、重试、交付条件、Run 状态、用户操作和恢复。阅读时机：修改 `create_run`、`execute`、`attempt`、`verify_result`、`deliver`、`action`、`resume_run`，或涉及任何 Run / 子任务状态。
+- [Run 生命周期](20261031-run_lifecycle.md)：创建、派发队列、Agent 进程的上限、子任务调度、尝试、结构化结果、验证、重试、交付条件、Run 状态、用户操作和恢复。阅读时机：修改 `enqueue`、`execute`、`attempt`、`verify_result`、`deliver`、`action`、`resume_run`，或涉及任何 Run / 子任务状态。
 - [Run 的工作目录](20261206-run_workdir.md)：Git 仓库上的 Run 在自己的 worktree 里工作：worktree 里有什么、合并目标、交付时合并回分支、合并不下去时交给负责人、提交和推送、整个 Run 的 diff、删除，以及非 Git 目录上的 Run。阅读时机：修改 `backend/crates/janus-model/src/worktrees/mod.rs`、`backend/crates/janus-runs/src/orchestrator/merge.rs`、`run_changes` 输出，或涉及任务在哪里读写、diff 和 Git。
 - [目标模式与共享看板](20261031-goal_mode.md)：负责人的职责与会话、负责人说明的内容、看板的信息流（含看板推送、同时改同一个文件、负责的文件、拆分提议和独立验证、工作目录里的痕迹）、协作者接入条件、提问转交、审批归属、失败处理和交付。阅读时机：修改 `goal`、`lead_goal`、`goal_collaboration`、`board_*`、`push_board`、`record_edits`、`subtask_detail`、`escalate_open_questions`、`record_changes`、`backend/crates/janus-model/src/run/subtasks.rs`、`backend/crates/janus-model/src/run/traces.rs`，或调整负责人与协作者之间的信息流。
 
 ### 对话
 
-- [对话](20261120-chats.md)：和一个 Agent 或一名数字员工一对一对话：对话是 `kind` 为 `chat` 的 Solo，在新建的工作目录或用户的项目文件夹里，没有看板和交付，会话没了由下一条消息重新打开；应用的对话页。阅读时机：修改 `create_chat`、`SoloKind`、`said_so_far`，或应用的对话页和对话的输入框。
+- [对话](20261120-chats.md)：和一个 Agent 或一名数字员工一对一对话：对话是 `kind` 为 `chat` 的 Solo，在新建的工作目录或用户的项目文件夹里，没有看板和交付，会话没了由下一条消息重新打开；应用的对话页。阅读时机：修改 `start_chat`、`SoloKind`、`said_so_far`，或应用的对话页和对话的输入框。
 
 ### 团队值班与记忆
 

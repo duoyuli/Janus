@@ -144,3 +144,26 @@ pub(super) fn act(h: &Harness, run: &str, a: Value) {
         (None, None) => panic!("{run} is not live"),
     }
 }
+
+/// A client that asks as the app on this Mac asks.
+pub(super) fn mac(app: &App) -> reqwest::Client {
+    crate::api::as_this_mac(&app.k.cfg.layout)
+}
+
+pub(super) async fn get(app: &App, path: &str) -> (u16, String) {
+    let r = mac(app).get(format!("http://{}{path}", app.k.cfg.addr)).send().await.unwrap();
+    (r.status().as_u16(), r.text().await.unwrap())
+}
+
+/// POST `body` to `path` of the served app, as the Mac app does: the status and the answer.
+pub(super) async fn post(app: &App, path: &str, body: Value) -> (u16, Value) {
+    let r = mac(app).post(format!("http://{}{path}", app.k.cfg.addr)).json(&body).send().await.unwrap();
+    (r.status().as_u16(), r.json().await.unwrap())
+}
+
+/// `post`, answered with success.
+pub(super) async fn post_ok(h: &Harness, path: &str, body: Value) -> Value {
+    let (status, said) = post(&h.app, path, body.clone()).await;
+    assert_eq!(status, 200, "{path} {body}: {said}");
+    said
+}

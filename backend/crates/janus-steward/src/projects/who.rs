@@ -2,7 +2,6 @@
 //! employee, an Agent or a team preset, each by its id or its name; and what each is called.
 
 use super::*;
-use janus_kernel::records::chats::ChatsDb;
 
 /// The only one of `named` (things called `what`, each with its id), or an error saying there is
 /// none, or which there are.
@@ -68,19 +67,9 @@ impl Steward {
         Ok(who)
     }
 
-    /// Who a temporary chat is with unless someone is named: the Agent the person chatted with
-    /// last, else the first Agent that can run.
+    /// Who a temporary chat is with unless someone is named (`Sessions::temporary_who`).
     pub(crate) fn temporary_who(&self) -> Result<One> {
-        if let Some(agent) = self.k.db.last_chat_agent()?.filter(|a| self.sessions.spec_for(a).is_ok()) {
-            return Ok(One::Agent(agent));
-        }
-        self.k
-            .db
-            .list::<Agent>()?
-            .into_iter()
-            .find(|a| self.sessions.spec_for(&a.id).is_ok())
-            .map(|a| One::Agent(a.id))
-            .context("还没有能用的 Agent：请用户先在设置里添加一个")
+        self.sessions.temporary_who()?.context("还没有能用的 Agent：请用户先在设置里添加一个")
     }
 
     /// Whether the steward may start work in project `project` (its id, empty for none) and move on

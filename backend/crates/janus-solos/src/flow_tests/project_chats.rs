@@ -1,7 +1,7 @@
 //! Chats with an Agent itself and chats in a project (`NewChat::who`, `NewChat::project`, docs/domains/20261120-chats.md): what a chat needs to start.
 
 use super::*;
-use crate::chat::NewChat;
+use janus_model::chat::NewChat;
 use janus_model::who::One;
 
 /// A chat names a digital employee or an Agent that is there, and a project whose folder is; otherwise
@@ -34,12 +34,13 @@ async fn a_chat_offers_the_effort_of_the_model_it_takes() {
     agent["options"]["model"] = json!({ "id": "model", "current": "plain", "options": models });
     agent["options"]["effortByModel"] = json!({ "plain": null, "deep": deep });
     h.solos.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
-    let chat = |picks: Value| NewChat {
+    let chat = |picks: &Value| NewChat {
         who: One::Agent("fake".into()),
-        controls: serde_json::from_value(picks).unwrap(),
+        controls: serde_json::from_value(picks.clone()).unwrap(),
         ..NewChat::default()
     };
-    let effort = |picks: Value| h.solos.chat_options(&chat(picks)).unwrap()["effort"].clone();
+    let effort =
+        |picks: Value| h.solos.chat_options(&chat(&picks).who, &chat(&picks).controls).unwrap()["effort"].clone();
     assert_eq!(effort(json!({})), Value::Null, "the default model has no levels");
     assert_eq!(effort(json!({ "model": "deep" }))["options"], deep["options"], "the picked model's levels");
     assert_eq!(effort(json!({ "model": "deep", "effort": "max" }))["current"], "max");
