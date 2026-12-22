@@ -99,7 +99,11 @@ package final class Tour {
             guard let run = store.run else { return }
             // Whoever critiques the work, beside the conversation; otherwise the conversation alone, which
             // ends with what waits on the person (the question, the delivery's card).
-            if s.id == .work, let working = await until({ run.shown.orderedSubtasks.last }) {
+            // In this frame others are done and the critique is at work; in the one before nothing is done.
+            if s.id == .work, let working = await until({
+                let subtasks = run.shown.orderedSubtasks
+                return subtasks.contains { $0.status == .succeeded } ? subtasks.first { $0.status == .running } : nil
+            }) {
                 run.panel = .subtask(working.id)
             } else {
                 run.panel = nil

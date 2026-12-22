@@ -29,6 +29,8 @@ from screenshots import BASE, TEXTS, Stage, each_language, steward_setup  # noqa
 from lib import ROOT, Failure, say, wait  # noqa: E402
 
 PROJECT = "ledger"
+# The server's program in an installed app.
+INSTALLED = "/Applications/Janus.app/Contents/MacOS/janus-server"
 # What was said in Claude Code, what the person asks the steward, and the follow-up it notes for
 # the ledger project: the same work as the ledger's goal in the screenshots.
 STEWARD = {
@@ -89,6 +91,17 @@ def run_pages(run, *tabs):
     return [[f"open run:{run}", "page talk"], ["page plan"]] + [["page subtask:" + t] for t in tabs] + [["page talk"]]
 
 
+def anywhere(path):
+    """The recording ships with the app: this machine's paths in it become those of an installed one."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    text = text.replace(os.path.join(ROOT, "backend", "target", "debug", "janus"), INSTALLED)
+    if ROOT in text:
+        raise Failure(f"录像里还有这台电脑上的路径：{ROOT}")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace(os.path.expanduser("~"), "/Users/me"))
+
+
 def record(s, out):
     t = s.t
     s.history()
@@ -137,6 +150,7 @@ def record(s, out):
     app.do(f"tour-save {path} {row['id']} {run}")
     if not os.path.exists(path):
         raise Failure(f"应用没有写出 {path}")
+    anywhere(path)
     size = os.path.getsize(path)
     with open(path) as f:
         frames = [fr["name"] for fr in json.load(f)["frames"]]
