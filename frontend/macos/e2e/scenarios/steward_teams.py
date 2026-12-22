@@ -197,6 +197,8 @@ def run(ctx, c):
     said = next(m["text"] for m in server()["messages"] if m["id"] == reply["id"])
     c("已经派出，不是草稿" in said and "已经在这个项目里交给过团队了" in said, f"管家得知已经派出，第二次没有再派（{said[:60]}）")
     shot(ctx, c, "steward-auto-sent", "应用：直接派出后的对话画出来了（steward-auto-sent.png）", "open steward", "steward-tab")
+    # One still being set up cannot be stopped yet.
+    wait(lambda: ctx.run(new[0]["id"]).status() != "starting", "直接派出的任务开工", 30)
     press(ctx, "steward-undo " + k["id"], "POST", f"/api/steward/activity/{k['id']}/undo")
     wait(lambda: ctx.run(new[0]["id"]).status() == "cancelled", "停下直接派出的任务", 30)
     st = same_view(ctx, "应用写着已停止", mark, *page(""), want=lambda k: k[0]["undone"])
