@@ -182,8 +182,8 @@ private struct StewardModelForm: View {
             }
             .rowGround()
         }
-        .onAppear(perform: reset)
-        .onChange(of: setup) { if !saving, !dirty { reset() } }
+        .onAppear { reset(setup) }
+        .onChange(of: setup) { if !saving, !dirty { reset(setup) } }
     }
 
     /// How the last try went, or the one under way with its seconds, so the person sees how fast the
@@ -204,11 +204,14 @@ private struct StewardModelForm: View {
         $saving.run {
             var body: JSON = ["api": JSON(api), "baseUrl": JSON(baseUrl), "model": JSON(model)]
             if !key.isEmpty { body["key"] = JSON(key) }
-            if await steward.saveStewardSettings(body) { reset() }
+            guard await steward.saveStewardSettings(body) else { return }
+            key = ""
+            // As read again after the save: `setup` here is still what it was before.
+            if let now = steward.view?["setup"] { reset(now) }
         }
     }
 
-    private func reset() {
+    private func reset(_ setup: JSON) {
         api = setup["api"].str
         baseUrl = setup["baseUrl"].str
         model = setup["model"].str
