@@ -889,12 +889,15 @@ impl Runs {
                 run.hub.st.lock().unwrap().lead_ready(report);
             }
             run.wake.notify_one();
-            // What comes before the delivery goes on the board, which the scheduler works through.
-            if !run.hub.driving.active()
-                && !self.deliver_once_sound(run)
-                && let (Some(runs), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id))
-            {
-                runs.ensure_driver(&run);
+            // The run is this turn's until it is delivered, or a scheduler has what comes before that
+            // on the board. One that is at work already takes the round there itself.
+            if run.hub.driving.claim() {
+                let delivered = self.deliver_once_sound(run);
+                match (self.me.upgrade(), self.run(&run.hub.id)) {
+                    (Some(runs), Some(run)) if delivered => runs.driver_ended(&run, Ok(())),
+                    (Some(runs), Some(run)) => runs.launch(run, Phase::Execute),
+                    _ => run.hub.driving.set(false),
+                }
             }
         } else if !run.hub.driving.active() {
             self.lead_turn_idle(run);

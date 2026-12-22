@@ -25,11 +25,15 @@ impl Runs {
     /// A driver of `run` returned `result`: the run is free for the next one.
     pub fn driver_ended(self: &Arc<Self>, run: &Arc<Run>, result: Result<()>) {
         run.hub.driving.set(false);
-        // Work handed out while this driver was on its way out found it still alive, so
-        // `ensure_driver` left it to this one, which had already decided it was done: start a
-        // driver for it now. A driver that returns leaves nothing runnable that it saw.
-        if result.is_ok() && run.runnable(&run.hub.st.lock().unwrap()) {
-            self.ensure_driver(run);
+        // Work handed out while this driver was on its way out, or a report the lead wrote, found it
+        // still alive and was left to this one, which had already decided it was done: start a
+        // driver for it now. A driver that returns leaves nothing of either that it saw.
+        let left = || {
+            let st = run.hub.st.lock().unwrap();
+            !st.cancelled() && (run.runnable(&st) || matches!(st.lead.phase(), LeadPhase::Ready(_)))
+        };
+        if result.is_ok() && left() && run.hub.driving.claim() {
+            self.launch(run.clone(), Phase::Execute);
         }
         if let Err(err) = result
             && err.downcast_ref::<Cancelled>().is_none()

@@ -950,3 +950,35 @@ async fn a_lead_out_of_quota_while_fixing_is_waited_for() {
     assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec![], Some(2)), "{d}");
     over(&h, &run);
 }
+
+/// A turn of the lead's after a delivery ends just as something else wants the scheduler back (the
+/// team changed, a quota settled): only one of them takes the round to its delivery.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_after_delivery_has_one_driver() {
+    let (h, run) = changed("critique-one-driver", THREE, json!({})).await;
+    wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
+    let r = h.runs.run(&run).unwrap();
+    r.hub.driving.idle().await;
+    for n in 0..5 {
+        std::fs::write(r.hub.workdir.join("later.md"), format!("{n}\n")).unwrap();
+        let (runs, live) = (h.runs.clone(), r.clone());
+        let turn = std::thread::spawn({
+            let on = tokio::runtime::Handle::current();
+            move || {
+                let _on = on.enter();
+                runs.turn_after_delivery(&live, "## 结论\n又改了", false)
+            }
+        });
+        while !turn.is_finished() {
+            h.runs.ensure_driver(&r);
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        turn.join().unwrap();
+        wait_deliveries(&h, &run, n + 2).await;
+        r.hub.driving.idle().await;
+    }
+    let evs = events(&h.runs, &run);
+    assert_eq!((count(&evs, "critique.opened"), count(&evs, "run.delivered")), (6, 6));
+    over(&h, &run);
+}
