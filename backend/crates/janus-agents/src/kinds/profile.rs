@@ -95,6 +95,13 @@ pub struct Profile {
     /// another model or effort (`configure_session`). Off for one that was not tried.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
     pub loads_with_options: bool,
+    /// A loaded session is told of the skills it is given now: one added, changed or taken out since
+    /// it ran. Off for one that takes them when it is made (Codex), or was not tried.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#load_library
+    pub loads_new_skills: bool,
+    /// A loaded session is told of the library's servers it is given now. Off for one that keeps what
+    /// it was told of the router (Claude Code), or was not tried.
+    pub loads_new_servers: bool,
     /// When a session reaches HTTP MCP servers, the board's and the library router's.
     pub http_mcp: HttpMcp,
 

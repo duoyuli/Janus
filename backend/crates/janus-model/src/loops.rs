@@ -58,7 +58,8 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What of how the one who watches a Loop works the person changed since its session was set up.
+    /// What of how the one who watches a Loop works changed since its session was set up: how the
+    /// person set them up, and what of the library is theirs.
     pub enum WatcherSetting {
         Agent = "agent",
         Model = "model",
@@ -69,6 +70,10 @@ wire_enum! {
         Instructions = "instructions",
         /// The custom prompt of the Agent it runs on.
         AgentPrompt = "agentPrompt",
+        /// The library's skills.
+        Skills = "skills",
+        /// The library's MCP servers.
+        Servers = "servers",
     }
 }
 
@@ -81,11 +86,31 @@ impl WatcherSetting {
             WatcherSetting::Session => l.pick("权限和会话选项", "permissions and session options"),
             WatcherSetting::Instructions => l.pick("指令", "instructions"),
             WatcherSetting::AgentPrompt => l.pick("Agent 的自定义提示词", "Agent's custom prompt"),
+            WatcherSetting::Skills => l.pick("Skill", "skills"),
+            WatcherSetting::Servers => l.pick("MCP 服务器", "MCP servers"),
         }
     }
 
-    fn list(settings: &[WatcherSetting], l: Lang) -> String {
-        settings.iter().map(|s| s.words(l)).collect::<Vec<_>>().join(l.list_sep())
+    /// Whether it comes from the library, not from how the person set them up.
+    fn of_library(self) -> bool {
+        matches!(self, WatcherSetting::Skills | WatcherSetting::Servers)
+    }
+
+    /// That these changed for `name`, as a session's line begins.
+    fn changed(settings: &[WatcherSetting], name: &str, l: Lang) -> String {
+        let (library, own): (Vec<_>, Vec<_>) = settings.iter().partition(|s| s.of_library());
+        let list = |s: Vec<&WatcherSetting>| s.iter().map(|s| s.words(l)).collect::<Vec<_>>().join(l.list_sep());
+        let (own, library) = (list(own), list(library));
+        let set = tr!(l, "{name} 的设置改过（{own}）", "{name}'s settings changed ({own})");
+        match (own.is_empty(), library.is_empty()) {
+            (false, true) => set,
+            (true, _) => {
+                tr!(l, "资源库里给 {name} 用的变了（{library}）", "The library changed for {name} ({library})")
+            }
+            (false, false) => {
+                tr!(l, "{set}，资源库里给这位用的也变了（{library}）", "{set}, and so did the library ({library})")
+            }
+        }
     }
 }
 
@@ -97,7 +122,7 @@ pub enum HandedOverFor {
     Watcher,
     /// What it finds goes to another kind of who: nobody, one person, a team.
     Dispatches,
-    /// The one who watches was set up another way.
+    /// The one who watches was set up another way, or has other things from the library.
     Settings(Vec<WatcherSetting>),
 }
 
@@ -128,12 +153,8 @@ impl HandedOver {
                 )
                 .into(),
             HandedOverFor::Settings(changed) => {
-                let what = WatcherSetting::list(changed, l);
-                tr!(
-                    l,
-                    "{name} 的设置改过（{what}），用新的会话，带上之前的对话",
-                    "{name}'s settings changed ({what}): a new session, told what was said before"
-                )
+                let changed = WatcherSetting::changed(changed, name, l);
+                tr!(l, "{changed}，用新的会话，带上之前的对话", "{changed}: a new session, told what was said before")
             }
         }
     }
@@ -147,8 +168,8 @@ impl HandedOver {
     }
 }
 
-/// The one who watches a Loop was set to another model or effort, which its session goes on with
-/// (`loop.retuned`).
+/// The one who watches a Loop was set to another model or effort, or has other things from the
+/// library, which its session goes on with (`loop.retuned`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Retuned {
@@ -159,12 +180,8 @@ pub struct Retuned {
 
 impl Retuned {
     pub fn text(&self, l: Lang) -> String {
-        let (name, what) = (&self.name, WatcherSetting::list(&self.changed, l));
-        tr!(
-            l,
-            "{name} 的设置改过（{what}），接着原来的会话用新的",
-            "{name}'s settings changed ({what}): the same session goes on with them"
-        )
+        let changed = WatcherSetting::changed(&self.changed, &self.name, l);
+        tr!(l, "{changed}，接着原来的会话用新的", "{changed}: the same session goes on with them")
     }
 
     pub fn event(&self) -> Ev {

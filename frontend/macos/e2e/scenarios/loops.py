@@ -7,9 +7,16 @@ from lib import Failure, Mcp, wait
 from scenarios import listed, scenario
 
 
-@scenario("loops")
+@scenario("loops", own=True)
 def loops(ctx, c):
-    """项目的值班：谁来值班、发现要改的交给谁都要选；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒；给值班的人换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；删除；删除项目时它的值班和派出的任务一起删除；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
+    """项目的值班：谁来值班、发现要改的交给谁都要选；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒；给值班的人换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；资源库里加了 Skill 也一样；删除；删除项目时它的值班和派出的任务一起删除；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
+    # A server of its own: a session opens again when the library changes, which the scenarios on the
+    # shared one do to theirs.
+    with ctx.private("loops") as ctx:
+        watch(ctx, c)
+
+
+def watch(ctx, c):
     t = ctx.team("loops", members=("m1",))
     ws = t.project["id"]
     preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5")
@@ -196,6 +203,19 @@ def loops(ctx, c):
     c(len(said) == 1 and not kinds("loop.handed_over") and line == "↪ Janus：loops m1 的设置改过（模型），接着原来的会话用新的",
       f"会话里写一行说明为什么换了（{line}）")
     ctx.ui(c, run, lambda r, s: any(row["id"] == said[-1]["seq"] for row in r["conversation"]["rows"]), "值班的会话里画出这一行说明")
+
+    # A skill added to the library: the next wake has it, in the same session.
+    ctx.api("POST", "/api/library/skills", {"name": "issue-triage", "description": "分拣 issue 的写法", "content": "先看标签。"})
+    mark = last_seq()
+    ctx.api("POST", f"/api/loops/{loop_id}/wake", {})
+    wake_for("manual", mark, "资源库加了 Skill 之后开工")
+    now = [e["data"] for e in kinds("member.status") if e["seq"] > mark and e["data"].get("session")]
+    c(len(now) == 1 and now[0]["session"] == opened[-1] and "issue-triage" in [r["name"] for r in now[0]["config"]["resources"]],
+      "资源库里加了 Skill，下一次开工接着原来的会话用上它")
+    said = kinds("loop.retuned")
+    line = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["lines"][str(said[-1]["seq"])]["text"]
+    c(len(said) == 2 and not kinds("loop.handed_over") and line == "↪ Janus：资源库里给 loops m1 用的变了（Skill），接着原来的会话用新的",
+      f"会话里写明是资源库变了（{line}）")
 
     # The run it dispatched ends: the Loop wakes to judge it, told how it ended.
     mark = last_seq()

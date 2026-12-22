@@ -784,17 +784,22 @@ fn a_loops_changed_watcher_reads_in_the_readers_language() {
     let first = log.events.len() as i64 + 1;
     log.add(handed(HandedOverFor::Settings(vec![WatcherSetting::Agent, WatcherSetting::Instructions])));
     log.add(said(Retuned { by: by.clone(), name: name.clone(), changed }.event()));
+    let both = vec![WatcherSetting::Model, WatcherSetting::Skills, WatcherSetting::Servers];
+    log.add(said(Retuned { by: by.clone(), name: name.clone(), changed: vec![WatcherSetting::Skills] }.event()));
+    log.add(handed(HandedOverFor::Settings(both)));
     log.add(handed(HandedOverFor::Watcher));
     log.add(handed(HandedOverFor::Dispatches));
     log.add(ev("loop.handed_over").actor("user").text("改由 李雷 值班").data(json!({ "name": "李雷" })));
 
     let (zh, en) = (log.view(), log.view_in(Lang::En, true, &json!({})));
-    let read = |v: &RecordView| (first..first + 5).map(|seq| note_of(v, seq)).collect::<Vec<_>>();
+    let read = |v: &RecordView| (first..first + 7).map(|seq| note_of(v, seq)).collect::<Vec<_>>();
     assert_eq!(
         read(&zh),
         [
             "↪ Janus：李雷 的设置改过（Agent、指令），用新的会话，带上之前的对话",
             "↪ Janus：李雷 的设置改过（模型、推理强度），接着原来的会话用新的",
+            "↪ Janus：资源库里给 李雷 用的变了（Skill），接着原来的会话用新的",
+            "↪ Janus：李雷 的设置改过（模型），资源库里给这位用的也变了（Skill、MCP 服务器），用新的会话，带上之前的对话",
             "↪ 你：改由 李雷 值班，用新的会话，带上之前的对话",
             "↪ 你：改了发现之后交给谁，用新的会话，带上之前的对话",
             "↪ 你：改由 李雷 值班",
@@ -805,6 +810,8 @@ fn a_loops_changed_watcher_reads_in_the_readers_language() {
         [
             "↪ Janus: 李雷's settings changed (Agent, instructions): a new session, told what was said before",
             "↪ Janus: 李雷's settings changed (model, effort): the same session goes on with them",
+            "↪ Janus: The library changed for 李雷 (skills): the same session goes on with them",
+            "↪ Janus: 李雷's settings changed (model), and so did the library (skills, MCP servers): a new session, told what was said before",
             "↪ You: 李雷 watches from now on, in a new session told what was said before",
             "↪ You: Who gets what it finds changed: a new session, told what was said before",
             "↪ You: 改由 李雷 值班",

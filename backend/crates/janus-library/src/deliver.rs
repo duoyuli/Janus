@@ -25,7 +25,8 @@ pub const MCP_ROUTER: &str = "janus-tools";
 /// Copy a member's skills into its bundle, under `janus-skills/.skills/`, hidden from the agent's
 /// own scan; `janus-skills` is the catalog of them (`skill_router`). The session's prompt so gets
 /// one description however many skills the library holds, in the run's language (`lang`). A member
-/// with no skill gets no bundle.
+/// with no skill gets no bundle. One it had is replaced whole, and stays as it was when the new one
+/// cannot be made.
 // @project-doc docs/domains/20261116-resource_library.md#skill_router
 pub fn bundle(
     store: &Path,
@@ -37,13 +38,47 @@ pub fn bundle(
 ) -> Result<()> {
     let routed: Vec<&Resource> = skills(items).collect();
     if routed.is_empty() {
-        return Ok(());
+        return clear(dir);
     }
+    // Made where it stays: the catalog names each skill by its full path.
+    let before = dir.with_extension("before");
+    clear(&before)?;
+    let had = dir.is_dir();
+    if had {
+        std::fs::rename(dir, &before)?;
+    }
+    if let Err(err) = fill(store, kind, &routed, uses, dir, lang) {
+        clear(dir)?;
+        if had {
+            std::fs::rename(&before, dir)?;
+        }
+        return Err(err);
+    }
+    clear(&before)
+}
+
+/// Remove folder `dir`, if it is there.
+fn clear(dir: &Path) -> Result<()> {
+    match std::fs::remove_dir_all(dir) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Write the bundle of `routed` into `dir`.
+fn fill(
+    store: &Path,
+    kind: AgentKind,
+    routed: &[&Resource],
+    uses: &HashMap<String, u64>,
+    dir: &Path,
+    lang: Lang,
+) -> Result<()> {
     let router = dir.join(kind.profile().skills_dir).join(SKILL_ROUTER);
-    for item in &routed {
+    for item in routed {
         place_skill(store, item, &router.join(".skills").join(&item.name))?;
     }
-    crate::skill::router::write(&router, &routed, uses, lang)?;
+    crate::skill::router::write(&router, routed, uses, lang)?;
     if kind.profile().bundle_is_plugin {
         let manifest = dir.join(".claude-plugin").join("plugin.json");
         std::fs::create_dir_all(manifest.parent().unwrap())?;
@@ -236,6 +271,20 @@ mod tests {
         assert!(copy.is_file());
         std::fs::write(&copy, "changed").unwrap();
         assert!(std::fs::read_to_string(store.join(&rev).join("SKILL.md")).unwrap().contains("original"));
+        // Made again, it holds what is given now; one that cannot be made leaves the one before.
+        let again = |list: &[Resource]| bundle(&store, AgentKind::Claude, list, &HashMap::new(), &claude, Lang::Zh);
+        let kept = |name: &str| claude.join("skills/janus-skills/.skills").join(name).join("SKILL.md").is_file();
+        again(&list[1..]).unwrap();
+        assert!(!kept("pdf") && kept("docx"));
+        let catalog = std::fs::read_to_string(claude.join("skills/janus-skills/SKILL.md")).unwrap();
+        let named = claude.join("skills/janus-skills/.skills");
+        assert!(catalog.contains(&*named.to_string_lossy()), "where the skills are now: {catalog}");
+        let mut lost = skill("lost");
+        lost.revision = "gone".into();
+        assert!(again(&[skill("pdf"), lost]).unwrap_err().to_string().contains("资源库中缺少 Skill 内容"));
+        assert!(!kept("pdf") && kept("docx") && !claude.with_extension("before").exists());
+        again(&[]).unwrap();
+        assert!(!claude.exists());
         let empty = root.join("empty");
         bundle(&store, AgentKind::Codex, &items()[1..], &HashMap::new(), &empty, Lang::Zh).unwrap();
         assert!(!empty.exists());

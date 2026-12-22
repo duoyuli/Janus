@@ -1,5 +1,5 @@
-//! A Loop handed over: someone else watches from now on, the one who does was set up another way, or
-//! what it dispatches changed. A session is told how it works, and given its tools, when it opens, so
+//! A Loop handed over: someone else watches from now on, the one who does was set up another way or
+//! has other things from the library, or what it dispatches changed. A session is told how it works, and given its tools, when it opens, so
 //! the open one is finished and the next wake opens a new one, which is told what was said before.
 
 use super::Wake;
@@ -10,12 +10,14 @@ use janus_kernel::records::solos::SolosDb;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_library::loops::LoopDef;
+use janus_library::{Resource, ResourceKind};
 use janus_model::loops::{HandedOver, HandedOverFor, Retuned, WatcherSetting};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::who::One;
 use janus_session::converse::last_lead_session;
 use janus_session::{Member, RecordSnapshot};
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 impl Solos {
@@ -71,8 +73,8 @@ impl Solos {
         })
     }
 
-    /// Whether the session of Loop `def` is to open again before what comes next: who watches, or how
-    /// they are set up, changed since it opened. One who cannot be set up any more counts too: it is
+    /// Whether the session of Loop `def` is to open again before what comes next: who watches, how
+    /// they are set up, or what they have from the library changed since it opened. One who cannot be set up any more counts too: it is
     /// refused when it opens, not gone on with as it was.
     pub(super) fn watcher_outdated(&self, def: &LoopDef) -> Result<bool> {
         let row = self.k.db.record(&def.solo)?.context("值班的会话不存在")?;
@@ -80,21 +82,30 @@ impl Solos {
     }
 
     /// The session of Loop `def`, `row`'s, is about to open: with the one who watches as they are set
-    /// up now. Changed only in what the Agent switches a loaded session to (model, effort), it goes
-    /// on; else a new one is told what was said before. The person's merging digital employees
+    /// up now and what the library has for them. Changed only in what the Agent takes up in a loaded
+    /// session, it goes on; else a new one is told what was said before. The person's merging digital employees
     /// changes who watches and not the session: it changes here too.
     // @project-doc docs/domains/20261121-loops.md#watcher_settings
     pub(super) fn follow_watcher(&self, def: &LoopDef, row: &mut RecordRow) -> Result<()> {
         let was = stored_watcher(row)?;
         let Some(Now { member, what }) = self.watcher_now(def, &was)? else { return Ok(()) };
-        let (kind, name) = (member.kind, member.name.clone());
-        let switches = |s: &WatcherSetting| match s {
+        let name = member.name.clone();
+        let profile = member.kind.profile();
+        let takes_up = |s: &WatcherSetting| match s {
             // Going back to the Agent's own choice is not something a session is told.
-            WatcherSetting::Model => !member.model.is_empty(),
-            WatcherSetting::Effort => !member.effort.is_empty(),
-            _ => false,
+            WatcherSetting::Model => profile.loads_with_options && !member.model.is_empty(),
+            WatcherSetting::Effort => profile.loads_with_options && !member.effort.is_empty(),
+            // Nor that there is no skill any more.
+            WatcherSetting::Skills => {
+                profile.loads_new_skills && member.resources.iter().any(|i| i.kind() == ResourceKind::Skill)
+            }
+            WatcherSetting::Servers => profile.loads_new_servers,
+            WatcherSetting::Agent
+            | WatcherSetting::Session
+            | WatcherSetting::Instructions
+            | WatcherSetting::AgentPrompt => false,
         };
-        let goes_on = |changed: &[WatcherSetting]| kind.profile().loads_with_options && changed.iter().all(switches);
+        let goes_on = |changed: &[WatcherSetting]| changed.iter().all(takes_up);
         let by = def.by.clone();
         let said = match what {
             What::Same => None,
@@ -117,7 +128,7 @@ impl Solos {
     }
 
     /// Who watches Loop `def` now, when that is not `was`, whom its session was set up with, any
-    /// more; None when nothing about how they work changed since. Compared with the digital employee
+    /// more; None when nothing about how they work, or in the library, changed since. Compared with the digital employee
     /// as `was` was made from it, not with `was` itself: an Agent out of quota put `was` on its
     /// stand-in, which the person did not set and which stays until they change something.
     fn watcher_now(&self, def: &LoopDef, was: &Member) -> Result<Option<Now>> {
@@ -140,20 +151,51 @@ impl Solos {
             };
         // Its own Agent, or the stand-in it is on; one deleted since leaves it with its own.
         let on = self.k.db.get::<Agent>(&was.agent)?.filter(|_| as_set_up);
-        if on.as_ref().is_some_and(|agent| agent.prompt == was.prompt) {
-            return Ok(None);
-        }
-        let mut member = self.sessions.employee_member(&person, &self.library.items()?, true)?;
-        if let Some(stand_in) = on.filter(|agent| agent.id != member.agent) {
-            member = self.sessions.member_on(&member, &stand_in.id)?;
-        }
-        self.sessions.spec_for(&member.agent)?;
-        let what = match changed(was, &member) {
+        let library = self.library.items()?;
+        let member = if on.as_ref().is_some_and(|agent| agent.prompt == was.prompt) {
+            if library == was.resources {
+                return Ok(None);
+            }
+            Member { resources: library, ..was.clone() }
+        } else {
+            let member = self.sessions.employee_member(&person, &library, true)?;
+            match on.filter(|agent| agent.id != member.agent) {
+                Some(stand_in) => self.sessions.member_on(&member, &stand_in.id)?,
+                None => member,
+            }
+        };
+        let what = match self.changed(was, &member) {
             _ if !same_one => What::SomeoneElse,
             changed if changed.is_empty() => What::Same,
             changed => What::Changed(changed),
         };
+        if what != What::Same {
+            self.sessions.spec_for(&member.agent)?;
+        }
         Ok(Some(Now { member, what }))
+    }
+
+    /// What of how `was` works is another way in `now`. A skill is what its files are; a server is
+    /// which one it is and what it is called: how it runs, the router reads from the library each
+    /// time it starts, in an open session too.
+    fn changed(&self, was: &Member, now: &Member) -> Vec<WatcherSetting> {
+        let given = |m: &Member, kind: ResourceKind| -> BTreeSet<(String, String, String)> {
+            let files = |i: &Resource| if kind == ResourceKind::Skill { i.revision.clone() } else { String::new() };
+            let (items, _) = self.sessions.items_given(m, true);
+            items.iter().filter(|i| i.kind() == kind).map(|i| (i.id.clone(), i.name.clone(), files(i))).collect()
+        };
+        let differs = |s: &WatcherSetting| match s {
+            WatcherSetting::Agent => was.agent != now.agent,
+            WatcherSetting::Model => was.model != now.model,
+            WatcherSetting::Effort => was.effort != now.effort,
+            WatcherSetting::Session => was.session != now.session,
+            WatcherSetting::Instructions => was.employee_prompt != now.employee_prompt,
+            // Another Agent brings its own.
+            WatcherSetting::AgentPrompt => was.agent == now.agent && was.prompt != now.prompt,
+            WatcherSetting::Skills => given(was, ResourceKind::Skill) != given(now, ResourceKind::Skill),
+            WatcherSetting::Servers => given(was, ResourceKind::Mcp) != given(now, ResourceKind::Mcp),
+        };
+        WatcherSetting::ALL.iter().copied().filter(differs).collect()
     }
 
     /// Bundle the skills of `member`, who is to watch in Loop session `row`.
@@ -209,18 +251,4 @@ enum What {
 fn stored_watcher(row: &RecordRow) -> Result<Member> {
     let members = RecordSnapshot::of(&row.snapshot)?.members.unwrap_or_default();
     members.into_iter().next().context("值班的会话没有成员")
-}
-
-/// What of how `was` works is another way in `now`.
-fn changed(was: &Member, now: &Member) -> Vec<WatcherSetting> {
-    let differs = |s: &WatcherSetting| match s {
-        WatcherSetting::Agent => was.agent != now.agent,
-        WatcherSetting::Model => was.model != now.model,
-        WatcherSetting::Effort => was.effort != now.effort,
-        WatcherSetting::Session => was.session != now.session,
-        WatcherSetting::Instructions => was.employee_prompt != now.employee_prompt,
-        // Another Agent brings its own.
-        WatcherSetting::AgentPrompt => was.agent == now.agent && was.prompt != now.prompt,
-    };
-    WatcherSetting::ALL.iter().copied().filter(differs).collect()
 }

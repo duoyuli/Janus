@@ -187,6 +187,20 @@ Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己�
 
 `Profile::loads_elsewhere` 记着这件事。不能的 Agent 在文件夹变过之后不加载原会话，直接在新文件夹里新开一个，带上最近的对话（`moved_since_session`，`backend/crates/janus-session/src/converse.rs`）。
 
+<a id="load_library"></a>
+### 恢复的会话和资源库
+
+`session/load` 带着和上次不同的 Skill 或 MCP 服务器时，模型知不知道，各家不同（2026-12-22 用真实的运行组件接替身模型接口试过，看的是恢复后发给模型的请求）：
+
+| Agent | 换了 Skill | 换了 MCP 服务器 |
+| --- | --- | --- |
+| Claude Code | 告诉模型新的 `janus-skills` 描述；一个不剩时不说 | 会话里已经有 `janus-tools` 时，不再告诉模型它的新介绍 |
+| Codex | Skill 目录只在 `thread/start` 时登记，恢复时读存下的那份 | 每个请求都带 `janus-tools` 现在的介绍和工具 |
+| Pi | 每次启动重新写进系统提示词 | 每个请求都带现在的工具 |
+| OpenCode、Antigravity、Grok | 没有试过，按不能处理 | 没有试过，按不能处理 |
+
+`Profile::loads_new_skills` 和 `loads_new_servers` 记着这件事，[值班](../domains/20261121-loops.md#watcher_settings)据此决定接着原来的会话还是新开。
+
 <a id="session_setup"></a>
 ## 会话设置
 

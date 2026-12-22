@@ -25,15 +25,21 @@ impl Sessions {
     /// not, with why: the same program from the library, when the session has its own. Through the
     /// router it would not work anyway: it only answers to OpenAI's `codex`.
     pub(crate) fn routed_items<H: Holder + ?Sized>(&self, h: &H, m: &Member) -> (Vec<Resource>, Vec<Delivery>) {
-        if !m.resources.iter().any(same_program) || self.computer_use(h, m).is_none() {
-            return (m.resources.clone(), vec![]);
-        }
-        let (own, rest): (Vec<Resource>, Vec<Resource>) = m.resources.iter().cloned().partition(same_program);
+        let (rest, own) = self.items_given(m, h.operates_mac());
         let why = h
             .hub()
             .lang
             .pick("这个 Agent 已经自带同一个程序，不重复给", "this agent already comes with the same program");
         (rest, own.iter().map(|i| Delivery::skipped(i, why)).collect())
+    }
+
+    /// The library items of `m` a session of theirs is given, and those it is not since it has the
+    /// same program as its own; `operates_mac` says whether it may (`Holder::operates_mac`).
+    pub fn items_given(&self, m: &Member, operates_mac: bool) -> (Vec<Resource>, Vec<Resource>) {
+        let own = operates_mac
+            && m.resources.iter().any(same_program)
+            && self.agents.computer_use_server(&m.agent, m.kind).is_some();
+        m.resources.iter().cloned().partition(|i| !(own && same_program(i)))
     }
 
     /// What a finished call says of the program, when it is one of the program's or the report

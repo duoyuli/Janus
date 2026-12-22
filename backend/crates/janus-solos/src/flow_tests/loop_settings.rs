@@ -1,7 +1,8 @@
 //! A Loop follows how the one who watches it is set up (`Solos::follow_watcher`,
 //! docs/domains/20261121-loops.md#watcher_settings): what the person changes of how they work is in
 //! the next wake, in the same session when the Agent can switch it and in a new one otherwise; what
-//! changes only their looks is not, and the Agent that stands in for one out of quota stays.
+//! changes only their looks is not, and the Agent that stands in for one out of quota stays. So it is
+//! with what they have from the library.
 
 use super::*;
 use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
@@ -9,6 +10,7 @@ use janus_kernel::records::solos::SolosDb;
 use janus_library::employee::Employee;
 use janus_library::employee::history::store::{Edit, EmployeeHistoryDb};
 use janus_model::loops::WakeReason;
+use janus_model::record::{RecordKind, SoloKind};
 
 /// A Loop watched by `lead`, awake once and asleep again, on an Agent that offers two models: with
 /// another account of its kind (`other`) and one of another kind (`cx`) to go to.
@@ -20,11 +22,16 @@ struct Scene {
 
 impl Scene {
     async fn new(name: &str) -> Scene {
+        Scene::on(name, "fake").await
+    }
+
+    /// The same, watched on Agent `agent`.
+    async fn on(name: &str, agent: &str) -> Scene {
         let h = harness(name, &[("lead", false)], json!({}));
         std::fs::write(h.dir.join("fake/models"), "").unwrap();
         account(&h, "other", "claude");
         account(&h, "cx", "codex");
-        save(&h, |_| {});
+        save(&h, |e| e.agent = agent.into());
         let (id, solo) = new_loop(&h.solos, "看看 CI", Value::Null, true).await;
         let s = Scene { h, id, solo };
         s.slept(1).await;
@@ -42,6 +49,14 @@ impl Scene {
         let n = count(&self.events(), "loop.slept");
         self.h.solos.wake_loop(&self.id, WakeReason::Manual).await.unwrap();
         self.slept(n + 1).await;
+    }
+
+    /// Its session is gone, as after a restart, and has recorded its end: a restart leaves nothing of
+    /// it to record that into the next wake.
+    async fn lose_session(&self) {
+        let n = count(&self.events(), "run.failed");
+        crate::testkit::restart(&self.h.solos, &self.solo).await;
+        wait_until(&self.h.solos, &self.solo, "the session ends", |e| count(e, "run.failed") == n + 1).await;
     }
 
     fn events(&self) -> Vec<Event> {
@@ -71,6 +86,47 @@ impl Scene {
         let evs = self.events();
         let last = evs.iter().rposition(|e| e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration"));
         data_of(&evs[last.unwrap()..], "session.prompt").iter().filter_map(|d| d["prompt"].as_str()).collect()
+    }
+
+    /// Skill `name` of the library, saying `text`: made, or edited when it is there.
+    async fn skill(&self, name: &str, text: &str) {
+        let library = &self.h.solos.library;
+        let body = json!({ "name": name, "description": "做事的写法", "content": text });
+        match library.items().unwrap().iter().find(|i| i.name == name) {
+            Some(i) => library.edit_skill(&i.id, &body).await.unwrap(),
+            None => library.create_skill(&body).await.unwrap(),
+        };
+    }
+
+    /// MCP server `name` of the library, started with `command`: made, or edited when it is there.
+    async fn server(&self, name: &str, about: &str, command: &str) {
+        let library = &self.h.solos.library;
+        let id = library.items().unwrap().into_iter().find(|i| i.name == name).map(|i| i.id);
+        let body = json!({ "name": name, "description": about, "command": command });
+        library.save_mcp(id.as_deref(), &body).await.unwrap();
+    }
+
+    async fn delete(&self, name: &str) {
+        let library = &self.h.solos.library;
+        let id = library.items().unwrap().into_iter().find(|i| i.name == name).unwrap().id;
+        library.delete_item(&id).await.unwrap();
+    }
+
+    /// What its session has of skill `name`, in the bundle its Agent reads.
+    fn has_skill(&self, name: &str) -> Option<String> {
+        let member: janus_session::Member = serde_json::from_value(self.member()).unwrap();
+        let bundle = RecordKind::Solo(SoloKind::Loop).dirs(&self.h.solos.k.cfg.layout, &self.solo).bundle("lead");
+        let skills = bundle.join(member.kind.profile().skills_dir).join("janus-skills/.skills");
+        std::fs::read_to_string(skills.join(name).join("SKILL.md")).ok()
+    }
+
+    /// What reached its session from the library, as the last opening recorded it.
+    fn given(&self) -> Vec<String> {
+        let (_, config) = self.opened().pop().unwrap();
+        let mut names: Vec<String> =
+            config["resources"].as_array().unwrap().iter().map(|r| r["name"].as_str().unwrap().into()).collect();
+        names.sort();
+        names
     }
 
     fn done(self) {
@@ -257,7 +313,7 @@ async fn a_message_meets_the_watcher_as_they_are_set_up_now() {
     assert!(s.told().contains("只看红的"));
 
     s.slept(1).await;
-    crate::testkit::restart(&s.h.solos, &s.solo).await;
+    s.lose_session().await;
     save(&s.h, |e| e.model = "deep".into());
     act_on(&s, "还有吗").await;
     wait_until(&s.h.solos, &s.solo, "the reply", |e| {
@@ -307,7 +363,7 @@ async fn a_loop_from_before_versions_follows() {
     s.wake().await;
     assert_eq!((s.opened().len(), s.followed()), (1, (vec![], vec![])));
     // Its session opens again for another reason: the version it has is known from here on.
-    crate::testkit::restart(&s.h.solos, &s.solo).await;
+    s.lose_session().await;
     s.wake().await;
     assert_eq!((s.member()["employeeVersion"].clone(), s.followed()), (json!(1), (vec![], vec![])));
     forget();
@@ -347,5 +403,154 @@ async fn the_first_wake_has_what_changed_since_the_loop_was_made() {
     s.wake().await;
     assert_eq!((s.opened().len(), s.followed()), (1, (vec![], vec![])));
     assert!(s.told().contains("只看红的"));
+    s.done();
+}
+
+/// A skill or server added to the library, changed or deleted is so at the next wake. Claude Code's
+/// loaded session is told of its skills and not of another server, Codex's the other way around: what
+/// it is not told of opens a new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wake_has_the_library_as_it_is_now() {
+    for (agent, goes_on) in [("fake", "skills"), ("cx", "servers")] {
+        let s = Scene::on(&format!("loop-library-{agent}"), agent).await;
+        let mut told: (Vec<Value>, Vec<Value>) = (vec![], vec![]);
+        let mut wake = async |s: &Scene, what: &str| {
+            let was = s.opened().last().unwrap().0.clone();
+            s.wake().await;
+            let same = s.opened().last().unwrap().0 == was;
+            assert_eq!(same, what == goes_on, "{agent}: {what}");
+            if same { &mut told.1 } else { &mut told.0 }.push(json!([what]));
+            assert_eq!(s.followed(), told, "{agent}");
+            assert!(same || s.told().contains("看过了：看看 CI"), "{agent}: {}", s.told());
+        };
+        s.skill("notes", "写短些").await;
+        wake(&s, "skills").await;
+        assert!(s.has_skill("notes").unwrap().contains("写短些"));
+        s.server("probe", "查东西", "probe").await;
+        wake(&s, "servers").await;
+        assert_eq!(s.given(), ["notes", "probe"]);
+        s.skill("notes", "写长些").await;
+        wake(&s, "skills").await;
+        assert!(s.has_skill("notes").unwrap().contains("写长些"));
+        s.skill("more", "另一个").await;
+        wake(&s, "skills").await;
+        s.delete("notes").await;
+        wake(&s, "skills").await;
+        assert!(s.has_skill("notes").is_none() && s.has_skill("more").is_some());
+        s.delete("probe").await;
+        wake(&s, "servers").await;
+        assert_eq!(s.given(), ["more"]);
+
+        // No session is told that there is no skill any more.
+        s.delete("more").await;
+        s.wake().await;
+        told.0.push(json!(["skills"]));
+        assert_eq!((s.followed(), s.given().len()), (told, 0), "{agent}");
+        s.done();
+    }
+}
+
+/// What the library changes that is nothing to the session leaves it open: a server described or
+/// started another way, which the router reads itself, and a save that changed nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_library_change_that_is_nothing_to_the_session_leaves_it() {
+    let s = Scene::new("loop-library-same").await;
+    s.skill("notes", "写短些").await;
+    s.server("probe", "查东西", "probe").await;
+    s.wake().await;
+    let before = (s.opened().len(), s.followed());
+    s.skill("notes", "写短些").await;
+    s.server("probe", "查别的东西", "probe").await;
+    s.server("probe", "查别的东西", "probe --fast").await;
+    s.wake().await;
+    assert_eq!((s.opened().len(), s.followed()), before);
+    // Opened again for another reason, its record is as the library is, with nothing to say of it.
+    s.lose_session().await;
+    s.wake().await;
+    assert_eq!((s.opened().len(), s.followed()), (before.0 + 1, before.1));
+    let library = serde_json::to_value(s.h.solos.library.items().unwrap()).unwrap();
+    assert_eq!(s.member()["resources"], library);
+    s.done();
+}
+
+/// Someone on a stand-in stays on it when the library changes; a turn at work ends as it is; the
+/// person's message meets the library as it is now.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_library_change_keeps_the_stand_in_and_the_turn() {
+    let s = Scene::new("loop-library-quota").await;
+    s.h.solos.agents.stand_in("fake", "other").unwrap();
+    quota_out(&s.h, "fake", true);
+    s.wake().await;
+    quota_out(&s.h, "fake", false);
+    s.skill("notes", "写短些").await;
+    act_on(&s, "有红的吗").await;
+    let replied = |e: &[Event]| e.iter().any(|e| e.kind == "member.message" && e.text.contains("有红的吗"));
+    wait_until(&s.h.solos, &s.solo, "the reply", replied).await;
+    assert_eq!((s.member()["agent"].as_str(), s.followed().1), (Some("other"), vec![json!(["skills"])]));
+    assert!(s.has_skill("notes").is_some());
+
+    let n = count(&s.events(), "loop.slept");
+    s.slept(n).await;
+    s.h.solos.update_loop(&s.id, loop_input(&s.h.solos, json!({ "prompt": "[hold] 看看 CI" }))).await.unwrap();
+    let prompts = wake_prompts(&s.h.dir).len();
+    s.h.solos.wake_loop(&s.id, WakeReason::Manual).await.unwrap();
+    assert!(settle(&s.h.solos, Duration::from_secs(10), || wake_prompts(&s.h.dir).len() == prompts + 1).await);
+    s.skill("notes", "写长些").await;
+    act_on(&s, "顺便看看文档").await;
+    assert_eq!(s.followed().1.len(), 1, "it goes to the session at work");
+    s.h.solos.update_loop(&s.id, loop_input(&s.h.solos, json!({ "prompt": "看看 CI" }))).await.unwrap();
+    std::fs::write(s.h.dir.join("fake/loop-go"), "").unwrap();
+    s.slept(n + 1).await;
+    s.wake().await;
+    assert_eq!((s.member()["agent"].as_str(), s.followed().1.len()), (Some("other"), 2));
+    s.done();
+}
+
+/// A skill whose files are gone fails the wake with the reason a new Loop is refused for, and leaves
+/// what the session had; once it is right again, the next wake has it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_skill_that_cannot_be_given_fails_the_wake() {
+    let s = Scene::new("loop-library-lost").await;
+    s.skill("notes", "写短些").await;
+    s.wake().await;
+    s.skill("lost", "找不到").await;
+    let library = &s.h.solos.library;
+    let lost = library.items().unwrap().into_iter().find(|i| i.name == "lost").unwrap();
+    std::fs::remove_dir_all(library.store_dir().join(&lost.revision)).unwrap();
+    let input = loop_input(&s.h.solos, json!({ "prompt": "看看", "by": { "employee": "lead" } }));
+    let refused = s.h.solos.create_loop("ws", input).await.unwrap_err().to_string();
+    let _ = s.h.solos.wake_loop(&s.id, WakeReason::Manual).await;
+    wait_until(&s.h.solos, &s.solo, "it fails", |e| has(e, "loop.failed")).await;
+    let why = data_of(&s.events(), "loop.failed").pop().unwrap()["error"].as_str().unwrap().to_string();
+    assert!(
+        why.contains("资源库中缺少 Skill 内容") && refused.contains("资源库中缺少 Skill 内容"),
+        "{why} / {refused}"
+    );
+    assert!(s.has_skill("notes").is_some() && s.has_skill("lost").is_none());
+    s.delete("lost").await;
+    s.skill("notes", "写长些").await;
+    s.wake().await;
+    assert!(s.has_skill("notes").unwrap().contains("写长些"));
+    s.done();
+}
+
+/// A chat goes on with the library as it was when it began.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_keeps_the_library_it_began_with() {
+    let s = Scene::new("loop-library-chat").await;
+    let chat = crate::testkit::chat(&s.h.solos, "lead", "你好").await;
+    let resources =
+        |s: &Scene| s.h.solos.k.db.record(&chat).unwrap().unwrap().snapshot["members"][0]["resources"].clone();
+    assert_eq!(resources(&s), json!([]));
+    s.skill("notes", "写短些").await;
+    crate::testkit::restart(&s.h.solos, &chat).await;
+    let row = s.h.solos.k.db.record(&chat).unwrap().unwrap();
+    let said = action_of(json!({ "type": "message", "member": "lead", "text": "再说一遍" }));
+    s.h.solos.act_on_solo(&row, &said).await.unwrap();
+    wait_until(&s.h.solos, &chat, "the reply", |e| {
+        e.iter().any(|e| e.kind == "member.message" && e.text.contains("再说一遍"))
+    })
+    .await;
+    assert_eq!(resources(&s), json!([]));
     s.done();
 }

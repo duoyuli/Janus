@@ -123,7 +123,8 @@ wire_enum! {
         Project = "project",
         /// Others were brought into its chat: it opens next as their lead's.
         Crew = "crew",
-        /// The one who watches its Loop was set up another way: it opens next as they are now.
+        /// The one who watches its Loop was set up another way, or has other things from the library:
+        /// it opens next as they are now.
         Settings = "settings",
     }
 }
@@ -152,9 +153,12 @@ impl Parked {
                 l.pick("关掉会话，在项目的文件夹里重新打开", "Closed, to open again in the project's folder").into()
             }
             Parked::Crew => l.pick("关掉会话，作为负责人重新打开", "Closed, to open again as the lead's").into(),
-            Parked::Settings => {
-                l.pick("关掉会话，按改过的设置重新打开", "Closed, to open again with the changed settings").into()
-            }
+            Parked::Settings => l
+                .pick(
+                    "关掉会话，按改过的设置或资源重新打开",
+                    "Closed, to open again with the changed settings or library",
+                )
+                .into(),
         }
     }
 }
