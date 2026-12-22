@@ -95,7 +95,7 @@ impl Steward {
         let (chat_rows, chats_total, more_chats) = at(RecordKind::Solo(SoloKind::Chat), vec![Starting, Running])?;
         let mut chats = vec![];
         for r in &chat_rows {
-            let whose = self.chat_words(self.k.db.dispatch_of_run(&r.id)?.as_ref(), l);
+            let whose = self.chat_words(&r.id, l)?;
             chats.push(format!("- {} · {whose} · {} · {}", r.id, r.title, r.label.text));
         }
         let inbox = self.ports.records.inbox(l, now_ms())?;
@@ -104,9 +104,7 @@ impl Steward {
         });
         let entry = |e: &InboxEntry| -> Result<String> {
             let (place, off) = match e.run_kind {
-                RecordKind::Solo(SoloKind::Chat) => {
-                    (self.chat_words(self.k.db.dispatch_of_run(&e.run)?.as_ref(), l), String::new())
-                }
+                RecordKind::Solo(SoloKind::Chat) => (self.chat_words(&e.run, l)?, String::new()),
                 kind => {
                     let off = SeenOnly::of(kind, movable(&e.project)).map(|s| s.words(l)).unwrap_or_default();
                     (project_words(e.project_name.clone(), l), off)
@@ -139,13 +137,13 @@ impl Steward {
         Ok(out.join("\n\n"))
     }
 
-    /// A chat as the overview names it: whom the steward started it with (`d`, what it wrote for
-    /// it), or one the person started, which it only sees.
-    fn chat_words(&self, d: Option<&Dispatch>, l: Lang) -> String {
-        match d {
-            Some(d) => tr!(l, "你开的{}", "{}, started by you", self.passed(d, l).words(l)),
+    /// Chat `run` as the overview names it: whom the steward started it with, or one the person
+    /// started, which it only sees.
+    fn chat_words(&self, run: &str, l: Lang) -> Result<String> {
+        Ok(match self.k.db.dispatch_of_run(run)? {
+            Some(d) => tr!(l, "你开的{}", "{}, started by you", self.passed(&d, l).words(l)),
             None => tr!(l, "用户自己开的对话（只能看）", "a chat the person started (seen only)"),
-        }
+        })
     }
 
     /// The #N the person answers inbox entry `e` by: the team message still in the conversation

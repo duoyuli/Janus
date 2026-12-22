@@ -156,7 +156,7 @@ impl Steward {
         let row = self.k.db.record(id)?.context("没有这个任务或对话：用 overview 看在做的和等用户处理的")?;
         let whose = match row.kind {
             RecordKind::Solo(janus_model::record::SoloKind::Chat) => match self.k.db.dispatch_of_run(id)? {
-                Some(d) => Whose::StewardChat(Box::new(d)),
+                Some(d) => Whose::StewardChat(Box::new(self.as_it_stands(d, &row))),
                 None => Whose::PersonChat,
             },
             _ => {
@@ -610,14 +610,14 @@ impl Steward {
     }
 
     /// The runs it dispatched and the chats it started in the last `DISPATCHED_DAYS` days, newest
-    /// first.
+    /// first, each as it stands now.
     pub(super) fn dispatched_lately(&self) -> Result<Vec<(Dispatch, RecordRow)>> {
         let since = now_ms() - DISPATCHED_DAYS * DAY;
         let mut out = vec![];
         for d in self.k.db.dispatches(since)?.into_iter().rev() {
             let Some(run) = d.run.as_deref() else { continue };
             if let Some(row) = self.k.db.record(run)? {
-                out.push((d, row));
+                out.push((self.as_it_stands(d, &row), row));
             }
         }
         Ok(out)

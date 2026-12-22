@@ -24,8 +24,8 @@ use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
-use janus_model::record::goal_title;
 use janus_model::record::status::RecordStatus;
+use janus_model::record::{RecordKind, goal_title};
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::who::Who;
 use serde_json::{Value, json};
@@ -684,17 +684,16 @@ impl Steward {
         project: Option<&janus_library::project::Project>,
         l: Lang,
     ) -> Result<Value> {
-        let to = match sent.to {
-            DispatchTarget::Team => {
+        // By what it is now: a chat others were brought into since is a team's run.
+        let chat = row.kind != RecordKind::Goal;
+        let to = match self.k.db.dispatch_of_run(&sent.run)? {
+            _ if !chat => {
                 let name = janus_model::json::text(&row.snapshot["project"]["name"]);
                 PassedTo::Team { project: project.map_or(name, |p| p.name.clone()) }
             }
-            DispatchTarget::Chat => match self.k.db.dispatch_of_run(&sent.run)? {
-                Some(d) => self.passed(&d, l),
-                None => PassedTo::Chat { with: janus_session::row_title(row, l) },
-            },
+            Some(d) => self.passed(&d, l),
+            None => PassedTo::Chat { with: janus_session::row_title(row, l) },
         };
-        let chat = sent.to == DispatchTarget::Chat;
         Ok(json!({
             "to": to.words(l),
             "line": self.ports.records.row_label(row, l).text,

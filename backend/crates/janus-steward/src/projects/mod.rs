@@ -50,7 +50,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::origin::{NewGoal, Origin};
-use janus_model::who::{One, Who};
+use janus_model::who::{One, Team, Who};
 use janus_session::InputAction;
 use janus_session::action::{ActionRequest, By, RecordAction, Refused, SessionAction, SessionTarget};
 use janus_session::row_title;
@@ -867,6 +867,52 @@ mod tests {
         assert_eq!(acts(&settings), [false, false, true, false]);
         let why = app.acting_on(&settings, "r-chat").err().unwrap().to_string();
         assert!(why.contains("没有让你在「Site」项目里派活"), "{why}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A temporary chat the steward started goes by the switch of the project it was put in since,
+    /// whatever its dispatch says of where it began; and once others were brought in it is a team's
+    /// run of that project, in the prompt, on the page and for what it says.
+    #[test]
+    fn a_chat_the_steward_started_goes_by_where_it_is_and_what_it_is_now() {
+        use super::messages::Noted;
+        use crate::store::projects::TeamMessageKind;
+        use janus_base::text::Clock;
+        use janus_kernel::records::RecordsDb;
+        use janus_kernel::testkit::TestRecords;
+        use janus_model::record::{RecordKind, SoloKind};
+        let (dir, app) = peopled("steward-chat-moved");
+        let site = project(&app, &dir, "Site", "", json!({ "employee": "ada" }));
+        let of = json!({ "project": { "id": site.id, "name": "Site", "path": site.path } });
+        for (id, kind) in [("r-put", RecordKind::Solo(SoloKind::Chat)), ("r-team", RecordKind::Goal)] {
+            app.k.db.insert_record(id, kind, "look", &site.path, &of, 1).unwrap();
+            let to = DispatchTo { project: String::new(), who: Who::Employee("ada".into()) };
+            let d = Dispatch { id: format!("d-{id}"), to, run: Some(id.into()), ..draft(1, "u1", now_ms()) };
+            app.k.db.put_dispatch(&Dispatch { state: DispatchState::Dispatched, ..d }).unwrap();
+        }
+        let mut s = app.steward_settings().unwrap();
+        assert!(app.acting_on(&s, "r-put").is_ok() && app.acting_on(&s, "r-team").is_ok());
+        let tail = app.projects_prompt_tail(&s, Lang::Zh).unwrap();
+        assert!(tail.contains("- r-put · 和 Ada 的对话") && tail.contains("- r-team · 「Site」项目"), "{tail}");
+        let view = app.projects_view(&s, &Clock { now: now_ms(), zone: jiff::tz::TimeZone::UTC }, Lang::Zh).unwrap();
+        let sent = view["dispatched"].as_array().unwrap();
+        let page =
+            |id: &str| sent.iter().map(|d| (&d["run"], &d["solo"])).find(|(run, solo)| *run == id || *solo == id);
+        assert_eq!(page("r-put"), Some((&Value::Null, &json!("r-put"))));
+        assert_eq!(page("r-team"), Some((&json!("r-team"), &Value::Null)));
+        // What it says is told by the same: as the steward's own while the project is on.
+        let told = |s: &crate::Settings, id: &str| {
+            let row = app.k.db.record(id).unwrap().unwrap();
+            let noted = app.noted(s, TeamMessageKind::Question, &row).unwrap();
+            matches!(noted, Some(Noted::Dispatched(_)))
+        };
+        assert!(told(&s, "r-put") && told(&s, "r-team"));
+        s.projects.clear();
+        assert!(!told(&s, "r-put") && !told(&s, "r-team"));
+        let why = app.acting_on(&s, "r-put").err().unwrap().to_string();
+        assert!(why.contains("没有让你在「Site」项目里派活"), "{why}");
+        let tail = app.projects_prompt_tail(&s, Lang::Zh).unwrap();
+        assert!(!tail.contains("r-put") && !tail.contains("r-team"), "{tail}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

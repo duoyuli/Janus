@@ -69,7 +69,7 @@ const READ_TO_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
 const READ_TO_MARGIN: i64 = 5 * 1000;
 
 /// Whose run an event noted in the conversation is of.
-enum Noted {
+pub(super) enum Noted {
     /// A run the steward dispatched to a project it may still start work in, or a chat it started
     /// there or in none: all it does that the person hears of.
     Dispatched(Box<Dispatch>),
@@ -314,18 +314,17 @@ impl Steward {
         self.keep_team_messages(notes)
     }
 
-    /// Whose run event `e` is of, when the person hears of it in the conversation: a run the
+    /// Whose run `row` is, an event of kind `kind` in it, when the person hears of it in the conversation: a run the
     /// steward dispatched to a project it may still start work in, or a chat it started there or in
     /// none; any other goal run, while they want to hear of those; none for the rest.
-    fn noted(
+    pub(super) fn noted(
         &self,
         s: &crate::Settings,
-        e: &Event,
         kind: TeamMessageKind,
         row: &janus_kernel::records::RecordRow,
     ) -> Result<Option<Noted>> {
-        let d = self.k.db.dispatch_of_run(&e.record_id)?;
-        if let Some(d) = d {
+        let d = self.k.db.dispatch_of_run(&row.id)?;
+        if let Some(d) = d.map(|d| self.as_it_stands(d, row)) {
             // A project's, while the steward may start work there, even once it is deleted.
             let open = d.to.project.is_empty() || s.open(&d.to.project);
             if open {
@@ -367,7 +366,7 @@ impl Steward {
             return Ok(None);
         }
         let Some(row) = self.k.db.record(&e.record_id)? else { return Ok(None) };
-        let Some(noted) = self.noted(&s, e, kind, &row)? else { return Ok(None) };
+        let Some(noted) = self.noted(&s, kind, &row)? else { return Ok(None) };
         let chat = matches!(&noted, Noted::Dispatched(d) if d.to.target() == DispatchTarget::Chat);
         // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
         // of a chat, only what it said, while the steward still holds it.
@@ -580,12 +579,12 @@ impl Steward {
         let mut runs: Vec<&str> = notes.values().flatten().map(|t| t.run.as_str()).collect();
         runs.sort_unstable();
         runs.dedup();
-        let dispatches: HashMap<String, Dispatch> =
+        let mut dispatches: HashMap<String, Dispatch> =
             self.k.db.dispatches_of_runs(&runs)?.into_iter().filter_map(|d| Some((d.run.clone()?, d))).collect();
         let mut about = HashMap::new();
         for row in self.k.db.records_of(&runs)? {
-            let to = match dispatches.get(&row.id) {
-                Some(d) => self.passed(d, l),
+            let to = match dispatches.remove(&row.id) {
+                Some(d) => self.passed(&self.as_it_stands(d, &row), l),
                 // Another run: its project, as it is named now, or as the run has it once it is gone.
                 None => {
                     let named = janus_session::project_of(&row).map(|id| self.library.find_project(&id)).transpose()?;
