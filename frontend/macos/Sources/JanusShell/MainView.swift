@@ -57,19 +57,9 @@ struct MainView: View {
         .animation(Motion.quick(reduceMotion), value: side.open)
         // What the app tells the person comes in at the top right, above the settings too, never
         // over what they are working on below. Only the notice is animated, not the window under it.
-        // What went wrong stays under it until it is closed (`ProblemStack`).
+        // What went wrong stays under it until it is closed; a sheet shows its own.
         .overlay(alignment: .topTrailing) {
-            VStack(alignment: .trailing, spacing: 8) {
-                if let t = store.toast {
-                    Toast(text: t) { store.toast = nil }
-                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
-                }
-                ProblemStack(store: store)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
-            }
-            .padding(.top, 54).padding(.trailing, 20)
-            .animation(Motion.quick(reduceMotion), value: store.toast)
-            .animation(Motion.quick(reduceMotion), value: store.problems)
+            WindowNotices(store: store).padding(.top, 54).padding([.trailing, .bottom], 20)
         }
         // Every form sheet, one at a time (`AppSheet`).
         .sheet(item: Binding(get: { store.sheet }, set: { if $0 == nil { store.closeSheet() } })) { sheet in

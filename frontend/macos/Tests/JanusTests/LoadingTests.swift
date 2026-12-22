@@ -23,7 +23,7 @@ struct LoadingTests {
         #expect(loops.loops == [["id": "l1"]])
         let p = try #require(s.problems.last)
         #expect(p.context == L.text("读取值班失败") && p.kind == .unreachable)
-        #expect(s.problemRetries[p.id] != nil)
+        #expect(s.raised[p.id]?.retry != nil)
     }
 
     /// The lists' reads that fail together show as one card, not one per list.

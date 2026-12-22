@@ -132,11 +132,8 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     }
 }
 
-/// Every form sheet, with long words wherever it shows what it was opened on, fits over the main
-/// window at its smallest: its root gives its form a width before anything measures it.
-@Test @MainActor func everySheetFitsTheSmallestWindow() {
-    let stores = AppStores.forTests()
-    let s = stores.root
+/// A sample of every form sheet, with long words wherever it shows what it was opened on.
+@MainActor func everySheet(_ s: AppStore) -> [AppSheet] {
     let long = JSON(longSummary)
     let record: JSON = ["id": long, "name": long, "title": long, "text": long, "summary": long, "body": long,
                         "source": long, "at": long, "path": long, "project": "p1", "sharedContext": long, "who": ["preset": "d1"], "whoName": long]
@@ -145,13 +142,21 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     let proposal = AppStore.ProposalSheet(chat: "c", proposal: Proposal(["proposal": 1, "employees": [["n": "1", "name": long, "duty": long, "prompt": long]]])!, agent: "a")
     let run = RecordModel(id: "r", owner: .run, store: s)
     run.show(view: Served.Record(["run": ["goal": long]]))
-    let sheets: [AppSheet] = [
+    return [
         .guide, .newProject, .project(Project(record)), .sharedContext(SharedContextDraft(project: "p1", text: longSummary)),
         .preset(PresetDraft(id: "d1", name: longSummary, crew: crew)), .loop(record), .memory(record), .employee(record), .agent(record), .skill(record),
         .mcp(.init(edit: McpEdit(["draft": record, "line": long, "text": long]), item: record, note: longSummary)), .proposal(proposal),
         .followUpSend(FollowUpSend(id: "f1", project: longSummary, who: .preset(longSummary), goal: longSummary)), .wikiPage(record),
         .connect(StewardConnect(preset: ["preset": "github", "title": long, "lead": long, "steps": [["key": "about"], ["key": "login"]]])), .goal(run),
     ]
+}
+
+/// Every form sheet, with long words in it, fits over the main window at its smallest: its root gives
+/// its form a width before anything measures it.
+@Test @MainActor func everySheetFitsTheSmallestWindow() {
+    let stores = AppStores.forTests()
+    let s = stores.root
+    let sheets = everySheet(s)
     #expect(Set(sheets.map(kind)) == Set(SheetKind.allCases), "a sample of every kind of sheet")
     for sheet in sheets {
         // Each shows as it is opened: the sheets that read what is open from the store find it there.

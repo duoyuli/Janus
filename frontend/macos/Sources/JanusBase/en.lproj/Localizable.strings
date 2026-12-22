@@ -131,6 +131,7 @@
 "共 %@" = "Total: %@";
 "共享资料" = "Shared Context";
 "关闭" = "Close";
+"这个项目已经移除了" = "This project was removed";
 "关闭后，这次的修改不会保存。" = "Closing will discard the changes you made.";
 "其中等待你 %@" = "Waiting for you: %@";
 "每行一个 KEY=value，可以直接贴 export 行；写 KEY= 表示清空。" = "One KEY=value per line; export lines paste fine. KEY= clears it.";

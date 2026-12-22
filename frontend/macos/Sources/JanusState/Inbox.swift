@@ -127,10 +127,11 @@ package final class InboxModel {
         let generation = refreshGeneration
         let j: JSON
         do { j = try await store.api.get("/api/inbox") } catch {
-            if !Task.isCancelled, generation == refreshGeneration { store.fail(error, context: L.text("读取收件箱失败")) { await self.refresh(store) } }
+            if !Task.isCancelled, generation == refreshGeneration { store.fail(error, context: L.text("读取收件箱失败"), reading: "inbox") { await self.refresh(store) } }
             return
         }
         guard generation == refreshGeneration else { return }
+        store.readWorked("inbox")
         let pending = j["pending"].array.map(InboxEntry.init), later = j["later"].array.map(InboxEntry.init)
         // Unchanged entries leave the views that show them alone.
         if pending != self.pending { self.pending = pending }

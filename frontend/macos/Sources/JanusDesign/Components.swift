@@ -307,8 +307,8 @@ package struct HowItWorks: View {
 }
 
 /// A transient notice at the top right of the window, shaped like the system's notifications: a
-/// card of the system material, so it reads in both appearances, and VoiceOver announces it. A
-/// click puts it away.
+/// card of the system material, so it reads in both appearances, and VoiceOver announces it. It goes
+/// by itself; its ×, or a click anywhere on it, puts it away sooner.
 package struct Toast: View {
     let text: String
     let dismiss: () -> Void
@@ -320,7 +320,9 @@ package struct Toast: View {
         let shape = RoundedRectangle(cornerRadius: Radius.pane)
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "bell.fill").foregroundStyle(Color.ink).accessibilityHidden(true)
-            Text(text).font(.note).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.note).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isStaticText)
+            Spacer(minLength: 0)
+            CloseNotice(action: dismiss).padding(.vertical, -4).padding(.trailing, -6)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(width: 320, alignment: .leading)
@@ -329,9 +331,8 @@ package struct Toast: View {
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .contentShape(shape)
         .onTapGesture(perform: dismiss)
-            .accessibilityAddTraits(.isStaticText)
-            .onAppear { AccessibilityNotification.Announcement(text).post() }
-            .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
+        .onAppear { AccessibilityNotification.Announcement(text).post() }
+        .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }
     }
 }
 

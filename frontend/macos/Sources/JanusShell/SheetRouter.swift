@@ -23,6 +23,10 @@ struct SheetRouter: View {
     private var store: AppStore { stores.root }
 
     var body: some View {
+        form.environment(\.noticeHost, store)
+    }
+
+    @ViewBuilder private var form: some View {
         switch sheet {
         case .guide: GuideSheet(stores: stores)
         case .newProject: NewProjectSheet(store: store, start: stores.start)

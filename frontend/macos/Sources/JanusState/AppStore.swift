@@ -107,7 +107,9 @@ package final class AppStore {
     /// composition root.
     @ObservationIgnored package weak var startsWork: (any StartsWork)?
     /// The form sheet over the window, if any (`Sheets.swift`).
-    package var sheet: AppSheet?
+    package var sheet: AppSheet? {
+        didSet { if let left = oldValue?.id, left != sheet?.id { sheetLeft(left) } }
+    }
     /// Sheets asked for while the macOS permissions review showed, shown in order once it closes.
     @ObservationIgnored var sheetsWaiting: [AppSheet] = []
     /// The guide for setting Janus up and using it.
@@ -120,11 +122,18 @@ package final class AppStore {
     package var feedbackText = ""
     /// Since when the global stream has been down, until it is open again: a moment of it is a
     /// restart, a while of it is said (`ServiceLost`).
-    package var serviceLostAt: Date?
+    package var serviceLostAt: Date? {
+        didSet { if serviceLostAt == nil { serviceLostClosed = false } }
+    }
+    /// The person closed what says so; it stays away until the service has been back.
+    var serviceLostClosed = false
     /// What went wrong, newest last, each shown until it is closed (`fail`).
     package var problems: [Problem] = []
-    /// What each problem's 「重试」 does, for the ones shown with one.
-    @ObservationIgnored var problemRetries: [UUID: @MainActor () async -> Void] = [:]
+    /// Where each problem shown came from (`Raised`).
+    var raised: [UUID: Raised] = [:]
+    /// The reads whose failure the person closed, with what it said: the same failure stays away
+    /// until that read works.
+    @ObservationIgnored var closedReads: [AnyHashable: Problem] = [:]
     /// The GitHub new-issue page the last feedback or reported problem opened.
     package var feedbackLink: URL?
     /// Each chat's sheet as the person left it without creating (`closeSheet`).
@@ -204,7 +213,10 @@ package final class AppStore {
     }
 
     package func loadMeta() async {
-        do { meta = try await api.get("/api/meta") } catch { fail(error) }
+        do {
+            meta = try await api.get("/api/meta")
+            readWorked("meta")
+        } catch { fail(error, reading: "meta") }
     }
 
     /// How many times the lists were read: a page that lists records of its own reads them again with these.
@@ -278,6 +290,7 @@ package final class AppStore {
             let s = try await api.get("/api/setup")
             // Not over a newer read's answer (`ReadOrder`).
             guard readOrder.land("setup", n) else { return }
+            readWorked("setup")
             agents = s["agents"].array
             employees = s["employees"].array.map(Employee.init)
             projects = s["projects"].array.map(Project.init)
@@ -289,7 +302,7 @@ package final class AppStore {
             newProjectWho = Who(s["defaultWho"]["project"])
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
-        } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败")) } }
+        } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败"), reading: "setup") } }
         // The pictures are shared by every store: the demonstration's would take the person's away.
         if !touring { await services.avatars.sync(employees, api: api) }
         // How each employee's subtasks went in recent runs; the list works without it.
@@ -413,10 +426,21 @@ package final class AppStore {
         return saved
     }
 
-    /// Save project `id` as it is, with `change` made: one of its own switches, who its work goes to.
-    package func change(project id: String, _ change: (inout JSON) -> Void) async {
-        guard let project = project(id) else { return }
-        do { _ = try await save(.projects, project.body(change)) } catch { fail(error) }
+    /// Save project `id` as it is, with `change` made: one of its own switches, who its work goes
+    /// to. Whether the server took it.
+    @discardableResult
+    package func change(project id: String, _ change: (inout JSON) -> Void) async -> Bool {
+        guard let project = project(id) else {
+            fail(Problem(title: L.text("这个项目已经移除了")))
+            return false
+        }
+        do {
+            try await save(.projects, project.body(change))
+            return true
+        } catch {
+            fail(error)
+            return false
+        }
     }
 
     package func delete(_ kind: SetupKind, _ id: String) async throws {

@@ -16,5 +16,5 @@ import Testing
     #expect(s.toast == nil, "not 「已经处理过」")
     #expect(s.proposalSheet == nil)
     let p = try #require(s.problems.last)
-    #expect(p.context == L.text("打不开这一批数字员工") && s.problemRetries[p.id] != nil)
+    #expect(p.context == L.text("打不开这一批数字员工") && s.raised[p.id]?.retry != nil)
 }

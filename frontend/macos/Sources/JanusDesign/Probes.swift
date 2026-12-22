@@ -48,9 +48,10 @@ extension View {
     /// A part of the main window, measured for the driver.
     package func probedPage(_ part: PagePart) -> some View { modifier(ProbedPage(part: part)) }
 
-    /// A button the driver can click by its label (`click <label>`), running `action`.
-    package func probedButton(_ label: String, id: UUID, action: @escaping () -> Void) -> some View {
-        modifier(ProbedButton(label: label, id: id, action: action))
+    /// A button the driver can click by its label (`click <label>`), running `action`; not there
+    /// while it is disabled.
+    package func probedButton(_ label: String, id: UUID, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        modifier(ProbedButton(label: label, id: id, enabled: enabled, action: action))
     }
 }
 
@@ -104,13 +105,15 @@ private struct ProbedPage: ViewModifier {
 private struct ProbedButton: ViewModifier {
     let label: String
     let id: UUID
+    let enabled: Bool
     let action: () -> Void
     @Environment(\.probes) private var probes
 
     func body(content: Content) -> some View {
         if let probes {
             content
-                .onAppear { probes.button(label, id: id, action: action) }
+                .onAppear { if enabled { probes.button(label, id: id, action: action) } }
+                .onChange(of: enabled) { probes.button(label, id: id, action: enabled ? action : nil) }
                 .onScrollVisibilityChange(threshold: 0.5) { probes.button(label, id: id, inView: $0) }
                 .onDisappear { probes.button(label, id: id, action: nil) }
         } else {

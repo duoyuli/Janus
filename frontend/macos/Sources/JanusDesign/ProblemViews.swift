@@ -1,14 +1,23 @@
 import JanusBase
 import SwiftUI
 
-/// What problems are laid out against: the ones shown, whether the service is gone, and doing what
-/// their buttons say (`AppStore` in the app).
+/// What the app tells the person over what they are doing: what went wrong, a notice of something
+/// done, the service gone; and doing what a problem's buttons say (`AppStore` in the app).
 @MainActor
 package protocol ProblemHost: AnyObject {
-    /// The problems shown at the top right, oldest first.
+    /// What went wrong, oldest first.
     var problems: [Problem] { get }
-    /// Since when the service has not answered; nil while it does.
-    var serviceLostAt: Date? { get }
+    /// What went wrong since the sheet over the window opened.
+    var sheetProblems: [Problem] { get }
+    /// A sheet is over the window: it shows what there is to tell (`SheetLayout`), as nothing
+    /// behind it can be read or closed.
+    var covered: Bool { get }
+    /// The notice of something done, while it shows.
+    var toast: String? { get }
+    func hideToast()
+    /// Since when the service has not answered; nil while it does, and once the person closed it.
+    var serviceLostShown: Date? { get }
+    func closeServiceLost()
     /// Whether a button of `problem` can be done here: a retry only where there is one to do.
     func can(_ action: Problem.Action, of problem: Problem, retry: (@MainActor () async -> Void)?) -> Bool
     /// Does what a problem's button says.
@@ -19,7 +28,7 @@ package protocol ProblemHost: AnyObject {
     func show(_ msg: String)
 }
 
-/// What went wrong, laid out the same wherever it shows (a card at the top right, under a run, on an
+/// What went wrong, laid out the same wherever it shows (a card at the top right, a sheet, under a run, on an
 /// account's card, a whole page): what happened, what to do, the buttons that do it, and the details
 /// with copying and reporting them. Only the server's words, never the app's guesses.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#errors
@@ -161,50 +170,111 @@ package struct ProblemPage: View {
     }
 }
 
-/// The problems shown at the top right, newest at the bottom: each stays until it is closed, as the
-/// person needs time to read what to do. A notice of something done (`Toast`) sits above them.
-package struct ProblemStack: View {
+/// What the window tells at its top right, above the settings too: the notice of something done,
+/// which goes by itself, then what stays until it is closed (`NoticeCards`). While a sheet covers the
+/// window it shows them itself (`SheetLayout`).
+package struct WindowNotices: View {
     var store: any ProblemHost
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     package init(store: any ProblemHost) {
         self.store = store
     }
 
     package var body: some View {
+        let coming: AnyTransition = reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity)
         VStack(alignment: .trailing, spacing: 8) {
-            if let since = store.serviceLostAt { ServiceLost(store: store, since: since) }
-            ForEach(store.problems) { p in
-                ProblemCard(problem: p, store: store)
+            if !store.covered {
+                if let t = store.toast {
+                    Toast(text: t) { store.hideToast() }.transition(coming)
+                }
+                NoticeCards(store: store, problems: store.problems).frame(width: 380).transition(coming)
             }
+        }
+        .animation(Motion.quick(reduceMotion), value: store.toast)
+        .animation(Motion.quick(reduceMotion), value: store.problems)
+    }
+}
+
+/// What stays until it is closed: the service gone, then `problems`, newest at the bottom, each a
+/// card as wide as there is room for. What does not fit in height scrolls, so that every × can be
+/// reached.
+struct NoticeCards: View {
+    var store: any ProblemHost
+    let problems: [Problem]
+    /// How tall the cards are, and how much of that there is room for.
+    @Local private var tall: CGFloat = 0
+    @Local private var room: CGFloat = 0
+
+    var body: some View {
+        if store.serviceLostShown != nil || !problems.isEmpty {
+            ScrollView {
+                VStack(spacing: 8) {
+                    if let since = store.serviceLostShown { ServiceLost(store: store, since: since) }
+                    ForEach(problems) { p in
+                        NoticeCard(color: (p.owner == .wait ? Tone.amber : Tone.red).color, close: { store.dismissProblem(p.id) }) {
+                            ProblemView(problem: p, store: store)
+                        }
+                    }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            // The cards' shadows, while all of them fit.
+            .scrollClipDisabled(tall <= room)
+            // No taller than the cards: what is beside them stays in reach.
+            .frame(maxHeight: tall)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
         }
     }
 }
 
-/// One problem as a card of the system material, closed with its ×.
-struct ProblemCard: View {
-    let problem: Problem
-    var store: any ProblemHost
+private struct NoticeHostKey: EnvironmentKey {
+    static let defaultValue: (any ProblemHost)? = nil
+}
+
+extension EnvironmentValues {
+    /// Whose notices a sheet shows while it is over the window; nil outside the app's own sheets.
+    package var noticeHost: (any ProblemHost)? {
+        get { self[NoticeHostKey.self] }
+        set { self[NoticeHostKey.self] = newValue }
+    }
+}
+
+/// The one frame of what stays until it is closed: `content` on a card of the system material, with
+/// a × of a full button's size at its top right.
+struct NoticeCard<Content: View>: View {
+    let color: Color
+    let close: () -> Void
+    @ViewBuilder var content: Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.pane)
         HStack(alignment: .top, spacing: 6) {
-            ProblemView(problem: problem, store: store)
-            Button { store.dismissProblem(problem.id) } label: {
-                Image(systemName: "xmark").font(.fine.weight(.semibold)).foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help(L.text("关闭"))
-            .accessibilityLabel(L.text("关闭"))
+            content.frame(maxWidth: .infinity, alignment: .leading)
+            // Up into the padding, so that the glyph stays level with the title.
+            CloseNotice(action: close).padding(.top, -4).padding(.trailing, -6)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .frame(width: 380, alignment: .leading)
         .background(.regularMaterial, in: shape)
-        .overlay(shape.strokeBorder((problem.owner == .wait ? Tone.amber : Tone.red).color.opacity(0.45)))
+        .overlay(shape.strokeBorder(color.opacity(0.45)))
         .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
     }
 }
 
+/// The × that closes what the app tells: a button of 24 points, not the glyph alone.
+struct CloseNotice: View {
+    let action: () -> Void
+    @Local private var id = UUID()
+
+    var body: some View {
+        IconButton(symbol: "xmark", label: L.text("关闭"), action: action)
+            .probedButton(L.text("关闭"), id: id, action: action)
+    }
+}
+
 /// The app lost its service: said once it has been gone longer than a restart takes, with where to
-/// look once it has been gone a while. It goes away by itself when the service is back.
+/// look once it has been gone a while. It goes away by itself when the service is back, or for this
+/// time when it is closed.
 struct ServiceLost: View {
     var store: any ProblemHost
     let since: Date
@@ -218,29 +288,27 @@ struct ServiceLost: View {
         TimelineView(.periodic(from: since, by: 1)) { ctx in
             let gone = ctx.date.timeIntervalSince(since)
             if gone >= Self.quiet {
-                let shape = RoundedRectangle(cornerRadius: Radius.pane)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(L.text("和 Janus 服务的连接断了，正在重新连接…")).font(.note.weight(.semibold))
-                    }
-                    Text(gone >= Self.long
-                         ? L.text("一直连不上的话，退出 Janus 再打开；服务的日志里有原因。")
-                         : L.text("服务重启时会这样，一般几秒就好，正在做的事不会丢。"))
-                        .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if gone >= Self.long {
-                        Button(L.text("打开日志")) {
-                            openURL(JanusHome.current(ProcessInfo.processInfo.environment).serviceLog)
+                NoticeCard(color: .you, close: { store.closeServiceLost() }) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text(L.text("和 Janus 服务的连接断了，正在重新连接…")).font(.note.weight(.semibold))
+                            }
+                            Text(gone >= Self.long
+                                 ? L.text("一直连不上的话，退出 Janus 再打开；服务的日志里有原因。")
+                                 : L.text("服务重启时会这样，一般几秒就好，正在做的事不会丢。"))
+                                .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
-                        .controlSize(.small)
+                        .accessibilityElement(children: .combine)
+                        if gone >= Self.long {
+                            Button(L.text("打开日志")) {
+                                openURL(JanusHome.current(ProcessInfo.processInfo.environment).serviceLog)
+                            }
+                            .controlSize(.small)
+                        }
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .frame(width: 380, alignment: .leading)
-                .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Color.you.opacity(0.45)))
-                .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
-                .accessibilityElement(children: .combine)
             }
         }
     }

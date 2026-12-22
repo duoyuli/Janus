@@ -29,7 +29,7 @@
 
 **命令写在源码里，这里不抄。** `JanusDriver/Snapshots.swift` 开头的注释列出常用命令，其余写在各自的 `case` 旁边；管家的一组在 `Snapshots+Steward.swift`，演示的在 `Snapshots+Tour.swift`，`state` 写出哪些字段在 `Snapshots+State.swift`。加命令时遵守这几条：
 
-- **走和点击相同的代码。** 命令调用按钮的动作，不另写一条路，也不合成鼠标事件：SwiftUI 没有辅助应用时不在自己进程里建无障碍元素，测试的窗口也从不成为关键窗口。要点屏幕上的按钮，用 `click <无障碍标签>`，能点的标签列在 `state` 的 `clickable` 里（`DriverProbes`）。
+- **走和点击相同的代码。** 命令调用按钮的动作，不另写一条路，一般也不合成鼠标事件：SwiftUI 没有辅助应用时不在自己进程里建无障碍元素，测试的窗口也从不成为关键窗口。要点屏幕上的按钮，用 `click <无障碍标签>`，能点的标签列在 `state` 的 `clickable` 里（`DriverProbes`）。要核对的正是鼠标点不点得到（按钮的点按范围、被 sheet 或拖动区挡住、右键菜单）时，用 `click-at` 和 `right-click`：它们按主窗口里的位置把鼠标事件交给那里的窗口（`Snapshots+Mouse.swift`）。
 - **按 key 或 id 找对象，不按位置。** 并行的场景共用一个服务，收件箱和列表的顺序会变。
 - **等到生效才算执行完。** 例如 `close-sheet` 等到窗口上没有表单：一个窗口同时只显示一个表单，上一个还没关完就打开下一个，下一个不会出现。
 - **页面的写法只有一种。** `open` 的参数、`state` 的 `screen` 和 `history` 用同一种写法（`inbox`、`start:loose`、`project:<id>`、`run:<id>`、`solo:<id>`、`steward`……）；会话页右栏的 `page` 参数和 `state` 的 `panel` 也是同一种。

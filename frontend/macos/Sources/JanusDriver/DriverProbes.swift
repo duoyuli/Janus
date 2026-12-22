@@ -79,7 +79,7 @@ package final class DriverProbes: Probes {
     /// can share a label (a goal's picture in the run's header and in the lead's first line), and
     /// one leaving the screen takes only its own out. A lazy list keeps rows it scrolled out of
     /// view, so each says whether it is in view (one outside a scroll view always is).
-    private var buttons: [String: [UUID: (inView: Bool, action: () -> Void)]] = [:]
+    private(set) var buttons: [String: [UUID: (inView: Bool, action: () -> Void)]] = [:]
 
     package func button(_ label: String, id: UUID, action: (() -> Void)?) {
         if let action {

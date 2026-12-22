@@ -16,11 +16,12 @@ extension AppStore {
             let value = read(try await api.get(path))
             // A newer read of it is on its way and puts in its own answer.
             guard readOrder.land(key, n) else { return true }
+            readWorked(key)
             if object[keyPath: key] != value { object[keyPath: key] = value }
             return true
         } catch {
             guard !Task.isCancelled, !readOrder.superseded(key, n) else { return false }
-            fail(error, context: context, retry: retry ?? { [weak self, weak object] in
+            fail(error, context: context, reading: key, retry: retry ?? { [weak self, weak object] in
                 guard let object else { return }
                 await self?.refresh(object, key, path, context: context, read)
             })
@@ -39,13 +40,14 @@ extension AppStore {
         do {
             let value = Loadable.loaded(read(try await api.get(path)))
             guard readOrder.land(key, n) else { return }
+            readWorked(key)
             if object[keyPath: key] != value { object[keyPath: key] = value }
         } catch {
             guard !Task.isCancelled, !readOrder.superseded(key, n) else { return }
             if had == nil {
                 object[keyPath: key] = .failed(Problem.of(error).within(context))
             } else {
-                fail(error, context: context) { [weak self, weak object] in
+                fail(error, context: context, reading: key) { [weak self, weak object] in
                     guard let object else { return }
                     await self?.load(object, key, path, context: context, read)
                 }

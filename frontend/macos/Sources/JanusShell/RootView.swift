@@ -27,7 +27,7 @@ package struct RootView: View {
         // The guide opening at the first launch waits for this review (`AppStore.openGuideIfNew`).
         .sheet(isPresented: Binding(get: { model.permissions.reviewPresented }, set: { if !$0 { model.permissions.dismissReview() } }),
                onDismiss: { model.store?.showWaiting() }) {
-            MacPermissionReview(permissions: model.permissions)
+            MacPermissionReview(permissions: model.permissions).environment(\.noticeHost, model.store)
         }
         .onChange(of: L.locale.identifier) {
             guard let store = model.store else { return }

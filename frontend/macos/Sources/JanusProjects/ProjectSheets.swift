@@ -230,8 +230,7 @@ package struct SharedContextSheet: View {
         } footer: {
             SheetActions(primary: L.text("保存"), dirty: text != project?.sharedContext, busy: saving, disabled: !length.savable || text == project?.sharedContext) {
                 $saving.run {
-                    await store.change(project: draft.project) { $0["sharedContext"] = JSON(text) }
-                    if store.project(draft.project)?.sharedContext == text { dismiss() }
+                    if await store.change(project: draft.project, { $0["sharedContext"] = JSON(text) }) { dismiss() }
                 }
             }
         }

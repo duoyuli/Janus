@@ -15,7 +15,6 @@ extension AppStore {
         package var edits: [String: EmployeeDraft] = [:]
         /// The employee the person clicked on its card: the sheet opens on it, being changed.
         package var focus: String?
-        package var error: Problem?
         package var employees: [NumberedEmployee] { proposal.employees }
     }
 
@@ -44,7 +43,6 @@ extension AppStore {
             ?? ProposalSheet(chat: run.id, proposal: p, agent: okAgents.first?["id"].str ?? "",
                              picked: Set(p.employees.filter { !$0.existing && $0.change?.gone != true }.map(\.n)))
         sheet.proposal = p
-        sheet.error = nil
         sheet.focus = edit
         if let edit, sheet.edits[edit] == nil, let proposed = p.employees.first(where: { $0.n == edit }) { sheet.edits[edit] = proposed.draft }
         proposalSheet = sheet
@@ -76,7 +74,7 @@ extension AppStore {
             let n = made.array.count
             show(sheet.proposal.changes ? L.text("已保存 \(n) 位数字员工，在「设置 › 数字员工和团队」里可以改") : L.text("已创建 \(n) 位数字员工，在「设置 › 数字员工和团队」里可以改"))
         } catch {
-            if showing(sheet) { proposalSheet?.error = Problem.of(error) }
+            fail(error)
         }
     }
 

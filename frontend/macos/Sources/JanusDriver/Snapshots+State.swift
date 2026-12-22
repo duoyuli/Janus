@@ -44,11 +44,11 @@ extension Snapshots {
         }
         var j: JSON = [
             "screen": JSON(store.screen?.driverName), "settings": JSON(store.showingSettings),
-            "toast": store.toast.map { JSON($0) } ?? .null,
+            "toast": store.toast.map { JSON($0) } ?? .null, "rightClicked": .array(rightClicked.map { JSON($0) }),
             // The last question the app asked before going on (`SystemEffects.ask`).
             "asked": effects.asked.map { ["title": JSON($0.messageText), "text": JSON($0.informativeText), "warnings": JSON.array(($0.accessoryView as? QuestionWarnings)?.warnings.map { JSON($0) } ?? []), "ok": JSON($0.buttons[0].title)] } ?? .null,
             // What went wrong, shown until closed (`AppStore.fail`).
-            "problems": JSON.array(store.problems.map(\.json)),
+            "problems": JSON.array(store.problems.map(\.json)), "sheetProblems": JSON.array(store.sheetProblems.map(\.json)),
             // 返回 and 前进: the pages each way, as the screen above is written.
             "history": ["back": JSON.array(store.backStack.map { JSON($0.driverName) }),
                         "forward": JSON.array(store.forwardStack.map { JSON($0.driverName) }), "canGoBack": JSON(store.canGoBack)],
@@ -139,7 +139,7 @@ extension Snapshots {
             // preview, what the person wants collected as typed, and why the last request was refused.
             "stewardConnect": steward.stewardConnect.map { c in
                 ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy), "want": JSON(c.want),
-                 "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": c.error?.json ?? .null]
+                 "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": store.sheetProblems.last?.json ?? .null]
             } ?? .null,
             "stewardSkippedOpen": JSON.array(steward.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
             "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
@@ -232,7 +232,7 @@ extension Snapshots {
             // The proposal sheet as shown: whose chat, each employee (number, name, lead, whether
             // the name is taken), the groups they are listed under and which are ticked.
             "proposalSheet": store.proposalSheet.map { p in
-                ["chat": JSON(p.chat), "error": p.error.map(JSON.init) ?? .null, "agent": JSON(p.agent),
+                ["chat": JSON(p.chat), "agent": JSON(p.agent),
                  "picked": JSON.array(p.picked.sorted().map(JSON.init)), "focus": p.focus.map(JSON.init) ?? .null,
                  "edits": .object(p.edits.mapValues(\.json)),
                  "employees": JSON.array(p.employees.map { proposed -> JSON in ["n": JSON(proposed.n), "name": JSON(proposed.name), "lead": JSON(proposed.lead), "existing": JSON(proposed.existing),

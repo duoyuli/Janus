@@ -35,14 +35,14 @@ extension StewardStore {
     @discardableResult
     private func connectDo(_ request: () async throws -> JSON) async -> JSON? {
         stewardConnect?.busy = true
-        stewardConnect?.error = nil
+        root.clearSheetProblems()
         defer { stewardConnect?.busy = false }
         do {
             let r = try await request()
             if r["flow"].string != nil { stewardConnect?.take(r) }
             return r
         } catch {
-            stewardConnect?.error = Problem.of(error)
+            if stewardConnect != nil { root.fail(error) }
             return nil
         }
     }

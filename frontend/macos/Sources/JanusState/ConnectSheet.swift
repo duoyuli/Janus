@@ -14,8 +14,6 @@ package struct StewardConnect: Equatable {
     package var step = 0
     package var preview: JSON?
     package var busy = false
-    /// Why the last request was refused; the server's own are in `flow.problem`.
-    package var error: Problem?
     // What the person typed.
     package var url = ""
     package var config = ""
@@ -33,13 +31,12 @@ package struct StewardConnect: Equatable {
     var chose = false
     var choseTools = false
 
-    package init(preset: JSON, flow: JSON? = nil, step: Int = 0, preview: JSON? = nil, busy: Bool = false, error: Problem? = nil, url: String = "", config: String = "", pasting: Bool = false, token: String = "", header: String = "", address: String = "", password: String = "", name: String = "", want: String = "", collects: Bool = false, tools: Set<String> = [], chose: Bool = false, choseTools: Bool = false) {
+    package init(preset: JSON, flow: JSON? = nil, step: Int = 0, preview: JSON? = nil, busy: Bool = false, url: String = "", config: String = "", pasting: Bool = false, token: String = "", header: String = "", address: String = "", password: String = "", name: String = "", want: String = "", collects: Bool = false, tools: Set<String> = [], chose: Bool = false, choseTools: Bool = false) {
         self.preset = preset
         self.flow = flow
         self.step = step
         self.preview = preview
         self.busy = busy
-        self.error = error
         self.url = url
         self.config = config
         self.pasting = pasting

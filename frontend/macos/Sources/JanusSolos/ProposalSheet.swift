@@ -37,7 +37,6 @@ package struct ProposalSheetView: View {
     }
 
     @ViewBuilder private var list: some View {
-        if let error = sheet?.error { ProblemNote(problem: error, store: store) }
         let employees = sheet?.employees ?? []
         // The server's groups, in its order, each with its employees' numbers.
         ForEach(Array((sheet?.proposal.groups ?? []).enumerated()), id: \.offset) { _, g in

@@ -12,7 +12,7 @@ from scenarios import scenario
 
 @scenario("problems")
 def problems(ctx, c):
-    """报错有指引：被拒的请求返回发生了什么、该怎么办和按钮，按请求的语言写；子任务因为 Agent 没登录失败时，任务页说去「设置 › Agent」重新登录并给出按钮；它的日志随问题一起反馈；应用里出错的卡片留着直到关掉，「反馈这个问题」直接打开填好问题、版本和日志的 GitHub 新建 issue 页"""
+    """报错有指引：被拒的请求返回发生了什么、该怎么办和按钮，按请求的语言写；子任务因为 Agent 没登录失败时，任务页说去「设置 › Agent」重新登录并给出按钮；它的日志随问题一起反馈；应用里出错的卡片留着直到关掉，点 × 的边上也关得掉，「反馈这个问题」直接打开填好问题、版本和日志的 GitHub 新建 issue 页；在表单里保存失败，原因写在表单里，也关得掉"""
     # A refused request: what happened and what to do, in the language asked.
     code, text = ctx.api_error("GET", "/api/runs/no-such-run")
     c(code == 404 and text.startswith("任务不存在：") and "刷新" in text, f"不存在的任务：说不存在，也说可能刚被删掉、刷新再看（{text}）")
@@ -72,5 +72,28 @@ def problems(ctx, c):
     c(link.netloc == "github.com" and link.path.endswith("/issues/new") and q.get("title", "").startswith("改时区失败：")
       and shown["title"] in issue and "\n---\nJanus " in issue and "`logs/janus.log`" in issue and st["toast"],
       f"应用：「反馈这个问题」直接打开 GitHub 新建 issue 页，填好问题、版本和 Janus 的日志（{q.get('title')}，{st['toast']}）")
-    st = app.do(f"problem-close {context}")
-    c(card(st) is None, f"应用：关掉以后卡片没了（还在的卡片：{[p['context'] or p['title'] for p in st['problems']]}）")
+    # Its × is a button as wide as it looks, not the glyph alone: a press beside the glyph closes the
+    # card on top, whichever that is under a full run's load.
+    st = app.until(lambda s: card(s) is None, "点 × 的边上关掉卡片", "click-at -49,110")
+    c(card(st) is None, f"应用：点在 × 的边上也关得掉（还在的卡片：{[p['context'] or p['title'] for p in st['problems']]}）")
+
+    # What fails in a sheet is said in that sheet: a card behind it could be neither read nor closed.
+    # The project's folder is moved away, so saving its shared context is refused.
+    folder = ctx.path("problems-sheet")
+    own = ctx.api("POST", "/api/setup/projects", {"name": "表单里出错", "path": folder, "who": {"preset": t.preset["id"]}})
+    app.until(lambda s: any(p["id"] == own["id"] for p in s["projects"]), "应用读到新项目")
+    os.rename(folder, folder + "-away")
+    here = lambda s: s["sheet"] == f"shared-context:{own['id']}"
+    app.do("close-sheet", f"shared-context {own['id']} 用 Python 3。")
+    st = app.until(lambda s: s["sheetProblems"], "表单里的失败", "click 保存")
+    c(here(st) and "目录不存在" in st["sheetProblems"][-1]["title"], f"应用：在表单里保存失败，表单留着，原因写在表单里（{st['sheetProblems']}）")
+    app.do("shot problem-in-sheet")
+    c(drawn(app.picture("problem-in-sheet")), "应用：表单里的原因画出来了（problem-in-sheet.png）")
+    st = app.until(lambda s: not s["sheetProblems"], "关掉表单里的原因", "click 关闭")
+    c(here(st), "应用：原因在表单里关掉，表单还开着")
+    # Saved with blank lines at its end, which the server drops: the sheet closes all the same.
+    os.rename(folder + "-away", folder)
+    app.do("close-sheet", f"shared-context {own['id']} 用 Python 3。\\n\\n")
+    st = app.until(lambda s: s["sheet"] is None, "存好后表单关上", "click 保存")
+    kept = next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == own["id"])["sharedContext"]
+    c(kept == "用 Python 3。", f"应用：末尾多写了空行，存好后表单照样关上（{kept!r}）")

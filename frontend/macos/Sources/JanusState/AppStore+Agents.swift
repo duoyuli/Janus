@@ -22,6 +22,7 @@ extension AppStore {
         let running = Set(runtimes["runtimes"].array.filter { RuntimeJob.State.of($0["job"]) == .running }.map { $0["id"].str })
         do {
             let a = try await api.get("/api/runtimes")
+            readWorked("runtimes")
             // Read in the background: an unchanged list leaves the sidebar alone.
             if a != runtimes { runtimes = a }
             // "已自动更新" shows until a moment the server gives: read again once the soonest passes.
@@ -30,7 +31,7 @@ extension AppStore {
         } catch {
             if quiet { return }
             runtimes = ["runtimes": [], "dir": ""]
-            fail(error, context: L.text("读取运行组件失败"))
+            fail(error, context: L.text("读取运行组件失败"), reading: "runtimes")
             return
         }
         for x in runtimes["runtimes"].array

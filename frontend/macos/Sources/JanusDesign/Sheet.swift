@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Every editor sheet looks and closes the same way: a title (and at most one line under it), the
 /// form scrolling between two hairlines, and one footer with what removes the thing at the leading
-/// edge and Cancel (Esc) and the main action (↩) at the trailing edge
+/// edge and Cancel (Esc) and the main action (↩) at the trailing edge. What went wrong in it shows
+/// over the end of the form until it is closed (`NoticeCards`)
 /// (docs/architecture/20261206-macos_ui_conventions.md#overlays).
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: View>: View {
@@ -19,6 +20,9 @@ package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: Vi
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
+    @Environment(\.noticeHost) private var notices
+    /// How tall what is said over the form's end is.
+    @Local private var told: CGFloat = 0
     package init(title: String, subtitle: String = "", scrolls: Bool = true, opensAt: AnyHashable? = nil, @ViewBuilder lead: () -> Lead, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.title = title
         self.subtitle = subtitle
@@ -50,6 +54,8 @@ package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: Vi
                     ScrollViewReader { proxy in
                         ScrollView {
                             content.frame(maxWidth: .infinity, alignment: .leading).padding(Sheet.inset)
+                                // Clear of what is said over the form's end.
+                                .padding(.bottom, notices?.sheetProblems.isEmpty == false ? told : 0)
                         }
                         .onAppear { if let opensAt { proxy.scrollTo(opensAt, anchor: .top) } }
                     }
@@ -57,9 +63,21 @@ package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: Vi
                     content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(Sheet.inset)
                 }
             }
+            // Over the form, not beside it: a sheet does not grow once it is open, and what it says
+            // would push its buttons out of it.
+            .overlay(alignment: .bottom) {
+                if let notices {
+                    NoticeCards(store: notices, problems: notices.sheetProblems)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { told = $0 }
+                        .padding(12)
+                }
+            }
             Color.line.frame(height: 1)
             HStack(spacing: 10) { footer }
                 .padding(.horizontal, Sheet.inset).padding(.vertical, 14)
+        }
+        .overlay(alignment: .topTrailing) {
+            if let notices, let t = notices.toast { Toast(text: t) { notices.hideToast() }.padding(12) }
         }
         .background(Color.pane)
         .janusLook()
@@ -143,6 +161,7 @@ package struct SheetActions: View {
         self.action = action
     }
     @Environment(\.dismiss) private var dismiss
+    @Local private var id = UUID()
 
     package var body: some View {
         Spacer(minLength: 0)
@@ -157,6 +176,7 @@ package struct SheetActions: View {
             .keyboardShortcut(.defaultAction)
             .disabled(busy || disabled)
             .help(help)
+            .probedButton(primary, id: id, enabled: !busy && !disabled, action: action)
     }
 }
 

@@ -17,7 +17,7 @@ import SwiftUI
 ///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|replay:<n>
 ///     start-project <id>|loose | start-who <who, as JSON> | start-control <id> <value> | start-carry on|off | start-swap <agent> <instead>|own | start-text <text> | start-go (the start page) | try-chat <employee>
 ///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar all <project>|loose|leftovers | sidebar leftovers open|closed (what removed projects left)
-///     new-project | project <id> | shared-context <id> | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
+///     new-project | project <id> | shared-context <id> [text] (`\n` a new line in it) | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
 ///     loop <id> (its project's page, on it) | loop-new <project> | loop-edit <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     memory <id> (its sheet) | memory-filter all|attention|<kind> [words] | consolidate <project>
 ///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
@@ -37,6 +37,7 @@ import SwiftUI
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser; the card of that version when given)
 ///     report-open [issues] (the first page on the open run's delivery card, or the one that lists what is unresolved, as its 「打开」 opens it in the browser)
+///     click <label> (a button on screen that is probed) | click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`)
 ///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
 package final class Snapshots {
@@ -69,6 +70,9 @@ package final class Snapshots {
 
     /// Windows with a sheet on them, as AppKit has it: a sheet still closing is counted.
     var sheets: Int { NSApp.windows.filter { $0.attachedSheet != nil }.count }
+
+    /// The menu the last `right-click` opened, by its items' titles.
+    var rightClicked: [String] = []
 
     /// The window `shot` pictures when set: the first visible one whose title starts with it.
     private var target: String?
@@ -293,7 +297,12 @@ package final class Snapshots {
             if let path = p.first { await hostEnv.hideFromAgents(HostEnv.with(hostEnv.hostHidden, path, hide: p.last == "on")) }
         case "host-defaults": await hostEnv.hideFromAgents(nil)
         case "host-try": _ = await hostEnv.tryOnHost(arg)
-        case "shared-context": await store.editSharedContext(of: arg)
+        // The shared context in its sheet: `shared-context <project> [text]`, `\n` in it a new line,
+        // written there as the person would.
+        case "shared-context":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if p.count == 2 { store.show(.sharedContext(SharedContextDraft(project: p[0], text: p[1].replacingOccurrences(of: "\\n", with: "\n")))) }
+            else { await store.editSharedContext(of: arg) }
         // A project's switch, as the person flips it in its settings.
         case "project-switch":
             let p = arg.split(separator: " ").map(String.init)
@@ -501,6 +510,10 @@ package final class Snapshots {
         // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its
         // picture large.
         case "click": await probes.click(arg)
+        case "click-at": click(at: arg)
+        case "right-click":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            rightClicked = rightClick(at: p.first ?? "", choose: p.count > 1 ? p[1] : nil)
         // The picture shown large: `large-image close` as Esc closes it; `large-image double-click`
         // in the middle of what shows, and `large-image wheel <notches>` turns the mouse wheel there
         // with ⌘ held (away from the person when positive), as the person does.

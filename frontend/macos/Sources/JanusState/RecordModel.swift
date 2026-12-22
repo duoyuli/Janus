@@ -554,10 +554,11 @@ package final class RecordModel {
                     all += try await self.api.get("\(self.base)?after=\(read)")["events"].array.map(Event.init).filter { $0.seq > read && $0.seq <= self.lastSeq }
                 }
             } catch {
-                if !Task.isCancelled { self.store.fail(error, context: L.text("读取事件失败")) { self.loadLog() } }
+                if !Task.isCancelled { self.store.fail(error, context: L.text("读取事件失败"), reading: "\(self.base)/events") { self.loadLog() } }
                 return
             }
             guard !Task.isCancelled else { return }
+            self.store.readWorked("\(self.base)/events")
             self.log = all
             // Still short of the stream (events came after the second read): read it again.
             if (all.last?.seq ?? 0) < self.lastSeq { self.log = nil; Task { self.loadLog() } }
@@ -615,8 +616,12 @@ package final class RecordModel {
 
     /// Read what reached the session of `target` from the resource library again.
     package func loadResources(_ target: SessionTarget) async {
-        do { sessionResources[target] = try await api.get("\(base)/resources?key=\(API.q(target.label))") } catch {
-            if !Task.isCancelled { store.fail(error, context: L.text("读取会话的资源失败")) { await self.loadResources(target) } }
+        let path = "\(base)/resources?key=\(API.q(target.label))"
+        do {
+            sessionResources[target] = try await api.get(path)
+            store.readWorked(path)
+        } catch {
+            if !Task.isCancelled { store.fail(error, context: L.text("读取会话的资源失败"), reading: path) { await self.loadResources(target) } }
         }
     }
 

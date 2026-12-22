@@ -7,8 +7,8 @@ import JanusWire
 extension AppStore {
     /// Follows every run through the server's global stream (`GET /api/stream`) instead of polling:
     /// each notice goes to the root's own reads (`heard`), then to every store registered with
-    /// `listen`, each of which reads again what it shows of what changed. When the stream opens,
-    /// lags or ends, everything is read once (`readAll`); then it reconnects. The inbox asks again
+    /// `listen`, each of which reads again what it shows of what changed. When the stream opens
+    /// or lags, everything is read once (`readAll`); when it ends, it reconnects. The inbox asks again
     /// when the next entry put off comes back (`InboxModel.refresh`).
     // @project-doc docs/architecture/20261031-frontend.md#server_sync
     package func followEvents() {
@@ -22,8 +22,9 @@ extension AppStore {
                         switch item {
                         case .named("ready", _):
                             self.serviceLostAt = nil
-                            // What failed only because the service was gone is past.
-                            self.problems.filter { $0.kind == .unreachable }.forEach { self.dismissProblem($0.id) }
+                            // A read that failed only because the service was gone is done again
+                            // now; what the person asked for then was not done, and stays said.
+                            self.problems.filter { $0.kind == .unreachable && self.raised[$0.id]?.read != nil }.forEach { self.drop($0.id) }
                             await self.sendLanguage()
                             await self.loadTimeZone()
                             // The open run's page waiting to read again goes now.
@@ -38,11 +39,11 @@ extension AppStore {
                         }
                     }
                 } catch {}
-                // The stream ended (the server restarted, or is gone for a moment): read once, retry.
+                // The stream ended (the server restarted, or is gone for a moment): try again, and
+                // read everything once it is open. Reading before that would only wait for a server
+                // that does not answer, and keep the app from noticing it is back.
                 if self?.serviceLostAt == nil { self?.serviceLostAt = Date() }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
-                if Task.isCancelled { return }
-                await self?.readAll()
             }
         }
     }
