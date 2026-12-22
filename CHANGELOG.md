@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
-## 2026.12.22.1-rc.2
+## 2026.12.22.1-rc.3
 
 - 改进：浅色外观重新配色。底色是清透的蓝到青，页面是纯白，主要按钮、开关、正在写的输入框和当前页用电光蓝，每个人的颜色也更鲜亮。深色外观不变。
 - 改进：侧栏里项目下面的任务和对话往里缩一级，和项目名分得开。侧栏的宽度可以拖，双击边线恢复。
