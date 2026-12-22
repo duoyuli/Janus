@@ -31,6 +31,17 @@ impl Sessions {
         Msg { id, text: text.to_string(), from }
     }
 
+    /// `post_message` for what tells a main session to go on with a turn that broke off
+    /// (`quota::go_on_words`): `data.goOn`, since it asks nothing new of its agent.
+    pub fn post_go_on<H: Holder + ?Sized>(&self, h: &H, text: &str) -> Msg {
+        let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
+        if let Some(data) = &mut e.data {
+            data["goOn"] = json!(true);
+        }
+        self.emit(h, e);
+        Msg { id, text: text.to_string(), from: Sender::Janus }
+    }
+
     /// Record a message for `to` in record `id`, which is not live: its next session takes it with
     /// the others that never reached it (`restore_notes`).
     pub fn record_message(&self, id: &str, from: Actor, to: &str, text: &str) -> Result<()> {

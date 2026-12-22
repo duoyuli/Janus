@@ -12,7 +12,7 @@ use janus_model::record::events::EventKind;
 use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
 use janus_session::quota::{Answer, go_on_words};
-use janus_session::{SendTo, Sender, Steer};
+use janus_session::{SendTo, Steer};
 use std::sync::Arc;
 
 impl Solos {
@@ -123,7 +123,7 @@ impl Solos {
             // The last one may be these words already, from another Agent that ran out.
             text = format!("{words}\n\n{}", said.strip_prefix(words).unwrap_or(said).trim_start());
         }
-        let m = self.sessions.post_message(&**solo, Sender::Janus, "lead", "", &text, &[]);
+        let m = self.sessions.post_go_on(&**solo, &text);
         self.sessions.send_steer(&**solo, SendTo::LEAD, Steer::Message(m))
     }
 }

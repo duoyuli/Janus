@@ -152,10 +152,11 @@ impl Solos {
     }
 
     /// The Loop's last message to chat `id`, given the ends on the Loop's record (`ended`,
-    /// `loop.dispatch_ended`).
+    /// `loop.dispatch_ended`). Janus also tells a chat whose turn broke off to go on, which is no
+    /// message of the Loop's: the turn may be the person's.
     fn last_asked(&self, id: &str, ended: &[Event]) -> Result<Option<Asked>> {
         let said = self.k.db.events_of_kinds(id, &[EventKind::UserMessage])?;
-        let Some(e) = said.into_iter().rfind(|e| e.actor() == Actor::Janus) else { return Ok(None) };
+        let Some(e) = said.into_iter().rfind(from_loop_itself) else { return Ok(None) };
         let end = ended.iter().rev().filter_map(|x| x.data.as_ref()).find_map(|d| {
             (d["chat"] == id && d["answers"].as_i64() >= Some(e.seq)).then(|| ChatEnd::parse(d["end"].as_str()?))?
         });
@@ -252,6 +253,11 @@ impl Solos {
             )
             .collect()
     }
+}
+
+/// Whether message `e` of a chat a Loop opened is the Loop's.
+fn from_loop_itself(e: &Event) -> bool {
+    e.actor() == Actor::Janus && e.data.as_ref().is_none_or(|d| d["goOn"] != true)
 }
 
 /// The chats whose end `ended` (`loop.dispatch_ended`) records, each by its last one.

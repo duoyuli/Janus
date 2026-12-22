@@ -90,7 +90,7 @@ impl Runs {
     /// Open delivered run `id`'s conversation again, telling the lead to go on with what broke off.
     async fn converse_on(self: &Arc<Self>, id: &str) -> Result<Arc<Run>> {
         self.resume_run_with(id, |run| {
-            let m = self.sessions.post_message(&**run, Sender::Janus, "lead", "", go_on_words(run.hub.lang), &[]);
+            let m = self.sessions.post_go_on(&**run, go_on_words(run.hub.lang));
             self.sessions.send_steer(&**run, SendTo::LEAD, Steer::Message(m))
         })
         .await

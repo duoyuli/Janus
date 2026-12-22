@@ -13,7 +13,7 @@ use janus_model::loops::WakeReason;
 use janus_model::who::One;
 
 /// The project's folder where the scripted agent answers as in a chat (one under `chats`).
-fn chats_in_project(h: &Harness) {
+pub(super) fn chats_in_project(h: &Harness) {
     let at = h.dir.join("chats").join("repo");
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::rename(&h.repo, &at).unwrap();
@@ -23,7 +23,7 @@ fn chats_in_project(h: &Harness) {
 }
 
 /// A Loop of project `ws` with `fields`, awake once and asleep again: its id and its session's.
-async fn slept_loop(h: &Harness, fields: Value) -> (String, String) {
+pub(super) async fn slept_loop(h: &Harness, fields: Value) -> (String, String) {
     let mut fields = fields;
     fields["wakeNow"] = json!(true);
     let view = h.solos.create_loop("ws", loop_input(&h.solos, fields)).await.unwrap();
@@ -41,7 +41,7 @@ async fn turn_over(h: &Harness, solo: &str) {
 }
 
 /// What the Loop whose session is `solo` is told when it dispatches `goal` under `key`.
-async fn dispatch(h: &Harness, solo: &str, key: &str, goal: &str) -> String {
+pub(super) async fn dispatch(h: &Harness, solo: &str, key: &str, goal: &str) -> String {
     let (text, err) = tool(&h.solos, solo, "lead", "dispatch", json!({ "goal": goal, "key": key })).await;
     assert!(!err, "{text}");
     text

@@ -110,6 +110,28 @@ async fn a_chat_goes_on_on_the_same_agent() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// In a chat a Loop opened, what the person goes on about is between them and the chat, also when
+/// that turn runs out of quota and Janus tells the chat to go on with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_does_not_hear_the_persons_turn_that_went_on() {
+    let h = scene_of("quota-loop-chat");
+    super::loop_hands::chats_in_project(&h);
+    let (id, solo) = super::loop_hands::slept_loop(&h, json!({ "prompt": "看看 CI", "to": { "agent": "cx" } })).await;
+    super::loop_hands::dispatch(&h, &solo, "k", "修好 lint").await;
+    wait_until(&h.solos, &solo, "the reply's wake", |e| count(e, "loop.slept") == 2).await;
+    let chat = h.solos.k.db.dispatched_by(&id, 0, 10).unwrap()[0].id.clone();
+    quota_out(&h, "cx", true);
+    act(&h, &chat, say("顺便看看文档"));
+    wait_until(&h.solos, &chat, "it asks", |e| has(e, "quota.ran_out")).await;
+    quota_out(&h, "cx", false);
+    answer(&h, &chat, json!({})).await.unwrap();
+    wait_until(&h.solos, &chat, "it goes on", |e| replied(e, "[Janus] 你上一轮没做完就停了")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let evs = events(&h.solos, &solo);
+    assert_eq!((count(&evs, "loop.dispatch_ended"), count(&evs, "loop.woke")), (1, 2), "{evs:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A Loop's wake goes on on the stand-in with its prompt; without one it fails with the reason,
 /// and asks nobody.
 #[tokio::test(flavor = "multi_thread")]
