@@ -425,8 +425,6 @@ package final class RecordModel {
 
     package var members: [JSON] { runJSON["snapshot"]["members"].array }
     package var projectId: String { runJSON["snapshot"]["project"]["id"].str }
-    /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
-    /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
     /// A conversation with one digital employee (`solos.kind` `chat`), shown as a chat page instead of a task's.
     package var isChat: Bool { kind == .chat }
     /// A Loop's session (`solos.kind` `loop`), shown as the Loop's page.
