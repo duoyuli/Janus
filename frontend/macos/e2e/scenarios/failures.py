@@ -1,7 +1,7 @@
 """Things going wrong: failed attempts, unmet criteria, verifiers that reject, and the lead's choices."""
 
 from lib import subtask, wait
-from scenarios import scenario
+from scenarios import listed, scenario
 
 
 @scenario("failures")
@@ -89,7 +89,7 @@ def failures(ctx, c):
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {
         "T1": "succeeded", "T2": "succeeded", "T3": "succeeded", "T4": "skipped_by_decision", "T5": "skipped_by_decision",
         "T6": "succeeded", "V6": "succeeded", "D6": "succeeded", "T7": "failed", "T8": "succeeded"} and next(x for x in r["subtasks"] if x["id"] == "V6")["verdict"] == "approved",
-        "每个任务的状态与服务一致，V6 复审后显示通过", pages=("workbench", "fold all open", "subtask:T3", "subtask:T6", "subtask:V6"))
+        "每个任务的状态与服务一致，V6 复审后显示通过", pages=("talk", "fold all open", "subtask:T3", "subtask:T6", "subtask:V6"))
     ctx.ui(c, run.id, lambda r, s: any("已收下的结果照常交上" in n["text"] and n["tone"] == "amber"
                                        for n in r["conversations"].get("subtask:T8", {}).get("notes", [])),
            "T8 的会话里有一行橙色提醒：这一轮出错，已收下的结果照常交上", pages=("subtask:T8",), on=("page subtask:T8",))
@@ -126,9 +126,9 @@ def stuck_retry(ctx, c):
     c(row["label"]["text"] == "已暂停" and row["atWork"] is False,
       f"任务列表把暂停的任务写成「已暂停」，不算在干活（{row['label']}，{row['atWork']}）")
     if ctx.app:
-        st = ctx.app.until(lambda s: any(r["id"] == run.id and r["label"] == "已暂停" for r in s["runs"]) and run.id not in s["working"],
-                           "应用的任务列表写「已暂停」，收件箱「干活中」一组里没有它", timeout=30)
-        c(True, "应用：任务列表写「已暂停」，收件箱「干活中」一组里没有它")
+        st = ctx.app.until(lambda s: listed(s, t.project["id"])[run.id]["label"] == "已暂停" and run.id not in s["working"],
+                           "应用的侧栏写「已暂停」，收件箱「干活中」一组里没有它", timeout=30)
+        c(True, "应用：侧栏写「已暂停」，收件箱「干活中」一组里没有它")
         st = ctx.app.until(lambda s: any(e["run"] == run.id and e["kind"] == "run_paused" for e in s["pending"]),
                            "应用的收件箱列出 Janus 的暂停", "open inbox", timeout=30)
         shown = next(e for e in st["pending"] if e["run"] == run.id and e["kind"] == "run_paused")
@@ -136,8 +136,8 @@ def stuck_retry(ctx, c):
           f"应用：收件箱条目的标题和说明与服务端一致（{shown['title']}）")
         ctx.ui(c, run.id, lambda r, s: r["pauseNote"] and r["pauseNote"]["title"] == note["title"] and r["pauseNote"]["fix"] == note["fix"]
                and r["pauseNote"]["actions"] == [a["label"] for a in note["actions"]],
-               "任务页上方写着 Janus 暂停的原因和「继续」，与服务端一致", pages=("workbench",))
-        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "click 继续")
+               "任务页上方写着 Janus 暂停的原因和「继续」，与服务端一致", pages=("talk",))
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", "click 继续")
     else:
         run.act("resume")
     resumed = run.wait_event("run.resumed", timeout=30)

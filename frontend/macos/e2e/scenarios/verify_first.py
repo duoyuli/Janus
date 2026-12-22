@@ -31,7 +31,7 @@ def verify_first(ctx, c):
         c(p["T2"] == ("pending", "排队中") and p["V1"] == ("pending", "等上游"),
           f"T1 占着唯一的位置：没有依赖的 T2 写「排队中」，等 T1 的 V1 写「等上游」（{p}）")
         ctx.ui(c, run.id, shown({"T2": "排队中", "V1": "等上游"}),
-               "子任务的状态和服务端一致：T2 排队中、V1 等上游", pages=("workbench",))
+               "子任务的状态和服务端一致：T2 排队中、V1 等上游", pages=("talk",))
 
         t.fake.touch("t1-go")
         run.wait_event("attempt.started", subtask="V1")
@@ -39,7 +39,7 @@ def verify_first(ctx, c):
         p = pills()
         c(p["T2"] == ("pending", "排队中") and p["V1"][0] != "pending", f"V1 开始了，T2 仍写「排队中」（{p}）")
         ctx.ui(c, run.id, shown({"T2": "排队中", "V1": p["V1"][1]}),
-               "V1 在做、T2 排队中", pages=("page workbench",))  # a picture of its own name
+               "V1 在做、T2 排队中", pages=("page talk",))  # a picture of its own name
 
         t.fake.touch("v1-go")
         run.wait_event("subtask.succeeded", subtask="T2")

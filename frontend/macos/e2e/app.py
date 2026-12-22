@@ -97,11 +97,11 @@ class App:
             except (StopIteration, KeyError, IndexError, TypeError):
                 pass
             time.sleep(0.5)
-        # Which screen it was on, the project page and the projects the app knows come first: the open
-        # run's state is long and would push them past the cut (about-you timed out twice with only
-        # the run to look at; a project page reads null when the app does not have the project).
+        # Which screen and sheet it was on and the projects the app knows come first: the open run's
+        # state is long and would push them past the cut (about-you timed out twice with only the
+        # run to look at).
         st = st or {}
-        shown = ({"screen": st.get("screen"), "home": st.get("home"), "teams": sorted(st.get("sidebar") or {}), "run": st.get("run")}
+        shown = ({"screen": st.get("screen"), "sheet": st.get("sheet"), "projects": [p["id"] for p in st.get("projects") or []], "run": st.get("run")}
                  if st.get("run") else st)
         compared = ""
         if show:

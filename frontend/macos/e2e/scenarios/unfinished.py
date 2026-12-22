@@ -63,7 +63,7 @@ def unfinished(ctx, c):
                 and r["review"]["accept"] == "放进分支并验收" and r["review"]["mergeWaits"]
                 and r["review"]["mergeNote"] == merge["note"] and r["git"]["to"] == view["page"]["git"]["to"],
                 "状态胶囊是橙色的「已交付 · 有没完成的」，交付卡片上重的提醒排在前面，合并说明画成提醒，按钮是「放进分支并验收」，右栏写结果还没放进分支，和服务端一致",
-                pages=("workbench",))
+                pages=("talk",))
     if st:
         inbox = ctx.app.until(lambda s: any(e["run"] == run.id and e["sub"] == entry["sub"] for e in s["pending"]),
                               "收件箱的副标题和服务端一致", "open inbox", "shot unfinished-inbox")
@@ -94,4 +94,4 @@ def unfinished(ctx, c):
       f"服务端：只有轻提醒时照常「已交付 · 等你验收」，提醒都不算重的（{light['capsule']}）")
     ctx.ui(c, clean.id, lambda r, s: r["capsule"] == "已交付 · 等你验收" and r["capsuleTone"] != "amber"
            and r["review"]["accept"] == "看过了，验收" and not r["review"]["mergeWaits"],
-           "只有轻提醒时状态胶囊照常，不变橙色，按钮是「看过了，验收」", pages=("workbench",))
+           "只有轻提醒时状态胶囊照常，不变橙色，按钮是「看过了，验收」", pages=("talk",))

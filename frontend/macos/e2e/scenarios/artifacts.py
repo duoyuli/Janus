@@ -121,14 +121,14 @@ def artifacts(ctx, c):
     c(changes["reportOnly"], "服务端：这一轮只交付了报告，卡片用报告呈现结果")
     if ctx.app:
         link = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{report['artifact']}/1/link")["path"]
-        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served and r["review"].get("reportOnly") and r["review"]["conclusion"] is None, "交付卡片用报告代替结论，列出的报告和服务端一致", pages=("page workbench",))
+        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served and r["review"].get("reportOnly") and r["review"]["conclusion"] is None, "交付卡片用报告代替结论，列出的报告和服务端一致", pages=("page talk",))
         st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s)), "负责人发布报告后应用在浏览器里打开它")
         c(True, "应用：负责人发布的报告也自动在浏览器里打开")
         before = len(opened(st))
         st = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "report-open")
         st = ctx.app.until(lambda s: len(opened(s)) > before, "点交付卡片上报告的「打开」")
         c(opened(st)[-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
-        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"shot {run.id}-report")
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", f"shot {run.id}-report")
         c(drawn(ctx.app.picture(f"{run.id}-report")), f"应用：带报告的交付卡片画出来了（{run.id}-report.png）")
 
     # Beside other work a page may be anything, so the card keeps the lead's conclusion.
@@ -141,6 +141,6 @@ def artifacts(ctx, c):
     c(len(changes["reports"]) == 1 and not changes["reportOnly"], "服务端：有子任务的一轮列出负责人发布的页面，不算只交付了报告")
     if ctx.app:
         ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == changes["reports"] and not r["review"]["reportOnly"]
-               and r["review"]["conclusion"] == delivered["headline"], "有子任务时交付卡片照常显示负责人的结论，页面列在下面", pages=("page workbench",))
-        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"shot {run.id}-beside")
+               and r["review"]["conclusion"] == delivered["headline"], "有子任务时交付卡片照常显示负责人的结论，页面列在下面", pages=("page talk",))
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", f"shot {run.id}-beside")
         c(drawn(ctx.app.picture(f"{run.id}-beside")), f"应用：结论和页面都在的交付卡片画出来了（{run.id}-beside.png）")

@@ -107,7 +107,7 @@ def goal_codex(ctx, c):
         c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded"}
            and r["delivered"] and r["accepted"], "T1、T2 已完成，Run 已交付并验收",
-           pages=("workbench", "audit", "subtask:T2", "member:lead"))
+           pages=("talk", "audit", "subtask:T2", "member:lead"))
 
 
 def _sse(ctx, run):
@@ -141,6 +141,19 @@ def goal_claude(ctx, c):
     lead = run.lead()
     created = run.wait_event("run.created")
     c(len(created["data"]["images"]) == 1 and created["data"]["images"][0]["path"].startswith(ctx.home), "目标的图片保存在 Janus home 中这个 Run 的目录")
+    if ctx.app:
+        # The goal's picture opens large in the app, from its thumbnail in the goal's bubble at the top of
+        # the conversation, as a steward message's does; the menu's zoom commands come on with it.
+        stored = created["data"]["images"][0]["path"]
+        label = f"图片 {stored.rsplit('/', 1)[-1]}"
+        ctx.app.until(lambda s: label in s["clickable"], "对话开头目标的气泡里有图片的缩略图", f"open {ctx.owner(run.id)}:{run.id}", "page talk")
+        ctx.app.do(f"click {label}")
+        st = ctx.app.until(lambda s: s["largeImage"], "目标的图片点开了")
+        served = (st["largeImageOf"] or {}).get("served", "")
+        c(served.startswith(f"{ctx.at(run.id)}/image?path=") and st["largeImage"]["fit"] == 1,
+          f"应用：点任务里目标图片的缩略图，在应用里看大图，不再跳到「预览」（{served}）")
+        st = ctx.app.do("large-image close")
+        c(st["largeImage"] is None, "应用：关上任务里的大图")
     run.orchestrate(subtask("T1", m1))
     t.fake.wait_call("steer ", 30)
     c("[提问] T1" in t.fake.calls().split("steer ", 1)[1], "协作者的提问推送进支持插话的负责人会话（_session/steering）")
@@ -171,20 +184,8 @@ def goal_claude(ctx, c):
     code, text = ctx.api_error("POST", "/api/start", {"text": "x", "project": t.project["id"], "who": {"preset": t.preset["id"]}, "images": [{"data": "bm90IGFuIGltYWdl", "name": "a.png"}]})
     c(code == 400, f"不是图片的附件被拒绝（{text.strip()[:60]}）")
     ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and {x["id"] for x in r["subtasks"]} == {"T1", "T2"},
-           "两个目标的任务都在，Run 已交付", pages=("workbench", "member:lead"))
+           "两个目标的任务都在，Run 已交付", pages=("talk", "member:lead"))
     if ctx.app:
-        # The goal's picture opens large in the app, from the thumbnail in the run's header, as a
-        # steward message's does; the menu's zoom commands come on with it.
-        stored = created["data"]["images"][0]["path"]
-        label = f"图片 {stored.rsplit('/', 1)[-1]}"
-        ctx.app.until(lambda s: label in s["clickable"], "工作台标题下有目标图片的缩略图", f"open {ctx.owner(run.id)}:{run.id}", "page workbench")
-        ctx.app.do(f"click {label}")
-        st = ctx.app.until(lambda s: s["largeImage"], "目标的图片点开了")
-        served = (st["largeImageOf"] or {}).get("served", "")
-        c(served.startswith(f"{ctx.at(run.id)}/image?path=") and st["largeImage"]["fit"] == 1,
-          f"应用：点任务里目标图片的缩略图，在应用里看大图，不再跳到「预览」（{served}）")
-        st = ctx.app.do("large-image close")
-        c(st["largeImage"] is None, "应用：关上任务里的大图")
         key = f"{run.id}/delivered-{len(run.has('run.delivered'))}"
         st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("pending", [])), "收件箱出现等你验收", "reload", "open inbox")
         mine = [e["kind"] for e in st["pending"] if e["run"] == run.id]
@@ -255,4 +256,4 @@ def usage(ctx, c):
     c(tm["workMs"] > 0 and tm["verifyMs"] == 0 and tm["reworkMs"] == 0, f"账本把子任务的时间记为执行（{tm}）")
     ctx.ui(c, run.id, lambda r, s: r.get("subtaskMs") == {"work": tm["workMs"], "verify": 0, "rework": 0}
            and bool(r.get("subtaskTime")),
-           "应用的用量明细写出子任务用时，数字与服务一致", pages=("workbench", "fold usage open"))
+           "应用的用量明细写出子任务用时，数字与服务一致", pages=("talk", "plan"))

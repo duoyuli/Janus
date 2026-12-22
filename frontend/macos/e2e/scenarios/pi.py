@@ -67,9 +67,9 @@ def pi(ctx, c):
     ctx.app.do("close-sheet")
     # The employee on Pi in its editor: the lead switch off, with the server's reason under it.
     # On timing out: whether the editor is up (sheets) and what it holds, ahead of the cut state.
-    st = ctx.app.until(lambda s: (s.get("editingEmployee") or {}).get("canLead") is not None, "数字员工编辑器读到负责人判断",
-                       f"employee {member}", show=lambda s: {k: s.get(k) for k in ("screen", "sheets", "editingEmployee")})
-    shown = st["editingEmployee"]
+    st = ctx.app.until(lambda s: (s.get("employeeEdit") or {}).get("canLead") is not None, "数字员工编辑器读到负责人判断",
+                       f"employee {member}", show=lambda s: {k: s.get(k) for k in ("screen", "sheets", "employeeEdit")})
+    shown = st["employeeEdit"]
     c(shown["canLead"] is False and shown["leadNote"] == draft["leadNote"],
       f"应用：Pi 的数字员工不能担任负责人，开关下的说明和服务端一致（{shown['leadNote']}）")
     ctx.app.do("shot pi-employee-editor", "close-sheet")
@@ -85,7 +85,7 @@ def pi(ctx, c):
         return ((s.get("run") or {}).get("conversations") or {}).get("subtask:T1") or {"rows": []}
 
     st = ctx.app.until(lambda s: any(r.get("type") == "result.submitted" for r in conv(s)["rows"]), "Pi 协作者的会话",
-                       f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "session-tab T1", "shot pi-collaborator")
+                       f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T1", "shot pi-collaborator")
     c(BANNER not in json.dumps(conv(st)["rows"], ensure_ascii=False), "应用：Pi 协作者的会话里有交回的结果，没有启动横幅")
     ctx.ui(c, chat.id, lambda r, s: "回复：你好" in json.dumps(r, ensure_ascii=False) and BANNER not in json.dumps(r, ensure_ascii=False),
            "Pi 对话显示回复，没有启动横幅", pages=("member:lead",))

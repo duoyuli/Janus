@@ -116,9 +116,9 @@ def conversation_in_turns(ctx, c, run):
         head = next((r for r in conv(s)["rows"] if r["kind"] == "head"), None)
         return conv(s)["suggestions"] and head and head["open"] is False
 
-    # T1's session as the person reads it: opened in the middle of the workbench (the view is
-    # read for the session on screen only).
-    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "session-tab T1", "density summary", "draft subtask:T1 /")
+    # T1's session as the person reads it: opened beside the conversation (the view is read for the
+    # sessions on screen only).
+    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T1", "density summary", "draft subtask:T1 /")
     rows = conv(st)["rows"]
     kinds = [r["kind"] for r in rows]
     c(kinds[0] == "section" and not rows[0]["injected"], f"摘要档：尝试的开头不列 Janus 注入的系统层：{rows[0]}")

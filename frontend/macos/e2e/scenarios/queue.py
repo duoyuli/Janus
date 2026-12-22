@@ -1,7 +1,8 @@
 """The dispatch queue: goal runs wait for a free slot, in order; a queued run only starts or is cancelled."""
 
+from app import drawn
 from lib import subtask
-from scenarios import scenario
+from scenarios import listed, scenario
 
 
 @scenario("queue", own=True)
@@ -10,9 +11,6 @@ def queue(ctx, c):
     # A server of its own with one slot.
     with ctx.private("queue", JANUS_MAX_RUNNING_RUNS="1") as ctx:
         t = ctx.team("queue", members=("m1",), script={"Q1": ["slow"]})
-
-        def rows(s):
-            return {r["id"]: r for r in (s.get("histories") or {}).get(t.project["id"], [])}
 
         first = t.run("占着位置的目标")
         first.orchestrate(subtask("Q1", t.member("m1")))
@@ -26,15 +24,15 @@ def queue(ctx, c):
         c(second.detail()["run"].get("queuePosition") == 1 and third.detail()["run"].get("queuePosition") == 2, "详情按先后给出排位 1、2")
         served = third.detail()["run"]["label"]["text"]
         c(served in ("排队中 · 第 2 位", "Queued · #2"), f"详情带写好的排队胶囊（{served}）")
-        listed = {r["id"]: r for r in ctx.api("GET", f"/api/records?project={t.project['id']}")["records"]}
-        c(listed[third.id].get("queuePosition") == 2, "列表里的行也带排位")
-        ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["queueLabel"] == served and r["goal"] == "排在第二位的目标",
-               "排队的任务显示目标和服务端写好的排位 2", pages=("workbench",))
+        rows = {r["id"]: r for r in ctx.api("GET", f"/api/records?project={t.project['id']}")["records"]}
+        c(rows[third.id].get("queuePosition") == 2, "列表里的行也带排位")
+        ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["label"] == served and r["goal"] == "排在第二位的目标",
+               "排队的任务显示目标和服务端写好的排位 2", pages=("talk",))
         if ctx.app:
-            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("label") in ("排队中 · 第 2 位", "Queued · #2"), "项目的记录写出排位",
-                          "reload", f"open home:{t.project['id']}")
-            ctx.app.do("shot queue-home")
-            c(True, "应用：项目页的记录写「排队中 · 第 2 位」（queue-home.png）")
+            ctx.app.until(lambda s: listed(s, t.project["id"])[third.id]["label"] == served, "侧栏任务的提示写出排位",
+                          f"open project:{t.project['id']}")
+            ctx.app.do("shot queue-project")
+            c(drawn(ctx.app.picture("queue-project")), f"应用：侧栏任务的提示写「{served}」，项目页画出来了（queue-project.png）")
 
         code, _ = second.act_error("message", member="lead", text="你好")
         c(code == 409, "排队的目标不能发消息（409）")
@@ -51,15 +49,15 @@ def queue(ctx, c):
         fourth = t.run("不等位置的目标")
         c(fourth.status() == "queued", "两个目标在做时新目标排队")
         first_in_line = fourth.detail()["run"]["label"]["text"]
-        ctx.ui(c, fourth.id, lambda r, s: r["status"] == "queued" and r["queueLabel"] == first_in_line and "1" in first_in_line,
+        ctx.ui(c, fourth.id, lambda r, s: r["status"] == "queued" and r["label"] == first_in_line and "1" in first_in_line,
                "排队的任务排在第一位")
         fourth.act("start")
         fourth.wait_status("running")
         c(True, "「马上开工」越过位置开始排队的目标")
         if ctx.app:
-            ctx.app.until(lambda s: rows(s).get(third.id, {}).get("status") == "cancelled", "项目的记录读到取消的目标",
-                          "reload", f"open home:{t.project['id']}")
-            c(True, "应用：项目页列出排队后取消的目标")
+            cancelled = next(r["label"]["text"] for r in ctx.api("GET", f"/api/records?project={t.project['id']}&lang=zh")["records"] if r["id"] == third.id)
+            ctx.app.until(lambda s: listed(s, t.project["id"])[third.id]["label"] == cancelled, "侧栏任务的提示读到取消")
+            c(True, f"应用：排队后取消的目标在侧栏的提示写「{cancelled}」")
         for r in (first, second, fourth):
             r.act("cancel")
             r.wait_status("cancelled")

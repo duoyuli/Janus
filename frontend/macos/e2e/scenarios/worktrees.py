@@ -140,7 +140,7 @@ def worktrees(ctx, c):
     c(served["from"].startswith(f"从分支 {branch} 的 {start[:8]} 切出") and served["to"].startswith(f"结果已合并到 {branch}")
       and [t["chosen"] for t in served["targets"]] == [True, False],
       f"服务端写好来源和去向：{served['from']} · {served['to']}")
-    ctx.ui(c, won.id, lambda r, s: r.get("git") == served, "右栏上方的来源和去向、合并目标的选项与服务端一致", pages=("workbench",))
+    ctx.ui(c, won.id, lambda r, s: r.get("git") == served, "右栏上方的来源和去向、合并目标的选项与服务端一致", pages=("talk",))
     own = f"janus/{won.id}"
     won.act("mergeTarget", branch=own)
     before = _git(t.repo, "rev-parse", "HEAD").strip()

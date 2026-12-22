@@ -30,7 +30,7 @@ def review(ctx, c):
                 and r["review"]["headline"] == first["headline"] and r["review"]["decisions"] == first["decisions"]
                 and r["review"]["changed"] == first["changed"] and r["review"]["merge"] == "merged" and r["review"]["subtasks"] == ["T1"]
                 and all(x["source"] == "janus" for x in r["review"]["signals"]),
-                "交付卡片的结论、改的文件和子任务与服务端一致，要看的事只有 Janus 查出来的", pages=("page workbench",))
+                "交付卡片的结论、改的文件和子任务与服务端一致，要看的事只有 Janus 查出来的", pages=("page talk",))
     if st:
         view = ctx.api("GET", f"{ctx.at(run.id)}/view")
 
@@ -52,7 +52,7 @@ def review(ctx, c):
           f"打开 Run 不读整份日志：记录只带最新序号 {record['seq']}，视图带上会话用到的 {len(drawn_view['events'])} 条事件（共 {len(log)} 条），应用没读日志")
         audit = ctx.app.until(lambda s: s["run"]["log"] is not None, "审计页读到整份日志", f"open {ctx.owner(run.id)}:{run.id}", "page audit")["run"]
         c(audit["log"] >= len(log), f"应用：审计页读到整份日志（{audit['log']} 条，服务端 {len(log)} 条）")
-        ctx.app.do("page workbench")
+        ctx.app.do("page talk")
         # The summary shows a result in brief, its checks and handoffs a click away, as the server says.
         served_folds = {r["id"]: (r.get("summary"), r.get("open")) for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "post"}
         drawn_folds = {r["id"]: ((r["folded"] or {}).get("summary"), (r["folded"] or {}).get("open"))
@@ -64,22 +64,18 @@ def review(ctx, c):
         c(st["run"]["topics"] == topics and [p["kind"] for p in topics["T1"]] == ["start", "result"],
           f"应用：T1 的话题和服务端一致：开工、交结果（{[p['kind'] for p in st['run']['topics'].get('T1', [])]}）")
         c(st["run"]["mentions"] == len(view["feed"]["mentions"]) == 1, "应用：「@你」只有等你验收的这一件")
-        side = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "inspector topic:T1", "mention", f"shot {run.id}-group")["run"]
-        c(side["inspector"] == "subtasks" and side["jump"] == view["feed"]["mentions"][0] and drawn(ctx.app.picture(f"{run.id}-group")),
-          f"应用：点「@你」跳到等你处理的消息，右栏回到子任务列表，和负责人的对话画出来了（{side['inspector']}，{run.id}-group.png）")
-        # The session tabs: T1's tab shows its session with its topic beside it, the lead's tab the
-        # conversation with the lead and the subtask list again.
-        focus = ctx.app.do("session-tab T1", f"shot {run.id}-focus")["run"]
-        c(focus["sessionTab"] == "T1" and focus["inspector"] == 'topic("T1")' and drawn(ctx.app.picture(f"{run.id}-focus")),
-          f"应用：点 T1 的标签，中间是它的会话，话题在旁边（{focus['sessionTab']}，{focus['inspector']}，{run.id}-focus.png）")
-        back = ctx.app.do("session-tab")["run"]
-        c(back["sessionTab"] is None and back["inspector"] == "subtasks", f"应用：点负责人的标签，回到和负责人的对话，右栏回到子任务列表（{back['inspector']}）")
-        # 「@你」 from a collaborator's tab: back to the conversation with the lead, at what waits.
-        ctx.app.do("session-tab T1")
+        # A subtask opens beside the conversation with the lead, its session, topic and checks with it;
+        # closed, the conversation has the page to itself again.
+        focus = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T1", f"shot {run.id}-focus")["run"]
+        c(focus["panel"] == "subtask:T1" and drawn(ctx.app.picture(f"{run.id}-focus")),
+          f"应用：打开 T1，它在和负责人的对话右边（{focus['panel']}，{run.id}-focus.png）")
+        back = ctx.app.do("page talk")["run"]
+        c(back["panel"] is None, "应用：关掉右边，只剩和负责人的对话")
+        # The bar's status, clicked with a subtask open: to what waits, in the conversation with the lead.
+        ctx.app.do("page subtask:T1")
         mention = ctx.app.do("mention", f"shot {run.id}-mention")["run"]
-        c(mention["sessionTab"] is None and mention["inspector"] == "subtasks" and mention["jump"] in view["feed"]["mentions"]
-          and drawn(ctx.app.picture(f"{run.id}-mention")),
-          f"应用：在 T1 的会话里点「@你」，回到和负责人的对话、跳到等你处理的那条（{mention['sessionTab']}，{mention['jump']}，{run.id}-mention.png）")
+        c(mention["jump"] == view["feed"]["mentions"][0] and drawn(ctx.app.picture(f"{run.id}-mention")),
+          f"应用：T1 开着时点「@你」，和负责人的对话跳到等你处理的那条（{mention['jump']}，{run.id}-mention.png）")
         members = [{"id": m["id"], "phase": m["phase"], "line": m["line"], "stats": m.get("stats"), "version": m.get("version")} for m in view["members"]]
         c(st["run"]["capsule"] == view["capsule"]["text"] and st["run"]["members"] == members and len(members) == 2,
           f"应用：任务标题的状态和成员栏每个成员的一行与服务端一致（{st['run']['capsule']}，{st['run']['members']}）")
@@ -109,7 +105,7 @@ def review(ctx, c):
         shown = sum(len(x) for x in want["byEvent"].values()) + sum(len(e["rows"]) for e in want["evidence"].values()) \
             + sum(len(x) for x in want["delivery"].values())
         lines = ctx.app.until(lambda s: s["run"]["loaded"] and s["run"]["checkLines"] == want, "应用的验收行和服务端一致",
-                              f"open {ctx.owner(run.id)}:{run.id}", "page workbench")["run"]["checkLines"]
+                              f"open {ctx.owner(run.id)}:{run.id}", "page talk")["run"]["checkLines"]
         c(lines == want and len(want["byEvent"]) >= 2 and want["evidence"]["T1"]["rows"] and want["delivery"]["T1"]
           and len(table) < shown and len(methods) <= len(table),
           f"应用：交结果的卡片、审计页、子任务页和交付每一行的验收与服务端逐条一致；视图里每行只写一次（{len(table)} 行，显示在 {shown} 处，方法 {len(methods)} 种）")
@@ -131,19 +127,19 @@ def review(ctx, c):
     ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("n") == 2 and r["review"]["stage"] == "awaiting"
            and r["review"]["requests"] == ["再补一份说明 [write extra.md]"] and r["review"]["changed"] == second["changed"]
            and r["review"]["subtasks"] == [] and [x["source"] for x in r["review"]["signals"]] == ["janus"],
-           "第二次交付：引用你的追加要求，只列这一轮改的文件，负责人自己改的文件列在要看的事里", pages=("workbench",))
+           "第二次交付：引用你的追加要求，只列这一轮改的文件，负责人自己改的文件列在要看的事里", pages=("talk",))
 
-    # A new goal from the goal's panel: it reaches the lead as its own /goal command, and the page
+    # A new goal from the goal's sheet: it reaches the lead as its own /goal command, and the page
     # shows it as the goal now.
     if ctx.app:
         goal = "只把笔记写成提纲"
-        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"goal {goal}")
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", f"goal {goal}")
         wait(lambda: any(e["data"].get("text") == f"/goal {goal}" for e in run.has("user.message")), "新目标发给负责人")
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("goalNow") == goal, "应用：目标换成新目标", "goal", f"shot {run.id}-goal")
         served = ctx.api("GET", f"{ctx.at(run.id)}/view")["run"]
-        c(served["goalNow"] == goal and served["goal"] == "写一份笔记" and st["run"]["goalOpen"]
+        c(served["goalNow"] == goal and served["goal"] == "写一份笔记" and st["sheet"] == f"goal:{run.id}"
           and drawn(ctx.app.picture(f"{run.id}-goal")),
-          f"应用：新目标以 /goal 发给负责人，目标面板显示它，最初的目标还在（{served['goalNow']}，{run.id}-goal.png）")
+          f"应用：新目标以 /goal 发给负责人，目标的表单显示它，最初的目标还在（{served['goalNow']}，{run.id}-goal.png）")
 
 
 @scenario("big_diff")

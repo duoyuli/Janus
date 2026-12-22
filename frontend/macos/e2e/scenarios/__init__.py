@@ -102,7 +102,7 @@ class Ctx(lib.Ctx):
     def ui(self, c, run_id, pred, what, pages=(), timeout=60, on=()):
         """The app shows run `run_id` as `pred` expects, checked after the commands `on` (the
         page where the person sees it: the view is read for the session on screen); pictures each
-        page in `pages` (`workbench`, `audit`, `subtask:<id>`, `member:<id>`, or a full command)."""
+        page in `pages` (`talk`, `audit`, `subtask:<id>`, `member:<id>`, or a full command)."""
         if not self.app:
             return None
         st = self.app.until(lambda s: (s.get("run") or {}).get("id") == run_id and s["run"]["loaded"] and pred(s["run"], s),
@@ -114,6 +114,11 @@ class Ctx(lib.Ctx):
             self.app.do(f"open {self.owner(run_id)}:{run_id}", cmd, f"shot {name}")
             c(drawn(self.app.picture(name)), f"应用：{page} 页画出来了（{name}.png）")
         return st
+
+
+def listed(s, project):
+    """The records the app's sidebar lists under `project`, by id."""
+    return {r["id"]: r for g in s["sidebar"]["projects"] if g["id"] == project for r in g["records"]}
 
 
 def same_actions(ctx, c, st, run_id, what):

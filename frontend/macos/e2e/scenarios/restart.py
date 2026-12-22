@@ -53,7 +53,7 @@ def restart(ctx, c):
         # The person is looking at the working run when the server goes away.
         if ctx.app:
             watching = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == run.id and s["run"]["live"] and s["run"]["status"] == "running",
-                                     "应用开着这个进行中的任务页", f"open {ctx.owner(run.id)}:{run.id}", "page workbench")
+                                     "应用开着这个进行中的任务页", f"open {ctx.owner(run.id)}:{run.id}", "page plan")
 
         ctx.server.stop()
         meta = ctx.server.start()
@@ -72,9 +72,9 @@ def restart(ctx, c):
                 view = ctx.api("GET", f"{ctx.at(run.id)}/view")
                 return r["live"] and r["status"] == view["run"]["status"] and r["allowed"] == {k: v["ok"] for k, v in view["actions"].items()}
             st = ctx.app.until(caught_up, "开着的任务页在服务回来后自己跟上", timeout=60)
-            c(st["screen"] == watching["screen"] and st["run"]["page"] == watching["run"]["page"],
+            c(st["screen"] == watching["screen"] and st["run"]["panel"] == watching["run"]["panel"],
               f"应用：开着的任务页在服务断开又回来后自己读到恢复（第 {st['run']['events']} 条事件，{st['run']['status']}），"
-              f"状态和能做的操作与服务端视图一致，页面没换（{st['run']['page']}）")
+              f"状态和能做的操作与服务端视图一致，页面没换（{st['screen']}，右边是 {st['run']['panel']}）")
 
         # The person paused this one: it waits for them, and nothing that needs a running run works.
         paused.wait_status("interrupted")
@@ -82,7 +82,7 @@ def restart(ctx, c):
         c(not ctx.api("GET", ctx.at(paused.id))["live"], "等你继续的 Run 不在内存中运行")
         code, _ = paused.act_error("pause")
         c(code == 409, "中断的 Run 不能执行要求它正在运行的操作（409）")
-        st = ctx.ui(c, paused.id, lambda r, s: r["status"] == "interrupted", "应用重新连上服务，显示暂停的 Run 已中断", pages=("workbench",))
+        st = ctx.ui(c, paused.id, lambda r, s: r["status"] == "interrupted", "应用重新连上服务，显示暂停的 Run 已中断", pages=("talk",))
         if st:
             ok = same_actions(ctx, c, st, paused.id, "中断的 Run ")
             c(ok["resumeRun"] and not ok["pause"] and not ok["cancel"] and st["run"]["resumeNote"],
@@ -149,14 +149,14 @@ def restart(ctx, c):
             shot = f"{done.id}-replay-draft"
             ctx.app.do(f"open {ctx.owner(done.id)}:{done.id}", "page replay:3", "draft member:lead 回放时写的草稿", f"shot {shot}")
             c(drawn(ctx.app.picture(shot)), f"应用：回放中负责人会话显示「回放中」、输入框只读、草稿保留（{shot}.png）")
-            ctx.app.do("page workbench")
+            ctx.app.do("page talk")
             c(not done.has("user.message"), "回放中写的草稿没有发出去")
 
         # The decision left with a delivery: the run is not in the service's memory, and the card
         # can still be answered; the answer reopens the lead's session and reaches it.
         if ctx.app:
             st = ctx.ui(c, asked.id, lambda r, s: any(x["key"] == left for x in r["cards"]),
-                        "重启前交付、留了决定的 Run 在应用中列出这张卡片", pages=("workbench",))
+                        "重启前交付、留了决定的 Run 在应用中列出这张卡片", pages=("talk",))
             card = next(x for x in st["run"]["cards"] if x["key"] == left)
             c(not st["run"]["live"] and card["answerable"],
               f"应用：Run 不在服务内存里，负责人留下的决定仍能回答（live {st['run']['live']}，answerable {card['answerable']}）")
@@ -202,7 +202,7 @@ def restart(ctx, c):
           "恢复的对话没有注入之前的对话，也没有第二份数字员工的指令")
         ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running", "重启后重新打开的对话", pages=("density detail",))
         ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and all(x["status"] == "succeeded" for x in r["subtasks"]),
-               "恢复后的 Run 在应用中已交付，任务都已完成", pages=("workbench", "audit"))
+               "恢复后的 Run 在应用中已交付，任务都已完成", pages=("talk", "audit"))
 
 
 def kept_layer(c, calls, what):

@@ -4,7 +4,7 @@ import time
 
 from app import drawn
 from lib import Failure, subtask, wait
-from scenarios import scenario
+from scenarios import listed, scenario
 
 
 @scenario("decisions", budget=45)
@@ -33,7 +33,7 @@ def decisions(ctx, c):
                                and s["run"].get("elapsedMs") is not None, "应用打开这个 Run，任务标题下有耗时", f"open {ctx.owner(run.id)}:{run.id}")
         first = opened["run"]
         time.sleep(3)
-        second = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"shot {run.id}-elapsed")["run"]
+        second = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", f"shot {run.id}-elapsed")["run"]
         c(second["live"] and second["status"] == "running", "按秒推进：3 秒后再读，Run 仍是实时、执行中")
         c(first["events"] == second["events"],
           f"两次读取之间没有新事件（{first['events']} 条），耗时仍在推进")
@@ -44,34 +44,33 @@ def decisions(ctx, c):
                            "open inbox", timeout=60)
         mine = [e for e in st["pending"] if e["run"] == run.id]
         c(True, f"应用：收件箱有 {len(mine)} 个事项：{[e['kind'] for e in mine]}")
-        # The team's number in the sidebar, and the pill the run's record shows while it waits,
-        # are the server's (`projectCounts`, `byRun`), not counted again in the app.
+        # The project's number in the sidebar and how many things its row says wait, with the first of
+        # them named at the row's end, are the server's (`projectCounts`, the record's own line), not
+        # counted again in the app.
         ws = t.project["id"]
+        group = lambda s: next(g for g in s["sidebar"]["projects"] if g["id"] == ws)
 
         def agrees(s):
-            served = ctx.api("GET", "/api/inbox?lang=zh")
-            row = next((r for r in (s.get("histories") or {}).get(ws, []) if r["id"] == run.id), None)
-            waits = served["byRun"].get(run.id)
-            return (row is not None and waits is not None and row["shown"] == waits["label"]["text"]
-                    and s["sidebar"].get(ws) == served["projectCounts"].get(ws))
-        home = ctx.app.until(agrees, "侧栏的项目数字和任务记录的胶囊来自服务端", f"open home:{ws}")
-        row = next(r for r in home["histories"][ws] if r["id"] == run.id)
-        c(row["shown"].endswith("件待处理") and home["sidebar"][ws] >= len(mine),
-          f"应用：侧栏的数字（{home['sidebar'][ws]}）和任务的胶囊（{row['shown']}）与服务端一致")
+            served = next(r for r in ctx.api("GET", f"/api/records?project={ws}&lang=zh")["records"] if r["id"] == run.id)
+            row = listed(s, ws)[run.id]
+            return ((row["waiting"], row["time"]) == (served["waiting"], served["time"])
+                    and group(s)["waiting"] == ctx.api("GET", "/api/inbox?lang=zh")["projectCounts"].get(ws))
+        st = ctx.app.until(agrees, "侧栏里项目的数字和任务在等什么来自服务端", f"open project:{ws}")
+        row = listed(st, ws)[run.id]
+        c(row["waiting"] == len(mine) and row["time"].startswith("等你") and group(st)["waiting"] >= len(mine),
+          f"应用：侧栏里项目的数字（{group(st)['waiting']}）和任务在等什么（{row['waiting']} 件，{row['time']}）与服务端一致")
         # Renamed on the project page (right click › 重命名): its record and its page take the title,
         # its goal stays and the lead hears nothing of it.
         title = "上线前要拍板的事"
         told = len(run.has("user.message"))
-        st = ctx.app.do(f"open home:{ws}", f"rename {run.id}", f"shot {run.id}-rename")
+        st = ctx.app.do(f"open project:{ws}", f"rename {run.id}", f"shot {run.id}-rename")
         c(st["renaming"] == run.id and drawn(ctx.app.picture(f"{run.id}-rename")),
-          f"应用：右键「重命名」后项目页「待处理」里的这条任务变成输入框（{run.id}-rename.png）")
-        renamed = lambda s: (any(r["id"] == run.id and r["title"] == title for r in s["histories"][ws])
-                             and any(w["run"] == run.id and w["title"] == title for w in s["home"]["waiting"])
-                             and s["renaming"] is None)
-        ctx.app.until(renamed, "项目页的「待处理」和任务记录换成新标题", f"rename {run.id}|{title}", f"open home:{ws}")
+          f"应用：右键「重命名」后项目页「等你」里的这条任务变成输入框（{run.id}-rename.png）")
+        ctx.app.until(lambda s: listed(s, ws)[run.id]["title"] == title and s["renaming"] is None, "侧栏的任务换成新标题",
+                      f"rename {run.id}|{title}", f"open project:{ws}", f"shot {run.id}-renamed")
         ctx.app.until(lambda s: (s.get("run") or {}).get("title") == title, "任务页的标题换成新标题", f"open {ctx.owner(run.id)}:{run.id}")
         c(run.detail()["run"]["goal"] == "需要用户决定的目标" and len(run.has("user.message")) == told,
-          f"应用：在项目页改名后，「待处理」、任务记录和任务页都是「{title}」，目标不变，负责人没有收到消息")
+          f"应用：在项目页改名后，侧栏和任务页都是「{title}」，目标不变，负责人没有收到消息")
         ctx.app.do("open inbox", "shot inbox")
         blocking = [e for e in mine if not e["canWait"]]
         c(len(blocking) >= 2, "会卡住 Agent 的审批和表单不能推迟")
@@ -146,7 +145,7 @@ def decisions(ctx, c):
         ctx.app.until(lambda s: not questions(s), "应用：收件箱里没有这个 Run 的提问", "open inbox", timeout=30)
         c(True, "应用：回答之后，收件箱里没有这个 Run 的提问")
     ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["subtasks"]),
-           "没有待处理的事项，T1–T3 都已完成", pages=("workbench", "subtask:T1", "audit"))
+           "没有待处理的事项，T1–T3 都已完成", pages=("talk", "subtask:T1", "audit"))
     replied_in_conversation(ctx, c, t, run, lead)
 
 
@@ -189,12 +188,13 @@ def replied_in_conversation(ctx, c, t, run, lead):
         ws = t.project["id"]
 
         def agrees(s):
-            return len(questions(s)) == 1 and s["sidebar"].get(ws) == ctx.api("GET", "/api/inbox?lang=zh")["projectCounts"].get(ws)
+            group = next(g for g in s["sidebar"]["projects"] if g["id"] == ws)
+            return len(questions(s)) == 1 and group["waiting"] == ctx.api("GET", "/api/inbox?lang=zh")["projectCounts"].get(ws)
         ctx.app.until(agrees, "应用：收件箱、侧栏的项目数字里只剩一个问题", "open inbox", timeout=30)
         c(True, "应用：负责人撤回后，收件箱和项目数字里只剩没答到的问题")
         settled = "已撤回：你在对话里回复了负责人"
         ctx.ui(c, run.id, lambda r, s: [p["settled"] for p in r["posts"] if p["kind"] == "ask" and p["text"] in asked] == [settled, ""],
-               f"团队动态里答到的问题写着「{settled}」，另一个照常等回答", pages=("workbench",))
+               f"团队动态里答到的问题写着「{settled}」，另一个照常等回答", pages=("talk",))
     run.act("answer", key=keys[1], subtask="", answer="B")
     wait(lambda: not questions(ctx.api("GET", "/api/inbox?lang=zh")), "没答到的那个照常在卡片上回答", 30)
     c(True, "没答到的问题照常在卡片上回答")
@@ -242,7 +242,7 @@ def answer_in_app(ctx, c, run, fk, ak):
         c(shown[k]["body"] == served[k]["body"] and shown[k]["missing"] == [n["title"] for n in served[k]["needs"]],
           f"应用：{shown[k]['kind']} 卡片要发的请求体是服务端给的骨架，没填的必填项和服务端一致（{shown[k]['missing']}）")
     ctx.app.do(f"card-field {fk} name \"e2e-name\"", f"card-pick {ak} 测试", f"card-note {ak} 先在测试环境试",
-               "page workbench", f"shot {run.id}-cards")
+               "page talk", f"shot {run.id}-cards")
     c(drawn(ctx.app.picture(f"{run.id}-cards")), f"应用：填好的卡片画出来了（{run.id}-cards.png）")
     # The drafts stay with the app while the run's view is read again; the cards come back with it.
     shown = cards(ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页仍列出填好的两张卡片", f"open {ctx.owner(run.id)}:{run.id}"))
@@ -265,7 +265,7 @@ def answer_in_words(ctx, c, run, key):
     shown = card(ctx.app.until(lambda s: card(s) and not card(s)["missing"], "应用：只写了回答，提问可以提交",
                                f"card-note {key} gamma", f"open {ctx.owner(run.id)}:{run.id}"))
     c((shown["body"]["answer"], shown["body"]["note"]) == ("gamma", ""), "应用：不选选项时写的字就是回答，不是补充说明")
-    ctx.app.do("page workbench", f"shot {run.id}-words")
+    ctx.app.do("page talk", f"shot {run.id}-words")
     c(drawn(ctx.app.picture(f"{run.id}-words")), f"应用：只写了字的提问卡片画出来了（{run.id}-words.png）")
     ctx.app.do(f"card-send {key}")
     answered = run.wait_event("question.answered", data__key=key, timeout=30)
