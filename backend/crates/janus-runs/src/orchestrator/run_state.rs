@@ -81,13 +81,16 @@ pub enum Phase {
     Goal { resumed: bool },
 }
 
-/// A goal for a team (`POST /api/runs`). A field this build does not know is refused, so a
+/// A goal for a project (`POST /api/runs`). A field this build does not know is refused, so a
 /// client that asks for something no longer done (a cost ceiling) hears so.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct NewRun {
     pub goal: String,
-    pub team: String,
+    pub project: String,
+    /// The team that works on it; the one the project's work goes to when left out.
+    #[serde(default)]
+    pub who: Option<janus_model::who::Who>,
     /// Images pasted with the goal: `[{data (base64), name}]`, see `attachments`.
     #[serde(default)]
     pub images: Vec<Value>,
@@ -100,7 +103,7 @@ pub struct NewRun {
     pub carry: bool,
 }
 
-/// What the person should know before a run starts in a team (`Runs::preflight`).
+/// What the person should know before a run starts in a project (`Runs::preflight`).
 #[derive(Serialize, Default)]
 pub struct Preflight {
     /// Reminders, each a sentence.
@@ -698,7 +701,7 @@ impl LeadState {
 }
 
 /// Where a run on a git repository works: its own worktree of `repo` (see `janus_model::worktrees`).
-/// A run without one works in the team directory itself.
+/// A run without one works in the project directory itself.
 #[derive(Clone, Debug)]
 pub struct WorktreeOf {
     pub repo: PathBuf,
@@ -754,7 +757,7 @@ pub struct Run {
     pub worktree: Option<WorktreeOf>,
     pub git: bool,
     pub base_ref: String,
-    /// The team's shared context when the run was created (see `shared_context_section`).
+    /// The project's shared context when the run was created (see `shared_context_section`).
     pub shared_context: String,
     /// Images pasted with the goal, as `attachments::save` stored them (kept in the run's snapshot).
     pub goal_images: Vec<Value>,

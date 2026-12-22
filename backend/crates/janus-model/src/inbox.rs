@@ -23,7 +23,7 @@ pub enum InboxKind {
     Held,
     Interrupted,
     Failed,
-    /// A consolidation of the team memory to look at.
+    /// A consolidation of the project memory to look at.
     Consolidated,
     ConsolidationFailed,
 }
@@ -42,7 +42,7 @@ impl InboxKind {
         }
     }
 
-    /// Its colour in the inbox and on its team's row: red holds an agent up or is a run that
+    /// Its colour in the inbox and on its project's row: red holds an agent up or is a run that
     /// failed, amber can wait (a delivery that left work unfinished too), green is a delivery to
     /// accept, gray a run that stopped.
     pub fn tone(self, can_wait: bool) -> Tone {
@@ -76,9 +76,9 @@ pub struct InboxEntry {
     pub goal: String,
     /// What the run is called in the lists (`card::row_title`).
     pub run_title: String,
-    /// The run's team, by id, and its name now (a chat's entries say they are a chat).
-    pub team: String,
-    pub team_name: String,
+    /// The run's project, by id, and its name now (a chat's entries say they are a chat).
+    pub project: String,
+    pub project_name: String,
     pub kind: InboxKind,
     /// The kind in a word or two, for a badge.
     pub label: String,
@@ -98,7 +98,7 @@ pub struct InboxEntry {
     /// Put off until then (ms), by the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<i64>,
-    /// The decision an open request answers (`PendingFact::decision`): what a team message in the
+    /// The decision an open request answers (`PendingFact::decision`): what a project message in the
     /// steward's conversation is about. Empty for anything else.
     #[serde(skip)]
     pub decision: String,

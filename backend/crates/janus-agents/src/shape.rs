@@ -28,7 +28,8 @@ pub fn agent_fields() -> Vec<String> {
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
         ConfigKind::Employee
-        | ConfigKind::Team
+        | ConfigKind::Project
+        | ConfigKind::Preset
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone

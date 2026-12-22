@@ -3,7 +3,7 @@ collaborator the person corrected twice in a run (「别用 7878 端口」), a c
 a preference, and the follow-up Janus notes from it passed to the recruiter (招聘顾问), who runs on a
 copy of the person's Claude Code agent (`--real-from`, ~/.janus). The recruiter must propose a change
 to that collaborator's instructions and leave it to the person: nothing is saved
-(docs/domains/20261123-team_memory.md#consolidation_follow_up). The team's own lead and collaborators
+(docs/domains/20261123-project_memory.md#consolidation_follow_up). The team's own lead and collaborators
 are the scripted agent; only the recruiter is real. The agent's answers differ from run to run; the
 case is the one a change of the recruiter's instructions is checked against."""
 

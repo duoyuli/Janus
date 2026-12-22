@@ -1,11 +1,12 @@
 //! The library's HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the resources
 //! (skills, MCP servers) and the Git sources they come from, and the digital employees and the
-//! teams: saving and deleting them, an employee's versions, and what needs nothing above this part
-//! (pictures, files, groups, binding, restoring a version, how their subtasks went, a team's shared
+//! projects and team presets: saving and deleting them, an employee's versions, and what needs nothing above this part
+//! (pictures, files, groups, binding, restoring a version, how their subtasks went, a project's shared
 //! context). The pages that put them together with the runs are the service's.
 
 use crate::employee::EmployeeInput;
-use crate::team::TeamInput;
+use crate::preset::PresetInput;
+use crate::project::ProjectInput;
 use crate::{Library, Resource};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
@@ -53,8 +54,10 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/library/sources/{id}/update", post(update_source))
         .route("/api/setup/employees", post(save_employee))
         .route("/api/setup/employees/{id}", axum::routing::delete(delete_employee))
-        .route("/api/setup/teams", post(save_team))
-        .route("/api/setup/teams/{id}", axum::routing::delete(delete_team))
+        .route("/api/setup/projects", post(save_project))
+        .route("/api/setup/projects/{id}", axum::routing::delete(delete_project))
+        .route("/api/setup/presets", post(save_preset))
+        .route("/api/setup/presets/{id}", axum::routing::delete(delete_preset))
         .route("/api/employees/{id}/history", get(employee_history))
         .route("/api/employees/{id}/history/{version}", get(employee_revision))
         .route("/api/employees/{id}/seed", post(seed_choice))
@@ -68,7 +71,7 @@ pub fn routes() -> Router<Arc<Library>> {
             get(employee_avatar).put(set_employee_avatar).delete(remove_employee_avatar),
         )
         .route("/api/employees/stats", get(employee_stats))
-        .route("/api/teams/{id}/shared-context/draft", post(shared_context_draft))
+        .route("/api/projects/{id}/shared-context/draft", post(shared_context_draft))
 }
 
 async fn save_employee(State(library): State<Arc<Library>>, Body(input): Body<EmployeeInput>) -> ApiResult {
@@ -80,12 +83,21 @@ async fn delete_employee(State(library): State<Arc<Library>>, UrlPath(id): UrlPa
     ok()
 }
 
-async fn save_team(State(library): State<Arc<Library>>, Body(input): Body<TeamInput>) -> ApiResult {
-    reply(library.save_team(&input)?)
+async fn save_project(State(library): State<Arc<Library>>, Body(input): Body<ProjectInput>) -> ApiResult {
+    reply(library.save_project(&input)?)
 }
 
-async fn delete_team(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    library.delete_team(&id)?;
+async fn delete_project(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    library.delete_project(&id)?;
+    ok()
+}
+
+async fn save_preset(State(library): State<Arc<Library>>, Body(input): Body<PresetInput>) -> ApiResult {
+    reply(library.save_preset(&input)?)
+}
+
+async fn delete_preset(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    library.delete_preset(&id)?;
     ok()
 }
 
@@ -451,7 +463,7 @@ async fn rename_employee_group(State(library): State<Arc<Library>>, Body(rename)
     reply(json!({ "moved": library.rename_employee_group(&rename.from, &rename.to)? }))
 }
 
-/// What team `id`'s shared context editor opens with when the person takes up `{lines}`
+/// What project `id`'s shared context editor opens with when the person takes up `{lines}`
 /// (a lead's suggestions, a note): the saved text with them added, unsaved. `{text, limit}`.
 async fn shared_context_draft(
     State(library): State<Arc<Library>>,
@@ -459,7 +471,7 @@ async fn shared_context_draft(
     Body(taken): Body<TakenLines>,
 ) -> ApiResult {
     reply(
-        json!({ "text": library.shared_context_draft(&id, &taken.lines)?, "limit": crate::team::SHARED_CONTEXT_LIMIT }),
+        json!({ "text": library.shared_context_draft(&id, &taken.lines)?, "limit": crate::project::SHARED_CONTEXT_LIMIT }),
     )
 }
 

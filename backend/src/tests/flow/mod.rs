@@ -1,6 +1,6 @@
 //! The service end to end against a scripted ACP agent (testdata/fake_acp.py): the flows that
 //! need more than goal runs or the Solos alone (a record's view and page, the inbox, the lists and
-//! the global stream, chats and Loops beside goal runs, team memory told what runs merged back,
+//! the global stream, chats and Loops beside goal runs, project memory told what runs merged back,
 //! the steward). Goal runs' own flows are in the `janus-runs` package and the Solos' in
 //! `janus-solos`; all share the session layer's harness (`janus_session::testkit::flow`), with
 //! goal runs' helpers beside it (`janus_runs::testkit::flow`).

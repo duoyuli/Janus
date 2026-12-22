@@ -44,7 +44,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
         (M::PUT, "/api/steward/settings", json!({ "briefWechat": "yes" })),
         (M::PUT, "/api/steward/settings", json!({ "organizeMinutes": "30" })),
         (M::PUT, "/api/steward/settings", json!({ "revisitAt": 180 })),
-        (M::PUT, "/api/steward/settings", json!({ "teams": { "ws": "always" } })),
+        (M::PUT, "/api/steward/settings", json!({ "projects": { "ws": "always" } })),
         (M::POST, "/api/steward/consent", json!({})),
         (M::POST, "/api/steward/messages", json!({ "text": 1 })),
         (M::POST, "/api/steward/sources", json!({ "kind": "mail" })),
@@ -54,7 +54,9 @@ async fn a_body_of_the_wrong_shape_is_refused() {
         (M::PUT, "/api/steward/wiki/page", json!({ "text": "x" })),
         (M::POST, "/api/steward/wiki/page/restore", json!({ "name": "我" })),
         (M::PUT, &tick, json!({})),
-        (M::POST, &pass, json!({ "goal": "x" })),
+        (M::POST, &pass, json!({ "who": { "employee": "ada" } })),
+        (M::POST, &pass, json!({ "goal": "x", "team": "ws" })),
+        (M::POST, "/api/steward/dispatches/d1/send", json!({ "agent": "codex-1" })),
     ] {
         let (status, text) = send(m, path, body).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST, "{path}: {text}");
@@ -599,8 +601,8 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "update_follow_up",
             "close_follow_up",
             "overview",
-            "list_teams",
             "list_projects",
+            "list_people",
             "run_status",
             "dispatch",
             "tell_run",
@@ -1257,7 +1259,7 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
 /// the brief), changing only with what the person allows; each background wake has what its end
 /// needs, in code: a look keeps follow-ups and the wiki and proposes a plan for a folder, the
 /// nightly revisit keeps the wiki and the open follow-ups, and only the conversation hands work
-/// off, to a team or a chat, whether or not a team is open to it.
+/// off, to a team or a chat, whether or not a project is open to it.
 #[tokio::test]
 async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     use crate::agent::tools::definitions;
@@ -1274,7 +1276,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let front: Vec<String> = read
         .iter()
         .chain(&["edit_page", "add_follow_up", "update_follow_up", "close_follow_up"])
-        .chain(&["overview", "list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run"])
+        .chain(&["overview", "list_projects", "list_people", "run_status", "dispatch", "tell_run", "answer_run"])
         .chain(&["stop_run", "retry_run", "wake_loop"])
         .map(|s| s.to_string())
         .collect();
@@ -1359,11 +1361,11 @@ async fn a_wake_looks_as_much_as_it_needs_and_only_going_round_in_circles_ends_i
     assert!(failure.contains("反复用同样的参数调用同一个工具"), "{failure}");
 }
 
-/// Janus's own chats and team runs are read from Janus's records, first in a sessions source:
-/// what the person said (a team's goal, then their messages), not what Janus told the agents, not
+/// Janus's own chats and goal runs are read from Janus's records, first in a sessions source:
+/// what the person said (a run's goal, then their messages), not what Janus told the agents, not
 /// what they took back. Leaving one out takes its items with it.
 #[tokio::test]
-async fn janus_chats_and_teams_are_read_from_janus_records() {
+async fn janus_chats_and_runs_are_read_from_janus_records() {
     use janus_model::record::log::Event;
     let (app, _d) = ready("janus-records");
     let said = |run: &str, seq: i64, actor: &str, kind: &str, data: Value| {
@@ -1387,8 +1389,11 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     said("c1", 2, "user", "user.message", json!({ "id": "m2", "text": "我习惯用表格，别写长段落" }));
     said("c1", 3, "user", "user.message", json!({ "id": "m3", "text": "删掉的那句" }));
     said("c1", 4, "user", "message.retracted", json!({ "id": "m3" }));
-    let team = json!({ "team": { "id": "w1", "name": "官网" } });
-    app.k.db.insert_record("g1", RecordKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &team, 800).unwrap();
+    let project = json!({ "project": { "id": "w1", "name": "官网" } });
+    app.k
+        .db
+        .insert_record("g1", RecordKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &project, 800)
+        .unwrap();
     said("g1", 1, "user", "user.message", json!({ "id": "m4", "text": "/goal 把结账页改成两步（Janus 的包装）" }));
     said("g1", 2, "janus", "user.message", json!({ "id": "m5", "text": "Janus 给负责人的说明" }));
     said("g1", 3, "user", "user.message", json!({ "id": "m6", "text": "顺便把测试补上" }));

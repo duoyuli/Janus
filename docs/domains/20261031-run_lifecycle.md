@@ -13,7 +13,7 @@
 - [Run 状态](#run_statuses)、[用户操作](#user_actions)、[中断与恢复](#recovery)：修改 Run 状态的含义、停止和暂停等操作，或服务重启后的恢复时阅读。
 - [改名](#record_title)、[撤回消息](#retract)：修改目标 Run 或对话的标题，或撤回消息时阅读。
 
-每个目标 Run 都以负责人用 `/goal` 推进目标开始，子任务全部来自负责人的编排，见[目标模式与共享看板](20261031-goal_mode.md)。和一个 Agent 或一名数字员工的对话不是 Run，而是 Solo（`kind` 为 `chat`），没有看板、调度和交付，规则见[对话](20261120-chats.md)；团队值班的会话也是 Solo（`kind` 为 `loop`），见[团队值班](20261121-loops.md)；本文其余部分说的都是目标 Run。目标 Run 由用户在团队首页提交，或由值班派发，或由[管家](20261206-steward_teams.md#teams)替用户派出（`origin`），三者走同一个[派发队列](#dispatch_queue)。调度循环（`execute`）只负责执行看板上的子任务并判断何时交付。
+每个目标 Run 都以负责人用 `/goal` 推进目标开始，子任务全部来自负责人的编排，见[目标模式与共享看板](20261031-goal_mode.md)。和一个 Agent 或一名数字员工的对话不是 Run，而是 Solo（`kind` 为 `chat`），没有看板、调度和交付，规则见[对话](20261120-chats.md)；团队值班的会话也是 Solo（`kind` 为 `loop`），见[团队值班](20261121-loops.md)；本文其余部分说的都是目标 Run。目标 Run 由用户在团队首页提交，或由值班派发，或由[管家](20261206-steward_projects.md#teams)替用户派出（`origin`），三者走同一个[派发队列](#dispatch_queue)。调度循环（`execute`）只负责执行看板上的子任务并判断何时交付。
 
 <a id="create_run"></a>
 ## 创建 Run
@@ -33,7 +33,7 @@
 
 Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；同一毫秒内创建的 Run 依次加一，id 不会重复。
 
-Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_employees.md#team_shared_context)，之后修改团队的共享资料不影响这个 Run，从中断处继续时也使用快照中的版本。
+Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_employees.md#shared_context)，之后修改团队的共享资料不影响这个 Run，从中断处继续时也使用快照中的版本。
 
 <a id="dispatch_queue"></a>
 ## 派发队列
@@ -205,7 +205,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 
 - 等人的时间不算：尝试在等提问的回答、审批或表单（`Run::held` 返回的守卫存在期间），或会话被用户接管或打断（`Run::set_human`）时，计时从头开始。负责人等看板的时间也不算：在 `wait` 里，或照 `wait` 的说明在 Agent 自带的机制里等、之后没再做别的（`Watch::told_to_wait`）时，或 Claude Code 负责人的 Monitor 还在盯事件文件、它又没有调用在执行（`Watch::monitor_until_ms`、`Watch::in_call`）时：Monitor 挂着时负责人在干活，一个调用卡住照常报告。Codex 的 `sleep` 不上报，被叫去睡之后它真的卡住，Janus 分不出来，要等它再调用别的工具或收到推送才重新计时。这些状态由尝试自己在内存中标记，停滞检测不读事件日志。
 - 同一段没有动静的时间只报告一次。会话再发出任何更新后重新计时，并写入一条 `data.resolved` 为 `true` 的 `subtask.stalled`，应用据此撤下「可能卡住了」，负责人不会读到它。同一个调用每连续满 5 次报告一次（5、10、15……），换了调用后重新计数。
-- 负责人会话按同样的规则检查（看门狗按会话记录，负责人的会话是 `SessionKey::Lead`），结果写 `lead.stalled`，`to` 为 `user`：负责人之上没有别人会发现它卡住。负责人每一轮开始时进入检查、结束时移出（`watch_lead_turn`、`lead_off_turn`），交付后的各轮也一样；没有调度循环在跑时，这一轮自己每 2 秒检查一次。空闲等用户消息时不检查。应用在「待处理」和收件箱中只写事实：「负责人 10 分钟没有动静」，原地打转时写「负责人在重复同样的调用」和调用、次数（`Words::pending_fact`），再有动静时撤下；管家也把它写进对话（`lead.stalled` 中 `resolved` 的那条不写），见[管家：团队](20261206-steward_teams.md#teams)。负责人调用 Janus 自己的工具（看板工具，和资源库路由里只列工具的 `find_tools`）不计入原地打转，反复 `wait` 是正常的；对话、值班和整理的会话也一样。是不是 Janus 自己的工具按调用的 MCP 服务器和工具判断（`calls::janus_own`），不看标题：标题里只是提到 janus 的命令照常检查，经路由调用的资源库工具也照常检查。
+- 负责人会话按同样的规则检查（看门狗按会话记录，负责人的会话是 `SessionKey::Lead`），结果写 `lead.stalled`，`to` 为 `user`：负责人之上没有别人会发现它卡住。负责人每一轮开始时进入检查、结束时移出（`watch_lead_turn`、`lead_off_turn`），交付后的各轮也一样；没有调度循环在跑时，这一轮自己每 2 秒检查一次。空闲等用户消息时不检查。应用在「待处理」和收件箱中只写事实：「负责人 10 分钟没有动静」，原地打转时写「负责人在重复同样的调用」和调用、次数（`Words::pending_fact`），再有动静时撤下；管家也把它写进对话（`lead.stalled` 中 `resolved` 的那条不写），见[管家：团队](20261206-steward_projects.md#teams)。负责人调用 Janus 自己的工具（看板工具，和资源库路由里只列工具的 `find_tools`）不计入原地打转，反复 `wait` 是正常的；对话、值班和整理的会话也一样。是不是 Janus 自己的工具按调用的 MCP 服务器和工具判断（`calls::janus_own`），不看标题：标题里只是提到 janus 的命令照常检查，经路由调用的资源库工具也照常检查。
 - 只有操作和结果都没变才算重复：同一个文件连续编辑但每次改的内容不同，或「编辑 → 跑测试」交替而测试输出在变，都是在推进，不报告。比较结果前去掉其中每次运行都会变的耗时（数字加时间单位，如 `0.23s`、`120 ms`）和时刻（如 `12:34:56`），反复跑同一个失败的测试仍算重复；失败数量之类的其他数字照常比较。参数按原样比较。结果里还有别的每次都变的内容（例如进程号、临时路径）时，这样的循环不会被认出：协作者一直在调用工具，「没有动静」的检测也不会触发；工作没有时间上限，这时由负责人或用户看到后打断或取消。内存中只保存每次调用的哈希，不保存参数和输出。
 - 停滞检测只报告，不打断、不重试也不取消。负责人在 `wait` 中读到 `[停滞]`，自己判断继续等、`reply`、`retry` 还是 `cancel`，见[目标模式与共享看板](20261031-goal_mode.md#failures_in_goal_mode)。
 - 计时状态只在内存中（`Hub::watch`），重启后从头开始；`subtask.stalled` 不影响恢复。
@@ -303,7 +303,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 编排器启动时按顺序恢复：目标 Run 处理自己的尝试和 Run（`Runs::recover`），Solo 处理自己的记录（`Solos::recover`），最后会话层处理所有记录共有的命令和请求（`Sessions::recover`）。每一步逐条处理下面的记录：某一条写不进去（例如磁盘写满）时记进日志、保持原样，下次启动再处理，其余照常恢复，服务照常启动；只有数据库连列出这些记录都失败时服务才起不来。
 
 - 仍在进行的尝试标记为 `interrupted`。
-- 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；仍在 Janus 自己的暂停中为 `janus_paused`，`data.causes` 列出每个断掉的会话（`member`、协作者的 `subtask`、`error`），任务页继续显示原因，直到从中断处继续；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、思考、写计划、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理团队记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
+- 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；仍在 Janus 自己的暂停中为 `janus_paused`，`data.causes` 列出每个断掉的会话（`member`、协作者的 `subtask`、`error`），任务页继续显示原因，直到从中断处继续；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、思考、写计划、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理项目记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
 - 服务开始监听后（`continue_after_restart`），`goes_on` 的 Run 逐个从中断处继续，和用户「从中断处继续」走同一条路，只是由「时间表」发起（`Asker::Schedule`，座位排在用户在等的会话之后）：`run.recovered` 的 `actor` 为 `janus`、`data.auto` 为 `true`。它们重新开始之前就算作在做（`App.continuing`），[补位](#dispatch_queue)不会先把名额交给排队的新 Run。自动继续失败时 Run 保持中断，再记一条 `run.interrupted`（`after` 为 `person`，带 `error`），等用户处理。
 - 上一个进程没做完的用户操作命令标记为 `interrupted`（是否生效不知道）。等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。负责人和值班用 `ask_user` 交出的提问除外（`question.escalated` 的 `data.from` 为 `lead`），它们重启后重新等待回答，回答时先把 Run 重新打开，见[提问的流转](20261031-goal_mode.md#question_routing)。
 - 已验收的 Run 留下的 worktree 被移除（结果已经合并回源分支）。worktree 里有上次合并之后的改动或提交时保留，Run 再次交付（`redeliver_after_restart`，带上一次交付的内容）并合并回源分支，等用户验收。

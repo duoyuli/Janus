@@ -303,7 +303,7 @@ impl Steward {
 
     /// What the steward writes into `section`, one of those 「关于你」 holds, rests only on what the
     /// person said in their agent sessions (`SourceKind::Sessions`, which keeps only their words):
-    /// the section goes to every chat and team.
+    /// the section goes to every chat and run.
     // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     fn only_said(&self, refs: &[Citation], section: &str, l: Lang) -> Result<()> {
         let sources = self.k.db.list::<crate::Source>()?;
@@ -315,8 +315,8 @@ impl Steward {
                     "{}",
                     tr!(
                         l,
-                        "「{section}」会带给每个对话和团队，只写用户自己说过的：refs 只能引用「Agent 会话」里用户的原话，条目 {} 不是。别处看到的写进「习惯」或那天的日记",
-                        "\"{section}\" goes to every chat and team and holds only what the person said: refs may cite only their own words in the agent sessions source, and item {} is not that. What you saw elsewhere goes under Habits or in that day's journal",
+                        "「{section}」会带给每个对话和任务，只写用户自己说过的：refs 只能引用「Agent 会话」里用户的原话，条目 {} 不是。别处看到的写进「习惯」或那天的日记",
+                        "\"{section}\" goes to every chat and run and holds only what the person said: refs may cite only their own words in the agent sessions source, and item {} is not that. What you saw elsewhere goes under Habits or in that day's journal",
                         c.item
                     )
                 );
@@ -523,8 +523,8 @@ impl Steward {
                     "{}",
                     tr!(
                         l,
-                        "「{section}」会带给每个对话和团队，只写用户自己说过的，不从别处挪进来：用 add 写，refs 引用「Agent 会话」里用户的原话",
-                        "\"{section}\" goes to every chat and team and holds only what the person said; nothing is moved in: write it with `add`, citing their own words in the agent sessions source"
+                        "「{section}」会带给每个对话和任务，只写用户自己说过的，不从别处挪进来：用 add 写，refs 引用「Agent 会话」里用户的原话",
+                        "\"{section}\" goes to every chat and run and holds only what the person said; nothing is moved in: write it with `add`, citing their own words in the agent sessions source"
                     )
                 );
             }

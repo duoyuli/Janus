@@ -1,5 +1,5 @@
 //! The Solos' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): starting a
-//! chat, the projects it may work in and a chat's proposals; the team Loops; a team's memories and
+//! chat, what it does in a project and a chat's proposals; the project Loops; a project's memories and
 //! their consolidations; and the MCP servers of their sessions (`tools`). The lists, a Solo's
 //! pages and the actions on it are served where goal runs and Solos meet, which knows both; so is
 //! a chat's draft, which the record view labels.
@@ -34,17 +34,16 @@ impl HasKernel for Solos {
 pub fn routes() -> Router<Arc<Solos>> {
     Router::new()
         .route("/api/chats", post(create_chat))
-        .route("/api/chats/projects", get(chat_projects))
         .route("/api/chats/project", get(chat_project))
         .route("/api/chats/{id}/proposal", get(proposal).post(create_proposed))
         .route("/api/chats/{id}/proposal/decline", post(decline_proposed))
         .route("/api/loops", get(loops))
         .route("/api/loops/schedule", get(schedule))
-        .route("/api/teams/{id}/loops", post(create_loop))
+        .route("/api/projects/{id}/loops", post(create_loop))
         .route("/api/loops/{id}", put(update_loop).delete(remove_loop))
         .route("/api/loops/{id}/{action}", post(act_on_loop))
-        .route("/api/teams/{id}/memories", get(memories))
-        .route("/api/teams/{id}/memories/consolidate", post(consolidate))
+        .route("/api/projects/{id}/memories", get(memories))
+        .route("/api/projects/{id}/memories/consolidate", post(consolidate))
         .route("/api/memories/{id}", put(update_memory).delete(remove_memory))
         .route("/api/memories/{id}/history", get(memory_history))
         .route("/api/memories/{id}/restore", post(restore_memory))
@@ -65,19 +64,14 @@ async fn create_chat(State(solos): State<Arc<Solos>>, Body(req): Body<NewChat>) 
     reply(json!({ "id": solos.create_chat(req).await? }))
 }
 
-/// The projects the new-chat page offers.
-async fn chat_projects(State(solos): State<Arc<Solos>>) -> ApiResult {
-    reply(json!({ "projects": solos.chat_projects()? }))
-}
-
 #[derive(Deserialize)]
 struct ProjectQuery {
-    path: String,
+    id: String,
 }
 
 /// What a chat in a project will do there, and what else is at work in it.
 async fn chat_project(State(solos): State<Arc<Solos>>, Params(q): Params<ProjectQuery>) -> ApiResult {
-    reply(json!(solos.project_note(&q.path).await?))
+    reply(json!(solos.project_note(&q.id).await?))
 }
 
 /// Solo `id` is on record: a goal run's id, or one that does not exist, is not found, as under
@@ -146,12 +140,12 @@ async fn decline_proposed(
     ok()
 }
 
-// Team Loops. A Loop's session is a Solo of kind `loop`, read and acted on like any Solo
+// Project Loops. A Loop's session is a Solo of kind `loop`, read and acted on like any Solo
 // (`/api/solos/{id}`).
 
 #[derive(Deserialize)]
 struct LoopsQuery {
-    team: Option<String>,
+    project: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -178,23 +172,23 @@ async fn schedule(
     }))
 }
 
-/// Every Loop (of one team with `?team=`), with what each is doing now and what the
+/// Every Loop (of one project with `?project=`), with what each is doing now and what the
 /// clients show of it (`words::shown`).
 // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 async fn loops(State(solos): State<Arc<Solos>>, Params(q): Params<LoopsQuery>, Wording(lang): Wording) -> ApiResult {
     let loops: Vec<Value> =
-        solos.loops(q.team.as_deref())?.into_iter().map(|l| words::shown(l, lang, &solos.k.clock())).collect();
+        solos.loops(q.project.as_deref())?.into_iter().map(|l| words::shown(l, lang, &solos.k.clock())).collect();
     reply(json!({ "loops": loops }))
 }
 
-/// A new Loop in a team, run by its lead: `prompt`, `schedule` (`{cron}`, read in Janus's
+/// A new Loop in a project, run by its lead: `prompt`, `schedule` (`{cron}`, read in Janus's
 /// time zone, or null for only when called) and `wakeNow`.
 async fn create_loop(
     State(solos): State<Arc<Solos>>,
-    UrlPath(team): UrlPath<String>,
+    UrlPath(project): UrlPath<String>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    reply(solos.create_loop(&team, &body).await?)
+    reply(solos.create_loop(&project, &body).await?)
 }
 
 /// Change a Loop's `name`, `prompt` and `schedule`.
@@ -236,24 +230,24 @@ async fn act_on_loop(State(solos): State<Arc<Solos>>, UrlPath((id, action)): Url
     }
 }
 
-// A team's memories and their consolidations.
+// A project's memories and their consolidations.
 
-/// A team's memories, with the consolidation running now, the last one and the runs since.
+/// A project's memories, with the consolidation running now, the last one and the runs since.
 // @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 async fn memories(
     State(solos): State<Arc<Solos>>,
-    UrlPath(team): UrlPath<String>,
+    UrlPath(project): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    // It runs git in the team's folder.
+    // It runs git in the project's folder.
     let memories =
-        tokio::task::spawn_blocking(move || solos.memories(&team, lang)).await.map_err(anyhow::Error::from)?;
+        tokio::task::spawn_blocking(move || solos.memories(&project, lang)).await.map_err(anyhow::Error::from)?;
     reply(memories?)
 }
 
-/// Consolidate a team's memories now; the consolidation's Solo comes back.
-async fn consolidate(State(solos): State<Arc<Solos>>, UrlPath(team): UrlPath<String>) -> ApiResult {
-    reply(json!({ "solo": solos.consolidate(&team).await? }))
+/// Consolidate a project's memories now; the consolidation's Solo comes back.
+async fn consolidate(State(solos): State<Arc<Solos>>, UrlPath(project): UrlPath<String>) -> ApiResult {
+    reply(json!({ "solo": solos.consolidate(&project).await? }))
 }
 
 /// The person rewrites a memory: any of `kind`, `title`, `hook` and `body`.

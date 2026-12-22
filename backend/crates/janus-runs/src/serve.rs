@@ -1,6 +1,6 @@
 //! The MCP servers of a goal run's sessions, which goal runs serve themselves
-//! (`janus_session::serve::SessionServers`): the `janus` server with the board, the team memory's
-//! tools (asked through `TeamMemory`) and the artifacts', and the library's router.
+//! (`janus_session::serve::SessionServers`): the `janus` server with the board, the project memory's
+//! tools (asked through `ProjectMemory`) and the artifacts', and the library's router.
 
 use crate::Runs;
 use crate::board;
@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 impl Runs {
     /// Every tool a session of a goal run with `tools` has (`tools/list`), described in `lang`:
-    /// its board, the memory tools (the lead's suggest what to keep for the team), the lead's artifacts.
+    /// its board, the memory tools (the lead's suggest what to keep for the project), the lead's artifacts.
     /// `wait` is how the lead waits for the board; the lead's `orchestrate` states how many
     /// subtasks a run works on at once.
     pub fn tool_list(&self, tools: Tools, lang: Lang, wait: &BoardWait) -> Vec<Value> {

@@ -139,21 +139,21 @@ pub struct SourceCount {
     pub count: usize,
 }
 
-/// Who a dispatch went to, by name as it was then: a team, or a chat with an employee or an
-/// Agent (`to`).
+/// Who a dispatch went to, by name as it was then: a project, for its
+/// team, or a chat with an employee or an Agent (`to`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "to", rename_all = "lowercase")]
 pub enum PassedTo {
-    Team { team: String },
+    Team { project: String },
     Chat { with: String },
 }
 
 impl PassedTo {
-    /// Who it went to, in words: 「「X」团队」, 「和 X 的对话」.
+    /// Who it went to, in words: 「「X」项目」, 「和 X 的对话」.
     pub fn words(&self, l: janus_base::lang::Lang) -> String {
         use janus_base::tr;
         match self {
-            PassedTo::Team { team } => tr!(l, "「{team}」团队", "the {team} team"),
+            PassedTo::Team { project } => tr!(l, "「{project}」项目", "the {project} project"),
             PassedTo::Chat { with } => tr!(l, "和 {with} 的对话", "the chat with {with}"),
         }
     }
@@ -230,15 +230,15 @@ pub struct RetriedLog {
     pub to: PassedTo,
 }
 
-/// The steward woke a team's Loop now, as the person asked.
+/// The steward woke a project's Loop now, as the person asked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LoopWokenLog {
     #[serde(rename = "loop")]
     pub loop_id: String,
     /// The Loop's name then.
     pub name: String,
-    /// Its team's name then.
-    pub team: String,
+    /// Its project's name then.
+    pub project: String,
 }
 
 /// The steward looked at a folder to tidy it: the plan it proposed, or none when nothing needed
@@ -465,10 +465,10 @@ mod tests {
                 ActivityData::Dispatched(DispatchedLog {
                     from: DispatchedFrom::FollowUp("t1".into()),
                     run: "r".into(),
-                    to: PassedTo::Team { team: "T".into() },
+                    to: PassedTo::Team { project: "T".into() },
                     goal: "g".into(),
                 }),
-                r#"{"by":"m1","followUp":"t1","goal":"g","run":"r","to":"team","team":"T"}"#,
+                r#"{"by":"m1","followUp":"t1","goal":"g","project":"T","run":"r","to":"team"}"#,
             ),
             (
                 ActivityData::Dispatched(DispatchedLog {
@@ -494,13 +494,13 @@ mod tests {
             assert_eq!(parsed(data.kind(), json).unwrap(), (Some("m1".into()), data));
         }
         let gone = Activity::new(
-            ActivityData::Stopped(StoppedLog { run: "r".into(), to: PassedTo::Team { team: "T".into() } }),
+            ActivityData::Stopped(StoppedLog { run: "r".into(), to: PassedTo::Team { project: "T".into() } }),
             None,
             0,
         );
         assert_eq!(
             serde_json::from_str::<Value>(&gone.stored().unwrap()).unwrap(),
-            serde_json::json!({ "run": "r", "to": "team", "team": "T" })
+            serde_json::json!({ "run": "r", "to": "team", "project": "T" })
         );
     }
 
@@ -508,8 +508,8 @@ mod tests {
     #[test]
     fn data_that_does_not_fit_its_kind_is_an_error() {
         assert!(parsed(ActivityKind::Organized, r#"{"since":1,"until":2}"#).is_err());
-        assert!(parsed(ActivityKind::Dispatched, r#"{"run":"r","to":"team","team":"T","goal":"g"}"#).is_err());
-        assert!(parsed(ActivityKind::Stopped, r#"{"run":"r","team":"T"}"#).is_err());
+        assert!(parsed(ActivityKind::Dispatched, r#"{"run":"r","to":"team","project":"T","goal":"g"}"#).is_err());
+        assert!(parsed(ActivityKind::Stopped, r#"{"run":"r","project":"T"}"#).is_err());
         assert!(
             parsed(ActivityKind::Wiki, r#"{"page":"p","commit":"c","author":"assistant@janus.local","line":"l"}"#)
                 .is_err()

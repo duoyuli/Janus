@@ -7,6 +7,8 @@ pub mod agents;
 pub mod employees;
 pub mod library;
 pub mod memories;
+pub mod projects;
+mod projects_steward;
 pub mod runs;
 pub mod settings;
 pub mod steward;

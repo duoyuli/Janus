@@ -117,19 +117,19 @@ async fn deleting_a_run_keeps_commits_not_merged_back_in_its_patch() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A team that is a folder of a repository (`apps/client`): the worktree is of the whole
+/// A project that is a folder of a repository (`apps/client`): the worktree is of the whole
 /// repository, sessions start in that folder of it, so the folder's own files are where its paths
 /// say; delivering brings the result back into the folder, and deleting removes the whole worktree
 /// (FL-09).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
+async fn a_project_folder_inside_a_repository_is_where_sessions_start() {
     let h = harness("wt-subdir", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     let sub = h.repo.join("apps/client");
     std::fs::create_dir_all(&sub).unwrap();
     std::fs::write(sub.join("local.md"), "client\n").unwrap();
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", "client"]);
-    let mut ws = h.app.library.team("ws").unwrap();
+    let mut ws = h.app.library.project("ws").unwrap();
     ws.path = sub.canonicalize().unwrap().to_string_lossy().into();
     h.app.k.db.put(&ws, now_ms()).unwrap();
 

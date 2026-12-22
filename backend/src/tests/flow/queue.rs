@@ -28,7 +28,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(queued[0].data.as_ref().unwrap()["goal"], "第二个");
     assert!(
         serde_json::to_value(app.k.db.record(&second).unwrap().unwrap()).unwrap()["snapshot"]["members"].is_null(),
-        "no team snapshot while queued"
+        "no project snapshot while queued"
     );
     assert_eq!(app.k.db.queued_runs().unwrap(), [second.clone(), third.clone()], "oldest first");
 
@@ -44,13 +44,13 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.holding.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
-    // A list shows the snapshot's team and who its members are, not each member's setup.
+    // A list shows the snapshot's project and who its members are, not each member's setup.
     let full = app.k.db.record(&first).unwrap().unwrap().snapshot;
     let shown = &listed[0].row.snapshot;
-    assert_eq!(shown["team"]["id"], full["team"]["id"]);
-    let named = app.library.teams().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].team.as_ref());
-    assert_eq!(listed[0].team_name, named.map(|w| w.name), "the row names its team for the web client");
-    assert!(listed[0].team_name.as_deref().is_some_and(|n| !n.is_empty()));
+    assert_eq!(shown["project"]["id"], full["project"]["id"]);
+    let named = app.library.projects().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].project.as_ref());
+    assert_eq!(listed[0].project_name, named.map(|w| w.name), "the row names its project for the web client");
+    assert!(listed[0].project_name.as_deref().is_some_and(|n| !n.is_empty()));
     assert_eq!(shown["members"].as_array().map(Vec::len), full["members"].as_array().map(Vec::len));
     let keys: Vec<&String> = shown["members"][0].as_object().unwrap().keys().collect();
     assert!(
@@ -81,7 +81,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     act_on(&app, &first, json!({ "type": "pause" }));
     wait_live(&app, &second).await;
     let started = serde_json::to_value(app.k.db.record(&second).unwrap().unwrap()).unwrap();
-    assert!(started["snapshot"]["members"].is_array(), "the team is taken when the run starts");
+    assert!(started["snapshot"]["members"].is_array(), "the project is taken when the run starts");
     let log: Vec<String> = events(&app, &second).into_iter().map(|e| e.kind).collect();
     assert_eq!(log[..2], ["run.queued", "run.starting"], "leaving the queue is on record before the setup");
     assert!(log.contains(&"run.created".to_string()));
@@ -189,12 +189,12 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
 /// long, or is at work, is not; once it starts, its entry goes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_long_wait_on_the_queue_is_told_once() {
-    use janus_steward::store::teams::TeamMessageKind;
+    use janus_steward::store::projects::TeamMessageKind;
     let h = harness_with("queue-wait", &[("lead", false)], json!({}), |c| {
         c.runs.max_running_runs = 1;
         c.sessions.wait_notice_after = Duration::from_millis(800);
     });
-    super::steward::steward(&h, "ask");
+    super::steward::with_steward(&h, true);
     let first = new_run(&h.app, "占着名额的").await;
     wait_live(&h.app, &first).await;
     let second = new_run(&h.app, "排队的").await;
@@ -219,7 +219,7 @@ async fn a_long_wait_on_the_queue_is_told_once() {
     let entry_en = en.pending.iter().find(|e| e.run == second).unwrap();
     assert!(entry_en.title.starts_with("Queued for ") && entry_en.title.ends_with(", not started yet"));
     let note = super::steward::wait_note(&h.app, TeamMessageKind::Queued).await;
-    assert!(note.text.starts_with("「ws」团队 · 还在排队 · 排队的\n排队 "), "{}", note.text);
+    assert!(note.text.starts_with("「ws」项目 · 还在排队 · 排队的\n排队 "), "{}", note.text);
     assert!(note.text.contains(&entry.text), "{}", note.text);
 
     // Started: its entry goes, and it is not told again.

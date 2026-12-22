@@ -1,4 +1,5 @@
-//! Upgrades of teams (stored as workspaces until version 88), read with today's code.
+//! Upgrades of teams (stored as workspaces until version 88, and since 132 as a project and a
+//! preset), read with today's code.
 
 use super::*;
 
@@ -11,7 +12,7 @@ fn workspace_members_slots_become_clones() {
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let members = |n: &str| json!([{ "role": "pm" }, { "role": "dev", n: 3 }]);
-    let workspace = |id: &str, n: &str| json!({ "id": id, "name": id, "path": "/tmp/w", "lead": "pm", "members": members(n), "brief": "" });
+    let workspace = |id: &str, n: &str| json!({ "id": id, "name": id, "path": format!("/tmp/{id}"), "lead": "pm", "members": members(n), "brief": "" });
     for (id, n) in [("old", "slots"), ("new", "clones")] {
         conn.execute(
             "INSERT INTO configs (kind, id, data, updated_at) VALUES ('workspace', ?1, ?2, 0)",
@@ -40,31 +41,20 @@ fn workspace_members_slots_become_clones() {
         let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
-    // Since version 85 the shared context is `sharedContext`, since 86 a member names its
-    // `employee`, and since 88 the workspace is a `team`.
-    let upgraded = |id: &str| {
-        let mut ws = workspace(id, "clones");
-        let text = ws.as_object_mut().unwrap().remove("brief").unwrap();
-        ws["sharedContext"] = text;
-        ws["members"] = json!([{ "employee": "pm" }, { "employee": "dev", "clones": 3 }]);
-        ws
-    };
+    // Since version 132 its people are a preset.
+    let seats = json!([{ "employee": "pm" }, { "employee": "dev", "clones": 3 }]);
     for id in ["old", "new"] {
-        // Since 102 a team says whether its sessions get 「关于你」, since 117 whether its
-        // consolidations read its commits.
-        let mut team = upgraded(id);
-        team["aboutYou"] = json!(true);
-        team["readCommits"] = json!(true);
-        assert_eq!(config(&conn, "team", id), team, "workspace {id}");
-        assert_eq!(run(&conn, id)["team"], upgraded(id), "run {id}");
+        let preset = config(&conn, "preset", &format!("p-{id}"));
+        assert_eq!((&preset["lead"], &preset["seats"]), (&json!({ "employee": "pm" }), &seats), "workspace {id}");
     }
     assert_eq!(
         run(&conn, "named"),
-        json!({ "members": [], "team": "e2e" }),
+        json!({ "members": [], "team": { "name": "e2e", "changed": false } }),
         "a workspace kept by name has no members to rename"
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     // Again, on the columns of `runs` named as they were then.
+    before_projects(&conn);
     super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
@@ -81,9 +71,9 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     let path = temp_path("workspace-shared-context");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
-    // A member names its `role` before version 86, its `employee` after.
     let workspace = |id: &str, key: &str, member: &str| {
-        let mut ws = json!({ "id": id, "name": id, "path": "/tmp/w", "lead": "pm", "members": [{ member: "pm" }] });
+        let mut ws =
+            json!({ "id": id, "name": id, "path": format!("/tmp/{id}"), "lead": "pm", "members": [{ member: "pm" }] });
         ws[key] = json!("用 pnpm");
         ws
     };
@@ -130,15 +120,12 @@ fn a_workspaces_brief_becomes_its_shared_context() {
         serde_json::from_str(&c).unwrap()
     };
     for id in ["old", "new"] {
-        let mut team = workspace(id, "sharedContext", "employee");
-        team["aboutYou"] = json!(true);
-        team["readCommits"] = json!(true);
-        assert_eq!(config(&conn, "team", id), team, "workspace {id}");
-        assert_eq!(run(&conn, id)["team"], workspace(id, "sharedContext", "employee"), "run {id}");
+        assert_eq!(config(&conn, "project", id)["sharedContext"], "用 pnpm", "workspace {id}");
+        assert_eq!(run(&conn, id)["project"]["sharedContext"], "用 pnpm", "run {id}");
     }
     assert_eq!(
         run(&conn, "named"),
-        json!({ "members": [], "team": "e2e" }),
+        json!({ "members": [], "team": { "name": "e2e", "changed": false } }),
         "a workspace kept by name has no shared context to rename"
     );
     let data: Vec<Value> = conn
@@ -160,6 +147,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     // Again, on the columns of `runs` named as they were then.
+    before_projects(&conn);
     super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
@@ -167,9 +155,9 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
-/// Version 88: a workspace is a `team` wherever it is stored: its kind, a Loop's, a run's copy
-/// (and the index keeping a Loop's dispatch keys unique in it), the notes and their versions, the
-/// steward's drafts and a queued run's event. What has the new name already stays, and a second
+/// Version 88: a workspace is a `team` wherever it is stored, and since version 132 a project: its
+/// kind, a Loop's, a run's copy (and the index keeping a Loop's dispatch keys unique in it), the
+/// notes and their versions, the steward's drafts and a queued run's event. What has the new name already stays, and a second
 /// run changes nothing.
 #[test]
 fn workspaces_become_teams() {
@@ -218,22 +206,20 @@ fn workspaces_become_teams() {
     open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
 
-    let mut team = ws.clone();
-    team["aboutYou"] = json!(true);
-    team["readCommits"] = json!(true);
-    assert_eq!(config(&conn, "team", "w"), team);
-    assert_eq!(config(&conn, "loop", "l")["team"], "w");
+    let project = config(&conn, "project", "w");
+    assert_eq!((&project["name"], &project["who"]), (&json!("W"), &json!({ "preset": "p-w" })));
+    assert_eq!(config(&conn, "loop", "l")["project"], "w");
     assert!(config(&conn, "loop", "l").get("workspace").is_none());
     let run = |conn: &Connection, id: &str| -> Value {
         let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
-    assert_eq!(run(&conn, "old"), json!({ "members": [], "team": { "id": "w", "name": "W" } }));
-    assert_eq!(run(&conn, "new"), json!({ "members": [], "team": { "id": "t", "name": "T" } }));
-    let team_of = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
-    assert_eq!(team_of("SELECT team FROM memories WHERE id = 'm1'"), "w");
-    assert_eq!(team_of("SELECT team FROM memory_revisions WHERE memory_id = 'm1'"), "w");
-    assert_eq!(team_of("SELECT team FROM steward_dispatches WHERE id = 'd1'"), "w");
+    assert_eq!(run(&conn, "old")["project"], json!({ "id": "w", "name": "W" }));
+    assert_eq!(run(&conn, "new")["project"], json!({ "id": "t", "name": "T" }));
+    let project_of = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+    assert_eq!(project_of("SELECT project FROM memories WHERE id = 'm1'"), "w");
+    assert_eq!(project_of("SELECT project FROM memory_revisions WHERE memory_id = 'm1'"), "w");
+    assert_eq!(project_of("SELECT project FROM steward_dispatches WHERE id = 'd1'"), "w");
     let indexes: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'memor%' ORDER BY name")
         .unwrap()
@@ -242,16 +228,16 @@ fn workspaces_become_teams() {
         .collect::<rusqlite::Result<_>>()
         .unwrap();
     assert!(
-        indexes.contains(&"memories_team".into()) && indexes.contains(&"memory_revisions_team".into()),
+        indexes.contains(&"memories_project".into()) && indexes.contains(&"memory_revisions_project".into()),
         "{indexes:?}"
     );
-    assert!(!indexes.iter().any(|i| i.ends_with("_workspace")), "{indexes:?}");
+    assert!(!indexes.iter().any(|i| i.ends_with("_workspace") || i.ends_with("_team")), "{indexes:?}");
     let dispatched = conn.execute(
         "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, dispatch_key)
          VALUES ('again', 'g', '/w', ?1, 'queued', 0, 'k')",
-        [json!({ "team": { "id": "w" } }).to_string()],
+        [json!({ "project": { "id": "w" } }).to_string()],
     );
-    assert!(dispatched.is_err(), "a Loop's key is still unique in its team");
+    assert!(dispatched.is_err(), "a Loop's key is still unique in its project");
     let events: Vec<Value> = conn
         .prepare("SELECT data FROM events WHERE record_id = 'old' ORDER BY seq")
         .unwrap()
@@ -261,10 +247,14 @@ fn workspaces_become_teams() {
         .collect();
     assert_eq!(
         events,
-        [json!({ "goal": "g", "team": { "id": "w", "name": "W" } }), json!({ "goal": "g", "team": { "id": "t" } })]
+        [
+            json!({ "goal": "g", "project": { "id": "w", "name": "W" } }),
+            json!({ "goal": "g", "project": { "id": "t" } })
+        ]
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     // Again, on the columns of `runs` named as they were then.
+    before_projects(&conn);
     super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();

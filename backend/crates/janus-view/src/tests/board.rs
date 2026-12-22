@@ -191,7 +191,7 @@ fn a_loops_wake_notices_reach_the_person_until_the_next_wake() {
     assert!(touched.you && touched.sub == "notes.md");
     log.add(ev("loop.woke").data(json!({ "reason": "timer", "n": 2 })));
     assert!(!log.view().board.pending.iter().any(|o| o.kind == PendingKind::LoopTouched), "the next wake replaces it");
-    log.add(ev("loop.failed").text("Loop 没能醒来：团队不存在"));
+    log.add(ev("loop.failed").text("Loop 没能醒来：项目不存在"));
     assert!(log.view().board.pending.iter().any(|o| o.kind == PendingKind::LoopFailed));
 }
 

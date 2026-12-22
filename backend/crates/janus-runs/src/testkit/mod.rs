@@ -123,7 +123,7 @@ impl janus_ports::RecordViews for Nothing {
     fn keep_only(&self, _: &std::collections::HashSet<String>) {}
 }
 
-impl janus_ports::TeamMemory for Nothing {
+impl janus_ports::ProjectMemory for Nothing {
     fn note(&self, _: &str, _: Lang) -> String {
         String::new()
     }
@@ -148,14 +148,14 @@ impl janus_ports::TeamMemory for Nothing {
     }
 }
 
-/// A run of `team_size` members (the first leads) in memory, with no service behind it.
-pub fn test_run(team_size: usize) -> Run {
+/// A run of `project_size` members (the first leads) in memory, with no service behind it.
+pub fn test_run(project_size: usize) -> Run {
     Run::new(RunRecord {
         id: "r-test".into(),
         goal: "测试目标".into(),
         workdir: PathBuf::from("/tmp"),
         worktree: None,
-        members: (0..team_size)
+        members: (0..project_size)
             .map(|i| Member {
                 id: format!("m{i}"),
                 name: format!("成员{i}"),

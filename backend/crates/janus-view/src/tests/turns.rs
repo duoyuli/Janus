@@ -496,7 +496,7 @@ fn a_steered_message_is_shown_once() {
 /// id, in either level; it opens to every call. A round that says something, a lone wait and the
 /// running round stay as they are.
 #[test]
-fn rounds_that_only_wait_on_the_team_are_one_line() {
+fn rounds_that_only_wait_on_the_project_are_one_line() {
     let mut l = Log::default();
     let lead = |l: &mut Log, kind: &str, d: Value| l.add(ev(kind).actor("lead").data(d));
     let prompt = |l: &mut Log| l.add(ev("session.prompt").to("lead").data(json!({ "prompt": "看板有新进展" })));

@@ -1,6 +1,6 @@
-//! The dispatch queue: every goal run (one the person writes on a team's home, one a Loop
+//! The dispatch queue: every goal run (one the person writes on a project's home, one a Loop
 //! dispatches, one the steward passes on) waits here until fewer than `max_running_runs` goal runs are working. A queued run
-//! is only its record and its `run.queued` event; its team, library, base commit and worktree are
+//! is only its record and its `run.queued` event; its project, library, base commit and worktree are
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
 
 use crate::Runs;
@@ -12,7 +12,8 @@ use anyhow::bail;
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
-use janus_library::team::Team;
+use janus_library::preset::Crew;
+use janus_library::project::Project;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::RecordKind;
@@ -20,12 +21,12 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Ev;
 use janus_model::record::log::ev;
 use janus_model::record::status::RecordStatus;
-use janus_model::run::origin::Origin;
+use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::seats::Asker;
+use janus_model::who::{Team, Who};
 use janus_session::Member;
-use janus_session::RecordSnapshot;
 use janus_session::action::Refused;
-use serde_json::Value;
+use janus_session::{ProjectOf, RecordSnapshot, TeamOf};
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -77,7 +78,7 @@ impl DispatchQueue {
 }
 
 impl Runs {
-    /// Put the person's goal on the queue of its team.
+    /// Put the person's goal on the queue of its project.
     // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub async fn create_run(self: &Arc<Self>, req: NewRun) -> Result<String> {
         if req.goal.trim().is_empty() && req.images.is_empty() {
@@ -87,25 +88,26 @@ impl Runs {
             "" => "按附图完成",
             g => g,
         };
-        self.enqueue(&req.team, goal, &req.images, req.token_reference, req.carry, Origin::User).await
+        self.enqueue(NewGoal {
+            project: req.project,
+            who: req.who,
+            goal: goal.to_string(),
+            images: req.images,
+            token_reference: req.token_reference,
+            carry: req.carry,
+            origin: Origin::User,
+        })
+        .await
     }
 
-    /// Put a goal on the queue of `team`. What can be checked now is checked now (the
-    /// team, its members, their agents), so whoever asked hears at once; the run starts when a
-    /// slot is free, which with a free slot is right away.
-    pub async fn enqueue(
-        self: &Arc<Self>,
-        team: &str,
-        goal: &str,
-        images: &[Value],
-        token_reference: Option<i64>,
-        carry: bool,
-        origin: Origin,
-    ) -> Result<String> {
+    /// Put a goal on the queue of its project. What can be checked now is checked now (the
+    /// project, the team's members, their agents), so whoever asked hears at once; the run starts
+    /// when a slot is free, which with a free slot is right away.
+    pub async fn enqueue(self: &Arc<Self>, goal: NewGoal) -> Result<String> {
         // Until this request has had its own turn at the slots, no other pump hands this run out,
         // so with a free slot it is set up before whoever asked is answered.
         let id = janus_base::util::new_id("r");
-        self.queue_goal(&id, team, goal, images, token_reference, carry, origin, true)?;
+        self.queue_goal(&id, goal, true)?;
         let mine = self.take_slots(Some(&id)).into_iter().fold(false, |mine, other| {
             if other == id {
                 return true;
@@ -123,47 +125,41 @@ impl Runs {
         Ok(id)
     }
 
-    /// Put a goal on the queue of `team` as run `id` (the steward's, chosen before it is
+    /// Put a goal on the queue of its project as run `id` (the steward's, chosen before it is
     /// queued) and hand out free slots in the background: whoever asked hears at once that it is
     /// queued, not once it is set up (the steward's tools wait for no worktree).
-    pub fn enqueue_now(&self, id: &str, team: &str, goal: &str, images: &[Value], origin: Origin) -> Result<()> {
-        self.queue_goal(id, team, goal, images, None, false, origin, false)?;
+    pub fn enqueue_now(&self, id: &str, goal: NewGoal) -> Result<()> {
+        self.queue_goal(id, goal, false)?;
         self.pump();
         Ok(())
     }
 
-    /// Check what can be checked now (the team, its members, their agents) and write the queued
-    /// run `id` with its first event. `hold` keeps it out of other pumps (`DispatchQueue::hold`) until the caller
-    /// takes its own turn at the slots.
-    #[allow(clippy::too_many_arguments)] // the goal's parts and who asked, each its own
-    fn queue_goal(
-        &self,
-        id: &str,
-        team: &str,
-        goal: &str,
-        images: &[Value],
-        token_reference: Option<i64>,
-        carry: bool,
-        origin: Origin,
-        hold: bool,
-    ) -> Result<()> {
-        let team = self.library.team(team)?;
-        let (workdir, _) = self.startable_members(&team)?;
+    /// Check what can be checked now (the project, the team's members, their agents) and write the
+    /// queued run `id` with its first event. `hold` keeps it out of other pumps
+    /// (`DispatchQueue::hold`) until the caller takes its own turn at the slots.
+    fn queue_goal(&self, id: &str, new: NewGoal, hold: bool) -> Result<()> {
+        let project = self.library.project(&new.project)?;
+        let who = self.library.checked_who(&new.who.unwrap_or_else(|| project.who.clone()))?;
+        let workdir = self.project_dir(&project)?;
+        self.startable_members(&self.team_of(&who)?)?;
+        let (goal, origin) = (new.goal.as_str(), &new.origin);
         let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
-        let goal_images = janus_model::attachments::save(&dirs, images).inspect_err(|_| {
+        let goal_images = janus_model::attachments::save(&dirs, &new.images).inspect_err(|_| {
             janus_base::layout::remove(&dirs.data);
         })?;
-        let reference = token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
-        let mut config = json!({ "team": team, "goalImages": goal_images, "language": self.k.language() });
+        let reference = new.token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
+        let mut config = json!({
+            "project": ProjectOf::of(&project), "who": who, "goalImages": goal_images, "language": self.k.language(),
+        });
         if reference > 0 {
             config["tokenReference"] = json!(reference);
         }
-        if carry {
+        if new.carry {
             config["carry"] = json!(true);
         }
         let first = ev(EventKind::RunQueued, origin.actor(), format!("排队：{goal}"))
             .data(json!({
-                "goal": goal, "team": { "id": team.id, "name": team.name }, "images": goal_images,
+                "goal": goal, "project": { "id": project.id, "name": project.name }, "images": goal_images,
                 "origin": origin.view(),
             }))
             .into_event(id, LogOwner::Run);
@@ -171,7 +167,7 @@ impl Runs {
             self.queue.hold(id);
         }
         let queued =
-            self.k.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin_row(&origin), &first);
+            self.k.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin_row(origin), &first);
         if let Err(err) = queued {
             self.queue.release(id);
             janus_base::layout::remove(&dirs.data);
@@ -182,17 +178,30 @@ impl Runs {
         Ok(())
     }
 
-    /// The team's directory and members, when a run could start there now: the directory exists
-    /// and every member's agent can run.
-    fn startable_members(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
-        let (workdir, members) = self.sessions.members_for(team)?;
-        if !workdir.is_dir() {
-            bail!("工作目录不存在：{}", workdir.display());
+    /// The people of team `who` as they are now; one person is not a team, their work is a chat.
+    fn team_of(&self, who: &Who) -> Result<Team> {
+        match self.library.crew(who)? {
+            Crew::Team(team) => Ok(team),
+            Crew::One(one) => bail!("「{}」是一个人：选一个团队，或者直接和它对话", self.library.person(&one)?.name),
         }
+    }
+
+    /// The project's folder, when it is there.
+    fn project_dir(&self, project: &Project) -> Result<PathBuf> {
+        let dir = PathBuf::from(&project.path);
+        if !dir.is_dir() {
+            bail!("工作目录不存在：{}", dir.display());
+        }
+        Ok(dir)
+    }
+
+    /// The members of `team`, when each one's agent can run now.
+    fn startable_members(&self, team: &Team) -> Result<Vec<Member>> {
+        let members = self.sessions.members_for(team)?;
         for m in &members {
             self.sessions.spec_for(&m.agent)?;
         }
-        Ok((workdir, members))
+        Ok(members)
     }
 
     /// Hand free slots to the queued runs that have waited longest. Called whenever a run's status
@@ -357,20 +366,21 @@ impl Runs {
         }
     }
 
-    /// Take the snapshot a queued run works with, from its team as it is now (members, library,
-    /// base commit), make its worktree and start its lead.
+    /// Take the snapshot a queued run works with, from its project and team as they are now (members,
+    /// library, base commit), make its worktree and start its lead.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_worktree
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.k.db.record(id)?.context("任务不存在")?;
         let queued = RecordSnapshot::of(&row.snapshot)?;
-        let team = self.library.team(queued.team_id().unwrap_or_default())?;
-        let (workdir, members) = self.startable_members(&team)?;
+        let project = self.library.project(queued.project_id().unwrap_or_default())?;
+        let team = self.team_of(queued.who.as_ref().unwrap_or(&project.who))?;
+        let (workdir, members) = (self.project_dir(&project)?, self.startable_members(&team)?);
         let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
         // A run on a git repository works in its own worktree, so runs on one repository do not
         // write over each other; one without commits yet, or outside git, works in place. The
-        // worktree is of the whole repository; a team that is a folder inside it
+        // worktree is of the whole repository; a project that is a folder inside it
         // (`apps/client`) has its sessions start in that folder of the worktree.
         let (workdir, worktree) = if let Some(checkout) = checkout.filter(|c| !c.head.is_empty()) {
             let top = checkout.top.clone();
@@ -427,8 +437,14 @@ impl Runs {
             return Err(err);
         }
         let (goal_images, lang) = (queued.goal_images, queued.language);
+        let named = team.preset.as_deref().map(|p| self.library.find_preset(p)).transpose()?.flatten();
+        let called = TeamOf {
+            changed: named.as_ref().is_some_and(|p| !p.team().same_people(&team)),
+            name: named.map(|p| p.name).unwrap_or_default(),
+        };
         let mut config = json!({
-            "members": members, "git": is_git, "baseRef": base_ref, "team": team, "goalImages": goal_images, "language": lang,
+            "members": members, "git": is_git, "baseRef": base_ref, "project": ProjectOf::of(&project), "who": queued.who,
+            "team": called, "goalImages": goal_images, "language": lang,
         });
         if let Some(reference) = queued.token_reference {
             config["tokenReference"] = json!(reference);
@@ -445,7 +461,7 @@ impl Runs {
             members,
             git: is_git && !base_ref.is_empty(),
             base_ref,
-            shared_context: team.shared_context.trim().to_string(),
+            shared_context: project.shared_context.trim().to_string(),
             goal_images,
             lang,
             last_seq: self.k.db.max_seq(id)?,

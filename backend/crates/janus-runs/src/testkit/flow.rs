@@ -49,7 +49,7 @@ pub async fn wait_delivered(app: &impl HasKernel, run: &str) {
 /// subtasks ask for theirs: the orchestration waits for that, not just for the lead's token.
 pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String {
     let runs = h.app().goal_runs();
-    let new = crate::orchestrator::NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() };
+    let new = crate::orchestrator::NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() };
     let run = runs.create_run(new).await.unwrap();
     let open = settle(h.app(), Duration::from_secs(60), || {
         runs.run(&run).is_some_and(|r| r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead))
@@ -84,9 +84,9 @@ pub fn subtask_event(evs: &[Event], kind: &str, subtask: &str) -> bool {
     evs.iter().any(|e| e.kind == kind && e.subtask.as_deref() == Some(subtask))
 }
 
-/// The goal run `goal` in team `ws`, made as the person makes one.
+/// The goal run `goal` in project `ws`, made as the person makes one.
 pub async fn new_run(app: &impl GoalServing, goal: &str) -> String {
-    let new = crate::orchestrator::NewRun { goal: goal.into(), team: "ws".into(), ..Default::default() };
+    let new = crate::orchestrator::NewRun { goal: goal.into(), project: "ws".into(), ..Default::default() };
     app.goal_runs().create_run(new).await.unwrap()
 }
 

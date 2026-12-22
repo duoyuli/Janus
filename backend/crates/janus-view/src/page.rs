@@ -1,7 +1,7 @@
 //! What the run page shows around the board, written once for every client: the delivery folded
 //! to one line, the delivery as text to copy, what the round changed and the deliveries before it,
 //! the inspector's lists of changes, files and deliverables, each subtask page's trace and setting,
-//! and the team page's notes on where the run works.
+//! and the project page's notes on where the run works.
 
 use super::aside::SectionNote;
 use super::docs::{Doc, Source, tilde};
@@ -376,7 +376,9 @@ fn headings(again: bool, l: janus_base::lang::Lang) -> Headings {
 fn page_title(kind: RecordKind, listed: &str, w: &Words) -> String {
     match kind {
         RecordKind::Goal | RecordKind::Solo(SoloKind::Chat) => listed.to_string(),
-        RecordKind::Solo(SoloKind::Consolidation) => w.lang.pick("整理团队记忆", "Consolidate Team Memory").to_string(),
+        RecordKind::Solo(SoloKind::Consolidation) => {
+            w.lang.pick("整理项目记忆", "Consolidate Project Memory").to_string()
+        }
         RecordKind::Solo(SoloKind::Loop) => w.loop_title.clone().unwrap_or_else(|| listed.to_string()),
     }
 }
@@ -391,15 +393,15 @@ fn unfinished(st: &RunState, view: &super::RecordView, w: &Words) -> Option<Stri
     match st.run.status {
         Some(RecordStatus::Failed) if !st.run.error.is_empty() => Some(
             l.pick(
-                "这次整理没有完成，已经改的记忆保留，可以在团队页重新整理",
-                "This consolidation did not finish. The memories already changed stay; you can consolidate again from the team page",
+                "这次整理没有完成，已经改的记忆保留，可以在项目页重新整理",
+                "This consolidation did not finish. The memories already changed stay; you can consolidate again from the project page",
             )
             .into(),
         ),
         Some(RecordStatus::Failed | RecordStatus::Interrupted) => Some(
             l.pick(
-                "这次整理没有完成：会话中断了。已经改的记忆保留，可以在团队页重新整理。",
-                "This consolidation did not finish: the session broke off. The memories already changed stay; you can consolidate again from the team page.",
+                "这次整理没有完成：会话中断了。已经改的记忆保留，可以在项目页重新整理。",
+                "This consolidation did not finish: the session broke off. The memories already changed stay; you can consolidate again from the project page.",
             )
             .into(),
         ),
@@ -427,7 +429,7 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
         ReviewStage::LeadWorking => {
             l.pick("负责人在处理你的消息，处理完再验收。", "The lead is working on your message. Accept once it is done.").into()
         }
-        ReviewStage::TeamWorking => l
+        ReviewStage::ProjectWorking => l
             .pick(
                 "负责人派了新的子任务，做完后再次交付。",
                 "The lead handed out new subtasks; it delivers again when they are done.",
@@ -846,7 +848,7 @@ mod tests {
         let waits_on = [
             (ReviewStage::Resolving, "The lead is handling it"),
             (ReviewStage::LeadWorking, "working on your message"),
-            (ReviewStage::TeamWorking, "new subtasks"),
+            (ReviewStage::ProjectWorking, "new subtasks"),
             (ReviewStage::Asking, "in your conversation with the lead"),
             (ReviewStage::Held, "You interrupted the lead's turn"),
             (ReviewStage::Stopped, "The run stopped after this delivery"),

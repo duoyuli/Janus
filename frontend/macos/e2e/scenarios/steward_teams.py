@@ -1,4 +1,4 @@
-"""The steward passing the person's work on to a team (docs/domains/20261206-steward_teams.md#teams):
+"""The steward passing the person's work on to a team (docs/domains/20261206-steward_projects.md#teams):
 which teams it may use, a goal dispatched and what its run asks and delivers coming back into the
 conversation, and drafts waiting for the person's go, with the stand-in sidecar and team."""
 

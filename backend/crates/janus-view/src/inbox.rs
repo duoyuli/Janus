@@ -36,9 +36,15 @@ impl Views {
         self.current(&row.id, |f| f.asks(live, &words))
     }
 
-    /// Record `row`'s entries in the inbox under its team's name `team_name`, the reply of a chat
+    /// Record `row`'s entries in the inbox under its project's name `project_name`, the reply of a chat
     /// waiting for the person, and whether its events were read for them.
-    pub fn record_entries(&self, row: &RecordRow, team_name: String, live: bool, lang: Lang) -> Result<RecordEntries> {
+    pub fn record_entries(
+        &self,
+        row: &RecordRow,
+        project_name: String,
+        live: bool,
+        lang: Lang,
+    ) -> Result<RecordEntries> {
         let why = match (row.kind, row.status) {
             (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => self
                 .k
@@ -48,7 +54,7 @@ impl Views {
                 .unwrap_or_default(),
             _ => String::new(),
         };
-        let c = Candidate { row, team_name, why };
+        let c = Candidate { row, project_name, why };
         let words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let read = reads_events(row);
         let asks = if read { Some(self.asks_of(row, live, lang)?) } else { None };
@@ -60,7 +66,7 @@ impl Views {
 /// The rows the inbox reads, and what it needs to know about each.
 pub struct Candidate<'a> {
     pub row: &'a RecordRow,
-    pub team_name: String,
+    pub project_name: String,
     /// Why a goal run that failed or was interrupted stopped, from its last `run.failed` or
     /// `run.interrupted`; empty for any other.
     pub why: String,
@@ -89,8 +95,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             owner: row.kind.owner(),
             goal: row.goal.clone(),
             run_title: janus_session::row_title(row, words.lang),
-            team: janus_model::json::text(&row.snapshot["team"]["id"]),
-            team_name: c.team_name.clone(),
+            project: janus_model::json::text(&row.snapshot["project"]["id"]),
+            project_name: c.project_name.clone(),
             kind,
             label,
             title,
@@ -217,13 +223,13 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
     let at = row.created_at;
     match (row.kind, row.status) {
         (RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop), _) => {}
-        // A consolidation of the team memory asks only to be looked at, and is ignored once seen.
-        // @project-doc docs/domains/20261123-team_memory.md#memory_review
+        // A consolidation of the project memory asks only to be looked at, and is ignored once seen.
+        // @project-doc docs/domains/20261123-project_memory.md#memory_review
         (RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Delivered) => out.push(entry(
             InboxKind::Consolidated,
             "consolidated",
             l.pick("整理好了", "Consolidated").into(),
-            l.pick("团队记忆整理好了", "Team memory consolidated").into(),
+            l.pick("项目记忆整理好了", "Project memory consolidated").into(),
             String::new(),
             l.pick("看看改了什么，看过就忽略", "See what changed, then ignore it").into(),
             at,
@@ -233,11 +239,11 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 InboxKind::ConsolidationFailed,
                 "consolidation_failed",
                 l.pick("没整理完", "Not finished").into(),
-                l.pick("团队记忆没整理完", "Team memory not fully consolidated").into(),
+                l.pick("项目记忆没整理完", "Project memory not fully consolidated").into(),
                 String::new(),
                 l.pick(
-                    "已经改的保留；可以在团队页重新整理",
-                    "Changes so far stay; consolidate again from the team page",
+                    "已经改的保留；可以在项目页重新整理",
+                    "Changes so far stay; consolidate again from the project page",
                 )
                 .into(),
                 at,

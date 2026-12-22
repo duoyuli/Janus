@@ -3,15 +3,15 @@
 //! context of a message of theirs. So the latest message's context is kept with the token (in
 //! `wechat.json`); a brief written within those 24 hours goes at once, one written after waits,
 //! and when the person next writes, the latest brief still waiting (written in the last 24
-//! hours) goes first. Briefs go in the queue the answers go in, so each goes once. What a team's
-//! run asked or delivered (`steward::teams`) goes the same way, when the person asked from
+//! hours) goes first. Briefs go in the queue the answers go in, so each goes once. What a
+//! run asked or delivered (`projects`) goes the same way, when the person asked from
 //! WeChat.
 
 use super::REPLY_WINDOW;
 use super::receive::{Conn, Reply};
 use crate::Steward;
 use crate::store::Message;
-use crate::store::teams::StewardTeamsDb;
+use crate::store::projects::StewardProjectsDb;
 use crate::store::wechat::WechatDb;
 use crate::store::wechat::{OutboxKind, WechatDelivery};
 use anyhow::{Context, Result};
@@ -75,7 +75,7 @@ impl Steward {
         self.queue_wechat_waiting()
     }
 
-    /// Send what waits to go (the brief, the teams' notes), if the person's latest WeChat message
+    /// Send what waits to go (the brief, the runs' notes), if the person's latest WeChat message
     /// is within 24 hours.
     // @project-doc docs/domains/20261206-steward_wechat.md#wechat_outbox
     pub(crate) fn queue_wechat_waiting(&self) -> Result<()> {
@@ -125,7 +125,7 @@ impl Steward {
     }
 
     /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
-    /// waiting, written in the last 24 hours (older ones waiting no longer go), then the teams'
+    /// waiting, written in the last 24 hours (older ones waiting no longer go), then the runs'
     /// notes (several waiting together go as one message, `Reply::Digest`) and the follow-ups said
     /// due waiting from those 24 hours, oldest first.
     pub(super) fn wechat_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
@@ -145,10 +145,10 @@ impl Steward {
         out
     }
 
-    /// Send what row `id` of the outbox has to go (a brief, a team's note, an answer kept before
+    /// Send what row `id` of the outbox has to go (a brief, a run's note, an answer kept before
     /// a restart) to the person in `context` of their message sent at `at`, unless it no longer
     /// waits (sent already, deleted, the conversation cleared, or the person turned briefs in
-    /// WeChat off). When WeChat's 24 hours ran out meanwhile, a brief or a team's note keeps
+    /// WeChat off). When WeChat's 24 hours ran out meanwhile, a brief or a run's note keeps
     /// waiting for the person's next message. What the database could not say or keep is an
     /// error: nothing is sent on a guess.
     pub(super) async fn send_wechat_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
@@ -171,7 +171,7 @@ impl Steward {
         Ok(())
     }
 
-    /// Send the teams' notes of rows `ids`, which waited together, as one message: a line each
+    /// Send the runs' notes of rows `ids`, which waited together, as one message: a line each
     /// for those still to go, and how to answer one. A request dealt with meanwhile is left out
     /// (`Settled`); with one left, it goes as it is. Those sent are `Merged`; when WeChat's 24
     /// hours ran out meanwhile, they wait for the person's next message.
@@ -204,10 +204,10 @@ impl Steward {
         Ok(())
     }
 
-    /// The teams' notes `notes` as one WeChat message: how many, each by its first line (team,
+    /// The runs' notes `notes` as one WeChat message: how many, each by its first line (project,
     /// what it is with its number, the run), then how to answer one.
     fn wechat_digest(&self, notes: &[Message]) -> Result<String> {
-        use crate::store::teams::TeamMessageKind::*;
+        use crate::store::projects::TeamMessageKind::*;
         let l = self.k.language();
         let ids: Vec<&str> = notes.iter().map(|m| m.id.as_str()).collect();
         let asked =
@@ -232,7 +232,7 @@ impl Steward {
         ))
     }
 
-    /// Whether a brief or a team's note that did not go for `outcome` waits for the next chance:
+    /// Whether a brief or a run's note that did not go for `outcome` waits for the next chance:
     /// WeChat's 24 hours ran out (the person's next message opens them again), or the token is
     /// paused for its hour (it may come back). Stopped for good, or refused, it does not; nor
     /// does an answer: it goes back now or not at all.

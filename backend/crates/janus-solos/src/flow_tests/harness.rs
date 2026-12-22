@@ -1,5 +1,5 @@
 //! The Solos' flow tests' harness: the Solos alone over a fresh home, no goal run behind them,
-//! served on a local port as a real Janus serves them, with their own tools, the team memory's
+//! served on a local port as a real Janus serves them, with their own tools, the project memory's
 //! and the artifacts' as the `janus` server their agents call, over the scene and the waits every
 //! flow test shares (`janus_session::testkit::flow`).
 

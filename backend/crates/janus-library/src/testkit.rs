@@ -1,10 +1,12 @@
-//! What tests of the library, the employees and the teams, and of the parts above, share: an
+//! What tests of the library, the employees and the projects, and of the parts above, share: an
 //! employee as stored, and a `Library` over a fresh home with the stand-in runtimes and today's
 //! default employees.
 
 use crate::Library;
+use janus_base::util::now_ms;
 use janus_kernel::Config;
 use janus_kernel::assets::Assets;
+use janus_store::ConfigKind;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
@@ -19,6 +21,23 @@ pub fn test_employee(id: &str, extra: Value) -> Value {
         r[k] = v;
     }
     r
+}
+
+/// An Agent that may lead, `codex-1`, and digital employees on it, each by id and whether it may lead.
+pub fn people(library: &Library, employees: &[(&str, bool)]) {
+    let agent = janus_agents::testkit::test_agent(
+        "codex-1",
+        "codex",
+        json!({ "name": "Codex", "options": { "controls": [] } }),
+    );
+    library.k.db.put_config(ConfigKind::Agent, "codex-1", &agent, now_ms()).unwrap();
+    for (id, lead) in employees {
+        library
+            .save_employee(&janus_base::testkit::input(
+                json!({ "id": id, "name": id, "agent": "codex-1", "lead": lead }),
+            ))
+            .unwrap();
+    }
 }
 
 /// The files built into Janus as these tests need them: today's default employees, read from their

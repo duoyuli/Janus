@@ -48,7 +48,7 @@ async fn a_retry_without_progress_pauses_the_run() {
     // The lists say so too, and do not count it as at work (D1).
     let listed = h.app.holding.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!((listed[0].label.text.as_str(), listed[0].at_work), ("已暂停", false));
-    assert!(h.app.holding.working_teams().unwrap().is_empty(), "the sidebar does not mark its team at work");
+    assert!(h.app.holding.working_projects().unwrap().is_empty(), "the sidebar does not mark its project at work");
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(started(&events(&h.app, &run), "T1").len(), 2, "paused: no attempt starts");
     act(&h, &run, json!({ "type": "resume" }));

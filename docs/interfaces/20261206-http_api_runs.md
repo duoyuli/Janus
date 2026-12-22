@@ -1,6 +1,6 @@
 # HTTP API：Run
 
-本文是 Run 的接口参考：创建、列表、全局事件流、创建前的提醒、图片、详情、删除、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班和团队记忆各自的接口见 [HTTP API：Solo](20261216-http_api_solos.md)。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量账本见[用量](20261213-usage.md)，通用约定和鉴权见 [HTTP API](20261031-http_api.md)，全部路由见 [HTTP API：路由表](20261213-http_api_routes.md)。
+本文是 Run 的接口参考：创建、列表、全局事件流、创建前的提醒、图片、详情、删除、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班和项目记忆各自的接口见 [HTTP API：Solo](20261216-http_api_solos.md)。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量账本见[用量](20261213-usage.md)，通用约定和鉴权见 [HTTP API](20261031-http_api.md)，全部路由见 [HTTP API：路由表](20261213-http_api_routes.md)。
 
 ## 导航
 
@@ -38,7 +38,7 @@ Content-Type: application/json
 
 | 参数 | 说明 |
 | --- | --- |
-| `kind` | 只有 `/api/solos`，必填：`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[团队记忆的整理](20261216-http_api_solos.md#memories)）；没有或其他值返回 400 |
+| `kind` | 只有 `/api/solos`，必填：`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[项目记忆的整理](20261216-http_api_solos.md#memories)）；没有或其他值返回 400 |
 | `loop` | 只有 `/api/runs`：只列这个值班派出的目标 Run |
 | `team` | 只有 `/api/runs`：只列这个团队的 Run（快照中的 `snapshot.team.id`） |
 | `attention` | `1` 时只列可能需要用户的 Run（`queued`、`starting`、`running`、`delivered`、`interrupted`、`failed`），不论有多旧；收件箱和退出确认读它 |
@@ -61,7 +61,7 @@ Content-Type: application/json
 | `event` | `{"run", "owner", "seq", "type"}`，`artifact.published` 另带 `artifact` 和 `version` | 某个 Run 或 Solo 有了一条新事件（`run` 是它的 id，`owner` 是 `run` 或 `solo`）；应用重读一次收件箱（`GET /api/inbox`），服务端只把这个 Run 推进到新事件。Agent 发布了 Artifact 时，Mac 应用拿这一版的地址在浏览器里打开（见 [Artifacts](../domains/20261209-artifacts.md#viewer)） |
 | `run` | `{"run", "owner", "status", "loop"}` | 列表上的某个 Run 或 Solo 变了（`owner` 同上）：新建、删除、状态变了（`set_status`、历史交付的验收），标题变了（对话的第一条消息给了它标题或被撤回，用户给目标 Run 或对话改了名，值班改了名字），目标 Run 被暂停、继续（列表的「已暂停」和 `atWork` 跟着变），或它离开了服务的内存（会话结束后：停止、让出座位、Agent 退出；最后一条事件和状态通知发出时它还在内存里，要等 Agent 进程退出才离开，这之前读到的视图仍是 `live`，「继续」被拒），`status` 是它现在的状态；应用读一次列表，列表要不要变只看这条，不从 `event` 去猜。值班派出的 Run 带 `loop`（值班的 id），应用也重读值班列表（`GET /api/loops`） |
 | `loop` | `{"loop"}` | 某个值班变了（设置、下次醒来的时刻、醒着与否、派出的 Run）；应用重读值班列表（`GET /api/loops`）：列表的顺序由服务端按要不要先看排好，一个值班的状态变了顺序也会变 |
-| `memory` | `{"team"}` | 某个[团队记忆](20261216-http_api_solos.md#memories)变了（写、改、删记忆，整理开始或结束）；应用只在读过这个团队记忆时重读它 |
+| `memory` | `{"team"}` | 某个[项目记忆](20261216-http_api_solos.md#memories)变了（写、改、删记忆，整理开始或结束）；应用只在读过这个项目记忆时重读它 |
 | `library` | `{}` | 资源库在应用之外变了：Agent 用 MCP 路由 `run_code` 的 `save_as` 存下了一个 Skill，一个 MCP 服务器准备完（成功或失败），或 Git 来源的检查有了结果；应用只在读过资源库时重读它（`GET /api/library`） |
 | `agents` | `{"agent"}` | 某个 Agent 的记录变了：配置检查走到下一步或结束、登录开始或结束；应用重读设置（`GET /api/setup`），检查结束时提示结果 |
 | `employees` | `{}` | 有数字员工保存、换组、绑定 Agent 或删除了，不论来自哪个客户端还是 [`janus` 命令](20261205-cli.md)；应用重读设置（`GET /api/setup`） |
@@ -116,7 +116,7 @@ Content-Type: application/json
 
 `seq` 是最新一条事件的序号。带 `?after=<seq>` 时 `events` 只包含 `seq` 大于该值的事件，这个接口只读事件，不做别的计算。不带时返回全部事件；带 `events=0` 时不带事件，Mac 应用打开 Run 时这样读，会话要画的事件随视图来（`events=1`），整份日志只在审计页和回放时读（一个 1.4 万事件的 Run 有 7.5 MB）。由事件推出的状态在 [Run 的视图](20261206-http_api_run_views.md#run_view) 里。
 
-`run.kind` 是 `goal`（目标，`/api/runs/{id}`）、`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[团队记忆的整理](20261216-http_api_solos.md#memories)，只有一轮，`resumeRun` 和 `message` 返回 400），后三种是 Solo，在 `/api/solos/{id}`。`live` 表示 Run 当前在内存中运行。`live` 为 `false` 的 Run 能执行的操作按状态：排队中（`queued`）只有 `start` 和 `cancel`；刚离开队列、还在准备（`starting`）的目标 Run 什么都不接受，返回 409；没能开始的（`failed` 且没有快照）只有 `resumeRun`，它重新排队；其余只有 `accept`、`resumeRun` 和 `message`，值班的会话另有 `answer`（先打开会话，回答它的问题）。
+`run.kind` 是 `goal`（目标，`/api/runs/{id}`）、`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[项目记忆的整理](20261216-http_api_solos.md#memories)，只有一轮，`resumeRun` 和 `message` 返回 400），后三种是 Solo，在 `/api/solos/{id}`。`live` 表示 Run 当前在内存中运行。`live` 为 `false` 的 Run 能执行的操作按状态：排队中（`queued`）只有 `start` 和 `cancel`；刚离开队列、还在准备（`starting`）的目标 Run 什么都不接受，返回 409；没能开始的（`failed` 且没有快照）只有 `resumeRun`，它重新排队；其余只有 `accept`、`resumeRun` 和 `message`，值班的会话另有 `answer`（先打开会话，回答它的问题）。
 
 <a id="run_delete"></a>
 ### 删除

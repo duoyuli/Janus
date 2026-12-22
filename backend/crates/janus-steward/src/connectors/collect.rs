@@ -11,7 +11,7 @@
 //! - `skip_item`: leave something and say why; the card shows it for a week, and the person can
 //!   ask for that kind from then on, which adds a sentence to what they want.
 //!
-//! It touches nothing else: not the wiki, the follow-ups nor the teams. A preview before
+//! It touches nothing else: not the wiki, the follow-ups nor the projects. A preview before
 //! connecting runs it once and keeps nothing.
 
 use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};

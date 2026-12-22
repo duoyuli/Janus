@@ -37,8 +37,8 @@ fn every_save_that_changes_an_employee_keeps_a_version() {
 
     app.bind_employee("a", &Binding { agent: Some("cc".into()), ..Default::default() }).unwrap();
     app.bind_employee("a", &Binding { agent: Some("cc".into()), ..Default::default() }).unwrap();
-    app.rename_employee_group("律所", "律所团队").unwrap();
-    app.bind_employee_group("律所团队", "cx").unwrap();
+    app.rename_employee_group("律所", "律所项目").unwrap();
+    app.bind_employee_group("律所项目", "cx").unwrap();
     let png = {
         let img = image::RgbImage::from_pixel(8, 8, image::Rgb([1, 2, 3]));
         let mut out = std::io::Cursor::new(Vec::new());

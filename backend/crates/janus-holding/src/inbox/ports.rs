@@ -38,8 +38,8 @@ impl Records for Holding {
                 id: r.row.id,
                 title: r.title,
                 label: r.label,
-                team: r.team,
-                team_name: r.team_name,
+                project: r.project,
+                project_name: r.project_name,
             })
             .collect())
     }

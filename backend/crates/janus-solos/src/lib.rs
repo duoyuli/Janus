@@ -1,12 +1,12 @@
 //! `janus-solos`: the Solos, records of a single session with no board. A chat (`chat`) is the
-//! person talking with one digital employee or agent; a team Loop (`loops`) wakes on its schedule,
+//! person talking with one digital employee or agent; a project Loop (`loops`) wakes on its schedule,
 //! and its session looks around and dispatches runs; a consolidation (`memory::consolidation`) is
-//! the team lead tidying the team memory (`memory`), which goal runs and the steward ask through
+//! the project's keeper tidying the project memory (`memory`), which goal runs and the steward ask through
 //! their port. `solo` is what every Solo shares: its record, its conversation, what it does on an
 //! action. Beside goal runs on the session layer, and knowing nothing of them.
 //!
 //! A leaf package: only the service depends on it. The other parts ask the Solos through
-//! `janus_ports::SoloStarts` and the team memory through `janus_ports::TeamMemory`, which `Solos`
+//! `janus_ports::SoloStarts` and the project memory through `janus_ports::ProjectMemory`, which `Solos`
 //! and `Memories` answer; the Solos ask goal runs and the record views through their ports
 //! (docs/architecture/20261116-modules.md#packages).
 
@@ -38,7 +38,7 @@ use janus_session::registry::Registry;
 use std::sync::{Arc, Weak};
 
 /// The Solos: the ones in memory, what each kind does, the Loops' clock, the consolidations'
-/// turns and the chats' proposals, over the session layer (`Sessions`), the library and the team
+/// turns and the chats' proposals, over the session layer (`Sessions`), the library and the project
 /// memory (`Memories`). It asks what it does not know of the parts beside it through their ports
 /// (docs/decisions/20261219-ports_between_packages.md): goal runs (`GoalRuns`) and what a record's
 /// log comes to (`RecordViews`). The other parts ask it through `janus_ports::SoloStarts`.
@@ -47,19 +47,19 @@ pub struct Solos {
     pub k: Arc<Kernel>,
     /// The session layer: the Solos' agent sessions.
     pub sessions: Arc<Sessions>,
-    /// The resources, the employees and the teams a Solo is made from.
+    /// The resources, the employees and the projects a Solo is made from.
     pub library: Arc<Library>,
     /// The agents a chat is had with when no digital employee is.
     pub agents: Arc<Agents>,
-    /// The team memory: the memory tools and what a consolidation works on.
+    /// The project memory: the memory tools and what a consolidation works on.
     pub memories: Arc<Memories>,
     /// The Solos in memory, and the turns of bringing one back (`registry`).
     pub registry: Registry<Solo>,
     /// What each kind of Solo does that only its own module knows (`KindHooks`).
     pub kinds: SoloKinds,
-    /// When each team Loop wakes next (`loops`).
+    /// When each project Loop wakes next (`loops`).
     pub loops: LoopClock,
-    /// One team consolidation started at a time (`consolidation`).
+    /// One project consolidation started at a time (`consolidation`).
     pub consolidation_starts: ConsolidationStarts,
     /// One chat proposal acted on at a time (`propose`).
     pub settling: Settling,
@@ -93,6 +93,7 @@ impl Solos {
             memories,
             registry: Default::default(),
             kinds: SoloKinds {
+                chats: &crate::chat::ChatHooks,
                 loops: &crate::loops::LoopHooks,
                 consolidation: &crate::memory::consolidation::ConsolidationHooks,
             },
@@ -112,7 +113,7 @@ impl Solos {
     }
 }
 
-/// What the Solos do on what happened: the Loops first, then the team memory and its
+/// What the Solos do on what happened: the Loops first, then the project memory and its
 /// consolidation; a library item changed or was deleted, so every Solo in memory stops its server,
 /// and the next use starts it as it is now (or not at all).
 impl Listener for Solos {

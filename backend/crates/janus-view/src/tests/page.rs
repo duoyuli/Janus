@@ -1,5 +1,5 @@
 //! The run page's own lines and lists: the delivery folded to one line and as text to copy, what
-//! the round changed, the inspector's lists, each subtask's trace and setting, the team's notes.
+//! the round changed, the inspector's lists, each subtask's trace and setting, the project's notes.
 
 use super::*;
 
@@ -126,7 +126,7 @@ fn a_run_working_in_place_has_no_branch_of_its_own() {
 /// and where its result goes, follows the person's choice of where, and then where the last
 /// merge-back put it.
 #[test]
-fn the_team_page_says_where_the_code_comes_from_and_goes() {
+fn the_project_page_says_where_the_code_comes_from_and_goes() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({
         "goal": "g", "workdir": "/h/work/goals/r1", "git": true, "baseRef": "af85866d1234",
@@ -312,8 +312,8 @@ fn the_page_title_follows_the_kind_of_run() {
         assert_eq!(page_as(&created(kind), Lang::Zh, true, None).title, "列表里的标题", "{kind}");
     }
     let consolidation = created("consolidation");
-    assert_eq!(page_as(&consolidation, Lang::Zh, true, None).title, "整理团队记忆");
-    assert_eq!(page_as(&consolidation, Lang::En, true, None).title, "Consolidate Team Memory");
+    assert_eq!(page_as(&consolidation, Lang::Zh, true, None).title, "整理项目记忆");
+    assert_eq!(page_as(&consolidation, Lang::En, true, None).title, "Consolidate Project Memory");
     let a_loop = created("loop");
     assert_eq!(page_as(&a_loop, Lang::Zh, true, Some("每日巡检")).title, "每日巡检");
     assert_eq!(page_as(&a_loop, Lang::Zh, true, None).title, "列表里的标题", "its Loop deleted");
@@ -353,22 +353,22 @@ fn an_unfinished_consolidation_says_the_notes_it_changed_stay() {
     let failed = ended(ev("run.failed").data(json!({ "error": "Agent 进程已退出" })));
     assert_eq!(
         page_as(&failed, Lang::Zh, false, None).unfinished.as_deref(),
-        Some("这次整理没有完成，已经改的记忆保留，可以在团队页重新整理")
+        Some("这次整理没有完成，已经改的记忆保留，可以在项目页重新整理")
     );
     assert_eq!(
         page_as(&failed, Lang::En, false, None).unfinished.as_deref(),
         Some(
-            "This consolidation did not finish. The memories already changed stay; you can consolidate again from the team page"
+            "This consolidation did not finish. The memories already changed stay; you can consolidate again from the project page"
         )
     );
-    let broke_off = "这次整理没有完成：会话中断了。已经改的记忆保留，可以在团队页重新整理。";
+    let broke_off = "这次整理没有完成：会话中断了。已经改的记忆保留，可以在项目页重新整理。";
     for last in [ev("run.failed"), ev("run.interrupted")] {
         assert_eq!(page_as(&ended(last), Lang::Zh, false, None).unfinished.as_deref(), Some(broke_off));
     }
     assert_eq!(
         page_as(&ended(ev("run.interrupted")), Lang::En, false, None).unfinished.as_deref(),
         Some(
-            "This consolidation did not finish: the session broke off. The memories already changed stay; you can consolidate again from the team page."
+            "This consolidation did not finish: the session broke off. The memories already changed stay; you can consolidate again from the project page."
         )
     );
     let mut done = ended(ev("memory.consolidated").data(json!({ "saved": 1, "forgotten": 0, "summary": "" })));

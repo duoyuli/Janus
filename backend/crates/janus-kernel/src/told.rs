@@ -23,14 +23,14 @@ pub enum Happened<'a> {
     /// name), a goal run was paused or continued, or it left memory after its last event (its
     /// session ended: stopped, closed for a seat, its agent gone).
     Relisted(&'a str),
-    /// Consolidation `id` was undone: what it changed in the team's memory went back.
+    /// Consolidation `id` was undone: what it changed in the project's memory went back.
     ConsolidationUndone(&'a str),
-    /// Team `id` was made (saved for the first time).
-    TeamMade(&'a str),
-    /// Team `id` was saved, new or changed.
-    TeamSaved(&'a str),
-    /// Team `id` was deleted.
-    TeamGone(&'a str),
+    /// Project `id` was made (saved for the first time).
+    ProjectMade(&'a str),
+    /// Project `id` was saved, new or changed.
+    ProjectSaved(&'a str),
+    /// Project `id` was deleted.
+    ProjectGone(&'a str),
     /// Agent `id` was deleted.
     AgentGone(&'a str),
     /// Library item `id` changed or was deleted.
@@ -107,8 +107,8 @@ mod tests {
         let heard = Arc::new(Mutex::new(Vec::new()));
         k.tell(Happened::SeatWanted);
         k.listen(vec![Arc::new(Ear("first", heard.clone())), Arc::new(Ear("second", heard.clone()))]);
-        k.tell(Happened::TeamGone("t1"));
-        assert_eq!(*heard.lock().unwrap(), ["first TeamGone(\"t1\")", "second TeamGone(\"t1\")"]);
+        k.tell(Happened::ProjectGone("t1"));
+        assert_eq!(*heard.lock().unwrap(), ["first ProjectGone(\"t1\")", "second ProjectGone(\"t1\")"]);
     }
 
     /// A listener registered weakly hears while it lives and keeps nothing alive.
@@ -120,7 +120,7 @@ mod tests {
         k.listen(vec![weakly(&ear)]);
         k.tell(Happened::SeatWanted);
         drop(ear);
-        k.tell(Happened::TeamGone("t1"));
+        k.tell(Happened::ProjectGone("t1"));
         assert_eq!(*heard.lock().unwrap(), ["weak SeatWanted"]);
     }
 

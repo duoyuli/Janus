@@ -352,7 +352,7 @@ pub enum Row {
     /// The files the turn changed.
     #[serde(rename_all = "camelCase")]
     Edits { id: i64, turn: i64, files: Vec<EditedFile>, gap: Gap },
-    /// A team update in the lead's conversation (`feed::merge`): it stands apart like a
+    /// A project update in the lead's conversation (`feed::merge`): it stands apart like a
     /// turn and never folds with one. In the summary, a result shows its opening (`summary`) and its
     /// numbers until the person opens it (`feed::summarize_results`).
     #[serde(rename_all = "camelCase")]
@@ -639,7 +639,7 @@ fn waits_only(t: &Turn<'_>) -> bool {
             Role::Injected => true,
             Role::Opener => e.kind() == EventKind::SessionPrompt,
             Role::Work => e.kind() == EventKind::MemberThought,
-            // Its status, and what Janus pushed into the wait (the team's posts say it).
+            // Its status, and what Janus pushed into the wait (the project's posts say it).
             Role::Pinned => {
                 e.kind() == EventKind::MemberStatus
                     || (e.kind() == EventKind::SessionPrompt

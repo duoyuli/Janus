@@ -1,4 +1,4 @@
-//! Team Loops: a wake is one turn of the lead's session; what changes things is dispatched as
+//! Project Loops: a wake is one turn of the lead's session; what changes things is dispatched as
 //! goal runs (once per key) through the queue; a question's answer wakes the Loop; wakes that
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
@@ -46,7 +46,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
         })
         .and_then(|e| e.data.as_ref().unwrap()["prompt"].as_str().map(str::to_owned))
         .unwrap();
-    assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
+    assert!(layer.starts_with("你是项目「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
     let say = janus_solos::Solos::tool_instructions(
@@ -74,7 +74,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [] })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
 
-    // A dispatch is a goal run of the team, from this Loop, through the queue.
+    // A dispatch is a goal run of the project, from this Loop, through the queue.
     let (text, err) = tool(
         &h.app,
         &run,
@@ -110,9 +110,9 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(!err, "{text}");
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
     let key = asked.data.unwrap()["key"].as_str().unwrap().to_string();
-    // The team's page lists it under 待处理 as the Loop's row, a Solo's.
+    // The project's page lists it under 待处理 as the Loop's row, a Solo's.
     let inbox = h.app.holding.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
-    let row = inbox.by_team.values().flatten().find(|w| w.run == run).expect("the Loop's row on its team's page");
+    let row = inbox.by_project.values().flatten().find(|w| w.run == run).expect("the Loop's row on its project's page");
     assert_eq!((row.r#loop.as_deref(), row.owner), (Some(id.as_str()), LogOwner::Solo));
     let live = h.app.solos.solo(&run).unwrap();
     h.app.solos.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
@@ -169,8 +169,8 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
             let (text, err) =
                 tool(&app, &run, "lead", "dispatch", json!({ "goal": format!("处理 {key}"), "key": key })).await;
             assert!(!err, "{text}");
-            let team = app.solos.loop_def(&app.solos.loop_of(&run).unwrap().id).unwrap().team;
-            app.k.db.dispatched(&team, RunOrigin::Loop, &key).unwrap().unwrap().0
+            let project = app.solos.loop_def(&app.solos.loop_of(&run).unwrap().id).unwrap().project;
+            app.k.db.dispatched(&project, RunOrigin::Loop, &key).unwrap().unwrap().0
         }
     };
     let (a, b) = (dispatch("a").await, dispatch("b").await);
@@ -187,9 +187,9 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     let note = events(&h.app, &a).into_iter().rfind(|e| e.kind.as_str() == "user.message").unwrap();
     assert_eq!((note.actor.as_str(), note.to.as_deref()), ("janus", Some("lead")));
     let said = note.data.unwrap()["text"].as_str().unwrap().to_string();
-    assert!(said.contains("来自团队的值班") && said.contains("UTF-8 BOM"), "says who it is from: {said}");
+    assert!(said.contains("来自项目的值班") && said.contains("UTF-8 BOM"), "says who it is from: {said}");
     assert_eq!(h.app.k.db.dispatched_runs(&id, None, 10).unwrap().len(), 2, "a and b");
-    // Only to its own runs: another Loop of the team with the same key passes nothing on.
+    // Only to its own runs: another Loop of the project with the same key passes nothing on.
     let (_, other) = new_loop(&h.app.solos, "盯着别的", Value::Null, true).await;
     wait_until(&h.app, &other, "the other wake", |e| has(e, "loop.slept")).await;
     let (text, err) = tool(&h.app, &other, "lead", "dispatch", json!({ "goal": "冒充", "key": "a" })).await;
@@ -250,8 +250,8 @@ async fn a_loop_hears_its_dispatched_run_is_paused() {
     wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
     let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "处理 a", "key": "a" })).await;
     assert!(!err, "{text}");
-    let team = h.app.solos.loop_def(&id).unwrap().team;
-    let a = h.app.k.db.dispatched(&team, RunOrigin::Loop, "a").unwrap().unwrap().0;
+    let project = h.app.solos.loop_def(&id).unwrap().project;
+    let a = h.app.k.db.dispatched(&project, RunOrigin::Loop, "a").unwrap().unwrap().0;
     wait_until(&h.app, &a, "a's lead works", |e| {
         e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
     })
@@ -278,7 +278,7 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     let live = h.app.solos.solo(&run).unwrap();
     assert_eq!(live.hub.lang, janus_base::lang::Lang::En);
     let layer = h.app.solos.loop_collaboration(&live);
-    assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
+    assert!(layer.starts_with("You are the Loop of the project"), "{layer}");
     assert!(
         janus_solos::Solos::tool_instructions(
             SoloKind::Loop.tools(live.hub.members[0].propose_employees),
@@ -291,7 +291,7 @@ async fn a_loop_in_english_is_told_everything_in_english() {
         janus_solos::Solos::tool_list(SoloKind::Loop.tools(live.hub.members[0].propose_employees), live.hub.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
-    assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the team"));
+    assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the project"));
     let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "", "key": "k" })).await;
     assert!(err && text == "goal and key must both be given", "{text}");
     let (text, err) = tool(&h.app, &run, "lead", "next_wake", json!({ "after_seconds": 120, "reason": "x" })).await;

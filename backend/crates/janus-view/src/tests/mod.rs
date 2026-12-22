@@ -335,7 +335,7 @@ fn a_queued_run_shows_its_goal_until_it_starts() {
     log.add(
         ev("run.queued")
             .actor("user")
-            .data(json!({ "goal": "修复导出乱码", "team": { "id": "w1", "name": "W" }, "images": [] })),
+            .data(json!({ "goal": "修复导出乱码", "project": { "id": "w1", "name": "W" }, "images": [] })),
     );
     let q = log.state();
     assert_eq!(q.run.status, Some(RecordStatus::Queued));
@@ -721,7 +721,7 @@ fn a_record_gone_takes_its_fold_with_it() {
 #[test]
 fn a_consolidation_says_what_it_changed() {
     let mut log = Log::default();
-    log.add(ev("run.created").actor("user").data(json!({ "goal": "整理团队记忆" })));
+    log.add(ev("run.created").actor("user").data(json!({ "goal": "整理项目记忆" })));
     assert!(log.view().consolidated.is_none());
     log.add(ev("memory.consolidated").data(json!({ "saved": 2, "forgotten": 1, "summary": "合并了重复的记忆。" })));
     let done = log.view().consolidated.unwrap();

@@ -22,7 +22,7 @@ janus_base::wire_enum! {
         /// The lead works on what the person asked after the delivery.
         LeadWorking = "lead_working",
         /// Subtasks the lead handed out after the delivery are at work.
-        TeamWorking = "team_working",
+        ProjectWorking = "project_working",
         Accepted = "accepted",
         /// Something waits for the person's answer (an approval, a form, a question).
         Asking = "asking",
@@ -206,7 +206,7 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     };
     match s.run.status {
         Some(RecordStatus::Running | RecordStatus::Starting) => {
-            return (if asking(true) { ReviewStage::Asking } else { ReviewStage::TeamWorking }, false);
+            return (if asking(true) { ReviewStage::Asking } else { ReviewStage::ProjectWorking }, false);
         }
         Some(RecordStatus::Delivered | RecordStatus::Accepted) => {}
         _ => return (ReviewStage::Stopped, false),

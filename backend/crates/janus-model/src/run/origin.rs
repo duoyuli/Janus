@@ -1,19 +1,37 @@
-//! Who asked for a goal run: the person, a Loop's `dispatch` or the steward. Loops and the steward
-//! give it when they queue a goal (`janus_ports::GoalRuns`).
+//! A goal for a team to work on (`NewGoal`) and who asked for it (`Origin`): the person, a Loop's
+//! `dispatch` or the steward. Loops and the steward queue one through `janus_ports::GoalRuns`.
 
 use crate::record::Actor;
 use crate::record::status::RunOrigin;
+use crate::who::Who;
 use serde_json::{Value, json};
 
+/// A goal to put on the queue of a project.
+#[derive(Clone, Debug, Default)]
+pub struct NewGoal {
+    pub project: String,
+    /// The team that works on it; `None` for the one the project's work goes to by default.
+    pub who: Option<Who>,
+    pub goal: String,
+    /// Images that go with it: `[{data (base64), name}]`, see `attachments`.
+    pub images: Vec<Value>,
+    /// Optional display-only token reference, over the service's own.
+    pub token_reference: Option<i64>,
+    /// Start from the person's uncommitted changes too (`worktrees::carry`).
+    pub carry: bool,
+    pub origin: Origin,
+}
+
 /// Who asked for a goal run (`runs.origin` and what goes with it).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum Origin {
-    /// The person, on a team's home.
+    /// The person, on a project's home.
+    #[default]
     User,
     /// A Loop's `dispatch`: which Loop, its key for what the run is about, where that came from.
     Loop { id: String, key: String, source: Option<String> },
     /// The steward, dispatching what the person asked of it: its key names the person's message,
-    /// so one message is one run a team.
+    /// so one message is one run a project.
     Steward { key: String },
 }
 

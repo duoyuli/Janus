@@ -6,7 +6,7 @@
 //! comes to as well.
 //!
 //! A leaf package: only the service depends on it. The other parts ask goal runs through
-//! `janus_ports::GoalRuns`, which `Runs` answers; goal runs ask the view and the team memory
+//! `janus_ports::GoalRuns`, which `Runs` answers; goal runs ask the view and the project memory
 //! through their ports (docs/architecture/20261116-modules.md#packages).
 
 pub mod api;
@@ -36,7 +36,7 @@ use janus_model::session::SessionKey;
 use janus_model::tools::MemoryAccess;
 use janus_model::tools::{Tools, Toolset};
 use janus_model::worktrees::WorktreeWrites;
-use janus_ports::{RecordViews, TeamMemory};
+use janus_ports::{ProjectMemory, RecordViews};
 use janus_session::Sessions;
 use janus_session::registry::Registry;
 use std::sync::{Arc, Weak};
@@ -44,14 +44,14 @@ use std::sync::{Arc, Weak};
 /// Goal runs: the runs in memory and their turns at the slots, over the session layer
 /// (`Sessions`) and the library. It holds its own state, and asks what it does not know of the
 /// parts beside it through their ports (docs/decisions/20261219-ports_between_packages.md): what a
-/// run's log comes to (`RecordViews`) and the team memory (`TeamMemory`). The other parts ask it
+/// run's log comes to (`RecordViews`) and the project memory (`ProjectMemory`). The other parts ask it
 /// through `janus_ports::GoalRuns`.
 pub struct Runs {
     /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
     pub k: Arc<Kernel>,
     /// The session layer: the runs' agent sessions.
     pub sessions: Arc<Sessions>,
-    /// The resources, the employees and the teams a run is made from.
+    /// The resources, the employees and the projects a run is made from.
     pub library: Arc<Library>,
     /// Goal runs' waits and limits.
     pub cfg: RunsConfig,
@@ -64,8 +64,8 @@ pub struct Runs {
     pub worktree_writes: Arc<WorktreeWrites>,
     /// What a run's log comes to: who has it paused, what it used.
     views: Arc<dyn RecordViews>,
-    /// What a working session is told of its team's memory.
-    memory: Arc<dyn TeamMemory>,
+    /// What a working session is told of its project's memory.
+    memory: Arc<dyn ProjectMemory>,
     /// The `Arc` it lives in, for work a status change starts in the background (the next queued
     /// run, a run's driver).
     pub me: Weak<Runs>,
@@ -79,7 +79,7 @@ impl Runs {
         library: Arc<Library>,
         cfg: RunsConfig,
         views: Arc<dyn RecordViews>,
-        memory: Arc<dyn TeamMemory>,
+        memory: Arc<dyn ProjectMemory>,
         worktree_writes: Arc<WorktreeWrites>,
     ) -> Arc<Runs> {
         Arc::new_cyclic(|me| Runs {
@@ -117,9 +117,12 @@ impl Runs {
         ))
     }
 
-    /// What a working session of `run` is told of its team's memory; nothing outside a team.
+    /// What a working session of `run` is told of its project's memory; nothing outside a project.
     pub fn memory_note(&self, run: &Run) -> String {
-        self.sessions.run_team(&run.hub.id).map(|team| self.memory.note(&team, run.hub.lang)).unwrap_or_default()
+        self.sessions
+            .run_project(&run.hub.id)
+            .map(|project| self.memory.note(&project, run.hub.lang))
+            .unwrap_or_default()
     }
 }
 
@@ -136,7 +139,7 @@ impl Listener for Runs {
 }
 
 /// The `janus` tools of the session in `seat`: the board, the lead's or a collaborator's, with
-/// the team memory. Only the lead publishes artifacts: what the person says of a page comes back to
+/// the project memory. Only the lead publishes artifacts: what the person says of a page comes back to
 /// the one who answers for the goal.
 // @project-doc docs/domains/20261209-artifacts.md#who_publishes
 pub fn tools(seat: &SessionKey) -> Tools {

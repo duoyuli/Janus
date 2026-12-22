@@ -2,7 +2,7 @@
 //! ends, and recording what goes into a session.
 
 use crate::store::RunsDb;
-use janus_library::team::{Wins, shared_context_section};
+use janus_library::project::{Wins, shared_context_section};
 pub mod report;
 pub mod resume;
 
@@ -439,7 +439,7 @@ impl Runs {
         }
     }
 
-    /// The lead's goal session: `/goal <goal>` in the team directory, with its collaborators and the
+    /// The lead's goal session: `/goal <goal>` in the project directory, with its collaborators and the
     /// board tools in reach. Open to the person like any session: steering, takeover, messages.
     /// `resume` is set when the lead goes back into its goal after a restart or after its session
     /// broke off: where its subtasks stand (`board_on_resume`) and what broke it off.
@@ -464,7 +464,7 @@ impl Runs {
             format!("{}{told}{}{notes}", goal_collaboration(run, &self.run_merge_target(run)?), self.memory_note(run));
         // 「关于你」 after the collaboration text and the shared context in it.
         // @project-doc docs/domains/20261206-steward_wiki.md#about_you
-        let about = self.sessions.about_you(self.sessions.run_team(&run.hub.id).as_deref(), run.hub.lang);
+        let about = self.sessions.about_you(self.sessions.run_project(&run.hub.id).as_deref(), run.hub.lang);
         let system = system_layer(&[&collaboration, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let old_session = if resumed { last_lead_session(&events) } else { None };
         let old = previous_system(&events, old_session.as_deref(), &standing);

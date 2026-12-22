@@ -60,7 +60,7 @@ pub use holder::{Holder, Own};
 pub use hub::Hub;
 pub use log::{Log, status_ev};
 pub use member::Member;
-pub use snapshot::{RecordSnapshot, row_title, team_of};
+pub use snapshot::{ProjectOf, RecordSnapshot, TeamOf, project_of, row_title};
 pub use state::{HubState, OpenSession};
 pub use steer::{Control, Hold, Note, Parked, SendTo};
 pub use steer::{ControlVia, Msg, Sender, SessionControl, Steer};

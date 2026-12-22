@@ -11,9 +11,9 @@
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | handoffs | `overview`, `list_teams`, `list_projects`, `run_status` | read | what is at work and waits on the person across every team and chat, every team with its Loops, the folders a chat may work in, where one run or chat stands |
-//! | handoffs | `dispatch` | approved first | draft the person's ask for a team or a chat; it goes once they say so (`teams`) |
-//! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a run of a team the person lets it draft for, or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
+//! | handoffs | `overview`, `list_projects`, `list_people`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, who can do work, where one run or chat stands |
+//! | handoffs | `dispatch` | approved first | draft the person's ask for a project's team or a chat; it goes once they say so (`projects`) |
+//! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a run of a project it may start work in, or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |
@@ -23,12 +23,12 @@
 //!
 //! With the library and the shell off, none of its tools sends, publishes, deletes for good or pays
 //! (what the library's MCP tools do is up to the servers the person added; the shell can do what
-//! the person can in a terminal), nor accepts a team's work or runs a plan; a team's approval or form goes only as the person's own reply says (`answer_run`),
+//! the person can in a terminal), nor accepts a run's work or runs a plan; a run's approval or form goes only as the person's own reply says (`answer_run`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
-//! the accounts' read-only tools and its own, and only the conversation reaches the teams and
+//! the accounts' read-only tools and its own, and only the conversation reaches the projects and
 //! chats, the library and the shell.
 
 use crate::Steward;
@@ -36,7 +36,7 @@ use crate::agent::work::{Job, Task, Wake};
 use crate::store::Item;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData};
-use crate::{Source, SourceKind, teams};
+use crate::{Source, SourceKind, projects};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
@@ -64,9 +64,9 @@ pub enum Purpose {
     FollowUp,
     /// Keeping the follow-ups already noted true: changing or closing them as what came in says.
     Keep,
-    /// Seeing the person's teams, runs and chats, handing work off to them and moving their runs
+    /// Seeing the person's projects, runs and chats, handing work off to them and moving their runs
     /// on: only the conversation does.
-    Team,
+    Project,
     /// Looking things up in the person's connected accounts.
     Look,
     /// A folder the person lets it tidy.
@@ -94,8 +94,8 @@ wire_enum! {
         AddFollowUp = "add_follow_up",
         UpdateFollowUp = "update_follow_up",
         CloseFollowUp = "close_follow_up",
-        ListTeams = "list_teams",
         ListProjects = "list_projects",
+        ListPeople = "list_people",
         RunStatus = "run_status",
         Dispatch = "dispatch",
         TellRun = "tell_run",
@@ -129,8 +129,8 @@ impl Tool {
             SkipPage => Purpose::Skip,
             AddFollowUp => Purpose::FollowUp,
             UpdateFollowUp | CloseFollowUp => Purpose::Keep,
-            Overview | ListTeams | ListProjects | RunStatus | Dispatch | TellRun | AnswerRun | StopRun | RetryRun
-            | WakeLoop => Purpose::Team,
+            Overview | ListProjects | ListPeople | RunStatus | Dispatch | TellRun | AnswerRun | StopRun | RetryRun
+            | WakeLoop => Purpose::Project,
             SourceTools | UseSource => Purpose::Look,
             ListFolder | ProposeTidy => Purpose::Folder,
             ResolveConflicts => Purpose::Merge,
@@ -278,10 +278,10 @@ fn all_definitions(l: Lang) -> Value {
             Tool::AddFollowUp,
             tr!(
                 l,
-                "给用户记一条跟进（对别人许下的承诺、别人在等他的、有截止时间的）。due 可选，写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM；team 可选，是哪个团队的事就写团队名，用户能一键派给它；page 可选，相关的 Wiki 页。",
-                "Note a follow-up for the person (a promise they made, someone waiting on them, a deadline). `due` is optional: YYYY-MM-DD or YYYY-MM-DD HH:MM; `team`, optional, names the team it is for, which the person can pass it to in one step; `page`, optional, the wiki page it concerns."
+                "给用户记一条跟进（对别人许下的承诺、别人在等他的、有截止时间的）。due 可选，写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM；project 可选，是哪个项目的事就写项目名，用户能一键交给它；page 可选，相关的 Wiki 页。",
+                "Note a follow-up for the person (a promise they made, someone waiting on them, a deadline). `due` is optional: YYYY-MM-DD or YYYY-MM-DD HH:MM; `project`, optional, names the project it is for, which the person can pass it to in one step; `page`, optional, the wiki page it concerns."
             ),
-            json!({ "text": { "type": "string" }, "due": { "type": "string" }, "team": { "type": "string" }, "page": { "type": "string" } }),
+            json!({ "text": { "type": "string" }, "due": { "type": "string" }, "project": { "type": "string" }, "page": { "type": "string" } }),
             &["text"],
         ),
         tool(
@@ -306,7 +306,7 @@ fn all_definitions(l: Lang) -> Value {
         ),
     ]);
     if let Some(all) = all.as_array_mut() {
-        all.extend(teams::definitions(l));
+        all.extend(projects::definitions(l));
         all.extend(crate::connectors::lookup::definitions(l));
         all.extend(crate::tidy::definitions(l));
         all.extend(crate::wiki::merge::definitions(l));
@@ -477,10 +477,10 @@ impl Steward {
         }
         let ready = || self.steward_settings().is_ok_and(|s| self.steward_ready(&s));
         let done = match p {
-            // What it does to a team is the team's, not the steward's data a withdrawal clears:
+            // What it does to a run is the project's, not the steward's data a withdrawal clears:
             // checked as it begins, not held through (it waits on the run).
-            Purpose::Team if !ready() => return withdrawn(l),
-            Purpose::Team => self.steward_team_tool(wake, tool, args, l).await,
+            Purpose::Project if !ready() => return withdrawn(l),
+            Purpose::Project => self.steward_project_tool(wake, tool, args, l).await,
             // The library's servers act out there, and a command acts as the person: consent and
             // the person's leave are checked as a call begins; the activity it logs, as a tool's,
             // only while the consent holds.

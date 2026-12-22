@@ -2,7 +2,7 @@
 
 use super::*;
 use janus_steward::store::StewardDb;
-use janus_steward::store::teams::StewardTeamsDb;
+use janus_steward::store::projects::StewardProjectsDb;
 use janus_steward::store::wechat::WechatDb;
 use janus_steward::store::wiki::WikiDb;
 
@@ -267,7 +267,7 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     let (db, _) = open_db(&path).unwrap();
     let f = db.follow_up("t1").unwrap().unwrap();
     assert_eq!((f.text.as_str(), f.due, f.created_at), ("回复王总", Some(500), 100));
-    assert!(f.team.is_none() && f.page.is_none() && f.sent.is_none());
+    assert!(f.project.is_none() && f.page.is_none() && f.sent.is_none());
     let activity = db.activity(10).unwrap();
     assert_eq!(activity.len(), 1, "the memory's row is gone");
     assert_eq!(activity[0].by.as_deref(), Some("a1"));
@@ -618,13 +618,20 @@ fn what_was_handed_off_went_to_teams() {
     drop(conn);
     let (db, _) = open_db(&path).unwrap();
     let d = db.dispatch_of_run("r1").unwrap().unwrap();
-    assert_eq!(d.to, janus_steward::store::teams::DispatchTo::Team("ws".into()));
+    assert_eq!(
+        d.to,
+        janus_steward::store::projects::DispatchTo {
+            project: "ws".into(),
+            who: janus_model::who::Who::Preset("ws".into())
+        },
+        "to the project the team became, a deleted one's preset keeping its id"
+    );
     assert_eq!(d.chat_sends, 0);
     drop(db);
     let mut conn = Connection::open(&path).unwrap();
     let sent: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a1'", [], |r| r.get(0)).unwrap();
     let log: janus_steward::store::activity::DispatchedLog = serde_json::from_str(&sent).unwrap();
-    assert_eq!(log.to, janus_steward::store::activity::PassedTo::Team { team: "ws".into() });
+    assert_eq!(log.to, janus_steward::store::activity::PassedTo::Team { project: "ws".into() });
     let brief: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a2'", [], |r| r.get(0)).unwrap();
     assert_eq!(brief, r#"{"id":"m1"}"#, "other rows are left as they were");
     let origin: i64 = conn
@@ -632,6 +639,7 @@ fn what_was_handed_off_went_to_teams() {
         .unwrap();
     assert_eq!(origin, 1);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    before_projects(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::dispatches_go_to_chats);
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
@@ -771,7 +779,7 @@ fn steward_settings_share_the_app_id() {
     drop(conn);
 
     let (db, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2), (132, 2)]);
     assert_eq!(db.app_setting::<janus_steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");
@@ -846,7 +854,7 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
 /// changes nothing.
 #[test]
 fn follow_ups_there_were_the_stewards_and_went_to_teams() {
-    use janus_steward::store::teams::{Asked, DispatchTarget};
+    use janus_steward::store::projects::{Asked, DispatchTarget};
     use janus_steward::store::wiki::NotedBy;
     let path = temp_path("follow-up-sources");
     drop(open_db(&path).unwrap());
@@ -875,6 +883,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     drop(db);
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    before_projects(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::follow_ups_go_to_chats);
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
@@ -903,7 +912,7 @@ fn follow_ups_keep_the_consolidation_they_came_from() {
         standing: Standing::Open,
         created_at: 1,
         by: NotedBy::Consolidation { consolidation: "r-c".into(), detail: "记忆".into() },
-        team: None,
+        project: None,
         page: None,
         sent: None,
     };
@@ -913,6 +922,7 @@ fn follow_ups_keep_the_consolidation_they_came_from() {
     drop(db);
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    before_projects(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::follow_ups_keep_their_consolidation);
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");

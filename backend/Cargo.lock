@@ -1515,11 +1515,13 @@ dependencies = [
 name = "janus-setup"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "axum",
  "janus-agents",
  "janus-base",
  "janus-kernel",
  "janus-library",
+ "janus-model",
  "serde",
  "serde_json",
 ]

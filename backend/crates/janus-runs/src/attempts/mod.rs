@@ -334,7 +334,7 @@ impl Runs {
         // Claude Code both take HTTP MCP servers, so their sessions always have the board.
         // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
         let rules = format!("{}{}", collaborator_rules(run.hub.lang), self.memory_note(run));
-        let about = self.sessions.about_you(self.sessions.run_team(&run.hub.id).as_deref(), run.hub.lang);
+        let about = self.sessions.about_you(self.sessions.run_project(&run.hub.id).as_deref(), run.hub.lang);
         let system_text = system_layer(&[&rules, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let system = (channel == InstructionChannel::System).then_some(system_text.as_str());
         let seat = SessionKey::Subtask(id.to_string());

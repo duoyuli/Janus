@@ -94,6 +94,52 @@ pub fn tables_before_judging_went(conn: &Connection, prefix: &str) {
     conn.execute_batch(&sql.replace("steward_", prefix)).unwrap();
 }
 
+/// Undo version 132 on a database at the latest version, when a team was the folder and its people
+/// at once. A database undone already is left as it is; the steward's tables may be under earlier
+/// names already.
+pub fn before_projects(conn: &Connection) {
+    let has = |table: &str, column: &str| -> bool {
+        conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = ?2", [table, column], |r| r.get(0))
+            .unwrap()
+    };
+    if has("memories", "project") {
+        conn.execute_batch(
+            "DROP INDEX memories_project;
+             DROP INDEX memory_revisions_project;
+             ALTER TABLE memories RENAME COLUMN project TO team;
+             ALTER TABLE memory_revisions RENAME COLUMN project TO team;
+             CREATE INDEX memories_team ON memories (team, updated_at);
+             CREATE INDEX memory_revisions_team ON memory_revisions (team, change);",
+        )
+        .unwrap();
+        if has("runs", "snapshot") {
+            conn.execute_batch(
+                "DROP INDEX IF EXISTS runs_dispatch_key;
+                 CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), origin, dispatch_key)
+                   WHERE dispatch_key IS NOT NULL;",
+            )
+            .unwrap();
+        }
+    }
+    for table in ["steward_dispatches", "steward_delegations", "assistant_delegations"] {
+        if has(table, "who") {
+            conn.execute_batch(&format!(
+                "ALTER TABLE {table} DROP COLUMN who;
+                 ALTER TABLE {table} ADD COLUMN team TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE {table} ADD COLUMN target TEXT NOT NULL DEFAULT 'team';
+                 ALTER TABLE {table} ADD COLUMN employee TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE {table} ADD COLUMN agent TEXT NOT NULL DEFAULT '';"
+            ))
+            .unwrap();
+        }
+    }
+    for table in ["steward_follow_ups", "assistant_follow_ups"] {
+        if has(table, "project") {
+            conn.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN project TO team;")).unwrap();
+        }
+    }
+}
+
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub fn rewind(conn: &Connection, version: u32) {
@@ -113,6 +159,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 132 {
+        before_projects(conn);
+    }
     if version < 129 && has("runs", "title") {
         conn.execute_batch("ALTER TABLE runs DROP COLUMN title;").unwrap();
     }

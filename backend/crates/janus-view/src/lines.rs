@@ -10,7 +10,6 @@ use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{Clock, clip, duration};
 use janus_base::tr;
-use janus_model::chat::{ChatDir, ChatPlace, ChatWith};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -684,16 +683,11 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let when = |ms: i64| c.clock.date_time(ms, l);
     match RecordKind::parse(&text(&d["kind"])) {
         Some(RecordKind::Solo(SoloKind::Chat)) => {
-            // A chat from before it could be with an Agent itself, or in a project,
-            // says neither: it is with an employee, in a directory of its own.
-            let chat = ChatPlace::of(d);
-            let name = match chat.map(|c| c.with) {
-                Some(ChatWith::Agent) => text(&d["agent"]["name"]),
-                _ => text(&d["employee"]["name"]),
-            };
+            let with = if d["agent"].is_object() { &d["agent"] } else { &d["employee"] };
+            let name = text(&with["name"]);
             let at = when(e.ts);
             let workdir = super::docs::tilde(&text(&d["workdir"]));
-            let project = chat.is_some_and(|c| c.dir == ChatDir::Project);
+            let project = d["project"].is_object();
             Some(Line::Divider {
                 text: tr!(l, "对话 · {name} · {at}", "Chat · {name} · {at}"),
                 sub: Some(if project {
@@ -716,7 +710,7 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
         Some(RecordKind::Solo(SoloKind::Consolidation)) => {
             let at = when(e.ts);
             Some(Line::Divider {
-                text: tr!(l, "整理团队记忆 · {at}", "Consolidate team memory · {at}"),
+                text: tr!(l, "整理项目记忆 · {at}", "Consolidate project memory · {at}"),
                 sub: None,
                 git: None,
                 images: vec![],
@@ -780,7 +774,7 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 ),
             ),
             RecordKind::Solo(SoloKind::Consolidation) => (
-                tr!(l, "怎么整理团队记忆 · {via}", "How to consolidate team memory · {via}"),
+                tr!(l, "怎么整理项目记忆 · {via}", "How to consolidate project memory · {via}"),
                 l.pick(
                     "只动记忆：合并重复的、改正过时的、删掉没用的；附带全部记忆的索引。",
                     "Memories only: merge duplicates, correct what is outdated, remove what is of no use; with the index of every memory.",

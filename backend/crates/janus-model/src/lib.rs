@@ -24,4 +24,5 @@ pub mod session;
 pub mod solo;
 pub mod testkit;
 pub mod tools;
+pub mod who;
 pub mod worktrees;

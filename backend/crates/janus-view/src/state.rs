@@ -952,7 +952,7 @@ impl RunState {
         }
     }
 
-    /// The run as it was created: its goal, kind, team and settings.
+    /// The run as it was created: its goal, kind, project and settings.
     fn on_created(&mut self, e: &Event, d: &Value) {
         self.run.move_to(RecordStatus::Running);
         self.run.goal = text(&d["goal"]);

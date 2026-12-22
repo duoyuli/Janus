@@ -12,16 +12,16 @@
 
 - [模块与启动顺序](20261116-modules.md)：编排器的目录划分、各部分的分层、`App` 的方法分布、由架构测试守住的规则和进程的启动顺序。阅读时机：第一次修改编排器，调整模块职责、分层或启动流程，新加一条由架构测试检查的约定。
 - [源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)：`main.rs`、`start.rs`、`cli/`、`api/`、`app/`、`setup/`、`janus-base`、`janus-agents`、`janus-library`、`janus-kernel`、`janus-store` 等目录下每个文件的职责。阅读时机：需要确定入口、基础机制、Agent、设置对象、资源库或存储的某项职责在哪个文件。
-- [源码文件：会话、记录与各功能](20261213-module_files_records.md)：会话层、记录、持有者、视图、`janus-runs`、`janus-solos`（Solo、对话、团队记忆、值班）、`janus-holding`（交汇处和收件箱）和 `steward/` 下每个文件的职责。阅读时机：需要确定会话、记录、视图、目标 Run 或各功能的某项职责在哪个文件。
+- [源码文件：会话、记录与各功能](20261213-module_files_records.md)：会话层、记录、持有者、视图、`janus-runs`、`janus-solos`（Solo、对话、项目记忆、值班）、`janus-holding`（交汇处和收件箱）和 `steward/` 下每个文件的职责。阅读时机：需要确定会话、记录、视图、目标 Run 或各功能的某项职责在哪个文件。
 - [数据模型与存储](20261031-data_model.md)：Janus home 中的数据、SQLite 表、Run 快照和输出。阅读时机：修改 `backend/crates/janus-store/`、`backend/crates/janus-kernel/src/records/mod.rs`、数据目录结构、表结构、输出保存或快照内容。
-- [检索](20261214-search.md)：团队记忆、Wiki 和信息源条目共用的切词（NFKC、拉丁文字按词、汉字假名谚文切相邻两字）、BM25 排序，信息源条目的全文索引和评测集。阅读时机：修改 `backend/crates/janus-base/src/search.rs`、`recall`、`wiki_search` 或 `search_items` 的检索，或查某句话为什么找不到。
+- [检索](20261214-search.md)：项目记忆、Wiki 和信息源条目共用的切词（NFKC、拉丁文字按词、汉字假名谚文切相邻两字）、BM25 排序，信息源条目的全文索引和评测集。阅读时机：修改 `backend/crates/janus-base/src/search.rs`、`recall`、`wiki_search` 或 `search_items` 的检索，或查某句话为什么找不到。
 - [数据升级](20261213-data_migrations.md)：数据版本的升级时机、备份、迁移的写法、登记的结构和快照，以及每个数据版本的迁移做了什么。阅读时机：改了存储的数据要加迁移，修改 `backend/crates/janus-migrations/src/` 或 `backend/src/app/data_shape.rs`，查某个数据版本改了什么。
 - [运行组件管理](20261031-runtimes.md)：运行组件清单、按版本存放、按需安装、安装步骤、自动升级、固定与回滚、对运行中会话的影响。阅读时机：修改 `backend/crates/janus-agents/src/runtimes/mod.rs`、新增一种 Agent，或排查运行组件安装和升级问题。
 
 ### macOS 应用
 
 - [macOS 应用](20261031-frontend.md)：应用的形态、与 Janus 服务的关系（连接或启动包内服务、端口被占用）、源码结构、读服务端的状态、同步方式、系统权限、应用内更新、反馈和系统通知。阅读时机：第一次修改 `frontend/macos/`，排查应用连不上服务或界面状态不对，修改同步、权限检查或更新。
-- [macOS 应用的页面](20261206-macos_screens.md)：侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、团队记忆、任务页、跨 Run 的收件箱和文档查看。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
+- [macOS 应用的页面](20261206-macos_screens.md)：侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、项目记忆、任务页、跨 Run 的收件箱和文档查看。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
 - [macOS 应用的设置](20261217-macos_settings.md)：「设置」面板的各栏：通用、关于、权限，Agent，数字员工和它的权限编辑，资源库和 MCP 编辑器，服务端写好的设置页文字和本机环境。阅读时机：修改 `JanusSettings/` 下的页面，或 `backend/crates/janus-setup/src/view/`、`backend/crates/janus-library/src/view/` 给设置页的结果。
 - [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)：第一次打开时的新手引导，以及「观看演示」的步骤、录像和回放。阅读时机：修改 `GuideSheet`、`JanusState/Guide.swift`、`JanusState/Tour*.swift`、`JanusShell/Tour*.swift`，或重新打开引导、开始演示的入口。
 - [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页的工作台、右栏、交付卡片或用量显示，`backend/crates/janus-view/src/` 给任务页的结果，或审批、表单和提问卡片。

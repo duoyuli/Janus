@@ -12,7 +12,7 @@ async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
     write_memory(&h.app.k.db, "ws", "m-b", "测试命令（重复）");
     write_memory(&h.app.k.db, "ws", "m-c", "上周换了数据库");
-    write_memory(&h.app.k.db, "other", "m-x", "别的团队的记忆");
+    write_memory(&h.app.k.db, "other", "m-x", "别的项目的记忆");
     let consolidation = h.app.solos.consolidate("ws").await.unwrap();
     wait_until(&h.app, &consolidation, "the consolidation's layer", |_| {
         !layer(&h.app, &consolidation, None).is_empty()
@@ -25,7 +25,7 @@ async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     assert!(!err, "{said}");
     let (said, err) =
         tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-x" })).await;
-    assert!(err && said.contains("没有记忆 m-x"), "never into another team's memory: {said}");
+    assert!(err && said.contains("没有记忆 m-x"), "never into another project's memory: {said}");
     let (said, err) =
         tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-a" })).await;
     assert!(!err, "{said}");
@@ -77,8 +77,12 @@ async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     assert!(matches!(h.app.solos.undo_consolidation(&consolidation), Err(Refused::Conflict(_))), "once only");
     assert!(has(&events(&h.app, &consolidation), "memory.undone"));
     assert!(matches!(h.app.solos.memories.consolidation_changes("r-missing", Lang::Zh), Err(Refused::NotFound)));
-    let goal =
-        h.app.runs.create_run(NewRun { goal: "目标".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let goal = h
+        .app
+        .runs
+        .create_run(NewRun { goal: "目标".into(), project: "ws".into(), ..Default::default() })
+        .await
+        .unwrap();
     assert!(matches!(h.app.solos.undo_consolidation(&goal), Err(Refused::NotFound)), "only a consolidation is undone");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

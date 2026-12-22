@@ -209,7 +209,7 @@
 - **Moonbooth 与 Janus 的方向相反。** 它是托管式、临时 URL、JSON discovery 的 Agent 协调面；Janus 是本地优先、看板是唯一 Agent 通道（[ADR：通过 MCP 看板协作](../decisions/20261031-board_over_mcp.md)）。没有采用信号（1 分），只列一行，不引入。
 - **TabbyML 是「独立验证 + 小步接受」的正面旁证。** 它的只读调查、一个评审门、隔离验证 lane、候选与基线对比，结构上和 Janus 的负责人、`owns`、`verifies`、证据方法相近；可以作为验证者提示和交付审查的旁证，但它是厂商博客、无独立复现，20 个 Agent 也超出 Janus 的 3 到 5 人团队，不能用它论证扩大团队。
 - **LLM agents 热帖是观点，不是产品证据。** 它和 Janus 的本地优先取向共鸣，但不能作为需求证据；只列一行。
-- **MyGraph 是「来源引用是常见设计」的注脚。** Janus 的团队记忆已经要求每条笔记带来源（[团队记忆](../domains/20261123-team_memory.md#memory_write)）；MyGraph 的 1 star / 1 分不构成引入建议。
+- **MyGraph 是「来源引用是常见设计」的注脚。** Janus 的团队记忆已经要求每条笔记带来源（[团队记忆](../domains/20261123-project_memory.md#memory_write)）；MyGraph 的 1 star / 1 分不构成引入建议。
 
 <a id="cross_source"></a>
 ### 8. 跨来源核对

@@ -1,6 +1,6 @@
 //! The queries of goal runs' own tables and columns: the dispatch queue (a queued run, leaving
 //! it, its place), what a Loop or the steward dispatched (`dispatch_key`), where the lead read the
-//! board to, the worktree runs, the teams runs were made in, and each subtask's attempts, outputs
+//! board to, the worktree runs, the projects runs were made in, and each subtask's attempts, outputs
 //! and verifications. What every record has (its row, status and log) is the records' own
 //! (`janus_kernel::records::RecordsDb`).
 
@@ -59,7 +59,7 @@ pub struct VerificationRow<'a> {
 pub trait RunsDb {
     /// A goal run that waits in the dispatch queue, with its first event (`run.queued`, seq 1) in
     /// the same transaction: nothing can take it off the queue before its log begins. `workdir` is its
-    /// team's directory until it starts. A Loop's key is unique in its team
+    /// project's directory until it starts. A Loop's key is unique in its project
     /// (`runs_dispatch_key`).
     // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
     fn insert_queued_run(
@@ -80,7 +80,7 @@ pub trait RunsDb {
     /// status: `None` when it left the queue meanwhile.
     fn note_queued(&self, id: &str, event: Event) -> Result<Option<Event>>;
 
-    /// A queued run starts: where it works and the snapshot it works with (team, worktree, base).
+    /// A queued run starts: where it works and the snapshot it works with (project, worktree, base).
     fn start_run(&self, id: &str, workdir: &str, snapshot: &Value) -> Result<()>;
 
     /// Where run `id`'s lead last read the board (an event seq; 0 before it read any).

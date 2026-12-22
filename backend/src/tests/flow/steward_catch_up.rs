@@ -4,13 +4,13 @@
 //! seat is told as a goal run's is, a consolidation's is not. The steward is the stand-in sidecar
 //! (testdata/fake_pi.py).
 
-use super::steward::{lead_ready, steward, wait_note};
+use super::steward::{lead_ready, wait_note, with_steward};
 use super::*;
 use janus_base::lang::Lang;
 use janus_steward::store::MessageKind;
 use janus_steward::store::StewardDb;
-use janus_steward::store::teams::StewardTeamsDb;
-use janus_steward::store::teams::TeamMessageKind;
+use janus_steward::store::projects::StewardProjectsDb;
+use janus_steward::store::projects::TeamMessageKind;
 use janus_steward::testkit::TestStewardDb;
 use janus_steward::testkit::typed;
 
@@ -18,7 +18,7 @@ fn team_messages(app: &App) -> Vec<janus_steward::store::Message> {
     app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect()
 }
 
-/// Wait until the conversation has `n` team messages.
+/// Wait until the conversation has `n` project messages.
 async fn wait_team_messages(app: &App, n: usize) -> Vec<janus_steward::store::Message> {
     for _ in 0..300 {
         let got = team_messages(app);
@@ -27,7 +27,7 @@ async fn wait_team_messages(app: &App, n: usize) -> Vec<janus_steward::store::Me
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("team messages: {:?}", app.k.db.messages(0).unwrap());
+    panic!("project messages: {:?}", app.k.db.messages(0).unwrap());
 }
 
 /// Two asks of the person's own run, written while nothing listened, come as one message once
@@ -38,11 +38,11 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let h = harness("steward-down", &[("lead", false)], json!({}));
     // Set up as `steward` does, without the listener: Janus is "down" for the conversation.
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "teams": { "ws": "ask" }, "otherRuns": false }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": true }, "otherRuns": false }));
     let before = now_ms();
     h.app.k.db.set_team_events_read_to(before).unwrap();
     let run =
-        h.app.runs.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
+        h.app.runs.create_run(NewRun { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
     for q in ["用 A 还是 B？", "要不要发版？"] {
@@ -71,14 +71,14 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let text = &got[0].text;
     let (head, rest) = text.split_once('\n').unwrap();
     assert_eq!(head, "期间有 2 件事：", "{text}");
-    assert!(rest.starts_with("「ws」团队 · 提问 #1 · 人自己提的\n用 A 还是 B？"), "{text}");
-    assert!(rest.contains("\n\n「ws」团队 · 提问 #2 · 人自己提的\n要不要发版？"), "{text}");
+    assert!(rest.starts_with("「ws」项目 · 提问 #1 · 人自己提的\n用 A 还是 B？"), "{text}");
+    assert!(rest.contains("\n\n「ws」项目 · 提问 #2 · 人自己提的\n要不要发版？"), "{text}");
     let numbered: Vec<i64> = app2.k.db.team_messages_of(&[got[0].id.as_str()]).unwrap().iter().map(|t| t.n).collect();
     assert_eq!(numbered, [1, 2]);
-    // The conversation shows it as one card naming the team, with no one run to open.
+    // The conversation shows it as one card naming the project, with no one run to open.
     let view = app2.steward.steward_view(Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == got[0].id.as_str()).unwrap();
-    assert_eq!(card["parts"]["head"], "◆ 「ws」团队", "{card}");
+    assert_eq!(card["parts"]["head"], "◆ 「ws」项目", "{card}");
     assert_eq!(card["parts"]["src"], "期间有 2 件事", "{card}");
     assert!(card["parts"]["open"].is_null() && card["parts"]["run"].is_null(), "{card}");
     // Each keeps its own number to answer by, in that one message.
@@ -108,9 +108,9 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
 async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let h = harness("steward-lagged", &[("lead", false)], json!({}));
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
-    janus_steward::testkit::set_up(&h.app.steward, json!({ "teams": { "ws": "ask" }, "otherRuns": true }));
+    janus_steward::testkit::set_up(&h.app.steward, json!({ "projects": { "ws": true }, "otherRuns": true }));
     let run =
-        h.app.runs.create_run(NewRun { goal: "落后时补上".into(), team: "ws".into(), ..Default::default() }).await;
+        h.app.runs.create_run(NewRun { goal: "落后时补上".into(), project: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
     let (text, err) =
@@ -149,14 +149,14 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
         c.sessions.max_agent_sessions = 2;
         c.sessions.wait_notice_after = Duration::from_millis(500);
     });
-    steward(&h, "ask");
+    with_steward(&h, true);
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 works", |e| {
         e.iter().any(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
     })
     .await;
 
-    // A consolidation of the team waits for a seat: nothing is told of it.
+    // A consolidation of the project waits for a seat: nothing is told of it.
     janus_solos::testkit::write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
     let tidy = h.app.solos.consolidate("ws").await.unwrap();
     let view = h
@@ -172,7 +172,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
     let t = h.app.k.db.team_message(&told.id).unwrap().unwrap();
     assert_eq!(t.run, solo, "the Loop's wait, not another: {}", told.text);
     let (head, body) = told.text.split_once('\n').unwrap();
-    assert!(head.starts_with("「ws」团队 · 等空位 · "), "{}", told.text);
+    assert!(head.starts_with("「ws」项目 · 等空位 · "), "{}", told.text);
     assert!(body.contains("等 Agent 空位") && body.ends_with("详情在 Mac 上的值班页。"), "{body}");
     assert!(!told.text.contains("卡住"), "facts only: {}", told.text);
     let card = h.app.steward.steward_view(Lang::Zh, None).unwrap()["messages"]

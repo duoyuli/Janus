@@ -70,7 +70,7 @@ pub struct App {
     pub sessions: Arc<janus_session::Sessions>,
     /// Goal runs (`janus_runs::Runs`).
     pub runs: Arc<janus_runs::Runs>,
-    /// The Solos: chats, team Loops and their sessions, team memory and its consolidations
+    /// The Solos: chats, project Loops and their sessions, project memory and its consolidations
     /// (`janus_solos::Solos`).
     pub solos: Arc<janus_solos::Solos>,
     /// Where goal runs and Solos meet for the person: the lists, the inbox, actions, deleting
@@ -91,8 +91,8 @@ pub struct App {
     /// The person's own agent (`janus_steward`).
     pub steward: Arc<janus_steward::Steward>,
 
-    // The library, the employees and the teams.
-    /// The resources, the employees and the teams (`janus_library`); it shares `agents`.
+    // The library, the employees and the projects.
+    /// The resources, the employees and the projects (`janus_library`); it shares `agents`.
     pub library: Arc<janus_library::Library>,
 
     // The rest of the app.
@@ -191,7 +191,7 @@ impl App {
 
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
 /// the inbox and the sessions first (`janus_holding`), then goal runs, the employees, the Solos (the
-/// Loops, team memory and its consolidation), the steward, and last the views, which forget a
+/// Loops, project memory and its consolidation), the steward, and last the views, which forget a
 /// record that is gone once nothing before them reads it. The kernel holds each weakly
 /// (`told::weakly`).
 fn listeners(app: &App) -> Vec<Arc<dyn Listener>> {

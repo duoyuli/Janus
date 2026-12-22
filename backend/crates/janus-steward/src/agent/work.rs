@@ -75,7 +75,7 @@ impl Job {
         use tools::Purpose::*;
         match self {
             Job::Reply | Job::Brief => !matches!(p, Skip | Merge),
-            Job::Organize => !matches!(p, Team | Merge | Library | Shell),
+            Job::Organize => !matches!(p, Project | Merge | Library | Shell),
             Job::Revisit => matches!(p, Read | Wiki | Keep),
             // Only its own tools (`connectors::collect::CollectTool`): its accounts' read-only
             // tools and keeping what they return.
@@ -138,8 +138,8 @@ pub(crate) struct Wake {
     /// The message it will write (its reply or brief): what it logs carries it as `by`, so the
     /// page can say what each brief and reply did.
     pub by: Option<String>,
-    /// The person's newest message it answers: what it passes on to a team carries their words
-    /// (`teams`).
+    /// The person's newest message it answers: what it hands off carries their words
+    /// (`projects`).
     pub said: Option<Message>,
     /// The items it read: the only ones it may cite in the wiki. The conversation's agent keeps
     /// them from one run to the next, until the conversation is cleared.
@@ -340,7 +340,7 @@ impl Steward {
     }
 
     /// The system prompt of a run doing `job` and the tools it is given: who the steward is, the
-    /// sources, now, who the person is in their accounts, the teams when it may reach them and
+    /// sources, now, who the person is in their accounts, the projects when it may hand work off and
     /// the open follow-ups when it may keep them. Read anew for each run: the conversation's
     /// agent stays, and what it is told of now goes with each of its runs.
     pub(crate) async fn steward_system(
@@ -362,20 +362,20 @@ impl Steward {
                 me.join(", ")
             ));
         }
-        let hands_off = job.may_use(tools::Purpose::Team);
+        let hands_off = job.may_use(tools::Purpose::Project);
         if hands_off {
             system.push_str("\n\n");
-            system.push_str(&self.teams_prompt(settings, l)?);
+            system.push_str(&self.projects_prompt(settings, l)?);
             // Where what it dispatched and the chats it started stand, so it knows without a tool.
-            system.push_str(&self.teams_prompt_tail(settings, l)?);
+            system.push_str(&self.projects_prompt_tail(settings, l)?);
         }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
         if job.may_use(tools::Purpose::Keep) {
             system.push_str(&self.follow_ups_text(l)?);
         }
-        // The teams a new follow-up may name, where the teams' prompt does not list them.
+        // The projects a new follow-up may name, where the projects' prompt does not list them.
         if job.may_use(tools::Purpose::FollowUp) && !hands_off {
-            system.push_str(&self.follow_up_teams(l)?);
+            system.push_str(&self.follow_up_projects(l)?);
         }
         let mut tools = tools::definitions(l, job, self.has_source_tools(), self.tidies_any()?);
         if let Value::Array(all) = &mut tools {

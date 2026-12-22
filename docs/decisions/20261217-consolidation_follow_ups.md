@@ -1,7 +1,7 @@
 # ADR：整理之后的跟进交给招聘顾问
 
 - 状态：已采纳（accepted），记录于 2026-12-17。在 [ADR：跟进交给数字员工或 Agent](20261217-follow_ups_hand_off_to_chats.md)之上，用上它为整理预留的来源 `consolidation`。
-- 相关文档：[团队记忆：整理之后的跟进](../domains/20261123-team_memory.md#consolidation_follow_up)、[管家的跟进与团队：跟进](../domains/20261206-steward_teams.md#follow_ups)、[数字员工的历史版本](../domains/20261031-agents_and_employees.md#employee_history)。
+- 相关文档：[团队记忆：整理之后的跟进](../domains/20261123-project_memory.md#consolidation_follow_up)、[管家的跟进与团队：跟进](../domains/20261206-steward_projects.md#follow_ups)、[数字员工的历史版本](../domains/20261031-agents_and_employees.md#employee_history)。
 
 ## 背景
 

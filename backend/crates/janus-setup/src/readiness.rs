@@ -1,15 +1,17 @@
 //! What the setup screens read about whether work can start: why a digital employee cannot run,
-//! what keeps a team from running (grouped by cause), and the team a new team
-//! starts with. Worked out once here for every client.
+//! what keeps a team or a project's default from starting (grouped by cause), and the people a new
+//! team starts with. Worked out once here for every client.
 
 use janus_agents::{AgentPhase, AgentView};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
 use janus_library::employee::Employee;
-use janus_library::team::Team;
+use janus_library::project::Project;
+use janus_model::who::{One, Team};
 use serde::Serialize;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// Where a problem is fixed: the settings page of the Agents or of the digital employees.
@@ -20,7 +22,7 @@ pub enum FixAt {
     Employees,
 }
 
-/// One thing that keeps a team from running, and where to fix it.
+/// One thing that keeps the people of a team from working, and where to fix it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Problem {
     pub text: String,
@@ -67,18 +69,30 @@ pub fn unavailable(employee: &Employee, agents: &[AgentView], lang: Lang) -> Opt
     (!passed(c)).then(|| tr!(lang, "Agent「{name}」还没通过检查", "Agent “{name}” hasn't passed its check"))
 }
 
-/// What keeps `team` from running, grouped by cause: members whose employee was deleted,
-/// employees with no Agent, and each Agent that has not passed its check or is not signed in (one
-/// problem however many employees use it).
-pub fn problems(team: &Team, employees: &[impl AsRef<Employee>], agents: &[AgentView], lang: Lang) -> Vec<Problem> {
+/// The people `who` names now, the lead of a team first: a digital employee as one, an Agent itself
+/// as an employee named after it, and `None` for one deleted since.
+fn people<'a>(
+    who: &[One],
+    employees: &'a [impl AsRef<Employee>],
+    agents: &[AgentView],
+) -> Vec<Option<Cow<'a, Employee>>> {
+    who.iter()
+        .map(|one| match one {
+            One::Employee(id) => employees.iter().map(AsRef::as_ref).find(|e| e.id == *id).map(Cow::Borrowed),
+            One::Agent(id) => agent(agents, id)
+                .map(|a| Cow::Owned(Employee { name: a.agent.name.clone(), agent: id.clone(), ..Employee::default() })),
+        })
+        .collect()
+}
+
+/// What keeps the people of `who` from working, grouped by cause: those deleted, employees with no
+/// Agent, and each Agent that has not passed its check or is not signed in (one problem however
+/// many of them use it).
+pub fn problems(who: &[One], employees: &[impl AsRef<Employee>], agents: &[AgentView], lang: Lang) -> Vec<Problem> {
     let l = lang;
     let and = l.pick("、", ", ");
     let fix = |text: String, action: &str, tab: FixAt| Problem { text, action: action.into(), tab };
-    let members: Vec<Option<&Employee>> = team
-        .members
-        .iter()
-        .map(|m| employees.iter().map(AsRef::as_ref).find(|employee| employee.id == m.employee))
-        .collect();
+    let members = people(who, employees, agents);
     let mut out = vec![];
     let deleted = members.iter().filter(|employee| employee.is_none()).count();
     let settings = l.pick("打开数字员工设置", "Open Digital Employee Settings");
@@ -86,14 +100,14 @@ pub fn problems(team: &Team, employees: &[impl AsRef<Employee>], agents: &[Agent
         out.push(fix(
             tr!(
                 l,
-                "有 {deleted} 个数字员工已被删除，去团队设置里移除或换人。",
-                "{deleted} digital employees were deleted. Remove or replace them in Team Settings."
+                "有 {deleted} 个人已被删除，换成别人。",
+                "{deleted} of them were deleted. Put someone else in their place."
             ),
             settings,
             FixAt::Employees,
         ));
     }
-    let present: Vec<&Employee> = members.into_iter().flatten().collect();
+    let present: Vec<&Employee> = members.iter().flatten().map(AsRef::as_ref).collect();
     let unbound: Vec<&str> = present
         .iter()
         .filter(|employee| agent(agents, &employee.agent).is_none())
@@ -120,8 +134,8 @@ pub fn problems(team: &Team, employees: &[impl AsRef<Employee>], agents: &[Agent
         out.push(fix(
             tr!(
                 l,
-                "Agent「{agent}」还没通过检查或没登录，这些数字员工跑不起来：{affected}",
-                "Agent “{agent}” hasn't passed its check or isn't signed in, so these digital employees can't run: {affected}"
+                "Agent「{agent}」还没通过检查或没登录，用不了：{affected}",
+                "Agent “{agent}” hasn't passed its check or isn't signed in, so they can't work: {affected}"
             ),
             l.pick("去检查", "Check"),
             FixAt::Agents,
@@ -223,13 +237,13 @@ pub fn member_choice(employee: &Employee, agents: &[AgentView]) -> bool {
 }
 
 /// Which step of 「开始使用 Janus」 (Get Started) one is: the app takes the person where it is done
-/// (Settings › Agent, Settings › 数字员工, a new team).
+/// (Settings › Agent, Settings › 数字员工, a new project).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GetStartedStep {
     Agent,
     Employees,
-    Team,
+    Project,
 }
 
 /// One step of Get Started, as the app shows it, and whether it is done.
@@ -241,12 +255,12 @@ pub struct GetStartedProgress {
 }
 
 /// Get Started: what a first goal needs, in order: an Agent that passed its check, digital
-/// employees bound to an Agent (at least two, one of them able to lead), a team.
+/// employees bound to an Agent (at least two, one of them able to lead), a project.
 // @project-doc docs/architecture/20261217-macos_onboarding.md#guide
 pub fn get_started(
     agents: &[AgentView],
     employees: &[impl AsRef<Employee>],
-    teams: usize,
+    projects: usize,
     lang: Lang,
 ) -> Vec<GetStartedProgress> {
     let bound: Vec<&Employee> =
@@ -264,45 +278,37 @@ pub fn get_started(
             done: bound.iter().any(|employee| employee.lead) && bound.len() >= 2,
         },
         GetStartedProgress {
-            id: GetStartedStep::Team, text: l.pick("新建团队", "New Team").into(), done: teams > 0
+            id: GetStartedStep::Project,
+            text: l.pick("新建项目", "New Project").into(),
+            done: projects > 0,
         },
     ]
 }
 
-/// A team in a line: how many digital employees (and clones, when some have more
-/// than one), and who leads.
-pub fn team_line(team: &Team, employees: &[impl AsRef<Employee>], lang: Lang) -> String {
+/// A team in a line: how many people (and sessions, when some have several), and who leads.
+pub fn team_line(team: &Team, employees: &[impl AsRef<Employee>], agents: &[AgentView], lang: Lang) -> String {
     let l = lang;
-    let n = team.members.len();
-    let clones: i64 =
-        team.members.iter().map(|m| if m.employee == team.lead { 1 } else { m.clones.unwrap_or(1).max(1) }).sum();
-    let count = if clones > n as i64 {
-        tr!(l, "{n} 个数字员工（共 {clones} 个分身）", "Digital employees: {n} · Clones: {clones}")
+    let (n, size) = (team.seats.len(), team.size());
+    let count = if size > n as i64 {
+        tr!(l, "{n} 个人（共 {size} 个分身）", "People: {n} · Clones: {size}")
     } else {
-        tr!(l, "{n} 个数字员工", "Digital employees: {n}")
+        tr!(l, "{n} 个人", "People: {n}")
     };
-    let lead = match employees
-        .iter()
-        .map(AsRef::as_ref)
-        .find(|employee| !team.lead.is_empty() && employee.id == team.lead)
-        .map(|employee| employee.name.as_str())
-    {
-        None => String::new(),
-        Some(name) if name == l.pick("负责人", "Lead") => l.pick(" · 有负责人", " · Lead assigned").into(),
-        Some(name) => tr!(l, " · 负责人：{name}", " · Lead: {name}"),
-    };
+    let lead = people(std::slice::from_ref(&team.lead), employees, agents).pop().flatten();
+    let lead = lead.map(|p| p.name.clone()).filter(|n| !n.is_empty());
+    let lead = lead.map(|name| tr!(l, " · 负责人：{name}", " · Lead: {name}")).unwrap_or_default();
     format!("{count}{lead}")
 }
 
-/// How much shared context a team has: none yet, or how many characters.
-pub fn shared_context_status(team: &Team, lang: Lang) -> String {
-    let n = team.shared_context.trim().chars().count();
+/// How much shared context a project has: none yet, or how many characters.
+pub fn shared_context_status(project: &Project, lang: Lang) -> String {
+    let n = project.shared_context.trim().chars().count();
     if n == 0 { lang.pick("还没写", "Empty").into() } else { tr!(lang, "{n} 字", "{n} characters") }
 }
 
-/// What the team page's 「关于你」 tile says: whether the team's runs get it.
-pub fn about_you_status(team: &Team, lang: Lang) -> String {
-    if team.about_you { lang.pick("带上", "On") } else { lang.pick("已关闭", "Off") }.into()
+/// What the project page's 「关于你」 tile says: whether the project's runs get it.
+pub fn about_you_status(project: &Project, lang: Lang) -> String {
+    if project.about_you { lang.pick("带上", "On") } else { lang.pick("已关闭", "Off") }.into()
 }
 
 #[cfg(test)]
@@ -324,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn get_started_and_team_lines_read_as_the_lists_show_them() {
+    fn get_started_and_project_lines_read_as_the_lists_show_them() {
         let employees = employees(vec![
             json!({ "id": "pm", "name": "负责人", "agent": "c1", "lead": true, "group": "组10" }),
             json!({ "id": "dev", "name": "开发", "agent": "c1", "group": "组9" }),
@@ -334,20 +340,23 @@ mod tests {
         assert_eq!(steps.iter().map(|s| s.done).collect::<Vec<_>>(), [true, true, false]);
         assert_eq!(
             steps.iter().map(|s| s.id).collect::<Vec<_>>(),
-            [GetStartedStep::Agent, GetStartedStep::Employees, GetStartedStep::Team]
+            [GetStartedStep::Agent, GetStartedStep::Employees, GetStartedStep::Project]
         );
-        assert_eq!(serde_json::to_value(&steps[2]).unwrap()["id"], "team");
+        assert_eq!(serde_json::to_value(&steps[2]).unwrap()["id"], "project");
         assert!(!get_started(&agents(), &employees[1..], 1, Lang::En)[1].done);
-        let team: Team = with(
-            json!({ "lead": "pm", "members": [{ "employee": "pm" }, { "employee": "dev", "clones": 3 }], "sharedContext": " 两个字 ", "aboutYou": true }),
-        );
-        assert_eq!(team_line(&team, &employees, Lang::Zh), "2 个数字员工（共 4 个分身） · 有负责人");
-        let ws1: Team = with(json!({ "lead": "dev", "members": [{ "employee": "dev" }] }));
-        assert_eq!(team_line(&ws1, &employees, Lang::En), "Digital employees: 1 · Lead: 开发");
-        assert_eq!(shared_context_status(&team, Lang::Zh), "3 字");
+        let team: Team = serde_json::from_value(json!({ "lead": { "employee": "pm" }, "seats": [
+            { "employee": "pm" }, { "employee": "dev", "clones": 3 }, { "agent": "c2" },
+        ] }))
+        .unwrap();
+        assert_eq!(team_line(&team, &employees, &agents(), Lang::Zh), "3 个人（共 5 个分身） · 负责人：负责人");
+        let by_agent = Team { lead: One::Agent("c1".into()), seats: team.seats[2..].to_vec(), preset: None };
+        assert_eq!(team_line(&by_agent, &employees, &agents(), Lang::En), "People: 1 · Lead: Claude");
+        let project: Project = with(json!({ "sharedContext": " 两个字 ", "aboutYou": true }));
+        let ws1: Project = with(json!({}));
+        assert_eq!(shared_context_status(&project, Lang::Zh), "3 字");
         assert_eq!(shared_context_status(&ws1, Lang::En), "Empty");
         assert_eq!(
-            (about_you_status(&team, Lang::Zh), about_you_status(&ws1, Lang::En)),
+            (about_you_status(&project, Lang::Zh), about_you_status(&ws1, Lang::En)),
             ("带上".into(), "Off".into())
         );
     }
@@ -387,25 +396,24 @@ mod tests {
             json!({ "id": "c", "name": "丙", "agent": "" }),
             json!({ "id": "d", "name": "丁", "agent": "c1" }),
         ]);
-        let team: Team = with(
-            json!({ "members": [{ "employee": "a" }, { "employee": "b" }, { "employee": "c" }, { "employee": "d" }, { "employee": "gone" }] }),
-        );
-        let p = problems(&team, &employees, &agents(), Lang::Zh);
+        let one = |id: &str| One::Employee(id.into());
+        let who =
+            [one("a"), one("b"), one("c"), one("d"), one("gone"), One::Agent("c2".into()), One::Agent("off".into())];
+        let p = problems(&who, &employees, &agents(), Lang::Zh);
         let texts: Vec<&str> = p.iter().map(|p| p.text.as_str()).collect();
         assert_eq!(
             texts,
             [
-                "有 1 个数字员工已被删除，去团队设置里移除或换人。",
+                "有 2 个人已被删除，换成别人。",
                 "还没绑 Agent：丙",
-                "Agent「Codex」还没通过检查或没登录，这些数字员工跑不起来：甲、乙",
+                "Agent「Codex」还没通过检查或没登录，用不了：甲、乙、Codex",
             ]
         );
         assert_eq!(p[2].action, "去检查");
         // An employee is fixed among the digital employees, an Agent's check among the Agents.
         assert_eq!(p.iter().map(|p| p.tab).collect::<Vec<_>>(), [FixAt::Employees, FixAt::Employees, FixAt::Agents]);
         assert_eq!(serde_json::to_value(&p[1]).unwrap()["tab"], "employees");
-        let fine: Team = with(json!({ "members": [{ "employee": "d" }] }));
-        assert!(problems(&fine, &employees, &agents(), Lang::Zh).is_empty());
+        assert!(problems(&[one("d")], &employees, &agents(), Lang::Zh).is_empty());
         assert_eq!(
             unavailable(&employees[0], &agents(), Lang::En).as_deref(),
             Some("Agent “Codex” hasn't passed its check")

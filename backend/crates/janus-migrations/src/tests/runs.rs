@@ -121,7 +121,7 @@ fn runs_lose_their_budget_ceilings() {
     assert_eq!(row("done"), ("delivered".to_string(), json!({ "members": [], "language": "zh" })));
 }
 
-/// Runs made before Loops were the person's own; a Loop's dispatch key is unique in its workspace.
+/// Runs made before Loops were the person's own; a Loop's dispatch key is unique in its project.
 #[test]
 fn runs_record_who_they_are_for() {
     let path = old_database("origin");
@@ -142,11 +142,11 @@ fn runs_record_who_they_are_for() {
         conn.execute(
             "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key)
              VALUES (?1, 'g', '/x', ?2, 'queued', 0, 'loop', 'l1', 'k1')",
-            params![id, json!({ "team": { "id": ws } }).to_string()],
+            params![id, json!({ "project": { "id": ws } }).to_string()],
         )
     };
     dispatch("a", "w").unwrap();
-    assert!(dispatch("b", "w").is_err(), "one run per key in a team");
+    assert!(dispatch("b", "w").is_err(), "one run per key in a project");
     dispatch("c", "other").unwrap();
 }
 
@@ -173,7 +173,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let chat = |id: &str| -> Value {
+    let read = |id: &str| -> Value {
         let c: String = conn
             .query_row(
                 "SELECT snapshot FROM runs WHERE id = ?1 UNION ALL SELECT snapshot FROM solos WHERE id = ?1",
@@ -181,11 +181,11 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
                 |r| r.get(0),
             )
             .unwrap();
-        serde_json::from_str::<Value>(&c).unwrap()["chat"].clone()
+        serde_json::from_str::<Value>(&c).unwrap()
     };
-    assert_eq!(chat("c1"), json!({ "with": "employee", "dir": "own" }), "a role until version 86");
-    assert_eq!(chat("c2"), project["chat"]);
-    assert_eq!(chat("g1"), Value::Null);
+    assert_eq!(read("c1")["project"], Value::Null, "a directory of its own");
+    assert_eq!(read("c2")["project"]["path"], "/tmp", "since version 132 a chat in a folder is its project's");
+    assert!(read("c1").get("chat").is_none() && read("c2").get("chat").is_none());
 }
 
 /// Version 34: notes rest on no file and are not marked as written after outside content; their
@@ -314,6 +314,7 @@ fn artifacts_of_attempts_become_outputs() {
     assert_eq!(tables, 0);
 
     // Again: nothing left to rename or move.
+    before_projects(&conn);
     super::before_solos(&conn);
     before_run_records(&conn);
     before_subtasks(&conn);
@@ -322,7 +323,7 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open_db(&path).unwrap();
     // Set back to version 76, the columns are named as they were then (`task`, `cwd` and
     // `config`): 91 renames them.
-    assert_eq!(changed(&report), [(91, 4), (95, 2), (97, 1), (98, 4), (105, 1)]);
+    assert_eq!(changed(&report), [(91, 4), (95, 2), (97, 1), (98, 4), (105, 1), (132, 2)]);
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
 
@@ -540,12 +541,13 @@ fn dreams_become_consolidations() {
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 
     // Again: nothing left to rename or move but the columns of `runs`, named as they were then.
+    before_projects(&conn);
     super::before_solos(&conn);
     before_run_records(&conn);
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(95, 2), (97, 1), (98, 4), (105, 1)]);
+    assert_eq!(changed(&report), [(95, 2), (97, 1), (98, 4), (105, 1), (132, 2)]);
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
 
@@ -593,8 +595,8 @@ fn working_directories_become_workdirs() {
     };
     assert_eq!(
         data(1),
-        json!({ "goal": "g", "team": { "id": "w", "name": "W" } }),
-        "a queued run's team is version 88's"
+        json!({ "goal": "g", "project": { "id": "w", "name": "W" } }),
+        "a queued run's team is version 88's, and the project it became version 132's"
     );
     assert_eq!(data(2), json!({ "goal": "g", "baseRef": "abc", "worktree": { "repo": "/code" } }));
     assert_eq!(data(3), json!({ "session": "s", "workdir": "/w" }), "version 92 names the working directory `workdir`");
@@ -912,7 +914,7 @@ fn solos_leave_runs() {
     let (_, report) = open_db(&path).unwrap();
     assert_eq!(
         changed(&report),
-        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2), (128, 1), (129, 1)],
+        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2), (128, 1), (129, 1), (132, 3)],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -938,10 +940,11 @@ fn solos_leave_runs() {
     assert!(config(&conn, "loop", "l").get("run").is_none());
 
     // Again: nothing left to move.
+    before_projects(&conn);
     conn.pragma_update(None, "user_version", 96).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), []);
+    assert_eq!(changed(&report), [(132, 2)]);
 }
 
 /// Version 98: what a run's or a Solo's log, commands and memories hold stays, under `record_id`;
@@ -964,7 +967,7 @@ fn records_name_their_record() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT record_id || ' ' || owner FROM events"), "c1 solo");
@@ -977,10 +980,11 @@ fn records_name_their_record() {
     assert_eq!(run_ids, 1, "attempts name their goal run as before");
 
     // Again: nothing left to rename.
+    before_projects(&conn);
     conn.pragma_update(None, "user_version", 97).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), []);
+    assert_eq!(changed(&report), [(132, 2)]);
 }
 
 /// Version 103: memories and their earlier versions say what they rest on; what is there was
@@ -1001,17 +1005,18 @@ fn memories_say_what_they_rest_on() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT basis FROM memories"), "inferred");
     assert_eq!(one("SELECT basis FROM memory_revisions"), "inferred");
 
     // Again: the columns are there.
+    before_projects(&conn);
     conn.pragma_update(None, "user_version", 102).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), []);
+    assert_eq!(changed(&report), [(132, 2)]);
 }
 
 /// Version 107: an inbox mark is put off or ignored, and names its run. One that was both is
@@ -1075,7 +1080,7 @@ fn sources_keep_update_errors_apart() {
     drop(conn);
 
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
         let v = config(&conn, "library_source", id);
@@ -1098,12 +1103,12 @@ fn dispatch_keys_are_unique_by_origin() {
 
     let (_, report) = open_db(&path).unwrap();
     assert_eq!(report.applied.first().map(|a| a.0), Some(110));
-    assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
             "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key)
-             VALUES (?1, 'g', '/w', '{\"team\":{\"id\":\"t\"}}', 'queued', 0, ?2, 'l', 'steward:u1')",
+             VALUES (?1, 'g', '/w', '{\"project\":{\"id\":\"t\"}}', 'queued', 0, ?2, 'l', 'steward:u1')",
             params![id, origin],
         )
     };
@@ -1141,7 +1146,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1)]);
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1181,7 +1186,7 @@ fn messages_withdraw_no_questions() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1), (129, 1)]);
+    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1), (129, 1), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1229,7 +1234,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1)]);
+    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1271,7 +1276,7 @@ fn merge_handbacks_say_where() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1)]);
+    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")

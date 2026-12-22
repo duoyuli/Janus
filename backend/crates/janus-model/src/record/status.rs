@@ -73,7 +73,7 @@ impl RecordStatus {
         }
         matches!(
             (self, to),
-            // A queued run starts, is cancelled, or cannot start (its team is gone).
+            // A queued run starts, is cancelled, or cannot start (its project is gone).
             (Queued, Starting | Cancelled | Failed)
                 // One that never got set up goes back on the queue: the service stopped while it
                 // was being set up, or it could not start and the person continues it.
@@ -238,7 +238,7 @@ impl AfterRestart {
 wire_enum! {
     /// Who asked for a goal run (`runs.origin`) or started a Solo (`solos.origin`): the person,
     /// a Loop that dispatched a goal (then `runs.loop_id` names the Loop), or the steward,
-    /// handing off what the person asked of it to a team or a chat (then
+    /// handing off what the person asked of it to a project or a chat (then
     /// `steward_dispatches.run_id` names the run or the chat).
     #[derive(Default)]
     pub enum RunOrigin {
@@ -276,7 +276,7 @@ mod tests {
             RecordFailure::of(&d).text(Lang::Zh, "进程退出"),
             "对话的会话结束了：进程退出。再发一条消息会重新打开会话"
         );
-        assert_eq!(RecordFailure::NotStarted.text(Lang::En, "no team"), "The run could not start: no team");
+        assert_eq!(RecordFailure::NotStarted.text(Lang::En, "no project"), "The run could not start: no project");
         // One that names no reason, or one Janus does not know, is the plain failure.
         assert_eq!(RecordFailure::of(&serde_json::json!({ "error": "x" })), RecordFailure::Failed);
         assert_eq!(RecordFailure::of(&serde_json::json!({ "reason": "odd" })), RecordFailure::Failed);
@@ -291,8 +291,8 @@ mod tests {
             "编排器重启，进行中的 Agent 会话已关闭。重启前你暂停了任务，等你从中断处继续"
         );
         assert_eq!(
-            AfterRestart::Person.text(Lang::Zh, "团队已删除"),
-            "服务重启后没能自动继续：团队已删除。可以从中断处继续"
+            AfterRestart::Person.text(Lang::Zh, "项目已删除"),
+            "服务重启后没能自动继续：项目已删除。可以从中断处继续"
         );
         assert!(AfterRestart::GoesOn.text(Lang::En, "").starts_with("Janus restarted and closed"));
         // Janus's own pause says which sessions broke off, not that the person paused it (D8).

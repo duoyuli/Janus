@@ -5,7 +5,7 @@
 
 use crate::Steward;
 use crate::store::StewardDb;
-use crate::store::teams::StewardTeamsDb;
+use crate::store::projects::StewardProjectsDb;
 use crate::store::wechat::WechatDb;
 use crate::store::wechat::{Lapse, Lapsed};
 use crate::store::wiki::WikiDb;
@@ -1269,19 +1269,24 @@ async fn the_brief_written_again_today_is_the_one_that_goes_when_the_person_writ
     .await;
 }
 
+/// A team of project `project`, as a dispatch goes to it.
+fn to_team(project: &str) -> crate::store::projects::DispatchTo {
+    crate::store::projects::DispatchTo { project: project.into(), who: janus_model::who::Who::Preset("p-ws".into()) }
+}
+
 /// What a team's run asked from WeChat delivers goes back to WeChat: at once within the 24 hours,
 /// else when the person next writes; one asked from the app stays in the app.
 #[tokio::test]
 async fn a_team_delivery_goes_back_where_it_was_asked() {
     use crate::store::Via;
-    use crate::store::teams::{Dispatch, DispatchState, TeamMessageKind};
+    use crate::store::projects::{Dispatch, DispatchState, TeamMessageKind};
     use crate::store::wechat::WechatDelivery;
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-notes", &url);
-    // The team is one the steward may see: notes of a team turned off are not written.
+    // The project is one the steward may start work in: notes of one turned off are not written.
     let mut settings = app.steward_settings().unwrap();
-    settings.teams.insert("ws".into(), crate::TeamAccess::Ask);
+    settings.projects.insert("ws".into());
     app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
@@ -1293,13 +1298,13 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         app.k.db.insert_record(run, RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
-            asked: crate::store::teams::Asked::Message(crate::store::teams::Said {
+            asked: crate::store::projects::Asked::Message(crate::store::projects::Said {
                 id: "u1".into(),
                 via,
                 at: 1,
                 words: "修白屏".into(),
             }),
-            to: crate::store::teams::DispatchTo::Team("ws".into()),
+            to: to_team("ws"),
             goal: "修好白屏".into(),
             context: String::new(),
             state: DispatchState::Dispatched,
@@ -1376,27 +1381,27 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     assert!(note_of("r-app").is_none(), "not written again");
     assert_eq!(app.k.db.next_team_message().unwrap(), top);
 
-    // A team turned off is not the steward's to see: nothing of it is noted.
+    // A project turned off is not the steward's to move on: nothing of what it sent there is noted.
     let mut settings = app.steward_settings().unwrap();
-    settings.teams.clear();
+    settings.projects.clear();
     app.k.db.put_app_setting(&settings, 0).unwrap();
     passed("r-off", Via::App);
     app.note_team_event(&delivered("r-off", 5)).unwrap();
     assert!(note_of("r-off").is_none());
 }
 
-/// A team's note written while the token is paused for its hour waits, and goes once WeChat
+/// A run's note written while the token is paused for its hour waits, and goes once WeChat
 /// takes the token again.
 #[tokio::test]
 async fn a_note_waits_out_a_paused_token() {
     use crate::store::Via;
-    use crate::store::teams::{Dispatch, DispatchState, TeamMessageKind};
+    use crate::store::projects::{Dispatch, DispatchState, TeamMessageKind};
     use crate::store::wechat::WechatDelivery;
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("paused-note", &url);
     let mut settings = app.steward_settings().unwrap();
-    settings.teams.insert("ws".into(), crate::TeamAccess::Ask);
+    settings.projects.insert("ws".into());
     app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
@@ -1410,13 +1415,13 @@ async fn a_note_waits_out_a_paused_token() {
     app.k.db.insert_record("r-p", RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
     let d = Dispatch {
         id: "d-p".into(),
-        asked: crate::store::teams::Asked::Message(crate::store::teams::Said {
+        asked: crate::store::projects::Asked::Message(crate::store::projects::Said {
             id: "u1".into(),
             via: Via::Wechat,
             at: 1,
             words: "修白屏".into(),
         }),
-        to: crate::store::teams::DispatchTo::Team("ws".into()),
+        to: to_team("ws"),
         goal: "修好白屏".into(),
         context: String::new(),
         state: DispatchState::Dispatched,
@@ -1465,14 +1470,14 @@ async fn a_note_waits_out_a_paused_token() {
 /// writes: a line each, and how to answer one; a request dealt with meanwhile is not sent.
 #[tokio::test]
 async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
-    use crate::store::teams::{Dispatch, DispatchState, TeamMessage, TeamMessageKind};
+    use crate::store::projects::{Dispatch, DispatchState, TeamMessage, TeamMessageKind};
     use crate::store::wechat::WechatDelivery;
     use crate::store::{Message, MessageKind, Via};
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-digest", &url);
     let mut settings = app.steward_settings().unwrap();
-    settings.teams.insert("ws".into(), crate::TeamAccess::Ask);
+    settings.projects.insert("ws".into());
     app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
@@ -1485,13 +1490,13 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         app.k.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
-            asked: crate::store::teams::Asked::Message(crate::store::teams::Said {
+            asked: crate::store::projects::Asked::Message(crate::store::projects::Said {
                 id: "u1".into(),
                 via: Via::Wechat,
                 at: 1,
                 words: "修".into(),
             }),
-            to: crate::store::teams::DispatchTo::Team("ws".into()),
+            to: to_team("ws"),
             goal: format!("修 {run}"),
             context: String::new(),
             state: DispatchState::Dispatched,
@@ -1523,7 +1528,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     let m = Message {
         id: "n-q".into(),
         kind: MessageKind::Team,
-        text: format!("「ws」团队 · 提问 #{n} · 问\n用 A 还是 B？"),
+        text: format!("「ws」项目 · 提问 #{n} · 问\n用 A 还是 B？"),
         at: janus_base::util::now_ms(),
         via: Via::Wechat,
         images: vec![],
@@ -1551,7 +1556,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     let (context, digest) = texts_sent(&s)[1].clone();
     assert_eq!(context, "ctx-2");
     assert!(
-        digest.starts_with("期间有 2 件事：\n- 「ws」团队 · 失败 · 修 r-a\n- 「ws」团队 · 失败 · 修 r-b\n"),
+        digest.starts_with("期间有 2 件事：\n- 「ws」项目 · 失败 · 修 r-a\n- 「ws」项目 · 失败 · 修 r-b\n"),
         "{digest}"
     );
     assert!(!digest.contains("用 A 还是 B"), "{digest}");
@@ -1574,14 +1579,14 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
 /// waited has a line for each thing the caught-up message tells of.
 #[tokio::test]
 async fn caught_up_notes_keep_wechat_and_the_app_apart() {
-    use crate::store::teams::{Asked, Dispatch, DispatchState, DispatchTo, Said};
+    use crate::store::projects::{Asked, Dispatch, DispatchState, Said};
     use crate::store::wechat::WechatDelivery;
     use crate::store::{MessageKind, Via};
     use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-catch-up", &url);
     let mut settings = app.steward_settings().unwrap();
-    settings.teams.insert("ws".into(), crate::TeamAccess::Ask);
+    settings.projects.insert("ws".into());
     app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
@@ -1608,7 +1613,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
         let d = Dispatch {
             id: format!("d-{run}"),
             asked: Asked::Message(Said { id: "u1".into(), via, at: 1, words: "修".into() }),
-            to: DispatchTo::Team("ws".into()),
+            to: to_team("ws"),
             goal: format!("修 {run}"),
             context: String::new(),
             state: DispatchState::Dispatched,
@@ -1627,17 +1632,17 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
         app.k.db.insert_event(&failed(run, now)).unwrap();
     }
     app.catch_up_team_messages(now - 1000).unwrap();
-    let teams: Vec<_> = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect();
-    assert_eq!(teams.len(), 3, "{teams:?}");
-    let both = teams.iter().find(|m| m.text.starts_with("期间有 2 件事：")).expect("the two told in WeChat as one");
+    let notes: Vec<_> = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect();
+    assert_eq!(notes.len(), 3, "{notes:?}");
+    let both = notes.iter().find(|m| m.text.starts_with("期间有 2 件事：")).expect("the two told in WeChat as one");
     assert!(
         both.text.contains("修 r-a") && both.text.contains("修 r-b") && !both.text.contains("修 r-c"),
         "{}",
         both.text
     );
     assert_eq!(both.via, Via::Wechat);
-    let alone = teams.iter().find(|m| m.text.contains("修 r-c")).unwrap();
-    assert!(alone.text.starts_with("「ws」团队 · 失败 · 修 r-c"), "{}", alone.text);
+    let alone = notes.iter().find(|m| m.text.contains("修 r-c")).unwrap();
+    assert!(alone.text.starts_with("「ws」项目 · 失败 · 修 r-c"), "{}", alone.text);
     assert_eq!((alone.via, app.k.db.outbox(&alone.id).unwrap()), (Via::App, None), "the app's alone, not to WeChat");
 
     s.lock()
@@ -1648,7 +1653,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     let (_, digest) = texts_sent(&s)[1].clone();
     assert!(
         digest.starts_with(
-            "期间有 3 件事：\n- 「ws」团队 · 失败 · 修 r-d\n- 「ws」团队 · 失败 · 修 r-a\n- 「ws」团队 · 失败 · 修 r-b\n"
+            "期间有 3 件事：\n- 「ws」项目 · 失败 · 修 r-d\n- 「ws」项目 · 失败 · 修 r-a\n- 「ws」项目 · 失败 · 修 r-b\n"
         ),
         "{digest}"
     );

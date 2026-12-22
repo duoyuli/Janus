@@ -54,7 +54,7 @@ impl Conversant for Run {
 
     fn about_you(&self) -> Option<janus_model::session::AboutYou> {
         let runs = self.runs()?;
-        runs.sessions.about_you(runs.sessions.run_team(&self.hub.id).as_deref(), self.hub.lang)
+        runs.sessions.about_you(runs.sessions.run_project(&self.hub.id).as_deref(), self.hub.lang)
     }
 
     fn conversation_log(&self) -> &'static str {

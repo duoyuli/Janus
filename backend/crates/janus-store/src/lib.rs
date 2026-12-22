@@ -33,11 +33,13 @@ const APP_SETTING: &str = "app";
 
 wire_enum! {
     /// What a row of `configs` is (`configs.kind`): the setup objects, the library's items and
-    /// sources, team Loops, the hidden paths of the person's home, and Janus's own marks.
+    /// sources, project Loops, the hidden paths of the person's home, and Janus's own marks.
     pub enum ConfigKind {
         Agent = "agent",
         Employee = "employee",
-        Team = "team",
+        Project = "project",
+        /// A team the person named, for any project to use (`janus_library::preset::Preset`).
+        Preset = "preset",
         Loop = "loop",
         /// A resource of the library (`janus_library::Resource`): a skill or an MCP server.
         Resource = "resource",

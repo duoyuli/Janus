@@ -324,7 +324,7 @@ struct ReviewBody: View {
 
 /// What the lead suggests keeping in the team's shared context. Nothing is written until the
 /// person opens the shared context with the lines added and saves there.
-// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
+// @project-doc docs/domains/20261031-agents_and_employees.md#shared_context
 struct SharedContextSuggestions: View {
     let run: RecordModel
     let lines: [String]

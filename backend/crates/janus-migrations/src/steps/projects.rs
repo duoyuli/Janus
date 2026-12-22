@@ -1,0 +1,350 @@
+//! Data version 132: a team was a folder and its people at once; now the folder is a project and
+//! the people are a preset any project may use. Everything that named a team by id names the
+//! project; the steward's own tables are in `projects_steward`.
+
+use super::projects_steward::{self, Moved};
+use super::rename_column;
+use anyhow::Result;
+use rusqlite::{Transaction, params};
+use serde_json::{Map, Value, json};
+use std::collections::HashSet;
+
+/// One of the old teams, with when a goal last began in it.
+struct Team {
+    id: String,
+    data: Map<String, Value>,
+    used: i64,
+}
+
+impl Team {
+    fn text(&self, key: &str) -> &str {
+        self.data.get(key).and_then(Value::as_str).unwrap_or_default()
+    }
+
+    /// A switch that is on unless it was turned off.
+    fn on(&self, key: &str) -> bool {
+        self.data.get(key).and_then(Value::as_bool).unwrap_or(true)
+    }
+
+    fn preset(&self) -> String {
+        preset_id(&self.id)
+    }
+}
+
+/// The id of the preset team `id`'s people become.
+fn preset_id(id: &str) -> String {
+    format!("p-{id}")
+}
+
+/// Teams become projects and presets (see above). Teams in one folder become one project, the one
+/// used last keeping its id: their shared contexts follow one another, their memories are together,
+/// and a switch one of them had off is off. A folder a chat worked in that no team had becomes a
+/// project of its own, whose work goes to whom the latest chat there was with.
+pub fn teams_become_projects_and_presets(tx: &Transaction) -> Result<usize> {
+    let teams = old_teams(tx)?;
+    let mut moved = Moved::default();
+    let mut changed = 0;
+    let mut folders: Vec<(String, Vec<&Team>)> = vec![];
+    for team in &teams {
+        moved.presets.insert(team.id.clone(), team.preset());
+        changed += put_config(tx, "preset", &team.preset(), &preset(team))?;
+        match folders.iter_mut().find(|(path, _)| path == team.text("path")) {
+            Some((_, there)) => there.push(team),
+            None => folders.push((team.text("path").to_string(), vec![team])),
+        }
+    }
+    for (path, there) in &folders {
+        // `teams` has the ones used last first.
+        let kept = there[0];
+        for team in there {
+            moved.projects.insert(team.id.clone(), kept.id.clone());
+        }
+        moved.folders.insert(path.clone(), kept.id.clone());
+        let contexts: Vec<&str> =
+            there.iter().map(|t| t.text("sharedContext").trim()).filter(|c| !c.is_empty()).collect();
+        let project = json!({
+            "id": kept.id, "name": kept.text("name"), "path": path, "who": { "preset": kept.preset() },
+            "sharedContext": contexts.join("\n\n"),
+            "aboutYou": there.iter().all(|t| t.on("aboutYou")), "readCommits": there.iter().all(|t| t.on("readCommits")),
+        });
+        changed += put_config(tx, "project", &kept.id, &project)?;
+    }
+    changed += tx.execute("DELETE FROM configs WHERE kind = 'team'", [])?;
+    changed += chat_folders_become_projects(tx, &mut moved)?;
+    changed += loops_name_their_project(tx, &moved)?;
+    changed += runs_name_their_project(tx, &moved)?;
+    changed += solos_name_their_project(tx, &moved)?;
+    changed += memories_name_their_project(tx, &moved)?;
+    changed += events_name_their_project(tx, &moved)?;
+    projects_steward::run(tx, &moved)?;
+    Ok(changed)
+}
+
+/// The teams stored, those a goal began in last first, then the newest saved.
+fn old_teams(tx: &Transaction) -> Result<Vec<Team>> {
+    let rows: Vec<(String, String, i64)> = tx
+        .prepare(
+            "SELECT c.id, c.data, COALESCE((SELECT MAX(r.created_at) FROM runs r
+               WHERE json_valid(r.snapshot) AND json_extract(r.snapshot, '$.team.id') = c.id), 0)
+             FROM configs c WHERE c.kind = 'team' ORDER BY c.updated_at DESC, c.id",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut teams: Vec<Team> = rows
+        .into_iter()
+        .filter_map(|(id, data, used)| match serde_json::from_str(&data) {
+            Ok(Value::Object(data)) => Some(Team { id, data, used }),
+            _ => None,
+        })
+        .collect();
+    teams.sort_by_key(|t| -t.used);
+    Ok(teams)
+}
+
+/// The people of `team` as a preset: a member is a seat, one with a single clone says nothing of it.
+fn preset(team: &Team) -> Value {
+    let seats: Vec<Value> = team
+        .data
+        .get("members")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|m| match m["clones"].as_i64() {
+            Some(n) if n > 1 => json!({ "employee": m["employee"], "clones": n }),
+            _ => json!({ "employee": m["employee"] }),
+        })
+        .collect();
+    json!({ "id": team.preset(), "name": team.text("name"), "lead": { "employee": team.text("lead") }, "seats": seats })
+}
+
+fn put_config(tx: &Transaction, kind: &str, id: &str, data: &Value) -> Result<usize> {
+    Ok(tx.execute(
+        "INSERT OR IGNORE INTO configs (kind, id, data, updated_at)
+         VALUES (?1, ?2, ?3, CAST(strftime('%s', 'now') AS INTEGER) * 1000)",
+        params![kind, id, data.to_string()],
+    )?)
+}
+
+/// The rows of `table` with a snapshot that is an object, for `f` to change by id and working
+/// directory; how many it changed.
+fn edit_snapshots(
+    tx: &Transaction,
+    table: &str,
+    mut f: impl FnMut(&str, &str, &mut Map<String, Value>) -> bool,
+) -> Result<usize> {
+    let rows: Vec<(String, String, String)> = tx
+        .prepare(&format!("SELECT id, workdir, snapshot FROM {table}"))?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, workdir, snapshot) in rows {
+        let Ok(Value::Object(mut s)) = serde_json::from_str::<Value>(&snapshot) else { continue };
+        if f(&id, &workdir, &mut s) {
+            changed += tx.execute(
+                &format!("UPDATE {table} SET snapshot = ?1 WHERE id = ?2"),
+                params![Value::Object(s).to_string(), id],
+            )?;
+        }
+    }
+    Ok(changed)
+}
+
+/// Every folder a chat worked in that is no project yet becomes one.
+fn chat_folders_become_projects(tx: &Transaction, moved: &mut Moved) -> Result<usize> {
+    let mut found: Vec<(String, String, Value)> = vec![];
+    let rows: Vec<(String, String, String)> = tx
+        .prepare("SELECT id, workdir, snapshot FROM solos WHERE kind = 'chat' ORDER BY created_at DESC, id DESC")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, workdir, snapshot) in rows {
+        let Ok(s) = serde_json::from_str::<Value>(&snapshot) else { continue };
+        if s["chat"]["dir"] != "project" || found.iter().any(|(path, ..)| *path == workdir) {
+            continue;
+        }
+        let member = &s["members"][0];
+        let who = match member["employee"].as_str().filter(|e| !e.is_empty()) {
+            Some(employee) => json!({ "employee": employee }),
+            None => json!({ "agent": member["agent"].as_str().unwrap_or_default() }),
+        };
+        found.push((workdir, format!("w-{id}"), who));
+    }
+    let mut made = 0;
+    for (path, id, who) in found {
+        if moved.folders.contains_key(&path) {
+            continue;
+        }
+        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned());
+        let project = json!({
+            "id": id, "name": name.unwrap_or_else(|| path.clone()), "path": path, "who": who, "sharedContext": "",
+            "aboutYou": true, "readCommits": true,
+        });
+        made += put_config(tx, "project", &id, &project)?;
+        moved.folders.insert(path, id);
+    }
+    Ok(made)
+}
+
+/// The project old team `id` became, or for a team deleted since the one its folder has now; its
+/// own id when there is none: a record of a project that is gone.
+fn project_of(moved: &Moved, id: &str, folder: &str) -> String {
+    let there = moved.projects.get(id).or_else(|| moved.folders.get(folder));
+    there.cloned().unwrap_or_else(|| id.to_string())
+}
+
+fn loops_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
+    super::super::edit_configs(tx, "loop", |_, l| {
+        let Some(team) = l.remove("team") else { return false };
+        l.insert("project".into(), json!(project_of(moved, team.as_str().unwrap_or_default(), "")));
+        true
+    })
+}
+
+/// A snapshot's `team`, the whole team or its id and name, as the `project` it is of; one that
+/// names none is of the project whose folder it worked in, if any.
+fn take_project(moved: &Moved, workdir: &str, s: &mut Map<String, Value>) -> Option<Map<String, Value>> {
+    if s.contains_key("project") {
+        return None;
+    }
+    let team = match s.remove("team") {
+        Some(Value::Object(team)) => team,
+        // A run from when it kept its team's name alone.
+        Some(Value::String(name)) => Map::from_iter([("name".to_string(), json!(name))]),
+        _ => Map::new(),
+    };
+    let text = |k: &str| team.get(k).and_then(Value::as_str).unwrap_or_default();
+    let folder = Some(text("path")).filter(|p| !p.is_empty()).unwrap_or(workdir);
+    let id = match text("id") {
+        "" => moved.folders.get(folder).cloned(),
+        id => Some(project_of(moved, id, folder)),
+    };
+    if let Some(id) = id {
+        let mut project = Map::from_iter([("id".to_string(), json!(id))]);
+        for key in ["name", "path", "sharedContext"] {
+            if let Some(v) = team.get(key) {
+                project.insert(key.into(), v.clone());
+            }
+        }
+        s.insert("project".into(), Value::Object(project));
+    }
+    Some(team)
+}
+
+/// A goal run names its project, and the preset its people were: what the run was given is who it
+/// is for, and its team is called what the team was.
+fn runs_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
+    tx.execute_batch("DROP INDEX IF EXISTS runs_dispatch_key;")?;
+    let changed = edit_snapshots(tx, "runs", |_, workdir, s| {
+        let before = s.clone();
+        let Some(team) = take_project(moved, workdir, s) else { return false };
+        let id = team.get("id").and_then(Value::as_str).unwrap_or_default();
+        if let Some(preset) = moved.presets.get(id) {
+            s.insert("who".into(), json!({ "preset": preset }));
+        }
+        if s.contains_key("members")
+            && let Some(name) = team.get("name")
+        {
+            s.insert("team".into(), json!({ "name": name, "changed": false }));
+        }
+        *s != before
+    })?;
+    one_key_per_project(tx)?;
+    tx.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS runs_dispatch_key
+           ON runs (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;",
+    )?;
+    Ok(changed)
+}
+
+/// Two teams of one folder may have been given the same thing (a Loop of each, or the steward one
+/// message): the older run's key says it is an earlier one.
+fn one_key_per_project(tx: &Transaction) -> Result<()> {
+    let rows: Vec<(String, Option<String>, Option<String>, String)> = tx
+        .prepare(
+            "SELECT id, json_extract(snapshot, '$.project.id'), origin, dispatch_key FROM runs
+             WHERE dispatch_key IS NOT NULL AND json_valid(snapshot) ORDER BY created_at DESC, id DESC",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut seen = HashSet::new();
+    for (id, project, origin, key) in rows {
+        if project.is_some() && !seen.insert((project, origin, key.clone())) {
+            tx.execute("UPDATE runs SET dispatch_key = ?1 WHERE id = ?2", params![format!("{key} ({id})"), id])?;
+        }
+    }
+    Ok(())
+}
+
+/// A Loop's session and a consolidation name their project; a chat in a folder too, and it no
+/// longer says separately who it is with and where: its member and its project say so.
+fn solos_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
+    edit_snapshots(tx, "solos", |_, workdir, s| match s.remove("chat") {
+        Some(chat) => {
+            if chat["dir"] == "project"
+                && let Some(id) = moved.folders.get(workdir)
+            {
+                s.insert("project".into(), json!({ "id": id, "name": folder_name(workdir), "path": workdir }));
+            }
+            true
+        }
+        None => s.contains_key("team") && take_project(moved, workdir, s).is_some(),
+    })
+}
+
+fn folder_name(path: &str) -> String {
+    std::path::Path::new(path).file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// Every memory and each of its versions is its project's.
+fn memories_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
+    let mut changed = 0;
+    for table in ["memories", "memory_revisions"] {
+        changed += rename_column(tx, table, "team", "project")?;
+        for (team, project) in moved.projects.iter().filter(|(team, project)| team != project) {
+            changed += tx.execute(&format!("UPDATE {table} SET project = ?1 WHERE project = ?2"), [project, team])?;
+        }
+    }
+    tx.execute_batch(
+        "DROP INDEX IF EXISTS memories_team;
+         CREATE INDEX IF NOT EXISTS memories_project ON memories (project, updated_at);
+         DROP INDEX IF EXISTS memory_revisions_team;
+         CREATE INDEX IF NOT EXISTS memory_revisions_project ON memory_revisions (project, change);",
+    )?;
+    Ok(changed)
+}
+
+/// What a goal was queued with names its project, and what a chat began with its project in place
+/// of the two choices it was made of.
+fn events_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
+    let mut changed = 0;
+    let rows: Vec<(String, i64, String, String)> = tx
+        .prepare(
+            "SELECT record_id, seq, type, data FROM events WHERE json_valid(data)
+               AND ((type = 'run.queued' AND json_type(data, '$.team') IS NOT NULL)
+                 OR (type = 'run.created' AND json_type(data, '$.chat') IS NOT NULL))",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (record, seq, kind, data) in rows {
+        let Ok(Value::Object(mut d)) = serde_json::from_str::<Value>(&data) else { continue };
+        if kind == "run.queued" {
+            let Some(mut team) = d.remove("team") else { continue };
+            if let Some(id) = team["id"].as_str() {
+                team["id"] = json!(project_of(moved, id, ""));
+            }
+            d.entry("project").or_insert(team);
+        } else {
+            let Some(chat) = d.remove("chat") else { continue };
+            let workdir = d.get("workdir").and_then(Value::as_str).unwrap_or_default().to_string();
+            if chat["dir"] == "project"
+                && let Some(id) = moved.folders.get(&workdir)
+            {
+                d.insert("project".into(), json!({ "id": id, "name": folder_name(&workdir) }));
+            }
+        }
+        changed += tx.execute(
+            "UPDATE events SET data = ?1 WHERE record_id = ?2 AND seq = ?3",
+            params![Value::Object(d).to_string(), record, seq],
+        )?;
+    }
+    Ok(changed)
+}

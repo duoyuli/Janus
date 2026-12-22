@@ -20,7 +20,7 @@ pub struct Hub<X> {
     pub id: String,
     /// What its sessions are told is in this language: the app's when the holder was created.
     pub lang: Lang,
-    /// Where its sessions work: a goal run's worktree, a team or project folder, or its own.
+    /// Where its sessions work: a goal run's worktree, a project or project folder, or its own.
     pub workdir: PathBuf,
     /// The members as the holder was created with them (its snapshot), the lead among them.
     pub members: Vec<Member>,

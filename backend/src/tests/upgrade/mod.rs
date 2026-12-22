@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 mod agents;
 mod employees;
+mod projects;
 mod runs;
 mod steward;
 mod steward_v62;
@@ -56,14 +57,11 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         .collect::<rusqlite::Result<_>>()
         .unwrap();
     assert_eq!(agents, ["claude"], "only the Claude Code agent is left");
-    let workspace_after: String =
-        conn.query_row("SELECT data FROM configs WHERE kind = 'team'", [], |r| r.get(0)).unwrap();
     // Version 17 renames the default roles it names, version 82 a collaborator's `slots` to
     // `clones`, version 85 its `brief` to `sharedContext`, version 86 each member's `role` to
     // `employee`, version 88 its kind to `team`, version 102 adds `aboutYou` and version 117
-    // `readCommits`; nothing else in it changes.
+    // `readCommits`; version 132 makes its folder a project and its members a preset.
     let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
-    expected["lead"] = json!("zhang-yiming");
     for (i, m) in expected["members"].as_array_mut().unwrap().iter_mut().enumerate() {
         let m = m.as_object_mut().unwrap();
         let then = m.remove("role").expect("the old data names each member's role");
@@ -73,15 +71,20 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     let tester = expected["members"][3].as_object_mut().unwrap();
     let clones = tester.remove("slots").expect("the old data gives its tester two slots");
     tester.insert("clones".into(), clones);
-    let shared_context =
-        expected.as_object_mut().unwrap().remove("brief").expect("the old data has its shared context");
-    expected["sharedContext"] = shared_context;
-    expected["aboutYou"] = json!(true);
-    expected["readCommits"] = json!(true);
+    let id = expected["id"].as_str().unwrap();
+    let preset = format!("p-{id}");
     assert_eq!(
-        serde_json::from_str::<Value>(&workspace_after).unwrap(),
-        expected,
-        "the rest of the workspace is left alone"
+        config(&conn, "project", id),
+        json!({
+            "id": id, "name": expected["name"], "path": expected["path"], "who": { "preset": preset },
+            "sharedContext": expected["brief"], "aboutYou": true, "readCommits": true,
+        })
+    );
+    assert_eq!(
+        config(&conn, "preset", &preset),
+        json!({
+            "id": preset, "name": expected["name"], "lead": { "employee": "zhang-yiming" }, "seats": expected["members"],
+        })
     );
     let snapshot: Value = serde_json::from_str(
         &conn.query_row("SELECT snapshot FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),

@@ -33,12 +33,12 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
 // @project-doc docs/interfaces/20261205-cli.md#status
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let steward = app.steward.steward_view(lang, None)?;
-    let teams = app.library.teams()?.len();
+    let projects = app.library.projects()?.len();
     reply(janus_setup::view::status::status(
         app.agents.agents()?,
         app.library.employees()?,
         &steward["setup"],
-        teams,
+        projects,
         lang,
     ))
 }

@@ -1,6 +1,6 @@
 //! Which `janus` tools a session has (`Tools`): what its holder gives it and the server lists,
 //! explains and lets it call. The tools themselves are in their own modules (the board, a Loop's,
-//! a chat's, the team memory's, the artifacts); this names the sets and what they share.
+//! a chat's, the project memory's, the artifacts); this names the sets and what they share.
 
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
@@ -55,7 +55,7 @@ impl CalledTool {
     }
 }
 
-/// One session's tools on the `janus` server: the set of its own, what it may do with the team's
+/// One session's tools on the `janus` server: the set of its own, what it may do with the project's
 /// memories, and whether it publishes artifacts. Its holder gives each session one (a goal by its
 /// seat, `janus_runs::tools`; a Solo by its kind, `Solos::session_tools`); the tool list, the server's `instructions` and every call read the same one,
 /// so a session is never offered a tool it cannot call.
@@ -64,7 +64,7 @@ impl CalledTool {
 pub struct Tools {
     /// The tools of its own, if any.
     pub own: Option<Toolset>,
-    /// What it may do with its team's memories; nothing without a team.
+    /// What it may do with its project's memories; nothing without a project.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     pub memory: Option<MemoryAccess>,
     /// Whether it publishes artifacts.
@@ -80,7 +80,7 @@ pub enum Toolset {
     Lead,
     /// A collaborator in one of a goal run's subtasks.
     Member,
-    /// A team Loop's session.
+    /// A project Loop's session.
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
     Loop,
     /// A chat whose digital employee proposes digital employees (`Member::propose_employees`).
@@ -88,12 +88,10 @@ pub enum Toolset {
     Proposer,
 }
 
-/// What a session may do with the team's memories: only search and read them (a chat working in
-/// the team's folder), read and write them (every member of a goal run, a Loop), or also remove
-/// them (the consolidation).
+/// What a session may do with the project's memories: read and write them (every member of a goal
+/// run, a chat, a Loop), or also remove them (the consolidation).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MemoryAccess {
-    Read,
     Write,
     Consolidate,
 }
@@ -159,13 +157,9 @@ impl MemoryAccess {
     /// How the `janus` server's instructions name the memory tools a session with this access has.
     pub fn lines(self) -> &'static [(&'static str, &'static str)] {
         match self {
-            MemoryAccess::Read => &[(
-                "recall：这个文件夹是一个团队的，它的任务给后来的任务留下了记忆；要了解这里的做法、坑和原因时查一下。",
-                "recall: this folder is a team's, whose runs kept memories for the runs after them; search them for how things are done here, traps and reasons.",
-            )],
             MemoryAccess::Write => &[(
-                "recall、remember：开工前和卡住时（反复失败、行为奇怪）查团队记忆；记下之后的任务还用得上的事。",
-                "recall, remember: search the team memory before you start and when stuck (repeated failures, odd behaviour); keep what later runs will need.",
+                "recall、remember：开工前和卡住时（反复失败、行为奇怪）查项目记忆；记下之后的任务还用得上的事。",
+                "recall, remember: search the project memory before you start and when stuck (repeated failures, odd behaviour); keep what later runs will need.",
             )],
             MemoryAccess::Consolidate => &[
                 ("recall：搜记忆，读全文。", "recall: search the memories and read them in full."),

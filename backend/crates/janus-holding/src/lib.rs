@@ -42,7 +42,7 @@ pub struct Holding {
     pub(crate) solos: Arc<dyn Holds>,
     /// Goal runs, for whether one is paused.
     pub(crate) goals: Arc<dyn GoalRuns>,
-    /// The Loops, for their sessions' titles and teams.
+    /// The Loops, for their sessions' titles and projects.
     pub(crate) loops: Arc<dyn SoloStarts>,
     /// The records' views, for what each asks of the person.
     pub(crate) views: Arc<dyn RecordViews>,
@@ -163,9 +163,9 @@ impl Listener for Holding {
             Happened::SeatWanted => self.park_idlest(),
             Happened::ItemChanged(_)
             | Happened::ConsolidationUndone(_)
-            | Happened::TeamMade(_)
-            | Happened::TeamSaved(_)
-            | Happened::TeamGone(_)
+            | Happened::ProjectMade(_)
+            | Happened::ProjectSaved(_)
+            | Happened::ProjectGone(_)
             | Happened::AgentGone(_)
             | Happened::TimeZoneChanged => {}
         }

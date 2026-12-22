@@ -1,6 +1,6 @@
 //! What was said in a run, as a consolidation is told it and the follow-up after it names it: who
 //! said it (`Speaker`), to whom (`SaidTo`) and what (`Said`). Which events it is read from is the
-//! team memory's (`janus-solos`, `memory::said`).
+//! project memory's (`janus-solos`, `memory::said`).
 
 use janus_base::lang::Lang;
 use janus_base::tr;

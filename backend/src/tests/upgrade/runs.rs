@@ -62,7 +62,7 @@ fn app_settings_share_one_id() {
     drop(conn);
 
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(111, 2), (112, 2), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(111, 2), (112, 2), (123, 4), (124, 2), (132, 2)]);
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
     assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);

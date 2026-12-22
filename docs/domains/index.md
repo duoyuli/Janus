@@ -4,7 +4,7 @@
 
 ## 范围
 
-本分类记录 Janus 的业务规则和状态机：Run 与子任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、团队和权限模式之间的规则，以及对话、团队值班、团队记忆和管家各自的规则。负责人、协作者和编排器的分工写在本索引的[协作三方](#collaboration)一节。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
+本分类记录 Janus 的业务规则和状态机：Run 与子任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、团队和权限模式之间的规则，以及对话、团队值班、项目记忆和管家各自的规则。负责人、协作者和编排器的分工写在本索引的[协作三方](#collaboration)一节。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
 
 ## 文档列表
 
@@ -29,7 +29,7 @@
 ### 团队值班与记忆
 
 - [团队值班](20261121-loops.md)：按时间表（cron）醒来的负责人会话：一次醒来一轮，看、判断，要改的派成独立的目标 Run（按 key 只派一次，Run 结束前自己闭环、结束时唤醒值班），提问进收件箱、回答唤醒它；下次醒来的时刻记在 `loop.scheduled`；问题不随会话撤回；值班的会话是 `kind` 为 `loop` 的 Solo。阅读时机：修改 `janus-solos` 的 `loops/`、值班的工具或系统层、`SoloKind::Loop`、`runs.origin`，或应用的值班页和表单。
-- [团队记忆](20261123-team_memory.md)：团队里 Agent 记下、之后的 Run 读到的记忆：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨团队，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由负责人整理（`kind` 为 `consolidation` 的 Solo），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `janus-solos` 的 `memory/` 下的模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的团队记忆一节、整理和撤销，或应用的团队记忆一节和整理页。
+- [项目记忆](20261123-project_memory.md)：团队里 Agent 记下、之后的 Run 读到的记忆：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨团队，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由负责人整理（`kind` 为 `consolidation` 的 Solo），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `janus-solos` 的 `memory/` 下的模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的项目记忆一节、整理和撤销，或应用的项目记忆一节和整理页。
 
 ### 管家
 
@@ -38,7 +38,7 @@
 - [管家的信息源](20261206-steward_sources.md)：本机的信息源按写死的规则读（文件夹、Agent 会话里用户说的话、勾选应用的系统通知、日历、提醒事项、备忘录），外部账号（GitHub、Gmail、Notion、用户自己的远程 MCP）由收集的 Agent 按「想收什么」去收，连接和登录、收拾文件夹和「管家认得的你」。阅读时机：修改 `sources.rs`、`notifications.rs`、`notification_items.rs`、`connectors/`、`tidy.rs`，或应用里信息源的卡片和连接表单。
 - [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解写在 Markdown 文件加 Git 的 Wiki 里：页的格式、管家改页的规则、用户写的只提建议、用户在别处的编辑、历史和撤销、私有页。阅读时机：修改 `backend/crates/janus-steward/src/wiki/`、`db/wiki.rs`，或应用的 Wiki 页。
 - [管家接入微信](20261206-steward_wechat.md)：用户的微信 ClawBot 连到管家：iLink 协议、扫码连接、只认扫码的人、收发消息和回复期限、简报和团队消息发到微信、连接失效。阅读时机：修改 `backend/crates/janus-steward/src/wechat/`、`db/wechat.rs`，或应用里微信的设置。
-- [管家的跟进与团队](20261206-steward_teams.md)：管家记下并维护的跟进、到期提醒，和把事转交给团队或对话：每个团队的两档、只起草由用户确认、团队消息、管家能对派出的 Run 做什么，对话在哪里开、和谁、写回什么、用户怎样接手。阅读时机：修改 `follow_ups.rs`、`steward/teams/`、`steward/store/teams.rs`，或应用的「转交」页和跟进列表。
+- [管家的跟进与转交](20261206-steward_projects.md)：管家记下并维护的跟进、到期提醒，和把事转交给团队或对话：每个项目的开关、在哪个项目做和谁来做、只起草由用户确认、团队消息、管家能对派出的 Run 和开的对话做什么、用户怎样接手。阅读时机：修改 `backend/crates/janus-steward/src/` 的 `follow_ups.rs`、`projects/`、`store/projects.rs`，或应用的「转交」页和跟进列表。
 
 <a id="collaboration"></a>
 ## 协作三方
@@ -68,7 +68,7 @@
 
 - **负责人**用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent 能担任，见[能担任负责人的 Agent](20261031-agents_and_employees.md#lead_capable)。它有 9 个看板工具：看（`board`、`wait`）、派活（`orchestrate`）、跟进进行中的子任务（`reply`）、处理结束的子任务（`retry`、`amend`、`cancel`）和找用户（`ask_user`，用户在对话里答了时用 `settle_questions` 撤回），见[负责人的工具](../interfaces/20261031-board_mcp.md#lead_tools)。看板消息还会推送进它当前这一轮（[看板推送](20261031-goal_mode.md#board_push)），交付摘要写在最后的回复里（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。向用户发布页面的 [Artifacts 的工具](../interfaces/20261031-board_mcp.md#artifact_tools)只有它有，协作者做的页面也由它发布。
 - **协作者**在自己的 ACP 会话中做一个子任务，协作约定在会话的系统层中（[协作者的约定](20261031-goal_mode.md#collaborator_rules)）。它有 4 个看板工具：报告进展（`board_post`，不停下）、看别人（`board`）、交结果（`submit`）和提问（`ask`，结束这一轮等负责人回答），见[协作者的工具](../interfaces/20261031-board_mcp.md#member_tools)。
-- 两者在看板工具之外还有[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)，以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见[权限模式](20261031-agents_and_employees.md#permission_modes)。
+- 两者在看板工具之外还有[项目记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)，以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见[权限模式](20261031-agents_and_employees.md#permission_modes)。
 
 <a id="orchestrator"></a>
 ### 编排器

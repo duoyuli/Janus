@@ -5,7 +5,7 @@
 //! finishes is kept as the answer to the newest message it had taken in; the messages before it
 //! that had no answer of their own are answered with it. An answer to the ask for the brief is
 //! the brief (`briefs`); one that answers the person too is also their reply. What came into the
-//! conversation meanwhile (a team's note, a follow-up due) goes in before the next run. The process ends with the conversation (cleared, forgotten), when the consent is
+//! conversation meanwhile (a run's note, a follow-up due) goes in before the next run. The process ends with the conversation (cleared, forgotten), when the consent is
 //! withdrawn, or when the model settings change; the next message starts it anew from what Janus
 //! kept: the summary and the messages after it.
 
@@ -146,7 +146,7 @@ impl Talk for RunTalk<'_> {
         let a = self.sent.remove(i);
         if ok {
             if !a.is_brief() {
-                // What it passes on to a team carries the person's newest words, and what it
+                // What it hands off carries the person's newest words, and what it
                 // writes in the wiki from now on may be what they said.
                 self.wake.said = Some(a.said.clone());
                 self.wake.task = Task::Reply;
@@ -304,7 +304,7 @@ impl Steward {
         loop {
             let mut a = {
                 let mut line = self.state.talking.line.lock().unwrap();
-                if joining && line.front().is_some_and(|a| !a.is_brief() && crate::teams::to_drafts(&a.said)) {
+                if joining && line.front().is_some_and(|a| !a.is_brief() && crate::projects::to_drafts(&a.said)) {
                     return None;
                 }
                 line.pop_front()?
@@ -504,11 +504,11 @@ impl Steward {
                 continue;
             }
             let text = prompts::with_pictures(l, &m.text, m.images.len());
-            // A team's message is Janus passing the team's words on: neither the person's nor the
+            // A run's message is Janus passing its words on: neither the person's nor the
             // steward's own, so the model never takes it for what the person said.
             let (role, text) = match m.kind {
                 MessageKind::User => ("user", text),
-                MessageKind::Team => ("notice", prompts::team_notice(l, &text)),
+                MessageKind::Team => ("notice", prompts::run_notice(l, &text)),
                 MessageKind::Reply | MessageKind::Brief | MessageKind::Due => ("assistant", text),
             };
             before.push(json!({ "id": m.id, "role": role, "text": text }));

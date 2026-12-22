@@ -70,8 +70,8 @@ impl Memories {
 
     /// The person rewrites a memory; it is theirs from now on, what they said, and no longer marked
     /// as written after reading outside content: they vouch for it, as the files it rests on are in
-    /// the team's folder now (the ones gone are left out). The version it had is kept.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_review
+    /// the project's folder now (the ones gone are left out). The version it had is kept.
+    // @project-doc docs/domains/20261123-project_memory.md#memory_review
     pub fn edit_memory(&self, id: &str, body: &Value) -> Result<Option<Memory>> {
         let Some(memory) = self.k.db.memory(id)? else { return Ok(None) };
         let field = |k: &str, old: &str| body[k].as_str().map(str::trim).unwrap_or(old).to_string();
@@ -90,8 +90,8 @@ impl Memories {
                 bail!("{name}超过 {max} 个字符");
             }
         }
-        let refs = match self.library.find_team(&memory.team)? {
-            Some(team) => refs::fresh(Path::new(&team.path), &memory.refs),
+        let refs = match self.library.find_project(&memory.project)? {
+            Some(project) => refs::fresh(Path::new(&project.path), &memory.refs),
             None => memory.refs.clone(),
         };
         let write = MemoryWrite {
@@ -108,7 +108,7 @@ impl Memories {
         };
         let by = ChangeBy { change: MemoryChange::Rewritten, changed_in: None, reason: "", into_id: None };
         self.k.db.update_memory(id, &write, &by, now_ms())?;
-        let _ = self.k.changes.send(Change::Memory { team: memory.team.clone() });
+        let _ = self.k.changes.send(Change::Memory { project: memory.project.clone() });
         self.k.db.memory(id)
     }
 
@@ -117,7 +117,7 @@ impl Memories {
     pub fn delete_memory(&self, id: &str) -> Result<bool> {
         let Some(memory) = self.k.db.memory(id)? else { return Ok(false) };
         self.k.db.delete_memory(id, now_ms())?;
-        let _ = self.k.changes.send(Change::Memory { team: memory.team });
+        let _ = self.k.changes.send(Change::Memory { project: memory.project });
         Ok(true)
     }
 
@@ -146,7 +146,7 @@ impl Memories {
     /// Put a version of a memory back: version `seq`, or with none the last version of a memory a
     /// consolidation took out. It keeps who wrote it; the memory as it is now is kept as a version.
     /// `None` when there is no such version.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_history
+    // @project-doc docs/domains/20261123-project_memory.md#memory_history
     pub fn restore_memory(&self, id: &str, seq: Option<i64>) -> Result<Option<Memory>> {
         let earlier = self.k.db.memory_revisions(id)?;
         let from = match seq {
@@ -157,7 +157,7 @@ impl Memories {
         let Some(from) = from.filter(|r| r.change != MemoryChange::UserDeleted) else { return Ok(None) };
         let by = ChangeBy { change: MemoryChange::Restored, changed_in: None, reason: "", into_id: None };
         self.k.db.restore_memory(&from, &by, now_ms())?;
-        let _ = self.k.changes.send(Change::Memory { team: from.memory.team.clone() });
+        let _ = self.k.changes.send(Change::Memory { project: from.memory.project.clone() });
         self.k.db.memory(id)
     }
 }

@@ -1,9 +1,9 @@
-//! The steward: one agent of the person's own, apart from teams and chats. Sources the
+//! The steward: one agent of the person's own, apart from projects and chats. Sources the
 //! person turns on (a folder, the records of their Claude Code and Codex sessions, the
 //! notifications of chosen apps) are collected into items in Janus's database; the steward reads
 //! them through its tools, keeps what it learns about the person in their wiki (`wiki`: Markdown
 //! files they can change themselves), writes a daily brief, answers in its conversation and keeps
-//! the follow-ups the person can pass to a team (`follow_ups`), and tidies the folders the person
+//! the follow-ups the person can pass on (`follow_ups`), and tidies the folders the person
 //! lets it (`tidy`).
 //!
 //! The agent is the pi SDK in a Node.js sidecar (`sidecar`), with the model, endpoint and key the
@@ -49,13 +49,13 @@ pub mod connectors;
 mod corrections;
 mod follow_ups;
 pub(crate) mod held;
+mod projects;
 pub mod store;
 pub use follow_ups::{FollowUpMark, FollowUpSend};
 pub mod sidecar;
 mod sources;
+pub use projects::DraftSend;
 pub use sources::{NewSource, SourceEdit};
-mod teams;
-pub use teams::DraftSend;
 mod tidy;
 pub use tidy::RunTidyPlan;
 mod undo;
@@ -63,7 +63,7 @@ mod view;
 pub mod wechat;
 pub mod wiki;
 use crate::store::StewardDb;
-use crate::store::teams::StewardTeamsDb;
+use crate::store::projects::StewardProjectsDb;
 use crate::store::wechat::WechatDb;
 pub use agent::work::MessageAsk;
 use janus_kernel::records::RecordsDb;
@@ -166,7 +166,7 @@ wire_enum! {
     pub enum SourceKind {
         /// A folder the person chose: its files.
         Folder = "folder",
-        /// What the person said in Janus's own chats and team runs, and in the records Claude
+        /// What the person said in Janus's own chats and goal runs, and in the records Claude
         /// Code, Codex and Pi keep of their sessions.
         Sessions = "sessions",
         /// The notifications macOS delivered, of the apps the person picked.
@@ -210,34 +210,12 @@ impl TidyEvery {
 }
 
 wire_enum! {
-    /// What the steward may do with one of the person's teams. It sees every team whatever it
-    /// is set to; this says whether it may also draft for the team and move its runs on. A team
-    /// made from now on starts at `Ask` (`Steward::open_new_team`); one the person turned off, or that
-    /// was there before, is `Off` until they turn it on.
-    // @project-doc docs/domains/20261206-steward_teams.md#teams
-    pub enum TeamAccess {
-        /// Seen only: the steward drafts nothing for it and moves none of its runs on.
-        Off = "off",
-        /// It drafts goals for the team, each going once the person says so, and moves its runs on
-        /// as the person says (`teams::runs`).
-        Ask = "ask",
-    }
-}
-
-impl TeamAccess {
-    /// Whether the steward may draft for the team and move its runs on.
-    pub fn open(self) -> bool {
-        self == TeamAccess::Ask
-    }
-}
-
-wire_enum! {
     /// Which of Janus's own conversations a sessions source reads: what the person said there,
     /// from Janus's records rather than the agents' (those hold what Janus told the agents).
     pub enum JanusRecords {
         /// The chats (对话): the person's messages.
         Chats = "chats",
-        /// The goal runs (任务): each goal, and the person's messages to the team after it.
+        /// The goal runs (任务): each goal, and the person's messages after it.
         Runs = "runs",
     }
 }
@@ -299,8 +277,12 @@ pub struct Settings {
     /// settings that name its version, so a run never goes to one endpoint with the key saved
     /// for another. Empty for no key.
     pub key_version: String,
-    /// What it may do with each team, by team id; a team not listed is `Off`.
-    pub teams: std::collections::BTreeMap<String, TeamAccess>,
+    /// The projects it may start work in, by id: a goal for the project's team or a chat there,
+    /// drafted and sent once the person says so, and its goal runs moved on as the person says. It
+    /// sees every project whether or not it is here. One made from now on is put in
+    /// (`Steward::open_new_project`); one the person turned off, or that is gone, is not.
+    // @project-doc docs/domains/20261206-steward_projects.md#teams
+    pub projects: std::collections::BTreeSet<String>,
     /// Who else the person is (an address, a name), besides what their connected accounts say:
     /// what is theirs is told from what others said to them.
     pub me: Vec<String>,
@@ -313,11 +295,11 @@ pub struct Settings {
     /// Whether the conversation's agent may run commands as the person (`agent::shell`); on
     /// unless the person turns it off.
     pub shell: bool,
-    /// Whether chats and teams' sessions get 「关于你」 from the person's wiki page
-    /// (`Steward::about_you_now`); on unless the person turns it off. Each team can turn it off too.
+    /// Whether chats and goal runs' sessions get 「关于你」 from the person's wiki page
+    /// (`Steward::about_you_now`); on unless the person turns it off. Each project can turn it off too.
     pub about_you: bool,
     /// Whether the runs it did not dispatch are written into its conversation too, as team
-    /// messages: what they ask of the person and their failures (`teams::messages`); on unless the
+    /// messages: what they ask of the person and their failures (`projects::messages`); on unless the
     /// person turns it off.
     pub other_runs: bool,
 }
@@ -338,7 +320,7 @@ impl Default for Settings {
             organize_minutes: 30,
             revisit_at: DayMinute(3 * 60),
             key_version: String::new(),
-            teams: Default::default(),
+            projects: Default::default(),
             me: vec![],
             wiki_remote: None,
             library: true,
@@ -375,9 +357,9 @@ impl Settings {
         if self.name.is_empty() { "Janus" } else { &self.name }
     }
 
-    /// What it may do with team `id`.
-    pub fn team(&self, id: &str) -> TeamAccess {
-        self.teams.get(id).copied().unwrap_or(TeamAccess::Off)
+    /// Whether it may start work in project `id` and move its runs on.
+    pub fn open(&self, id: &str) -> bool {
+        self.projects.contains(id)
     }
 }
 
@@ -632,7 +614,7 @@ pub struct StewardState {
     pub(crate) wiki: Mutex<()>,
     /// How keeping the wiki in sync with the person's Git repository goes (`wiki::remote`).
     pub(crate) wiki_sync: wiki::remote::WikiSync,
-    /// Held while a goal goes to a team or a draft is decided, from the check to the record: a
+    /// Held while a goal is handed off or a draft is decided, from the check to the record: a
     /// draft sent and declined at once, or a follow-up sent twice, does one of them.
     pub(crate) dispatching: Mutex<()>,
     /// The night (its 03:00) whose revisit was last looked into: done, not needed, or failed, it
@@ -652,7 +634,7 @@ pub struct StewardState {
 /// What the steward asks of the parts beside it, each through its port
 /// (docs/decisions/20261219-ports_between_packages.md), wired by the composition root.
 pub struct StewardPorts {
-    /// Goal runs: what it dispatches to a team and what they deliver.
+    /// Goal runs: what it dispatches and what they deliver.
     pub runs: Arc<dyn janus_ports::GoalRuns>,
     /// Chats and Loops: the chats it opens, the Loops it looks at and wakes.
     pub solos: Arc<dyn janus_ports::SoloStarts>,
@@ -661,7 +643,7 @@ pub struct StewardPorts {
     /// What a record's view shows.
     pub views: Arc<dyn janus_ports::RecordViews>,
     /// What a consolidation kept of the person's corrections.
-    pub memory: Arc<dyn janus_ports::TeamMemory>,
+    pub memory: Arc<dyn janus_ports::ProjectMemory>,
 }
 
 /// The steward: what it is doing (`StewardState`), its clock and outside services
@@ -672,9 +654,9 @@ pub struct Steward {
     pub k: Arc<janus_kernel::Kernel>,
     /// The agents a draft or a chat is had with.
     pub agents: Arc<janus_agents::Agents>,
-    /// The resources, the employees and the teams.
+    /// The resources, the employees, the team presets and the projects.
     pub library: Arc<janus_library::Library>,
-    /// The session layer: the library's MCP router, the teams' runs and sessions.
+    /// The session layer: the library's MCP router, the runs' and chats' sessions.
     pub sessions: Arc<janus_session::Sessions>,
     /// Its clock and where its outside services are.
     pub cfg: StewardConfig,
@@ -744,8 +726,8 @@ impl From<DayMinute> for u16 {
     }
 }
 
-/// What `PUT /api/steward/settings` changes: each field given, the others stay. `teams` maps
-/// team ids to what it may do there, the ones named changed; an empty `key` removes it.
+/// What `PUT /api/steward/settings` changes: each field given, the others stay. `projects`
+/// maps project ids to whether it may start work there, the ones named changed; an empty `key` removes it.
 /// No `Debug`: it may carry the key.
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -765,7 +747,7 @@ pub struct SettingsAsk {
     pub about_you: Option<bool>,
     pub other_runs: Option<bool>,
     #[serde(default)]
-    pub teams: std::collections::BTreeMap<String, TeamAccess>,
+    pub projects: std::collections::BTreeMap<String, bool>,
     pub key: Option<String>,
 }
 
@@ -775,7 +757,7 @@ pub struct ConsentAsk {
     pub agree: bool,
 }
 
-/// Hears when a goal run the steward dispatched changes or goes: its teams page lists how each
+/// Hears when a goal run the steward dispatched changes or goes: its handoffs page lists how each
 /// stands, so the steward's view changes too. A consolidation delivered may leave a follow-up
 /// (`note_consolidation_follow_up`, in the background), and one undone takes it back.
 impl Listener for Steward {
@@ -812,9 +794,13 @@ impl Listener for Steward {
                 app.k.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
             Happened::Gone(row) => row.origin == RunOrigin::Steward,
-            // A team made since: the steward may draft for it, as for the teams already open.
-            Happened::TeamMade(id) => {
-                app.open_new_team(id);
+            // A project made since: the steward may start work in it until the person turns it off.
+            Happened::ProjectMade(id) => {
+                app.open_new_project(id);
+                false
+            }
+            Happened::ProjectGone(id) => {
+                app.forget_project(id);
                 false
             }
             // A library item changed or went: its server stops, and runs as it is now next time.
@@ -933,7 +919,7 @@ impl Steward {
                 .filter(|m| Settings::revisit_choices().any(|c| c == *m))
                 .context("回看时间只能选整点，写成 HH:00，例如 03:00")?;
         }
-        let teams_off = self.set_steward_teams(&mut s, &ask.teams)?;
+        let turned_off = self.set_steward_projects(&mut s, &ask.projects)?;
         self.save_steward_key(&mut s, ask.key.as_deref())?;
         // What the change sets off, now that it is saved.
         if before.brief_wechat && !s.brief_wechat {
@@ -953,8 +939,8 @@ impl Steward {
             // stopped all the same.
             *self.state.organized.lock().unwrap() = Some(now_ms());
         }
-        for id in &teams_off {
-            // Its drafts do not go, nor come back if the team is turned on again.
+        for id in &turned_off {
+            // Its drafts do not go, nor come back if the project is turned on again.
             self.k.db.decline_drafts_of(id, now_ms())?;
         }
         drop(acting);

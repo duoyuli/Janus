@@ -4,6 +4,7 @@
 use super::*;
 use crate::chat::NewChat;
 use crate::testkit::{chat, new_loop, restart};
+use janus_model::who::One;
 use janus_session::action::{ActionReply, Refused};
 
 /// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
@@ -109,7 +110,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_message_does_not_title_a_chat() {
     let h = harness("chat-title", &[("lead", false), ("m1", true)], json!({}));
-    let id = h.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     let r = h.solos.solo(&id).unwrap();
     let bad = json!({ "type": "message", "member": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
     assert!(h.solos.solo_action(&r, &action_of(bad)).is_err());
@@ -308,7 +309,7 @@ async fn an_agents_notice_is_on_record() {
 async fn a_first_message_that_cannot_go_leaves_the_chat_and_says_so() {
     let h = harness("chat-unsent", &[("lead", false), ("m1", true)], json!({}));
     let req = NewChat {
-        employee: "m1".into(),
+        who: One::Employee("m1".into()),
         text: "看看这张图".into(),
         images: vec![json!({ "data": "not base64!", "name": "a.png" })],
         ..NewChat::default()
@@ -350,7 +351,7 @@ fn refused_with(r: Result<ActionReply, Refused>) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_keeps_the_title_the_person_gives_it() {
     let h = harness("chat-rename", &[("lead", false), ("m1", true)], json!({}));
-    let id = h.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     assert!(matches!(rename(&h, &id, "  周报草稿 \n").await, Ok(ActionReply::Done)));
     assert_eq!(title(&h, &id), "周报草稿");
     let renamed = |h: &Harness| -> Vec<Value> {

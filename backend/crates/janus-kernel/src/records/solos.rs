@@ -24,7 +24,7 @@ pub trait SolosDb {
     /// it was cleared.
     fn clear_solo_title_unless_renamed(&self, id: &str) -> Result<bool>;
 
-    /// Its directory changed (a Loop's session follows its team).
+    /// Its directory changed (a Loop's session follows its project).
     fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()>;
 
     /// Solos a previous process left open: their sessions ended with it.

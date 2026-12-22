@@ -235,7 +235,7 @@ async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes(
 
     let carried = h
         .runs
-        .create_run(NewRun { goal: "带上改动".into(), team: "ws".into(), carry: true, ..Default::default() })
+        .create_run(NewRun { goal: "带上改动".into(), project: "ws".into(), carry: true, ..Default::default() })
         .await
         .unwrap();
     wait_until(&h.runs, &carried, "created", |e| has(e, "run.created")).await;
@@ -271,7 +271,7 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
     for _ in 0..2 {
         let bad = NewRun {
             goal: "带一张坏图".into(),
-            team: "ws".into(),
+            project: "ws".into(),
             images: vec![json!({ "data": "not base64!", "name": "x.png" })],
             ..Default::default()
         };

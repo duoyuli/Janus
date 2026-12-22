@@ -1,6 +1,6 @@
 //! What a goal run brought to the person's branch: each merge-back it recorded (`run.merged` at a
 //! delivery, `run.accepted` when the person accepted), the commit message of what it left
-//! uncommitted, and the runs a commit message names. The team memory's consolidation reads them to
+//! uncommitted, and the runs a commit message names. The project memory's consolidation reads them to
 //! tell Janus's commits from the person's.
 
 use serde_json::Value;
@@ -63,7 +63,7 @@ pub fn runs_named(message: &str) -> Vec<&str> {
 }
 
 /// A delivery (`run.delivered` `data`) as one text for an agent that reads it later (the lead
-/// reopened, a Loop, the team memory's consolidation, the steward): the conclusion, the report and
+/// reopened, a Loop, the project memory's consolidation, the steward): the conclusion, the report and
 /// where the result is.
 pub fn delivery_text(d: &Value) -> String {
     let mut parts: Vec<&str> = vec![];

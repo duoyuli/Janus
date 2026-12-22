@@ -5,7 +5,7 @@
 //! up as the app's setup sheet leaves it. Always compiled, used only by tests
 //! (`testkit_is_used_only_by_tests`).
 
-use crate::store::teams::{TEAM_MESSAGE, TeamMessage, team_message_of};
+use crate::store::projects::{TEAM_MESSAGE, TeamMessage, team_message_of};
 use crate::wiki::about_you::WikiAboutYou;
 use crate::{Settings, Source, Steward, StewardConfig, StewardPorts};
 use anyhow::{Result, bail};
@@ -25,7 +25,7 @@ use janus_model::record::glance::RecordGlance;
 use janus_model::record::status::RunOrigin;
 use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
-use janus_model::run::origin::Origin;
+use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
 use janus_model::session::message::LastSaid;
 use janus_model::tools::Tools;
@@ -179,16 +179,16 @@ pub async fn idle(steward: &Steward) {
 }
 
 /// What the parts beside the steward answer, when nothing does: no goal run, no chat or Loop, no
-/// record to ask about or act on, no view, no team memory; and to the session layer, no record a
+/// record to ask about or act on, no view, no project memory; and to the session layer, no record a
 /// retraction reads.
 struct Nothing;
 
 impl janus_ports::GoalRuns for Nothing {
-    fn enqueue<'a>(&'a self, _: &'a str, _: &'a str, _: Origin) -> Boxed<'a, Result<String>> {
+    fn enqueue(&self, _: NewGoal) -> Boxed<'_, Result<String>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 
-    fn enqueue_now(&self, _: &str, _: &str, _: &str, _: &[Value], _: Origin) -> Result<()> {
+    fn enqueue_now(&self, _: &str, _: NewGoal) -> Result<()> {
         bail!("no goal runs in this test")
     }
 
@@ -285,7 +285,7 @@ impl janus_ports::RecordViews for Nothing {
     fn keep_only(&self, _: &HashSet<String>) {}
 }
 
-impl janus_ports::TeamMemory for Nothing {
+impl janus_ports::ProjectMemory for Nothing {
     fn note(&self, _: &str, _: Lang) -> String {
         String::new()
     }

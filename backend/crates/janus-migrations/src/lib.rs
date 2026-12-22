@@ -812,6 +812,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "手机访问整个去掉：删掉它的开关（设置种类 phone_access），以及已配对设备的文件（Janus home 里的 data/secrets/devices/）",
         steps: &[Step::Home(steps::settings::phone_access_is_gone)],
     },
+    Migration {
+        version: 132,
+        name: "团队拆成项目和团队预设：文件夹、共享资料和记忆归项目（沿用团队的 id），成员归预设；同一个文件夹的几个团队合成一个项目；在文件夹里开的对话归到那个文件夹的项目，没有就建一个；任务、值班、对话、记忆和管家的记录都改记项目",
+        steps: &[Step::Custom(steps::projects::teams_become_projects_and_presets)],
+    },
 ];
 
 /// The data version this build reads and writes.

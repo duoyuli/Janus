@@ -1281,7 +1281,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     // A run's members (`members_for`).
     ("startable_team", "startable_members", false),
     ("bundle_team", "bundle_members", false),
-    // A team memory consolidation.
+    // A project memory consolidation.
     ("dream", "consolidation", false),
     ("Dream", "Consolidation", false),
     ("DREAM", "CONSOLIDATION", false),
@@ -1289,14 +1289,14 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("MAX_SLOTS", "MAX_CLONES", false),
     ("\"slots\"", "\"clones\"", false),
     // A chat's project.
-    ("chat_folders", "chat_projects", false),
+    ("chat_folders", "projects", false),
     ("/api/chats/folder", "/api/chats/project", false),
     ("ProjectFolder", "Project", false),
     // The steward's notifications source.
     ("steward_notice_cursors", "steward_notification_cursors", false),
     ("NoticeCursor", "NotificationCursor", false),
     ("collect_notices", "collect_notifications", false),
-    // A team's shared context; `brief` is the steward's.
+    // A project's shared context; `brief` is the steward's.
     ("/brief/draft", "/shared-context/draft", false),
     ("BRIEF_LIMIT", "SHARED_CONTEXT_LIMIT", false),
     ("briefStatus", "sharedContextStatus", false),
@@ -1317,12 +1317,12 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("role_prompt", "employeePrompt", false),
     ("data/roles", "data/employees", false),
     ("lead-role", "lead-employee", false),
-    // A team.
-    ("/api/workspaces", "/api/teams", false),
-    ("/api/runs/workspaces", "/api/runs/teams", false),
-    ("ConfigKind::Workspace", "ConfigKind::Team", false),
-    ("Workspace", "Team", true),
-    ("WorkspaceMember", "TeamMember", false),
+    // A project, and who does the work in it.
+    ("/api/workspaces", "/api/projects", false),
+    ("/api/runs/workspaces", "/api/runs/projects", false),
+    ("ConfigKind::Workspace", "ConfigKind::Project", false),
+    ("Workspace", "Project", true),
+    ("WorkspaceMember", "Seat", false),
     // An Agent, and a run's member where the code said agent.
     ("/api/connections", "/api/agents", false),
     ("/api/setup/connections", "/api/setup/agents", false),
@@ -1340,7 +1340,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("SessionKey::Task", "SessionKey::Subtask", false),
     ("\"task:", "\"subtask:", false),
     // The Mac app's own settings keys.
-    ("\"janus.ws\"", "\"janus.team\"", false),
+    ("\"janus.ws\"", "\"janus.project\"", false),
     // The Mac app's run page: the workbench and its inspector (a group is digital employees', a
     // board the shared board's), the session view every run draws (a chat is one kind of run),
     // the delivery, the new chat page, and their words on screen.
@@ -1434,7 +1434,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("\"mcp_router\"", "\"code_mode\"", false),
     // Routes under the resource they belong to.
     ("/api/stats/employees", "/api/employees/stats", false),
-    ("/api/inspect", "/api/teams/inspect", false),
+    ("/api/inspect", "/api/projects/inspect", false),
     ("/api/local-config", "/api/agents/local-config", false),
     // A run's events, states and the values they hold, named as the screens name them.
     ("\"risk.accepted\"", "\"run.accepted\"", false),

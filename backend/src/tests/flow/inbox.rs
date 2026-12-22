@@ -15,7 +15,7 @@ use janus_model::testkit::{Log, ev};
 use serde_json::{Value, json};
 
 fn snapshot() -> Value {
-    json!({ "members": [{ "id": "m1", "name": "实现者" }], "team": { "id": "w1", "name": "商城" } })
+    json!({ "members": [{ "id": "m1", "name": "实现者" }], "project": { "id": "w1", "name": "商城" } })
 }
 
 fn start() -> Log {
@@ -57,13 +57,13 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     let question = inbox.pending.iter().find(|e| e.kind.as_str() == "question").unwrap().key.clone();
     let approval = inbox.pending.iter().find(|e| e.kind.as_str() == "approval").unwrap().key.clone();
     assert_eq!(inbox.pending[0].key, "r2/interrupted", "newest first");
-    // The team's page folds them into one row per goal, in the same order.
-    let rows = &inbox.by_team["w1"];
+    // The project's page folds them into one row per goal, in the same order.
+    let rows = &inbox.by_project["w1"];
     assert_eq!(rows.iter().map(|w| (w.run.as_str(), w.entries.len())).collect::<Vec<_>>(), [("r2", 1), ("r1", 2)]);
     assert_eq!((rows[0].title.as_str(), rows[0].label.as_str()), ("修复", "已中断"));
     assert_eq!(rows[1].label, "2 件事");
     // The sidebar's number and each run's row are counted here too, for every client alike.
-    assert_eq!(inbox.team_counts["w1"], 3, "the team counts every entry of its rows");
+    assert_eq!(inbox.project_counts["w1"], 3, "the project counts every entry of its rows");
     let r1 = &inbox.by_run["r1"];
     assert_eq!((r1.count, r1.label.text.as_str(), r1.label.tone), (2, "2 件待处理", Tone::Amber));
     assert_eq!(inbox.by_run["r2"].count, 1);
@@ -78,7 +78,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     assert_eq!(keys(&inbox.pending), std::slice::from_ref(&approval));
     // What is put off or ignored is not counted.
     assert_eq!(inbox.by_run.keys().collect::<Vec<_>>(), ["r1"]);
-    assert_eq!((inbox.by_run["r1"].count, inbox.team_counts["w1"]), (1, 1));
+    assert_eq!((inbox.by_run["r1"].count, inbox.project_counts["w1"]), (1, 1));
     assert_eq!(keys(&inbox.later), std::slice::from_ref(&question));
     assert_eq!(inbox.next_wake, Some(now + 60_000));
     assert_eq!(inbox.later[0].snoozed_until, Some(now + 60_000));

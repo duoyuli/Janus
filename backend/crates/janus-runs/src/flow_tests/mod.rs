@@ -1,7 +1,7 @@
 //! Goal runs end to end against a scripted ACP agent (testdata/fake_acp.py), with goal runs
 //! alone behind them: each test drives one of the paths that used to leave a run stuck, and checks
 //! it either delivers or waits somewhere the person can act. What needs the rest of the service
-//! (the view of a record, the inbox, the lists, chats, Loops, team memory, the steward) is tested
+//! (the view of a record, the inbox, the lists, chats, Loops, project memory, the steward) is tested
 //! in the service's flow tests (`src/tests/flow/`).
 
 use crate::Runs;
@@ -229,7 +229,8 @@ async fn lead_resolves_failed_subtasks() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["unmet"], "T2": ["ok"], "T3": ["slow", "ok"], "T4": ["ok"] }),
     );
-    let run = h.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
@@ -535,7 +536,8 @@ async fn retry_revives_a_failed_subtask_and_its_dependent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_keeps_running_status() {
     let h = harness("pause", &[("lead", false), ("m1", false)], json!({}));
-    let run = h.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;

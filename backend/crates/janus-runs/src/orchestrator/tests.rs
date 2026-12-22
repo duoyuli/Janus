@@ -89,16 +89,16 @@ fn subtask_prompts_carry_the_shared_context() {
         verifies: None,
         continues: None,
     };
-    assert!(!subtask_prompt(&run, &def, "", &[], &[], None).contains("团队共享资料"));
+    assert!(!subtask_prompt(&run, &def, "", &[], &[], None).contains("项目共享资料"));
     run.shared_context = "目标用户是独立开发者".into();
     let p = subtask_prompt(&run, &def, "", &[], &[], None);
     assert!(p.starts_with("你的子任务 T1：t\n描述：d\n\n验收标准：\n- a"), "the subtask comes first: {p}");
-    assert!(p.ends_with("团队共享资料（用户维护；和子任务描述冲突时以描述为准）：\n目标用户是独立开发者"), "{p}");
+    assert!(p.ends_with("项目共享资料（用户维护；和子任务描述冲突时以描述为准）：\n目标用户是独立开发者"), "{p}");
     run.hub.lang = Lang::En;
     let p = subtask_prompt(&run, &def, "", &[], &[], None);
     assert!(
         p.starts_with("Your subtask T1: t")
-            && p.ends_with("Shared team context (kept by the user; your subtask's description wins where they conflict):\n目标用户是独立开发者"),
+            && p.ends_with("Shared project context (kept by the user; your subtask's description wins where they conflict):\n目标用户是独立开发者"),
         "{p}"
     );
 }
@@ -687,8 +687,8 @@ fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
 /// a cost ceiling from an older client is not kept any more.
 #[test]
 fn a_goal_with_an_unknown_field_is_refused() {
-    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "team": "w" })).is_ok());
-    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "team": "w", "maxCostUsd": 1 })).is_err());
+    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "project": "w" })).is_ok());
+    assert!(serde_json::from_value::<NewRun>(json!({ "goal": "g", "project": "w", "maxCostUsd": 1 })).is_err());
 }
 
 /// `wait` never holds longer than the lead's agent lets an MCP call last, whatever it is asked,

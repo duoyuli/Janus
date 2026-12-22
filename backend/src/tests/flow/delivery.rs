@@ -197,7 +197,7 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
 }
 
 /// Four decisions the lead hands the person one after another, each going on without the answer
-/// (issue #31): the inbox, the run's count and the team's count drop with each answer, the last two
+/// (issue #31): the inbox, the run's count and the project's count drop with each answer, the last two
 /// answered after delivery.
 #[tokio::test(flavor = "multi_thread")]
 async fn each_answered_decision_leaves_the_inbox() {
@@ -224,7 +224,7 @@ async fn each_answered_decision_leaves_the_inbox() {
         (
             asks,
             less(inbox["byRun"][&run]["count"].as_u64().unwrap_or(0)),
-            less(inbox["teamCounts"]["ws"].as_u64().unwrap_or(0)),
+            less(inbox["projectCounts"]["ws"].as_u64().unwrap_or(0)),
         )
     };
     assert_eq!(counts(&h), (4, 4, 4));
@@ -305,7 +305,7 @@ async fn decisions_answered_after_a_restart_leave_the_inbox() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The lead's questions on the person's inbox, and in the run's and the team's counts, less
+/// The lead's questions on the person's inbox, and in the run's and the project's counts, less
 /// everything else waiting there.
 fn lead_asks(app: &App, run: &str) -> (usize, u64, u64) {
     let inbox = serde_json::to_value(app.holding.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
@@ -316,7 +316,7 @@ fn lead_asks(app: &App, run: &str) -> (usize, u64, u64) {
     (
         asks,
         less(inbox["byRun"][run]["count"].as_u64().unwrap_or(0)),
-        less(inbox["teamCounts"]["ws"].as_u64().unwrap_or(0)),
+        less(inbox["projectCounts"]["ws"].as_u64().unwrap_or(0)),
     )
 }
 

@@ -1,5 +1,5 @@
 //! Goal runs as the other parts ask them (`janus_ports::GoalRuns`): a Loop and the steward queue a
-//! goal, a Loop and the team memory's consolidation read what a run delivered, a Loop passes news
+//! goal, a Loop and the project memory's consolidation read what a run delivered, a Loop passes news
 //! to the lead of a run it dispatched; and as holding asks them (`janus_ports::Holds`).
 
 use crate::Runs;
@@ -12,24 +12,20 @@ use janus_model::record::events::EventKind;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::merge::{MergeBack, delivery_text};
-use janus_model::run::origin::Origin;
+use janus_model::run::origin::NewGoal;
 use janus_model::run::status::SubtaskStatus;
 use janus_ports::{Boxed, GoalRuns, Holds};
 use janus_session::action::{RecordAction, Refused};
 use janus_session::{Deleted, Parked};
 use janus_session::{SendTo, Sender, Steer};
-use serde_json::Value;
 
 impl GoalRuns for Runs {
-    fn enqueue<'a>(&'a self, team: &'a str, goal: &'a str, origin: Origin) -> Boxed<'a, Result<String>> {
-        Box::pin(async move {
-            let me = self.me.upgrade().context("Janus is stopping")?;
-            me.enqueue(team, goal, &[], None, false, origin).await
-        })
+    fn enqueue(&self, goal: NewGoal) -> Boxed<'_, Result<String>> {
+        Box::pin(async move { self.me.upgrade().context("Janus is stopping")?.enqueue(goal).await })
     }
 
-    fn enqueue_now(&self, id: &str, team: &str, goal: &str, images: &[Value], origin: Origin) -> Result<()> {
-        Runs::enqueue_now(self, id, team, goal, images, origin)
+    fn enqueue_now(&self, id: &str, goal: NewGoal) -> Result<()> {
+        Runs::enqueue_now(self, id, goal)
     }
 
     /// Accepted since, the acceptance says where the result is, not the delivery's merge note (one

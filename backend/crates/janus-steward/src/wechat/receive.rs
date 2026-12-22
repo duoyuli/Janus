@@ -47,10 +47,10 @@ pub(super) enum Reply {
     Answer { said: Message, pictures: Vec<Media>, context: String, at: i64 },
     /// A file or video: say only words and pictures are read for now.
     NotText { context: String, at: i64 },
-    /// What row `id` of the outbox has to go (a brief, a team's note, an answer kept before a
+    /// What row `id` of the outbox has to go (a brief, a run's note, an answer kept before a
     /// restart), in `context` of the person's message sent at `at` (`brief`).
     Waiting { id: String, context: String, at: i64 },
-    /// The teams' notes of rows `ids`, which waited together: one message saying what they are.
+    /// The runs' notes of rows `ids`, which waited together: one message saying what they are.
     Digest { ids: Vec<String>, context: String, at: i64 },
 }
 
@@ -179,7 +179,7 @@ impl Steward {
                 None => Reply::NotText { context, at },
             });
         }
-        // The person wrote: their latest context is kept for the briefs and the teams' notes,
+        // The person wrote: their latest context is kept for the briefs and the runs' notes,
         // and what still waits goes before the answers.
         if let Some((context, at)) = latest {
             self.keep_wechat_context(conn, &context, at);
@@ -214,7 +214,7 @@ impl Steward {
                 }
                 Reply::Digest { ids, context, at } => {
                     if let Err(e) = self.send_wechat_digest(&conn, &ids, &context, at).await {
-                        janus_base::config::log(format!("微信：攒下的团队消息没发：{e:#}"));
+                        janus_base::config::log(format!("微信：攒下的任务消息没发：{e:#}"));
                     }
                 }
                 Reply::Answer { mut said, pictures, context, at } => {

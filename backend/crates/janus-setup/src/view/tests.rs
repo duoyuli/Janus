@@ -198,7 +198,7 @@ fn an_agent_says_how_a_chat_with_it_runs() {
         ),
         janus_agents::testkit::test_view("cc", "claude", AgentPhase::Unchecked, json!({ "name": "Claude Code" })),
     ];
-    let out = setup(agents, vec![], vec![], Zh);
+    let out = setup(agents, vec![], vec![], vec![], Zh);
     let (cx, cc) = (&out["agents"][0], &out["agents"][1]);
     assert_eq!((cx["permLabel"].as_str(), &cx["unavailable"]), (Some("Full access"), &Value::Null));
     assert_eq!(cc["unavailable"], "Agent「Claude Code」还没通过检查");

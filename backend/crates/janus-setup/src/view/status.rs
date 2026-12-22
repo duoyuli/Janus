@@ -95,17 +95,17 @@ fn left(
     agents: &[AgentView],
     employees: &[impl AsRef<Employee>],
     steward: &Value,
-    teams: usize,
+    projects: usize,
     lang: Lang,
 ) -> Vec<String> {
     let mut out = agents_left(agents, lang);
     out.extend(employees_left(employees, agents, lang));
     out.extend(steward_left(steward, lang));
-    if teams == 0 {
+    if projects == 0 {
         out.push(tr!(
             lang,
-            "还没有团队：请用户在 Janus 应用里新建，要选一个本机目录",
-            "No team yet: the person creates one in the Janus app, choosing a folder on this Mac"
+            "还没有项目：请用户在 Janus 应用里新建，要选一个本机目录",
+            "No project yet: the person creates one in the Janus app, choosing a folder on this Mac"
         ));
     }
     out
@@ -236,11 +236,11 @@ pub fn status(
     agents: Vec<AgentView>,
     employees: Vec<EmployeeView>,
     steward: &Value,
-    teams: usize,
+    projects: usize,
     lang: Lang,
 ) -> Value {
     let catalog = janus_agents::catalog::kinds();
-    let left = left(&agents, &employees, steward, teams, lang);
+    let left = left(&agents, &employees, steward, projects, lang);
     let listed: Vec<Value> = employees
         .iter()
         .map(|view| {
@@ -282,7 +282,7 @@ mod tests {
     /// Nothing set up lists every first step; each agent's own state, each employee that cannot
     /// work and each steward step add their line; all done leaves nothing.
     #[test]
-    fn what_is_left_follows_the_agents_employees_steward_and_teams() {
+    fn what_is_left_follows_the_agents_employees_steward_and_projects() {
         let agent = |id: &str, phase: &str| {
             let phase = AgentPhase::parse(phase).unwrap();
             let status = if phase == AgentPhase::Error { "error" } else { "unchecked" };
@@ -303,7 +303,7 @@ mod tests {
                 "No agent has passed its check yet: add one first",
                 "No digital employee can lead yet: bind one to Codex, Claude Code, OpenCode or Grok and let it lead",
                 "The Steward has no model yet: its API format, address, model and API key",
-                "No team yet: the person creates one in the Janus app, choosing a folder on this Mac",
+                "No project yet: the person creates one in the Janus app, choosing a folder on this Mac",
             ]
         );
 

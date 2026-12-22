@@ -2,7 +2,7 @@
 
 use super::*;
 use janus_steward::store::StewardDb;
-use janus_steward::store::teams::StewardTeamsDb;
+use janus_steward::store::projects::StewardProjectsDb;
 use janus_steward::store::wiki::WikiDb;
 
 /// Version 64: times of day become minutes; the empty brief time none, a text that names no
@@ -248,7 +248,7 @@ fn answers_keep_the_pages_given() {
     .unwrap();
     drop(conn);
     let (db, report) = janus_migrations::testkit::open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(106, 1), (112, 2), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(106, 1), (112, 2), (123, 4), (124, 2), (132, 2)]);
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
     drop(db);
     let conn = Connection::open(&path).unwrap();

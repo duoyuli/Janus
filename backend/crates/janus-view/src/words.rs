@@ -332,7 +332,7 @@ impl Words {
         janus_base::problem::agent::failed(raw, who, self.lang).unwrap_or_else(|| Problem::failure(raw, self.lang))
     }
 
-    /// What a finished consolidation of the team memory did, on its page.
+    /// What a finished consolidation of the project memory did, on its page.
     pub fn consolidated(&self, saved: i64, forgotten: i64, summary: &str) -> String {
         tr!(
             self.lang,

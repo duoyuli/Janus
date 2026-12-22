@@ -62,7 +62,7 @@ impl Runs {
         janus_model::run::ops::resumes_after(previous)?;
         let events = self.k.db.events(run_id, 0)?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
-        let mut members = snapshot.members.clone().context("这个任务还没有准备好团队")?;
+        let mut members = snapshot.members.clone().context("这个任务还没有准备好")?;
         for m in members.iter_mut() {
             // A conversation only needs the lead. A collaborator's runtime may have changed or
             // been removed since the run; its subtask will report that if new work uses it.
@@ -94,7 +94,7 @@ impl Runs {
             members,
             git: snapshot.git && !base_ref.is_empty(),
             base_ref,
-            shared_context: snapshot.team.as_ref().map(|t| t.shared_context.trim().to_string()).unwrap_or_default(),
+            shared_context: snapshot.project.as_ref().map(|t| t.shared_context.trim().to_string()).unwrap_or_default(),
             goal_images: snapshot.goal_images.clone(),
             lang: snapshot.language,
             last_seq: self.k.db.max_seq(run_id)?,

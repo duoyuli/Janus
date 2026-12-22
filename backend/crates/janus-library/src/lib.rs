@@ -7,8 +7,8 @@
 //! sessions get at launch; nothing is ever written into an agent's own configuration.
 //!
 //! The package also holds what a session is given besides the library: the digital employees
-//! (`employee`) and the teams they are members of (`team`). The service holds one `Library`, which
-//! keeps this part's state; the parts above reach the library, the employees and the teams through
+//! (`employee`) and the projects they are members of (`project`). The service holds one `Library`, which
+//! keeps this part's state; the parts above reach the library, the employees and the projects through
 //! it.
 
 use crate::store::LibraryDb;
@@ -18,11 +18,12 @@ mod deliver;
 pub mod employee;
 pub mod mcp;
 mod offers;
+pub mod preset;
+pub mod project;
 pub mod shape;
 pub mod skill;
 mod sources;
 pub mod store;
-pub mod team;
 pub mod testkit;
 pub mod view;
 
@@ -44,7 +45,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// The library, the digital employees and the teams, as the service holds them: the kernel and
+/// The library, the digital employees and the projects, as the service holds them: the kernel and
 /// the agents they stand on, and the library's state.
 pub struct Library {
     pub k: Arc<Kernel>,

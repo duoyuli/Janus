@@ -63,15 +63,15 @@ async fn a_run_that_never_got_set_up_queues_again() {
     restarted.sessions.recover().unwrap();
     assert_eq!(status(&restarted, &first), "interrupted");
     assert_eq!(status(&restarted, &second), "queued", "back on the queue, not interrupted");
-    // Its team's agent cannot run now: it fails to start, and stays failed. Broken before
+    // Its project's agent cannot run now: it fails to start, and stays failed. Broken before
     // continuing, whose own pump may take the run off the queue at once: broken after, the run
     // sometimes started with the agent that still worked and never failed.
     let mut agent = restarted.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     agent["commandPath"] = json!("/nonexistent/claude-acp");
     restarted.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
-    let mut ws = restarted.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    let mut ws = restarted.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
     ws["path"] = json!(h.dir.join("gone").to_string_lossy());
-    restarted.k.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
+    restarted.k.db.put_config(ConfigKind::Project, "ws", &ws, now_ms()).unwrap();
     restarted.continue_after_restart();
     assert!(has(&events(&restarted, &second), "run.requeued"));
     restarted.pump();
@@ -80,9 +80,9 @@ async fn a_run_that_never_got_set_up_queues_again() {
         request_action(&restarted, &second, &req(json!({ "type": "message", "member": "lead", "text": "继续" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "nothing to talk to");
     // Continuing it puts it back on the queue.
-    let mut ws = restarted.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    let mut ws = restarted.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
     ws["path"] = json!(h.repo.canonicalize().unwrap().to_string_lossy());
-    restarted.k.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
+    restarted.k.db.put_config(ConfigKind::Project, "ws", &ws, now_ms()).unwrap();
     request_action(&restarted, &second, &req(json!({ "type": "resumeRun" })))
         .await
         .map_err(|e| format!("{e:?}"))

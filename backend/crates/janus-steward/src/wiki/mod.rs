@@ -904,7 +904,7 @@ impl Steward {
             "meta": meta,
             "aliases": p.parsed.aliases,
             "private": p.parsed.private,
-            // On the person's own page: what chats and teams get of it (「关于你」).
+            // On the person's own page: what chats and runs get of it (「关于你」).
             "aboutYou": (p.kind == PageKind::Me && !p.parsed.private).then(|| self.about_you_line(l)),
             "path": store.file(&path)?.to_string_lossy(),
             "text": p.text,

@@ -5,7 +5,7 @@
 /// The default employees, two files each in `employees/`: `<id>.md` with the metadata in a `---`
 /// header and the employee's instructions as the body, and `<id>.png`, its picture (256×256). They
 /// are built into Janus, in this order: the 产品研发 group, a lead and the specialists (research
-/// and market, PRD, engineering, QA) a default team starts with, each named after the Chinese
+/// and market, PRD, engineering, QA) a default project starts with, each named after the Chinese
 /// entrepreneur it stands for; then the 对话 group, 老友 to talk something through with in a chat
 /// and 招聘顾问, who designs digital employees in one.
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees

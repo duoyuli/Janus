@@ -23,7 +23,7 @@ use janus_model::record::Actor;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
-use janus_model::run::origin::Origin;
+use janus_model::run::origin::NewGoal;
 use janus_ports::Boxed;
 use janus_session::SessionsConfig;
 use janus_session::testkit::flow::action_of;
@@ -81,11 +81,11 @@ pub fn solos_with(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Solos> {
 struct Nothing;
 
 impl janus_ports::GoalRuns for Nothing {
-    fn enqueue<'a>(&'a self, _: &'a str, _: &'a str, _: Origin) -> Boxed<'a, Result<String>> {
+    fn enqueue(&self, _: NewGoal) -> Boxed<'_, Result<String>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
 
-    fn enqueue_now(&self, _: &str, _: &str, _: &str, _: &[Value], _: Origin) -> Result<()> {
+    fn enqueue_now(&self, _: &str, _: NewGoal) -> Result<()> {
         bail!("no goal runs in this test")
     }
 
@@ -143,8 +143,8 @@ pub fn with_loop_clock<T>(solos: &Solos, id: &str, f: impl FnOnce(bool) -> T) ->
     f(timers.get(id).is_some_and(|t| t.wake.is_some()))
 }
 
-/// A memory of `team` the lead of no run in particular wrote, put straight into `db`.
-pub fn write_memory(db: &Db, team: &str, id: &str, title: &str) {
+/// A memory of `project` the lead of no run in particular wrote, put straight into `db`.
+pub fn write_memory(db: &Db, project: &str, id: &str, title: &str) {
     let write = MemoryWrite {
         kind: MemoryKind::Fact,
         title,
@@ -157,7 +157,7 @@ pub fn write_memory(db: &Db, team: &str, id: &str, title: &str) {
         who: Actor::Lead,
         author: "负责人",
     };
-    db.insert_memory(id, team, &write, now_ms()).unwrap();
+    db.insert_memory(id, project, &write, now_ms()).unwrap();
 }
 
 /// What a session passes `remember` to keep a how-to titled `title`.
@@ -167,7 +167,10 @@ pub fn remember(title: &str) -> Value {
 
 /// Start a chat with `employee` and send it `text` once its session is open, as the app does.
 pub async fn chat(solos: &Arc<Solos>, employee: &str, text: &str) -> String {
-    let id = solos.create_chat(NewChat { employee: employee.into(), ..NewChat::default() }).await.unwrap();
+    let id = solos
+        .create_chat(NewChat { who: janus_model::who::One::Employee(employee.into()), ..NewChat::default() })
+        .await
+        .unwrap();
     let message = json!({ "type": "message", "member": "lead", "text": text });
     solos.solo_action(&solos.solo(&id).unwrap(), &action_of(message)).unwrap();
     id
@@ -185,7 +188,7 @@ pub fn cron(expr: &str) -> Value {
     json!({ "cron": expr })
 }
 
-/// A Loop of team `ws` with `prompt` on `schedule`, waking right away if `wake_now`: its id and
+/// A Loop of project `ws` with `prompt` on `schedule`, waking right away if `wake_now`: its id and
 /// its session's.
 pub async fn new_loop(solos: &Arc<Solos>, prompt: &str, schedule: Value, wake_now: bool) -> (String, String) {
     let view =

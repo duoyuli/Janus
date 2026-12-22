@@ -32,17 +32,17 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What a Solo is: a conversation with one digital employee (or an Agent itself), a team
-    /// Loop's session, or a consolidation of a team's memory.
+    /// What a Solo is: a conversation with one digital employee (or an Agent itself), a project
+    /// Loop's session, or a consolidation of a project's memory.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     // @project-doc docs/domains/20261121-loops.md#loop_model
     pub enum SoloKind {
         /// One member, no goal: titled by the first message, in a directory of its own or the
         /// person's project.
         Chat = "chat",
-        /// The team's lead, in the team's directory, waking on a rhythm.
+        /// Someone on watch in the project's directory, waking on a rhythm.
         Loop = "loop",
-        /// The team's lead consolidating its memory, in a directory of its own, with the memory
+        /// The project's keeper consolidating its memory, in a directory of its own, with the memory
         /// tools only: one turn.
         Consolidation = "consolidation",
     }
@@ -166,7 +166,7 @@ impl SoloKind {
         match self {
             SoloKind::Chat => None,
             SoloKind::Loop => Some("向值班注入值班的工作方式"),
-            SoloKind::Consolidation => Some("向负责人注入整理团队记忆的做法"),
+            SoloKind::Consolidation => Some("向负责人注入整理项目记忆的做法"),
         }
     }
 
@@ -195,7 +195,7 @@ impl SoloKind {
     pub fn tools(self, propose_employees: bool) -> Tools {
         match self {
             // The artifacts, and proposing digital employees when its employee does. A chat
-            // belongs to no team, so it has no team memory.
+            // belongs to no project, so it has no project memory.
             SoloKind::Chat => {
                 Tools { own: propose_employees.then_some(Toolset::Proposer), memory: None, artifacts: true }
             }

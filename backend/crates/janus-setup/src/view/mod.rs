@@ -10,7 +10,9 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
 use janus_library::employee::{Employee, EmployeeView};
-use janus_library::team::Team;
+use janus_library::preset::Preset;
+use janus_library::project::Project;
+use janus_model::who::{One, Who};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -436,11 +438,25 @@ pub fn employee_draft(draft: &Value, agents: &[AgentView], lang: Lang) -> Value 
     })
 }
 
+/// A project with who its work goes to by default, looked up (`Library::crew`, `who_name`): the
+/// people, the lead first, none when the preset is gone.
+pub struct ProjectWho {
+    pub project: Project,
+    pub name: String,
+    pub people: Vec<One>,
+}
+
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
-/// cannot run, each team with what keeps it from running, the lead and members a new team
-/// starts with, the first steps still to take and the employee groups.
+/// cannot run, each project and team preset with what keeps its people from working, the lead and
+/// members a new team starts with, the first steps still to take and the employee groups.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
-pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Team>, lang: Lang) -> Value {
+pub fn setup(
+    agents: Vec<AgentView>,
+    employees: Vec<EmployeeView>,
+    projects: Vec<ProjectWho>,
+    presets: Vec<Preset>,
+    lang: Lang,
+) -> Value {
     let listed: Vec<SetupEmployee> = employees
         .iter()
         .map(|view| {
@@ -456,14 +472,31 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
             }
         })
         .collect();
-    let team_views: Vec<SetupTeam> = teams
+    let project_views: Vec<SetupProject> = projects
         .iter()
-        .map(|team| SetupTeam {
-            problems: readiness::problems(team, &employees, &agents, lang),
-            team_line: readiness::team_line(team, &employees, lang),
-            shared_context_status: readiness::shared_context_status(team, lang),
-            about_you_status: readiness::about_you_status(team, lang),
-            team,
+        .map(|p| SetupProject {
+            who_name: &p.name,
+            problems: readiness::problems(&p.people, &employees, &agents, lang),
+            shared_context_status: readiness::shared_context_status(&p.project, lang),
+            about_you_status: readiness::about_you_status(&p.project, lang),
+            project: &p.project,
+        })
+        .collect();
+    let preset_views: Vec<SetupPreset> = presets
+        .iter()
+        .map(|preset| {
+            let team = preset.team();
+            let people: Vec<One> = team.people().map(|s| s.who.clone()).collect();
+            SetupPreset {
+                line: readiness::team_line(&team, &employees, &agents, lang),
+                problems: readiness::problems(&people, &employees, &agents, lang),
+                used_by: projects
+                    .iter()
+                    .filter(|p| p.project.who == Who::Preset(preset.id.clone()))
+                    .map(|p| p.project.name.as_str())
+                    .collect(),
+                preset,
+            }
         })
         .collect();
     let kinds = janus_agents::catalog::kinds();
@@ -481,14 +514,13 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
         })
         .collect();
     json!({
-        "agents": agent_views, "employees": listed, "teams": team_views,
+        "agents": agent_views, "employees": listed, "projects": project_views, "presets": preset_views,
         "newTeam": readiness::new_team(&employees, &agents),
-        "getStarted": readiness::get_started(&agents, &employees, teams.len(), lang),
+        "getStarted": readiness::get_started(&agents, &employees, projects.len(), lang),
         "employeeGroups": janus_library::employee::groups::employee_groups(&employees, lang),
         "limits": {
-            "clones": janus_library::team::MAX_CLONES,
-            "leadClones": janus_library::team::LEAD_CLONES,
-            "sharedContext": janus_library::team::SHARED_CONTEXT_LIMIT,
+            "clones": janus_model::who::MAX_CLONES,
+            "sharedContext": janus_library::project::SHARED_CONTEXT_LIMIT,
         },
     })
 }
@@ -509,19 +541,32 @@ struct SetupEmployee<'a> {
     lines: EmployeeLines,
 }
 
-/// A team as `GET /api/setup` lists it: the record, what keeps it from running and its lines.
+/// A project as `GET /api/setup` lists it: the record, what its default is called, what keeps those
+/// people from working and its lines.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SetupTeam<'a> {
+struct SetupProject<'a> {
     #[serde(flatten)]
-    team: &'a Team,
+    project: &'a Project,
+    who_name: &'a str,
     problems: Vec<readiness::Problem>,
-    team_line: String,
     shared_context_status: String,
     about_you_status: String,
 }
 
-/// What the team editor shows about a folder (`GET /api/teams/inspect`): whether it exists, its
+/// A team preset as `GET /api/setup` lists it: the record, its people in a line, what keeps them
+/// from working, and the projects it is the default of.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupPreset<'a> {
+    #[serde(flatten)]
+    preset: &'a Preset,
+    line: String,
+    problems: Vec<readiness::Problem>,
+    used_by: Vec<&'a str>,
+}
+
+/// What the project editor shows about a folder (`GET /api/projects/inspect`): whether it exists, its
 /// Git branch and uncommitted changes, and that in a line (`text`) written in `lang`.
 pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
     if !path.is_dir() {

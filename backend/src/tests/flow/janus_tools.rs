@@ -1,7 +1,7 @@
 //! The `janus` server's tools as each session gets them: a goal's board (`janus_runs::board`)
 //! with the memory tools and the artifacts, a Solo's own (`janus_solos::tools`); what
 //! `initialize` says of them; and the languages they are described in. Goal runs serve their
-//! sessions' tools and the Solos theirs; a goal's list has the team memory's, which only the
+//! sessions' tools and the Solos theirs; a goal's list has the project memory's, which only the
 //! service puts beside it, so these are the service's tests.
 
 use crate::app::{App, test_app};
@@ -32,7 +32,7 @@ fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     }
 }
 
-/// An app to list the tools of: a goal's come with the team memory's, which it asks for.
+/// An app to list the tools of: a goal's come with the project memory's, which it asks for.
 fn app(name: &str) -> Arc<App> {
     test_app(&janus_base::testkit::scratch::dir(&format!("janus-tools-{name}")))
 }
@@ -200,7 +200,7 @@ fn each_caller_lists_its_own_tools_once() {
     assert_eq!(
         names(RecordKind::Solo(SoloKind::Chat), tools_of(RecordKind::Solo(SoloKind::Chat), &lead, true)),
         [&["list_employees", "propose_employees"][..], &artifacts].concat(),
-        "nor team memory"
+        "nor project memory"
     );
 }
 

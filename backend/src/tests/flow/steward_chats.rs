@@ -1,10 +1,10 @@
-//! The steward handing the person's asks off to a chat (docs/domains/20261206-steward_teams.md#chats):
+//! The steward handing the person's asks off to a chat (docs/domains/20261206-steward_projects.md#chats):
 //! drafted with who it is with and where it works, sent on the person's go as the first message of
 //! a chat the steward started; what each turn said written back into the steward's conversation by
 //! Janus, until the person speaks in the chat and takes it over. The steward is the stand-in
 //! sidecar (testdata/fake_pi.py), which calls the tools its prompt names (`call <tool> <args>`).
 
-use super::steward::{say, steward};
+use super::steward::{say, with_steward};
 use super::*;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::status::RunOrigin;
@@ -12,8 +12,8 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_steward::DraftSend;
 use janus_steward::store::MessageKind;
 use janus_steward::store::StewardDb;
-use janus_steward::store::teams::StewardTeamsDb;
-use janus_steward::store::teams::TeamMessageKind;
+use janus_steward::store::projects::StewardProjectsDb;
+use janus_steward::store::projects::TeamMessageKind;
 use janus_steward::store::wiki::WikiDb;
 use janus_steward::testkit::TestStewardDb;
 
@@ -45,24 +45,24 @@ fn chats(app: &App) -> Vec<janus_kernel::records::RecordRow> {
     app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap()
 }
 
-/// With no team open to it, the steward drafts a chat with the employee it names in a directory of
-/// the chat's own; sent, the chat is the steward's (marked so in the list), opens with the goal
+/// With no project open to it, the steward drafts a temporary chat with the employee it names, in a
+/// directory of the chat's own; sent, the chat is the steward's (marked so in the list), opens with the goal
 /// and the person's words, and each turn's last words come back numbered as Janus writes them, with
 /// the chat to open. Its words passed on are not the person's; once the person speaks in the chat
 /// themselves, it is theirs and nothing more comes back. A chat is not undone.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let h = harness("steward-chat", &[("lead", false), ("m1", true)], json!({}));
-    steward(&h, "off");
-    let ask = json!({ "goal": "调研 Safari 白屏的成因", "employee": "m1", "context": "用户上周提过这个" });
+    with_steward(&h, false);
+    let ask = json!({ "goal": "调研 Safari 白屏的成因", "who": "m1", "context": "用户上周提过这个" });
     let answer = say(&h.app, &format!("查查白屏\ncall dispatch {ask}")).await;
-    assert!(answer.contains("和 m1 开一个对话") && answer.contains("草稿 1"), "{answer}");
+    assert!(answer.contains("和 m1 开一个临时对话") && answer.contains("草稿 1"), "{answer}");
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-    let draft = &view["teams"]["drafts"][0];
+    let draft = &view["projects"]["drafts"][0];
     assert_eq!(draft["target"], "chat");
     assert_eq!(draft["to"], "和 m1 的对话");
-    assert_eq!(draft["chat"]["employee"], "m1");
-    assert_eq!(draft["chat"]["project"], "", "a directory of its own");
+    assert_eq!((&draft["who"], &draft["whoName"]), (&json!({ "employee": "m1" }), &json!("m1")));
+    assert_eq!((&draft["project"], &draft["projectName"]), (&json!(""), &json!("临时对话")), "in no project");
     assert!(chats(&h.app).is_empty(), "nothing starts before the person says so");
 
     let went = say(&h.app, "派1").await;
@@ -82,7 +82,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     assert_eq!(card["parts"]["solo"], id.as_str(), "{card}");
     assert_eq!(card["parts"]["open"], "打开对话");
     assert!(card["parts"]["run"].is_null(), "{card}");
-    assert_eq!(view["teams"]["dispatched"][0]["solo"], id.as_str());
+    assert_eq!(view["projects"]["dispatched"][0]["solo"], id.as_str());
 
     // Its words go into the chat, and are not the person taking it over.
     let tell = json!({ "run": id, "text": "顺便看看 iOS 上的情况" });
@@ -114,50 +114,117 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A chat the steward drafts works only where it may name: a directory of its own, a project the
-/// person chatted in, or the folder of a team open to it; any other folder is the person's to pick
-/// on the draft, and the chat then works there. With no one named, it is with the Agent the person
-/// chatted with last. A team's draft takes no folder.
+/// The project `other`, in a folder of its own beside `ws`, whose work goes to `m1`; the steward is
+/// not told of it, so it is turned off.
+fn other_project(h: &Harness) -> PathBuf {
+    let path = h.dir.join("elsewhere");
+    std::fs::create_dir_all(&path).unwrap();
+    let path = path.canonicalize().unwrap();
+    let mut project = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
+    (project["id"], project["name"], project["path"]) = (json!("other"), json!("别处"), json!(path));
+    project["who"] = json!({ "employee": "m1" });
+    h.app.k.db.put_config(ConfigKind::Project, "other", &project, now_ms()).unwrap();
+    path
+}
+
+/// The steward drafts only in a project turned on, or in none: with whom it names, else whom the
+/// project's work goes to, else (in none) the Agent the person chatted with last. A team needs a
+/// project.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
-    let h = harness("steward-chat-place", &[("lead", false), ("m1", true)], json!({}));
-    steward(&h, "ask");
-    let elsewhere = h.dir.join("elsewhere");
-    std::fs::create_dir_all(&elsewhere).unwrap();
-    let ask = json!({ "goal": "整理日志", "project": elsewhere });
-    let answer = say(&h.app, &format!("整理日志\ncall dispatch {ask}")).await;
-    assert!(answer.contains("不能让对话在这个文件夹里做"), "{answer}");
+async fn a_draft_names_a_project_turned_on_or_a_temporary_chat() {
+    let h = harness("steward-place", &[("lead", false), ("m1", true)], json!({}));
+    with_steward(&h, true);
+    other_project(&h);
+    let preset = json!({ "id": "p1", "name": "修理队", "lead": { "employee": "lead" },
+        "seats": [{ "employee": "lead" }, { "employee": "m1" }] });
+    h.app.k.db.put_config(ConfigKind::Preset, "p1", &preset, now_ms()).unwrap();
+    let ask = async |place: Value| {
+        let mut args = place;
+        args["goal"] = json!("整理日志");
+        say(&h.app, &format!("整理日志\ncall dispatch {args}")).await
+    };
+    let off = ask(json!({ "project": "别处" })).await;
+    assert!(off.contains("用户没有让你在「别处」项目里派活：你只能看"), "{off}");
+    let folder = ask(json!({ "project": h.dir.join("elsewhere") })).await;
+    assert!(folder.contains("没有叫「/") && folder.contains("的项目：用 list_projects 看有哪些"), "{folder}");
+    let nobody = ask(json!({ "project": "ws", "who": "没有这个人" })).await;
+    assert!(nobody.contains("没有叫「没有这个人」的"), "{nobody}");
+    let team = ask(json!({ "who": "修理队" })).await;
+    assert!(team.contains("临时对话只能和一个人：交给团队要选一个项目"), "{team}");
     assert!(h.app.k.db.drafts().unwrap().is_empty(), "nothing drafted");
 
-    // The team's folder, by its name; with the Agent itself, as no chat named another.
-    let ask = json!({ "goal": "整理日志", "project": "ws" });
-    let answer = say(&h.app, &format!("整理日志\ncall dispatch {ask}")).await;
-    assert!(answer.contains("和 Fake 开一个对话，在「ws」里做"), "{answer}");
-    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-    let projects = view["teams"]["projects"].to_string();
-    assert!(projects.contains("\"name\":\"ws\""), "{projects}");
-    let team = h.app.library.team("ws").unwrap();
-    let ask = json!({ "team": "ws", "goal": "修好白屏" });
-    say(&h.app, &format!("修白屏\ncall dispatch {ask}")).await;
+    for (place, drafted, project, who) in [
+        (json!({ "project": "ws", "who": "m1" }), "在「ws」项目里和 m1 开一个对话", "ws", json!({ "employee": "m1" })),
+        (
+            json!({ "project": "ws", "who": "修理队" }),
+            "已起草给「ws」项目的目标，由「修理队」做",
+            "ws",
+            json!({ "preset": "p1" }),
+        ),
+        (json!({}), "和 Fake 开一个临时对话", "", json!({ "agent": "fake" })),
+    ] {
+        let answer = ask(place).await;
+        assert!(answer.contains(drafted), "{answer}");
+        let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+        let draft = view["projects"]["drafts"].as_array().unwrap().iter().max_by_key(|d| d["code"].as_i64()).unwrap();
+        assert_eq!((draft["project"].as_str(), &draft["who"]), (Some(project), &who), "{draft}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
 
+/// On a draft the person picks the project (any of theirs, one closed to the steward too, or none)
+/// and who does it: a team's draft becomes a chat, a chat's a team's run. A pick that cannot be
+/// started is refused, and the draft waits as it was written.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_draft_goes_where_and_to_whom_the_person_picks() {
+    let h = harness("steward-pick", &[("lead", false), ("m1", true)], json!({}));
+    with_steward(&h, true);
+    let elsewhere = other_project(&h);
+    let ask = json!({ "project": "ws", "goal": "修好白屏" });
+    for _ in 0..3 {
+        say(&h.app, &format!("修白屏\ncall dispatch {ask}")).await;
+    }
     let drafts = h.app.k.db.drafts().unwrap();
-    let (chat, team_draft) = (&drafts[0], &drafts[1]);
-    let to_elsewhere = DraftSend { project: Some(elsewhere.display().to_string()), ..DraftSend::default() };
-    let refused = h.app.steward.send_steward_draft(&team_draft.id, to_elsewhere).unwrap_err();
-    assert!(refused.to_string().contains("团队"), "{refused}");
+    assert_eq!(drafts.len(), 3);
+    let send =
+        |i: usize, edit: Value| h.app.steward.send_steward_draft(&drafts[i].id, janus_steward::testkit::typed(edit));
+    let member = |row: &janus_kernel::records::RecordRow| row.snapshot["members"][0]["name"].clone();
 
-    // The person picks another folder and an employee on the draft.
-    let picked = DraftSend {
-        project: Some(elsewhere.display().to_string()),
-        employee: Some("m1".into()),
-        ..DraftSend::default()
-    };
-    h.app.steward.send_steward_draft(&chat.id, picked).unwrap();
-    let row = chats(&h.app).into_iter().next().expect("a chat started");
-    assert_eq!(row.workdir, elsewhere.canonicalize().unwrap().display().to_string(), "where the person picked");
-    let snapshot = serde_json::to_value(&row).unwrap()["snapshot"].clone();
-    assert_eq!(snapshot["members"][0]["employee"], "m1", "{snapshot}");
-    assert_ne!(team.path, row.workdir);
+    // A team has no work without a project; nor is work given in a project or to someone not there.
+    let refused = send(0, json!({ "project": "" })).unwrap_err();
+    assert!(refused.to_string().contains("临时对话只能和一个人"), "{refused}");
+    let refused = send(0, json!({ "project": elsewhere })).unwrap_err();
+    assert!(refused.to_string().contains("没有这个项目"), "{refused}");
+    assert!(send(0, json!({ "who": { "employee": "nope" } })).is_err());
+    let d = h.app.k.db.dispatch(&drafts[0].id).unwrap().unwrap();
+    assert_eq!(d.to, drafts[0].to, "still as it was written");
+    assert!(chats(&h.app).is_empty() && h.app.k.db.records(RecordKind::Goal).unwrap().is_empty());
+
+    // In a project closed to the steward, with one person: a chat there.
+    let chat = send(0, json!({ "project": "other", "who": { "employee": "m1" } })).unwrap()["run"].clone();
+    let row = h.app.k.db.record(chat.as_str().unwrap()).unwrap().unwrap();
+    assert_eq!((row.kind, row.workdir.as_str()), (RecordKind::Solo(SoloKind::Chat), elsewhere.to_str().unwrap()));
+    assert_eq!(member(&row), "m1");
+    // The steward hears of it, and only looks at it: the project is off.
+    let tell = json!({ "run": chat, "text": "快一点" });
+    let told = say(&h.app, &format!("快一点\ncall tell_run {tell}")).await;
+    assert!(told.contains("没有让你在「别处」项目里派活和推进：这个对话你只能看"), "{told}");
+
+    // In none: a temporary chat, in a directory of its own.
+    let chat = send(1, json!({ "project": "", "who": { "agent": "fake" } })).unwrap()["run"].clone();
+    let row = h.app.k.db.record(chat.as_str().unwrap()).unwrap().unwrap();
+    assert_eq!(row.kind, RecordKind::Solo(SoloKind::Chat));
+    let project = h.app.library.project("ws").unwrap();
+    assert!(row.workdir != project.path && row.workdir != elsewhere.to_str().unwrap(), "{}", row.workdir);
+    assert_eq!(member(&row), "Fake");
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    assert_eq!(view["projects"]["dispatched"][0]["to"], "和 Fake 的对话", "{}", view["projects"]["dispatched"]);
+
+    // The goal and the project alone: whom it was written for does it.
+    let run = send(2, json!({ "goal": "修好所有白屏", "project": "other" })).unwrap()["run"].clone();
+    let row = h.app.k.db.record(run.as_str().unwrap()).unwrap().unwrap();
+    assert_eq!((row.kind, &row.snapshot["project"]["id"]), (RecordKind::Goal, &json!("other")));
+    assert!(row.goal.starts_with("修好所有白屏\n\n用户的原话"), "{}", row.goal);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -166,10 +233,10 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
 /// that id and marks the draft sent, never starting a second.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_started_for_a_draft_is_never_started_again() {
-    use janus_steward::store::teams::DispatchState;
+    use janus_steward::store::projects::DispatchState;
     let h = harness("steward-chat-once", &[("lead", false), ("m1", true)], json!({}));
-    steward(&h, "off");
-    let ask = json!({ "goal": "整理发布说明", "employee": "m1" });
+    with_steward(&h, false);
+    let ask = json!({ "goal": "整理发布说明", "who": "m1" });
     say(&h.app, &format!("整理\ncall dispatch {ask}")).await;
     let draft = h.app.k.db.drafts().unwrap()[0].id.clone();
     h.app
@@ -201,22 +268,22 @@ async fn a_chat_started_for_a_draft_is_never_started_again() {
 /// A follow-up passed to a digital employee or an Agent starts a chat as a draft does: the
 /// steward's, its first message the goal the person read, what each turn says written back, listed
 /// on the handoffs page, and the follow-up showing the chat; once while the chat is there, again
-/// once it is deleted, to an Agent itself in a folder the person picked. Not to an employee or an
+/// once it is deleted, to an Agent itself in a project the person picked. Not to an employee or an
 /// Agent that is not there, nor once it is done; a chat that cannot start takes it all back.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     use janus_steward::store::activity::{ActivityData, DispatchedFrom, PassedTo};
     use janus_steward::store::wiki::FollowUpState;
     let h = harness("steward-follow-up-chat", &[("lead", false), ("m1", true)], json!({}));
-    steward(&h, "off");
+    with_steward(&h, false);
     let add = json!({ "text": "把发布说明整理好", "due": "2099-01-01" });
     say(&h.app, &format!("call add_follow_up {add}")).await;
     let id = h.app.k.db.follow_ups(0).unwrap()[0].id.clone();
     let send = |to: Value| h.app.steward.send_follow_up(&id, janus_steward::testkit::typed(to));
-    let refused = send(json!({ "to": "employee", "employee": "nope", "goal": "整理" })).unwrap_err();
-    assert!(refused.to_string().contains("没有这名数字员工"), "{refused}");
-    let refused = send(json!({ "to": "agent", "agent": "nope", "goal": "整理" })).unwrap_err();
-    assert!(refused.to_string().contains("没有这个 Agent"), "{refused}");
+    let refused = send(json!({ "who": { "employee": "nope" }, "goal": "整理" })).unwrap_err();
+    assert!(refused.to_string().contains("数字员工 nope 不存在"), "{refused}");
+    let refused = send(json!({ "who": { "agent": "nope" }, "goal": "整理" })).unwrap_err();
+    assert!(refused.to_string().contains("Agent nope 不存在"), "{refused}");
 
     // A chat that cannot start: the follow-up is as it was, and no dispatch is left.
     h.app
@@ -225,15 +292,15 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
         .conn()
         .execute_batch("CREATE TRIGGER no_chat BEFORE INSERT ON solos BEGIN SELECT RAISE(ABORT, 'disk full'); END")
         .unwrap();
-    assert!(send(json!({ "to": "employee", "employee": "m1", "goal": "整理发布说明" })).is_err());
+    assert!(send(json!({ "who": { "employee": "m1" }, "goal": "整理发布说明" })).is_err());
     h.app.k.db.conn().execute_batch("DROP TRIGGER no_chat").unwrap();
     assert!(h.app.k.db.follow_up(&id).unwrap().unwrap().sent.is_none(), "put back");
     assert!(h.app.k.db.dispatches(0).unwrap().is_empty(), "no dispatch left");
 
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-    assert_eq!(view["followUps"]["chat"]["ownFolder"], "新的空目录", "{}", view["followUps"]["chat"]);
-    assert!(view["followUps"]["chat"]["with"]["agent"].is_string(), "{}", view["followUps"]["chat"]);
-    let sent = send(json!({ "to": "employee", "employee": "m1", "goal": "整理发布说明" })).unwrap();
+    assert_eq!(view["followUps"]["temporaryWho"], json!({ "agent": "fake" }), "{}", view["followUps"]);
+    assert_eq!(view["projects"]["temporary"], "临时对话");
+    let sent = send(json!({ "who": { "employee": "m1" }, "goal": "整理发布说明" })).unwrap();
     let chat = sent["run"].as_str().unwrap().to_string();
     let row = h.app.k.db.record(&chat).unwrap().expect("a chat started");
     assert_eq!(row.kind, RecordKind::Solo(SoloKind::Chat));
@@ -241,8 +308,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     wait_until(&h.app, &chat, "the chat's first reply", |e| replied(e, "整理发布说明")).await;
     let first = events(&h.app, &chat).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     assert_eq!(first.text, "整理发布说明", "the goal the person read, as it is");
-    let again =
-        send(json!({ "to": "agent", "agent": row.snapshot["members"][0]["agent"], "goal": "再来" })).unwrap_err();
+    let again = send(json!({ "goal": "再来" })).unwrap_err();
     assert!(again.to_string().contains("已经交出去了"), "{again}");
     assert_eq!(chats(&h.app).len(), 1, "once");
 
@@ -256,7 +322,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     );
     assert!(f["sent"]["run"].is_null() && !f["sent"]["line"].as_str().unwrap().is_empty(), "{f}");
     assert_eq!(f["sendable"], false);
-    let listed = &view["teams"]["dispatched"][0];
+    let listed = &view["projects"]["dispatched"][0];
     assert_eq!((&listed["solo"], &listed["via"]), (&json!(chat), &json!("跟进")), "{listed}");
     let log = h.app.k.db.activity(20).unwrap();
     let went = log.iter().find_map(|a| match &a.data {
@@ -266,25 +332,20 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     let went = went.expect("logged");
     assert_eq!((went.from, went.to), (DispatchedFrom::FollowUp(id.clone()), PassedTo::Chat { with: "m1".into() }));
 
-    // The chat deleted, it goes again: to the Agent itself, in the folder the person picked.
-    let agent = row.snapshot["members"][0]["agent"].as_str().unwrap().to_string();
+    // The chat deleted, it goes again: to the Agent itself, in the project the person picked, which
+    // is closed to the steward.
     h.app.holding.delete_record(&chat).await.unwrap();
-    let folder = h.dir.join("notes");
-    std::fs::create_dir_all(&folder).unwrap();
-    let to = json!({ "to": "agent", "agent": agent, "project": folder, "goal": "整理发布说明" });
+    let to = json!({ "who": { "agent": "fake" }, "project": "ws", "goal": "整理发布说明" });
     let again = send(to).unwrap()["run"].as_str().unwrap().to_string();
     let row = h.app.k.db.record(&again).unwrap().unwrap();
-    assert_eq!(row.workdir, folder.canonicalize().unwrap().display().to_string());
+    assert_eq!(row.workdir, h.app.library.project("ws").unwrap().path);
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-    assert_eq!(
-        view["followUps"]["open"][0]["sent"]["to"],
-        format!("和 {} 的对话", h.app.agents.agent(&agent).unwrap().name)
-    );
+    assert_eq!(view["followUps"]["open"][0]["sent"]["to"], "和 Fake 的对话");
 
     // Done, it does not go.
     h.app.steward.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();
     h.app.holding.delete_record(&again).await.unwrap();
-    let done = send(json!({ "to": "employee", "employee": "m1", "goal": "整理" })).unwrap_err();
+    let done = send(json!({ "who": { "employee": "m1" }, "goal": "整理" })).unwrap_err();
     assert!(done.to_string().contains("已经处理过了"), "{done}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -303,7 +364,7 @@ async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
         standing: Standing::Open,
         created_at: janus_base::util::now_ms(),
         by: NotedBy::Consolidation { consolidation: id.into(), detail: "整理补上的".into() },
-        team: Some("ws".into()),
+        project: Some("ws".into()),
         page: None,
         sent: None,
     };
@@ -313,7 +374,7 @@ async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
     let kept = h.app.k.db.follow_up("t1").unwrap().unwrap();
     assert_eq!(kept.by, NotedBy::Consolidation { consolidation: "t1".into(), detail: "整理补上的".into() });
 
-    let to = json!({ "to": "employee", "employee": "m1", "goal": "补上发布流程的记忆" });
+    let to = json!({ "who": { "employee": "m1" }, "goal": "补上发布流程的记忆" });
     let chat = h.app.steward.send_follow_up("t1", janus_steward::testkit::typed(to)).unwrap()["run"]
         .as_str()
         .unwrap()

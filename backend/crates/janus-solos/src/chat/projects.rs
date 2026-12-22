@@ -1,56 +1,21 @@
-//! The projects a new chat can work in: the ones offered, and what the page says of the one picked.
+//! What the page says of the project a new chat would work in.
 
 use super::*;
-use janus_kernel::records::chats::ChatsDb;
 use janus_model::record::{RecordKind, SoloKind};
 
-/// A project as the new-chat page offers it: where it is and what it is called (the
-/// team's name when a team works in it).
-#[derive(Serialize)]
-pub struct Project {
-    pub path: String,
-    pub name: String,
-}
-
-/// What the new-chat page says under a project the person picked
-/// (`GET /api/chats/project`): that the chat edits it in place, and its Git state; and a warning
+/// What the page says under the project a chat would work in (`GET /api/chats/project`): that the chat edits it in place, and its Git state; and a warning
 /// for each run already at work in it.
 #[derive(Serialize)]
 pub struct ProjectNote {
-    #[serde(flatten)]
-    pub project: Project,
     pub line: String,
     pub warnings: Vec<String>,
 }
 
-/// How many projects the new-chat page offers.
-const OFFERED_PROJECTS: usize = 6;
-
 impl Solos {
-    /// The projects the new-chat page offers, the ones chats were started in most recently
-    /// first, then the teams' folders; only those still there.
-    // @project-doc docs/domains/20261120-chats.md#chat_app
-    pub fn chat_projects(&self) -> Result<Vec<Project>> {
-        let teams = self.library.teams()?;
-        let recent = self.k.db.chat_projects(OFFERED_PROJECTS)?;
-        let mut seen = HashSet::new();
-        let projects = recent
-            .into_iter()
-            .chain(teams.iter().map(|team| team.path.clone()))
-            .filter(|p| seen.insert(p.clone()) && Path::new(p).is_dir())
-            .take(OFFERED_PROJECTS)
-            .map(|path| {
-                let name = teams.iter().find(|team| team.path == path).map(|team| team.name.clone());
-                Project { name: name.unwrap_or_else(|| janus_model::chat::project_name(Path::new(&path))), path }
-            })
-            .collect();
-        Ok(projects)
-    }
-
-    /// What a chat in project `typed` will do there (`ProjectNote`), for the person to see before
+    /// What a chat in project `id` will do there (`ProjectNote`), for the person to see before
     /// they start it.
-    pub async fn project_note(&self, typed: &str) -> Result<ProjectNote> {
-        let path = self.library.existing_folder(typed)?;
+    pub async fn project_note(&self, id: &str) -> Result<ProjectNote> {
+        let path = self.library.existing_folder(&self.library.project(id)?.path)?;
         let l = self.k.language();
         let mut line =
             vec![l.pick("直接在这个文件夹里改，不另建副本", "Works in this folder itself, no copy").to_string()];
@@ -82,10 +47,6 @@ impl Solos {
                 ),
             })
             .collect();
-        let teams = self.library.teams()?;
-        let path_text = path.to_string_lossy().into_owned();
-        let name = teams.iter().find(|team| team.path == path_text).map(|team| team.name.clone());
-        let project = Project { name: name.unwrap_or_else(|| janus_model::chat::project_name(&path)), path: path_text };
-        Ok(ProjectNote { project, line: line.join(" · "), warnings })
+        Ok(ProjectNote { line: line.join(" · "), warnings })
     }
 }

@@ -1,7 +1,7 @@
 # ADR：管家把事转交给对话
 
 - 状态：已采纳（accepted），记录于 2026-12-15。在 [ADR：管家把用户的事交给团队](20261204-steward_teams.md)和 [ADR：管家派活只起草](20261208-steward_drafts_only.md)之上，把「交出去」的去处从团队扩到对话；只起草、由用户确认、Janus 写回进展这几条不变。
-- 相关文档：[管家的跟进与团队：转交给对话](../domains/20261206-steward_teams.md#chats)、[安全边界：管家把事转交给对话](../operations/20261206-security_steward.md#steward_chats)。
+- 相关文档：[管家的跟进与团队：转交给对话](../domains/20261206-steward_projects.md#chats)、[安全边界：管家把事转交给对话](../operations/20261206-security_steward.md#steward_chats)。
 
 ## 背景
 

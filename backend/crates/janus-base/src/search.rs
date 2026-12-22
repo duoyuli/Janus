@@ -1,4 +1,4 @@
-//! Searching text by what a person or an agent types: team memory's `recall`, the steward's
+//! Searching text by what a person or an agent types: project memory's `recall`, the steward's
 //! `wiki_search` and `search_items` split text into the same terms and rank by the same rule, so
 //! a phrase that finds something in one finds it in the others.
 
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(fts_query("，"), None);
     }
 
-    /// The evaluation set: records like team memories and wiki items, and queries in Chinese and
+    /// The evaluation set: records like project memories and wiki items, and queries in Chinese and
     /// English each with the record it is after, which has to be among the first three found.
     #[test]
     fn evaluation_set_finds_what_each_query_is_after() {

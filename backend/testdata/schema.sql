@@ -51,7 +51,7 @@ CREATE TABLE verifications (
 );
 CREATE TABLE memories (
                id TEXT PRIMARY KEY,
-               team TEXT NOT NULL,
+               project TEXT NOT NULL,
                kind TEXT NOT NULL,
                title TEXT NOT NULL,
                hook TEXT NOT NULL,
@@ -65,7 +65,7 @@ CREATE TABLE memories (
 CREATE TABLE memory_revisions (
            seq INTEGER PRIMARY KEY,
            memory_id TEXT NOT NULL,
-           team TEXT NOT NULL,
+           project TEXT NOT NULL,
            kind TEXT NOT NULL,
            title TEXT NOT NULL,
            hook TEXT NOT NULL,
@@ -100,12 +100,12 @@ CREATE TABLE "steward_wechat" (
 CREATE TABLE "steward_wechat_seen" (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE "steward_dispatches" (
                      id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
-                     words TEXT NOT NULL, team TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL,
+                     words TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL,
                      state TEXT NOT NULL, code INTEGER, run_id TEXT,
-                     created_at INTEGER NOT NULL, decided_at INTEGER, target TEXT NOT NULL DEFAULT 'team', project TEXT NOT NULL DEFAULT '', employee TEXT NOT NULL DEFAULT '', agent TEXT NOT NULL DEFAULT '', chat_sends INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'message', follow_up TEXT NOT NULL DEFAULT '');
+                     created_at INTEGER NOT NULL, decided_at INTEGER, project TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', chat_sends INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'message', follow_up TEXT NOT NULL DEFAULT '');
 CREATE TABLE "steward_follow_ups" (
                  id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, closed_at INTEGER, created_at INTEGER NOT NULL,
-                 team TEXT, page TEXT, run_id TEXT, closed_why TEXT, reminded_due INTEGER, state TEXT NOT NULL DEFAULT 'open', source TEXT NOT NULL DEFAULT 'steward', sent_to TEXT, consolidation TEXT, detail TEXT NOT NULL DEFAULT '');
+                 project TEXT, page TEXT, run_id TEXT, closed_why TEXT, reminded_due INTEGER, state TEXT NOT NULL DEFAULT 'open', source TEXT NOT NULL DEFAULT 'steward', sent_to TEXT, consolidation TEXT, detail TEXT NOT NULL DEFAULT '');
 CREATE TABLE "steward_citations" (
                  id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL,
                  body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL);
@@ -190,8 +190,6 @@ CREATE INDEX steward_messages_at ON steward_messages (at);
 CREATE INDEX steward_suggestions_open ON steward_suggestions (state, created_at);
 CREATE INDEX steward_tidy_plans_open ON steward_tidy_plans (state, created_at);
 CREATE INDEX steward_skips_at ON steward_skips (at);
-CREATE INDEX memories_team ON memories (team, updated_at);
-CREATE INDEX memory_revisions_team ON memory_revisions (team, change);
 CREATE INDEX steward_wechat_outbox_kind ON steward_wechat_outbox (kind, outcome);
 CREATE INDEX steward_dispatches_run_id ON steward_dispatches (run_id);
 CREATE INDEX steward_activity_at ON steward_activity (at);
@@ -199,12 +197,14 @@ CREATE INDEX solos_listed ON solos (kind, created_at, id);
 CREATE INDEX events_type_ts ON events (type, ts);
 CREATE INDEX runs_listed ON runs (created_at, id);
 CREATE INDEX inbox_marks_run ON inbox_marks (run);
-CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), origin, dispatch_key)
-               WHERE dispatch_key IS NOT NULL;
 CREATE UNIQUE INDEX steward_follow_ups_consolidation
            ON steward_follow_ups (consolidation) WHERE consolidation IS NOT NULL;
 CREATE INDEX steward_team_messages_message ON steward_team_messages (message);
+CREATE UNIQUE INDEX runs_dispatch_key
+           ON runs (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
+CREATE INDEX memories_project ON memories (project, updated_at);
+CREATE INDEX memory_revisions_project ON memory_revisions (project, change);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 131;
+PRAGMA user_version = 132;
 COMMIT;

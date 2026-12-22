@@ -3,15 +3,15 @@
 
 use super::*;
 
-/// The team's shared context reaches the lead (subtasks: `subtask_prompts_carry_the_shared_context`), and the lines the lead
+/// The project's shared context reaches the lead (subtasks: `subtask_prompts_carry_the_shared_context`), and the lines the lead
 /// suggests for it with `remember` this round come back with the delivery, each once. A collaborator
 /// has no such field.
 #[tokio::test(flavor = "multi_thread")]
 async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     let h = harness("shared-context", &[("lead", false), ("m1", false)], json!({}));
-    let mut ws = h.app.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    let mut ws = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
     ws["sharedContext"] = json!("目标用户是独立开发者");
-    h.app.k.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Project, "ws", &ws, now_ms()).unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let memory = |title: &str, line: &str| json!({ "kind": "fact", "title": title, "hook": title, "body": title, "shared_context": line });
     for (title, line) in [
@@ -36,7 +36,7 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
         .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap_or("").to_string())
         .collect();
     assert!(
-        prompts.iter().any(|p| p.contains("团队共享资料") && p.contains("目标用户是独立开发者")),
+        prompts.iter().any(|p| p.contains("项目共享资料") && p.contains("目标用户是独立开发者")),
         "the lead sees it: {prompts:?}"
     );
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();

@@ -30,7 +30,7 @@ pub(crate) fn brief_delivery(d: WechatDelivery, l: Lang) -> Value {
     }
 }
 
-/// A team's note that went to WeChat with the others that waited, in one message.
+/// A run's note that went to WeChat with the others that waited, in one message.
 fn merged(l: Lang) -> String {
     tr!(l, "已和期间的其他消息合成一条发到微信", "Sent to WeChat in one message with the others that waited")
 }

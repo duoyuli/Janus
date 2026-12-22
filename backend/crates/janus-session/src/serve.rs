@@ -1,6 +1,6 @@
 //! How a kind of holder serves its sessions' MCP servers (`SessionServers`): goal runs and the
 //! Solos each serve theirs, at `/mcp/<owner>/…` (`janus`, `routed`), with the tools every holder's sessions
-//! share beside their own: the team memory's, which a part above asks through a `Caller`, and the
+//! share beside their own: the project memory's, which a part above asks through a `Caller`, and the
 //! artifacts' (`artifact_tool`). `tool_list` and `tool_instructions` put them in one order.
 
 use crate::Holder;
@@ -21,7 +21,7 @@ use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
 
-/// A session's holder as a `janus` tool every kind of holder offers sees it (the team memory's),
+/// A session's holder as a `janus` tool every kind of holder offers sees it (the project memory's),
 /// whatever its kind: a part that names neither kind is handed one (`Calling`).
 pub trait Caller: Sync {
     /// The holder's id, which names its log.
@@ -70,7 +70,7 @@ impl<H: Holder + Sync + ?Sized> Caller for Calling<'_, H> {
     }
 }
 
-/// Every tool a session with `tools` has (`tools/list`): its holder's own (`own`), then the team
+/// Every tool a session with `tools` has (`tools/list`): its holder's own (`own`), then the project
 /// memory's it may use (`memory`), then the artifacts, described in `lang`.
 pub fn tool_list(tools: Tools, own: Vec<Value>, memory: Vec<Value>, lang: Lang) -> Vec<Value> {
     let artifacts = ArtifactTool::ALL.iter().filter(|_| tools.artifacts).map(|t| t.definition(lang));

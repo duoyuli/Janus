@@ -122,7 +122,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         .runs
         .create_run(NewRun {
             goal: "受控预算".into(),
-            team: "ws".into(),
+            project: "ws".into(),
             token_reference: Some(1_000),
             ..Default::default()
         })

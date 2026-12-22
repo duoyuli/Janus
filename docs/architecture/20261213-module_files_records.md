@@ -1,6 +1,6 @@
 # 源码文件：会话、记录与各功能
 
-本文按文件列出编排器（`backend/`）中 ACP 与会话层、记录与持有者、Solo 与视图、目标 Run，以及对话、收件箱、团队记忆、值班和管家的职责。入口、基础机制、Agent、设置对象、资源库、用量和存储的文件见[源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)。目录的划分、编排器各部分的分层和基础模块见[模块与启动顺序](20261116-modules.md#modules)，由架构测试守住的规则见[由测试守住的规则](20261116-modules.md#enforced_rules)。
+本文按文件列出编排器（`backend/`）中 ACP 与会话层、记录与持有者、Solo 与视图、目标 Run，以及对话、收件箱、项目记忆、值班和管家的职责。入口、基础机制、Agent、设置对象、资源库、用量和存储的文件见[源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)。目录的划分、编排器各部分的分层和基础模块见[模块与启动顺序](20261116-modules.md#modules)，由架构测试守住的规则见[由测试守住的规则](20261116-modules.md#enforced_rules)。
 
 ## 导航
 
@@ -8,7 +8,7 @@
 - [记录、操作与持有者](#files_records)：找 `janus-model` 的 `record/`、`tools.rs`、`janus-session` 的 `action/` 和 `janus-holding` 包下某项职责在哪个文件时阅读。
 - [Solo 与视图](#files_solo_view)：找 `janus-solos` 包的 `solo/` 和 `janus-view` 包里某项职责在哪个文件时阅读。
 - [目标 Run](#files_goal_run)：找 `janus-runs` 包里某项职责在哪个文件时阅读。
-- [对话、收件箱、团队记忆、值班与管家](#files_features)：找 `janus-solos` 包的 `chat/`、`memory/`、`loops/`，`janus-holding` 包的 `inbox/`，以及 `janus-steward` 包下某项职责在哪个文件时阅读。
+- [对话、收件箱、项目记忆、值班与管家](#files_features)：找 `janus-solos` 包的 `chat/`、`memory/`、`loops/`，`janus-holding` 包的 `inbox/`，以及 `janus-steward` 包下某项职责在哪个文件时阅读。
 
 <a id="files_session"></a>
 ## ACP 与会话层
@@ -61,7 +61,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/turn.rs` | ACP 会话中的一轮提示：把更新转成事件，工具调用、斜杠命令和读过的 Skill 的记录 |
 | `backend/crates/janus-session/src/steering.rs` | 用户对进行中的一轮做的事：插话、打断、接管和交还、以当前结果完成，以及切换会话控制项 |
 | `backend/crates/janus-session/src/requests.rs` | Agent 在一轮中向客户端发的请求（权限请求、填写信息）：交给用户，按请求自己的格式回答，没人能处理时撤回 |
-| `backend/crates/janus-session/src/serve.rs` | 一种持有者怎样服务自己会话的 MCP 服务（`SessionServers`）：目标 Run 和 Solo 各自在 `/mcp/run/…`、`/mcp/solo/…` 下服务，路由的处理函数在这里（`janus`、`routed`）；各种持有者的会话都有的工具：团队记忆的经上层的 `Caller` 调用（`Calling` 把一个持有者交给它），Artifact 的在 `artifact_tool`；`tool_list`、`tool_instructions` 把自己的、记忆的和 Artifact 的工具排成一个顺序 |
+| `backend/crates/janus-session/src/serve.rs` | 一种持有者怎样服务自己会话的 MCP 服务（`SessionServers`）：目标 Run 和 Solo 各自在 `/mcp/run/…`、`/mcp/solo/…` 下服务，路由的处理函数在这里（`janus`、`routed`）；各种持有者的会话都有的工具：项目记忆的经上层的 `Caller` 调用（`Calling` 把一个持有者交给它），Artifact 的在 `artifact_tool`；`tool_list`、`tool_instructions` 把自己的、记忆的和 Artifact 的工具排成一个顺序 |
 | `backend/crates/janus-session/src/artifact_tool/mod.rs` | `janus` 服务上的 Artifact 工具（`ArtifactTool`：发布和改版、列出和读），目标 Run 的负责人和 Solo 的会话有（`Sessions::artifact_call`）；用户在页面上留下的评论和表单合成一条消息交给负责人或 Solo 的会话（`Sessions::artifact_comments`）。存储在 `janus-library` 的 `artifacts/`，页面的外壳在服务的 `api/artifacts.rs` |
 | `backend/crates/janus-session/src/recover.rs` | 重启后所有记录共有的恢复（`Sessions::recover`）：没做完的命令记为中断，撤回没人再等的请求；在目标 Run 和 Solo 各自恢复之后 |
 | `backend/crates/janus-session/src/records.rs` | 一轮提示进行时每 20 秒、结束时再一次读这个会话的会话记录（`agent_records`），记为 `session.usage`；读取位置在会话的多轮之间保留在 Run 的内存里 |
@@ -90,7 +90,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/record/ops.rs` | 用户对整条记录（目标 Run 或 Solo）能做的操作（`RecordOp`：暂停、继续、停止、立即开始、验收、从中断处继续、删除）、拒绝的原因（`Why`，各种类的原因实现 `Reason`，两种都有的是 `Common`）和给客户端的回答（`answers`）。现在能不能做由各种类自己的规则判断：目标 Run 在 `janus-model` 的 `run/ops.rs`（`GoalFacts::allowed`），Solo 在 `janus-model` 的 `solo/ops.rs`（`SoloFacts::allowed`），持有记录的一方按种类给出 `OpFacts`（`record/facts.rs`），交汇处按记录的属主问。执行操作时和给客户端的视图（`RecordView::actions`）用同一条规则，见 [Run 操作](../interfaces/20261206-http_api_runs.md#run_actions) |
 | `backend/crates/janus-holding/src/lib.rs` | 交汇处的服务对象 `Holding`：把目标 Run 和 Solo 一起交给用户，两边彼此不引用，交汇处也不点它们和视图的名，按记录的属主选一个经 `Holds` 问（在不在内存里、操作规则读到的事实、在干活的记录）；状态胶囊（`row_label`）；听总线：全局事件流、有人等座位时关掉 Run 和 Solo 里最闲的会话（`park_idlest`，关掉时记下的话 `parked_text` 在会话层的 `steer.rs`）。会话的 MCP 服务各自由目标 Run 和 Solo 服务 |
 | `backend/crates/janus-holding/src/dispatch.rs` | 用户的操作请求经会话层检查后，按属主交给目标 Run（`act_on_run`）或 Solo（`act_on_solo`） |
-| `backend/crates/janus-model/src/tools.rs` | 一个会话在 `janus` 服务上有哪些工具（`Tools`）：自己的一组工具 `Toolset`（负责人、协作者、值班、提议数字员工）、对团队记忆的权限 `MemoryAccess`、能否发布 Artifact；由目标的席位（`janus_runs::tools`）或 Solo 的种类（`SoloKind::tools`）给出。还有各组工具共用的提示（`read_hints`、`act_hints`、`remove_hints`）和负责人与值班共用的 `ask_user` 参数；视图读的调用记录是哪个 `janus` 工具的（`CalledTool`、`JanusTool`，记录名是 `janus.<工具名>`） |
+| `backend/crates/janus-model/src/tools.rs` | 一个会话在 `janus` 服务上有哪些工具（`Tools`）：自己的一组工具 `Toolset`（负责人、协作者、值班、提议数字员工）、对项目记忆的权限 `MemoryAccess`、能否发布 Artifact；由目标的席位（`janus_runs::tools`）或 Solo 的种类（`SoloKind::tools`）给出。还有各组工具共用的提示（`read_hints`、`act_hints`、`remove_hints`）和负责人与值班共用的 `ask_user` 参数；视图读的调用记录是哪个 `janus` 工具的（`CalledTool`、`JanusTool`，记录名是 `janus.<工具名>`） |
 | `backend/crates/janus-holding/src/lists.rs` | 列表的行（`Holding::listed`，所属团队按 `janus_session::team_of`，能不能删按操作规则）和有事在做的团队（`working_teams`） |
 | `backend/crates/janus-holding/src/store.rs` | 跨目标 Run 的查询（`HoldingDb`）：目标 Run 建在过哪些团队（`run_teams`，团队删了也能找回它的 Run） |
 | `backend/crates/janus-holding/src/api.rs` | 这部分的路由：列表、团队的列表、收件箱和它的标记、删除 Agent（`routes()`），以及记录页的读取、操作、删除和导出（`record_pages()`，由服务挂在 `/api/runs`、`/api/solos` 两个前缀下）；操作在自己的任务里跑完，客户端中途断开也不丢（`detached`） |
@@ -101,9 +101,9 @@ ACP 客户端和会话层的文件分成两张表。
 
 | 文件 | 职责 |
 | --- | --- |
-| `backend/crates/janus-solos/src/lib.rs` | Solo 的服务对象 `Solos`（叶子包 `janus-solos`）：持有内存里的 Solo、按种类的 `KindHooks`、值班的时钟、整理的先后、提议的锁和它往外问的端口（`GoalRuns`、`RecordViews`），自己听总线（值班、团队记忆、整理，资源库条目改了时停掉各 Solo 的服务器）；`ports.rs` 是它实现的 `SoloStarts` 和 `Memories` 实现的 `TeamMemory`，`api.rs` 是这部分的 HTTP 路由（含 Solo 会话的 MCP 服务），`tools.rs` 是 Solo 会话的 `janus` 工具（按种类给出、在团队目录里的对话加上只读的团队记忆，以及按种类调用）和 `SessionServers for Solos`，`testkit/` 是上层测试用的测试数据库、建在它上面的 `Solos`、看值班时钟的函数和流程测试的辅助函数 |
+| `backend/crates/janus-solos/src/lib.rs` | Solo 的服务对象 `Solos`（叶子包 `janus-solos`）：持有内存里的 Solo、按种类的 `KindHooks`、值班的时钟、整理的先后、提议的锁和它往外问的端口（`GoalRuns`、`RecordViews`），自己听总线（值班、项目记忆、整理，资源库条目改了时停掉各 Solo 的服务器）；`ports.rs` 是它实现的 `SoloStarts` 和 `Memories` 实现的 `ProjectMemory`，`api.rs` 是这部分的 HTTP 路由（含 Solo 会话的 MCP 服务），`tools.rs` 是 Solo 会话的 `janus` 工具（按种类给出、在团队目录里的对话加上只读的项目记忆，以及按种类调用）和 `SessionServers for Solos`，`testkit/` 是上层测试用的测试数据库、建在它上面的 `Solos`、看值班时钟的函数和流程测试的辅助函数 |
 | `backend/crates/janus-solos/src/solo/mod.rs` | Solo：一名 Agent 单独做的事（`Solo`、`SoloRecord`），持有一个 `Hub`，是会话层的另一个持有者 |
-| `backend/crates/janus-solos/src/solo/kind.rs` | Solo 的种类（`SoloKind`：对话、值班的会话、整理团队记忆）和按种类不同的地方：只看种类的规则是列出三种的 `match`（`janus` 工具、会话日志、打开时的状态说明、闲置时是否关掉）；只有种类自己的模块知道的事是 `KindHooks`（系统层里的协作说明、一轮结束和会话出错后的收尾、用户回答提问之后），由 `Solos::kinds` 交给各种类，值班的在 `loops`（`LoopHooks`），整理的在 `memory::consolidation`（`ConsolidationHooks`），对话没有 |
+| `backend/crates/janus-solos/src/solo/kind.rs` | Solo 的种类（`SoloKind`：对话、值班的会话、整理项目记忆）和按种类不同的地方：只看种类的规则是列出三种的 `match`（`janus` 工具、会话日志、打开时的状态说明、闲置时是否关掉）；只有种类自己的模块知道的事是 `KindHooks`（系统层里的协作说明、一轮结束和会话出错后的收尾、用户回答提问之后），由 `Solos::kinds` 交给各种类，值班的在 `loops`（`LoopHooks`），整理的在 `memory::consolidation`（`ConsolidationHooks`），对话没有 |
 | `backend/crates/janus-solos/src/solo/create.rs` | 建一个 Solo：自己的工作目录（`own_workdir`）、唯一的成员（`single_member`）、记录（`new_solo`）和 `run.created` 的数据（`created_data`）；对话、值班和整理都这样建 |
 | `backend/crates/janus-solos/src/solo/conversation.rs` | Solo 的会话：新开的会话带上的最近对话（`said_so_far`），打开（`open_solo`）、服务重启或闲置关掉后重新打开（`resume_solo`）、状态，和 Solo 对每一轮的处理（`Conversant for Solo`：对话的上限、关掉闲置的会话） |
 | `backend/crates/janus-solos/src/solo/actions.rs` | 用户对 Solo 的操作（`solo_action`）和停止（`cancel_solo`）；不在内存里的 Solo 先重新打开再处理（`dispatch_stored_solo`）；新对话页打开对话（`open_chat`）；重启后把没结束的 Solo 记为中断（`Solos::recover`） |
@@ -121,7 +121,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/run/event_data.rs` | 目标 Run 的事件里除类型之外带的东西：输出是什么（`OutputKind`）、子任务为什么重做（`ReopenReason`）或失败（`FailReason`）、尝试失败后接着做什么（`AfterAttempt`）、接回的会话因为什么断的（`BrokeOffKind`）、协作者在看板上写的是什么（`BoardPostKind`） |
 | `backend/crates/janus-model/src/run/origin.rs` | 谁要的目标 Run（`Origin`：用户、值班的 `dispatch`、管家），排队时由要的一方给出 |
 | `backend/crates/janus-model/src/loops.rs` | 别的部分看到的值班（`LoopGlance`：id、团队、它的会话、名字、是否暂停、是否醒着） |
-| `backend/crates/janus-model/src/memory/mod.rs` | 各部分共用的团队记忆的数据：一条记忆（`Memory`）、它的类型和一个词的叫法（`MemoryKind`、`kind_label`）、依据（`MemoryBasis`、`MemoryRef`），以及一次整理留下的用户的纠正（`Corrections`，管家记跟进时经端口 `TeamMemory` 读）；`said.rs` 是 Run 里说过的话、谁说的、对谁说的（`Said`、`Speaker`、`SaidTo`）。从哪些事件读出来归团队记忆 |
+| `backend/crates/janus-model/src/memory/mod.rs` | 各部分共用的项目记忆的数据：一条记忆（`Memory`）、它的类型和一个词的叫法（`MemoryKind`、`kind_label`）、依据（`MemoryBasis`、`MemoryRef`），以及一次整理留下的用户的纠正（`Corrections`，管家记跟进时经端口 `ProjectMemory` 读）；`said.rs` 是 Run 里说过的话、谁说的、对谁说的（`Said`、`Speaker`、`SaidTo`）。从哪些事件读出来归项目记忆 |
 | `backend/crates/janus-model/src/run/merge.rs` | 目标 Run 带回分支的东西：每次合并回分支的记录（`MergeBack`）、替 Run 没提交的改动做的提交的说明（`commit_message`）和说明里写着的 Run（`runs_named`），以及交付的文字（`delivery_text`） |
 | `backend/crates/janus-model/src/pending.rs` | 让工作停下来、等人处理的事（`PendingFact`、`PendingKind`）和一键回答（`QuickAction`），Agent 原样给的审批（`Approval`），Janus 暂停 Run 时断掉的会话（`PauseCause`），一条记录现在要用户处理什么（`RecordAsks`）。视图从事件算出它们，收件箱和管家读 |
 | `backend/crates/janus-model/src/inbox.rs` | 收件箱的一条（`InboxEntry`）和它是关于什么的（`InboxKind`），管家读的收件箱两组（`InboxLists`），系统通知的内容（`Alert`），一条记录在收件箱里的那一份（`RecordEntries`，视图经端口交给交汇处） |
@@ -133,7 +133,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/json.rs` | 按事件的写法读 JSON 字段：缺的字段读成空（`text`、`texts`、`list`、`truthy`） |
 | `backend/crates/janus-model/src/session/permission.rs` | 审批选项做什么（`PermissionKind`，ACP 的名字），以及不管 Agent 怎么写都用的统一说法 |
 | `backend/crates/janus-model/src/session/withdrawal.rs` | 负责人交给用户的问题为什么被撤回（`Withdrawal`：用户验收了交付、在对话里回复了），它的说法和 `decision.withdrawn` 事件 |
-| `backend/crates/janus-runs/src/lib.rs` | 目标 Run（叶子包 `janus-runs`）：服务对象 `Runs`（持有 kernel、`Sessions`、`Library`、Run 的登记表、派发队列、worktree 的写锁和它往外问的端口 `RecordViews`、`TeamMemory`），一个会话在 `janus` 服务上有哪些看板工具（`tools`），负责人说明里的协作者名单（`collaboration`）和团队记忆那一节（`memory_note`） |
+| `backend/crates/janus-runs/src/lib.rs` | 目标 Run（叶子包 `janus-runs`）：服务对象 `Runs`（持有 kernel、`Sessions`、`Library`、Run 的登记表、派发队列、worktree 的写锁和它往外问的端口 `RecordViews`、`ProjectMemory`），一个会话在 `janus` 服务上有哪些看板工具（`tools`），负责人说明里的协作者名单（`collaboration`）和项目记忆那一节（`memory_note`） |
 | `backend/crates/janus-runs/src/orchestrator/mod.rs` | 编排器的核心：事件的写入与广播，等待者和状态转移；子模块如下 |
 | `backend/crates/janus-runs/src/orchestrator/run_state.rs` | Run、子任务和尝试的内存状态（`Run`、`Subtask`、`RunState`、成员快照 `Member`）和它们用到的时间常量 |
 | `backend/crates/janus-runs/src/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`；上次合并之后还有没完成的子任务时先不带回，`held`），以及验收一次没能带回的交付时（`run.accepted`）；记下这次留下的提交，下一次从它开始 |
@@ -142,7 +142,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/config.rs` | 目标 Run 的时限和上限（`RunsConfig`：失败后重试的等待、同时进行的尝试和 Run 的上限、用量的参考值），由组合根从设置构造 |
 | `backend/crates/janus-runs/src/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
 | `backend/crates/janus-runs/src/api.rs` | 目标 Run 自己的 HTTP 路由：创建（`POST /api/runs`）、创建前的提醒（`/api/runs/preflight`）和会话的 MCP 服务（`/mcp/run/…`），由服务合并；列表、记录页和操作在交汇处 |
-| `backend/crates/janus-runs/src/serve.rs` | 目标 Run 会话的 `janus` 工具（`SessionServers for Runs`）：按席位给出说明和工具列表，调用依次交给团队记忆（经 `TeamMemory` 端口）、Artifact 和看板（`board_tool`） |
+| `backend/crates/janus-runs/src/serve.rs` | 目标 Run 会话的 `janus` 工具（`SessionServers for Runs`）：按席位给出说明和工具列表，调用依次交给项目记忆（经 `ProjectMemory` 端口）、Artifact 和看板（`board_tool`） |
 | `backend/crates/janus-runs/src/ports.rs` | 别的部分经端口 `GoalRuns` 问的目标 Run（`Runs` 实现）：排进团队的队列、最后一次交付的文字、是否暂停、合并回分支的记录；由组合根交给用的一方（值班和整理的 `Solos`、管家的 `StewardPorts`），见[端口](../decisions/20261219-ports_between_packages.md) |
 | `backend/crates/janus-runs/src/orchestrator/lifecycle.rs` | 驱动 Run：开始前的提醒、调度循环、交付，删除时去掉它的 worktree |
 | `backend/crates/janus-runs/src/lead/mod.rs` | 负责人：目标会话（`lead_goal`）、负责人说明（`goal_collaboration`）、推送进会话的看板消息，交付之后的一轮怎样收尾，以及记下系统层和发出的提示（`record_system`、`record_session_prompt`） |
@@ -171,14 +171,14 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/run/status.rs` | 目标 Run 各部分的状态枚举：子任务（合法转移集中在 `SubtaskStatus::can_transition_to`）、结果怎样带回分支（`MergeState`） |
 
 <a id="files_features"></a>
-## 对话、收件箱、团队记忆、值班与管家
+## 对话、收件箱、项目记忆、值班与管家
 
 | 文件 | 职责 |
 | --- | --- |
-| `backend/crates/janus-steward/src/lib.rs` | 管家（叶子包 `janus-steward`，服务对象 `Steward`，经 `StewardPorts` 里的端口问目标 Run、Solo、记录、视图和团队记忆）：设置（`Settings`，密钥单独存）、同意、信息源（`Source`）、内存里的状态（`StewardState`），删除全部数据；子模块按功能分：`sources/`（信息源插件和收集；`notifications` 和 `bplist` 读通知中心的数据库，`notification_items` 每分钟收集通知，存成条目）、`connectors/`（连接的账号和本机的 Apple 应用：`flow` 连接和登录，`collect` 收集外部账号的 Agent，`mail` 是 Gmail 的只读 IMAP 工具，`apple` 读日历、提醒事项和备忘录，`lookup` 回答时查，`view` 卡片）、`wiki/`（用户能改的 Wiki：`page` 读写一页，`store` 管文件和 Git，`edit` 是管家改页的规则，`about_you` 从「我」页做出给对话和团队的「关于你」）、`follow_ups`（跟进和把它交给团队、数字员工或 Agent）、`corrections`（团队记忆整理按用户的纠正写了偏好、做法时，Janus 记的那条跟进）、`sidecar/`（pi SDK 的 sidecar：安装、起进程和一轮的协议）、`agent/`（管家自己的 Agent：`conversation` 是前台的常驻 Agent，用户的消息和写简报的请求排成一条队列、插进进行中的一轮、存回答和简报；`work` 是前台和后台两条线、每分钟的检查、归纳和夜里的回看、用户对操作记录的操作，随消息发的图片；`tools` 是管家的工具和自主等级；`library` 是前台用资源库的 Skill 和 MCP 服务器的工具；`shell` 是前台以用户的账号运行命令的工具；`prompts` 是系统提示和简报的提示；`model_error` 把调用模型的错误说成用户知道去哪改的话）、`teams/`（转交：看得到哪些团队、转交的工具和提示；`drafts` 起草、等用户的话再派出目标 Run 或开对话；`chats` 是对话能在哪里开、和谁、最后说了什么、用户有没有接手；`runs` 是派出的 Run 和开的对话怎样了、转话、回答和停下；`view` 是「转交」页；`messages` 把派出的 Run 和开的对话的动静写进管家的对话）、`briefs`（每日简报的请求、存下和回顾）、`tidy/`（收拾文件夹的方案；`ops` 检查、执行和撤销改动，`trash` 移到废纸篓）、`wechat/`（接微信 ClawBot：`ilink` 是腾讯 iLink Bot 接口，`receive` 收消息和发回回答，`brief` 把每日简报、团队消息和到期提醒发到微信）、`view/`（给应用的视图；`activity` 是操作记录，`wechat` 是发到微信的那些的说法）；存储在 `backend/crates/janus-steward/src/store/` 的 `mod.rs`、`activity.rs`（操作记录）、`notifications.rs`（读通知的游标）、`teams.rs`（交给团队和对话）、`tidy.rs`（收拾方案）、`wiki.rs`（Wiki 的引用、建议和跟进）和 `wechat.rs`（微信连接），接口在 `backend/crates/janus-steward/src/api.rs`（只回答本机应用），sidecar 的脚本（`sidecar.mjs`，让上下文不超过模型窗口的 `context.mjs` 和它的测试）和 lockfile 在 `backend/crates/janus-assets/sidecar/`。见[管家](../domains/20261202-steward.md) |
+| `backend/crates/janus-steward/src/lib.rs` | 管家（叶子包 `janus-steward`，服务对象 `Steward`，经 `StewardPorts` 里的端口问目标 Run、Solo、记录、视图和项目记忆）：设置（`Settings`，密钥单独存）、同意、信息源（`Source`）、内存里的状态（`StewardState`），删除全部数据；子模块按功能分：`sources/`（信息源插件和收集；`notifications` 和 `bplist` 读通知中心的数据库，`notification_items` 每分钟收集通知，存成条目）、`connectors/`（连接的账号和本机的 Apple 应用：`flow` 连接和登录，`collect` 收集外部账号的 Agent，`mail` 是 Gmail 的只读 IMAP 工具，`apple` 读日历、提醒事项和备忘录，`lookup` 回答时查，`view` 卡片）、`wiki/`（用户能改的 Wiki：`page` 读写一页，`store` 管文件和 Git，`edit` 是管家改页的规则，`about_you` 从「我」页做出给对话和团队的「关于你」）、`follow_ups`（跟进和把它交给团队、数字员工或 Agent）、`corrections`（项目记忆整理按用户的纠正写了偏好、做法时，Janus 记的那条跟进）、`sidecar/`（pi SDK 的 sidecar：安装、起进程和一轮的协议）、`agent/`（管家自己的 Agent：`conversation` 是前台的常驻 Agent，用户的消息和写简报的请求排成一条队列、插进进行中的一轮、存回答和简报；`work` 是前台和后台两条线、每分钟的检查、归纳和夜里的回看、用户对操作记录的操作，随消息发的图片；`tools` 是管家的工具和自主等级；`library` 是前台用资源库的 Skill 和 MCP 服务器的工具；`shell` 是前台以用户的账号运行命令的工具；`prompts` 是系统提示和简报的提示；`model_error` 把调用模型的错误说成用户知道去哪改的话）、`teams/`（转交：看得到哪些团队、转交的工具和提示；`drafts` 起草、等用户的话再派出目标 Run 或开对话；`chats` 是对话能在哪里开、和谁、最后说了什么、用户有没有接手；`runs` 是派出的 Run 和开的对话怎样了、转话、回答和停下；`view` 是「转交」页；`messages` 把派出的 Run 和开的对话的动静写进管家的对话）、`briefs`（每日简报的请求、存下和回顾）、`tidy/`（收拾文件夹的方案；`ops` 检查、执行和撤销改动，`trash` 移到废纸篓）、`wechat/`（接微信 ClawBot：`ilink` 是腾讯 iLink Bot 接口，`receive` 收消息和发回回答，`brief` 把每日简报、团队消息和到期提醒发到微信）、`view/`（给应用的视图；`activity` 是操作记录，`wechat` 是发到微信的那些的说法）；存储在 `backend/crates/janus-steward/src/store/` 的 `mod.rs`、`activity.rs`（操作记录）、`notifications.rs`（读通知的游标）、`teams.rs`（交给团队和对话）、`tidy.rs`（收拾方案）、`wiki.rs`（Wiki 的引用、建议和跟进）和 `wechat.rs`（微信连接），接口在 `backend/crates/janus-steward/src/api.rs`（只回答本机应用），sidecar 的脚本（`sidecar.mjs`，让上下文不超过模型窗口的 `context.mjs` 和它的测试）和 lockfile 在 `backend/crates/janus-assets/sidecar/`。见[管家](../domains/20261202-steward.md) |
 | `backend/crates/janus-steward/src/config.rs` | 管家的节拍和它连到的外部地址（`StewardConfig`：多久看一次、微信、连接器、Gmail、读日历的程序、废纸篓、Wiki 能否用本机仓库；后几项只有测试改），由组合根从设置构造 |
 | `backend/crates/janus-model/src/schedule.rs` | 值班的时间表：五段 cron，按 Janus 的时区的墙上时间算下一次 |
-| `backend/crates/janus-solos/src/memory/mod.rs` | 团队记忆（服务对象 `Memories`）：记忆的读写规则和 `recall`、`remember`、`forget` 工具、注入会话系统层的那一节、交付后自动开始和手动开始的整理（`kind` 为 `consolidation` 的 Solo）；子模块 `tools` 是这三个工具（按会话的持有者 `Holder` 和权限 `MemoryAccess` 调用，不区分目标 Run 和 Solo），`refs` 是记忆依据的文件和它们变了没有，`history` 是用户的改动和每条记忆的历史版本，`consolidation` 是整理的开始、说明、收尾和撤销，`said` 从交付的 Run 的事件读出说过的话和对谁说的（类型在 `janus-model` 的 `memory`），见[团队记忆](../domains/20261123-team_memory.md) |
+| `backend/crates/janus-solos/src/memory/mod.rs` | 项目记忆（服务对象 `Memories`）：记忆的读写规则和 `recall`、`remember`、`forget` 工具、注入会话系统层的那一节、交付后自动开始和手动开始的整理（`kind` 为 `consolidation` 的 Solo）；子模块 `tools` 是这三个工具（按会话的持有者 `Holder` 和权限 `MemoryAccess` 调用，不区分目标 Run 和 Solo），`refs` 是记忆依据的文件和它们变了没有，`history` 是用户的改动和每条记忆的历史版本，`consolidation` 是整理的开始、说明、收尾和撤销，`said` 从交付的 Run 的事件读出说过的话和对谁说的（类型在 `janus-model` 的 `memory`），见[项目记忆](../domains/20261123-project_memory.md) |
 | `backend/crates/janus-solos/src/loops/mod.rs` | 团队值班：设置、时钟（开工与摸鱼）、开工的提示、系统层和值班的 MCP 工具；`loops/words.rs` 是客户端读到的值班文字（时间表、状态、下次醒来，按 Janus 的时区），见[团队值班](../domains/20261121-loops.md) |
 | `backend/crates/janus-holding/src/inbox/mod.rs` | 跨记录的收件箱（`Holding::inbox`：挑出需要关注的记录，经端口 `RecordViews` 问每条的那一份，按用户的推迟和忽略分好，再按团队和 Run 归拢，侧栏和团队页的数字由它来），以及推迟、忽略的记录（`Holding::mark_inbox`） |
 | `backend/crates/janus-holding/src/inbox/marks.rs` | 收件箱条目的推迟和忽略（`InboxMark`、`InboxMarksDb`，`inbox_marks` 表） |

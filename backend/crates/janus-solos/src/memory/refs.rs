@@ -30,7 +30,7 @@ fn hash_now(root: &Path, rel: &str) -> Option<String> {
 }
 
 /// The files `paths` names, as found under `root` now; or why one cannot be named.
-// @project-doc docs/domains/20261123-team_memory.md#memory_refs
+// @project-doc docs/domains/20261123-project_memory.md#memory_refs
 pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Result<Vec<MemoryRef>, String> {
     if paths.len() > REFS_MAX {
         return Err(tr!(lang, "refs 最多 {REFS_MAX} 个文件", "refs names at most {REFS_MAX} files"));

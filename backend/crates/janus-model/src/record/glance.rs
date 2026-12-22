@@ -10,8 +10,8 @@ pub struct RecordGlance {
     pub title: String,
     /// Its state in a word or two.
     pub label: Pill,
-    /// The team it is one of, by id; `None` for a chat, or a run whose team no one can tell.
-    pub team: Option<String>,
-    /// That team's name now, or as the run recorded it when the team is gone.
-    pub team_name: Option<String>,
+    /// The project it is one of, by id; `None` for a chat, or a run whose project no one can tell.
+    pub project: Option<String>,
+    /// That project's name now, or as the run recorded it when the project is gone.
+    pub project_name: Option<String>,
 }

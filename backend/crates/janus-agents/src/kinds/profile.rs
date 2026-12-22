@@ -97,7 +97,7 @@ pub struct Profile {
 }
 
 janus_base::wire_enum! {
-    /// Where Janus puts a session's standing instructions: the employee's instructions, team
+    /// Where Janus puts a session's standing instructions: the employee's instructions, project
     /// context and the person's standing rules. They hold for the whole session and outrank the
     /// task text, so they go in the system layer wherever the agent offers one (`session.prompt`,
     /// `data.via`).

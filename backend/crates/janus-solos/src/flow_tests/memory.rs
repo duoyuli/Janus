@@ -1,4 +1,4 @@
-//! A team memory as the person keeps it: the memories they rewrite and delete.
+//! A project memory as the person keeps it: the memories they rewrite and delete.
 
 use super::*;
 use crate::testkit::write_memory;

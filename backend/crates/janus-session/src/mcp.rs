@@ -66,7 +66,7 @@ pub fn no_such_tool(lang: Lang, name: &str) -> String {
 }
 
 /// The `janus` tools of one session: what the server says of them, their definitions and a
-/// call. Its holder's part above gives them (a goal's board, a Solo kind's tools, the team
+/// call. Its holder's part above gives them (a goal's board, a Solo kind's tools, the project
 /// memory, the artifacts).
 pub trait JanusTools: Sync {
     /// What `initialize` says of the tools.

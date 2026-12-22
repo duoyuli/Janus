@@ -30,7 +30,7 @@ fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
 }
 
 fn snapshot() -> Value {
-    json!({ "members": [{ "id": "m1", "name": "实现者" }], "team": { "id": "w1", "name": "商城" } })
+    json!({ "members": [{ "id": "m1", "name": "实现者" }], "project": { "id": "w1", "name": "商城" } })
 }
 
 /// A run's entries, its events read as a live run's.
@@ -40,7 +40,7 @@ fn entries(log: &Log, status: RecordStatus) -> Vec<InboxEntry> {
 
 fn entries_in(log: &Log, status: RecordStatus, lang: Lang) -> Vec<InboxEntry> {
     let r = row("r1", RecordKind::Goal, status);
-    let c = Candidate { row: &r, team_name: "商城".into(), why: String::new() };
+    let c = Candidate { row: &r, project_name: "商城".into(), why: String::new() };
     // What the service reads for the inbox: the person's items only, not the whole view.
     let words = Words::of(lang, &snapshot(), jiff::tz::TimeZone::system());
     let asks = fold(&log.events).asks(true, &words);
@@ -57,7 +57,7 @@ fn entries_in(log: &Log, status: RecordStatus, lang: Lang) -> Vec<InboxEntry> {
 /// What a run's record alone asks.
 fn row_entries(id: &str, kind: RecordKind, status: RecordStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
-    let c = Candidate { row: &r, team_name: "W".into(), why: String::new() };
+    let c = Candidate { row: &r, project_name: "W".into(), why: String::new() };
     inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()))
 }
 
@@ -91,11 +91,11 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
     assert_eq!(e.len(), 2);
     let approval = e.iter().find(|x| x.kind.as_str() == "approval").unwrap();
     let decision = e.iter().find(|x| x.kind.as_str() == "question").unwrap();
-    assert!(!approval.can_wait && approval.text == "npm publish" && approval.team_name == "商城");
+    assert!(!approval.can_wait && approval.text == "npm publish" && approval.project_name == "商城");
     assert!(decision.can_wait && decision.ts == 1_004_000);
     // The colour is the server's: what holds an agent up is red, what can wait amber.
     assert_eq!((approval.tone, decision.tone), (Tone::Red, Tone::Amber));
-    assert!(e.iter().all(|x| x.key.starts_with("r1/") && x.goal == "上线支付页" && x.team == "w1"));
+    assert!(e.iter().all(|x| x.key.starts_with("r1/") && x.goal == "上线支付页" && x.project == "w1"));
 }
 
 #[test]
@@ -287,13 +287,13 @@ fn permission_options_without_options_allow_or_reject_once() {
     assert_eq!(other[0].label, "Proceed", "an unknown kind keeps the agent's words");
 }
 
-/// A consolidation of the team memory asks only to be looked at; while it works its row asks
+/// A consolidation of the project memory asks only to be looked at; while it works its row asks
 /// nothing.
 #[test]
 fn a_consolidation_asks_to_be_looked_at() {
     let done = row_entries("d1", RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Delivered);
     assert!(done.len() == 1 && done[0].kind.as_str() == "consolidated" && done[0].can_wait);
-    assert_eq!(done[0].title, "团队记忆整理好了");
+    assert_eq!(done[0].title, "项目记忆整理好了");
     let broke = row_entries("d2", RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Failed);
     assert!(broke.len() == 1 && broke[0].kind.as_str() == "consolidation_failed" && broke[0].can_wait);
     assert!(row_entries("d3", RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Running).is_empty());
@@ -304,7 +304,7 @@ fn a_consolidation_asks_to_be_looked_at() {
 #[test]
 fn a_stopped_run_says_why() {
     let r = row("r7", RecordKind::Goal, RecordStatus::Failed);
-    let c = Candidate { row: &r, team_name: "W".into(), why: "任务失败：Agent 进程退出".into() };
+    let c = Candidate { row: &r, project_name: "W".into(), why: "任务失败：Agent 进程退出".into() };
     let e = inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()));
     assert_eq!((e[0].kind.as_str(), e[0].text.as_str()), ("failed", "任务失败：Agent 进程退出"));
     assert_eq!(Alert::of(&e[0]).body, "上线支付页 · 任务失败：Agent 进程退出", "the notification says why too");

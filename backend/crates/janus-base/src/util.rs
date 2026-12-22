@@ -144,7 +144,7 @@ pub fn which(bin: &str) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// The ids of agents, employees and teams: they name folders and files under Janus home, so only
+/// The ids of agents, employees and projects: they name folders and files under Janus home, so only
 /// lowercase letters, digits and `-`, starting with a letter or digit.
 pub fn check_id(id: &str) -> Result<()> {
     let ok = !id.is_empty()

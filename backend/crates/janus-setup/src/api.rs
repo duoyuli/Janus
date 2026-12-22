@@ -1,7 +1,8 @@
 //! The setup screens' HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the setup
-//! page, what the team editor shows of a folder, and what the employee editor shows of its draft.
+//! page, what the project editor shows of a folder, and what the employee editor shows of its draft.
 //! What `janus status` prints names the steward's settings, so the service serves it.
 
+use crate::view::ProjectWho;
 use axum::Router;
 use axum::extract::State;
 use axum::routing::{get, post};
@@ -18,13 +19,23 @@ use std::sync::Arc;
 pub fn routes() -> Router<Arc<Library>> {
     Router::new()
         .route("/api/setup", get(setup))
-        .route("/api/teams/inspect", get(inspect))
+        .route("/api/projects/inspect", get(inspect))
         .route("/api/employees/draft", post(employee_draft))
 }
 
 /// Everything the setup screens need in one request (`view::setup`).
 async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> ApiResult {
-    let mut view = crate::view::setup(library.agents.agents()?, library.employees()?, library.teams()?, lang);
+    let projects = library
+        .projects()?
+        .into_iter()
+        .map(|project| {
+            // None when its preset is gone: the page asks for someone else.
+            let people = library.crew(&project.who).map(|c| c.people()).unwrap_or_default();
+            Ok(ProjectWho { name: library.who_name(&project.who, lang)?, people, project })
+        })
+        .collect::<anyhow::Result<_>>()?;
+    let mut view =
+        crate::view::setup(library.agents.agents()?, library.employees()?, projects, library.presets()?, lang);
     view["byAgent"] = crate::view::status::by_agent(lang);
     reply(view)
 }
@@ -34,7 +45,7 @@ struct InspectQuery {
     path: String,
 }
 
-/// What the team editor shows about a folder (`view::folder`).
+/// What the project editor shows about a folder (`view::folder`).
 async fn inspect(
     State(library): State<Arc<Library>>,
     Params(q): Params<InspectQuery>,

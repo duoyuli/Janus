@@ -140,12 +140,12 @@ Grok：
 
 一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于各轮提示：
 
-1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理团队记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写记忆的会话（负责人、协作者、值班）在说明末尾接团队记忆一节（`memory_section`）。对话没有这一段。这一段和之前的对话由持有者给出（目标 Run 的 `Runs::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
+1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理项目记忆的会话是整理说明（`consolidation_collaboration`）。团队里能写记忆的会话（负责人、协作者、值班）在说明末尾接项目记忆一节（`memory_section`）。对话没有这一段。这一段和之前的对话由持有者给出（目标 Run 的 `Runs::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
 2. **关于你**：Wiki「我」页的「做事的方式」「偏好」两节的快照，对话和团队的会话都带，用户关掉时不带，见[管家的 Wiki：关于你](../domains/20261206-steward_wiki.md#about_you)。它由持有者给出（`Conversant::about_you`，负责人和协作者的会话在 `lead_goal`、`attempt` 里取）。
 3. **之前的对话**：对话、值班和整理新开会话时的最近对话（`said_so_far`）。
-4. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。整理团队记忆的会话只带 Provider 的自定义提示词，不带数字员工的指令，见[整理](../domains/20261123-team_memory.md#consolidation)。
+4. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。整理项目记忆的会话只带 Provider 的自定义提示词，不带数字员工的指令，见[整理](../domains/20261123-project_memory.md#consolidation)。
 
-系统层不写 MCP 工具和 Skill 的用法：看板、值班、团队记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
+系统层不写 MCP 工具和 Skill 的用法：看板、值班、项目记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
 
 Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语言（中文或英文）给出，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)。数字员工指令、Provider 自定义提示词、共享资料、用户留言和历史对话保留原文。
 
@@ -319,7 +319,7 @@ Janus 为 Claude Code 设置 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`：Janus �
 
 负责人的进程另外设三项，让一次 `janus.wait` 能挂到 30 分钟（[`wait`](20261031-board_mcp.md#wait)）：`MCP_TOOL_TIMEOUT=2400000`（一次 MCP 调用的上限，默认 60 秒），`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`（不按没有输出判超时），`BUN_CONFIG_HTTP_IDLE_TIMEOUT=2400`（HTTP 连接的空闲上限，默认 300 秒）。协作者和对话不设，它们的 MCP 调用仍是 60 秒。三项来自 `Goal::board_wait`，替换 Agent 上填写的同名变量。
 
-Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；团队的知识放在[团队记忆](../domains/20261123-team_memory.md#native_memory)里。
+Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；团队的知识放在[项目记忆](../domains/20261123-project_memory.md#native_memory)里。
 
 官方 Claude Code 运行组件不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `member.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
 

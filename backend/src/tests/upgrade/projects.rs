@@ -1,0 +1,168 @@
+//! Version 132, when a team became a project and a preset, read with today's code.
+
+use super::*;
+
+/// The database at version 131, for a test to fill, and its path.
+fn at_131(tag: &str) -> (std::path::PathBuf, Connection) {
+    let path = temp_path(tag);
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 131);
+    (path, conn)
+}
+
+fn put(conn: &Connection, kind: &str, id: &str, at: i64, data: Value) {
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, ?4)",
+        params![kind, id, data.to_string(), at],
+    )
+    .unwrap();
+}
+
+fn run(conn: &Connection, id: &str, at: i64, snapshot: Value, key: Option<&str>) {
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, dispatch_key)
+         VALUES (?1, 'g', '/copies/1', ?2, 'delivered', ?3, ?4)",
+        params![id, snapshot.to_string(), at, key],
+    )
+    .unwrap();
+}
+
+fn solo(conn: &Connection, id: &str, kind: &str, workdir: &str, at: i64, snapshot: Value) {
+    conn.execute(
+        "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, ?2, '', ?3, ?4, 'done', ?5)",
+        params![id, kind, workdir, snapshot.to_string(), at],
+    )
+    .unwrap();
+}
+
+fn snapshot(conn: &Connection, table: &str, id: &str) -> Value {
+    let s: String = conn.query_row(&format!("SELECT snapshot FROM {table} WHERE id = ?1"), [id], |r| r.get(0)).unwrap();
+    serde_json::from_str(&s).unwrap()
+}
+
+fn team(id: &str, path: &str, context: &str, about_you: bool) -> Value {
+    json!({
+        "id": id, "name": id.to_uppercase(), "path": path, "lead": "pm",
+        "members": [{ "employee": "pm", "clones": 1 }, { "employee": "dev", "clones": 2 }],
+        "sharedContext": context, "aboutYou": about_you, "readCommits": true,
+    })
+}
+
+/// Two teams of one folder are one project, the one used last keeping its id, with both shared
+/// contexts, both sets of memories and what one of them had off; each team's people are a preset.
+/// Runs, Loops and memories name the project, and a key both teams used stays the newer run's.
+#[test]
+fn teams_of_one_folder_are_one_project_and_a_preset_each() {
+    let (path, conn) = at_131("projects-merged");
+    put(&conn, "team", "a", 2, team("a", "/w", "甲的资料", true));
+    put(&conn, "team", "b", 1, team("b", "/w", "乙的资料", false));
+    run(&conn, "ra", 10, json!({ "team": team("a", "/w", "", true), "members": [] }), Some("k"));
+    run(&conn, "rb", 20, json!({ "team": team("b", "/w", "", true), "members": [] }), Some("k"));
+    run(&conn, "queued", 30, json!({ "team": team("b", "/w", "", true) }), None);
+    run(&conn, "gone", 5, json!({ "team": { "id": "x", "name": "X", "path": "/elsewhere" }, "members": [] }), None);
+    put(
+        &conn,
+        "loop",
+        "l",
+        0,
+        json!({
+            "id": "l", "team": "a", "name": "", "prompt": "p", "schedule": null, "state": "active", "solo": "s",
+        }),
+    );
+    conn.execute_batch(
+        "INSERT INTO memories (id, team, kind, title, hook, body, who, author, created_at, updated_at)
+           VALUES ('m1', 'a', 'fact', 't', 'h', 'b', 'lead', 'lead', 0, 0), ('m2', 'b', 'fact', 't', 'h', 'b', 'lead', 'lead', 0, 0);",
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(
+        config(&conn, "project", "b"),
+        json!({
+            "id": "b", "name": "B", "path": "/w", "who": { "preset": "p-b" }, "sharedContext": "乙的资料\n\n甲的资料",
+            "aboutYou": false, "readCommits": true,
+        })
+    );
+    let kinds = |kind: &str| -> i64 {
+        conn.query_row("SELECT count(*) FROM configs WHERE kind = ?1", [kind], |r| r.get(0)).unwrap()
+    };
+    assert_eq!((kinds("project"), kinds("preset"), kinds("team")), (1, 2, 0));
+    assert_eq!(
+        config(&conn, "preset", "p-a")["seats"],
+        json!([{ "employee": "pm" }, { "employee": "dev", "clones": 2 }])
+    );
+    let ra = snapshot(&conn, "runs", "ra");
+    assert_eq!(
+        (&ra["project"]["id"], &ra["who"], &ra["team"]),
+        (&json!("b"), &json!({ "preset": "p-a" }), &json!({ "name": "A", "changed": false }))
+    );
+    let queued = snapshot(&conn, "runs", "queued");
+    assert_eq!(
+        (&queued["who"], queued.get("team")),
+        (&json!({ "preset": "p-b" }), None),
+        "its team is taken when it starts"
+    );
+    assert_eq!(snapshot(&conn, "runs", "gone")["project"]["id"], "x", "a deleted team's run keeps its own");
+    let key = |id: &str| -> String {
+        conn.query_row("SELECT dispatch_key FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+    };
+    assert_eq!((key("rb").as_str(), key("ra").as_str()), ("k", "k (ra)"));
+    assert_eq!(config(&conn, "loop", "l")["project"], "b");
+    let memories: i64 = conn.query_row("SELECT count(*) FROM memories WHERE project = 'b'", [], |r| r.get(0)).unwrap();
+    assert_eq!(memories, 2);
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(home_of(&path));
+}
+
+/// A chat in a team's folder is that project's; a folder no team had becomes a project whose work
+/// goes to whom the latest chat there was with; a chat in a directory of its own stays temporary.
+/// What the chat began with says the same.
+#[test]
+fn a_folder_the_person_chatted_in_becomes_a_project() {
+    let (path, conn) = at_131("projects-chats");
+    put(&conn, "team", "a", 0, team("a", "/w", "", true));
+    let chat = |dir: &str, employee: &str| {
+        let member = json!({
+            "id": "lead", "name": "开发", "duty": "", "agent": "c1", "agentName": "C", "lead": true, "color": "",
+            "initials": "", "model": "", "effort": "", "session": {}, "permission": "", "kind": "claude", "prompt": "",
+            "employeePrompt": "", "resources": [], "employee": employee, "employeeVersion": null,
+            "proposeEmployees": false,
+        });
+        json!({ "chat": { "with": "employee", "dir": dir }, "members": [member] })
+    };
+    solo(&conn, "c1", "chat", "/w", 1, chat("project", "dev"));
+    solo(&conn, "c2", "chat", "/notes", 2, chat("project", "dev"));
+    solo(&conn, "c3", "chat", "/notes", 3, chat("project", ""));
+    solo(&conn, "c4", "chat", "/home/work/chats/c4", 4, chat("own", "dev"));
+    solo(&conn, "s1", "loop", "/w", 5, json!({ "team": { "id": "a", "name": "A" }, "members": [] }));
+    let created = json!({ "kind": "chat", "workdir": "/notes", "chat": { "with": "employee", "dir": "project" } });
+    conn.execute(
+        "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('c2', 1, 0, 'run.created', 'user', '', ?1, 'solo')",
+        [created.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let made = config(&conn, "project", "w-c3");
+    assert_eq!(
+        (&made["name"], &made["path"], &made["who"]),
+        (&json!("notes"), &json!("/notes"), &json!({ "agent": "c1" })),
+        "the latest chat there was with an Agent itself"
+    );
+    let project = |id: &str| snapshot(&conn, "solos", id)["project"]["id"].as_str().map(str::to_owned);
+    assert_eq!(project("c1").as_deref(), Some("a"));
+    assert_eq!((project("c2").as_deref(), project("c3").as_deref()), (Some("w-c3"), Some("w-c3")));
+    assert_eq!(project("c4"), None);
+    assert_eq!(project("s1").as_deref(), Some("a"));
+    assert!(["c1", "c4"].iter().all(|id| snapshot(&conn, "solos", id).get("chat").is_none()));
+    let data: String = conn.query_row("SELECT data FROM events WHERE record_id = 'c2'", [], |r| r.get(0)).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&data).unwrap(),
+        json!({ "kind": "chat", "workdir": "/notes", "project": { "id": "w-c3", "name": "notes" } })
+    );
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(home_of(&path));
+}

@@ -116,7 +116,7 @@ async fn runs_created_together_get_distinct_ids() {
         .map(|i| {
             let runs = h.runs.clone();
             tokio::spawn(async move {
-                runs.create_run(NewRun { goal: format!("目标 {i}"), team: "ws".into(), ..Default::default() }).await
+                runs.create_run(NewRun { goal: format!("目标 {i}"), project: "ws".into(), ..Default::default() }).await
             })
         })
         .collect();
@@ -128,7 +128,7 @@ async fn runs_created_together_get_distinct_ids() {
     for id in &ids {
         // With free slots every request's own run is set up before it is answered.
         let row = serde_json::to_value(h.runs.k.db.record(id).unwrap().unwrap()).unwrap();
-        assert!(row["snapshot"]["members"].is_array(), "{id} has its team when its request returns");
+        assert!(row["snapshot"]["members"].is_array(), "{id} has its project when its request returns");
         h.runs.action(&h.runs.run(id).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -156,7 +156,8 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = h.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     h.runs
         .k
         .db

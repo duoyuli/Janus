@@ -35,7 +35,7 @@ pub fn routes() -> Router<Arc<Holding>> {
         .route("/api/setup/agents/{id}", delete(delete_agent))
         .route("/api/runs", get(list))
         .route("/api/solos", get(list_solos))
-        .route("/api/runs/teams", get(teams))
+        .route("/api/runs/projects", get(projects))
         .route("/api/inbox", get(inbox))
         .route("/api/inbox/marks", post(mark))
 }
@@ -67,7 +67,7 @@ struct Paging {
 
 #[derive(Deserialize)]
 struct RunsQuery {
-    team: Option<String>,
+    project: Option<String>,
     /// Only the runs this Loop dispatched.
     r#loop: Option<String>,
     attention: Option<u8>,
@@ -75,13 +75,13 @@ struct RunsQuery {
     limit: Option<usize>,
 }
 
-/// Goal runs, newest first, a page at a time: of one team with `?team=`, dispatched by one Loop
+/// Goal runs, newest first, a page at a time: of one project with `?project=`, dispatched by one Loop
 /// with `?loop=`. A page has `limit` runs (50 by default, at most 500) and `next`, the cursor of
 /// the page after it (`null` on the last page).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 async fn list(State(holding): State<Arc<Holding>>, Params(q): Params<RunsQuery>, Wording(lang): Wording) -> ApiResult {
     let paging = Paging { attention: q.attention, cursor: q.cursor, limit: q.limit };
-    listed(&holding, RecordKind::Goal, q.team, q.r#loop, paging, lang)
+    listed(&holding, RecordKind::Goal, q.project, q.r#loop, paging, lang)
 }
 
 #[derive(Deserialize)]
@@ -107,7 +107,7 @@ async fn list_solos(
 fn listed(
     holding: &Holding,
     kind: RecordKind,
-    team: Option<String>,
+    project: Option<String>,
     loop_id: Option<String>,
     q: Paging,
     lang: janus_base::lang::Lang,
@@ -121,21 +121,21 @@ fn listed(
         ),
     };
     let statuses = (q.attention == Some(1)).then(|| janus_model::record::status::RecordStatus::ASKING.to_vec());
-    let page = RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
+    let page = RecordsPage { kind, project, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
     let (runs, more) = holding.k.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
     reply(json!({ "runs": holding.listed(runs, lang)?, "next": next }))
 }
 
-/// Every team that goal runs were made in, as their snapshots name it, deleted ones included
-/// and marked (`deleted`), and the teams with something at work now (`working`).
-async fn teams(State(holding): State<Arc<Holding>>) -> ApiResult {
-    let current = holding.library.teams()?;
-    let mut listed = holding.k.db.run_teams()?;
+/// Every project that goal runs were made in, as their snapshots name it, deleted ones included
+/// and marked (`deleted`), and the projects with something at work now (`working`).
+async fn projects(State(holding): State<Arc<Holding>>) -> ApiResult {
+    let current = holding.library.projects()?;
+    let mut listed = holding.k.db.run_projects()?;
     for w in listed.iter_mut() {
         w["deleted"] = json!(!current.iter().any(|c| w["id"] == c.id.as_str()));
     }
-    reply(json!({ "teams": listed, "working": holding.working_teams()? }))
+    reply(json!({ "projects": listed, "working": holding.working_projects()? }))
 }
 
 /// Everything that waits on the person, across runs.
@@ -201,7 +201,7 @@ async fn record(
 }
 
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can
-/// go; the team's own files are not touched.
+/// go; the project's own files are not touched.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 async fn remove(
     State(holding): State<Arc<Holding>>,

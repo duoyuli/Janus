@@ -1,5 +1,5 @@
 //! What the other parts ask of the Solos (`janus_ports::SoloStarts`: chats and Loops, for the
-//! steward and holding; `janus_ports::Holds`: the Solos as holding serves them to the person) and of the team memory (`janus_ports::TeamMemory`: what a working session is told of
+//! steward and holding; `janus_ports::Holds`: the Solos as holding serves them to the person) and of the project memory (`janus_ports::ProjectMemory`: what a working session is told of
 //! it, for goal runs; what a consolidation kept of the person's corrections, for the steward).
 
 use crate::Solos;
@@ -10,7 +10,7 @@ use crate::solo::Solo;
 use anyhow::{Context, Result, anyhow};
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordRow;
-use janus_model::chat::{ChatOpening, ChatWho, ChatWith};
+use janus_model::chat::ChatOpening;
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
 use janus_model::record::RecordKind;
@@ -19,7 +19,8 @@ use janus_model::record::status::RunOrigin;
 use janus_model::session::SessionKey;
 use janus_model::solo::ops::SoloFacts;
 use janus_model::tools::Tools;
-use janus_ports::{Boxed, Holds, SoloStarts, TeamMemory};
+use janus_model::who::One;
+use janus_ports::{Boxed, Holds, ProjectMemory, SoloStarts};
 use janus_session::action::{RecordAction, Refused};
 use janus_session::converse::Conversant;
 use janus_session::serve::Caller;
@@ -30,11 +31,12 @@ use std::sync::Arc;
 impl SoloStarts for Solos {
     fn start_chat(&self, c: ChatOpening, origin: RunOrigin) -> Result<String> {
         let solos = self.me.upgrade().context("Janus is stopping")?;
-        let (with, employee) = match &c.with {
-            ChatWho::Employee(id) => (ChatWith::Employee, self.library.employee(id)?),
-            ChatWho::Agent(id) => (ChatWith::Agent, self.agent_as_last_chatted(id)?),
+        let employee = match &c.who {
+            One::Employee(id) => self.library.employee(id)?,
+            One::Agent(id) => self.agent_as_last_chatted(id)?,
         };
-        let start = ChatStart { id: c.id, with, employee, project: c.project, text: c.text, images: c.images };
+        let project = self.chat_project(&c.project)?;
+        let start = ChatStart { id: c.id, employee, project, text: c.text, images: c.images };
         solos.start_chat(start, origin)
     }
 
@@ -59,7 +61,7 @@ impl Solos {
             paused: d.state == LoopState::Paused,
             title: d.title(),
             id: d.id,
-            team: d.team,
+            project: d.project,
             solo: d.solo,
         }
     }
@@ -121,9 +123,9 @@ impl Holds for Solos {
     }
 }
 
-impl TeamMemory for Memories {
-    fn note(&self, team: &str, l: Lang) -> String {
-        self.team_memory_note(team, l)
+impl ProjectMemory for Memories {
+    fn note(&self, project: &str, l: Lang) -> String {
+        self.project_memory_note(project, l)
     }
 
     fn tool_definitions(&self, tools: Tools, l: Lang) -> Vec<Value> {

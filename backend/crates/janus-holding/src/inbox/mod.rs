@@ -1,6 +1,6 @@
 //! The inbox: everything that waits on the person, across every goal run and Solo, from the same
 //! facts the run page shows, so the two never disagree. Each record's entries are its view's
-//! (`janus_ports::RecordViews::inbox_entries`); here they are gathered, folded by team and by run
+//! (`janus_ports::RecordViews::inbox_entries`); here they are gathered, folded by project and by run
 //! for the lists and the sidebar, and put off or let go as the person marked them (`inbox_marks`).
 
 pub mod marks;
@@ -19,7 +19,7 @@ use janus_kernel::records::{RecordRow, RecordsPage};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_session::label::pending;
-use janus_session::team_of;
+use janus_session::project_of;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -34,11 +34,11 @@ pub struct Inbox {
     pub later: Vec<InboxEntry>,
     /// When the next entry put off comes back (ms): ask again then.
     pub next_wake: Option<i64>,
-    /// What waits in each team, by its id: one row per goal or Loop, in `pending`'s order.
-    pub by_team: BTreeMap<String, Vec<Waiting>>,
-    /// How many of `pending` wait in each team (its goals' and its Loops'), by its id: the
+    /// What waits in each project, by its id: one row per goal or Loop, in `pending`'s order.
+    pub by_project: BTreeMap<String, Vec<Waiting>>,
+    /// How many of `pending` wait in each project (its goals' and its Loops'), by its id: the
     /// number beside it in the sidebar and on its page.
-    pub team_counts: BTreeMap<String, usize>,
+    pub project_counts: BTreeMap<String, usize>,
     /// What waits in each run with something in `pending`, by its id.
     pub by_run: BTreeMap<String, RunWaiting>,
     /// What the app's system notifications say: each entry of `pending`, and each chat whose reply
@@ -54,7 +54,7 @@ pub struct RunWaiting {
     pub label: Pill,
 }
 
-/// One row of a team's 「等你处理」: a goal, or one of its Loops, with what waits there.
+/// One row of a project's 「等你处理」: a goal, or one of its Loops, with what waits there.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Waiting {
@@ -103,7 +103,7 @@ impl Holding {
         for kind in KINDS {
             let page = RecordsPage {
                 kind,
-                team: None,
+                project: None,
                 statuses: Some(RecordStatus::ASKING.to_vec()),
                 loop_id: None,
                 before: None,
@@ -111,8 +111,9 @@ impl Holding {
             };
             candidates.extend(self.k.db.records_page(&page)?.0);
         }
-        let teams = self.library.teams()?;
-        let names: HashMap<String, String> = teams.iter().map(|team| (team.id.clone(), team.name.clone())).collect();
+        let projects = self.library.projects()?;
+        let names: HashMap<String, String> =
+            projects.iter().map(|project| (project.id.clone(), project.name.clone())).collect();
         let mut all = vec![];
         let mut replies = vec![];
         let mut read = HashSet::new();
@@ -144,17 +145,19 @@ impl Holding {
         pending.sort_by_key(|e| std::cmp::Reverse(e.ts));
         later.sort_by_key(|e| e.snoozed_until);
         let next_wake = later.first().and_then(|e| e.snoozed_until);
-        let by_team = self.waiting_by_team(&pending, &candidates, &teams, lang)?;
-        let team_counts =
-            by_team.iter().map(|(team, rows)| (team.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
+        let by_project = self.waiting_by_project(&pending, &candidates, lang)?;
+        let project_counts = by_project
+            .iter()
+            .map(|(project, rows)| (project.clone(), rows.iter().map(|w| w.entries.len()).sum()))
+            .collect();
         let by_run = waiting_by_run(&pending, lang);
         let alerts = pending.iter().map(Alert::of).chain(replies).collect();
-        Ok(Inbox { pending, later, next_wake, by_team, team_counts, by_run, alerts })
+        Ok(Inbox { pending, later, next_wake, by_project, project_counts, by_run, alerts })
     }
 
     /// Record `row`'s part of the inbox, from its view; nothing for a record the inbox does not
     /// read (a status that asks nothing, a chat with no open session: the next message reopens it).
-    /// `names` are the teams' names by id.
+    /// `names` are the projects' names by id.
     fn record_entries(&self, row: &RecordRow, names: &HashMap<String, String>, lang: Lang) -> Result<RecordEntries> {
         let chat = row.kind == RecordKind::Solo(SoloKind::Chat);
         if !KINDS.contains(&row.kind)
@@ -163,13 +166,13 @@ impl Holding {
         {
             return Ok(RecordEntries::default());
         }
-        let team_id = janus_model::json::text(&row.snapshot["team"]["id"]);
-        let team_name = if chat {
-            lang.pick("对话", "Chat").to_string()
+        let project_id = janus_model::json::text(&row.snapshot["project"]["id"]);
+        let project_name = if project_id.is_empty() {
+            lang.pick("临时对话", "Temporary chat").to_string()
         } else {
-            names.get(&team_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["team"]["name"]))
+            names.get(&project_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["project"]["name"]))
         };
-        self.views.inbox_entries(row, team_name, self.live(&row.id), lang)
+        self.views.inbox_entries(row, project_name, self.live(&row.id), lang)
     }
 
     /// Forget the marks whose entries are gone (answered elsewhere, a run that moved on), so an
@@ -177,7 +180,7 @@ impl Holding {
     /// again: `run`'s marks, or every run's. Only the runs that have marks are read, each in full,
     /// however many runs there are.
     pub fn forget_gone_inbox_marks(&self, run: Option<&str>) -> Result<()> {
-        let names: HashMap<String, String> = self.library.teams()?.into_iter().map(|t| (t.id, t.name)).collect();
+        let names: HashMap<String, String> = self.library.projects()?.into_iter().map(|t| (t.id, t.name)).collect();
         for (run, keys) in self.k.db.inbox_marks_by_run(run)? {
             let present: HashSet<String> = match self.k.db.record(&run)? {
                 Some(row) => self.record_entries(&row, &names, Lang::Zh)?.entries.into_iter().map(|e| e.key).collect(),
@@ -216,35 +219,34 @@ impl Holding {
         });
     }
 
-    /// What waits in each team: `pending` folded into one row per goal of the team (its
-    /// record names the team, or works in its folder) or per Loop of it, newest first, so the
-    /// team's page, its count in the sidebar and the inbox agree. Chats and consolidations
-    /// are not a team's rows.
+    /// What waits in each project: `pending` folded into one row per goal of the project (its
+    /// record names the project, or works in its folder) or per Loop of it, newest first, so the
+    /// project's page, its count in the sidebar and the inbox agree. Chats and consolidations
+    /// are not a project's rows.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
-    fn waiting_by_team(
+    fn waiting_by_project(
         &self,
         pending: &[InboxEntry],
         rows: &[RecordRow],
-        teams: &[janus_library::team::Team],
         lang: Lang,
     ) -> Result<BTreeMap<String, Vec<Waiting>>> {
         let loops = self.loops.loops()?;
         let mut out: BTreeMap<String, Vec<Waiting>> = BTreeMap::new();
         for e in pending {
             let place = match e.run_kind {
-                RecordKind::Goal => rows
+                RecordKind::Goal | RecordKind::Solo(SoloKind::Chat) => rows
                     .iter()
                     .find(|r| r.id == e.run)
-                    .and_then(|r| team_of(r, teams))
-                    .map(|team| (team, None, e.run_title.clone())),
+                    .and_then(project_of)
+                    .map(|project| (project, None, e.run_title.clone())),
                 RecordKind::Solo(SoloKind::Loop) => loops
                     .iter()
                     .find(|l| l.solo == e.run)
-                    .map(|l| (l.team.clone(), Some(l.id.clone()), l.title.clone())),
-                RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Consolidation) => None,
+                    .map(|l| (l.project.clone(), Some(l.id.clone()), l.title.clone())),
+                RecordKind::Solo(SoloKind::Consolidation) => None,
             };
-            let Some((team, r#loop, title)) = place else { continue };
-            let list = out.entry(team).or_default();
+            let Some((project, r#loop, title)) = place else { continue };
+            let list = out.entry(project).or_default();
             match list.iter_mut().find(|w| w.run == e.run) {
                 Some(w) => w.entries.push(e.key.clone()),
                 None => list.push(Waiting {
@@ -303,7 +305,7 @@ impl std::fmt::Display for NotInInbox {
 
 impl std::error::Error for NotInInbox {}
 
-/// How pressing a colour of the inbox is, to pick a team row's from its entries'.
+/// How pressing a colour of the inbox is, to pick a project row's from its entries'.
 fn pressing(t: janus_base::pill::Tone) -> u8 {
     use janus_base::pill::Tone::*;
     match t {

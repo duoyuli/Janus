@@ -2,7 +2,7 @@
 
 - 状态：部分被取代（superseded），记录于 2026-12-04。第 2 条的「直接派」一档和第 4 条「读过外部的文字就只能起草」已被 [ADR：管家派活只起草](20261208-steward_drafts_only.md) 取代（superseded）：只有不能派、先问我两档，管家写的目标都是草稿；第 3 条的团队工具现在给前台（回答和简报），起草、转话和回复只对用户的话。第 9 条的批准和填写表单由 [ADR：管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md) 修改。第 2 条「不能派的团队管家看不到」和第 9 条「只对自己派出的 Run 动手」由 [ADR：管家看所有团队，推进打开的团队的任务](20261216-steward_hub.md) 取代（superseded，2026-12-16）：管家看得到所有团队，不能派只挡起草和推进，推进对打开的团队的任何任务有效。其余不变。
 - 修改：[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md) 的第 1 条「不进团队、对话和收件箱」；[ADR：每日简报同时发到微信](20261203-steward_brief_weixin.md) 第 3 条「只发简报」。
-- 相关文档：[管家：团队](../domains/20261206-steward_teams.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)。
+- 相关文档：[管家：团队](../domains/20261206-steward_projects.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)。
 
 ## 背景
 

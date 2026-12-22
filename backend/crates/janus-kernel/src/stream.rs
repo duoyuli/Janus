@@ -28,7 +28,7 @@ janus_base::wire_enum! {
         Library = "library",
         Agents = "agents",
         Employees = "employees",
-        Teams = "teams",
+        Projects = "projects",
         Runtimes = "runtimes",
         Inbox = "inbox",
         Steward = "steward",
@@ -70,8 +70,8 @@ fn event_notice(e: &janus_model::record::log::Event) -> Value {
 /// Everything the app follows across runs and Solos, as it happens: a short notice for each new
 /// event of any of them (`event`: run (the record's id), owner, seq, type; `artifact` and
 /// `version` too for a published one), each change the lists show (`run`: run, owner, status, and
-/// `loop` for a run a Loop dispatched; a record made, deleted, or given another status or title), each change of a team Loop (`loop`: loop) and of a team's
-/// team memory (`memory`: team). The app
+/// `loop` for a run a Loop dispatched; a record made, deleted, or given another status or title), each change of a project Loop (`loop`: loop) and of a project's
+/// project memory (`memory`: project). The app
 /// reads what it needs about a run only when that run has news, instead of polling every run.
 /// `ready` opens the stream (the app reads its lists once then), `lagged` asks it to read again.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
@@ -92,11 +92,11 @@ pub(crate) async fn all(
             message(StreamEvent::Run, notice.to_string())
         }
         Ok(Change::Loop(id)) => message(StreamEvent::Loop, json!({ "loop": id }).to_string()),
-        Ok(Change::Memory { team }) => message(StreamEvent::Memory, json!({ "team": team }).to_string()),
+        Ok(Change::Memory { project }) => message(StreamEvent::Memory, json!({ "project": project }).to_string()),
         Ok(Change::Library) => message(StreamEvent::Library, "{}"),
         Ok(Change::Agents(agent)) => message(StreamEvent::Agents, json!(AgentNotice { agent }).to_string()),
         Ok(Change::Employees) => message(StreamEvent::Employees, "{}"),
-        Ok(Change::Teams) => message(StreamEvent::Teams, "{}"),
+        Ok(Change::Projects) => message(StreamEvent::Projects, "{}"),
         Ok(Change::Runtimes) => message(StreamEvent::Runtimes, "{}"),
         Ok(Change::Inbox) => message(StreamEvent::Inbox, "{}"),
         Ok(Change::Steward) => message(StreamEvent::Steward, "{}"),

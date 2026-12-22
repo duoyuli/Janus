@@ -1,5 +1,5 @@
 //! The `janus` tools a Solo's session has of its own, by its kind: a chat's that proposes digital
-//! employees (`chat::ChatTool`), a Loop's (`loops::LoopTool`). The team memory's are beside them
+//! employees (`chat::ChatTool`), a Loop's (`loops::LoopTool`). The project memory's are beside them
 //! (`memory::tools`), then the artifacts' (`janus_session::artifact_tool`); the Solos serve them
 //! all, and the library's router, to their sessions (`janus_session::serve::SessionServers`).
 
@@ -36,13 +36,13 @@ pub fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
 }
 
 impl Solos {
-    /// The `janus` tools of `solo`'s one session: what its kind gives it, and for a chat working
-    /// in a team's folder, searching that team's memory (`MemoryAccess::Read`).
-    // @project-doc docs/domains/20261123-team_memory.md#memory_read
+    /// The `janus` tools of `solo`'s one session: what its kind gives it, and for a chat in a
+    /// project, the project memory.
+    // @project-doc docs/domains/20261123-project_memory.md#memory_read
     pub fn session_tools(&self, solo: &Solo) -> Tools {
         let mut tools = solo.kind.tools(solo.hub.members[0].propose_employees);
-        if solo.kind == SoloKind::Chat && self.library.team_at(&solo.hub.workdir).is_some() {
-            tools.memory = Some(MemoryAccess::Read);
+        if solo.kind == SoloKind::Chat && self.sessions.run_project(&solo.hub.id).is_some() {
+            tools.memory = Some(MemoryAccess::Write);
         }
         tools
     }

@@ -88,7 +88,7 @@ pub struct Fold {
     traces: page::TraceFold,
     /// The checks events carry (a result, a verification), by seq.
     checks: BTreeMap<i64, Vec<Value>>,
-    /// What a consolidation of the team memory changed, as its last `memory.consolidated` says.
+    /// What a consolidation of the project memory changed, as its last `memory.consolidated` says.
     consolidated: Option<Value>,
     /// The events the group's posts are made from.
     feed: feed::FeedFold,
@@ -517,7 +517,7 @@ pub struct RecordView {
     /// Under the run card: the token usage reference it was given (`Words::token_note`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token_note: Option<String>,
-    /// A consolidation of the team memory that finished: how many memories it changed and
+    /// A consolidation of the project memory that finished: how many memories it changed and
     /// removed, and its summary in a sentence (`text`); `null` before it finishes and for other runs.
     pub consolidated: Option<Consolidated>,
     /// The run page's lines and lists around the board (`page`).
@@ -531,7 +531,7 @@ pub struct RecordView {
     pub events: Option<Vec<Event>>,
 }
 
-/// What a consolidation of the team memory changed (`memory.consolidated`), as its page says it.
+/// What a consolidation of the project memory changed (`memory.consolidated`), as its page says it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Consolidated {
     pub saved: i64,

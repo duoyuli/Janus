@@ -28,7 +28,8 @@ fn version_14_moves_the_first_layout_into_categories() {
     let mut conn = Connection::open(p("janus.db")).unwrap();
     crate::upgrade(&mut conn, None, default_employees()).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
-    // The tables and columns had their names of then (versions 77, 87, 88, 91 and 95 renamed them).
+    // The tables and columns had their names of then (versions 77, 87, 88, 91, 95 and 132 renamed them).
+    crate::testkit::before_projects(&conn);
     crate::testkit::before_solos(&conn);
     crate::testkit::before_run_records(&conn);
     crate::testkit::before_subtasks(&conn);

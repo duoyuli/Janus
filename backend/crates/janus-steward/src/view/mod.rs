@@ -1,5 +1,5 @@
 //! What the app shows of the steward, written here in the person's language: where setting it up
-//! stands, today (the brief, follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
+//! stands, today (the brief, follow-ups with the project each can go to, what it did), the conversation, the sources, the wiki
 //! and the activity. The app only lays it out.
 
 mod activity;
@@ -203,7 +203,7 @@ impl Steward {
                         "mimeType": p.mime_type,
                         "size": p.size,
                     })).collect::<Vec<_>>(),
-                    // A team's note's parts, or the brief a brief's line opens; null for the others.
+                    // A run's note's parts, or the brief a brief's line opens; null for the others.
                     "parts": match m.kind {
                         MessageKind::Team => self.team_message_parts(m, &parts, l),
                         MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
@@ -399,14 +399,14 @@ impl Steward {
                         "When answering you and writing the brief, the steward can run shell commands on this Mac as you, with the environment of a new terminal of yours: it can read, change and delete your files, use the sign-ins of the commands here, and reach the network and send. A command runs as soon as it is called; each goes in the activity and cannot be undone."
                     ),
                 },
-                // Whether chats and teams get 「关于你」, and what they get now.
+                // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
                     "on": s.about_you,
-                    "label": tr!(l, "把「关于你」带给对话和团队", "Give chats and teams 「About you」"),
+                    "label": tr!(l, "把「关于你」带给对话和任务", "Give chats and runs 「About you」"),
                     "note": tr!(
                         l,
-                        "Wiki「我」页的「做事的方式」「偏好」两节，在每个对话、任务和值班的会话开始时带给 Agent，也就会发给这些 Agent 的服务商。管家只把你自己说过的话写进这两节；会话开始后的修改从下一个会话起生效。每个团队还能在团队页单独关掉。",
-                        "The Ways of working and Preferences sections of your wiki page go to the agent when each chat, run and Loop session starts, and so to those agents' providers. The steward writes only what you said yourself into these sections; a change made after a session starts applies from the next one. Each team can turn it off on its page too."
+                        "Wiki「我」页的「做事的方式」「偏好」两节，在每个对话、任务和值班的会话开始时带给 Agent，也就会发给这些 Agent 的服务商。管家只把你自己说过的话写进这两节；会话开始后的修改从下一个会话起生效。每个项目还能在自己的设置里单独关掉。",
+                        "The Ways of working and Preferences sections of your wiki page go to the agent when each chat, run and Loop session starts, and so to those agents' providers. The steward writes only what you said yourself into these sections; a change made after a session starts applies from the next one. Each project can turn it off in its own settings too."
                     ),
                     "line": self.about_you_line(l),
                 },
@@ -420,9 +420,9 @@ impl Steward {
                 "parts": crate::sources::parts(&sources, &presets, l),
                 "privacy": self.privacy_view(&s, l)?,
             },
-            // The teams page (how passing work on goes, which teams may get it) and the goals
+            // The handoffs page (how passing work on goes, which projects may get it) and the goals
             // waiting for the person's go.
-            "teams": self.teams_view(&s, &c, l)?,
+            "projects": self.projects_view(&s, &c, l)?,
             "working": working,
             "workingSince": working_since,
             "failure": failure,
@@ -583,7 +583,7 @@ mod tests {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };
         let s = |x: &str| x.to_string();
-        let team = || PassedTo::Team { team: s("Site") };
+        let team = || PassedTo::Team { project: s("Site") };
         let chat = || PassedTo::Chat { with: s("Codex") };
         let wiki = |author| {
             ActivityData::Wiki(WikiLog { page: s("people/ada.md"), commit: s("c"), author, line: s("added her role") })
@@ -637,7 +637,7 @@ mod tests {
                     to: team(),
                     goal: s("ship"),
                 }),
-                "Dispatched to the Site team: ship",
+                "Dispatched to the Site project: ship",
             ),
             (
                 ActivityData::Dispatched(DispatchedLog {
@@ -650,17 +650,17 @@ mod tests {
             ),
             (
                 ActivityData::Drafted(DraftedLog { dispatch: s("d"), to: team(), goal: s("ship"), code: 3 }),
-                "Drafted draft 3 for the Site team: ship, for your go",
+                "Drafted draft 3 for the Site project: ship, for your go",
             ),
             (
                 ActivityData::Relayed(RelayedLog { run: s("r"), to: team(), text: s("hurry") }),
-                "Passed on to the Site team: hurry",
+                "Passed on to the Site project: hurry",
             ),
             (
                 ActivityData::Answered(AnsweredLog { run: s("r"), to: team(), n: 2, answer: s("yes") }),
-                "Replied to the Site team #2 for you: yes",
+                "Replied to the Site project #2 for you: yes",
             ),
-            (ActivityData::Stopped(StoppedLog { run: s("r"), to: team() }), "Stopped the run of the Site team"),
+            (ActivityData::Stopped(StoppedLog { run: s("r"), to: team() }), "Stopped the run of the Site project"),
             (ActivityData::Stopped(StoppedLog { run: s("r"), to: chat() }), "Stopped the turn of the chat with Codex"),
             (
                 ActivityData::TidyLooked(TidyLookedLog {

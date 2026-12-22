@@ -36,11 +36,11 @@ fn sections_say_what_they_open() {
         }
         other => panic!("{other:?}"),
     }
-    // An Agent itself, in a project of the person's.
+    // An Agent itself, in a project.
     let mut log = chat_opened();
     log.events[0].data = Some(json!({
         "kind": "chat", "workdir": "/Users/me/code/ledger", "git": false, "agent": { "id": "cx", "name": "Codex" },
-        "chat": { "with": "agent", "dir": "project" },
+        "project": { "id": "w", "name": "ledger" },
     }));
     match &log.view().lines[&1] {
         Line::Divider { text, sub, .. } => {
@@ -817,7 +817,7 @@ fn a_prompt_is_named_by_what_it_carries() {
     for (channel, label) in named {
         assert_eq!(prompt(&mut goal, channel, ""), (label.to_string(), "Janus 发给 Agent".to_string()), "{channel}");
     }
-    for (kind, label) in [("loop", "值班的工作方式 · 系统提示"), ("consolidation", "怎么整理团队记忆 · 系统提示")]
+    for (kind, label) in [("loop", "值班的工作方式 · 系统提示"), ("consolidation", "怎么整理项目记忆 · 系统提示")]
     {
         let mut log = goal_run();
         log.events[0].data.as_mut().unwrap()["kind"] = json!(kind);

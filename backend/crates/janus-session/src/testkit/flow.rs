@@ -1,4 +1,4 @@
-//! What flow tests share, the service's and each feature package's own: a team of scripted
+//! What flow tests share, the service's and each feature package's own: a project of scripted
 //! agents (testdata/fake_acp.py) in a scratch repository, served on a local port as a real Janus
 //! serves one, so the agents call the `janus` tools over HTTP; and the waits and calls every flow
 //! uses. What serves the sessions is the test's (`Serving`): the whole service, or one feature
@@ -36,7 +36,7 @@ impl<T: Serving> Serving for Arc<T> {
 }
 
 /// A flow test's scene: what serves it, and the folder of its scripted agents (`fake/`, with
-/// their script and the log of what they did) beside the team's repository.
+/// their script and the log of what they did) beside the project's repository.
 pub trait Stage {
     type App: Serving;
 
@@ -51,7 +51,7 @@ pub trait Stage {
 }
 
 /// A scratch folder for test `name`: the scripted agents' folder with `script`, and a git
-/// repository with one commit, the team's folder. Returns both.
+/// repository with one commit, the project's folder. Returns both.
 pub fn scene(name: &str, script: Value) -> (PathBuf, PathBuf) {
     let dir = janus_base::testkit::scratch::dir(&format!("flow-{name}"));
     let (repo, fake) = (dir.join("repo"), dir.join("fake"));
@@ -68,10 +68,12 @@ pub fn scene(name: &str, script: Value) -> (PathBuf, PathBuf) {
     (dir, repo)
 }
 
-/// The scripted agent (through the stand-in Claude Code runtime) and team `ws` in `repo` of
-/// `members`: (employee id, writable), the first one leads.
+/// The scripted agent (through the stand-in Claude Code runtime) and project `ws` in `repo` of
+/// `members`: (employee id, writable), the first one leads; a lead alone gets a `mate`, so it is a team.
 pub fn cast(app: &impl HasKernel, dir: &Path, repo: &Path, members: &[(&str, bool)]) {
     let db = &app.kernel().db;
+    let alone = [members[0], ("mate", false)];
+    let members = if members.len() == 1 { &alone[..] } else { members };
     // What a check of the fake agent reads: whether a member writes follows from its mode.
     let modes: Vec<Value> =
         ["read-only", "ask", "agent", "full"].iter().map(|v| json!({ "value": v, "name": v })).collect();
@@ -89,10 +91,11 @@ pub fn cast(app: &impl HasKernel, dir: &Path, repo: &Path, members: &[(&str, boo
     }
     let ms: Vec<Value> = members.iter().map(|(id, _)| json!({ "employee": id })).collect();
     db.put_config(
-        ConfigKind::Team,
+        ConfigKind::Project,
         "ws",
         &json!({
-            "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "sharedContext": "", "aboutYou": true,
+            "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), 
+            "who": { "team": { "lead": { "employee": members[0].0 }, "seats": ms } }, "sharedContext": "", "aboutYou": true,
             // Off here, so a consolidation is told the runs only; `memory_commits` turns it on.
             "readCommits": false
         }),

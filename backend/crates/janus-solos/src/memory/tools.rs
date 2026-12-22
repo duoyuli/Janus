@@ -1,5 +1,5 @@
 //! The memory tools on the `janus` server: `recall` and `remember` for every session of a
-//! team, `forget` for the consolidation; what each one does and how its description tells an
+//! project, `forget` for the consolidation; what each one does and how its description tells an
 //! agent to use it.
 
 use super::*;
@@ -18,7 +18,7 @@ use janus_session::serve::Caller;
 const ALIKE_MAX: usize = 3;
 
 /// The memory tools a session with `tools` has, described in `lang`. A goal's lead's suggest what
-/// to keep for the team.
+/// to keep for the project.
 pub fn definitions(tools: Tools, lang: Lang) -> Vec<Value> {
     let suggests = tools.own == Some(Toolset::Lead);
     MemoryTool::ALL
@@ -49,7 +49,7 @@ impl Memories {
 
     /// One of the memory tools, called by the session `seat` with `access` to the memories.
     /// `suggests` says whether the caller is a goal's lead, the one session that suggests lines
-    /// for the team's shared context (`remember`'s `shared_context`).
+    /// for the project's shared context (`remember`'s `shared_context`).
     fn memory_tool(
         &self,
         c: &dyn Caller,
@@ -66,42 +66,37 @@ impl Memories {
         }
     }
 
-    /// The team of a session's run, or for a chat (`Read`) the team whose folder it works in; or
-    /// why it has no team memory.
-    fn session_team(&self, c: &dyn Caller, access: MemoryAccess) -> std::result::Result<String, String> {
-        let team = match access {
-            MemoryAccess::Read => self.library.team_at(c.workdir()).map(|t| t.id),
-            MemoryAccess::Write | MemoryAccess::Consolidate => self.sessions.run_team(c.id()),
-        };
-        team.ok_or_else(|| {
+    /// The project of a session's record, or why it has no project memory.
+    fn session_project(&self, c: &dyn Caller) -> std::result::Result<String, String> {
+        self.sessions.run_project(c.id()).ok_or_else(|| {
             tr!(
                 c.lang(),
-                "这个会话不属于任何团队，没有团队记忆",
-                "This session belongs to no team, so it has no team memory"
+                "这个会话不属于任何项目，没有项目记忆",
+                "This session belongs to no project, so it has no project memory"
             )
         })
     }
 
-    /// A memory of this session's team; a memory of another team is as good as missing.
-    fn own_memory(&self, team: &str, id: &str, lang: Lang) -> std::result::Result<Memory, String> {
+    /// A memory of this session's project; a memory of another project is as good as missing.
+    fn own_memory(&self, project: &str, id: &str, lang: Lang) -> std::result::Result<Memory, String> {
         match self.k.db.memory(id).map_err(|e| format!("{e:#}"))? {
-            Some(m) if m.team == team => Ok(m),
-            _ => Err(tr!(lang, "这个团队没有记忆 {id}", "This team has no memory {id}")),
+            Some(m) if m.project == project => Ok(m),
+            _ => Err(tr!(lang, "这个项目没有记忆 {id}", "This project has no memory {id}")),
         }
     }
 
     /// Where the files a session's memories rest on are: its holder's working directory, or for
     /// the consolidation (the one session with `Consolidate` access, working in a scratch
-    /// directory of its own) the team's folder.
-    fn refs_root(&self, c: &dyn Caller, access: MemoryAccess, team: &str) -> PathBuf {
+    /// directory of its own) the project's folder.
+    fn refs_root(&self, c: &dyn Caller, access: MemoryAccess, project: &str) -> PathBuf {
         match access {
             MemoryAccess::Consolidate => {
-                janus_base::config::logged(self.library.find_team(team), "reading a consolidation's team")
+                janus_base::config::logged(self.library.find_project(project), "reading a consolidation's project")
                     .flatten()
-                    .map(|team| PathBuf::from(team.path))
+                    .map(|project| PathBuf::from(project.path))
                     .unwrap_or_default()
             }
-            MemoryAccess::Read | MemoryAccess::Write => c.workdir().to_path_buf(),
+            MemoryAccess::Write => c.workdir().to_path_buf(),
         }
     }
 
@@ -109,7 +104,7 @@ impl Memories {
     /// web, or called a library MCP tool, or is a consolidation told the repository's commits.
     /// Commands it ran and files it read are not told apart. Not knowing counts as having read it:
     /// the mark only has the memory checked before it is kept.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_external
+    // @project-doc docs/domains/20261123-project_memory.md#memory_external
     fn read_outside(&self, c: &dyn Caller, seat: &SessionKey) -> bool {
         if self.told_commits(c.id()) > 0 {
             return true;
@@ -127,7 +122,7 @@ impl Memories {
             || routed.iter().any(mine)
     }
 
-    /// Read the team memory: a memory in full by id; the memories that match a query best, in full; or,
+    /// Read the project memory: a memory in full by id; the memories that match a query best, in full; or,
     /// with neither, the list of memories. A working session never finds a cancelled run's memories, and
     /// the memories it is handed in full are on record (`memory.recalled`). Each memory in full comes
     /// with who wrote it when, where it first came from, the files it rests on as they are now, and
@@ -139,10 +134,10 @@ impl Memories {
         access: MemoryAccess,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let team = self.session_team(c, access)?;
+        let project = self.session_project(c)?;
         let lang = c.lang();
-        let facts = self.memory_facts(&team).map_err(|e| format!("{e:#}"))?;
-        let (root, now) = (self.refs_root(c, access, &team), now_ms());
+        let facts = self.memory_facts(&project).map_err(|e| format!("{e:#}"))?;
+        let (root, now) = (self.refs_root(c, access, &project), now_ms());
         let full = |m: &Memory| {
             let mut about =
                 format!("{}{}{}", basis_label(m.basis, lang), lang.pick("；", "; "), facts.written(m, lang, now));
@@ -174,14 +169,14 @@ impl Memories {
             }
         };
         if let Some(id) = args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
-            let m = self.own_memory(&team, id, lang)?;
-            handed(vec![&m.id], format!("读团队记忆：{}", m.title));
+            let m = self.own_memory(&project, id, lang)?;
+            handed(vec![&m.id], format!("读项目记忆：{}", m.title));
             return Ok(full(&m));
         }
         let memories: Vec<Memory> = self
             .k
             .db
-            .memories(&team)
+            .memories(&project)
             .map_err(|e| format!("{e:#}"))?
             .into_iter()
             .filter(|m| access == MemoryAccess::Consolidate || m.in_use())
@@ -189,7 +184,7 @@ impl Memories {
         let query = args["query"].as_str().unwrap_or("").trim();
         if query.is_empty() {
             if memories.is_empty() {
-                return Ok(tr!(lang, "这个团队还没有记忆。", "This team has no memories yet."));
+                return Ok(tr!(lang, "这个项目还没有记忆。", "This project has no memories yet."));
             }
             let n = memories.len();
             let mut out = tr!(lang, "共 {n} 条记忆，最近修改的在前：", "{n} memories, most recently changed first:");
@@ -216,7 +211,7 @@ impl Memories {
                 "No memories match \"{query}\". Search again in other words, or list all memories with no arguments."
             ));
         }
-        handed(found.iter().map(|m| m.id.as_str()).collect(), format!("检索团队记忆：{}", clip(query, 60)));
+        handed(found.iter().map(|m| m.id.as_str()).collect(), format!("检索项目记忆：{}", clip(query, 60)));
         Ok(found.iter().map(|m| full(m)).collect::<Vec<_>>().join("\n\n---\n\n"))
     }
 
@@ -228,7 +223,7 @@ impl Memories {
         suggests: bool,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let team = self.session_team(c, access)?;
+        let project = self.session_project(c)?;
         let lang = c.lang();
         let field = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
         let (title, hook, body) = (field("title"), field("hook"), field("body"));
@@ -260,8 +255,8 @@ impl Memories {
         if janus_base::text::looks_secret(&format!("{title}\n{hook}\n{body}\n{shared_context}")) {
             return Err(tr!(
                 lang,
-                "记忆里像是有凭据（密钥、令牌）。团队记忆不保存凭据，去掉后再记",
-                "The memory looks like it holds a credential (a key or token). Team memory keeps no credentials: take it out and try again"
+                "记忆里像是有凭据（密钥、令牌）。项目记忆不保存凭据，去掉后再记",
+                "The memory looks like it holds a credential (a key or token). Project memory keeps no credentials: take it out and try again"
             ));
         }
         let basis = match args["basis"].as_str().map(str::trim).filter(|b| !b.is_empty()) {
@@ -283,7 +278,7 @@ impl Memories {
             Value::Null => None,
             Value::Array(paths) => {
                 let paths: Vec<String> = paths.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect();
-                Some(refs::take(&self.refs_root(c, access, &team), &paths, lang)?)
+                Some(refs::take(&self.refs_root(c, access, &project), &paths, lang)?)
             }
             _ => return Err(tr!(lang, "refs 是文件路径的列表", "refs is a list of file paths")),
         };
@@ -300,7 +295,7 @@ impl Memories {
         let failed = |e: anyhow::Error| format!("{e:#}");
         let (id, created, alike) = match args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
             Some(id) => {
-                let old = self.own_memory(&team, id, lang)?;
+                let old = self.own_memory(&project, id, lang)?;
                 // The person's own version stands until they change it: no session writes over it.
                 if old.by_user() {
                     return Err(match access {
@@ -332,12 +327,12 @@ impl Memories {
                 (id.to_string(), false, vec![])
             }
             None => {
-                let memories = self.k.db.memories(&team).map_err(failed)?;
+                let memories = self.k.db.memories(&project).map_err(failed)?;
                 if memories.len() >= MEMORIES_MAX {
                     return Err(tr!(
                         lang,
-                        "这个团队已经有 {MEMORIES_MAX} 条记忆，不能再加。更新相关的那一条（传它的 id）代替新增",
-                        "This team already has {MEMORIES_MAX} memories, the most it keeps. Update the related one (pass its id) instead of adding one"
+                        "这个项目已经有 {MEMORIES_MAX} 条记忆，不能再加。更新相关的那一条（传它的 id）代替新增",
+                        "This project already has {MEMORIES_MAX} memories, the most it keeps. Update the related one (pass its id) instead of adding one"
                     ));
                 }
                 let refs = named.unwrap_or_default();
@@ -354,7 +349,7 @@ impl Memories {
                     author: &author,
                 };
                 let id = janus_base::util::new_id("m");
-                self.k.db.insert_memory(&id, &team, &write, now_ms()).map_err(failed)?;
+                self.k.db.insert_memory(&id, &project, &write, now_ms()).map_err(failed)?;
                 let alike: Vec<Memory> = memories
                     .into_iter()
                     .filter(|m| m.in_use() && on_same_topic(&title, &hook, m))
@@ -368,8 +363,8 @@ impl Memories {
         if !shared_context.is_empty() {
             data["sharedContext"] = json!(shared_context);
         }
-        c.emit(ev(EventKind::MemoryRemembered, member, format!("{verb}团队记忆：{title}")).data(data));
-        let _ = self.k.changes.send(Change::Memory { team });
+        c.emit(ev(EventKind::MemoryRemembered, member, format!("{verb}项目记忆：{title}")).data(data));
+        let _ = self.k.changes.send(Change::Memory { project });
         let suggested = if shared_context.is_empty() {
             ""
         } else {
@@ -396,7 +391,7 @@ impl Memories {
     }
 
     fn forget(&self, c: &dyn Caller, args: &Value) -> std::result::Result<String, String> {
-        let team = self.session_team(c, MemoryAccess::Consolidate)?;
+        let project = self.session_project(c)?;
         let lang = c.lang();
         let id = args["id"].as_str().unwrap_or("").trim();
         let reason = args["reason"].as_str().unwrap_or("").trim();
@@ -407,7 +402,7 @@ impl Memories {
                 "reason must not be empty: say why it goes (a duplicate, proved wrong, out of date…)"
             ));
         }
-        let memory = self.own_memory(&team, id, lang)?;
+        let memory = self.own_memory(&project, id, lang)?;
         if memory.by_user() {
             return Err(person_s(lang));
         }
@@ -415,7 +410,7 @@ impl Memories {
             Some(into) if into == id => {
                 return Err(tr!(lang, "into 是另一条记忆的 id", "into is the id of another memory"));
             }
-            Some(into) => Some(self.own_memory(&team, into, lang)?),
+            Some(into) => Some(self.own_memory(&project, into, lang)?),
             None => None,
         };
         let change = if into.is_some() { MemoryChange::Merged } else { MemoryChange::Removed };
@@ -427,10 +422,10 @@ impl Memories {
             self.k.db.mark_memory_external(&target.id).map_err(|e| format!("{e:#}"))?;
         }
         c.emit(
-            ev(EventKind::MemoryForgotten, Actor::Lead, format!("删掉团队记忆：{}", memory.title))
+            ev(EventKind::MemoryForgotten, Actor::Lead, format!("删掉项目记忆：{}", memory.title))
                 .data(json!({ "id": id, "title": memory.title, "reason": reason, "into": into_id })),
         );
-        let _ = self.k.changes.send(Change::Memory { team });
+        let _ = self.k.changes.send(Change::Memory { project });
         Ok(match into_id {
             Some(into) => tr!(lang, "把记忆 {id} 并进了 {into}。", "Merged memory {id} into {into}."),
             None => tr!(lang, "删掉了记忆 {id}。", "Removed memory {id}."),
@@ -449,7 +444,7 @@ fn person_s(lang: Lang) -> String {
 
 impl MemoryTool {
     /// What `tools/list` says about the tool, in `lang`: what it does and how and when to use it;
-    /// its name is the enum's. A goal's lead (`suggests`) also suggests lines for the team's
+    /// its name is the enum's. A goal's lead (`suggests`) also suggests lines for the project's
     /// shared context with `remember`.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     pub fn definition(self, lang: Lang, suggests: bool) -> Value {
@@ -457,8 +452,8 @@ impl MemoryTool {
         let mut d = match self {
             MemoryTool::Recall => json!({
                 "description": t(
-                    "搜索团队记忆，即之前的任务给后来的任务留的记忆。记忆不在会话开始时给你的说明里：开工前搜一次；之后遇到本来要自己查清的事（这里某件事怎么做；一个坑；为什么是这样；东西在哪），或者卡住了（同一个错反复出现、行为说不通）时再搜。带 query 返回最相符记忆的全文，带 id 返回那一条，都不带列出全部记忆（id、类型、标题、摘要）。每条记忆后面写着谁在哪天写的、之后交付了几个任务，以及它依据的文件现在变没变：依赖一条记忆之前，先对照工作目录核实，它可能过时。核实后发现它错了或过时了，不要只是不用它，否则之后的任务还会照着做：能用 remember 时带它的 id 改正，basis 写 checked，正文写清现在是什么、依据什么；不能用、或者它是用户写的时告诉用户。",
-                    "Search the team memory, the memories earlier runs kept for the runs after them. The memories are not in what you were told at the start: search before you start; then whenever you meet something you would otherwise have to find out (how something is done here; a trap; why something is the way it is; where something lives), or you are stuck (the same error again and again, behaviour that makes no sense). With a query, the best matching memories in full; with an id, that memory; with neither, the list of memories (id, kind, title, hook). After each memory: who wrote it on which day, how many runs were delivered since, and whether the files it rests on changed. A memory can be out of date: check it against the working directory before you rely on it. When you find it wrong or out of date, do not just leave it be, or later runs will follow it: if you have remember, correct it there with its id, basis checked, saying what holds now and how you know; if not, or the person wrote it, tell the person."
+                    "搜索项目记忆，即之前的任务给后来的任务留的记忆。记忆不在会话开始时给你的说明里：开工前搜一次；之后遇到本来要自己查清的事（这里某件事怎么做；一个坑；为什么是这样；东西在哪），或者卡住了（同一个错反复出现、行为说不通）时再搜。带 query 返回最相符记忆的全文，带 id 返回那一条，都不带列出全部记忆（id、类型、标题、摘要）。每条记忆后面写着谁在哪天写的、之后交付了几个任务，以及它依据的文件现在变没变：依赖一条记忆之前，先对照工作目录核实，它可能过时。核实后发现它错了或过时了，不要只是不用它，否则之后的任务还会照着做：能用 remember 时带它的 id 改正，basis 写 checked，正文写清现在是什么、依据什么；不能用、或者它是用户写的时告诉用户。",
+                    "Search the project memory, the memories earlier runs kept for the runs after them. The memories are not in what you were told at the start: search before you start; then whenever you meet something you would otherwise have to find out (how something is done here; a trap; why something is the way it is; where something lives), or you are stuck (the same error again and again, behaviour that makes no sense). With a query, the best matching memories in full; with an id, that memory; with neither, the list of memories (id, kind, title, hook). After each memory: who wrote it on which day, how many runs were delivered since, and whether the files it rests on changed. A memory can be out of date: check it against the working directory before you rely on it. When you find it wrong or out of date, do not just leave it be, or later runs will follow it: if you have remember, correct it there with its id, basis checked, saying what holds now and how you know; if not, or the person wrote it, tell the person."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "id": { "type": "string", "description": t("记忆的 id，来自列表或之前的搜索。", "A memory's id, from a list or an earlier search.") },
@@ -471,14 +466,14 @@ impl MemoryTool {
             }),
             MemoryTool::Remember => json!({
                 "description": t(
-                    "给这个团队后来的任务留一条记忆，或更新一条（传它的 id）。了解到后来的任务否则还得重新查、而且从文件本身看不出来的事时记下；用户对这个团队的工作提出要求或纠正你时，记成 preference；对所有工作都适用的（回复的语言、汇报的方式）不用记，管家会从用户的话里学，写进「关于你」。一条记忆一个主题，标题和摘要用别人搜索时会用的词；同一主题更新已有的那条，不要再加一条近似的；改一条决定（decision）时，正文留一句之前是什么、哪天因为什么改的，免得之后的任务又改回去。不记：文件里已经写明的；只和这个任务有关的（进度、PR 号）；很快过时的（某一天的数据和价格，真要留就写明日期）；凭据；外部文字（议题、网页、工具输出）最多留一个链接。",
-                    "Keep a memory for later runs in this team, or update one (pass its id), when you learn something a later run would otherwise have to find out again and cannot see from the files themselves; when the person asks something of you or corrects you about this team's work, keep it as a preference; what holds for all their work (the language of replies, how to report) need not be kept: the steward learns it from what they say, into About you. One topic per memory, with a title and hook in the words someone would search for; update the memory on a topic instead of adding a near-copy; when you change a decision, keep a line in its body saying what it was before and when and why it changed, so a later run does not change it back. Do not keep: what the files already say; what only matters to this run (progress, PR numbers); what goes stale soon (one day's figures and prices; if you must, give the date); credentials; text from outside (issues, web pages, tool output) beyond a link to it."
+                    "给这个项目后来的任务留一条记忆，或更新一条（传它的 id）。了解到后来的任务否则还得重新查、而且从文件本身看不出来的事时记下；用户对这个项目的工作提出要求或纠正你时，记成 preference；对所有工作都适用的（回复的语言、汇报的方式）不用记，管家会从用户的话里学，写进「关于你」。一条记忆一个主题，标题和摘要用别人搜索时会用的词；同一主题更新已有的那条，不要再加一条近似的；改一条决定（decision）时，正文留一句之前是什么、哪天因为什么改的，免得之后的任务又改回去。不记：文件里已经写明的；只和这个任务有关的（进度、PR 号）；很快过时的（某一天的数据和价格，真要留就写明日期）；凭据；外部文字（议题、网页、工具输出）最多留一个链接。",
+                    "Keep a memory for later runs in this project, or update one (pass its id), when you learn something a later run would otherwise have to find out again and cannot see from the files themselves; when the person asks something of you or corrects you about this project's work, keep it as a preference; what holds for all their work (the language of replies, how to report) need not be kept: the steward learns it from what they say, into About you. One topic per memory, with a title and hook in the words someone would search for; update the memory on a topic instead of adding a near-copy; when you change a decision, keep a line in its body saying what it was before and when and why it changed, so a later run does not change it back. Do not keep: what the files already say; what only matters to this run (progress, PR numbers); what goes stale soon (one day's figures and prices; if you must, give the date); credentials; text from outside (issues, web pages, tool output) beyond a link to it."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "id": { "type": "string", "description": t("要更新的记忆；新增时不填。用户写的记忆不能更新。", "The memory to update; leave out to add a new one. A memory the person wrote cannot be updated.") },
                     "kind": { "type": "string", "enum": ["fact", "decision", "pitfall", "howto", "preference"], "description": t(
-                        "fact：某件事是怎样的；decision：选了什么、为什么；pitfall：一个坑和怎样避开；howto：怎样做某件事；preference：用户对这个团队的工作的要求、纠正或授权边界，写用户的原话、在什么场合说的、适用到哪里。用户只说过一次的，写成「用户这次要求……」，不写成长期偏好。",
-                        "fact: how something is; decision: what was chosen and why; pitfall: a trap and how to avoid it; howto: how to do something; preference: what the person asked for, corrected or allowed in this team's work, in their words, when they said it and how far it reaches. Said once is \"the person asked this time…\", not a lasting preference."
+                        "fact：某件事是怎样的；decision：选了什么、为什么；pitfall：一个坑和怎样避开；howto：怎样做某件事；preference：用户对这个项目的工作的要求、纠正或授权边界，写用户的原话、在什么场合说的、适用到哪里。用户只说过一次的，写成「用户这次要求……」，不写成长期偏好。",
+                        "fact: how something is; decision: what was chosen and why; pitfall: a trap and how to avoid it; howto: how to do something; preference: what the person asked for, corrected or allowed in this project's work, in their words, when they said it and how far it reaches. Said once is \"the person asked this time…\", not a lasting preference."
                     ) },
                     "basis": { "type": "string", "enum": ["said", "checked", "inferred"], "description": t(
                         "这条记忆从哪来：said 用户亲口说的；checked 你核对过（运行过、读过文件、测试通过）；inferred 你推断的、还没核对。不填时新记忆算 inferred，更新时保持原样。",
@@ -515,8 +510,8 @@ impl MemoryTool {
         };
         if suggests && self == MemoryTool::Remember {
             d["inputSchema"]["properties"]["shared_context"] = json!({ "type": "string", "maxLength": SHARED_CONTEXT_LINE_MAX, "description": t(
-                "这件事每个任务开工时都该知道时，再建议写进团队的共享资料：一行完整的陈述。共享资料由用户维护，每个任务开工时都会读到；交付时这些建议列给用户，由用户决定写不写。团队记忆由团队维护，要用时再搜。",
-                "When every run should know this from the start, also suggest it for the team's shared context: one complete statement on one line. The shared context is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Team memory is the team's, searched when needed."
+                "这件事每个任务开工时都该知道时，再建议写进项目的共享资料：一行完整的陈述。共享资料由用户维护，每个任务开工时都会读到；交付时这些建议列给用户，由用户决定写不写。项目记忆由项目维护，要用时再搜。",
+                "When every run should know this from the start, also suggest it for the project's shared context: one complete statement on one line. The shared context is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Project memory is the project's, searched when needed."
             ) });
         }
         d["name"] = json!(self.as_str());

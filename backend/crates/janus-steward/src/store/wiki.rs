@@ -176,7 +176,7 @@ wire_enum! {
     pub enum FollowUpSource {
         /// The steward, from the person's information (`add_follow_up`).
         Steward = "steward",
-        /// Janus, from a consolidation of a team's memory.
+        /// Janus, from a consolidation of a project's memory.
         Consolidation = "consolidation",
     }
 }
@@ -205,11 +205,11 @@ impl NotedBy {
 /// that says who it is with and where it works), by the run's or the chat's id.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sent {
-    pub to: crate::store::teams::DispatchTarget,
+    pub to: crate::store::projects::DispatchTarget,
     pub run: String,
 }
 
-/// Something the person has to follow up: done by them, or passed to a team as a goal run or to
+/// Something the person has to follow up: done by them, or passed on as a goal run or as
 /// a chat (`sent`) and followed there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FollowUp {
@@ -219,8 +219,8 @@ pub struct FollowUp {
     pub standing: Standing,
     pub created_at: i64,
     pub by: NotedBy,
-    /// The team (its id) it is thought to be for, or that it went to.
-    pub team: Option<String>,
+    /// The project (its id) it is thought to be for, or that it went to; none for none of them.
+    pub project: Option<String>,
     /// The wiki page it is about.
     pub page: Option<String>,
     /// The goal run or the chat it went to.
@@ -240,7 +240,7 @@ impl FollowUp {
 const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created_at FROM steward_citations";
 const SUGGESTION: &str =
     "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM steward_suggestions";
-const FOLLOW_UP: &str = "SELECT id, text, due, state, closed_at, created_at, team, page, run_id, closed_why, source,
+const FOLLOW_UP: &str = "SELECT id, text, due, state, closed_at, created_at, project, page, run_id, closed_why, source,
     sent_to, consolidation, detail FROM steward_follow_ups";
 
 fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
@@ -273,7 +273,7 @@ fn suggestion_of(r: &rusqlite::Row) -> rusqlite::Result<Suggestion> {
 }
 
 fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
-    use crate::store::teams::DispatchTarget;
+    use crate::store::projects::DispatchTarget;
     let state = wire(r, 3, FollowUpState::parse)?;
     let sent = match (r.get::<_, Option<String>>(8)?, super::wire_or_none(r, 11, DispatchTarget::parse)?) {
         (Some(run), Some(to)) => Some(Sent { to, run }),
@@ -298,7 +298,7 @@ fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
                 ));
             }
         },
-        team: r.get(6)?,
+        project: r.get(6)?,
         page: r.get(7)?,
         sent,
     })
@@ -372,8 +372,8 @@ pub trait WikiDb {
 
     fn follow_up(&self, id: &str) -> Result<Option<FollowUp>>;
 
-    /// Note that follow-up `id` goes to `sent`, a goal run of team `team` or a chat (or back to
-    /// where it went before and the team it had), while it still goes to run or chat `was` (none:
+    /// Note that follow-up `id` goes to `sent`, a goal run or a chat in project `project` (or back to
+    /// where it went before and the project it had), while it still goes to run or chat `was` (none:
     /// never sent; else the one that stopped, failed or was deleted, or the one it was about to go
     /// to): whether it was.
     fn follow_up_sent(&self, id: &str, to: (Option<&str>, Option<&Sent>), was: Option<&str>) -> Result<bool>;
@@ -486,7 +486,7 @@ impl WikiDb for Db {
             NotedBy::Consolidation { consolidation, detail } => (Some(consolidation), detail.as_str()),
         };
         let n = self.conn().execute(
-            "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, team, page, run_id, closed_why,
+            "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, project, page, run_id, closed_why,
                  source, sent_to, consolidation, detail)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT (consolidation) WHERE consolidation IS NOT NULL DO NOTHING",
@@ -497,7 +497,7 @@ impl WikiDb for Db {
                 s.state().as_str(),
                 s.closed_at(),
                 f.created_at,
-                f.team,
+                f.project,
                 f.page,
                 f.sent.as_ref().map(|t| &t.run),
                 s.why(),
@@ -612,10 +612,15 @@ impl WikiDb for Db {
         Ok(conn.query_row(&format!("{FOLLOW_UP} WHERE id = ?1"), params![id], follow_up_of).optional()?)
     }
 
-    fn follow_up_sent(&self, id: &str, (team, sent): (Option<&str>, Option<&Sent>), was: Option<&str>) -> Result<bool> {
+    fn follow_up_sent(
+        &self,
+        id: &str,
+        (project, sent): (Option<&str>, Option<&Sent>),
+        was: Option<&str>,
+    ) -> Result<bool> {
         let n = self.conn().execute(
-            "UPDATE steward_follow_ups SET run_id = ?2, sent_to = ?5, team = ?3 WHERE id = ?1 AND run_id IS ?4",
-            params![id, sent.map(|t| &t.run), team, was, sent.map(|t| t.to.as_str())],
+            "UPDATE steward_follow_ups SET run_id = ?2, sent_to = ?5, project = ?3 WHERE id = ?1 AND run_id IS ?4",
+            params![id, sent.map(|t| &t.run), project, was, sent.map(|t| t.to.as_str())],
         )?;
         Ok(n > 0)
     }

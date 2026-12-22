@@ -9,11 +9,11 @@ use janus_kernel::records::solos::SolosDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
 use janus_solos::testkit::{remember, write_memory};
-use janus_steward::store::teams::DispatchTarget;
+use janus_steward::store::projects::DispatchTarget;
 use janus_steward::store::wiki::WikiDb;
 use janus_steward::store::wiki::{NotedBy, Sent};
 
-/// A delivered goal run of team `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
+/// A delivered goal run of project `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
 /// in which checks failed at length, then the person said things to both and turned down a
 /// request of 张小龙's.
 fn delivered_with_words(h: &Harness, id: &str) {
@@ -25,7 +25,7 @@ fn delivered_with_words(h: &Harness, id: &str) {
         m
     };
     let config =
-        json!({ "team": { "id": "ws", "name": "ws" }, "members": [member("lead", "李雷"), member("m1", "张小龙")] });
+        json!({ "project": { "id": "ws", "name": "ws" }, "members": [member("lead", "李雷"), member("m1", "张小龙")] });
     h.app.k.db.insert_record(id, RecordKind::Goal, "改版首页", "/tmp", &config, now_ms() - 1000).unwrap();
     h.app.k.db.set_run_status(id, RecordStatus::Delivered).unwrap();
     // More than all that is said in a run is given: the person's words are picked out first.
@@ -90,19 +90,19 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     delivered_with_words(&h, "r-done");
     write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
 
-    // It wrote a preference: a follow-up, from Janus, for the team, with the steward never set up.
+    // It wrote a preference: a follow-up, from Janus, for the project, with the steward never set up.
     let first = consolidate(&h, &[preference("先给计划再动手"), remember("怎么跑测试")]).await;
     let of = |c: &str| h.app.k.db.follow_up_of_consolidation(c).unwrap();
     assert!(settle(&h.app, Duration::from_secs(30), || of(&first).is_some()).await, "a follow-up is noted");
     let f = of(&first).unwrap();
-    assert_eq!(f.text, "看看要不要按「ws」团队最近的纠正调整数字员工的做法（2 条：先给计划再动手、怎么跑测试）");
-    assert_eq!(f.team.as_deref(), Some("ws"));
+    assert_eq!(f.text, "看看要不要按「ws」项目最近的纠正调整数字员工的做法（2 条：先给计划再动手、怎么跑测试）");
+    assert_eq!(f.project.as_deref(), Some("ws"));
     let NotedBy::Consolidation { consolidation, detail } = &f.by else { panic!("Janus's: {:?}", f.by) };
     assert_eq!(consolidation, &first);
     for said in [
         "1.［偏好］先给计划再动手：用户的要求\n   动手之前先列计划，等用户确认。",
         "2.［做法］怎么跑测试：跑测试之前先装依赖",
-        "这个团队的数字员工：李雷（负责人）、张小龙",
+        "这个项目的数字员工：李雷（负责人）、张小龙",
         "\n- 任务 r-done「改版首页」\n  · 用户对 李雷（负责人）说：先给我看计划\n  · 用户对 张小龙（子任务 T2）说：别用 7878 端口\n  · 用户拒绝了 张小龙（子任务 T2）的请求：rm -rf build",
         "由用户确认后再保存",
     ] {
@@ -120,7 +120,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     // On the follow-ups page: where it came from, suggested to the recruiter, its goal whole.
     let view = h.app.steward.steward_view(Lang::Zh, None).unwrap();
     let row = &view["followUps"]["open"][0];
-    assert_eq!((row["source"].as_str(), row["sourceLabel"].as_str()), (Some("consolidation"), Some("团队记忆整理")));
+    assert_eq!((row["source"].as_str(), row["sourceLabel"].as_str()), (Some("consolidation"), Some("项目记忆整理")));
     assert_eq!(row["suggest"], json!({ "employee": "recruiter", "name": "招聘顾问", "label": "交给 招聘顾问" }));
     let goal = row["goal"].as_str().unwrap().to_string();
     // A recruiter with no Agent to run on is suggested to none.
@@ -133,7 +133,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     assert!(goal.chars().count() <= 2000, "it can be sent as it is");
 
     // Passed to the recruiter: a chat whose first message is that goal, the memory in it.
-    let to = json!({ "to": "employee", "employee": "recruiter", "goal": goal });
+    let to = json!({ "who": { "employee": "recruiter" }, "goal": goal });
     let chat = h.app.steward.send_follow_up(&f.id, janus_steward::testkit::typed(to)).unwrap()["run"]
         .as_str()
         .unwrap()

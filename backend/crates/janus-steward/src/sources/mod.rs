@@ -679,8 +679,8 @@ impl Steward {
         Ok(Some(new))
     }
 
-    /// What the person said in Janus's own chats and team runs that `source` reads, one item a
-    /// run: a team run's goal first, then their messages, without slash commands (a team's
+    /// What the person said in Janus's own chats and goal runs that `source` reads, one item a
+    /// run: a goal run's goal first, then their messages, without slash commands (a team's
     /// `/goal` is Janus wrapping the goal) or what they took back. Each is compared whole on
     /// saving, so only a run with something new is written again.
     fn janus_items(&self, source: &str, janus: &[JanusRecords]) -> Result<Vec<Item>> {
@@ -716,7 +716,7 @@ impl Steward {
     }
 
     /// Add a source from the app: `kind` and its fields. A sessions source without `records`
-    /// reads Janus's chats and team runs, and each agent's usual place in the person's home that
+    /// reads Janus's chats and goal runs, and each agent's usual place in the person's home that
     /// is there; a notifications source reads Notification Center's database.
     pub fn add_steward_source(&self, ask: NewSource) -> Result<Value> {
         let _acting = self.state.acting.lock().unwrap();

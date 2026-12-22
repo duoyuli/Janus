@@ -8,7 +8,7 @@
 //! Every brief is kept, for looking back. The page shows one at a time with what came in for it,
 //! what its run did, and what happened after it until the next one: the follow-ups noted then
 //! and how many are done, what the person told it. Under the latest one Janus lists, without the
-//! model, what the person may act on: the follow-ups that can go to a team, the suggestions on
+//! model, what the person may act on: the follow-ups that can go to a project, the suggestions on
 //! what they wrote in the wiki, and what changed in the wiki.
 
 use crate::Steward;
@@ -324,7 +324,7 @@ impl Steward {
             "result": result,
             "after": lines,
             // What changed in the wiki in its time, and, under the latest brief, what waits on
-            // the person: follow-ups a team can take, suggestions on what they wrote.
+            // the person: follow-ups a project can take, suggestions on what they wrote.
             "changes": self.wiki_changes(start, end, c, l),
             "send": if newer.is_none() { self.sendable_follow_ups(c, l)? } else { vec![] },
             "review": if newer.is_none() { self.suggestion_rows(None, l)? } else { vec![] },

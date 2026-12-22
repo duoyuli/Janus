@@ -34,18 +34,18 @@ pub fn routes() -> Router<Arc<Runs>> {
         .route("/mcp/run/{id}/{token}/subtask/{subtask}/tools", post(serve::routed::<Runs>).get(serve::no_stream))
 }
 
-/// A new goal run in a team, queued for its turn.
+/// A new goal run in a project, queued for its turn.
 async fn create(State(runs): State<Arc<Runs>>, Body(req): Body<NewRun>) -> ApiResult {
     reply(json!({ "id": runs.create_run(req).await? }))
 }
 
 #[derive(Deserialize)]
 struct PreflightQuery {
-    team: String,
+    project: String,
 }
 
-/// What to remind the person of before a run starts in a team (they may go ahead anyway).
+/// What to remind the person of before a run starts in a project (they may go ahead anyway).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
 async fn preflight(State(runs): State<Arc<Runs>>, Params(q): Params<PreflightQuery>) -> ApiResult {
-    reply(json!(runs.preflight(&q.team).await?))
+    reply(json!(runs.preflight(&q.project).await?))
 }

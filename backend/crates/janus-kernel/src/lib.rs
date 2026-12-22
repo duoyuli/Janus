@@ -48,7 +48,7 @@ pub struct Kernel {
     /// Each new event, as it is stored.
     pub events: broadcast::Sender<Event>,
     /// What the app's global stream tells it besides each new event (a run's status, a Loop, a
-    /// team memory), so its lists follow without polling.
+    /// project memory), so its lists follow without polling.
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record.
     pub live: broadcast::Sender<Live>,
@@ -78,8 +78,8 @@ pub enum Change {
     Run { run: String, owner: LogOwner, status: RecordStatus, loop_id: Option<String> },
     /// A Loop: its settings, its clock, what it dispatched.
     Loop(String),
-    /// A team memory: one of its memories, its consolidation.
-    Memory { team: String },
+    /// A project memory: one of its memories, its consolidation.
+    Memory { project: String },
     /// The library changed without the app asking: an agent saved a script as a skill
     /// (`run_code`'s `save_as`), a server finished being prepared, a check of the Git sources
     /// came back.
@@ -89,8 +89,8 @@ pub enum Change {
     /// A digital employee was saved, renamed into a group, bound or deleted, by any client or the
     /// `janus` command.
     Employees,
-    /// A team was saved or deleted, by any client: the app reads the teams again with the setup.
-    Teams,
+    /// A project was saved or deleted, by any client: the app reads the projects again with the setup.
+    Projects,
     /// A runtime's install or update started or ended, or a newer version became known.
     Runtimes,
     /// The person put an inbox entry off, brought it back or ignored it, from some client.

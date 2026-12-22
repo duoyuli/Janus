@@ -1,6 +1,6 @@
 //! What a record keeps of how it was set up (`runs.snapshot`, `solos.snapshot`), read once into
 //! `RecordSnapshot` instead of by field name at each use. A goal run's snapshot starts with its
-//! team when it is queued, and gets its members, base commit and worktree when it is set up
+//! project when it is queued, and gets its members, base commit and worktree when it is set up
 //! (`start_run`): until then `members` is `None`, which is what "taken off the queue but not set
 //! up yet" is (`RecordSnapshot::set_up`).
 
@@ -9,9 +9,10 @@ use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
-use janus_library::team::Team;
+use janus_library::project::Project;
 use janus_model::record::{RecordKind, SoloKind};
-use serde::Deserialize;
+use janus_model::who::Who;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -19,8 +20,14 @@ use std::path::PathBuf;
 #[derive(Deserialize, Default, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordSnapshot {
-    /// The team it works for, as it was (a goal run, a Loop's session, a consolidation); `None`
-    /// for a chat.
+    /// The project it works in, as it was; `None` for a chat in a directory of its own.
+    #[serde(default)]
+    pub project: Option<ProjectOf>,
+    /// Who the person gave a goal run to: a preset or a team put together. A queued run's
+    /// members are made of it when it is set up.
+    #[serde(default)]
+    pub who: Option<Who>,
+    /// What a goal run's team was called when it was set up; `None` for a Solo.
     #[serde(default)]
     pub team: Option<TeamOf>,
     /// Who works in it, taken when it is set up; `None` while a goal run waits to be.
@@ -48,16 +55,53 @@ pub struct RecordSnapshot {
     pub carry: bool,
 }
 
-/// The team a record works for, as its snapshot keeps it.
-#[derive(Deserialize, Default, Clone, Debug)]
+/// The project a record is made in, as its snapshot keeps it: what a deleted or changed project
+/// was for it.
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct TeamOf {
+pub struct ProjectOf {
     #[serde(default)]
     pub id: String,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
+    pub path: String,
+    #[serde(default)]
     pub shared_context: String,
+}
+
+impl ProjectOf {
+    pub fn of(p: &Project) -> ProjectOf {
+        ProjectOf {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            path: p.path.clone(),
+            shared_context: p.shared_context.clone(),
+        }
+    }
+}
+
+/// The team of a goal run, as its snapshot keeps it.
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamOf {
+    /// The preset's name; empty for a team put together.
+    #[serde(default)]
+    pub name: String,
+    /// Whether it was a preset with other people in it for this once.
+    #[serde(default)]
+    pub changed: bool,
+}
+
+impl TeamOf {
+    /// What the pages call it.
+    pub fn words(&self, l: Lang) -> String {
+        match (self.name.as_str(), self.changed) {
+            ("", _) => l.pick("临时队伍", "Ad-hoc team").to_string(),
+            (name, false) => name.to_string(),
+            (name, true) => tr!(l, "{name}（改过）", "{name} (changed)"),
+        }
+    }
 }
 
 /// The worktree a run works in, as its snapshot keeps it: the repository and the branch it
@@ -76,13 +120,13 @@ fn known_lang<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Lang, D::Error> 
 impl RecordSnapshot {
     /// The snapshot `value` reads as; an error when it does not (members that do not read).
     pub fn of(value: &Value) -> Result<RecordSnapshot> {
-        RecordSnapshot::deserialize(value).context("这个记录的团队快照无法读取")
+        RecordSnapshot::deserialize(value).context("这个记录的快照无法读取")
     }
 
-    /// Only the team a snapshot names, for a list of many records, which has no use for the
+    /// Only the project a snapshot names, for a list of many records, which has no use for the
     /// members (and is not held up by one whose members do not read).
-    pub fn team_in(value: &Value) -> Option<TeamOf> {
-        value.get("team").and_then(|t| TeamOf::deserialize(t).ok())
+    pub fn project_in(value: &Value) -> Option<ProjectOf> {
+        value.get("project").and_then(|t| ProjectOf::deserialize(t).ok())
     }
 
     /// Whether it was set up: its members are taken.
@@ -95,9 +139,9 @@ impl RecordSnapshot {
         self.members.as_deref().unwrap_or_default()
     }
 
-    /// The id of the team it works for, if any.
-    pub fn team_id(&self) -> Option<&str> {
-        self.team.as_ref().map(|t| t.id.as_str()).filter(|id| !id.is_empty())
+    /// The id of the project it works for, if any.
+    pub fn project_id(&self) -> Option<&str> {
+        self.project.as_ref().map(|t| t.id.as_str()).filter(|id| !id.is_empty())
     }
 }
 
@@ -118,7 +162,7 @@ pub fn row_title(row: &RecordRow, lang: Lang) -> String {
 
 impl crate::Sessions {
     /// The records at work in folder `cwd` itself, each with what the lists call it: a goal of a
-    /// team outside Git, a chat open in a project. (A goal in a Git repository works in its own
+    /// project outside Git, a chat open in a project. (A goal in a Git repository works in its own
     /// copy, not in the folder.)
     pub fn at_work_in(&self, cwd: &std::path::Path, lang: Lang) -> Result<Vec<(RecordKind, String)>> {
         let rows = janus_kernel::records::RecordsDb::active_in(&self.k.db, &cwd.to_string_lossy())?;
@@ -126,17 +170,11 @@ impl crate::Sessions {
     }
 }
 
-/// The team run `row` is one of: the one its record names, or (an older record that names
-/// none) the one working in its folder. Every client groups runs by it.
+/// The project record `row` was made in, by id; `None` for a chat in a directory of its own. Every
+/// client groups records by it.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
-pub fn team_of(row: &RecordRow, teams: &[Team]) -> Option<String> {
-    if row.kind == RecordKind::Solo(SoloKind::Chat) {
-        return None;
-    }
-    match RecordSnapshot::team_in(&row.snapshot).map(|t| t.id).filter(|id| !id.is_empty()) {
-        Some(id) => Some(id),
-        None => teams.iter().find(|team| team.path == row.workdir).map(|team| team.id.clone()),
-    }
+pub fn project_of(row: &RecordRow) -> Option<String> {
+    RecordSnapshot::project_in(&row.snapshot).map(|t| t.id).filter(|id| !id.is_empty())
 }
 
 #[cfg(test)]
@@ -144,15 +182,16 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// A queued run's snapshot has its team and no members; once set up it has both.
+    /// A queued run's snapshot has its project and no members; once set up it has both.
     #[test]
     fn a_snapshot_reads_whether_it_was_set_up() {
         let queued =
-            RecordSnapshot::of(&json!({ "team": { "id": "t", "name": "T", "path": "/p" }, "language": "en" })).unwrap();
+            RecordSnapshot::of(&json!({ "project": { "id": "t", "name": "T", "path": "/p" }, "language": "en" }))
+                .unwrap();
         assert!(!queued.set_up() && queued.members().is_empty());
-        assert_eq!((queued.team_id(), queued.language), (Some("t"), Lang::En));
+        assert_eq!((queued.project_id(), queued.language), (Some("t"), Lang::En));
         let none = RecordSnapshot::of(&json!({})).unwrap();
-        assert!(!none.set_up() && none.team_id().is_none() && none.worktree.is_none());
+        assert!(!none.set_up() && none.project_id().is_none() && none.worktree.is_none());
         let set = RecordSnapshot::of(
             &json!({ "members": [], "baseRef": "abc", "worktree": { "repo": "/r", "branch": null } }),
         )

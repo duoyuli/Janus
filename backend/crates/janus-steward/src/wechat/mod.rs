@@ -5,7 +5,7 @@
 //!
 //! What it may do is what the conversation may do: only the person who scanned is listened to;
 //! the steward's own proposals are approved, and its work undone or changed, only by the app's
-//! requests; a team's approval or form goes only as the person's own reply says
+//! requests; a run's approval or form goes only as the person's own reply says
 //! (`answer_run`); and nothing is sent but replies to the person's messages, within WeChat's 24 hours. The bot token
 //! is a secret file (`Layout::steward_wechat`); it, the context tokens and the confirmation
 //! number never go into the database's rows the view reads, a log or a route's answer.
@@ -344,7 +344,7 @@ impl Steward {
     }
 
     /// When the service starts: receive again, if the steward is connected to WeChat; what
-    /// waited to go when it stopped (a brief, a team's note, an answer to the person's words)
+    /// waited to go when it stopped (a brief, a run's note, an answer to the person's words)
     /// goes now, in the context of their latest message, while WeChat still takes a reply
     /// (`resume_wechat`). A row without its token, or a token without its row, is removed; so
     /// are both when the consent is withdrawn (Janus stopped between withdrawing it and

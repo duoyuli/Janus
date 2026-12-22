@@ -1,4 +1,4 @@
-"""The steward as the person's way into every team (docs/domains/20261206-steward_teams.md#teams):
+"""The steward as the person's way into every team (docs/domains/20261206-steward_projects.md#teams):
 what a run it did not dispatch waits for comes into the conversation, is answered there while its
 team is open, says where to go once the team is Off, and stops coming with the switch off; a run
 waiting long on the queue is told as a fact, in the conversation and the inbox."""

@@ -8,15 +8,15 @@ use janus_model::run::status::MergeState;
 use janus_session::Deleted;
 
 impl Runs {
-    /// What the person is reminded of before a run starts in `team`; they may go ahead
+    /// What the person is reminded of before a run starts in `project`; they may go ahead
     /// anyway. A git repository's run starts in its own worktree from `HEAD`, and from the changes
     /// not committed yet only when the person chooses to bring them (`Preflight::uncommitted`); a
     /// directory outside git has no worktree, so another run still working there would edit the
     /// same files.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
-    pub async fn preflight(&self, team: &str) -> Result<Preflight> {
-        let team = self.library.team(team)?;
-        let (cwd, _) = self.sessions.members_for(&team)?;
+    pub async fn preflight(&self, project: &str) -> Result<Preflight> {
+        let project = self.library.project(project)?;
+        let cwd = PathBuf::from(&project.path);
         if janus_base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
             let uncommitted = janus_model::worktrees::uncommitted(&cwd);
             if uncommitted.is_empty() {
@@ -116,7 +116,7 @@ impl Runs {
     }
 
     /// The top of a run's worktree as the agents' tools report it. The run's `workdir` is a folder in
-    /// it when its team is a folder inside the repository; git works on the whole worktree.
+    /// it when its project is a folder inside the repository; git works on the whole worktree.
     pub fn worktree_root(&self, run_id: &str) -> PathBuf {
         let dir = self.worktree_dir(run_id);
         dir.canonicalize().unwrap_or(dir)

@@ -5,7 +5,7 @@
 <a id="storage"></a>
 ## 存储
 
-管家的表都以 `steward_` 开头，按主题分在 `backend/crates/janus-steward/src/store/` 的几个文件里读写：`mod.rs` 管条目、跟进、对话（连同它的起点和摘要）、跳过的事和清空；`activity.rs` 管操作记录；`notifications.rs` 管[读通知](20261206-steward_sources.md#reading_notifications)的游标；`wechat.rs` 管[微信](20261206-steward_wechat.md#wechat)的连接和发件箱；`teams.rs` 管[交给团队](20261206-steward_teams.md#teams)的事；`wiki.rs` 管 [Wiki](20261206-steward_wiki.md#wiki) 的引用、建议和标记；`tidy.rs` 管[收拾文件夹](20261206-steward_sources.md#tidy)的方案。对用户的了解不在表里，在 Wiki 的文件里。
+管家的表都以 `steward_` 开头，按主题分在 `backend/crates/janus-steward/src/store/` 的几个文件里读写：`mod.rs` 管条目、跟进、对话（连同它的起点和摘要）、跳过的事和清空；`activity.rs` 管操作记录；`notifications.rs` 管[读通知](20261206-steward_sources.md#reading_notifications)的游标；`wechat.rs` 管[微信](20261206-steward_wechat.md#wechat)的连接和发件箱；`projects.rs` 管[派活和团队消息](20261206-steward_projects.md#teams)；`wiki.rs` 管 [Wiki](20261206-steward_wiki.md#wiki) 的引用、建议和标记；`tidy.rs` 管[收拾文件夹](20261206-steward_sources.md#tidy)的方案。对用户的了解不在表里，在 Wiki 的文件里。
 
 分两节：[表](#storage_tables)列出每张表一行是什么，[操作记录的种类](#storage_activity)列出 `steward_activity` 每种 `kind` 的 `data` 和能不能撤销。
 
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `steward_items` | 信息源收来的一个条目 | `source`（信息源 id）加 `key`（文件的相对路径、记录文件的路径、通知的 `uuid`，没有时是行号加送达时间）唯一；一条通知一个条目，内容改了就覆盖成最新的；`title`、`body`、`summary`（收集的 Agent 写的一两句，别的信息源和数据版本 75 之前的为空）、`at`（事情发生的时间：文件和记录最后修改、通知送达）、`seen_at`（收进来或最后一次改动的时间，改动时至少加 1 毫秒）、`link`（连接器的条目在原处的地址，别的为空，数据版本 59 加）。内容没变的条目不重写 |
 | `steward_items_terms` | 条目的全文索引（FTS5，数据版本 101 加） | 每个条目一行：`id`、`seen` 对应条目的 `id` 和 `seen_at`，`title`、`summary`、`body` 是切好的词；按词搜索之前补齐，条目删掉或改了的行同时删掉，见[检索](../architecture/20261214-search.md#item_index) |
-| `steward_follow_ups` | 一条跟进 | `text`、`due`、`state`（`open`、`done`、`dismissed`、`closed`、`deleted`，数据版本 104 加）、`closed_at`（离开 `open` 的时刻，数据版本 104 前叫 `done_at`）、`source`（谁记的：管家 `steward`，或 Janus 整理团队记忆时 `consolidation`；数据版本 123 加，已有的是管家）、`team`（认出的团队的 id，可空；派给团队后是那个团队）、`page`（相关的 Wiki 页，可空）、`run_id`（交出后的目标 Run 或对话）、`sent_to`（交给了哪一种：团队的目标 Run `team` 或对话 `chat`，没交出时为空；数据版本 123 加，已派出的是 `team`）、`consolidation`（Janus 从哪次团队记忆整理记的，整理的 id，管家记的为空；一次整理最多一条，唯一索引）和 `detail`（Janus 为交出时的目标写好的内容：记忆、用户的原话和对谁说的、请求；管家记的为空。两项都是数据版本 124 加）、`closed_why`（管家关掉它的依据，只在 `closed` 时有，数据版本 58 加）、`reminded_due`（上一次提醒过的截止时间，和 `due` 相同就不再提醒；数据版本 75 加，升级时已过截止时间的算提醒过），见[跟进](20261206-steward_teams.md#follow_ups) |
+| `steward_follow_ups` | 一条跟进 | `text`、`due`、`state`（`open`、`done`、`dismissed`、`closed`、`deleted`，数据版本 104 加）、`closed_at`（离开 `open` 的时刻，数据版本 104 前叫 `done_at`）、`source`（谁记的：管家 `steward`，或 Janus 整理项目记忆时 `consolidation`；数据版本 123 加，已有的是管家）、`project`（是哪个项目的事，项目的 id，可空；交到一个项目后是那个项目；数据版本 132 前是 `team`）、`page`（相关的 Wiki 页，可空）、`run_id`（交出后的目标 Run 或对话）、`sent_to`（交给了哪一种：团队的目标 Run `team` 或对话 `chat`，没交出时为空；数据版本 123 加，已派出的是 `team`）、`consolidation`（Janus 从哪次项目记忆整理记的，整理的 id，管家记的为空；一次整理最多一条，唯一索引）和 `detail`（Janus 为交出时的目标写好的内容：记忆、用户的原话和对谁说的、请求；管家记的为空。两项都是数据版本 124 加）、`closed_why`（管家关掉它的依据，只在 `closed` 时有，数据版本 58 加）、`reminded_due`（上一次提醒过的截止时间，和 `due` 相同就不再提醒；数据版本 75 加，升级时已过截止时间的算提醒过），见[跟进](20261206-steward_projects.md#follow_ups) |
 | `steward_citations` | Wiki 一个脚注引用的条目 | 不可变；`item`、`source`（当时信息源的名字）、`title`、`quote`（从条目原文摘的一句）、`body`（当时条目的正文），条目被删以后照样在 |
 | `steward_wiki_marks` | Wiki 的一页上次被管家改和被用户打开的时间 | `page`（路径）、`changed_at`、`seen_at`；`changed_at` 晚于 `seen_at` 就是没看过，见 [Wiki](20261206-steward_wiki.md#wiki_history) |
 | `steward_suggestions` | 管家想改用户写的内容，等用户决定 | `page`（页的路径，同名的两页分得开）、`item`（`i3`，摘要为空）、`action`（`update`、`retract`、`summary`）、`was`（当时用户写的）、`text`、`why`、`refs`（引用 id）、`state`（`open`；`adopted` 采纳；`dismissed` 用户不要；`replaced` 同一条的新建议替掉了它；`void` 作废：用户改过那句，或页删了）；用户不要过的同一条（同一句原文、同样的改法）不再提 |
@@ -29,9 +29,9 @@
 | `steward_wechat` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `steward_wechat_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `steward_wechat_outbox` | 发到微信的一条：回答、简报、团队消息或到期提醒，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，其余记在自己身上）、`kind`（`answer`、`brief`、`team`、`due`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WechatDelivery`，三种同一套，只有 `answer` 用 `sending`：回答已写进 `reply`、还没发出）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |
-| `steward_dispatches` | 派活：管家为用户的一句话给一个团队或对话写的目标，和用户从跟进页交给对话的跟进开的对话 | `source`（为什么开：用户的消息 `message`，或交出的跟进 `follow_up`，跟进的 id 在 `follow_up`；数据版本 123 加，已有的都是消息）、`said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在；跟进开的这四列为空，不读）、`team`、`goal`、`context`（管家补充的背景）、`state`（`draft`、`sending`、`dispatched`、`declined`；`sending` 是认领了、Run 或对话正在建）、`code`（草稿的编号，「派N」的 N，派出或不派后保留，用来告诉再说「派N」的人它怎样了；之前处理过的为空）、`run_id`（派出的 Run 或对话，认领时就写下）；作废和过期不存，由时间和设置推出 |
+| `steward_dispatches` | 派活：管家为用户的一句话写的目标，交给团队或一个对话，和用户从跟进页交给对话的跟进开的对话 | `source`（为什么开：用户的消息 `message`，或交出的跟进 `follow_up`，跟进的 id 在 `follow_up`；数据版本 123 加，已有的都是消息）、`said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在；跟进开的这四列为空，不读）、`project`（在哪个项目做，项目的 id，空为临时对话）、`who`（谁来做，`Who` 的 JSON；是团队任务还是对话由它推出，不另存。这两列数据版本 132 加，代替 `team`、`target`、`employee`、`agent` 和文件夹的路径）、`goal`、`context`（管家补充的背景）、`state`（`draft`、`sending`、`dispatched`、`declined`；`sending` 是认领了、Run 或对话正在建）、`code`（草稿的编号，「派N」的 N，派出或不派后保留，用来告诉再说「派N」的人它怎样了；之前处理过的为空）、`run_id`（派出的 Run 或对话，认领时就写下）；作废和过期不存，由时间和设置推出 |
 | `steward_team_messages` | 一条团队消息的组成 | `message`（`team` 消息的 id；补读时合成的一条消息有几行，数据版本 126 起不唯一，有索引）、`run_id`、`seq`（事件的序号，`run_id` 加 `seq` 是主键，一个事件只写一次）、`kind`（`question`、`approval`、`input`、`delivered`、`failed`、`stopped`、`replied`、`quiet`、`queued`、`seat_wait`、`paused`）；派出的 Run 和「其他任务的动静也告诉我」开着时的其他目标 Run 都写在这里、`n`（对话里的编号）、`key`（提问和请求的 key）；发到微信的结果在 `steward_wechat_outbox`（`team`），不发到微信时没有那一行；随对话一起删 |
-| `steward_team_watch` | 团队的事件读到了什么时候 | 一行（`id` 为 1）：`read_to`（毫秒），Janus 再启动时从这里补读团队消息，见[团队](20261206-steward_teams.md#teams)；数据版本 126 加上，升级的从升级的那一刻算起；删除管家的数据时不删 |
+| `steward_team_watch` | 任务的事件读到了什么时候 | 一行（`id` 为 1）：`read_to`（毫秒），Janus 再启动时从这里补读团队消息，见[项目和团队](20261206-steward_projects.md#teams)；数据版本 126 加上，升级的从升级的那一刻算起；删除管家的数据时不删 |
 
 数据版本 75 删掉了主动判断用的表（`steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members`）、通知的证据和缺口（`steward_evidence`、`steward_gaps`）、对话里的 `tell` 和 `digest` 消息，以及操作记录里的 `judged` 和 `digest`，见 [ADR：管家去掉主动判断](../decisions/20261208-steward_no_judging.md)。
 
@@ -48,13 +48,13 @@
 | `revisited` | `changed`（这次回看改了几次）；这一晚回看过就靠它判断；数据版本 75 把原来的 `inspected` 改成回看的这一种 | 不能（改了的页各有自己的 `wiki` 一行） |
 | `collected` | `source`、`name`（当时信息源的名字）、`kept`、`skipped`：收集的 Agent 这一轮在一个账号里收了几条、跳过几条；两样都没有时不写 | 不能 |
 | `brief` | `brief`（简报消息的 id）、`collected`（上一份简报以来每个信息源收进了多少条，`[{source, name, count}]`）；今天写过简报就靠它判断，简报删了这一行也留着 | 不能（简报在简报页上删） |
-| `dispatched` | `run`、`team`、`goal`，另有二者之一（`DispatchedFrom`）：管家替用户的话写的带 `dispatch`，用户派出的跟进带 `followUp` | 能：停止这个 Run，只在它还没交付时 |
-| `drafted` | `dispatch`、`team`、`goal`、`code` | 不能（草稿在对话上方的条里处理） |
-| `relayed` | `run`、`team`、`text` | 不能 |
-| `answered` | `run`、`team`、`n`、`answer` | 不能 |
-| `stopped` | `run`、`team` | 不能 |
-| `retried` | `run`、`team`（或对话的 `with`）；让失败或中断的 Run 从中断处继续后写 | 不能 |
-| `loop_woken` | `loop`（值班的 id）、`name`（当时的名字）、`team`（团队的名字）；让值班现在醒来后写 | 不能 |
+| `dispatched` | `run`、`to`（交给了谁：团队任务是 `team` 带 `project`，对话是 `chat` 带 `with`，都是当时的名字，`PassedTo`）、`goal`，另有二者之一（`DispatchedFrom`）：管家替用户的话写的带 `dispatch`，用户派出的跟进带 `followUp` | 团队任务能：停止这个 Run，只在它还没交付时；对话不能 |
+| `drafted` | `dispatch`、`to`（同 `dispatched`）、`goal`、`code` | 不能（草稿在对话上方的条里处理） |
+| `relayed` | `run`、`to`、`text` | 不能 |
+| `answered` | `run`、`to`、`n`、`answer` | 不能 |
+| `stopped` | `run`、`to` | 不能 |
+| `retried` | `run`、`to`；让失败或中断的 Run 从中断处继续后写 | 不能 |
+| `loop_woken` | `loop`（值班的 id）、`name`（当时的名字）、`project`（项目的名字）；让值班现在醒来后写 | 不能 |
 | `used` | `tools`（每个工具一项：`server`、`tool`、`count`、`failed`）、`code`（是不是 `run_code` 的脚本调用的）；前台调用资源库的工具后写，见[管家：资源库](20261202-steward.md#library) | 不能（工具已经执行） |
 | `ran` | `command`（命令的前 500 字）、`end`（`exited` 带 `code`，或 `signaled`、`timed_out`、`stopped`）、`ms`（用时）；前台运行命令后写，不带输出，见[管家：Shell](20261202-steward.md#shell) | 不能（命令已经执行） |
 | `tidy_looked` | `source`、`name`（文件夹的名字）、`plan`（提了方案时它的 id，没提为空）、`count`（几项）；归纳带上这个文件夹并成功后写，文件夹的间隔靠它判断 | 不能（方案在对话上方的条里执行或不用） |

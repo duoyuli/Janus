@@ -109,6 +109,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)（部分被取代：目录划分和第 5 条见[home 分类](20261121-home_layout.md)）：想在 `~/.janus` 外存东西之前。
 - [Janus home 按「丢了能不能再有」分类，路径只从 `Layout` 取](20261121-home_layout.md)：新增写盘或改文件位置之前。
 - [数据随版本自动升级](20261118-data_migrations.md)：改存储的数据或升级与备份之前。
+- [先有项目，再选一个人或几个人来做](20261222-projects.md)：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
 - [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。
 - [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)（设备 cookie 的部分见[去掉手机访问](20261222-remove_phone_access.md)）：修改本机应用的判断或命令行进本机接口的方式之前。
 - [Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md)：修改 `from` 能读哪些文件、怎样校验路径，或想读工作目录以外之前。
@@ -152,9 +153,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md)（部分被取代：第 5 条见[只起草](20261208-steward_drafts_only.md)）：修改管家替用户处理团队请求（`answer_team`）之前。
 - [管家的对话是一个常驻的 Agent，长了由 sidecar 整理成摘要](20261208-steward_conversation_context.md)：修改管家怎样回答消息、何时重起进程或怎样压缩上下文之前。
 - [管家去掉「永远不读」](20261207-steward_no_never_read.md)：想按内容挡信息之前。
-- [管家派活只起草](20261208-steward_drafts_only.md)（部分被取代：第 1 条见[默认打开](20261213-new_teams_open_to_steward.md)）：修改派活的确认之前。
+- [管家派活只起草](20261208-steward_drafts_only.md)（部分被取代：第 1 条的两档见[先有项目](20261222-projects.md)）：修改派活的确认之前。
 - [管家去掉主动判断](20261208-steward_no_judging.md)：想让管家在对话外主动说话之前。
-- [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)：修改团队的默认档位之前。
 - [对话、团队和管家共用「关于你」](20261214-about_you.md)：修改会话带上的用户了解、「我」页或 BM25 检索之前。
 - [管家用资源库的 Skill 和 MCP 服务器，工具调用就执行](20261213-steward_library.md)（部分被取代：没有 shell 见[shell](20261213-steward_shell.md)）：修改管家能用资源库的什么、要不要审批之前。
 - [管家有 shell，命令以用户的账号直接运行](20261213-steward_shell.md)：修改命令的环境、停止或记录之前。
@@ -176,6 +176,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复 CI 的托管兜底之前。
 - [和一名数字员工的对话是一种 Run](20261120-chats_as_runs.md)（已被取代：[Solo](20261210-solos_and_session_layer.md)）：想让对话再走 Run 之前。
 - [管家主动判断，通知按应用分档、判断只交一个工具、横幅由应用投递](20261203-steward_proactive.md)（已被取代：[去掉判断](20261208-steward_no_judging.md)）：想恢复主动判断之前。
+- [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261222-projects.md)）：想改新项目对管家默认开还是关之前。
 - [管家不再整理文件夹](20261206-steward_no_folder_changes.md)（已被取代：[整理文件夹](20261207-steward_tidies_folders.md)）：想让文件夹只读之前。
 - [用户自己选择共享给 Agent 的本机登录和工具配置](20261122-share_host_env.md)（已被取代：[镜像](20261122-mirror_host_home.md)）：想换回逐项共享之前。
 - [先出计划、用户确认、再按 DAG 执行](20261031-plan_first_flow.md)（已被取代：[/goal](20261031-goal_mode_lead.md)）：想恢复先规划后执行之前。

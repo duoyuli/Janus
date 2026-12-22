@@ -1,4 +1,4 @@
-//! A team memory (`memories`): memories its runs' agents keep for the runs after them,
+//! A project memory (`memories`): memories its runs' agents keep for the runs after them,
 //! each with where it came from, and the versions each memory had before (`memory_revisions`). The
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 
@@ -66,11 +66,11 @@ pub struct ChangeBy<'a> {
     pub into_id: Option<&'a str>,
 }
 
-const SELECT: &str = "SELECT m.id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.record_id, m.who,
+const SELECT: &str = "SELECT m.id, m.project, m.kind, m.title, m.hook, m.body, m.refs, m.external, m.record_id, m.who,
         m.author, m.created_at, m.updated_at, r.goal, r.status, m.basis
    FROM memories m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
 
-const SELECT_REVISION: &str = "SELECT m.memory_id, m.team, m.kind, m.title, m.hook, m.body, m.refs, m.external,
+const SELECT_REVISION: &str = "SELECT m.memory_id, m.project, m.kind, m.title, m.hook, m.body, m.refs, m.external,
         m.record_id, m.who, m.author, m.created_at, m.written_at, r.goal, r.status, m.basis,
         m.seq, m.change, m.changed_at, m.changed_in, m.reason, m.into_id
    FROM memory_revisions m LEFT JOIN (SELECT id, CASE WHEN title != '' THEN title ELSE goal END AS goal, status FROM runs UNION ALL SELECT id, title, status FROM solos) r ON r.id = m.record_id";
@@ -78,7 +78,7 @@ const SELECT_REVISION: &str = "SELECT m.memory_id, m.team, m.kind, m.title, m.ho
 fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
     Ok(Memory {
         id: r.get(0)?,
-        team: r.get(1)?,
+        project: r.get(1)?,
         kind: MemoryKind::parse(&r.get::<_, String>(2)?).unwrap_or_default(),
         title: r.get(3)?,
         hook: r.get(4)?,
@@ -115,9 +115,9 @@ fn refs_json(refs: &[MemoryRef]) -> String {
 /// Keep memory `id` as it is now as a revision ended by `by`; false when there is no such memory.
 fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<bool> {
     let n = tx.execute(
-        "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, basis, record_id, who,
+        "INSERT INTO memory_revisions (memory_id, project, kind, title, hook, body, refs, external, basis, record_id, who,
                                        author, created_at, written_at, change, changed_at, changed_in, reason, into_id)
-         SELECT id, team, kind, title, hook, body, refs, external, basis, record_id, who, author, created_at, updated_at,
+         SELECT id, project, kind, title, hook, body, refs, external, basis, record_id, who, author, created_at, updated_at,
                 ?2, ?3, ?4, ?5, ?6
            FROM memories WHERE id = ?1",
         params![id, by.change.as_str(), now, by.changed_in, by.reason, by.into_id],
@@ -125,14 +125,14 @@ fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> 
     Ok(n > 0)
 }
 
-/// The queries of the team memory's tables.
+/// The queries of the project memory's tables.
 pub trait MemoryDb {
-    /// A team's memories, the most recently changed first.
-    fn memories(&self, team: &str) -> Result<Vec<Memory>>;
+    /// A project's memories, the most recently changed first.
+    fn memories(&self, project: &str) -> Result<Vec<Memory>>;
 
     fn memory(&self, id: &str) -> Result<Option<Memory>>;
 
-    fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()>;
+    fn insert_memory(&self, id: &str, project: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()>;
 
     /// Rewrite a memory: the version it had is kept as a revision ended by `by`, and this write's
     /// writer is who the memory is from now.
@@ -158,8 +158,8 @@ pub trait MemoryDb {
     /// The earlier versions of a memory, oldest first.
     fn memory_revisions(&self, id: &str) -> Result<Vec<MemoryRevision>>;
 
-    /// The first version of each memory of a team that has been changed since: who wrote it first.
-    fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>>;
+    /// The first version of each memory of a project that has been changed since: who wrote it first.
+    fn first_memory_versions(&self, project: &str) -> Result<HashMap<String, MemoryRevision>>;
 
     /// The versions run `run` ended, oldest first: what a consolidation changed.
     fn memory_revisions_changed_in(&self, run: &str) -> Result<Vec<MemoryRevision>>;
@@ -167,34 +167,38 @@ pub trait MemoryDb {
     /// The versions run `run` wrote that a later change ended, oldest first.
     fn memory_revisions_written_in(&self, run: &str) -> Result<Vec<MemoryRevision>>;
 
-    /// The memories of a team a consolidation took out and nobody brought back, each as its
+    /// The memories of a project a consolidation took out and nobody brought back, each as its
     /// last version, the most recently taken out first.
-    fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>>;
+    fn taken_out_memories(&self, project: &str) -> Result<Vec<MemoryRevision>>;
 
-    /// How many memories still taken out were merged into each memory of a team.
-    fn merged_into(&self, team: &str) -> Result<HashMap<String, usize>>;
+    /// How many memories still taken out were merged into each memory of a project.
+    fn merged_into(&self, project: &str) -> Result<HashMap<String, usize>>;
 
-    /// The titles of the memories of a team the person deleted since its last consolidation.
-    fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>>;
+    /// The titles of the memories of a project the person deleted since its last consolidation.
+    fn user_deleted_memories(&self, project: &str) -> Result<Vec<String>>;
 
     /// A consolidation was told what the person deleted: the titles go.
-    fn forget_user_deleted_memories(&self, team: &str) -> Result<()>;
+    fn forget_user_deleted_memories(&self, project: &str) -> Result<()>;
 
     /// Drop the memories taken out before `before` that nobody brought back, with their versions.
     fn purge_taken_out_memories(&self, before: i64) -> Result<usize>;
 
-    /// How often each memory of team `team` was handed to a working session by `janus.recall`, and
-    /// when last, from the `memory.recalled` events of the team's runs and Solos (found by the event
-    /// type's index, then kept to the team's records).
-    fn memory_recalls(&self, team: &str) -> Result<HashMap<String, (usize, i64)>>;
+    /// How often each memory of project `project` was handed to a working session by `janus.recall`, and
+    /// when last, from the `memory.recalled` events of the project's runs and Solos (found by the event
+    /// type's index, then kept to the project's records).
+    fn memory_recalls(&self, project: &str) -> Result<HashMap<String, (usize, i64)>>;
 
-    /// A deleted team takes its memories and their versions with it.
-    fn delete_team_memories(&self, team: &str) -> Result<()>;
+    /// A deleted project takes its memories and their versions with it.
+    fn delete_project_memories(&self, project: &str) -> Result<()>;
 }
 
 impl MemoryDb for Db {
-    fn memories(&self, team: &str) -> Result<Vec<Memory>> {
-        self.rows(&format!("{SELECT} WHERE m.team = ?1 ORDER BY m.updated_at DESC, m.id"), params![team], memory_row)
+    fn memories(&self, project: &str) -> Result<Vec<Memory>> {
+        self.rows(
+            &format!("{SELECT} WHERE m.project = ?1 ORDER BY m.updated_at DESC, m.id"),
+            params![project],
+            memory_row,
+        )
     }
 
     fn memory(&self, id: &str) -> Result<Option<Memory>> {
@@ -202,14 +206,14 @@ impl MemoryDb for Db {
         Ok(conn.query_row(&format!("{SELECT} WHERE m.id = ?1"), params![id], memory_row).optional()?)
     }
 
-    fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
+    fn insert_memory(&self, id: &str, project: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at,
+            "INSERT INTO memories (id, project, kind, title, hook, body, refs, external, record_id, who, author, created_at,
                                    updated_at, basis)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13)",
             params![
                 id,
-                team,
+                project,
                 w.kind.as_str(),
                 w.title,
                 w.hook,
@@ -269,7 +273,7 @@ impl MemoryDb for Db {
         let tx = conn.transaction()?;
         keep_version(&tx, &m.id, by, now)?;
         tx.execute(
-            "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at,
+            "INSERT INTO memories (id, project, kind, title, hook, body, refs, external, record_id, who, author, created_at,
                                    updated_at, basis)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title, hook = excluded.hook,
@@ -277,7 +281,7 @@ impl MemoryDb for Db {
                 who = excluded.who, author = excluded.author, updated_at = excluded.updated_at, basis = excluded.basis",
             params![
                 m.id,
-                m.team,
+                m.project,
                 m.kind.as_str(),
                 m.title,
                 m.hook,
@@ -301,9 +305,9 @@ impl MemoryDb for Db {
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM memory_revisions WHERE memory_id = ?1", params![id])?;
         tx.execute(
-            "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, record_id, who, author,
+            "INSERT INTO memory_revisions (memory_id, project, kind, title, hook, body, refs, external, record_id, who, author,
                                            created_at, written_at, change, changed_at, changed_in, reason, into_id)
-             SELECT id, team, kind, title, '', '', '[]', 0, NULL, ?4, '', created_at, updated_at, ?2, ?3, NULL, '', NULL
+             SELECT id, project, kind, title, '', '', '[]', 0, NULL, ?4, '', created_at, updated_at, ?2, ?3, NULL, '', NULL
                FROM memories WHERE id = ?1",
             params![id, MemoryChange::UserDeleted.as_str(), now, Actor::User.as_str()],
         )?;
@@ -316,13 +320,13 @@ impl MemoryDb for Db {
         self.rows(&format!("{SELECT_REVISION} WHERE m.memory_id = ?1 ORDER BY m.seq"), params![id], revision_row)
     }
 
-    fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>> {
+    fn first_memory_versions(&self, project: &str) -> Result<HashMap<String, MemoryRevision>> {
         self.rows(
             &format!(
-                "{SELECT_REVISION} WHERE m.team = ?1 AND m.change != ?2
+                "{SELECT_REVISION} WHERE m.project = ?1 AND m.change != ?2
                AND m.seq = (SELECT MIN(seq) FROM memory_revisions WHERE memory_id = m.memory_id)"
             ),
-            params![team, MemoryChange::UserDeleted.as_str()],
+            params![project, MemoryChange::UserDeleted.as_str()],
             |r| revision_row(r).map(|v| (v.memory.id.clone(), v)),
         )
     }
@@ -335,23 +339,23 @@ impl MemoryDb for Db {
         self.rows(&format!("{SELECT_REVISION} WHERE m.record_id = ?1 ORDER BY m.seq"), params![run], revision_row)
     }
 
-    fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>> {
+    fn taken_out_memories(&self, project: &str) -> Result<Vec<MemoryRevision>> {
         self.rows(
             &format!(
                 "{SELECT_REVISION}
-             WHERE m.team = ?1 AND m.change IN (?2, ?3)
+             WHERE m.project = ?1 AND m.change IN (?2, ?3)
                AND m.seq = (SELECT MAX(seq) FROM memory_revisions WHERE memory_id = m.memory_id)
                AND m.memory_id NOT IN (SELECT id FROM memories)
              ORDER BY m.changed_at DESC, m.seq DESC"
             ),
-            params![team, MemoryChange::Merged.as_str(), MemoryChange::Removed.as_str()],
+            params![project, MemoryChange::Merged.as_str(), MemoryChange::Removed.as_str()],
             revision_row,
         )
     }
 
-    fn merged_into(&self, team: &str) -> Result<HashMap<String, usize>> {
+    fn merged_into(&self, project: &str) -> Result<HashMap<String, usize>> {
         Ok(self
-            .taken_out_memories(team)?
+            .taken_out_memories(project)?
             .into_iter()
             .filter(|r| r.change == MemoryChange::Merged)
             .filter_map(|r| r.into_id)
@@ -361,18 +365,18 @@ impl MemoryDb for Db {
             }))
     }
 
-    fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>> {
+    fn user_deleted_memories(&self, project: &str) -> Result<Vec<String>> {
         self.rows(
-            "SELECT title FROM memory_revisions WHERE team = ?1 AND change = ?2 ORDER BY changed_at",
-            params![team, MemoryChange::UserDeleted.as_str()],
+            "SELECT title FROM memory_revisions WHERE project = ?1 AND change = ?2 ORDER BY changed_at",
+            params![project, MemoryChange::UserDeleted.as_str()],
             |r| r.get(0),
         )
     }
 
-    fn forget_user_deleted_memories(&self, team: &str) -> Result<()> {
+    fn forget_user_deleted_memories(&self, project: &str) -> Result<()> {
         self.conn().execute(
-            "DELETE FROM memory_revisions WHERE team = ?1 AND change = ?2",
-            params![team, MemoryChange::UserDeleted.as_str()],
+            "DELETE FROM memory_revisions WHERE project = ?1 AND change = ?2",
+            params![project, MemoryChange::UserDeleted.as_str()],
         )?;
         Ok(())
     }
@@ -388,23 +392,23 @@ impl MemoryDb for Db {
         )?)
     }
 
-    fn memory_recalls(&self, team: &str) -> Result<HashMap<String, (usize, i64)>> {
+    fn memory_recalls(&self, project: &str) -> Result<HashMap<String, (usize, i64)>> {
         self.rows(
             "SELECT j.value, COUNT(*), MAX(e.ts) FROM events e, json_each(e.data, '$.ids') j
               WHERE e.type = ?1 AND e.record_id IN (
-                SELECT id FROM runs WHERE json_extract(snapshot, '$.team.id') = ?2
-                UNION ALL SELECT id FROM solos WHERE json_extract(snapshot, '$.team.id') = ?2)
+                SELECT id FROM runs WHERE json_extract(snapshot, '$.project.id') = ?2
+                UNION ALL SELECT id FROM solos WHERE json_extract(snapshot, '$.project.id') = ?2)
               GROUP BY j.value",
-            params![EventKind::MemoryRecalled.as_str(), team],
+            params![EventKind::MemoryRecalled.as_str(), project],
             |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as usize, r.get(2)?))),
         )
     }
 
-    fn delete_team_memories(&self, team: &str) -> Result<()> {
+    fn delete_project_memories(&self, project: &str) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM memories WHERE team = ?1", params![team])?;
-        tx.execute("DELETE FROM memory_revisions WHERE team = ?1", params![team])?;
+        tx.execute("DELETE FROM memories WHERE project = ?1", params![project])?;
+        tx.execute("DELETE FROM memory_revisions WHERE project = ?1", params![project])?;
         tx.commit()?;
         Ok(())
     }
@@ -479,18 +483,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// How often a memory was found counts the `memory.recalled` events of its own team's runs and
-    /// Solos only: another team's events, and other kinds of events, are not read.
+    /// How often a memory was found counts the `memory.recalled` events of its own project's runs and
+    /// Solos only: another project's events, and other kinds of events, are not read.
     #[test]
-    fn recalls_count_the_teams_own_runs() {
+    fn recalls_count_the_projects_own_runs() {
         use janus_model::record::log::Event;
         use janus_model::record::{LogOwner, RecordKind, SoloKind};
         let home = janus_base::testkit::scratch::dir("db-memory-recalls");
         let db = crate::testkit::db(&janus_base::layout::Layout::new(&home));
-        let in_team = |id: &str| serde_json::json!({ "team": { "id": id, "name": id, "path": "/tmp/x" } });
-        db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
-        db.insert_record("l1", RecordKind::Solo(SoloKind::Loop), "l", "/tmp", &in_team("w1"), 1).unwrap();
-        db.insert_record("r2", RecordKind::Goal, "g", "/tmp", &in_team("w2"), 1).unwrap();
+        let in_project = |id: &str| serde_json::json!({ "project": { "id": id, "name": id, "path": "/tmp/x" } });
+        db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &in_project("w1"), 1).unwrap();
+        db.insert_record("l1", RecordKind::Solo(SoloKind::Loop), "l", "/tmp", &in_project("w1"), 1).unwrap();
+        db.insert_record("r2", RecordKind::Goal, "g", "/tmp", &in_project("w2"), 1).unwrap();
         let handed = |record: &str, owner, kind: EventKind, ts, ids: &[&str]| {
             db.insert_event(&Event {
                 owner,

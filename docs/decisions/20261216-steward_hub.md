@@ -1,7 +1,7 @@
 # ADR：管家看所有团队，推进打开的团队的任务，主动告诉等你的事
 
 - 状态：已采纳（accepted），记录于 2026-12-16。修改 [ADR：管家把用户的事交给团队](20261204-steward_teams.md) 第 2 条（不能派的团队管家看不到）和第 9 条（只对自己派出的 Run 动手），修改 [ADR：管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md) 第 6 条（只对管家派出的 Run）。只起草、两档、新团队默认先问我不变。
-- 相关文档：[管家：工具与自主等级](../domains/20261202-steward.md#tools)、[管家的跟进与团队：团队](../domains/20261206-steward_teams.md#teams)、[管家接入微信：团队消息](../domains/20261206-steward_wechat.md#wechat_outbox)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)。
+- 相关文档：[管家：工具与自主等级](../domains/20261202-steward.md#tools)、[管家的跟进与团队：团队](../domains/20261206-steward_projects.md#teams)、[管家接入微信：团队消息](../domains/20261206-steward_wechat.md#wechat_outbox)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)。
 
 ## 背景
 

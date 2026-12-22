@@ -1,20 +1,18 @@
-//! Chats with an Agent itself and chats in a project of the person's (`NewChat::agent`,
-//! `NewChat::project`, docs/domains/20261120-chats.md): what a chat needs to start.
+//! Chats with an Agent itself and chats in a project (`NewChat::who`, `NewChat::project`, docs/domains/20261120-chats.md): what a chat needs to start.
 
 use super::*;
 use crate::chat::NewChat;
+use janus_model::who::One;
 
-/// A chat names an employee or an Agent, not both and not neither, and a project that is
-/// there; otherwise nothing is created.
+/// A chat names a digital employee or an Agent that is there, and a project whose folder is; otherwise
+/// nothing is created.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_needs_one_to_talk_with_and_a_project_that_is_there() {
     let h = harness("chat-refused", &[("lead", false), ("m1", true)], json!({}));
-    let both = NewChat { employee: "m1".into(), agent: "fake".into(), ..NewChat::default() };
     let none = NewChat::default();
-    let gone =
-        NewChat { agent: "fake".into(), project: h.dir.join("gone").to_string_lossy().into(), ..NewChat::default() };
-    let unknown = NewChat { agent: "nobody".into(), ..NewChat::default() };
-    for (req, why) in [(both, "只选一个"), (none, "只选一个"), (gone, "目录不存在"), (unknown, "")] {
+    let gone = NewChat { who: One::Agent("fake".into()), project: "gone".into(), ..NewChat::default() };
+    let unknown = NewChat { who: One::Agent("nobody".into()), ..NewChat::default() };
+    for (req, why) in [(none, "选一名"), (gone, "项目 gone 不存在"), (unknown, "")] {
         let err = h.solos.create_chat(req).await.unwrap_err();
         assert!(format!("{err:#}").contains(why), "{err:#}");
     }
@@ -37,7 +35,7 @@ async fn a_chat_offers_the_effort_of_the_model_it_takes() {
     agent["options"]["effortByModel"] = json!({ "plain": null, "deep": deep });
     h.solos.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let chat = |picks: Value| NewChat {
-        agent: "fake".into(),
+        who: One::Agent("fake".into()),
         controls: serde_json::from_value(picks).unwrap(),
         ..NewChat::default()
     };

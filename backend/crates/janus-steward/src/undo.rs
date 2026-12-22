@@ -1,5 +1,5 @@
 //! Undoing what the steward did, row by row of its activity (操作记录): a page of the wiki put
-//! back, a follow-up taken back, put back as it was or opened again, a run dispatched to a team
+//! back, a follow-up taken back, put back as it was or opened again, a run dispatched to a project
 //! stopped, a folder's plan put back. Each kind of row that can be undone is an `Undo`, which
 //! says why it cannot be undone now and does it; the page offers undo only when it can, and the
 //! route checks the same. A row is claimed before it is undone, so undoing it twice at once does
@@ -9,7 +9,7 @@
 use crate::Steward;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, DispatchedLog, PassedTo, TidiedLog};
-use crate::store::teams::DispatchTarget;
+use crate::store::projects::DispatchTarget;
 use anyhow::{Context, Result, bail};
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
@@ -32,7 +32,7 @@ enum Undo<'a> {
     Noted(&'a str),
     /// Put back what the steward changed of a follow-up, or open one it closed (`did`).
     FollowUp { id: &'a str, did: &'a ActivityData },
-    /// Stop a run dispatched to a team before it delivers.
+    /// Stop a run dispatched to a project before it delivers.
     Dispatched(&'a DispatchedLog),
     /// Put back what a folder's plan changed.
     Tidied(&'a TidiedLog),

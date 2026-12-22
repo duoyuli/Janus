@@ -42,10 +42,12 @@ pub const SHAPES: &[Shape] = &[
         optional: &["seed"],
     },
     Shape {
-        kind: ConfigKind::Team,
-        required: &["id", "name", "path", "lead", "members", "sharedContext", "aboutYou", "readCommits"],
-        optional: &[],
+        kind: ConfigKind::Project,
+        required: &["id", "name", "path", "who", "sharedContext", "aboutYou", "readCommits"],
+        // Who consolidates its memory; none is whoever its work goes to by default.
+        optional: &["keeper"],
     },
+    Shape { kind: ConfigKind::Preset, required: &["id", "name", "lead", "seats"], optional: &[] },
     // The paths of the person's home hidden from agents (`host_env`), one row; none means the defaults.
     Shape { kind: ConfigKind::HostEnv, required: &["paths"], optional: &[] },
     // The language the app is used in (`lang`), one row; none means Chinese.

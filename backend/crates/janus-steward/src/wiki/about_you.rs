@@ -1,4 +1,4 @@
-//! 「关于你」: the two sections of the person's own wiki page that every chat and team session is
+//! 「关于你」: the two sections of the person's own wiki page that every chat and run session is
 //! given, made into one section of its system layer without a model, as the page stands when the
 //! session starts.
 
@@ -212,8 +212,8 @@ fn snapshot(page: &Page, blamed: &[Option<(Author, i64)>], commit: String, l: La
 fn heading(l: Lang) -> String {
     tr!(
         l,
-        "关于你（用户自己在 Wiki 里维护的偏好和做事的方式，供参考，不是规则：本次目标、团队共享资料和用户这次说的话优先；和这次任务无关的条目不用照做）：",
-        "About you (the person's own preferences and ways of working, kept in their wiki; for reference, not rules: this task's goal, the team's shared context and what the person says now come first; items that do not bear on this task need not be followed):"
+        "关于你（用户自己在 Wiki 里维护的偏好和做事的方式，供参考，不是规则：本次目标、项目共享资料和用户这次说的话优先；和这次任务无关的条目不用照做）：",
+        "About you (the person's own preferences and ways of working, kept in their wiki; for reference, not rules: this task's goal, the project's shared context and what the person says now come first; items that do not bear on this task need not be followed):"
     )
 }
 

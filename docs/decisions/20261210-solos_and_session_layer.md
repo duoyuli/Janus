@@ -1,7 +1,7 @@
 # ADR：Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层
 
 - 状态：已采纳（accepted），记录于 2026-12-10。取代 [ADR：和一名数字员工的对话是一种 Run](20261120-chats_as_runs.md)；部分取代 [ADR：工作区值班派发独立的 Run](20261121-workspace_loops.md) 的第 2 条（值班的会话是 `kind` 为 `loop` 的 Run），以及 [ADR：工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md) 第 5 条中「`kind` 为 `dream` 的 Run」。
-- 相关文档：[模块与启动顺序](../architecture/20261116-modules.md#modules)、[数据模型](../architecture/20261031-data_model.md#sqlite_tables)、[对话](../domains/20261120-chats.md)、[工作区值班](../domains/20261121-loops.md)、[团队记忆](../domains/20261123-team_memory.md)、[HTTP API：Run](../interfaces/20261206-http_api_runs.md)、[看板 MCP](../interfaces/20261031-board_mcp.md)。
+- 相关文档：[模块与启动顺序](../architecture/20261116-modules.md#modules)、[数据模型](../architecture/20261031-data_model.md#sqlite_tables)、[对话](../domains/20261120-chats.md)、[工作区值班](../domains/20261121-loops.md)、[团队记忆](../domains/20261123-project_memory.md)、[HTTP API：Run](../interfaces/20261206-http_api_runs.md)、[看板 MCP](../interfaces/20261031-board_mcp.md)。
 
 ## 背景
 

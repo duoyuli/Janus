@@ -1,7 +1,7 @@
 # ADR：跟进交给数字员工或 Agent
 
 - 状态：已采纳（accepted），记录于 2026-12-17。在 [ADR：管家把事转交给对话](20261215-steward_hands_off_to_chats.md)之上，把跟进的去处从团队扩到对话；那篇「后果」里「跟进还不能派给对话」一条不再成立，其余不变。
-- 相关文档：[管家的跟进与团队：跟进](../domains/20261206-steward_teams.md#follow_ups)、[对话](../domains/20261206-steward_teams.md#chats)。
+- 相关文档：[管家的跟进与团队：跟进](../domains/20261206-steward_projects.md#follow_ups)、[对话](../domains/20261206-steward_projects.md#chats)。
 
 ## 背景
 

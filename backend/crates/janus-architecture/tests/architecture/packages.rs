@@ -36,7 +36,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-store",
         ],
     ),
-    ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library"]),
+    ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library", "janus-model"]),
     ("janus-access", &["janus-base", "janus-kernel"]),
     (
         "janus-holding",
@@ -203,7 +203,7 @@ fn only_the_service_depends_on_a_leaf() {
 }
 
 /// The steward asks the parts beside it through their ports (`GoalRuns`, `SoloStarts`, `Records`,
-/// `RecordViews`, `TeamMemory`, held in `StewardPorts`): its package depends on `janus-ports` and on
+/// `RecordViews`, `ProjectMemory`, held in `StewardPorts`): its package depends on `janus-ports` and on
 /// no other feature, so it cannot name one (ADR 20261219-ports_between_packages).
 #[test]
 fn the_steward_asks_the_other_parts_through_ports() {

@@ -1,4 +1,4 @@
-//! The team's updates on the run page: what the team said and did, as posts in the order it
+//! The project's updates on the run page: what the project said and did, as posts in the order it
 //! happened, put into the person's conversation with the lead and into each subtask's topic.
 //! The group is the lead's conversation with the posts everyone should see put in at their place
 //! (`merge`): subtasks dispatched, started and handed over, results and verdicts, rework, conflicts,

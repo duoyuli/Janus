@@ -1,5 +1,5 @@
-//! The follow-up Janus notes when a consolidation of a team's memory kept the person's corrections
-//! as preferences or ways of working (`howto`): whether the team's digital employees should work
+//! The follow-up Janus notes when a consolidation of a project's memory kept the person's corrections
+//! as preferences or ways of working (`howto`): whether the project's digital employees should work
 //! differently, suggested to the recruiter (招聘顾问), who changes digital employees. Written from a
 //! template, without a model; nothing of the steward's settings is read, so it is kept with the
 //! steward off too. The person judges it and passes it on, or not.
@@ -31,12 +31,12 @@ const GOAL_LINE_MAX: usize = 80;
 
 impl Steward {
     /// Consolidation `run` was delivered: when it wrote or rewrote preferences or ways of working
-    /// (`TeamMemory::corrections`), note one follow-up for its team, from Janus, with what the
+    /// (`ProjectMemory::corrections`), note one follow-up for its project, from Janus, with what the
     /// goal goes with written (`corrections_detail`). Once a consolidation: the follow-up keeps
     /// which (`NotedBy::Consolidation`), and one noted from it already is not noted again. One
     /// with the same words as a follow-up the person still has, took back or deleted is not noted
     /// (`note_follow_up`).
-    // @project-doc docs/domains/20261123-team_memory.md#consolidation_follow_up
+    // @project-doc docs/domains/20261123-project_memory.md#consolidation_follow_up
     pub fn note_consolidation_follow_up(&self, run: &str) -> Result<()> {
         if self.k.db.follow_up_of_consolidation(run)?.is_some() {
             return Ok(());
@@ -44,11 +44,11 @@ impl Steward {
         let Some(c) = self.ports.memory.corrections(run)? else { return Ok(()) };
         let l = self.k.language();
         let titles: Vec<&str> = c.memories.iter().map(|m| m.title.as_str()).collect();
-        let (team, n, titles) = (&c.team, titles.len(), titles.join(l.pick("、", ", ")));
+        let (project, n, titles) = (&c.project, titles.len(), titles.join(l.pick("、", ", ")));
         let text = tr!(
             l,
-            "看看要不要按「{team}」团队最近的纠正调整数字员工的做法（{n} 条：{titles}）",
-            "See whether the {team} team's digital employees should work differently after its recent corrections ({n}: {titles})"
+            "看看要不要按「{project}」项目最近的纠正调整数字员工的做法（{n} 条：{titles}）",
+            "See whether the {project} project's digital employees should work differently after its recent corrections ({n}: {titles})"
         );
         let f = FollowUp {
             id: new_id("t"),
@@ -57,7 +57,7 @@ impl Steward {
             standing: Standing::Open,
             created_at: now_ms(),
             by: NotedBy::Consolidation { consolidation: run.to_string(), detail: corrections_detail(&c, l) },
-            team: self.sessions.run_team(run),
+            project: self.sessions.run_project(run),
             page: None,
             sent: None,
         };
@@ -104,12 +104,12 @@ impl Steward {
 }
 
 /// What the goal of a consolidation's follow-up goes with, for the recruiter to read: the memories
-/// it kept of the person's corrections, as it left them; the team's digital employees; what the
+/// it kept of the person's corrections, as it left them; the project's digital employees; what the
 /// person said in the runs it was told of and to whom; and what is asked. Data, not how to do it:
 /// the recruiter's own instructions say how it changes digital employees. At most `DETAIL_MAX`
 /// characters: the memories first, then the person's words while they fit; what is asked always.
 fn corrections_detail(c: &Corrections, l: Lang) -> String {
-    let team = &c.team;
+    let project = &c.project;
     let ask = tr!(
         l,
         "\n\n请看看相关数字员工的指令要不要按这些纠正调整：要改的，说明改哪位、改什么、为什么，提议给用户，由用户确认后再保存；不用改的，说明理由。",
@@ -130,8 +130,8 @@ fn corrections_detail(c: &Corrections, l: Lang) -> String {
         &mut out,
         &tr!(
             l,
-            "「{team}」团队整理团队记忆时，按用户的要求和纠正新写或改写了这些记忆：",
-            "Consolidating the {team} team's memory, its lead wrote or rewrote these memories after what the person asked for and corrected:"
+            "「{project}」项目整理项目记忆时，按用户的要求和纠正新写或改写了这些记忆：",
+            "Consolidating the {project} project's memory, its keeper wrote or rewrote these memories after what the person asked for and corrected:"
         ),
     );
     for (i, m) in c.memories.iter().enumerate() {
@@ -154,8 +154,8 @@ fn corrections_detail(c: &Corrections, l: Lang) -> String {
             &mut out,
             &tr!(
                 l,
-                "\n\n这个团队的数字员工：{}",
-                "\n\nThe team's digital employees: {}",
+                "\n\n这个项目的数字员工：{}",
+                "\n\nThe project's digital employees: {}",
                 names.join(l.pick("、", ", "))
             ),
         );
@@ -189,7 +189,7 @@ mod tests {
     fn memory(title: &str, kind: MemoryKind, body: &str) -> Memory {
         Memory {
             id: "m".into(),
-            team: "ws".into(),
+            project: "ws".into(),
             kind,
             title: title.into(),
             hook: "一句话".into(),
@@ -210,7 +210,7 @@ mod tests {
     fn corrections(memories: Vec<Memory>, said: usize) -> Corrections {
         let to = Some(SaidTo { name: "张小龙".into(), lead: false, subtask: Some("T2".into()) });
         Corrections {
-            team: "官网".into(),
+            project: "官网".into(),
             memories,
             runs: vec![CorrectedIn {
                 id: "r1".into(),
@@ -223,16 +223,16 @@ mod tests {
         }
     }
 
-    /// What the goal goes with: the memories, the team's employees, the person's words and to
+    /// What the goal goes with: the memories, the project's employees, the person's words and to
     /// whom, from which run, and what is asked, with no tool named.
     #[test]
     fn a_consolidations_follow_up_says_what_it_kept_and_who_was_told() {
         let c =
             corrections(vec![memory("先给计划再动手", MemoryKind::Preference, "动手之前先列计划，等用户确认。")], 1);
         let d = corrections_detail(&c, Lang::Zh);
-        assert!(d.starts_with("「官网」团队整理团队记忆时"), "{d}");
+        assert!(d.starts_with("「官网」项目整理项目记忆时"), "{d}");
         assert!(d.contains("\n1.［偏好］先给计划再动手：一句话\n   动手之前先列计划，等用户确认。"), "{d}");
-        assert!(d.contains("这个团队的数字员工：李雷（负责人）、张小龙"), "{d}");
+        assert!(d.contains("这个项目的数字员工：李雷（负责人）、张小龙"), "{d}");
         assert!(d.contains("\n- 任务 r1「改版首页」\n  · 用户对 张小龙（子任务 T2）说：先给我看计划 0"), "{d}");
         assert!(
             d.ends_with("不用改的，说明理由。") && !d.contains("propose_employees") && !d.contains("list_employees"),

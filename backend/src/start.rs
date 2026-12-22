@@ -260,7 +260,7 @@ pub async fn main() -> Result<()> {
     app.runs.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
     app.solos.start_loops()?;
-    // A git team with no memories yet gets its first consolidation from its commits.
+    // A git project with no memories yet gets its first consolidation from its commits.
     app.solos.first_consolidations();
     janus_base::config::log(format!(
         "{} · http://{addr}  ·  home {}",

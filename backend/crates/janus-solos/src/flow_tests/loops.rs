@@ -1,4 +1,4 @@
-//! Team Loops that dispatch nothing: a wake is one turn of the lead's session; a question's
+//! Project Loops that dispatch nothing: a wake is one turn of the lead's session; a question's
 //! answer wakes the Loop; wakes that arrive while it is awake wait for the turn and merge; its
 //! clock follows `loop.scheduled`.
 
@@ -33,7 +33,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     let copy = RecordKind::Solo(SoloKind::Loop).dirs(&h.solos.k.cfg.layout, &run).work;
     let touched = events(&h.solos, &run).into_iter().find(|e| e.kind.as_str() == "loop.touched").unwrap();
     assert_eq!(touched.data.unwrap()["files"], json!(["loop-notes.md"]));
-    assert!(!h.repo.join("loop-notes.md").exists(), "the team is untouched");
+    assert!(!h.repo.join("loop-notes.md").exists(), "the project is untouched");
     // Each wake starts from a clean copy: the second one wrote the file again, it did not add to it.
     assert_eq!(std::fs::read_to_string(copy.join("loop-notes.md")).unwrap(), "loop\n");
     let session_cwd = serde_json::to_value(h.solos.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"]
@@ -63,7 +63,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     assert!(has(&events(&h.solos, &run), "loop.paused"));
     wait_until(&h.solos, &run, "the wake by hand ends", |e| count(e, "loop.slept") == 3).await;
     assert_eq!(std::fs::read_to_string(copy.join("loop-notes.md")).unwrap(), "loop\n", "what it left went first");
-    assert!(copy.join("new.md").exists(), "at the team's latest commit");
+    assert!(copy.join("new.md").exists(), "at the project's latest commit");
 
     // Deleting the Loop removes its copy and the repository's entry for it.
     h.solos.delete_loop(&id).await.unwrap();
@@ -312,14 +312,14 @@ async fn loops_wake_by_janus_time_zone() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Deleting a team is told (`Happened::TeamGone`): its Loop goes with its session, and its team
+/// Deleting a project is told (`Happened::ProjectGone`): its Loop goes with its session, and its project
 /// memory with it, each by the part it belongs to.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_deleted_teams_loop_and_memories_go_with_it() {
-    let h = harness("loops-team-gone", &[("lead", false), ("m1", false)], json!({}));
+async fn a_deleted_projects_loop_and_memories_go_with_it() {
+    let h = harness("loops-project-gone", &[("lead", false), ("m1", false)], json!({}));
     let (id, solo) = new_loop(&h.solos, "看看有什么新 issue", Value::Null, false).await;
     crate::testkit::write_memory(&h.solos.k.db, "ws", "n1", "先装依赖");
-    h.solos.library.delete_team("ws").unwrap();
+    h.solos.library.delete_project("ws").unwrap();
     assert!(h.solos.k.db.memories("ws").unwrap().is_empty(), "the memories go at once");
     let gone = settle(&h.solos, Duration::from_secs(10), || {
         h.solos.loop_def(&id).is_err() && h.solos.k.db.record(&solo).unwrap().is_none()
@@ -408,18 +408,18 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A team deleted while its Loop stayed (the deletion stopped halfway): the next start deletes
+/// A project deleted while its Loop stayed (the deletion stopped halfway): the next start deletes
 /// the Loop.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_loop_whose_team_is_gone_goes_at_the_next_start() {
+async fn a_loop_whose_project_is_gone_goes_at_the_next_start() {
     let h = harness("loops-orphan", &[("lead", false), ("m1", false)], json!({}));
     let (id, solo) = new_loop(&h.solos, "看看有什么新 issue", Value::Null, false).await;
     stop(&h.solos).await;
     let restarted = served_solos(&h.dir, |_| {});
-    restarted.k.db.delete_config(janus_store::ConfigKind::Team, "ws").unwrap();
+    restarted.k.db.delete_config(janus_store::ConfigKind::Project, "ws").unwrap();
     restarted.recover().unwrap();
     restarted.sessions.recover().unwrap();
-    assert!(restarted.loop_def(&id).is_ok(), "it outlived its team");
+    assert!(restarted.loop_def(&id).is_ok(), "it outlived its project");
     restarted.start_loops().unwrap();
     let gone = settle(&restarted, Duration::from_secs(10), || {
         restarted.loop_def(&id).is_err() && restarted.k.db.record(&solo).unwrap().is_none()

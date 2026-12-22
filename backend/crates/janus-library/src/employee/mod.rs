@@ -35,7 +35,7 @@ pub struct Employee {
     pub name: String,
     /// What it is responsible for, shown to the lead.
     pub duty: String,
-    /// The group it is listed under, to manage people by team or trade; empty for none. Only
+    /// The group it is listed under, to manage people by project or trade; empty for none. Only
     /// the app shows it: no session is told.
     pub group: String,
     /// Its standing instructions.
@@ -336,7 +336,7 @@ impl Library {
     }
 
     /// Take a digital employee away with its history and its files. Whether something still uses
-    /// it is asked first by the caller, which knows the users (`delete_employee`, with the teams).
+    /// it is asked first by the caller, which knows the users (`delete_employee`, with the projects).
     pub(crate) fn remove_employee(&self, id: &str) -> Result<()> {
         check_id(id)?;
         self.k.db.delete_employee(id)?;
@@ -823,7 +823,7 @@ mod id_tests {
     use crate::testkit::library as test_app;
 
     /// Ids name files under Janus home: one that could leave its folder is refused when an employee or a
-    /// team is saved, and deleting an employee by such an id touches nothing outside.
+    /// project is saved, and deleting an employee by such an id touches nothing outside.
     #[test]
     fn ids_that_could_leave_their_folder_are_refused() {
         let dir = janus_base::testkit::scratch::dir("ids");
@@ -838,12 +838,12 @@ mod id_tests {
                 .to_string();
             assert!(err.contains("不合法"), "employee id {bad}: {err}");
             let err = app
-                .save_team(&janus_base::testkit::input(
+                .save_project(&janus_base::testkit::input(
                     json!({ "id": bad, "name": "W", "path": dir.to_string_lossy() }),
                 ))
                 .unwrap_err()
                 .to_string();
-            assert!(err.contains("不合法"), "team id {bad}: {err}");
+            assert!(err.contains("不合法"), "project id {bad}: {err}");
         }
         assert!(app.delete_employee("../../outside").is_err());
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "nothing outside Janus home is removed");

@@ -1,7 +1,7 @@
 # ADR：老仓库的第一次整理读最近的提交
 
 - 状态：已采纳（accepted），记录于 2026-12-17。
-- 相关文档：[读仓库的提交记录](../domains/20261123-team_memory.md#consolidation_commits)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)、[ADR：团队记忆的整理读仓库的提交记录](20261216-memory_from_commits.md)。
+- 相关文档：[读仓库的提交记录](../domains/20261123-project_memory.md#consolidation_commits)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)、[ADR：团队记忆的整理读仓库的提交记录](20261216-memory_from_commits.md)。
 - 取代：[ADR：整理按提交图读增量，按合并事件认出所有 Janus 的提交](20261217-memory_commits_by_graph.md) 第 1 条的「90 天仍是下限」（只对第一次整理）和第 3 条合并事件的「90 天内」（只对下面的退回）。之后的整理、冷启动的条件和读什么不变。
 
 ## 背景

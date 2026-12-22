@@ -20,7 +20,7 @@ pub mod solos;
 /// Which records a list asks for (`Db::records_page`).
 pub struct RecordsPage {
     pub kind: RecordKind,
-    pub team: Option<String>,
+    pub project: Option<String>,
     /// Only runs in one of these states; `None` for any.
     pub statuses: Option<Vec<RecordStatus>>,
     /// Only the runs this Loop dispatched.
@@ -122,10 +122,10 @@ pub struct RecordRow {
     pub id: String,
     /// The goal; a Solo's title (a chat's first message, a Loop's name).
     pub goal: String,
-    /// Where its sessions work (`docs/domains/20261206-run_workdir.md`): its worktree, the team's
+    /// Where its sessions work (`docs/domains/20261206-run_workdir.md`): its worktree, the project's
     /// directory, or a chat's own directory or project.
     pub workdir: String,
-    /// The snapshot it started with (`snapshot`): its team, its members, its worktree.
+    /// The snapshot it started with (`snapshot`): its project, its members, its worktree.
     pub snapshot: Value,
     pub status: RecordStatus,
     pub created_at: i64,
@@ -143,7 +143,7 @@ pub struct RecordRow {
 
 /// Who asked for a record and what came with it (`runs.origin`, `loop_id`, `dispatch_key`,
 /// `source_url`), sent as `origin` with `loopId`, `dispatchKey` and `sourceUrl`. The dispatch key
-/// is unique among the runs one kind of origin dispatched to a team (`runs_dispatch_key`), so a
+/// is unique among the runs one kind of origin dispatched to a project (`runs_dispatch_key`), so a
 /// Loop's key and the steward's never meet.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "origin", rename_all = "lowercase", rename_all_fields = "camelCase")]
@@ -314,7 +314,7 @@ pub trait RecordsDb {
     /// The newest 50 records of one kind, for the employee statistics. Goals and chats are counted apart.
     fn records(&self, kind: RecordKind) -> Result<Vec<RecordRow>>;
 
-    /// One page of runs, newest first: of one kind, of one team when given (`snapshot.team.id`),
+    /// One page of runs, newest first: of one kind, of one project when given (`snapshot.project.id`),
     /// older than the cursor `before` (the last run of the previous page). Whether more follow is
     /// the second value. The order is total (creation time, then id), so paging never skips or
     /// repeats a run, however many were created in the same millisecond.
@@ -335,9 +335,9 @@ pub trait RecordsDb {
     /// the record.
     fn record_sessions(&self, record_id: &str) -> Result<std::collections::HashSet<String>>;
 
-    /// The run a team already has for dispatch key `key` of an origin (Loops or the steward:
+    /// The run a project already has for dispatch key `key` of an origin (Loops or the steward:
     /// each has keys of its own, `runs_dispatch_key`), and its status.
-    fn dispatched(&self, team: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>>;
+    fn dispatched(&self, project: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>>;
 
     /// The goal runs a Loop dispatched (in one status), newest first.
     fn dispatched_runs(&self, loop_id: &str, status: Option<RecordStatus>, limit: usize) -> Result<Vec<RecordRow>>;
@@ -502,7 +502,7 @@ impl RecordsDb for Db {
 
     fn records(&self, kind: RecordKind) -> Result<Vec<RecordRow>> {
         Ok(self
-            .records_page(&RecordsPage { kind, team: None, statuses: None, loop_id: None, before: None, limit: 50 })?
+            .records_page(&RecordsPage { kind, project: None, statuses: None, loop_id: None, before: None, limit: 50 })?
             .0)
     }
 
@@ -515,7 +515,7 @@ impl RecordsDb for Db {
             RecordKind::Goal => (
                 select_runs(
                     "WHERE ?1 IS NOT NULL
-                       AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
+                       AND (?2 IS NULL OR json_extract(snapshot, '$.project.id') = ?2)
                        AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                        AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
                        AND (?7 IS NULL OR loop_id = ?7)
@@ -526,7 +526,7 @@ impl RecordsDb for Db {
             RecordKind::Solo(_) => (
                 select_solos(
                     "WHERE kind = ?1
-                       AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
+                       AND (?2 IS NULL OR json_extract(snapshot, '$.project.id') = ?2)
                        AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                        AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
                        AND ?7 IS NULL
@@ -541,7 +541,7 @@ impl RecordsDb for Db {
             .as_ref()
             .map(|s| serde_json::to_string(&s.iter().map(|x| x.as_str()).collect::<Vec<_>>()).unwrap_or_default());
         let rows = stmt.query_map(
-            params![page.kind.as_str(), page.team, time, id, page.limit as i64 + 1, statuses, page.loop_id],
+            params![page.kind.as_str(), page.project, time, id, page.limit as i64 + 1, statuses, page.loop_id],
             row,
         )?;
         let mut runs: Vec<RecordRow> = rows.collect::<rusqlite::Result<_>>()?;
@@ -590,13 +590,13 @@ impl RecordsDb for Db {
         Ok(found)
     }
 
-    fn dispatched(&self, team: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>> {
+    fn dispatched(&self, project: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>> {
         Ok(self
             .conn()
             .query_row(
                 "SELECT id, status FROM runs
-                 WHERE json_extract(snapshot, '$.team.id') = ?1 AND origin = ?2 AND dispatch_key = ?3",
-                params![team, origin.as_str(), key],
+                 WHERE json_extract(snapshot, '$.project.id') = ?1 AND origin = ?2 AND dispatch_key = ?3",
+                params![project, origin.as_str(), key],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?)
@@ -677,30 +677,30 @@ mod tests {
     use serde_json::json;
 
     /// Paging walks every run once, newest first, also through runs created in the same
-    /// millisecond, and keeps to one kind and one team when asked.
+    /// millisecond, and keeps to one kind and one project when asked.
     #[test]
     fn pages_list_every_run_once() {
         let (db, path) = temp_db("pages");
         for i in 0..130 {
-            let team = if i % 2 == 0 { "w1" } else { "w2" };
+            let project = if i % 2 == 0 { "w1" } else { "w2" };
             // Three runs share each millisecond.
             db.insert_record(
                 &format!("r{i:03}"),
                 RecordKind::Goal,
                 "g",
                 "/tmp",
-                &json!({ "team": { "id": team } }),
+                &json!({ "project": { "id": project } }),
                 i / 3,
             )
             .unwrap();
         }
         db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &json!({}), 5).unwrap();
-        let walk = |team: Option<&str>, limit: usize| {
+        let walk = |project: Option<&str>, limit: usize| {
             let (mut seen, mut before) = (vec![], None);
             loop {
                 let page = RecordsPage {
                     kind: RecordKind::Goal,
-                    team: team.map(str::to_owned),
+                    project: project.map(str::to_owned),
                     statuses: None,
                     loop_id: None,
                     before,
@@ -722,12 +722,12 @@ mod tests {
         assert_eq!(walk(None, 7), all, "the page size does not change the order");
         let w1 = walk(Some("w1"), 20);
         assert_eq!(w1.len(), 65);
-        assert!(w1.iter().all(|id| id[1..].parse::<u32>().unwrap() % 2 == 0), "only the team's runs");
+        assert!(w1.iter().all(|id| id[1..].parse::<u32>().unwrap() % 2 == 0), "only the project's runs");
         // However many newer runs there are, one that waits on the person is still listed.
         db.set_run_status("r000", RecordStatus::Interrupted).unwrap();
         let waiting = RecordsPage {
             kind: RecordKind::Goal,
-            team: None,
+            project: None,
             statuses: Some(vec![RecordStatus::Interrupted, RecordStatus::Delivered]),
             loop_id: None,
             before: None,

@@ -1,7 +1,7 @@
-//! A team memory as data the parts share: a memory and its kind (`Memory`), and what a
+//! A project memory as data the parts share: a memory and its kind (`Memory`), and what a
 //! consolidation kept of the person's corrections (`Corrections`), which the steward reads for the
 //! follow-up it notes. The memories themselves, their versions and the rules of reading and
-//! writing them are the team memory's (`janus-solos`, `memory`).
+//! writing them are the project memory's (`janus-solos`, `memory`).
 
 pub mod said;
 
@@ -54,12 +54,12 @@ pub struct MemoryRef {
 /// content first. `record_title` (a run's title: the person's, else its goal; a Solo's title) and
 /// `record_status` are read from the record beside it: a memory from a cancelled run is not handed
 /// to later runs, and the next consolidation removes it.
-// @project-doc docs/domains/20261123-team_memory.md#memory_model
+// @project-doc docs/domains/20261123-project_memory.md#memory_model
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Memory {
     pub id: String,
-    pub team: String,
+    pub project: String,
     pub kind: MemoryKind,
     pub title: String,
     pub hook: String,
@@ -99,15 +99,15 @@ pub fn kind_label(kind: MemoryKind, l: Lang) -> &'static str {
     }
 }
 
-/// What a consolidation kept of the person's corrections (`janus_ports::TeamMemory::corrections`).
+/// What a consolidation kept of the person's corrections (`janus_ports::ProjectMemory::corrections`).
 pub struct Corrections {
-    /// The team's name.
-    pub team: String,
+    /// The project's name.
+    pub project: String,
     /// The preferences and ways of working it wrote or rewrote, as it left them.
     pub memories: Vec<Memory>,
     /// The runs it was told of in which the person said something, the latest first.
     pub runs: Vec<CorrectedIn>,
-    /// The team's digital employees by name, and whether each leads it; the lead first.
+    /// The project's digital employees by name, and whether each leads it; the lead first.
     pub employees: Vec<(String, bool)>,
 }
 

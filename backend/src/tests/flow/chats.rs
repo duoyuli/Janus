@@ -7,6 +7,7 @@ use janus_library::employee::history::Editor;
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::who::One;
 use janus_session::action::ActionReply;
 use janus_solos::chat::NewChat;
 use janus_solos::testkit::{chat, restart, with_library_server};
@@ -19,7 +20,7 @@ use janus_solos::testkit::{chat, restart, with_library_server};
 async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let h = harness("chat", &[("lead", false), ("m1", true)], json!({}));
     with_library_server(&h.app.library).await;
-    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
         evs.iter().any(|e| {
             e.kind.as_str() == "member.status" && e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input")
@@ -88,7 +89,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
 
     let goals = h.app.k.db.records(RecordKind::Goal).unwrap();
     let chats = h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap();
-    assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a team's list");
+    assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a project's list");
     assert!(chats.iter().any(|r| r.id == id));
     assert!(
         events(&h.app, &id).iter().all(|e| e.owner == janus_model::record::LogOwner::Solo),
@@ -99,7 +100,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
 
 /// The token a chat's agent gets (read from the URL its session opened with, as the agent reads
 /// it) is valid for its library router and for the artifacts on `janus`, and no more: a chat has no
-/// board to orchestrate on, and no team memory.
+/// board to orchestrate on, and no project memory.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_agent_cannot_reach_a_board() {
     let h = harness("chat-board", &[("lead", false), ("m1", true)], json!({}));
@@ -488,9 +489,9 @@ async fn a_chat_is_deleted_with_its_directory() {
     let mut unbound = janus_library::testkit::test_employee("m2", json!({ "agent": "" }));
     unbound["agent"] = json!("");
     h.app.k.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
-    let refused = h.app.solos.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;
+    let refused = h.app.solos.create_chat(NewChat { who: One::Employee("m2".into()), ..NewChat::default() }).await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("还没有绑定 Agent"));
-    let missing = h.app.solos.create_chat(NewChat { employee: "nobody".into(), ..NewChat::default() }).await;
+    let missing = h.app.solos.create_chat(NewChat { who: One::Employee("nobody".into()), ..NewChat::default() }).await;
     assert!(missing.is_err());
     assert_eq!(
         h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().len(),
@@ -556,7 +557,7 @@ fn command_lists(h: &Harness, run: &str) -> Vec<Vec<String>> {
 async fn a_chat_keeps_the_commands_its_session_offers() {
     let h = harness("chat-commands", &[("lead", false), ("m1", true)], json!({}));
     std::fs::write(h.dir.join("fake/commands"), "").unwrap();
-    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the commands of the session just opened", |e| has(e, "session.commands")).await;
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "你好" }));
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -578,7 +579,8 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
 
     // A second chat whose session offers nothing: its composer borrows the Agent's newest list.
     std::fs::remove_file(h.dir.join("fake/commands")).unwrap();
-    let other = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let other =
+        h.app.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     let borrowed = menu(&other);
     let newest = command_lists(&h, &id).pop().unwrap();
     let agents = borrowed.rows.iter().filter(|r| r.source != Some(janus_view::suggest::Source::Janus));

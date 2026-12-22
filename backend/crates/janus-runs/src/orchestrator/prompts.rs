@@ -4,7 +4,7 @@
 use super::*;
 use janus_base::lang::Lang;
 use janus_base::tr;
-use janus_library::team::{Wins, shared_context_section};
+use janus_library::project::{Wins, shared_context_section};
 
 /// What a collaborator's session is told about its subtask: the subtask and its acceptance criteria
 /// first, then where it sits (the goal, the working directory, the shared context), upstream

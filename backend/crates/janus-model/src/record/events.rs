@@ -37,7 +37,7 @@ wire_enum! {
         RunRecovered = "run.recovered",
         RunPaused = "run.paused",
         RunResumed = "run.resumed",
-        // Team Loops
+        // Project Loops
         LoopWoke = "loop.woke",
         LoopSlept = "loop.slept",
         LoopScheduled = "loop.scheduled",
@@ -48,7 +48,7 @@ wire_enum! {
         LoopFailed = "loop.failed",
         LoopPaused = "loop.paused",
         LoopResumed = "loop.resumed",
-        // Team memory
+        // Project memory
         MemoryRemembered = "memory.remembered",
         MemoryRecalled = "memory.recalled",
         MemoryForgotten = "memory.forgotten",

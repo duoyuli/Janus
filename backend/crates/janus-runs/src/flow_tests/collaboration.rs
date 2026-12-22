@@ -5,6 +5,7 @@
 //! targeted context, warm session continuation) are in `rework.rs`.
 
 use super::*;
+use janus_model::who::Who;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wait_wakes_immediately_on_board_event_and_reports_live_pulse_on_timeout() {
@@ -150,19 +151,18 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     let ws = h
         .runs
         .library
-        .save_team(&janus_base::testkit::input(json!({
+        .save_project(&janus_base::testkit::input(json!({
             "id": "ws",
             "name": "ws",
             "path": h.repo.canonicalize().unwrap(),
-            "lead": "lead",
-            "members": [
+            "who": { "team": { "lead": { "employee": "lead" }, "seats": [
                 { "employee": "lead" },
                 { "employee": "dev", "clones": 2 },
                 { "employee": "qa", "clones": 1 }
-            ]
+            ] } }
         })))
         .unwrap();
-    assert_eq!(ws.members[1].clones, Some(2));
+    assert!(matches!(&ws.who, Who::Team(t) if t.seats[1].clones == 2));
 
     let run = start(
         &h,
@@ -332,7 +332,8 @@ async fn the_lead_only_manages_once_it_delegates() {
         &[("lead", false), ("m1", true)],
         json!({ "T1": ["fail", "work-fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
     );
-    let run = h.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.runs.create_run(NewRun { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;

@@ -52,7 +52,7 @@ async fn amended_conclusions_reach_downstream_subtasks() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Team structure in an orchestration: subtasks that may run together cannot own the same files;
+/// Project structure in an orchestration: subtasks that may run together cannot own the same files;
 /// a verification subtask goes to someone else, waits for the work, is told what to check, and
 /// its failure cannot be accepted away.
 #[tokio::test(flavor = "multi_thread")]

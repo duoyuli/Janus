@@ -667,7 +667,7 @@ struct TeamEditor: View {
 /// A team's shared context, on its own: what every goal and Loop of the team is given.
 /// Opened from the team page, or from a delivered run with the lead's suggested lines added
 /// (those count as unsaved). The members stay in the team settings.
-// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
+// @project-doc docs/domains/20261031-agents_and_employees.md#shared_context
 struct SharedContextEditor: View {
     let store: AppStore
     let original: JSON

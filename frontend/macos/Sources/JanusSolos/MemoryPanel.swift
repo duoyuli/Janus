@@ -153,7 +153,7 @@ package struct MemoryPanel: View {
 /// One memory, to read and change: what it is, its title, the line the index shows and the memory
 /// itself; who wrote it last and where. Deleting it, or adding it to the shared context, which
 /// every session then follows as the person's own.
-// @project-doc docs/domains/20261123-team_memory.md#memory_review
+// @project-doc docs/domains/20261123-project_memory.md#memory_review
 package struct MemoryEditor: View {
     let store: AppStore
     let memory: MemoryStore

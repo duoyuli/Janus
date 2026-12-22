@@ -137,8 +137,8 @@ impl janus_ports::RecordViews for Views {
         Ok(RecordAsks { pending: asks.pending, delivered: asks.result.map(|r| r.d) })
     }
 
-    fn inbox_entries(&self, row: &RecordRow, team_name: String, live: bool, l: Lang) -> Result<RecordEntries> {
-        self.record_entries(row, team_name, live, l)
+    fn inbox_entries(&self, row: &RecordRow, project_name: String, live: bool, l: Lang) -> Result<RecordEntries> {
+        self.record_entries(row, project_name, live, l)
     }
 
     fn keep_only(&self, keep: &HashSet<String>) {

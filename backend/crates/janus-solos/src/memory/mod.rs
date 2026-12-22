@@ -1,9 +1,9 @@
-//! A team memory: memories the agents of its runs keep for the runs after them. Below the
-//! shared context (the person's, followed as rules) it is the layer the team writes itself: every
+//! A project memory: memories the agents of its runs keep for the runs after them. Below the
+//! shared context (the person's, followed as rules) it is the layer the project writes itself: every
 //! memory says which run and which member wrote it (and first wrote it), which files it rests on and
-//! whether its writer had read outside content; a session of the team searches the memories when
+//! whether its writer had read outside content; a session of the project searches the memories when
 //! they may help (`janus.recall`; they are not put in its instructions, and what it was handed is
-//! on record), and the team lead consolidates them now and then (a session of its own that
+//! on record), and the project's keeper consolidates them now and then (a session of its own that
 //! merges, corrects and prunes the memories, each change kept so it can be undone).
 //!
 //! The tools are in `tools`, the consolidation in `consolidation` (the repository's commits it is
@@ -25,7 +25,6 @@ use janus_base::wire_enum;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
-use janus_library::employee::Employee;
 use janus_model::memory::said::{Said, SaidTo, Speaker};
 use janus_model::memory::{CorrectedIn, Corrections, Memory, MemoryBasis, MemoryKind, MemoryRef, kind_label};
 use janus_model::record::events::EventKind;
@@ -50,13 +49,13 @@ pub mod store;
 pub mod tools;
 
 /// The longest title, hook and body a memory may have, in characters.
-// @project-doc docs/domains/20261123-team_memory.md#memory_model
+// @project-doc docs/domains/20261123-project_memory.md#memory_model
 const TITLE_MAX: usize = 80;
 const HOOK_MAX: usize = 150;
 const BODY_MAX: usize = 4000;
-/// The longest line the lead suggests for the team's shared context (`remember`'s `shared_context`).
+/// The longest line the lead suggests for the project's shared context (`remember`'s `shared_context`).
 const SHARED_CONTEXT_LINE_MAX: usize = 200;
-/// How many memories a team keeps; past it a session updates memories or the lead consolidates.
+/// How many memories a project keeps; past it a session updates memories or the lead consolidates.
 const MEMORIES_MAX: usize = 300;
 
 /// The kinds a memory can be, in the order the memory editor offers them.
@@ -86,7 +85,7 @@ wire_enum! {
     /// stored): a file it rests on is gone or changed since it was written, it was never handed to a
     /// session in a month of runs, or not for a month of runs since it last was. When more than one
     /// holds, the first in this order is the one given.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_attention
+    // @project-doc docs/domains/20261123-project_memory.md#memory_attention
     pub enum MemoryAttention {
         RefsGone = "refs_gone",
         RefsChanged = "refs_changed",
@@ -134,7 +133,7 @@ fn working(run: &janus_kernel::records::RecordRow) -> bool {
     run.status.is_active()
 }
 
-/// What Janus knows about a team's memories besides the memories themselves, read once for a
+/// What Janus knows about a project's memories besides the memories themselves, read once for a
 /// listing, a search or an index: how often each was handed to a working session, the goal runs
 /// delivered (when each began), each changed memory's first version, and how many memories were merged
 /// into each.
@@ -223,7 +222,7 @@ impl MemoryFacts {
     /// file gone, then a file changed, then never handed to a session in a month with runs delivered
     /// since it was written, then not handed to one in a month with runs delivered since it last was.
     /// The files count only once the run that wrote the memory is over: until its work is merged
-    /// back, the team's folder does not have it yet. Quiet time counts from the last time it was
+    /// back, the project's folder does not have it yet. Quiet time counts from the last time it was
     /// found or written, whichever came later: a memory a consolidation just rewrote is not stale.
     fn attention(&self, m: &Memory, files: &[(String, refs::RefState)], now: i64) -> MemoryAttention {
         let settled = !m.record_status.is_some_and(RecordStatus::is_active);
@@ -254,41 +253,44 @@ fn external_line(lang: Lang) -> &'static str {
     )
 }
 
-/// Team memory: the memories each team keeps, what a working session is told of them and what a
-/// consolidation changed. Goal runs and the steward ask it through `janus_ports::TeamMemory`
+/// Project memory: the memories each project keeps, what a working session is told of them and what a
+/// consolidation changed. Goal runs and the steward ask it through `janus_ports::ProjectMemory`
 /// (`ports`); the Solos hold it for the memory tools and a consolidation's session.
 pub struct Memories {
     /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
     pub k: Arc<janus_kernel::Kernel>,
-    /// The session layer: which team a session works for.
+    /// The session layer: which project a session works for.
     pub sessions: Arc<janus_session::Sessions>,
-    /// The employees and the teams a memory's writer and its team are read from.
+    /// The employees and the projects a memory's writer and its project are read from.
     pub library: Arc<janus_library::Library>,
 }
 
 impl Memories {
-    /// Team memory over the session layer and the library.
+    /// Project memory over the session layer and the library.
     pub fn new(sessions: Arc<janus_session::Sessions>, library: Arc<janus_library::Library>) -> Arc<Memories> {
         Arc::new(Memories { k: sessions.k.clone(), sessions, library })
     }
 }
 
 impl Memories {
-    /// What team memory does on what happened (`Happened`, heard by `Solos`): a deleted team takes
+    /// What project memory does on what happened (`Happened`, heard by `Solos`): a deleted project takes
     /// its memories and their versions with it.
     pub(crate) fn heard(&self, what: Happened<'_>) {
-        if let Happened::TeamGone(team) = what {
-            janus_base::config::logged(self.k.db.delete_team_memories(team), "deleting a deleted team's memories");
+        if let Happened::ProjectGone(project) = what {
+            janus_base::config::logged(
+                self.k.db.delete_project_memories(project),
+                "deleting a deleted project's memories",
+            );
         }
     }
 }
 
 impl Memories {
-    /// What Janus knows about a team's memories besides the memories themselves.
-    fn memory_facts(&self, team: &str) -> Result<MemoryFacts> {
+    /// What Janus knows about a project's memories besides the memories themselves.
+    fn memory_facts(&self, project: &str) -> Result<MemoryFacts> {
         let (delivered, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
             kind: RecordKind::Goal,
-            team: Some(team.to_string()),
+            project: Some(project.to_string()),
             statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
             loop_id: None,
             before: None,
@@ -296,21 +298,21 @@ impl Memories {
         })?;
         Ok(MemoryFacts {
             zone: self.k.time_zone(),
-            recalls: self.k.db.memory_recalls(team)?,
+            recalls: self.k.db.memory_recalls(project)?,
             delivered: delivered.iter().map(|r| r.created_at).collect(),
-            first: self.k.db.first_memory_versions(team)?,
-            merged: self.k.db.merged_into(team)?,
+            first: self.k.db.first_memory_versions(project)?,
+            merged: self.k.db.merged_into(project)?,
         })
     }
 
-    /// A team's consolidation runs, newest first.
-    pub fn consolidations(&self, team: &str) -> Result<Vec<janus_kernel::records::RecordRow>> {
+    /// A project's consolidation runs, newest first.
+    pub fn consolidations(&self, project: &str) -> Result<Vec<janus_kernel::records::RecordRow>> {
         Ok(self
             .k
             .db
             .records_page(&janus_kernel::records::RecordsPage {
                 kind: RecordKind::Solo(SoloKind::Consolidation),
-                team: Some(team.to_string()),
+                project: Some(project.to_string()),
                 statuses: None,
                 loop_id: None,
                 before: None,
@@ -331,16 +333,16 @@ impl Memories {
         self.created_data(run).and_then(|d| d["commits"].as_u64()).unwrap_or(0) as usize
     }
 
-    /// The goal runs of a team delivered (or accepted) since consolidation `last` began.
+    /// The goal runs of a project delivered (or accepted) since consolidation `last` began.
     pub fn delivered_runs_since(
         &self,
-        team: &str,
+        project: &str,
         last: Option<&janus_kernel::records::RecordRow>,
     ) -> Result<Vec<janus_kernel::records::RecordRow>> {
         let since = last.map_or(0, |d| d.created_at);
         let (runs, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
             kind: RecordKind::Goal,
-            team: Some(team.to_string()),
+            project: Some(project.to_string()),
             statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
             loop_id: None,
             before: None,
@@ -349,47 +351,47 @@ impl Memories {
         Ok(runs.into_iter().filter(|r| r.created_at > since).collect())
     }
 
-    /// What a session of the team is told about its team memory. A working session is told
+    /// What a session of the project is told about its project memory. A working session is told
     /// only that the memories are there and how much they weigh: the memories themselves are not in
     /// what it is told at the start (its collaboration text), and how and when to search and write
     /// them is in the memory tools' descriptions. A consolidation, whose job is all of them, gets
-    /// their index, each memory with what it needs to judge it. Nothing for a run outside a team.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_read
+    /// their index, each memory with what it needs to judge it. Nothing for a run outside a project.
+    // @project-doc docs/domains/20261123-project_memory.md#memory_read
     pub fn memory_section<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> String {
-        let Some(team) = self.sessions.run_team(&h.hub().id) else { return String::new() };
+        let Some(project) = self.sessions.run_project(&h.hub().id) else { return String::new() };
         let lang = h.hub().lang;
         if access == MemoryAccess::Write {
-            return self.team_memory_note(&team, lang);
+            return self.project_memory_note(&project, lang);
         }
-        let memories = self.k.db.memories(&team).unwrap_or_default();
-        let Ok(facts) = self.memory_facts(&team) else { return String::new() };
-        let root = self.library.team(&team).ok().map(|t| PathBuf::from(t.path));
+        let memories = self.k.db.memories(&project).unwrap_or_default();
+        let Ok(facts) = self.memory_facts(&project) else { return String::new() };
+        let root = self.library.project(&project).ok().map(|t| PathBuf::from(t.path));
         index(&memories, &facts, root.as_deref(), now_ms(), lang)
     }
 
-    /// What a working session of team `team` is told about its memory, in `lang`: that the
+    /// What a working session of project `project` is told about its memory, in `lang`: that the
     /// memories are there and how much they weigh (`MemoryAccess::Write`).
-    pub fn team_memory_note(&self, team: &str, lang: Lang) -> String {
-        let n = self.k.db.memories(team).unwrap_or_default().iter().filter(|m| m.in_use()).count();
+    pub fn project_memory_note(&self, project: &str, lang: Lang) -> String {
+        let n = self.k.db.memories(project).unwrap_or_default().iter().filter(|m| m.in_use()).count();
         let there = if n == 0 {
-            tr!(lang, "这个团队还没有记忆", "this team has no memories yet")
+            tr!(lang, "这个项目还没有记忆", "this project has no memories yet")
         } else {
             tr!(
                 lang,
-                "这个团队有 {n} 条之前的任务留下的记忆",
-                "this team has {n} memories that earlier runs kept for the runs after them"
+                "这个项目有 {n} 条之前的任务留下的记忆",
+                "this project has {n} memories that earlier runs kept for the runs after them"
             )
         };
         tr!(
             lang,
-            "\n\n团队记忆：{there}。记忆不是规则：团队共享资料、你的目标和用户的话优先；记忆也可能过时。",
-            "\n\nTeam memory: {there}. Memories are not rules: the shared team context, your goal and the person's words take precedence, and a memory may be out of date."
+            "\n\n项目记忆：{there}。记忆不是规则：项目共享资料、你的目标和用户的话优先；记忆也可能过时。",
+            "\n\nProject memory: {there}. Memories are not rules: the shared project context, your goal and the person's words take precedence, and a memory may be out of date."
         )
     }
 }
 
 /// A consolidation's index of `memories` (latest change first), each a line with its marks, how
-/// often it was found, when it was written and how the files it rests on (under `root`, the team's
+/// often it was found, when it was written and how the files it rests on (under `root`, the project's
 /// folder; none when it is gone) are now. The memories that need a look come first, in the order
 /// `MemoryAttention` lists the reasons; within each reason, the order they came in. At most
 /// `INDEX_MAX` lines.
@@ -523,7 +525,7 @@ fn on_same_topic(title: &str, hook: &str, m: &Memory) -> bool {
 
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 wire_enum! {
-    /// A tool on the team memory: reading and writing memories, and for a consolidation
+    /// A tool on the project memory: reading and writing memories, and for a consolidation
     /// removing them.
     pub enum MemoryTool {
         Recall = "recall",
@@ -533,11 +535,9 @@ wire_enum! {
 }
 
 impl MemoryTool {
-    /// Whether a session with `access` has the tool: a chat only searches, and only a
-    /// consolidation removes memories.
+    /// Whether a session with `access` has the tool: only a consolidation removes memories.
     pub fn allowed(self, access: MemoryAccess) -> bool {
         match access {
-            MemoryAccess::Read => self == MemoryTool::Recall,
             MemoryAccess::Write => self != MemoryTool::Forget,
             MemoryAccess::Consolidate => true,
         }
@@ -548,12 +548,10 @@ impl MemoryTool {
 mod tests {
     use super::*;
 
-    /// A chat in a team's folder only searches; a working session reads and writes; only the
-    /// consolidation removes.
+    /// A working session reads and writes; only the consolidation removes.
     #[test]
     fn each_access_has_its_tools() {
         let has = |access| MemoryTool::ALL.iter().filter(|t| t.allowed(access)).map(|t| t.as_str()).collect::<Vec<_>>();
-        assert_eq!(has(MemoryAccess::Read), ["recall"]);
         assert_eq!(has(MemoryAccess::Write), ["recall", "remember"]);
         assert_eq!(has(MemoryAccess::Consolidate), ["recall", "remember", "forget"]);
     }
@@ -588,7 +586,7 @@ mod tests {
     fn sample(title: &str, hook: &str) -> Memory {
         Memory {
             id: "m1".into(),
-            team: "ws".into(),
+            project: "ws".into(),
             kind: MemoryKind::Fact,
             title: title.into(),
             hook: hook.into(),

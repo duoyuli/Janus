@@ -289,7 +289,7 @@ async fn rework_goes_back_into_the_original_session_and_is_rechecked() {
         prompt.contains("运行 cargo test 复现空输入崩溃") && prompt.contains("空输入按 ParseError 处理"),
         "the findings arrive verbatim, with the lead's note: {prompt}"
     );
-    assert!(!prompt.contains("你是 Janus 团队中的"), "the session already has the subtask: {prompt}");
+    assert!(!prompt.contains("你是 Janus 项目中的"), "the session already has the subtask: {prompt}");
     assert!(
         evs.iter().any(|e| e.kind.as_str() == "context.handoff"
             && e.subtask.as_deref() == Some("T1")

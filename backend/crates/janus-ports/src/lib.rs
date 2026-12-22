@@ -22,7 +22,7 @@ use janus_model::record::glance::RecordGlance;
 use janus_model::record::status::RunOrigin;
 use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
-use janus_model::run::origin::Origin;
+use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
 use janus_model::tools::Tools;
 use janus_session::Deleted;
@@ -37,18 +37,18 @@ use std::pin::Pin;
 /// trait object.
 pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// What the other parts ask of goal runs: a Loop and the steward put a goal on a team's queue, a
-/// Loop and the team memory's consolidation read what a run delivered. Goal runs answer it.
+/// What the other parts ask of goal runs: a Loop and the steward put a goal on a project's queue, a
+/// Loop and the project memory's consolidation read what a run delivered. Goal runs answer it.
 pub trait GoalRuns: Send + Sync {
-    /// Put `goal` on the queue of `team` for `origin`: checked now (the team, its members, their
+    /// Put `goal` on the queue of `project` for `origin`: checked now (the project, its members, their
     /// agents) so whoever asked hears at once, started with a free slot before this returns. The
     /// new run's id.
-    fn enqueue<'a>(&'a self, team: &'a str, goal: &'a str, origin: Origin) -> Boxed<'a, Result<String>>;
+    fn enqueue(&self, goal: NewGoal) -> Boxed<'_, Result<String>>;
 
-    /// Put `goal` (with its `images`) on the queue of `team` as run `id`, chosen by whoever asked
+    /// Put `goal` (with its `images`) on the queue of `project` as run `id`, chosen by whoever asked
     /// before it is queued, and hand out free slots in the background: they hear at once that it
     /// is queued, not once it is set up.
-    fn enqueue_now(&self, id: &str, team: &str, goal: &str, images: &[Value], origin: Origin) -> Result<()>;
+    fn enqueue_now(&self, id: &str, goal: NewGoal) -> Result<()>;
 
     /// Run `run_id`'s last delivery as one text (`janus_model::run::merge::delivery_text`), with
     /// where the result is now; `None` before it delivered.
@@ -65,13 +65,13 @@ pub trait GoalRuns: Send + Sync {
     fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool>;
 }
 
-/// What the other parts ask of the team memory: goal runs, what a session that may write it is
+/// What the other parts ask of the project memory: goal runs, what a session that may write it is
 /// told of it and its tools on that session's `janus` server; the steward, what a consolidation
-/// kept of the person's corrections. The team memory answers it.
-pub trait TeamMemory: Send + Sync {
-    /// The part of a session's system layer about team `team`'s memory, in `l`, for a session
+/// kept of the person's corrections. The project memory answers it.
+pub trait ProjectMemory: Send + Sync {
+    /// The part of a session's system layer about project `project`'s memory, in `l`, for a session
     /// that may write it: how many memories earlier runs kept, and how to weigh them.
-    fn note(&self, team: &str, l: Lang) -> String;
+    fn note(&self, project: &str, l: Lang) -> String;
 
     /// The memory tools a session with `tools` has, described in `l`.
     fn tool_definitions(&self, tools: Tools, l: Lang) -> Vec<Value>;
@@ -89,18 +89,18 @@ pub trait TeamMemory: Send + Sync {
 
     /// What consolidation `id` kept of the person's corrections: the preferences and ways of
     /// working it wrote or rewrote, and what the person said in the runs it was told of. `None`
-    /// unless it was delivered, is not undone, its team is still there and it kept such a memory.
+    /// unless it was delivered, is not undone, its project is still there and it kept such a memory.
     fn corrections(&self, id: &str) -> Result<Option<Corrections>>;
 }
 
-/// What the steward asks of the Solos: start a chat, see the teams' Loops, wake one. The Solo
+/// What the steward asks of the Solos: start a chat, see the projects' Loops, wake one. The Solo
 /// kinds (chats, Loops) answer it.
 pub trait SoloStarts: Send + Sync {
     /// Start chat `c` for `origin` (the steward's: `RunOrigin::Steward`); its id. With an Agent
     /// itself, the chat has the model, effort and controls the person last chatted with it in.
     fn start_chat(&self, c: ChatOpening, origin: RunOrigin) -> Result<String>;
 
-    /// Every team's Loops, each with whether it is awake now.
+    /// Every project's Loops, each with whether it is awake now.
     fn loops(&self) -> Result<Vec<LoopGlance>>;
 
     /// Wake Loop `id` now, as when the person wakes it; an error when there is no such Loop.
@@ -192,9 +192,9 @@ pub trait RecordViews: Send + Sync {
     /// What record `row` asks of the person now, worded in `l`; `live` when it is in memory.
     fn asks(&self, row: &RecordRow, live: bool, l: Lang) -> Result<RecordAsks>;
 
-    /// Record `row`'s part of the inbox in `l`, under its team's name `team_name`; `live` when
+    /// Record `row`'s part of the inbox in `l`, under its project's name `project_name`; `live` when
     /// it is in memory.
-    fn inbox_entries(&self, row: &RecordRow, team_name: String, live: bool, l: Lang) -> Result<RecordEntries>;
+    fn inbox_entries(&self, row: &RecordRow, project_name: String, live: bool, l: Lang) -> Result<RecordEntries>;
 
     /// Forget the folds of the records `keep` does not name, but for the few last asked about:
     /// the inbox keeps the ones it reads.

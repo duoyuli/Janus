@@ -1,16 +1,16 @@
 # HTTP API：路由表
 
-本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件和时区的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，对话、值班和团队记忆的接口见 [HTTP API：Solo](20261216-http_api_solos.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/crates/janus-architecture/tests/architecture.rs`）核对这些表和服务注册的路由一致。
+本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件和时区的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，对话、值班和项目记忆的接口见 [HTTP API：Solo](20261216-http_api_solos.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/crates/janus-architecture/tests/architecture.rs`）核对这些表和服务注册的路由一致。
 
 ## 导航
 
 - [应用、语言和时区](#routes_meta)
-- [Agent、数字员工和团队](#routes_setup)
+- [Agent、数字员工、项目和团队预设](#routes_setup)
 - [运行组件和资源库](#routes_library)
 - [本机环境和问题反馈](#routes_host)
 - [Run 和 Solo](#routes_runs)
 - [对话](#routes_chats)
-- [值班和团队记忆](#routes_loops)
+- [值班和项目记忆](#routes_loops)
 - [管家](#routes_steward)
 - [Artifact 页面和看板 MCP](#routes_pages)
 
@@ -19,7 +19,7 @@
 
 下面各表之外的路径都返回 404。
 
-路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、团队，数字员工的头像、文件、分组、绑定、历史版本和统计，团队的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、团队目录的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，创建目标 Run 和创建前的提醒在 `backend/crates/janus-runs/src/api.rs`，一条记录的视图、新打开的行、输入框的建议、会话的资源和用量账本、记录的事件流和文件在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），列表、收件箱、删除 Agent（要先问有没有 Run 或 Solo 还占着它）和记录页的读取、操作、删除、导出在 `backend/crates/janus-holding/src/api.rs`（记录页同样挂在两个前缀下），管家的在 `backend/crates/janus-steward/src/api.rs`，全局事件流在 `backend/crates/janus-kernel/src/api.rs`，反馈问题的日志在 `backend/crates/janus-agents/src/api.rs`；同时用到几个叶子包的（服务的 meta 和 `janus status`、对话的草稿、Artifact 的页面）在组合根的 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
+路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、项目、团队预设，数字员工的头像、文件、分组、绑定、历史版本和统计，项目的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、项目文件夹的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，创建目标 Run 和创建前的提醒在 `backend/crates/janus-runs/src/api.rs`，一条记录的视图、新打开的行、输入框的建议、会话的资源和用量账本、记录的事件流和文件在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），列表、收件箱、删除 Agent（要先问有没有 Run 或 Solo 还占着它）和记录页的读取、操作、删除、导出在 `backend/crates/janus-holding/src/api.rs`（记录页同样挂在两个前缀下），管家的在 `backend/crates/janus-steward/src/api.rs`，全局事件流在 `backend/crates/janus-kernel/src/api.rs`，反馈问题的日志在 `backend/crates/janus-agents/src/api.rs`；同时用到几个叶子包的（服务的 meta 和 `janus status`、对话的草稿、Artifact 的页面）在组合根的 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
 
 一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
 
@@ -35,19 +35,19 @@
 | PUT | `/api/language` | 应用告诉服务端它的语言 `{"language": "zh"}` 或 `{"language": "en"}`，返回同 GET；其他值返回 400。只有 Mac 应用发它 |
 
 <a id="routes_setup"></a>
-### Agent、数字员工和团队
+### Agent、数字员工、项目和团队预设
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/teams/inspect?path=&lang=` | 检查团队的目录：是否存在、是否 Git 仓库、当前分支、未提交改动数，以及按 `lang` 写好的一行 `text`（团队设置里显示的「✓ Git 仓库 · 当前分支 …」「目录不存在」等） |
+| GET | `/api/projects/inspect?path=&lang=` | 检查一个文件夹：是否存在、是否 Git 仓库、当前分支、未提交改动数，以及按 `lang` 写好的一行 `text`（新建项目时显示的「✓ Git 仓库 · 当前分支 …」「目录不存在」等） |
 | GET | `/api/agents/local-config?kind=&source=` | 预览 Agent 的「复制本机配置」会复制哪些文件和变量，不含值 |
 | GET | `/api/agents/new-id?kind=&name=` | 根据类型和名字建议一个 Agent ID |
 | GET | `/api/agents/{id}/env` | Agent 环境变量的全部值，私有值从凭据文件读出：`{"env": {"NAME": "value"}, "envText"}`，供编辑器显示 |
 | POST | `/api/agents/env-template` | 把认证方式的模板里还没设置的变量加到环境变量末尾，见[设置对象](20261031-http_api.md#setup) |
-| GET | `/api/setup?lang=` | 一次返回 `agents`、`employees`、`teams` 和设置页的文字，见[设置对象](20261031-http_api.md#setup) |
+| GET | `/api/setup?lang=` | 一次返回 `agents`、`employees`、`projects`、`presets` 和设置页的文字，见[设置对象](20261031-http_api.md#setup) |
 | GET | `/api/setup-status?lang=` | 只有本机应用：`janus status` 打印的设置和还差的事，见[命令行：现状](20261205-cli.md#status) |
-| POST | `/api/setup/agents`、`/api/setup/employees`、`/api/setup/teams` | 新建或更新设置对象，见[设置对象](20261031-http_api.md#setup) |
-| DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/teams/{id}` | 删除设置对象；还有 Run 或 Solo 占着的 Agent 不能删 |
+| POST | `/api/setup/agents`、`/api/setup/employees`、`/api/setup/projects`、`/api/setup/presets` | 新建或更新设置对象，见[设置对象](20261031-http_api.md#setup) |
+| DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/projects/{id}`、`/api/setup/presets/{id}` | 删除设置对象。还有 Run 或 Solo 占着的 Agent 不能删；项目或预设还在用的数字员工、项目默认交给的预设也不能删，提示里写明是哪个 |
 | GET | `/api/employees/{id}/avatar` | 数字员工的头像，`image/png`；没有头像时 404。见[头像](../domains/20261031-agents_and_employees.md#avatars) |
 | PUT | `/api/employees/{id}/avatar` | 换上头像：body 是 `{"data": "<图片文件的 base64>"}`（可以带 `data:image/…;base64,` 前缀），PNG、JPEG、GIF、WebP 或 BMP，最大 20 MB；服务端从中间裁成正方形、缩到 256 像素、存成 PNG，返回保存后的数字员工（`avatar` 是图片的哈希） |
 | DELETE | `/api/employees/{id}/avatar` | 移除头像，回到文字；返回保存后的数字员工 |
@@ -63,7 +63,7 @@
 | POST | `/api/agents/{id}/check` | 在后台启动配置检查，立即返回 Agent（检查的进度写在它上面） |
 | POST | `/api/agents/{id}/login` | 启动 Codex 的 ChatGPT 账号登录；登录结束、本机有了账号凭据时，服务接着开始配置检查 |
 | GET | `/api/employees/stats?lang=` | 最近的 Run 中各数字员工的子任务统计，见[数字员工的执行统计](../domains/20261031-agents_and_employees.md#employee_stats) |
-| POST | `/api/teams/{id}/shared-context/draft` | 打开共享资料时的草稿：请求体 `{lines}`（负责人的建议或一条记忆），返回 `{text, limit}`，`text` 是保存的共享资料末尾加上这些行（每行一个 `- `），还没保存；`limit` 是共享资料的字数上限。Mac 和 Web 采纳建议、把记忆加入共享资料时都用它 |
+| POST | `/api/projects/{id}/shared-context/draft` | 打开共享资料时的草稿：请求体 `{lines}`（负责人的建议或一条记忆），返回 `{text, limit}`，`text` 是保存的共享资料末尾加上这些行（每行一个 `- `），还没保存；`limit` 是共享资料的字数上限。Mac 和 Web 采纳建议、把记忆加入共享资料时都用它 |
 
 <a id="routes_library"></a>
 ### 运行组件和资源库
@@ -112,11 +112,11 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/runs?team=&loop=&attention=&cursor=&limit=&lang=` | 目标 Run 列表，从新到旧，一次一页，见[列表](20261206-http_api_runs.md#run_list) |
+| GET | `/api/runs?project=&loop=&attention=&cursor=&limit=&lang=` | 目标 Run 列表，从新到旧，一次一页，见[列表](20261206-http_api_runs.md#run_list) |
 | GET | `/api/solos?kind=&attention=&cursor=&limit=&lang=` | 一种 Solo 的列表（`kind` 必填：`chat`、`loop` 或 `consolidation`），翻页同上，见[列表](20261206-http_api_runs.md#run_list) |
-| GET | `/api/runs/teams` | 目标 Run 所在的全部团队（按快照里的 `id`、名称、目录，含已删除的团队），每个带 Run 数、最近一次的创建时间和 `deleted`（团队已删除）；`working` 是现在有东西在干活的团队 id（它的目标排队中、规划中或进行中，或它的值班正在开工），侧栏据此标出：`{"teams": [...], "working": [...]}` |
+| GET | `/api/runs/projects` | 目标 Run 所在的全部项目（按快照里的 `id`、名称、文件夹，含已移除的），每个带 Run 数、最近一次的创建时间和 `deleted`（项目已移除）；`working` 是现在有东西在干活的项目 id（它的目标排队中、规划中或进行中，或它的值班正在开工），侧栏据此标出：`{"projects": [...], "working": [...]}` |
 | GET | `/api/stream` | 全局事件流，见[全局事件流](20261206-http_api_runs.md#global_stream) |
-| GET | `/api/runs/preflight?team=` | 创建 Run 前要提醒用户的事，见[创建前的提醒](20261206-http_api_runs.md#run_preflight) |
+| GET | `/api/runs/preflight?project=` | 创建 Run 前要提醒用户的事，见[创建前的提醒](20261206-http_api_runs.md#run_preflight) |
 | POST | `/api/runs` | 创建 Run |
 | DELETE | `/api/runs/{id}`、`/api/solos/{id}` | 删除 Run 或 Solo 和它的全部数据，见[删除](20261206-http_api_runs.md#run_delete) |
 | POST | `/api/prices/sync` | 立即从 models.dev 同步价格，见[模型价格](20261213-usage.md#prices) |
@@ -146,24 +146,23 @@
 | --- | --- | --- |
 | POST | `/api/chats` | 和一个 Agent 或一名数字员工开始对话，见[对话](20261216-http_api_solos.md#chats) |
 | POST | `/api/chats/draft` | 一个对话开始时的会话选项，见[对话](20261216-http_api_solos.md#chats) |
-| GET | `/api/chats/projects` | 新对话页「选项目」菜单里的项目文件夹，见[对话](20261216-http_api_solos.md#chats) |
 | GET | `/api/chats/project?path=` | 在一个项目文件夹里开对话会怎样，见[对话](20261216-http_api_solos.md#chats) |
 | GET | `/api/chats/{id}/proposal?lang=` | <a id="proposed_employees"></a>对话里还没处理的数字员工提议，见[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)：`{proposal, employees}`，`proposal` 是 `employees.proposed` 事件的 `seq`，`employees` 是 `[{n, id, name, desc, group, color, init, displayInitials, lead, prompt, existing, change}]`，`n` 是从 1 开始的编号，`displayInitials` 是头像上的文字（`initials`，没有时取名字的前两个字），`existing` 是新的人同名的已有数字员工的 id；`change` 只有修改已有的人时才有：`{id, was, fields, summary}`，`id` 是要修改的数字员工，`was` 是它现在的样子（已经删除时为 `null`），`fields` 是这次改了的项（`name`、`duty`、`group`、`avatar`、`lead`、`instructions`），`summary` 是按 `?lang=` 写好的说明；`groups` 是 `[{group, title, employees}]`：这一批按设置里列数字员工的分组排好（有名字的分组按名字、未分组的在最后，`janus_library::employee::groups::employee_groups`），`title` 按 `?lang=` 写好，`employees` 是这一组的编号 `n`；没有时返回 `null` |
 | POST | `/api/chats/{id}/proposal` | 保存提议里勾选的人：body 是 `{proposal, picks, edits, agent}`，`picks` 是勾选的编号，`edits` 可选，是用户改过的人（`{"<编号>": {name, desc, group, color, init, lead, prompt}}`，每位整份给出），服务端按提议的规则核对，`agent` 是新的人用的 Agent，可以为空；新的人创建，修改写到所指的数字员工身上（不动它的 Agent、模型和会话控制项）；返回新建和修改了的数字员工，并在对话里记 `employees.created`。`picks` 为空、提议已经处理过、被新的替换，编号不在这一批里，改过的人（包括没有勾选的）不合格，或勾选的修改所指的人已经删除（写明第几位）时返回 400，一个也不保存 |
 | POST | `/api/chats/{id}/proposal/decline` | 不要这一批：body 是 `{proposal}`，在对话里记 `employees.declined`；已经处理过或被替换时返回 400 |
 
 <a id="routes_loops"></a>
-### 值班和团队记忆
+### 值班和项目记忆
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/loops?team=&lang=` | 所有团队（或一个团队）的值班和它们现在在做什么，见 [值班](20261216-http_api_solos.md#loops) |
-| POST | `/api/teams/{id}/loops` | 在团队新建值班 |
+| GET | `/api/loops?project=&lang=` | 所有项目（或一个项目）的值班和它们现在在做什么，见 [值班](20261216-http_api_solos.md#loops) |
+| POST | `/api/projects/{id}/loops` | 在项目里新建值班 |
 | GET | `/api/loops/schedule?cron=&lang=` | 检查一个时间表，返回接下来三次到点的时刻，见[值班](20261216-http_api_solos.md#loops) |
 | PUT / DELETE | `/api/loops/{id}` | 修改（名字、提示、时间表）、删除一个值班 |
 | POST | `/api/loops/{id}/{action}` | `action` 是 `wake`（现在唤醒）、`pause`（暂停）或 `resume`（继续），其他的 404 |
-| GET | `/api/teams/{id}/memories?lang=` | 团队记忆和它的整理，见[团队记忆](20261216-http_api_solos.md#memories) |
-| POST | `/api/teams/{id}/memories/consolidate` | 现在整理团队记忆 |
+| GET | `/api/projects/{id}/memories?lang=` | 项目记忆和它的整理，见[项目记忆](20261216-http_api_solos.md#memories) |
+| POST | `/api/projects/{id}/memories/consolidate` | 现在整理项目记忆 |
 | PUT / DELETE | `/api/memories/{id}` | 修改、删除一条记忆 |
 | GET | `/api/memories/{id}/history?lang=` | 一条记忆的历史版本 |
 | POST | `/api/memories/{id}/restore` | 恢复一条记忆的某个版本，或恢复整理删掉的记忆 |
@@ -176,7 +175,7 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET / DELETE | `/api/steward?lang=&brief=` | 管家的视图；删除管家的全部数据，见[管家](20261206-http_api_steward.md#steward) |
-| PUT | `/api/steward/settings` | 管家的模型设置 |
+| PUT | `/api/steward/settings` | 管家的设置：模型、简报和归纳的时间、能在哪些项目里派活等，只改带上的几项 |
 | GET | `/api/steward/images/{message}/{n}` | 对话里一条消息的第 n 张图片 |
 | POST | `/api/steward/consent`、`/api/steward/test`、`/api/steward/collect`、`/api/steward/brief`、`/api/steward/organize`、`/api/steward/messages` | 同意或撤回、试连模型、现在收集（「现在收一遍」）、现在写简报、现在归纳、发消息 |
 | DELETE | `/api/steward/messages`、`/api/steward/briefs/{id}` | 清空对话；删掉一份简报 |
@@ -191,14 +190,14 @@
 | POST | `/api/steward/connect/{flow}/login`、`/api/steward/connect/{flow}/preview`、`/api/steward/connect/{flow}/finish` | 打开 OAuth 登录页的地址、按选的设置预览最近 7 天、保存 |
 | GET | `/oauth/steward/callback?code=&state=&iss=` | 连接器的 OAuth 回到 Janus：只对回环地址开放，不要令牌，凭 Janus 给出的 `state` |
 | POST | `/api/steward/activity/{id}/undo` | 撤销操作记录里的一步 |
-| POST | `/api/steward/dispatches/{id}/send`、`/api/steward/dispatches/{id}/decline` | 派出管家起草的目标（可带改过的 `goal`）、不派 |
+| POST | `/api/steward/dispatches/{id}/send`、`/api/steward/dispatches/{id}/decline` | 派出管家起草的目标（可带改过的 `goal`、`project`、`who`）、不派 |
 | GET / PUT / DELETE | `/api/steward/wiki/page` | 读、保存或新建、删除 Wiki 的一页（读和删带 `?name=`） |
 | POST | `/api/steward/wiki/page/restore` | 撤销 Wiki 一页的一次修改 |
 | POST / DELETE | `/api/steward/wiki/remote` | 测试一个 Git 仓库地址、通过就同步过去；断开 |
 | POST | `/api/steward/wiki/remote/sync`、`/api/steward/wiki/remote/answer` | 立即同步 Wiki；回答同步时要用户决定的事 |
 | POST | `/api/steward/suggestions/{id}/adopt`、`/api/steward/suggestions/{id}/dismiss` | 采纳、不用管家的一条建议 |
 | PUT / DELETE | `/api/steward/follow-ups/{id}` | 完成、撤销、重新打开或删除一条跟进 |
-| POST | `/api/steward/follow-ups/{id}/send` | 把一条跟进交给团队、数字员工或 Agent |
+| POST | `/api/steward/follow-ups/{id}/send` | 把一条跟进交出去：在哪个项目做（或临时对话）、谁来做 |
 | POST | `/api/steward/wechat/connect`、`/api/steward/wechat/pin`、`/api/steward/wechat/cancel` | 开始连接微信、交手机上显示的数字、取消连接 |
 | DELETE | `/api/steward/wechat` | 断开微信 |
 

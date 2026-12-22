@@ -50,7 +50,7 @@
 | 19 | `runs` 表加 `origin`（已有的取 `user`）、`loop_id`、`dispatch_key`、`source_url`，同一工作区的 `dispatch_key` 唯一（`runs_dispatch_key`），见[工作区值班](../domains/20261121-loops.md) |
 | 20 | 值班的 `rhythm` 改为 `schedule`（cron 加服务所在机器的时区）：固定间隔换成对应的 cron，自己决定的换成每 30 分钟，只手动的为 `null`，见[时间表](../domains/20261121-loops.md#schedule) |
 | 21 | 本机环境改为默认镜像用户目录、只挡列出的路径：删除原来逐项共享的 `host_link` 记录，见 [ADR：Agent 的用户目录镜像用户自己的](../decisions/20261122-mirror_host_home.md) |
-| 22 | 新增 `memories` 表（工作区的团队记忆：类型、标题、摘要、正文，最后写它的 Run、成员和名字，创建和修改时间）和索引 `memories_workspace`，见[团队记忆](../domains/20261123-team_memory.md) |
+| 22 | 新增 `memories` 表（工作区的项目记忆：类型、标题、摘要、正文，最后写它的 Run、成员和名字，创建和修改时间）和索引 `memories_workspace`，见[项目记忆](../domains/20261123-project_memory.md) |
 | 23 | Run 快照的成员按意思命名字段：`runtime`（存的是 Agent 连接的 id）改名 `connection`，`runtime_name` 改名 `connection_name`，`kind`（Codex 或 Claude Code）改名 `runtime` |
 | 24 | Run 快照记下给 Agent 的文字用的语言（`config.lang`），以前的 Run 记为 `zh`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language) |
 | 25 | 数字员工加分组（`group`）：默认数字员工归入各自的组（产品上线、通用、对话），其余为空，见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
@@ -68,7 +68,7 @@
 | 31 | 新表 `inbox_marks`：收件箱的推迟和忽略记在服务端，每个客户端看到同一个收件箱。以前记在应用本机设置（`janus.inbox.snoozed`、`janus.inbox.ignored`）里的不搬过来，升级后推迟过的条目回到「待处理」 |
 | 32 | 产品研发组的 5 个默认数字员工以中国企业家的名字命名，id 改为名字的拼音：`pmo`→`zhang-yiming`、`marketing`→`li-yanhong`、`product-manager`→`zhang-xiaolong`、`developer`→`qiu-bojun`、`qa`→`zhang-ruimin`（`NAMED_AFTER_PEOPLE`）。名字和头像字仍是旧默认值的默认数字员工一起换，用户改过名字的保留；新 id 像数据版本 17 一样改到数字员工记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
 | 33 | 默认的质量工程师从张瑞敏改名雷军，id `zhang-ruimin`→`lei-jun`（`RENAMED_PEOPLE`），做法和数据版本 32 相同：名字和头像字仍是「张瑞敏」「瑞敏」的一起换成「雷军」，用户改过名字的保留；新 id 改到数字员工记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。数据版本 32 直接取今天的名字，从更早版本升级的不会经过「张瑞敏」。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
-| 34 | 团队记忆：`memories` 加 `refs`（已有的为 `[]`）和 `external`（已有的为 `0`），新表 `memory_revisions` 和它的索引（`add_note_history`）；已有的记忆没有更早的版本。见 [ADR：团队记忆记下依据和每个版本](../decisions/20261130-memory_sources_and_versions.md) |
+| 34 | 项目记忆：`memories` 加 `refs`（已有的为 `[]`）和 `external`（已有的为 `0`），新表 `memory_revisions` 和它的索引（`add_note_history`）；已有的记忆没有更早的版本。见 [ADR：项目记忆记下依据和每个版本](../decisions/20261130-memory_sources_and_versions.md) |
 | 35 | `runs` 加索引 `runs_listed`（类型、创建时间、id：列表按类型和创建时间读）和 `runs_queue`（状态、创建时间、id：排队名次）。已有的数据不变 |
 | 36 | 个人助理：新表 `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` 和它们的索引；`configs` 多两种类型 `assistant`、`assistant_source`。已有的数据不变。见 [ADR：个人助理](../decisions/20261202-personal_steward.md) |
 | 37 | 助理的设置（`configs` 的 `assistant`）加 `name`，已有的为空，即默认的 Janus |
@@ -98,7 +98,7 @@
 | 55 | 整理间隔只留 15 分钟、30 分钟、1 小时、2 小时、4 小时（默认 30 分钟）：管家设置里原来的 `organizeMinutes` 换成最接近的一档，5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。见[管家：唤醒](../domains/20261202-steward.md#wakes) |
 | 56 | 管家给你写的内容提的建议按页的路径记（同名的两页分得开）；每份简报记下当时收进了多少条，删掉每次收集的记录；记下整理读到了哪里（Wiki 已经写过的，从升级时接着读）；整理文件夹的记录记下当时的文件夹 |
 | 57 | 管家不再整理文件夹：删掉 `steward_proposals` 表和日志里 `proposed`、`applied` 的行，信息源去掉 `organize`，见 [ADR：管家不再整理文件夹](../decisions/20261206-steward_no_folder_changes.md) |
-| 58 | 跟进加 `closed_why`（管家关掉它的依据），已有的为空（开着的，或用户自己勾掉的）；见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |
+| 58 | 跟进加 `closed_why`（管家关掉它的依据），已有的为空（开着的，或用户自己勾掉的）；见[管家：跟进](../domains/20261206-steward_projects.md#follow_ups) |
 | 59 | 管家能连 GitHub、Gmail、Notion 和你自己的远程 MCP：信息源记下连接器（已有的都没有），条目记下原文链接（已有的为空），回答记下查了哪些连接器（已有的为空），新增一张表记下连接器跳过的内容；设置加上「永远不读」（内置的都开着，没有自己加的）和「管家认得的你」（空） |
 | 60 | Gmail 改用邮箱和应用专用密码（IMAP）读，GitHub 改在浏览器里授权：已连的这两种换成新的登录方式，旧的令牌和 Google 客户端从登录文件删掉，要重新登录一次 |
 | 61 | 管家不读短信、通讯录和照片：以前从「信息」「通讯录」「照片」的通知收进来的条目删掉，证据的内容清空，系统通知信息源里这几个应用的档去掉 |
@@ -130,8 +130,8 @@
 | 81 | Run 快照里的成员从 `config.team` 改名 `config.members`，和词汇表、代码里的「成员」一致（`snapshot_members_are_members`） |
 | 82 | 工作区成员的分身数从 `slots` 改名 `clones`，和界面上的「分身」一致；工作区和 Run 快照里的工作区（`config.workspace.members`）一起改（`workspace_members_have_clones`） |
 | 83 | 管家读系统通知的游标表从 `steward_notice_cursors` 改名 `steward_notification_cursors`，和信息源的名字 `notifications` 一致，行不变（`notification_cursors_are_named_so`）。见[读通知](../domains/20261206-steward_sources.md#reading_notifications) |
-| 84 | 团队记忆的整理从 `dream` 改叫 `consolidation`，和界面上的「整理」（Consolidate）、路由和事件一致：`runs.kind` 和宣布它的 `run.created` 里的 `kind` 改为 `consolidation`；收件箱里推迟或忽略过的条目，键 `<run>/dream`、`<run>/dream_failed` 改为 `<run>/consolidated`、`<run>/consolidation_failed`；`data/`、`work/`、`logs/` 下的 `dreams/` 改名 `consolidations/`（新目录已经存在时逐个移进去），会话日志 `dream.log` 改名 `consolidation.log`，这些 Run 记下的路径跟着改（`dreams_become_consolidations`）。见[团队记忆：整理](../domains/20261123-team_memory.md#consolidation) |
-| 85 | 工作区的共享资料从 `brief` 改名 `sharedContext`，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报同名：工作区和 Run 快照里的工作区（`config.workspace`）一起改；负责人用 `remember` 建议写进共享资料的一行（`memory.saved` 的 `data.brief`）改为 `data.sharedContext`，交付列出的这些建议（`run.delivered` 的 `briefSuggestions`）改为 `sharedContextSuggestions`（`workspaces_have_shared_context`）。见[工作区共享资料](../domains/20261031-agents_and_employees.md#team_shared_context) |
+| 84 | 项目记忆的整理从 `dream` 改叫 `consolidation`，和界面上的「整理」（Consolidate）、路由和事件一致：`runs.kind` 和宣布它的 `run.created` 里的 `kind` 改为 `consolidation`；收件箱里推迟或忽略过的条目，键 `<run>/dream`、`<run>/dream_failed` 改为 `<run>/consolidated`、`<run>/consolidation_failed`；`data/`、`work/`、`logs/` 下的 `dreams/` 改名 `consolidations/`（新目录已经存在时逐个移进去），会话日志 `dream.log` 改名 `consolidation.log`，这些 Run 记下的路径跟着改（`dreams_become_consolidations`）。见[项目记忆：整理](../domains/20261123-project_memory.md#consolidation) |
+| 85 | 工作区的共享资料从 `brief` 改名 `sharedContext`，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报同名：工作区和 Run 快照里的工作区（`config.workspace`）一起改；负责人用 `remember` 建议写进共享资料的一行（`memory.saved` 的 `data.brief`）改为 `data.sharedContext`，交付列出的这些建议（`run.delivered` 的 `briefSuggestions`）改为 `sharedContextSuggestions`（`workspaces_have_shared_context`）。见[工作区共享资料](../domains/20261031-agents_and_employees.md#shared_context) |
 | 86 | 数字员工从 `role` 改叫 `employee`，和界面上的「数字员工」（Digital Employee）一致：`configs.kind` 的 `role` 改为 `employee`；工作区和 Run 快照里的工作区（`config.workspace.members`）的成员 `{role}` 改为 `{employee}`；Run 快照成员的 `role_id`、`role_prompt` 改为 `employee_id`、`employee_prompt`；对话的 `config.chat.with` 和宣布它的 `run.created` 里的 `role` 改为 `employee`，单成员 Run 的 `run.created` 的 `data.role` 改为 `data.employee`；对话提议数字员工的事件 `roles.proposed`、`roles.created`、`roles.declined` 改为 `employees.*`，`employees.created` 的 `data.roles` 改为 `data.employees`；Janus home 里的 `data/roles/` 改名 `data/employees/`，新位置已有的条目保留（`roles_become_employees`） |
 | 87 | 工作目录从 `workspace` 改叫 `workdir`，和词汇表的「工作目录」一致，把 `workspace` 让给团队：`attempts` 表的 `workspace` 列改名 `workdir`；`attempt.started` 和目标 Run 的 `run.created` 里描述工作目录的中文一行（`data.workspace`）删掉，它们能由同一事件的 `path`、`worktree` 和 `baseRef` 推出，界面按语言自己写；`run.queued` 里的团队不变（`workdirs_are_workdirs`） |
 | 88 | 工作区在代码和存储里从 `workspace` 改叫 `team`，和界面上的「团队」（Team）一致：`configs.kind` 的 `workspace` 改为 `team`；值班的 `workspace`、Run 快照的 `config.workspace` 改为 `team`，按它去重派发 key 的唯一索引 `runs_dispatch_key` 改读 `$.team.id`；`memories`、`memory_revisions`、`steward_delegations` 的 `workspace` 列改名 `team`，索引 `memories_workspace`、`memory_revisions_workspace` 改为 `memories_team`、`memory_revisions_team`；`run.queued` 的 `data.workspace` 改为 `data.team`；已经是新名字的不变（`workspaces_become_teams`） |
@@ -159,16 +159,16 @@
 
 | 版本 | 内容 |
 | --- | --- |
-| 96 | 设置里的功能在存储里和界面上的名字一致：设置种类 `lan_access` 改为 `phone_access`（手机访问），`library_item` 改为 `resource`（资源库的资源），`mcp_router` 改为 `code_mode`（代码模式）并把它的 `code` 改名 `enabled`；数字员工的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`（`seed.desc` 改名 `seed.duty`），Run 快照成员的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`，`employees.proposed` 和 `propose_employees` 调用参数里每位的 `desc`、`init` 改名 `duty`、`initials`；团队记忆的写入事件 `memory.saved` 改为 `memory.remembered`。新名字已经存在的不动 |
-| 97 | 对话、值班的会话和整理团队记忆不再是 Run，而是 Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：它们从 `runs` 移到新表 `solos`（`goal` 在那里叫 `title`，索引 `solos_listed`），`runs` 只留目标、去掉 `kind` 列，`runs_listed` 改为 `(created_at, id)`；`events` 加 `owner` 列（`run` 或 `solo`），和 `commands` 一起不再引用 `runs`；值班设置里的 `run` 改名 `solo` |
+| 96 | 设置里的功能在存储里和界面上的名字一致：设置种类 `lan_access` 改为 `phone_access`（手机访问），`library_item` 改为 `resource`（资源库的资源），`mcp_router` 改为 `code_mode`（代码模式）并把它的 `code` 改名 `enabled`；数字员工的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`（`seed.desc` 改名 `seed.duty`），Run 快照成员的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`，`employees.proposed` 和 `propose_employees` 调用参数里每位的 `desc`、`init` 改名 `duty`、`initials`；项目记忆的写入事件 `memory.saved` 改为 `memory.remembered`。新名字已经存在的不动 |
+| 97 | 对话、值班的会话和整理项目记忆不再是 Run，而是 Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：它们从 `runs` 移到新表 `solos`（`goal` 在那里叫 `title`，索引 `solos_listed`），`runs` 只留目标、去掉 `kind` 列，`runs_listed` 改为 `(created_at, id)`；`events` 加 `owner` 列（`run` 或 `solo`），和 `commands` 一起不再引用 `runs`；值班设置里的 `run` 改名 `solo` |
 | 98 | Run 和 Solo 共用的记录按记录命名：`events`、`commands` 指向所属 Run 或 Solo 的 `run_id` 列改名 `record_id`（主键跟着改），`memories`、`memory_revisions` 记下写它的 Run 或整理的 `run_id` 列也改名 `record_id`；只指向目标 Run 的 `attempts`、`outputs`、`verifications` 和管家表里的 `run_id` 不变 |
 | 99 | 管家的设置加上 `library`（能用资源库的 Skill 和 MCP 服务器），已有的为打开 |
 | 100 | 管家的设置加上 `shell`（能运行命令），已有的为打开 |
 | 101 | 新建信息源条目的全文索引 `steward_items_terms`（FTS5），建好时是空的，第一次按词搜索时补齐，见[检索](20261214-search.md#item_index) |
 | 102 | 管家的设置和团队加上 `aboutYou`（会话带上「关于你」），已有的为打开，见[关于你](../domains/20261206-steward_wiki.md#about_you) |
-| 103 | 团队记忆写明从哪来：`memories` 和 `memory_revisions` 加 `basis`（`said`、`checked`、`inferred`），已有的为 `inferred`（`add_memory_basis`），见[团队记忆](../domains/20261123-team_memory.md#memory_model) |
-| 104 | 跟进有了状态：`steward_follow_ups` 加 `state`（`open`、`done`、`dismissed`、`closed`、`deleted`），`done_at` 改名 `closed_at`；已有的没关的为 `open`，有 `closed_why` 的为 `closed`，其余关掉的为 `done`（`follow_ups_have_a_state`）。删除跟进从此只改状态，见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |
-| 105 | 管家也能把事转交给对话：`steward_dispatches` 加 `target`（`team` 或 `chat`）、`project`、`employee`、`agent`、`chat_sends`，已有的是 `team`、空和 0；操作记录里起草、派出、转话、回复和停止的行加上 `to: team`；`solos` 加 `origin`（`user` 或 `steward`），已有的为 `user`（`dispatches_go_to_chats`），见[管家：对话](../domains/20261206-steward_teams.md#chats) |
+| 103 | 项目记忆写明从哪来：`memories` 和 `memory_revisions` 加 `basis`（`said`、`checked`、`inferred`），已有的为 `inferred`（`add_memory_basis`），见[项目记忆](../domains/20261123-project_memory.md#memory_model) |
+| 104 | 跟进有了状态：`steward_follow_ups` 加 `state`（`open`、`done`、`dismissed`、`closed`、`deleted`），`done_at` 改名 `closed_at`；已有的没关的为 `open`，有 `closed_why` 的为 `closed`，其余关掉的为 `done`（`follow_ups_have_a_state`）。删除跟进从此只改状态，见[管家：跟进](../domains/20261206-steward_projects.md#follow_ups) |
+| 105 | 管家也能把事转交给对话：`steward_dispatches` 加 `target`（`team` 或 `chat`）、`project`、`employee`、`agent`、`chat_sends`，已有的是 `team`、空和 0；操作记录里起草、派出、转话、回复和停止的行加上 `to: team`；`solos` 加 `origin`（`user` 或 `steward`），已有的为 `user`（`dispatches_go_to_chats`），见[管家：对话](../domains/20261206-steward_projects.md#chats) |
 | 106 | 管家的回答记下按用户说到的名字附了哪几页 Wiki：`steward_messages` 加 `pages`（页的路径列表），已有的回答都为空（`replies_keep_the_pages_given`），见[按名字附页](../domains/20261202-steward.md#named_pages) |
 
 <a id="versions_from_107"></a>
@@ -185,14 +185,14 @@
 | 113 | 管家的连接器只存预设推不出的连接方式：自己加的服务器留 `transport`，MCP 服务器（GitHub、Notion、自己加的）留 `login`，用令牌的再留 `header`；预设的传输、Gmail 和本机应用的登录方式、不用令牌时的 `header` 删掉（`connectors_keep_only_their_own_way`），见[连接器](../domains/20261206-steward_sources.md#connectors) |
 | 114 | 管家的设置也是只有一行的设置（`AppSetting`），存在 id `app` 下，原来是 `steward`（`steward_settings_share_the_app_id`），见[数据模型](20261031-data_model.md#sqlite_tables) |
 | 115 | 管家的设置加上思考级别（`thinking`），已有的都是 `high`，见[管家：思考级别](../domains/20261202-steward.md#thinking) |
-| 116 | 管家的设置加上「其他任务的动静也告诉我」（`otherRuns`），已有的都是打开，见[管家：团队](../domains/20261206-steward_teams.md#teams) |
+| 116 | 管家的设置加上「其他任务的动静也告诉我」（`otherRuns`），已有的都是打开，见[管家：团队](../domains/20261206-steward_projects.md#teams) |
 | 120 | 数字员工每次保存都留一版：新建 `employee_revisions`，已有的每位数字员工补上第 1 版，谁改的记为迁移（`{"kind":"migration"}`），时间是它最后保存的时间；Run 和 Solo 快照的成员加上 `employeeVersion`，已有的都是空（`members_record_their_employee_version`），见[数字员工的历史版本](../domains/20261031-agents_and_employees.md#employee_history) |
 | 121 | 管家连接的账号（GitHub、Gmail、Notion 和自己加的服务器）的连接器加上多久收一次（`every`：`5m`、`15m`、`30m`、`1h`、`2h`、`4h`），已有的按原来写死的间隔：GitHub、Gmail `5m`，Notion 和自己加的 `15m`；本机应用不存（`accounts_pick_how_often`），见[管家的信息源：收集的 Agent](../domains/20261206-steward_sources.md#collect) |
 | 122 | 管家的设置加上每晚回看 Wiki 的时刻（`revisitAt`，一天中的第几分钟，整点），已有的是原来写死的 180（03:00），见[管家：唤醒](../domains/20261202-steward.md#wakes) |
-| 123 | 跟进能交给数字员工或 Agent：`steward_follow_ups` 加 `source`（`steward` 或 `consolidation`，已有的是 `steward`）和 `sent_to`（`team` 或 `chat`，已派出的是 `team`，没派的为空）；`steward_dispatches` 加 `source`（`message` 或 `follow_up`，已有的是 `message`）和 `follow_up`（`follow_ups_go_to_chats`），见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |
-| 124 | 整理团队记忆后的跟进：`steward_follow_ups` 加 `consolidation`（Janus 从哪次整理记的，整理的 id，可空；部分唯一索引 `steward_follow_ups_consolidation` 让一次整理最多一条）和 `detail`（Janus 为交出时的目标写好的内容，默认空）；已有的都是管家记的，两项都没有（`follow_ups_keep_their_consolidation`），见[整理之后的跟进](../domains/20261123-team_memory.md#consolidation_follow_up) |
+| 123 | 跟进能交给数字员工或 Agent：`steward_follow_ups` 加 `source`（`steward` 或 `consolidation`，已有的是 `steward`）和 `sent_to`（`team` 或 `chat`，已派出的是 `team`，没派的为空）；`steward_dispatches` 加 `source`（`message` 或 `follow_up`，已有的是 `message`）和 `follow_up`（`follow_ups_go_to_chats`），见[管家：跟进](../domains/20261206-steward_projects.md#follow_ups) |
+| 124 | 整理项目记忆后的跟进：`steward_follow_ups` 加 `consolidation`（Janus 从哪次整理记的，整理的 id，可空；部分唯一索引 `steward_follow_ups_consolidation` 让一次整理最多一条）和 `detail`（Janus 为交出时的目标写好的内容，默认空）；已有的都是管家记的，两项都没有（`follow_ups_keep_their_consolidation`），见[整理之后的跟进](../domains/20261123-project_memory.md#consolidation_follow_up) |
 | 125 | 子任务的痕迹里不算对不上的提醒（改了工作目录之外的文件）单独记在 `traceNotes`：`subtask.succeeded` 和 `run.delivered` 的 `acceptance` 条目里，`traceGaps` 中这样的一行移到 `traceNotes`，有 `traceGaps` 的记录都补上 `traceNotes`（`trace_notes_leave_trace_gaps`），见[工作目录里的痕迹](../domains/20261031-goal_mode.md#traces) |
-| 126 | 管家对话的一条消息可以说几件团队的事：`steward_team_messages` 重建为以 `run_id`、`seq` 为主键，`message` 不再唯一（加索引 `steward_team_messages_message`），已有的行照旧；新表 `steward_team_watch` 记团队的事件读到了什么时候（`read_to`），升级的记为升级的那一刻（`team_messages_catch_up_as_one`），见[管家：团队](../domains/20261206-steward_teams.md#teams) |
+| 126 | 管家对话的一条消息可以说几件团队的事：`steward_team_messages` 重建为以 `run_id`、`seq` 为主键，`message` 不再唯一（加索引 `steward_team_messages_message`），已有的行照旧；新表 `steward_team_watch` 记团队的事件读到了什么时候（`read_to`），升级的记为升级的那一刻（`team_messages_catch_up_as_one`），见[管家：团队](../domains/20261206-steward_projects.md#teams) |
 | 127 | 交给负责人处理的合并停止点 `run.merge_handed_back` 记下停在哪里（`data.at`：交付时 `delivery`，用户验收时 `acceptance`），用户验收过的，负责人处理完再次交付时不再因为有没完成的事先不合并；已有的都记为 `delivery`（`merge_handbacks_say_where`），见[工作目录](../domains/20261206-run_workdir.md#workdir_accept) |
 | 128 | `runs` 加 `lead_read_to`：负责人在看板上读到的事件序号，断开后重新打开、服务重启后从这里接着带来这期间的消息；已有的任务记为升级时最后一条事件（`lead_reads_the_board_to`），见[看板推送](../domains/20261031-goal_mode.md#board_push) |
 | 129 | `runs` 加 `title`：用户给任务起的标题，列表和任务页用它，目标不变；已有的任务为空，照旧用目标（`runs_take_a_title`），见[改名](../domains/20261031-run_lifecycle.md#record_title) |

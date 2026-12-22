@@ -13,7 +13,7 @@ impl Holding {
     /// a goal's worktree, and the transcripts its sessions left in the agents' own configuration
     /// directories. A goal that is still working is refused, because its sessions and attempts
     /// would keep writing; stop it first. A chat has only its own session, which is stopped here. A
-    /// Loop's session goes only with its Loop, so deleting it deletes the Loop. The team's own
+    /// Loop's session goes only with its Loop, so deleting it deletes the Loop. The project's own
     /// files are not touched.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_record(&self, record_id: &str) -> Result<Deleted, Refused> {

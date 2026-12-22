@@ -1,8 +1,8 @@
 //! Follow-ups: what the person has to follow up (a promise, someone waiting, a deadline), noted by
-//! the steward, with the team it is for when it recognizes one, or by Janus (`FollowUpSource`).
+//! the steward, with the project it is for when it recognizes one, or by Janus (`FollowUpSource`).
 //! The person marks one done, takes it back (not one to follow up), deletes it, or passes it on in
 //! one step: the goal is shown to them first, written by Janus from the follow-up, and goes as a
-//! goal run of a team (`Origin::Steward`), or as the first message of a chat with a digital
+//! goal run of a project (`Origin::Steward`), or as the first message of a chat with a digital
 //! employee or an Agent, which the steward started as it does a draft's (again only once that run
 //! or chat stopped, failed or was deleted); the follow-up then shows how it stands. What the person
 //! settled stays settled: it is not noted again, reminded of or brought up in a brief.
@@ -13,8 +13,8 @@ use crate::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
     PassedTo,
 };
-use crate::store::teams::StewardTeamsDb;
-use crate::store::teams::{Asked, Dispatch, DispatchState, DispatchTarget, DispatchTo};
+use crate::store::projects::StewardProjectsDb;
+use crate::store::projects::{Asked, Dispatch, DispatchState, DispatchTarget, DispatchTo};
 use crate::store::wechat::WechatDb;
 use crate::store::wiki::WikiDb;
 use crate::store::wiki::{FollowUp, FollowUpState, NotedBy, Sent, Standing};
@@ -24,10 +24,10 @@ use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
-use janus_model::chat::ChatWho;
 use janus_model::record::goal_title;
 use janus_model::record::status::RecordStatus;
-use janus_model::run::origin::Origin;
+use janus_model::run::origin::{NewGoal, Origin};
+use janus_model::who::Who;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -44,7 +44,7 @@ fn why(args: &Value) -> Result<String> {
     Ok(janus_base::text::clip(why, 200))
 }
 
-/// Why a follow-up out with a team or a chat can be neither taken back nor changed back.
+/// Why a follow-up out as a run or a chat can be neither taken back nor changed back.
 const OUT: &str = "这条跟进已经交出去了：先停止那个任务，或删掉那个对话";
 
 /// The longest follow-up, and the longest goal the person may send.
@@ -76,39 +76,23 @@ fn settled_words(f: &FollowUp, l: Lang) -> String {
     }
 }
 
-/// Who a follow-up the person passes on goes to (`to`): a team, as a goal run; or a digital
-/// employee or an Agent, as a chat with it in folder `project` (empty for a directory of its own).
-#[derive(serde::Deserialize)]
-#[serde(tag = "to", rename_all = "lowercase")]
-pub enum FollowUpTo {
-    Team {
-        team: String,
-    },
-    Employee {
-        employee: String,
-        #[serde(default)]
-        project: String,
-    },
-    Agent {
-        agent: String,
-        #[serde(default)]
-        project: String,
-    },
-}
-
 /// A follow-up the person passes on with `goal`, the one they were shown, maybe edited
-/// (`POST /api/steward/follow-ups/{id}/send`).
+/// (`POST /api/steward/follow-ups/{id}/send`): in project `project` (its id; empty for a temporary
+/// chat), to `who`, a team as a goal run or one person as a chat; to who the project's work goes to
+/// by default when it says none.
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FollowUpSend {
-    #[serde(flatten)]
-    pub to: FollowUpTo,
+    #[serde(default)]
+    pub project: String,
+    pub who: Option<Who>,
     pub goal: String,
 }
 
 impl Steward {
-    /// The `add_follow_up` tool: `text`, `due` (Janus's time zone), the `team` it is for (a team
-    /// the person lets the steward see) and the wiki `page` it is about, both optional.
-    // @project-doc docs/domains/20261206-steward_teams.md#follow_ups
+    /// The `add_follow_up` tool: `text`, `due` (Janus's time zone), the `project` it is for (its
+    /// id or name) and the wiki `page` it is about, both optional.
+    // @project-doc docs/domains/20261206-steward_projects.md#follow_ups
     pub(super) fn add_follow_up(&self, args: &Value, wake: &Wake, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let text = s("text");
@@ -119,17 +103,9 @@ impl Steward {
             "" => None,
             raw => Some(crate::agent::tools::due_ms(raw, &self.k.time_zone())?),
         };
-        let team = match s("team").as_str() {
+        let project = match s("project").as_str() {
             "" => None,
-            name => {
-                let team = self
-                    .library
-                    .teams()?
-                    .into_iter()
-                    .find(|team| team.id == name || team.name == name)
-                    .context("没有这个团队：只能写用户已有的团队，认不出就不写")?;
-                Some(team.id)
-            }
+            name => Some(self.project_named(name).context("project 只能写用户已有的项目，认不出就不写")?.id),
         };
         // The page by its title, when there is one by that name.
         let page = Some(s("page"))
@@ -142,7 +118,7 @@ impl Steward {
             standing: Standing::Open,
             created_at: now_ms(),
             by: NotedBy::Steward,
-            team,
+            project,
             page,
             sent: None,
         };
@@ -181,7 +157,7 @@ impl Steward {
     }
 
     /// The open follow-up a tool names (`id`: its id, or its words as listed), one the steward
-    /// may still change: not done, not out with a team or a chat.
+    /// may still change: not done, not out as a run or a chat.
     fn open_follow_up(&self, args: &Value) -> Result<FollowUp> {
         let id = args["id"].as_str().map(str::trim).unwrap_or_default();
         if id.is_empty() {
@@ -201,7 +177,7 @@ impl Steward {
             bail!("这条跟进已经关掉了，用户处理过的不要再动");
         }
         if self.follow_up_out(&f)? {
-            bail!("这条跟进已经交给团队或对话了，由那边跟进，不用改");
+            bail!("这条跟进已经交出去了，由那边跟进，不用改");
         }
         Ok(f)
     }
@@ -305,7 +281,7 @@ impl Steward {
 
     /// Why what the steward did to follow-up `id` (`did`) cannot be undone now; none when it can.
     /// A change is undone while the follow-up is as the change left it; a close while it is still
-    /// closed by it. Neither once the follow-up is out with a team or a chat.
+    /// closed by it. Neither once the follow-up is out as a run or a chat.
     pub(super) fn follow_up_undo_blocked(&self, id: &str, did: &ActivityData) -> Result<Option<String>> {
         let Some(f) = self.k.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted) else {
             return Ok(Some("这条跟进已经删了".into()));
@@ -350,7 +326,7 @@ impl Steward {
     /// The follow-ups still open, for a wake's system prompt.
     fn open_follow_ups_text(&self, l: Lang) -> Result<String> {
         let c = self.k.clock();
-        let teams = self.library.teams()?;
+        let projects = self.library.projects()?;
         let open: Vec<String> = self
             .k
             .db
@@ -367,14 +343,14 @@ impl Steward {
                 if let Some(due) = f.due {
                     line.push_str(&tr!(l, "，截止 {}", ", due {}", c.format(due, "%Y-%m-%d %H:%M")));
                 }
-                if let Some(team) = f.team.as_deref().and_then(|t| teams.iter().find(|team| team.id == t)) {
-                    line.push_str(&tr!(l, "，{} 团队的事", ", the {} team's", team.name));
+                if let Some(project) = f.project.as_deref().and_then(|id| projects.iter().find(|p| p.id == id)) {
+                    line.push_str(&tr!(l, "，「{}」项目的事", ", the {} project's", project.name));
                 }
                 if let NotedBy::Consolidation { .. } = f.by {
                     line.push_str(&tr!(
                         l,
-                        "，Janus 整理团队记忆时记下的",
-                        ", noted by Janus consolidating a team's memory"
+                        "，Janus 整理项目记忆时记下的",
+                        ", noted by Janus consolidating a project's memory"
                     ));
                 }
                 if self.follow_up_out(f).unwrap_or(false) {
@@ -432,27 +408,27 @@ impl Steward {
         Ok(())
     }
 
-    /// The teams the steward may name in a follow-up, for its prompt: a line each.
-    pub(super) fn follow_up_teams(&self, l: Lang) -> Result<String> {
-        let teams = self.library.teams()?;
-        if teams.is_empty() {
+    /// The projects the steward may name in a follow-up, for its prompt: a line each.
+    pub(super) fn follow_up_projects(&self, l: Lang) -> Result<String> {
+        let projects = self.library.projects()?;
+        if projects.is_empty() {
             return Ok(String::new());
         }
-        let lines: Vec<String> = teams
+        let lines: Vec<String> = projects
             .iter()
-            .map(|team| {
-                let shared_context = janus_base::text::one_line(team.shared_context.trim(), 80);
+            .map(|p| {
+                let shared_context = janus_base::text::one_line(p.shared_context.trim(), 80);
                 if shared_context.is_empty() {
-                    format!("- {}", team.name)
+                    format!("- {}", p.name)
                 } else {
-                    format!("- {}：{shared_context}", team.name)
+                    format!("- {}：{shared_context}", p.name)
                 }
             })
             .collect();
         Ok(tr!(
             l,
-            "\n\n用户的团队（跟进是哪个团队的事，就在 add_follow_up 的 team 里写它的名字）：\n{}",
-            "\n\nThe person's teams (when a follow-up is one team's business, name it in add_follow_up's `team`):\n{}",
+            "\n\n用户的项目（跟进是哪个项目的事，就在 add_follow_up 的 project 里写它的名字）：\n{}",
+            "\n\nThe person's projects (when a follow-up is one project's business, name it in add_follow_up's `project`):\n{}",
             lines.join("\n")
         ))
     }
@@ -470,8 +446,8 @@ impl Steward {
     }
 
     /// The person passes follow-up `id` on with `goal` (the one they were shown, maybe edited):
-    /// to a team as a goal run, or to a digital employee or an Agent as a chat; once while that run
-    /// or chat is there. Under the lock every handoff of the steward's takes, from the checks to
+    /// to a team as a goal run of a project, or to one person as a chat, in a project or in none;
+    /// once while that run or chat is there. Any project of theirs: they send it themselves. Under the lock every handoff of the steward's takes, from the checks to
     /// the activity row, so two clicks at once send it once.
     pub fn send_follow_up(self: &Arc<Self>, id: &str, ask: FollowUpSend) -> Result<Value> {
         let _one = self.state.dispatching.lock().unwrap();
@@ -489,19 +465,22 @@ impl Steward {
         if goal.chars().count() > GOAL_MAX {
             bail!("目标最多 {GOAL_MAX} 字");
         }
-        let (run, to) = match ask.to {
-            FollowUpTo::Team { team } => self.follow_up_to_team(&f, &team, goal)?,
-            FollowUpTo::Employee { employee, project } => {
-                let e = self.library.employee(&employee).context("没有这名数字员工")?;
-                if e.agent.is_empty() {
-                    bail!("数字员工「{}」还没有绑定 Agent", e.name);
-                }
-                self.follow_up_to_chat(&f, &project, ChatWho::Employee(e.id), goal)?
-            }
-            FollowUpTo::Agent { agent, project } => {
-                let a = self.agents.agent(&agent).context("没有这个 Agent")?;
-                self.follow_up_to_chat(&f, &project, ChatWho::Agent(a.id), goal)?
-            }
+        let project = match ask.project.trim() {
+            "" => None,
+            id => Some(self.library.find_project(id)?.context("没有这个项目")?),
+        };
+        let who = match (ask.who, &project) {
+            (Some(who), _) => who,
+            (None, Some(p)) => p.who.clone(),
+            (None, None) => self.temporary_who()?.into(),
+        };
+        let to = crate::projects::fitting(DispatchTo {
+            project: project.map(|p| p.id).unwrap_or_default(),
+            who: self.can_work(&who)?,
+        })?;
+        let (run, to) = match to.target() {
+            DispatchTarget::Team => self.follow_up_to_team(&f, to, goal)?,
+            DispatchTarget::Chat => self.follow_up_to_chat(&f, to, goal)?,
         };
         let dispatched = DispatchedLog {
             from: DispatchedFrom::FollowUp(f.id.clone()),
@@ -514,53 +493,58 @@ impl Steward {
         Ok(json!({ "run": run }))
     }
 
-    /// Queue follow-up `f`'s `goal` as a goal run of team `team`: its id and the team written into
-    /// the follow-up in one write before it is queued, so it is out with that run or was sent
-    /// already, and nothing is left to write once the run is there; a run that cannot be queued
-    /// puts the follow-up back. Sent again after its run stopped or failed, under a key of its own.
-    fn follow_up_to_team(&self, f: &FollowUp, team: &str, goal: &str) -> Result<(String, PassedTo)> {
-        let team = self.library.team(team).context("没有这个团队")?;
+    /// Queue follow-up `f`'s `goal` as a goal run of the project and team `to` says: its id and the
+    /// project written into the follow-up in one write before it is queued, so it is out with that
+    /// run or was sent already, and nothing is left to write once the run is there; a run that
+    /// cannot be queued puts the follow-up back. Sent again after its run stopped or failed, under a
+    /// key of its own.
+    fn follow_up_to_team(&self, f: &FollowUp, to: DispatchTo, goal: &str) -> Result<(String, PassedTo)> {
         let was = f.sent.as_ref().map(|t| t.run.as_str());
         let key = match was {
             None => format!("follow-up:{}", f.id),
             Some(was) => format!("follow-up:{}:{was}", f.id),
         };
-        if self.k.db.dispatched(&team.id, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
-            bail!("这条跟进已经派给这个团队了");
+        if self.k.db.dispatched(&to.project, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
+            bail!("这条跟进已经派到这个项目了");
         }
         let sent = Sent { to: DispatchTarget::Team, run: new_id("r") };
-        if !self.k.db.follow_up_sent(&f.id, (Some(&team.id), Some(&sent)), was)? {
+        if !self.k.db.follow_up_sent(&f.id, (Some(&to.project), Some(&sent)), was)? {
             bail!("这条跟进已经交出去了");
         }
-        if let Err(e) = self.ports.runs.enqueue_now(&sent.run, &team.id, goal, &[], Origin::Steward { key }) {
-            let back = self.k.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
-            janus_base::config::logged(back, "follow-up not put back");
+        let project = self.project_name(&to.project, self.k.language());
+        let goal = NewGoal {
+            project: to.project,
+            who: Some(to.who),
+            goal: goal.to_string(),
+            origin: Origin::Steward { key },
+            ..NewGoal::default()
+        };
+        if let Err(e) = self.ports.runs.enqueue_now(&sent.run, goal) {
+            self.put_follow_up_back(f, &sent.run);
             return Err(e);
         }
-        Ok((sent.run, PassedTo::Team { team: team.name }))
+        Ok((sent.run, PassedTo::Team { project }))
     }
 
-    /// Start follow-up `f`'s `goal` as a chat with `with` in `project` (any folder of the
-    /// person's; empty for a directory of its own), as the steward starts a draft's: the chat's id
-    /// written into the follow-up, and the steward's dispatch for it kept, before it starts, so
-    /// what it says is written back from its first turn; a chat that cannot start takes both back.
-    fn follow_up_to_chat(
-        self: &Arc<Self>,
-        f: &FollowUp,
-        project: &str,
-        with: ChatWho,
-        goal: &str,
-    ) -> Result<(String, PassedTo)> {
-        let project = match project.trim() {
-            "" => String::new(),
-            typed => self.library.existing_folder(typed)?.to_string_lossy().into_owned(),
-        };
+    /// Follow-up `f` was not sent after all as run or chat `run`: it is as it was before.
+    fn put_follow_up_back(&self, f: &FollowUp, run: &str) {
+        let back = self.k.db.follow_up_sent(&f.id, (f.project.as_deref(), f.sent.as_ref()), Some(run));
+        janus_base::config::logged(back, "follow-up not put back");
+    }
+
+    /// Start follow-up `f`'s `goal` as a chat where and with whom `to` says, as the steward starts a
+    /// draft's: the chat's id written into the follow-up, and the steward's dispatch for it kept,
+    /// before it starts, so what it says is written back from its first turn; a chat that cannot
+    /// start takes both back.
+    fn follow_up_to_chat(self: &Arc<Self>, f: &FollowUp, to: DispatchTo, goal: &str) -> Result<(String, PassedTo)> {
         let now = now_ms();
         let sent = Sent { to: DispatchTarget::Chat, run: new_id("r") };
+        // Where it goes is what it is for now; a temporary chat says nothing of that.
+        let project = Some(to.project.clone()).filter(|p| !p.is_empty()).or_else(|| f.project.clone());
         let d = Dispatch {
             id: new_id("d"),
             asked: Asked::FollowUp(f.id.clone()),
-            to: DispatchTo::Chat { project, with },
+            to,
             goal: goal.to_string(),
             context: String::new(),
             state: DispatchState::Dispatched,
@@ -572,20 +556,19 @@ impl Steward {
             chat_sends: 1,
         };
         let was = f.sent.as_ref().map(|t| t.run.as_str());
-        if !self.k.db.follow_up_sent(&f.id, (f.team.as_deref(), Some(&sent)), was)? {
+        if !self.k.db.follow_up_sent(&f.id, (project.as_deref(), Some(&sent)), was)? {
             bail!("这条跟进已经交出去了");
         }
         let started = self.k.db.put_dispatch(&d).and_then(|()| self.start_dispatch_chat(&d, &sent.run, None));
         if let Err(e) = started {
             janus_base::config::logged(self.k.db.drop_dispatch(&d.id), "follow-up's dispatch not dropped");
-            let back = self.k.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
-            janus_base::config::logged(back, "follow-up not put back");
+            self.put_follow_up_back(f, &sent.run);
             return Err(e);
         }
-        Ok((sent.run, self.passed(&d)))
+        Ok((sent.run, self.passed(&d, self.k.language())))
     }
 
-    /// Whether follow-up `f` is out with a team or a chat: its run or chat is there and did not
+    /// Whether follow-up `f` is out: its run or chat is there and did not
     /// stop or fail. One whose run or chat stopped, failed or was deleted can go again.
     pub(super) fn follow_up_out(&self, f: &FollowUp) -> Result<bool> {
         let Some(sent) = &f.sent else { return Ok(false) };
@@ -633,27 +616,27 @@ impl Steward {
             ),
             NotedBy::Consolidation { .. } => tr!(
                 l,
-                "\n\n这件事是 Janus 整理团队记忆时找出的跟进，用户确认后交来。拿不准的地方问用户。",
-                "\n\nJanus found this follow-up consolidating a team's memory; the person sent it. Ask the person when unsure."
+                "\n\n这件事是 Janus 整理项目记忆时找出的跟进，用户确认后交来。拿不准的地方问用户。",
+                "\n\nJanus found this follow-up consolidating a project's memory; the person sent it. Ask the person when unsure."
             ),
         });
         goal
     }
 
     /// The follow-ups: open ones and those settled in the last 30 days (none deleted), each with
-    /// the team it is for, the goal it would go with, and the run or the chat it went to.
+    /// the project it is for, the goal it would go with, and the run or the chat it went to.
     pub(super) fn follow_up_rows(&self, c: &Clock, l: Lang) -> Result<Vec<Value>> {
         let now = c.now;
-        let teams = self.library.teams()?;
+        let projects = self.library.projects()?;
         self.k
             .db
             .follow_ups(now - SETTLED_MS)?
             .iter()
             .map(|f| {
-                let team = f.team.as_deref().and_then(|t| teams.iter().find(|team| team.id == t));
+                let project = f.project.as_deref().and_then(|id| projects.iter().find(|p| p.id == id));
                 let sent = match &f.sent {
                     Some(sent) => {
-                        self.k.db.record(&sent.run)?.map(|row| self.sent_row(sent, &row, team, l)).transpose()?
+                        self.k.db.record(&sent.run)?.map(|row| self.sent_row(sent, &row, project, l)).transpose()?
                     }
                     None => None,
                 };
@@ -672,13 +655,13 @@ impl Steward {
                     "due": f.due.map(|d| c.date_time(d, l)),
                     "overdue": f.is_open() && f.due.is_some_and(|d| d < now),
                     "page": f.page,
-                    // The team it is for, while it is there.
-                    "team": team.map(|team| json!({ "id": team.id, "name": team.name })),
+                    // The project it is for, while it is there.
+                    "project": project.map(|p| json!({ "id": p.id, "name": p.name })),
                     "source": f.by.source(),
                     // Who noted it, for one Janus did: the steward's need no word on its page.
                     "sourceLabel": match f.by {
                         NotedBy::Steward => None,
-                        NotedBy::Consolidation { .. } => Some(tr!(l, "团队记忆整理", "Team memory consolidation")),
+                        NotedBy::Consolidation { .. } => Some(tr!(l, "项目记忆整理", "Project memory consolidation")),
                     },
                     // Whom it is suggested to, for one Janus noted from a consolidation.
                     "suggest": self.suggested_for(&f.by, l),
@@ -691,24 +674,23 @@ impl Steward {
             .collect()
     }
 
-    /// Where a follow-up went, while that run or chat (`row`) is there: whom (the team it is for,
-    /// `team`, while there; the chat's from the steward's dispatch), how it stands now, and the
+    /// Where a follow-up went, while that run or chat (`row`) is there: whom (the project it is for,
+    /// `project`, while there; the chat's from the steward's dispatch), how it stands now, and the
     /// run's or the chat's page to open.
     fn sent_row(
         &self,
         sent: &Sent,
         row: &janus_kernel::records::RecordRow,
-        team: Option<&janus_library::team::Team>,
+        project: Option<&janus_library::project::Project>,
         l: Lang,
     ) -> Result<Value> {
         let to = match sent.to {
             DispatchTarget::Team => {
-                let name =
-                    team.map_or_else(|| janus_model::json::text(&row.snapshot["team"]["name"]), |t| t.name.clone());
-                PassedTo::Team { team: name }
+                let name = janus_model::json::text(&row.snapshot["project"]["name"]);
+                PassedTo::Team { project: project.map_or(name, |p| p.name.clone()) }
             }
             DispatchTarget::Chat => match self.k.db.dispatch_of_run(&sent.run)? {
-                Some(d) => self.passed(&d),
+                Some(d) => self.passed(&d, l),
                 None => PassedTo::Chat { with: janus_session::row_title(row, l) },
             },
         };
@@ -727,8 +709,8 @@ impl Steward {
 
     /// The follow-ups page and the conversation's way to it (the view's `followUps`): the line on
     /// the button, what the page is for, the open follow-ups, those settled in the last 30 days,
-    /// the teams one can go to, and for a chat the folders offered and whom it is with unless the
-    /// person picks another.
+    /// and who a temporary chat is with unless the person picks another. The projects one can go to
+    /// are the handoffs page's (`projects_view`).
     pub(super) fn follow_ups_view(&self, c: &Clock, l: Lang) -> Result<Value> {
         let (open, settled): (Vec<Value>, Vec<Value>) =
             self.follow_up_rows(c, l)?.into_iter().partition(|f| f["state"] == FollowUpState::Open.as_str());
@@ -743,42 +725,22 @@ impl Steward {
             "overdue": overdue > 0,
             "note": tr!(
                 l,
-                "管家从你的信息里、Janus 从团队记忆的整理里找出的要跟进的事。做完了点「完成」；不是要跟进的事点「撤销」。处理过的不会再提醒，简报里也不再提，撤销和删掉的管家以后不会再记。",
-                "What the steward found you have to follow up, and what Janus found consolidating team memory. Mark one Done once you did it; Take back one that is not a follow-up. Settled ones are not reminded of or brought up in briefs again, and the steward does not note those taken back or deleted again."
+                "管家从你的信息里、Janus 从项目记忆的整理里找出的要跟进的事。做完了点「完成」；不是要跟进的事点「撤销」。处理过的不会再提醒，简报里也不再提，撤销和删掉的管家以后不会再记。",
+                "What the steward found you have to follow up, and what Janus found consolidating project memory. Mark one Done once you did it; Take back one that is not a follow-up. Settled ones are not reminded of or brought up in briefs again, and the steward does not note those taken back or deleted again."
             ),
             "open": open,
             "settled": settled,
-            "sendTo": self.follow_up_targets()?,
-            "chat": self.follow_up_chat()?,
+            // None while no Agent can run.
+            "temporaryWho": self.temporary_who().ok(),
         }))
     }
 
-    /// The follow-ups a brief lists as ready to go: open, not sent, with the team they are for.
+    /// The follow-ups a brief lists as ready to go: open, not sent, with the project they are for.
     pub(super) fn sendable_follow_ups(&self, c: &Clock, l: Lang) -> Result<Vec<Value>> {
-        Ok(self.follow_up_rows(c, l)?.into_iter().filter(|f| f["sendable"] == true && !f["team"].is_null()).collect())
-    }
-
-    /// The teams a follow-up can go to: every team, as the person sends it themselves.
-    fn follow_up_targets(&self) -> Result<Vec<Value>> {
-        Ok(self.library.teams()?.iter().map(|team| json!({ "id": team.id, "name": team.name })).collect())
-    }
-
-    /// What a follow-up's chat offers, as a draft's chat does: the folders (a new empty one, the
-    /// projects the person chatted in and the folders of the teams open to the steward; any other
-    /// the person picks), and whom it is with unless they pick another (the Agent of their last
-    /// chat; none while no Agent can run).
-    fn follow_up_chat(&self) -> Result<Value> {
-        let l = self.k.language();
-        let projects = self.steward_projects(&self.steward_settings()?)?;
-        let with = match self.steward_chat_who("") {
-            Ok(ChatWho::Agent(id)) => json!({ "agent": id }),
-            Ok(ChatWho::Employee(id)) => json!({ "employee": id }),
-            Err(_) => Value::Null,
-        };
-        Ok(json!({
-            "projects": projects.iter().map(|(path, name)| json!({ "path": path, "name": name })).collect::<Vec<_>>(),
-            "ownFolder": crate::teams::folder_named(&projects, "", l),
-            "with": with,
-        }))
+        Ok(self
+            .follow_up_rows(c, l)?
+            .into_iter()
+            .filter(|f| f["sendable"] == true && !f["project"].is_null())
+            .collect())
     }
 }

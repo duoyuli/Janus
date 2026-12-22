@@ -72,11 +72,10 @@ fn default_roles_take_ids_that_name_what_they_do() {
     }
     assert_eq!(config(&conn, "employee", "coordinator")["seed"]["id"], "coordinator", "its new id was taken");
     assert_eq!(config(&conn, "employee", "pmo")["name"], "我的 PMO", "the person's own role is theirs");
-    let ws: String = conn.query_row("SELECT data FROM configs WHERE kind = 'team'", [], |r| r.get(0)).unwrap();
+    let ws: String = conn.query_row("SELECT data FROM configs WHERE kind = 'preset'", [], |r| r.get(0)).unwrap();
     let ws: Value = serde_json::from_str(&ws).unwrap();
-    assert_eq!(ws["lead"], "coordinator");
-    let members: Vec<&str> =
-        ws["members"].as_array().unwrap().iter().map(|m| m["employee"].as_str().unwrap()).collect();
+    assert_eq!(ws["lead"], json!({ "employee": "coordinator" }));
+    let members: Vec<&str> = ws["seats"].as_array().unwrap().iter().map(|m| m["employee"].as_str().unwrap()).collect();
     assert_eq!(&members[..3], ["coordinator", "qiu-bojun", "lei-jun"]);
     let snapshot: String = conn.query_row("SELECT snapshot FROM runs WHERE id = 'run-old'", [], |r| r.get(0)).unwrap();
     let snapshot: Value = serde_json::from_str(&snapshot).unwrap();
@@ -309,7 +308,7 @@ fn the_general_worker_leaves_the_defaults() {
     let (conn, _) = at_27("generalist-used", general(seed_prompt), Some(team));
     let kept = config(&conn, "employee", "generalist");
     assert!(kept.get("seed").is_none() && kept["group"] == "", "a workspace uses it: it stays, the person's own");
-    assert_eq!(config(&conn, "team", "w")["members"][1]["employee"], "generalist");
+    assert_eq!(config(&conn, "preset", "p-w")["seats"][1]["employee"], "generalist");
 
     // Data from before version 6 never had it, and does not get it now.
     let path = old_database("generalist-never");
@@ -378,7 +377,7 @@ fn roles_become_employees() {
     assert!(kinds.contains(&"employee".to_string()) && !kinds.contains(&"role".to_string()), "{kinds:?}");
     assert_eq!(config(&conn, "employee", "pm")["id"], "pm");
     let named = json!([{ "employee": "pm" }, { "employee": "dev", "clones": 2 }]);
-    assert_eq!(config(&conn, "team", "w")["members"], named);
+    assert_eq!(config(&conn, "preset", "p-w")["seats"], named);
     let run = |id: &str| -> Value {
         let config: String = conn
             .query_row(
@@ -390,9 +389,9 @@ fn roles_become_employees() {
         serde_json::from_str(&config).unwrap()
     };
     let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试", "employeeVersion": null }]);
-    assert_eq!(run("rg"), json!({ "team": { "id": "w", "lead": "pm", "members": named }, "members": snapshot }));
-    assert_eq!(run("rc"), json!({ "chat": { "with": "employee", "dir": "own" }, "members": snapshot }));
-    assert_eq!(run("ra")["chat"]["with"], "agent", "a chat with an Agent itself stays one");
+    assert_eq!((&run("rg")["who"], &run("rg")["members"]), (&json!({ "preset": "p-w" }), &snapshot));
+    assert_eq!(run("rc"), json!({ "members": snapshot }));
+    assert_eq!(run("ra")["members"][0]["employee"], "", "a chat with an Agent itself stays one");
     let logged: Vec<(String, Value)> = conn
         .prepare("SELECT type, data FROM events WHERE record_id = 'rc' ORDER BY seq")
         .unwrap()
@@ -403,10 +402,7 @@ fn roles_become_employees() {
     assert_eq!(
         logged,
         [
-            (
-                "run.created".into(),
-                json!({ "kind": "chat", "employee": { "id": "pm", "name": "PM" }, "chat": { "with": "employee", "dir": "own" } })
-            ),
+            ("run.created".into(), json!({ "kind": "chat", "employee": { "id": "pm", "name": "PM" } })),
             ("employees.proposed".into(), json!({ "employees": [{ "name": "律师" }] })),
             (
                 "employees.created".into(),
@@ -418,12 +414,13 @@ fn roles_become_employees() {
     assert!(!picture.exists() && home.join("data/employees/pm/avatar.png").is_file(), "the picture moves along");
 
     // Again: nothing left to rename or move but the columns of `runs`, named as they were then.
+    before_projects(&conn);
     super::before_solos(&conn);
     super::before_run_records(&conn);
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(95, 2), (97, 2), (98, 4), (105, 1)]);
+    assert_eq!(changed(&report), [(95, 2), (97, 2), (98, 4), (105, 1), (132, 2)]);
 }
 
 /// Version 120: each employee begins its history with what it is now, kept by the upgrade at the
@@ -460,7 +457,7 @@ fn employees_begin_their_history() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(120, 2), (123, 4), (124, 2), (128, 1), (129, 1)], "two members");
+    assert_eq!(changed(&report), [(120, 2), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2)], "two members");
 
     let conn = Connection::open(&path).unwrap();
     let kept: Vec<(String, i64, String, String, i64)> = conn

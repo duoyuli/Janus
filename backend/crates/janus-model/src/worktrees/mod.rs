@@ -1,4 +1,4 @@
-//! Worktrees on the person's git repositories, for the goal runs and the team Loops that work in
+//! Worktrees on the person's git repositories, for the goal runs and the project Loops that work in
 //! them. Each run on a git repository works in its own worktree under `<Janus home>/work/goals`, so runs
 //! on one repository do not write over each other. The worktree starts from the person's `HEAD`,
 //! detached, and each delivery brings the run's result back (`accept`, called by
@@ -31,14 +31,14 @@ impl WorktreeWrites {
     }
 }
 
-/// Where a team directory stands in git, read before a worktree is made of it.
+/// Where a project directory stands in git, read before a worktree is made of it.
 pub struct Checkout {
     /// The repository's top folder.
     pub top: PathBuf,
     /// The commit checked out; empty before the first commit, when there is nothing to make a
     /// worktree from.
     pub head: String,
-    /// The team's folder inside the repository (`apps/client`), empty at its top.
+    /// The project's folder inside the repository (`apps/client`), empty at its top.
     prefix: String,
 }
 
@@ -57,7 +57,7 @@ impl Checkout {
     }
 
     /// Where a session starts in a worktree (at `root`) of the whole repository: the same folder
-    /// the team is in the repository (FL-09).
+    /// the project is in the repository (FL-09).
     pub fn start_in(&self, root: PathBuf) -> PathBuf {
         if self.prefix.is_empty() { root } else { root.join(&self.prefix) }
     }

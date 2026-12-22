@@ -1,6 +1,6 @@
 //! What the steward keeps of its WeChat connection: the one ClawBot it is bound to, where its
 //! receiving stands, which WeChat messages were seen, and the outbox: what is to go to WeChat
-//! (the answer to each message the person wrote there, the briefs, the teams' notes) and what
+//! (the answer to each message the person wrote there, the briefs, the runs' notes) and what
 //! became of it. The bot token is not here: it is in `data/secrets/steward/wechat.json`
 //! (`Layout::steward_wechat`).
 
@@ -89,7 +89,7 @@ pub struct WechatLink {
 wire_enum! {
     /// What became of a message the person wrote in WeChat: answered and sent back, or why not.
     pub enum WechatDelivery {
-        /// Waiting: a message the person wrote, for its answer; a brief or a team's note, to go.
+        /// Waiting: a message the person wrote, for its answer; a brief or a run's note, to go.
         Pending = "pending",
         /// A message the person wrote whose answer is kept (`reply`) and is to go back: on its
         /// way, or, after a restart, to be sent while WeChat still takes a reply.
@@ -111,9 +111,9 @@ wire_enum! {
         Interrupted = "interrupted",
         /// The steward could not answer it (the error shows on its page).
         Failed = "failed",
-        /// A team's request that was dealt with before it went: it is not sent.
+        /// A run's request that was dealt with before it went: it is not sent.
         Settled = "settled",
-        /// A team's note that waited while WeChat took nothing, sent in one message with the
+        /// A run's note that waited while WeChat took nothing, sent in one message with the
         /// others that waited (「期间有 N 件事」).
         Merged = "merged",
     }
@@ -207,7 +207,7 @@ pub trait WechatDb {
     fn wechat_answers_to_go(&self) -> Result<Vec<String>>;
 
     /// What the outbox row of message `message` sends while it still waits to go, and its kind: a
-    /// brief or a team's note waiting (`Pending`) sends itself, a message whose answer is kept
+    /// brief or a run's note waiting (`Pending`) sends itself, a message whose answer is kept
     /// (`Sending`) sends that answer. None when nothing of it is to go (sent or settled already,
     /// not answered yet, gone).
     fn outbox_to_go(&self, message: &str) -> Result<Option<(OutboxKind, super::Message)>>;

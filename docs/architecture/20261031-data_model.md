@@ -5,7 +5,7 @@
 ## 导航
 
 - [存储位置](#locations)：找数据库、日志、输出放在哪里时阅读。
-- [SQLite 表](#sqlite_tables)：修改表结构或查询时阅读；任务和会话、设置和团队记忆、管家的表和共同的约束是它的子章节。
+- [SQLite 表](#sqlite_tables)：修改表结构或查询时阅读；任务和会话、设置和项目记忆、管家的表和共同的约束是它的子章节。
 - [Run 快照](#snapshots)：修改 Run 创建时固定的配置时阅读。
 - [输出](#artifacts)：修改输出的保存和读取时阅读。
 
@@ -40,7 +40,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   │   └── changes/                      # 整个任务的改动（run_changes）
 │   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/、artifacts/
 │   ├── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/、artifacts/
-│   ├── consolidations/<run>/             # 团队记忆的整理
+│   ├── consolidations/<run>/             # 项目记忆的整理
 │   └── steward/images/<消息>/          # 管家对话里随消息发的图片
 ├── work/goals/<run>/                     # Git 仓库上任务的 worktree
 ├── work/chats/<run>/                     # 没选项目的对话的工作目录：每个对话新建一个，删除对话时一起删除
@@ -69,7 +69,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 表 | 主键 | 内容 |
 | --- | --- | --- |
 | `runs` | `id` | 目标 Run：为谁做（`origin`：`user`、`loop` 或 `steward`，`loop_id` 只表示派出它的值班）、值班或管家派发的 `dispatch_key`（管家的是 `steward:<用户消息>` 或 `follow-up:<跟进>`）和值班的 `source_url`（`runs_dispatch_key`：同一种来源派给同一团队的 key 唯一，值班的和管家的互不占用）。服务读出的行把这几列合成一个 `RecordOrigin`：值班派的一定有值班和 key，读到缺的报错、目标、工作目录（`workdir`：Git 仓库上的 Run 是它自己的 worktree `work/goals/<run>`，否则是团队目录）、状态、创建时间、负责人在看板上读到的事件序号（`lead_read_to`，见[看板推送](../domains/20261031-goal_mode.md#board_push)）、用户起的标题（`title`，为空时列表用目标，见[改名](../domains/20261031-run_lifecycle.md#record_title)）；`snapshot` 是 Run 开始时的[快照](#snapshots)（团队、权限摘要、是否 Git、基线、团队，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
-| `solos` | `id` | Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：种类（`kind`：`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `consolidation` [团队记忆的整理](../domains/20261123-team_memory.md#consolidation)）、列表里的名字（`title`：对话的第一条消息或用户改的名字、值班的称呼）、工作目录（对话是 `work/chats/<id>`，选了项目的对话是那个项目文件夹，值班是团队目录或它的副本）、状态、创建时间和[快照](#snapshots)（成员、对话的 `chat`）。值班的会话由值班的 `solo` 找到，Solo 不反过来记值班 |
+| `solos` | `id` | Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：种类（`kind`：`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `consolidation` [项目记忆的整理](../domains/20261123-project_memory.md#consolidation)）、列表里的名字（`title`：对话的第一条消息或用户改的名字、值班的称呼）、工作目录（对话是 `work/chats/<id>`，选了项目的对话是那个项目文件夹，值班是团队目录或它的副本）、状态、创建时间和[快照](#snapshots)（成员、对话的 `chat`）。值班的会话由值班的 `solo` 找到，Solo 不反过来记值班 |
 | `events` | `(record_id, seq)` | 事件日志，Run 和 Solo 的唯一事实来源：`record_id` 是 Run 或 Solo 的 id（两张表的 id 不重复），`owner`（`run` 或 `solo`）写明是谁的记录 |
 | `attempts` | `(run_id, subtask, n)` | 每次尝试的执行者（`member`）、用的 Agent（`agent`）、会话、工作目录、状态、错误、起止时间 |
 | `outputs` | 无 | 输出的路径、类型、SHA-256、大小 |
@@ -78,14 +78,14 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `inbox_marks` | `key` | 用户对[收件箱](20261206-macos_screens.md#inbox)条目做的事，二选一（`state`）：`snoozed`（推迟，`snoozed_until` 是回来的时刻，毫秒）或 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`，`run` 是条目所属的 Run 或 Solo，按 `run` 找一个 Run 的标记。条目消失时它的这一行由后台删掉（`App::forget_gone_inbox_marks`），删除 Run 时一并删掉，见 [HTTP API：收件箱](../interfaces/20261206-http_api_run_views.md#inbox) |
 
 <a id="config_tables"></a>
-### 设置和团队记忆的表
+### 设置和项目记忆的表
 
 | 表 | 主键 | 内容 |
 | --- | --- | --- |
 | `configs` | `(kind, id)` | 设置对象，种类是 `db.rs` 的枚举 `ConfigKind`；Agent（`Agent`）、数字员工（`Employee`）、团队（`Team`）、值班（`LoopDef`）、资源库的资源和来源按结构体读写（`Setting`：`Db::get`、`list`、`put`）；只有一行的设置（应用的语言、时区、代码模式、资源库的设置、管家的设置）是 `AppSetting`，都存在 id `app` 下，没有这一行时取它的 `Default`（`Db::app_setting`；读不出来是错误，照常往下走的地方经 `app_setting_or_default` 记进日志再取默认值）。Agent 的登录方式（`AuthMethod`）和类型（`AgentKind`）是枚举，配置检查的状态只经 `Agent::set_check` 写入，登录方式的普通字段（`source`、`baseUrl`）是它的可选字段；Agent 在配置检查中声明的会话选项（`options`）和握手信息（`agentInfo`）照 Agent 给的 JSON 保存。种类有：`agent`、`employee`、`team`、`loop`（[团队值班](../domains/20261121-loops.md#loop_model)，按 `LoopDef` 读写），资源库的资源 `resource` 和来源 `library_source`，应用的语言 `language`（一行，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)），Janus 的时区 `time_zone`（一行 `{"zone"}`，空为跟随系统，见 [Janus 的时区](../domains/20261202-time_zone.md)），代码模式的开关 `code_mode`（一行 `{"enabled"}`，MCP 路由是否给 `run_code`；没有这一行时为打开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)），资源库的设置 `library_settings`（一行 `{"autoUpdate"}`，Git 来源有更新时是否自动更新；没有这一行时为打开，见 [Git 来源](../domains/20261116-resource_library.md#sources)），本机环境里挡住的路径 `host_env`（见[本机环境](20261217-macos_settings.md#host_env)），管家的设置 `steward`（一行，`steward::Settings`，读不出来是错误，不当成默认值）和信息源 `steward_source`（`steward::Source`，见[管家](../domains/20261202-steward.md#model)），以及 `meta` 中的标记（例如默认数字员工已经写入过的标记 `seeded`）；各类的字段登记在 `data_shape.rs` |
 | `employee_revisions` | `(employee_id, version)` | 数字员工的[历史版本](../domains/20261031-agents_and_employees.md#employee_history)：每次保存的整份配置（`data`，去掉 `id` 和 `seed`）、谁改的（`editor`，`history::Editor` 的 JSON）、`reason`、`created_at`；内容没变的保存不记；删除数字员工时一并删除 |
-| `memories` | `id` | [团队记忆](../domains/20261123-team_memory.md#memory_model)：`team`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容）、`basis`（`said`、`checked`、`inferred`），这一版的 `record_id`（写它的 Run 或整理的 Solo）、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除团队时一并删除 |
-| `memory_revisions` | `seq` | 记忆的[历史版本](../domains/20261123-team_memory.md#memory_history)：每次改写前的版本和整理删掉的记忆（`memory_id`、`team` 和这一版的全部字段，`written_at` 是它的修改时间），以及结束它的 `change`（`rewritten`、`merged`、`removed`、`restored`、`user_deleted`）、`changed_at`、`changed_in`（哪个 Run 或整理，用户为空）、`reason`、`into_id`；用户删除的记忆只留一行标题，整理开始时清掉；整理删掉 30 天后连同历史清掉；删除团队时一并删除 |
+| `memories` | `id` | [项目记忆](../domains/20261123-project_memory.md#memory_model)：`team`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容）、`basis`（`said`、`checked`、`inferred`），这一版的 `record_id`（写它的 Run 或整理的 Solo）、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除团队时一并删除 |
+| `memory_revisions` | `seq` | 记忆的[历史版本](../domains/20261123-project_memory.md#memory_history)：每次改写前的版本和整理删掉的记忆（`memory_id`、`team` 和这一版的全部字段，`written_at` 是它的修改时间），以及结束它的 `change`（`rewritten`、`merged`、`removed`、`restored`、`user_deleted`）、`changed_at`、`changed_in`（哪个 Run 或整理，用户为空）、`reason`、`into_id`；用户删除的记忆只留一行标题，整理开始时清掉；整理删掉 30 天后连同历史清掉；删除团队时一并删除 |
 
 <a id="steward_tables"></a>
 ### 管家的表
@@ -111,7 +111,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 
 目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。排队中的 Run 的 `runs.snapshot` 只有团队、`goalImages`、`language` 和 `tokenReference`，`runs.workdir` 是团队目录；开始时才写入下面的完整快照。服务端读快照时一次解析成 `RecordSnapshot`，不按字段名逐处读；没有 `members` 就是还没准备好（出了队但没建好，`RecordSnapshot::set_up`），重启时这样的 Run 重新排队：
 
-- 团队成员（数字员工和它的第几版 `employeeVersion`、模型、会话控制项、权限摘要和资源）写入 `runs.snapshot.members`，团队（含[共享资料](../domains/20261031-agents_and_employees.md#team_shared_context)）写入 `runs.snapshot.team`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有团队。
+- 团队成员（数字员工和它的第几版 `employeeVersion`、模型、会话控制项、权限摘要和资源）写入 `runs.snapshot.members`，团队（含[共享资料](../domains/20261031-agents_and_employees.md#shared_context)）写入 `runs.snapshot.team`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有团队。
 - 成员的资源（`resources`）是整个资源库当时的完整记录，Skill 复制到成员的资源包 `data/goals/<run>/bundle/<member>/`（对话在 `data/chats/<run>/` 下），之后修改资源库不影响已有 Run，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 - Git 仓库上的 Run 在自己的 worktree 中运行：`runs.workdir` 是 worktree 的路径，`runs.snapshot.worktree.repo` 是原仓库，`runs.snapshot.worktree.branch` 是开始时检出的分支（结果默认合并回这里；detached HEAD 时为 `null`，结果放到新分支 `janus/<run>`），没有 `worktree` 的 Run 直接在团队目录中运行（非 Git 目录，或者这个功能之前创建的 Run）。见[工作目录](../domains/20261206-run_workdir.md#workdir_model)。
 - 随目标粘贴的图片保存在 `data/goals/<run>/attachments/`，路径列表写入 `runs.snapshot.goalImages`，从中断处继续时负责人说明里仍有这些图片，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)。

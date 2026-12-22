@@ -3,7 +3,7 @@ import JanusDesign
 import JanusState
 import SwiftUI
 
-// The steward's handoffs (docs/domains/20261206-steward_teams.md#teams, #chats): how handing work
+// The steward's handoffs (docs/domains/20261206-steward_projects.md#teams, #chats): how handing work
 // off goes, which teams it may hand work to, the runs it dispatched and the chats it started, the
 // goals it drafted waiting for the person's go, and what those runs and chats said back. Every
 // word and state is the server's (`teams`, `messages[].parts`); these only lay it out.

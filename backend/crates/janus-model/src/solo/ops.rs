@@ -63,8 +63,8 @@ impl Reason for SoloWhy {
             SoloWhy::OnlyGoals(_) => l.pick("只有目标任务能暂停或继续", "Only a goal run pauses and goes on").into(),
             SoloWhy::OneTurn => l
                 .pick(
-                    "整理团队记忆只有一轮，结束后不能继续；可以在团队页重新整理",
-                    "A team memory consolidation is one turn and cannot go on; consolidate again from the team page",
+                    "整理项目记忆只有一轮，结束后不能继续；可以在项目页重新整理",
+                    "A project memory consolidation is one turn and cannot go on; consolidate again from the project page",
                 )
                 .into(),
             SoloWhy::Cancelled => {
@@ -82,7 +82,7 @@ pub fn resumes_after(kind: SoloKind, previous: RecordStatus) -> Result<(), Why> 
 
 fn resumes(kind: SoloKind, previous: RecordStatus) -> Result<(), SoloWhy> {
     match kind {
-        // A new consolidation starts from the team's page.
+        // A new consolidation starts from the project's page.
         SoloKind::Consolidation => Err(SoloWhy::OneTurn),
         SoloKind::Chat | SoloKind::Loop if previous == RecordStatus::Cancelled => Err(SoloWhy::Cancelled),
         SoloKind::Chat | SoloKind::Loop => Ok(()),

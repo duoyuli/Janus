@@ -61,7 +61,7 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             PassedTo::Chat { .. } => tr!(l, "让{}从中断处继续", "Had {} go on from where it stopped", r.to.words(l)),
         },
         ActivityData::LoopWoken(w) => {
-            tr!(l, "让「{}」团队的值班「{}」现在醒来", "Woke the {} team's Loop \"{}\" now", w.team, w.name)
+            tr!(l, "让「{}」项目的值班「{}」现在醒来", "Woke the {} project's Loop \"{}\" now", w.project, w.name)
         }
         ActivityData::TidyLooked(t) => match t.plan {
             Some(_) => tr!(

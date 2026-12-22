@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_model::who::One;
 use janus_session::action::ActionReply;
 use janus_solos::chat::NewChat;
 use janus_view::Layout;
@@ -12,7 +13,7 @@ fn parked(evs: &[Event], why: &str) -> bool {
 }
 
 async fn chat(h: &Harness, text: &str) -> String {
-    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     act(h, &id, json!({ "type": "message", "member": "lead", "text": text }));
     wait_until(&h.app, &id, "the reply", |e| replied(e, text)).await;
     id
@@ -101,7 +102,8 @@ async fn a_busy_chat_stays_open_over_the_limit() {
     let h = harness_with("seats-busy", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.sessions.max_open_chats = 1;
     });
-    let busy = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let busy =
+        h.app.solos.create_chat(NewChat { who: One::Employee("m1".into()), ..NewChat::default() }).await.unwrap();
     act(&h, &busy, json!({ "type": "message", "member": "lead", "text": "[slow] 想一想" }));
     // Under way once its prompt went in: the message is routed before, while the session opens.
     wait_until(&h.app, &busy, "the slow turn under way", |e| {

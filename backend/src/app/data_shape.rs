@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 /// (`janus_library::shape`, which hands the plain JSON kinds to `janus_agents::shape`).
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
-        // A team Loop (`orchestrator/loops.rs`).
+        // A project Loop (`orchestrator/loops.rs`).
         ConfigKind::Loop => round_trip::<janus_solos::loops::LoopDef>(data),
         ConfigKind::Meta => vec![],
         // The steward (`steward`).
@@ -25,7 +25,8 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         ConfigKind::StewardSource => round_trip::<janus_steward::Source>(data),
         ConfigKind::Resource
         | ConfigKind::LibrarySource
-        | ConfigKind::Team
+        | ConfigKind::Project
+        | ConfigKind::Preset
         | ConfigKind::Employee
         | ConfigKind::HostEnv
         | ConfigKind::Language
@@ -69,7 +70,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<janus_steward::Settings>,
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1, "briefAt": 510,
-                "briefWechat": false, "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
+                "briefWechat": false, "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "projects": [], "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
                 "library": true, "shell": true, "aboutYou": true, "otherRuns": true,
             })],
         ),
@@ -94,8 +95,24 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             ConfigKind::Loop,
             back::<janus_solos::loops::LoopDef>,
             vec![json!({
-                "id": "l", "team": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
+                "id": "l", "project": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
                 "state": "active", "solo": "r",
+            })],
+        ),
+        (
+            ConfigKind::Project,
+            back::<janus_library::project::Project>,
+            vec![json!({
+                "id": "w", "name": "n", "path": "/p", "who": { "preset": "p" }, "sharedContext": "", "aboutYou": true,
+                "readCommits": true, "keeper": { "agent": "a" },
+            })],
+        ),
+        (
+            ConfigKind::Preset,
+            back::<janus_library::preset::Preset>,
+            vec![json!({
+                "id": "p", "name": "n", "lead": { "employee": "e" },
+                "seats": [{ "employee": "e" }, { "agent": "a", "clones": 2, "job": "j" }],
             })],
         ),
         (
@@ -179,7 +196,6 @@ pub fn snapshot() -> anyhow::Result<Value> {
         "kinds": kinds,
         "typedKinds": typed,
         "agentFields": janus_agents::shape::agent_fields(),
-        "teamMembers": { "required": janus_library::shape::MEMBER_ENTRY.0, "optional": janus_library::shape::MEMBER_ENTRY.1 },
     }))
 }
 

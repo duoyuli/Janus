@@ -66,14 +66,14 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     held.add(ev("session.handed_back").actor("user").to("lead"));
     assert_eq!(stage(&held, true), Some(ReviewStage::LeadWorking));
     // The lead hands out subtasks: the collaborators work, the run is running again.
-    let mut team = first.clone();
-    team.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+    let mut project = first.clone();
+    project.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
         { "id": "T2", "title": "改", "member": "m1", "deps": [], "accept": ["好"] },
     ]})));
-    assert_eq!(stage(&team, true), Some(ReviewStage::TeamWorking));
-    team.add(ev("attempt.started").subtask("T2"));
-    team.add(ev("approval.requested").actor("m1").subtask("T2").data(json!({ "key": "a-1", "command": "rm" })));
-    assert_eq!(stage(&team, true), Some(ReviewStage::Asking));
+    assert_eq!(stage(&project, true), Some(ReviewStage::ProjectWorking));
+    project.add(ev("attempt.started").subtask("T2"));
+    project.add(ev("approval.requested").actor("m1").subtask("T2").data(json!({ "key": "a-1", "command": "rm" })));
+    assert_eq!(stage(&project, true), Some(ReviewStage::Asking));
     // The merge: the lead resolves a conflict; then it is the person's call.
     let merge = |state: &str| {
         let mut log = start();
