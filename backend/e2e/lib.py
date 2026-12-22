@@ -655,7 +655,7 @@ class Ctx:
     def open_chat(self, employee, opened=True, what="会话打开后等用户先说"):
         """A new conversation with `employee`, as a click on it opens one; with `opened`, once its
         session is open and waits for the person to speak first."""
-        chat = self.run(self.api("POST", "/api/chats", {"employee": employee})["id"])
+        chat = self.run(self.api("POST", "/api/start", {"who": {"employee": employee}})["id"])
         if opened:
             self.wait_open(chat.id, what)
         return chat
@@ -666,7 +666,7 @@ class Ctx:
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude",
              read_commits=False):
-        """A team with a lead on a stand-in `lead` runtime (codex, claude, opencode or grok) and collaborators
+        """A project and the preset its work goes to: a lead on a stand-in `lead` runtime (codex, claude, opencode or grok) and collaborators
         on the stand-in `member_kind` runtime (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`. Its consolidations read its
         repository's commits only with `read_commits` (on, saving it starts the first consolidation):
@@ -696,15 +696,20 @@ class Ctx:
         for m in members:
             employees[m] = self.api("POST", "/api/setup/employees", {
                 "id": f"{name}-{m}", "name": f"{name} {m}", "duty": f"{m} 的职责", "agent": member_agent["id"]})["id"]
-        ws = self.api("POST", "/api/setup/teams", {
-            "id": name, "name": name, "path": repo, "lead": lead_employee["id"], "sharedContext": shared_context,
-            "readCommits": read_commits, "members": [{"employee": lead_employee["id"]}] + [{"employee": r} for r in employees.values()]})
-        return Team(self, name, fake, repo, ws, employees, lead_agent, member_agent)
+        lead_seat = {"employee": lead_employee["id"]}
+        preset = self.api("POST", "/api/setup/presets", {
+            "id": name, "name": name, "lead": lead_seat, "seats": [lead_seat] + [{"employee": r} for r in employees.values()]})
+        project = self.api("POST", "/api/setup/projects", {
+            "id": name, "name": name, "path": repo, "who": {"preset": preset["id"]}, "sharedContext": shared_context,
+            "readCommits": read_commits})
+        return Team(self, name, fake, repo, project, preset, employees, lead_agent, member_agent)
 
 
 class Team:
-    def __init__(self, ctx, name, fake, repo, ws, employees, lead_agent, member_agent):
-        self.ctx, self.name, self.fake, self.repo, self.ws = ctx, name, fake, repo, ws
+    """A project whose work goes to a preset of its own, both called `name`."""
+
+    def __init__(self, ctx, name, fake, repo, project, preset, employees, lead_agent, member_agent):
+        self.ctx, self.name, self.fake, self.repo, self.project, self.preset = ctx, name, fake, repo, project, preset
         self.employees, self.lead_agent, self.member_agent = employees, lead_agent, member_agent
 
     def member(self, m):
@@ -712,7 +717,7 @@ class Team:
         return self.employees[m]
 
     def run(self, goal, **extra):
-        r = self.ctx.api("POST", "/api/runs", dict({"goal": goal, "team": self.ws["id"]}, **extra))
+        r = self.ctx.api("POST", "/api/start", dict({"text": goal, "project": self.project["id"], "who": {"preset": self.preset["id"]}}, **extra))
         return RunH(self.ctx, r["id"], self.fake)
 
 

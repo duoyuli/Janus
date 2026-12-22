@@ -139,6 +139,7 @@ SECONDS = {"T1": 34, "T2": 46, "T3": 26, "V1": 30}
 TEXTS = {
     "en": {
         "language": "en",
+        "preset": "Product dev",
         # The default digital employees are named after Chinese entrepreneurs: the English pictures use pinyin names.
         "employees": {
             "zhang-yiming": ("Zhang Yiming", "Lead: breaks the goal down, sequences and assigns the work, tracks progress and risk, delivers"),
@@ -156,13 +157,13 @@ TEXTS = {
                    "- **T3** Qiu Bojun documented the endpoint and added a changelog entry.\n"
                    "- **V1** Lei Jun ran the full suite and checked a real export against the database.\n"),
         "subtasks": [
-            {"id": "T1", "title": "CSV serializer for invoices", "member": "qiu-bojun", "owns": ["ledger/export.py", "tests/test_export.py"],
+            {"id": "T1", "title": "CSV serializer for invoices", "member": "qiu-bojun-1", "owns": ["ledger/export.py", "tests/test_export.py"],
              "description": "Add ledger/export.py that turns invoices into CSV rows, as a generator so the endpoint can stream it.",
              "accept": ["Amounts keep two decimals and the currency code", "Fields with commas, quotes or newlines are escaped"]},
-            {"id": "T2", "title": "GET /invoices/export endpoint", "member": "qiu-bojun", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
+            {"id": "T2", "title": "GET /invoices/export endpoint", "member": "qiu-bojun-1", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
              "description": "Expose the export over HTTP for a date range. Stream it; refuse ranges that are too large.",
              "accept": ["Rows are streamed, not collected in memory", "Ranges over 10,000 rows are rejected with 422"]},
-            {"id": "T3", "title": "API docs and changelog", "member": "qiu-bojun", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
+            {"id": "T3", "title": "API docs and changelog", "member": "qiu-bojun-1", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
              "description": "Document the new endpoint in docs/api.md and add a changelog entry.",
              "accept": ["docs/api.md lists the parameters, the columns and the 422 error", "CHANGELOG.md has an entry under Unreleased"]},
             {"id": "V1", "title": "Independent verification of the export", "member": "lei-jun", "verifies": "T2",
@@ -212,7 +213,7 @@ TEXTS = {
         ],
         "dispatch": "Fix duplicate rows when an invoice has two tax lines (#415)",
         "store_goal": "Put the new checkout behind a feature flag and roll it out to 5%",
-        "store_subtask": {"id": "S1", "title": "Feature flag and rollout config", "member": "qiu-bojun",
+        "store_subtask": {"id": "S1", "title": "Feature flag and rollout config", "member": "qiu-bojun-1",
                        "description": "Add the checkout_v2 flag at 5% and push the branch for review.",
                        "accept": ["config/flags.yaml has checkout_v2 at 5%"]},
         "ask": {"question": "Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?",
@@ -224,7 +225,7 @@ TEXTS = {
         "hand_goal": "Fix the broken links in the onboarding guide",
         "hand_report": "## Conclusion\nAll 6 broken links in the onboarding guide are fixed, and the link checker finds none left.",
         "hand_subtasks": [
-            {"id": "H1", "title": "Fix broken links", "member": "qiu-bojun", "owns": ["docs/onboarding.md"],
+            {"id": "H1", "title": "Fix broken links", "member": "qiu-bojun-1", "owns": ["docs/onboarding.md"],
              "description": "Find and fix the broken links in docs/onboarding.md.", "accept": ["The link checker reports no broken links"]},
             {"id": "H2", "title": "Verify the links", "member": "lei-jun", "verifies": "H1",
              "description": "Check every link in the guide yourself.", "accept": ["Every link in the guide resolves"]},
@@ -259,6 +260,7 @@ TEXTS = {
     },
     "zh": {
         "language": "zh-Hans",
+        "preset": "产品研发",
         "employees": {},
         "shared_context": "Python 3.12，测试用 pytest。金额一律用 Decimal，不用 float。对外接口有变化时，在 docs/api.md 里补上说明。",
         "old_goal": "修复税额合计的舍入",
@@ -270,13 +272,13 @@ TEXTS = {
                    "- **T3** 求伯君写了接口文档和更新记录。\n"
                    "- **V1** 雷军跑了全部测试，并把一次真实导出和数据库逐行比对。\n"),
         "subtasks": [
-            {"id": "T1", "title": "发票的 CSV 序列化", "member": "qiu-bojun", "owns": ["ledger/export.py", "tests/test_export.py"],
+            {"id": "T1", "title": "发票的 CSV 序列化", "member": "qiu-bojun-1", "owns": ["ledger/export.py", "tests/test_export.py"],
              "description": "新增 ledger/export.py，把发票转成 CSV 行；写成生成器，接口可以直接流式输出。",
              "accept": ["金额保留两位小数并带币种", "含逗号、引号或换行的字段正确转义"]},
-            {"id": "T2", "title": "GET /invoices/export 接口", "member": "qiu-bojun", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
+            {"id": "T2", "title": "GET /invoices/export 接口", "member": "qiu-bojun-1", "deps": ["T1"], "owns": ["ledger/api.py", "tests/test_api.py"],
              "description": "按日期范围通过 HTTP 导出发票。流式输出；范围过大时拒绝。",
              "accept": ["逐行输出，不在内存里拼出整个文件", "超过 10,000 行的范围返回 422"]},
-            {"id": "T3", "title": "接口文档和更新记录", "member": "qiu-bojun", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
+            {"id": "T3", "title": "接口文档和更新记录", "member": "qiu-bojun-1", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
              "description": "在 docs/api.md 里写明新接口，并在更新记录里加一条。",
              "accept": ["docs/api.md 写明参数、各列和 422 错误", "CHANGELOG.md 的 Unreleased 下有一条记录"]},
             {"id": "V1", "title": "独立验证导出", "member": "lei-jun", "verifies": "T2",
@@ -325,7 +327,7 @@ TEXTS = {
         ],
         "dispatch": "修复一张发票有两行税时导出重复行（#415）",
         "store_goal": "把新结账页放到功能开关后面，先放量 5%",
-        "store_subtask": {"id": "S1", "title": "功能开关和放量配置", "member": "qiu-bojun",
+        "store_subtask": {"id": "S1", "title": "功能开关和放量配置", "member": "qiu-bojun-1",
                        "description": "加上 checkout_v2 开关，放量 5%，推送分支等待评审。",
                        "accept": ["config/flags.yaml 里 checkout_v2 是 5%"]},
         "ask": {"question": "导出每次最多 10,000 行。保留这个上限，还是给更大的范围加分页？",
@@ -337,7 +339,7 @@ TEXTS = {
         "hand_goal": "修好入职指南里的失效链接",
         "hand_report": "## 结论\n入职指南里 6 个失效链接都修好了，链接检查没有再报错。",
         "hand_subtasks": [
-            {"id": "H1", "title": "修复失效链接", "member": "qiu-bojun", "owns": ["docs/onboarding.md"],
+            {"id": "H1", "title": "修复失效链接", "member": "qiu-bojun-1", "owns": ["docs/onboarding.md"],
              "description": "找出并修好 docs/onboarding.md 里的失效链接。", "accept": ["链接检查不再报失效链接"]},
             {"id": "H2", "title": "验证链接", "member": "lei-jun", "verifies": "H1",
              "description": "自己把指南里的每个链接检查一遍。", "accept": ["指南里的每个链接都能打开"]},
@@ -485,14 +487,15 @@ class Stage:
             if rid in t["employees"]:
                 r["name"], r["duty"] = t["employees"][rid]
             self.api("POST", "/api/setup/employees", r)
-        members = [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]
-        for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
-                                            ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
-                                            ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):
+        lead = {"employee": "zhang-yiming"}
+        self.api("POST", "/api/setup/presets", {"id": "dev", "name": t["preset"], "lead": lead,
+                                                "seats": [lead, {"employee": "qiu-bojun", "clones": 2}, {"employee": "lei-jun"}]})
+        for name, files, shared_context, who in (("ledger", LEDGER_FILES, t["shared_context"], {"preset": "dev"}),
+                                                 ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, "", {"preset": "dev"}),
+                                                 ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "", {"agent": "claude"})):
             # The pictures show the memories the demo keeps, not a first consolidation from the commits.
-            self.api("POST", "/api/setup/teams", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
-                                                  "lead": "zhang-yiming", "sharedContext": shared_context, "members": members,
-                                                  "readCommits": False})
+            self.api("POST", "/api/setup/projects", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
+                                                     "who": who, "sharedContext": shared_context, "readCommits": False})
 
     def api(self, method, path, body=None, timeout=30):
         return http(self.addr, method, path, body, timeout)
@@ -500,8 +503,8 @@ class Stage:
     def events(self, run):
         return self.api("GET", f"/api/runs/{run}")["events"]
 
-    def start(self, team, goal):
-        run = self.api("POST", "/api/runs", {"goal": goal, "team": team})["id"]
+    def start(self, project, goal):
+        run = self.api("POST", "/api/start", {"text": goal, "project": project, "who": {"preset": "dev"}})["id"]
         self.fake.wait_call("goal " + goal, 90)
         return run
 
@@ -539,9 +542,9 @@ class Stage:
 
     def loops(self):
         """Two Loops in the ledger team; the first has dispatched a run that is at work."""
-        tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
         for i, (name, prompt, cron, _) in enumerate(self.t["loops"]):
-            made = self.api("POST", "/api/teams/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron, "tz": tz}, "wakeNow": True})
+            made = self.api("POST", "/api/projects/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron}, "wakeNow": True,
+                                                                   "by": {"employee": "zhang-yiming"}, "to": {"preset": "dev"}})
             if i == 0:
                 self.lead(made["solo"], "dispatch", {"goal": self.t["dispatch"], "key": "github:acme/ledger#415", "source_url": "https://github.com/acme/ledger/issues/415"})
 
