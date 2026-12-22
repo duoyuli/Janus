@@ -535,14 +535,13 @@ pub struct Button {
 }
 
 /// What a conversation's composer shows: the session's state in a pill, its buttons, its
-/// placeholder (`keys`: the client adds how to paste and send), and whether it takes a message.
+/// placeholder, and whether it takes a message.
 #[derive(Clone, Debug, Serialize)]
 pub struct Mode {
     pub state: String,
     pub tone: Tone,
     pub buttons: Vec<Button>,
     pub placeholder: String,
-    pub keys: bool,
     pub enabled: bool,
 }
 
@@ -557,12 +556,11 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
     };
     let send = |zh: &str, en: &str| b(Act::Message, zh, en, true, false);
     let agent = || l.pick("发消息给 Agent", "Message the Agent").to_string();
-    let m = |state: &str, tone, buttons, placeholder: String, keys, enabled| Mode {
+    let m = |state: &str, tone, buttons, placeholder: String, enabled| Mode {
         state: state.into(),
         tone,
         buttons,
         placeholder,
-        keys,
         enabled,
     };
     let here = f.open && live;
@@ -572,7 +570,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             "整理只有一轮；要再整理，在项目页点「现在整理」",
             "A consolidation is one turn; to consolidate again, click Consolidate Now on the project page",
         );
-        return m(l.pick("整理结束", "Consolidation finished"), Tone::Gray, vec![], ph.into(), false, false);
+        return m(l.pick("整理结束", "Consolidation finished"), Tone::Gray, vec![], ph.into(), false);
     }
     match c {
         Composer::Replay => m(
@@ -580,7 +578,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             Tone::Gray,
             vec![],
             l.pick("回放中只能看，回到实时再发消息", "Replay is read-only. Go live to send messages.").into(),
-            false,
             false,
         ),
         Composer::Human if f.idle => m(
@@ -593,7 +590,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             ],
             agent(),
             true,
-            true,
         ),
         Composer::Human => m(
             l.pick("人工接管 · 正在处理", "Manual control · Working"),
@@ -605,7 +601,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             ],
             agent(),
             true,
-            true,
         ),
         // A chat at work: a model may think for minutes before it writes anything; it can only
         // be stopped or added to.
@@ -615,7 +610,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             vec![b(Act::Interrupt, "停止这一轮", "Stop This Turn", false, true), send("插话", "Steer")],
             l.pick("补充或更正，会插入正在进行的这一轮", "Add or correct something; it joins the turn in progress")
                 .into(),
-            false,
             true,
         ),
         Composer::Managed => m(
@@ -627,7 +621,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
                 send("插话", "Steer"),
             ],
             agent(),
-            true,
             true,
         ),
         Composer::Interrupted => m(
@@ -642,7 +635,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
                 "Add details or just say “continue” to pick up where it stopped",
             )
             .into(),
-            false,
             true,
         ),
         // A chat waits for the next message; one whose session is gone reopens with it.
@@ -653,12 +645,12 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
                 (false, true) => l.pick("等你回话", "Waiting for You"),
                 (false, false) => l.pick("会话已结束", "Session Ended"),
             };
-            let (ph, keys) = if here {
-                (tr!(l, "发消息给 {name}", "Message {name}"), true)
+            let ph = if here {
+                tr!(l, "发消息给 {name}", "Message {name}")
             } else {
-                (tr!(l, "发送后重新打开和 {name} 的会话", "Sending reopens the session with {name}"), false)
+                tr!(l, "发送后重新打开和 {name} 的会话", "Sending reopens the session with {name}")
             };
-            m(state, Tone::Gray, vec![send("发送", "Send")], ph, keys, true)
+            m(state, Tone::Gray, vec![send("发送", "Send")], ph, true)
         }
         // The first goal is done; the same session now takes ordinary prompts, and a slash
         // command starts a new goal. A run no longer held reopens its session with the message.
@@ -672,7 +664,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
                 l.pick("写下接下来做什么，发送后恢复负责人会话", "Say what’s next to reopen the lead’s session")
             }
             .into(),
-            false,
             true,
         ),
         Composer::Leave => m(
@@ -680,7 +671,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             Tone::Gray,
             vec![send("留言", "Leave Message")],
             l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session").into(),
-            false,
             true,
         ),
         Composer::Ended => m(
@@ -688,7 +678,6 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             Tone::Gray,
             vec![],
             if live { l.pick("会话已结束", "Session Ended") } else { l.pick("只读查看", "Read-only") }.into(),
-            false,
             false,
         ),
     }

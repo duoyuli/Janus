@@ -13,9 +13,6 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageWords {
-    /// Some session reported usage (tokens, a context snapshot or a cost): only then is there a
-    /// ledger to open.
-    pub has_usage: bool,
     /// The run card's line after the subtasks' progress, item by item: tokens as compactly
     /// reported, cost, wall-clock time (always) and the context ratio. Joined with 「 · 」.
     pub card: Vec<String>,
@@ -55,7 +52,6 @@ pub struct Detail {
 pub fn words(ledger: &Ledger, lang: Lang) -> UsageWords {
     let l = lang;
     let run = &ledger.run;
-    let has_usage = ledger.sessions.iter().any(|s| s.turns > 0 || s.context.reports > 0 || !s.cost.is_empty());
     let (items, elapsed) = card(run, true, l);
     let (voice, _) = card(run, false, l);
     let reminders = (!ledger.reminders.is_empty()).then(|| {
@@ -79,7 +75,6 @@ pub fn words(ledger: &Ledger, lang: Lang) -> UsageWords {
     ));
     let n = run.sessions;
     UsageWords {
-        has_usage,
         card: items,
         voice,
         elapsed,
@@ -708,7 +703,6 @@ mod tests {
     #[test]
     fn an_empty_ledger_says_what_is_missing_and_still_has_its_time() {
         let w = words(&super::super::ledger(&[]), Lang::Zh);
-        assert!(!w.has_usage);
         assert_eq!(w.card, vec!["耗时 没有时长记录".to_string()]);
         assert_eq!(w.elapsed, 0);
         assert_eq!(w.rows.last().map(|r| r.value.as_str()), Some("负责人 未上报 · 协作者 未上报"));

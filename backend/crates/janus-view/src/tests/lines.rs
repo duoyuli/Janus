@@ -609,7 +609,7 @@ fn composers_offer_what_the_session_takes() {
     let m = &chat.sessions["member:lead"].mode;
     assert_eq!(m.state, "等你回话");
     assert_eq!(m.buttons.iter().map(|b| b.act).collect::<Vec<_>>(), [Act::Message]);
-    assert!(m.enabled && m.keys);
+    assert!(m.enabled);
 
     let subtask = goal_run().view();
     let m = &subtask.sessions["subtask:T1"].mode;
