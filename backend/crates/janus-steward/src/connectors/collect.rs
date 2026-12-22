@@ -15,7 +15,6 @@
 //! connecting runs it once and keeps nothing.
 
 use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};
-use crate::Steward;
 use crate::agent::prompts;
 use crate::agent::tools::tool;
 use crate::agent::work::{Task, Wake};
@@ -23,6 +22,7 @@ use crate::sources::Pace;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, CollectedLog};
 use crate::store::{Item, Skipped};
+use crate::{Source, Steward};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -460,7 +460,23 @@ impl Steward {
         (reading, woke)
     }
 
-    /// Collect the accounts that are due at `pace` (`connector_due`; only
+    /// The connected accounts that are due at `pace` (`connector_due`; only source `only` when
+    /// given), signed in: one signed out has nothing to be reached with until the person signs in
+    /// again.
+    pub(crate) fn accounts_due(&self, only: Option<&str>, pace: Pace) -> Result<Vec<(Source, Connector)>> {
+        let mut due = self.connector_sources()?;
+        due.retain(|(s, c)| {
+            s.enabled
+                && c.uses == Use::Collect
+                && c.way != Way::Apple
+                && only.is_none_or(|o| o == s.id)
+                && self.connector_due(&s.id, c, pace)
+                && self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()))
+        });
+        Ok(due)
+    }
+
+    /// Collect the accounts that are due at `pace` (`accounts_due`; only
     /// source `only` when given) in one run of the collection agent, and keep what it kept and
     /// left. Each account's outcome comes back: how many items are new or changed, or what went
     /// wrong reaching it or running the agent. None are collected while the steward is not set
@@ -478,17 +494,7 @@ impl Steward {
         let l = self.k.language();
         let mut held = vec![];
         let mut due = vec![];
-        for (s, c) in self.connector_sources()? {
-            if !s.enabled
-                || c.uses != Use::Collect
-                || c.way == Way::Apple
-                || only.is_some_and(|o| o != s.id)
-                || !self.connector_due(&s.id, &c, pace)
-                // Signed out: nothing to reach it with, until the person signs in again.
-                || !self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()))
-            {
-                continue;
-            }
+        for (s, c) in self.accounts_due(only, pace)? {
             if let Some(b) = self.state.sources.try_hold(&s.id) {
                 held.push(b);
                 due.push((s, c));

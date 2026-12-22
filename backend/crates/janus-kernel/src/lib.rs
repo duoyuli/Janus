@@ -2,18 +2,21 @@
 //! queries on it (`records`), what every part reads about where Janus lives and how it runs
 //! (`Config`), the broadcasts of each new event, of what the app lists (`Change`) and of what
 //! sessions are writing, the bus that tells the parts what happened (`told`), and the person's
-//! app-wide choices (`prefs`, served by `api`), the files built into Janus (`assets`), and what every part's HTTP
+//! app-wide choices (`prefs`, served by `api`), what Janus does on its own, a few at a time (`auto`)
+//! and when each is due (`when`), the files built into Janus (`assets`), and what every part's HTTP
 //! routes share (`http`). The service builds one at start, handing it the files, and registers the
 //! listeners once (`Kernel::listen`); nothing here names a part above it.
 
 pub mod api;
 pub mod assets;
+pub mod auto;
 pub mod http;
 pub mod prefs;
 pub mod records;
 pub mod stream;
 pub mod testkit;
 pub mod told;
+pub mod when;
 
 use assets::Assets;
 use janus_model::record::LogOwner;
@@ -57,6 +60,10 @@ pub struct Kernel {
     pub live: broadcast::Sender<Live>,
     /// The files built into Janus, handed in by the service.
     pub assets: &'static Assets,
+    /// What Janus does on its own, a few at a time.
+    pub auto: auto::Auto,
+    /// When the person last opened Janus, which what is due goes by.
+    pub opening: when::Opening,
     bus: told::Bus,
 }
 
@@ -67,7 +74,17 @@ impl Kernel {
         let (events, _) = broadcast::channel(4096);
         let (changes, _) = broadcast::channel(1024);
         let (live, _) = broadcast::channel(1024);
-        Arc::new(Kernel { db, cfg, events, changes, live, assets, bus: Default::default() })
+        Arc::new(Kernel {
+            db,
+            cfg,
+            events,
+            changes,
+            live,
+            assets,
+            auto: Default::default(),
+            opening: Default::default(),
+            bus: Default::default(),
+        })
     }
 }
 

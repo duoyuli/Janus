@@ -80,11 +80,13 @@ impl Steward {
         Ok(!done_today && !failed)
     }
 
-    /// The minute's check found the brief due: ask for it, and let the answer come on its own.
+    /// The minute's check found the brief due: ask for it, and let the answer come on its own,
+    /// holding its `place` among what Janus does on its own till then.
     // @project-doc docs/domains/20261202-steward.md#briefs
-    pub(super) fn ask_brief(self: &Arc<Self>) -> Result<()> {
+    pub(super) fn ask_brief(self: &Arc<Self>, place: Option<janus_kernel::auto::Place>) -> Result<()> {
         if let Some(asked) = self.brief_asked()? {
             tokio::spawn(async move {
+                let _place = place;
                 janus_base::config::logged(asked.answer().await.map(drop), "brief not written");
             });
         }

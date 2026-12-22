@@ -4,6 +4,10 @@
 //! the follow-ups due go on), and two looks never read the same items at once: each reads from
 //! where the one before it ended. A job queued already, or under way, is not queued twice.
 //!
+//! What the person asked for goes first and at once. What the minute's check queued waits for its
+//! place among all Janus does on its own (`janus_kernel::auto`), and is looked at again when it
+//! has it: the person may have had it done meanwhile.
+//!
 //! Withdrawing the consent or forgetting the steward stops it (`stop_back`): what is queued goes,
 //! the wake under way is stopped, and a job that ends after it writes nothing more.
 
@@ -11,6 +15,7 @@ use crate::Steward;
 use crate::agent::work::{Task, Wake};
 use crate::held::{Flag, Raised};
 use anyhow::Result;
+use janus_kernel::auto::{Place, Side, Work};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -32,10 +37,37 @@ pub(crate) enum BackJob {
     Organize { folder: Option<String> },
 }
 
+impl BackJob {
+    /// What it is of all Janus does on its own; none when it calls no model.
+    fn work(&self) -> Option<Work> {
+        match self {
+            BackJob::Merge => Some(Work::Merge),
+            BackJob::FoldCopies => None,
+            BackJob::Brief => Some(Work::Brief),
+            BackJob::Revisit { .. } => Some(Work::Revisit),
+            BackJob::Organize { .. } => Some(Work::Organize),
+        }
+    }
+}
+
+/// A job queued, and who asked for it.
+struct Queued {
+    job: BackJob,
+    by_person: bool,
+}
+
+/// A job about to be done, with its place when it is Janus's own.
+struct Ready {
+    job: BackJob,
+    place: Option<Place>,
+}
+
 /// The background's queue and the task doing it.
 #[derive(Default)]
 pub(crate) struct Back {
-    queue: Mutex<VecDeque<BackJob>>,
+    queue: Mutex<VecDeque<Queued>>,
+    /// Told when the queue changes: a job waiting for its place may have to let another go first.
+    changed: tokio::sync::Notify,
     /// The job under way.
     current: Mutex<Option<BackJob>>,
     /// Raised while a task does the queue.
@@ -47,17 +79,37 @@ pub(crate) struct Back {
 }
 
 impl Steward {
-    /// Queue `job` for the background, unless it is queued or under way already.
+    /// Queue `job` for the background, as the minute's check does, unless it is queued or under
+    /// way already.
     // @project-doc docs/domains/20261202-steward.md#wakes
     pub(crate) fn queue_back(self: &Arc<Self>, job: BackJob) {
+        self.queue_for(job, false);
+    }
+
+    /// Queue `job` as the person asks for it: after the job under way, before what the minute's
+    /// check queued, and without waiting for a place.
+    pub(crate) fn queue_back_now(self: &Arc<Self>, job: BackJob) {
+        self.queue_for(job, true);
+    }
+
+    fn queue_for(self: &Arc<Self>, job: BackJob, by_person: bool) {
         {
             let back = &self.state.back;
             let mut queue = back.queue.lock().unwrap();
-            if queue.contains(&job) || back.current.lock().unwrap().as_ref() == Some(&job) {
+            let queued = queue.iter().position(|q| q.job == job);
+            if back.current.lock().unwrap().as_ref() == Some(&job)
+                || queued.is_some_and(|at| !by_person || queue[at].by_person)
+            {
                 return;
             }
-            queue.push_back(job);
+            // Queued by the minute's check, and now the person wants it: it is theirs.
+            if let Some(at) = queued {
+                queue.remove(at);
+            }
+            let at = if by_person { queue.iter().take_while(|q| q.by_person).count() } else { queue.len() };
+            queue.insert(at, Queued { job, by_person });
         }
+        self.state.back.changed.notify_waiters();
         self.run_back_if_idle();
     }
 
@@ -72,13 +124,7 @@ impl Steward {
     /// panicked lets go too, and the next job queued starts the queue again.
     async fn run_back(self: Arc<Self>, running: Raised) {
         loop {
-            let job = {
-                let back = &self.state.back;
-                let job = back.queue.lock().unwrap().pop_front();
-                *back.current.lock().unwrap() = job.clone();
-                job
-            };
-            let Some(job) = job else {
+            let Some(ready) = self.next_back().await else {
                 drop(running);
                 if !self.state.back.queue.lock().unwrap().is_empty() {
                     self.run_back_if_idle();
@@ -89,14 +135,61 @@ impl Steward {
                 let app = self.clone();
                 Raised::on_drop(move || *app.state.back.current.lock().unwrap() = None)
             };
-            janus_base::config::logged(self.back_job(job).await, "steward background job failed");
+            janus_base::config::logged(self.back_job(ready).await, "steward background job failed");
             drop(done);
         }
     }
 
-    async fn back_job(self: &Arc<Self>, job: BackJob) -> Result<()> {
+    /// The first job of the queue, once it may be done; it is under way from then on. None when
+    /// nothing is queued.
+    async fn next_back(&self) -> Option<Ready> {
+        let back = &self.state.back;
+        loop {
+            let changed = back.changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            let (job, work) = {
+                let queue = back.queue.lock().unwrap();
+                let first = queue.front()?;
+                (first.job.clone(), first.job.work().filter(|_| !first.by_person))
+            };
+            let place = match work {
+                None => None,
+                Some(work) => {
+                    let Some(waiting) = self.k.queue_auto(work) else {
+                        // Its last one is not over yet (a brief being answered): the minute's
+                        // check asks for it again if it is still due then.
+                        self.state.back.queue.lock().unwrap().pop_front_if(|q| q.job == job);
+                        continue;
+                    };
+                    tokio::select! {
+                        place = waiting.turn() => match place {
+                            Some(place) => Some(place),
+                            // Withdrawn; what withdrew it empties the queue too.
+                            None => {
+                                back.queue.lock().unwrap().pop_front_if(|q| q.job == job);
+                                continue;
+                            }
+                        },
+                        () = &mut changed => continue,
+                    }
+                }
+            };
+            let mut queue = back.queue.lock().unwrap();
+            if queue.pop_front_if(|q| q.job == job).is_none() {
+                // The queue changed as its turn came.
+                continue;
+            }
+            *back.current.lock().unwrap() = Some(job.clone());
+            return Some(Ready { job, place });
+        }
+    }
+
+    async fn back_job(self: &Arc<Self>, Ready { job, place }: Ready) -> Result<()> {
         // Queued before the person withdrew their consent, or before the model was taken away.
-        if self.steward_set_up().is_err() {
+        let Ok(s) = self.steward_set_up() else { return Ok(()) };
+        // Janus's own waited for its place, and may be done by now.
+        if place.is_some() && !self.still_due(&job, &s)? {
             return Ok(());
         }
         match job {
@@ -110,10 +203,21 @@ impl Steward {
                 // The brief reads what the look made of what came in; a look that fails holds it
                 // back no longer than this once.
                 janus_base::config::logged(self.organize_since_last(None).await, "organize before the brief");
-                self.ask_brief()
+                // Its place is kept until the brief is written.
+                self.ask_brief(place)
             }
             BackJob::Revisit { since } => self.steward_revisit(since).await,
             BackJob::Organize { folder } => self.organize_since_last(folder).await,
+        }
+    }
+
+    /// Whether `job`, which the minute's check queued, is still to be done.
+    fn still_due(&self, job: &BackJob, s: &crate::Settings) -> Result<bool> {
+        match job {
+            BackJob::Merge => Ok(self.merge_due()),
+            BackJob::Brief => self.brief_due(s),
+            BackJob::Organize { .. } => Ok(self.next_look(s)?.is_none_or(|at| at <= janus_base::util::now_ms())),
+            BackJob::FoldCopies | BackJob::Revisit { .. } => Ok(true),
         }
     }
 
@@ -122,10 +226,13 @@ impl Steward {
         self.state.back.queue.lock().unwrap().is_empty() && !self.state.back.running.is_up()
     }
 
-    /// Stop the background: the consent was withdrawn, or everything forgotten.
+    /// Stop the background: the consent was withdrawn, or everything forgotten. What waits for a
+    /// place leaves the line.
     pub(crate) fn stop_back(&self) {
         let back = &self.state.back;
         back.queue.lock().unwrap().clear();
+        self.k.auto.withdraw(|w| w.side() == Side::Steward);
+        back.changed.notify_waiters();
         back.era.fetch_add(1, SeqCst);
         back.stop.notify_waiters();
     }

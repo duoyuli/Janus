@@ -17,6 +17,7 @@ use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
 use janus_kernel::Change;
+use janus_kernel::auto::{Place, Work};
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_kernel::told::Happened;
@@ -97,11 +98,23 @@ pub struct LoopClock {
 pub(crate) struct Timer {
     /// When it wakes by itself next, and why.
     next: Option<Clocked>,
+    /// Why it is to wake, while that waits for its place among what Janus does on its own
+    /// (`janus_kernel::auto`).
+    waiting: Option<WakeReason>,
     /// The wake in progress, from the moment it is taken until its turn has settled.
     pub(crate) wake: Option<Wake>,
+    /// The place of a wake the person did not ask for, until it ends or waits on them.
+    place: Option<Place>,
     /// A wake that came while it was awake: it wakes again once that wake ends (more are merged,
     /// `WakeReason::merge`).
     pending: Option<WakeReason>,
+}
+
+impl Timer {
+    /// Let the wake in progress go, and its place with it.
+    fn free(&mut self) {
+        (self.wake, self.place) = (None, None);
+    }
 }
 
 /// A time the Loop asked for (`next_wake`) that has not come yet.
@@ -178,6 +191,11 @@ impl Solos {
         self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| t.next).map(|(at, _)| at)
     }
 
+    /// Whether a wake of Loop `def` waits for its place.
+    fn loop_waiting(&self, def: &LoopDef) -> bool {
+        self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.waiting.is_some())
+    }
+
     /// Whether a wake of Loop `def` is under way, paused or not.
     fn loop_at_work(&self, def: &LoopDef) -> bool {
         self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some())
@@ -228,6 +246,7 @@ impl Solos {
         view["day"] = json!(self.loop_day(def, next)?);
         view["status"] = json!({
             "phase": phase.as_str(),
+            "waiting": self.loop_waiting(def),
             "nextWakeAt": next.map(|n| n.0),
             "nextWakeReason": next.map(|n| n.1),
             "nextWakeWhy": asked,
@@ -328,6 +347,8 @@ impl Solos {
         self.k.db.set_solo_title(&def.solo, &def.title())?;
         self.k.tell(Happened::Relisted(&def.solo));
         if schedule_changed && def.state == LoopState::Active {
+            // A time of the old schedule that came and still waits for its place is gone with it.
+            self.withdraw_wake(id, |why| matches!(why, WakeReason::Timer | WakeReason::Chosen));
             let kept = self.loops.timers.lock().unwrap().get(id).and_then(asked);
             self.set_timer(&def, next_wake(&def, now_ms(), kept, &self.k.time_zone()));
         }
@@ -353,8 +374,20 @@ impl Solos {
             ),
             "recording a Loop's pause",
         );
+        if pause {
+            self.withdraw_wake(id, |_| true);
+        }
         self.set_timer(&def, next_wake(&def, now_ms(), None, &self.k.time_zone()));
         self.loop_view(&def)
+    }
+
+    /// Take Loop `id`'s wake that waits for its place out of the line, when `which` picks why it
+    /// was to wake.
+    fn withdraw_wake(&self, id: &str, which: impl Fn(WakeReason) -> bool) {
+        let mut timers = self.loops.timers.lock().unwrap();
+        let Some(t) = timers.get_mut(id).filter(|t| t.waiting.is_some_and(which)) else { return };
+        t.waiting = None;
+        self.k.auto.withdraw(|w| matches!(w, Work::LoopWake { id: of, .. } if of == id));
     }
 
     /// Delete a Loop with its session and everything recorded there. The runs it dispatched stay:
@@ -362,6 +395,7 @@ impl Solos {
     /// is gone, so a delete that failed half way can be tried again.
     pub async fn delete_loop(self: &Arc<Self>, id: &str) -> Result<()> {
         let def = self.loop_def(id)?;
+        self.withdraw_wake(id, |_| true);
         self.loops.timers.lock().unwrap().remove(id);
         self.drop_loop_worktree(&def).await?;
         match self.delete_solo(&def.solo).await {
@@ -407,7 +441,8 @@ impl Solos {
             let mut timers = self.loops.timers.lock().unwrap();
             let t = timers.entry(def.id.clone()).or_default();
             let next = next(asked(t));
-            (t.wake, t.next) = (None, next);
+            t.free();
+            t.next = next;
             let pending = t.pending.take();
             janus_base::config::logged(
                 self.sessions.note(&self.registry, &def.solo, said),
@@ -435,17 +470,18 @@ impl Solos {
     }
 
     /// Work out every active Loop's next wake again, as when Janus's time zone changes: a time it
-    /// asked for stays; one awake gets its next time when this wake ends, from the new zone too.
+    /// asked for stays; one awake gets its next time when this wake ends, from the new zone too, and
+    /// one waiting for its place when it wakes.
     pub fn reschedule_loops(&self) {
         let Ok(defs) = self.k.db.list::<LoopDef>() else { return };
         let zone = self.k.time_zone();
         for def in defs.into_iter().filter(|d| d.state == LoopState::Active) {
-            let (awake, kept) = {
+            let (busy, kept) = {
                 let timers = self.loops.timers.lock().unwrap();
                 let t = timers.get(&def.id);
-                (t.is_some_and(|t| t.wake.is_some()), t.and_then(asked))
+                (t.is_some_and(|t| t.wake.is_some() || t.waiting.is_some()), t.and_then(asked))
             };
-            if !awake {
+            if !busy {
                 self.set_timer(&def, next_wake(&def, now_ms(), kept, &zone));
             }
         }
@@ -472,27 +508,49 @@ impl Solos {
 
     /// One wake: its session gets one turn with the Loop's prompt, after the turn the person may be
     /// having with it. A wake that comes while it is awake waits for that wake to end, and several
-    /// such are one; a paused Loop only wakes when the person asks or answers. The wake lasts until
+    /// such are one; a paused Loop only wakes when the person asks or answers. One the person did not
+    /// ask for waits for its place among what Janus does on its own first. The wake lasts until
     /// its turn ends (`loop_turn_ended`) or its session does (`loop_session_ended`).
     // @project-doc docs/domains/20261121-loops.md#waking
     pub async fn wake_loop(self: &Arc<Self>, id: &str, reason: WakeReason) -> Result<()> {
-        let def = self.loop_def(id)?;
+        let mut def = self.loop_def(id)?;
         if def.state == LoopState::Paused && !reason.by_person() {
             return Ok(());
         }
+        let place = if reason.by_person() {
+            // The person does not wait, and what waited comes with this wake.
+            self.withdraw_wake(id, |_| true);
+            None
+        } else {
+            let Some(place) = self.wait_for_place(&def, reason).await else { return Ok(()) };
+            // It may have been changed while it waited.
+            def = self.loop_def(id)?;
+            Some(place)
+        };
         let zone = self.k.time_zone();
-        {
+        let reason = {
             let mut timers = self.loops.timers.lock().unwrap();
             let t = timers.entry(id.to_string()).or_default();
+            // Why it wakes, with what came while it waited; nothing when it was paused or its
+            // schedule changed just as its turn came.
+            let reason = match place {
+                Some(_) => match t.waiting.take() {
+                    Some(reason) => reason,
+                    None => return Ok(()),
+                },
+                None => reason,
+            };
             if t.wake.is_some() {
                 t.pending = Some(WakeReason::merge(t.pending, reason));
                 return Ok(());
             }
             t.wake = Some(Wake { reason: Some(reason), ..Wake::default() });
+            t.place = place;
             // Its schedule goes on while it is awake: a time that comes meanwhile wakes it again
             // once this wake ends. A time it asked for stays until it comes.
             t.next = next_wake(&def, now_ms(), asked(t), &zone);
-        }
+            reason
+        };
         self.loops.bell.notify_one();
         let _ = self.k.changes.send(Change::Loop(id.to_string()));
         let woke = async {
@@ -547,6 +605,29 @@ impl Solos {
             return Err(err);
         }
         Ok(())
+    }
+
+    /// Wait for the place of a wake of Loop `def` for `reason` among what Janus does on its own; it
+    /// stays `waiting` until the wake is taken. None when it does not wake for this: it waits
+    /// already or is awake (`reason` is merged with that), or was taken out of the line.
+    async fn wait_for_place(&self, def: &LoopDef, reason: WakeReason) -> Option<Place> {
+        let waiting = {
+            let mut timers = self.loops.timers.lock().unwrap();
+            let t = timers.entry(def.id.clone()).or_default();
+            if t.wake.is_some() {
+                t.pending = Some(WakeReason::merge(t.pending, reason));
+                return None;
+            }
+            if t.waiting.is_some() {
+                t.waiting = Some(WakeReason::merge(t.waiting, reason));
+                return None;
+            }
+            let waiting = self.k.queue_auto(Work::LoopWake { id: def.id.clone(), project: def.project.clone() })?;
+            t.waiting = Some(reason);
+            waiting
+        };
+        let _ = self.k.changes.send(Change::Loop(def.id.clone()));
+        waiting.turn().await
     }
 
     /// Where Loop `def` works for a wake, made ready. In a git repository with commits: its own
@@ -636,7 +717,9 @@ impl Solos {
         Ok(())
     }
 
-    /// Report a stall of the wake's turn the way the lead's is reported, for as long as it lasts.
+    /// Report a stall of the wake's turn the way the lead's is reported, for as long as it lasts. One
+    /// that stands still, waiting on the person or stalled, gives its place among what Janus does on
+    /// its own to the next.
     fn watch_wake(&self, run: &Arc<Solo>, id: &str) {
         let Some(solos) = self.me.upgrade() else { return };
         let (run, id) = (run.clone(), id.to_string());
@@ -647,6 +730,17 @@ impl Solos {
                     return;
                 }
                 solos.sessions.watchdog(&run);
+                let still = run
+                    .hub
+                    .watch
+                    .lock()
+                    .unwrap()
+                    .get(&SessionKey::Lead)
+                    .is_some_and(janus_session::Watch::stands_still);
+                if still {
+                    let place = solos.loops.timers.lock().unwrap().get_mut(&id).and_then(|t| t.place.take());
+                    drop(place);
+                }
             }
         });
     }
@@ -800,7 +894,8 @@ impl Solos {
     }
 
     /// Start the clock of every Loop: each wakes when its last `loop.scheduled` said. One that
-    /// should have woken while the service was down wakes once now, however many times it missed.
+    /// should have woken while the service was down wakes once now, however many times it missed,
+    /// and so does one that something it dispatched came back to and that never woke for it.
     /// A Loop whose project is gone (its deletion stopped halfway) is deleted now, in the background.
     pub fn start_loops(self: &Arc<Self>) -> Result<()> {
         for def in self.k.db.list::<LoopDef>()? {
@@ -824,6 +919,10 @@ impl Solos {
                 None => next_wake(&def, now_ms(), None, &self.k.time_zone()),
             };
             self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
+            let seq = |kind| Ok::<_, anyhow::Error>(self.k.db.latest_event(&def.solo, kind)?.map_or(0, |e| e.seq));
+            if seq(EventKind::LoopDispatchEnded)? > seq(EventKind::LoopWoke)? {
+                self.wake_loop_later(&def.id, WakeReason::Dispatch);
+            }
         }
         let solos = self.clone();
         tokio::spawn(async move {

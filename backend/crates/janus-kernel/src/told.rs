@@ -44,6 +44,9 @@ pub enum Happened<'a> {
     SeatWanted,
     /// The person chose another time zone.
     TimeZoneChanged,
+    /// The person opened Janus again: the Mac slept and stays awake now (`when`). Starting Janus
+    /// opens it too, before anyone listens.
+    Opened,
 }
 
 /// A part that acts on what happened elsewhere. It holds what it acts with itself (the service it

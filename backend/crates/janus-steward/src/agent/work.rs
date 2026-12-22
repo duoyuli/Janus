@@ -604,11 +604,11 @@ impl Steward {
     }
 
     /// Organize what came in now, with folder source `folder`'s tidy plan when there is one. It
-    /// is queued for the background, after the job under way, and the page follows it through the
+    /// is queued for the background, right after the job under way, and the page follows it through the
     /// steward's events: a look can take longer than a request waits.
     fn organize_now(self: &Arc<Self>, folder: Option<String>) -> Result<Value> {
         self.steward_set_up()?;
-        self.queue_back(super::back::BackJob::Organize { folder });
+        self.queue_back_now(super::back::BackJob::Organize { folder });
         Ok(json!({ "ok": true }))
     }
 
@@ -795,15 +795,24 @@ impl Steward {
     }
 
     /// Collect the sources of `kinds`, while the steward is set up: notifications every minute,
-    /// the others at their pace, each connector once it is due. Notifications' words past their 30 days are cleared first, set
-    /// up or not.
+    /// the others at their pace, each connector once it is due. The accounts a model reads wait
+    /// for their place among what Janus does on its own; what is read by fixed rules does not.
+    /// Notifications' words past their 30 days are cleared first, set up or not.
     pub async fn steward_collect_tick(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<()> {
         if kinds.contains(&SourceKind::Notifications) {
             self.expire_steward_notifications()?;
         }
         let s = self.steward_settings()?;
-        if self.steward_ready(&s) {
-            self.collect_steward(kinds, Pace::WhenDue).await?;
+        if !self.steward_ready(&s) {
+            return Ok(());
+        }
+        self.collect_by_rules(kinds, Pace::WhenDue).await?;
+        if kinds.contains(&SourceKind::Connector)
+            && !self.accounts_due(None, Pace::WhenDue)?.is_empty()
+            && let Some(waiting) = self.k.queue_auto(janus_kernel::auto::Work::Collect)
+            && let Some(_place) = waiting.turn().await
+        {
+            self.collect_and_note_accounts(Pace::WhenDue).await?;
         }
         Ok(())
     }

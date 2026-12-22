@@ -15,6 +15,7 @@
 - [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器的资源模型、内容存储、凭据、Git 来源与更新、Run 的资源包，以及会话怎样只经 Skill 路由和 MCP 路由拿到全部资源。阅读时机：修改 `backend/crates/janus-library/src/`、`members_for` 中的资源、会话的 `_meta` 和 `mcpServers`，或应用的资源库页面和数字员工的资源选择。
 - [Artifacts](20261209-artifacts.md)：Agent 用 `publish_artifact` 交给用户的 HTML 页面：谁能发布、版本怎样存（不可变、在哪一版上改、文件随调用传或从工作目录读）、两个工具、对话里的卡片、浏览器里的外壳（评论、表单、`window.janus`），以及评论和表单怎样回到发布的会话。阅读时机：修改 `janus-library` 的 `artifacts/`、`janus-session` 的 `artifact_tool/`、`backend/src/api/artifacts.rs`、`janus-assets/artifact_frame/`、`artifact.published`，或应用的 Artifact 卡片。
 - [Janus 的时区](20261202-time_zone.md)：设置 › 通用里选的时区（默认跟随系统），值班按时间表开工、管家写简报、界面上的时刻都按它；换时区时值班重排下次开工。阅读时机：修改 `prefs.rs` 的时区、`schedule.rs`、`text::Clock`，或任何按钟点算时间的地方。
+- [Janus 自己做的事](20261222-on_its_own.md)：没人当场要求、会用模型或启动 Agent 的事（管家的归纳、简报、回看、收集账号，项目记忆的整理，值班到点开工）共用一个池子，一次最多 2 件；到点没做成的，下次打开 Janus 或 Mac 醒来时补一次。阅读时机：修改 `janus-kernel` 的 `auto.rs`、`when.rs`，或新增一件 Janus 自己到点就做的事。
 
 ### 任务与协作
 

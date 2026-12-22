@@ -132,7 +132,7 @@ pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Option<String> {
 /// `scheduleText` (its schedule in words, or that it wakes only when called), `scheduleShape`
 /// (the form's shape of its cron expression; `null` without a schedule), `pill` (its state:
 /// working, paused, error or idle), `wakesAt` (when it wakes next, while it sleeps) and `wakes`
-/// (that time in words, 「明天 09:00 开工」), and `asked` (the time it asked for itself and why,
+/// (that time in words, 「明天 09:00 开工」, or that it waits its turn), and `asked` (the time it asked for itself and why,
 /// when that is what wakes it next, with `text`). Times are written by `clock`, in Janus's time zone.
 // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
@@ -165,7 +165,12 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     view["scheduleShape"] = json!(cron);
     view["pill"] = json!({ "text": text, "tone": tone });
     view["wakesAt"] = json!(wakes_at);
-    view["wakes"] = json!(when.as_ref().map(|w| tr!(l, "{w} 开工", "wakes {w}")));
+    // Its time came, and it waits for what Janus does on its own before it.
+    let in_line = phase == Some(LoopPhase::Sleeping) && s["waiting"] == true;
+    view["wakes"] = json!(match &when {
+        _ if in_line => Some(l.pick("排队中，轮到就开工", "waiting its turn").to_string()),
+        w => w.as_ref().map(|w| tr!(l, "{w} 开工", "wakes {w}")),
+    });
     view["asked"] = json!(asked);
     // A wake asked for while it works only queues another: 「现在开工」 waits for it to rest.
     view["canWake"] = json!(phase != Some(LoopPhase::Awake));
@@ -227,6 +232,8 @@ mod tests {
             "wakes Today at 18:00",
             "the zone given, not the system's"
         );
+        let in_line = json!({ "schedule": null, "status": { "phase": "sleeping", "waiting": true } });
+        assert_eq!(shown(in_line, Lang::Zh, &clock)["wakes"], "排队中，轮到就开工");
         let paused =
             shown(json!({ "schedule": null, "status": { "phase": "paused", "nextWakeAt": 5 } }), Lang::En, &clock);
         assert_eq!(paused["scheduleText"], "Only when you call it");

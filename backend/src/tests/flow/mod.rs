@@ -36,6 +36,7 @@ use harness::*;
 
 mod actions;
 mod artifacts;
+mod auto;
 mod board_rules;
 mod chats;
 mod collaboration;

@@ -550,38 +550,53 @@ impl Steward {
     }
 
     /// Collect every enabled source of `kinds` now, one after the other, and the connected
-    /// accounts in one run of their agent, each connector at `pace`; how each went is kept for the view, which hears of it
-    /// only when something came in or a source's error changed. Nothing is collected before the
-    /// person consented.
+    /// accounts in one run of their agent, each connector at `pace`; how each went is kept for the
+    /// view, which hears of it only when something came in or a source's error changed. Nothing is
+    /// collected before the person consented.
     pub async fn collect_steward(self: &Arc<Self>, kinds: &[SourceKind], pace: Pace) -> Result<Value> {
-        let settings = self.steward_settings()?;
-        if settings.consented_at.is_none() {
-            anyhow::bail!("还没有同意管家读取这些信息");
-        }
-        let mut total = 0;
-        let mut news = false;
-        for source in self.k.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
-            if let Some((n, changed)) = self.collect_and_note(&source.id, pace).await? {
-                total += n;
-                news |= changed;
-            }
-        }
+        let mut total = self.collect_by_rules(kinds, pace).await?;
         if kinds.contains(&SourceKind::Connector) {
-            for (id, result) in self.collect_accounts(None, pace).await? {
-                if let Some((n, changed)) = self.note_collected(&id, result.map(Some))? {
-                    total += n;
-                    news |= changed;
-                }
-            }
-        }
-        if total > 0 || news {
-            self.steward_changed();
+            total += self.collect_and_note_accounts(pace).await?;
         }
         let note = match total {
             0 => tr!(self.k.language(), "没有新内容", "Nothing new"),
             _ => tr!(self.k.language(), "收进 {total} 条新内容", "Collected {total} new items"),
         };
         Ok(json!({ "new": total, "note": note }))
+    }
+
+    /// `collect_steward`'s sources that are read by fixed rules, with no model: how many items are
+    /// new.
+    pub(crate) async fn collect_by_rules(self: &Arc<Self>, kinds: &[SourceKind], pace: Pace) -> Result<usize> {
+        let settings = self.steward_settings()?;
+        if settings.consented_at.is_none() {
+            anyhow::bail!("还没有同意管家读取这些信息");
+        }
+        let mut went = vec![];
+        for source in self.k.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
+            went.extend(self.collect_and_note(&source.id, pace).await?);
+        }
+        Ok(self.tell_collected(&went))
+    }
+
+    /// The connected accounts due at `pace`, collected in one run of their agent and noted: how
+    /// many items are new.
+    pub(crate) async fn collect_and_note_accounts(self: &Arc<Self>, pace: Pace) -> Result<usize> {
+        let mut went = vec![];
+        for (id, result) in self.collect_accounts(None, pace).await? {
+            went.extend(self.note_collected(&id, result.map(Some))?);
+        }
+        Ok(self.tell_collected(&went))
+    }
+
+    /// How many items came in over the sources that `went` (`note_collected`); the page hears of
+    /// it when any did, or when a source shows otherwise.
+    fn tell_collected(&self, went: &[(usize, bool)]) -> usize {
+        let total = went.iter().map(|(n, _)| n).sum();
+        if total > 0 || went.iter().any(|(_, changed)| *changed) {
+            self.steward_changed();
+        }
+        total
     }
 
     /// Collect source `id` once, but a connected account (`collect_accounts` collects those
