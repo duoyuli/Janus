@@ -284,7 +284,7 @@ Agent programs are installed inside `~/.janus`: each download is checked against
 
 Janus is a tool for one person on one machine. Know these limits before you use it on a real project:
 
-- **There is no OS-level sandbox.** Agents work with the real files in your home folder, so `gh`, SSH and other tools work as usual, and they can read and write everything there. Settings › Permissions lists the paths left out for agents, by default other agents' configuration and high-risk credentials. The list only decides where tools look; a full path still reaches them.
+- **There is no OS-level sandbox.** Agents work with the real files in your home folder, so `gh`, SSH and other tools work as usual, and they can read and write everything there. Settings › Permissions lists the paths not shared with agents, by default other agents' configuration and high-risk credentials. The list only decides where tools look; a full path still reaches them.
 - **The service is local.** It listens only on this Mac and lets in only the Janus app and the `janus` command; web pages and other devices are refused.
 - **Artifact pages run scripts.** They run in the browser's sandbox and cannot read Janus's credentials, but they can load external resources and reach the network, the same kind of risk as the agent itself being online.
 - **The Steward sends data out.** What you give it goes to the model API you configured; the goals it hands out (your words and the background it added) go to the models of the agents doing the work; once connected to WeChat, what you say to each other passes through WeChat's servers.

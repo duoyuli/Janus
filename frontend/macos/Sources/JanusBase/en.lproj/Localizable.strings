@@ -193,7 +193,7 @@
 "团队" = "Team";
 "图片 %@" = "Image %@";
 "在 %@ 没有找到 %@ 的配置。" = "Could not find settings for %2$@ at %1$@.";
-"在用户目录里选不带给 Agent 的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示" = "Pick folders or files in your home folder to leave out for agents; select several at once. Hidden items are shown.";
+"在用户目录里选不带给 Agent 的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示" = "Pick folders or files in your home folder not to share with agents; select several at once. Hidden items are shown.";
 "在 Finder 中显示" = "Show in Finder";
 "在 Finder 中显示 Janus" = "Show Janus in Finder";
 "去「系统设置 › 隐私与安全性 › %@」打开 Janus。列表里没有就点 + 添加当前的 Janus.app，回来会自动检测。" = "Turn on Janus in System Settings › Privacy & Security › %@. If it isn't listed, click + and add this Janus.app; Janus checks again when you come back.";
@@ -880,10 +880,10 @@
 "%lld 项" = "%lld items";
 "等空位" = "Waiting for a Seat";
 "你加的" = "Added by you";
-"不带给 Agent 的路径" = "Paths Left Out for Agents";
+"不带给 Agent 的路径" = "Paths Not Shared with Agents";
 "恢复默认" = "Restore Defaults";
 "回到 Janus 默认的清单：常见 Agent 的配置和敏感数据" = "Go back to Janus's own list: common Agents' settings and sensitive data";
-"移除后，这个路径会带给 Agent" = "Once removed, agents get this path";
+"移除后，这个路径会带给 Agent" = "Once removed, this path is shared with agents";
 "试一条命令" = "Try a Command";
 "例如 gh auth status" = "For example, gh auth status";
 "正在试…" = "Trying…";
@@ -892,7 +892,7 @@
 "退出码 %lld" = "Exit Code %lld";
 "没有跑完" = "Did Not Finish";
 "（没有输出）" = "(No output)";
-"选择不带给 Agent 的文件夹或文件" = "Choose folders or files to leave out for agents";
+"选择不带给 Agent 的文件夹或文件" = "Choose folders or files not to share with agents";
 
 /* Project memory: words shared with other pages */
 "删除记忆「%@」？" = "Delete the memory “%@”?";
@@ -1840,8 +1840,8 @@
 "打开仓库" = "Open Repository";
 "还有 %lld 个没导入" = "%lld not imported";
 "导入 %lld 个" = "Import %lld";
-"Agent 和 MCP 服务器能用你终端里的登录和工具，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置或用到敏感数据。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。" = "Agents and MCP servers use the sign-ins and tools of your terminal, and what they change is your real files. These are left out for them, so your own Agent settings don't mix in and sensitive data isn't used. This is not a security boundary: an Agent can still read them by their full path. Changes apply at once.";
-"Janus 自己的数据（~/%@）也不带给 Agent，不能改。" = "Janus's own data (~/%@) is left out too; that can't be changed.";
+"Agent 和 MCP 服务器能用你终端里的登录和工具，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置或用到敏感数据。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。" = "Agents and MCP servers use the sign-ins and tools of your terminal, and what they change is your real files. These are not shared with them, so your own Agent settings don't mix in and sensitive data isn't used. This is not a security boundary: an Agent can still read them by their full path. Changes apply at once.";
+"Janus 自己的数据（~/%@）也不带给 Agent，不能改。" = "Janus's own data (~/%@) is not shared either; that can't be changed.";
 "这台 Mac 上没有" = "Not on this Mac";
 "从清单移除 %@" = "Remove %@ from the list";
 "同一条命令在本机和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。" = "Runs one command on this Mac and in the Agents' environment, to see whether a tool works. Waits up to 20 seconds.";

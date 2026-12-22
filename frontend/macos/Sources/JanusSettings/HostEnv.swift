@@ -1,7 +1,7 @@
 import Foundation
 import JanusBase
 
-/// What of the person's home folder is left out for agents and MCP servers (`GET/PUT /api/host-env`):
+/// What of the person's home folder is not shared with agents and MCP servers (`GET/PUT /api/host-env`):
 /// everything else is linked into their HOME, and a command can be tried both ways (`POST /api/host-env/try`).
 // @project-doc docs/architecture/20261217-macos_settings.md#host_env
 package enum HostEnv {
