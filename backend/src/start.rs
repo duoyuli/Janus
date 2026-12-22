@@ -261,6 +261,18 @@ pub async fn main() -> Result<()> {
         |app| async move { app.agents.sync_prices(false).await.map(drop) },
     );
 
+    // The Mac waking from sleep opens Janus again: what was missed is made up for then.
+    periodic(
+        &app,
+        "sleep not noticed",
+        janus_kernel::when::LOOK_EVERY,
+        janus_kernel::when::LOOK_EVERY,
+        |app| async move {
+            app.k.watch_sleep();
+            Ok(())
+        },
+    );
+
     let addr = app.k.cfg.addr.clone();
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     // Where the `janus` command finds this Janus (`cli::Janus::find`).
@@ -275,8 +287,9 @@ pub async fn main() -> Result<()> {
     app.runs.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
     app.solos.start_loops()?;
-    // A git project with no memories yet gets its first consolidation from its commits.
-    app.solos.first_consolidations();
+    // What was due while Janus was down, or in line when it stopped; a git project with no memories
+    // yet gets its first consolidation from its commits.
+    app.solos.consolidations_due();
     janus_base::config::log(format!(
         "{} · http://{addr}  ·  home {}",
         janus_base::config::VERSION,

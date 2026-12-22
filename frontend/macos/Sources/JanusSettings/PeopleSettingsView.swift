@@ -130,7 +130,7 @@ private struct EmployeeList: View {
                 heading(L.text("已归档")) { EmptyView() }
                 ForEach(archived) { row($0) }
             }
-            if sections.isEmpty && archived.isEmpty { EmptyNote(L.text("没有这样的人。")).padding(9) }
+            if sections.isEmpty && archived.isEmpty { EmptyNote(L.text("没有这样的人。")).padding(.vertical, 9) }
         }
         .alert(L.text("重命名分组"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(L.text("分组名"), text: $newName)
@@ -191,6 +191,8 @@ private struct EmployeeList: View {
         }
         .buttonStyle(.plain)
         .hoverable(Radius.control)
+        // The ground goes a little past the face and the words, which stay on the page's line.
+        .padding(.horizontal, -9)
         .help(employee.duty)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -208,6 +210,7 @@ private struct EmployeeList: View {
                 Button(L.text("导出为文件…")) { Task { await agents.exportEmployeeGroup(group) } }
             }
         }
+        .atRowEnd()
     }
 }
 
@@ -271,6 +274,7 @@ private struct EmployeePage: View {
                 Divider()
                 Button(L.text("删除…"), role: .destructive) { remove() }
             }
+            .atRowEnd()
         }
     }
 

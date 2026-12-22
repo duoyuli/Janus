@@ -37,10 +37,12 @@ pub struct Source {
     /// The folder looked in, relative to the repository; empty for all of it.
     #[serde(default)]
     pub path: String,
-    /// The commit the offers were read from.
+    /// The commit every item imported from here was brought to: the checkout's, once an update
+    /// went all the way through.
     pub commit: String,
     pub fetched_at: i64,
-    /// The commit the last check found the remote at; another one than `commit` is an update.
+    /// The commit the last check found the remote at, or the last update fetched; another one than
+    /// `commit` is an update.
     #[serde(default)]
     pub latest: String,
     /// Why the last check could not ask the remote; empty when it could.
@@ -59,7 +61,7 @@ pub struct Source {
 }
 
 impl Source {
-    /// Whether the last check found the remote at another commit than the one fetched.
+    /// Whether there is an update: a newer commit was found, or its update did not go through.
     pub(super) fn has_news(&self) -> bool {
         !self.latest.is_empty() && self.latest != self.commit
     }
@@ -314,7 +316,10 @@ impl Library {
     }
 
     /// Fetch a source again and give each skill imported from it the content the repository has
-    /// now. An item the repository no longer offers is kept as it is and reported.
+    /// now. An item the repository no longer offers is kept as it is and reported. The source is at
+    /// the new commit only once every item is: cut off or failed halfway, the update still waits,
+    /// and doing it again brings the rest there too. A skill that fails holds back no other.
+    // @project-doc docs/domains/20261116-resource_library.md#update_all
     pub async fn update_source(&self, id: &str) -> Result<Value> {
         let _guard = self.state.lock.lock().await;
         let mut s = self.source(id)?;
@@ -322,11 +327,9 @@ impl Library {
         let commit = fetch(&dir, &s.clone_url, &s.git_ref).await?;
         let repo = dir.join("repo");
         (s.offers, s.warnings) = offers::discover(&repo, &repo.join(&s.path));
-        let now = now_ms();
-        (s.commit, s.latest, s.fetched_at, s.checked_at, s.check_error, s.update_error) =
-            (commit.clone(), commit, now, now, String::new(), String::new());
+        (s.latest, s.checked_at, s.check_error) = (commit.clone(), now_ms(), String::new());
         self.put_source(&s)?;
-        let (mut updated, mut missing) = (vec![], vec![]);
+        let (mut updated, mut missing, mut failed) = (vec![], vec![], vec![]);
         for mut item in self.items()? {
             let Origin::Git { source, path } = item.origin.clone() else { continue };
             if source != id {
@@ -337,8 +340,15 @@ impl Library {
                 continue;
             }
             let dir = repo.join(&path);
-            item.description = skill::short(&skill::read_meta(&dir)?.description);
-            let revision = store::put(&self.store_dir(), &dir)?;
+            let read = skill::read_meta(&dir).and_then(|meta| Ok((meta, store::put(&self.store_dir(), &dir)?)));
+            let (meta, revision) = match read {
+                Ok(read) => read,
+                Err(e) => {
+                    failed.push(format!("{}：{e:#}", item.name));
+                    continue;
+                }
+            };
+            item.description = skill::short(&meta.description);
             if revision != item.revision {
                 item.revision = revision;
                 item.updated_at = now_ms();
@@ -346,6 +356,11 @@ impl Library {
             }
             self.put_item(&item)?;
         }
+        if !failed.is_empty() {
+            bail!("{} 个 Skill 没能更新：{}", failed.len(), failed.join("；"));
+        }
+        (s.commit, s.fetched_at, s.update_error) = (commit, now_ms(), String::new());
+        self.put_source(&s)?;
         self.sweep_store()?;
         Ok(json!({ "source": self.source_json(&s)?, "updated": updated, "missing": missing }))
     }

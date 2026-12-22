@@ -15,7 +15,7 @@ use crate::Steward;
 use crate::agent::conversation::Asked;
 use crate::agent::work::Job;
 use crate::store::StewardDb;
-use crate::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
+use crate::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount, Timed};
 use crate::store::wechat::WechatDb;
 use crate::store::wiki::FollowUpState;
 use crate::store::wiki::WikiDb;
@@ -26,6 +26,7 @@ use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_kernel::when::Try;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -66,25 +67,32 @@ pub(super) fn brief_list(briefs: &[Message], c: &Clock, l: Lang) -> Vec<Value> {
 const DUE_SOON_MS: i64 = 2 * DAY_MS;
 
 impl Steward {
-    /// Whether today's brief is due: its time has come, and today none was written (even one
-    /// deleted since), none is asked for and waiting, and none failed (the next try is tomorrow,
-    /// or by hand).
-    pub(super) fn brief_due(&self, s: &crate::Settings) -> Result<bool> {
-        let Some(at) = s.brief_at.map(crate::DayMinute::get) else { return Ok(false) };
-        let (midnight, minute) = self.k.clock().today();
-        if minute < at || self.state.briefing.is_up() {
-            return Ok(false);
-        }
-        let done_today = self.k.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
-        let failed = self.state.failure.lock().unwrap().get(&Job::Brief).is_some_and(|f| f.at >= midnight);
-        Ok(!done_today && !failed)
+    /// Today's brief to begin now, when it is due: its time has come, and today none was written
+    /// (even one deleted since) and none is asked for and waiting. One missed, that failed or was
+    /// cut off is made up for once when Janus is opened, while it is still that day
+    /// (`janus_kernel::when`); the next is tomorrow's, or by hand.
+    pub(super) fn brief_due(&self, s: &crate::Settings) -> Result<Option<Try>> {
+        let Some(slot) = self.brief_slot(s)?.filter(|_| !self.state.briefing.is_up()) else { return Ok(None) };
+        let tried = self.k.db.last_tried(Timed::Brief)?;
+        Ok(self.k.opening.due(slot, None, tried.as_ref()))
     }
 
-    /// The minute's check found the brief due: ask for it, and let the answer come on its own.
+    /// The time of today's brief, once it has come and while none was written today.
+    pub(super) fn brief_slot(&self, s: &crate::Settings) -> Result<Option<i64>> {
+        let Some(at) = s.brief_at.map(crate::DayMinute::get) else { return Ok(None) };
+        let (midnight, minute) = self.k.clock().today();
+        // Written today, before its time too: the person asked for it early.
+        let written = self.k.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
+        Ok((minute >= at && !written).then_some(midnight + at * 60 * 1000))
+    }
+
+    /// The minute's check found the brief due: ask for it, and let the answer come on its own,
+    /// holding its `place` among what Janus does on its own till then.
     // @project-doc docs/domains/20261202-steward.md#briefs
-    pub(super) fn ask_brief(self: &Arc<Self>) -> Result<()> {
+    pub(super) fn ask_brief(self: &Arc<Self>, place: Option<janus_kernel::auto::Place>) -> Result<()> {
         if let Some(asked) = self.brief_asked()? {
             tokio::spawn(async move {
+                let _place = place;
                 janus_base::config::logged(asked.answer().await.map(drop), "brief not written");
             });
         }

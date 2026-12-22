@@ -79,6 +79,7 @@ pub(super) static PROFILE: Profile = Profile {
     },
     runtime: &RUNTIME,
     home: "~/.pi/agent",
+    host_paths: &[".pi", ".agents"],
     driver: &Pi,
     config_dir: ConfigDir::Var("PI_CODING_AGENT_DIR"),
     command_var: None,

@@ -130,6 +130,19 @@ pub fn stand_in_sidecar(steward: &Steward) {
     std::fs::write(dir.join(crate::sidecar::MARKER), "{}").unwrap();
 }
 
+/// `ms` go by since connector `id` was last collected, for what is told of it and what is on record.
+#[cfg(test)]
+pub(crate) fn collection_ages(steward: &Steward, id: &str, ms: i64) {
+    if let Some(c) = steward.state.collected.lock().unwrap().get_mut(id) {
+        c.at -= ms;
+    }
+    let sql = "UPDATE steward_activity SET at = at - ?1,
+                 data = json_set(data, '$.slot', json_extract(data, '$.slot') - ?1, '$.went', json_extract(data, '$.went') - ?1)
+               WHERE kind = 'checked' AND json_extract(data, '$.source') = ?2";
+    steward.k.db.conn().execute(sql, params![ms, id]).unwrap();
+    janus_kernel::testkit::time_passes(&steward.k, ms);
+}
+
 /// `steward` set up as the app's setup sheet leaves it: a model and its key, and consent; the
 /// settings in `more` are saved with them.
 pub fn set_up(steward: &Steward, more: Value) {

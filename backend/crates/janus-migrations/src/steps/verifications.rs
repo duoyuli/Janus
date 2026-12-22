@@ -1,4 +1,4 @@
-//! Data version 139: what the independent verifications and the acceptance checks of goal runs left
+//! Data version 140: what the independent verifications and the acceptance checks of goal runs left
 //! in the log becomes what the critiques write today. A verification (a subtask with `verifies`)
 //! is a critique of that subtask; one that did not approve the work raised an issue, which a later
 //! one that approved it, or that found something else, resolved. The result check of an ordinary

@@ -386,7 +386,7 @@ fn delivery_evidence_names_its_task_apart() {
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let data: String = conn.query_row("SELECT data FROM events WHERE seq = 1", [], |r| r.get(0)).unwrap();
-    // Version 139 leaves a subtask's piece to its own result and says the rest in the report.
+    // Version 140 leaves a subtask's piece to its own result and says the rest in the report.
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&data).unwrap(),
         json!({ "summary": "完成\n\n依据：\n- 整体：没有子任务", "notDone": [] })
@@ -434,7 +434,7 @@ fn verifications_from_before_get_their_verdict() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    // Version 139 says it in front of the summary, and the checks after it.
+    // Version 140 says it in front of the summary, and the checks after it.
     let judged = |seq: i64| -> Option<String> {
         let said: Option<String> = conn
             .query_row("SELECT json_extract(data, '$.summary') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
@@ -750,7 +750,7 @@ fn tasks_become_subtasks() {
     assert_eq!(
         event(3),
         ("subtask.succeeded".into(), Some("T1".into()), json!({ "summary": "判定：通过" })),
-        "version 139 says the verdict in words"
+        "version 140 says the verdict in words"
     );
     assert_eq!(
         event(4).2,
@@ -764,7 +764,7 @@ fn tasks_become_subtasks() {
             "notDone": [],
             "issues": [],
         }),
-        "version 139 says it in words"
+        "version 140 says it in words"
     );
     assert_eq!(
         event(6).2,
@@ -1170,7 +1170,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1), (139, 3)]);
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1), (140, 3)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1258,7 +1258,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2), (137, 1), (139, 1)]);
+    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1), (132, 2), (137, 1), (140, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1270,12 +1270,12 @@ fn trace_notes_leave_trace_gaps() {
     assert_eq!((&data[0]["traceGaps"], &data[0]["traceNotes"]), (&json!([mismatch]), &json!([outside])));
     assert_eq!((&data[1]["traceGaps"], &data[1]["traceNotes"]), (&json!([]), &json!([en])));
     assert!(data[2].get("traceNotes").is_none(), "{}", data[2]);
-    // The delivery is the third of version 125; version 139 leaves these lines to the subtasks.
+    // The delivery is the third of version 125; version 140 leaves these lines to the subtasks.
     assert_eq!(data[3], json!({ "notDone": [] }));
 }
 
 /// Version 127: a merge stop handed to the lead before it says it stopped at a delivery, which
-/// version 139 takes away again: what follows a stop no longer depends on where it was.
+/// version 140 takes away again: what follows a stop no longer depends on where it was.
 #[test]
 fn merge_handbacks_say_where() {
     let path = temp_path("merge-at");
@@ -1300,7 +1300,7 @@ fn merge_handbacks_say_where() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2), (137, 1), (139, 1)]);
+    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1), (132, 2), (137, 1), (140, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")

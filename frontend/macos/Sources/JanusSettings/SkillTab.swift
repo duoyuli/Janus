@@ -118,7 +118,7 @@ struct SkillTab: View {
             if open {
                 ForEach(g.items.filter { $0.found(query) }, id: \.self) { i in
                     LibraryRow(store: store, library: library, item: i) {
-                        IconButton(symbol: "xmark", label: L.text("移除 \(i["name"].str)"), size: 11) { library.remove(i) }
+                        IconButton(symbol: "xmark", label: L.text("移除 \(i["name"].str)"), size: 11) { library.remove(i) }.atRowEnd()
                     }
                 }
                 if case .source(let id) = g.origin { pending(id) }
@@ -146,6 +146,7 @@ struct SkillTab: View {
             Button(L.text("删除来源…")) { library.removeSource(s) }.disabled(!empty)
             if !empty { Text(L.text("还有从它导入的 Skill 时不能删除")) }
         }
+        .atRowEnd()
         .help(s["caption"].str)
     }
 

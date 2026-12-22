@@ -694,8 +694,8 @@ impl Steward {
             // Read after the time the person picks: 「每天 03:00」回看一遍…
             "revisitNote": tr!(
                 l,
-                "回看一遍已有的页：合并重复的、改掉过时的、补上链接；上次回看以来 Wiki 没改过就不调用模型；那时 Mac 在睡眠就醒来后补上。按 Janus 的时区算。",
-                "review the pages there are: merging duplicates, fixing what went stale, adding links; with no change to the wiki since the last review, no model is called; if the Mac is asleep then, once it wakes. In Janus’s time zone."
+                "回看一遍已有的页：合并重复的、改掉过时的、补上链接；上次回看以来 Wiki 没改过就不调用模型；那时 Janus 没打开、Mac 在睡眠，或者没做成，下次打开时补一次。按 Janus 的时区算。",
+                "review the pages there are: merging duplicates, fixing what went stale, adding links; with no change to the wiki since the last review, no model is called; if Janus is closed or the Mac asleep then, or it fails, it is done once when you next open Janus. In Janus’s time zone."
             ),
         })))
     }

@@ -328,7 +328,6 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     h.app.k.db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
 
     let consolidation = h.app.solos.consolidate("ws").await.unwrap();
-    assert!(h.app.k.db.user_deleted_memories("ws").unwrap().is_empty(), "told once, then let go");
     let row = serde_json::to_value(h.app.k.db.record(&consolidation).unwrap().unwrap()).unwrap();
     assert_eq!((row["kind"].as_str(), row["snapshot"]["project"]["id"].as_str()), (Some("consolidation"), Some("ws")));
     let again = h.app.solos.consolidate("ws").await.unwrap_err();
@@ -396,6 +395,8 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     assert_eq!((done["saved"].as_u64(), done["forgotten"].as_u64()), (Some(1), Some(1)));
     assert_eq!(done["summary"], "合并了 1 条，改正了 1 条");
     wait_until(&h.app, &consolidation, "it is delivered", |_| status(&h.app, &consolidation) == "delivered").await;
+    let let_go = || h.app.k.db.user_deleted_memories("ws").unwrap().is_empty();
+    assert!(settle(&h.app, Duration::from_secs(5), let_go).await, "told once, then let go");
     let ids: Vec<String> = h.app.k.db.memories("ws").unwrap().into_iter().map(|m| m.id).collect();
     assert!(ids.contains(&"m-a".to_string()) && !ids.contains(&"m-b".to_string()) && ids.len() == 3);
     let view = h.app.solos.memories("ws", Lang::Zh).unwrap();

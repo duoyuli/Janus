@@ -865,6 +865,11 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 139,
+        name: "不带给 Agent 的路径改存用户加的（added）和去掉的默认项（removed），不再存整份清单，以后新增的默认项改过清单的人也有。Janus 能用的 6 种 Agent 自己的目录全部补上；其余默认项里，原来清单没有的算用户去掉了；没有改过的不再存",
+        steps: &[Step::Custom(steps::settings::hidden_paths_are_changes)],
+    },
+    Migration {
+        version: 140,
         name: "交付前的挑错取代独立验证：已有的验证子任务（verifies）改为针对那个子任务的一轮挑错（critique），判定写在它的结果摘要开头；没有通过的判定改为一条问题（issue.raised），后来重新验证通过的记为已解决（issue.resolved），交付里没有得到确认的列在 issues。子任务的结果只剩一段话：以前记的逐条核对、依据、风险和交接写进结果的文字，验收核对不再单独记事件，没通过的原因写进那次尝试失败的原因；交付记下没有做成的子任务（notDone），其余写进交付报告；删掉只写不读的 verifications 表。去掉「验收」：已验收的任务改为已交付，最近一次交付在收件箱里记为看过；验收时合并了结果的记录改为一次合并（run.merged），其余改为用户要求过合并（run.merge_asked），都记下当时没解决的问题（acceptedIssues）；合并停下的记录不再写停在哪一步（at）",
         steps: &[
             Step::Custom(steps::verifications::verifications_become_critiques),

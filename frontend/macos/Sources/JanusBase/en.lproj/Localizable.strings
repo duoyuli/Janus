@@ -897,7 +897,7 @@
 "等你决定" = "Your call";
 "负责人在处理你的消息" = "Lead working on your message";
 "现在更新 Janus？" = "Update Janus now?";
-"还有任务或对话在跑。更新会重开 Janus 并中断它们，重开后任务自动接着做。" = "Runs or chats are still going. Updating reopens Janus and interrupts them; runs pick up on their own after it reopens.";
+"还有任务、对话在跑，或管家正在做事。更新会重开 Janus 并中断它们，重开后任务自动接着做。" = "Runs or chats are still going, or the steward is at work. Updating reopens Janus and interrupts them; runs pick up on their own after it reopens.";
 "执行 %@" = "work %@";
 "返工 %@" = "rework %@";
 
@@ -1689,7 +1689,6 @@
 "正在整理" = "Consolidating";
 "好了会出现在收件箱里" = "It shows up in the Inbox when done";
 "打开看看" = "Have a Look";
-"上次整理" = "Last Consolidated";
 "看改了什么" = "See the Changes";
 "逐条看，也能整次撤销" = "Look at each one, or undo the whole of it";
 "还没有记忆。做事时记下的，和整理时从做完的任务里补上的，会出现在这里。" = "No memories yet. What is written down while working, and what a consolidation adds from finished runs, shows up here.";
@@ -1779,7 +1778,7 @@
 "还有 %lld 个没导入" = "%lld not imported";
 "导入 %lld 个" = "Import %lld";
 "Agent 和 MCP 服务器能用你终端里的登录和工具，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置或用到敏感数据。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。" = "Agents and MCP servers use the sign-ins and tools of your terminal, and what they change is your real files. These are not shared with them, so your own Agent settings don't mix in and sensitive data isn't used. This is not a security boundary: an Agent can still read them by their full path. Changes apply at once.";
-"Janus 自己的数据（~/%@）也不带给 Agent，不能改。" = "Janus's own data (~/%@) is not shared either; that can't be changed.";
+"Janus 自己的数据（%@）也不带给 Agent，不能改。" = "Janus's own data (%@) is not shared either; that can't be changed.";
 "这台 Mac 上没有" = "Not on this Mac";
 "从清单移除 %@" = "Remove %@ from the list";
 "同一条命令在本机和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。" = "Runs one command on this Mac and in the Agents' environment, to see whether a tool works. Waits up to 20 seconds.";

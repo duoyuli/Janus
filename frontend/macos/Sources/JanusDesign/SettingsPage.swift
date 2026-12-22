@@ -2,11 +2,9 @@ import JanusBase
 import SwiftUI
 
 // What every page of the settings is made of, the steward's too: the page with its bar, a part of
-// one, a row. Everything on a page starts on one line, a level in from its edge; only the title of a
-// part hangs out to the edge, so titles and what they are over are told apart at a glance.
-
-/// How far in from the page's edge, where the titles are, everything else starts.
-private let level: CGFloat = 24
+// one, a row. Everything on a page starts on one line, its edge, titles and what is under them alike:
+// some parts have no title, so an indent under the titles would leave a page with two lines. A title
+// is told apart by its size, its weight and the room over it.
 
 /// One page of the settings: its bar, and the page under it.
 // @project-doc docs/architecture/20261217-macos_settings.md#settings_layout
@@ -26,9 +24,7 @@ package struct SettingsPage<Trail: View, Content: View>: View {
     package var body: some View {
         VStack(spacing: 6) {
             Bar { Text(title).font(.strong).accessibilityAddTraits(.isHeader) } trail: { trail }
-            ScrollPage(width: width) {
-                VStack(alignment: .leading, spacing: 0) { content }.padding(.leading, level)
-            }
+            ScrollPage(width: width) { content }
         }
     }
 }
@@ -39,7 +35,7 @@ extension SettingsPage where Trail == EmptyView {
     }
 }
 
-/// A part of a page: its title, at the page's edge, with how many things are in it and its own
+/// A part of a page: its title, larger than any row's, with how many things are in it and its own
 /// actions; what it is about; then its rows. The first part of a page has no room over it. One that
 /// folds has the mark after its title, where a row's or a group's is before or at the end of its
 /// words; the caller leaves out what is folded away.
@@ -87,16 +83,15 @@ package struct SettingsBlock<Actions: View, Content: View>: View {
                 actions
             }
             .frame(minHeight: 26)
-            .padding(.leading, -level)
-            if !note.isEmpty { Intro(note).padding(.top, 2).padding(.bottom, 6) }
+            if !note.isEmpty { Intro(note).padding(.top, 3).padding(.bottom, 6) }
             content
         }
-        .padding(.top, first ? 0 : 34)
+        .padding(.top, first ? 0 : 44)
     }
 
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title).font(.section).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
+            Text(title).font(.paneTitle).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
             if let count { Text(verbatim: "\(count)").font(.note).foregroundStyle(Color.faint).monospacedDigit() }
         }
     }
@@ -184,4 +179,8 @@ extension View {
     package func rowButton() -> some View {
         padding(.horizontal, 8).contentShape(Rectangle()).hoverable(0).padding(.horizontal, -8)
     }
+
+    /// An icon that ends a row or a title (`IconButton`, `MoreMenu`): what is seen of it ends where
+    /// the page does, as a button or a switch there, and the ground it is lit on goes past that.
+    package func atRowEnd() -> some View { padding(.trailing, -6) }
 }

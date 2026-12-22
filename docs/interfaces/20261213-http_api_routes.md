@@ -28,7 +28,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算。应用自动更新等它为空再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)），以及审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
+| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算）和管家是不是正在做事（`stewardAtWork`）；应用自动更新等前一个为空、后一个为 `false` 再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)。还有审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
 | GET | `/api/language` | 应用当前的语言 `{"language": ...}`，取 `zh` 或 `en`：之后创建的 Run 给 Agent 的文字用这种语言，没有设置过时为 `zh`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language) |
 | GET | `/api/time-zone?lang=` | Janus 的时区和可选的时区，见[时区](20261031-http_api.md#time_zone) |
 | PUT | `/api/time-zone` | 选时区 `{"zone": "Asia/Shanghai"}`，空字符串跟随系统，见[时区](20261031-http_api.md#time_zone) |
@@ -109,8 +109,8 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/host-env` | 本机环境：不带给 Agent 的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、本机有没有 `here`）、在用户目录里的 Janus home（`janusHome`，总不带给 Agent，没有时为 `null`）、清单是否还是默认（`defaults`） |
-| PUT | `/api/host-env` | 从此不带给 Agent 的是 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、互相包含的路径、Janus home 返回 400 |
+| GET | `/api/host-env` | 本机环境：不带给 Agent 的路径（`hidden`：`path`、`why` 为 `agent` / `sensitive` / `custom`、此刻本机有没有 `here`；在另一个路径里面的不列）、Janus 自己的数据在用户目录里的位置（`janus`，总不带给 Agent：默认位置 `.janus`，正在用的 Janus home 在用户目录的别处时也列出）、清单是否还是默认（`defaults`） |
+| PUT | `/api/host-env` | 从此不带给 Agent 的是 `{"paths": [...]}`（用户目录下的路径，可带 `~/`，也可以是用户目录里的完整路径；`null` 回到默认清单），立即改动所有 Agent 和 MCP 服务器的隔离 HOME，返回同 GET；不在用户目录里的路径、Janus 自己的数据、用户加的路径在另一个路径里面时返回 400 |
 | POST | `/api/host-env/try` | `{"command": "..."}` 用 `/bin/sh -c` 各跑一次（最多 20 秒）：以本机用户（Janus 的环境，`HOME` 为用户目录）和以 Agent 的方式（`tmp/host-probe/` 里和 Agent 一样链接到用户目录的沙箱），返回 `{"host": {"code", "output"}, "agent": {...}}`（输出最多 4000 个字符，没跑完时 `code` 为 `null`） |
 | POST | `/api/feedback/logs?lang=` | 一个问题反馈时带上的日志，body `{"of": <Problem 的 logs>}`，返回 `{"text": "..."}`，见[问题的日志](20261031-http_api.md#feedback_logs) |
 

@@ -31,9 +31,14 @@ use janus_model::who::Who;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// How late a follow-up's due time may have come and still be told the person of: one long past
-/// (noted late, or while Janus was off) is not.
-const DUE_LATE_MS: i64 = 24 * 3600 * 1000;
+// @project-doc docs/domains/20261202-steward.md#follow_up_due
+/// How late a follow-up's due time may have come and still be told the person of: Janus off over a
+/// long weekend still tells them, and one longer past is left to the follow-ups page.
+const DUE_LATE_MS: i64 = 7 * DAY_MS;
+/// The most follow-ups due at once told of in a message each; more are one message, which lists
+/// the first `DUE_LISTED`.
+const DUE_APART: usize = 3;
+const DUE_LISTED: usize = 5;
 
 /// The `why` a tool must give for changing or closing a follow-up.
 fn why(args: &Value) -> Result<String> {
@@ -371,33 +376,56 @@ impl Steward {
         ))
     }
 
-    /// Tell the person of each open follow-up whose due time came (within the last day, and after
-    /// it was noted), once for that due time: a line of Janus's in the conversation, without the
-    /// model, and to WeChat while it is connected.
+    /// Tell the person of each open follow-up whose due time came (no longer ago than
+    /// `DUE_LATE_MS`, and after it was noted), once for that due time: a line of Janus's in the
+    /// conversation, without the model, and to WeChat while it is connected. Many that came while
+    /// Janus was off are told in one message.
     pub(super) fn remind_due_follow_ups(&self) -> Result<()> {
         let now = now_ms();
         let (c, l) = (self.k.clock(), self.k.language());
         let wechat = self.k.db.wechat_link()?.is_some().then_some(crate::store::wechat::WechatDelivery::Pending);
         let mut told = false;
-        for f in self.k.db.follow_ups_due(now, now - DUE_LATE_MS)? {
-            let Some(due) = f.due.filter(|d| *d > f.created_at) else { continue };
+        let came: Vec<(FollowUp, i64)> = self
+            .k
+            .db
+            .follow_ups_due(now, now - DUE_LATE_MS)?
+            .into_iter()
+            .filter_map(|f| f.due.filter(|d| *d > f.created_at).map(|d| (f, d)))
+            .collect();
+        let at_once = if came.len() > DUE_APART { came.len() } else { 1 };
+        for told_together in came.chunks(at_once) {
+            let line = |(f, due): &(FollowUp, i64)| {
+                let due = c.format(*due, "%Y-%m-%d %H:%M");
+                tr!(l, "{}（截止 {due}）", "{} (due {due})", f.text)
+            };
+            let text = if let [one] = told_together {
+                tr!(l, "跟进到时间了：{}", "A follow-up is due: {}", line(one))
+            } else {
+                let n = told_together.len();
+                let mut lines = vec![tr!(l, "{n} 条跟进到时间了：", "{n} follow-ups are due:")];
+                lines.extend(told_together.iter().take(DUE_LISTED).map(|f| format!("- {}", line(f))));
+                if n > DUE_LISTED {
+                    let more = n - DUE_LISTED;
+                    lines.push(tr!(
+                        l,
+                        "还有 {more} 条，在 Janus 的「跟进」里看。",
+                        "{more} more are in Follow-ups in Janus."
+                    ));
+                }
+                lines.join("\n")
+            };
             let m = crate::store::Message {
                 id: new_id("d"),
                 kind: crate::store::MessageKind::Due,
-                text: tr!(
-                    l,
-                    "跟进到时间了：{}（截止 {}）",
-                    "A follow-up is due: {} (due {})",
-                    f.text,
-                    c.format(due, "%Y-%m-%d %H:%M")
-                ),
+                text,
                 at: now,
                 via: crate::store::Via::App,
                 images: vec![],
                 looked: vec![],
                 pages: vec![],
             };
-            told |= self.k.db.add_due_note(&m, &f.id, due, wechat)?;
+            let due: Vec<(&str, i64)> = told_together.iter().map(|(f, due)| (f.id.as_str(), *due)).collect();
+            told |= self.k.db.add_due_note(&m, &due, wechat)?;
         }
         if told {
             if wechat.is_some() {

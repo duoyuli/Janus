@@ -26,6 +26,13 @@ pub struct Profile {
     /// Where the person's own agent keeps its setup on this machine: what 「复制本机配置」 copies
     /// from unless another folder is chosen.
     pub home: &'static str,
+    /// Everything in the person's home folder that is this agent's own: its settings, data, state
+    /// and caches, how it is signed in, and what 「复制本机配置」 reads. Hidden from every agent by
+    /// default (`host_env::default_hidden`), so a new kind's are too. Where its installer puts the
+    /// program itself is not here: hidden, an update run by an agent would point the person's
+    /// command into a sandbox.
+    // @project-doc docs/operations/20261031-security.md#agent_paths
+    pub host_paths: &'static [&'static str],
     /// The code Janus runs for it.
     pub driver: &'static dyn Driver,
 

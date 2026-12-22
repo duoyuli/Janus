@@ -1,4 +1,5 @@
 import Foundation
+@testable import JanusBase
 @testable import JanusShell
 @testable import JanusState
 @testable import JanusWire
@@ -26,4 +27,19 @@ import Testing
     #expect(await !s.mayQuit { asked += 1; return false })
     #expect(await s.mayQuit { asked += 1; return true })
     #expect(asked == 2)
+}
+
+/// The steward answering or looking over what came in holds an update off until it is done; quitting
+/// does not ask about it.
+@MainActor @Test func anUpdateWaitsForTheStewardAndQuittingDoesNot() async throws {
+    func stores(_ meta: JSON) throws -> AppStore {
+        let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": ["/api/meta": 0]]],
+                                          "answers": [meta], "followUp": "f", "run": "r"]))
+        return AppStores.forTests(API(replay: TourReplay(tape))).root
+    }
+    let steward = try stores(["atWork": [], "stewardAtWork": true])
+    #expect(await steward.busyForUpdate())
+    #expect(await steward.mayQuit { false })
+    #expect(try await stores(["atWork": ["r1"], "stewardAtWork": false]).busyForUpdate())
+    #expect(try await !stores(["atWork": [], "stewardAtWork": false]).busyForUpdate())
 }

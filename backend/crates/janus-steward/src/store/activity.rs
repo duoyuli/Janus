@@ -18,6 +18,8 @@ wire_enum! {
         FollowUpClosed = "follow_up_closed",
         Organized = "organized",
         NothingNew = "nothing_new",
+        Tried = "tried",
+        Checked = "checked",
         Revisited = "revisited",
         Collected = "collected",
         Brief = "brief",
@@ -108,6 +110,40 @@ pub struct OrganizedLog {
 /// (`StewardDb::note_nothing_new`), and where the next look reads from stays `OrganizedLog::until`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NothingNewLog {}
+
+wire_enum! {
+    /// What the steward does when it is due, each with a time of its own.
+    pub enum Timed {
+        Organize = "organize",
+        Brief = "brief",
+        Revisit = "revisit",
+    }
+}
+
+/// The steward began something because it was due (`janus_kernel::when::Try`, begun at the row's
+/// time): what is due after a restart goes by it, whatever came of it. Only the newest of each is
+/// kept (`StewardDb::note_tried`), and the page does not list it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TriedLog {
+    pub what: Timed,
+    pub slot: i64,
+    pub made_up: bool,
+}
+
+/// When a connector was collected, by a source's own times: the row's time is when Janus last began
+/// it because it was due, for `slot`, whatever came of it. What went wrong is not kept, as it can
+/// hold what an account answered. One row for each source (`StewardDb::note_check`), gone with its
+/// sign-in or the consent, and the page does not list it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckedLog {
+    pub source: String,
+    pub slot: i64,
+    pub made_up: bool,
+    /// When it last went well, whoever asked for it.
+    pub went: Option<i64>,
+}
 
 /// The steward revisited the wiki at night; the row is what says tonight's revisit was done.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -372,6 +408,8 @@ activity_data! {
     FollowUpClosed(FollowUpClosedLog),
     Organized(OrganizedLog),
     NothingNew(NothingNewLog),
+    Tried(TriedLog),
+    Checked(CheckedLog),
     Revisited(RevisitedLog),
     Collected(CollectedLog),
     Brief(BriefLog),

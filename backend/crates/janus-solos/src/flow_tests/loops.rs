@@ -367,6 +367,31 @@ async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What a Loop dispatched came to an end and Janus stopped before it woke for it: it wakes for it
+/// once Janus starts again, and only once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_no_wake_heard_of_wakes_the_loop_after_a_restart() {
+    let h = harness("loops-heard", &[("lead", false), ("m1", false)], json!({}));
+    let (_, run) = new_loop(&h.solos, "巡检", Value::Null, true).await;
+    wait_until(&h.solos, &run, "the first wake", |e| has(e, "loop.slept")).await;
+    let ended = json!({ "run": "r-gone", "key": "k", "status": "delivered" });
+    h.solos.sessions.record(&run, ev(EventKind::LoopDispatchEnded, Actor::Janus, "派出的任务").data(ended)).unwrap();
+    for _ in 0..2 {
+        stop(&h.solos).await;
+        let restarted = served_solos(&h.dir, |_| {});
+        restarted.recover().unwrap();
+        restarted.sessions.recover().unwrap();
+        restarted.start_loops().unwrap();
+        wait_until(&restarted, &run, "it wakes for it", |e| count(e, "loop.slept") == 2).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let woke = events(&restarted, &run).into_iter().rfind(|e| e.kind() == EventKind::LoopWoke).unwrap();
+        assert_eq!(woke.data.unwrap()["reason"], "dispatch");
+        assert_eq!(count(&events(&restarted, &run), "loop.woke"), 2);
+        stop(&restarted).await;
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The person's answers reach the agent in the wake they cause, with the questions; a question
 /// the Loop asked outlives its session and a restart, and answering it brings the session back.
 #[tokio::test(flavor = "multi_thread")]

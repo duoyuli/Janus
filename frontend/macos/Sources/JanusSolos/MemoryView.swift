@@ -86,7 +86,7 @@ private struct MemoryTidying: View {
                     Button(L.text("打开看看")) { store.open(.solo(running)) }.buttonStyle(.line).controlSize(.small)
                 }
             } else if let last = consolidation["last"]["solo"].string {
-                Line { TwoLines(L.text("上次整理"), L.dateTime(consolidation["last"]["at"].double ?? 0)) } trail: {
+                Line { TwoLines(consolidation["last"]["label"].string ?? "", L.dateTime(consolidation["last"]["at"].double ?? 0)) } trail: {
                     Button(L.text("看改了什么")) { store.open(.solo(last)) }.buttonStyle(.line).controlSize(.small)
                         .help(L.text("逐条看，也能整次撤销"))
                 }

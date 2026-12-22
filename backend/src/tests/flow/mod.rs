@@ -36,6 +36,7 @@ use harness::*;
 
 mod actions;
 mod artifacts;
+mod auto;
 mod board_rules;
 mod chats;
 mod collaboration;
@@ -52,8 +53,10 @@ mod library_router;
 mod loops;
 mod memory;
 mod memory_commits;
+mod memory_delivered;
 mod memory_follow_up;
 mod memory_history;
+mod memory_made_up;
 mod messages;
 mod native_wait;
 mod pi;

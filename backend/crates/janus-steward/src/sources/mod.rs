@@ -21,14 +21,16 @@ use crate::Steward;
 use crate::connectors::{CollectEvery, Preset, Use, Way};
 use crate::store::StewardDb;
 use crate::store::notifications::NotificationsDb;
-use crate::store::{Item, Place};
+use crate::store::{Check, Item, Place};
 use crate::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use janus_agents::kinds::{AgentKind, Fit};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_kernel::when::Try;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -48,13 +50,24 @@ pub enum Outcome {
     /// It failed: the error itself, so the page can say what it means (`Problem::of_error`),
     /// and what that means for a connected account: sign in again, a limit, or down.
     Failed { error: Arc<anyhow::Error>, fault: crate::connectors::Fault },
+    /// It failed or was cut off before Janus restarted: why is not kept.
+    CameToNothing,
+}
+
+impl From<Check> for Collected {
+    fn from(c: Check) -> Collected {
+        match c.went {
+            Some(at) if !c.failed() => Collected { at, outcome: Outcome::Went },
+            _ => Collected { at: c.tried.at, outcome: Outcome::CameToNothing },
+        }
+    }
 }
 
 impl Collected {
     /// Why it failed; none when it went well.
     pub(crate) fn error(&self) -> Option<&Arc<anyhow::Error>> {
         match &self.outcome {
-            Outcome::Went => None,
+            Outcome::Went | Outcome::CameToNothing => None,
             Outcome::Failed { error, .. } => Some(error),
         }
     }
@@ -62,9 +75,14 @@ impl Collected {
     /// What its failure means for a connected account; none when it went well.
     pub(crate) fn fault(&self) -> Option<crate::connectors::Fault> {
         match &self.outcome {
-            Outcome::Went => None,
+            Outcome::Went | Outcome::CameToNothing => None,
             Outcome::Failed { fault, .. } => Some(*fault),
         }
+    }
+
+    /// Whether it came to nothing before Janus restarted, with no word of why.
+    pub(crate) fn came_to_nothing(&self) -> bool {
+        matches!(self.outcome, Outcome::CameToNothing)
     }
 
     /// The error's own words, all its causes.
@@ -516,11 +534,14 @@ fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap
 
 /// When a connector is collected: on the minute's tick once it is due (its `every`),
 /// or now, as the person asked or before a look (still not twice in a minute). Other sources are
-/// read whenever they are collected.
+/// read whenever they are collected. When one began on its own is on record, so a restart neither
+/// starts its interval over nor leaves out one missed (`janus_kernel::when`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pace {
     WhenDue,
     Now,
+    /// Just connected, or switched to collecting: at once, and on its own from then on.
+    First,
 }
 
 /// One app of a notifications source collected or not, as the app sends it.
@@ -550,38 +571,53 @@ impl Steward {
     }
 
     /// Collect every enabled source of `kinds` now, one after the other, and the connected
-    /// accounts in one run of their agent, each connector at `pace`; how each went is kept for the view, which hears of it
-    /// only when something came in or a source's error changed. Nothing is collected before the
-    /// person consented.
+    /// accounts in one run of their agent, each connector at `pace`; how each went is kept for the
+    /// view, which hears of it only when something came in or a source's error changed. Nothing is
+    /// collected before the person consented.
     pub async fn collect_steward(self: &Arc<Self>, kinds: &[SourceKind], pace: Pace) -> Result<Value> {
-        let settings = self.steward_settings()?;
-        if settings.consented_at.is_none() {
-            anyhow::bail!("还没有同意管家读取这些信息");
-        }
-        let mut total = 0;
-        let mut news = false;
-        for source in self.k.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
-            if let Some((n, changed)) = self.collect_and_note(&source.id, pace).await? {
-                total += n;
-                news |= changed;
-            }
-        }
+        let mut total = self.collect_by_rules(kinds, pace).await?;
         if kinds.contains(&SourceKind::Connector) {
-            for (id, result) in self.collect_accounts(None, pace).await? {
-                if let Some((n, changed)) = self.note_collected(&id, result.map(Some))? {
-                    total += n;
-                    news |= changed;
-                }
-            }
-        }
-        if total > 0 || news {
-            self.steward_changed();
+            total += self.collect_and_note_accounts(pace).await?;
         }
         let note = match total {
             0 => tr!(self.k.language(), "没有新内容", "Nothing new"),
             _ => tr!(self.k.language(), "收进 {total} 条新内容", "Collected {total} new items"),
         };
         Ok(json!({ "new": total, "note": note }))
+    }
+
+    /// `collect_steward`'s sources that are read by fixed rules, with no model: how many items are
+    /// new.
+    pub(crate) async fn collect_by_rules(self: &Arc<Self>, kinds: &[SourceKind], pace: Pace) -> Result<usize> {
+        let settings = self.steward_settings()?;
+        if settings.consented_at.is_none() {
+            anyhow::bail!("还没有同意管家读取这些信息");
+        }
+        let mut went = vec![];
+        for source in self.k.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
+            went.extend(self.collect_and_note(&source.id, pace).await?);
+        }
+        Ok(self.tell_collected(&went))
+    }
+
+    /// The connected accounts due at `pace`, collected in one run of their agent and noted: how
+    /// many items are new.
+    pub(crate) async fn collect_and_note_accounts(self: &Arc<Self>, pace: Pace) -> Result<usize> {
+        let mut went = vec![];
+        for (id, result) in self.collect_accounts(None, pace).await? {
+            went.extend(self.note_collected(&id, result.map(Some))?);
+        }
+        Ok(self.tell_collected(&went))
+    }
+
+    /// How many items came in over the sources that `went` (`note_collected`); the page hears of
+    /// it when any did, or when a source shows otherwise.
+    fn tell_collected(&self, went: &[(usize, bool)]) -> usize {
+        let total = went.iter().map(|(n, _)| n).sum();
+        if total > 0 || went.iter().any(|(_, changed)| *changed) {
+            self.steward_changed();
+        }
+        total
     }
 
     /// Collect source `id` once, but a connected account (`collect_accounts` collects those
@@ -606,7 +642,10 @@ impl Steward {
         let now = janus_base::util::now_ms();
         let (n, collected) = match result {
             Ok(None) => return Ok(None),
-            Ok(Some(n)) => (n, Collected { at: now, outcome: Outcome::Went }),
+            Ok(Some(n)) => {
+                self.keep_check(id, |db| db.note_check_went(id, now))?;
+                (n, Collected { at: now, outcome: Outcome::Went })
+            }
             Err(e) => {
                 let fault = crate::connectors::fault_of(&e);
                 (0, Collected { at: now, outcome: Outcome::Failed { error: Arc::new(e), fault } })
@@ -623,16 +662,59 @@ impl Steward {
         Ok(Some((n, before.is_none_or(|b| collected.shows_otherwise_than(&b)))))
     }
 
+    /// Connector `id` begins to be collected at `pace`, for `t`: on record before it does, unless
+    /// the person asked for it, so one cut off half way is known after a restart.
+    pub(crate) fn note_collecting(&self, id: &str, pace: Pace, t: &Try) -> Result<()> {
+        match pace {
+            Pace::Now => Ok(()),
+            Pace::WhenDue | Pace::First => self.keep_check(id, |db| db.note_check(id, t)),
+        }
+    }
+
+    /// Write when connector `id` was collected, but not after the person removed it, signed it out
+    /// or withdrew their consent meanwhile: those forget it. Other sources keep no such time: they
+    /// are read by fixed rules from where they were, so reading them again costs nothing.
+    fn keep_check(&self, id: &str, write: impl FnOnce(&janus_store::Db) -> Result<()>) -> Result<()> {
+        let _acting = self.state.acting.lock().unwrap();
+        let Some(source) = self.k.db.get::<Source>(id)? else { return Ok(()) };
+        let Some(login) = source.connector().map(|c| c.login()) else { return Ok(()) };
+        let on = self.steward_settings()?.consented_at.is_some();
+        if on && self.connector_secrets(id, login).is_ok_and(|x| x.signed(login)) { write(&self.k.db) } else { Ok(()) }
+    }
+
+    /// Forget how and when connector `id` was collected (none: every one): it is signed in anew,
+    /// signed out or removed, or the consent is withdrawn.
+    pub(crate) fn forget_collected(&self, id: Option<&str>) -> Result<()> {
+        self.state.collected.lock().unwrap().retain(|s, _| id.is_some_and(|id| id != s));
+        self.k.db.forget_checks(id)
+    }
+
+    /// How each source's last collection went: as it was told this time, else what is on record of a
+    /// connector from before Janus restarted, whose collection under way is not one that failed.
+    pub(crate) fn collected(&self) -> Result<HashMap<String, Collected>> {
+        let mut all: HashMap<String, Collected> = HashMap::new();
+        for (id, c) in self.k.db.checks()? {
+            let shown = match c.went {
+                Some(at) if self.state.sources.is_held(&id) => Some(Collected { at, outcome: Outcome::Went }),
+                None if self.state.sources.is_held(&id) => None,
+                _ => Some(c.into()),
+            };
+            all.extend(shown.map(|c| (id, c)));
+        }
+        all.extend(self.state.collected.lock().unwrap().iter().map(|(id, c)| (id.clone(), c.clone())));
+        Ok(all)
+    }
+
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
         let account = self.k.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.way != Way::Apple));
         let mut news = false;
         if account {
-            for (id, result) in self.collect_accounts(Some(id), Pace::Now).await? {
+            for (id, result) in self.collect_accounts(Some(id), Pace::First).await? {
                 news |= self.note_collected(&id, result.map(Some))?.is_some();
             }
         } else {
-            news = self.collect_and_note(id, Pace::Now).await?.is_some();
+            news = self.collect_and_note(id, Pace::First).await?.is_some();
         }
         if news {
             self.steward_changed();

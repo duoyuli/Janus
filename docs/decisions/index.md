@@ -168,6 +168,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [管家的命令、资源库和其他任务的动静不再有开关](20261222-steward_without_switches.md)：想给管家的某项能力加开关，或改同意之前告诉用户什么之前。
 - [管家把事转交给对话](20261215-steward_hands_off_to_chats.md)（部分被取代：只起草和打开的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改转交的对话、目录或写回之前。
 - [跟进交给数字员工或 Agent](20261217-follow_ups_hand_off_to_chats.md)：修改跟进交给谁、交给对话的方式或跟进的来源之前。
+- [Janus 自己做的事共用一个池子，错过和失败只补一次](20261222-auto_work_pool.md)：改 Janus 自己做的事一次做几件、谁先谁后、失败后什么时候再试，或新增一件到点就做的事之前。
 - [整理之后的跟进交给招聘顾问](20261217-consolidation_follow_ups.md)：修改整理之后记不记跟进、跟进的目标写什么或建议交给谁之前。
 - [管家看所有团队，推进打开的团队的任务，主动告诉等你的事](20261216-steward_hub.md)（部分被取代：第 4 条的开关见[不再有开关](20261222-steward_without_switches.md)，「不能派」的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改管家能看到哪些团队、能推进哪些任务，或团队消息写哪些任务之前。
 - [管家的思考级别先按模型服务的模型列表，再按 models.dev](20261215-steward_thinking_levels_sources.md)：修改思考级别的来源或服务端向模型服务发的请求之前。

@@ -17,13 +17,17 @@
 
 #[cfg(test)]
 mod connect_tests;
+#[cfg(test)]
+mod restart_tests;
 use crate::Source;
 use crate::Steward;
 use crate::sources::Pace;
+use crate::store::Check;
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_kernel::when::Try;
 use janus_library::mcp::client::{Backend, Refused};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -876,26 +880,44 @@ impl Steward {
         }
         crate::remove_kept(&self.k.cfg.layout.steward_source_secrets(id))?;
         self.state.connectors.drop_source(id);
-        self.state.collected.lock().unwrap().remove(id);
+        self.forget_collected(Some(id))?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
 
-    /// Whether connector `c` of source `id` is due to be collected at `pace`: its `every` since the
-    /// last collection, or now but not twice in a minute.
-    pub(crate) fn connector_due(&self, id: &str, c: &Connector, pace: Pace) -> bool {
-        let last = self.state.collected.lock().unwrap().get(id).map(|c| c.at);
-        let gap = match pace {
-            Pace::Now => 60_000,
-            Pace::WhenDue => c.every.millis(),
-        };
-        !last.is_some_and(|at| janus_base::util::now_ms() - at < gap)
+    /// The collection of connector `c` of source `id` to begin at `pace`, when it is due: its
+    /// `every` since the last one that went well or that Janus began, one missed or failed made up
+    /// for once as Janus is opened; or now but not twice in a minute.
+    pub(crate) fn connector_due(&self, id: &str, c: &Connector, pace: Pace) -> Result<Option<Try>> {
+        let now = janus_base::util::now_ms();
+        let at_once = Try { slot: now, at: now, made_up: false };
+        let check = || Ok::<_, anyhow::Error>(self.k.db.checks()?.remove(id));
+        Ok(match pace {
+            Pace::First => Some(at_once),
+            Pace::Now => {
+                let kept = check()?.map(|c| c.went.unwrap_or(0).max(c.tried.at));
+                let last = self.state.collected.lock().unwrap().get(id).map(|c| c.at).max(kept);
+                last.is_none_or(|at| now - at >= 60_000).then_some(at_once)
+            }
+            Pace::WhenDue => match check()? {
+                Some(k) => {
+                    let slot = self.next_check(c, &k);
+                    self.k.opening.due(slot, k.went, Some(&k.tried))
+                }
+                None => Some(at_once),
+            },
+        })
+    }
+
+    /// When connector `c`, collected as `k` says, is collected again on its own.
+    pub(crate) fn next_check(&self, c: &Connector, k: &Check) -> i64 {
+        self.k.opening.slot_every(c.every.millis(), k.went, Some(&k.tried)).unwrap_or(k.tried.slot)
     }
 
     /// Collect source `id` now, in the background: once it is connected or switched to collecting,
     /// the first collection does not wait for its turn.
     pub(crate) fn collect_first(self: &Arc<Self>, id: &str) {
-        self.state.collected.lock().unwrap().remove(id);
+        janus_base::config::logged(self.forget_collected(Some(id)), "forgetting a connector's last collection");
         let (app, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
             let collected = app.collect_steward_one(&id).await;
@@ -911,10 +933,12 @@ impl Steward {
         let Some(c) = source.connector().cloned().filter(|c| c.uses == Use::Collect && c.way == Way::Apple) else {
             return Ok(None);
         };
-        if self.steward_settings()?.consented_at.is_none() || !self.connector_due(id, &c, pace) {
+        if self.steward_settings()?.consented_at.is_none() {
             return Ok(None);
         }
+        let Some(due) = self.connector_due(id, &c, pace)? else { return Ok(None) };
         let Some(_busy) = self.state.sources.try_hold(id) else { return Ok(None) };
+        self.note_collecting(id, pace, &due)?;
         let now = janus_base::util::now_ms();
         let since = self.k.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
         let items = apple::gather(self, id, c.preset, since).await?;
@@ -1041,19 +1065,16 @@ mod tests {
     /// connector waits for its `every`; asked now, it goes once a minute has passed.
     #[test]
     fn a_connector_is_due_at_the_pace_it_is_asked_at() {
-        use crate::sources::{Collected, Outcome};
         let (app, _) = crate::tests::ready("connector-pace");
         let c = Connector::sample(Preset::Gmail);
-        let collected = |ago: i64| {
-            let at = janus_base::util::now_ms() - ago;
-            app.state.collected.lock().unwrap().insert("s".into(), Collected { at, outcome: Outcome::Went });
-        };
-        assert!(app.connector_due("s", &c, Pace::WhenDue));
+        let collected = |ago: i64| app.k.db.note_check_went("s", janus_base::util::now_ms() - ago).unwrap();
+        let due = |pace| app.connector_due("s", &c, pace).unwrap().is_some();
+        assert!(due(Pace::WhenDue));
         collected(2 * 60_000);
-        assert!(!app.connector_due("s", &c, Pace::WhenDue));
-        assert!(app.connector_due("s", &c, Pace::Now));
+        assert!(!due(Pace::WhenDue));
+        assert!(due(Pace::Now));
         collected(10_000);
-        assert!(!app.connector_due("s", &c, Pace::Now));
+        assert!(!due(Pace::Now));
     }
 
     /// A preview reads for no source: an OAuth one not signed in yet is refused before anything

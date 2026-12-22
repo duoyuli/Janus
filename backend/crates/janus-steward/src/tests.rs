@@ -2,6 +2,7 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use crate::Steward;
+use crate::made_up_tests::{looks, minutes_pass, with_an_item};
 use crate::store::wiki::FollowUpState;
 use crate::store::wiki::WikiDb;
 use crate::testkit::steward as test_app;
@@ -637,11 +638,12 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     app.state.failure.lock().unwrap().remove(&crate::agent::work::Job::Reply);
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("写简报没做成：404"), "the brief's, named as the brief's: {failure}");
-    // An answer that goes well shows the model works again: the brief's goes, and today's brief
-    // is due once more.
+    // An answer that goes well writes no brief: the brief's stays until one is written.
     say(&app, "好了吗").await;
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
+    assert!(failure.contains("写简报没做成：404"), "{failure}");
+    app.steward_brief().await.unwrap();
     assert!(app.steward_view(Lang::Zh, None).unwrap()["failure"].is_null());
-    assert!(!app.state.failure.lock().unwrap().contains_key(&crate::agent::work::Job::Brief));
     assert!(!app.steward_view(Lang::Zh, None).unwrap().to_string().contains("sk-secret-key-123"));
 }
 
@@ -820,15 +822,6 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     app.steward_tick_done().await.unwrap();
     assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
-    // A brief that failed today is not tried again every minute; one that failed yesterday is.
-    let failed = |at: i64| {
-        let f = crate::Failure { at, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) };
-        app.state.failure.lock().unwrap().insert(crate::agent::work::Job::Brief, f);
-    };
-    failed(janus_base::util::now_ms());
-    app.steward_tick_done().await.unwrap();
-    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
-    failed(app.k.clock().today().0 - 1);
     app.steward_tick_done().await.unwrap();
     janus_base::testkit::until("the brief", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
     let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
@@ -845,161 +838,6 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
     let row = &view["activity"][0]["rows"][0];
     assert!(row["line"].as_str().unwrap().ends_with("（已删除）") && row["action"].is_null(), "{row}");
-}
-
-/// How many looks over what came in went well.
-fn looks(app: &Steward) -> usize {
-    use crate::store::activity::ActivityKind;
-    app.k.db.activity_between(0, i64::MAX).unwrap().iter().filter(|e| e.kind() == ActivityKind::Organized).count()
-}
-
-/// An app with a folder holding one item, and no brief to write.
-fn with_an_item(name: &str, text: &str) -> (Arc<Steward>, PathBuf) {
-    let (app, d) = ready(name);
-    let f = d.join("inbox");
-    std::fs::create_dir_all(&f).unwrap();
-    std::fs::write(f.join("note.md"), text).unwrap();
-    folder(&app, &f);
-    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
-    (app, d)
-}
-
-/// `m` minutes go by: the looks made and tried are that much older.
-fn minutes_pass(app: &Steward, m: i64) {
-    let ms = m * 60 * 1000;
-    let looks = "UPDATE steward_activity SET at = at - ?1 WHERE kind IN ('organized', 'nothing_new')";
-    app.k.db.conn().execute(looks, rusqlite::params![ms]).unwrap();
-    if let Some(tried) = app.state.look_tried.lock().unwrap().as_mut() {
-        *tried -= ms;
-    }
-}
-
-/// Janus starts again: what it kept in memory is gone.
-fn restart(app: &Steward) {
-    *app.state.look_tried.lock().unwrap() = None;
-}
-
-/// When the next look is due, in whole minutes from now; none for at once.
-fn next_in(app: &Steward) -> Option<i64> {
-    let s = app.steward_settings().unwrap();
-    app.next_look(&s).unwrap().map(|at| (at - janus_base::util::now_ms() + 30_000).div_euclid(60_000))
-}
-
-/// The minute's check and what it queued, done: whether it woke the model.
-async fn tick_wakes(app: &Arc<Steward>) -> bool {
-    let start = app.k.cfg.layout.steward_tmp().join("start.json");
-    let _ = std::fs::remove_file(&start);
-    app.steward_tick_done().await.unwrap();
-    start.exists()
-}
-
-/// The next look has a time of its own, an interval after the last: a restart does not move it,
-/// and the page says it. Missed while Janus was down, once or many times, it is made up for once.
-#[tokio::test]
-async fn a_restart_does_not_move_the_next_look_and_a_missed_one_is_made_up_for_once() {
-    let (app, d) = with_an_item("look-restart", "值得记下的一条");
-    app.save_steward_settings(typed(json!({ "organizeMinutes": 1440 }))).unwrap();
-    assert!(tick_wakes(&app).await, "the first comes at once");
-    let line = |app: &Arc<Steward>| {
-        let view = app.steward_view(Lang::Zh, None).unwrap();
-        view["wiki"]["status"]["line"].as_str().unwrap().to_string()
-    };
-    std::fs::write(d.join("inbox/new.md"), "周五前回复王总的报价").unwrap();
-    minutes_pass(&app, 23 * 60);
-    let before = line(&app);
-    assert_eq!(next_in(&app), Some(60));
-    for _ in 0..3 {
-        restart(&app);
-        assert!(!tick_wakes(&app).await, "not due yet");
-        assert_eq!((next_in(&app), line(&app)), (Some(60), before.clone()), "and the restart did not move it");
-    }
-
-    // Down over the time, and over three of them: due at once, made once.
-    for days in [1, 3] {
-        std::fs::write(d.join(format!("inbox/{days}.md")), format!("停机 {days} 天里来的")).unwrap();
-        minutes_pass(&app, days * 24 * 60 + 5);
-        restart(&app);
-        assert!(line(&app).ends_with("马上归纳"), "{}", line(&app));
-        let had = looks(&app);
-        assert!(tick_wakes(&app).await, "{days}: made up for");
-        assert!(!tick_wakes(&app).await, "{days}: once");
-        assert_eq!((looks(&app), next_in(&app)), (had + 1, Some(24 * 60)));
-    }
-}
-
-/// A look cut off half way leaves nothing that says it was made: made again once Janus starts.
-#[tokio::test]
-async fn a_look_cut_off_is_made_again_after_a_restart() {
-    let (app, d) = with_an_item("look-cut-off", "值得记下的一条");
-    assert!(tick_wakes(&app).await);
-    std::fs::write(d.join("inbox/new.md"), "周五前回复王总的报价").unwrap();
-    minutes_pass(&app, 31);
-    // It began, and Janus was killed before it ended.
-    *app.state.look_tried.lock().unwrap() = Some(janus_base::util::now_ms());
-    restart(&app);
-    assert!(tick_wakes(&app).await);
-    assert_eq!(looks(&app), 2);
-}
-
-/// A look that found nothing was made all the same: the next is an interval after it, over a
-/// restart too. The activity page does not list it, and only the newest is kept.
-#[tokio::test]
-async fn a_look_that_found_nothing_counts() {
-    let (app, _d) = with_an_item("look-nothing", "值得记下的一条");
-    assert!(tick_wakes(&app).await);
-    let listed = |app: &Arc<Steward>| app.steward_view(Lang::Zh, None).unwrap()["activity"].to_string();
-    let before = listed(&app);
-    for _ in 0..3 {
-        minutes_pass(&app, 31);
-        restart(&app);
-        assert!(!tick_wakes(&app).await, "nothing new, no model");
-        restart(&app);
-        assert_eq!(next_in(&app), Some(30));
-    }
-    let kinds = app.k.db.activity_between(0, i64::MAX).unwrap();
-    let empty = kinds.iter().filter(|e| e.kind() == crate::store::activity::ActivityKind::NothingNew).count();
-    assert_eq!((empty, looks(&app)), (1, 1));
-    assert_eq!(listed(&app), before);
-}
-
-/// A look that failed is tried again an interval after it began, not each minute; once more when
-/// Janus starts again. It is not one made, so the next still reads what it did not.
-#[tokio::test]
-async fn a_failed_look_is_tried_again_at_the_interval() {
-    let (app, d) = with_an_item("look-failed", "值得记下的一条");
-    assert!(tick_wakes(&app).await);
-    // The stand-in fails a look with an item called this.
-    let bad = d.join("inbox/归纳不了.md");
-    std::fs::write(&bad, "周五前回复王总的报价").unwrap();
-    minutes_pass(&app, 31);
-    assert!(tick_wakes(&app).await, "it tried");
-    assert_eq!(looks(&app), 1, "and failed");
-    assert_eq!(next_in(&app), Some(30));
-    minutes_pass(&app, 5);
-    assert!(!tick_wakes(&app).await, "not each minute");
-    restart(&app);
-    assert!(tick_wakes(&app).await, "once more after a restart");
-    assert!(!tick_wakes(&app).await);
-    minutes_pass(&app, 31);
-    std::fs::rename(&bad, d.join("inbox/归纳得了.md")).unwrap();
-    assert!(tick_wakes(&app).await, "an interval later");
-    assert_eq!(looks(&app), 2);
-}
-
-/// A changed interval counts from the last look, whoever asked for that one.
-#[tokio::test]
-async fn a_changed_interval_counts_from_the_last_look() {
-    let (app, d) = with_an_item("look-interval", "值得记下的一条");
-    app.steward_organize_now().unwrap();
-    app.back_done().await;
-    assert_eq!(next_in(&app), Some(30), "from the one the person asked for");
-    minutes_pass(&app, 20);
-    std::fs::write(d.join("inbox/new.md"), "周五前回复王总的报价").unwrap();
-    for (minutes, left) in [(1440, 1420), (60, 40), (15, -5)] {
-        app.save_steward_settings(typed(json!({ "organizeMinutes": minutes }))).unwrap();
-        assert_eq!(next_in(&app), Some(left), "{minutes}");
-        assert_eq!(tick_wakes(&app).await, left < 0, "{minutes}");
-    }
 }
 
 /// The minute's check queues the background's work and is back at once, a wake under way or

@@ -159,7 +159,7 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
-    if version < 139 {
+    if version < 140 {
         before_critiques(conn);
     }
     if version < 134 && has("solos", "loop_id") {
@@ -298,7 +298,7 @@ pub fn rewind(conn: &Connection, version: u32) {
     conn.pragma_update(None, "user_version", version).unwrap();
 }
 
-/// Undo version 139 on a database at the latest version, for a test of an earlier migration: the
+/// Undo version 140 on a database at the latest version, for a test of an earlier migration: the
 /// table of result checks is there again, empty. Left as it is where it still is.
 pub fn before_critiques(conn: &Connection) {
     conn.execute_batch(

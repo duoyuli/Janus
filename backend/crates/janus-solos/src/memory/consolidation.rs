@@ -10,8 +10,10 @@ use crate::memory::store::{ChangeBy, MemoryChange};
 use crate::solo::Solo;
 use crate::solo::kind::KindHooks;
 use janus_base::turn::Turns;
-use janus_kernel::records::{RecordOrigin, RecordsDb};
+use janus_kernel::auto::Work;
+use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
+use janus_kernel::when::Try;
 use janus_library::project::Project;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
@@ -74,18 +76,18 @@ struct ConsolidationChange {
 }
 
 /// How consolidations start: one project's is checked for and started at a time (`turns`), so two
-/// delivered runs (or two clicks) start one, not two; and the first ones, from the commits, wait
-/// in line (`first`), each until the one before ended (`ended`), so an upgrade with many projects
-/// does not open a session for every project at once.
+/// delivered runs (or two clicks) start one, not two; and one Janus started on its own keeps its
+/// place among what Janus does by itself (`janus_kernel::auto`) until it ended (`ended`), so an
+/// upgrade with many projects does not open a session for every project at once.
 #[derive(Default)]
 pub struct ConsolidationStarts {
     turns: Turns,
-    first: tokio::sync::Mutex<()>,
     ended: tokio::sync::Notify,
 }
 
-/// How long a first consolidation from the commits holds the line at most, if its end is not heard.
-const FIRST_WAITS_AT_MOST: Duration = Duration::from_secs(3600);
+/// How long a consolidation keeps its place among what Janus does on its own at most: one that
+/// hangs would hold every other project up.
+const KEEPS_PLACE_AT_MOST: Duration = Duration::from_secs(3600);
 
 /// What a consolidation is told of the repository's commits, and where the next one starts.
 #[derive(Debug, Default)]
@@ -99,6 +101,46 @@ pub struct Outside {
     total: usize,
     /// Which they are, as the prompt says.
     span: Span,
+}
+
+/// The commits read for a consolidation, after consolidation `.0` (none: the first).
+type ReadAfter = (Option<String>, Outside);
+
+/// A consolidation that is due: whether it makes up for one that came to nothing, and the commits
+/// when they had to be read to know it.
+struct Ready {
+    made_up: bool,
+    read: Option<ReadAfter>,
+}
+
+/// The last of `consolidations` (newest first) that went well: what the next goes on from. One that
+/// failed, was stopped or was cut off is not one done, so the next is told the same again.
+fn last_done(consolidations: &[RecordRow]) -> Option<&RecordRow> {
+    consolidations.iter().find(|d| {
+        !working(d)
+            && !matches!(
+                d.status,
+                RecordStatus::Queued | RecordStatus::Failed | RecordStatus::Cancelled | RecordStatus::Interrupted
+            )
+    })
+}
+
+/// What the project memory page calls the last consolidation: one that did not go well says so, and
+/// when it is done again. `made_up`: see `Solos::own_try`.
+fn last_label(d: &RecordRow, made_up: Option<bool>, lang: Lang) -> &'static str {
+    match d.status {
+        RecordStatus::Failed | RecordStatus::Interrupted if made_up == Some(false) => lang.pick(
+            "上次整理没做成，下次打开 Janus 时再整理一遍",
+            "The last one didn't finish; it is done again when Janus is next opened",
+        ),
+        RecordStatus::Failed | RecordStatus::Interrupted => {
+            lang.pick("上次整理没做成，没整理的留给下一次", "The last one didn't finish; the next covers the same")
+        }
+        RecordStatus::Cancelled => {
+            lang.pick("上次整理中途停下了，没整理的留给下一次", "The last one was stopped; the next covers the same")
+        }
+        _ => lang.pick("上次整理", "Last Consolidated"),
+    }
 }
 
 /// Whether a consolidation has something to go on: memories, runs delivered since the last, or
@@ -133,57 +175,84 @@ impl Solos {
             if let Err(e) = solos.k.db.purge_taken_out_memories(now_ms() - KEEP_TAKEN_OUT_MS) {
                 janus_base::config::log(format!("dropping memories taken out long ago failed: {e:?}"));
             }
-            let due = (|| -> Result<bool> {
-                let consolidations = solos.memories.consolidations(&project)?;
-                if consolidations.iter().any(working) {
-                    return Ok(false);
-                }
-                let last = consolidations.first();
-                let old_enough = last.is_none_or(|d| now_ms() - d.created_at >= CONSOLIDATE_EVERY_MS);
-                Ok(old_enough && solos.memories.delivered_runs_since(&project, last)?.len() >= CONSOLIDATE_AFTER_RUNS)
-            })();
-            if due.unwrap_or(false)
-                && let Err(e) = solos.consolidate(&project).await
-            {
-                janus_base::config::log(format!("consolidating the project memory of {project} failed: {e:?}"));
-            }
+            solos.consolidate_when_due(&project);
         });
     }
 
-    /// A project was saved, or Janus started: a project in a git repository that reads its commits, has
-    /// no memories and was never consolidated gets its first consolidation now, from its commits,
-    /// without waiting for delivered runs. Once: the consolidation it starts is on record, failed
-    /// or not, so it is not started again; the person can still start one. These wait in line, one
-    /// at a time, each until the one before ended.
-    // @project-doc docs/domains/20261123-project_memory.md#consolidation_commits
-    pub fn first_from_commits(&self, project_id: &str) {
+    /// Something that may make project `project_id`'s consolidation due happened (a run was
+    /// delivered, it was saved, Janus started): put it in line among what Janus does on its own, and
+    /// start it when its turn comes if it is due then (`consolidation_due`). It keeps its place until
+    /// it ended. The person starting one waits for none of this.
+    // @project-doc docs/domains/20261123-project_memory.md#consolidation_starts
+    pub fn consolidate_when_due(&self, project_id: &str) {
         // Saved outside Janus's runtime (a test), there is nothing to start it on.
         let (Some(solos), Ok(rt)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) else { return };
+        let Some(waiting) = self.k.queue_auto(Work::Consolidation { project: project_id.into() }) else { return };
         let project_id = project_id.to_string();
         rt.spawn(async move {
-            let _line = solos.consolidation_starts.first.lock().await;
+            let Some(place) = waiting.turn().await else { return };
             let (checking, id) = (solos.clone(), project_id.clone());
-            let due = tokio::task::spawn_blocking(move || checking.first_due(&id)).await.map_err(anyhow::Error::from);
-            let outside = match due.and_then(|due| due) {
-                Ok(Some(outside)) => outside,
+            let due =
+                tokio::task::spawn_blocking(move || checking.consolidation_due(&id)).await.map_err(anyhow::Error::from);
+            let ready = match due.and_then(|due| due) {
+                Ok(Some(ready)) => ready,
                 Ok(None) => return,
                 Err(e) => {
                     return janus_base::config::log(format!(
-                        "checking {project_id} for a first consolidation failed: {e:?}"
+                        "checking whether {project_id} is due a consolidation failed: {e:?}"
                     ));
                 }
             };
-            match solos.start_consolidation(&project_id, Some((None, outside))).await {
-                Ok(solo) => solos.until_ended(&solo).await,
+            match solos.start_consolidation(&project_id, ready.read, Some(ready.made_up)).await {
+                Ok(solo) => {
+                    solos.until_ended(&solo).await;
+                    drop(place);
+                    // Janus may have been opened while it was failing, and runs delivered.
+                    solos.consolidate_when_due(&project_id);
+                }
                 Err(e) => {
-                    janus_base::config::log(format!("the first consolidation of {project_id} did not start: {e:?}"))
+                    janus_base::config::log(format!("consolidating the project memory of {project_id} failed: {e:?}"))
                 }
             }
         });
     }
 
-    /// The commits project `project_id`'s first consolidation is told, when it is due one: it reads
-    /// them, was never consolidated, has no memories, and there are some.
+    /// Whether project `project_id`'s memories are to be consolidated now without the person asking:
+    /// the last one Janus started came to nothing and is made up for, once, as Janus was opened since
+    /// (`janus_kernel::when`); enough runs were delivered since the last that went well, and the last
+    /// of any was long enough ago; or it is a git project due its first one, from its commits
+    /// (`first_due`). One the person stopped, or started themselves, is not made up for.
+    fn consolidation_due(&self, project_id: &str) -> Result<Option<Ready>> {
+        let consolidations = self.memories.consolidations(project_id)?;
+        if consolidations.iter().any(working) {
+            return Ok(None);
+        }
+        let last = consolidations.first();
+        if let Some(d) = last.filter(|d| matches!(d.status, RecordStatus::Failed | RecordStatus::Interrupted))
+            && let Some(made_up) = self.own_try(d)
+            && self.k.opening.makes_up(&Try { slot: d.created_at, at: d.created_at, made_up })
+        {
+            return Ok(Some(Ready { made_up: true, read: None }));
+        }
+        let old_enough = last.is_none_or(|d| now_ms() - d.created_at >= CONSOLIDATE_EVERY_MS);
+        let delivered = self.memories.delivered_runs_since(project_id, last_done(&consolidations))?;
+        if old_enough && delivered.len() >= CONSOLIDATE_AFTER_RUNS {
+            return Ok(Some(Ready { made_up: false, read: None }));
+        }
+        Ok(self.first_due(project_id)?.map(|outside| Ready { made_up: false, read: Some((None, outside)) }))
+    }
+
+    /// Whether consolidation `d`, when Janus started it on its own, made up for one before it; none for
+    /// one the person asked for.
+    fn own_try(&self, d: &RecordRow) -> Option<bool> {
+        self.memories.created_data(&d.id).and_then(|c| c["madeUp"].as_bool())
+    }
+
+    /// The commits project `project_id`'s first consolidation is told, when it is due one without
+    /// waiting for delivered runs: it is in a git repository and reads its commits, was never
+    /// consolidated, has no memories, and there are some. The consolidation it starts is on record,
+    /// failed or not, so none comes of this again; the person can still start one.
+    // @project-doc docs/domains/20261123-project_memory.md#consolidation_commits
     fn first_due(&self, project_id: &str) -> Result<Option<Outside>> {
         let Some(project) = self.library.find_project(project_id)? else { return Ok(None) };
         if !project.read_commits
@@ -196,10 +265,10 @@ impl Solos {
         Ok((outside.total > 0).then_some(outside))
     }
 
-    /// Until consolidation `solo` is no longer working, or `FIRST_WAITS_AT_MOST` went by: woken by
+    /// Until consolidation `solo` is no longer working, or `KEEPS_PLACE_AT_MOST` went by: woken by
     /// each Solo that stops working (`consolidation_heard`).
     async fn until_ended(&self, solo: &str) {
-        let deadline = tokio::time::Instant::now() + FIRST_WAITS_AT_MOST;
+        let deadline = tokio::time::Instant::now() + KEEPS_PLACE_AT_MOST;
         loop {
             let ended = self.consolidation_starts.ended.notified();
             tokio::pin!(ended);
@@ -214,11 +283,11 @@ impl Solos {
         }
     }
 
-    /// At start, every project gets its first consolidation from its commits if it is due
-    /// (`first_from_commits`), one after another.
-    pub fn first_consolidations(&self) {
+    /// As Janus is opened, every project's memories are consolidated if they are due, one after
+    /// another: what was in line when Janus stopped is found again here, and what it cut off.
+    pub fn consolidations_due(&self) {
         for project in janus_base::config::logged(self.library.projects(), "reading the projects").unwrap_or_default() {
-            self.first_from_commits(&project.id);
+            self.consolidate_when_due(&project.id);
         }
     }
 
@@ -228,7 +297,7 @@ impl Solos {
     /// made (`janus_commits`), the latest `COMMITS_MAX` of them. None when the project does not read
     /// them, or is not in a repository with a commit (nothing is logged then). Runs git: off the
     /// async runtime's threads.
-    fn outside_commits(&self, project: &Project, last: Option<&janus_kernel::records::RecordRow>) -> Outside {
+    fn outside_commits(&self, project: &Project, last: Option<&RecordRow>) -> Outside {
         let dir = Path::new(&project.path);
         let Some(checkout) = project.read_commits.then(|| commits::checkout(dir)).flatten() else {
             return Outside::default();
@@ -317,24 +386,26 @@ impl Solos {
     /// `consolidation`, in a scratch directory of its own) that merges, corrects and prunes them and
     /// adds what the runs settled that no one kept, told which runs were delivered since the last
     /// time, what was said in them, the repository's commits Janus's runs did not make, and which
-    /// memories the person deleted since (those titles are then let go). Refused while one is
+    /// memories the person deleted since (those titles are let go once it went well). Refused while one is
     /// running, or with no memories, no runs delivered since and no such commits: a project whose
     /// agents never kept a memory still gets its first ones from its runs or its commits.
     // @project-doc docs/domains/20261123-project_memory.md#consolidation
     pub async fn consolidate(self: &Arc<Self>, project_id: &str) -> std::result::Result<String, Refused> {
-        self.start_consolidation(project_id, None).await
+        self.start_consolidation(project_id, None, None).await
     }
 
     /// `consolidate`, with the commits already read after consolidation `read.0` (none: the
-    /// first) when the caller had to read them to know it is due. Off the async runtime's threads:
-    /// it runs git.
+    /// first) when the caller had to read them to know it is due. Started by Janus, `made_up` says
+    /// whether it makes up for one that came to nothing; none when the person asked. Off the async
+    /// runtime's threads: it runs git.
     async fn start_consolidation(
         self: &Arc<Self>,
         project_id: &str,
-        read: Option<(Option<String>, Outside)>,
+        read: Option<ReadAfter>,
+        made_up: Option<bool>,
     ) -> std::result::Result<String, Refused> {
         let (solos, project_id) = (self.clone(), project_id.to_string());
-        tokio::task::spawn_blocking(move || solos.consolidate_now(&project_id, read))
+        tokio::task::spawn_blocking(move || solos.consolidate_now(&project_id, read, made_up))
             .await
             .map_err(|e| Refused::from(anyhow!("starting a consolidation failed: {e}")))?
     }
@@ -342,17 +413,18 @@ impl Solos {
     fn consolidate_now(
         self: &Arc<Self>,
         project_id: &str,
-        read: Option<(Option<String>, Outside)>,
+        read: Option<ReadAfter>,
+        made_up: Option<bool>,
     ) -> std::result::Result<String, Refused> {
         let project = self.library.project(project_id)?;
-        let last_id = |c: &[janus_kernel::records::RecordRow]| c.first().map(|d| d.id.clone());
+        let last_id = |c: &[RecordRow]| last_done(c).map(|d| d.id.clone());
         // The commits are read before the turn is taken: git can take a while, and the turn holds
         // every project's start up.
         let mut read = match read {
             Some(read) => read,
             None => {
                 let consolidations = self.memories.consolidations(project_id)?;
-                (last_id(&consolidations), self.outside_commits(&project, consolidations.first()))
+                (last_id(&consolidations), self.outside_commits(&project, last_done(&consolidations)))
             }
         };
         // Checking that none is running and starting one happen in one turn, so two delivered
@@ -364,10 +436,10 @@ impl Solos {
         }
         // One began and ended while the commits were read: they are read again from it.
         if read.0 != last_id(&consolidations) {
-            read = (last_id(&consolidations), self.outside_commits(&project, consolidations.first()));
+            read = (last_id(&consolidations), self.outside_commits(&project, last_done(&consolidations)));
         }
         let outside = read.1;
-        let runs = self.memories.delivered_runs_since(project_id, consolidations.first())?;
+        let runs = self.memories.delivered_runs_since(project_id, last_done(&consolidations))?;
         if !worth_consolidating(self.k.db.memories(project_id)?.len(), runs.len(), || outside.total) {
             return Err(anyhow!("还没有项目记忆，上次整理以来也没有交付的任务和仓库的新提交，没有可整理的").into());
         }
@@ -381,6 +453,13 @@ impl Solos {
         let config = json!({ "project": { "id": project.id, "name": project.name } });
         let run =
             self.new_solo((SoloKind::Consolidation, RecordOrigin::User), &id, member, workdir, "整理项目记忆", config)?;
+        // The next is told what is delivered from here on, so what was while this one was set up is
+        // read again for this one.
+        let runs = janus_base::config::logged(
+            self.memories.delivered_runs_since(project_id, last_done(&consolidations)),
+            "reading the runs delivered",
+        )
+        .unwrap_or(runs);
         let mut data = crate::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
         // The runs it is told of (`consolidation_prompt`), for the follow-up it may leave.
@@ -389,6 +468,10 @@ impl Solos {
         // Where the next consolidation's commits start (`commits::Start::After`).
         if let Some(head) = &outside.head {
             data["head"] = json!(head);
+        }
+        // Janus started it: what makes up for it, if it comes to nothing (`consolidation_due`).
+        if let Some(made_up) = made_up {
+            data["madeUp"] = json!(made_up);
         }
         self.sessions.emit(&run, ev(EventKind::RunCreated, Actor::Janus, "开始整理项目记忆").data(data));
         self.open_solo(run.clone());
@@ -406,7 +489,6 @@ impl Solos {
             &[],
         );
         self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
-        self.k.db.forget_user_deleted_memories(project_id)?;
         let _ = self.k.changes.send(Change::Memory { project: project_id.to_string() });
         Ok(id)
     }
@@ -450,12 +532,12 @@ impl Solos {
         let taken_out: Vec<Value> =
             self.k.db.taken_out_memories(project)?.iter().map(|r| self.memories.taken_out_view(r, lang)).collect();
         let n = memories.len();
-        let delivered_since = self.memories.delivered_runs_since(project, consolidations.first())?.len();
+        let delivered_since = self.memories.delivered_runs_since(project, last_done(&consolidations))?.len();
         // The same as starting one asks (`worth_consolidating`); the commits only matter, and git
         // only runs, with nothing else to go on.
         let can_start = running.is_none()
             && worth_consolidating(n, delivered_since, || {
-                self.outside_commits(&the_project, consolidations.first()).total
+                self.outside_commits(&the_project, last_done(&consolidations)).total
             });
         let status = if running.is_some() {
             lang.pick("整理中", "Consolidating").to_string()
@@ -471,7 +553,12 @@ impl Solos {
             "kinds": KINDS.iter().map(|k| json!({ "id": k, "label": kind_label(*k, lang) })).collect::<Vec<_>>(),
             "consolidation": {
                 "running": running.map(|d| d.id.clone()),
-                "last": last.map(|d| json!({ "solo": d.id, "at": d.created_at, "status": d.status })),
+                "last": last.map(|d| json!({
+                    "solo": d.id,
+                    "at": d.created_at,
+                    "status": d.status,
+                    "label": last_label(d, self.own_try(d), lang),
+                })),
                 "deliveredSince": delivered_since,
                 "canStart": can_start,
                 "repository": commits::in_repository(root),
@@ -553,6 +640,10 @@ When you finish: send a message whose first line says what you changed (how many
         );
         self.sessions.set_status(run, RecordStatus::Delivered)?;
         if let Some(project) = self.sessions.run_project(&run.hub.id) {
+            // It was told them and went well; those deleted since are for the next.
+            if let Some(began) = self.k.db.record(&run.hub.id)?.map(|r| r.created_at) {
+                self.k.db.forget_user_deleted_memories(&project, began)?;
+            }
             let _ = self.k.changes.send(Change::Memory { project });
         }
         Ok(())
@@ -845,17 +936,20 @@ fn consolidation_prompt(
 
 impl Solos {
     /// What consolidation does on what happened (`Happened`, heard by `Solos`): a delivered goal
-    /// run may start one (`run_delivered`), and so may a saved project, from its commits
-    /// (`first_from_commits`); a Solo that stops working may let the next first one in line start.
+    /// run may start one (`run_delivered`), and so may a saved project, from its commits; a Solo that
+    /// stops working may be one that gives its place up; once Janus is opened again, what came to
+    /// nothing is made up for; what a deleted project has in line, a Loop's wake too, leaves it.
     pub(crate) fn consolidation_heard(&self, what: Happened<'_>) {
         let solos = self;
         match what {
             Happened::Status { id, owner: LogOwner::Run, status } => solos.run_delivered(id, status),
-            // A first consolidation waiting in line looks again whether the one before it ended.
+            // Whoever keeps a consolidation's place looks again whether it ended.
             Happened::Status { owner: LogOwner::Solo, status, .. } if !status.is_active() => {
                 solos.consolidation_starts.ended.notify_waiters()
             }
-            Happened::ProjectSaved(project) => solos.first_from_commits(project),
+            Happened::ProjectSaved(project) => solos.consolidate_when_due(project),
+            Happened::Opened => solos.consolidations_due(),
+            Happened::ProjectGone(project) => solos.k.auto.withdraw(|w| w.project() == Some(project)),
             _ => {}
         }
     }

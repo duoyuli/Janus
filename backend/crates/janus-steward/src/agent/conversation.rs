@@ -91,6 +91,13 @@ pub(crate) struct Talking {
     pub(crate) stop: Notify,
 }
 
+impl Talking {
+    /// Whether the agent is being given the messages in line.
+    pub(crate) fn answering(&self) -> bool {
+        self.driving.is_up()
+    }
+}
+
 /// The agent's process and what it holds.
 struct Session {
     process: Process,
@@ -411,8 +418,6 @@ impl Steward {
                 {
                     janus_base::config::log(format!("管家的回答没有存下：{e:#}"));
                 }
-                // The answer's noted before the brief's: an answer going well clears an earlier
-                // brief's failure, not the one of this run.
                 if asked_person {
                     self.note_failure(Job::Reply, None);
                 }

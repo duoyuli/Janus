@@ -10,6 +10,11 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex};
 
+/// Whether someone holds `m` now.
+pub(crate) fn taken<T>(m: &Mutex<T>) -> bool {
+    matches!(m.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+}
+
 /// A flag one holder raises at a time.
 #[derive(Default)]
 pub(crate) struct Flag(Arc<AtomicBool>);
@@ -88,6 +93,11 @@ impl SourceLock {
     pub(crate) fn try_hold(&self, id: &str) -> Option<SourceHeld<'_>> {
         let fresh = self.held.lock().unwrap().insert(id.to_string());
         fresh.then(|| SourceHeld { lock: self, id: id.to_string() })
+    }
+
+    /// Whether any source is being collected or changed.
+    pub(crate) fn any_held(&self) -> bool {
+        !self.held.lock().unwrap().is_empty()
     }
 
     /// Whether source `id` is being collected.

@@ -15,13 +15,14 @@ use crate::agent::{prompts, tools};
 use crate::sidecar::NeededBy;
 use crate::sources::Pace;
 use crate::store::StewardDb;
-use crate::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
+use crate::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog, Timed};
 use crate::store::{Message, MessageKind, Picture, Via};
 use crate::{Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_kernel::when::Try;
 use janus_model::attachments::Checked;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -85,6 +86,18 @@ impl Job {
     }
 }
 
+impl Job {
+    /// What it is of what the steward does when due; none for what waits for no time of its own.
+    pub(crate) fn timed(self) -> Option<Timed> {
+        match self {
+            Job::Organize => Some(Timed::Organize),
+            Job::Brief => Some(Timed::Brief),
+            Job::Revisit => Some(Timed::Revisit),
+            Job::Reply | Job::Collect | Job::Merge => None,
+        }
+    }
+}
+
 /// What each lane is at: the conversation's agent (and since when: the page counts how long the
 /// person has waited), and the background.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -101,6 +114,11 @@ pub struct Begun {
 }
 
 impl Doing {
+    /// Whether either is at anything.
+    pub(crate) fn any(&self) -> bool {
+        self.front.is_some() || self.back.is_some()
+    }
+
     /// Whether `job` is under way.
     pub fn at(&self, job: Job) -> bool {
         self.front_job() == Some(job) || self.back == Some(job)
@@ -323,15 +341,9 @@ impl Steward {
     }
 
     /// Keep how the last `job` went: what went wrong and when, or nothing once one went well.
-    /// An answer that went well clears the brief's too: both are the conversation's, on the same
-    /// model, so the model works again, and today's brief is due once more.
     pub(crate) fn note_failure(&self, job: Job, e: Option<&anyhow::Error>) {
         let mut failure = self.state.failure.lock().unwrap();
         match e {
-            None if job == Job::Reply => {
-                failure.remove(&Job::Brief);
-                failure.remove(&job)
-            }
             None => failure.remove(&job),
             Some(e) => {
                 failure.insert(job, crate::Failure { at: now_ms(), error: Arc::new(janus_base::problem::copied(e)) })
@@ -528,8 +540,8 @@ impl Steward {
     /// conflicts with the person's Git repository when some wait and nothing else is queued; fold
     /// back the copies named with their kind once after the service starts; today's brief once it
     /// is due (a look over what came in, then the ask); else, with nothing queued, revisit the wiki
-    /// once a night (late, when the Mac slept through its time), or look over what came in once the
-    /// person's interval has passed.
+    /// once a night, or look over what came in once the person's interval has passed. Each is due by
+    /// what is on record (`janus_kernel::when`), so a restart begins none of them over.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
         use super::back::BackJob;
         // What the person wrote in their own editor becomes theirs once they leave it a while.
@@ -547,34 +559,59 @@ impl Steward {
         if !self.state.kind_copies_folded.swap(true, std::sync::atomic::Ordering::Relaxed) {
             self.queue_back(BackJob::FoldCopies);
         }
-        if self.brief_due(&s)? {
+        if self.brief_due(&s)?.is_some() {
             self.queue_back(BackJob::Brief);
             return Ok(());
         }
         if !idle {
             return Ok(());
         }
-        if let Some(since) = self.revisit_due(&s)? {
-            self.queue_back(BackJob::Revisit { since });
+        if self.revisit_due(&s)?.is_some() {
+            self.queue_back(BackJob::Revisit);
             return Ok(());
         }
-        if self.next_look(&s)?.is_none_or(|at| at <= now_ms()) {
+        if self.look_due(&s)?.is_some() {
             self.queue_back(BackJob::Organize { folder: None });
         }
         Ok(())
     }
 
-    /// When the next look over what came in is due: an interval after the last one made, whoever
-    /// asked for it, so a restart does not move it, and one missed (Janus stopped, the Mac asleep,
-    /// the look cut off) is due at once, once however many were missed. One that failed is tried
-    /// again an interval after it began, or once Janus starts again. None before any was made or
-    /// tried: the first comes at once and goes a month back, so the person sees who it thinks they
-    /// are without waiting.
+    /// When the next look over what came in is due: an interval after the last one made or tried,
+    /// whoever asked for the one made, so a restart does not move it. One missed (Janus stopped, the
+    /// Mac asleep) is due at once, once however many were missed; one that failed or was cut off is
+    /// due again at once when Janus is opened, once (`janus_kernel::when`). None before any was
+    /// made or tried: the first comes at once and goes a month back, so the person sees who it
+    /// thinks they are without waiting.
     // @project-doc docs/domains/20261202-steward.md#next_look
     pub(crate) fn next_look(&self, s: &crate::Settings) -> Result<Option<i64>> {
-        let tried = *self.state.look_tried.lock().unwrap();
-        let last = self.k.db.last_look()?.max(tried);
-        Ok(last.map(|t| t + i64::from(s.organize_minutes) * 60 * 1000))
+        let tried = self.k.db.last_tried(Timed::Organize)?;
+        let every = i64::from(s.organize_minutes) * 60 * 1000;
+        Ok(self.k.opening.slot_every(every, self.k.db.last_look()?, tried.as_ref()))
+    }
+
+    /// The look to begin now, when it is due.
+    pub(crate) fn look_due(&self, s: &crate::Settings) -> Result<Option<Try>> {
+        let slot = self.next_look(s)?.unwrap_or_else(now_ms);
+        let tried = self.k.db.last_tried(Timed::Organize)?;
+        Ok(self.k.opening.due(slot, self.k.db.last_look()?, tried.as_ref()))
+    }
+
+    /// Whether background work `what`, which came to nothing, is done once more when Janus is
+    /// opened: not when it was made up for, nor when a later one went well.
+    pub(crate) fn once_more(&self, what: Timed, s: &crate::Settings) -> Result<bool> {
+        let tried = self.k.db.last_tried(what)?;
+        let (slot, done) = match what {
+            Timed::Brief => (self.brief_slot(s)?, None),
+            Timed::Revisit => {
+                let (midnight, minute) = self.k.clock().today();
+                (Some(revisit_slot(midnight, minute, s.revisit_at)), self.last_revisit()?)
+            }
+            Timed::Organize => {
+                let done = self.k.db.last_look()?;
+                (tried.filter(|t| done.is_none_or(|at| at < t.at)).map(|t| t.slot), done)
+            }
+        };
+        Ok(slot.is_some_and(|slot| self.k.opening.would_be_due(slot, done, tried.as_ref())))
     }
 
     /// Where the next look over what came in reads from: up to where the last one that went
@@ -604,11 +641,11 @@ impl Steward {
     }
 
     /// Organize what came in now, with folder source `folder`'s tidy plan when there is one. It
-    /// is queued for the background, after the job under way, and the page follows it through the
+    /// is queued for the background, right after the job under way, and the page follows it through the
     /// steward's events: a look can take longer than a request waits.
     fn organize_now(self: &Arc<Self>, folder: Option<String>) -> Result<Value> {
         self.steward_set_up()?;
-        self.queue_back(super::back::BackJob::Organize { folder });
+        self.queue_back_now(super::back::BackJob::Organize { folder });
         Ok(json!({ "ok": true }))
     }
 
@@ -633,32 +670,32 @@ impl Steward {
             .max())
     }
 
-    /// Whether tonight's revisit is due, and since when to look: once a night, from the time the
-    /// person picked (`Settings::revisit_at`, 03:00 unless changed; or once the Mac wakes after
-    /// it), when the wiki changed between the last revisit (a day back before the first) and that
-    /// night. Looked into once a night, whatever it finds.
+    /// Tonight's revisit to begin now, when it is due, and since when to look: once a night, from
+    /// the time the person picked (`Settings::revisit_at`, 03:00 unless changed), when the wiki
+    /// changed between the last revisit (a day back before the first) and that night. Missed, failed
+    /// or cut off, it is made up for once when Janus is opened (`janus_kernel::when`).
     // @project-doc docs/domains/20261206-steward_wiki.md#wiki_organize
-    fn revisit_due(&self, s: &crate::Settings) -> Result<Option<i64>> {
+    pub(crate) fn revisit_due(&self, s: &crate::Settings) -> Result<Option<(Try, i64)>> {
         let (midnight, minute) = self.k.clock().today();
         self.revisit_due_for(revisit_slot(midnight, minute, s.revisit_at))
     }
 
     /// `revisit_due` for the revisit of `night` (that night's revisit time).
-    pub(crate) fn revisit_due_for(&self, night: i64) -> Result<Option<i64>> {
-        {
-            let mut checked = self.state.revisit_checked.lock().unwrap();
-            if *checked == Some(night) {
-                return Ok(None);
-            }
-            *checked = Some(night);
-        }
-        let store = self.wiki();
+    pub(crate) fn revisit_due_for(&self, night: i64) -> Result<Option<(Try, i64)>> {
         let last = self.last_revisit()?;
-        if !store.exists() || last.is_some_and(|t| t >= night) {
+        let tried = self.k.db.last_tried(Timed::Revisit)?;
+        let Some(due) = self.k.opening.due(night, last, tried.as_ref()) else { return Ok(None) };
+        // Nothing to revisit that night: not asked of git again every minute.
+        if *self.state.revisit_needless.lock().unwrap() == Some(night) {
             return Ok(None);
         }
+        let store = self.wiki();
         let since = last.unwrap_or(night - DAY_MS);
-        Ok((!store.log_between(since, night).is_empty()).then_some(since))
+        if !store.exists() || store.log_between(since, night).is_empty() {
+            *self.state.revisit_needless.lock().unwrap() = Some(night);
+            return Ok(None);
+        }
+        Ok(Some((due, since)))
     }
 
     /// Revisit the wiki as it is, what changed since `since` first: fold back the copies named with
@@ -723,12 +760,11 @@ impl Steward {
     /// the person), at most `LOOK_MAX` items, with folder source `folder` or else the first folder
     /// due to be tidied: collect, then, when there is anything, wake the agent to note what the
     /// person must follow up, keep the wiki up to date and propose a plan for the folder. Logged,
-    /// and appended to the wiki's `log.md` with the pages it let be. A failure is tried again at
-    /// the next interval, from the same place and with the same folder.
+    /// and appended to the wiki's `log.md` with the pages it let be. A look that failed
+    /// leaves where the next reads from, so that one reads the same again, with the same folder.
     pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool, folder: Option<String>) -> Result<()> {
         let started = now_ms();
         let era = self.back_era();
-        *self.state.look_tried.lock().unwrap() = Some(started);
         self.collect_steward(SourceKind::ALL, Pace::Now).await?;
         let l = self.k.language();
         let c = self.k.clock();
@@ -795,15 +831,24 @@ impl Steward {
     }
 
     /// Collect the sources of `kinds`, while the steward is set up: notifications every minute,
-    /// the others at their pace, each connector once it is due. Notifications' words past their 30 days are cleared first, set
-    /// up or not.
+    /// the others at their pace, each connector once it is due. The accounts a model reads wait
+    /// for their place among what Janus does on its own; what is read by fixed rules does not.
+    /// Notifications' words past their 30 days are cleared first, set up or not.
     pub async fn steward_collect_tick(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<()> {
         if kinds.contains(&SourceKind::Notifications) {
             self.expire_steward_notifications()?;
         }
         let s = self.steward_settings()?;
-        if self.steward_ready(&s) {
-            self.collect_steward(kinds, Pace::WhenDue).await?;
+        if !self.steward_ready(&s) {
+            return Ok(());
+        }
+        self.collect_by_rules(kinds, Pace::WhenDue).await?;
+        if kinds.contains(&SourceKind::Connector)
+            && !self.accounts_due(None, Pace::WhenDue)?.is_empty()
+            && let Some(waiting) = self.k.queue_auto(janus_kernel::auto::Work::Collect)
+            && let Some(_place) = waiting.turn().await
+        {
+            self.collect_and_note_accounts(Pace::WhenDue).await?;
         }
         Ok(())
     }

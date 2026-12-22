@@ -53,6 +53,8 @@ private func composing(_ text: String) -> ComposerField.TextView {
 
 /// The same in a form's box: its grey text goes while composing and is back once that is given up.
 @Test @MainActor func aFormsBoxHidesItsGreyTextWhileComposing() async throws {
+    // The typefaces first: another test making them known between two drawings changes the grey text.
+    Typeface.register()
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.ignoresMouseEvents = true

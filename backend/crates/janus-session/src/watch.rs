@@ -53,6 +53,14 @@ pub struct Watch {
     pub in_call: bool,
 }
 
+impl Watch {
+    /// Whether nothing goes on in it: it waits on a person, a person holds it, or it was found
+    /// silent for too long.
+    pub fn stands_still(&self) -> bool {
+        self.human || self.waits > 0 || self.idle_noticed
+    }
+}
+
 /// While alive, the session waits on a person and the watchdog leaves it alone; dropping it
 /// starts the quiet clock again.
 pub struct Held<'a> {

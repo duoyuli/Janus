@@ -142,8 +142,8 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// What each kind gives agrees with itself: the folder its own setup is in is hidden from
-    /// every agent by default; a custom API whose key Janus checks has a key field, and one Janus
+    /// What each kind gives agrees with itself: the folder its own setup is in is among its
+    /// own paths; a custom API whose key Janus checks has a key field, and one Janus
     /// cannot check is filled in as environment lines; only a kind Janus logs in has a login; and
     /// a kind that cannot lead says so in its note, one that can does not.
     #[test]
@@ -153,10 +153,9 @@ mod tests {
         for kind in AgentKind::ALL {
             let p = kind.profile();
             let home = p.home.trim_start_matches("~/");
-            let hidden = crate::host_env::DEFAULT_HIDDEN;
             assert!(
-                hidden.iter().any(|(h, _)| home == *h || home.starts_with(&format!("{h}/"))),
-                "{kind:?}: {home} is hidden by default"
+                p.host_paths.iter().any(|h| home == *h || home.starts_with(&format!("{h}/"))),
+                "{kind:?}: {home} is among its own paths"
             );
             if let Some(api) = p.catalog.auths.iter().find(|a| a.id == AuthMethod::Apikey) {
                 let key = api.fields.iter().any(|f| f.key == FieldKey::ApiKey);

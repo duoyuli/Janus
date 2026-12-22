@@ -121,8 +121,11 @@ pub fn serve(listener: std::net::TcpListener, router: axum::Router) {
     });
 }
 
-/// What a process that ends leaves of `hub`: its agents killed, its servers closed.
+/// What a process that ends leaves of `hub`: its agents killed, its servers closed. An agent
+/// still being started is killed as it is ready (`Sessions::open_session` looks at the log, as when
+/// a record is deleted): left alive, it would take what the next app's agent waits for.
 pub async fn stop_hub<X>(hub: &Hub<X>) {
+    hub.log.close();
     let conns: Vec<_> = hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
     for c in conns {
         c.kill().await;

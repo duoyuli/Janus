@@ -49,8 +49,9 @@ pub const SHAPES: &[Shape] = &[
         optional: &["keeper"],
     },
     Shape { kind: ConfigKind::Preset, required: &["id", "name", "lead", "seats"], optional: &[] },
-    // The paths of the person's home hidden from agents (`host_env`), one row; none means the defaults.
-    Shape { kind: ConfigKind::HostEnv, required: &["paths"], optional: &[] },
+    // How the person changed which paths of their home are hidden from agents (`host_env`), one row;
+    // none means the defaults.
+    Shape { kind: ConfigKind::HostEnv, required: &["added", "removed"], optional: &[] },
     // The language the app is used in (`lang`), one row; none means Chinese.
     Shape { kind: ConfigKind::Language, required: &["language"], optional: &[] },
     // The time zone Janus keeps time in (`zone`, empty for the system's), one row; none follows the system.

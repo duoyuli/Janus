@@ -44,6 +44,8 @@ pub(super) static PROFILE: Profile = Profile {
     },
     runtime: &RUNTIME,
     home: "~/.codex",
+    // `.agents` holds the skills it shares with other agents.
+    host_paths: &[".codex", ".config/codex", ".agents"],
     driver: &Codex,
     config_dir: ConfigDir::Var("CODEX_HOME"),
     command_var: Some("CODEX_PATH"),

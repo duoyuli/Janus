@@ -67,6 +67,7 @@ pub(super) static PROFILE: Profile = Profile {
     },
     runtime: &RUNTIME,
     home: "~/.gemini",
+    host_paths: &[".gemini"],
     driver: &Antigravity,
     config_dir: ConfigDir::Flag("--gemini-dir"),
     command_var: None,

@@ -92,7 +92,7 @@ async fn a_git_project_with_no_memories_starts_its_first_consolidation_from_its_
     let state = h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!((state["canStart"].as_bool(), state["repository"].as_bool()), (Some(true), Some(true)), "{state}");
 
-    h.app.solos.first_from_commits("ws");
+    h.app.solos.consolidate_when_due("ws");
     assert!(settle(&h.app, Duration::from_secs(30), || consolidations(&h).len() == 1).await, "it starts on its own");
     let first = consolidations(&h).remove(0);
     let prompt = prompt_of(&h, &first).await;
@@ -124,8 +124,8 @@ async fn a_git_project_with_no_memories_starts_its_first_consolidation_from_its_
     assert!(kept.external && kept.basis == janus_model::memory::MemoryBasis::Inferred, "{kept:?}");
 
     // Once: saving the project again, or Janus starting again, does not start another.
-    h.app.solos.first_from_commits("ws");
-    h.app.solos.first_consolidations();
+    h.app.solos.consolidate_when_due("ws");
+    h.app.solos.consolidations_due();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(consolidations(&h).len(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -281,7 +281,7 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     let state = h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!(state["canStart"], true, "{state}");
 
-    h.app.solos.first_from_commits("ws");
+    h.app.solos.consolidate_when_due("ws");
     assert!(settle(&h.app, Duration::from_secs(30), || consolidations(&h).len() == 1).await, "it starts on its own");
     let first = consolidations(&h).remove(0);
     let prompt = prompt_of(&h, &first).await;
@@ -346,7 +346,7 @@ async fn first_consolidations_start_one_at_a_time() {
         ids
     };
 
-    h.app.solos.first_consolidations();
+    h.app.solos.consolidations_due();
     assert!(settle(&h.app, Duration::from_secs(30), || all(&h).len() == 1).await, "the first starts");
     let first = all(&h).remove(0).id;
     prompt_of(&h, &first).await;
@@ -371,7 +371,7 @@ async fn a_project_that_reads_no_commits_consolidates_as_before() {
     let state = |h: &Harness| h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!(state(&h)["canStart"], false, "turned off: nothing to consolidate");
     assert!(format!("{:?}", h.app.solos.consolidate("ws").await.unwrap_err()).contains("还没有项目记忆"));
-    h.app.solos.first_from_commits("ws");
+    h.app.solos.consolidate_when_due("ws");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(consolidations(&h).is_empty(), "none starts on its own");
 
@@ -380,7 +380,7 @@ async fn a_project_that_reads_no_commits_consolidates_as_before() {
     std::fs::create_dir_all(&plain).unwrap();
     set_project(&h, true, Some(&plain));
     assert_eq!((state(&h)["canStart"].as_bool(), state(&h)["repository"].as_bool()), (Some(false), Some(false)));
-    h.app.solos.first_from_commits("ws");
+    h.app.solos.consolidate_when_due("ws");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(consolidations(&h).is_empty());
     write_memory(&h.app.k.db, "ws", "m-a", "测试命令");

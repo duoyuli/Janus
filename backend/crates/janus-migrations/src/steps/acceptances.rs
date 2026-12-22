@@ -1,4 +1,4 @@
-//! Data version 139, after the results (`steps::results`): a run ends with its delivery, and
+//! Data version 140, after the results (`steps::results`): a run ends with its delivery, and
 //! nobody accepts one any more. An accepted run is a delivered one the person has seen. The
 //! acceptance that brought a result back is a merge the person asked for (`run.merged`), one that
 //! brought none is them having asked (`run.merge_asked`); either names the issues open then, which

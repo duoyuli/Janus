@@ -81,8 +81,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await model.start() }
         let updater = model.services.updater
         updater.onQuit = { [weak model] in model?.backend.stop() }
-        // An automatic update waits until the server has no run at work. Not connected yet counts as busy.
-        updater.isBusy = { [weak model] in await model?.store?.runsAtWork() ?? true }
+        // An automatic update waits until no run and not the steward is at work. Not connected yet counts as busy.
+        updater.isBusy = { [weak model] in await model?.store?.busyForUpdate() ?? true }
         // An app a test drives does not ask GitHub for releases (`Updater.enabled`).
         updater.start()
         driver?.start(model)

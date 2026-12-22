@@ -78,7 +78,8 @@ extension AppStore {
             // A record's own line changes with a `run` notice; who waits or is at work, with any.
             note(lists: false)
         // What the features' stores read again.
-        case .loop, .memory, .steward: break
+        case .loop, .memory: break
+        case .steward: services.updater.lookAgain()
         }
     }
 

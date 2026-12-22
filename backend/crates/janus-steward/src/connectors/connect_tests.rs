@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The stand-in servers on a free port, stopped when this is dropped.
-struct Servers {
+pub(super) struct Servers {
     child: std::process::Child,
     base: String,
     mail: String,
@@ -40,6 +40,12 @@ impl Servers {
         Servers { child, base: format!("http://127.0.0.1:{http}"), mail: format!("imap://127.0.0.1:{imap}"), log }
     }
 
+    /// Nothing answers at the stand-ins from now on.
+    pub(super) fn stop(&mut self) {
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+
     fn log(&self) -> String {
         std::fs::read_to_string(&self.log).unwrap_or_default()
     }
@@ -51,34 +57,39 @@ impl Drop for Servers {
     }
 }
 
-/// A steward set up and consented, its connectors at the stand-ins.
-fn ready(name: &str) -> (Arc<Steward>, Servers) {
-    let dir = janus_base::testkit::scratch::dir(&format!("steward-connectors-{name}"));
-    let servers = Servers::start(&dir.join("servers"));
+/// A steward over the data in `home`, its connectors at the stand-ins.
+pub(super) fn over(home: &Path, servers: &Servers) -> Arc<Steward> {
     let (base, mail) = (servers.base.clone(), servers.mail.clone());
-    let app = test_app_with(&dir.join("home"), |c| {
+    test_app_with(home, |c| {
         c.steward.connectors_url = base;
         c.steward.mail_url = mail;
-    });
+    })
+}
+
+/// A steward set up and consented, its connectors at the stand-ins.
+pub(super) fn ready(name: &str) -> (Arc<Steward>, Servers) {
+    let dir = janus_base::testkit::scratch::dir(&format!("steward-connectors-{name}"));
+    let servers = Servers::start(&dir.join("servers"));
+    let app = over(&dir.join("home"), &servers);
     crate::testkit::stand_in_sidecar(&app);
     crate::testkit::set_up(&app, json!({}));
     (app, servers)
 }
 
-fn ask(v: Value) -> ConnectAsk {
+pub(super) fn ask(v: Value) -> ConnectAsk {
     serde_json::from_value(v).unwrap()
 }
 
-fn choice(v: Value) -> ConnectChoice {
+pub(super) fn choice(v: Value) -> ConnectChoice {
     serde_json::from_value(v).unwrap()
 }
 
-fn flow_of(view: &Value) -> String {
+pub(super) fn flow_of(view: &Value) -> String {
     view["flow"].as_str().unwrap().to_string()
 }
 
 /// The items source `id` keeps, by title.
-fn titles(app: &Steward, id: &str) -> Vec<String> {
+pub(super) fn titles(app: &Steward, id: &str) -> Vec<String> {
     let mut t: Vec<String> = app.k.db.latest_items(id, 100).unwrap().into_iter().map(|i| i.title).collect();
     t.sort();
     t
@@ -97,7 +108,7 @@ fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 /// The app's card of source `id`.
-fn card(app: &Steward, id: &str) -> Value {
+pub(super) fn card(app: &Steward, id: &str) -> Value {
     let view = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     view["sources"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["connector"].clone()
 }
@@ -190,7 +201,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     );
     assert!(c["today"]["skipped"].as_array().unwrap().iter().all(|r| r["title"] != "Release v2.3"), "{c}");
     assert!(app.collect_kind(&id, serde_json::from_value(json!({ "key": key })).unwrap()).is_err(), "once");
-    app.state.collected.lock().unwrap().remove(&id);
+    app.forget_collected(Some(&id)).unwrap();
     let again = app.collect_accounts(Some(&id), Pace::Now).await.unwrap();
     assert!(again[0].1.is_ok(), "{again:?}");
     assert!(titles(&app, &id).contains(&"Release v2.3".to_string()));
@@ -198,7 +209,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     // What it keeps it must have read this run.
     let want = |text: &str| app.update_steward_source(&id, typed(json!({ "want": text }))).unwrap();
     want("编一条看看");
-    app.state.collected.lock().unwrap().remove(&id);
+    app.forget_collected(Some(&id)).unwrap();
     app.collect_accounts(Some(&id), Pace::Now).await.unwrap();
     assert!(!titles(&app, &id).contains(&"编的".to_string()), "nothing no tool returned is kept");
     want(" ");
@@ -258,7 +269,7 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
 
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
     // Due again: the minute's tick collects it.
-    app.state.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
+    crate::testkit::collection_ages(&app, &id, 20 * 60 * 1000);
     app.collect_steward(crate::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
     let c = card(&app, &id);
     assert_eq!(c["status"]["kind"], "login");
@@ -388,7 +399,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     assert!(!shown.contains("abcdefghijklmnop"));
 
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
-    app.state.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
+    crate::testkit::collection_ages(&app, &id, 20 * 60 * 1000);
     app.collect_steward(crate::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
     assert_eq!(card(&app, &id)["status"]["kind"], "login");
 }
@@ -429,17 +440,18 @@ async fn an_account_is_collected_as_often_as_its_card_says() {
     assert!(c["status"]["line"].as_str().unwrap().ends_with(" · 每小时收一次"), "{c}");
     assert_eq!(accounts(), "Gmail 每小时看一遍；只请求读的权限");
 
-    let last = |app: &Steward| app.state.collected.lock().unwrap().get(&id).unwrap().at;
-    let now = janus_base::util::now_ms();
+    let went = || app.k.db.checks().unwrap()[&id].went.unwrap();
     let c = app.k.db.get::<crate::Source>(&id).unwrap().unwrap().connector().cloned().unwrap();
-    app.state.collected.lock().unwrap().get_mut(&id).unwrap().at = now - 5 * 60 * 1000;
-    assert!(!app.connector_due(&id, &c, Pace::WhenDue), "five minutes after: not due an hour on");
+    let due = |pace| app.connector_due(&id, &c, pace).unwrap().is_some();
+    crate::testkit::collection_ages(&app, &id, 6 * 60 * 1000);
+    let before = went();
+    assert!(!due(Pace::WhenDue), "six minutes after: not due an hour on");
     app.collect_steward(crate::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
-    assert_eq!(last(&app), now - 5 * 60 * 1000, "not collected");
-    assert!(app.connector_due(&id, &c, Pace::Now), "collecting now does not wait for it");
-    app.state.collected.lock().unwrap().get_mut(&id).unwrap().at = now - 60 * 60 * 1000;
+    assert_eq!(went(), before, "not collected");
+    assert!(due(Pace::Now), "collecting now does not wait for it");
+    crate::testkit::collection_ages(&app, &id, 60 * 60 * 1000);
     app.collect_steward(crate::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
-    assert!(last(&app) >= now, "an hour after: collected");
+    assert!(went() > before, "an hour after: collected");
 }
 
 /// A server of the person's own is looked into at first: the steward may call the read-only
@@ -555,7 +567,7 @@ fn the_presets_say_what_they_read_and_never_do() {
 
 /// A steward set up and consented, reading Calendar, Reminders and Notes through the stand-in of
 /// `janus-apple` on `data` (what the apps hold and what macOS says); and the file it logs its calls to.
-fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<Steward>, PathBuf, PathBuf) {
+pub(super) fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<Steward>, PathBuf, PathBuf) {
     let dir = janus_base::testkit::scratch::dir(&format!("steward-apple-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("apple.json");
@@ -573,8 +585,18 @@ fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<Steward>, PathBuf, PathBu
     (app, file, log)
 }
 
+/// Connect Gmail as the sheet does, once its first collection is done. The source's id.
+pub(super) async fn connect_gmail(app: &Arc<Steward>) -> String {
+    let flow = flow_of(&app.connect_begin(ask(json!({ "preset": "gmail" }))).await.unwrap());
+    let signed = json!({ "address": "me@example.com", "password": "abcd efgh ijkl mnop" });
+    app.connect_update(&flow, ask(signed)).await.unwrap();
+    let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
+    until("the first collection", || app.k.db.checks().unwrap().get(&id).is_some_and(|c| c.went.is_some())).await;
+    id
+}
+
 /// Connect `preset` on this Mac as the sheet does: begin, ask macOS, finish. The source's id.
-async fn connect_on_this_mac(app: &Arc<Steward>, preset: &str) -> String {
+pub(super) async fn connect_on_this_mac(app: &Arc<Steward>, preset: &str) -> String {
     let flow = flow_of(&app.connect_begin(ask(json!({ "preset": preset }))).await.unwrap());
     let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
     assert_eq!(view["signed"], "done", "{view}");
@@ -653,7 +675,7 @@ async fn calendar_is_read_once_macos_allows_it() {
     let mut off = data.clone();
     off["calendar"]["allowed"] = json!(false);
     std::fs::write(&file, off.to_string()).unwrap();
-    app.state.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
+    crate::testkit::collection_ages(&app, &id, 20 * 60 * 1000);
     app.collect_steward(crate::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
     let c = card(&app, &id);
     assert_eq!((c["status"]["kind"].as_str(), c["status"]["label"].as_str()), (Some("login"), Some("需要允许")));

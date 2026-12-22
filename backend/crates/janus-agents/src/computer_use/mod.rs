@@ -19,7 +19,7 @@ use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::util::now_ms;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -30,6 +30,9 @@ pub const APP: &str = "Codex Computer Use.app";
 
 /// Its part that a session starts: the MCP server.
 pub(crate) const CLIENT: &str = "Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient";
+
+/// Beside an agent's copy: a newer one, checked, that waits until nothing uses the copy.
+const NEXT: &str = ".next";
 
 /// The name of its MCP server in a session.
 pub const SERVER: &str = "computer-use";
@@ -174,28 +177,34 @@ impl Agents {
             if agents.is_empty() || self.cfg.computer_use.base.is_empty() {
                 return Ok(());
             }
-            let Some(job) = PrepareGuard::begin(self, &agents) else { return Ok(()) };
-            job.finish(self.get_computer_use(&agents));
+            let Some(mut job) = PrepareGuard::begin(self, &agents) else { return Ok(()) };
+            let got = self.get_computer_use(&mut job.ids);
+            job.finish(got);
             Ok(())
         })();
         janus_base::config::logged(done, "getting Codex Computer Use");
     }
 
-    /// The newest version, downloaded unless it is here, in the place of each of `agents`. A copy
-    /// already here is put in place even when there is no newer one to be had.
-    fn get_computer_use(&self, agents: &[Agent]) -> Result<()> {
+    /// The newest version, downloaded unless it is here, in the place of every agent, those saved
+    /// meanwhile too, which join `ids`. A copy already here is put in place even when there is no
+    /// newer one to be had.
+    fn get_computer_use(&self, ids: &mut Vec<String>) -> Result<()> {
         let log = self.computer_use_log();
         std::fs::create_dir_all(log.parent().context("no log folder")?)?;
         let got = self.install_computer_use(&log);
         if let Err(err) = &got {
             note(&log, &format!("没有准备好：{err:#}"));
         }
-        let mut placed = Ok(());
-        for a in agents {
+        let (mut placed, mut seen) = (Ok(()), HashSet::new());
+        while let Some(a) = self.computer_users()?.into_iter().find(|a| !seen.contains(&a.id)) {
             if let Err(err) = self.place_computer_use(&a.id) {
                 note(&log, &format!("没能放进 {}：{err:#}", a.name));
                 placed = Err(err);
             }
+            if !ids.contains(&a.id) {
+                ids.push(a.id.clone());
+            }
+            seen.insert(a.id);
         }
         got.and(placed)
     }
@@ -227,15 +236,17 @@ impl Agents {
         Ok(())
     }
 
-    /// Put the current version in the place of agent `id`: cloned beside it, checked again, then
-    /// swapped in at once, so the agent has a whole copy or none. One it already has stays while
-    /// anything still runs from it or a session holds it; the next session asks again.
+    /// Put the current version in the place of agent `id`: cloned beside it and checked again
+    /// (`NEXT`), then swapped in at once, so the agent has a whole copy or none. One it already has
+    /// stays while anything still runs from it or a session holds it; the next session swaps it.
     fn place_computer_use(&self, id: &str) -> Result<()> {
         let Some(current) = self.computer_use_current() else { return Ok(()) };
         let _one = self.computer_use.placing.lock().unwrap();
         let (from, home) = (current.join(APP), self.computer_use_home(id));
         let to = home.join(APP);
+        let next = home.join(NEXT);
         if same_build(&from, &to) {
+            janus_base::layout::remove(&next);
             return Ok(());
         }
         std::fs::create_dir_all(&home)?;
@@ -245,29 +256,49 @@ impl Agents {
                 janus_base::layout::remove(&e.path());
             }
         }
-        if to.exists() && runs_from(&home) {
+        if !same_build(&from, &next.join(APP)) {
+            let log = self.computer_use_log();
+            let staging = tempfile::Builder::new().prefix(".staging-").tempdir_in(&home)?;
+            let copy = staging.path().join(APP);
+            // `-c` clones on APFS, and copies where that cannot be done.
+            logged(Command::new("cp").args(["-c", "-R", "-p"]).arg(&from).arg(&copy), &log)?;
+            (self.cfg.computer_use.verify)(&copy, &log)?;
+            janus_base::layout::remove(&next);
+            std::fs::rename(staging.path(), &next)?;
+        }
+        self.swap_in_computer_use(&home)
+    }
+
+    /// Put the checked copy that waits in `home` in place, unless the one there is in use.
+    fn swap_in_computer_use(&self, home: &Path) -> Result<()> {
+        let (next, to) = (home.join(NEXT), home.join(APP));
+        let copy = next.join(APP);
+        if !copy.is_dir() || (to.exists() && runs_from(home)) {
             return Ok(());
         }
-        let log = self.computer_use_log();
-        let staging = tempfile::Builder::new().prefix(".staging-").tempdir_in(&home)?;
-        let copy = staging.path().join(APP);
-        // `-c` clones on APFS, and copies where that cannot be done.
-        logged(Command::new("cp").args(["-c", "-R", "-p"]).arg(&from).arg(&copy), &log)?;
-        (self.cfg.computer_use.verify)(&copy, &log)?;
-        self.runtime_state
-            .unless_pinned(&home, || if to.exists() { swap(&copy, &to) } else { Ok(std::fs::rename(&copy, &to)?) })?;
+        let mut swapped = false;
+        self.runtime_state.unless_pinned(home, || {
+            swapped = true;
+            if to.exists() { swap(&copy, &to) } else { Ok(std::fs::rename(&copy, &to)?) }
+        })?;
+        if swapped {
+            janus_base::layout::remove(&next);
+        }
         Ok(())
     }
 
-    /// Hold agent `id`'s copy for a session about to open: brought up to date first when nothing
-    /// uses it, then left as it is while the session lives. None without one; it is then asked for,
-    /// for the next session.
+    /// Hold agent `id`'s copy for a session about to open: the newer one that waits, if one does,
+    /// swapped in first when nothing uses it, then left as it is while the session lives. None
+    /// without one; it is then asked for, for the next session. The session does not wait for a copy
+    /// to be made or checked.
     pub fn hold_computer_use(self: &Arc<Self>, id: &str, kind: AgentKind) -> Option<Arc<VersionPin>> {
         if !supported() || kind.profile().computer_use.is_none() {
             return None;
         }
-        janus_base::config::logged(self.place_computer_use(id), "putting Codex Computer Use in place");
         let home = self.computer_use_home(id);
+        if let Ok(_one) = self.computer_use.placing.try_lock() {
+            janus_base::config::logged(self.swap_in_computer_use(&home), "putting Codex Computer Use in place");
+        }
         if !home.join(APP).join(CLIENT).is_file() {
             let lately = match &*self.computer_use.preparing.lock().unwrap() {
                 Preparing::Ended { at, .. } => now_ms() - at < TRY_AGAIN_AFTER,

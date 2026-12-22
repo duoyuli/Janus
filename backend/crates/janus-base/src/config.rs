@@ -120,6 +120,9 @@ fn parse_positive(env: Option<&str>, toml_val: Option<&toml::Value>) -> Option<i
     parse_number(env, toml_val).filter(|n| *n > 0)
 }
 
+/// Where Janus home is in the person's home folder unless `JANUS_HOME` says otherwise.
+pub const DEFAULT_HOME: &str = ".janus";
+
 /// The settings as the environment and `config.toml` give them now. Read once where Janus
 /// starts (`main`, which hands them to `App` as its `Config`) and once where the `janus` command
 /// looks for the running Janus.
@@ -127,7 +130,7 @@ fn parse_positive(env: Option<&str>, toml_val: Option<&toml::Value>) -> Option<i
 pub fn read() -> Settings {
     let home = std::env::var("JANUS_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".janus"));
+        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(DEFAULT_HOME));
     let file: toml::Table = std::fs::read_to_string(crate::layout::Layout::new(&home).config_file())
         .ok()
         .and_then(|t| t.parse().ok())

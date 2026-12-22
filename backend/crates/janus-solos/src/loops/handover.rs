@@ -28,7 +28,7 @@ impl Solos {
         let pending = {
             let mut timers = self.loops.timers.lock().unwrap();
             timers.get_mut(&def.id).and_then(|t| {
-                t.wake = None;
+                t.free();
                 t.pending.take()
             })
         };
