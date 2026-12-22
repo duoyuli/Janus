@@ -54,14 +54,11 @@ struct SessionItem: View {
             VStack(alignment: .trailing, spacing: 8) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, b in UserBubble(run: run, text: b.text, images: b.images, via: b.via) }
             }
-        // One line in the conversation; each criterion is a click away (and on the subtask's own tab).
-        case .result(let title, let pills, let evidence, let risks)?:
-            Fold {
-                CheckLines(lines: st.checks[e.seq] ?? [])
-                if let evidence { quiet(evidence) }
-                if let risks { Text(verbatim: risks).font(.note).foregroundStyle(Color.you) }
-            } label: {
-                Text(verbatim: ([title] + pills.map(\.0)).joined(separator: " · ")).lineLimit(2).multilineTextAlignment(.leading)
+        // What was handed in, folded to a line; what it leaves unresolved is said beside it.
+        case .result(let title, let unresolved)?:
+            VStack(alignment: .leading, spacing: 6) {
+                Fold { MarkdownText(text: d["summary"].str) } label: { Text(verbatim: title).lineLimit(2).multilineTextAlignment(.leading) }
+                ForEach(Array(unresolved.enumerated()), id: \.offset) { _, u in note(u, .red) }
             }
         // A request still waiting is answered right here, with the same card as the inbox.
         case .request(_, let open, let text, let tone, let docked)?:

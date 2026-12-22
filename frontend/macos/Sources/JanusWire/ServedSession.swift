@@ -565,7 +565,7 @@ package enum ServedLine {
     case note(String, Tone?)
     case prompt(label: String, hint: String)
     case bubbles([Bubble])
-    case result(title: String, pills: [(String, Tone)], evidence: String?, risks: String?)
+    case result(title: String, unresolved: [String])
     case request(key: String, open: Bool, text: String, tone: Tone?, docked: String)
     case tool(Tool)
     /// A thought folded to how long the agent thought.
@@ -582,8 +582,7 @@ package enum ServedLine {
         case .prompt: self = .prompt(label: j["label"].str, hint: j["hint"].str)
         case .bubbles: self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false) })
         case .result:
-            self = .result(title: j["title"].str, pills: j["pills"].array.map { ($0["text"].str, $0.tone()) },
-                           evidence: j["evidence"].string, risks: j["risks"].string)
+            self = .result(title: j["title"].str, unresolved: j["unresolved"].strings)
         case .request: self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)
         case .thought: self = .thought(label: j["label"].str)
         case .tool:

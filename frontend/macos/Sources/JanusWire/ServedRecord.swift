@@ -152,21 +152,9 @@ package struct SubtaskState {
     var human: Bool { session?.human ?? false }
     /// The session's turn has ended and it waits for a message.
     var idle: Bool { session?.idle ?? false }
-    /// The checks of its result, as the agent handed them in.
-    package let checks: [JSON]
-    package let verificationFailures: [String]
     let error: String
     package let question: Question?
     package let summary: String
-    package let evidence: [String]
-    /// The risks the executor reported with its result.
-    package let risks: [String]
-    let handoff: String
-    /// Where the finished result disagrees with what the subtask left in the working directory.
-    package let traceGaps: [String]
-    /// What else its traces showed, no mismatch (files changed outside the working directory),
-    /// in the server's words: shown plainly.
-    package let traceNotes: [String]
 
     init(_ j: JSON) {
         id = j["id"].str; title = j["title"].str; description = j["description"].str; member = j["member"].str
@@ -179,16 +167,9 @@ package struct SubtaskState {
         progress = j["progress"].double ?? 0
         outputs = j["outputs"].array.map(Output.init)
         session = j["session"].isNull ? nil : Served.Turn(j["session"])
-        checks = j["checks"].array
-        verificationFailures = j["verificationFailures"].strings
         error = j["error"].str
         question = j["question"].isNull ? nil : Question(j["question"])
         summary = j["summary"].str
-        evidence = j["evidence"].strings
-        risks = j["risks"].strings
-        handoff = j["handoff"].str
-        traceGaps = j["traceGaps"].strings
-        traceNotes = j["traceNotes"].strings
     }
 }
 
@@ -350,10 +331,6 @@ extension Served {
         /// The audit page's system rules over the log: what each says, whether it is kept, and what it
         /// was checked over.
         package var audit: [(String, Bool, String)] = []
-        /// Each subtask's acceptance evidence, by its id, as the server groups it.
-        package var evidence: [String: SubtaskEvidence] = [:]
-        /// The latest delivery's evidence: the round's numbers and each subtask's row.
-        package var delivery: DeliveryEvidence?
         /// What can be done to the whole run now, as the server answers it.
         package var allowed = RunActions()
         /// What the run is called, as the lists call it.
@@ -378,9 +355,6 @@ extension Served {
         package var timeline: ServedTimeline?
         /// The run page's own lines and lists around the board, as the server writes them.
         package var page = ServedPage()
-        /// The checks events carry (a result), by seq, as the server writes them
-        /// (the view's `checks`, lines of its `checkLines`).
-        package var checks: [Int: [CheckView]] = [:]
         /// Each subtask's topic, who is at work and what waits on the person, beside the lead's conversation.
         package var feed = Feed()
         /// The newest event the server folded in.
@@ -394,6 +368,10 @@ extension Served {
         private(set) var infos: [String: Served.Session] = [:]
 
         package init() {}
+
+        /// Whether the delivery under review holds `card`, the lead's question left with it, so the
+        /// conversation says it was asked and does not draw the card a second time.
+        package func deliveryAsks(_ card: ServedCard) -> Bool { review?.full == true && card.kind == .decision }
 
         package init(_ j: JSON) {
             run = RunInfo(j["run"])
@@ -415,9 +393,6 @@ extension Served {
             members = j["members"].array.map(MemberLine.init)
             audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
             auditLine = (j["auditLine"]["ok"].bool ?? true, j["auditLine"]["text"].str, j["auditLine"]["note"].str)
-            let lines = CheckView.table(j)
-            evidence = j["evidence"].object.mapValues { SubtaskEvidence($0, lines: lines) }
-            delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"], lines: lines)
             allowed = RunActions(answers: j["actions"].object)
             readOnly = j["readOnly"].bool ?? false
             atWork = j["atWork"].bool ?? false
@@ -429,7 +404,6 @@ extension Served {
             quota = j["board"]["pending"].array.compactMap(QuotaWait.init)
             timeline = ServedTimeline(j["timeline"])
             page = ServedPage(j["page"])
-            checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v, in: lines)) } }, uniquingKeysWith: { a, _ in a })
             feed = Feed(j["feed"])
             seq = j["seq"].int ?? 0
             events = j["events"].array.map(Event.init)
@@ -446,7 +420,6 @@ extension Served {
             let more = other.events.filter { event($0.seq) == nil }
             lines.merge(other.lines) { mine, _ in mine }
             diffs.merge(other.diffs) { mine, _ in mine }
-            checks.merge(other.checks) { mine, _ in mine }
             for (id, theirs) in other.page.subtasks where !theirs.trace.isEmpty { page.subtasks[id] = theirs }
             // Works the sessions out again, with the one put in.
             events = (events + more).sorted { $0.seq < $1.seq }
@@ -498,7 +471,7 @@ package struct MemberLine {
     package let line: String
     /// Its newest event while it works.
     let beat: Double?
-    /// 「本次 2/3 首次通过 · 验证没通过 1」, for a collaborator whose subtasks ended.
+    /// 「本次 2/3 一次做成」, for a collaborator whose subtasks ended.
     package let stats: String?
     let progress: Double?
 
@@ -599,19 +572,23 @@ struct BoardFacts {
 }
 /// What the run page shows around the board, as the server writes it (`page` of the view,
 /// `backend/crates/janus-view/src/page.rs`): the delivery in one line and as text to copy, what the round
-/// changed, the deliveries before, the lists of changes and files, each subtask's trace and setting.
+/// made, the lists of changes and files, each subtask's trace, issues and setting.
 package struct ServedPage {
-    package struct Earlier { package let n: Int; package let seq: Int; package let line: String; package let accepted: Bool }
     package struct SubtaskPage {
         package var trace: [TraceRow] = []
         package var downstream: [String] = []
         package var structure = ""
         package var env: [(String, String)] = []
-        package init(trace: [TraceRow] = [], downstream: [String] = [], structure: String = "", env: [(String, String)] = []) {
-            self.trace = trace
-            self.downstream = downstream
-            self.structure = structure
-            self.env = env
+        /// The issues found in its work; for a critique, those it found.
+        package var issues: [IssueLine] = []
+        package init() {}
+
+        init(_ j: JSON) {
+            trace = j["trace"].array.map(TraceRow.init)
+            downstream = j["downstream"].strings
+            structure = j["structure"].str
+            env = j["env"].array.map { ($0["label"].str, $0["value"].str) }
+            issues = j["issues"].array.map(IssueLine.init)
         }
     }
 
@@ -621,20 +598,19 @@ package struct ServedPage {
     package var subtitle: String?
     /// A consolidation that ended without finishing: what its page says (`unfinished`).
     package var unfinished: String?
-    /// The delivery card's headings over what the round changed and its subtasks (`headings`).
-    package var headings = (changes: "", subtasks: "")
+    /// The delivery card's headings (`headings`).
+    package var headings = (result: "", decisions: "")
     package var reviewLine: String?
     package var summary: String?
     package var progress: String?
     package var diff: Output?
-    package var others: [JSON] = []
+    /// How many files the round changed, in words, with their names when there is no diff to open;
+    /// empty when none did (`changes.files`).
+    package var changedFiles = ""
     /// The pages the lead published as Artifacts in the round (`changes.reports`).
-    package var reports: [ReportLink] = []
-    /// The round delivered nothing but those reports (`changes.reportOnly`).
-    package var reportOnly = false
-    /// Whether the delivery card shows the lead's conclusion: a report that is all there is stands for it.
-    package var showsConclusion: Bool { !reportOnly }
-    package var earlier: [Earlier] = []
+    package var reports: [ArtifactLine] = []
+    /// The page Janus published of what the latest delivery leaves unresolved (`issuesPage`).
+    package var issuesPage: ArtifactLine?
     package var diffs: [Output] = []
     package var files: [Output] = []
     package var delivered: [RunDoc] = []
@@ -643,9 +619,6 @@ package struct ServedPage {
     package var subtasks: [String: SubtaskPage] = [:]
     /// Where a run in its own worktree was made from and where its result goes (`git`).
     package var git: GitPlace?
-
-    /// A report the lead published in a round: what opens it and what it is called.
-    package struct ReportLink { package let artifact: String; package let version: Int; package let title: String }
 
     /// The server's `GitPlace`: two lines to read and the places the result can go instead.
     package struct GitPlace {
@@ -662,23 +635,19 @@ package struct ServedPage {
         title = j["title"].str
         subtitle = j["subtitle"].string
         unfinished = j["unfinished"].string
-        headings = (j["headings"]["changes"].str, j["headings"]["subtasks"].str)
+        headings = (j["headings"]["result"].str, j["headings"]["decisions"].str)
         reviewLine = j["reviewLine"].string
         summary = j["summary"].string
         progress = j["progress"].string
         diff = j["changes"]["diff"].isNull ? nil : Output(j["changes"]["diff"])
-        others = j["changes"]["others"].array
-        reports = j["changes"]["reports"].array.map { ReportLink(artifact: $0["artifact"].str, version: $0["version"].int ?? 1, title: $0["title"].str) }
-        reportOnly = j["changes"]["reportOnly"].bool ?? false
-        earlier = j["earlier"].array.map { Earlier(n: $0["n"].int ?? 0, seq: $0["seq"].int ?? 0, line: $0["line"].str, accepted: $0["accepted"].bool ?? false) }
+        changedFiles = j["changes"]["files"].str
+        reports = j["changes"]["reports"].array.map(ArtifactLine.init)
+        issuesPage = j["issuesPage"].isNull ? nil : ArtifactLine(j["issuesPage"])
         diffs = j["inspector"]["diffs"].array.map(Output.init)
         files = j["inspector"]["files"].array.map(Output.init)
         delivered = j["inspector"]["delivered"].array.map(RunDoc.init)
         written = j["inspector"]["written"].array.map(RunDoc.init)
-        subtasks = j["subtasks"].object.mapValues { t in
-            SubtaskPage(trace: t["trace"].array.map(TraceRow.init), downstream: t["downstream"].strings, structure: t["structure"].str,
-                     env: t["env"].array.map { ($0["label"].str, $0["value"].str) })
-        }
+        subtasks = j["subtasks"].object.mapValues(SubtaskPage.init)
         let g = j["git"]
         git = g.isNull ? nil : GitPlace(from: g["from"].str, to: g["to"].str, targets: g["targets"].array.map {
             GitPlace.Target(label: $0["label"].str, chosen: $0["chosen"].bool ?? false, body: $0["body"])
@@ -691,11 +660,10 @@ package struct ServedPage {
 /// text and what it shows under that.
 package struct TraceRow: Identifiable {
     package struct Attempt { package let title, agentName, session, place: String }
-    /// Under the row: `checks` shows the view's `checks` at the row's seq, with the risks as `text`.
     package struct Detail { package let kind: DetailKind?; package let text: String; package let tone: Tone }
-    /// What a row shows under its text (`Detail.kind` of `page.rs`): a call and its answer, a note,
-    /// a command, or a result's checks.
-    package enum DetailKind: String, CaseIterable { case call, note, code, checks }
+    /// What a row shows under its text (`Detail.kind` of `page.rs`): a call and its answer, a note
+    /// or a command.
+    package enum DetailKind: String, CaseIterable { case call, note, code }
 
     package let seq: Int
     package let ts: Double

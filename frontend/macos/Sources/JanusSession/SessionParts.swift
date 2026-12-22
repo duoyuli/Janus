@@ -240,3 +240,13 @@ struct ContextMeter: View {
         .accessibilityLabel(u.labels)
     }
 }
+
+/// The name of a part inside a panel or a card, over what it holds.
+package struct PartTitle: View {
+    let text: String
+    package init(_ text: String) { self.text = text }
+
+    package var body: some View {
+        Text(text).font(.note).foregroundStyle(Color.faint).padding(.top, 6).accessibilityAddTraits(.isHeader)
+    }
+}

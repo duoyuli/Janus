@@ -137,9 +137,10 @@ package struct PostRow: View {
         return String(MD.inline(line.trimmingCharacters(in: CharacterSet(charactersIn: "#>*- "))).characters)
     }
 
-    /// What waits on the person: its card while open, else how it was settled.
+    /// What waits on the person: its card while open (a question left with the delivery has it there),
+    /// else how it was settled.
     @ViewBuilder private var ask: some View {
-        if post.you, let card = st.cards.first(where: { $0.key == post.key && !post.key.isEmpty }) {
+        if post.you, let card = st.cards.first(where: { $0.key == post.key && !post.key.isEmpty }), !st.deliveryAsks(card) {
             RequestCard(run: run, st: st, card: card)
         } else {
             VStack(alignment: .leading, spacing: 6) {

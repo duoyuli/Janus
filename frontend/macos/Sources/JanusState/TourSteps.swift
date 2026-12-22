@@ -80,11 +80,11 @@ package struct TourStep: Equatable {
                      title: L.text("任务交付了"),
                      text: L.text("刚才那个目标做完了，等你验收。点开它。")),
             TourStep(id: .accept, chapter: .inbox, frame: "delivered", target: .accept, action: .actOnRun,
-                     title: L.text("每条验收标准都有证据"),
-                     text: L.text("交付卡片里，每条验收标准都附上了证据：跑过的测试、改过的文件。看过了点「验收」，任务就完成了；不满意就让负责人改。")),
+                     title: L.text("交付的是结论和改动"),
+                     text: L.text("交付卡片先说结论，再列出改了什么，有没解决的问题也写在上面。看过了点「验收」，任务就完成了；不满意就让负责人改。")),
             TourStep(id: .end, chapter: nil, frame: "accepted", target: nil, action: nil,
                      title: L.text("这就是 Janus 的一圈"),
-                     text: L.text("管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。小事只选一个 Agent，和它一对一聊着做。接下来配好你自己的 Agent，就能开始。")),
+                     text: L.text("管家记下你说的事，团队把它做完、挑过错再交给你，你在收件箱里拍板。小事只选一个 Agent，和它一对一聊着做。接下来配好你自己的 Agent，就能开始。")),
         ]
     }
 }

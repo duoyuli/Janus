@@ -111,8 +111,8 @@ struct AuditPane: View {
     }
 }
 
-/// One event: when, who and what in a line; once opened, the checks it carries, all of it as
-/// recorded, and the way back to that moment.
+/// One event: when, who and what in a line; once opened, all of it as
+/// recorded and the way back to that moment.
 private struct AuditRow: View {
     let run: RecordModel
     let e: Event
@@ -141,9 +141,6 @@ private struct AuditRow: View {
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
             if open {
                 VStack(alignment: .leading, spacing: 8) {
-                    // A result shows each criterion with its evidence, so the log does not have to be
-                    // read as raw JSON.
-                    CheckLines(lines: run.state.checks[e.seq] ?? [])
                     CodeBlock(text: e.raw.pretty(), maxHeight: nil)
                     Button(L.text("回放到这里")) { run.replay = e.seq }.controlSize(.small)
                         .help(L.text("看第 \(e.seq) 条事件时的样子"))

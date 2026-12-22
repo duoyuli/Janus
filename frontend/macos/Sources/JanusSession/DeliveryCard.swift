@@ -5,9 +5,8 @@ import JanusWire
 import SwiftUI
 
 // The delivery in the conversation, reviewed one round at a time. While it waits for the person the
-// card is the whole review: the lead's conclusion (the report it published, when that is all there
-// is), what needs looking at, what changed and where it went, then the action; the evidence of each
-// subtask is in the panel. At any other stage it folds to one line that says who it waits on now
+// card is the whole review: the lead's conclusion, what the round made, how much is not resolved and what
+// the person has to decide, then where the result is and the action. At any other stage it folds to one line that says who it waits on now
 // (docs/architecture/20261206-macos_run_page.md#review).
 
 struct DeliveryCard: View {
@@ -75,40 +74,20 @@ struct ReviewBody: View {
                 Spacer(minLength: 8)
                 EventTime(run: run, ts: st.event(d.served.seq)?.ts ?? 0, seq: d.served.seq).opacity(st.event(d.served.seq) == nil ? 0 : 1)
             }
-            requests
-            // A round that delivered a report and nothing else has it as the result: it stands where
-            // the conclusion would, and what has nothing to say is left out. Beside other work a page
-            // may be anything (a prototype, a collaborator's page), so the conclusion stays above it.
-            if st.page.showsConclusion { conclusion }
-            if !st.page.reports.isEmpty {
-                VStack(spacing: 0) { ForEach(st.page.reports, id: \.artifact) { ReportRow(run: run, report: $0) } }
-            }
-            attention
-            if !st.page.reportOnly { facts }
-            others
+            conclusion
+            result
+            unresolved
+            decisions
             if !d.mergeNote.isEmpty {
                 Text(d.mergeNote).foregroundStyle(st.review?.mergeWaits == true ? Color.you : .dim)
                     .selectable().fixedSize(horizontal: false, vertical: true)
             }
+            if let note = st.review?.critiqueNote, !note.isEmpty { Text(verbatim: note).font(.note).foregroundStyle(Color.faint).selectable() }
             if run.offersReview(st.review) { actions }
-            folds
+            // The lead's whole report, folded.
+            if !d.headline.isEmpty && !d.summary.isEmpty { Fold(L.text("负责人的完整报告")) { MarkdownText(text: d.summary) } }
             if !d.d["sharedContextSuggestions"].strings.isEmpty { SharedContextSuggestions(run: run, lines: d.d["sharedContextSuggestions"].strings) }
             keep
-        }
-    }
-
-    /// What the person asked for this round, quoted: the delivery answers it.
-    @ViewBuilder private var requests: some View {
-        let asked = st.review?.requests ?? []
-        if !asked.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L.text("你在交付后的要求")).font(.note).foregroundStyle(Color.faint)
-                ForEach(asked, id: \.seq) { m in
-                    Text(m.text).font(.note).foregroundStyle(Color.dim).lineLimit(4).selectable().fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(.leading, 12)
-            .overlay(alignment: .leading) { Color.line2.frame(width: 2) }
         }
     }
 
@@ -129,51 +108,42 @@ struct ReviewBody: View {
         }
     }
 
-    /// What the person should look at before accepting, each with who says so.
-    @ViewBuilder private var attention: some View {
-        let signals = st.review?.signals ?? []
-        if !signals.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(signals) { s in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(s.source == .lead ? L.text("负责人") : "Janus").font(.fine).foregroundStyle(Color.faint).frame(width: 40, alignment: .leading)
-                            .help(s.source == .lead ? L.text("负责人留给你的问题") : L.text("Janus 从记录里查出来的"))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(MD.inline(s.text)).foregroundStyle(s.serious ? Color.you : .ink).selectable().fixedSize(horizontal: false, vertical: true)
-                            if !s.detail.isEmpty {
-                                Text(s.detail).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        if let t = s.subtask, st.subtasks[t] != nil {
-                            Button(L.text("打开 \(t)")) { run.showSubtask(t) }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
-                        }
+    /// What the round made: the pages the lead published, as their cards in the conversation, and the
+    /// files changed.
+    @ViewBuilder private var result: some View {
+        let page = st.page
+        if !page.reports.isEmpty || !page.changedFiles.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                PartTitle(page.headings.result)
+                ForEach(page.reports, id: \.artifact) { ArtifactCard(run: run, card: $0) }
+                if !page.changedFiles.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(verbatim: page.changedFiles).selectable().fixedSize(horizontal: false, vertical: true)
+                        Button(L.text("看改动")) { run.panel = .changes }.buttonStyle(.textLink).help(d.changed.joined(separator: "\n"))
                     }
-                    .accessibilityElement(children: .combine)
                 }
             }
         }
     }
 
-    /// One line of numbers for the round, as the server writes it: subtasks done, criteria met, how
-    /// the evidence was got, files changed; and the way to each in the panel.
-    private var facts: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: (st.delivery ?? DeliveryEvidence()).facts).foregroundStyle(Color.dim).selectable()
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 14) {
-                if st.delivery?.subtasks.isEmpty == false { Button(L.text("看每条的依据")) { run.panel = .plan } }
-                if !d.changed.isEmpty { Button(L.text("看改动")) { run.panel = .changes }.help(d.changed.joined(separator: "\n")) }
+    /// How much is not resolved, and the page Janus lists it on, where the person answers each.
+    @ViewBuilder private var unresolved: some View {
+        if let left = st.review?.unresolved, !left.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: left).foregroundStyle(st.review?.tone.needsPerson == true ? Color.you : .dim).selectable().fixedSize(horizontal: false, vertical: true)
+                if let page = st.page.issuesPage { ArtifactCard(run: run, card: page) }
             }
-            .buttonStyle(.textLink)
         }
     }
 
-    /// What else the round delivered: files that are no change and no report.
-    @ViewBuilder private var others: some View {
-        ForEach(st.page.others.indices, id: \.self) { i in
-            let a = st.page.others[i]
-            DocRow(name: a["name"].str, detail: a["desc"].str) { DocumentWindow.open(run: run, path: a["path"].str, title: a["name"].str) }
+    /// What only the person can decide: the lead's questions left with the delivery, on their cards.
+    @ViewBuilder private var decisions: some View {
+        let open = st.cards.filter(st.deliveryAsks)
+        if !open.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                PartTitle(st.page.headings.decisions)
+                ForEach(open, id: \.key) { RequestCard(run: run, st: st, card: $0) }
+            }
         }
     }
 
@@ -198,41 +168,6 @@ struct ReviewBody: View {
         .padding(.top, 2)
     }
 
-    /// The lead's whole report (its reply, when a report it published stands for it), the other
-    /// evidence and the deliveries before this one, folded.
-    @ViewBuilder private var folds: some View {
-        if !st.page.showsConclusion {
-            let reply = [d.headline, d.summary].filter { !$0.isEmpty }.joined(separator: "\n\n")
-            if !reply.isEmpty { Fold(L.text("负责人的回复")) { MarkdownText(text: reply) } }
-        } else if !d.headline.isEmpty && !d.summary.isEmpty {
-            Fold(L.text("负责人的完整报告")) { MarkdownText(text: d.summary) }
-        }
-        if !d.evidence.isEmpty {
-            Fold(L.text("其他证据 \(d.evidence.count) 条")) {
-                ForEach(d.evidence.indices, id: \.self) { i in
-                    let e = d.evidence[i]
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if let subtask = e["subtask"].string { SubtaskId(subtask) }
-                        Text(MD.inline(e["text"].str)).font(.note).selectable().fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-        }
-        let earlier = st.page.earlier
-        if !earlier.isEmpty {
-            Fold(L.text("之前的交付 \(earlier.count) 次")) {
-                ForEach(earlier, id: \.seq) { e in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: L.text("第 \(e.n) 次")).foregroundStyle(Color.faint)
-                        Text(MD.inline(e.line)).lineLimit(2)
-                        if e.accepted { Text(L.text("已验收")).foregroundStyle(Color.faint) }
-                    }
-                    .font(.note)
-                }
-            }
-        }
-    }
-
     /// A team put together for this once, now that it proved itself: kept as a preset for the next.
     @ViewBuilder private var keep: some View {
         let store = run.store
@@ -242,19 +177,6 @@ struct ReviewBody: View {
                 Button(L.text("存为预设")) { store.show(.preset(PresetDraft(crew: Crew(lead: crew.lead, seats: crew.seats), from: run.id))) }.buttonStyle(.textLink)
             }
             .font(.note)
-        }
-    }
-}
-
-/// A page someone published as an Artifact, opened in the browser where the person comments on it.
-// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
-struct ReportRow: View {
-    let run: RecordModel
-    let report: ServedPage.ReportLink
-
-    var body: some View {
-        DocRow(name: report.title, detail: L.text("第 \(report.version) 版，在浏览器里打开"), symbol: "globe") {
-            Task { await run.store.openArtifact(run: run.id, owner: run.owner, artifact: report.artifact, version: report.version) }
         }
     }
 }

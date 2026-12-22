@@ -190,14 +190,6 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(TraceRow.DetailKind.allCases.map(\.rawValue)) == kinds)
 }
 
-/// Who says a delivery's signal: the sources `review.rs` writes.
-@Test func reviewSignalSourcesMatchTheBackend() throws {
-    let review = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-view/src/review.rs").standardizedFileURL, encoding: .utf8)
-    let sources = Set(review.matches(of: try Regex(#"source: "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
-    #expect(Set(ReviewSignal.Source.allCases.map(\.rawValue)) == sources)
-}
-
 /// How the person answers an agent's form.
 @Test func inputActionsMatchTheBackend() throws {
     #expect(Set(InputAction.allCases.map(\.rawValue)) == (try backendEnum("InputAction")))

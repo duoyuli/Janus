@@ -455,36 +455,25 @@ extension Snapshots {
                     let strings = { (xs: [String]) in JSON.array(xs.map { JSON($0) }) }
                     let stage = s.review?.stage
                     return ["stage": JSON(stage.map { String(describing: $0) }), "actions": .bool(r.offersReview(s.review)), "n": JSON(d.n),
-                            "headline": JSON(d.headline), "decisions": strings(d.decisions), "merge": JSON(d.merge?.rawValue),
+                            "headline": JSON(d.headline), "decisions": strings(s.cards.filter(s.deliveryAsks).map(\.title)), "merge": JSON(d.merge?.rawValue),
                             "mergeNote": JSON(d.mergeNote), "mergeWaits": .bool(s.review?.mergeWaits == true),
                             "accept": JSON(s.review?.accept.label ?? ""),
                             "changed": strings(d.changed),
                             "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),
-                            "reportOnly": JSON(s.page.reportOnly),
-                            "conclusion": s.page.showsConclusion ? JSON(d.headline) : .null,
-                            "requests": strings((s.review?.requests ?? []).map(\.text)),
-                            "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON($0.source.rawValue), "text": JSON($0.text), "serious": .bool($0.serious)] }),
-                            "subtasks": strings((s.delivery?.subtasks ?? []).map(\.subtask)), "facts": JSON(s.delivery?.facts ?? ""),
-                            "rows": JSON.array((s.delivery?.subtasks ?? []).map { ["subtask": JSON($0.subtask), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]
+                            "files": JSON(s.page.changedFiles), "critiqueNote": JSON(s.review?.critiqueNote ?? ""),
+                            "headings": strings([s.page.headings.result, s.page.headings.decisions]),
+                            "unresolved": JSON(s.review?.unresolved ?? ""),
+                            "issuesPage": s.page.issuesPage.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] } ?? .null]
                 } ?? .null,
-                // The check lines as the app holds them where they show: each event's (a result
-                // card, the audit page, a subtask's trace), each subtask page's rows, and each delivery row's (docs/interfaces/20261206-http_api_run_views.md#run_view).
-                "checkLines": [
-                    "byEvent": .object(Dictionary(uniqueKeysWithValues: s.checks.map { (String($0.key), JSON.array($0.value.map(check))) })),
-                    "evidence": .object(s.evidence.mapValues { e in JSON.array(e.rows.map { check($0.line) }) }),
-                    "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.subtasks ?? []).map { ($0.subtask, JSON.array($0.checks.map(check))) })),
-                ],
                 // The issues each subtask's page lists, as it words them.
-                "issues": .object(s.evidence.filter { !$0.value.issues.isEmpty }.mapValues { e in
-                    JSON.array(e.issues.map { ["id": JSON($0.id), "what": JSON($0.what), "pill": JSON($0.pill.0), "reason": JSON($0.reason)] })
+                "issues": .object(s.page.subtasks.filter { !$0.value.issues.isEmpty }.mapValues { e in
+                    JSON.array(e.issues.map { ["id": JSON($0.id), "text": JSON($0.text), "detail": JSON($0.detail), "pill": JSON($0.pill.0)] })
                 }),
                 "subtasks": JSON.array(s.orderedSubtasks.map { t in
                     ["id": JSON(t.id), "status": JSON(t.status.rawValue), "pill": JSON(t.pill.0), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
                      "attemptLabel": JSON(t.attemptLabel),
                      "problem": t.attempts.last?.problem?.json ?? .null,
                      "question": JSON(t.question?.question),
-                     "traceGaps": JSON.array(t.traceGaps.map { JSON($0) }),
-                     "traceNotes": JSON.array(t.traceNotes.map { JSON($0) }),
                      "git": JSON(s.session(.subtask(t.id)).git)]
                 }),
                 "inbox": JSON.array(s.inbox.map { ["kind": JSON($0.kind), "key": JSON($0.key), "subtask": JSON($0.subtask)] }),
@@ -537,12 +526,6 @@ extension Snapshots {
     func post(_ p: Post) -> JSON {
         ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "subtask": JSON(p.subtask), "title": JSON(p.title),
          "text": JSON(p.text), "you": .bool(p.you), "settled": JSON(p.settled)]
-    }
-
-    /// A check line as the end-to-end test compares it with the server's.
-    func check(_ c: CheckView) -> JSON {
-        ["mark": JSON(c.mark.rawValue), "method": JSON(c.method.text), "help": JSON(c.method.help), "criterion": JSON(c.criterion),
-         "evidence": JSON(c.evidence), "voice": JSON(c.voice)]
     }
 
     /// One conversation row as the test reads it: its kind, and what it shows in words.

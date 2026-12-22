@@ -21,7 +21,7 @@ import SwiftUI
 ///     loop <id> (its project's page, on it) | loop-new <project> | loop-edit <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     memory <id> (its sheet) | memory-filter all|attention|<kind> [words] | consolidate <project>
 ///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
-///     fold review|subtasks|all|<subtask>|row:<id> [open|closed]
+///     fold review|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
@@ -35,7 +35,7 @@ import SwiftUI
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser; the card of that version when given)
-///     report-open (the first report on the open run's delivery card, as its 「打开」 opens it in the browser)
+///     report-open [issues] (the first page on the open run's delivery card, or the one that lists what is unresolved, as its 「打开」 opens it in the browser)
 ///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
 package final class Snapshots {
@@ -185,7 +185,7 @@ package final class Snapshots {
         case "move": store.run?.movingOpen.toggle()
         // To the next thing that waits on the person, as the bar's status goes there.
         case "mention": store.run?.nextMention()
-        // Open or close the page's folded parts (`fold review|subtasks|all|T3 open|closed`),
+        // Open or close the page's folded parts (`fold review open|closed`),
         // or a row of the conversation on screen by its id (`fold row:-25 open`), which a picture
         // alone cannot reach.
         case "fold":
@@ -194,13 +194,8 @@ package final class Snapshots {
             let open = p.count < 2 || p[1] != "closed"
             switch p.first {
             case "review": r.reviewOpen = open
-            case "subtasks": for t in r.shown.orderedSubtasks { r.subtaskOpen[t.id] = open }
-            case "all":
-                r.reviewOpen = open
-                for t in r.shown.orderedSubtasks { r.subtaskOpen[t.id] = open }
             case let id? where id.hasPrefix("row:"):
                 if let row = Int(id.dropFirst(4)) { r.sessionOpen[r.shownSessions.last!, default: [:]][row] = open }
-            case let id? where !id.isEmpty: r.subtaskOpen[id] = open
             default: break
             }
         // The person's own scrolling on the conversation on screen: one trackpad swipe of `dy`
@@ -350,7 +345,7 @@ package final class Snapshots {
             guard let card = cards.first(where: { arg.isEmpty || String($0.version) == arg }) else { break }
             await store.openArtifact(run: r.id, owner: r.owner, artifact: card.artifact, version: card.version)
         case "report-open":
-            if let r = store.run, let report = r.state.page.reports.first {
+            if let r = store.run, let report = arg == "issues" ? r.state.page.issuesPage : r.state.page.reports.first {
                 await store.openArtifact(run: r.id, owner: r.owner, artifact: report.artifact, version: report.version)
             }
         case "proposal-open": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open) }

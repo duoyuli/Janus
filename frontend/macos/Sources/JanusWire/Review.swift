@@ -2,8 +2,7 @@ import Foundation
 import JanusBase
 
 // Reviewing a delivery: where the run stands after one (`ReviewStage`), what the latest delivery
-// says (`Delivery`), what in it needs the person (`ReviewSignal`) and how strong each subtask's
-// evidence is (the run view's `delivery`). The stage and the signals are the server's
+// says (`Delivery`) and what it leaves to settle (`ServedReview`). The stage and the words are the server's
 // (docs/architecture/20261206-macos_run_page.md#review).
 
 /// How a delivery's result reached the person's branch (`run.delivered` `merge.state`).
@@ -35,15 +34,10 @@ package struct Delivery {
     /// The lead's conclusion; empty when it left none (it is then the start of the report).
     package var headline: String { d["headline"].str }
     package var summary: String { d["summary"].str }
-    /// Questions the lead leaves for the person.
-    package var decisions: [String] { d["decisions"].strings }
     package var merge: MergeState? { MergeState(rawValue: d["merge"]["state"].str) }
     package var mergeNote: String { d["merge"]["note"].str }
     /// The files this round changed.
     package var changed: [String] { d["changed"].strings }
-    /// What Janus found: unfinished subtasks, files changed outside the working directory, library tools the lead called after delegating; each with the subtask it is about, if any.
-    var risks: [(subtask: String?, text: String)] { d["risks"].array.map { ($0["subtask"].string, $0["text"].str) }.filter { !$0.text.isEmpty } }
-    package var evidence: [JSON] { d["evidence"].array }
 
     package init(_ served: ServedDelivery) { self.served = served }
 }
@@ -76,7 +70,7 @@ package enum ReviewStage: Equatable {
 }
 
 /// The latest delivery's review as the server works it out (`backend/crates/janus-view/src/review.rs`):
-/// its stage, what the person should look at, and what they asked for in its round.
+/// its stage, what is not resolved and what accepting does.
 package struct ServedReview {
     package let stage: ReviewStage
     /// Reviewed in full with its actions; otherwise folded to the line that says who it waits on.
@@ -89,9 +83,11 @@ package struct ServedReview {
     package let accept: (label: String, help: String)
     /// Putting a result the merge left off the branch on a new one first; nil while it is not offered.
     package let newBranch: QuickAction?
-    package let signals: [ReviewSignal]
-    /// What the person asked the lead for in this round; nothing for the first delivery.
-    package let requests: [(seq: Int, text: String)]
+    /// How much is not resolved, in one line; which, and the person's say on each, is on the page
+    /// Janus publishes with the delivery (`ServedPage.issuesPage`). Empty when there is nothing.
+    package let unresolved: String
+    /// How the result was critiqued, when there is something to know of it. Empty otherwise.
+    package let critiqueNote: String
 
     init(_ j: JSON) {
         stage = ReviewStage(served: j["stage"].str, conflict: j["conflict"].bool ?? false)
@@ -100,8 +96,8 @@ package struct ServedReview {
         mergeWaits = j["mergeWaits"].bool ?? false
         accept = (j["accept"]["label"].str, j["accept"]["help"].str)
         newBranch = j["newBranch"].isNull ? nil : QuickAction(j["newBranch"])
-        signals = j["signals"].array.map(ReviewSignal.init)
-        requests = j["requests"].array.map { (seq: $0["seq"].int ?? 0, text: $0["text"].str) }
+        unresolved = j["unresolved"].str
+        critiqueNote = j["critiqueNote"].str
     }
 }
 
@@ -119,30 +115,5 @@ extension ReviewStage {
         case "stopped": self = .stopped
         default: self = .unknown(served)
         }
-    }
-}
-
-/// One thing in a delivery the person should look at before accepting, and who says so.
-package struct ReviewSignal: Equatable, Identifiable {
-    /// Who says so (`Signal.source` in `backend/crates/janus-view/src/review.rs`): the lead's own
-    /// question, or what Janus found.
-    package enum Source: String, CaseIterable { case lead, janus }
-    package let source: Source
-    package let text: String
-    /// Where to look, or what the lead says about it.
-    package var detail = ""
-    /// The subtask it is about, to open.
-    package var subtask: String?
-    /// About work the delivery left unfinished (the server's `Signal.serious`): drawn as a warning.
-    /// The rest are listed plainly.
-    package var serious = false
-    package var id: String { "\(source)-\(text)" }
-
-    init(_ j: JSON) {
-        source = Source(rawValue: j["source"].str) ?? .janus
-        text = j["text"].str
-        detail = j["detail"].str
-        subtask = j["subtask"].string
-        serious = j["serious"].bool ?? false
     }
 }

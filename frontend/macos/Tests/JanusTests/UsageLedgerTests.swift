@@ -25,7 +25,7 @@ let serverLedger: JSON = [
               ["id": "T2", "tokens": [:], "turns": 0, "context": ["reports": 0], "cost": ["lines": []], "sessions": 0, "reportedSessions": 0, "missingSessions": 0, "completeness": "missing"]],
     "members": [],
     "attempts": [["subtask": "T1", "n": 1, "actor": "researcher", "state": "succeeded", "startedMs": 1000, "endedMs": 59000, "durationMs": 58000],
-                 ["subtask": "T2", "n": 1, "actor": "implementer", "state": "verificationFailed", "note": "没有测试", "startedMs": 2000]],
+                 ["subtask": "T2", "n": 1, "actor": "implementer", "state": "failed", "note": "没有交结果", "startedMs": 2000]],
     "sessions": [["key": "s1", "actor": "researcher", "subtask": "T1", "attempt": 1, "tokens": ["total": 15400], "turns": 1, "context": ["used": 52000, "size": 200000, "reports": 2], "cost": [], "firstMs": 1000, "lastMs": 59000]],
     "time": ["workMs": 58000, "critiqueMs": 0, "reworkMs": 0, "spanMs": 58000],
     "reminders": [["kind": "oneSubtask", "subtask": "T1", "total": 16900, "share": 0.91], ["kind": "costUnknown"]],

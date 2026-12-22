@@ -34,7 +34,7 @@ private struct Log {
 
 /// A subtask as the view serves it.
 private func servedSubtask(_ id: String, agent: String = "m1", status: String = "running", _ more: [String: JSON] = [:]) -> JSON {
-    var t: JSON = ["id": JSON(id), "title": JSON(id), "member": JSON(agent), "status": JSON(status), "deps": [], "accept": [], "attempts": [], "checks": []]
+    var t: JSON = ["id": JSON(id), "title": JSON(id), "member": JSON(agent), "status": JSON(status), "deps": [], "accept": [], "attempts": []]
     for (k, v) in more { t[k] = v }
     return t
 }
@@ -54,7 +54,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
         "deliveries": [["d": ["summary": "完成"], "seq": 11, "n": 1, "since": 0, "accepted": .null]],
         "board": ["pending": [["key": "o9approval", "kind": "approval", "seq": 9, "you": true, "title": "「m1」等你拍板", "text": "rm", "sub": "T2 · T2", "label": "等你审批",
                             "subtasks": ["T2"], "members": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
-        "review": ["stage": "blocked", "conflict": true, "full": true, "tone": "amber", "mergeWaits": true, "signals": [["source": "lead", "kind": "decision", "text": "要不要发版？", "subtask": .null]], "requests": [["seq": 5, "text": "再改"]]],
+        "review": ["stage": "blocked", "conflict": true, "full": true, "tone": "amber", "mergeWaits": true, "unresolved": "1 个问题没解决"],
         "sessions": ["subtask:T2": ["events": [2], "open": true, "human": true, "idle": true, "converse": false, "chat": false, "composer": "human"]],
         "seq": 11,
     ]
@@ -65,7 +65,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(st.inbox.map(\.ref) == [.decision("a-1"), .session(.member("lead"))])
     #expect(st.msgs["m9"]?.delivery == .steer)
     #expect(st.board.pending.first?.actions.first?.body["key"] == "a-1")
-    #expect(st.review?.stage == .blocked(conflict: true) && st.review?.requests.map(\.text) == ["再改"])
+    #expect(st.review?.stage == .blocked(conflict: true) && st.review?.unresolved == "1 个问题没解决")
     let s = st.session(.subtask("T2"))
     #expect(s.evs.map(\.seq) == [2] && s.composer == .human(idle: true))
     #expect(st.session(.member("nobody")).composer == .ended, "a conversation the server did not serve takes nothing")
@@ -83,27 +83,13 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(st.session(.subtask("T1")).quiet == nil, "a busy turn waiting on the person is not quiet")
 }
 
-/// A subtask's evidence reads as the server pairs and counts it, the issues found with it as
-/// the server words them.
-@Test func aSubtasksEvidenceAndItsIssuesReadAsServed() throws {
-    // Each line once, by place; the rows and the result's checks name them.
-    let st = Served.Record(["subtasks": [servedSubtask("T2", status: "succeeded", ["checks": [["criterion": "测试通过", "passed": true, "method": "test", "evidence": "ok"]], "risks": ["没有覆盖负数"]])],
-                       "checkMethods": [["text": "测试", "tone": "green", "icon": "checkmark.seal", "help": "h"],
-                                        ["text": "未核对", "tone": "gray", "icon": "minus.circle", "help": "h"]],
-                       "checkLines": [["mark": "passed", "method": 0, "criterion": "测试通过", "evidence": "", "noEvidence": "没有给出证据", "folds": false, "voice": "v"],
-                                      ["mark": "unchecked", "method": 1, "criterion": "有保护", "evidence": "", "folds": false, "voice": "v"]],
-                       "checks": ["4": [0]],
-                       "evidence": ["T2": ["criteria": 2, "passed": 1, "counts": "测试 1 条", "reminders": [],
-                                           "rows": [["n": 1, "line": 0], ["n": 2, "line": 1]],
-                                           "issues": [["id": "I1", "what": "负数会崩", "basis": "传 -1 会 panic", "by": "小周", "pill": ["text": "负责人不改", "tone": "amber"], "reason": "用户只传正数"]]]]],
-                      events: [])
-    #expect(st.subtasks["T2"]?.checks.first?["method"].str == "test" && st.subtasks["T2"]?.risks == ["没有覆盖负数"])
-    let e = try #require(st.evidence["T2"])
-    #expect(e.rows.map(\.n) == [1, 2] && e.rows[1].line.mark == .unchecked, "a criterion nothing answered keeps its row")
-    #expect(e.rows[0].line.method == CheckView.Method(text: "测试", tone: .green, icon: "checkmark.seal", help: "h") && e.rows[0].line.noEvidence == "没有给出证据")
-    let i = try #require(e.issues.first)
-    #expect(i.id == "I1" && i.what == "负数会崩" && i.basis == "传 -1 会 panic" && i.by == "小周" && i.pill == ("负责人不改", .amber) && i.reason == "用户只传正数")
-    #expect(st.checks[4] == [e.rows[0].line], "the result's checks and the subtask's first row are the same line")
+/// The issues found in a subtask's work read as the server words them.
+@Test func aSubtasksIssuesReadAsServed() throws {
+    let st = Served.Record(["subtasks": [servedSubtask("T2", status: "succeeded")],
+                            "page": ["subtasks": ["T2": ["issues": [["id": "I1", "text": "负数会崩", "detail": "依据：传 -1 会 panic · 小周 发现", "pill": ["text": "负责人不改", "tone": "amber"]]]]]]],
+                           events: [])
+    let i = try #require(st.page.subtasks["T2"]?.issues.first)
+    #expect(i.id == "I1" && i.text == "负数会崩" && i.detail == "依据：传 -1 会 panic · 小周 发现" && i.pill == ("负责人不改", .amber))
 }
 
 /// A run's row shows the label the server wrote (whether it is at work is the server's `active`).

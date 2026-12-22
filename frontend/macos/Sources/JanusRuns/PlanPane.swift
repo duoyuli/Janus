@@ -5,23 +5,22 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// A task's plan in the panel: what each piece is checked against and with what evidence, the
-/// pieces and how they stand, who is on it, and what it used.
+/// A task's plan in the panel: the pieces, how they stand and what each is
+/// held to, who is on it, and what it used.
 struct PlanPane: View {
     let run: RecordModel
     let st: Served.Record
 
     var body: some View {
         let tasks = st.orderedSubtasks
-        let checked = tasks.filter { !$0.accept.isEmpty || !$0.checks.isEmpty }
         PanelScroll {
             VStack(alignment: .leading, spacing: 26) {
                 part(L.text("验收标准")) {
-                    if checked.isEmpty { EmptyNote(L.text("负责人拆好子任务后，每一件的验收标准和依据显示在这里。")) }
-                    ForEach(checked, id: \.id) { AcceptanceRow(run: run, st: st, task: $0) }
-                }
-                if !tasks.isEmpty {
-                    part(L.text("子任务")) { ForEach(tasks, id: \.id) { SubtaskRow(run: run, st: st, id: $0.id) } }
+                    if tasks.isEmpty { EmptyNote(L.text("负责人拆好子任务后，每一件的验收标准显示在这里。")) }
+                    ForEach(tasks, id: \.id) { t in
+                        SubtaskRow(run: run, st: st, id: t.id)
+                        if !t.accept.isEmpty { CriteriaList(t.accept).font(.note).padding(.leading, 17).padding(.bottom, 9) }
+                    }
                 }
                 part(L.text("成员")) { ForEach(st.members, id: \.id) { member($0) } }
                 part(L.text("用量")) { UsageSection(run: run, st: st) }

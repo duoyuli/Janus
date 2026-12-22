@@ -79,12 +79,7 @@ struct SubtaskBrief: View {
             if let git = st.session(.subtask(t.id)).git { Text(verbatim: git).font(.note).foregroundStyle(Color.dim).selectable() }
             if !t.accept.isEmpty {
                 PartTitle(L.text("验收标准"))
-                ForEach(Array(t.accept.enumerated()), id: \.offset) { _, a in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: "·").foregroundStyle(Color.faint)
-                        Text(MD.inline(a)).selectable().fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                CriteriaList(t.accept)
             }
             others(L.text("等它们做完才开始"), t.deps)
             others(L.text("等它做完才开始"), page.downstream)
@@ -100,8 +95,25 @@ struct SubtaskBrief: View {
     }
 }
 
-/// What came of it: each try and why it ended, the result in the executor's words, what was checked
-/// and how, the issues found with it (those it found, for a critique), what it left behind.
+/// Acceptance criteria, as the lead wrote them.
+struct CriteriaList: View {
+    let criteria: [String]
+    init(_ criteria: [String]) { self.criteria = criteria }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(criteria.enumerated()), id: \.offset) { _, c in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: "·").foregroundStyle(Color.faint).accessibilityHidden(true)
+                    Text(MD.inline(c)).selectable().fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
+/// What came of it: each try and why it ended, the result in the executor's words, the
+/// issues found in it (those it found, for a critique), what it left behind.
 struct SubtaskResult: View {
     let run: RecordModel
     let st: Served.Record
@@ -109,7 +121,7 @@ struct SubtaskResult: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if t.attempts.isEmpty, t.summary.isEmpty, t.checks.isEmpty { EmptyNote(L.text("还没有结果。")) }
+            if t.attempts.isEmpty, t.summary.isEmpty { EmptyNote(L.text("还没有结果。")) }
             // Told once tried more than once, or when a try failed.
             if t.attempts.count > 1 || t.attempts.contains(where: { $0.problem != nil }) {
                 ForEach(t.attempts.indices, id: \.self) { i in
@@ -124,17 +136,23 @@ struct SubtaskResult: View {
                     if let p = a.problem { ProblemNote(problem: p, store: run.store) }
                 }
             }
-            if !t.verificationFailures.isEmpty {
-                Note(text: L.text("最近一次核对没有通过：\n\(t.verificationFailures.map { "· \($0)" }.joined(separator: "\n"))"), tone: .red)
-            }
             if !t.summary.isEmpty { MarkdownText(text: t.summary) }
-            let evidence = st.evidence[t.id] ?? SubtaskEvidence()
-            if !t.accept.isEmpty || !t.checks.isEmpty { PartTitle(L.text("验收标准")) }
-            if !t.accept.isEmpty || !t.checks.isEmpty || !evidence.issues.isEmpty { EvidenceBody(evidence, of: t) }
-            if !t.evidence.isEmpty {
-                PartTitle(L.text("做的人交的其他证据"))
-                ForEach(t.evidence.indices, id: \.self) { i in
-                    Text(MD.inline(t.evidence[i])).font(.note).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true)
+            let issues = st.page.subtasks[t.id]?.issues ?? []
+            if !issues.isEmpty {
+                PartTitle(L.text("问题"))
+                ForEach(issues) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        SubtaskId(i.id)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(MD.inline(i.text)).fixedSize(horizontal: false, vertical: true)
+                            if !i.detail.isEmpty {
+                                Text(MD.inline(i.detail)).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .selectable()
+                        Spacer(minLength: 4)
+                        Text(verbatim: i.pill.0).font(.note).foregroundStyle(i.pill.1.needsPerson ? Color.you : .faint)
+                    }
                 }
             }
             if !t.outputs.isEmpty {
@@ -161,7 +179,7 @@ struct SubtaskCourse: View {
             if !trace.isEmpty {
                 Fold(L.text("执行轨迹 \(trace.count) 条")) {
                     // Lazy: a long subtask has hundreds of events, built only as they scroll into view.
-                    LazyVStack(alignment: .leading, spacing: 8) { ForEach(trace) { TraceLine(run: run, row: $0, checks: st.checks[$0.seq] ?? []) } }
+                    LazyVStack(alignment: .leading, spacing: 8) { ForEach(trace) { TraceLine(run: run, row: $0) } }
                 }
                 Button(L.text("在审计日志中查看")) { run.showAudit(subtask: t.id) }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
             }
@@ -173,8 +191,6 @@ struct SubtaskCourse: View {
 struct TraceLine: View {
     let run: RecordModel
     let row: TraceRow
-    /// The checks of the row's event (the view's `checks` at its seq), shown under a result.
-    let checks: [CheckView]
 
     var body: some View {
         if let a = row.attempt {
@@ -209,9 +225,6 @@ struct TraceLine: View {
         switch d.kind {
         case .call: Text(verbatim: d.text).font(.mono(12)).foregroundStyle(Color.faint)
         case .code: CodeBlock(text: d.text)
-        case .checks:
-            CheckLines(lines: checks)
-            if !d.text.isEmpty { Note(text: d.text, tone: .amber) }
         case .note, nil: Note(text: d.text, tone: d.tone)
         }
     }

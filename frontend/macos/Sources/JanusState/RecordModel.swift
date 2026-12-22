@@ -265,8 +265,6 @@ package final class RecordModel {
         [.member("lead")] + [panel?.session].compactMap { $0 }
     }
     package var reportOpen = false
-    /// Each acceptance row's own switch; a subtask without an entry uses its default.
-    package var subtaskOpen: [String: Bool] = [:]
     /// The delivery folded to one line (the lead at work, the collaborators at work…) is opened to read.
     package var reviewOpen = false
     /// Bumped to put the cursor in the lead's composer (「让负责人改…」).

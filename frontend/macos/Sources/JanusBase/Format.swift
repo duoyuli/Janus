@@ -40,7 +40,7 @@ package func runLabel(_ r: JSON) -> (String, Tone) { servedPill(r["label"]) }
 package enum L {
     /// The audit filter's choices; which one each event kind shows under is the server's
     /// (`auditCategories` of `GET /api/meta`).
-    package static var categoryLabel: [(String, String)] { [("all", L.text("全部")), ("subtasks", L.text("子任务")), ("messages", L.text("消息")), ("outputs", L.text("输出")), ("decisions", L.text("决策")), ("progress", L.text("进度与工具"))] }
+    package static var categoryLabel: [(String, String)] { [("all", L.text("全部")), ("subtasks", L.text("子任务")), ("critiques", L.text("挑错")), ("messages", L.text("消息")), ("outputs", L.text("输出")), ("decisions", L.text("决策")), ("progress", L.text("进度与工具"))] }
 
     // MARK: Time
 
