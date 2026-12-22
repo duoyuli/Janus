@@ -11,7 +11,7 @@
 - [数字员工权限编辑](#employee_permissions)：修改数字员工的权限和会话选项编辑时阅读。
 - [设置：资源库](#screens_library)、[资源库的资源与推荐](#screens_library_resources)、[MCP 编辑器](#screens_mcp_editor)：修改资源库的页面、资源列表、推荐或 MCP 服务器的编辑时阅读。
 - [设置页的文字](#setup_lines)：修改服务端为设置页写好的文字时阅读。
-- [本机环境](#host_env)：修改「设置 › 权限」里挡住的路径和试一条命令时阅读。
+- [本机环境](#host_env)：修改「设置 › 权限」里不带给 Agent 的路径和试一条命令时阅读。
 
 <a id="screens_settings"></a>
 ## 设置
@@ -23,7 +23,7 @@
 哪些设置放在这里：关于整个应用或一个对象整体的（语言、权限、管家的名字和模型、数字员工用哪个 Agent）放在某一栏；和某个功能连在一起的留在那个功能的页面上，挨着它影响的东西（例如管家的简报时间在简报页、整理间隔在 Wiki 上）。
 
 - **通用**：语言、[时区](20261031-frontend.md#ui_time_zone)、外观、发送消息（[发送键](20261206-macos_ui_conventions.md#send_key)，说明写现在怎样换行）和[开机时打开](20261031-frontend.md#launch_at_login)，改了立即生效。
-- **权限**（`PermissionsSettingsView`）：先是「macOS 权限」，见 [macOS 权限](20261031-frontend.md#macos_permissions)；再是「挡住的路径」和「试一条命令」，见[本机环境](#host_env)。
+- **权限**（`PermissionsSettingsView`）：先是「macOS 权限」，见 [macOS 权限](20261031-frontend.md#macos_permissions)；再是「不带给 Agent 的路径」和「试一条命令」，见[本机环境](#host_env)。
 - **用量**：按时间段汇总所有用量，见[时间段用量](20261206-macos_run_page.md#usage_summary)。
 - **关于**（`AboutSettingsView`）：版本和更新（见[应用更新](20261031-frontend.md#updates)）、重新看一遍新手引导，最下面是[反馈](20261031-frontend.md#feedback)。
 
@@ -118,5 +118,5 @@ Skill（`SkillTab`）的添加方式是粘贴 GitHub 链接（也可以把链接
 
 「设置 › 权限」的后两节（`HostEnvView`、`HostEnv.swift`、`HostEnvStore.swift`；`AppStore.openSettings(.hostEnv)` 滚到这里），规则见[安全边界：本机环境](../operations/20261031-security.md#host_env)。打开时读 `GET /api/host-env`，读不出来时写明原因并可以重试。
 
-- **挡住的路径**：Agent 和 MCP 服务器用的是用户目录的镜像，登录和工具直接能用，只有列出的路径看不到，改了马上生效，正在运行的会话也一样。每个路径一行，写来由（「Agent 自己的配置」「敏感数据」「你加的」），行尾的 × 不再挡住它；用户目录里的 Janus home 排在最前，不能移除。只列本机有的路径（`HostEnv.shown`），用户自己加的即使本机还没有也列出。「添加」打开系统的选择窗口，显示隐藏文件、可以多选，路径由服务端换算成用户目录下的路径，用户目录以外的被拒。每次增删都 `PUT` 整份清单，以服务端返回的为准。
-- **试一条命令**：同一条命令在本机和 Agent 的环境里各跑一次（`POST /api/host-env/try`），两份结果并排，各写成功或退出码，输出可以选择复制。
+- **不带给 Agent 的路径**：用户目录的每一项都链接给 Agent 和 MCP 服务器，登录和工具直接能用，改动的也是用户的真实文件；列出的路径不带给它们，改了马上生效，正在运行的会话也一样。这不是安全隔离，说明里写明用完整路径仍能读到。路径按来由分组（`HostEnv.groups`）：「Agent 自己的配置」「敏感数据」默认收起，组名后面写有几项，「你加的」展开，空的组不显示。每个路径一行，行尾的 × 从清单移除。用户目录里的 Janus home 不能改，在清单下面用一句话说明。只列本机有的路径，用户自己加的即使本机还没有也列出。「添加」打开系统的选择窗口，显示隐藏文件、可以多选，路径由服务端换算成用户目录下的路径，用户目录以外的被拒。每次增删都 `PUT` 整份清单，以服务端返回的为准。
+- **试一条命令**：排查用的，默认收起，有结果时展开。同一条命令在本机和 Agent 的环境里各跑一次（`POST /api/host-env/try`），两份结果并排，各写成功或退出码，输出可以选择复制。

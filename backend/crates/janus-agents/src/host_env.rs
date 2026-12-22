@@ -311,7 +311,7 @@ impl Agents {
         let p = Path::new(path);
         match p.strip_prefix(host).or_else(|_| p.strip_prefix(&real)) {
             Ok(rel) if !rel.as_os_str().is_empty() => Ok(rel.to_string_lossy().to_string()),
-            _ => bail!("{path} 不在用户目录（{}）里，挡不了", host.display()),
+            _ => bail!("{path} 不在用户目录（{}）里，不能加", host.display()),
         }
     }
 
@@ -360,7 +360,7 @@ impl Agents {
             for p in body["paths"].as_array().into_iter().flatten() {
                 let p = normalize(&self.in_host_home(p.as_str().unwrap_or(""))?)?;
                 if self.janus_home_in_host().is_some_and(|j| within(&p, &j) || within(&j, &p)) {
-                    bail!("~/{p} 是 Janus 的数据目录（或包含它），它一直挡着，不用再加");
+                    bail!("~/{p} 是 Janus 的数据目录（或包含它），本来就不带给 Agent，不用再加");
                 }
                 if !wanted.contains(&p) {
                     wanted.push(p);
@@ -368,7 +368,7 @@ impl Agents {
             }
             for a in &wanted {
                 if let Some(b) = wanted.iter().find(|b| *b != a && within(b, a)) {
-                    bail!("~/{b} 在 ~/{a} 里面，挡住 ~/{a} 就够了");
+                    bail!("~/{b} 在 ~/{a} 里面，加 ~/{a} 就够了");
                 }
             }
             self.k.db.put_config(ConfigKind::HostEnv, ID, &json!({ "paths": wanted }), now_ms())?;

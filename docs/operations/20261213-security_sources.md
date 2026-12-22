@@ -33,7 +33,7 @@ Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../
 - **新的下载来源**：npm 上的 `pi-acp`（MIT）和 `@earendil-works/pi-coding-agent`（MIT），版本锁定，安装同样带 `--ignore-scripts`。
 - **Janus 自己的启动器和扩展**：`backend/crates/janus-assets/pi/` 中的 `janus-pi`、`janus-pi.mjs`、`janus-pi-ext.mjs` 和 `janus-pi-gateway.mjs` 编译进 Janus，安装时写进 Pi 的版本目录，由 `pi-acp` 经 `PI_ACP_PI_COMMAND` 运行。它们只读启动环境里的 `JANUS_PI_LAUNCH`（会话的开场：MCP 服务器、Skill 和系统提示）、`JANUS_PI_PROVIDER`（自定义 API）和找 Node 用的 `JANUS_NODE`，不读写文件。唯一的网络访问是自定义 API 的模型列表：在 Pi 进程里请求用户填的 Base URL，带用户填的 Key，和 Pi 之后的模型请求是同一个地址、同一个 Key，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。Janus 服务本身不访问这个地址。
 - **看板令牌和自定义 API 的 Key 在启动环境里**：会话的 MCP 服务器（看板和 `janus-tools` 的地址，地址里带这个会话的令牌）和自定义 API 的 Key 放在 `pi-acp` 和启动器进程的启动环境中，同一用户的其他进程可以读到。启动器在 Pi 启动前删除这两个变量，Pi 和它运行的命令看不到；令牌和 Key 不进命令行参数和文件，令牌也不进模型请求。这是明确接受的风险。
-- **仓库里的 Pi 配置不加载**：启动器总带 `--no-approve`，工作目录里 `.pi` 的扩展、设置、MCP 服务器和 Skill 不加载；`AGENTS.md` 这类上下文文件照常读取。隔离 HOME 默认挡住用户的 `~/.pi`，见[本机环境](20261031-security.md#host_env)。
+- **仓库里的 Pi 配置不加载**：启动器总带 `--no-approve`，工作目录里 `.pi` 的扩展、设置、MCP 服务器和 Skill 不加载；`AGENTS.md` 这类上下文文件照常读取。隔离 HOME 里默认没有用户的 `~/.pi`，见[本机环境](20261031-security.md#host_env)。
 - **没有审批**：Pi 没有权限模式，命令和改文件都不经确认，和 Codex、Claude Code 的默认模式一样不受限，但没有可以改选的模式。需要审批的工作用 Codex、Claude Code 或 Antigravity。
 - **`pi-acp` 自己运行的命令**：`PATH` 里有 `pi` 时，`pi-acp` 在会话开始时运行 `pi --version` 和 `npm view` 查询更新，结果只进它的启动信息，Janus 丢掉这段文字。
 
@@ -56,7 +56,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 
 - **Janus 解压并运行 xAI 的程序**：来源是 npm 的 `@xai-official/grok`（Apache-2.0），本平台的包里是 brotli 压缩的程序。Janus 不执行包的安装脚本（它会写 `~/.grok/bin` 和 shell 配置），用自己的 Node 解压到版本目录，`codesign --verify --strict` 确认签名属于 X.AI Corporation 的 Developer ID（团队 `5Y6N3AJ54S`）后才保留。官方不公布校验值，签名能发现传输损坏和被替换的程序，不能发现发布方本身的问题。见 [npm 里压缩的程序](../architecture/20261031-runtimes.md#packed_programs)。
 - **自动更新交给 Janus**：启动时设 `GROK_DISABLE_AUTOUPDATER=1` 并带 `--no-auto-update`；带 `--no-leader`，每个 Agent 的进程只服务自己的会话，不连到别的 Grok 进程。
-- **配置和登录在隔离目录**：`GROK_HOME` 指向 Agent 自己的配置目录，`auth.json`、会话和缓存都在里面；`~/.grok` 默认被隔离 HOME 挡住。复制本机配置时，自定义模型的 Key 随 `config.toml` 进入这个目录，见[复制本机配置](20261031-security.md#local_config_import)。
+- **配置和登录在隔离目录**：`GROK_HOME` 指向 Agent 自己的配置目录，`auth.json`、会话和缓存都在里面；隔离 HOME 里默认没有用户的 `~/.grok`。复制本机配置时，自定义模型的 Key 随 `config.toml` 进入这个目录，见[复制本机配置](20261031-security.md#local_config_import)。
 - **不询问，也不问用户问题**：Grok 在 ACP 里没有权限模式，每个会话以 `_meta.yoloMode` 运行（工具调用不询问），和 Codex、Claude Code 的默认模式一样不受限；它问用户问题的工具用 `_meta.askUserQuestion: false` 关掉。
 - **项目的文件夹信任**：没有终端时 Grok 默认不信任带 `AGENTS.md`、`.grok/` 等文件的项目，会跳过其中的指令、Skill 和 MCP。Janus 设 `GROK_FOLDER_TRUST=0`，项目自己的配置和其他 Agent 一样生效。
 - **兼容目录**：Grok 默认读 `~/.claude`、`~/.cursor`、`~/.agents` 中的 Skill、MCP 和指令，这些都在隐藏列表里；用户把它们移出隐藏列表时，Grok 会用上。

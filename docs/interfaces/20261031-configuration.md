@@ -16,7 +16,7 @@
 | `JANUS_MAX_RUNNING_RUNS` | `max_running_runs` | `8` | 所有项目同时在做的目标 Run 上限（范围 1 到 32），更多的在派发队列里排队，见 [Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
 | `JANUS_MAX_AGENT_SESSIONS` | `max_agent_sessions` | `12` | 同时开着的 Agent 进程上限（范围 1 到 64），目标 Run、对话和值班一起算；实际取它和 `max_running_runs + 1` 中较大的，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats) |
 | `JANUS_MAX_OPEN_CHATS` | `max_open_chats` | `8` | 同时开着会话的对话上限（范围 1 到 64）；再打开一个时关掉最久没用过的对话的 Agent 进程，正在处理一轮的不关，见[对话](../domains/20261120-chats.md#chat_session) |
-| `JANUS_HOST_HOME` | 无 | `$HOME` | 用户自己的用户目录：Agent 和 MCP 服务器的隔离 HOME 镜像它，用户填写的路径（项目、资源库、Agent 的程序和配置来源、管家的信息源、文档链接）里的 `~` 也按它解析，见[安全边界：本机环境](../operations/20261031-security.md#host_env)；端到端测试用它指向替身目录 |
+| `JANUS_HOST_HOME` | 无 | `$HOME` | 用户自己的用户目录：Agent 和 MCP 服务器的隔离 HOME 链接到它，用户填写的路径（项目、资源库、Agent 的程序和配置来源、管家的信息源、文档链接）里的 `~` 也按它解析，见[安全边界：本机环境](../operations/20261031-security.md#host_env)；端到端测试用它指向替身目录 |
 | `JANUS_WECHAT_URL` | `wechat_url` | `https://ilinkai.weixin.qq.com` | 管家连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[管家：微信](../domains/20261206-steward_wechat.md#wechat) |
 | `JANUS_CONNECTORS_URL` | `connectors_url` | 空 | 管家的 MCP 连接器预设（GitHub、Notion）连到的地址前缀，设了之后各预设连 `<前缀>/<预设>`。只给测试用：端到端测试设成回环地址上的替身服务，见[管家：连接器](../domains/20261206-steward_sources.md#connectors) |
 | `JANUS_MAIL_URL` | `mail_url` | 空 | 管家的 Gmail 预设连的 IMAP 服务器，空时是 `imaps://imap.gmail.com:993`；回环地址上可以是明文的 `imap://`。只给测试用：端到端测试设成替身服务 |
@@ -77,7 +77,7 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
    - 从宿主继承：`PATH`、`LANG`、`LC_ALL`、`LC_CTYPE`、`LC_MESSAGES`、`TERM`、`USER`、`LOGNAME`、`SHELL`、`TZ`、`SSH_AUTH_SOCK`。
    - 指向 Agent 自己目录的：`HOME`、`XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME`、`TMPDIR`。
    - `JANUS_AGENT_ID`。
-   - 隔离的 `HOME` 是用户目录的镜像，只挡「挡住的路径」，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
+   - 隔离的 `HOME` 里，用户目录的每一项都链接到原位置，只有「不带给 Agent 的路径」不放进去，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
 2. **这种 Agent 的默认值**（`Profile::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
 3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各种 Agent 的配置目录变量和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
 4. **这种 Agent 的变量**：

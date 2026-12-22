@@ -45,11 +45,11 @@
 │   ├── steward/images/<消息>/     # 用户在管家的对话里（应用或微信）发的图片，清空对话或删除管家的数据时删
 │   ├── agents/<agent>/
 │   │   ├── config/                  # Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR、OPENCODE_CONFIG_DIR、--gemini-dir）：登录状态、设置、会话记录
-│   │   └── home/                    # Agent 进程的 HOME 和 XDG 目录：用户目录的镜像（每项链接到用户的原位置，挡住的除外；原有的同名内容改名为 <名字>.janus-own），和它自己装的工具链和缓存
+│   │   └── home/                    # Agent 进程的 HOME 和 XDG 目录：每项链接到用户目录的原位置（不带给 Agent 的路径除外；原有的同名内容改名为 <名字>.janus-own），和它自己装的工具链和缓存
 │   ├── library/
 │   │   ├── skills/<sha256>/         # Skill 的内容，按内容寻址，存下后不再修改
 │   │   ├── sources/<来源>/repo/     # Git 来源的仓库副本
-│   │   └── servers/<资源>/          # MCP 路由启动的命令服务器的 HOME，跨 Run 保留；同样镜像用户目录
+│   │   └── servers/<资源>/          # MCP 路由启动的命令服务器的 HOME，跨 Run 保留；同样链接到用户目录
 │   ├── goals/<run>/                 # 任务：Janus 为它记下的内容
 │   │   ├── bundle/<成员>/           # 成员的资源包：Run 创建时复制的 Skill
 │   │   ├── attachments/             # 随目标和消息粘贴的图片
@@ -80,7 +80,7 @@
 │   ├── steward/                   # 管家 sidecar 的工作目录、HOME 和 TMPDIR
 │   ├── steward-servers/             # 管家用的资源库 MCP 服务器的工作目录
 │   ├── wiki-merge/                  # 管家的 Wiki 和 Git 仓库合并时用的工作树，合并完就删
-│   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 镜像用户目录，tmp/）
+│   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 链接到用户目录，tmp/）
 │   └── servers/<资源>/              # MCP 服务器的 TMPDIR，预先准备时的工作目录
 └── logs/
     ├── janus.log                    # Janus 自己的日志
