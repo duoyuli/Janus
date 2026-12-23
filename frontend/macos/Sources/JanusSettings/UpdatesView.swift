@@ -19,9 +19,9 @@ struct UpdatesView: View {
             VStack(alignment: .leading, spacing: 10) { news }.padding(.bottom, 10)
             SwitchRow(L.text("自动更新"), L.text("有新版本就下载好，没有事在做时装上"), isOn: $updater.automatic)
                 .disabled(!updater.enabled)
-            SettingsRow(L.text("更新渠道"), channelNote) {
+            SettingsRow(L.text("更新渠道"), updater.channelNote) {
                 Segmented(Updater.Channel.allCases, selection: $updater.channel, label: L.text("更新渠道"), title: \.title)
-                    .disabled(!updater.enabled)
+                    .disabled(!updater.enabled || updater.state == .relaunching)
             }
         }
     }
@@ -32,16 +32,6 @@ struct UpdatesView: View {
         let new = updater.latest
         if let new { VersionNotes(version: new.version, notes: new.notes, page: new.page, open: true) }
         if let notes = updater.currentNotes { VersionNotes(version: updater.current, notes: notes, open: new == nil).id(new == nil) }
-    }
-
-    /// What following each channel means, and that leaving RC waits for the next stable version.
-    private var channelNote: String {
-        switch updater.channel {
-        case .stable where Updater.isCandidate(updater.current):
-            L.text("现在装的是测试版 \(updater.current)，不会退回旧的稳定版；下一个稳定版发布后自动升过去")
-        case .stable: L.text("只收日常发布的版本")
-        case .rc: L.text("先收到还在测试的，可能不稳定；更新的稳定版也照样收到")
-        }
     }
 }
 

@@ -11,6 +11,7 @@ from scenarios import scenario
 
 ICON = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../docs/assets/icon.png"))
 OLD, NEW = "2026.12.22.2", "2026.12.23"
+CANDIDATE = "2026.12.24-rc.1"
 OLD_NOTES = """- 改进：默认团队里的产品经理换了新头像，职责、指令和分组不变，已有的团队、项目和值班里也跟着换。
 - 改进：默认数字员工有了英文名，界面是英文时显示英文名，是中文时显示中文名；`janus employee bind` 两种名字都认。
 - 修复：侧栏里同一个任务的人颜色一样，分不清谁是谁。
@@ -43,7 +44,7 @@ NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个�
 
 @scenario("updates", own=True, budget=60)
 def updates(ctx, c):
-    """应用内更新：已是最新时看得到现在这一版更新了什么；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明。发布源和装着的应用都是替身，不替换任何 Janus.app"""
+    """应用内更新：已是最新时看得到现在这一版更新了什么；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。发布源和装着的应用都是替身，不替换任何 Janus.app"""
     if ctx.no_app:
         c(True, "没有应用，跳过")
         return
@@ -85,6 +86,8 @@ def walk(ctx, c, source, installed):
       "新版本的更新内容只有中文，不带安装说明")
     shot("updates-available")
     shot("updates-notes-all", "click 展开全部 10 条", f"click {OLD} 更新了什么")
+
+    channels(app, c, source, until, shot, os.path.join(ctx.home, "cache", "updates"))
 
     # What comes is not what was released: refused, said why, and tried again.
     source.broken = True
@@ -140,3 +143,24 @@ def walk(ctx, c, source, installed):
       "换上的是下载、校验过的那一份")
     shot("updates-restarting")
     c(os.path.isdir(installed), "装着的应用（替身）没有被动过")
+
+
+def channels(app, c, source, until, shot, downloads):
+    """Each channel sees its own releases alone; leaving one drops what it had downloaded. Starts and
+    ends on stable with NEW found."""
+    # RC with no candidate newer than what runs: no update, only word that the stable version is out.
+    st = until(lambda u: u["title"] == "还没有比它新的测试版", "测试版渠道没有新的", "update-channel rc", "open settings:updates")
+    c(st["action"] == "检查更新" and st["latest"] is None and st["problem"] is None, "测试版渠道看不到更新的稳定版，没有测试版也不算出错")
+    c(f"稳定版已经有 {NEW}" in st["channelNote"], f"说明想用稳定版就换渠道（{st['channelNote']}）")
+    shot("updates-rc-none")
+
+    source.publish(CANDIDATE, NEW_NOTES)
+    until(lambda u: u["latest"] == CANDIDATE, "测试版渠道发现测试版", "click 检查更新")
+    until(lambda u: u["action"] == "重启并更新", "测试版下载好了", "click 下载更新")
+    c(os.listdir(downloads) == [CANDIDATE], "测试版渠道下载的是测试版")
+    shot("updates-rc-ready")
+
+    source.asked.clear()
+    st = until(lambda u: u["latest"] == NEW, "换回稳定版，重新检查", "update-channel stable")
+    c(st["action"] == "下载更新" and st["installed"] == [] and os.listdir(downloads) == [], "换回稳定版：下载好的测试版丢掉了，不能再装上")
+    c(not any("-rc." in p for p in source.asked), "稳定版渠道不碰测试版，哪怕它更新")

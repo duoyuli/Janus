@@ -66,6 +66,7 @@ private actor Gate {
     private(set) var swapped: [URL] = []
     private(set) var updater: Updater!
     private let store: Files
+    private let api: URL
 
     /// What the stand-in answers with, by path.
     final class Files: @unchecked Sendable {
@@ -81,17 +82,18 @@ private actor Gate {
 
     var asked: [String] { store.paths }
 
-    init(running version: String, notes: String? = nil, releases: [String] = [], automatic: Bool = false) throws {
-        let store = Files(), files = files
+    init(running version: String, notes: String? = nil, releases: [String] = [], automatic: Bool = false, channel: Updater.Channel = .stable) async throws {
+        let store = Files(), files = files, dir = dir
         self.store = store
-        let api = FakeGitHub.serve { path in
+        api = FakeGitHub.serve { path in
             if path.hasSuffix(".gz") { await files.pass() }
             return store[path].map { FakeGitHub.Answer(body: $0) } ?? FakeGitHub.Answer(status: 404)
         }
-        let installed = try signedApp(dir.appendingPathComponent("installed"), version: version, notes: notes)
-        try publish(releases, api: api)
+        let installed = try await Task.detached { try signedApp(dir.appendingPathComponent("installed"), version: version, notes: notes) }.value
+        try await publish(releases)
         let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.set(automatic, forKey: Updater.automaticKey)
+        defaults.set(channel.rawValue, forKey: Updater.channelKey)
         updater = Updater(defaults: defaults, app: UpdatingApp(version: version, bundle: installed, releases: api) { [weak self] in self?.swapped.append($0) },
                           home: .current(["JANUS_HOME": dir.appendingPathComponent("home").path]))
     }
@@ -101,28 +103,31 @@ private actor Gate {
         UserDefaults().removePersistentDomain(forName: suite)
     }
 
-    /// The releases there are, newest first; what they carry is made as package.sh makes it.
-    private func publish(_ versions: [String], api: URL) throws {
-        var list: [JSON] = []
-        for version in versions {
-            let at = dir.appendingPathComponent(version)
-            _ = try signedApp(at, version: version)
-            let file = "Janus-\(version)-app.tar.gz"
-            try Updater.run("/usr/bin/tar", ["-czf", at.appendingPathComponent(file).path, "-C", at.path, "Janus.app"])
-            let data = try Data(contentsOf: at.appendingPathComponent(file))
-            let part: JSON = ["name": "app", "file": JSON(file), "sha256": JSON(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()),
-                              "size": JSON(data.count), "content": JSON(version)]
-            store["/repo/files/\(file)"] = data
-            store["/repo/files/\(version)/update.json"] = JSON.object(["version": JSON(version), "minimumSystemVersion": "14.0", "parts": .array([part])]).data()
-            let asset = { (name: String, path: String) -> JSON in ["name": JSON(name), "browser_download_url": JSON(api.appendingPathComponent("files/\(path)").absoluteString)] }
-            let release: JSON = ["tag_name": JSON("v\(version)"), "draft": false, "prerelease": JSON(version.contains("-rc.")), "body": JSON("- 改进：\(version)"),
-                                 "assets": .array([asset(file, file), asset("update.json", "\(version)/update.json")])]
-            list.append(release)
-            store["/repo/releases/tags/v\(version)"] = release.data()
-        }
-        if let stable = list.first(where: { !$0["prerelease"].truthy }) { store["/repo/releases/latest"] = stable.data() }
-        store["/repo/releases"] = JSON.array(list).data()
-        store["/repo/git/matching-refs/tags/v"] = JSON.array(versions.map { ["ref": JSON("refs/tags/v\($0)")] }).data()
+    /// The releases there are now, newest first. One named in `building` has its tag and no release
+    /// yet. Packing them stays off the main actor: other tests time what runs there.
+    func publish(_ versions: [String], building: [String] = []) async throws {
+        let dir = dir, api = api, store = store
+        let list = try await Task.detached { try versions.map { try Self.release($0, in: dir, api: api, store: store) } }.value
+        store["/repo/releases/latest"] = list.first { !$0["prerelease"].truthy }?.data()
+        store["/repo/git/matching-refs/tags/v"] = JSON.array((building + versions).map { ["ref": JSON("refs/tags/v\($0)")] }).data()
+    }
+
+    /// Release `version`, its app packed as package.sh does.
+    nonisolated private static func release(_ version: String, in dir: URL, api: URL, store: Files) throws -> JSON {
+        let at = dir.appendingPathComponent(version)
+        _ = try signedApp(at, version: version)
+        let file = "Janus-\(version)-app.tar.gz"
+        try Updater.run("/usr/bin/tar", ["-czf", at.appendingPathComponent(file).path, "-C", at.path, "Janus.app"])
+        let data = try Data(contentsOf: at.appendingPathComponent(file))
+        let part: JSON = ["name": "app", "file": JSON(file), "sha256": JSON(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()),
+                          "size": JSON(data.count), "content": JSON(version)]
+        store["/repo/files/\(file)"] = data
+        store["/repo/files/\(version)/update.json"] = JSON.object(["version": JSON(version), "minimumSystemVersion": "14.0", "parts": .array([part])]).data()
+        let asset = { (name: String, path: String) -> JSON in ["name": JSON(name), "browser_download_url": JSON(api.appendingPathComponent("files/\(path)").absoluteString)] }
+        let release: JSON = ["tag_name": JSON("v\(version)"), "draft": false, "prerelease": JSON(version.contains("-rc.")), "body": JSON("- 改进：\(version)"),
+                             "assets": .array([asset(file, file), asset("update.json", "\(version)/update.json")])]
+        store["/repo/releases/tags/v\(version)"] = release.data()
+        return release
     }
 
     /// The part a release has, not what its checksum was taken of.
@@ -143,7 +148,7 @@ private actor Gate {
 /// With automatic updates off, the person downloads a new version and it waits for them to restart:
 /// nothing is swapped in on its own, and what they restart into is what was downloaded and verified.
 @MainActor @Test func aVersionIsDownloadedThenSwappedInWhenAsked() async throws {
-    let rig = try Rig(running: "2026.12.22", notes: "- 改进：现在这一版\n\n- Improved: this one", releases: ["2026.12.23"])
+    let rig = try await Rig(running: "2026.12.22", notes: "- 改进：现在这一版\n\n- Improved: this one", releases: ["2026.12.23"])
     let u = rig.updater!
     #expect(u.status.action == .check)
     #expect(u.currentNotes.map { ReleaseNotes.text($0, english: false) } == "- 改进：现在这一版")
@@ -171,7 +176,7 @@ private actor Gate {
 /// A download that is not what was released is refused, said why, and tried again as a download; a
 /// check that failed is tried again as a check.
 @MainActor @Test func whatFailedIsTriedAgain() async throws {
-    let rig = try Rig(running: "2026.12.22", releases: ["2026.12.23"])
+    let rig = try await Rig(running: "2026.12.22", releases: ["2026.12.23"])
     let u = rig.updater!
     await u.check()
     rig.breakRelease("2026.12.23")
@@ -181,7 +186,7 @@ private actor Gate {
     u.installStaged()
     #expect(rig.swapped.isEmpty, "nothing was verified, so nothing is swapped in")
 
-    let offline = try Rig(running: "2026.12.22")
+    let offline = try await Rig(running: "2026.12.22")
     await offline.updater.check()
     #expect(offline.updater.status.title == expectedCopy("没能检查更新", "Couldn't check for updates") && offline.updater.status.action == .retry)
     await offline.updater.retry()
@@ -191,7 +196,7 @@ private actor Gate {
 /// Nothing newer: up to date, and when that was looked up. An app that is no release says so and
 /// offers nothing.
 @MainActor @Test func upToDateSaysWhenItWasChecked() async throws {
-    let rig = try Rig(running: "2026.12.23", releases: ["2026.12.23", "2026.12.22"])
+    let rig = try await Rig(running: "2026.12.23", releases: ["2026.12.23", "2026.12.22"])
     await rig.updater.check()
     let s = rig.updater.status
     #expect(s.title == expectedCopy("已是最新", "Up to date") && s.action == .check && s.problem == nil)
@@ -206,7 +211,7 @@ private actor Gate {
 
 /// 「重启并更新」 asks first while something is at work, and does nothing on a no.
 @MainActor @Test func restartingAsksWhileSomethingIsAtWork() async throws {
-    let rig = try Rig(running: "2026.12.22", releases: ["2026.12.23"])
+    let rig = try await Rig(running: "2026.12.22", releases: ["2026.12.23"])
     let stores = AppStores.forTests(), u = stores.root.services.updater
     #expect(!u.enabled, "the services of a test have no updates")
     await rig.updater.check()
@@ -218,6 +223,106 @@ private actor Gate {
     effects.answer = true
     await stores.root.restartToUpdate(rig.updater)
     #expect(rig.swapped.count == 1)
+}
+
+/// Each channel finds, downloads and installs its own releases alone, however new the other's are,
+/// also with automatic updates on.
+@MainActor @Test func aChannelNeverTakesTheOthersReleases() async throws {
+    let stable = try await Rig(running: "2026.12.22", releases: ["2026.12.24-rc.2", "2026.12.22"], automatic: true)
+    await stable.updater.check()
+    #expect(stable.updater.state == .upToDate && stable.updater.latest == nil && stable.onDisk.isEmpty)
+    #expect(stable.updater.status.title == expectedCopy("已是最新", "Up to date"))
+    try await stable.publish(["2026.12.24-rc.2", "2026.12.23"])
+    await stable.updater.check()
+    #expect(stable.updater.state == .ready && stable.updater.latest?.version == "2026.12.23")
+
+    let rc = try await Rig(running: "2026.12.23-rc.1", releases: ["2026.12.24", "2026.12.23-rc.1"], automatic: true, channel: .rc)
+    let u = rc.updater!
+    await u.check()
+    #expect(u.state == .upToDate && u.latest == nil && rc.onDisk.isEmpty)
+    #expect(u.status.title == expectedCopy("已是最新的测试版", "Up to date with the latest release candidate") && u.status.action == .check)
+    #expect(u.newerStable == "2026.12.24" && u.channelNote.contains("2026.12.24"), "it says the stable version is there to switch to")
+    // One is tagged and still being built: the newest that is out is taken.
+    try await rc.publish(["2026.12.25-rc.1", "2026.12.24"], building: ["2026.12.25-rc.2"])
+    await u.check()
+    #expect(u.state == .ready && u.latest?.version == "2026.12.25-rc.1" && rc.onDisk == ["2026.12.25-rc.1"])
+    #expect(u.newerStable == nil)
+}
+
+/// No candidate at all, or only older ones: up to date, not an error.
+@MainActor @Test func aChannelWithoutCandidatesIsUpToDate() async throws {
+    let none = try await Rig(running: "2026.12.23", releases: ["2026.12.23"], channel: .rc)
+    await none.updater.check()
+    #expect(none.updater.state == .upToDate)
+    #expect(none.updater.status.title == expectedCopy("还没有比它新的测试版", "No newer release candidate yet"))
+    #expect(none.updater.channelNote.contains("2026.12.23"))
+    let older = try await Rig(running: "2026.12.23", releases: ["2026.12.23", "2026.12.22-rc.3"], channel: .rc)
+    await older.updater.check()
+    #expect(older.updater.state == .upToDate && older.updater.latest == nil)
+}
+
+/// Back on stable, a candidate stays until a stable version is newer than it.
+@MainActor @Test func leavingRCNeverGoesBackToAnOlderVersion() async throws {
+    let rig = try await Rig(running: "2026.12.24-rc.1", releases: ["2026.12.24-rc.1", "2026.12.23"], automatic: true, channel: .rc)
+    let u = rig.updater!
+    await u.check()
+    u.channel = .stable
+    try await rig.until("asked the stable channel") { $0.state == .upToDate }
+    #expect(u.latest == nil && rig.onDisk.isEmpty && rig.swapped.isEmpty)
+    #expect(u.status.title == expectedCopy("还没有比它新的稳定版", "No newer stable version yet"))
+    #expect(u.channelNote.contains("2026.12.24-rc.1"))
+    try await rig.publish(["2026.12.24", "2026.12.24-rc.1"])
+    await u.check()
+    #expect(u.state == .ready && u.latest?.version == "2026.12.24")
+}
+
+/// Changing the channel throws away what the other one downloaded: it can no longer be swapped in,
+/// by hand or on its own, and is gone from this Mac. Then the new channel is asked.
+@MainActor @Test func changingTheChannelDropsWhatWasDownloaded() async throws {
+    let rig = try await Rig(running: "2026.12.22", releases: ["2026.12.24-rc.1", "2026.12.22"], automatic: true, channel: .rc)
+    let u = rig.updater!
+    await u.check()
+    #expect(u.state == .ready && rig.onDisk == ["2026.12.24-rc.1"])
+    u.channel = .stable
+    #expect(u.state == .checking && u.staged == nil, "at once, before the new channel answers")
+    u.installStaged()
+    try await rig.until("asked the stable channel") { $0.state == .upToDate }
+    u.installStaged()
+    #expect(rig.swapped.isEmpty && rig.onDisk.isEmpty && u.latest == nil)
+}
+
+/// The same halfway through a download: it stops, says nothing more, and what came goes; the new
+/// channel's version is what gets downloaded.
+@MainActor @Test func changingTheChannelStopsADownload() async throws {
+    let rig = try await Rig(running: "2026.12.22", releases: ["2026.12.24-rc.1", "2026.12.23"], automatic: true, channel: .rc)
+    let u = rig.updater!
+    await rig.files.close()
+    let checking = Task { await u.check() }
+    try await rig.until("downloading") { if case .downloading = $0.state { true } else { false } }
+    #expect(u.latest?.version == "2026.12.24-rc.1")
+    u.channel = .stable
+    #expect(u.latest == nil && u.state == .checking)
+    await checking.value
+    await rig.files.release()
+    try await rig.until("the stable version downloaded") { $0.state == .ready }
+    #expect(u.latest?.version == "2026.12.23" && rig.onDisk == ["2026.12.23"] && rig.swapped.isEmpty)
+    // To and fro: the last choice counts.
+    u.channel = .rc
+    u.channel = .stable
+    u.channel = .rc
+    try await rig.until("the candidate downloaded") { $0.state == .ready }
+    #expect(u.latest?.version == "2026.12.24-rc.1" && rig.onDisk == ["2026.12.24-rc.1"])
+}
+
+/// What an earlier run of the app left downloaded, of either channel, is not swapped in after it
+/// opens again: only what this one downloaded and verified is.
+@MainActor @Test func aDownloadLeftFromBeforeIsNotInstalled() async throws {
+    let rig = try await Rig(running: "2026.12.22", releases: ["2026.12.22"], automatic: true)
+    try FileManager.default.createDirectory(at: rig.updater.home.updates.appendingPathComponent("2026.12.24-rc.1/Janus.app"), withIntermediateDirectories: true)
+    rig.updater.installStaged()
+    await rig.updater.check()
+    rig.updater.installStaged()
+    #expect(rig.updater.state == .upToDate && rig.swapped.isEmpty)
 }
 
 /// The changes of a version in the interface's language alone, without how to install the DMG.

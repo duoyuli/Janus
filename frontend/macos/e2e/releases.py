@@ -50,6 +50,7 @@ class Releases:
         self.dir = dir_
         self.list = []
         self.files = {}
+        # The paths asked for, oldest first.
         self.asked = []
         # Files arrive changed on the way: they no longer match their checksums.
         self.broken = False
@@ -112,8 +113,6 @@ class Releases:
         found = None
         if path == "/releases/latest":
             found = next((r for r in self.list if not r["prerelease"]), None)
-        elif path == "/releases":
-            found = self.list
         elif path.startswith("/releases/tags/"):
             found = next((r for r in self.list if r["tag_name"] == path.rsplit("/", 1)[1]), None)
         elif path == "/git/matching-refs/tags/v":

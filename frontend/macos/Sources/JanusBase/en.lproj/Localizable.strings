@@ -952,9 +952,8 @@
 "稳定版" = "Stable";
 "测试版（RC）" = "Release candidates (RC)";
 "测试版" = "RC";
-"%@（测试版）" = "%@ (RC)";
+"%@ 测试版" = "%@ (RC)";
 "更新渠道" = "Update channel";
-"GitHub 上还没有可以安装的发布" = "GitHub has no release to install yet";
 
 /* Shared by several screens */
 "侧栏" = "Sidebar";
@@ -1784,9 +1783,6 @@
 "打开发布页" = "Open the Release Page";
 "已是最新" = "Up to date";
 "有新版本 %@" = "%@ is available";
-"现在装的是测试版 %@，不会退回旧的稳定版；下一个稳定版发布后自动升过去" = "You have the release candidate %@. Janus won't go back to an older stable version; it moves up at the next stable release";
-"只收日常发布的版本" = "Everyday releases only";
-"先收到还在测试的，可能不稳定；更新的稳定版也照样收到" = "Gets versions still being tested first, which may be unstable, and newer stable ones as well";
 "反馈问题" = "Report a Problem";
 "到 GitHub 上提。第一行做标题。" = "Goes to GitHub. The first line is the title.";
 "Agent 自己的配置" = "Agents' own settings";
@@ -1966,3 +1962,11 @@
 "展开全部 %lld 条" = "Show all %lld";
 "帮助" = "Help";
 "再试一次。一直不行的话，在浏览器中打开发布页，下载 DMG 手动装。" = "Try again. If it keeps failing, open the release in your browser and install the DMG by hand.";
+"已是最新的测试版" = "Up to date with the latest release candidate";
+"还没有比它新的稳定版" = "No newer stable version yet";
+"还没有比它新的测试版" = "No newer release candidate yet";
+"只收稳定版" = "Stable versions only";
+"只收稳定版。现在装的是测试版 %@，不会退回旧版本，有比它新的稳定版时才更新" = "Stable versions only. You have the release candidate %@; it never goes back to an older version and updates once a stable one is newer";
+"只收测试版，可能不稳定" = "Release candidates only; they may be unstable";
+"只收测试版，可能不稳定。稳定版已经有 %@，想用就换到稳定版" = "Release candidates only; they may be unstable. Stable %@ is out: switch to Stable to get it";
+"只收测试版，可能不稳定。现在装的是稳定版 %@，有比它新的测试版时才更新" = "Release candidates only; they may be unstable. You have stable %@; it updates once a release candidate is newer";

@@ -23,19 +23,17 @@ import Testing
     #expect(Updater.isCandidate("2026.11.27-rc.1") && !Updater.isCandidate("2026.11.27.2"))
 }
 
-/// The RC channel takes the newest installable release of a GitHub list: candidates and stable
-/// versions alike, never a draft nor one without update.json.
-@Test func theCandidateChannelTakesTheNewestInstallableRelease() {
-    func rel(_ tag: String, draft: Bool = false, manifest: Bool = true, prerelease: Bool = false) -> JSON {
-        ["tag_name": JSON(tag), "draft": JSON(draft), "prerelease": JSON(prerelease),
-         "assets": manifest ? [["name": "update.json"]] : []]
-    }
-    let list: JSON = [rel("v2026.11.26.9"), rel("v2026.11.27-rc.1", prerelease: true), rel("v2026.11.27-rc.3", draft: true, prerelease: true),
-                      rel("v2026.11.28-rc.1", manifest: false, prerelease: true), rel("v2026.11.26.8")]
-    #expect(Updater.newest(list).map(Updater.version(of:)) == "2026.11.27-rc.1")
-    let shipped: JSON = [rel("v2026.11.27"), rel("v2026.11.27-rc.2", prerelease: true)]
-    #expect(Updater.newest(shipped).map(Updater.version(of:)) == "2026.11.27", "the stable version a candidate led to wins")
-    #expect(Updater.newest([]) == nil)
+/// Each channel carries its own versions alone; the RC channel looks at the newest candidates that
+/// are newer than what runs, two at most.
+@Test func eachChannelCarriesItsOwnVersions() {
+    let stable = Updater.Channel.stable, rc = Updater.Channel.rc
+    #expect(stable.carries("2026.11.27") && !stable.carries("2026.11.28-rc.1"))
+    #expect(rc.carries("2026.11.27-rc.1") && !rc.carries("2026.11.28"))
+    let tags = ["2026.11.26.9", "2026.11.27-rc.1", "2026.11.27-rc.10", "2026.11.27-rc.9", "2026.11.27", "2026.11.20-rc.4", "2026.11.28", "x"]
+    #expect(Updater.candidates(tags, newerThan: "2026.11.26") == ["2026.11.27-rc.10", "2026.11.27-rc.9"])
+    #expect(Updater.candidates(tags, newerThan: "2026.11.27").isEmpty, "the version a candidate led to is newer than it")
+    let rel = { (draft: Bool, manifest: Bool) -> JSON in ["draft": JSON(draft), "assets": manifest ? [["name": "update.json"]] : []] }
+    #expect(Updater.installable(rel(false, true)) && !Updater.installable(rel(true, true)) && !Updater.installable(rel(false, false)))
 }
 
 private func release(node: String) throws -> Updater.Release {
@@ -192,7 +190,7 @@ private func install(in dir: URL, newArrives: Bool) throws -> (opened: String, l
     #expect(Updater(defaults: defaults).channel == .stable)
     Updater(defaults: defaults).channel = .rc
     #expect(Updater(defaults: defaults).channel == .rc, "kept across launches")
-    #expect(Updater.label("2026.11.27-rc.1") == expectedCopy("2026.11.27-rc.1（测试版）", "2026.11.27-rc.1 (RC)"))
+    #expect(Updater.label("2026.11.27-rc.1") == expectedCopy("2026.11.27-rc.1 测试版", "2026.11.27-rc.1 (RC)"))
     #expect(Updater.label("2026.11.27") == "2026.11.27")
 }
 

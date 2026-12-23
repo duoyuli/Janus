@@ -94,10 +94,10 @@ package final class Updater {
         package let page: URL?
     }
 
-    /// Which releases this Mac follows. Stable: the date releases from main, GitHub's latest
-    /// release. RC: the newest of those and the release candidates (prereleases) tagged on test
-    /// branches. Leaving RC never goes back to an older stable version: the build stays until a
-    /// stable one is newer, as an older server refuses data a newer one has upgraded.
+    /// Which releases this Mac follows, and nothing but those (`carries`). Stable: the date releases
+    /// from main. RC: the release candidates (prereleases) tagged on test branches. Only the person
+    /// crosses over, by changing it. That never goes back to an older version: the build stays until
+    /// one of the new channel is newer, as an older server refuses data a newer one has upgraded.
     // @project-doc docs/architecture/20261031-frontend.md#update_channels
     package enum Channel: String, CaseIterable, Identifiable {
         case stable, rc
@@ -108,10 +108,15 @@ package final class Updater {
             case .rc: L.text("测试版（RC）")
             }
         }
+        /// Whether `version` is this channel's.
+        func carries(_ version: String) -> Bool { Updater.isCandidate(version) == (self == .rc) }
     }
 
     package private(set) var state: State = .idle
     package private(set) var latest: Release?
+    /// On RC, a stable version newer than the one running, when there is no newer candidate. It is
+    /// only told of (`channelNote`).
+    package private(set) var newerStable: String?
     package private(set) var checkedAt: Date?
     /// Set while installing, so quitting does not ask about runs at work a second time.
     package private(set) var quitting = false
@@ -136,11 +141,7 @@ package final class Updater {
         didSet {
             guard channel != oldValue else { return }
             defaults.set(channel.rawValue, forKey: Self.channelKey)
-            // What was found on the other channel no longer applies; a staged version stays.
-            if state != .ready && !state.isWorking {
-                latest = nil
-                Task { await check() }
-            }
+            if enabled, state != .relaunching { followChannel() }
         }
     }
 
@@ -151,6 +152,8 @@ package final class Updater {
     let home: JanusHome
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// The check or download that goes on, one at a time (`run`). Once it is cancelled it changes nothing more.
+    @ObservationIgnored private var flow: Task<Void, Never>?
     /// News of the runs (`runNews`): how many came, and the waiting version's ear for the next.
     @ObservationIgnored private var newsCount = 0
     @ObservationIgnored private var news: AsyncStream<Void>.Continuation?
@@ -186,6 +189,45 @@ package final class Updater {
     /// Whether this app updates itself at all (`UpdatingApp.releases`).
     package var enabled: Bool { app.releases != nil }
 
+    /// Do `step`, or wait for the one that goes on.
+    private func run(_ step: @escaping @MainActor () async -> Void) async {
+        if let flow { return await flow.value }
+        await begin(step).value
+    }
+
+    @discardableResult private func begin(_ step: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let task = Task { [weak self] in
+            await step()
+            if !Task.isCancelled { self?.flow = nil }
+        }
+        flow = task
+        return task
+    }
+
+    /// The channel changed: what the other one had goes, found, half downloaded or waiting to be
+    /// swapped in, from this Mac too; then the new one is asked.
+    private func followChannel() {
+        let old = flow
+        old?.cancel()
+        waiting?.cancel()
+        staged = nil
+        latest = nil
+        newerStable = nil
+        state = .checking
+        begin { [weak self] in
+            await old?.value
+            guard let self, !Task.isCancelled else { return }
+            Self.clearStaged(self.home.updates)
+            await self.look()
+        }
+    }
+
+    /// What `begin` runs says how far it is, unless it was cancelled meanwhile.
+    private func now(_ new: State) throws {
+        try Task.checkCancellation()
+        state = new
+    }
+
     /// How much an update downloads, given what is installed.
     package var downloadSize: Int { latest.map { Self.plan($0, installedNode: installedNode).reduce(0) { $0 + $1.size } } ?? 0 }
 
@@ -209,51 +251,68 @@ package final class Updater {
         }
     }
 
-    /// Ask GitHub for the latest release. The result is shown where the update page reads it;
-    /// nothing pops up.
+    /// Ask GitHub for a newer release of the channel. The result is shown where the update page
+    /// reads it; nothing pops up.
     package func check() async {
-        guard let releases = app.releases else { return }
         // Installing, or a version waiting to be swapped in: nothing to ask GitHub.
-        if state.isWorking { return }
+        guard enabled, !state.isWorking else { return }
         if state == .ready { return lookAgain() }
+        await run { [weak self] in await self?.look() }
+    }
+
+    private func look() async {
+        guard let releases = app.releases else { return }
         state = .checking
         do {
-            let rel = try await Self.fetchNewest(from: releases, channel: channel)
+            let found = try await Self.find(on: channel, newerThan: current, from: releases)
+            try Task.checkCancellation()
             checkedAt = Date()
-            if Self.isNewer(rel.version, than: current) && Self.systemAllows(rel.minimumSystemVersion) {
-                latest = rel
-                state = .available
-                if automatic { await download() }
-            } else {
-                latest = nil
-                state = .upToDate
-            }
+            newerStable = found.newerStable
+            latest = found.release
+            state = latest == nil ? .upToDate : .available
+            if latest != nil, automatic { await bring() }
         } catch {
-            state = .failed(.check, .of(error))
+            if !Task.isCancelled { state = .failed(.check, .of(error)) }
         }
     }
 
-    /// The newest release of `channel`: GitHub's latest release (never a prerelease) for stable;
-    /// for RC, the newest version among the recent releases, candidates included. One request
-    /// either way, then the release's update.json.
-    nonisolated static func fetchNewest(from api: URL, channel: Channel) async throws -> Release {
+    /// The release of `channel` to update to, if there is one newer than `current` that this Mac can run.
+    nonisolated static func find(on channel: Channel, newerThan current: String, from api: URL) async throws -> (release: Release?, newerStable: String?) {
         switch channel {
         case .stable:
-            return try await manifest(of: get(api.appending(path: "releases/latest")))
+            // GitHub's latest release is never a prerelease.
+            return (try await usable(get(api.appending(path: "releases/latest")), on: channel, newerThan: current), nil)
         case .rc:
-            let list = try await get(api.appending(path: "releases").appending(queryItems: [URLQueryItem(name: "per_page", value: "20")]))
-            guard let rel = newest(list) else { throw UpdateError(L.text("GitHub 上还没有可以安装的发布")) }
-            return try await manifest(of: rel)
+            // The tags are all there is in one answer; a page of releases may hold none of RC.
+            let versions = try await get(api.appending(path: "git/matching-refs/tags/v")).array.map { String($0["ref"].str.dropFirst("refs/tags/v".count)) }
+            for version in candidates(versions, newerThan: current) {
+                // A tag has no release while it is being built, or when that failed.
+                guard let rel = try await getIfThere(api.appending(path: "releases/tags/v\(version)")), installable(rel) else { continue }
+                if let found = try await usable(rel, on: channel, newerThan: current) { return (found, nil) }
+            }
+            guard versions.contains(where: { Channel.stable.carries($0) && isNewer($0, than: current) }) else { return (nil, nil) }
+            let stable = try await getIfThere(api.appending(path: "releases/latest")).map(version(of:))
+            return (nil, stable.flatMap { isNewer($0, than: current) ? $0 : nil })
         }
     }
 
-    /// The newest release in a GitHub list that can be installed: published (not a draft), with
-    /// update.json, the version read from its tag.
-    nonisolated static func newest(_ list: JSON) -> JSON? {
-        let installable = list.array.filter { r in
-            !r["draft"].truthy && r["assets"].array.contains { $0["name"].str == "update.json" }
-        }
-        return installable.max { a, b in isNewer(version(of: b), than: version(of: a)) }
+    /// The candidates to look at, newest first: two at most, so a check stays at four requests and
+    /// a check every five minutes inside GitHub's limit.
+    nonisolated static func candidates(_ versions: [String], newerThan current: String) -> [String] {
+        Array(versions.filter { Channel.rc.carries($0) && isNewer($0, than: current) }.sorted { isNewer($0, than: $1) }.prefix(2))
+    }
+
+    /// `rel` to install, when it is of `channel`, newer than `current` and runs on this macOS.
+    private nonisolated static func usable(_ rel: JSON, on channel: Channel, newerThan current: String) async throws -> Release? {
+        let fits = { (version: String) in channel.carries(version) && isNewer(version, than: current) }
+        guard fits(version(of: rel)) else { return nil }
+        let release = try await manifest(of: rel)
+        return fits(release.version) && systemAllows(release.minimumSystemVersion) ? release : nil
+    }
+
+    /// Whether a release can be installed: published (not a draft), with update.json.
+    nonisolated static func installable(_ rel: JSON) -> Bool {
+        !rel["draft"].truthy && rel["assets"].array.contains { $0["name"].str == "update.json" }
     }
 
     /// A release's version: its tag without the leading `v`.
@@ -263,11 +322,19 @@ package final class Updater {
     }
 
     private nonisolated static func get(_ url: URL) async throws -> JSON {
+        guard let there = try await getIfThere(url) else { throw UpdateError(L.text("GitHub 返回 \(404)")) }
+        return there
+    }
+
+    /// GitHub's answer; nil when it has nothing there.
+    private nonisolated static func getIfThere(_ url: URL) async throws -> JSON? {
         var req = URLRequest(url: url)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.timeoutInterval = 20
         let (data, resp) = try await URLSession.shared.data(for: req)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError(L.text("GitHub 返回 \((resp as? HTTPURLResponse)?.statusCode ?? 0)")) }
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { return nil }
+        guard status == 200 else { throw UpdateError(L.text("GitHub 返回 \(status)")) }
         return try JSON.parse(data)
     }
 
@@ -311,7 +378,7 @@ package final class Updater {
 
     /// A version as the app writes it: a release candidate says it is one.
     package nonisolated static func label(_ version: String) -> String {
-        isCandidate(version) ? L.text("\(version)（测试版）") : version
+        isCandidate(version) ? L.text("\(version) 测试版") : version
     }
 
     /// A version's numbers, and its candidate's numbers (`rc.2` → [2]) if it is one.
@@ -345,7 +412,12 @@ package final class Updater {
     /// Download, check and put together the latest release. It then waits to be swapped in: by the
     /// person, or, with automatic updates on, once nothing is at work.
     package func download() async {
-        guard !state.isWorking, let new = await prepare() else { return }
+        guard !state.isWorking, state != .ready else { return }
+        await run { [weak self] in await self?.bring() }
+    }
+
+    private func bring() async {
+        guard let new = await prepare(), !Task.isCancelled else { return }
         staged = new
         state = .ready
         if automatic { swapInWhenQuiet() }
@@ -449,9 +521,9 @@ package final class Updater {
             try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
             var parts = Self.plan(r, installedNode: installedNode)
             var progress = Download(parts: parts.map(\.size))
-            state = .downloading(progress)
+            try now(.downloading(progress))
             for i in parts.indices { try await fetch(parts, i, into: stage) }
-            state = .verifying
+            try now(.verifying)
             var new = try await Self.assemble(r, parts: parts, stage: stage, current: bundle)
             if (try? await Self.verify(new, like: bundle, version: r.version)) == nil, !parts.contains(where: { $0.name == "node" }),
                let node = r.parts.first(where: { $0.name == "node" }) {
@@ -459,13 +531,15 @@ package final class Updater {
                 parts.append(node)
                 progress = Download(parts: parts.map(\.size))
                 progress.received(0, of: parts.count - 1)
-                state = .downloading(progress)
+                try now(.downloading(progress))
                 try await fetch(parts, parts.count - 1, into: stage)
-                state = .verifying
+                try now(.verifying)
                 new = try await Self.assemble(r, parts: parts, stage: stage, current: bundle)
             }
             try await Self.verify(new, like: bundle, version: r.version)
             return new
+        } catch where Task.isCancelled {
+            return nil
         } catch let refused as UpdateError {
             state = .failed(.install, Problem(title: refused.message, fix: L.text("再试一次。一直不行的话，在浏览器中打开发布页，下载 DMG 手动装。"),
                                               actions: byHand, detail: refused.message))

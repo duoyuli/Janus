@@ -612,6 +612,6 @@ extension Snapshots {
                 "problem": status.problem?.json ?? .null, "current": JSON(updater.current), "latest": JSON(updater.latest?.version),
                 "currentNotes": JSON(updater.currentNotes.map { ReleaseNotes.text($0, english: english) }),
                 "latestNotes": JSON(updater.latest.map { ReleaseNotes.text($0.notes, english: english) }),
-                "installed": JSON.array(effects.installed.map { JSON($0.path) })]
+                "channelNote": JSON(updater.channelNote), "installed": JSON.array(effects.installed.map { JSON($0.path) })]
     }
 }

@@ -31,6 +31,34 @@ package struct UpdateStatus: Equatable {
 }
 
 extension Updater {
+    /// Nothing newer on the channel; an app of the other channel waits for one that is.
+    private var nothingNewer: String {
+        switch (channel, channel.carries(current)) {
+        case (.stable, true): L.text("已是最新")
+        case (.rc, true): L.text("已是最新的测试版")
+        case (.stable, false): L.text("还没有比它新的稳定版")
+        case (.rc, false): L.text("还没有比它新的测试版")
+        }
+    }
+
+    /// What following the channel means: which versions come, that an older one never does, and on
+    /// RC the stable version one gets by switching.
+    package var channelNote: String {
+        switch channel {
+        case .stable where latest == nil && !channel.carries(current):
+            L.text("只收稳定版。现在装的是测试版 \(current)，不会退回旧版本，有比它新的稳定版时才更新")
+        case .stable: L.text("只收稳定版")
+        case .rc:
+            if let newerStable {
+                L.text("只收测试版，可能不稳定。稳定版已经有 \(newerStable)，想用就换到稳定版")
+            } else if enabled, latest == nil, !channel.carries(current) {
+                L.text("只收测试版，可能不稳定。现在装的是稳定版 \(current)，有比它新的测试版时才更新")
+            } else {
+                L.text("只收测试版，可能不稳定")
+            }
+        }
+    }
+
     /// What to say of the update now.
     package var status: UpdateStatus {
         guard enabled else {
@@ -44,7 +72,7 @@ extension Updater {
             return UpdateStatus(title: L.text("正在检查更新…"), busy: true)
         case .upToDate:
             let at = checkedAt.map { L.text("\(L.dateTime($0.timeIntervalSince1970 * 1000)) 检查过") } ?? ""
-            return UpdateStatus(title: L.text("已是最新"), note: at, action: .check)
+            return UpdateStatus(title: nothingNewer, note: at, action: .check)
         case .available:
             return UpdateStatus(title: L.text("有新版本 \(new)"), note: L.text("要下载 \(L.bytes(downloadSize))，下载时照常用"), action: .download)
         case .downloading(let progress):
