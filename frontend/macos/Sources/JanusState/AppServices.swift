@@ -26,7 +26,7 @@ package final class AppServices {
 
     package init(effects: any SystemEffects, defaults: UserDefaults = .janus, probes: (any Probes)? = nil, tap: (any ResponseTap)? = nil) {
         self.effects = effects
-        updater = Updater(defaults: defaults, selfUpdates: effects.updates)
+        updater = Updater(defaults: defaults, app: effects.updates)
         notifier = Notifier(posts: effects.notifies)
         launchAtLogin = LaunchAtLogin(item: effects.loginItem)
         sendKey = SendKeySetting(defaults: defaults)

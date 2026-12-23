@@ -29,8 +29,8 @@ package protocol SystemEffects: AnyObject {
     func activate()
     /// Whether system notifications are posted.
     var notifies: Bool { get }
-    /// Whether the app looks for updates and swaps itself for them.
-    var updates: Bool { get }
+    /// The app that looks for updates and swaps itself for them.
+    var updates: UpdatingApp { get }
     /// What registers the app to open at login.
     var loginItem: any LoginItem { get }
 }
@@ -50,6 +50,6 @@ package final class LiveEffects: SystemEffects {
     package func ask(_ alert: NSAlert) -> Bool { alert.runModal() == .alertFirstButtonReturn }
     package func activate() { NSApp.activate(ignoringOtherApps: true) }
     package var notifies: Bool { true }
-    package var updates: Bool { true }
+    package var updates: UpdatingApp { .running }
     package let loginItem: any LoginItem = MainAppLoginItem()
 }

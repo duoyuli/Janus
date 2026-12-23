@@ -31,7 +31,7 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     unattach <id> (an image about to be sent, as its ×) | large-image open served:<url>|attachment:<id> | large-image close | large-image in|out|fit|toggle (a picture shown large: a click on its thumbnail, Esc, ⌘+ ⌘- ⌘0, a double-click)
-///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
+///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
 ///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
@@ -58,7 +58,7 @@ package final class Snapshots {
         guard let dir = env["JANUS_SNAPSHOT_DIR"], !dir.isEmpty else { return nil }
         self.dir = dir
         quiet = env["JANUS_E2E_VISIBLE"].map(\.isEmpty) ?? true
-        effects = DriverEffects(quiet: quiet)
+        effects = DriverEffects(quiet: quiet, updates: env["JANUS_E2E_UPDATES"])
     }
 
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
@@ -491,6 +491,8 @@ package final class Snapshots {
         case "launch-at-login": try? model.services.launchAtLogin.set(arg != "off")
         // The automatic update switch, as Settings › 关于 › 更新 saves it.
         case "auto-update": model.services.updater.automatic = arg != "off"
+        // 「检查更新…」 in the menus; what follows is clicked (`click 重启并更新`).
+        case "check-updates": store.checkForUpdates()
         case "update-channel": model.services.updater.channel = Updater.Channel(rawValue: arg) ?? .stable
         // The Skill tab's switch for updating GitHub sources on their own.
         case "sources-auto-update": await library.setAutoUpdateSources(arg != "off")

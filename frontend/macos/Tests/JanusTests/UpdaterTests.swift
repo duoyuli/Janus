@@ -23,19 +23,17 @@ import Testing
     #expect(Updater.isCandidate("2026.11.27-rc.1") && !Updater.isCandidate("2026.11.27.2"))
 }
 
-/// The RC channel takes the newest installable release of a GitHub list: candidates and stable
-/// versions alike, never a draft nor one without update.json.
-@Test func theCandidateChannelTakesTheNewestInstallableRelease() {
-    func rel(_ tag: String, draft: Bool = false, manifest: Bool = true, prerelease: Bool = false) -> JSON {
-        ["tag_name": JSON(tag), "draft": JSON(draft), "prerelease": JSON(prerelease),
-         "assets": manifest ? [["name": "update.json"]] : []]
-    }
-    let list: JSON = [rel("v2026.11.26.9"), rel("v2026.11.27-rc.1", prerelease: true), rel("v2026.11.27-rc.3", draft: true, prerelease: true),
-                      rel("v2026.11.28-rc.1", manifest: false, prerelease: true), rel("v2026.11.26.8")]
-    #expect(Updater.newest(list).map(Updater.version(of:)) == "2026.11.27-rc.1")
-    let shipped: JSON = [rel("v2026.11.27"), rel("v2026.11.27-rc.2", prerelease: true)]
-    #expect(Updater.newest(shipped).map(Updater.version(of:)) == "2026.11.27", "the stable version a candidate led to wins")
-    #expect(Updater.newest([]) == nil)
+/// Each channel carries its own versions alone; the RC channel looks at the newest candidates that
+/// are newer than what runs, two at most.
+@Test func eachChannelCarriesItsOwnVersions() {
+    let stable = Updater.Channel.stable, rc = Updater.Channel.rc
+    #expect(stable.carries("2026.11.27") && !stable.carries("2026.11.28-rc.1"))
+    #expect(rc.carries("2026.11.27-rc.1") && !rc.carries("2026.11.28"))
+    let tags = ["2026.11.26.9", "2026.11.27-rc.1", "2026.11.27-rc.10", "2026.11.27-rc.9", "2026.11.27", "2026.11.20-rc.4", "2026.11.28", "x"]
+    #expect(Updater.candidates(tags, newerThan: "2026.11.26") == ["2026.11.27-rc.10", "2026.11.27-rc.9"])
+    #expect(Updater.candidates(tags, newerThan: "2026.11.27").isEmpty, "the version a candidate led to is newer than it")
+    let rel = { (draft: Bool, manifest: Bool) -> JSON in ["draft": JSON(draft), "assets": manifest ? [["name": "update.json"]] : []] }
+    #expect(Updater.installable(rel(false, true)) && !Updater.installable(rel(true, true)) && !Updater.installable(rel(false, false)))
 }
 
 private func release(node: String) throws -> Updater.Release {
@@ -57,14 +55,33 @@ private func release(node: String) throws -> Updater.Release {
     #expect(throws: UpdateError.self) { try Updater.release(from: ["version": "1", "parts": [["name": "app", "file": "x", "sha256": JSON(String(repeating: "a", count: 64))]]], assets: [:], notes: "", page: nil) }
 }
 
+/// The parts of an update make one progress: bytes over the size of all of them. It never goes back,
+/// takes no more than a part's size from it, and says 100% only once everything is here.
+@Test func aDownloadIsOneProgressOverItsParts() {
+    var d = Updater.Download(parts: [100, 300])
+    #expect(d.done == 0 && d.total == 400 && d.percent == 0)
+    d.received(50, of: 0)
+    #expect(d.done == 50 && d.percent == 12)
+    d.received(120, of: 0)
+    #expect(d.done == 100, "a part counts for its size at most")
+    d.received(299, of: 1)
+    #expect(d.done == 399 && d.percent == 99, "not 100% while a byte is missing")
+    d.received(80, of: 0)
+    #expect(d.done == 399, "late news of an earlier part")
+    d.received(300, of: 1)
+    #expect(d.fraction == 1 && d.percent == 100)
+    #expect(Updater.Download(parts: []).fraction == 0)
+}
+
 /// A minimal signed bundle, the way package.sh signs Janus.app (ad hoc here).
-private func signedApp(_ dir: URL, version: String) throws -> URL {
+func signedApp(_ dir: URL, version: String, notes: String? = nil) throws -> URL {
     let app = dir.appendingPathComponent("Janus.app")
     try? FileManager.default.removeItem(at: app)
     let macos = app.appendingPathComponent("Contents/MacOS")
     try FileManager.default.createDirectory(at: macos, withIntermediateDirectories: true)
     try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Resources/node"), withIntermediateDirectories: true)
     try "node".write(to: app.appendingPathComponent("Contents/Resources/node/LICENSE"), atomically: true, encoding: .utf8)
+    if let notes { try notes.write(to: app.appendingPathComponent("Contents/Resources/release-notes.md"), atomically: true, encoding: .utf8) }
     try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: macos.appendingPathComponent("Janus"))
     let plist: NSDictionary = ["CFBundleIdentifier": "local.janus.test", "CFBundleExecutable": "Janus", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version]
     plist.write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)
@@ -173,7 +190,7 @@ private func install(in dir: URL, newArrives: Bool) throws -> (opened: String, l
     #expect(Updater(defaults: defaults).channel == .stable)
     Updater(defaults: defaults).channel = .rc
     #expect(Updater(defaults: defaults).channel == .rc, "kept across launches")
-    #expect(Updater.label("2026.11.27-rc.1") == expectedCopy("2026.11.27-rc.1（测试版）", "2026.11.27-rc.1 (RC)"))
+    #expect(Updater.label("2026.11.27-rc.1") == expectedCopy("2026.11.27-rc.1 测试版", "2026.11.27-rc.1 (RC)"))
     #expect(Updater.label("2026.11.27") == "2026.11.27")
 }
 

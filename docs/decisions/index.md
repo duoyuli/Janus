@@ -141,7 +141,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ### 发布与 CI
 
-- [稳定版和测试版（RC）两个发布渠道](20261126-release_channels.md)：修改发布工作流、更新渠道或版本比较之前。
+- [稳定版和测试版（RC）两个发布渠道](20261126-release_channels.md)（部分被取代：RC 渠道不再收稳定版，见[两个渠道互不更新](20261223-isolated_update_channels.md)）：修改发布工作流、版本比较或 RC 的数据迁移之前。
+- [稳定版和测试版两个渠道互不更新](20261223-isolated_update_channels.md)：修改应用按渠道找版本、换渠道时怎么处理下载好的版本之前。
 - [GitHub 的 macOS 运行器排不到时改在本机运行器上跑](20261124-local_runner_fallback.md)（部分被取代：只剩第 1 条注册本机运行器、第 5 条外部贡献者先审批，其余见[只用本机运行器](20261219-local_runner_only.md)）：修改本机运行器的安装或外部 PR 的审批之前。
 - [CI 和 Release 只在本机运行器上跑，Pull Request 不跑 CI](20261219-local_runner_only.md)：想加回托管运行器、给 Pull Request 跑检查，或修改 Release 怎样等 CI 之前。
 

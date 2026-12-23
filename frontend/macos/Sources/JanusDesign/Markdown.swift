@@ -24,6 +24,10 @@ package struct MDStyle {
                    .system(size: 15, weight: .semibold), .system(size: 14, weight: .semibold)],
         spacing: 14, lineSpacing: 3, document: true)
 
+    /// Text on a page of the interface, in its own typeface.
+    package static let page = MDStyle(
+        body: .text, code: .mono, headings: [.section, .strong], spacing: 8, lineSpacing: 2, document: false)
+
     /// Headings stay close to the body size: a message is a few paragraphs, not a page.
     static let prose = MDStyle(
         body: .body, code: .mono,

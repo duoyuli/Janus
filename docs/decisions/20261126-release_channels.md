@@ -1,6 +1,6 @@
 # ADR：稳定版和测试版（RC）两个发布渠道
 
-- 状态：已采纳（accepted），记录于 2026-11-26。
+- 状态：部分被取代（superseded），记录于 2026-11-26。第 4 条中 RC 渠道也会收到更新的稳定版、「后果」里 `fetchNewest` 的取法不再成立：两个渠道互不更新，见 [ADR：稳定版和测试版两个渠道互不更新](20261223-isolated_update_channels.md)。其余仍然有效。
 - 相关文档：[CI 与发布：发布渠道](../operations/20261101-ci_release.md#channels)、[macOS 应用：更新渠道](../architecture/20261031-frontend.md#update_channels)、[ADR：应用内增量更新](20261102-in_app_updates.md)、[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。
 
 ## 背景

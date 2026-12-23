@@ -54,13 +54,14 @@ package enum Motion {
 
 extension View {
     /// Scrolls to the section a pane was opened at, once it shows or the section changes, then
-    /// clears it so the person scrolls freely after.
-    package func scrollsOnce<S: Hashable>(_ proxy: ScrollViewProxy, to section: Binding<S?>) -> some View {
+    /// clears it so the person scrolls freely after. `top` marks the page's very start: opened
+    /// there, the page shows from the room over its first line.
+    package func scrollsOnce<S: Hashable>(_ proxy: ScrollViewProxy, to section: Binding<S?>, top: S? = nil) -> some View {
         let go = {
             guard let s = section.wrappedValue else { return }
             section.wrappedValue = nil
             // On first appearance the sections are laid out after this call; scroll on the next turn.
-            DispatchQueue.main.async { withAnimation { proxy.scrollTo(s, anchor: .top) } }
+            DispatchQueue.main.async { withAnimation { proxy.scrollTo(s, anchor: s == top ? .bottom : .top) } }
         }
         return onAppear(perform: go).onChange(of: section.wrappedValue) { go() }
     }

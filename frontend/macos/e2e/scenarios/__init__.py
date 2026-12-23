@@ -53,9 +53,9 @@ class Ctx(lib.Ctx):
         self.app = None
 
     @contextlib.contextmanager
-    def private(self, name, settings=None, **env):
+    def private(self, name, settings=None, app_env=None, **env):
         """A Janus home, server and app of this scenario's own, set up like the shared ones but
-        for `env` (and the app's local `settings`): for a scenario that restarts its server or needs
+        for `env` (and the app's own `app_env` and local `settings`): for a scenario that restarts its server or needs
         other settings, so it runs beside the others instead of after them. Its pictures join the
         others in report/app."""
         home = self.path(name, "home")
@@ -68,7 +68,7 @@ class Ctx(lib.Ctx):
             server.start()
             if not self.no_app:
                 app = App(self.app_bin, home, addr, os.path.join(self.report, f"app-{name}"), os.path.join(self.report, f"app-{name}.log"),
-                          settings=settings)
+                          env=app_env, settings=settings)
                 app.ready()
             c = copy.copy(self)
             c.home, c.addr, c.server, c.app = home, addr, server, app
@@ -132,4 +132,4 @@ def same_actions(ctx, c, st, run_id, what):
 
 
 # The scenario modules register themselves on import, in this order.
-from scenarios import setup, cli, journeys, review, decisions, failures, unfinished, controls, sessions, lead_waits, lead_rests, chats, project_chats, new_projects, crew, retract, artifacts, employees, skills, runtimes, computer_use, worktrees, queue, critique, seats, chat_pool, chat_failed, pi, own_programs, loops, memory, memory_commits, about_you, host_env, access, restart, app_server, language, time_zone, launch_at_login, navigation, feedback, problems, guide, tour, steward, steward_teams, steward_hub, steward_chats, steward_tidy, steward_wiki_sync, steward_library, steward_shell, wechat, connectors, apple_apps, real, real_critique, real_pi, real_steward, real_steward_wiki, real_recruiter  # noqa: E402,F401
+from scenarios import setup, cli, journeys, review, decisions, failures, unfinished, controls, sessions, lead_waits, lead_rests, chats, project_chats, new_projects, crew, retract, artifacts, employees, skills, runtimes, computer_use, worktrees, queue, critique, seats, chat_pool, chat_failed, pi, own_programs, loops, memory, memory_commits, about_you, host_env, access, restart, app_server, language, time_zone, launch_at_login, navigation, feedback, updates, problems, guide, tour, steward, steward_teams, steward_hub, steward_chats, steward_tidy, steward_wiki_sync, steward_library, steward_shell, wechat, connectors, apple_apps, real, real_critique, real_pi, real_steward, real_steward_wiki, real_recruiter  # noqa: E402,F401

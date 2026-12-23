@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import JanusBase
+import JanusPlatform
 
 /// Feedback from the app: what the person writes, or a problem they report with its logs, becomes a
 /// new issue on Janus's GitHub repository, filled in on GitHub's new-issue page in the browser, where
@@ -47,7 +48,7 @@ package enum Feedback {
     /// tell the person comes back.
     @MainActor package static func open(title: String, body: String, logs: String = "", with services: AppServices) -> (url: URL, clipboard: String?, said: String) {
         // Where issues go: the update source when the build has one, else the project's own repository.
-        let (url, clipboard) = link(repo: services.updater.repo ?? "duoyuli/Janus", title: title, body: body, logs: logs)
+        let (url, clipboard) = link(repo: UpdatingApp.repo ?? "duoyuli/Janus", title: title, body: body, logs: logs)
         if let clipboard { services.effects.copy(clipboard) }
         services.effects.open(url)
         let said = switch clipboard {
