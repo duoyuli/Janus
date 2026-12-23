@@ -156,7 +156,7 @@ def grok_permission(ctx, c, g):
     c(all(x["via"] != "opening" for x in view["controls"]), "打开着的会话里不列出 Grok 的权限：它只在打开会话时生效")
     if not ctx.app:
         return
-    st = ctx.app.do("employee own-asks", "shot grok-permission")
+    st = ctx.app.do("reload", "employee own-asks", "shot grok-permission")
     edit = st.get("employeeEdit") or {}
     c(edit.get("permissions") == [{"name": "Mode", "value": "ask", "options": ["Ask", "Auto-review", "Always-approve"]}]
       and "新开的会话" in (edit.get("permissionsHint") or "") and drawn(ctx.app.picture("grok-permission")),
