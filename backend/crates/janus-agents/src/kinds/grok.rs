@@ -94,10 +94,13 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::System,
     launch_opening: None,
     trusts_workspaces: false,
+    // Tried on 1.0.116: in another folder it fails with "Path not found"; it answers with its options, and
+    // the next turn runs on the model and effort then picked; it does not tell its model of a plugin the
+    // session did not open with, but does of the MCP servers, a changed one's instructions included.
     loads_elsewhere: false,
-    loads_with_options: false,
+    loads_with_options: true,
     loads_new_skills: false,
-    loads_new_servers: false,
+    loads_new_servers: true,
     http_mcp: HttpMcp::Declared,
     computer_use: None,
     skills_dir: "skills",

@@ -176,28 +176,29 @@ Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己�
 <a id="load_elsewhere"></a>
 ### 换了文件夹的会话
 
-临时对话放进项目、值班的项目搬了位置之后，会话要在另一个文件夹里接着用。`session/load` 的 `cwd` 换成新文件夹时，各家的表现（2026-12-22 用真实的 Agent 试过）：
+临时对话放进项目、值班的项目搬了位置之后，会话要在另一个文件夹里接着用。`session/load` 的 `cwd` 换成新文件夹时，各家的表现（2026-12-22 用真实的 Agent 试过，Grok 是 2026-12-23 用 1.0.116 试的）：
 
 | Agent | 换 `cwd` 加载原会话 |
 | --- | --- |
 | Codex、Claude Code | 接着原来的会话，在新文件夹里干活 |
-| OpenCode | 报错，加载不了 |
+| OpenCode、Grok | 报错，加载不了 |
 | Pi | 不报错，但仍在原来的文件夹里干活 |
-| Antigravity、Grok | 没有试过，按不能处理 |
+| Antigravity | 没有试过，按不能处理 |
 
 `Profile::loads_elsewhere` 记着这件事。不能的 Agent 在文件夹变过之后不加载原会话，直接在新文件夹里新开一个，带上最近的对话（`moved_since_session`，`backend/crates/janus-session/src/converse.rs`）。
 
 <a id="load_library"></a>
 ### 恢复的会话和资源库
 
-`session/load` 带着和上次不同的 Skill 或 MCP 服务器时，模型知不知道，各家不同（2026-12-22 用真实的运行组件接替身模型接口试过，看的是恢复后发给模型的请求）：
+`session/load` 带着和上次不同的 Skill 或 MCP 服务器时，模型知不知道，各家不同（2026-12-22 用真实的运行组件接替身模型接口试过，看的是恢复后发给模型的请求；Grok 是 2026-12-23 用 1.0.116 和真实模型试的，看的是模型的回答）：
 
 | Agent | 换了 Skill | 换了 MCP 服务器 |
 | --- | --- | --- |
 | Claude Code | 告诉模型新的 `janus-skills` 描述；一个不剩时不说 | 会话里已经有 `janus-tools` 时，不再告诉模型它的新介绍 |
 | Codex | Skill 目录只在 `thread/start` 时登记，恢复时读存下的那份 | 每个请求都带 `janus-tools` 现在的介绍和工具 |
 | Pi | 每次启动重新写进系统提示词 | 每个请求都带现在的工具 |
-| OpenCode、Antigravity、Grok | 没有试过，按不能处理 | 没有试过，按不能处理 |
+| Grok | 模型看不到新的资源包 | 告诉模型现在的介绍，工具能调用；模型也还记得之前的介绍 |
+| OpenCode、Antigravity | 没有试过，按不能处理 | 没有试过，按不能处理 |
 
 `Profile::loads_new_skills` 和 `loads_new_servers` 记着这件事，[值班](../domains/20261121-loops.md#watcher_settings)据此决定接着原来的会话还是新开。
 
@@ -210,7 +211,7 @@ Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己�
 2. 会话控制项：对成员 `session` 中的每个值（数字员工的选择，加上数字员工没有选择时 Codex 的 Full access 或 Claude Code 的 Bypass permissions，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)），按控制项的来源调用 `session/set_config_option`（`configId` + `value`）或 `session/set_mode`（`modeId`）。
 3. Plan 模式：开启着的 Plan 控制项设为关闭值（布尔为 `false`，Codex 的下拉为 `off`）；当前值为 `plan` 的下拉控制项改为第一个其他选项。规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。
 
-用 `session/load` 恢复的会话也走这几步，前提是 Agent 在 `session/load` 的返回里给出 `configOptions`：给了才知道现在是什么、能切成什么。核实过 Claude Code、Codex、Pi 的适配器，以及 OpenCode（2.6.7）和 Antigravity（1.6.3）会给，后两家换完以后下一轮确实用新的，记在各类型的 `Profile.loads_with_options`；Grok 没有核实，按不给处理。Antigravity 恢复的会话不记得上次选的模型和强度，返回的是默认值，所以每次恢复都要重新切。[值班](../domains/20261121-loops.md#watcher_settings)的人换了模型时，据此决定接着原来的会话还是新开。选择改回「默认」（空值）时没有要切的值，会话留在原来的模型上，所以值班这时也新开。
+用 `session/load` 恢复的会话也走这几步，前提是 Agent 在 `session/load` 的返回里给出 `configOptions`：给了才知道现在是什么、能切成什么。核实过 Claude Code、Codex、Pi 的适配器，以及 OpenCode（2.6.7）、Antigravity（1.6.3）和 Grok（1.0.116）会给，后三家换完以后下一轮确实用新的，记在各类型的 `Profile.loads_with_options`。Antigravity 恢复的会话不记得上次选的模型和强度，返回的是默认值，所以每次恢复都要重新切。[值班](../domains/20261121-loops.md#watcher_settings)的人换了模型时，据此决定接着原来的会话还是新开。选择改回「默认」（空值）时没有要切的值，会话留在原来的模型上，所以值班这时也新开。
 
 实际生效的设置记录在 `data.config` 中：主会话（负责人、对话、值班、整理）在打开时的 `member.status`，协作者在 `attempt.started`。
 

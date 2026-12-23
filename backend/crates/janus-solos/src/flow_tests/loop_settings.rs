@@ -46,9 +46,13 @@ impl Scene {
     fn set(name: &str, agent: &str) -> Harness {
         let h = harness(name, &[("lead", false)], json!({}));
         std::fs::write(h.dir.join("fake/models"), "").unwrap();
-        for (id, kind) in
-            [("other", "claude"), ("cx", "codex"), ("opencode", "opencode"), ("antigravity", "antigravity")]
-        {
+        for (id, kind) in [
+            ("other", "claude"),
+            ("cx", "codex"),
+            ("opencode", "opencode"),
+            ("antigravity", "antigravity"),
+            ("grok", "grok"),
+        ] {
             account(&h, id, kind);
         }
         save(&h, |e| e.agent = agent.into());
@@ -224,7 +228,7 @@ async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
 /// kind of Agent whose `session/load` was seen to answer with the options (`Profile.loads_with_options`).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loaded_session_goes_on_with_another_model() {
-    for kind in ["opencode", "antigravity"] {
+    for kind in ["opencode", "antigravity", "grok"] {
         let s = Scene::alone(&format!("loop-settings-load-{kind}"), kind).await;
         let first = s.opened()[0].0.clone();
         s.lose_session().await;
