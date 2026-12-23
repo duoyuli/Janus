@@ -93,10 +93,13 @@ pub trait Conversant: Holder + Send + Sync + 'static {
     /// turn; `false` when nothing would start a turn of it but their own message.
     fn held_between_turns(&self) -> bool;
 
+    /// The person let go of the session they held, with what is there: whether it is still the one
+    /// to see to what came meanwhile, which then starts its next turn.
+    fn answers_queued(&self) -> bool;
+
     /// The person let go of a session they had taken over between its turns, with nothing said:
-    /// `true` when it is still the one to see to what came meanwhile (`queued`), which goes in as
-    /// its next turn; otherwise it waits again as it did before.
-    fn let_go_between_turns(&self, queued: bool) -> bool;
+    /// it waits again as it did before.
+    fn let_go_between_turns(&self);
 
     /// Nothing more goes in after the turn that ended with `text` (`goal_turn`: it belonged to a
     /// `/goal`): the holder settles it before the session waits for the next message.
@@ -561,10 +564,10 @@ impl Sessions {
                             return Ok(next);
                         }
                         ctl.next_turn(h);
-                        if h.let_go_between_turns(ctl.has_queued()) {
-                            let why = |n| format!("你放开了会话，把排队的 {n} 条消息发给 {}", ctx.member);
-                            return Ok(Some(self.take_queued(h, ctl, ctx, why).into_text()));
+                        if let Some(next) = self.left_queued(h, ctl, ctx) {
+                            return Ok(Some(next));
                         }
+                        h.let_go_between_turns();
                         h.off_turn();
                     }
                     Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::HandBack | Steer::Redirect(_)) => {}
@@ -591,6 +594,23 @@ impl Sessions {
                 }
             }
         }
+    }
+
+    /// The person let go of the main session with what is there while messages waited for it: its
+    /// next prompt when it still answers them (`Conversant::answers_queued`). Otherwise they start
+    /// no turn, whose reply would stand for its last one: they go in with what it is told next.
+    fn left_queued<H: Conversant + ?Sized>(&self, h: &H, ctl: &mut Control, ctx: &Ctx<'_>) -> Option<String> {
+        if !ctl.has_queued() {
+            return None;
+        }
+        if h.answers_queued() {
+            let why = |n| format!("你放开了会话，把排队的 {n} 条消息发给 {}", ctx.member);
+            return Some(self.take_queued(h, ctl, ctx, why).into_text());
+        }
+        for m in std::mem::take(&mut ctl.queued) {
+            self.leave_note(h, ctx.member, m);
+        }
+        None
     }
 
     /// What went into the system layer is invisible in the transcript: record each part, with its
@@ -810,6 +830,10 @@ impl Sessions {
             }
             h.settled(&text, goal_turn);
             ctl.next_turn(h);
+            if let Some(next) = self.left_queued(h, ctl, ctx) {
+                prompt = next;
+                continue;
+            }
             h.off_turn();
             let PromptSession { conn, rx, sid } = session;
             match self.wait_for_message(h, conn, rx, sid, ctl, ctx).await? {

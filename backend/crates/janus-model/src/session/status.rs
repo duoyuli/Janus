@@ -59,7 +59,8 @@ wire_enum! {
         /// A new session that is given the conversation so far.
         ChatReopened = "chat_reopened",
         ChatContinued = "chat_continued",
-        /// A chat's session is open and the person writes first.
+        /// A chat's session is open and the person writes first; or a delivered run's lead was opened
+        /// again with nothing left to tell it.
         SessionOpen = "session_open",
         GoalDone = "goal_done",
         /// A later turn of the lead's ended with a report for Janus to deliver.

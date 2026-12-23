@@ -177,20 +177,21 @@ impl Conversant for Run {
         goes_on
     }
 
-    /// Its report still waits, as before. One still on the board (its report waits for the
-    /// critique, or Janus asked it something of its round) answers what queued: nobody else would.
-    fn let_go_between_turns(&self, queued: bool) -> bool {
-        let answers = queued && {
-            let mut st = self.hub.st.lock().unwrap();
-            st.main.set_in_turn(false);
-            let answers = self.lead_on_duty(&st);
-            st.main.set_in_turn(answers);
-            answers
-        };
-        if !answers && let Some(runs) = self.runs() {
-            runs.lead_turn_idle(self);
-        }
+    /// One still on the board (its report waits for the critique, or Janus asked it something of
+    /// its round) does: nobody else would. It counts as in a turn from here, so no delivery comes first.
+    fn answers_queued(&self) -> bool {
+        let _decided = self.delivering.lock().unwrap();
+        let mut st = self.hub.st.lock().unwrap();
+        st.main.set_in_turn(false);
+        let answers = self.lead_on_duty(&st);
+        st.main.set_in_turn(answers);
         answers
+    }
+
+    /// Its report still waits, as before.
+    fn let_go_between_turns(&self) {
+        let Some(runs) = self.runs() else { return };
+        runs.lead_turn_idle(self);
     }
 
     /// The goal met, or a round after delivery. Nothing is delivered (and so merged) while the

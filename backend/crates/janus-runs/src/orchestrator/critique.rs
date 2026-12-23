@@ -635,6 +635,8 @@ fn ended_by_person(events: &[Event]) -> bool {
     let mut looked_in = None;
     for e in events[from..].iter().filter(|e| e.subtask.is_none() && e.to() == Some(Actor::Lead)) {
         match e.kind() {
+            // Janus, in a session opened again: still held as the person left it.
+            EventKind::SessionTakenOver if e.actor() == Actor::Janus => {}
             EventKind::SessionTakenOver => {
                 let between = e.data.as_ref().is_some_and(|d| d["betweenTurns"] == true);
                 looked_in = between.then_some(ended);
@@ -683,6 +685,8 @@ mod tests {
         log.add(between());
         assert!(ended_by_person(&log.events), "held");
         log.add(ev("session.prompt").actor("janus").to("lead").data(json!({ "channel": "board" })));
+        log.add(ev("session.taken_over").actor("janus").to("lead"));
+        assert!(ended_by_person(&log.events), "still held in the session opened again");
         log.add(lead("session.interrupted"));
         assert!(!ended_by_person(&log.events), "let go as it was");
         log.add(between());

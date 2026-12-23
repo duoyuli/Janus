@@ -854,17 +854,60 @@ async fn looking_in_on_an_idle_lead_skips_no_critique() {
     over(&h, &run);
 }
 
-/// A collaborator fixing what a round found asks the lead while the person holds it between its
-/// turns. Let go with what is there, the lead answers: the question is still its own.
+/// A collaborator fixing what a round found asks the lead while the person holds it, taken over
+/// between its turns, whether or not they said something to it. Let go with what is there, the lead
+/// answers: the question is still its own.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_question_left_while_the_lead_was_held_reaches_it() {
-    let script = json!({ "T1": ["write:a.txt", "hold:t1-go:ask", "ok"], "C1": ["find:T1 a.txt"] });
-    let h = harness("critique-held-question", THREE, script);
+    for said in [false, true] {
+        let script = json!({ "T1": ["write:a.txt", "hold:t1-go:ask", "ok"], "C1": ["find:T1 a.txt"] });
+        let h = harness(&format!("critique-held-question-{said}"), THREE, script);
+        std::fs::write(h.dir.join("fake/steer"), "").unwrap();
+        let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+        wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+        finish_lead(&h);
+        wait_logged(&h, "T1 hold:t1-go:ask").await;
+        lead_idle(&h.runs, &run).await;
+        act(&h, &run, json!({ "type": "takeOver", "member": "lead" }));
+        let theirs = |n: usize| {
+            move |e: &[Event]| {
+                data_of(e, "member.status").iter().filter(|d| d["note"] == "turn_over_taken_over").count() == n
+            }
+        };
+        wait_until(&h.runs, &run, "taken over", theirs(1)).await;
+        if said {
+            act(&h, &run, json!({ "type": "message", "member": "lead", "text": "做到哪了" }));
+            wait_until(&h.runs, &run, "answered, and theirs again", theirs(2)).await;
+        }
+        release(&h, "t1-go", "");
+        let queued = |e: &[Event]| data_of(e, "message.routed").iter().any(|d| d["delivery"] == "queued");
+        wait_until(&h.runs, &run, "the question waiting for the lead", queued).await;
+        act(&h, &run, json!({ "type": "finish", "member": "lead" }));
+        wait_until(&h.runs, &run, "the question in the lead's turn", |e| followups(e, "[提问]") == 1).await;
+        assert!(!has(&events(&h.runs, &run), "question.escalated"), "the lead's to answer");
+        let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "按 A" })).await;
+        assert!(!err, "{text}");
+        wait_delivered(&h.runs, &run).await;
+        over(&h, &run);
+    }
+}
+
+/// How many prompts that started a turn of the lead's say `what`.
+fn followups(evs: &[Event], what: &str) -> usize {
+    let says = |d: &&Value| d["channel"] == "followup" && d["prompt"].as_str().unwrap().contains(what);
+    data_of(evs, "session.prompt").iter().filter(says).count()
+}
+
+/// Let go when nobody reads the board any more, the question goes to the person, and what had
+/// queued starts no turn of the lead's, whose reply would stand for its report: it goes in with
+/// the next thing the lead is told.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_queued_for_a_lead_off_the_board_starts_no_turn() {
+    let h = harness("critique-held-off-board", THREE, json!({ "T1": ["hold:t1-go:ask", "ok"] }));
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
     finish_lead(&h);
-    wait_logged(&h, "T1 hold:t1-go:ask").await;
     lead_idle(&h.runs, &run).await;
     act(&h, &run, json!({ "type": "takeOver", "member": "lead" }));
     wait_until(&h.runs, &run, "taken over", |e| has(e, "session.taken_over")).await;
@@ -872,15 +915,16 @@ async fn a_question_left_while_the_lead_was_held_reaches_it() {
     let queued = |e: &[Event]| data_of(e, "message.routed").iter().any(|d| d["delivery"] == "queued");
     wait_until(&h.runs, &run, "the question waiting for the lead", queued).await;
     act(&h, &run, json!({ "type": "finish", "member": "lead" }));
-    let followup = |e: &[Event]| {
-        let asked = |d: &Value| d["channel"] == "followup" && d["prompt"].as_str().unwrap().contains("[提问]");
-        data_of(e, "session.prompt").iter().any(asked)
-    };
-    wait_until(&h.runs, &run, "the question in the lead's turn", followup).await;
-    assert!(!has(&events(&h.runs, &run), "question.escalated"), "the lead's to answer");
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "按 A" })).await;
-    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "the person's to answer", |e| has(e, "question.escalated")).await;
+    let key = data_of(&events(&h.runs, &run), "question.escalated")[0]["key"].clone();
+    act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "T1", "answer": "alpha" }));
     wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!(followups(&evs, ""), 0, "no turn of the lead's since its report");
+    assert!(delivered(&evs)["summary"].as_str().unwrap().contains("目标已完成"));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "辛苦了" }));
+    wait_until(&h.runs, &run, "the next turn", |e| followups(e, "辛苦了") == 1).await;
+    assert_eq!(followups(&events(&h.runs, &run), "[提问]"), 1, "with what had queued");
     over(&h, &run);
 }
 
