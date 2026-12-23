@@ -18,10 +18,10 @@ import Testing
 /// the viewer opens up to; a card that says nothing of a newer one is the newest.
 @Test func anArtifactLineReadsAsItsCard() {
     let line = ServedLine(["kind": "artifact", "artifact": "a0123456789abcdef", "version": 1, "title": "季度报告", "description": "第一版",
-                           "meta": "v1 · 2 个文件 · 2 KB", "newest": 2, "status": "已有新版本 v2"])
+                           "meta": "v1 · 2 个文件 · 2 KB", "newest": 2, "status": "最新的是 v2，打开看最新版"])
     guard case .artifact(let a)? = line else { Issue.record("not an artifact: \(String(describing: line))"); return }
     #expect(a.artifact == "a0123456789abcdef" && a.version == 1 && a.newest == 2 && a.title == "季度报告")
-    #expect(a.meta == "v1 · 2 个文件 · 2 KB" && a.status == "已有新版本 v2" && a.description == "第一版")
+    #expect(a.meta == "v1 · 2 个文件 · 2 KB" && a.status == "最新的是 v2，打开看最新版" && a.description == "第一版")
     guard case .artifact(let newest)? = ServedLine(["kind": "artifact", "artifact": "a1", "version": 3, "title": "t", "meta": "v3"]) else { return }
     #expect(newest.newest == 3 && newest.status.isEmpty)
 }

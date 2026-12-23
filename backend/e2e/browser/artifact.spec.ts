@@ -5,7 +5,7 @@
 // a reload, and so are the comments not yet sent.
 
 import { expect, test, type Page } from "@playwright/test";
-import { data, service, shot } from "./helpers.ts";
+import { comeBack, data, publish, service, settled, shot } from "./helpers.ts";
 
 type Frame = {
   commenting: boolean;
@@ -21,11 +21,13 @@ async function frame(page: Page): Promise<Frame> {
 }
 
 test("comment on a published page, fill its form and send it all to the agent", async ({ page, request }) => {
-  const { path } = await service(request, `/api/solos/${data.artifactChat}/artifacts/${data.artifact}/1/link`);
+  const { path } = await service(request, `/api/solos/${data.artifactChat}/artifacts/${data.artifact}/link`);
   expect(path).toMatch(/\/$/);
   await page.goto(path);
   await expect(page).toHaveTitle("季度报告 · v1");
   await expect(page.locator(".title")).toHaveText("季度报告");
+  await expect(page.locator("span.version")).toHaveText("v1");
+  await expect(page.locator(".version-btn"), "one version: nothing to switch").toBeHidden();
   const inner = page.frameLocator("iframe");
   await expect(inner.locator("#t")).toHaveText("季度报告 v1");
   await expect(inner.locator("#js")).toHaveText("跑了");
@@ -98,8 +100,131 @@ test("comment on a published page, fill its form and send it all to the agent", 
   expect(message).toContain('表单「确认」\n```json\n{\n  "owner": "王五",\n  "plan": "B"\n}\n```');
 });
 
+test("switch between the versions of a page, each keeping what was left on it", async ({ page, request }) => {
+  const at = data.versions;
+  const open = async () => (await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path as string;
+  const first = await open();
+  await page.goto(first);
+  const inner = page.frameLocator("iframe");
+  const button = page.locator(".version-btn");
+  const older = page.locator(".older");
+  const menu = page.getByRole("menu", { name: "切换版本" });
+  const rows = menu.getByRole("menuitem");
+  await inner.locator("#more").click();
+  await expect(inner.locator("#clicks")).toHaveText("1");
+  await page.getByRole("button", { name: "待发送" }).click();
+  await page.locator("#janus-whole").fill("第一版的意见");
+
+  // Published while the page is open: nothing moves; back at the tab, it says so and leads there.
+  await publish(request, at, 2);
+  await expect(older).toBeHidden();
+  await comeBack(page);
+  await expect(older).toContainText("正在看 v1，最新的是 v2");
+  expect(new URL(page.url()).pathname).toBe(first);
+  await expect(page.locator("#janus-whole")).toHaveValue("第一版的意见");
+  await shot(page, "versions-came");
+  await page.getByRole("link", { name: "看最新版" }).click();
+  await expect(page).toHaveTitle("季度报告 · v2");
+  await expect(inner.locator("#t")).toHaveText("季度报告 v2");
+  await expect(older).toBeHidden();
+  expect((await frame(page)).ready, "v1's comment stays with v1").toBe(0);
+
+  // v2 starts from what v1 kept, and from then on they are apart: v1 looked at again and
+  // clicked on changes nothing of v2's.
+  await expect(inner.locator("#clicks")).toHaveText("1");
+  await inner.locator("#more").click();
+  await expect(inner.locator("#clicks")).toHaveText("2");
+  await page.getByRole("button", { name: "待发送" }).click();
+  await page.locator("#janus-whole").fill("第二版的意见");
+  await page.locator("#janus-whole").blur();
+
+  await publish(request, at, 3);
+  await page.goto(await open());
+  await expect(page).toHaveTitle("季度报告 · v3");
+  await shot(page, "versions-newest-light");
+  await button.click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText(/v3最新正在看今天 \d\d:\d\d第 3 版/);
+  await expect(rows.nth(1)).toContainText(/v2待发送 1今天/);
+  await expect(rows.nth(2)).toContainText(/v1待发送 1今天/);
+  await shot(page, "versions-list-light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot(page, "versions-list-dark");
+  // A click in the page closes it.
+  await inner.locator("#summary").click();
+  await expect(menu).toBeHidden();
+  await shot(page, "versions-newest-dark");
+
+  // By the keyboard: down to the oldest and there.
+  await button.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle("季度报告 · v1");
+  await expect(older).toContainText("正在看 v1，最新的是 v3");
+  await expect(page.locator("#janus-whole")).toHaveValue("第一版的意见");
+  await expect(inner.locator("#clicks")).toHaveText("1");
+  await shot(page, "versions-old-dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await shot(page, "versions-old-light");
+  await inner.locator("#more").click();
+  await expect(inner.locator("#clicks")).toHaveText("2");
+  await inner.locator("#more").click();
+  await expect(inner.locator("#clicks")).toHaveText("3");
+
+  // The page's own script knows its version's address alone: what the frame knows it cannot read.
+  const got = await inner.locator("#t").evaluate(async () => {
+    const read = (path: string) => fetch(path).then((r) => r.text(), () => "refused");
+    return [await read("./"), await read(".versions"), (await read("site.css")).slice(0, 2)];
+  });
+  expect(got).toEqual(["refused", "refused", "h1"]);
+
+  await page.setViewportSize({ width: 390, height: 760 });
+  await button.click();
+  const box = (await menu.boundingBox())!;
+  expect(box.x >= 0 && box.x + box.width <= 390, "the list fits a narrow window").toBe(true);
+  await shot(page, "versions-list-narrow");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle("季度报告 · v2");
+  await expect(inner.locator("#clicks"), "v2's as it was").toHaveText("2");
+  await expect(page.locator("#janus-whole")).toHaveValue("第二版的意见");
+  await page.setViewportSize({ width: 1280, height: 820 });
+
+  // Sent from an old version: the agent is told which, and that it is not the newest.
+  await page.getByRole("button", { name: "发给 Agent" }).click();
+  await expect(page.locator(".status")).toHaveText(/已发给 Agent/);
+  const said = (await service(request, `/api/solos/${at.chat}`)).events.filter((e: any) => e.type === "user.message").map((e: any) => e.data?.text ?? "");
+  expect(said.find((t: string) => t.includes("第二版的意见"))).toContain(`（${at.artifact} v2，最新的是 v3）的页面上发来 1 条评论`);
+});
+
+test("switch versions in English", async ({ page, request }) => {
+  const at = data.english;
+  await publish(request, at, 2);
+  await page.goto((await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path);
+  await page.locator(".version-btn").click();
+  const rows = page.getByRole("menu", { name: "Switch version" }).getByRole("menuitem");
+  await expect(rows.nth(0)).toContainText(/v2LatestViewingToday at/);
+  await settled(page);
+  await rows.nth(1).click();
+  await expect(page.locator(".older")).toHaveText("You are viewing v1. The latest is v2View latest");
+  await page.goBack();
+  await expect(page).toHaveTitle("季度报告 · v2");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.goForward();
+  await page.locator(".version-btn").click();
+  await shot(page, "versions-list-english");
+});
+
 test("answer the unresolved issues of a delivery one by one on the page Janus lists them on", async ({ page, request }) => {
-  const { path } = await service(request, `/api/runs/${data.run}/artifacts/${data.issues}/1/link`);
+  const { path } = await service(request, `/api/runs/${data.run}/artifacts/${data.issues}/link`);
   await page.goto(path);
   const inner = page.frameLocator("iframe");
   await expect(inner.locator("h1")).toHaveText("没解决的问题");

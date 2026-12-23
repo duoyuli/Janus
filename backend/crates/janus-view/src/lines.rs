@@ -118,7 +118,7 @@ pub struct ArtifactLine {
     pub description: String,
     /// Its version, file count and size, in one line.
     pub meta: String,
-    /// The artifact's newest version, which the card says is out when it is not this one.
+    /// The artifact's newest version, which the card opens, and says so when it is not this one.
     pub newest: u32,
     /// What became of this version: empty while it is the newest.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -1274,7 +1274,7 @@ pub(super) fn artifact(p: &Published, st: &RunState, l: Lang) -> ArtifactLine {
         meta: tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}"),
         newest,
         status: if newest > version {
-            tr!(l, "已有新版本 v{newest}", "Newer version: v{newest}")
+            tr!(l, "最新的是 v{newest}，打开看最新版", "The latest is v{newest}, and Open shows it")
         } else {
             String::new()
         },

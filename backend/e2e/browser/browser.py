@@ -34,11 +34,18 @@ def install():
 
 
 def prepare(ctx):
-    """A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form. And a
+    """A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form. Another
+    whose agent publishes new versions while the page is open, in English too. And a
     run delivered with an issue not resolved and a subtask that failed, which Janus lists on a page of its own."""
-    chat = ctx.open_chat(ctx.team("artifact", members=("m1",)).member("m1"))
-    chat.act("message", member="lead", text="[artifact] 做一份季度报告")
-    published = chat.wait_event("artifact.published")["data"]
+    member = ctx.team("artifact", members=("m1",)).member("m1")
+
+    def publishing(lang):
+        """A chat in `lang` whose agent has published a first version, and that artifact."""
+        ctx.api("PUT", "/api/language", {"language": lang})
+        chat = ctx.open_chat(member)
+        chat.act("message", member="lead", text="[artifact] 做一份季度报告")
+        return {"chat": chat.id, "artifact": chat.wait_event("artifact.published")["data"]["artifact"]}
+    english, versions, first = publishing("en"), publishing("zh"), publishing("zh")
     team = ctx.team("unresolved", members=("m1", "m2"), script={
         "T1": ["write:notes.md"], "T2": ["fail", "work-fail"], "C1": ["find"], "C2": ["still"], "lead-told": ["decline:I1"]})
     run = team.run("写一份笔记")
@@ -46,7 +53,7 @@ def prepare(ctx):
     run.read_board(lambda b: "[完成] T1" in b and "[失败] T2" in b)
     run.finish("## 结论\n笔记写好了")
     page = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["page"]["issuesPage"]
-    return {"artifactChat": chat.id, "artifact": published["artifact"], "run": run.id, "issues": page["artifact"]}
+    return {"artifactChat": first["chat"], "artifact": first["artifact"], "versions": versions, "english": english, "run": run.id, "issues": page["artifact"]}
 
 
 def main():
