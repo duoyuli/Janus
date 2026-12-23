@@ -39,7 +39,7 @@
 | `claude` | `claude` | 复制本机配置、Claude 账号登录、Claude 订阅 OAuth Token、自定义 API（Anthropic API 或兼容的网关，用环境变量设置） | `CLAUDE_CONFIG_DIR` |
 | `pi` | `pi` | 复制本机配置（`~/.pi/agent`）、自定义 API（接口格式、Base URL、API Key 和可选的默认模型，模型列表由 Pi 启动时从地址拉取） | `PI_CODING_AGENT_DIR` |
 | `opencode` | `opencode` | 复制本机配置（`~/.config/opencode`）、自定义 API（用环境变量设置厂商的 Key，例如 `DEEPSEEK_API_KEY`） | `OPENCODE_CONFIG_DIR` |
-| `antigravity` | `antigravity` | 共用这台 Mac 上 `agy` 登录的 Google 账号（并复制 `~/.gemini` 里的默认模型）、Gemini API Key | 启动参数 `--gemini-dir`（`agy` 没有对应的环境变量） |
+| `antigravity` | `antigravity` | 共用这台 Mac 上 `agy` 登录的 Google 账号（并复制 `~/.gemini` 里的默认模型）、Google 账号登录（登录的也是这一份）、Gemini API Key | 启动参数 `--gemini-dir`（`agy` 没有对应的环境变量） |
 | `grok` | `grok` | 复制本机配置（`~/.grok` 的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录）、Grok 账号登录、xAI API Key | `GROK_HOME` |
 
 只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261211-grok.md)。OpenCode 和 Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Antigravity 的 Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
@@ -104,14 +104,15 @@ Agent 另有两个和额度有关的字段：`standIn` 是额度用完时直接�
 <a id="account_login"></a>
 ## 登录账号
 
-有的认证方式是登录厂商的账号（`Profile::account_login`）：Codex 的 ChatGPT、Claude 账号和 Grok 账号（[ADR](../decisions/20261223-claude_and_grok_sign_in.md)）。登录由运行组件自带的官方程序做：它自己打开浏览器，在本机等浏览器回来，把凭据存在只属于这个 Agent 的地方，所以同一种的两个 Agent 可以登录不同的账号。Janus 只启动它、停下它、记下怎样结束（`backend/crates/janus-session/src/login.rs`），流程对每一种都一样：
+有的认证方式是登录厂商的账号（`Profile::account_login`）：Codex 的 ChatGPT、Claude 账号和 Grok 账号（[ADR](../decisions/20261223-claude_and_grok_sign_in.md)），以及 Antigravity 的 Google 账号（[ADR](../decisions/20261223-antigravity_sign_in.md)）。登录由运行组件自带的官方程序做：它自己打开浏览器，在本机等浏览器回来，把凭据存在只属于这个 Agent 的地方，所以同一种的两个 Agent 可以登录不同的账号；Antigravity 例外，见下面的「整台 Mac 共用的账号」。Janus 只启动它、停下它、记下怎样结束（`backend/crates/janus-session/src/login.rs`），流程对每一种都一样：
 
 - **开始**：`POST /api/agents/{id}/login` 或 `janus agent login`。运行组件还没装的先装。一个 Agent 同一时间只有一次登录，进行中再点什么也不发生。
-- **等待**：最多 10 分钟（`LOGIN_WAIT`），记录的 `login.state` 是 `running`。应用写明在浏览器里完成；能给出登录页地址的（Codex 和 Grok），另有一个链接，供浏览器没有打开时用；Claude 的登录页要把授权码粘贴回程序，不给链接，取消后再试。
+- **等待**：最多 10 分钟（`LOGIN_WAIT`），记录的 `login.state` 是 `running`。应用写明在浏览器里完成；能给出登录页地址的（Codex、Grok 和 Antigravity），另有一个链接，供浏览器没有打开时用；Claude 的登录页要把授权码粘贴回程序，不给链接，取消后再试。
 - **结束**：`done`（成功）、`failed`（失败，`login.error` 是 Janus 写的原因）、`timeout`（超时）、`cancelled`（用户取消，`POST /api/agents/{id}/login/cancel`）。没有成功的写明怎样结束，可以再登录一次；原来登录着的照旧能用，这句话写在它的状态下面（`loginNote`）。取消、超时和删除 Agent 时，登录程序连同它启动的进程一起结束。
 - **之后**：登录结束时检查改回 `unchecked`，本机有账号的凭据时服务接着开始一次[配置检查](#agent_check)，不论登录从哪里发起、发起的客户端还在不在。取消不改动检查的结果。
 - **中途保存或重启**：登录中保存 Agent，认证方式没变时登录继续，换了认证方式就停下。服务重启时登录程序随旧进程结束，记录改为 `failed`（`reset_stale_checks`）。
-- **不再用这个账号**：Claude 和 Grok 换成别的认证方式或删除时，这次登录留下的凭据一起去掉（`AccountLogin::keeps`），否则会抢在新的认证方式前面。Codex 的 `auth.json` 留着，换回 ChatGPT 时接着用。从「复制本机配置」换成账号登录时，复制来的登录照旧能用，要换账号就重新登录。
+- **整台 Mac 共用的账号**（`Account::Shared`）：Antigravity 的 Google 登录在钥匙串里只有一份。登录会改变所有 Antigravity Agent 的账号（用 API Key 的除外），所以先写明这一点，用户确认了才开始（请求里的 `confirmed`），没有确认时服务端拒绝；同一时间只有一个 Antigravity Agent 在登录。成功后 Janus 记下登录过（`Layout::shared_sign_in`），共用这个账号的 Agent 都重新检查。用户自己登录过的（`~/.gemini` 里有标记）不用再登录。
+- **不再用这个账号**：Claude 和 Grok 换成别的认证方式或删除时，这次登录留下的凭据一起去掉（`AccountLogin::keeps`），否则会抢在新的认证方式前面。Codex 的 `auth.json` 留着，换回 ChatGPT 时接着用；Antigravity 的登录属于整台 Mac，不动。从「复制本机配置」换成账号登录时，复制来的登录照旧能用，要换账号就重新登录。
 
 登录程序打印的内容怎样处理、凭据存在哪里，见[安全边界](../operations/20261031-security.md#account_login)。
 

@@ -51,7 +51,7 @@ const USAGE: &str = "用法（说明见 janus guide）：
   janus agent add <{kinds}> --auth <方式> [--id ID] [--name 名字] [字段…] [凭据…] [--no-check]
   janus agent set <agent> [--name 名字] [--auth 方式] [字段…] [凭据…] [--no-check]
   janus agent check <agent>
-  janus agent login <agent>
+  janus agent login <agent> [--confirmed]
   janus employee bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
   janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--api-key-env 变量 | --api-key-stdin]
   janus steward test
@@ -110,7 +110,8 @@ struct Line {
 }
 
 /// The options that take no value.
-const SWITCHES: [&str; 6] = ["--no-check", "--lead", "--no-lead", "--api-key-stdin", "--token-stdin", "--env-stdin"];
+const SWITCHES: [&str; 7] =
+    ["--no-check", "--confirmed", "--lead", "--no-lead", "--api-key-stdin", "--token-stdin", "--env-stdin"];
 
 impl Line {
     fn parse(args: &[String], allowed: &[&str]) -> Result<Line> {
@@ -255,7 +256,13 @@ async fn run(
             found?.set_agent(&line, stdin, env).await
         }
         ["agent", "check", id] => found?.check(id).await,
-        ["agent", "login", id] => found?.login(id).await,
+        ["agent", "login", id, rest @ ..] => {
+            let line = Line::parse(&own(rest), &["--confirmed"])?;
+            if let Some(more) = line.words.first() {
+                return Err(usage(format!("多余的参数：{more}")));
+            }
+            found?.login(id, line.has("--confirmed")).await
+        }
         ["employee", "bind", rest @ ..] => {
             let allowed = ["--agent", "--model", "--effort", "--permission", "--control", "--lead", "--no-lead"];
             found?.bind_employee(&Line::parse(&own(rest), &allowed)?).await
@@ -416,10 +423,11 @@ impl Janus {
 
     /// Start the account sign-in of agent `id`, which opens the person's browser, and give back its
     /// page as soon as there is one, for a browser that did not open; the sign-in goes on in Janus
-    /// after the command ends.
-    async fn login(&self, id: &str) -> Result<(String, i32)> {
+    /// after the command ends. `confirmed`: the person was told what it changes and agreed, for an
+    /// account the whole Mac shares.
+    async fn login(&self, id: &str, confirmed: bool) -> Result<(String, i32)> {
         let mut stream = self.changes().await?;
-        self.send("POST", &format!("/api/agents/{id}/login"), &json!({})).await?;
+        self.send("POST", &format!("/api/agents/{id}/login"), &json!({ "confirmed": confirmed })).await?;
         let a = self
             .watch(&mut stream, id, |a, phase| {
                 let login = &a["login"];

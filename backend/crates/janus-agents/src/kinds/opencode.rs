@@ -123,7 +123,7 @@ impl Driver for Opencode {
         vec![]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _person: &Path) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
         Ok(())
     }
     /// `system` goes to its config with the rest of the opening (`launch_opening`).

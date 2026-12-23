@@ -42,7 +42,7 @@ impl Sessions {
             &c,
             &self.agents.agent_config(id),
             &self.k.cfg.layout.agent_sandbox(id).home,
-            &self.k.cfg.host_home,
+            self.agents.mac_signed_in(kind),
         )?;
         if let Some(var) = kind.profile().config_dir_var() {
             env.push((var.to_string(), home.clone()));

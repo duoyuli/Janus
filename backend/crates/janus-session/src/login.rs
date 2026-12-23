@@ -4,7 +4,8 @@
 
 use crate::Sessions;
 use anyhow::{Context, Result, bail};
-use janus_agents::login::{LOGIN_WAIT, SignIn, sign_in_page};
+use janus_agents::kinds::Account;
+use janus_agents::login::{Begun, LOGIN_WAIT, SignIn, sign_in_page};
 use janus_agents::{Agent, AgentCheck, LoginState};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -17,18 +18,32 @@ const LOOKED_THROUGH: usize = 64 * 1024;
 
 impl Sessions {
     /// Start the account login of agent `id` in the background, so it finishes even if the app that
-    /// asked goes away. Asking again while it is under way changes nothing.
+    /// asked goes away. Asking again while it is under way changes nothing. One to an account this
+    /// whole Mac shares (`Account::Shared`) starts only when the person `confirmed` that every agent
+    /// on it changes, and one at a time.
     // @project-doc docs/domains/20261031-agents_and_employees.md#account_login
-    pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.login_within(id, LOGIN_WAIT)
+    pub fn start_login(self: &Arc<Self>, id: &str, confirmed: bool) -> Result<()> {
+        self.login_within(id, confirmed, LOGIN_WAIT)
     }
 
-    fn login_within(self: &Arc<Self>, id: &str, wait: Duration) -> Result<()> {
+    fn login_within(self: &Arc<Self>, id: &str, confirmed: bool, wait: Duration) -> Result<()> {
         let mut c = self.agents.agent(id)?;
-        if c.account_login().is_none() {
-            bail!("这个 Agent 的认证方式不需要登录");
+        let Some(login) = c.account_login() else { bail!("这个 Agent 的认证方式不需要登录") };
+        let shared = matches!(login.account, Account::Shared { .. });
+        if shared && !confirmed {
+            bail!(
+                "登录会改变这台 Mac 上 {0} 当前的账号，所有 {0} Agent 一起变（用 API Key 的除外），要用户先确认",
+                c.kind.profile().name()
+            );
         }
-        let Some(sign_in) = self.agents.logins.begin(id, c.kind) else { return Ok(()) };
+        let sign_in = match self.agents.logins.begin(id, c.kind, shared) {
+            Begun::Now(sign_in) => sign_in,
+            Begun::Already => return Ok(()),
+            Begun::Other(other) => {
+                let other = self.agents.agent(&other).map_or(other, |a| a.name);
+                bail!("「{other}」正在登录同一个账号，等它完成或取消后再登录");
+            }
+        };
         c.login_started(sign_in.started);
         if let Err(err) = self.agents.put_agent(&c) {
             self.agents.logins.end(id, sign_in.started);
@@ -152,8 +167,14 @@ impl Sessions {
             self.agents.forget_quota(id)?;
         }
         self.agents.put_agent(&c)?;
+        let shared = matches!(c.account_login().map(|l| &l.account), Some(Account::Shared { .. }));
+        // The others on the account are someone else now too, whose models and quota may differ.
+        let others = if shared && state == LoginState::Done { self.agents.signed_mac_in(id, c.kind)? } else { vec![] };
         if self.agents.logged_in(&c) == Some(true) {
             self.start_check(id)?;
+        }
+        for other in others {
+            self.start_check(&other)?;
         }
         Ok(())
     }
@@ -267,12 +288,12 @@ mod tests {
         let sessions = crate::testkit::sessions(&dir);
         let fake = agent(&sessions, "a", "codex", "chatgpt");
         does(&fake, "hold");
-        sessions.start_login("a").unwrap();
+        sessions.start_login("a", false).unwrap();
         assert_eq!(sessions.agents.agents().unwrap()[0].phase, AgentPhase::LoggingIn);
         until("the page is there", || view(&sessions, "a")["loginLink"].is_string()).await;
         assert_eq!(view(&sessions, "a")["loginLink"], "https://auth.openai.com/oauth/authorize?state=s");
-        sessions.start_login("a").unwrap();
-        sessions.start_login("a").unwrap();
+        sessions.start_login("a", false).unwrap();
+        sessions.start_login("a", false).unwrap();
         does(&fake, "ok");
         assert_eq!(over(&sessions, "a").await["state"], "done");
         assert_eq!(starts(&fake), 1, "asked for three times, started once");
@@ -300,7 +321,7 @@ mod tests {
         let gone = |pid| rustix::process::test_kill_process(pid).is_err();
 
         does(&fake, "hold");
-        sessions.start_login("a").unwrap();
+        sessions.start_login("a", false).unwrap();
         let kept = child(&fake).await;
         sessions.cancel_login("a").unwrap();
         assert_eq!(state(&sessions, "a"), Some(LoginState::Cancelled), "at once");
@@ -308,13 +329,13 @@ mod tests {
         sessions.cancel_login("a").unwrap();
         assert_eq!(state(&sessions, "a"), Some(LoginState::Cancelled), "nothing to stop is no error");
 
-        sessions.login_within("a", Duration::from_secs(3)).unwrap();
+        sessions.login_within("a", false, Duration::from_secs(3)).unwrap();
         let kept = child(&fake).await;
         assert_eq!(over(&sessions, "a").await["state"], "timeout");
         until("what it had started is gone", || gone(kept)).await;
 
         does(&fake, "fail");
-        sessions.start_login("a").unwrap();
+        sessions.start_login("a", false).unwrap();
         let ended = over(&sessions, "a").await;
         assert_eq!(
             (ended["state"].as_str(), ended["error"].as_str()),
@@ -325,7 +346,7 @@ mod tests {
         assert_eq!(view(&sessions, "a")["phase"], "logged_out");
 
         does(&fake, "ok");
-        sessions.start_login("a").unwrap();
+        sessions.start_login("a", false).unwrap();
         assert_eq!(over(&sessions, "a").await["state"], "done");
         assert_eq!(leaks(&dir), Vec::<PathBuf>::new());
         let _ = std::fs::remove_dir_all(&dir);
@@ -340,8 +361,8 @@ mod tests {
         let (a, b) = (agent(&sessions, "a", "codex", "chatgpt"), agent(&sessions, "b", "codex", "chatgpt"));
         does(&a, "hold");
         does(&b, "hold");
-        sessions.start_login("a").unwrap();
-        sessions.start_login("b").unwrap();
+        sessions.start_login("a", false).unwrap();
+        sessions.start_login("b", false).unwrap();
         child(&b).await;
         sessions.cancel_login("a").unwrap();
         assert_eq!(state(&sessions, "b"), Some(LoginState::Running));
@@ -370,8 +391,8 @@ mod tests {
             assert_eq!(view(&sessions, &a)["phase"], "logged_out", "{kind}");
             does(&fake, "hold");
             does(&other, "fail");
-            sessions.start_login(&a).unwrap();
-            sessions.start_login(&b).unwrap();
+            sessions.start_login(&a, false).unwrap();
+            sessions.start_login(&b, false).unwrap();
             if let Some(page) = page {
                 until("the page is there", || view(&sessions, &a)["loginLink"] == page).await;
             }
@@ -389,6 +410,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Antigravity's account is this Mac's: nothing starts before the person confirmed, one agent
+    /// signs in at a time, and once it has, every agent on the account is signed in and checked
+    /// again. The person's own home folder is not written to, and an agent with a key stays as it is.
+    #[tokio::test]
+    async fn an_account_the_mac_shares_changes_for_all_once_confirmed() {
+        let dir = janus_base::testkit::scratch::dir("login-shared");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = agent(&sessions, "a", "antigravity", "account");
+        agent(&sessions, "b", "antigravity", "account");
+        agent(&sessions, "local", "antigravity", "import");
+        agent(&sessions, "key", "antigravity", "apikey");
+        let marker = |id: &str| {
+            sessions.spec_for(id).unwrap();
+            sessions.k.cfg.layout.agent_home(id).join(".gemini/antigravity-unified-session").is_file()
+        };
+        assert!(!marker("b"));
+
+        let refused = sessions.start_login("a", false).unwrap_err().to_string();
+        assert!(refused.contains("所有 Antigravity Agent 一起变"), "{refused}");
+        assert_eq!((starts(&fake), state(&sessions, "a")), (0, None), "not confirmed, not started");
+
+        does(&fake, "hold");
+        sessions.start_login("a", true).unwrap();
+        until("the page is there", || view(&sessions, "a")["loginLink"].is_string()).await;
+        assert_eq!(view(&sessions, "a")["loginLink"], "https://accounts.google.com/o/oauth2/v2/auth?state=s");
+        let busy = sessions.start_login("b", true).unwrap_err().to_string();
+        assert!(busy.contains("「a」正在登录"), "{busy}");
+        sessions.cancel_login("a").unwrap();
+        assert_eq!(view(&sessions, "b")["loggedIn"], false, "cancelled, nothing changed");
+        until("another may", || sessions.start_login("b", false).unwrap_err().to_string().contains("要用户先确认"))
+            .await;
+
+        does(&fake, "ok");
+        sessions.start_login("a", true).unwrap();
+        assert_eq!(over(&sessions, "a").await["state"], "done");
+        for id in ["a", "b", "local"] {
+            until("it is checked", || sessions.agents.agent(id).unwrap().check_started_at().is_some()).await;
+            assert!(marker(id), "{id}");
+        }
+        assert_eq!(view(&sessions, "b")["loggedIn"], true);
+        assert_eq!(sessions.agents.agent("key").unwrap().check_started_at(), None);
+        assert!(!sessions.k.cfg.host_home.join(".gemini").exists(), "the person's own folder is left alone");
+        assert_eq!(leaks(&dir), Vec::<PathBuf>::new());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Saving the agent while it signs in keeps the login; saved to sign in another way, or deleted, it
     /// is stopped and records nothing.
     #[tokio::test]
@@ -397,7 +464,7 @@ mod tests {
         let sessions = crate::testkit::sessions(&dir);
         let fake = agent(&sessions, "a", "codex", "chatgpt");
         does(&fake, "hold");
-        sessions.start_login("a").unwrap();
+        sessions.start_login("a", false).unwrap();
         let kept = child(&fake).await;
         let save = |auth: &str| {
             let env = format!("FAKE_DIR={}", fake.display());
@@ -410,7 +477,7 @@ mod tests {
         assert_eq!(state(&sessions, "a"), None);
 
         save("chatgpt");
-        sessions.start_login("a").unwrap();
+        sessions.start_login("a", false).unwrap();
         let kept = child(&fake).await;
         sessions.agents.remove_agent("a").unwrap();
         until("it is stopped", || rustix::process::test_kill_process(kept).is_err()).await;
@@ -424,7 +491,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("login-key");
         let sessions = crate::testkit::sessions(&dir);
         let fake = agent(&sessions, "a", "codex", "apikey");
-        assert!(sessions.start_login("a").unwrap_err().to_string().contains("不需要登录"));
+        assert!(sessions.start_login("a", false).unwrap_err().to_string().contains("不需要登录"));
         assert_eq!((starts(&fake), state(&sessions, "a")), (0, None));
         let _ = std::fs::remove_dir_all(&dir);
     }

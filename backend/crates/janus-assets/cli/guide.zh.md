@@ -30,6 +30,7 @@
 - 用户要给你一段凭据时，请用户先复制到剪贴板，再用 `pbpaste | janus … --token-stdin`。
 - Claude 订阅：请用户自己在终端运行 `claude setup-token`，复制生成的 token，然后用上一条的办法传进来。
 - 登录账号（Codex 的 `chatgpt`，Claude 和 Grok 的 `account`）：`janus agent login <agent>` 会打开用户的浏览器，请用户在里面登录；浏览器没有打开时，把 `login.link` 交给用户打开（Claude 没有这个链接，请用户在应用里取消后再试）。登录结束时 Janus 自己开始检查；用户说登录好了，再 `janus agent check <agent>` 等检查的结果（正在跑的检查不会重开）。
+- 登录 Antigravity 的 Google 账号（`account`）会改变整台 Mac 的登录：先把 `login.confirm` 的话告诉用户，用户同意了再 `janus agent login <agent> --confirmed`。
 - `status` 里只有凭据的名字（`secretsSet`、`envText` 里只写名字的行），没有值。
 
 ## 命令
@@ -39,7 +40,7 @@ janus status
 janus agent add <codex|claude|pi> --auth <方式> [--id ID] [--name 名字] [字段…] [凭据…] [--no-check]
 janus agent set <agent> [--name 名字] [--auth 方式] [字段…] [凭据…] [--no-check]
 janus agent check <agent>
-janus agent login <agent>
+janus agent login <agent> [--confirmed]
 janus employee bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
 janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--api-key-env 变量 | --api-key-stdin]
 janus steward test

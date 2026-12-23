@@ -38,6 +38,8 @@ fn agent(c: &Value) -> Value {
             // The page to sign in on, for a kind whose sign-in gives one while it is under way.
             "link": c["loginLink"],
             "givesLink": kind.and_then(|k| k.profile().account_login.as_ref()).is_some_and(|l| !l.pages.is_empty()),
+            // What the person has to agree to before it starts, for an account the whole Mac shares.
+            "confirm": c["loginLine"]["confirm"]["text"],
             "note": if c["phaseNote"].is_null() { &c["loginNote"] } else { &c["phaseNote"] },
         })
     });

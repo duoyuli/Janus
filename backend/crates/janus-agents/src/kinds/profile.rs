@@ -214,8 +214,8 @@ pub struct AccountLogin {
     pub auth: AuthMethod,
     /// The arguments of the runtime's entry that start it; the CLI opens the browser itself.
     pub args: &'static [&'static str],
-    /// Whether an agent with this config directory is signed in, from what the CLI leaves there.
-    pub signed_in: fn(&Path) -> bool,
+    /// Whose the account is, and how Janus tells that it is signed in.
+    pub account: Account,
     /// What the CLI keeps of the sign-in, given the agent's config directory: removed once the agent
     /// no longer signs in this way, where it would go on using the account in place of the new way.
     // @project-doc docs/operations/20261031-security.md#account_login
@@ -224,6 +224,22 @@ pub struct AccountLogin {
     /// address the person is shown (`login::sign_in_page`), for a browser that did not open. Empty
     /// where the page the CLI prints ends with a code to type back in, which Janus does not take.
     pub pages: &'static [&'static str],
+}
+
+/// Whose account a login signs in to.
+pub enum Account {
+    /// The agent's own: whether one with this config directory is signed in, from what the CLI
+    /// leaves there.
+    Own(fn(&Path) -> bool),
+    /// This Mac's, one for every agent of the kind: signing one in changes who all of them are, so
+    /// the person confirms it first (`Sessions::start_login`).
+    Shared {
+        /// The file in the person's home folder that says their own agent is signed in; a sign-in
+        /// through Janus is on record in `Layout::shared_sign_in`.
+        marker: &'static str,
+        /// The kind's other sign-in methods that use the same account.
+        with: &'static [AuthMethod],
+    },
 }
 
 /// What an account login leaves behind: files, and items of the login keychain by service name, each
@@ -401,6 +417,15 @@ impl Profile {
             ConfigDir::Var(var) => Some(var),
             ConfigDir::Flag(_) => None,
         }
+    }
+
+    /// Whether an agent that signs in by `auth` uses the one account its kind has on this Mac
+    /// (`Account::Shared`).
+    pub fn shares_account(&self, auth: AuthMethod) -> bool {
+        self.account_login.as_ref().is_some_and(|l| match l.account {
+            Account::Own(_) => false,
+            Account::Shared { with, .. } => l.auth == auth || with.contains(&auth),
+        })
     }
 
     /// The account login Janus drives for sign-in method `auth`.

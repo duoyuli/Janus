@@ -2,7 +2,9 @@
 //! downloads `agy` from Google's release server rather than npm
 //! (docs/decisions/20261211-opencode_and_antigravity.md).
 
-use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, OpeningMode, Profile};
+use super::{
+    Account, AccountLogin, ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Profile,
+};
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{Release, RuntimeDef, Source};
@@ -57,6 +59,15 @@ pub(super) static PROFILE: Profile = Profile {
                     "使用这台 Mac 上 Antigravity 登录的 Google 账号（所有 Antigravity Agent 共用），并复制默认模型。还没登录时，先在 Antigravity 里登录 Google 账号。",
                 )
             },
+            Auth {
+                login: true,
+                ..Auth::new(
+                    AuthMethod::Account,
+                    "Google 账号",
+                    "使用这台 Mac 上 Antigravity 登录的 Google 账号，没有登录或想换账号时在浏览器里登录。登录会改变这台 Mac 上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外），登录前会先问你。",
+                    &[],
+                )
+            },
             Auth::new(
                 AuthMethod::Apikey,
                 "Gemini API Key",
@@ -77,7 +88,16 @@ pub(super) static PROFILE: Profile = Profile {
     fixed_env: &[("AGY_CLI_DISABLE_AUTO_UPDATE", "1")],
     api_key_var: Some("GEMINI_API_KEY"),
     env_holds_secrets: false,
-    account_login: None,
+    // `agy login`: the browser comes back to a port of this Mac, and the sign-in goes to the login
+    // keychain, where every `agy` on this Mac reads it.
+    account_login: Some(AccountLogin {
+        auth: AuthMethod::Account,
+        args: &["login"],
+        account: Account::Shared { marker: SIGNED_IN, with: &[AuthMethod::Import] },
+        // It is not the agent's to take away.
+        keeps: |_| Kept::default(),
+        pages: &["https://accounts.google.com/o/oauth2/"],
+    }),
     api_check: ApiCheck::Key,
     default_mode: "skip-permissions",
     mode_settings: &[],
@@ -148,8 +168,8 @@ impl Driver for Antigravity {
         vec![]
     }
 
-    fn prepare_config(&self, agent: &Agent, config: &Path, home: &Path, person: &Path) -> Result<()> {
-        share_sign_in(home, person)?;
+    fn prepare_config(&self, agent: &Agent, config: &Path, home: &Path, mac_signed_in: bool) -> Result<()> {
+        share_sign_in(home, mac_signed_in)?;
         name_provider(agent, config)
     }
     /// `system` is appended to its own system prompt.
@@ -184,17 +204,18 @@ impl Driver for Antigravity {
 /// keychain; without it in HOME, never in `--gemini-dir`, it asks to sign in again.
 const SIGNED_IN: &str = ".gemini/antigravity-unified-session";
 
-/// The sandbox HOME has the marker exactly when the person's home folder has it. `.gemini` is
+/// The sandbox HOME has the marker exactly when the Mac's account is signed in: the person's home
+/// folder has it, or someone signed in through Janus. `.gemini` is
 /// hidden from the sandbox, so the marker is Janus's own empty file there; when the person
 /// lets their `.gemini` through, it is theirs and left alone.
 // @project-doc docs/operations/20261031-security.md#host_env
-fn share_sign_in(home: &Path, person: &Path) -> Result<()> {
+fn share_sign_in(home: &Path, signed_in: bool) -> Result<()> {
     let folder = home.join(".gemini");
     if std::fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink()) {
         return Ok(());
     }
     let marker = home.join(SIGNED_IN);
-    match (person.join(SIGNED_IN).is_file(), marker.is_file()) {
+    match (signed_in, marker.is_file()) {
         (true, false) => {
             std::fs::create_dir_all(&folder)?;
             std::fs::write(&marker, b"")?;
@@ -288,42 +309,39 @@ mod tests {
         let settings = || -> Value {
             serde_json::from_str(&std::fs::read_to_string(dir.join(CLI_DIR).join("settings.json")).unwrap()).unwrap()
         };
-        let (home, person) = (dir.join("home"), dir.join("person"));
+        let home = dir.join("home");
         agent.auth = AuthMethod::Apikey;
-        Antigravity.prepare_config(&agent, &dir, &home, &person).unwrap();
+        Antigravity.prepare_config(&agent, &dir, &home, false).unwrap();
         assert_eq!(settings(), json!({ "modelProvider": "gemini" }));
         std::fs::write(dir.join(CLI_DIR).join("settings.json"), r#"{ "model": "m", "modelProvider": "gemini" }"#)
             .unwrap();
         agent.auth = AuthMethod::Import;
-        Antigravity.prepare_config(&agent, &dir, &home, &person).unwrap();
+        Antigravity.prepare_config(&agent, &dir, &home, false).unwrap();
         assert_eq!(settings(), json!({ "model": "m" }));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The sandbox HOME has the sign-in marker exactly when the person's home folder has it, and
-    /// a `.gemini` the person lets through is never written to.
+    /// The sandbox HOME has the sign-in marker exactly when the Mac's account is signed in, and a
+    /// `.gemini` the person lets through is never written to.
     #[test]
-    fn the_sandbox_follows_the_persons_google_sign_in() {
+    fn the_sandbox_follows_the_macs_google_sign_in() {
         let dir = janus_base::testkit::scratch::dir("agy-sign-in");
         let (home, person) = (dir.join("home"), dir.join("person"));
-        std::fs::create_dir_all(person.join(".gemini")).unwrap();
-        share_sign_in(&home, &person).unwrap();
-        assert!(!home.join(SIGNED_IN).exists(), "the person has not signed in");
-        std::fs::write(person.join(SIGNED_IN), b"").unwrap();
-        share_sign_in(&home, &person).unwrap();
+        share_sign_in(&home, false).unwrap();
+        assert!(!home.join(SIGNED_IN).exists(), "nobody has signed in");
+        share_sign_in(&home, true).unwrap();
         assert!(home.join(SIGNED_IN).is_file());
-        assert!(!std::fs::symlink_metadata(home.join(".gemini")).unwrap().file_type().is_symlink());
-        std::fs::remove_file(person.join(SIGNED_IN)).unwrap();
-        share_sign_in(&home, &person).unwrap();
+        share_sign_in(&home, false).unwrap();
         assert!(!home.join(SIGNED_IN).exists(), "signing out reaches the sandbox");
 
         // The person's own `.gemini`, linked in: their marker stays where it is.
+        std::fs::create_dir_all(person.join(".gemini")).unwrap();
         std::fs::remove_dir_all(home.join(".gemini")).unwrap();
         std::os::unix::fs::symlink(person.join(".gemini"), home.join(".gemini")).unwrap();
-        share_sign_in(&home, &person).unwrap();
+        share_sign_in(&home, true).unwrap();
         assert!(!person.join(SIGNED_IN).exists());
         std::fs::write(person.join(SIGNED_IN), b"").unwrap();
-        share_sign_in(&home, &person).unwrap();
+        share_sign_in(&home, false).unwrap();
         assert!(person.join(SIGNED_IN).is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }

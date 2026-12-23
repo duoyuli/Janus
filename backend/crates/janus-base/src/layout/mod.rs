@@ -124,6 +124,12 @@ impl Layout {
         self.agent(id).join("home")
     }
 
+    /// On record while this Mac is signed in, through Janus, to the one account all agents of `kind`
+    /// share: an empty file, the sign-in itself being where the agent's maker keeps it.
+    pub fn shared_sign_in(&self, kind: &str) -> PathBuf {
+        self.data().join("shared-sign-ins").join(kind)
+    }
+
     /// The credential fields of the agent and the private variables of its environment (`0600`).
     pub fn agent_secrets(&self, id: &str) -> PathBuf {
         self.secrets().join("agents").join(format!("{id}.json"))

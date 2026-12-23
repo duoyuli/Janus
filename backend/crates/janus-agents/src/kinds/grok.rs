@@ -8,8 +8,8 @@
 //! employee has another.
 
 use super::{
-    AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
-    Kept, NativeWait, OpeningMode, Profile,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp,
+    InstructionChannel, Kept, NativeWait, OpeningMode, Profile,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::local_config::rewrite;
@@ -88,7 +88,7 @@ pub(super) static PROFILE: Profile = Profile {
     account_login: Some(AccountLogin {
         auth: AuthMethod::Account,
         args: &["login", "--oauth"],
-        signed_in: |config| signed_in(&config.join("auth.json")),
+        account: Account::Own(|config| signed_in(&config.join("auth.json"))),
         // It goes before `XAI_API_KEY`.
         keeps: |config| Kept { files: vec![config.join("auth.json")], ..Kept::default() },
         pages: &["https://auth.x.ai/", "https://accounts.x.ai/"],
@@ -213,7 +213,7 @@ impl Driver for Grok {
         vec![]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _person: &Path) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
         Ok(())
     }
     /// `system` is appended to its own system prompt, which a loaded session keeps. Every session

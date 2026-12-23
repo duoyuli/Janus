@@ -6,7 +6,7 @@
 
 use crate::readiness;
 use janus_agents::AgentView;
-use janus_agents::kinds::AgentKind;
+use janus_agents::kinds::{Account, AgentKind};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::tr;
@@ -43,6 +43,7 @@ fn catalog_label(lang: Lang, label: &str) -> String {
         "Claude 订阅" => "Claude Subscription",
         "Claude 账号" => "Claude Account",
         "Grok 账号" => "Grok Account",
+        "Google 账号" => "Google Account",
         other => other,
     };
     lang.pick(label, en).to_string()
@@ -280,6 +281,29 @@ fn login_note(c: &Value, login: &str, lang: Lang) -> Option<String> {
     }
 }
 
+/// What signing in to an account every agent of `kind` on this Mac shares changes; none for a kind
+/// whose agents each have their own.
+fn shared_note(kind: AgentKind, lang: Lang) -> Option<String> {
+    let login = kind.profile().account_login.as_ref()?;
+    matches!(login.account, Account::Shared { .. }).then(|| {
+        tr!(
+            lang,
+            "登录会改变这台 Mac 上 {name} 当前的账号，所有 {name} Agent 一起变（用 API Key 的除外）。",
+            "Signing in changes the account {name} uses on this Mac, for every {name} Agent at once (except those with an API key).",
+            name = kind.profile().name()
+        )
+    })
+}
+
+/// What the app asks before it starts a sign-in to a shared account.
+fn login_confirm(note: &str, login: &str, lang: Lang) -> Value {
+    json!({
+        "title": tr!(lang, "登录 {login}？", "Sign in to {login}?"),
+        "text": note,
+        "ok": lang.pick("登录", "Sign In"),
+    })
+}
+
 /// The words of an account sign-in (`login`, the method's name): whether it is signed in, the
 /// editor's button and the card menu's item, neither while one is under way.
 fn login_line(c: &Value, phase: janus_agents::AgentPhase, login: &str, lang: Lang) -> Value {
@@ -352,13 +376,22 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
         .and_then(|a| a.iter().find(|a| a["id"] == c["auth"] && a["login"] == true));
     c["loginLabel"] = login.map_or(Value::Null, |a| json!(catalog_label(lang, s(&a["label"]))));
     let last = c["loginLabel"].as_str().and_then(|label| login_note(c, label, lang));
-    c["phaseNote"] = json!(phase_note(phase, s(&c["loginLabel"]), last.clone(), lang));
+    let shared = AgentKind::parse(s(&c["kind"])).filter(|_| login.is_some()).and_then(|kind| shared_note(kind, lang));
+    let mut note = phase_note(phase, s(&c["loginLabel"]), last.clone(), lang);
+    if let (janus_agents::AgentPhase::LoggedOut, Some(note), Some(shared)) = (phase, &mut note, &shared) {
+        note.push_str(lang.pick("", " "));
+        note.push_str(shared);
+    }
+    c["phaseNote"] = json!(note);
     // Signed out, the phase says it; signed in, it is what became of signing in again.
     c["loginNote"] = json!(last.filter(|_| c["loggedIn"] == true));
     c["loginLine"] = match c["loginLabel"].as_str() {
         Some(label) => login_line(c, phase, label, lang),
         None => Value::Null,
     };
+    if let (Some(note), Some(label)) = (shared, c["loginLabel"].as_str()) {
+        c["loginLine"]["confirm"] = login_confirm(&note, label, lang);
+    }
     c["modelsHint"] = json!(models_hint(c, lang));
     c["permissionsHint"] = json!(permissions_hint(c, lang));
     c["checkHint"] = json!(check_hint(c, lang));

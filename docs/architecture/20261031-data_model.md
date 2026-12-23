@@ -18,6 +18,7 @@ Janus 的全部数据都在 Janus home（`JANUS_HOME`），仓库不保存运行
 $JANUS_HOME（默认 ~/.janus，权限 0700）
 ├── data/
 │   ├── janus.db                          # SQLite（WAL 模式）
+│   ├── shared-sign-ins/<kind>            # 空文件：在应用里登录过这台 Mac 共用的账号（antigravity）
 │   ├── secrets/                          # 0700
 │   │   ├── agents/<agent-id>.json        # Agent 的凭据字段和环境变量中的私有值，权限 0600
 │   │   ├── steward/key.json            # 管家的模型密钥，权限 0600

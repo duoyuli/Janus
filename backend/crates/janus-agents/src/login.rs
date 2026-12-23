@@ -29,6 +29,15 @@ pub struct SignIn {
     stop: Arc<Notify>,
 }
 
+/// What came of asking for a sign-in (`Logins::begin`).
+pub enum Begun {
+    Now(SignIn),
+    /// The agent has one under way.
+    Already,
+    /// The agent named has one under way, to the account both use.
+    Other(String),
+}
+
 impl SignIn {
     /// Returns once the sign-in is to stop, also when it was told to before this was asked.
     pub async fn stopped(&self) {
@@ -37,15 +46,19 @@ impl SignIn {
 }
 
 impl Logins {
-    /// Take the place of `id`'s sign-in; `None` while one is under way.
-    pub fn begin(&self, id: &str, kind: AgentKind) -> Option<SignIn> {
+    /// Take the place of `id`'s sign-in, unless it has one under way or, for an account agents of
+    /// `kind` share (`shared`), another of them does.
+    pub fn begin(&self, id: &str, kind: AgentKind, shared: bool) -> Begun {
         let mut running = self.0.lock().unwrap();
         if running.contains_key(id) {
-            return None;
+            return Begun::Already;
+        }
+        if let Some((other, _)) = running.iter().find(|(_, r)| shared && r.kind == kind) {
+            return Begun::Other(other.clone());
         }
         let sign_in = SignIn { started: now_ms(), stop: Arc::default() };
         running.insert(id.to_string(), Running { sign_in: sign_in.clone(), kind, link: None });
-        Some(sign_in)
+        Begun::Now(sign_in)
     }
 
     /// The sign-in that started at `started` is over: whether it was still `id`'s, not one stopped
@@ -68,11 +81,6 @@ impl Logins {
 
     pub fn running(&self, id: &str) -> bool {
         self.0.lock().unwrap().contains_key(id)
-    }
-
-    /// Another agent of `kind` with a sign-in under way, for an account they share.
-    pub fn other_of(&self, id: &str, kind: AgentKind) -> Option<String> {
-        self.0.lock().unwrap().iter().find(|(other, r)| *other != id && r.kind == kind).map(|(other, _)| other.clone())
     }
 
     /// The page to sign in on, while the sign-in is under way.
@@ -144,14 +152,21 @@ mod tests {
     #[tokio::test]
     async fn a_sign_in_stopped_is_not_the_next_one() {
         let logins = Logins::default();
-        let mut first = logins.begin("a", AgentKind::Codex).unwrap();
-        assert!(logins.begin("a", AgentKind::Codex).is_none());
-        assert_eq!(logins.other_of("b", AgentKind::Codex).as_deref(), Some("a"));
-        assert_eq!((logins.other_of("a", AgentKind::Codex), logins.other_of("b", AgentKind::Grok)), (None, None));
+        let begin = |id: &str, kind, shared| match logins.begin(id, kind, shared) {
+            Begun::Now(sign_in) => sign_in,
+            Begun::Already => panic!("{id} has one"),
+            Begun::Other(other) => panic!("{other} has one"),
+        };
+        let mut first = begin("a", AgentKind::Codex, false);
+        assert!(matches!(logins.begin("a", AgentKind::Codex, false), Begun::Already));
+        begin("b", AgentKind::Codex, false);
+        begin("g", AgentKind::Antigravity, true);
+        assert!(matches!(logins.begin("h", AgentKind::Antigravity, true), Begun::Other(id) if id == "g"));
+        assert!(matches!(logins.begin("g", AgentKind::Antigravity, true), Begun::Already));
         assert_eq!(logins.stop("a"), Some(first.started));
         first.stopped().await;
         first.started -= 1;
-        let second = logins.begin("a", AgentKind::Codex).unwrap();
+        let second = begin("a", AgentKind::Codex, false);
         logins.found("a", first.started, "old".into());
         assert_eq!((logins.link("a"), logins.end("a", first.started)), (None, false));
         logins.found("a", second.started, "new".into());

@@ -41,6 +41,7 @@
 │   │   ├── steward/wechat.json    # 管家连着的微信 ClawBot 的 bot_token 和最近一条消息的 context_token，连上时写、收消息时更新，断开、撤回同意或删除管家的数据时删
 │   │   ├── local-token              # 本机令牌：Mac 应用和 janus 命令进本机接口用，第一次启动时生成，之后沿用
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
+│   ├── shared-sign-ins/<种类>       # 空文件：在应用里登录过这台 Mac 共用的账号（Antigravity 的 Google 账号），凭据在钥匙串里
 │   ├── employees/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删
 │   ├── steward/images/<消息>/     # 用户在管家的对话里（应用或微信）发的图片，清空对话或删除管家的数据时删
 │   ├── agents/<agent>/

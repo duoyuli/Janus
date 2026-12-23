@@ -22,9 +22,9 @@ def own_programs(ctx, c):
     c([a["id"] for a in oc["auths"]] == ["import", "apikey"] and oc["isolation"] == "OPENCODE_CONFIG_DIR",
       f"OpenCode 的登录是复制本机配置和自定义 API，隔离目录变量是 OPENCODE_CONFIG_DIR（{oc['isolation']}）")
     c("OpenCode 不能担任负责人" in oc.get("note", ""), f"OpenCode 的类型写明不能担任负责人（{oc.get('note')}）")
-    c([a["id"] for a in ag["auths"]] == ["import", "apikey"] and "负责人" in ag.get("note", "")
+    c([a["id"] for a in ag["auths"]] == ["import", "account", "apikey"] and "负责人" in ag.get("note", "")
       and ag["isolation"] == "--gemini-dir",
-      f"Antigravity 共用本机 Google 登录或用 API Key，写明不能担任负责人，配置目录经 --gemini-dir 给出（{ag.get('note')}）")
+      f"Antigravity 共用本机 Google 登录、登录 Google 账号或用 API Key，写明不能担任负责人，配置目录经 --gemini-dir 给出（{ag.get('note')}）")
     runtimes = {a["id"]: a for a in ctx.api("GET", "/api/runtimes")["runtimes"]}
     runtime = runtimes["antigravity"]
     c(runtime["source"]["kind"] == "release" and runtime["package"] is None and not runtime["current"],

@@ -46,8 +46,12 @@ package final class AgentsStore {
         await root.mutate(.post, "/api/agents/\(id)/check", failed: L.text("没法开始检查"), then: root.loadSetup)
     }
 
+    /// Sign Agent `id` in. An account every Agent of its kind shares on this Mac is changed only once
+    /// the person agreed to what the server says that does (`loginLine.confirm`).
     package func login(_ id: String) async {
-        guard await root.mutate(.post, "/api/agents/\(id)/login", then: root.loadSetup) != nil else { return }
+        let asks = root.agent(id)?["loginLine"]["confirm"] ?? .null
+        if asks.exists, !root.services.effects.ask(question(asks["title"].str, asks["text"].str, ok: asks["ok"].str)) { return }
+        guard await root.mutate(.post, "/api/agents/\(id)/login", ["confirmed": JSON(asks.exists)], then: root.loadSetup) != nil else { return }
         // The server checks the agent itself once the login ends logged in.
         root.show(L.text("已开始登录：在打开的浏览器里完成，之后自动检查。"))
     }

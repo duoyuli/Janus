@@ -571,6 +571,8 @@
 "Claude 账号" = "Claude Account";
 "创建后在浏览器里登录。登录只给这个 Agent 用，不影响本机的 Claude Code。" = "Sign in through the browser after creating the Agent. The sign-in is this Agent's alone; Claude Code on this Mac keeps its own.";
 "Grok 账号" = "Grok Account";
+"Google 账号" = "Google Account";
+"使用这台 Mac 上 Antigravity 登录的 Google 账号，没有登录或想换账号时在浏览器里登录。登录会改变这台 Mac 上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外），登录前会先问你。" = "Uses the Google account Antigravity is signed in to on this Mac; sign in through the browser when there is none or to switch. Signing in changes the account Antigravity uses on this Mac, for every Antigravity Agent at once (except those with an API key). You are asked first.";
 "创建后在浏览器里登录。登录只给这个 Agent 用，不影响本机的 Grok。" = "Sign in through the browser after creating the Agent. The sign-in is this Agent's alone; Grok on this Mac keeps its own.";
 "在终端运行 claude setup-token，把生成的 token 粘贴到这里。" = "Run claude setup-token in Terminal and paste the resulting token here.";
 "Anthropic API，或兼容 Anthropic API 的网关：用环境变量设置地址、令牌和模型。" = "Anthropic API or a gateway compatible with it: set the endpoint, token and models as environment variables.";

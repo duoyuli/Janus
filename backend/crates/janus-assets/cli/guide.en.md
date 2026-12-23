@@ -30,6 +30,7 @@ Teams, the Steward's sources and its privacy consent, and deleting anything are 
 - When the person gives you a credential, have them copy it to the clipboard and run `pbpaste | janus … --token-stdin`.
 - A Claude subscription: the person runs `claude setup-token` in their own terminal and copies the token; pass it in the same way.
 - Signing in to an account (`chatgpt` for Codex, `account` for Claude and Grok): `janus agent login <agent>` opens the person's browser for them to sign in; if no browser opened, give them `login.link` (Claude has none: they cancel in the app and try again). When the sign-in ends, Janus starts the check itself; when they say they are done, run `janus agent check <agent>` to wait for its result (a check already running is not started again).
+- Signing in to Antigravity's Google account (`account`) changes the sign-in of the whole Mac: tell the person what `login.confirm` says first, and only once they agree run `janus agent login <agent> --confirmed`.
 - `status` names credentials (`secretsSet`, lines of `envText` with a name only) and never gives their values.
 
 ## Commands
@@ -39,7 +40,7 @@ janus status
 janus agent add <codex|claude|pi> --auth <way> [--id ID] [--name NAME] [fields…] [credentials…] [--no-check]
 janus agent set <agent> [--name NAME] [--auth WAY] [fields…] [credentials…] [--no-check]
 janus agent check <agent>
-janus agent login <agent>
+janus agent login <agent> [--confirmed]
 janus employee bind <employee> [--agent ID] [--model MODEL] [--effort EFFORT] [--permission VALUE] [--control ID=VALUE]… [--lead | --no-lead]
 janus steward set [--api openai|openai_responses|anthropic] [--base-url URL] [--model MODEL] [--api-key-env NAME | --api-key-stdin]
 janus steward test

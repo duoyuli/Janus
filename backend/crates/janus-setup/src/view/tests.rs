@@ -411,3 +411,27 @@ fn a_draft_is_told_of_someone_like_it() {
     );
     assert!(draft("中英互译").as_object().unwrap()["similar"].is_null());
 }
+
+/// Signing in to an account the whole Mac shares says what it changes before it starts, and gives
+/// the app what to ask; an account of the agent's own asks nothing.
+#[test]
+fn a_shared_account_says_what_signing_in_changes() {
+    let kinds = janus_agents::catalog::kinds();
+    let dressed = |kind: &str, phase: &str, lang: Lang| {
+        let mut c = json!({ "id": "x", "kind": kind, "auth": "account", "phase": phase, "loggedIn": phase == "ok" });
+        dress_agent(&mut c, &kinds, lang);
+        c
+    };
+    let out = dressed("antigravity", "logged_out", Lang::Zh);
+    let changes = "登录会改变这台 Mac 上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外）。";
+    assert_eq!(out["phaseNote"], format!("还没有登录 Google 账号。{changes}"));
+    assert_eq!(out["loginLine"]["confirm"], json!({ "title": "登录 Google 账号？", "text": changes, "ok": "登录" }));
+    let again = dressed("antigravity", "ok", Lang::En);
+    assert_eq!(again["loginLine"]["menu"], "Sign In Again to Google Account");
+    assert_eq!(again["loginLine"]["confirm"]["title"], "Sign in to Google Account?");
+    assert!(again["phaseNote"].is_null());
+    for kind in ["claude", "grok"] {
+        let own = dressed(kind, "logged_out", Lang::Zh);
+        assert!(own["loginLine"]["menu"].is_string() && own["loginLine"].get("confirm").is_none(), "{own}");
+    }
+}

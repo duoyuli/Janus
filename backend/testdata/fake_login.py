@@ -18,7 +18,8 @@ SECRETS = ["ABCD-EFGH", "someone@example.com", "sk-login-secret", "https://elsew
 
 def kind():
     """Who it was started as, the file it leaves once signed in and what that says, and its maker's page.
-    Claude Code's tokens go to the keychain, which a stand-in leaves alone: its file says who signed in."""
+    Claude Code's and Antigravity's tokens go to the keychain, which a stand-in leaves alone: the file
+    says who signed in, or that someone did."""
     env = os.environ
     if env.get("CODEX_HOME"):
         return env["CODEX_HOME"], "auth.json", {"tokens": {"access_token": SECRETS[2]}}, "https://auth.openai.com/oauth/authorize?state=s"
@@ -26,6 +27,8 @@ def kind():
         return env["CLAUDE_CONFIG_DIR"], ".claude.json", {"oauthAccount": {"accountUuid": "u"}}, "https://claude.com/cai/oauth/authorize?code=true&state=s"
     if env.get("GROK_HOME"):
         return env["GROK_HOME"], "auth.json", {"https://auth.x.ai::c": {"key": SECRETS[2]}}, "https://auth.x.ai/oauth2/authorize?state=s"
+    if env.get("AGY_CLI_DISABLE_AUTO_UPDATE"):
+        return env["HOME"], ".gemini/antigravity-unified-session", None, "https://accounts.google.com/o/oauth2/v2/auth?state=s"
     raise SystemExit("not an agent that signs in")
 
 
@@ -54,5 +57,5 @@ def run():
     path = os.path.join(folder, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        f.write(json.dumps(left))
+        f.write(json.dumps(left) if left else "")
     sys.exit(0)

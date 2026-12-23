@@ -26,7 +26,7 @@ use crate::catalog::parse_env;
 use crate::catalog::{FieldKey, FieldType};
 use crate::environment::write_secrets;
 use crate::environment::{private_env_value, protect_claude_env, read_secrets};
-use crate::kinds::AgentKind;
+use crate::kinds::{Account, AgentKind};
 use crate::local_config::import_local;
 use crate::local_config::local_source;
 use crate::session_options::mark_defaults;
@@ -442,7 +442,21 @@ impl Agent {
 
 /// `Agents::logged_in`, for what reads the Agents over the kernel alone.
 fn logged_in(k: &Kernel, c: &Agent) -> Option<bool> {
-    c.account_login().map(|login| (login.signed_in)(&k.cfg.layout.agent_config(&c.id)))
+    c.account_login().map(|login| match login.account {
+        Account::Own(signed_in) => signed_in(&k.cfg.layout.agent_config(&c.id)),
+        Account::Shared { .. } => mac_signed_in(k, c.kind),
+    })
+}
+
+/// Whether the one account agents of `kind` have on this Mac (`Account::Shared`) is signed in: by the
+/// person's own agent, or through Janus.
+fn mac_signed_in(k: &Kernel, kind: AgentKind) -> bool {
+    match kind.profile().account_login.as_ref().map(|l| &l.account) {
+        Some(Account::Shared { marker, .. }) => {
+            k.cfg.host_home.join(marker).is_file() || k.cfg.layout.shared_sign_in(kind.as_str()).is_file()
+        }
+        Some(Account::Own(_)) | None => false,
+    }
 }
 
 /// Saving or changing an agent, one at a time: a new agent's id is chosen and written before the next save
@@ -553,6 +567,27 @@ impl Agents {
     /// agent that does not log in through Janus.
     pub fn logged_in(&self, c: &Agent) -> Option<bool> {
         logged_in(&self.k, c)
+    }
+
+    /// Whether the one account agents of `kind` have on this Mac is signed in; false for a kind whose
+    /// agents each have their own.
+    pub fn mac_signed_in(&self, kind: AgentKind) -> bool {
+        mac_signed_in(&self.k, kind)
+    }
+
+    /// Agent `id` signed this Mac in to the account its kind shares: put it on record, and give the
+    /// other agents on that account, whose quota is another's from now on.
+    pub fn signed_mac_in(&self, id: &str, kind: AgentKind) -> Result<Vec<String>> {
+        let record = self.k.cfg.layout.shared_sign_in(kind.as_str());
+        std::fs::create_dir_all(record.parent().context("no folder")?)?;
+        std::fs::write(&record, b"")?;
+        let others = self.k.db.list::<Agent>()?.into_iter();
+        let others = others.filter(|a| a.kind == kind && a.id != id && kind.profile().shares_account(a.auth));
+        let ids: Vec<String> = others.map(|a| a.id).collect();
+        for other in &ids {
+            self.forget_quota(other)?;
+        }
+        Ok(ids)
     }
 
     pub fn redact(&self, id: &str, text: &str) -> String {

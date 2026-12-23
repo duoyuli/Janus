@@ -1,8 +1,8 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
 use super::{
-    AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
-    Kept, NativeWait, Profile, RecordLayout, RecordLine, Records, Retrying,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp,
+    InstructionChannel, Kept, NativeWait, Profile, RecordLayout, RecordLine, Records, Retrying,
 };
 use crate::agent_records::{UsageRecords, counts, find, of_session};
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -58,7 +58,7 @@ pub(super) static PROFILE: Profile = Profile {
     account_login: Some(AccountLogin {
         auth: AuthMethod::Chatgpt,
         args: &["cli", "login"],
-        signed_in: |config| config.join("auth.json").exists(),
+        account: Account::Own(|config| config.join("auth.json").exists()),
         // It stays when the agent signs in another way, for when it comes back to ChatGPT.
         keeps: |_| Kept::default(),
         pages: &["https://auth.openai.com/oauth/authorize?"],
@@ -171,7 +171,7 @@ impl Driver for Codex {
         vec![("CODEX_CONFIG", provider.to_string()), ("MODEL_PROVIDER", "janus".into())]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _person: &Path) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
         Ok(())
     }
 

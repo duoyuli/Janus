@@ -1,7 +1,7 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
 use super::{
-    AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, Kept,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, Kept,
     NativeWait, Profile, RecordLayout, RecordLine, Records,
 };
 use crate::agent_records::{UsageRecords, counts, find};
@@ -96,7 +96,7 @@ pub(super) static PROFILE: Profile = Profile {
     account_login: Some(AccountLogin {
         auth: AuthMethod::Account,
         args: &["--cli", "auth", "login", "--claudeai"],
-        signed_in,
+        account: Account::Own(signed_in),
         // The tokens, in the keychain or, where that cannot be reached, in a file; and who they are of,
         // in a file it writes anew.
         keeps: |config| Kept {
@@ -157,7 +157,7 @@ impl Driver for Claude {
     }
 
     /// Its custom API is set as environment lines.
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _person: &Path) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
         Ok(())
     }
     /// Janus's own board tools need no approval, and `system` is appended to Claude Code's own
