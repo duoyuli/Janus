@@ -34,7 +34,8 @@
 - **只能看**：`CameFrom::may_comment` 决定能不能把评论和表单发给 Agent，别的设备不能：外壳不显示「评论」和「待发送」，`POST` 返回 403。要放开时只改这一处，并先更新 ADR。
 - **开关**：「设置 › 通用 › 在别的设备上看 Artifact」，默认打开。关掉时，`PUT /api/other-devices` 返回之前监听已经关闭。
 - **端口被占**：Janus 照常启动，原因写在设置和拿链接的地方，下次打开这些地方时再试。
-- **明确接受**：流量是 HTTP 明文，局域网里能抓包的人看得到页面和地址；拿到链接的人能看这个 Artifact 的每一版，不能单独收回；IPv6 地址可能从公网连得到，这时只靠钥匙；用户在 macOS 防火墙里拒绝后，Janus 看不出来别的设备连不上。
+- **macOS 防火墙**：第一次监听时系统可能询问是否允许传入连接。被拦时 Janus 用系统自带的 `socketfilterfw` 读出来，写明去哪里放行；只读，不改防火墙的设置。
+- **明确接受**：流量是 HTTP 明文，局域网里能抓包的人看得到页面和地址；拿到链接的人能看这个 Artifact 的每一版，不能单独收回；IPv6 地址可能从公网连得到，这时只靠钥匙。
 
 反例在 `backend/src/tests/flow/artifacts.rs` 的 `other_devices_view_an_artifact_and_reach_nothing_else`。
 

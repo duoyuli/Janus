@@ -40,8 +40,8 @@ pub(super) async fn setting(State(app): State<Arc<App>>, Wording(l): Wording) ->
         reach.problem
     } else {
         l.pick(
-            "连着同一个网络或你的 Tailscale 的手机和电脑，有链接就能看 Artifact 页面，不用登录，不能评论",
-            "Phones and computers on the same network or your Tailscale can view an Artifact page with its link. No sign-in, no comments",
+            "同一网络或 Tailscale 里的手机和电脑，打开链接就能看，不用登录，不能评论",
+            "Phones and computers on the same network or your Tailscale can view it with a link. No sign-in, no comments",
         )
         .to_string()
     };

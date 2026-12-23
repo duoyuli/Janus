@@ -1,5 +1,5 @@
 //! The addresses other devices reach this Mac at, read anew each time they are asked for, so a new
-//! Wi-Fi or a tailnet that came up shows at once.
+//! Wi-Fi or a tailnet that came up shows at once; and whether this Mac's firewall lets them.
 
 use janus_base::lang::Lang;
 use nix::net::if_::InterfaceFlags;
@@ -122,13 +122,35 @@ pub async fn addresses() -> Vec<Address> {
     out
 }
 
+/// What the system's own program `args` prints, given a second.
+async fn asked(args: &[&str]) -> Option<String> {
+    let mut ask = tokio::process::Command::new(args[0]);
+    ask.args(&args[1..]).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    let said = tokio::time::timeout(Duration::from_secs(1), ask.output()).await.ok()?.ok()?;
+    Some(String::from_utf8_lossy(&said.stdout).into_owned())
+}
+
+/// Whether macOS's firewall keeps every connection from the network from this program: the person
+/// once answered no when it asked, or has it let nothing in. What cannot be read is no.
+pub async fn firewall_blocks_janus() -> bool {
+    const FIREWALL: &str = "/usr/libexec/ApplicationFirewall/socketfilterfw";
+    let Ok(janus) = std::env::current_exe().and_then(std::fs::canonicalize) else { return false };
+    let said = async |args: &[&str]| asked(&[&[FIREWALL], args].concat()).await.unwrap_or_default();
+    let on = said(&["--getglobalstate"]).await;
+    let all = said(&["--getblockall"]).await;
+    let app = said(&["--getappblocked", &janus.to_string_lossy()]).await;
+    blocks(&on, &all, &app)
+}
+
+/// The three answers of `socketfilterfw`: whether it is on, blocks everything, and blocks the program.
+fn blocks(on: &str, all: &str, app: &str) -> bool {
+    on.contains("is enabled") && (all.contains("set to enabled") || app.trim_end().ends_with("is blocked."))
+}
+
 /// The name this Mac has on the tailnet (`my-mac.tail1234.ts.net`), as the system resolves `ip`:
 /// Tailscale answers for its own addresses where its names are in use.
 async fn tailnet_name(ip: IpAddr) -> Option<String> {
-    let mut ask = tokio::process::Command::new("/usr/bin/dscacheutil");
-    ask.args(["-q", "host", "-a", "ip_address", &ip.to_string()]).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    let said = tokio::time::timeout(Duration::from_secs(1), ask.output()).await.ok()?.ok()?;
-    name_in(&String::from_utf8_lossy(&said.stdout))
+    name_in(&asked(&["/usr/bin/dscacheutil", "-q", "host", "-a", "ip_address", &ip.to_string()]).await?)
 }
 
 /// The tailnet name in what `dscacheutil` printed (`name: my-mac.tail1234.ts.net`).
@@ -181,6 +203,18 @@ mod tests {
         assert_eq!(links(&[("lo0", "127.0.0.1"), ("en0", "169.254.3.4")]), [], "not on any network");
         // An address of the carrier's on Wi-Fi is in Tailscale's range without being on a tailnet.
         assert_eq!(links(&[("en0", "100.64.0.9")]), [(Network::Lan, "100.64.0.9".to_string())]);
+    }
+
+    /// As macOS 27 words them; anything else is not taken for a block.
+    #[test]
+    fn the_firewall_blocks_janus_only_when_it_says_so() {
+        let (on, off) = ("Firewall is enabled. (State = 1)\n", "Firewall is disabled. (State = 0)\n");
+        let (some, all) =
+            ("Firewall has block all state set to disabled.\n", "Firewall has block all state set to enabled.\n");
+        let blocked = "Incoming connection to /Applications/Janus.app/Contents/MacOS/janus-server is blocked.\n";
+        let permitted = "Incoming connection to /Applications/Janus.app/Contents/MacOS/janus-server is permitted.\n";
+        assert!(blocks(on, some, blocked) && blocks(on, all, permitted));
+        assert!(!blocks(on, some, permitted) && !blocks(off, all, blocked) && !blocks("", "", ""));
     }
 
     #[test]

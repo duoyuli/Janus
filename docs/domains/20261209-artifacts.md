@@ -102,7 +102,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 
 手机和别的电脑连得到这台 Mac 时，用浏览器打开链接就能看 Artifact，不配对、不登录，只能看。为什么这样定、哪些东西够不到，见[安全边界：别的设备](../operations/20261206-security_network.md#other_devices)。
 
-- **拿链接**：对话和交付里的卡片上，手机图标列出最新一版的链接；外壳上方的「在别的设备上打开」列出正在看的这一版的。每个网络一行，写着「局域网」「Tailscale」或「VPN」和地址，点「复制链接」复制。没有链接时写明原因：没连网络、端口被占，或在设置里关掉了。链接只在这台 Mac 上拿得到，文字由服务端给（`backend/src/api/other_devices.rs` 的 `links`）。
+- **拿链接**：对话和交付里的卡片上，手机图标列出最新一版的链接；外壳上方的「在别的设备上打开」列出正在看的这一版的。每个网络一行，写着「局域网」「Tailscale」或「VPN」和地址，点「复制链接」复制。没有链接时写明原因：没连网络、端口被占、被 macOS 的防火墙拦下，或在设置里关掉了。链接只在这台 Mac 上拿得到，文字由服务端给（`backend/src/api/other_devices.rs` 的 `links`）。
 - **有哪些地址**：每次打开列表时现查（`backend/crates/janus-access/src/addresses.rs`）。列 Wi-Fi 和网线（`en*`）、Tailscale 和其他 VPN（`utun*`、`feth*`）的 IPv4 地址，一个网络只有 IPv6 时列一个 IPv6 地址；Tailscale 给这台 Mac 起了名字（`….ts.net`）时，名字排在它的 IP 前面。虚拟机和网络共享的网卡（`bridge*`）连得到，但不列。
 - **链接多久有效**：重启 Janus 后照样能用。这台 Mac 的局域网 IP 变了，旧链接就打不开，要重新复制；Tailscale 的名字和 IP 不变。
 - **页面上**：能切换版本，页面里能点，`janus.save` 存在那台设备的浏览器里。没有「评论」和「待发送」，底部写着要评论就去装着 Janus 的 Mac 上打开；页面里的表单提交时，那一行改为说明表单没有发出去。

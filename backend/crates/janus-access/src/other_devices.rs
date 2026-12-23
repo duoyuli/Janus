@@ -6,7 +6,7 @@
 //! reaches the first listener, and a link differs from this Mac's own by its host alone. Every
 //! address means that a new Wi-Fi, or a tailnet that comes up later, needs nothing done here.
 
-use crate::addresses::{Address, addresses};
+use crate::addresses::{Address, addresses, firewall_blocks_janus};
 use anyhow::Result;
 use axum::Router;
 use janus_base::lang::Lang;
@@ -146,6 +146,15 @@ impl OtherDevices {
         };
         let (port, addresses, problem) = match listening {
             Err(problem) => (self.cfg.port, vec![], problem),
+            // A listener kept to one address (the tests' loopback one) is not the network's.
+            Ok(port) if self.cfg.host.is_none() && firewall_blocks_janus().await => {
+                let problem = tr!(
+                    l,
+                    "macOS 的防火墙拦下了 Janus，别的设备连不上。到「系统设置 › 网络 › 防火墙 › 选项」，把 janus-server 改成允许传入连接，再回到这里。",
+                    "The macOS firewall is blocking Janus, so other devices can't connect. In System Settings › Network › Firewall › Options, let janus-server accept incoming connections, then come back here."
+                );
+                (port, vec![], problem)
+            }
             Ok(port) => {
                 let found = addresses().await;
                 let problem = if found.is_empty() {
