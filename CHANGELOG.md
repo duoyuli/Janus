@@ -4,6 +4,32 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.23.6
+
+- 改进：Antigravity 改文件、运行命令时，默认不再停下来问你。以前没给它选过权限的，升级后都是这样，已有的对话、任务和值班也一样，和 Codex、Claude Code 的默认一致。想让它先问：在「设置 › 数字员工和团队」里点开这位数字员工，把「由谁来做」下面的「Skip permissions」换成 Default、Accept edits 或 Auto，从新开的会话起生效；直接和 Antigravity 聊时，在新对话的输入框里选。以前选过这三种之一的，照你选的来。
+- 新功能：看得到 Claude Code 和 Codex 的额度用了多少。用订阅登录时，「设置 › Agent」里这个 Agent 的「额度」一栏列出 5 小时、每周等每个窗口用了多少、什么时候重置，以及这是什么时候读到的。每次打开会话时更新，也可以点「检查」来更新。用 API Key 的账号没有这一栏。
+- 新功能：Grok 的数字员工可以选权限了。可以先问你（Ask）、自己审查拿不准的才问（Auto-review），或者直接执行（Always-approve）。默认仍是直接执行，已有的数字员工不变；改了以后从新开的会话起生效。
+- 新功能：Grok 用了多少 token、花了多少钱，现在计入用量。
+- 新功能：Codex 请求模型失败、自己在重试时，会话里写明正在重试和原因。接上以后不再显示。
+- 新功能：Antigravity 做事时列的步骤，显示成输入框上方的计划。跳过和失败的步骤也写出来。
+- 改进：OpenCode 不再能当负责人，仍然可以做协作者、对话和值班。它调用工具的方式让 Janus 看不出负责人在做什么，会误报原地打转。能当负责人的是 Codex、Claude Code 和 Grok；选了当不了的 Agent 时，提示会写明可以换成哪几种。
+- 改进：额度用完、问你换成谁的卡片上，会写出什么时候重置。Agent 给了时间才有，帮你决定是等还是换。
+- 改进：OpenCode、Antigravity 和 Grok 的值班换了模型或推理强度后，接着原来的会话做。以前要从头开始。
+- 改进：Grok 当负责人时，等协作者期间少用很多 token。以前每 50 秒醒来一次，现在一次最多等 30 分钟；你发消息，它照样马上停止等待。
+- 修复：Antigravity 的账号需要验证时，会告诉你原因和去哪里处理。以前把那句提示当成了它的回复。
+
+- Improved: Antigravity no longer stops to ask before it changes files or runs commands, by default. This applies wherever you never chose a permission for it, including the chats, tasks and Loops you already have, and matches the defaults of Codex and Claude Code. To be asked first, open the digital employee in Settings › People & Teams and, under Agent & Model, change "Skip permissions" to Default, Accept edits or Auto; it applies to new sessions. When you chat with Antigravity directly, choose it in the message box of a new chat. If you had chosen one of those three, your choice stays.
+- New: see how much of your Claude Code or Codex quota is used. If you sign in with a subscription, the agent's Quota row in Settings › Agents lists how much of each window (5 hours, weekly and so on) is used, when it resets, and when the numbers were read. It updates whenever a session opens, or when you check the agent. Accounts that use an API key don't have this row.
+- New: choose what a digital employee on Grok may do. It can ask you first (Ask), review its own actions and ask only when unsure (Auto-review), or act right away (Always-approve). Acting right away is still the default, and existing employees stay as they are; a change applies to new sessions.
+- New: the tokens Grok uses, and what they cost, now count in your usage.
+- New: when a model request fails and Codex is trying it again, the session says so and why. The line goes away once it gets through.
+- New: the steps Antigravity lists as it works show as a plan above the message box. Steps it skipped or failed are shown too.
+- Improved: OpenCode can no longer lead a team; it still works as a collaborator, in chats and on Loops. The way it calls tools kept Janus from seeing what a lead was doing, so it could be wrongly reported as going in circles. Codex, Claude Code and Grok can lead, and if you pick an agent that can't, the message says which ones can.
+- Improved: when an agent runs out of quota and Janus asks who should take over, the card says when the quota resets. It does so if the agent gave a time, so you can decide whether to wait or switch.
+- Improved: after you change the model or reasoning effort of a Loop on OpenCode, Antigravity or Grok, it goes on in the same session. It used to start over.
+- Improved: a Grok lead uses far fewer tokens while it waits for collaborators. It used to wake every 50 seconds and now waits up to 30 minutes at a time; a message from you still ends the wait at once.
+- Fixed: when an Antigravity account needs to be verified, Janus tells you why and where to do it. It used to show the notice as a reply.
+
 ## 2026.12.23.5
 
 - 修复：Claude Code 当负责人时，交付之后你再让它做事，它会等协作者做完、看过结果再交付。以前它派完活就结束这一轮，还没看到结果就算交付了。
@@ -162,20 +188,12 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Development: Show in Finder, opening the logs or the release page, and opening a file in Preview or Obsidian now all go through one exit in the app, so the end-to-end driver records them instead of bringing up Finder or the browser; the document and review windows are held by the app's services instead of global variables.
 - Nothing you can see or do changes in this version.
 
-## 2026.12.20.2
-
-- 新功能：对话和任务可以自己起名字了。在侧栏的对话上，或团队页「待处理」和历史里的任务上点右键，选「重命名」，名字就地变成输入框：按回车或点别处保存，按 Esc 取消。名字不能为空，最多 100 个字。改了名的对话不会再被第一条消息或撤回消息改回自动的标题；任务改名只改列表和任务页上的名字，目标不变，也不会打扰负责人。值班和团队记忆的整理不能改名。
-- 开发：Mac 应用按层拆成 `JanusBase`、`JanusWire`、`JanusPlatform`、`JanusDesign` 和 `JanusKit` 几个模块，由编译器守住依赖方向，端到端测试的驱动改为通过接缝接入；用户看到的功能不变。
-
-- New: you can name chats and tasks yourself. Right-click a chat in the sidebar, or a task under Pending or in the history on a team's page, and choose Rename; the name turns into a text field in place: Return or a click elsewhere saves it, Esc cancels. A name can't be empty or longer than 100 characters. A renamed chat keeps its name: its first message, or taking a message back, no longer puts the automatic title back. Renaming a task changes only the name shown in the lists and on its page; the goal stays the same and the lead isn't disturbed. Loops and team memory consolidations can't be renamed.
-- Development: the Mac app is split by layer into the modules `JanusBase`, `JanusWire`, `JanusPlatform`, `JanusDesign` and `JanusKit`, so the compiler keeps their dependencies pointing one way, and the end-to-end driver now plugs in through seams; nothing changes in what you see.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.20.1 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.20.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
-- **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。
+- **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。对话和任务都能自己起名字。
 - **值班**：按时间表或它自己约的时间醒来看一遍，发现要改的派成任务，拿不准的问你。
 - **收件箱**：审批、提问、交付和被耽搁的任务都汇总到一处，可以就地回答、推迟或忽略。
 - **数字员工**：默认带一支产品研发团队，也能自己建；指令、头像和历史版本都能改，用 Markdown 文件导入导出。招聘顾问按你的要求提议新人，也能调整已有的人。
@@ -187,10 +205,10 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.20.1 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.20.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
-- **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it.
+- **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it. Chats and tasks can be renamed.
 - **Loops**: wakes on a schedule, or when it chose to, takes a look, hands out what needs changing as tasks and asks you when unsure.
 - **Inbox**: approvals, questions, deliveries and tasks held up, all in one place, to answer there, snooze or ignore.
 - **Digital employees**: a product team comes with Janus and you can add your own; instructions, avatars and past versions can be edited, and employees go in and out as Markdown files. The recruiter proposes new people to your brief and adjusts the ones you have.
