@@ -210,7 +210,7 @@ Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己�
 2. 会话控制项：对成员 `session` 中的每个值（数字员工的选择，加上数字员工没有选择时 Codex 的 Full access 或 Claude Code 的 Bypass permissions，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)），按控制项的来源调用 `session/set_config_option`（`configId` + `value`）或 `session/set_mode`（`modeId`）。
 3. Plan 模式：开启着的 Plan 控制项设为关闭值（布尔为 `false`，Codex 的下拉为 `off`）；当前值为 `plan` 的下拉控制项改为第一个其他选项。规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。
 
-用 `session/load` 恢复的会话也走这几步，前提是 Agent 在 `session/load` 的返回里给出 `configOptions`：给了才知道现在是什么、能切成什么。核实过 Claude Code、Codex、Pi 的适配器和 OpenCode（2.6.7，换完下一轮确实用新模型）会给，记在各类型的 `Profile.loads_with_options`；Antigravity 和 Grok 没有核实，按不给处理。[值班](../domains/20261121-loops.md#watcher_settings)的人换了模型时，据此决定接着原来的会话还是新开。选择改回「默认」（空值）时没有要切的值，会话留在原来的模型上，所以值班这时也新开。
+用 `session/load` 恢复的会话也走这几步，前提是 Agent 在 `session/load` 的返回里给出 `configOptions`：给了才知道现在是什么、能切成什么。核实过 Claude Code、Codex、Pi 的适配器，以及 OpenCode（2.6.7）和 Antigravity（1.6.3）会给，后两家换完以后下一轮确实用新的，记在各类型的 `Profile.loads_with_options`；Grok 没有核实，按不给处理。Antigravity 恢复的会话不记得上次选的模型和强度，返回的是默认值，所以每次恢复都要重新切。[值班](../domains/20261121-loops.md#watcher_settings)的人换了模型时，据此决定接着原来的会话还是新开。选择改回「默认」（空值）时没有要切的值，会话留在原来的模型上，所以值班这时也新开。
 
 实际生效的设置记录在 `data.config` 中：主会话（负责人、对话、值班、整理）在打开时的 `member.status`，协作者在 `attempt.started`。
 

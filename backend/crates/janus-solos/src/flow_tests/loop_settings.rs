@@ -27,15 +27,35 @@ impl Scene {
 
     /// The same, watched on Agent `agent`.
     async fn on(name: &str, agent: &str) -> Scene {
+        let h = Scene::set(name, agent);
+        let (id, solo) = new_loop(&h.solos, "看看 CI", Value::Null, true).await;
+        Scene::woke(h, id, solo).await
+    }
+
+    /// The same, `lead` on `agent` watching for themself: for a kind that leads no team.
+    async fn alone(name: &str, agent: &str) -> Scene {
+        let h = Scene::set(name, agent);
+        let who = json!({ "employee": "lead" });
+        let input = json!({ "prompt": "看看 CI", "by": who, "to": who, "schedule": null, "wakeNow": true });
+        let view = h.solos.create_loop("ws", janus_base::testkit::input(input)).await.unwrap();
+        let id = |key: &str| view[key].as_str().unwrap().to_string();
+        Scene::woke(h, id("id"), id("solo")).await
+    }
+
+    /// `lead` on Agent `agent`, with the others to go to.
+    fn set(name: &str, agent: &str) -> Harness {
         let h = harness(name, &[("lead", false)], json!({}));
         std::fs::write(h.dir.join("fake/models"), "").unwrap();
-        account(&h, "other", "claude");
-        account(&h, "cx", "codex");
-        for kind in ["opencode", "antigravity", "grok"] {
-            account(&h, kind, kind);
+        for (id, kind) in
+            [("other", "claude"), ("cx", "codex"), ("opencode", "opencode"), ("antigravity", "antigravity")]
+        {
+            account(&h, id, kind);
         }
         save(&h, |e| e.agent = agent.into());
-        let (id, solo) = new_loop(&h.solos, "看看 CI", Value::Null, true).await;
+        h
+    }
+
+    async fn woke(h: Harness, id: String, solo: String) -> Scene {
         let s = Scene { h, id, solo };
         s.slept(1).await;
         s
@@ -204,8 +224,8 @@ async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
 /// kind of Agent whose `session/load` was seen to answer with the options (`Profile.loads_with_options`).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loaded_session_goes_on_with_another_model() {
-    for kind in ["opencode"] {
-        let s = Scene::on(&format!("loop-settings-load-{kind}"), kind).await;
+    for kind in ["opencode", "antigravity"] {
+        let s = Scene::alone(&format!("loop-settings-load-{kind}"), kind).await;
         let first = s.opened()[0].0.clone();
         s.lose_session().await;
         save(&s.h, |e| (e.model, e.effort) = ("deep".into(), "low".into()));

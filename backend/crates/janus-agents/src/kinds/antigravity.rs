@@ -87,7 +87,9 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     trusts_workspaces: false,
     loads_elsewhere: false,
-    loads_with_options: false,
+    // agy 1.6.3: a session a new process loads answers with its model, effort and mode, each back at
+    // its default, and its next turn runs on what it is switched to.
+    loads_with_options: true,
     loads_new_skills: false,
     loads_new_servers: false,
     http_mcp: HttpMcp::Declared,
