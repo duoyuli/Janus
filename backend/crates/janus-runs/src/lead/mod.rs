@@ -882,9 +882,14 @@ impl Runs {
         };
         if waiting || answering || self.delivers_again(run) || goal_turn {
             let report = self.lead_report(run, text);
+            // The turn's end goes on record before a scheduler at work can deliver its report.
+            let on_record = run.hub.driving.active();
             if waiting && !answering && !goal_turn && LeadReport::of(&report).headline.is_empty() {
                 self.lead_turn_idle(run);
             } else {
+                if on_record {
+                    self.lead_report_ready(run);
+                }
                 run.hub.st.lock().unwrap().lead_ready(report);
             }
             run.wake.notify_one();
@@ -894,13 +899,25 @@ impl Runs {
                 let delivered = self.deliver_once_sound(run);
                 match (self.me.upgrade(), self.run(&run.hub.id)) {
                     (Some(runs), Some(run)) if delivered => runs.driver_ended(&run, Ok(())),
-                    (Some(runs), Some(run)) => runs.launch(run, Phase::Execute),
+                    (Some(runs), Some(run)) => {
+                        if !on_record {
+                            self.lead_report_ready(&run);
+                        }
+                        runs.launch(run, Phase::Execute)
+                    }
                     _ => run.hub.driving.set(false),
                 }
             }
         } else if !run.hub.driving.active() {
             self.lead_turn_idle(run);
         }
+    }
+
+    /// The lead's turn is over with a report that something still comes before (its collaborators,
+    /// a critique): on record, or the run would show the lead at work until it is delivered. A
+    /// report delivered at once needs no word: `run.delivered` ends the turn.
+    fn lead_report_ready(&self, run: &Run) {
+        self.sessions.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::ReportReady, 0));
     }
 
     /// The lead's turn is over and it waits for the person's next message: out of its turn before

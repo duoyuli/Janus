@@ -62,6 +62,8 @@ wire_enum! {
         /// A chat's session is open and the person writes first.
         SessionOpen = "session_open",
         GoalDone = "goal_done",
+        /// A later turn of the lead's ended with a report for Janus to deliver.
+        ReportReady = "report_ready",
         TurnOver = "turn_over",
         /// The turn is over while the person has taken over the session.
         TurnOverTakenOver = "turn_over_taken_over",
@@ -92,6 +94,9 @@ impl StatusNote {
             }
             StatusNote::GoalDone => {
                 lang.pick("目标已完成，可以继续对话或设置新的目标", "Goal done: keep talking or set a new goal").into()
+            }
+            StatusNote::ReportReady => {
+                lang.pick("这一轮已结束，正在准备交付", "This turn is over; preparing the delivery").into()
             }
             StatusNote::TurnOver => {
                 lang.pick("这一轮已结束，等待你的消息", "This turn is over, waiting for your message").into()
