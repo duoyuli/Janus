@@ -116,6 +116,7 @@ impl Runs {
             self.critique_subtasks(run);
             let cap = self.cfg.attempt_slots();
             let now = std::time::Instant::now();
+            let deciding = run.delivering.lock().unwrap();
             let (starts, blocked, unblocked, outcome, next_due) = {
                 let mut st = run.hub.st.lock().unwrap();
                 let ids = |which: &dyn Fn(&Subtask) -> bool| -> HashSet<String> {
@@ -288,6 +289,7 @@ impl Runs {
                     }
                 }
             }
+            drop(deciding);
             self.sessions.watchdog(run);
             let nap = next_due.map_or(Duration::from_secs(2), |at| {
                 at.saturating_duration_since(std::time::Instant::now()).min(Duration::from_secs(2))

@@ -94,8 +94,9 @@ pub trait Conversant: Holder + Send + Sync + 'static {
     fn held_between_turns(&self) -> bool;
 
     /// The person let go of a session they had taken over between its turns, with nothing said:
-    /// it waits again as it did before.
-    fn let_go_between_turns(&self);
+    /// `true` when it is still the one to see to what came meanwhile (`queued`), which goes in as
+    /// its next turn; otherwise it waits again as it did before.
+    fn let_go_between_turns(&self, queued: bool) -> bool;
 
     /// Nothing more goes in after the turn that ended with `text` (`goal_turn`: it belonged to a
     /// `/goal`): the holder settles it before the session waits for the next message.
@@ -560,7 +561,10 @@ impl Sessions {
                             return Ok(next);
                         }
                         ctl.next_turn(h);
-                        h.let_go_between_turns();
+                        if h.let_go_between_turns(ctl.has_queued()) {
+                            let why = |n| format!("你放开了会话，把排队的 {n} 条消息发给 {}", ctx.member);
+                            return Ok(Some(self.take_queued(h, ctl, ctx, why).into_text()));
+                        }
                         h.off_turn();
                     }
                     Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::HandBack | Steer::Redirect(_)) => {}

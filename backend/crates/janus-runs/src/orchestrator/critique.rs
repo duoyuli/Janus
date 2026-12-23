@@ -13,6 +13,7 @@ use janus_model::run::critique::{Critique, Critiques, Scope, Step, Summary};
 use janus_model::run::issues::Issue;
 use janus_model::run::subtasks::{MAX_ATTEMPTS, owns_clashes};
 use janus_model::run::traces::Actor as Editor;
+use janus_model::session::delivery::PromptChannel;
 
 /// What a subtask of the round leaves undone, as the board has it.
 enum Undone {
@@ -616,7 +617,8 @@ impl Run {
 
 /// The person ended the lead's last turn of the round: took it over, or stopped it to deliver what
 /// it has. Their call, so Janus tells the lead nothing before delivering, and has nobody critique it.
-/// A lead that went on in a new session since is in nobody's hands (`Runs::lead_goal`).
+/// A lead that went on in a new session since is in nobody's hands (`Runs::lead_goal`). One they
+/// took over between its turns and let go without a turn is as it was before: they ended none.
 fn ended_by_person(events: &[Event]) -> bool {
     let anew = |e: &Event| {
         e.kind() == EventKind::MemberStatus
@@ -624,16 +626,27 @@ fn ended_by_person(events: &[Event]) -> bool {
             && e.data.as_ref().is_some_and(|d| d["note"] == json!(StatusNote::GoalReopened))
     };
     let from = events.iter().rposition(anew).map_or(0, |i| i + 1);
-    events[from..]
-        .iter()
-        .rfind(|e| {
-            matches!(
-                e.kind(),
-                EventKind::SessionTakenOver | EventKind::SessionHandedBack | EventKind::SessionInterrupted
-            ) && e.subtask.is_none()
-                && e.to() == Some(Actor::Lead)
-        })
-        .is_some_and(|e| e.kind() != EventKind::SessionHandedBack)
+    let starts_turn = |e: &Event| {
+        let channel = e.data.as_ref().and_then(PromptChannel::of);
+        channel.is_some_and(|c| c != PromptChannel::Board && !c.in_system_layer())
+    };
+    let mut ended = false;
+    // Held since between two turns, with none run since: what `ended` was before.
+    let mut looked_in = None;
+    for e in events[from..].iter().filter(|e| e.subtask.is_none() && e.to() == Some(Actor::Lead)) {
+        match e.kind() {
+            EventKind::SessionTakenOver => {
+                let between = e.data.as_ref().is_some_and(|d| d["betweenTurns"] == true);
+                looked_in = between.then_some(ended);
+                ended = true;
+            }
+            EventKind::SessionPrompt if starts_turn(e) => looked_in = None,
+            EventKind::SessionInterrupted => ended = looked_in.take().unwrap_or(true),
+            EventKind::SessionHandedBack => (ended, looked_in) = (false, None),
+            _ => {}
+        }
+    }
+    ended
 }
 
 #[cfg(test)]
@@ -664,6 +677,21 @@ mod tests {
         assert!(!ended_by_person(&log.events));
         log.add(lead("session.taken_over"));
         assert!(ended_by_person(&log.events), "taken over again");
+        // Taken over between its turns and let go: no turn of its was ended, unless one ran since.
+        let between = || lead("session.taken_over").data(json!({ "betweenTurns": true }));
+        let mut log = Log::default();
+        log.add(between());
+        assert!(ended_by_person(&log.events), "held");
+        log.add(ev("session.prompt").actor("janus").to("lead").data(json!({ "channel": "board" })));
+        log.add(lead("session.interrupted"));
+        assert!(!ended_by_person(&log.events), "let go as it was");
+        log.add(between());
+        log.add(ev("session.prompt").actor("janus").to("lead").data(json!({ "channel": "followup" })));
+        log.add(lead("session.interrupted"));
+        assert!(ended_by_person(&log.events), "its answer to them ended with what it has");
+        log.add(between());
+        log.add(lead("session.interrupted"));
+        assert!(ended_by_person(&log.events), "the turn they ended before stays ended");
         let mut log = Log::default();
         log.add(ev("session.taken_over").actor("user").to("m1").subtask("T1"));
         assert!(!ended_by_person(&log.events), "a collaborator's session is not the lead's");

@@ -4,6 +4,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_session::converse::Conversant;
 
 fn deliveries(h: &Harness, run: &str) -> usize {
     events(&h.runs, run).iter().filter(|e| e.kind.as_str() == "run.delivered").count()
@@ -282,6 +283,68 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     wait_until(&h.runs, &run, "the question handed to the person", |e| subtask_event(e, "question.escalated", "T2"))
         .await;
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The person takes the lead over while the scheduler delivers: the takeover waits for the
+/// delivery, and finds the run delivered instead of holding a lead whose run is handed over anyway.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivery_going_on_is_not_overtaken_by_a_takeover() {
+    let h = harness("deliver-takeover", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = delivered_run(&h).await;
+    let r = h.runs.run(&run).unwrap();
+    r.hub.driving.idle().await;
+    // The scheduler has just decided to deliver.
+    assert!(r.hub.driving.claim());
+    r.hub.st.lock().unwrap().status = RecordStatus::Running;
+    let held = {
+        let deciding = r.delivering.lock().unwrap();
+        let taking = std::thread::spawn({
+            let r = r.clone();
+            move || r.held_between_turns()
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!taking.is_finished(), "waits for the delivery");
+        r.hub.st.lock().unwrap().status = RecordStatus::Delivered;
+        drop(deciding);
+        taking.join().unwrap()
+    };
+    assert!(!held && !r.hub.st.lock().unwrap().main.in_turn());
+    r.hub.driving.set(false);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Handed back in a later round, the lead hears what came to the board since the last delivery, not
+/// what that delivery already brought together.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_handed_back_hears_nothing_from_before_the_last_delivery() {
+    let script = json!({ "T1": ["hold:t1-go"], "T2": ["hold:t2-go"] });
+    let h = harness("deliver-handed-back", &[("lead", false), ("m1", true)], script);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    finish_lead(&h);
+    lead_idle(&h.runs, &run).await;
+    release(&h, "t1-go", "");
+    wait_delivered(&h.runs, &run).await;
+    let r = h.runs.run(&run).unwrap();
+    r.hub.driving.idle().await;
+    let (text, err) =
+        tool(&h.runs, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "T2 at work", |e| subtask_event(e, "attempt.started", "T2")).await;
+    act(&h, &run, json!({ "type": "takeOver", "member": "lead" }));
+    wait_until(&h.runs, &run, "taken over", |e| has(e, "session.taken_over")).await;
+    release(&h, "t2-go", "");
+    wait_until(&h.runs, &run, "T2 done", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    act(&h, &run, json!({ "type": "handBack", "member": "lead" }));
+    let back = |e: &[Event]| {
+        let prompts = data_of(e, "session.prompt").into_iter();
+        prompts.filter_map(|d| d["prompt"].as_str().map(str::to_owned)).find(|p| p.starts_with("人工介入结束"))
+    };
+    wait_until(&h.runs, &run, "the lead going on", |e| back(e).is_some()).await;
+    let back = back(&events(&h.runs, &run)).unwrap();
+    let board = back.split("[Janus 看板推送]").nth(1).unwrap_or_else(|| panic!("{back}"));
+    assert!(board.contains("T2") && !board.contains("T1"), "{board}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

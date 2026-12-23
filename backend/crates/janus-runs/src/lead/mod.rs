@@ -412,7 +412,7 @@ impl Runs {
         // A lead that waits in its own way hears of a finished subtask too: nothing else wakes it.
         let rests = run.lead_rests();
         let counts = |e: &Event| needs_lead(e) || (rests && ends_board_wait(e));
-        let Some((text, last)) = self.take_board(run, cursor, waiting, counts) else { return };
+        let Some((text, last)) = self.take_board(run, cursor, cursor, waiting, counts) else { return };
         let id = janus_base::util::new_id("push");
         let sent = if monitors {
             self.write_lead_events(run, &text)
@@ -442,7 +442,6 @@ impl Runs {
     /// The person hands back a lead whose goal had ended: what came to the board since it last
     /// looked, what its subtasks came to included. It no longer reads the board by itself then,
     /// and nothing was pushed for a finished subtask while they held it.
-    // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub(crate) fn board_missed(&self, run: &Run) -> Option<Msg> {
         let (cursor, sid, waiting) = {
             let st = run.hub.st.lock().unwrap();
@@ -453,26 +452,29 @@ impl Runs {
         };
         // What a delivery already brought together is no news.
         let since = self.last_delivery_seq(&run.hub.id);
-        let (text, _) = self.take_board(run, cursor, waiting, |e| e.seq > since && ends_board_wait(e))?;
+        let (text, _) = self.take_board(run, cursor, since, waiting, ends_board_wait)?;
         self.record_push(run, &sid, &text, false);
         Some(Msg { id: janus_base::util::new_id("push"), text, from: Sender::Janus })
     }
 
     /// Everything new on the board after `cursor`, where the lead last looked, as one message for
-    /// it, when an entry of it `counts`; it counts as seen up to the seq returned. `waiting`: its
+    /// it, when an entry of it `counts`; of that, what came up to `since` is left out as no news.
+    /// All of it counts as seen, up to the seq returned. `waiting`: its
     /// report waits for the critique.
     fn take_board(
         &self,
         run: &Run,
         cursor: i64,
+        since: i64,
         waiting: bool,
         counts: impl Fn(&Event) -> bool,
     ) -> Option<(String, i64)> {
         let events = janus_base::config::logged(self.k.db.events(&run.hub.id, cursor), "reading the board to push")?;
-        if !events.iter().any(counts) {
+        let news = || events.iter().filter(|e| e.seq > since);
+        if !news().any(counts) {
             return None;
         }
-        let entries: Vec<String> = events.iter().filter_map(|e| board_entry(run, e)).collect();
+        let entries: Vec<String> = news().filter_map(|e| board_entry(run, e)).collect();
         let last = events.last().map(|e| e.seq).unwrap_or(cursor);
         {
             let mut st = run.hub.st.lock().unwrap();
@@ -947,9 +949,10 @@ impl Runs {
         }
     }
 
-    /// The lead's turn is over with a report that something still comes before (its collaborators,
-    /// a critique): on record, or the run would show the lead at work until it is delivered. A
-    /// report delivered at once needs no word: `run.delivered` ends the turn.
+    /// The lead's turn is over with a report left to the scheduler, which something may still come
+    /// before (its collaborators, a critique): on record, or the run would show the lead at work
+    /// until it is delivered. A turn that delivers its report itself needs no word:
+    /// `run.delivered` ends it.
     fn lead_report_ready(&self, run: &Run) {
         self.sessions.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::ReportReady, 0));
     }

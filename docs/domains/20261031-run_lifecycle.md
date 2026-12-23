@@ -251,7 +251,7 @@ Janus 只记下它看得到的事实：子任务的文件改动和工作目录�
 团队交付之前，由没做过这份成果的人找出它哪里不对，做的人改，再换一个新会话核对一次。一次交付最多两轮（`backend/crates/janus-runs/src/orchestrator/critique.rs`、`attempts/critique.rs`）。取舍见 [ADR：交付前有人挑错，最多两轮](../decisions/20261222-critique_until_sound.md)。
 
 - **什么时候挑**：负责人结束了一轮、留下了要交付的报告，也没有子任务在做时（`deliver_once_sound`），成果从上次交付（第一次是任务开始）以来变了，就先挑错。成果是工作目录里的文件和发布过的 Artifact，用一个指纹比较（`janus_base::files::print` 加最后一次 `artifact.published`）：Git 仓库里是 Git 会提交的那些文件，忽略的文件不算；不在 Git 里的目录看路径、大小和修改时间，跳过依赖、缓存和构建产物的目录（`dist`、`build`、`target`），最多看 50,000 个文件；有记录是谁用编辑工具改过的文件，在构建产物的目录里或超出这个数也算。只用命令写进这些目录的看不到。
-- **不挑的时候**：成果没变的一轮（回答问题、只是推送）；用户接管了负责人的这一轮，或停下它、按现在的样子交付（之后交还了，或会话加载不回来、负责人在新会话里接着推进的不算）；负责人的会话加载不回来、也不再重开。后两种改过成果的，交付里写明「这次交付没有人挑错」。对话不挑错。
+- **不挑的时候**：成果没变的一轮（回答问题、只是推送）；用户接管了负责人的这一轮，或停下它、按现在的样子交付（之后交还了，或会话加载不回来、负责人在新会话里接着推进的不算；在两轮之间接管、没让它做什么就以当前结果完成的，没有结束哪一轮，也不算）；负责人的会话加载不回来、也不再重开。后两种改过成果的，交付里写明「这次交付没有人挑错」。对话不挑错。
 - **一轮挑错是一个子任务**：Janus 把它放上看板（`critique.opened`，`SubtaskDef.critique` 带第几轮和范围），id 是 `C1`、`C2`……，由前面几节说的调度、尝试、额度、暂停和恢复照常承担。它没有验收标准，也不算进交付里没做成的子任务。
 - **两种范围**（`Scope`）：整个任务的成果，和负责人用 `orchestrate` 的 `critique: true` 指定的一个子任务的成果。后者在那个子任务完成后就开始，不等交付，它的下游等它结束，见[启动条件](#scheduling)。两种分开数轮数。
 - **每一轮都是新会话，只检查不改**：注入的只有挑错的协作说明（`critic_rules`）和一个工具 [`report_issues`](../interfaces/20261031-board_mcp.md#critic_tools)，没有看板。挑错的人改了文件时，Janus 记一条问题，写出变了的文件。范围是整个任务、在 worktree 里做时，比较挑错前后的文件；这期间负责人也开了一轮、直接在用户的文件夹里做，或范围只是一个子任务时，变化可能是别人改的，只看这个会话自己改过哪些。
@@ -384,7 +384,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 用户通过 `POST /api/runs/{id}/actions` 操作 Run，参数见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_actions)：
 
 - **回答与审批**：`answer`、`approve`、`input`。
-- **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。负责人不在一轮里、任务还在进行时（在等协作者或等交付）也能接管（`Sessions::wait_for_message`）：没有可以打断的一轮，`interrupt` 和 `takeOver` 一样当场接管，记 `session.taken_over`，会话算在一轮里（`Conversant::held_between_turns`）。之后 Janus 不给它发新的一轮，也不挑错、不交付，看板上需要它处理的消息排队，协作者照常做。用户发消息后它答一轮，答完仍由用户接管；交还托管时，它收到交还提示和这期间看板上的消息（见[看板推送](20261031-goal_mode.md#board_push)），任务照常走到交付；以当前结果完成时不开新的一轮，原来的报告照旧等交付。已交付、没有事在进行的负责人只等用户的消息，没有接管。
+- **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。负责人不在一轮里、任务还在进行时（在等协作者或等交付）也能接管（`Sessions::wait_for_message`）：没有可以打断的一轮，`interrupt` 和 `takeOver` 一样当场接管，记 `session.taken_over`，会话算在一轮里（`Conversant::held_between_turns`）。之后 Janus 不给它发新的一轮，也不挑错、不交付，看板上需要它处理的消息排队，协作者照常做。用户发消息后它答一轮，答完仍由用户接管；交还托管时，它收到交还提示和这期间看板上的消息（见[看板推送](20261031-goal_mode.md#board_push)），任务照常走到交付；以当前结果完成时，原来的报告照旧等交付，挑错照常；期间有排队的看板消息、又仍归负责人处理的（报告在等挑错，或 Janus 在等它答复这一轮的事），当场作为下一轮发给它，其余情况不开新的一轮，没人回答的提问转给用户。接管碰上正在交付时，等这次交付有了结果再判断（`Run::delivering`）：已经交付的就不再接管。已交付、没有事在进行的负责人只等用户的消息，没有接管。
 - **改名**：`rename` 给 Run 另起一个标题，目标不变，见[改名](#record_title)。
 - **额度用完**：`quota` 回答一个 Agent 额度用完以后怎样接着做，见[额度用完](#quota)。
 - **改队伍**：`crew` 加人、减人、改分身数，还没开始时可以整支换掉，见[进行中改队伍](#crew_change)。

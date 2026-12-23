@@ -697,6 +697,10 @@ pub struct Run {
     /// Where the critiques of its work stand and what they found, every event folded in as it is
     /// written. Taken after `hub.st` when both are, and never held while an event is written.
     pub critiques: StdMutex<Critiques>,
+    /// Held by the scheduler from deciding that the run is delivered to having delivered it (or
+    /// put what comes first on the board), so the person does not take the lead over in between:
+    /// a lead they hold keeps the delivery waiting. Taken before `hub.st`.
+    pub delivering: StdMutex<()>,
     pub wake: Notify,
     /// Something the lead should hear about reached the board (see `push_board`).
     pub lead_nudge: Notify,
@@ -744,6 +748,7 @@ impl Run {
             goal_images: r.goal_images,
             orchestrating: StdMutex::new(()),
             critiques: StdMutex::default(),
+            delivering: StdMutex::default(),
             wake: Notify::new(),
             lead_nudge: Notify::new(),
             board_wake: Notify::new(),

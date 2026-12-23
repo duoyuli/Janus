@@ -277,7 +277,9 @@ impl Conversant for Solo {
         false
     }
 
-    fn let_go_between_turns(&self) {}
+    fn let_go_between_turns(&self, _queued: bool) -> bool {
+        false
+    }
 
     /// Its reply is the result: nothing to deliver, it waits for the next message.
     fn settled(&self, _text: &str, _goal_turn: bool) {

@@ -185,7 +185,7 @@ impl Sessions {
     }
 
     /// The person takes the session over: it waits for them once its turn ends, or now when it is
-    /// between turns.
+    /// between turns, which the event says (`betweenTurns`): letting go of it then ends no turn.
     pub(crate) fn take_over<H: Holder + ?Sized>(&self, h: &H, ctl: &mut Control, ctx: &Ctx<'_>, in_turn: bool) {
         ctl.set_hold(h, Hold::Person);
         let name = h.hub().member_name(ctx.member);
@@ -193,12 +193,10 @@ impl Sessions {
             true => format!("接管 {name} 的会话：这一轮结束后等你的消息"),
             false => format!("接管 {name} 的会话：现在等你的消息"),
         };
-        self.emit(
-            h,
-            ev(EventKind::SessionTakenOver, Actor::User, text)
-                .scope(ctx.subtask, ctx.attempt)
-                .to(Actor::of(ctx.member)),
-        );
+        let e = ev(EventKind::SessionTakenOver, Actor::User, text)
+            .scope(ctx.subtask, ctx.attempt)
+            .to(Actor::of(ctx.member));
+        self.emit(h, if in_turn { e } else { e.data(json!({ "betweenTurns": true })) });
     }
 
     /// The person holds the session and the turn has ended: wait for them. Their message is the

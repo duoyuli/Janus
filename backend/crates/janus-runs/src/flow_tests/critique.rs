@@ -834,6 +834,56 @@ async fn the_user_may_end_a_critique() {
     over(&h, &run);
 }
 
+/// The person takes the lead over between its turns and lets go again: they ended no turn of its, so
+/// what the team changes afterwards is critiqued as ever.
+#[tokio::test(flavor = "multi_thread")]
+async fn looking_in_on_an_idle_lead_skips_no_critique() {
+    let h = harness("critique-looked-in", THREE, json!({ "T1": ["hold:t1-go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    finish_lead(&h);
+    lead_idle(&h.runs, &run).await;
+    act(&h, &run, json!({ "type": "takeOver", "member": "lead" }));
+    wait_until(&h.runs, &run, "taken over", |e| has(e, "session.taken_over")).await;
+    act(&h, &run, json!({ "type": "finish", "member": "lead" }));
+    wait_until(&h.runs, &run, "let go", |e| has(e, "session.interrupted")).await;
+    std::fs::write(h.runs.run(&run).unwrap().hub.workdir.join("a.txt"), "a\n").unwrap();
+    release(&h, "t1-go", "");
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(count(&events(&h.runs, &run), "critique.opened"), 1);
+    over(&h, &run);
+}
+
+/// A collaborator fixing what a round found asks the lead while the person holds it between its
+/// turns. Let go with what is there, the lead answers: the question is still its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_left_while_the_lead_was_held_reaches_it() {
+    let script = json!({ "T1": ["write:a.txt", "hold:t1-go:ask", "ok"], "C1": ["find:T1 a.txt"] });
+    let h = harness("critique-held-question", THREE, script);
+    std::fs::write(h.dir.join("fake/steer"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_logged(&h, "T1 hold:t1-go:ask").await;
+    lead_idle(&h.runs, &run).await;
+    act(&h, &run, json!({ "type": "takeOver", "member": "lead" }));
+    wait_until(&h.runs, &run, "taken over", |e| has(e, "session.taken_over")).await;
+    release(&h, "t1-go", "");
+    let queued = |e: &[Event]| data_of(e, "message.routed").iter().any(|d| d["delivery"] == "queued");
+    wait_until(&h.runs, &run, "the question waiting for the lead", queued).await;
+    act(&h, &run, json!({ "type": "finish", "member": "lead" }));
+    let followup = |e: &[Event]| {
+        let asked = |d: &Value| d["channel"] == "followup" && d["prompt"].as_str().unwrap().contains("[提问]");
+        data_of(e, "session.prompt").iter().any(asked)
+    };
+    wait_until(&h.runs, &run, "the question in the lead's turn", followup).await;
+    assert!(!has(&events(&h.runs, &run), "question.escalated"), "the lead's to answer");
+    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "按 A" })).await;
+    assert!(!err, "{text}");
+    wait_delivered(&h.runs, &run).await;
+    over(&h, &run);
+}
+
 /// Ending the second round leaves what the first found as it is known to be: changed since, and
 /// confirmed by nobody.
 #[tokio::test(flavor = "multi_thread")]

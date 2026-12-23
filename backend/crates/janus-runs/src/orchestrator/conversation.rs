@@ -164,9 +164,11 @@ impl Conversant for Run {
 
     /// While the run goes on, the scheduler delivers and the board reaches the lead between its
     /// turns: held, it counts as in one, so the delivery waits for the person and what comes to
-    /// the board queues. A lead that is done, or whose run is delivered, starts nothing by itself.
+    /// the board queues. A delivery already going is let finish first (`Run::delivering`). A lead
+    /// that is done, or whose run is delivered, starts nothing by itself.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn held_between_turns(&self) -> bool {
+        let _decided = self.delivering.lock().unwrap();
         let mut st = self.hub.st.lock().unwrap();
         let goes_on = st.status.is_active() && self.hub.driving.active();
         if goes_on {
@@ -175,10 +177,20 @@ impl Conversant for Run {
         goes_on
     }
 
-    /// Its report still waits, as before.
-    fn let_go_between_turns(&self) {
-        let Some(runs) = self.runs() else { return };
-        runs.lead_turn_idle(self);
+    /// Its report still waits, as before. One still on the board (its report waits for the
+    /// critique, or Janus asked it something of its round) answers what queued: nobody else would.
+    fn let_go_between_turns(&self, queued: bool) -> bool {
+        let answers = queued && {
+            let mut st = self.hub.st.lock().unwrap();
+            st.main.set_in_turn(false);
+            let answers = self.lead_on_duty(&st);
+            st.main.set_in_turn(answers);
+            answers
+        };
+        if !answers && let Some(runs) = self.runs() {
+            runs.lead_turn_idle(self);
+        }
+        answers
     }
 
     /// The goal met, or a round after delivery. Nothing is delivered (and so merged) while the
