@@ -40,6 +40,9 @@ mid-turn without answering, as an agent that dies.
 session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…").
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
 it is done is answered "GOAL_DONE" with the lead-go text (the marker alone with a `goal-check-bare` file), and `_session/goal` clear is logged ("goal clear").
+A `goal-answers.json` file answers those asks in turn instead (the last one again and again): a string is the reply;
+`{"say", "then"}` replies with `say`, and once its turn is over looks something up and says `then` in a turn of its own.
+With a `goal-hangs` file the lead reports its /goal active and that prompt is never answered, though the session is idle.
 With a `monitor` file the lead reports its /goal active too, and once FAKE_DIR/monitor-go holds a Monitor command it
 starts that Monitor and ends its turn, then wakes on its own for each line Janus writes to the file (`start_monitor`).
 As a goal-mode lead it logs whether its collaboration text arrived in the system layer (`_meta.systemPrompt.append`,
@@ -484,6 +487,43 @@ def keep_transcript(sid):
             f.write(json.dumps({"type": "user", "message": {"role": "user", "content": "go"}}) + "\n")
 
 
+# Janus's ask steered into the turn that runs, not answered yet.
+ASKED = []
+
+
+def is_goal_check(text):
+    return text.startswith(("[Janus] 你的这一轮已经结束", "[Janus] Your turn has ended",
+                            "[Janus] 你已经有一段时间没有动静", "[Janus] You have been quiet"))
+
+
+def goal_check(sid):
+    """Answer Janus asking whether a goal that never settled is done (see the module comment)."""
+    log("goal check")
+    answers = os.path.join(DIR, "goal-answers.json")
+    if not os.path.exists(answers):
+        # With `goal-check-bare` its last reply already was the report: it confirms with the marker alone.
+        bare = os.path.exists(os.path.join(DIR, "goal-check-bare"))
+        return say(sid, "GOAL_DONE" if bare else "GOAL_DONE\n" + open(os.path.join(DIR, "lead-go")).read())
+    with open(answers) as f:
+        steps = json.load(f)
+    n = sum(1 for line in open(os.path.join(DIR, "calls.log")) if line.startswith("goal check")) - 1
+    step = steps[min(n, len(steps) - 1)]
+    if isinstance(step, str):
+        return say(sid, step)
+    say(sid, step["say"])
+
+    def own_turn():
+        call = {"toolCallId": f"look-{n}", "title": "cat report.md", "kind": "execute", "rawInput": {"command": "cat report.md"}}
+        for u in (dict(call, sessionUpdate="tool_call", status="pending"),
+                  dict(call, sessionUpdate="tool_call_update", status="completed")):
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+        say(sid, step["then"])
+
+    later = threading.Timer(0.5, own_turn)
+    later.daemon = True
+    later.start()
+
+
 def wait_cancel(seconds):
     """Sleep, but stop early when the client sends session/cancel. Steering joins meanwhile."""
     import time
@@ -515,6 +555,8 @@ def wait_cancel(seconds):
                     send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": "turn is ending"}})
                     continue
                 send({"jsonrpc": "2.0", "id": msg["id"], "result": {"outcome": "injected"}})
+                if is_goal_check(p["prompt"][0].get("text", "")):
+                    ASKED.append(p["sessionId"])
     return False
 
 
@@ -740,12 +782,8 @@ def prompt(msg):
         say(sid, "回复：" + text)
         stop = re.search(r"\[stop:(\w+)\]", text)
         return {"stopReason": stop.group(1) if stop else "end_turn"}
-    if text.startswith(("[Janus] 你的这一轮已经结束", "[Janus] Your turn has ended")):
-        # Janus asks whether a goal that never settled is done.
-        log("goal check")
-        # With `goal-check-bare` its last reply already was the report: it confirms with the marker alone.
-        bare = os.path.exists(os.path.join(DIR, "goal-check-bare"))
-        say(sid, "GOAL_DONE" if bare else "GOAL_DONE\n" + open(os.path.join(DIR, "lead-go")).read())
+    if is_goal_check(text):
+        goal_check(sid)
         return {"stopReason": "end_turn"}
     if text.startswith(("[Janus] 交付前核对", "[Janus] Before delivery")):
         # Janus tells the lead what its round leaves unresolved before delivering. With a `check-hold`
@@ -833,11 +871,14 @@ def prompt(msg):
             os.remove(broken)
             os._exit(1)
         monitor = os.path.exists(os.path.join(DIR, "monitor"))
-        sticky = os.path.exists(os.path.join(DIR, "goal-sticky")) or monitor
+        hangs = os.path.exists(os.path.join(DIR, "goal-hangs"))
+        sticky = os.path.exists(os.path.join(DIR, "goal-sticky")) or monitor or hangs
         if sticky:
             # Like Claude Code whose own check never runs: the goal is reported active and stays so.
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
                 "sessionUpdate": "session_info_update", "_meta": {"jetbrains": {"air": {"goal": {"objective": text[6:], "status": "active"}}}}}}})
+        if hangs:
+            return None
         import time
         # A goal `content.json` knows ends on its own file with its own report, so several leads share one FAKE_DIR.
         goal = text[len("/goal "):].strip()
@@ -848,6 +889,8 @@ def prompt(msg):
                 return start_monitor(sid)
             if wait_cancel(0.2):
                 return {"stopReason": "cancelled"}
+            if ASKED:
+                goal_check(ASKED.pop())
         if not given:
             report = open(go).read()
             if "[artifact]" in report:
@@ -1437,6 +1480,8 @@ for line in STDIN:
             if links:
                 log("links " + " ".join(b["name"] for b in links))
             res = prompt(msg)
+            if res is None:
+                continue
         else:
             res = {}
         if PI is not None and method == "session/new":

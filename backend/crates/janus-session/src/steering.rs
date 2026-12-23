@@ -17,7 +17,13 @@ impl Sessions {
     /// Put a message into the turn that is already running, through the agreed
     /// `_session/steering` extension. `promptRequired` keeps an idle session's input here, so the
     /// normal prompt flow still owns the next turn.
-    async fn steer_into_turn<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, sid: &str, text: &str) -> Steered {
+    pub(crate) async fn steer_into_turn<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        sid: &str,
+        text: &str,
+    ) -> Steered {
         let asked = conn.exchange(
             "_session/steering",
             json!({
@@ -29,7 +35,8 @@ impl Sessions {
         );
         match asked.await {
             crate::acp::client::Exchange::Answered(r) if r["outcome"] == "injected" => Steered::Injected,
-            crate::acp::client::Exchange::Answered(_) | crate::acp::client::Exchange::Failed(_) => Steered::Refused,
+            crate::acp::client::Exchange::Answered(_) => Steered::Idle,
+            crate::acp::client::Exchange::Failed(_) => Steered::Refused,
             crate::acp::client::Exchange::Unknown(_) => Steered::Unsure,
         }
     }
@@ -80,7 +87,7 @@ impl Sessions {
                 self.steered_unsure(h, ctx, &m.id);
                 true
             }
-            Steered::Refused => false,
+            Steered::Idle | Steered::Refused => false,
         }
     }
 
@@ -298,10 +305,12 @@ impl Sessions {
 
 /// What became of a message steered into the running turn (`steer_into_turn`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Steered {
+pub(crate) enum Steered {
     /// The agent took it into the turn.
     Injected,
-    /// The agent turned it down, or it was not offered (no steering, a slash command): it waits
+    /// The agent has no turn to take it into: it is to be a prompt of its own.
+    Idle,
+    /// The agent failed on it, or it was not offered (no steering, a slash command): it waits
     /// for the turn to end.
     Refused,
     /// No answer in time, or the connection went: the agent may have it.

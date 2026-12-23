@@ -232,6 +232,122 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The harness of a lead whose goal never settles by itself, asked after a second of quiet and
+/// answering the asks as `answers` says; `files` are the fake agent's other flags.
+fn sticky(name: &str, script: Value, answers: Value, files: &[&str]) -> Harness {
+    let h = harness_with(name, &[("lead", false), ("m1", true)], script, |c| {
+        c.sessions.goal_settle = Duration::from_secs(1)
+    });
+    for f in ["goal-sticky"].iter().chain(files) {
+        std::fs::write(h.dir.join("fake").join(f), "").unwrap();
+    }
+    std::fs::write(h.dir.join("fake/goal-answers.json"), answers.to_string()).unwrap();
+    h
+}
+
+fn goal_checks(h: &Harness) -> usize {
+    h.calls().lines().filter(|l| *l == "goal check").count()
+}
+
+fn delivered_headline(h: &Harness, run: &str) -> String {
+    let evs = events(&h.runs, run);
+    let d = evs.iter().find(|e| e.kind == "run.delivered").unwrap().data.clone().unwrap();
+    assert!(!d.to_string().contains("GOAL_DONE"), "{d}");
+    d["headline"].as_str().unwrap_or_default().to_string()
+}
+
+/// A lead that answers the ask with something else first and confirms in a turn of its own a while
+/// later is done all the same: it is not asked again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_confirmation_in_a_later_turn_of_its_own_ends_the_goal() {
+    let answers = json!([{ "say": "我再核对一下。", "then": "核对过了。\n\nGOAL_DONE\n\n## 结论\n可以交付。" }]);
+    let h = sticky("goalsettle-later", json!({}), answers, &[]);
+    release(&h, "lead-go", "先说到这里。");
+    let run =
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(goal_checks(&h), 1, "{}", h.calls());
+    assert_eq!(delivered_headline(&h, &run), "可以交付。");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Asked as often as it is in a row and getting nowhere, a lead is asked anew once the work it
+/// handed out is over: the run does not wait for a restart or the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_is_asked_anew_once_its_board_comes_to_rest() {
+    let not_yet = "还差 T1 的结果。";
+    let answers = json!([not_yet, not_yet, not_yet, "GOAL_DONE\n## 结论\nT1 也好了。"]);
+    let h = sticky("goalsettle-anew", json!({ "T1": ["hold:t1-go"] }), answers, &[]);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    release(&h, "lead-go", "派出去了。");
+    wait_until(&h.runs, &run, "three asks", |_| goal_checks(&h) == 3).await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(goal_checks(&h), 3, "no more while T1 is at work");
+    release(&h, "t1-go", "");
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(goal_checks(&h), 4);
+    assert_eq!(delivered_headline(&h, &run), "T1 也好了。");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A lead quiet in a turn that never comes back, with nothing at work on its board, is asked in
+/// that turn; confirming there is enough. While a subtask is at work it is left alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_silent_in_its_turn_is_asked_in_it() {
+    let answers = json!(["GOAL_DONE\n## 结论\n早就好了。"]);
+    let h = sticky("goalsettle-inturn", json!({ "T1": ["hold:t1-go"] }), answers, &["steer"]);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(goal_checks(&h), 0, "T1 is at work");
+    release(&h, "t1-go", "");
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(goal_checks(&h), 1, "{}", h.calls());
+    assert_eq!(delivered_headline(&h, &run), "早就好了。");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A prompt whose answer got lost, its session idle: Janus's ask goes in as a prompt of its own.
+/// A lead that gets nowhere even then is reported to the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lost_turn_is_asked_with_a_prompt_and_then_reported() {
+    let h = sticky("goalsettle-lost", json!({}), json!(["GOAL_DONE\n## 结论\n好了。"]), &["steer", "goal-hangs"]);
+    let run =
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(delivered_headline(&h, &run), "好了。");
+    let _ = std::fs::remove_dir_all(&h.dir);
+
+    let h = harness_with("goalsettle-stuck", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.sessions.goal_settle = Duration::from_millis(500);
+        c.sessions.stall_after = Duration::from_secs(4);
+    });
+    for f in ["goal-hangs", "steer"] {
+        std::fs::write(h.dir.join("fake").join(f), "").unwrap();
+    }
+    std::fs::write(h.dir.join("fake/goal-answers.json"), json!(["还差一点。"]).to_string()).unwrap();
+    let run =
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_until(&h.runs, &run, "told the person", |e| has(e, "lead.stalled")).await;
+    assert_eq!(goal_checks(&h), 3, "Janus asked first: {}", h.calls());
+    assert!(!has(&events(&h.runs, &run), "run.delivered"));
+    h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A bare confirmation means the last report, not the word in between that everything is handed in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bare_confirmation_goes_back_past_later_words_to_the_report() {
+    let answers = json!([{ "say": "报告已经交了。", "then": "在等 Janus 挑错。" }, "GOAL_DONE"]);
+    let h = sticky("goalsettle-past", json!({}), answers, &[]);
+    release(&h, "lead-go", "## 结论\n报告在这里。");
+    let run =
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(delivered_headline(&h, &run), "报告在这里。");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A lead that shows no sign of work is reported to the person, once, and the report is
 /// withdrawn when it moves again.
 #[tokio::test(flavor = "multi_thread")]

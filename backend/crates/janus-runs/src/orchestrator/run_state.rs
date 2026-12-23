@@ -957,7 +957,14 @@ impl Holder for Run {
             return false;
         }
         let st = self.hub.st.lock().unwrap();
-        self.going_on(&st) || st.subtasks.iter().any(|t| t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor))
+        // A critique's end is never pushed.
+        let unheard =
+            |t: &Subtask| t.def.critique.is_none() && t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor);
+        self.going_on(&st) || st.subtasks.iter().any(unheard)
+    }
+
+    fn work_open(&self) -> bool {
+        self.going_on(&self.hub.st.lock().unwrap())
     }
 
     fn operates_mac(&self) -> bool {

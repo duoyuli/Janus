@@ -18,17 +18,25 @@ impl Runs {
     /// narrated the work, without the marker a lead that confirmed its goal to Janus starts with.
     /// The whole turn's text only when no reply was recorded.
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
-    /// A confirmation with nothing after the marker points back at the reply before Janus's ask,
-    /// which was the report.
+    /// A confirmation that is the marker alone points back at the report before it: the last reply
+    /// with the heading of one since the work last changed, otherwise the reply right before.
     pub fn lead_report(&self, run: &Run, text: &str) -> String {
         let events = janus_base::config::logged(self.k.db.events(&run.hub.id, 0), "reading the lead's last reply");
-        let mut replies = events.as_deref().map(replies_from_last).unwrap_or_default().into_iter();
+        let events = events.unwrap_or_default();
+        let mut replies = replies_from_last(&events).into_iter();
         let Some(last) = replies.next() else { return text.to_string() };
         match janus_model::session::goal_settle::confirmed(&last) {
-            Some(rest) if !rest.is_empty() => rest,
-            Some(_) => replies.next().unwrap_or(last),
-            None => last,
+            Some("") => {}
+            Some(report) => return report.to_string(),
+            None => return last,
         }
+        // Newer than anything the report is about: the lead may have said more since it wrote it.
+        let since = events.iter().rposition(|e| {
+            matches!(e.kind(), EventKind::RunDelivered | EventKind::SubtaskSucceeded | EventKind::CritiqueOpened)
+        });
+        let recent = replies_from_last(&events[since.map_or(0, |i| i + 1)..]);
+        let report = recent.into_iter().skip(1).find(|r| !LeadReport::of(r).headline.is_empty());
+        report.or_else(|| replies.next()).unwrap_or(last)
     }
 }
 
