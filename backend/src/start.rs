@@ -1,6 +1,7 @@
 //! Starting Janus: the `janus` program's commands (`cli`, `migrate`, `--version`, `--help`), and
 //! the service itself: Janus home and its lock, the data upgrade, `App` built from the settings,
-//! the periodic jobs, and the listener the app reaches it on.
+//! the periodic jobs, the
+//! listener the app reaches it on, and the one other devices open the Artifact pages on.
 
 use crate::app::{App, Configs};
 use anyhow::Result;
@@ -177,6 +178,10 @@ pub async fn main() -> Result<()> {
             apple_helper: settings.apple_helper.clone(),
             trash_dir: settings.trash_dir.clone(),
         },
+        other_devices: janus_access::other_devices::OtherDevicesConfig {
+            port: settings.addr.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or_default(),
+            host: settings.other_devices_host,
+        },
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
@@ -304,6 +309,7 @@ pub async fn main() -> Result<()> {
         janus_base::config::VERSION,
         app.k.cfg.layout.home().display()
     ));
+    crate::api::other_devices::follow(&app).await;
     let service = crate::api::router(app).into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, service).await?;
     Ok(())

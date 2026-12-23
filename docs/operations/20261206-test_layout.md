@@ -75,7 +75,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `backend/src/api/access_tests.rs`、`backend/crates/janus-access/src/guard.rs` 的 `tests` | 经 HTTP、按真实客户端的方式拿凭据：带本机令牌的程序能用接口，没带、带错令牌的程序和浏览器里的网页（带 `Origin`、改绑的域名）一律 401，逐个请求设置、凭据、管家和本机环境的接口；登录回来的地址和 Artifact 页面只对回环地址开放；没有路由的路径 404 |
+| `backend/src/api/access_tests.rs`、`backend/crates/janus-access/src/guard.rs` 的 `tests` | 经 HTTP、按真实客户端的方式拿凭据：带本机令牌的程序能用接口，没带、带错令牌的程序和浏览器里的网页（带 `Origin`、改绑的域名）一律 401，逐个请求设置、凭据、管家和本机环境的接口；登录回来的地址和 Artifact 页面在 Janus 自己的监听上只对回环地址开放（别的设备的监听由 `backend/src/tests/flow/artifacts.rs` 测）；没有路由的路径 404 |
 | `backend/crates/janus-agents/src/api.rs`、`backend/crates/janus-library/src/api.rs` 的 `tests` | 包的路由只靠自己的服务对象就能回答（`janus_kernel::testkit::serve`），拒绝的文字和服务写的一样 |
 | `backend/src/api/mod.rs` 的 `tests` | 本机应用和网页、重新绑定到回环地址的域名分得开；每条路由用同一种方式读语言；不是可选值的词按名字拒绝，读不了的请求体或查询参数用文字说明拒绝原因 |
 

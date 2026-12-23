@@ -57,6 +57,9 @@ wire_enum! {
         LibrarySettings = "library_settings",
         /// The time zone Janus keeps time in (`zone`), one row; none follows the system.
         TimeZone = "time_zone",
+        /// Whether other devices may open the Artifact pages (`janus_access::other_devices`), one
+        /// row; none means they may.
+        OtherDevices = "other_devices",
         /// The steward's settings (`steward::Settings`), one row.
         Steward = "steward",
         /// A source of the steward (`steward::Source`).

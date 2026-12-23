@@ -37,7 +37,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library", "janus-model"]),
-    ("janus-access", &["janus-base", "janus-kernel"]),
+    ("janus-access", &["janus-base", "janus-kernel", "janus-store"]),
     (
         "janus-holding",
         &[

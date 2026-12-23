@@ -54,6 +54,8 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::Language, required: &["language"], optional: &[] },
     // The time zone Janus keeps time in (`zone`, empty for the system's), one row; none follows the system.
     Shape { kind: ConfigKind::TimeZone, required: &["zone"], optional: &[] },
+    // Whether other devices may open the Artifact pages, one row; none means they may.
+    Shape { kind: ConfigKind::OtherDevices, required: &["enabled"], optional: &[] },
     // Whether a Git source with news is updated on its own, one row; none means off.
     Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
     Shape {

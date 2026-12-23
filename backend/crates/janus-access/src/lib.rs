@@ -1,8 +1,11 @@
 //! Who may ask Janus anything (`Access`): the programs on this Mac that carry the local token, which
 //! only those that read it from Janus home have (the app and the `janus` command). Every request
-//! passes `guard::guard` first.
+//! passes `guard::guard` first. Other devices reach only the Artifact pages, on a listener of their
+//! own (`other_devices`), at the addresses this Mac has (`addresses`).
 
+pub mod addresses;
 pub mod guard;
+pub mod other_devices;
 
 use anyhow::{Context, Result};
 use janus_base::util::{hex, random_bytes};

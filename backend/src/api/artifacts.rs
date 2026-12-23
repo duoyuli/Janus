@@ -1,16 +1,20 @@
-//! Artifacts in the person's browser on this Mac. The app asks for an artifact's address, which is
-//! its newest version's; whoever holds a version's address gets, on this Mac only
-//! (`janus_access::guard`): Janus's frame around the page (`shell`), with the addresses of the
+//! Artifacts in the person's browser. The app asks for an artifact's address, which is its newest
+//! version's; whoever holds a version's address gets, on this Mac or on another device
+//! (`pages`, served by both listeners): Janus's frame around the page (`shell`), with the addresses of the
 //! artifact's other versions, which the frame asks for again when the person comes back to it
 //! (`versions`); the page's files in a sandbox (`page`), with a small script put into each HTML file
-//! that lets the page talk to the frame (`Assets::artifact_frame`); and the way to send the person's
-//! comments on the page to the agent (`comments`).
+//! that lets the page talk to the frame (`Assets::artifact_frame`); and, on this Mac, the way to
+//! send the person's comments on the page to the agent (`comments`) and the links that open it on
+//! other devices (`devices`).
 
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Extension, Router};
 use janus_access::guard::same_secret;
+use janus_access::other_devices::CameFrom;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiError, ApiResult, Body, ok};
@@ -67,14 +71,28 @@ fn stored(app: &App, row: &RecordRow, artifact: &str) -> Vec<Version> {
     store::versions(&row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts(), artifact)
 }
 
+/// A version's frame and its files, at its address: all that other devices reach too
+/// (`other_devices::pages`), so what each answers goes by `CameFrom`.
+pub(super) fn pages() -> Router<Arc<App>> {
+    Router::new()
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(shell).post(comments))
+        // A hidden name, which no file of a page can have (`janus_library::artifacts::clean_path`).
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/.versions", get(versions))
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(page))
+}
+
+/// The address of the newest version of record `id`'s artifact.
+pub(super) fn newest(app: &App, id: &str, artifact: &str) -> Result<String, ApiError> {
+    let row = stored_record(&app.k, id)?;
+    let newest = stored(app, &row, artifact).pop().ok_or_else(|| ApiError::not_found("没有这个 Artifact"))?;
+    address(app, &row, artifact, newest.version)
+}
+
 /// Where an artifact opens, for the app to open in the browser: the address of its newest
 /// version's frame, where the person can go to the others.
 // @project-doc docs/interfaces/20261031-http_api.md#artifacts
 pub(super) async fn link(State(app): State<Arc<App>>, UrlPath((id, artifact)): UrlPath<(String, String)>) -> ApiResult {
-    let row = stored_record(&app.k, &id)?;
-    let newest = stored(&app, &row, &artifact).pop().ok_or_else(|| ApiError::not_found("没有这个 Artifact"))?;
-    let path = address(&app, &row, &artifact, newest.version)?;
-    Ok(axum::Json(json!({ "path": path })).into_response())
+    Ok(axum::Json(json!({ "path": newest(&app, &id, &artifact)? })).into_response())
 }
 
 /// The versions of `artifact` as the frame of version `here` lists them, newest first: each with
@@ -110,17 +128,36 @@ pub(super) async fn versions(
 ) -> ApiResult {
     let row = opened(&app, owner, &id, &artifact, version, &token)?;
     not_from_elsewhere(&headers)?;
-    let body = listed(&app, &row, &stored(&app, &row, &artifact), version)?;
+    Ok(for_the_frame(listed(&app, &row, &stored(&app, &row, &artifact), version)?))
+}
+
+/// The links that open this version on other devices, for its frame on this Mac to list.
+// @project-doc docs/domains/20261209-artifacts.md#other_devices
+pub(super) async fn devices(
+    State(app): State<Arc<App>>,
+    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
+    headers: HeaderMap,
+) -> ApiResult {
+    let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    not_from_elsewhere(&headers)?;
+    let path = address(&app, &row, &artifact, version)?;
+    Ok(for_the_frame(super::other_devices::links(&app, &path, Lang::of_snapshot(&row.snapshot)).await))
+}
+
+/// What the frame asks for besides itself.
+fn for_the_frame(body: Value) -> Response {
     let headers = [(header::X_CONTENT_TYPE_OPTIONS, "nosniff"), (header::CACHE_CONTROL, "no-store")];
-    Ok((headers, axum::Json(body)).into_response())
+    (headers, axum::Json(body)).into_response()
 }
 
 /// The frame around a version's page: its title, the versions to switch between, the page in a
-/// sandboxed iframe, and the panel of what is to be sent, in the run's language. Its own scripts and styles run under a
+/// sandboxed iframe, and the panel of what is to be sent (or, where nothing may be sent from, where
+/// to go to comment), in the run's language. Its own scripts and styles run under a
 /// nonce and nothing else; it loads nothing from elsewhere and may not be framed.
 // @project-doc docs/domains/20261209-artifacts.md#page_frame
 pub(super) async fn shell(
     State(app): State<Arc<App>>,
+    Extension(from): Extension<CameFrom>,
     UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
     headers: HeaderMap,
 ) -> ApiResult {
@@ -132,6 +169,8 @@ pub(super) async fn shell(
     let t = |zh, en| lang.pick(zh, en);
     let data = json!({
         "title": v.title, "version": version, "versions": listed(&app, &row, &all, version)?, "page": ENTRY, "key": format!("{}/{artifact}", row.id),
+        // The links for other devices are asked for on this Mac, where the person passes them on.
+        "mayComment": from.may_comment(), "onThisMac": from == CameFrom::ThisMac,
         "text": {
             "versions": t("切换版本", "Switch version"),
             "newest": t("最新", "Latest"),
@@ -151,6 +190,12 @@ pub(super) async fn shell(
             "sending": t("正在发送…", "Sending…"),
             "sent": t("已发给 Agent。页面改了会有新的版本。", "Sent to the agent. A page it changes gets a new version."),
             "failed": t("没发出去：", "Not sent: "),
+            "viewOnly": t("这里只能看。要评论，在装着 Janus 的 Mac 上打开这一页。", "View only here. To comment, open this page on the Mac that runs Janus."),
+            "formNotSent": t("表单没有发出去。要填写，在装着 Janus 的 Mac 上打开这一页。", "The form was not sent. To fill it in, open this page on the Mac that runs Janus."),
+            "devices": t("在别的设备上打开", "Open on another device"),
+            "copy": t("复制链接", "Copy link"),
+            "copied": t("已复制", "Copied"),
+            "devicesFailed": t("没能拿到链接，确认 Janus 开着，再试一次。", "Couldn't get the links. Make sure Janus is running and try again."),
             "notice": t("页面里的脚本会运行，也可能访问网络。", "The page's scripts run, and may reach the network."),
         }
     });
@@ -251,7 +296,6 @@ fn from_the_frame(headers: &HeaderMap) -> Option<bool> {
 /// The frame and its list hold the addresses of every version, which are for the frame alone: a
 /// script of the page or of another site that asks for them is refused. The browser would not let it
 /// read the answer either, as nothing here allows another origin.
-// @project-doc docs/operations/20261206-security_network.md#artifacts
 fn not_from_elsewhere(headers: &HeaderMap) -> Result<(), ApiError> {
     match from_the_frame(headers) {
         Some(false) => Err(ApiError::forbidden("只能在 Janus 打开的页面里看")),
@@ -263,11 +307,15 @@ fn not_from_elsewhere(headers: &HeaderMap) -> Result<(), ApiError> {
 /// here (a goal run's lead, a Solo's one session), as one message.
 pub(super) async fn comments(
     State(app): State<Arc<App>>,
+    Extension(from): Extension<CameFrom>,
     UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
     headers: HeaderMap,
     Body(c): Body<Comments>,
 ) -> ApiResult {
     let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    if !from.may_comment() {
+        return Err(ApiError::forbidden("在别的设备上只能看，要评论请在装着 Janus 的 Mac 上打开这一页"));
+    }
     if from_the_frame(&headers) != Some(true) {
         return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));
     }

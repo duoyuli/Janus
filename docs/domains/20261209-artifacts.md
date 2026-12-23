@@ -10,6 +10,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 - [对话里的卡片](#artifact_card)：修改卡片上写什么、怎样标出新版本时阅读。
 - [打开页面](#viewer)：修改页面的地址、何时在浏览器里打开时阅读。
 - [版本之间切换](#versions)：修改版本列表、看旧版的提示或发现新版本的方式时阅读。
+- [在别的设备上打开](#other_devices)：修改手机和别的电脑怎样打开页面、拿链接的地方或它的开关时阅读。
 - [外壳和页面](#page_frame)：修改外壳的样子、评论怎样选位置、表单和 `window.janus` 时阅读。
 - [发回评论](#comments)：修改评论和表单怎样回到 Agent 时阅读。
 - [没解决的问题那一页](#issues_page)：修改交付时 Janus 发布什么、用户怎样逐条回复时阅读。
@@ -74,12 +75,12 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 | `newest` | 这个 Artifact 现在的最新版本（视图按事件推出，`RunState::artifacts` 记着每次发布） |
 | `status` | 有了更新的版本时写「最新的是 v2，打开看最新版」，否则没有 |
 
-卡片上的「打开」在浏览器里打开最新一版的外壳，旧版的卡片也一样；以前的版本在外壳里切换。负责人在一轮里发布的 Artifact 也以同样的卡片列在这一轮的交付卡片上，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
+卡片上的「打开」在浏览器里打开最新一版的外壳，旧版的卡片也一样；以前的版本在外壳里切换。旁边的手机图标列出给别的设备用的链接，见[在别的设备上打开](#other_devices)。负责人在一轮里发布的 Artifact 也以同样的卡片列在这一轮的交付卡片上，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
 
 <a id="viewer"></a>
 ## 打开页面
 
-每个版本有一个地址 `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`（`owner` 是 `run` 或 `solo`），打开的是这一版的外壳，不要令牌，只在本机的浏览器里打得开。应用不挑版本：用 `GET /api/runs/{id}/artifacts/{artifact}/link`（对话的在 `/api/solos/{id}/…`，按全局事件流通知里的 `owner`）拿到最新一版的地址，接在自己的服务地址后面；以前的版本在外壳里切换，见[版本之间切换](#versions)。浏览器历史里旧版的地址一直能打开。地址怎样派生、为什么一把钥匙只开一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
+每个版本有一个地址 `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`（`owner` 是 `run` 或 `solo`），打开的是这一版的外壳，不要令牌；换成这台 Mac 的局域网或 Tailscale 地址，别的设备也能打开，见[在别的设备上打开](#other_devices)。应用不挑版本：用 `GET /api/runs/{id}/artifacts/{artifact}/link`（对话的在 `/api/solos/{id}/…`，按全局事件流通知里的 `owner`）拿到最新一版的地址，接在自己的服务地址后面；以前的版本在外壳里切换，见[版本之间切换](#versions)。浏览器历史里旧版的地址一直能打开。地址怎样派生、为什么一把钥匙只开一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
 
 - **发布后自动打开**：Agent 发布后，全局事件流的 `event` 通知带着 `artifact` 和 `version`，应用（`AppStore.openArtifact`）拿到地址就在系统浏览器里打开，每发布一版打开一次。应用没在运行时不打开，重新连上时不补开。Janus 自己发布的不带这两个字段，所以不自动打开。
 - **卡片的「打开」**：同样在浏览器里打开最新一版。应用里没有内嵌的网页视图。
@@ -95,6 +96,17 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 - **看的不是最新一版时**，上方一行写「正在看 v1，最新的是 v3」，旁边是「看最新版」。
 - **页面开着时又发了新版本**：回到这个标签页（页面重新可见，或窗口得到焦点）时，外壳问一次 `…/<token>/.versions`，有新版本就出现上面那一行，列表里也有它。不自动跳走，也不定时查。
 - **没发出的内容每版各自留着**，切走再回来还在；在旧版上照样能发。
+
+<a id="other_devices"></a>
+## 在别的设备上打开
+
+手机和别的电脑连得到这台 Mac 时，用浏览器打开链接就能看 Artifact，不配对、不登录，只能看。为什么这样定、哪些东西够不到，见[安全边界：别的设备](../operations/20261206-security_network.md#other_devices)。
+
+- **拿链接**：对话和交付里的卡片上，手机图标列出最新一版的链接；外壳上方的「在别的设备上打开」列出正在看的这一版的。每个网络一行，写着「局域网」「Tailscale」或「VPN」和地址，点「复制链接」复制。没有链接时写明原因：没连网络、端口被占，或在设置里关掉了。链接只在这台 Mac 上拿得到，文字由服务端给（`backend/src/api/other_devices.rs` 的 `links`）。
+- **有哪些地址**：每次打开列表时现查（`backend/crates/janus-access/src/addresses.rs`）。列 Wi-Fi 和网线（`en*`）、Tailscale 和其他 VPN（`utun*`、`feth*`）的 IPv4 地址，一个网络只有 IPv6 时列一个 IPv6 地址；Tailscale 给这台 Mac 起了名字（`….ts.net`）时，名字排在它的 IP 前面。虚拟机和网络共享的网卡（`bridge*`）连得到，但不列。
+- **链接多久有效**：重启 Janus 后照样能用。这台 Mac 的局域网 IP 变了，旧链接就打不开，要重新复制；Tailscale 的名字和 IP 不变。
+- **页面上**：能切换版本，页面里能点，`janus.save` 存在那台设备的浏览器里。没有「评论」和「待发送」，底部写着要评论就去装着 Janus 的 Mac 上打开；页面里的表单提交时，那一行改为说明表单没有发出去。
+- **开关**：「设置 › 通用 › 在别的设备上看 Artifact」，默认打开，关掉立即生效。
 
 <a id="page_frame"></a>
 ## 外壳和页面

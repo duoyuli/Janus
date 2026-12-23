@@ -4,6 +4,7 @@
 
 use super::chats::tool_chat;
 use super::*;
+use crate::app::test_app;
 use janus_kernel::records::RecordsDb;
 use janus_library::artifacts::{self as store, NewFile, Publish};
 use janus_session::action::{By, RecordAction};
@@ -316,6 +317,150 @@ async fn a_frame_switches_between_the_versions_of_its_artifact_alone() {
         assert_eq!(ask(&forged, None).await.unwrap().status(), 404, "{forged}");
     }
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Another device opens an artifact with its link and goes through its versions, and that is all it
+/// gets: on the listener for it there is nothing else of Janus's, whatever the request carries, and
+/// what is left on a page there does not reach the agent. Turned off, nothing connects any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn other_devices_view_an_artifact_and_reach_nothing_else() {
+    let h = harness("chat-artifact-devices", &[("lead", false), ("m1", true)], json!({}));
+    let c = tool_chat(&h, false).await;
+    let publish = async |args: Value| {
+        let (text, err) = c.call("publish_artifact", args).await;
+        assert!(!err, "{text}");
+        text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string()
+    };
+    let artifact = publish(json!({ "title": "季度报告", "html": "<h1>one</h1>" })).await;
+    let other = publish(json!({ "title": "别的页面", "html": "<h1>other</h1>" })).await;
+    let solo = format!("solos/{}", c.id);
+    let v1 = opens(&h.app, &solo, &artifact).await;
+    publish(json!({ "artifact": artifact, "base_version": 1, "html": "<h1>two</h1>" })).await;
+    let v2 = opens(&h.app, &solo, &artifact).await;
+    let elsewhere = opens(&h.app, &solo, &other).await;
+
+    // The switch is on until turned off; asked for, the listener is there.
+    let mac = crate::api::as_this_mac(&h.app.k.cfg.layout);
+    let here = format!("http://{}", h.app.k.cfg.addr);
+    let read = async |r: reqwest::RequestBuilder| r.send().await.unwrap().json::<Value>().await.unwrap();
+    let switch = format!("{here}/api/other-devices");
+    assert_eq!(read(mac.get(&switch)).await["enabled"], true);
+    let there = async || format!("http://[::1]:{}", h.app.other_devices.reach(Default::default()).await.port);
+    let base = there().await;
+    let device = reqwest::Client::builder().no_proxy().build().unwrap();
+    let got = async |path: &str| {
+        let r = device.get(format!("{base}{path}")).send().await.unwrap();
+        (r.status().as_u16(), r.text().await.unwrap())
+    };
+
+    let (status, frame) = got(&v1).await;
+    assert!(status == 200 && frame.contains(&v2), "the frame, with the versions to switch between");
+    assert!(frame.contains(r#""mayComment":false"#) && frame.contains(r#""onThisMac":false"#), "{frame}");
+    let (status, versions) = got(&format!("{v1}.versions")).await;
+    assert!(status == 200 && versions.contains(&v2) && !versions.contains(&other), "{versions}");
+    for (path, says) in [(&v1, "one"), (&v2, "two")] {
+        let (status, page) = got(&format!("{path}index.html")).await;
+        assert!(status == 200 && page.contains(says), "{page}");
+    }
+    let mine = mac.get(format!("{here}{v1}")).send().await.unwrap().text().await.unwrap();
+    assert!(mine.contains(r#""mayComment":true"#) && mine.contains(r#""onThisMac":true"#));
+
+    // Not found, as this Mac's own programs ask too: with the local token, a loopback name for a
+    // host, the key of another artifact or version.
+    let key = |path: &str| path.trim_end_matches('/').rsplit('/').next().unwrap().to_string();
+    for path in [
+        "/".to_string(),
+        "/api/meta".into(),
+        "/api/inbox".into(),
+        "/api/stream".into(),
+        "/api/other-devices".into(),
+        format!("/api/{solo}"),
+        format!("/api/{solo}/artifacts/{artifact}/link"),
+        format!("/api/{solo}/artifacts/{artifact}/devices"),
+        format!("/mcp/solo/{}/lead/", c.id),
+        "/oauth/steward/callback?code=c&state=s".into(),
+        "/artifact/".into(),
+        format!("/artifact/solo/{}/", c.id),
+        format!("{v1}.devices"),
+        format!("{v1}../../2/{}/index.html", key(&v1)),
+        v1.replace(&key(&v1), &"0".repeat(32)),
+        v1.replace(&key(&v1), &key(&v2)),
+        elsewhere.replace(&key(&elsewhere), &key(&v1)),
+    ] {
+        assert_eq!(got(&path).await.0, 404, "{path}");
+        let r = mac.get(format!("{base}{path}")).header("host", &h.app.k.cfg.addr).send().await.unwrap();
+        assert_eq!(r.status(), 404, "{path} with the local token");
+    }
+
+    // A comment is refused, as the frame there would send it and as the one on this Mac does.
+    let said = json!({ "comments": [{ "kind": "comment", "text": "从手机上写的" }] });
+    let send =
+        |path: &str, origin: &str| device.post(format!("{base}{path}")).header("origin", origin).json(&said).send();
+    for origin in [&base, &here] {
+        let r = send(&v1, origin).await.unwrap();
+        assert_eq!(r.status(), 403);
+        assert!(r.json::<Value>().await.unwrap()["message"].as_str().unwrap().contains("装着 Janus 的 Mac"));
+    }
+    assert_eq!(send(&v1.replace(&key(&v1), &"0".repeat(32)), &base).await.unwrap().status(), 404);
+    let heard = |e: &Event| e.data.as_ref().is_some_and(|d| d.to_string().contains("从手机上写的"));
+    assert!(!events(&h.app, &c.id).iter().any(heard), "nothing of it reached the chat");
+
+    // The links are for the app and the frame on this Mac.
+    let links = read(mac.get(format!("{here}/api/{solo}/artifacts/{artifact}/devices"))).await;
+    for l in links["list"].as_array().unwrap() {
+        assert!(l["url"].as_str().unwrap().ends_with(&v2) && !l["network"].as_str().unwrap().is_empty(), "{links}");
+    }
+    let of_v1 = read(device.get(format!("{here}{v1}.devices"))).await;
+    assert!(of_v1["list"].as_array().unwrap().iter().all(|l| l["url"].as_str().unwrap().ends_with(&v1)), "{of_v1}");
+    let page = device.get(format!("{here}{v1}.devices")).header("origin", "null").send().await.unwrap();
+    assert_eq!(page.status(), 403, "not for the page inside");
+
+    let off = read(mac.put(&switch).json(&json!({ "enabled": false }))).await;
+    assert_eq!(off["enabled"], false);
+    let gone = device.get(format!("{base}{v1}")).send().await;
+    assert!(gone.is_err_and(|e| e.is_connect()), "nothing listens any more");
+    let links = read(mac.get(format!("{here}/api/{solo}/artifacts/{artifact}/devices"))).await;
+    assert_eq!(links["list"], json!([]));
+    assert!(links["about"].as_str().unwrap().contains("设置 › 通用"), "{links}");
+    assert_eq!(mac.get(format!("{here}{v1}")).send().await.unwrap().status(), 200, "this Mac is not affected");
+
+    let on = read(mac.put(&switch).json(&json!({ "enabled": true }))).await;
+    assert_eq!(on["enabled"], true);
+    assert_eq!(device.get(format!("{}{v1}", there().await)).send().await.unwrap().status(), 200, "and back");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The port held by another program on the network side is said, stops nothing else, and is tried
+/// again when the person looks once more; off and on again, it is the same port, and the choice holds
+/// across a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_port_held_by_another_program_is_said_and_tried_again() {
+    let dir = janus_base::testkit::scratch::dir("other-devices-port");
+    let held = std::net::TcpListener::bind("[::1]:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let app = test_app_with(&dir, |cfg| cfg.other_devices.port = port);
+    let follow = async || {
+        crate::api::other_devices::follow(&app).await;
+        app.other_devices.reach(Default::default()).await
+    };
+    let reach = follow().await;
+    assert!(reach.enabled && reach.addresses.is_empty());
+    assert!(reach.problem.contains(&format!("端口 {port} 被别的程序占着")), "{}", reach.problem);
+    drop(held);
+    assert!(!follow().await.problem.contains("端口"));
+    let answers = async || reqwest::get(format!("http://[::1]:{port}/")).await.map(|r| r.status().as_u16());
+    assert_eq!(answers().await.unwrap(), 404);
+    for _ in 0..3 {
+        app.other_devices.choose(false).unwrap();
+        follow().await;
+        assert!(answers().await.is_err());
+        app.other_devices.choose(true).unwrap();
+        follow().await;
+        assert_eq!(answers().await.unwrap(), 404, "on the same port again");
+    }
+    app.other_devices.choose(false).unwrap();
+    assert!(!test_app(&dir).other_devices.enabled(), "kept across a restart");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A page and an image a script made in the chat's working directory are published by path
