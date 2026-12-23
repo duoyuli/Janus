@@ -11,6 +11,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{Clock, clip, duration};
 use janus_base::tr;
+use janus_model::employee::hue::Hue;
 use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
@@ -133,9 +134,7 @@ pub struct ProposedLine {
     pub name: String,
     pub duty: String,
     pub group: String,
-    pub color: String,
-    /// What its tile shows without a picture (`setup_view::initials`).
-    pub display_initials: String,
+    pub hue: Hue,
     pub lead: bool,
     /// A change to a saved digital employee, not a new one.
     pub change: bool,
@@ -1286,6 +1285,11 @@ pub(super) fn artifact(p: &Published, st: &RunState, l: Lang) -> ArtifactLine {
 // @project-doc docs/domains/20261120-chats.md#proposed_employees
 fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
     let l = w.lang;
+    // A change is of someone who has a color; a new one, who has no picture yet, goes by its name.
+    fn known_as(e: &Value) -> &str {
+        e["changes"].as_str().or(e["name"].as_str()).unwrap_or_default()
+    }
+    let hues = w.looks.together(list(&d["employees"]).iter().map(|e| (known_as(e), truthy(&e["lead"]))));
     let employees: Vec<ProposedLine> = list(&d["employees"])
         .iter()
         .enumerate()
@@ -1294,8 +1298,7 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
             name: text(&employee["name"]),
             duty: text(&employee["duty"]),
             group: text(&employee["group"]),
-            color: text(&employee["color"]),
-            display_initials: janus_library::employee::initials(&text(&employee["initials"]), &text(&employee["name"])),
+            hue: hues[known_as(employee)],
             lead: truthy(&employee["lead"]),
             change: employee["changes"].is_string(),
         })

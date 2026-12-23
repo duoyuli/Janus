@@ -26,7 +26,7 @@ struct EmployeeForm: View {
             HStack(spacing: 14) {
                 Button(L.text("换头像")) { face = true }
                     .buttonStyle(.line).controlSize(.small)
-                    .help(L.text("选颜色或图片，也可以把图片拖到头像上"))
+                    .help(L.text("选张图片，也可以把图片拖到头像上"))
                     .popover(isPresented: $face, width: Popover.width) { FacePicker(store: store, agents: agents, edit: edit) { face = false } }
                 HStack(spacing: 8) {
                     Text(L.text("分组")).foregroundStyle(Color.dim)
@@ -244,18 +244,18 @@ struct EditedFace: View {
     var body: some View {
         Button { open = true } label: { Face(person, size: size, picture: picture) }
             .buttonStyle(.plain).hoverable(Face.radius(size))
-            .help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
+            .help(L.text("换头像：选张图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
             .dropDestination(for: URL.self) { urls, _ in edit.take(urls.first, store) }
             .popover(isPresented: $open, width: Popover.width) { FacePicker(store: store, agents: agents, edit: edit) { open = false } }
     }
 
-    private var person: Person { Person(id: edit.id, name: edit.draft["name"].str, color: edit.draft["color"].str) }
+    private var person: Person { Person(id: edit.id, name: edit.draft["name"].str, hue: Hue(edit.draft["hue"])) }
 
     private var picture: NSImage? { edit.picture.flatMap(NSImage.init(data:)) }
 }
 
-/// The picture of a digital employee, a default face or one of the person's own, and the color it
-/// is told apart by where there is no room for a picture.
+/// The picture of a digital employee, a default face or one of the person's own; what it stands on is
+/// also the color it is told apart by where there is no room for a picture.
 private struct FacePicker: View {
     let store: AppStore
     let agents: AgentsStore
@@ -289,25 +289,7 @@ private struct FacePicker: View {
                 if panel.runModal() == .OK { edit.take(panel.url, store) }
             }
             .buttonStyle(.line).controlSize(.small)
-            Divider()
-            HStack(spacing: 4) {
-                let now = Hue.of(Person(id: edit.id, name: "", color: edit.draft["color"].str))
-                ForEach(Array(Hue.allCases.dropFirst()), id: \.self) { hue in
-                    Button {
-                        edit.draft["color"] = JSON(hue.hex)
-                        close()
-                    } label: {
-                        RoundedRectangle(cornerRadius: Radius.chip).fill(hue.color).frame(width: 22, height: 22)
-                            .padding(4)
-                            .overlay(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.ink, lineWidth: hue == now ? 1.5 : 0))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(hue.hex)
-                    .accessibilityAddTraits(hue == now ? .isSelected : [])
-                }
-            }
-            Text(L.text("放不下头像的地方，用这个颜色认出它。")).font(.note).foregroundStyle(Color.faint)
+            Text(L.text("放不下头像的地方，用头像底色认出它。")).font(.note).foregroundStyle(Color.faint)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .task { await agents.loadFaces() }

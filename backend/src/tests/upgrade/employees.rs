@@ -99,18 +99,18 @@ fn default_roles_take_the_names_of_their_people() {
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 31);
-    // Back to what version 31 left: the ids, names and initials of that release.
-    for (now, then, name, init) in [
-        ("zhang-yiming", "pmo", "PMO", "LD"),
-        ("li-yanhong", "marketing", "市场运营", "MK"),
-        ("ma-huateng", "product-manager", "产品经理", "PD"),
-        ("qiu-bojun", "developer", "研发工程师", "RD"),
-        ("lei-jun", "qa", "质量工程师", "QA"),
+    // Back to what version 31 left: the ids and names of that release.
+    for (now, then, name) in [
+        ("zhang-yiming", "pmo", "PMO"),
+        ("li-yanhong", "marketing", "市场运营"),
+        ("ma-huateng", "product-manager", "产品经理"),
+        ("qiu-bojun", "developer", "研发工程师"),
+        ("lei-jun", "qa", "质量工程师"),
     ] {
         conn.execute(
-            "UPDATE configs SET id = ?1, data = json_set(data, '$.id', ?1, '$.seed.id', ?1, '$.name', ?2, '$.init', ?3)
-             WHERE kind = 'role' AND id = ?4",
-            params![then, name, init, now],
+            "UPDATE configs SET id = ?1, data = json_set(data, '$.id', ?1, '$.seed.id', ?1, '$.name', ?2)
+             WHERE kind = 'role' AND id = ?3",
+            params![then, name, now],
         )
         .unwrap();
     }
@@ -132,14 +132,11 @@ fn default_roles_take_the_names_of_their_people() {
     open_db(&path).unwrap();
 
     let conn = Connection::open(&path).unwrap();
-    for (id, name, init) in [
-        ("zhang-yiming", "我的 PMO", "LD"),
-        ("li-yanhong", "李彦宏", "彦宏"),
-        ("ma-huateng", "马化腾", "化腾"),
-        ("qiu-bojun", "求伯君", "伯君"),
-    ] {
+    for (id, name) in
+        [("zhang-yiming", "我的 PMO"), ("li-yanhong", "李彦宏"), ("ma-huateng", "马化腾"), ("qiu-bojun", "求伯君")]
+    {
         let role = config(&conn, "employee", id);
-        assert_eq!((role["name"].as_str(), role["initials"].as_str()), (Some(name), Some(init)), "{id}");
+        assert_eq!(role["name"], name, "{id}");
         assert_eq!(role["seed"]["id"], id, "{id} knows its origin");
     }
     for then in ["pmo", "marketing", "product-manager", "developer"] {
@@ -159,18 +156,17 @@ fn default_roles_take_the_names_of_their_people() {
 /// the person chose stays.
 #[test]
 fn zhang_ruimin_becomes_lei_jun() {
-    for (name, init, now) in [("张瑞敏", "瑞敏", ("雷军", "雷军")), ("我的质量", "瑞敏", ("我的质量", "瑞敏"))]
-    {
-        let path = old_database(&format!("lei-jun-{init}{}", name.len()));
+    for (name, now) in [("张瑞敏", "雷军"), ("我的质量", "我的质量")] {
+        let path = old_database(&format!("lei-jun-{}", name.len()));
         let home = home_of(&path).to_path_buf();
         open_db(&path).unwrap();
         let conn = Connection::open(&path).unwrap();
         rewind(&conn, 32);
         // Back to what version 32 left.
         conn.execute(
-            "UPDATE configs SET id = 'zhang-ruimin', data = json_set(data, '$.id', 'zhang-ruimin', '$.seed.id', 'zhang-ruimin', '$.name', ?1, '$.init', ?2)
+            "UPDATE configs SET id = 'zhang-ruimin', data = json_set(data, '$.id', 'zhang-ruimin', '$.seed.id', 'zhang-ruimin', '$.name', ?1)
              WHERE kind = 'role' AND id = 'lei-jun'",
-            params![name, init],
+            [name],
         )
         .unwrap();
         conn.execute(
@@ -185,7 +181,7 @@ fn zhang_ruimin_becomes_lei_jun() {
 
         let conn = Connection::open(&path).unwrap();
         let role = config(&conn, "employee", "lei-jun");
-        assert_eq!((role["name"].as_str(), role["initials"].as_str()), (Some(now.0), Some(now.1)), "{name}");
+        assert_eq!(role["name"], now, "{name}");
         assert_eq!(role["seed"]["id"], "lei-jun");
         assert!(
             conn.query_row("SELECT 1 FROM configs WHERE kind = 'employee' AND id = 'zhang-ruimin'", [], |_| Ok(()))

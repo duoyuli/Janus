@@ -180,11 +180,11 @@ impl Holding {
         for e in entries {
             *counts.entry(&e.run).or_default() += 1;
         }
-        let pictures = self.pictures()?;
+        let looks = self.library.looks()?;
         let asking = rows.iter().filter_map(|row| Some((row, *counts.get(row.id.as_str())?)));
         Ok(asking
             .map(|(row, count)| {
-                let people = self.people_of(&row.snapshot, &pictures);
+                let people = self.people_of(&row.snapshot, &looks);
                 (row.id.clone(), RunWaiting { count, label: pending(count, lang), people })
             })
             .collect())

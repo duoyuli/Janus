@@ -123,18 +123,18 @@ fn a_digital_employees_lines_say_what_it_does_and_runs_on() {
     )];
     let lines = |employee: Value, lang| {
         let l = employee_lines(&laid_over(employee), &agents, lang);
-        (l.display_initials, l.line, l.model_line)
+        (l.line, l.model_line)
     };
     assert_eq!(
         lines(
             json!({ "id": "dev", "name": "dev ops", "agent": "cx", "session": { "plan": true }, "prompt": "do" }),
             Zh
         ),
-        ("DE".into(), "还没有填写职责 · Auto · Plan 开启 · 提示词".into(), Some("gpt-5".into()))
+        ("还没有填写职责 · Auto · Plan 开启 · 提示词".into(), Some("gpt-5".into()))
     );
-    let reviewer = json!({ "id": "x", "name": "评审", "initials": "评", "duty": "看代码", "agent": "cx", "model": "o3", "effort": "high", "session": { "mode": "ro" } });
-    assert_eq!(lines(reviewer, En), ("评".into(), "看代码 · Read · Plan Off".into(), Some("o3, high".into())));
-    let (_, line, model) = lines(json!({ "id": "y", "name": "y", "agent": "" }), Zh);
+    let reviewer = json!({ "id": "x", "name": "评审", "duty": "看代码", "agent": "cx", "model": "o3", "effort": "high", "session": { "mode": "ro" } });
+    assert_eq!(lines(reviewer, En), ("看代码 · Read · Plan Off".into(), Some("o3, high".into())));
+    let (line, model) = lines(json!({ "id": "y", "name": "y", "agent": "" }), Zh);
     assert_eq!((line.as_str(), model), ("还没有填写职责", None));
 }
 
@@ -179,10 +179,6 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
         (Some(false), Some("绑定 Agent 后才能担任负责人"))
     );
     assert!(unbound["permissions"].as_array().unwrap().is_empty());
-    // The tile of the draft being typed: its initials, or the first letters of its name.
-    let named = employee_draft(&json!({ "agent": "", "name": "data eng", "initials": "" }), &agents, NOBODY, Zh);
-    let given = employee_draft(&json!({ "agent": "", "name": "data eng", "initials": "数" }), &agents, NOBODY, Zh);
-    assert_eq!((named["displayInitials"].as_str(), given["displayInitials"].as_str()), (Some("DA"), Some("数")));
 }
 
 /// Each Agent says what a chat with it itself runs on (its default permissions) and, when it
@@ -218,7 +214,12 @@ fn a_digital_employee_leads_before_an_agent_itself() {
         json!({ "id": "was", "agent": "cx", "lead": true, "archivedAt": 1 }),
     ]
     .into_iter()
-    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default(), other_name: None })
+    .map(|e| EmployeeView {
+        employee: laid_over(e),
+        seed_updates: Default::default(),
+        other_name: None,
+        hue: Default::default(),
+    })
     .collect();
     let out = setup(agents, employees, |_| (Usage::default(), None), vec![], vec![], |_| String::new(), Zh);
     assert_eq!(out["leads"], json!([{ "employee": "pm" }, { "agent": "cx" }]));
@@ -237,7 +238,12 @@ fn those_most_at_work_come_first() {
         json!({ "id": "newer", "agent": "cx" }),
     ]
     .into_iter()
-    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default(), other_name: None })
+    .map(|e| EmployeeView {
+        employee: laid_over(e),
+        seed_updates: Default::default(),
+        other_name: None,
+        hue: Default::default(),
+    })
     .collect();
     let use_of = |e: &Employee| {
         let runs30 = match e.id.as_str() {

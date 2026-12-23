@@ -164,8 +164,6 @@ pub fn test_run(project_size: usize) -> Run {
                 agent: String::new(),
                 agent_name: String::new(),
                 lead: i == 0,
-                color: String::new(),
-                initials: String::new(),
                 model: String::new(),
                 effort: String::new(),
                 session: json!({}),

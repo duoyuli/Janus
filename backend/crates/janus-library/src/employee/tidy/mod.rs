@@ -249,7 +249,8 @@ impl Library {
             .into_iter()
             .filter(|o| o.change.people().all(at_work))
             .map(|o| {
-                let face = |id: &String| employees.iter().find(|e| e.id == *id).map(Face::from).expect("at work");
+                let face =
+                    |id: &String| employees.iter().find(|e| e.id == *id).map(|e| self.face_of(e)).expect("at work");
                 SuggestionView {
                     n: o.n,
                     title: title(&o.change, &employees, lang),

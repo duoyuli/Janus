@@ -1,6 +1,6 @@
 # ADR：招聘顾问也能提议修改已有的数字员工
 
-- 状态：已采纳（accepted），记录于 2026-12-07。补充 [ADR：招聘顾问在对话里用工具交出数字员工，用户确认后创建](20261126-propose_employees_in_chat.md) 和 [ADR：提议的数字员工是对话里的一张卡片，创建前可以修改](20261201-proposal_card_edits.md)：提议里除了新的人，还可以有对已有数字员工的修改；能力开关、提议存在事件里、用户确认后才保存、同一批只处理一次仍按那两份 ADR。
+- 状态：已采纳（accepted），记录于 2026-12-07。补充 [ADR：招聘顾问在对话里用工具交出数字员工，用户确认后创建](20261126-propose_employees_in_chat.md) 和 [ADR：提议的数字员工是对话里的一张卡片，创建前可以修改](20261201-proposal_card_edits.md)：提议里除了新的人，还可以有对已有数字员工的修改；能力开关、提议存在事件里、用户确认后才保存、同一批只处理一次仍按那两份 ADR。 提议里的颜色和头像字已被 [ADR：数字员工的颜色从头像推出来](20261222-employee_color_from_picture.md) 去掉（2026-12-22）。
 - 相关文档：[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)、[对话的工具](../interfaces/20261031-board_mcp.md#chat_tools)、[接口](../interfaces/20261213-http_api_routes.md#proposed_employees)、[事件](../interfaces/20261031-events.md)、[安全边界：数字员工文件](../operations/20261031-security.md#employee_files)。来由是 [issue #19](https://github.com/duoyuli/Janus/issues/19)。
 
 ## 背景

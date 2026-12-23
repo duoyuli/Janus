@@ -402,10 +402,8 @@ package final class AppStore {
 
     // MARK: Setup objects
 
-    package static let employeeColors = Hue.allCases.dropFirst().map(\.hex)
-
     package func newEmployee(agent: String = "") {
-        editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "duty": "", "group": "", "agent": JSON(agent.isEmpty ? okAgents.first?["id"].str ?? "" : agent), "model": "", "effort": "", "session": [:], "lead": false, "color": JSON(Self.employeeColors[employees.count % Self.employeeColors.count]), "initials": "", "prompt": "", "resources": []])
+        editEmployee(["id": "", "name": JSON(L.text("新数字员工")), "duty": "", "group": "", "agent": JSON(agent.isEmpty ? okAgents.first?["id"].str ?? "" : agent), "model": "", "effort": "", "session": [:], "lead": false, "prompt": "", "resources": []])
     }
 
     /// Shows an employee where it is edited: one that exists on its own page in the settings, a new

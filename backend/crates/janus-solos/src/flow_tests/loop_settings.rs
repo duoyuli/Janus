@@ -150,7 +150,7 @@ async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
     let first = s.opened()[0].0.clone();
     save(&s.h, |e| {
         (e.name, e.duty, e.group) = ("新名字".into(), "看 CI".into(), "运维".into());
-        (e.color, e.initials, e.avatar) = ("#123456".into(), "新".into(), "hash".into());
+        e.avatar = "hash".into();
         e.archived_at = Some(1);
     });
     s.wake().await;

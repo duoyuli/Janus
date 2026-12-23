@@ -144,7 +144,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(err && text.contains("第 1 位：没有指令正文"), "{text}");
     assert!(h.app.solos.open_proposal(&id).unwrap().is_none(), "a refused proposal is not on record");
 
-    let employee = |name: &str, lead: bool| json!({ "name": name, "duty": format!("{name}的活"), "group": "律所", "color": "#11845a", "initials": "审", "lead": lead, "instructions": format!("你是{name}。") });
+    let employee = |name: &str, lead: bool| json!({ "name": name, "duty": format!("{name}的活"), "group": "律所", "lead": lead, "instructions": format!("你是{name}。") });
     let (text, err) =
         call("propose_employees", json!({ "employees": [employee("合伙人", true), employee("m1", false)] })).await;
     assert!(!err && text.contains("已交给用户：新建 2 位"), "{text}");

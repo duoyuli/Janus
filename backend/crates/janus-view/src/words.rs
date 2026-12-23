@@ -12,6 +12,8 @@ use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, span};
 use janus_base::tr;
+use janus_library::employee::looks::Looks;
+use janus_model::employee::hue::Hue;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
 use janus_model::record::RecordKind;
 use janus_model::run::critique::Critique;
@@ -27,8 +29,10 @@ pub struct Words {
     names: HashMap<String, String>,
     /// Each member's Agent by name (`agentName`).
     agent_names: HashMap<String, String>,
-    /// Each member's tile, but for its picture, which is its employee's as it is now.
+    /// Each member's tile.
     people: HashMap<String, Person>,
+    /// How the digital employees the record names look now (`look`).
+    pub looks: Looks,
     /// What each member's Agent is (`AgentKind`).
     kinds: HashMap<String, String>,
     /// How each member runs: its Agent, model, effort and permission mode, in one line.
@@ -58,11 +62,7 @@ impl Words {
         let members = listed.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
         let people = listed
             .iter()
-            .map(|m| {
-                let initials = janus_library::employee::initials(&text(&m["initials"]), &text(&m["name"]));
-                let (color, employee) = (text(&m["color"]), text(&m["employee"]));
-                (text(&m["id"]), Person { color, initials, avatar: String::new(), employee })
-            })
+            .map(|m| (text(&m["id"]), Person { hue: Hue::Grey, avatar: String::new(), employee: text(&m["employee"]) }))
             .collect();
         let kinds = listed.iter().map(|m| (text(&m["id"]), text(&m["kind"]))).collect();
         let setups = listed.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
@@ -78,6 +78,7 @@ impl Words {
             names,
             agent_names,
             people,
+            looks: Looks::default(),
             kinds,
             setups,
             versions,
@@ -89,12 +90,18 @@ impl Words {
         }
     }
 
-    /// What member `id`'s tile shows without a picture.
-    pub fn initials(&self, id: &str) -> String {
-        self.people.get(id).map(|p| p.initials.clone()).unwrap_or_default()
+    /// Everyone in `snapshot` as they look now, told apart from each other (`Looks::of_members`), and
+    /// how everyone else in `looks` does.
+    pub fn look(&mut self, snapshot: &Value, looks: Looks) {
+        let hues = looks.of_members(&snapshot["members"]);
+        for person in self.people.values_mut() {
+            person.hue = hues.get(&person.employee).copied().unwrap_or(Hue::Grey);
+            person.avatar = looks.avatar(&person.employee);
+        }
+        self.looks = looks;
     }
 
-    /// Member `id`'s tile (`Pages::record_view` adds the picture).
+    /// Member `id`'s tile; everyone is grey and without a picture until `look` says.
     pub fn person(&self, id: &str) -> Person {
         self.people.get(id).cloned().unwrap_or_default()
     }

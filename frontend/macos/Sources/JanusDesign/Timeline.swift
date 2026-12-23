@@ -168,7 +168,7 @@ package struct Timeline: View {
                 for block in row.blocks {
                     let x = scale.x(block.from), end = scale.x(block.to ?? present ?? to)
                     let bar = CGRect(x: x, y: top + CGFloat(i) * step, width: max(3, end - x - 1), height: max(1.5, step - 1))
-                    let color = block.look == .asking ? Color.you : Hue.of(row.person).color.opacity(block.look == .waiting ? 0.35 : 0.8)
+                    let color = block.look == .asking ? Color.you : row.person.hue.color.opacity(block.look == .waiting ? 0.35 : 0.8)
                     context.fill(Path(bar), with: .color(color))
                 }
             }
@@ -192,14 +192,14 @@ package struct Timeline: View {
                     Color.line.frame(height: 1).offset(y: top + Self.height / 2)
                     ForEach(row.blocks) { block in
                         let x = scale.x(block.from)
-                        BlockView(block: block, color: Hue.of(row.person).color, selected: selected == block.id) { pickBlock(row, block) }
+                        BlockView(block: block, color: row.person.hue.color, selected: selected == block.id) { pickBlock(row, block) }
                             .frame(width: max(4, scale.x(block.to ?? present ?? to) - x - 2), height: Self.height - 8)
                             .offset(x: x, y: top + 4)
                     }
                 }
                 ForEach(Array(rows.enumerated()).dropFirst(), id: \.element.id) { i, row in
                     ForEach(row.blocks.filter(\.handedOut)) { block in
-                        handOut(row: i, color: Hue.of(row.person).color).offset(x: scale.x(block.from), y: Self.height / 2)
+                        handOut(row: i, color: row.person.hue.color).offset(x: scale.x(block.from), y: Self.height / 2)
                     }
                 }
                 Color.line.frame(width: 1, height: CGFloat(rows.count) * Self.height)

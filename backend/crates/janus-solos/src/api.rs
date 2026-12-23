@@ -72,7 +72,7 @@ fn stored_solo(solos: &Solos, id: &str) -> Result<(), ApiError> {
 
 /// The digital employees a chat proposed and the person has not acted on yet (`null`: none),
 /// numbered, a new one marked with a saved one of the same name and a change with the employee it
-/// changes and what it changes (`change.summary`), and listed in groups the way the settings list
+/// changes and what it changes (`change.summary`), and in the color it goes by among them (`hue`), and listed in groups the way the settings list
 /// digital employees (`groups`, each with its employees' numbers).
 // @project-doc docs/interfaces/20261213-http_api_routes.md#proposed_employees
 async fn proposal(State(solos): State<Arc<Solos>>, UrlPath(id): UrlPath<String>, Wording(lang): Wording) -> ApiResult {
@@ -80,11 +80,10 @@ async fn proposal(State(solos): State<Arc<Solos>>, UrlPath(id): UrlPath<String>,
     let Some(open) = solos.open_proposal(&id)? else { return reply(Value::Null) };
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
+    let looks = solos.library.looks()?;
+    let hues = looks.together(open.employees.iter().map(|e| (e.known_as(), e.employee.lead)));
     for (row, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
-        row["displayInitials"] = json!(janus_library::employee::initials(
-            row["initials"].as_str().unwrap_or(""),
-            row["name"].as_str().unwrap_or("")
-        ));
+        row["hue"] = json!(hues[employee.known_as()]);
         if let Some(change) = &employee.change {
             row["change"]["summary"] = json!(change.summary(lang));
         }

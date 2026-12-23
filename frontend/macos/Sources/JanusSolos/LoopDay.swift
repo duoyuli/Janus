@@ -41,7 +41,7 @@ struct LoopDays: View {
                 }
                 .padding(.trailing, 10)
                 .frame(width: Self.names, alignment: .leading)
-                LoopLane(day: l["day"], now: now, color: Hue.of(person).color)
+                LoopLane(day: l["day"], now: now, color: person.hue.color)
                     .opacity(LoopState.of(l) == .paused ? 0.35 : 1)
             }
             .frame(height: Self.row)
@@ -137,6 +137,6 @@ extension Path {
 extension Person {
     /// Who watches, from the server's `byPerson`, which leaves out the id a face is drawn from.
     init(_ json: JSON, by one: One?) {
-        self.init(id: one?.id ?? "", name: json["name"].str, color: json["color"].str, picture: json["avatar"].truthy, agentKind: json["agentKind"].string)
+        self.init(id: one?.id ?? "", name: json["name"].str, hue: Hue(json["hue"]), picture: json["avatar"].truthy, agentKind: json["agentKind"].string)
     }
 }

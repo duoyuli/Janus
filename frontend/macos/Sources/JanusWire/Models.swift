@@ -24,8 +24,9 @@ package struct Employee: Hashable, Identifiable {
     let session: JSON
     /// Whether it may lead a team.
     package let lead: Bool
-    package let color: String
-    /// The hash of its picture; empty shows its pattern.
+    /// The color it goes by where there is no room for its picture, as the server says.
+    let hue: Hue
+    /// The hash of its picture; empty shows a silhouette.
     package let avatar: String
     /// The record as the server sent it, the editor's starting draft.
     package let json: JSON
@@ -49,12 +50,12 @@ package struct Employee: Hashable, Identifiable {
         model = j["model"].str
         session = j["session"]
         lead = j["lead"].truthy
-        color = j["color"].str
+        hue = Hue(j["hue"])
         avatar = j["avatar"].str
     }
 
     /// Its face.
-    package var person: Person { Person(id: id, name: name, color: color, picture: !avatar.isEmpty) }
+    package var person: Person { Person(id: id, name: name, hue: hue, picture: !avatar.isEmpty) }
     /// Whether searching for `words` finds it: by its name, in either language, or its duty.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_names
     package func found(by words: String) -> Bool {

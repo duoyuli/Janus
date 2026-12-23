@@ -44,7 +44,7 @@ import Testing
     let run = RecordModel(id: "render", owner: .run, store: store)
     run.runJSON = ["snapshot": ["members": [
         ["id": "lead", "name": "负责人", "lead": true],
-        ["id": "researcher", "name": "调研者", "color": "#6a42d6"],
+        ["id": "researcher", "name": "调研者", "hue": "violet"],
         ["id": "implementer", "name": "实现者"],
     ]]]
     run.replay = events.count

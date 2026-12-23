@@ -55,11 +55,11 @@ package struct NumberedEmployee: Hashable {
         group = j["group"].str
         prompt = j["prompt"].str
         // Not saved yet, so without a picture.
-        person = Person(id: "", name: name, color: j["color"].str)
+        person = Person(id: "", name: name, hue: Hue(j["hue"]))
         lead = j["lead"].truthy
         existing = j["existing"].truthy
         change = j["change"].isNull ? nil : ProposedChange(j["change"])
-        draft = EmployeeDraft(name: name, duty: duty, group: group, lead: lead, prompt: prompt, color: j["color"].str, initials: j["initials"].str)
+        draft = EmployeeDraft(name: name, duty: duty, group: group, lead: lead, prompt: prompt)
     }
 }
 
@@ -82,18 +82,15 @@ package struct ProposedChange: Hashable {
 
 /// A proposed employee as the person changes it in the sheet: what goes back with Create
 /// (`POST /api/chats/{id}/proposal`, `edits`), whole, for the server to check as it checked the
-/// proposal. Its color and initials stay as proposed.
+/// proposal.
 package struct EmployeeDraft: Hashable {
     package var name: String
     package var duty: String
     package var group: String
     package var lead: Bool
     package var prompt: String
-    let color: String
-    let initials: String
 
     package var json: JSON {
-        ["name": JSON(name), "duty": JSON(duty), "group": JSON(group), "lead": JSON(lead), "prompt": JSON(prompt),
-         "color": JSON(color), "initials": JSON(initials)]
+        ["name": JSON(name), "duty": JSON(duty), "group": JSON(group), "lead": JSON(lead), "prompt": JSON(prompt)]
     }
 }

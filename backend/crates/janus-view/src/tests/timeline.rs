@@ -3,21 +3,29 @@
 
 use super::*;
 use crate::timeline::{SegmentState, Timeline};
+use janus_model::employee::hue::Hue;
 use janus_model::record::log::Event;
 
 fn cast() -> Value {
     json!({ "members": [
-        { "id": "lead", "name": "阿负", "initials": "负", "color": "#111111", "kind": "codex", "employee": "boss" },
-        { "id": "researcher", "name": "小研", "color": "#222222", "kind": "claude", "employee": "res" },
-        { "id": "researcher-2", "name": "小研 2", "color": "#222222", "kind": "claude", "employee": "res" },
-        { "id": "implementer", "name": "Imp Le", "color": "#333333", "kind": "pi" },
+        { "id": "lead", "name": "阿负", "kind": "codex", "employee": "boss" },
+        { "id": "researcher", "name": "小研", "kind": "claude", "employee": "res" },
+        { "id": "researcher-2", "name": "小研 2", "kind": "claude", "employee": "res" },
+        { "id": "implementer", "name": "Imp Le", "kind": "pi" },
     ] })
+}
+
+/// The words of the cast, everyone looking as they do now.
+fn words(lang: Lang) -> Words {
+    let mut words = Words::of(lang, &cast(), jiff::tz::TimeZone::UTC);
+    let looks = ["boss", "res"].map(|id| (id.to_string(), format!("{id}.png"), Hue::Orange));
+    words.look(&cast(), looks.into_iter().collect());
+    words
 }
 
 /// The view's timeline of `events`: `live`, or as a replay that stands at the last of them.
 fn drawn(events: &[Event], live: bool, replaying: bool, lang: Lang) -> Timeline {
-    let words = Words::of(lang, &cast(), jiff::tz::TimeZone::UTC);
-    fold(events).view(live, replaying, &words, Layout::default()).timeline.expect("a goal run has a timeline")
+    fold(events).view(live, replaying, &words(lang), Layout::default()).timeline.expect("a goal run has a timeline")
 }
 
 fn replayed(log: &Log) -> Timeline {
@@ -99,9 +107,12 @@ fn each_member_has_a_track_and_the_lead_is_first() {
             ("implementer", "Imp Le", "pi"),
         ]
     );
-    let lead = &t.tracks[0].person;
-    assert_eq!((lead.color.as_str(), lead.initials.as_str(), lead.employee.as_str()), ("#111111", "负", "boss"));
-    assert!(!t.tracks[3].person.initials.is_empty(), "initials come from the name when none are set");
+    let tile = |i: usize| (t.tracks[i].person.hue, t.tracks[i].person.avatar.as_str());
+    assert_eq!(
+        [tile(0), tile(1), tile(2)],
+        [(Hue::Orange, "boss.png"), (Hue::Violet, "res.png"), (Hue::Violet, "res.png")]
+    );
+    assert_eq!(tile(3), (Hue::Grey, ""), "an Agent itself");
     assert_eq!(rows(&t, "lead"), ["规划 1-5 done 做完"]);
     assert_eq!(rows(&t, "researcher"), ["T1#1 调研 3- working 干活中"]);
     assert!(rows(&t, "researcher-2").is_empty(), "a clone with nothing to do keeps its line");
@@ -274,7 +285,7 @@ fn every_position_replays_the_same() {
     succeeds(&mut log, "T2", 1);
     delivered(&mut log, json!({ "headline": "好了", "summary": "s" }));
     ask(&mut log, "再来");
-    let words = Words::of(Lang::Zh, &cast(), jiff::tz::TimeZone::UTC);
+    let words = words(Lang::Zh);
     let mut kept = Fold::default();
     for n in 1..=log.events.len() {
         kept.apply(&log.events[n - 1]);

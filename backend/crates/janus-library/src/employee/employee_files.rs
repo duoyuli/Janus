@@ -21,12 +21,9 @@ impl Employee {
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
     pub fn file(&self) -> EmployeeFile {
         EmployeeFile {
-            id: self.id.clone(),
             name: self.name.clone(),
             duty: self.duty.clone(),
             group: self.group.clone(),
-            color: self.color.clone(),
-            initials: self.initials.clone(),
             lead: self.lead,
             prompt: self.prompt.clone(),
         }
@@ -35,7 +32,7 @@ impl Employee {
 
 impl Library {
     /// The new digital employees `employees` on `agent` (empty: none yet), checked, nothing written
-    /// yet (`put_employees`). Its id is the one it names, or one made from its name; an id already
+    /// yet (`put_employees`). Its id is made from its name; an id already
     /// taken, by a saved one or one before it here, gets `-2`, `-3`, …: making never replaces
     /// anyone. What it may do beyond its instructions (`propose_employees`) is never taken from it.
     pub fn new_employees(
@@ -48,10 +45,7 @@ impl Library {
         }
         let mut made: Vec<Employee> = vec![];
         for employee in employees {
-            let base = [employee.id.as_str(), employee.name.as_str()]
-                .into_iter()
-                .find_map(|raw| janus_base::text::slug(raw, 36))
-                .unwrap_or_else(|| new_id("r"));
+            let base = janus_base::text::slug(&employee.name, 36).unwrap_or_else(|| new_id("r"));
             let input = EmployeeInput {
                 id: self.free_employee_id(&base, &made)?,
                 agent: agent.into(),
@@ -62,7 +56,7 @@ impl Library {
         Ok(made)
     }
 
-    /// Digital employee `employee` with what `file` says of it (name, duty, group, avatar, whether
+    /// Digital employee `employee` with what `file` says of it (name, duty, group, whether
     /// it may lead, instructions), checked, nothing written yet; its agent, model, options and what
     /// it may do beyond its instructions (`propose_employees`) stay as they are. Both call it as
     /// `lang` does.
@@ -74,8 +68,6 @@ impl Library {
                 name: file.name,
                 duty: file.duty,
                 group: file.group,
-                color: file.color,
-                initials: file.initials,
                 lead: file.lead,
                 prompt: file.prompt,
                 ..kept
@@ -286,16 +278,18 @@ mod tests {
     #[test]
     fn a_employee_file_reads_back_as_written() {
         let file = EmployeeFile {
-            id: "counsel".into(),
             name: "法务 \"顾问\"".into(),
             duty: "审合同: 找风险".into(),
             group: "律所".into(),
-            color: "#11845a".into(),
-            initials: "法".into(),
             lead: true,
             prompt: "逐条读合同。\n\n- 标出风险".into(),
         };
         assert_eq!(EmployeeFile::parse(&file.render()).unwrap(), file);
+        assert_eq!(
+            EmployeeFile { group: String::new(), lead: false, duty: String::new(), ..file.clone() }.render(),
+            "---\nname: \"法务 \\\"顾问\\\"\"\n---\n\n逐条读合同。\n\n- 标出风险\n",
+            "nothing is written that says nothing"
+        );
         assert!(EmployeeFile::parse("no front matter").is_err());
         assert!(EmployeeFile::parse("---\nduty: d\n---\nbody").unwrap_err().contains("name"));
         assert!(EmployeeFile::parse("---\nname: n\n---\n\n").unwrap_err().contains("指令"));

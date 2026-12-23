@@ -155,7 +155,7 @@ impl Layout {
         self.data().join("employees").join(id)
     }
 
-    /// The digital employee's own picture, a square PNG; none means its initials are shown.
+    /// The digital employee's own picture, a square PNG; none means it is drawn as a silhouette.
     pub fn employee_avatar(&self, id: &str) -> PathBuf {
         self.employee(id).join("avatar.png")
     }

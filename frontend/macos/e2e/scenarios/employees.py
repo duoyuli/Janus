@@ -11,7 +11,7 @@ from scenarios import scenario
 def employee(ctx, **fields):
     """Save a digital employee as the editor does; returns it."""
     body = dict({"name": "", "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
-                 "session": {}, "lead": False, "proposeEmployees": False, "color": "", "initials": ""}, **fields)
+                 "session": {}, "lead": False, "proposeEmployees": False}, **fields)
     return ctx.api("POST", "/api/setup/employees", body)
 
 
@@ -85,18 +85,20 @@ def employees(ctx, c):
       f"默认数字员工各在自己的组，自己建的不分组（{groups}）")
 
     # Two of the person's own in a group, saved as the editor saves them.
-    counsel = employee(ctx, name="法务顾问", duty="审合同、找风险条款", group="律所", color="#11845a", initials="法", lead=True,
+    counsel = employee(ctx, name="法务顾问", duty="审合同、找风险条款", group="律所", lead=True,
                        prompt="逐条读合同，标出风险。", agent=t.member_agent["id"])
     paralegal = employee(ctx, name="律师管家", duty="整理案卷和证据目录", group="律所", prompt="整理材料，列出缺什么。",
                          agent=t.member_agent["id"])
     made = {"法务顾问": counsel, "律师管家": paralegal}
 
-    # Export writes one Markdown file per employee: its name, duty, group and avatar, then its instructions.
+    # Export writes one Markdown file per employee: its name, duty, group and whether it leads, then its instructions.
     status, body, _ = ctx.api("GET", f"/api/employees/{counsel['id']}/file", raw=True)
     text = body.decode()
-    c(status == 200 and text.startswith("---\n") and all(f"{k}: " in text for k in ("name", "duty", "group", "color", "initials", "lead"))
-      and "lead: true" in text and text.rstrip().endswith("逐条读合同，标出风险。") and "agent:" not in text,
-      "导出的文件有名字、职责、分组、颜色、负责人和指令，没有 Agent 设置")
+    c(status == 200 and text.startswith("---\n") and text.split("\n---\n")[0].splitlines()[1:]
+      == ['name: "法务顾问"', 'duty: "审合同、找风险条款"', 'group: "律所"', "lead: true"] and text.rstrip().endswith("逐条读合同，标出风险。"),
+      f"导出的文件只有名字、职责、分组、负责人和指令，没有 Agent 设置（{text.splitlines()[:7]}）")
+    status, body, _ = ctx.api("GET", f"/api/employees/{paralegal['id']}/file", raw=True)
+    c(status == 200 and "lead" not in body.decode().split("\n---\n")[0], "不是负责人的，文件里不写这一项")
 
     # A group renamed and put on another agent, as its menu does.
     if ctx.app:
@@ -127,9 +129,9 @@ def employees(ctx, c):
     c(recruiter["proposeEmployees"] is True and not any(r["proposeEmployees"] for r in ctx.api("GET", "/api/setup")["employees"] if r["id"] != "recruiter"),
       "只有招聘顾问可以在对话里提议数字员工")
     ctx.api("POST", "/api/setup/employees", dict({k: v for k, v in recruiter.items() if k != "seedUpdates"}, agent=t.member_agent["id"]))
-    team = [{"name": "店铺负责人", "duty": "统筹店铺运营", "group": "电商运营", "color": "#c2410c", "initials": "店", "lead": True, "instructions": "你负责店铺运营。"},
-            {"name": "文案", "duty": "写商品详情和活动文案", "group": "电商运营", "color": "#11845a", "initials": "文", "instructions": "你写文案。"},
-            {"name": "客服", "duty": "回答买家的问题", "group": "电商运营", "color": "#2563eb", "initials": "客", "instructions": "你做客服。"}]
+    team = [{"name": "店铺负责人", "duty": "统筹店铺运营", "group": "电商运营", "lead": True, "instructions": "你负责店铺运营。"},
+            {"name": "文案", "duty": "写商品详情和活动文案", "group": "电商运营", "instructions": "你写文案。"},
+            {"name": "客服", "duty": "回答买家的问题", "group": "电商运营", "instructions": "你做客服。"}]
     with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
         json.dump(team, f, ensure_ascii=False)
     if ctx.app:
@@ -212,7 +214,7 @@ def employees(ctx, c):
               and st["start"]["text"] == "开一家网店", "应用：原来的项目、队伍和写的目标都还在（start-joined.png）")
     else:
         lead = next(r for r in proposal["employees"] if r["n"] == "1")
-        change = {k: lead[k] for k in ("name", "duty", "group", "color", "initials", "lead", "prompt")} | edited
+        change = {k: lead[k] for k in ("name", "duty", "group", "lead", "prompt")} | edited
         ctx.api("POST", f"/api/chats/{chat}/proposal",
                 {"proposal": proposal["proposal"], "picks": ["1", "2"], "edits": {"1": change}, "agent": t.member_agent["id"]})
     made = [e for e in ctx.api("GET", ctx.at(chat))["events"] if e["type"] == "employees.created"]
@@ -228,7 +230,7 @@ def employees(ctx, c):
     # 招聘顾问 also changes someone it made: 文案 writes live-stream scripts too, and a new 主播 joins.
     copy = next(r for r in shop if r["name"] == "文案")
     with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
-        json.dump([{"name": "主播", "duty": "按脚本直播带货", "group": "电商运营", "color": "#7c3aed", "initials": "播", "instructions": "你做直播。"},
+        json.dump([{"name": "主播", "duty": "按脚本直播带货", "group": "电商运营", "instructions": "你做直播。"},
                    {"id": copy["id"], "duty": "写商品详情、活动文案和直播脚本"}], f, ensure_ascii=False)
     ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "再加个主播，文案也写直播脚本 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/chats/{chat}/proposal?lang=zh"), "招聘顾问交出一位新人和一处修改", 60)
@@ -265,7 +267,7 @@ def employees(ctx, c):
       "修改没有多出一位文案，主播创建了")
     # A batch the person declines (「不用了」): the card says so, nobody is made, and it can't be created afterwards.
     with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
-        json.dump([{"name": "美工", "duty": "做商品主图", "group": "电商运营", "color": "#db2777", "initials": "美", "instructions": "你做图。"}],
+        json.dump([{"name": "美工", "duty": "做商品主图", "group": "电商运营", "instructions": "你做图。"}],
                   f, ensure_ascii=False)
     ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "再招个美工 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/chats/{chat}/proposal"), "招聘顾问再交一位美工", 60)

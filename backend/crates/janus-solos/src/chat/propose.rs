@@ -67,6 +67,14 @@ pub struct NumberedEmployee {
     pub reason: Option<String>,
 }
 
+impl NumberedEmployee {
+    /// What it is told apart from the others by (`Looks::together`): whom it changes, or the name of
+    /// a new one.
+    pub fn known_as(&self) -> &str {
+        self.change.as_ref().map_or(&self.employee.name, |c| &c.id)
+    }
+}
+
 /// A proposed change to the saved digital employee `id`.
 #[derive(Serialize)]
 pub struct EmployeeChange {
@@ -107,7 +115,6 @@ wire_enum! {
         Name = "name",
         Duty = "duty",
         Group = "group",
-        Avatar = "avatar",
         Lead = "lead",
         Instructions = "instructions",
     }
@@ -119,7 +126,6 @@ impl EmployeeField {
             EmployeeField::Name => lang.pick("名字", "name"),
             EmployeeField::Duty => lang.pick("职责", "duty"),
             EmployeeField::Group => lang.pick("分组", "group"),
-            EmployeeField::Avatar => lang.pick("头像", "avatar"),
             EmployeeField::Lead => lang.pick("能否担任负责人", "whether it may lead"),
             EmployeeField::Instructions => lang.pick("指令", "instructions"),
         }
@@ -134,17 +140,11 @@ impl EmployeeField {
                 EmployeeField::Name => from.name != to.name,
                 EmployeeField::Duty => from.duty != to.duty,
                 EmployeeField::Group => from.group != to.group,
-                EmployeeField::Avatar => from.color != to.color || from.initials != to.initials,
                 EmployeeField::Lead => from.lead != to.lead,
                 EmployeeField::Instructions => from.prompt != to.prompt,
             })
             .collect()
     }
-}
-
-/// A saved digital employee as a proposal reads it: its fields, without its id.
-fn as_proposed(employee: &Employee) -> EmployeeFile {
-    EmployeeFile { id: String::new(), ..employee.file() }
 }
 
 /// Held while a chat's proposal is acted on: checking it is still open, making its digital
@@ -194,18 +194,15 @@ impl Solos {
                     if employees.iter().any(|p| p.changes.as_deref() == Some(id)) {
                         return Err(at(tr!(lang, "{id} 在这一批里出现了两次", "{id} is in this set twice")));
                     }
-                    as_proposed(employee)
+                    employee.file()
                 }
             };
             // A change keeps what it does not give; a new one starts from nothing.
             let text = |k: &str, now: &str| e[k].as_str().unwrap_or(now).to_string();
             let employee = EmployeeFile {
-                id: String::new(),
                 name: text("name", &was.name),
                 duty: text("duty", &was.duty),
                 group: text("group", &was.group),
-                color: text("color", &was.color),
-                initials: text("initials", &was.initials),
                 lead: e["lead"].as_bool().unwrap_or(was.lead),
                 prompt: text("instructions", &was.prompt),
             }
@@ -270,7 +267,7 @@ impl Solos {
             let presets: Vec<&str> = presets.iter().filter(|p| p.team().has(&who)).map(|p| p.name.as_str()).collect();
             let projects: Vec<&str> = projects.iter().filter(|p| p.has(&who)).map(|p| p.name.as_str()).collect();
             let mut v = json!({
-                "id": employee.id, "name": employee.name, "duty": employee.duty, "group": employee.group, "color": employee.color, "initials": employee.initials, "lead": employee.lead,
+                "id": employee.id, "name": employee.name, "duty": employee.duty, "group": employee.group, "lead": employee.lead,
                 "usage": usages.of(&employee.id).line, "presets": presets, "projects": projects,
             });
             if let Some(name) = self.library.other_name(employee, lang) {
@@ -331,7 +328,7 @@ impl Solos {
                         (saved.iter().find(|known| called(known, &employee.name)).map(|known| known.id.clone()), None)
                     }
                     Some(id) => {
-                        let was = saved.iter().find(|known| known.id == id).map(as_proposed);
+                        let was = saved.iter().find(|known| known.id == id).map(Employee::file);
                         let fields = was.as_ref().map(|w| EmployeeField::changed(w, &employee)).unwrap_or_default();
                         (None, Some(EmployeeChange { id, was, fields }))
                     }
@@ -369,9 +366,7 @@ impl Solos {
             if !open.iter().any(|numbered| &numbered.n == n) {
                 bail!("这一批里没有第 {n} 位");
             }
-            let employee = EmployeeFile { id: String::new(), ..edit.clone() }
-                .checked()
-                .map_err(|why| anyhow!("第 {n} 位：{why}"))?;
+            let employee = edit.clone().checked().map_err(|why| anyhow!("第 {n} 位：{why}"))?;
             changed.insert(n.as_str(), employee);
         }
         let mut edited = vec![];
@@ -497,8 +492,8 @@ impl ChatTool {
         let mut d = match self {
             ChatTool::ListEmployees => json!({
                 "description": t(
-                    "列出用户已有的数字员工：每位的 id、名字、职责、分组、颜色、头像字、能不能当负责人，最近用得多不多（usage），在哪些团队预设和项目里（presets、projects）；已归档的带 archived，恢复前不能用。给了 ids 时只列这几位，并附上指令全文。要修改或整理已有的人之前先用它看看。",
-                    "List the person's digital employees: each one's id, name, duty, group, avatar color and initials, whether it may lead, how much it is used lately (usage), and the team presets and projects it is in; an archived one says archived and cannot be used until restored. With ids, only those, with their full instructions. Use it before changing or tidying anyone."
+                    "列出用户已有的数字员工：每位的 id、名字、职责、分组、能不能当负责人，最近用得多不多（usage），在哪些团队预设和项目里（presets、projects）；已归档的带 archived，恢复前不能用。给了 ids 时只列这几位，并附上指令全文。要修改或整理已有的人之前先用它看看。",
+                    "List the person's digital employees: each one's id, name, duty, group, whether it may lead, how much it is used lately (usage), and the team presets and projects it is in; an archived one says archived and cannot be used until restored. With ids, only those, with their full instructions. Use it before changing or tidying anyone."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "ids": { "type": "array", "items": { "type": "string" }, "description": t("要看指令全文的数字员工的 id。", "The ids of the digital employees whose instructions to read.") }
@@ -516,8 +511,6 @@ impl ChatTool {
                         "name": s("名字。新的人必填。", "Name. Required for a new one."),
                         "duty": s("一句话写什么样的子任务交给它：负责人只凭名字和这句话派活。新的人必填。", "One sentence on which subtasks go to it: a lead assigns work by name and this alone. Required for a new one."),
                         "group": s("分组名，同一支团队用同一个。", "Group name, the same for one team."),
-                        "color": s("头像颜色，# 加 6 位十六进制，每人不同。", "Avatar color, # and 6 hex digits, different for each."),
-                        "initials": s("头像上的一两个字。", "One or two characters on the avatar."),
                         "lead": { "type": "boolean", "description": t("能不能当负责人。", "Whether it may lead a team.") },
                         "instructions": s("指令全文：用第二人称写给它，怎样做事、做到什么程度算完、怎样核对、什么时候停下来问人。新的人必填；修改时写改好后的全文。", "Its full instructions, addressed to it: how it works, when it is done, how it checks its work, when it stops to ask. Required for a new one; for a change, the whole text as changed."),
                         "reason": s("一句话写为什么这样设计或这样改。保存后记进这位数字员工的历史版本。", "One sentence on why you designed it or changed it this way. Once saved, it is kept in the employee's history.")

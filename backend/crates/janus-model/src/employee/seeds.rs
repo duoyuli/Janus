@@ -1,4 +1,4 @@
-//! A default digital employee as Janus reads it from its file: every field filled in. The files
+//! A default digital employee as Janus reads it from its file. The files
 //! are built in by `janus-assets` (`EMPLOYEE_FILES`); creating and updating the employees from them
 //! is the service's (`sync_seeds`), and data upgrades read them too.
 
@@ -8,7 +8,9 @@ use janus_base::lang::Lang;
 /// A default employee, created on a first start with no agent bound yet.
 #[derive(Clone)]
 pub struct EmployeeSeed {
-    /// What its file says, every field filled in.
+    /// Its id, which its file is named after.
+    pub id: String,
+    /// What its file says.
     pub file: EmployeeFile,
     /// What it is called in English (`nameEn` in its file); `file.name` is its Chinese name.
     pub name_en: String,
@@ -25,24 +27,18 @@ impl EmployeeSeed {
         lang.pick(&self.file.name, &self.name_en)
     }
 
-    /// An employee file (`EmployeeFile`) that also names its `id`, `nameEn`, `duty`, `color` and `initials`: a default
-    /// employee leaves nothing to fill in.
-    pub fn parse(text: &str, avatar: &'static [u8]) -> Result<EmployeeSeed, String> {
+    /// Employee file `<id>.md` (`EmployeeFile`), which also has its `nameEn` and a `duty`: what a
+    /// default employee is told apart by and given work by.
+    pub fn parse(id: &str, text: &str, avatar: &'static [u8]) -> Result<EmployeeSeed, String> {
         let file = EmployeeFile::parse(text)?;
         let name_en = janus_base::front_matter::field(text, "nameEn").unwrap_or_default();
-        for (key, value) in [
-            ("id", &file.id),
-            ("nameEn", &name_en),
-            ("duty", &file.duty),
-            ("color", &file.color),
-            ("initials", &file.initials),
-        ] {
+        for (key, value) in [("nameEn", &name_en), ("duty", &file.duty)] {
             if value.is_empty() {
                 return Err(format!("缺少 {key}"));
             }
         }
         let propose_employees = janus_base::front_matter::field(text, "proposeEmployees").is_some_and(|v| v == "true");
-        Ok(EmployeeSeed { file, name_en, propose_employees, avatar })
+        Ok(EmployeeSeed { id: id.to_string(), file, name_en, propose_employees, avatar })
     }
 
     /// Every default employee of `files` (id, text, picture), in their order. A file that does not
@@ -51,7 +47,7 @@ impl EmployeeSeed {
         files
             .iter()
             .map(|(id, text, avatar)| {
-                EmployeeSeed::parse(text, avatar).unwrap_or_else(|err| panic!("employees/{id}.md：{err}"))
+                EmployeeSeed::parse(id, text, avatar).unwrap_or_else(|err| panic!("employees/{id}.md：{err}"))
             })
             .collect()
     }

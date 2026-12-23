@@ -300,7 +300,7 @@ private struct TidyBox: View {
         let faces = s["merge"]["from"].array + [s["merge"]["into"], s["archive"]["who"]].filter(\.exists)
         let n = s["n"].int ?? 0
         return Line {
-            Faces(faces.map { Person(id: $0["id"].str, name: $0["name"].str, color: $0["color"].str, picture: !$0["avatar"].str.isEmpty) }, size: 24, most: 4)
+            Faces(faces.map(Person.init), size: 24, most: 4)
         } content: {
             TwoLines(s["title"].str, s["why"].str)
         } trail: {

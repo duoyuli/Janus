@@ -15,7 +15,7 @@ use serde_json::json;
 
 impl Library {
     fn default_of(&self, id: &str) -> Option<&'static EmployeeSeed> {
-        self.k.assets.employees.iter().find(|d| d.file.id == id)
+        self.k.assets.employees.iter().find(|d| d.id == id)
     }
 
     /// `employee` by the name it goes by in `lang`.

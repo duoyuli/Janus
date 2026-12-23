@@ -76,7 +76,7 @@ Content-Type: application/json
 | --- | --- |
 | `owner` | `run` 或 `solo`，客户端按它决定在哪个前缀下打开和操作它 |
 | `title` | 列表里怎样称呼它：用户起的名字，或目标、第一条消息的第一行（去掉 Markdown 标记）；对话还没有消息时是「和 … 的新对话」 |
-| `people` | 谁在做，画头像用：`[{id, name, color, initials, avatar, agentKind}]`，负责人在最前。任务开始前的准备阶段还没有成员快照，按 `who` 给出。Agent 本身带 `agentKind`、`id` 是 Agent 的 id；数字员工没有 `agentKind` |
+| `people` | 谁在做，画头像用：`[{id, name, hue, avatar, agentKind}]`，负责人在最前。任务开始前的准备阶段还没有成员快照，按 `who` 给出。Agent 本身带 `agentKind`、`id` 是 Agent 的 id；数字员工没有 `agentKind` |
 | `label` | 状态胶囊 `{text, tone}`：对话是「会话中」或「已结束」，排队中的写第几位，暂停的写「已暂停」；最近一次交付有没完成的，或结果先没合并的，写琥珀色的「已交付 · 有没完成的」 |
 | `waiting` | 收件箱里有它的几条；大于 0 时行首是琥珀色的点 |
 | `time` | 行尾的一小段字。等用户的写收件箱里最急那一条的说法（如「等你回答」「失败了」）；在进行的写「进行中」；排队、暂停、停止、失败的写状态；其余写最后有动静的时间：今天写时刻，昨天写「昨天」，一周内写「3 天」，再早写日期 |

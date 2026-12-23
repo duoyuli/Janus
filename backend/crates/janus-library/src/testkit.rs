@@ -16,7 +16,7 @@ use std::sync::{Arc, LazyLock};
 pub fn test_employee(id: &str, extra: Value) -> Value {
     let mut r = json!({
         "id": id, "name": id, "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
-        "session": {}, "lead": false, "proposeEmployees": false, "color": "#64748b", "initials": "", "avatar": "",
+        "session": {}, "lead": false, "proposeEmployees": false, "avatar": "",
     });
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {
         r[k] = v;

@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn the_default_employees_are_not_alike() {
         let all: Vec<Employee> =
-            crate::testkit::assets().employees.iter().map(|e| employee(&e.file.id, &e.file.duty)).collect();
+            crate::testkit::assets().employees.iter().map(|e| employee(&e.id, &e.file.duty)).collect();
         for e in &all {
             assert_eq!(similar(&e.id, &e.duty, &all).map(|s| &s.id), None, "{}", e.id);
         }

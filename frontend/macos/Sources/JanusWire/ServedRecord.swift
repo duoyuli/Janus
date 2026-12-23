@@ -459,6 +459,8 @@ package struct MemberLine {
     package let setup: String
     /// 「数字员工第 3 版」: the version of its employee it was made from; none for older runs.
     package let version: String?
+    /// The color they go by in this record.
+    package let hue: Hue
     let lead: Bool
     /// No longer in the team: what they did stays, nothing more goes to them.
     package let left: Bool
@@ -477,6 +479,7 @@ package struct MemberLine {
         id = j["id"].str
         setup = j["setup"].str
         version = j["version"].string
+        hue = Hue(j["hue"])
         lead = j["lead"].bool ?? false
         left = j["left"].bool ?? false
         phase = MemberStatus(j["phase"].str)

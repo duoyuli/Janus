@@ -904,6 +904,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "默认数字员工有了英文名，界面用哪种语言就叫哪个：还用着默认名字的记下来（defaultName），历史版本也记；用户改过的名字两种语言都不变",
         steps: &[Step::Defaults(steps::employees::defaults_go_by_their_names)],
     },
+    Migration {
+        version: 145,
+        name: "数字员工不再有自己的颜色和头像上的字（color、initials）：员工、历史版本、任务和对话的成员快照、对话里提议过的数字员工都去掉这两项，颜色改为从头像得出",
+        steps: &[Step::Custom(steps::employees::employees_have_no_color_or_initials)],
+    },
 ];
 
 /// The data version this build reads and writes.

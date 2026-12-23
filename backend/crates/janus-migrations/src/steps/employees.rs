@@ -80,22 +80,22 @@ const RENAMED: &[(&str, &str)] = &[
     ("inner-grill", "friend"),
 ];
 
-/// Default roles that took a person's name in data version 32: the id and name they shipped with
-/// before, the id and name they ship with now. The id is the pinyin of the name.
-const NAMED_AFTER_PEOPLE: &[(&str, &str, &str, &str)] = &[
-    ("pmo", "zhang-yiming", "PMO", "LD"),
-    ("marketing", "li-yanhong", "市场运营", "MK"),
-    ("product-manager", "zhang-xiaolong", "产品经理", "PD"),
-    ("developer", "qiu-bojun", "研发工程师", "RD"),
-    ("qa", "zhang-ruimin", "质量工程师", "QA"),
+/// Default roles that took a person's name in data version 32: the id they had, the id they have now,
+/// the pinyin of the name, and what they were called before.
+const NAMED_AFTER_PEOPLE: &[(&str, &str, &str)] = &[
+    ("pmo", "zhang-yiming", "PMO"),
+    ("marketing", "li-yanhong", "市场运营"),
+    ("product-manager", "zhang-xiaolong", "产品经理"),
+    ("developer", "qiu-bojun", "研发工程师"),
+    ("qa", "zhang-ruimin", "质量工程师"),
 ];
 
-/// Default roles that took another person's name in data version 33: the id, name and initials
-/// they had, then the id they have now. The name and initials now are the default's own.
-const RENAMED_PEOPLE: &[(&str, &str, &str, &str)] = &[("zhang-ruimin", "张瑞敏", "瑞敏", "lei-jun")];
+/// Default roles that took another person's name in data version 33: the id and name they
+/// had, then the id they have now. The name now is the default's own.
+const RENAMED_PEOPLE: &[(&str, &str, &str)] = &[("zhang-ruimin", "张瑞敏", "lei-jun")];
 
 /// The default employee that took another person's name in data version 143, in the same order.
-const XIAOLONG: (&str, &str, &str, &str) = ("zhang-xiaolong", "张小龙", "小龙", "ma-huateng");
+const XIAOLONG: (&str, &str, &str) = ("zhang-xiaolong", "张小龙", "ma-huateng");
 
 /// The default role that went by `id` at some data version: older migrations name roles as they
 /// were then, and get today's text. Today's, not the text shipped with that version, on purpose:
@@ -112,13 +112,13 @@ pub fn seed_once_named<'a>(defaults: &'a [EmployeeSeed], id: &str) -> Option<&'a
             .map(|(_, now)| *now)
             .or_else(|| NAMED_AFTER_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(_, now, ..)| *now))
             .or_else(|| RENAMED_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(.., now)| *now))
-            .or_else(|| (XIAOLONG.0 == id).then_some(XIAOLONG.3))
+            .or_else(|| (XIAOLONG.0 == id).then_some(XIAOLONG.2))
     };
     let mut now = id;
     while let Some(next) = next(now) {
         now = next;
     }
-    defaults.iter().find(|r| r.file.id == now)
+    defaults.iter().find(|r| r.id == now)
 }
 
 /// Data version 26: 招聘顾问, for data seeded before it existed (`add_seed`).
@@ -153,40 +153,37 @@ pub fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Path>) -> 
 
 /// Data version 32: the five defaults of the 产品研发 group are named after the people they stand
 /// for (`NAMED_AFTER_PEOPLE`). Their ids and file names become the pinyin of those names; a
-/// default role still carrying the name and initials it shipped with takes the new ones, while a
+/// default role still carrying the name it shipped with takes the new one, while a
 /// name the person chose stays. Like version 17, the new id reaches every place the role is named.
 pub fn name_default_roles_after_people(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     let map: Vec<(&str, &str)> = NAMED_AFTER_PEOPLE.iter().map(|(then, now, ..)| (*then, *now)).collect();
     rename_roles(tx, given.home, &map, |then, now, role| {
-        let Some(&(_, _, old_name, old_init)) = NAMED_AFTER_PEOPLE.iter().find(|(id, ..)| *id == then) else {
+        let Some(&(_, _, old_name)) = NAMED_AFTER_PEOPLE.iter().find(|(id, ..)| *id == then) else {
             return;
         };
         // The default's name today: a later version may have renamed it again (`seed_once_named`).
         let Some(r) = seed_once_named(given.defaults, now) else { return };
-        take_name(role, old_name, old_init, r);
+        take_name(role, old_name, r);
     })
 }
 
 /// Data version 33: 张瑞敏 becomes 雷军 (`RENAMED_PEOPLE`), the same way as version 32: a default
-/// role still carrying the old name and initials takes the new ones, a name the person chose
+/// role still carrying the old name takes the new one, a name the person chose
 /// stays, and the new id reaches every place the role is named.
 pub fn rename_people(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     let map: Vec<(&str, &str)> = RENAMED_PEOPLE.iter().map(|(then, .., now)| (*then, *now)).collect();
     rename_roles(tx, given.home, &map, |then, now, role| {
-        let Some(&(_, old_name, old_init, _)) = RENAMED_PEOPLE.iter().find(|(id, ..)| *id == then) else { return };
+        let Some(&(_, old_name, _)) = RENAMED_PEOPLE.iter().find(|(id, ..)| *id == then) else { return };
         let Some(r) = seed_once_named(given.defaults, now) else { return };
-        take_name(role, old_name, old_init, r);
+        take_name(role, old_name, r);
     })
 }
 
-/// Give a default role the default's name, and its initials too, when it still carries the old
-/// ones it shipped with; a name the person chose stays.
-fn take_name(role: &mut Value, old_name: &str, old_init: &str, r: &EmployeeSeed) {
+/// Give a default role the default's name when it still carries the old one it shipped with; a name
+/// the person chose stays.
+fn take_name(role: &mut Value, old_name: &str, r: &EmployeeSeed) {
     if role["name"] == old_name {
         role["name"] = json!(r.file.name);
-        if role["init"] == old_init {
-            role["init"] = json!(r.file.initials);
-        }
     }
 }
 
@@ -290,7 +287,7 @@ pub fn add_seed(tx: &rusqlite::Transaction, defaults: &[EmployeeSeed], id: &str)
         }
         None => json!({
             "id": id, "name": r.file.name, "desc": r.file.duty, "group": r.file.group, "prompt": r.file.prompt, "connection": "",
-            "model": "", "effort": "", "session": {}, "lead": r.file.lead, "color": r.file.color, "init": r.file.initials, "avatar": "", "seed": origin
+            "model": "", "effort": "", "session": {}, "lead": r.file.lead, "avatar": "", "seed": origin
         }),
     };
     tx.execute(
@@ -582,7 +579,7 @@ pub const EMPLOYEE_TIDY: &str = "CREATE TABLE IF NOT EXISTS employee_tidy (
 /// suggestions, the versions and the folder of the picture. One that is not the default, or whose new
 /// id is taken, is left as it is. What was said in a record keeps the name it was said under.
 pub fn xiaolong_becomes_ma_huateng(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
-    let (then, old_name, old_initials, now) = XIAOLONG;
+    let (then, old_name, now) = XIAOLONG;
     let taken: bool = tx.query_row(
         "SELECT EXISTS (SELECT 1 FROM configs WHERE kind = 'employee' AND id = ?1)
              OR EXISTS (SELECT 1 FROM employee_revisions WHERE employee_id = ?1)",
@@ -602,9 +599,6 @@ pub fn xiaolong_becomes_ma_huateng(tx: &rusqlite::Transaction, given: &Given) ->
             return false;
         }
         e["name"] = json!(today.file.name);
-        if e["initials"] == old_initials {
-            e["initials"] = json!(today.file.initials);
-        }
         true
     };
     employee["id"] = json!(now);
@@ -676,7 +670,7 @@ pub fn xiaolong_becomes_ma_huateng(tx: &rusqlite::Transaction, given: &Given) ->
 pub fn defaults_go_by_their_names(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     let mut changed = 0;
     for default in given.defaults {
-        let (id, name) = (default.file.id.as_str(), default.file.name.as_str());
+        let (id, name) = (default.id.as_str(), default.file.name.as_str());
         let is_default: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM configs WHERE kind = 'employee' AND id = ?1
                  AND json_valid(data) AND data ->> '$.seed.id' = ?1)",
@@ -699,6 +693,40 @@ pub fn defaults_go_by_their_names(tx: &rusqlite::Transaction, given: &Given) -> 
     Ok(changed)
 }
 
+/// Data version 145: a digital employee has no color and no text on its avatar of its own
+/// (`color`, `initials`): the color comes from its picture. They leave every record that kept an
+/// employee whole: the employees and their versions, the members of the records, and what a chat
+/// proposed, on its card and in the call that proposed it. A version that changed nothing else
+/// stays, so the numbers the records name still say the same version. Gone already, there is
+/// nothing to do, so it can run again.
+pub fn employees_have_no_color_or_initials(tx: &rusqlite::Transaction) -> Result<usize> {
+    fn plain(v: &mut Value) -> bool {
+        v.as_object_mut().is_some_and(|o| o.remove("color").is_some() | o.remove("initials").is_some())
+    }
+    fn each(list: Option<&mut Value>) -> bool {
+        list.and_then(Value::as_array_mut).into_iter().flatten().fold(false, |any, v| plain(v) | any)
+    }
+    let mut changed = edit_naming(tx, "configs", "data", ("kind = ?1", "employee"), plain)?;
+    changed += edit_naming(tx, "employee_revisions", "data", ("employee_id != ?1", ""), plain)?;
+    for table in ["runs", "solos"] {
+        let had = ("snapshot LIKE ?1 OR snapshot LIKE '%\"initials\"%'", "%\"color\"%");
+        changed += edit_naming(tx, table, "snapshot", had, |s| each(s.get_mut("members")))?;
+    }
+    changed +=
+        edit_naming(tx, "events", "data", ("type = ?1", "employees.proposed"), |d| each(d.get_mut("employees")))?;
+    changed += edit_naming(
+        tx,
+        "events",
+        "data",
+        (
+            "type IN ('tool.started', 'tool.completed') AND json_valid(data) AND json_extract(data, '$.tool') = ?1",
+            "janus.propose_employees",
+        ),
+        |d| each(d.get_mut("args").and_then(|a| a.get_mut("employees"))),
+    )?;
+    Ok(changed)
+}
+
 /// Edit the JSON in `column` of the rows of `table` that `at` picks (a condition on `?1`, and what
 /// that is); how many `f` changed. JSON that does not read is left alone.
 fn edit_naming(
@@ -709,7 +737,7 @@ fn edit_naming(
     f: impl Fn(&mut Value) -> bool,
 ) -> Result<usize> {
     let rows: Vec<(i64, String)> = tx
-        .prepare(&format!("SELECT rowid, {column} FROM {table} WHERE {} AND {column} IS NOT NULL", at.0))?
+        .prepare(&format!("SELECT rowid, {column} FROM {table} WHERE ({}) AND {column} IS NOT NULL", at.0))?
         .query_map([at.1], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut changed = 0;

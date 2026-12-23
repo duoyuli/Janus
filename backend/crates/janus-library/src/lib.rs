@@ -81,6 +81,8 @@ pub(crate) struct LibraryState {
     /// Held by every write of a digital employee, a preset or a project from reading what it goes
     /// by to writing it (`Library::placing`).
     placing: std::sync::Mutex<()>,
+    /// The color each picture stands on, by the picture's hash; `None` for one with none to speak of.
+    pub(crate) hues: std::sync::Mutex<HashMap<String, Option<janus_model::employee::hue::Hue>>>,
     /// How preparing each MCP server went, by item id, since this service started.
     pub(crate) warm: std::sync::Mutex<HashMap<String, Warming>>,
     /// The clones going on, by id: dropping one's sender stops it (`clone`).

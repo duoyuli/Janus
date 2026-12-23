@@ -33,8 +33,6 @@ wire_enum! {
         Model = "model",
         Effort = "effort",
         Session = "session",
-        Color = "color",
-        Initials = "initials",
         Avatar = "avatar",
     }
 }
@@ -53,8 +51,6 @@ impl VersionField {
             VersionField::Model => lang.pick("模型", "Model"),
             VersionField::Effort => lang.pick("推理强度", "Effort"),
             VersionField::Session => lang.pick("权限和会话选项", "Permissions and session options"),
-            VersionField::Color => lang.pick("颜色", "Color"),
-            VersionField::Initials => lang.pick("头像上的字", "Initials"),
             VersionField::Avatar => lang.pick("头像图片", "Picture"),
         }
     }
@@ -71,8 +67,6 @@ impl VersionField {
             VersionField::Model => a.model != b.model,
             VersionField::Effort => a.effort != b.effort,
             VersionField::Session => a.session != b.session,
-            VersionField::Color => a.color != b.color,
-            VersionField::Initials => a.initials != b.initials,
             VersionField::Avatar => a.avatar != b.avatar,
         }
     }
@@ -181,7 +175,12 @@ impl Library {
                 let prompt = (b.employee.prompt != r.employee.prompt).then(|| lang.pick("指令", "Instructions"));
                 let names: Vec<&str> =
                     head.iter().filter_map(label).chain(prompt).chain(rest.iter().filter_map(label)).collect();
-                tr!(lang, "改了：{}", "Changed: {}", names.join(lang.list_sep()))
+                if names.is_empty() {
+                    // It set the color or the text of the avatar, which employees had until data version 145.
+                    lang.pick("只改了现在已经没有的设置", "Only a setting that is no longer there").to_string()
+                } else {
+                    tr!(lang, "改了：{}", "Changed: {}", names.join(lang.list_sep()))
+                }
             }
         };
         json!({
@@ -229,8 +228,6 @@ impl Library {
                     .collect::<Vec<_>>()
                     .join(lang.list_sep()),
             },
-            VersionField::Color => e.color.clone(),
-            VersionField::Initials => crate::employee::initials(&e.initials, &e.name),
             VersionField::Avatar => {
                 if e.avatar.is_empty() {
                     lang.pick("没有图片", "No picture").into()

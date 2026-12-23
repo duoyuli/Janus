@@ -1201,7 +1201,7 @@ fn employees_are_read_through_the_library() {
     for path in service_sources() {
         let name = rel(&path);
         // The page of a record reads whose picture to show, and no name.
-        if name.contains("crates/janus-library/") || name.ends_with("janus-view/src/pages.rs") {
+        if name.contains("crates/janus-library/") {
             continue;
         }
         let text = production(&path, &std::fs::read_to_string(&path).unwrap());
@@ -1434,8 +1434,9 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("ItemKind", "ResourceKind", true),
     // A digital employee's fields as the editor names them.
     ("\"hires\"", "\"proposeEmployees\"", false),
-    ("displayInit", "displayInitials", true),
-    ("display_init", "display_initials", true),
+    ("displayInit", "hue", true),
+    ("display_init", "hue", true),
+    ("displayInitials", "hue", true),
     ("EmployeeField::Desc", "EmployeeField::Duty", false),
     ("EmployeeField::Look", "EmployeeField::Avatar", false),
     ("Caller::Hiring", "Toolset::Proposer", false),

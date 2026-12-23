@@ -759,7 +759,7 @@ package struct ProposalLine {
         title = j["title"].str
         employees = j["employees"].array.map {
             Employee(n: $0["n"].str, name: $0["name"].str, duty: $0["duty"].str,
-                     person: Person(id: "", name: $0["name"].str, color: $0["color"].str), lead: $0["lead"].truthy, change: $0["change"].truthy)
+                     person: Person(id: "", name: $0["name"].str, hue: Hue($0["hue"])), lead: $0["lead"].truthy, change: $0["change"].truthy)
         }
         state = State(rawValue: j["state"].str) ?? .replaced
         status = j["status"].str

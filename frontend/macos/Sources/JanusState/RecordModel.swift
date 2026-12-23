@@ -771,7 +771,7 @@ package final class RecordModel {
         let lead = m["lead"].truthy && !isChat
         let line = state.members.first { $0.id == id }
         let person = employee.isEmpty ? Person(id: m["agent"].str, name: name, agentKind: m["kind"].str)
-            : Person(id: employee, name: name, color: m["color"].str, picture: true)
+            : Person(id: employee, name: name, hue: line?.hue ?? .grey, picture: true)
         return Who(id: id, name: name, agentName: m["agentName"].str, model: m["model"].str, lead: lead, m: m, person: person,
                    employee: employee, setup: line?.setup ?? "", version: line?.version ?? "")
     }

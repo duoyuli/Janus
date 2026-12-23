@@ -33,8 +33,6 @@ pub const SHAPES: &[Shape] = &[
             "lead",
             // Whether it proposes digital employees in a chat (`propose_employees`).
             "proposeEmployees",
-            "color",
-            "initials",
             // The hash of its picture (`data/employees/<id>/avatar.png`); empty until the start that gives it one.
             "avatar",
         ],

@@ -26,8 +26,6 @@ pub struct Member {
     pub agent: String,
     pub agent_name: String,
     pub lead: bool,
-    pub color: String,
-    pub initials: String,
     /// Model and reasoning effort chosen on the employee; applied with session/set_config_option.
     pub model: String,
     pub effort: String,
@@ -105,8 +103,6 @@ impl Sessions {
             duty: employee.duty.clone(),
             agent: agent_id.into(),
             lead,
-            color: employee.color.clone(),
-            initials: employee.initials.clone(),
             model: employee.model.clone(),
             effort: employee.effort.clone(),
             session,

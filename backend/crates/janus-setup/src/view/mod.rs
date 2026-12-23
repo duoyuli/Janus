@@ -1,6 +1,6 @@
 //! What the setup screens show, written for the client's language on top of the setup objects:
 //! each agent's line, its check as a list of steps, its environment as text and the icons of its
-//! permission choices; each digital employee's initials, line and the line of its model (its
+//! permission choices; each digital employee's line and the line of its model (its
 //! permission line and the groups the lists show are `setup::readiness`'s). The Mac app draws these as they come
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
@@ -360,13 +360,12 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     }
 }
 
-/// What the lists show of a digital employee besides its record: its initials, its line (what it
+/// What the lists show of a digital employee besides its record: its line (what it
 /// does, its permission choices as `readiness::perm_label` words them, whether it has
 /// instructions) and the line of its model (none when it has no Agent).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmployeeLines {
-    pub display_initials: String,
     pub line: String,
     pub model_line: Option<String>,
 }
@@ -393,15 +392,11 @@ pub fn employee_lines(employee: &Employee, agents: &[AgentView], lang: Lang) -> 
         let effort = &employee.effort;
         if effort.is_empty() { model } else { format!("{model}{}", tr!(lang, "，{effort}", ", {effort}")) }
     });
-    EmployeeLines {
-        display_initials: janus_library::employee::initials(&employee.initials, &employee.name),
-        line: line.join(" · "),
-        model_line,
-    }
+    EmployeeLines { line: line.join(" · "), model_line }
 }
 
 /// What the digital employee editor shows of the draft being edited (`POST /api/employees/draft`):
-/// what its tile shows without a picture, whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
+/// whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
 /// Code, not Pi, `Profile::can_lead`) and the line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open); and the one of `employees` whose duty reads much the same (`similar`),
@@ -425,7 +420,6 @@ pub fn employee_draft(draft: &Value, agents: &[AgentView], employees: &[impl AsR
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
     let kind = c.map(|c| c.agent.kind);
     json!({
-        "displayInitials": janus_library::employee::initials(s(&draft["initials"]), s(&draft["name"])),
         "canLead": kind.is_some_and(|k| k.profile().can_lead()),
         "leadNote": match kind {
             Some(r) if r.profile().can_lead() => {

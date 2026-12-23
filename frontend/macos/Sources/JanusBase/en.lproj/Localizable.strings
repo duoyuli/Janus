@@ -766,7 +766,7 @@
 "切到装过的版本。同一类 Agent 共用这个组件，切换后从下个会话开始用。" = "Switch to a version that's installed. Agents of the same kind share this runtime; the next session uses it.";
 "你选了这个版本，它不会被自动更新，直到你恢复自动更新。" = "You picked this version, so it won't auto-update until you resume auto-updates.";
 "第一次检查 Agent 时会自动装。装不上时可以在这里再来一次。" = "It installs the first time you check the Agent. If that doesn't work, try again here.";
-"换头像：选颜色或图片，也可以直接把图片拖进来" = "Change the avatar: pick a color or an image, or drop an image on it";
+"换头像：选张图片，也可以直接把图片拖进来" = "Change the avatar: pick an image, or drop one on it";
 "数字员工头像" = "Digital employee avatar";
 "选择图片…" = "Choose Image…";
 "选张图片当头像，会裁成正方形" = "Choose an image for the avatar; it's cropped to a square";
@@ -1714,7 +1714,7 @@
 
 /* Settings, filling the window: people and teams, Agents, library, usage, about */
 "换头像" = "Change Avatar";
-"选颜色或图片，也可以把图片拖到头像上" = "Pick a color or a picture, or drop a picture on the avatar";
+"选张图片，也可以把图片拖到头像上" = "Pick a picture, or drop one on the avatar";
 "告诉它怎么做事，整个会话都有效。" = "How it should work, for the whole session.";
 "例如：先读相关代码和已有测试；重点检查边界条件、错误处理和测试覆盖。" = "For example: read the related code and its tests first; look hard at edge cases, error handling and test coverage.";
 "推理默认" = "Default Reasoning";
@@ -1723,7 +1723,7 @@
 "聊着聊着帮你设计新的人，你看过、勾选后才创建" = "Designs new employees as you talk; they are created once you've looked and ticked them";
 "只用来归类，负责人看不到" = "Only for sorting; the lead doesn't see it";
 "新的分组" = "New Group";
-"放不下头像的地方，用这个颜色认出它。" = "Where there is no room for its picture, this color tells it apart.";
+"放不下头像的地方，用头像底色认出它。" = "Where there is no room for its picture, the color behind it tells it apart.";
 "干活的程序。每个都在自己的隔离目录里运行，不影响你本机的配置。" = "The programs that do the work. Each runs in its own isolated folder and leaves your own settings alone.";
 "还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。" = "No Agent yet. Pick one below to bring over the settings and credentials you use on this Mac.";
 "再加一个" = "Add Another";

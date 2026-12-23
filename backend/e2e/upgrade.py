@@ -103,7 +103,7 @@ def seeds_in(backend):
                 head, body = f.read()[len("---\n"):].split("\n---\n", 1)
             meta = dict(line.split(":", 1) for line in head.splitlines())
             duty = meta["duty"] if "duty" in meta else meta["desc"]
-            out[meta["id"].strip()] = (meta["name"].strip().strip('"'), duty.strip().strip('"'), body.strip())
+            out[name.removesuffix(".md")] = (meta["name"].strip().strip('"'), duty.strip().strip('"'), body.strip())
         return out
     with open(os.path.join(backend, "src", "agents", "roles.rs")) as f:
         source = f.read()
@@ -207,7 +207,8 @@ def old_member(id_, name, runtime, lead, employee_id, version):
     `role_id` and their instructions its `role_prompt`; from 92 on they are `employee` and
     `employeePrompt`. From 96 on `desc`, `init` and `hires` are `duty`, `initials` and
     `proposeEmployees`. From 120 on it records the version of its digital employee it was made
-    from (`employeeVersion`). Data version 0 still had the role label and the model label."""
+    from (`employeeVersion`), and from 145 on it has no color or initials. Data version 0 still
+    had the role label and the model label."""
     was = "employee" if version >= 86 else "role"
     m = {
         "id": id_, "name": name, "desc": "旧职责", "lead": lead, "color": "#5452e8",
@@ -230,6 +231,8 @@ def old_member(id_, name, runtime, lead, employee_id, version):
             m[key] = m.pop(was_key)
     if version >= 120:
         m["employeeVersion"] = 1
+    if version >= 145:
+        del m["color"], m["initials"]
     if version == 0:
         m.update({"role": "旧定位", "model_label": "Opus（Agent 默认）"})
     return m
@@ -724,10 +727,10 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             check("seedUpdates" not in rv, "默认指令没有新版本时 reviewer 不提示")
         t = employees[tester["id"]]
         b = dict({r["id"]: r for r in before[was["employees"]]}[tester["id"]])
-        # Data version 96 named the duty, the initials and proposing employees as the screens do.
-        for was_key, key in (("desc", "duty"), ("init", "initials")):
-            if was_key in b:
-                b[key] = b.pop(was_key)
+        # Data version 96 named the duty and proposing employees as the screens do; 145 dropped the color and the
+        # initials, and the service says the `hue` instead.
+        if "desc" in b:
+            b["duty"] = b.pop("desc")
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
         # `resources`, version 16 added `avatar` (empty, given a default face at the start), version 25 `group` and version
         # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent
@@ -737,10 +740,12 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # service says why the employee cannot run now, whether a team can take it in and which do, how
         # much it is used and what keeps it from being deleted, and writes its lines. `archived` came with projects: nobody is.
         changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "unavailable", "permLabel",
-                   "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets",
-                   "spare", "inUse", "archived", "otherName")
+                   "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets", "init",
+                   "spare", "inUse", "archived", "otherName", "color", "initials", "hue")
         differ = {k: (b.get(k), t.get(k)) for k in {**b, **t} if k not in changed and b.get(k) != t.get(k)}
         check(not differ, f"自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变{differ or ''}")
+        check("hue" in t and not any(k in r for r in setup["employees"] for k in ("color", "initials", "displayInitials")),
+              "数字员工不再带颜色和头像字，颜色由服务从头像推出")
         check("resources" not in t and t.get("avatar") and t.get("archived") is False, "数字员工不再带选的资源，分到一张默认头像，没有归档")
         agents = {c["id"]: c for c in setup["agents"]}
         if custom:
@@ -756,8 +761,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         db.close()
         branch = subprocess.run(["git", "-C", ws, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
         check(worktree == {"repo": ws, "branch": branch}, f"worktree 中的旧 Run 记下验收时合并回的分支 {branch}：{worktree}")
-        check(all("role" not in m and "model_label" not in m for m in members) and members[0]["employee"] == "zhang-yiming",
-              "Run 快照的成员去掉了定位和模型标签，其余不变")
+        check(all(k not in m for m in members for k in ("role", "model_label", "color", "initials")) and members[0]["employee"] == "zhang-yiming",
+              "Run 快照的成员去掉了定位、模型标签、颜色和头像字，其余不变")
         made = [m.get("employeeVersion", "缺") for m in members]
         check(made == ([1, 1] if old_version >= 120 else [None, None]),
               f"Run 快照的成员记下数字员工的版本，有员工历史之前的记为空（{made}）")

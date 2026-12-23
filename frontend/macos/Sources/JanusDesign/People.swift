@@ -33,7 +33,7 @@ package struct Face: View {
         } else if let image = picture ?? avatarImage(person.id) {
             Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
         } else {
-            Silhouette(color: Hue.of(person).color)
+            Silhouette(color: person.hue.color)
         }
     }
 
@@ -98,7 +98,7 @@ package struct PeopleDots: View {
             ForEach(Array(shown.enumerated()), id: \.offset) { i, p in
                 let dot = RoundedRectangle(cornerRadius: shown.count == 1 ? 2 : 1.5)
                 Group {
-                    if pace == .working { Blink(color: Hue.of(p).color, after: Double(i) * 0.25).clipShape(dot) } else { dot.fill(Hue.of(p).color) }
+                    if pace == .working { Blink(color: p.hue.color, after: Double(i) * 0.25).clipShape(dot) } else { dot.fill(p.hue.color) }
                 }
                 .frame(width: side, height: side)
             }

@@ -21,8 +21,7 @@ fn project(h: &Harness, name: &str) -> Project {
 /// What a snapshot keeps of a record made in project `id`, by the lead and m1, or by the Agent
 /// itself.
 fn snapshot(id: Option<&str>, team: bool) -> Value {
-    let m1 =
-        json!({ "id": "m1", "name": "小明", "employee": "m1", "kind": "codex", "color": "#111111", "lead": !team });
+    let m1 = json!({ "id": "m1", "name": "小明", "employee": "m1", "kind": "codex", "lead": !team });
     let lead = json!({ "id": "lead", "name": "Fake", "employee": "", "agent": "fake", "kind": "codex", "lead": true });
     let mut s = json!({ "members": if team { vec![m1, lead] } else { vec![m1] } });
     if let Some(id) = id {
@@ -84,7 +83,8 @@ async fn the_sidebar_sorts_everything_done_by_project_and_by_state() {
     assert_eq!(ws["records"][0]["time"], "已停止");
     let people = &failed["people"];
     assert_eq!((&people[0]["name"], &people[0]["agentKind"]), (&json!("Fake"), &json!("codex")), "the lead first");
-    assert_eq!((&people[1]["name"], &people[1]["initials"]), (&json!("小明"), &json!("小明")));
+    assert_eq!((&people[0]["hue"], &people[1]["name"]), (&json!("grey"), &json!("小明")));
+    assert_ne!(people[1]["hue"], "grey");
     assert!(people[1].get("agentKind").is_none(), "a digital employee is drawn as itself");
     let kept = &failed["snapshot"];
     assert!(kept.get("members").is_none() && kept["project"].get("sharedContext").is_none(), "{kept}");

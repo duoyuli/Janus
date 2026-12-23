@@ -94,7 +94,8 @@
 | `backend/crates/janus-model/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和值班都用：Run 各自的 worktree、值班的副本对齐到项目文件夹的提交（`move_to`）；创建、重建和移除，交付或用户要求合并时把结果带回开始时的分支（`bring_back`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `backend/crates/janus-library/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`，没有图片的由 `with_face`、`give_faces` 分配）；听到 Agent 删了（`Library` 是 `Happened` 的监听者）时把绑定它的数字员工改为未绑定 |
 | `backend/crates/janus-library/src/employee/groups.rs` | 数字员工列在哪些分组下（`employee_groups`）：设置、选人的地方和对话里的提议都按它排，见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
-| `backend/crates/janus-model/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `janus-base`，迁移也可以用 |
+| `backend/crates/janus-model/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名的规则；只用 `janus-base`，迁移也可以用 |
+| `backend/crates/janus-model/src/employee/hue.rs`、`backend/crates/janus-library/src/employee/looks.rs` | 人的[颜色](../domains/20261031-agents_and_employees.md#employee_hue)：7 种色相、归到最近的一种、几个人不撞色（`Hue`），以及每个人现在的头像和从头像推出的颜色（`Looks`、`Library::looks`），各页面都问这里 |
 | `backend/crates/janus-library/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | `backend/crates/janus-library/src/project.rs` | 项目（`Project`，应用送来的是 `ProjectInput`）：保存，由谁整理记忆（`keeper`）和谁负责它的工作（`in_charge`），共享资料在提示里的一节（`shared_context_section`，`Wins` 说冲突时谁为准）；还有人用着的数字员工不能删（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`） |
 | `backend/crates/janus-library/src/clone.rs` | 从 Git 仓库克隆来的项目（`ProjectClone`）：开始、结束后成为项目或写明原因、取消、启动时清理（`settle_clones`） |

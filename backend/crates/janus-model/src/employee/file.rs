@@ -1,5 +1,5 @@
 //! A digital employee as a file: the format default employees ship in and export writes. One
-//! Markdown file per employee, `<id>.md`: front matter with its name, duty, group and avatar, then
+//! Markdown file per employee, `<id>.md`: front matter with its name, duty, group and whether it leads, then
 //! its instructions. The same checks hold for the employees a chat proposes
 //! (`EmployeeFile::checked`). Reading and writing files needs nothing of the service.
 
@@ -12,14 +12,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmployeeFile {
-    /// Empty for a proposed employee: making it takes one from its name.
-    pub id: String,
     pub name: String,
     pub duty: String,
     /// Empty for none.
     pub group: String,
-    pub color: String,
-    pub initials: String,
     pub lead: bool,
     pub prompt: String,
 }
@@ -47,21 +43,11 @@ impl EmployeeFile {
             other => return Err(format!("lead 应当是 true 或 false，而不是 {other}")),
         };
         let prompt = front_matter::body(&text).to_string();
-        EmployeeFile {
-            id: get("id"),
-            name,
-            duty,
-            group: get("group"),
-            color: get("color"),
-            initials: get("initials"),
-            lead,
-            prompt,
-        }
-        .checked()
+        EmployeeFile { name, duty, group: get("group"), lead, prompt }.checked()
     }
 
     /// The same, checked the way every source of digital employees is (a file, a chat's
-    /// proposal): a name and instructions, a `#rrggbb` color or none, a group name that fits.
+    /// proposal): a name and instructions, and a group name that fits.
     pub fn checked(self) -> Result<EmployeeFile, String> {
         let name = self.name.trim().to_string();
         if name.is_empty() {
@@ -74,37 +60,24 @@ impl EmployeeFile {
         if prompt.len() > MAX_PROMPT_BYTES {
             return Err(format!("指令超过 {} KB", MAX_PROMPT_BYTES / 1024));
         }
-        let color = Some(self.color).filter(|c| is_hex_color(c)).unwrap_or_default();
         let group = group_name(&self.group).map_err(|e| e.to_string())?;
-        Ok(EmployeeFile {
-            name,
-            prompt,
-            color,
-            group,
-            duty: self.duty.trim().to_string(),
-            initials: self.initials.trim().to_string(),
-            ..self
-        })
+        Ok(EmployeeFile { name, prompt, group, duty: self.duty.trim().to_string(), ..self })
     }
 
     pub fn render(&self) -> String {
         let q = front_matter::quote;
-        let mut head =
-            vec![format!("id: {}", self.id), format!("name: {}", q(&self.name)), format!("duty: {}", q(&self.duty))];
+        let mut head = vec![format!("name: {}", q(&self.name))];
+        if !self.duty.is_empty() {
+            head.push(format!("duty: {}", q(&self.duty)));
+        }
         if !self.group.is_empty() {
             head.push(format!("group: {}", q(&self.group)));
         }
-        head.extend([
-            format!("color: {}", q(&self.color)),
-            format!("initials: {}", q(&self.initials)),
-            format!("lead: {}", self.lead),
-        ]);
+        if self.lead {
+            head.push("lead: true".into());
+        }
         format!("---\n{}\n---\n\n{}\n", head.join("\n"), self.prompt.trim())
     }
-}
-
-fn is_hex_color(c: &str) -> bool {
-    c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|h| h.is_ascii_hexdigit())
 }
 
 /// The longest instructions a digital employee is given: they go into every session it opens.

@@ -72,38 +72,20 @@ extension NSColor {
     }
 }
 
-/// The seven colors people come in, and the grey of an Agent itself. A digital employee's own color
-/// (`Person.color`, any hex) is drawn as the nearest of them, so every face stands out in both
-/// appearances; one never given a color gets its own by its id.
-package enum Hue: Int, CaseIterable {
-    case grey, blue, green, orange, violet, cyan, pink, yellow
+extension Hue {
+    /// How it looks, light and dark: each stands out on the page in both.
+    package var color: Color { Self.colors[self] ?? .faint }
 
-    package var color: Color { Self.colors[rawValue] }
-
-    private static let light = ["#77736a", "#4e78cc", "#3e9470", "#d18243", "#8967c7", "#3c919e", "#c76792", "#9e9133"]
-    private static let dark = ["#b9bac1", "#6fa8ff", "#55cf92", "#f29b52", "#b795ff", "#4cc9da", "#f388b5", "#d0c455"]
-    private static let colors = zip(light, dark).map { Color(light: $0, dark: $1) }
-
-    /// The hex a digital employee is saved with when this color is picked for them.
-    package var hex: String { Self.light[rawValue] }
-
-    package static func of(_ p: Person) -> Hue {
-        if p.agentKind != nil { return .grey }
-        let c = NSColor(hex: p.color)
-        // A grey, or no color at all: theirs by their id.
-        guard !p.color.isEmpty, c.saturationComponent > 0.25 else { return allCases[1 + Int(seed(p.id) % 7)] }
-        return allCases.dropFirst().min { apart($0, c.hueComponent) < apart($1, c.hueComponent) } ?? .blue
-    }
-
-    private static func apart(_ h: Hue, _ hue: CGFloat) -> CGFloat {
-        let d = abs(NSColor(hex: h.hex).hueComponent - hue)
-        return min(d, 1 - d)
-    }
-
-    /// FNV-1a: the same id gives the same face and color on every Mac and in every run.
-    static func seed(_ text: String) -> UInt32 {
-        text.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 }
-    }
+    private static let colors: [Hue: Color] = [
+        .grey: Color(light: "#77736a", dark: "#b9bac1"),
+        .blue: Color(light: "#4e78cc", dark: "#6fa8ff"),
+        .green: Color(light: "#3e9470", dark: "#55cf92"),
+        .orange: Color(light: "#d18243", dark: "#f29b52"),
+        .violet: Color(light: "#8967c7", dark: "#b795ff"),
+        .cyan: Color(light: "#3c919e", dark: "#4cc9da"),
+        .pink: Color(light: "#c76792", dark: "#f388b5"),
+        .yellow: Color(light: "#9e9133", dark: "#d0c455"),
+    ]
 }
 
 /// The corner radii, small and few (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).

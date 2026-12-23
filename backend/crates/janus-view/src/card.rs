@@ -6,6 +6,7 @@ use super::words::Words;
 use super::{RunState, SubtaskShown};
 use janus_base::pill::{Pill, Tone};
 use janus_base::tr;
+use janus_model::employee::hue::Hue;
 use janus_model::record::status::RecordStatus;
 use janus_model::session::status::MemberStatus;
 use janus_session::label::{delivered_unfinished, pending};
@@ -65,8 +66,8 @@ pub struct MemberLine {
     pub id: String,
     /// Its name in the members snapshot.
     pub name: String,
-    /// What its tile shows without a picture: its initials, or the first letters of its name.
-    pub display_initials: String,
+    /// The color it goes by in this record.
+    pub hue: Hue,
     /// How it runs: its Agent, model, effort and permission mode.
     pub setup: String,
     /// The version of its digital employee it was made from: 「数字员工第 3 版」; none for runs
@@ -183,7 +184,7 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             MemberLine {
                 id: id.clone(),
                 name: w.name(id),
-                display_initials: w.initials(id),
+                hue: w.person(id).hue,
                 setup: w.setup(id),
                 version: w.version(id),
                 lead: *lead,

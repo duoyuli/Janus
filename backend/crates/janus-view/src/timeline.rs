@@ -12,6 +12,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::duration;
 use janus_base::tr;
+use janus_model::employee::hue::Hue;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -468,9 +469,8 @@ pub struct Track {
 /// A member's tile.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Person {
-    pub color: String,
-    pub initials: String,
-    /// The hash of its digital employee's picture as it is now; empty shows the initials.
+    pub hue: Hue,
+    /// The hash of its digital employee's picture as it is now; empty shows a silhouette.
     pub avatar: String,
     /// The digital employee it was made from, whose picture that is.
     pub employee: String,

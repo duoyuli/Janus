@@ -77,7 +77,7 @@ fn default_employees_keep_versions_by_janus() {
     let (app, dir) = app("defaults");
     app.sync_seeds().unwrap();
     for default in assets().employees.iter() {
-        assert_eq!(versions(&app, &default.file.id), [(1, Editor::Default)], "{}", default.file.id);
+        assert_eq!(versions(&app, &default.id), [(1, Editor::Default)], "{}", default.id);
     }
     app.sync_seeds().unwrap();
     assert_eq!(versions(&app, "lei-jun"), [(1, Editor::Default)], "a start with nothing new keeps none");
@@ -97,11 +97,12 @@ fn default_employees_keep_versions_by_janus() {
 #[test]
 fn an_earlier_version_is_put_back_as_a_new_one() {
     let (app, dir) = app("restore");
-    let first =
-        json!({ "id": "a", "name": "A", "initials": "甲", "group": "律所", "prompt": "一\n二\n三", "agent": "cc" });
+    let first = json!({ "id": "a", "name": "A", "group": "律所", "prompt": "一\n二\n三", "agent": "cc" });
     app.save_employee(&input(first)).unwrap();
-    app.save_employee(&input(json!({ "id": "a", "name": "B", "initials": "甲", "group": "律所", "prompt": "一\n2\n三", "agent": "cc", "model": "m" })))
-        .unwrap();
+    app.save_employee(&input(
+        json!({ "id": "a", "name": "B", "group": "律所", "prompt": "一\n2\n三", "agent": "cc", "model": "m" }),
+    ))
+    .unwrap();
     let history = app.employee_history("a", Lang::Zh).unwrap();
     let listed: Vec<(i64, &str, &str, bool)> = history["versions"]
         .as_array()
@@ -183,8 +184,7 @@ fn a_version_tells_whether_it_works_another_way_since() {
         name: "B".into(),
         duty: "审合同".into(),
         group: "律所".into(),
-        color: "#123456".into(),
-        initials: "乙".into(),
+        avatar: "新图".into(),
         archived_at: Some(1),
         ..first.clone()
     };

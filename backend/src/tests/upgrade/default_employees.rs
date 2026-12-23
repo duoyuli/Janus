@@ -15,13 +15,13 @@ fn at_142(file: &str, name: &str) -> (std::path::PathBuf, Connection) {
     rewind(&conn, 142);
     conn.execute(
         "UPDATE configs SET id = ?1, data = json_set(data, '$.id', ?1, '$.seed.id', ?1, '$.seed.avatar', 'shipped',
-             '$.avatar', 'shipped', '$.name', ?2, '$.initials', '小龙')
+             '$.avatar', 'shipped', '$.name', ?2)
          WHERE kind = 'employee' AND id = ?3",
         [THEN, name, NOW],
     )
     .unwrap();
     conn.execute(
-        "UPDATE employee_revisions SET employee_id = ?1, data = json_set(data, '$.name', '张小龙', '$.initials', '小龙')
+        "UPDATE employee_revisions SET employee_id = ?1, data = json_set(data, '$.name', '张小龙')
          WHERE employee_id = ?2",
         [THEN, NOW],
     )
@@ -39,8 +39,8 @@ fn everywhere(id: &str, name: &str) -> Vec<(&'static str, Value)> {
     let project = json!({ "id": "w", "name": "官网", "path": "/w", "who": team, "keeper": who, "sharedContext": "", "aboutYou": true, "readCommits": true });
     let member = |member: &str| {
         json!({
-            "id": member, "name": "张小龙", "duty": "", "agent": "claude", "agentName": "Claude Code", "lead": false, "color": "",
-            "initials": "小龙", "model": "", "effort": "", "session": {}, "permission": "", "kind": "claude", "prompt": "",
+            "id": member, "name": "张小龙", "duty": "", "agent": "claude", "agentName": "Claude Code", "lead": false,
+            "model": "", "effort": "", "session": {}, "permission": "", "kind": "claude", "prompt": "",
             "employeePrompt": "", "resources": [], "employee": id, "employeeVersion": 1, "proposeEmployees": false,
         })
     };
@@ -270,4 +270,88 @@ fn defaults_nobody_named_go_by_their_names() {
     all.sort();
     assert_eq!(versions, all, "each first version, called by the default's name then");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}
+
+/// Version 145: nobody keeps a color or a text for their avatar: not the employees and their
+/// versions, the members of a task or a chat, nor what a chat proposed and the call that did. All
+/// else stays, the numbers of the versions with it: one that changed only the color says so.
+#[test]
+fn employees_leave_their_color_and_initials_behind() {
+    let path = old_database("no-color");
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 144);
+    let looks = json!({ "color": "#5452e8", "initials": "一鸣" });
+    let with = |v: Value| -> Value {
+        let mut v = v;
+        v.as_object_mut().unwrap().extend(looks.as_object().unwrap().clone());
+        v
+    };
+    for table in ["configs WHERE kind = 'employee'", "employee_revisions WHERE 1"] {
+        let (table, of) = table.split_once(' ').unwrap();
+        conn.execute(
+            &format!("UPDATE {table} SET data = json_set(data, '$.color', '#5452e8', '$.initials', '一鸣') {of}"),
+            [],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO employee_revisions SELECT employee_id, 2, json_set(data, '$.color', '#11845a'), editor, reason, 1
+         FROM employee_revisions WHERE employee_id = 'lei-jun'",
+        [],
+    )
+    .unwrap();
+    let someone = |id: &str, employee: &str, version: Option<i64>| {
+        json!({
+            "id": id, "name": id, "duty": "", "agent": "claude", "agentName": "Claude Code", "lead": id == "lead",
+            "model": "", "effort": "", "session": {}, "permission": "", "kind": "claude", "prompt": "",
+            "employeePrompt": "", "resources": [], "employee": employee, "employeeVersion": version,
+            "proposeEmployees": false,
+        })
+    };
+    let (member, agent) = (someone("lead", "lei-jun", Some(2)), someone("codex", "", None));
+    let rows = |look: &dyn Fn(Value) -> Value| -> Vec<(&'static str, Value)> {
+        let snapshot =
+            json!({ "goal": "把 color 和 initials 去掉", "members": [look(member.clone()), look(agent.clone())] });
+        let proposed = json!([look(json!({ "name": "律师", "duty": "d", "prompt": "p", "lead": false }))]);
+        vec![
+            ("runs", snapshot.clone()),
+            ("solos", snapshot),
+            ("employees.proposed", json!({ "employees": proposed })),
+            ("tool.completed", json!({ "tool": "janus.propose_employees", "args": { "employees": proposed } })),
+            // Another tool's own words are its own.
+            ("tool.started", json!({ "tool": "draw", "args": { "employees": [{ "color": "#fff" }] } })),
+        ]
+    };
+    write(&conn, &rows(&with));
+    drop(conn);
+    open_db(&path).unwrap();
+
+    let conn = Connection::open(&path).unwrap();
+    let expected: Vec<Value> = rows(&|v| v).into_iter().map(|(_, v)| v).collect();
+    assert_eq!(read(&conn), expected);
+    for table in ["configs WHERE kind = 'employee'", "employee_revisions WHERE 1"] {
+        let left: i64 = conn
+            .query_row(
+                &format!("SELECT COUNT(*) FROM {table} AND (data -> '$.color' OR data -> '$.initials') IS NOT NULL"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0, "{table}");
+    }
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    drop(conn);
+
+    let library = janus_library::testkit::library(home_of(&path));
+    let history = library.employee_history("lei-jun", janus_base::lang::Lang::Zh).unwrap();
+    let said: Vec<(i64, &str)> = history["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| (v["version"].as_i64().unwrap(), v["changed"].as_str().unwrap()))
+        .collect();
+    assert_eq!(said, [(2, "只改了现在已经没有的设置"), (1, "最早的一版")]);
+    let two = library.employee_revision("lei-jun", 2, janus_base::lang::Lang::Zh).unwrap().unwrap();
+    assert_eq!(two["fields"], json!([]));
 }

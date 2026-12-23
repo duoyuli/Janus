@@ -698,23 +698,19 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
     assert_eq!(names, [("lead", "林黛"), ("researcher", "王研")]);
 }
 
-/// Each member's row says what its tile shows and how it runs: a member without initials shows
-/// the first two letters of its name, one without a model runs the Agent's default, one whose
+/// Each member's row says how it runs: one without a model runs the Agent's default, one whose
 /// Agent has no permission modes says so.
 #[test]
-fn each_member_has_its_initials_and_how_it_runs() {
+fn each_member_says_how_it_runs() {
     let log = goal_run();
     let snapshot = json!({ "members": [
-        { "id": "lead", "name": "dev ops", "lead": true, "agentName": "Codex", "model": "gpt-5", "initials": "" },
-        { "id": "researcher", "name": "何嘉言", "initials": "财", "agentName": "Claude", "effort": "high",
+        { "id": "lead", "name": "dev ops", "lead": true, "agentName": "Codex", "model": "gpt-5" },
+        { "id": "researcher", "name": "何嘉言", "agentName": "Claude", "effort": "high",
           "permission": "Bypass permissions" },
     ] });
     let zh = log.view_in(Lang::Zh, true, &snapshot);
-    let rows: Vec<(&str, &str)> = zh.members.iter().map(|m| (m.display_initials.as_str(), m.setup.as_str())).collect();
-    assert_eq!(
-        rows,
-        [("DE", "Codex · gpt-5 · Agent 没有权限模式"), ("财", "Claude · 默认模型 · high · Bypass permissions")]
-    );
+    let rows: Vec<&str> = zh.members.iter().map(|m| m.setup.as_str()).collect();
+    assert_eq!(rows, ["Codex · gpt-5 · Agent 没有权限模式", "Claude · 默认模型 · high · Bypass permissions"]);
     let en = log.view_in(Lang::En, true, &snapshot);
     assert_eq!(en.members[1].setup, "Claude · Default Model · high · Bypass permissions");
 }

@@ -11,7 +11,7 @@ use janus_base::lang::Lang;
 use janus_kernel::Kernel;
 use janus_kernel::records::RecordsDb;
 use janus_library::Library;
-use janus_library::employee::Employee;
+use janus_library::employee::looks::Looks;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::ops;
@@ -59,6 +59,7 @@ impl Pages {
         if row.kind == RecordKind::Solo(SoloKind::Loop) {
             words.loop_title = self.loops.loop_of(id).map(|l| l.title);
         }
+        words.look(&row.snapshot, self.looks(&row.snapshot)?);
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.records.live(id);
         let facts = self.records.facts(&row);
@@ -77,14 +78,18 @@ impl Pages {
             Some(until) => show(&self.views.fold_until(id, until)?, true)?,
             None => self.views.current(id, |f| show(f, false))??,
         };
-        if let Some(timeline) = &mut view.timeline {
-            for person in timeline.tracks.iter_mut().map(|t| &mut t.person).filter(|p| !p.employee.is_empty()) {
-                // One deleted since has no picture.
-                person.avatar = self.k.db.get::<Employee>(&person.employee)?.map(|e| e.avatar).unwrap_or_default();
-            }
-        }
         view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
         Ok(Some(view))
+    }
+
+    /// How the digital employees a record of `snapshot` can name look now: its members, and in a chat
+    /// that proposes changes to digital employees, everyone.
+    fn looks(&self, snapshot: &Value) -> Result<Looks> {
+        let members = super::list(&snapshot["members"]);
+        if members.iter().any(|m| m["proposeEmployees"] == true) {
+            return self.library.looks();
+        }
+        self.library.looks_of(members.iter().filter_map(|m| m["employee"].as_str()).filter(|id| !id.is_empty()))
     }
 
     /// What opening the rows `layout.open` of the shown session brings besides the rows `had`

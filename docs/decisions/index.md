@@ -91,11 +91,12 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [重新加入 Grok，原生程序由 Janus 解压并校验 xAI 的签名](20261211-grok.md)：修改 Grok 的安装、登录或目标跟随，或新增 npm 里压缩的程序之前。
 - [Codex 的 Agent 默认能操作电脑，程序由 Janus 从 OpenAI 下载](20261222-codex_computer_use.md)：修改操作电脑的程序从哪来、怎样核对和更新，想给它加开关或给其他 Agent 之前。
 - [Pi 的自定义 API 填地址和密钥，模型列表由 Pi 进程拉取](20261204-pi_custom_api.md)：修改 Pi 的认证或模型列表之前。
-- [数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md)（部分被取代：第 3 条见[不做导入](20261126-no_role_import.md)，第 5 条见[对话提议](20261126-propose_employees_in_chat.md)）：修改分组或导出格式之前。
+- [数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md)（部分被取代：第 3 条见[不做导入](20261126-no_role_import.md)，第 5 条见[对话提议](20261126-propose_employees_in_chat.md)，文件里的 id 和颜色见[颜色](20261222-employee_color_from_picture.md)）：修改分组或导出格式之前。
 - [不做从文件导入数字员工](20261126-no_role_import.md)：想恢复导入之前。
 - [招聘顾问在对话里用工具交出数字员工，用户确认后创建](20261126-propose_employees_in_chat.md)（部分被取代：第 4、5 条见[不做导入](20261126-no_role_import.md)、[卡片](20261201-proposal_card_edits.md)）：修改 `propose_employees` 或提议的确认之前。
 - [提议的数字员工是对话里的一张卡片，创建前可以修改](20261201-proposal_card_edits.md)：修改提议卡片或创建时的核对之前。
 - [招聘顾问也能提议修改已有的数字员工](20261207-recruiter_changes_employees.md)：修改 `list_employees` 或修改提议之前。
+- [数字员工的颜色从头像推出来，不是一项设置](20261222-employee_color_from_picture.md)：想给数字员工加回颜色、存下分到的颜色，或改同一个任务里怎样避免撞色之前。
 
 ### 资源库与 MCP
 

@@ -5,6 +5,7 @@ pub(crate) mod archive;
 pub mod employee_files;
 pub mod groups;
 pub mod history;
+pub mod looks;
 mod names;
 pub mod similar;
 pub(crate) mod stats;
@@ -27,8 +28,8 @@ use janus_base::util::now_ms;
 use janus_kernel::told::{Happened, Listener};
 use janus_model::employee::faces::{DefaultFace, picture_hash};
 use janus_model::employee::file::EmployeeFile;
+use janus_model::employee::hue::Hue;
 use janus_model::employee::seeds::EmployeeSeed;
-use janus_model::who::One;
 use janus_store::ConfigKind;
 use janus_store::Setting;
 use serde::{Deserialize, Serialize};
@@ -69,8 +70,6 @@ pub struct Employee {
     /// Whether, in a chat, it may propose new digital employees for the person to create
     /// (`propose_employees`). Only the person turns it on, in the editor: an employee file never does.
     pub propose_employees: bool,
-    pub color: String,
-    pub initials: String,
     /// The hash of its picture (`data/employees/<id>/avatar.png`); empty when it has none.
     pub avatar: String,
     /// When the person archived it: it is chosen for nothing until it is restored
@@ -90,7 +89,7 @@ impl AsRef<Employee> for Employee {
 
 /// An employee as the app sees it (`Library::employees`): a default employee the person edited also
 /// carries `seedUpdates`, the newer default text of the edited fields, and one with another name in
-/// the other language `otherName`, to be found by.
+/// the other language `otherName`, to be found by. `hue` is the color it goes by (`looks`).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmployeeView {
@@ -100,6 +99,7 @@ pub struct EmployeeView {
     pub seed_updates: serde_json::Map<String, Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_name: Option<&'static str>,
+    pub hue: Hue,
 }
 
 impl AsRef<Employee> for EmployeeView {
@@ -143,8 +143,6 @@ pub struct EmployeeInput {
     pub session: Value,
     pub lead: bool,
     pub propose_employees: bool,
-    pub color: String,
-    pub initials: String,
 }
 
 impl From<&Employee> for EmployeeInput {
@@ -162,8 +160,6 @@ impl From<&Employee> for EmployeeInput {
             session: employee.session.clone(),
             lead: employee.lead,
             propose_employees: employee.propose_employees,
-            color: employee.color.clone(),
-            initials: employee.initials.clone(),
         }
     }
 }
@@ -230,14 +226,11 @@ impl From<&EmployeeFile> for EmployeeInput {
     /// An employee file as the editor would send it, with no agent bound yet.
     fn from(f: &EmployeeFile) -> EmployeeInput {
         EmployeeInput {
-            id: f.id.clone(),
             name: f.name.clone(),
             duty: f.duty.clone(),
             group: f.group.clone(),
             prompt: f.prompt.clone(),
             lead: f.lead,
-            color: f.color.clone(),
-            initials: f.initials.clone(),
             ..Default::default()
         }
     }
@@ -252,6 +245,7 @@ impl Library {
             .map(|employee| EmployeeView {
                 seed_updates: seed_updates(&employee, &self.k.assets.employees),
                 other_name: self.other_name(&employee, lang),
+                hue: self.hue(&employee),
                 employee,
             })
             .collect())
@@ -329,10 +323,6 @@ impl Library {
             "" => json!({}),
             c => employee_session(&input.session, self.agents.agent(c)?.controls()),
         };
-        let initials = match input.initials.as_str() {
-            "" => name.chars().filter(|c| !c.is_whitespace()).take(2).collect::<String>().to_uppercase(),
-            i => i.to_string(),
-        };
         let prev = self.k.db.get::<Employee>(&id)?;
         let employee = Employee {
             id: id.clone(),
@@ -347,8 +337,6 @@ impl Library {
             session,
             lead: input.lead,
             propose_employees: input.propose_employees,
-            color: if input.color.is_empty() { "#64748b".into() } else { input.color.clone() },
-            initials,
             // The picture changes through `set_employee_avatar`.
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
             // It is archived and restored by the person's own action, not by an edit.
@@ -420,7 +408,7 @@ impl Library {
     /// has no faces.
     fn give_face(&self, employee: &mut Employee) -> Result<()> {
         let from = employee.seed.as_ref().map(|s| s.id.as_str());
-        if let Some(default) = self.k.assets.employees.iter().find(|d| from == Some(d.file.id.as_str())) {
+        if let Some(default) = self.k.assets.employees.iter().find(|d| from == Some(d.id.as_str())) {
             return self.ship_avatar(default, employee);
         }
         let taken: Vec<String> = self.k.db.list::<Employee>()?.into_iter().map(|e| e.avatar).collect();
@@ -488,6 +476,7 @@ impl Library {
             for default in self.k.assets.employees.iter() {
                 let mut employee = self.employee_of(
                     &EmployeeInput {
+                        id: default.id.clone(),
                         propose_employees: default.propose_employees,
                         ..EmployeeInput::from(&default.file)
                     },
@@ -495,7 +484,7 @@ impl Library {
                 )?;
                 employee.default_name = true;
                 employee.seed = Some(SeedMark {
-                    id: default.file.id.clone(),
+                    id: default.id.clone(),
                     duty: text_hash(&default.file.duty),
                     prompt: text_hash(&default.file.prompt),
                     avatar: None,
@@ -538,7 +527,7 @@ impl Library {
 
     /// Give a default employee the picture this build ships, recording it as the one it was given.
     fn ship_avatar(&self, default: &EmployeeSeed, employee: &mut Employee) -> Result<()> {
-        janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(&default.file.id), default.avatar)?;
+        janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(&default.id), default.avatar)?;
         let hash = picture_hash(default.avatar);
         employee.avatar = hash.clone();
         if let Some(seed) = employee.seed.as_mut() {
@@ -555,8 +544,8 @@ impl Library {
             .employees
             .iter()
             .filter_map(|default| {
-                let employee = self.k.db.get::<Employee>(&default.file.id).ok().flatten()?;
-                employee.seed.as_ref().is_some_and(|s| s.id == default.file.id).then_some((default, employee))
+                let employee = self.k.db.get::<Employee>(&default.id).ok().flatten()?;
+                employee.seed.as_ref().is_some_and(|s| s.id == default.id).then_some((default, employee))
             })
             .collect())
     }
@@ -567,7 +556,7 @@ impl Library {
         let (default, mut employee) = self
             .seeded_employees()?
             .into_iter()
-            .find(|(default, _)| default.file.id == id)
+            .find(|(default, _)| default.id == id)
             .ok_or_else(|| anyhow!("{id} 不是默认数字员工"))?;
         let field = SeedText::parse(field).context("只能更新职责（duty）或指令（prompt）")?;
         let text = field.of(&default.file);
@@ -586,7 +575,7 @@ impl Library {
 fn seed_updates(employee: &Employee, defaults: &[EmployeeSeed]) -> serde_json::Map<String, Value> {
     let mut out = serde_json::Map::new();
     let Some(seed) = &employee.seed else { return out };
-    if let Some(default) = defaults.iter().find(|default| seed.id == default.file.id) {
+    if let Some(default) = defaults.iter().find(|default| seed.id == default.id) {
         for field in SeedText::ALL {
             let text = field.of(&default.file);
             let shipped = text_hash(text);
@@ -639,54 +628,12 @@ impl Listener for Library {
 pub struct Face {
     pub id: String,
     pub name: String,
-    pub color: String,
-    pub initials: String,
+    pub hue: Hue,
     /// The hash of its picture; empty when it has none.
     pub avatar: String,
     /// What an Agent itself runs on, whose logo is its tile; left out for a digital employee.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_kind: Option<AgentKind>,
-}
-
-impl From<&Employee> for Face {
-    fn from(e: &Employee) -> Face {
-        Face {
-            id: e.id.clone(),
-            name: e.name.clone(),
-            color: e.color.clone(),
-            initials: initials(&e.initials, &e.name),
-            avatar: e.avatar.clone(),
-            agent_kind: None,
-        }
-    }
-}
-
-impl Library {
-    /// `one` as their tile shows them in `lang`; someone deleted since goes by their id.
-    pub fn face(&self, one: &One, lang: Lang) -> Face {
-        let gone = || Face::from(&Employee { id: one.id().into(), name: one.id().into(), ..Employee::default() });
-        match one {
-            One::Employee(id) => self.employee_in(id, lang).map_or_else(|_| gone(), |e| Face::from(&e)),
-            One::Agent(id) => match self.agents.agent(id) {
-                Ok(agent) => Face {
-                    name: agent.name.clone(),
-                    initials: initials("", &agent.name),
-                    agent_kind: Some(agent.kind),
-                    ..gone()
-                },
-                Err(_) => gone(),
-            },
-        }
-    }
-}
-
-/// A digital employee's initials as its tile shows them: its own, or the first two letters of its
-/// name without spaces, in capitals.
-pub fn initials(given: &str, name: &str) -> String {
-    if !given.is_empty() {
-        return given.to_string();
-    }
-    name.chars().filter(|c| *c != ' ').take(2).collect::<String>().to_uppercase()
 }
 
 #[cfg(test)]
@@ -802,12 +749,12 @@ mod seed_tests {
         app.sync_seeds().unwrap();
         for default in assets().employees.iter() {
             assert_eq!(
-                employee(&app, &default.file.id).unwrap()["avatar"],
+                employee(&app, &default.id).unwrap()["avatar"],
                 json!(picture_hash(default.avatar)),
                 "{}",
-                default.file.id
+                default.id
             );
-            assert_eq!(app.employee_avatar(&default.file.id).unwrap().as_deref(), Some(default.avatar));
+            assert_eq!(app.employee_avatar(&default.id).unwrap().as_deref(), Some(default.avatar));
         }
         // As if seeded before pictures: no picture, nothing recorded as given.
         let mut old = employee(&app, "qiu-bojun").unwrap();
@@ -826,7 +773,7 @@ mod seed_tests {
         app.sync_seeds().unwrap();
         app.give_faces().unwrap();
         let shipped =
-            |id: &str| picture_hash(assets().employees.iter().find(|default| default.file.id == id).unwrap().avatar);
+            |id: &str| picture_hash(assets().employees.iter().find(|default| default.id == id).unwrap().avatar);
         assert_eq!(
             employee(&app, "qiu-bojun").unwrap()["avatar"],
             json!(shipped("qiu-bojun")),
@@ -837,29 +784,28 @@ mod seed_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Every default employee's file (`janus-assets/employees/`) reads, its id its file name
+    /// Every default employee's file (`janus-assets/employees/`) reads
     /// (`janus_model::testkit::default_employees`): ids are valid and unique, and a file that breaks
     /// the format says what is wrong.
     #[test]
     fn every_employee_file_reads() {
         for default in assets().employees.iter() {
-            check_id(&default.file.id).unwrap();
+            check_id(&default.id).unwrap();
         }
-        let ids: std::collections::HashSet<_> =
-            assets().employees.iter().map(|default| default.file.id.as_str()).collect();
+        let ids: std::collections::HashSet<_> = assets().employees.iter().map(|default| default.id.as_str()).collect();
         assert_eq!(ids.len(), assets().employees.len());
-        assert!(EmployeeSeed::parse("---\nid: x\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
+        assert!(EmployeeSeed::parse("x", "---\nnameEn: X\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
         assert!(
-            EmployeeSeed::parse("---\nid: x\nname: n\nnameEn: N\n---\n\n指令", b"")
+            EmployeeSeed::parse("x", "---\nname: n\nnameEn: N\n---\n\n指令", b"")
                 .err()
                 .is_some_and(|e| e.contains("缺少 duty"))
         );
-        assert!(EmployeeSeed::parse("id: x", b"").is_err());
+        assert!(EmployeeSeed::parse("x", "name: x", b"").is_err());
         for default in assets().employees.iter() {
             assert!(
                 default.avatar.starts_with(b"\x89PNG\r\n\x1a\n") && default.avatar.len() <= 1024 * 1024,
                 "{}.png",
-                default.file.id
+                default.id
             );
         }
     }
@@ -869,16 +815,16 @@ mod seed_tests {
         let (app, dir) = app("fresh");
         app.sync_seeds().unwrap();
         for default in assets().employees.iter() {
-            let employee = employee(&app, &default.file.id).unwrap();
+            let employee = employee(&app, &default.id).unwrap();
             assert_eq!(
                 (employee["prompt"].as_str().unwrap(), employee["seed"]["prompt"].as_str().unwrap()),
                 (default.file.prompt.as_str(), text_hash(&default.file.prompt).as_str())
             );
             assert_eq!(
                 employee["proposeEmployees"],
-                default.file.id == "recruiter",
+                default.id == "recruiter",
                 "only 招聘顾问 proposes employees: {}",
-                default.file.id
+                default.id
             );
         }
         // A deleted default employee stays deleted on the next start.
@@ -904,7 +850,7 @@ mod seed_tests {
     fn new_default_text_replaces_only_what_the_person_never_edited() {
         let (app, dir) = app("sync");
         app.sync_seeds().unwrap();
-        let developer = assets().employees.iter().find(|default| default.file.id == "qiu-bojun").unwrap();
+        let developer = assets().employees.iter().find(|default| default.id == "qiu-bojun").unwrap();
         given(&app, "qiu-bojun", "旧职责", "旧指令");
         given(&app, "lei-jun", "旧职责", "我改过的指令");
         app.sync_seeds().unwrap();
@@ -915,7 +861,7 @@ mod seed_tests {
             (developer.file.duty.as_str(), developer.file.prompt.as_str())
         );
         assert!(seed_updates(&janus_base::testkit::input(stored.clone()), &assets().employees).is_empty());
-        let qa = assets().employees.iter().find(|default| default.file.id == "lei-jun").unwrap();
+        let qa = assets().employees.iter().find(|default| default.id == "lei-jun").unwrap();
         let stored = employee(&app, "lei-jun").unwrap();
         assert_eq!(stored["prompt"], "我改过的指令", "edited text is the person's");
         assert_eq!(stored["duty"], qa.file.duty, "the untouched field still moves");

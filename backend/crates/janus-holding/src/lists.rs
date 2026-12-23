@@ -10,7 +10,9 @@ use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::{RecordRow, RecordsDb, RecordsPage, Within};
 use janus_library::employee::Face;
+use janus_library::employee::looks::Looks;
 use janus_library::project::Project;
+use janus_model::employee::hue::Hue;
 use janus_model::inbox::InboxEntry;
 use janus_model::json::text;
 use janus_model::record::glance::RecordGlance;
@@ -125,7 +127,7 @@ impl Holding {
     /// `listed`, with the inbox read already.
     pub(crate) fn listed_with(&self, rows: Vec<RecordRow>, inbox: &Inbox, lang: Lang) -> Result<Vec<ListedRecord>> {
         let projects = self.library.projects()?;
-        let pictures = self.pictures()?;
+        let looks = self.library.looks()?;
         let busy: HashSet<String> = self.at_work().into_iter().collect();
         let clock = self.k.clock();
         let mut waiting: HashMap<&str, Vec<&InboxEntry>> = HashMap::new();
@@ -149,7 +151,7 @@ impl Holding {
                         .resting(&row, &label, lang)
                         .unwrap_or_else(|| clock.brief(logged.get(&row.id).copied().unwrap_or(row.created_at), lang)),
                 };
-                let people = self.people_of(&row.snapshot, &pictures);
+                let people = self.people_of(&row.snapshot, &looks);
                 let (owner, waiting) = (row.kind.owner(), asked.len());
                 let row = RecordRow { snapshot: listed_snapshot(&row.snapshot), ..row };
                 ListedRecord { row, owner, title, people, label, waiting, time, delete, at_work, project, project_name }
@@ -196,25 +198,28 @@ impl Holding {
         }
     }
 
-    /// The picture each digital employee has now, by id.
-    pub(crate) fn pictures(&self) -> Result<HashMap<String, String>> {
-        Ok(self.library.everyone(self.k.language())?.into_iter().map(|e| (e.id, e.avatar)).collect())
-    }
-
     /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken
-    /// but for those who left, each with the picture its digital employee has now (`pictures`, by id; one deleted since
-    /// has no picture); while a goal waits to be set up, whom it was given to.
-    pub(crate) fn people_of(&self, snapshot: &Value, pictures: &HashMap<String, String>) -> Vec<Face> {
+    /// but for those who left, each as its digital employee looks now (`looks`; one deleted since has
+    /// no picture), in the colors its own page tells them apart by; while a goal waits to be set up,
+    /// whom it was given to.
+    pub(crate) fn people_of(&self, snapshot: &Value, looks: &Looks) -> Vec<Face> {
         let Some(members) = snapshot["members"].as_array() else {
             let who = Who::deserialize(&snapshot["who"]).ok();
             // A preset deleted meanwhile has nobody to show.
             let crew = who.and_then(|who| self.library.crew(&who).ok());
-            return crew
+            let mut faces: Vec<Face> = crew
                 .iter()
                 .flat_map(|c| c.people())
                 .map(|one| self.library.face(&one, Lang::of_snapshot(snapshot)))
                 .collect();
+            let employees = faces.iter().enumerate().filter(|(_, f)| f.agent_kind.is_none());
+            let hues = looks.together(employees.map(|(i, f)| (f.id.as_str(), i == 0)));
+            for face in faces.iter_mut().filter(|f| f.agent_kind.is_none()) {
+                face.hue = hues[&face.id];
+            }
+            return faces;
         };
+        let hues = looks.of_members(&snapshot["members"]);
         let mut members: Vec<&Value> = members.iter().filter(|m| m["left"] != true).collect();
         members.sort_by_key(|m| m["lead"] != true);
         members
@@ -223,9 +228,8 @@ impl Holding {
                 let (employee, name) = (text(&m["employee"]), text(&m["name"]));
                 let itself = employee.is_empty();
                 Face {
-                    color: text(&m["color"]),
-                    initials: janus_library::employee::initials(&text(&m["initials"]), &name),
-                    avatar: pictures.get(&employee).cloned().unwrap_or_default(),
+                    hue: hues.get(&employee).copied().unwrap_or(Hue::Grey),
+                    avatar: looks.avatar(&employee),
                     agent_kind: m["kind"].as_str().and_then(AgentKind::parse).filter(|_| itself),
                     id: if itself { text(&m["agent"]) } else { employee },
                     name,
