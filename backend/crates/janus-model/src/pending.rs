@@ -189,6 +189,8 @@ pub struct QuotaAsk {
     pub choices: Vec<QuotaChoice>,
     /// The one of them to suggest; empty when there is none.
     pub suggested: String,
+    /// Until when the Agent said, as it refused, that it has no quota; empty when it did not.
+    pub resets: String,
 }
 
 /// An Agent the members of one out of quota can go on on.

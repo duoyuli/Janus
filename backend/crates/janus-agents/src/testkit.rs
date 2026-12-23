@@ -36,6 +36,7 @@ pub fn test_view(id: &str, kind: &str, phase: AgentPhase, extra: Value) -> Agent
         login_log: None,
         phase,
         computer_use: None,
+        quota: None,
         options,
     }
 }

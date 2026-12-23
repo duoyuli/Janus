@@ -129,6 +129,11 @@ pub struct Profile {
     /// command, which the program needs. None for a kind that cannot.
     // @project-doc docs/architecture/20261031-runtimes.md#computer_use
     pub computer_use: Option<fn(&Path) -> Option<PathBuf>>,
+    /// For a kind whose runtime reports how much of its account's quota is used and when it resets
+    /// (`quota/status`): the pool the account's own windows are in, the others being of single
+    /// models. None for a kind whose runtime does not.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#quota_status
+    pub plan_pool: Option<&'static str>,
 
     // ---- Its bundle of skills
     /// Where it reads a bundle's skills, relative to the bundle.

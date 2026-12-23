@@ -561,6 +561,7 @@ pub fn setup(
             dress_agent(&mut c, &kinds, lang);
             c["computerUse"] =
                 json!(view.computer_use.as_ref().map(|s| janus_agents::computer_use::view::line(s, lang)));
+            c["quota"] = json!(view.quota.as_ref().and_then(|q| janus_agents::quota::view::shown(q, lang)));
             c["unavailable"] = json!(readiness::unavailable(&bare, &agents, lang));
             c["permLabel"] = json!(readiness::perm_label(&bare, &agents, lang));
             c["deleteNote"] = json!(delete_note(&view.agent.id, &employees, lang));

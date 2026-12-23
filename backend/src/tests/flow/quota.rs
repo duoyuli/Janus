@@ -60,6 +60,96 @@ async fn a_chat_out_of_quota_asks_in_the_inbox() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What Agent `fake` reports of its account from now on; `refused` is what a turn refused for quota says.
+fn reports(h: &Harness, report: Value, refused: Value) {
+    let file = json!({ "fake": { "report": report, "refused": refused } });
+    std::fs::write(h.dir.join("fake/quota-status.json"), file.to_string()).unwrap();
+}
+
+/// A report as claude-agent-acp makes it, with `used` percent of the five hours used.
+fn five_hours(used: i64) -> Value {
+    json!({ "pools": [{ "poolId": "plan", "label": "Plan usage", "state": "available", "meters": [
+        { "meterId": "five_hour", "label": "5-hour limit", "usedPercent": used, "window": "PT5H", "resetsAt": "2100-01-01T00:00:00Z", "status": "ok" },
+    ] }] })
+}
+
+/// The first window's use on the settings page of Agent `fake`; null without a report.
+async fn used(h: &Harness, lang: &str) -> Value {
+    let (_, setup) = get(&h.app, &format!("/api/setup?lang={lang}")).await;
+    let setup: Value = serde_json::from_str(&setup).unwrap();
+    let agents = setup["agents"].as_array().unwrap();
+    agents.iter().find(|a| a["id"] == "fake").unwrap()["quota"]["windows"][0]["used"].clone()
+}
+
+/// Wait until Janus keeps a report of Agent `fake` with `used` percent used.
+async fn kept(h: &Harness, used: u64) {
+    let read = || h.app.k.db.get_config(ConfigKind::AgentQuota, "fake").unwrap();
+    let there = settle(&h.app, Duration::from_secs(20), || read().is_some_and(|q| q["windows"][0]["used"] == used));
+    assert!(there.await, "{:?}", read());
+}
+
+/// The settings page tells how the account stands from the first session on and after each turn; the
+/// card of one that ran out tells the reset time the refusal gave, and only while it gave one.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_quota_left_is_read_through_a_session() {
+    let h = harness("quota-left", &[("lead", false)], json!({}));
+    account(&h, "other", "claude");
+    reports(&h, five_hours(12), json!({ "poolId": "plan", "resetsAt": "2100-01-01T00:00:00Z" }));
+    let id = chat(&h.app.solos, "lead", "你好").await;
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
+    kept(&h, 12).await;
+    assert_eq!(used(&h, "zh").await, "用了 12%");
+
+    reports(&h, five_hours(40), json!({ "poolId": "plan", "resetsAt": "2100-01-01T00:00:00Z" }));
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "再问一句" }));
+    kept(&h, 40).await;
+    assert_eq!(used(&h, "en").await, "40% used");
+    let told = serde_json::to_string(&events(&h.app, &id)).unwrap();
+    assert!(!told.contains("five_hour"), "of the account, not in a record's log");
+
+    let resets = |id: &str| {
+        let view = h.app.pages.record_view(id, None, Lang::Zh, Default::default()).unwrap().unwrap();
+        serde_json::to_value(&view.board).unwrap()["pending"][0]["quota"]["resets"].clone()
+    };
+    quota_out(&h, "fake", true);
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "还有别的吗" }));
+    wait_until(&h.app, &id, "it asks", |e| has(e, "quota.ran_out")).await;
+    let line = resets(&id);
+    assert!(line.as_str().unwrap().starts_with("Fake 给的重置时间："), "{line}");
+    let entry = asked(&h, &id).pop().expect("an entry in the inbox");
+    assert!(!entry["text"].as_str().unwrap().contains("重置时间"), "{entry}");
+
+    // Refused again, without a time.
+    reports(&h, five_hours(40), json!({ "poolId": "plan" }));
+    let again = chat(&h.app.solos, "lead", "你好").await;
+    wait_until(&h.app, &again, "it asks", |e| has(e, "quota.ran_out")).await;
+    assert_eq!((resets(&again), resets(&id)), (json!(""), json!("")));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// One that does not declare it is not asked; one that refuses, never answers or answers in another
+/// shape shows nothing, and holds nothing up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_quota_that_cannot_be_read_holds_nothing_up() {
+    let h = harness("quota-unread", &[("lead", false)], json!({}));
+    let talk = async || {
+        let id = chat(&h.app.solos, "lead", "你好").await;
+        wait_until(&h.app, &id, "the reply", |e| replied(e, "你好")).await;
+        assert_eq!(used(&h, "zh").await, Value::Null);
+    };
+    talk().await;
+    assert!(!h.calls().contains("quota status"), "not declared, not asked");
+    for (n, report) in
+        [json!("fail"), json!("hang"), json!({ "windows": [] }), json!({ "pools": [] })].into_iter().enumerate()
+    {
+        reports(&h, report.clone(), Value::Null);
+        talk().await;
+        assert!(settle(&h.app, Duration::from_secs(20), || h.calls().matches("quota status").count() == n + 1).await);
+        assert_eq!(used(&h, "zh").await, Value::Null, "{report}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Before something starts the page is told whose Agent is out and uses the suggested one unless the
 /// person says otherwise; what is started runs on it, a chat and a team alike, and an Agent that
 /// cannot take over is refused.

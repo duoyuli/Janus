@@ -11,6 +11,7 @@ use agent_client_protocol::{
     is_connection_terminated, is_incoming_transport_closed,
 };
 use anyhow::{Context, Result, anyhow, bail};
+use janus_agents::quota::account::QuotaReporter;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,6 +22,10 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 const ACP_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+/// How long an agent may take to say how its account's quota stands. Nothing waits for it.
+const QUOTA_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// ACP's error of a turn refused because the account's quota is used up.
+const QUOTA_EXCEEDED: i32 = -32003;
 
 /// The wire id of an incoming ACP request, as the SDK saw it.
 pub(crate) type RequestId = RawJsonRpcId;
@@ -39,6 +44,8 @@ pub struct AgentSpec {
     /// The runtime version the session runs from and its agent's copy of the program that operates
     /// this Mac, kept as they are while the session lives.
     pub pins: Vec<Arc<janus_agents::runtimes::VersionPin>>,
+    /// Takes what it reports of its account's quota; none for a kind whose runtime does not.
+    pub quota: Option<Arc<QuotaReporter>>,
 }
 
 pub enum Incoming {
@@ -62,6 +69,8 @@ pub struct AcpConn {
     pub steering: bool,
     /// The kind of agent it is, for what its driver says of its sessions.
     pub kind: janus_agents::kinds::AgentKind,
+    /// Takes what it reports of its account's quota, when it declared that it does.
+    quota: Option<Arc<QuotaReporter>>,
     /// Keeps what this session was started from (`AgentSpec::pins`).
     _pins: Vec<Arc<janus_agents::runtimes::VersionPin>>,
     /// The place this process takes among the open agent processes (`seats`), given back when it is
@@ -109,12 +118,20 @@ impl AcpConn {
         let request_tx = tx.clone();
         let notification_tx = tx.clone();
         let handler_pending = pending.clone();
+        let quota = spec.quota.clone();
         let task = tokio::spawn(async move {
             let result = Client
                 .v1()
                 .name("janus")
                 .on_receive_notification(
                     async move |msg: UntypedMessage, _cx| {
+                        // Of the account, not of a session: whoever reads the session has no use for it.
+                        if msg.method == "quota/status_update" {
+                            if let Some(quota) = &quota {
+                                quota.said(&msg.params);
+                            }
+                            return Ok(());
+                        }
                         let _ = notification_tx.send(Incoming::Notification { method: msg.method, params: msg.params });
                         Ok::<(), AcpError>(())
                     },
@@ -202,6 +219,7 @@ impl AcpConn {
             pending,
             task: StdMutex::new(Some(task)),
             agent_info: init["agentInfo"].clone(),
+            quota: spec.quota.clone().filter(|q| q.declares(&init["agentCapabilities"])),
             capabilities: init["agentCapabilities"].clone(),
             steering: init["_meta"]["steering"]["supported"] == true,
             kind: spec.kind,
@@ -241,6 +259,22 @@ impl AcpConn {
         }
     }
 
+    /// Ask how the account's quota stands, now that a session is open: Claude Code can tell only
+    /// through one. It reports what changes by itself from then on. Nobody waits for the answer, and
+    /// one that does not come changes nothing.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#quota_status
+    pub(crate) fn read_quota(&self) {
+        let Some(quota) = self.quota.clone() else { return };
+        let answer = self.send_request("quota/status", json!({}), Some(QUOTA_TIMEOUT));
+        tokio::spawn(async move {
+            match answer.await {
+                Ok(report) => quota.said(&report),
+                // What it failed with may tell of the account.
+                Err(_) => janus_base::config::log(format!("{quota:?}: no answer to quota/status")),
+            }
+        });
+    }
+
     pub async fn request(&self, method: &str, params: Value) -> Result<Value> {
         self.send_request(method, params, Some(ACP_REQUEST_TIMEOUT)).await
     }
@@ -274,6 +308,7 @@ impl AcpConn {
     ) -> impl Future<Output = Exchange> + Send + 'static {
         let method = method.to_string();
         let sent = UntypedMessage::new(&method, params).map(|m| self.cx.send_request(m));
+        let quota = self.quota.clone();
         async move {
             let sent = match sent {
                 Ok(sent) => sent,
@@ -289,7 +324,12 @@ impl AcpConn {
                 Ok(Err(err)) if is_incoming_transport_closed(&err) || is_connection_terminated(&err) => {
                     Exchange::Unknown(anyhow!("{method}: Agent 进程已退出"))
                 }
-                Ok(Err(err)) => Exchange::Failed(request_error(&method, err)),
+                Ok(Err(err)) => {
+                    if let Some(quota) = quota.filter(|_| i32::from(err.code) == QUOTA_EXCEEDED) {
+                        quota.refused(err.data.as_ref().unwrap_or(&Value::Null));
+                    }
+                    Exchange::Failed(request_error(&method, err))
+                }
             }
         }
     }

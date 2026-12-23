@@ -50,7 +50,7 @@
 - **表单**（`AgentEditor`）：顶部写这种 Agent 的限制（类型的 `note`）。保存后表单关上，立即开始配置检查（要账号登录的先登录），进度写在它那一行里。
 - **运行组件**（`JanusSettings/AgentRuntime.swift`，规则见[运行组件管理](20261031-runtimes.md)）：写当前版本；有两个或更多版本、或已固定版本时，旁边是「历史版本」菜单，固定时写「不会自动更新」。自动升级在后台进行，服务端发 `runtimes` 通知时应用重读，这里只写「更新中…」；失败时是一行提示和「查看原因」，点开是服务端措辞的原因、最近的步骤、重试和查看日志。没装时是「安装」。这里不写最新版本和检查时间，也没有手动升级。
 - **操作电脑**（`JanusSettings/ComputerUseFact.swift`，规则见[操作电脑的程序](20261031-runtimes.md#computer_use)）：只有 Codex 的 Agent 有这一行，文字都由服务端给（`computerUse`）：现在怎样、要知道或要做的事；没成功时有「查看原因」和「重试」。没有开关。
-- **额度**：上次用到时额度用完了（`outOfQuotaAt`）就写明，旁边的「已经恢复」（`POST /api/agents/{id}/quota/clear`）把这一条清掉。「额度用完时」写现在的选择（`standIn`）：先问我，或者直接换成另一个 Agent。选择在表单里改，同类型的排在前面，因为它们能尽量接着原来的会话做。规则见[额度用完](../domains/20261031-run_lifecycle.md#quota)。
+- **额度**（`JanusSettings/QuotaFact.swift`）：上次用到时额度用完了（`outOfQuotaAt`）就写明，旁边的「已经恢复」（`POST /api/agents/{id}/quota/clear`）把这一条清掉。Claude Code 和 Codex 的账号报告了额度时，下面每个窗口一行（用了多少、什么时候重置），最后写是什么时候的数，见[剩余额度](../domains/20261031-run_lifecycle.md#quota_status)。两样都没有时不显示这一栏。「额度用完时」写现在的选择（`standIn`）：先问我，或者直接换成另一个 Agent。选择在表单里改，同类型的排在前面，因为它们能尽量接着原来的会话做。规则见[额度用完](../domains/20261031-run_lifecycle.md#quota)。
 
 <a id="screens_settings_employees"></a>
 ## 设置：数字员工和团队

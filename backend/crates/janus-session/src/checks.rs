@@ -220,6 +220,7 @@ impl Sessions {
                 };
                 let sid = session["sessionId"].as_str().context("session/new 没有返回 sessionId")?.to_string();
                 conn.skip_startup_banner(&mut rx, &session).await;
+                conn.read_quota();
                 let mut options = session_options(&session);
                 add_opening_mode(&mut options, conn.kind, &Value::Null);
                 let models = options["model"]["options"].as_array().map(|a| a.len()).unwrap_or(0);
@@ -305,6 +306,9 @@ impl Sessions {
             }
         }
         self.agents.put_agent(&c)?;
+        if c.check_state() == AgentCheck::Ok {
+            self.agents.answered(id, started)?;
+        }
         Ok(())
     }
 
@@ -362,6 +366,9 @@ impl Sessions {
         let mut c = self.agents.agent(id)?;
         c.set_login(state);
         c.set_check(AgentCheck::Unchecked);
+        if state == LoginState::Done {
+            self.agents.forget_quota(id)?;
+        }
         self.agents.put_agent(&c)?;
         if self.agents.logged_in(&c) == Some(true) {
             self.start_check(id)?;

@@ -100,6 +100,10 @@ text (and removes it), so a test can call the memory tools meanwhile.
 While FAKE_DIR/quota-<FAKE_ACCOUNT> exists (FAKE_ACCOUNT in its environment, "fake" without it), every prompt fails as an
 account with nothing left does, a turn waiting for a file too. With an `own-sessions` file a session loads only when the
 agent's own config directory holds its transcript.
+With a `quota-status.json` in FAKE_DIR it reports its account's quota as the official runtimes do (it declares
+`agentCapabilities.quota`): the file holds, by account, `report` (what `quota/status` answers; "hang" never answers,
+"fail" is refused) and `refused` (the data of the -32003 error of a turn refused for quota, such as `resetsAt`). A report that
+changed since it was last sent goes out as `quota/status_update` when a prompt ends.
 While FAKE_DIR/verify-account exists, every prompt is answered by Antigravity's notice alone that the account is to be
 verified, and ends as any turn does.
 With a `content.json` in FAKE_DIR the agent says and writes what the file gives it (frontend/macos/e2e/screenshots.py stages
@@ -487,11 +491,41 @@ def ask_client(method, params):
 LIMIT = "Internal error: You've hit your usage limit. Try again later."
 
 
+class Refused(RuntimeError):
+    """ACP's Quota exceeded, with what the runtimes say of it."""
+    code = -32003
+
+    def __init__(self, data):
+        super().__init__(LIMIT)
+        self.data = data
+
+
 def check_quota():
     """Fail as an account with nothing left does, while FAKE_DIR/quota-<FAKE_ACCOUNT> exists."""
     if os.path.exists(os.path.join(DIR, "quota-" + ACCOUNT)):
         log("quota " + ACCOUNT)
-        raise RuntimeError(LIMIT)
+        refused = quota_status().get("refused")
+        raise Refused(refused) if refused else RuntimeError(LIMIT)
+
+
+def quota_status():
+    """This account's part of FAKE_DIR/quota-status.json; empty without it."""
+    try:
+        with open(os.path.join(DIR, "quota-status.json")) as f:
+            return json.load(f).get(ACCOUNT) or {}
+    except FileNotFoundError:
+        return {}
+
+
+SENT = {"quota": None}  # the last report of the quota that went out
+
+
+def push_quota():
+    """Send the quota's report if it changed since the last one."""
+    report = quota_status().get("report")
+    if isinstance(report, dict) and report != SENT["quota"]:
+        SENT["quota"] = report
+        send({"jsonrpc": "2.0", "method": "quota/status_update", "params": report})
 
 
 def transcript(sid):
@@ -1517,6 +1551,8 @@ for line in STDIN:
             caps = {"mcpCapabilities": {"http": PI is None}, "promptCapabilities": {"image": True}}
             if not os.path.exists(os.path.join(DIR, "no-load")):
                 caps["loadSession"] = True
+            if os.path.exists(os.path.join(DIR, "quota-status.json")):
+                caps["quota"] = {}
             res = {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "agentCapabilities": caps}
             if os.path.exists(os.path.join(DIR, "steer")):
                 res["_meta"] = {"steering": {"supported": True}}
@@ -1576,6 +1612,15 @@ for line in STDIN:
         elif method == "session/set_mode":
             log(f"mode {msg['params']['modeId']}")
             res = {}
+        elif method == "quota/status":
+            log("quota status")
+            report = quota_status().get("report")
+            if report == "hang":
+                continue
+            if report == "fail":
+                raise RuntimeError("Authentication required")
+            SENT["quota"] = report
+            res = {"pools": []} if report is None else report
         elif method == "session/prompt":
             images = [b for b in msg["params"]["prompt"] if b.get("type") == "image"]
             if images:
@@ -1583,7 +1628,10 @@ for line in STDIN:
             links = [b for b in msg["params"]["prompt"] if b.get("type") == "resource_link"]
             if links:
                 log("links " + " ".join(b["name"] for b in links))
-            res = prompt(msg)
+            try:
+                res = prompt(msg)
+            finally:
+                push_quota()
             if res is None:
                 continue
             if GROK:
@@ -1604,4 +1652,7 @@ for line in STDIN:
             later.daemon = True
             later.start()
     except Exception as err:  # noqa: BLE001 - scripted failures are reported as JSON-RPC errors
-        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": str(err)}})
+        error = {"code": getattr(err, "code", -32000), "message": str(err)}
+        if isinstance(err, Refused):
+            error["data"] = err.data
+        send({"jsonrpc": "2.0", "id": mid, "error": error})

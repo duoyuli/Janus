@@ -228,6 +228,7 @@ pub async fn load_session(
         }
     };
     drain_replay(conn, rx).await;
+    conn.read_quota();
     let mut session = if r.is_object() { r } else { json!({}) };
     session["sessionId"] = json!(sid);
     Ok(session)
@@ -242,6 +243,7 @@ pub async fn new_session(
     let r = conn.request("session/new", opening.new_params(cwd)).await?;
     r["sessionId"].as_str().context("session/new 没有返回 sessionId")?;
     conn.skip_startup_banner(rx, &r).await;
+    conn.read_quota();
     Ok(r)
 }
 

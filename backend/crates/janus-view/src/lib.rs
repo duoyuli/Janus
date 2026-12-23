@@ -70,7 +70,7 @@ use janus_model::session::permission::PermissionKind;
 use janus_session::messages::visible_text;
 pub use review::{Review, ReviewStage};
 pub use state::*;
-pub use words::Words;
+pub use words::{QuotaNow, Words};
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
 /// conversations show, the lines each of their changes shows, and the run's Markdown files.

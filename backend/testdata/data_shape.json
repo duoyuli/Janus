@@ -215,6 +215,20 @@
       "records[].path",
       "tidy"
     ],
+    "agent_quota": [
+      "id",
+      "readAt",
+      "refused",
+      "refused.at",
+      "refused.resetsAt",
+      "windows",
+      "windows[].label",
+      "windows[].minutes",
+      "windows[].of",
+      "windows[].resetsAt",
+      "windows[].state",
+      "windows[].used"
+    ],
     "loop": [
       "by",
       "by.employee",

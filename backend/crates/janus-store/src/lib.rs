@@ -36,6 +36,8 @@ wire_enum! {
     /// sources, project Loops, the hidden paths of the person's home, and Janus's own marks.
     pub enum ConfigKind {
         Agent = "agent",
+        /// What an Agent reported of its account's quota (`janus_agents::quota::account::AgentQuota`).
+        AgentQuota = "agent_quota",
         Employee = "employee",
         Project = "project",
         /// A project on its way from a Git repository, or why it never came

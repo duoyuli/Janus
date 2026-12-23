@@ -6,7 +6,7 @@
 use crate::catalog::FieldType;
 use crate::kinds::{AgentKind, Joined, names};
 use janus_store::ConfigKind;
-use janus_store::shape::{SHAPES, fields};
+use janus_store::shape::{SHAPES, fields, round_trip};
 use serde_json::Value;
 
 /// The plain fields the agent catalog lets an agent store (e.g. `source`, `baseUrl`).
@@ -36,6 +36,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::OtherDevices
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent => plain(kind, data),
+        ConfigKind::AgentQuota => round_trip::<crate::quota::account::AgentQuota>(data),
         // Typed structs of the parts above, which read them back themselves.
         ConfigKind::Resource
         | ConfigKind::LibrarySource

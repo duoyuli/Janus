@@ -92,6 +92,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
         args: vec![],
         env: vec![],
         pins: vec![],
+        quota: None,
     };
     let codex = member_spec(spec(), &member_with(AgentKind::Codex, "", ""), &text, false);
     let cfg: Value = serde_json::from_str(&codex.env[0].1).unwrap();

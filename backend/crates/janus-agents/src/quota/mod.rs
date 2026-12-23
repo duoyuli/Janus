@@ -2,6 +2,9 @@
 //! or the person says it is back, and says which Agents its members can run on meanwhile. Who
 //! stops and who goes on is each record's (`janus_session::quota`).
 
+pub mod account;
+pub mod view;
+
 use crate::{Agent, AgentPhase, Agents, logged_in};
 use anyhow::{Result, bail};
 use janus_base::lang::Lang;
@@ -109,6 +112,7 @@ impl Agents {
 
     /// Agent `id` has quota again: the person said so.
     pub fn quota_back(&self, id: &str) -> Result<()> {
+        self.drop_refusal(id, i64::MAX)?;
         self.change(id, |a| a.out_of_quota_at.take().is_some())
     }
 
@@ -116,6 +120,7 @@ impl Agents {
     /// again. One that began before it was found out says nothing of now.
     pub fn answered(&self, id: &str, started: i64) -> Result<()> {
         // Read first: every turn of every session ends here, and nearly none has anything to say.
+        self.drop_refusal(id, started)?;
         match self.k.db.get::<Agent>(id)?.and_then(|a| a.out_of_quota_at) {
             Some(at) if at < started => self.quota_back(id),
             _ => Ok(()),

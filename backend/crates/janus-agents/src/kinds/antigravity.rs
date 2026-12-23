@@ -99,6 +99,7 @@ pub(super) static PROFILE: Profile = Profile {
     loads_new_servers: false,
     http_mcp: HttpMcp::Declared,
     computer_use: None,
+    plan_pool: None,
     skills_dir: ".agents/skills",
     bundle_is_plugin: false,
     records: None,

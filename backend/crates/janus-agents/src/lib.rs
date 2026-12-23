@@ -71,6 +71,8 @@ pub struct Agents {
     pub(crate) host_mirror: host_env::HostMirror,
     /// One agent saved at a time (`save_agent`).
     pub(crate) agent_saves: AgentSaves,
+    /// Which account each agent is on, for what it reports of its quota (`quota::account`).
+    pub(crate) accounts: quota::account::Accounts,
     /// The model prices in use (`usage::prices`).
     pub(crate) prices: usage::prices::PriceBook,
 }
@@ -85,6 +87,7 @@ impl Agents {
             computer_use: Default::default(),
             host_mirror: Default::default(),
             agent_saves: Default::default(),
+            accounts: Default::default(),
             prices: Default::default(),
         })
     }
@@ -262,7 +265,7 @@ pub struct Agent {
     /// them (`quota`).
     pub stand_in: String,
     /// When it was found out of quota, until it answers again or the person says it is back
-    /// (`quota`). When its quota comes back is not known.
+    /// (`quota`). Until when, if the Agent said so, is with its report (`quota::account::Refused`).
     pub out_of_quota_at: Option<i64>,
 }
 
@@ -502,6 +505,9 @@ pub struct AgentView {
     /// (`computer_use::view::line`); none for a kind that cannot.
     #[serde(skip)]
     pub computer_use: Option<computer_use::Standing>,
+    /// What it reported of its account's quota, which the setup puts in words (`quota::view::shown`).
+    #[serde(skip)]
+    pub quota: Option<quota::account::Standing>,
     /// Its session options with each control's `default` (`mark_defaults`) and the effort each
     /// model offers (`effortFor`, by model, the default model's under ""; once checked). Always
     /// there: before the first passing check its `controls` is null, which the summary reads as
@@ -580,6 +586,7 @@ impl Agents {
     /// secret values.
     pub fn agents(&self) -> Result<Vec<AgentView>> {
         let mut out = vec![];
+        let clock = self.k.clock();
         for mut agent in self.k.db.list::<Agent>()? {
             let id = agent.id.clone();
             let secrets = read_secrets(&self.k.cfg.layout.agent_secrets(&id))?;
@@ -598,6 +605,10 @@ impl Agents {
                 home,
                 phase: agent.phase(logged_in == Some(true)),
                 computer_use: self.computer_use_standing(&agent),
+                quota: self.k.db.get::<quota::account::AgentQuota>(&id)?.map(|quota| quota::account::Standing {
+                    quota,
+                    clock: janus_base::text::Clock { now: clock.now, zone: clock.zone.clone() },
+                }),
                 logged_in,
                 login_log,
                 options,
@@ -701,6 +712,8 @@ impl Agents {
             secrets["importedEnv"] = Value::Object(env);
         }
         write_secrets(&secrets_file, &secrets)?;
+        // It may sign in as someone else now; its check, which comes next, reports anew.
+        self.forget_quota(&id)?;
         self.put_agent(&config)?;
         Ok(config)
     }
@@ -756,6 +769,7 @@ impl Agents {
         // The id names the paths removed below.
         check_id(id)?;
         self.k.db.delete_config(ConfigKind::Agent, id)?;
+        self.forget_quota(id)?;
         self.no_longer_stands_in(id)?;
         // Its copy of the program that operates this Mac is never taken from under a running one.
         let running = self.computer_use_runs(id);

@@ -104,6 +104,7 @@ pub(super) static PROFILE: Profile = Profile {
     loads_new_servers: true,
     http_mcp: HttpMcp::Declared,
     computer_use: Some(bundled_cli),
+    plan_pool: Some("codex"),
     // Codex reads `.agents/skills` under each additional root.
     skills_dir: ".agents/skills",
     bundle_is_plugin: false,

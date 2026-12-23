@@ -372,7 +372,9 @@ fn an_agent_out_of_quota_asks_the_person() {
     let mut words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
     let other =
         QuotaChoice { agent: "cx2".into(), name: "Codex 2".into(), same_kind: true, line: "换个账号".into() };
-    words.quota.insert("q-1".into(), (vec![other], "cx2".into()));
+    let resets = "Codex 给的重置时间：今天 15:00。";
+    let now = QuotaNow { choices: vec![other], suggested: "cx2".into(), resets: resets.into() };
+    words.quota.insert("q-1".into(), now);
     let v = fold(&log.events).view(true, false, &words, Layout::default());
     let o = v.board.pending.iter().find(|o| o.kind == PendingKind::Quota).unwrap();
     assert!(o.you && o.title == "Codex 的额度用完了" && o.text.starts_with("研究员停在这里"), "{o:?}");
@@ -380,7 +382,12 @@ fn an_agent_out_of_quota_asks_the_person() {
     assert_eq!(o.subtasks, ["T1"]);
     let q = serde_json::to_value(o.quota.as_ref().unwrap()).unwrap();
     assert_eq!((&q["agent"]["id"], &q["members"], &q["suggested"]), (&json!("cx"), &json!(["研究员"]), &json!("cx2")));
-    assert_eq!(q["choices"][0]["sameKind"], true);
+    assert_eq!((&q["choices"][0]["sameKind"], &q["resets"]), (&json!(true), &json!(resets)));
+    assert!(
+        !o.text.contains("重置"),
+        "what others read of it, the steward's model among them, does not tell: {}",
+        o.text
+    );
     let bodies: Vec<&Value> = o.actions.iter().map(|a| &a.body).collect();
     assert_eq!(
         bodies,
@@ -391,7 +398,8 @@ fn an_agent_out_of_quota_asks_the_person() {
     // Nobody can take it over: only "I dealt with it" is left.
     let alone = log.view();
     let o = alone.board.pending.iter().find(|o| o.kind == PendingKind::Quota).unwrap();
-    assert!(o.actions.len() == 1 && o.quota.as_ref().unwrap().suggested.is_empty());
+    let q = o.quota.as_ref().unwrap();
+    assert!(o.actions.len() == 1 && q.suggested.is_empty() && q.resets.is_empty());
 
     log.add(ev("quota.settled").actor("user").data(json!({ "key": "q-1", "agent": "cx", "members": ["researcher"] })));
     let v = log.view();

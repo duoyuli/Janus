@@ -3,8 +3,9 @@
 //! what the record pages, a retracted message, a run's usage and the other parts' questions
 //! through `janus_ports::RecordViews` are read from, for a goal run and a Solo alike.
 
-use super::{Fold, Folds, RunState, Words, fold, last_from_person, retractable};
+use super::{Fold, Folds, QuotaNow, RunState, Words, fold, last_from_person, retractable};
 use anyhow::Result;
+use janus_agents::quota::view::resets_line;
 use janus_agents::quota::{choices, suggested};
 use janus_agents::usage::{Ledger, Running};
 use janus_base::lang::Lang;
@@ -88,8 +89,8 @@ impl Views {
         Ok(fold(&self.k.db.events_until(id, until)?))
     }
 
-    /// Fill in `words` which Agents the members of record `row` that wait for quota in `state` can
-    /// go on on now (`Words::quota`).
+    /// Fill in `words` how those of record `row` that wait for quota in `state` can go on now
+    /// (`Words::quota`).
     pub(crate) fn quota_choices(&self, row: &RecordRow, state: &RunState, words: &mut Words) -> Result<()> {
         if state.quota.is_empty() {
             return Ok(());
@@ -99,7 +100,8 @@ impl Views {
             let on: Vec<&Member> = snapshot.members().iter().filter(|m| wait.members.contains(&m.id)).collect();
             let able = choices(&self.k, &wait.agent, &needs(&on, row.kind.owner()), words.lang)?;
             let best = suggested(&self.k, &wait.agent, &able)?;
-            words.quota.insert(wait.key.clone(), (able, best));
+            let resets = resets_line(&self.k, &wait.agent, &wait.agent_name, &self.k.clock(), words.lang)?;
+            words.quota.insert(wait.key.clone(), QuotaNow { choices: able, suggested: best, resets });
         }
         Ok(())
     }

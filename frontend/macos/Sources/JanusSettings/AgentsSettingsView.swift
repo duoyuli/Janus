@@ -141,28 +141,13 @@ struct AgentRow: View {
                         .help(L.text("在这个 Agent 上新建数字员工"))
                 }
             }
-            Fact(L.text("额度")) { quota }
+            if QuotaFact.has(agent) { Fact(L.text("额度")) { QuotaFact(agents: agents, agent: agent) } }
             Fact(L.text("额度用完时")) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(agent["standIn"].truthy ? L.text("换成 \(store.agent(agent["standIn"].str)?["name"].str ?? "")") : L.text("先问我"))
                     Button(L.text("更改")) { edit() }.buttonStyle(.textLink).foregroundStyle(Color.dim)
                 }
             }
-        }
-    }
-
-    /// Whether it ran out the last time it was used. When a quota comes back is not known, so the
-    /// person says so, or the next reply does.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#quota
-    @ViewBuilder private var quota: some View {
-        if let at = agent["outOfQuotaAt"].double {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(L.text("上次用到时用完了（\(L.ago(at, L.nowMs()))）")).foregroundStyle(Color.you)
-                Button(L.text("已经恢复")) { Task { await agents.quotaBack(id) } }.buttonStyle(.textLink)
-                    .help(L.text("不再提示。之后用到时还是没有额度，会再告诉你"))
-            }
-        } else {
-            Text(L.text("上次用到时没有问题"))
         }
     }
 

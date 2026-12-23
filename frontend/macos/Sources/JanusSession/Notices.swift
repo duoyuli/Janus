@@ -45,7 +45,7 @@ struct Notices: View {
 }
 
 /// An Agent ran out of quota and those on it stopped: go on on another one, or on the same once the
-/// person dealt with it. It says no time of recovery, for no Agent tells one reliably.
+/// person dealt with it. It says when the quota resets if the Agent did as it refused.
 // @project-doc docs/domains/20261031-run_lifecycle.md#quota
 struct QuotaCard: View {
     let run: RecordModel
@@ -69,7 +69,9 @@ struct QuotaCard: View {
                 Faces(wait.members.map { run.who($0).person }, size: 20)
                 Text(wait.title).font(.strong).fixedSize(horizontal: false, vertical: true)
             }
-            if !wait.line.isEmpty { Text(wait.line).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
+            ForEach([wait.line, wait.resets].filter { !$0.isEmpty }, id: \.self) {
+                Text($0).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 if let choice {
                     way(on: swapping, detail: choice.line, pick: { swapping = true }) {

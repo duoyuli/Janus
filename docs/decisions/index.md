@@ -89,6 +89,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md)（部分被取代：第 1、2 条见[Pi](20261202-pi_runtime.md)）：想恢复命令接入之前。
 - [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)（部分被取代：第 1 条见[Pi 自定义 API](20261204-pi_custom_api.md)，第 4 条见[OpenCode](20261211-opencode_and_antigravity.md)）：修改 Pi 的启动器或谁能当负责人之前。
 - [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)（部分被取代：第 5 条见[OpenCode 不当负责人](20261223-opencode_does_not_lead.md)）：修改两者的下载或登录，或新增从发布服务器下载的组件之前。
+- [显示 Claude Code 和 Codex 报告的剩余额度和重置时间](20261223-quota_left.md)：想显示别的 Agent 的额度、定时刷新、显示余额，或按读到的额度提前停人之前。
 - [OpenCode 不当负责人](20261223-opencode_does_not_lead.md)：想让 OpenCode 或新接入的 Agent 当负责人之前。
 - [重新加入 Grok，原生程序由 Janus 解压并校验 xAI 的签名](20261211-grok.md)：修改 Grok 的安装、登录或目标跟随，或新增 npm 里压缩的程序之前。
 - [Codex 的 Agent 默认能操作电脑，程序由 Janus 从 OpenAI 下载](20261222-codex_computer_use.md)：修改操作电脑的程序从哪来、怎样核对和更新，想给它加开关或给其他 Agent 之前。
@@ -118,7 +119,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)（部分被取代：目录划分和第 5 条见[home 分类](20261121-home_layout.md)）：想在 `~/.janus` 外存东西之前。
 - [Janus home 按「丢了能不能再有」分类，路径只从 `Layout` 取](20261121-home_layout.md)：新增写盘或改文件位置之前。
 - [数据随版本自动升级](20261118-data_migrations.md)：改存储的数据或升级与备份之前。
-- [先有项目，再选一个人或几个人来做](20261222-projects.md)（部分被取代：管家逐个项目的开关见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)，移除项目见[彻底删除](20261222-delete_project_with_everything.md)）：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
+- [先有项目，再选一个人或几个人来做](20261222-projects.md)（部分被取代：管家逐个项目的开关见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)，移除项目见[彻底删除](20261222-delete_project_with_everything.md)，不显示恢复时间见[剩余额度](20261223-quota_left.md)）：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
 - [删除项目就是彻底删除](20261222-delete_project_with_everything.md)：想改删除项目的范围、加回收站，或让做过的事留下之前。
 - [新建项目时 Janus 可以建文件夹、克隆仓库](20261222-new_project_folders.md)：修改项目的来源、接受的仓库地址、克隆的方式或失败后的清理之前。
 - [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)（部分被取代：Artifact 页面见[别的设备能打开](20261223-artifacts_on_other_devices.md)）：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。

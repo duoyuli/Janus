@@ -16,6 +16,8 @@ impl Sessions {
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<AgentSpec> {
         let c = self.agents.agent(id)?;
+        // Before its credentials: saved meanwhile, what this process reports is of the account before.
+        let quota = self.agents.quota_reporter(id, c.kind);
         let s = read_secrets(&self.k.cfg.layout.agent_secrets(id))?;
         let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
         let home = self.agents.agent_config(id).to_string_lossy().to_string();
@@ -60,7 +62,7 @@ impl Sessions {
         // What the session runs from stays as it is while the session lives: the runtime's version,
         // and the agent's copy of the program that operates this Mac.
         let pins = std::iter::once(version).chain(self.agents.hold_computer_use(id, kind)).collect();
-        Ok(AgentSpec { id: id.to_string(), kind, name: c.name.clone(), program, args, env, pins })
+        Ok(AgentSpec { id: id.to_string(), kind, name: c.name.clone(), program, args, env, pins, quota })
     }
 }
 

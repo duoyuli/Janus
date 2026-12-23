@@ -48,11 +48,20 @@ pub struct Words {
     pub title: String,
     /// A Loop's session: the Loop's name as it is now (`LoopDef::title`), while the Loop exists.
     pub loop_title: Option<String>,
-    /// The Agents the members of one out of quota can go on on, and which to suggest, by the wait's
-    /// key (`Views::quota_choices`): the Agents as they are now, not as the log left them.
-    pub quota: HashMap<String, (Vec<QuotaChoice>, String)>,
+    /// How those who wait for an Agent's quota can go on, by the wait's key (`Views::quota_choices`):
+    /// the Agents as they are now, not as the log left them.
+    pub quota: HashMap<String, QuotaNow>,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
     pub zone: jiff::tz::TimeZone,
+}
+
+/// An Agent out of quota as things are now: the Agents its members can go on on, the one to suggest,
+/// and until when it said it has none (`QuotaAsk`).
+#[derive(Clone, Debug)]
+pub struct QuotaNow {
+    pub choices: Vec<QuotaChoice>,
+    pub suggested: String,
+    pub resets: String,
 }
 
 /// A collaborator that asked the lead, wherever its status is written.
@@ -688,8 +697,8 @@ impl Words {
                 "You topped up, changed the key, or the quota is back. Work goes on from where it stopped.",
             )
             .into();
-        if let Some((choices, suggested)) = self.quota.get(&o.decision) {
-            (q.choices, q.suggested) = (choices.clone(), suggested.clone());
+        if let Some(now) = self.quota.get(&o.decision).cloned() {
+            (q.choices, q.suggested, q.resets) = (now.choices, now.suggested, now.resets);
         }
         o.text = q.line.clone();
         o.sub = l

@@ -100,7 +100,7 @@ The lead breaks the goal into three: the CSV serializer, the export endpoint and
 The lead settles technical trade-offs itself. This time it had just one question: "Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?" You click an option and it carries on. Questions, commands that need your approval and finished deliveries all come to one Inbox, whichever project they're from.
 
 **An agent runs out of quota · someone else picks it up**<br>
-Only the people using that agent stop. If the lead is one of them, the whole task waits. Janus asks who should take over, with another account of the same agent at the top of the list.
+Only the people using that agent stop. If the lead is one of them, the whole task waits. Janus asks who should take over, with another account of the same agent at the top of the list. If you use Claude Code or Codex with a subscription, Settings shows how much of each quota window is used and when it resets.
 
 **It needs clicking through · let Codex do it**<br>
 Codex can see and operate the apps on this Mac: it reads windows, clicks buttons and types, so you don't have to describe the screen to it. macOS asks for your permission the first time.

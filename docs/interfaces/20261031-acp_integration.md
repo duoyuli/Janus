@@ -55,6 +55,7 @@ Janus 读取的 Agent 能力：
 | `mcpCapabilities.http` | 会话能不能连 HTTP MCP 服务器（`Profile::takes_http_mcp`，Pi 由 Janus 的扩展注册，总是算能）。协作者靠看板的 `submit` 交结果，不能时这次尝试直接失败；负责人、值班、整理和对话的会话不能时不给看板和 `janus-tools` |
 | `loadSession` | 为 `true` 时，回到原会话都用 `session/load`：重启或失败后接着尝试、`continues` 续接、`retry` 的 `continue`、负责人和对话回到原会话；为 `false` 时新开会话 |
 | `promptCapabilities.image` | 为 `true` 时，提示里附上图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
+| `quota` | 声明了才读账号的剩余额度，见[剩余额度](#quota_status) |
 | 顶层 `_meta.steering.supported` | 为 `true` 时，用户的消息、负责人的回复、看板推送和冲突提醒通过 `_session/steering` 插入正在进行的一轮，见[插话](#steering) |
 
 <a id="methods"></a>
@@ -71,6 +72,8 @@ Janus 读取的 Agent 能力：
 | Janus → Agent | `session/cancel`（通知） | 打断当前一轮 |
 | Janus → Agent | `_session/steering` | 把消息插入正在进行的一轮，内容块与 `session/prompt` 相同，带 `_meta.steering.idleBehavior: "promptRequired"`；返回 `outcome: "injected"` 表示成功；15 秒没有回答时不再等，按「不确定」处理，见[插话](#steering) |
 | Janus → Agent | `_session/goal` | 清除负责人的目标（`action: "clear"`），见 [目标状态](#goal_status) |
+| Janus → Agent | `quota/status` | 会话打开后问一次账号的剩余额度，见[剩余额度](#quota_status) |
+| Agent → Janus | `quota/status_update`（通知） | 账号的额度变了，内容和 `quota/status` 的回答相同 |
 | Agent → Janus | `session/update`（通知） | 流式输出（`agent_message_chunk`）、思考（`agent_thought_chunk`）、工具调用（`tool_call`、`tool_call_update`）、计划（`plan`）、斜杠命令（`available_commands_update`）、模式和选项的变化（`current_mode_update`、`config_option_update`）、用量（`usage_update`）、会话信息（`session_info_update`），见[会话中能看到什么](#session_view) |
 | Agent → Janus | `session/request_permission` | 审批请求，转给用户 |
 | Agent → Janus | `elicitation/create` | 表单或链接请求，转给用户 |
@@ -396,6 +399,18 @@ Codex 的会话打开时，`mcpServers` 里多一个用命令启动的服务器 
 - **由 Codex 启动**：程序只接受 OpenAI 签名的 `codex` 作为直接的父进程，所以它不经 MCP 路由。用户自己把同一个程序加进资源库时，经路由本来就用不了；会话已经自带时不再给资源库的那一份，记为 `skipped`。
 - **启动不了时**：Codex 的运行组件照常打开会话，并发来一条失败的工具调用 `mcp__computer-use__startup`，内容是原因。Janus 据此在设置里写明「上次没启动起来」。它的工具返回「Computer Use permissions are …」时写明缺 macOS 权限，调用成功时两者都清掉。
 - **询问**：先问用户的权限模式下，操作一个应用前的询问和其他批准请求一样到达 Janus，见[用户请求的回复](#user_request_replies)。「完全访问」下 Codex 自己同意，不发请求。
+
+<a id="quota_status"></a>
+## 剩余额度
+
+Claude Code 和 Codex 的运行组件声明 `agentCapabilities.quota`，ACP 里还标着不稳定。只有 `Profile::plan_pool` 写了账号自己那一池的类型才读（`janus_agents::quota::account`），显示的规则见[剩余额度和重置时间](../domains/20261031-run_lifecycle.md#quota_status)。
+
+- **`quota/status`**：参数为空，不带会话。`session/new` 或 `session/load` 成功后发一次，最多等 30 秒，不挡住会话。Claude Code 要先有会话才有数据。
+- **`quota/status_update`**：一份完整的报告，代替上一份。它说的是账号，不是会话，所以在连接上截下，不交给读会话的地方。
+- **形状**：`pools[]` 每池有 `poolId`、`label` 和 `meters[]`；每个 `meter` 读 `label`、`usedPercent`、`window`（ISO 8601 时长）、`resetsAt`（带时区的时刻）和 `status`（`ok`、`warning`、`exceeded`）。账号自己的那一池是 `plan`（Claude Code）或 `codex`（Codex），别的池用自己的 `label` 作名字。没有固定长度的 `window`，或既没有用量也没有认识的状态的，跳过。
+- **错误 `-32003`**：这一轮因为额度用完被拒绝，`data.resetsAt` 是什么时候可以再试，可能没有。是不是额度用完仍由错误文字判断，见[额度用完](../domains/20261031-run_lifecycle.md#quota)。
+
+报告不写进事件日志；没有回答时日志只写是哪个 Agent，不写错误内容。
 
 <a id="user_request_replies"></a>
 ## 用户请求的回复

@@ -86,6 +86,8 @@ package struct QuotaWait: Equatable {
     package let agentName: String
     package let title: String
     package let line: String
+    /// Until when the Agent said it has no quota; empty when it did not.
+    package let resets: String
     /// Beside 「我处理好了」: when to pick it.
     package let note: String
     /// Those who stopped, by member id, the lead first when it did.
@@ -102,6 +104,7 @@ package struct QuotaWait: Equatable {
         agentName = q["agent"]["name"].str
         title = j["title"].str
         line = q["line"].str
+        resets = q["resets"].str
         note = q["note"].str
         members = j["members"].strings
         choices = q["choices"].array.map { Choice(agent: $0["agent"].str, name: $0["name"].str, sameKind: $0["sameKind"].bool ?? false, line: $0["line"].str) }

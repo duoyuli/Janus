@@ -6,6 +6,7 @@
 
 import json
 import os
+import time
 
 from app import drawn
 from lib import git_repo, subtask, wait
@@ -113,7 +114,7 @@ def bring_in(ctx, c):
 
 @scenario("quota", own=True, budget=60)
 def quota(ctx, c):
-    """额度用完换人：协作者的 Agent 额度用完时，它的子任务停下等用户，不算失败，待处理里写明谁停下、能换成哪个 Agent；用户换成同类的另一个账号后子任务接着做完，数字员工的设置不变；之后开始别的事时，页面写明谁的额度用完了，默认换掉，照着开始的对话用换成的 Agent；在设置里点「已经好了」后不再提"""
+    """额度用完换人：协作者的 Agent 额度用完时，它的子任务停下等用户，不算失败，待处理里写明谁停下、能换成哪个 Agent；用户换成同类的另一个账号后子任务接着做完，数字员工的设置不变；之后开始别的事时，页面写明谁的额度用完了，默认换掉，照着开始的对话用换成的 Agent；在设置里点「已经好了」后不再提。Agent 报告了自己账号的额度时，设置里写明每个窗口用了多少、什么时候重置，卡片上写明它给的重置时间"""
     # Of its own: on the shared service another scenario's Agent of the same kind is offered as well.
     with ctx.private("quota") as ctx:
         run_quota(ctx, c)
@@ -133,6 +134,17 @@ def run_quota(ctx, c):
     wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(spare) == "ok", "备用的 Agent 检查通过", 90)
     c(t.draft()["quota"] == [], "额度都还有时，开始之前不提")
 
+    # What the runtime of the one that runs out says of its account, in the shape of the official ones.
+    def at(hours):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + hours * 3600))
+    def meter(id_, label, window, used, hours):
+        return {"meterId": id_, "label": label, "usedPercent": used, "window": window, "resetsAt": at(hours), "status": "exceeded" if used == 100 else "ok"}
+    t.fake.touch("quota-status.json", json.dumps({"fake-one": {
+        "report": {"pools": [
+            {"poolId": "plan", "label": "Plan usage", "state": "exhausted", "meters": [meter("five_hour", "5-hour limit", "PT5H", 100, 3), meter("seven_day", "Weekly limit", "P7D", 64.7, 70)]},
+            {"poolId": "seven_day_opus", "label": "Opus weekly", "state": "available", "meters": [meter("seven_day", "Weekly limit", "P7D", 8, 70)]}]},
+        "refused": {"poolId": "plan", "meterId": "five_hour", "resetsAt": at(3)}}}))
+
     r = t.run("写一个文件")
     r.lead()
     t.fake.touch("quota-fake-one")
@@ -143,6 +155,26 @@ def run_quota(ctx, c):
     asked = wait(entry, "待处理里有额度用完的一条", 30)
     bodies = [a["body"] for a in asked["actions"]]
     c([b.get("to") for b in bodies] == [spare, None], f"待处理里能换成同类的另一个 Agent，或说我处理好了（{asked['title']}：{asked['text'][:60]}）")
+    left = lambda lang: {a["id"]: a["quota"] for a in ctx.api("GET", f"/api/setup?lang={lang}")["agents"]}  # noqa: E731
+    zh, en = left("zh"), left("en")
+    c([(w["name"], w["used"]) for w in zh[out]["windows"]] == [("5 小时", "用完了"), ("每周", "用了 64%"), ("Opus，每周", "用了 8%")]
+      and all(w["resets"].endswith(" 重置") for w in zh[out]["windows"]) and zh[out]["note"].endswith(" 的数"),
+      f"设置里写明每个窗口用了多少、什么时候重置、是什么时候的数（{zh[out]}）")
+    c([(w["name"], w["used"]) for w in en[out]["windows"]] == [("5 hours", "Used up"), ("Weekly", "64% used"), ("Opus, weekly", "8% used")]
+      and zh[spare] is None, f"英文也一样；没有报告额度的 Agent 没有这一栏（{en[out]['note']}）")
+    resets = next(p["quota"]["resets"] for p in ctx.api("GET", f"/api/runs/{r.id}/view?lang=zh")["board"]["pending"] if p["kind"] == "quota")
+    c(resets.startswith("quota fake-one 给的重置时间：") and "重置时间" not in asked["text"], f"卡片写明它给的重置时间（{resets}）")
+    if ctx.app:
+        shown = lambda s: [q["resets"] for q in (s.get("run") or {}).get("quota", [])] == [resets]  # noqa: E731
+        ctx.app.until(shown, "应用：卡片上写着重置时间", f"open run:{r.id}", show=lambda s: s.get("run"))
+        windows = [" ".join([w["name"], w["used"], w["resets"]]) for w in zh[out]["windows"]]
+        told = lambda s: [(q["id"], q["windows"]) for q in s.get("quota", [])] == [(out, windows)]  # noqa: E731
+        ctx.app.until(told, "应用：设置里写着各个窗口", "reload", "open settings:agents", show=lambda s: s.get("quota"))
+        for look in ("light", "dark"):
+            for name, page in (("card", f"run:{r.id}"), ("settings", "settings:agents")):
+                ctx.app.do(f"appearance {look}", f"open {page}", f"shot quota-{name}-{look}")
+                c(drawn(ctx.app.picture(f"quota-{name}-{look}")), f"应用：额度画出来了（quota-{name}-{look}.png）")
+        ctx.app.do("appearance system")
     code, why = r.act_error("quota", key=bodies[0]["key"], to=out)
     c(code == 400 and entry(), f"换成用完额度的那个自己被拒绝，还在等（{code}：{why[:60]}）")
     r.act(**{("type_" if k == "type" else k): v for k, v in bodies[0].items()})

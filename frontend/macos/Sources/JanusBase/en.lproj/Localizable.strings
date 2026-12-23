@@ -1734,7 +1734,6 @@
 "上次用到时用完了（%@）" = "Out when last used (%@)";
 "已经恢复" = "It's Back";
 "不再提示。之后用到时还是没有额度，会再告诉你" = "Stop mentioning it. If it's still out next time it's used, Janus tells you again";
-"上次用到时没有问题" = "Fine when last used";
 "依次检查运行组件、凭据、启动、会话，再让它真回一句话" = "Checks the runtime, the credentials, the start and the session, then asks for one real reply";
 "已开始登录：按它那一行里的提示操作，完成后自动检查。" = "Signing in: follow the steps in its row. It is checked once you're done.";
 "%@归档了，随时能恢复" = "%@ is archived; restore it whenever you like";

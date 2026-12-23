@@ -301,6 +301,11 @@ extension Snapshots {
                 return ["id": a["id"], "text": line["text"], "note": line["note"], "retry": line["retry"],
                         "problem": line["problem"]["title"]]
             }),
+            // Each Agent's 「额度」 as its details show it: the windows, then the note; none for one without a report.
+            "quota": JSON.array(store.agents.filter { $0["quota"].truthy }.map { a in
+                ["id": a["id"], "note": a["quota"]["note"],
+                 "windows": JSON.array(a["quota"]["windows"].array.map { JSON([$0["name"].str, $0["used"].str, $0["resets"].str].joined(separator: " ")) })]
+            }),
             // The library's MCP tab as shown: each server's line on how preparing it went and the
             // tools it listed.
             "mcp": ["servers": JSON.array(library.libraryResources.filter { AppStore.LibraryKind.of($0) == .mcp }.map {
@@ -346,6 +351,8 @@ extension Snapshots {
                 "title": JSON(r.state.page.title),
                 // What the run's menu and the page's bar offer, as the server allows at the shown position.
                 "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
+                // The cards of an Agent out of quota, as they read.
+                "quota": JSON.array(r.canAct ? r.state.quota.map { ["key": JSON($0.key), "title": JSON($0.title), "line": JSON($0.line), "resets": JSON($0.resets)] } : []),
                 // The cards waiting on the person, each with the answer its controls would send now,
                 // the needs it still lacks, and whether it can be answered now (what keeps its
                 // submit button off).
