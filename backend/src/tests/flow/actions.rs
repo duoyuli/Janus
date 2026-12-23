@@ -67,12 +67,17 @@ async fn status_changes_reach_the_global_stream() {
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
+    // A status is stored before it is announced: the last one may still be on its way here.
     let mut seen = vec![];
-    while let Ok(c) = rx.try_recv() {
-        let Change::Run { run: changed, owner, status, loop_id } = c else { continue };
-        assert_eq!((changed.as_str(), owner, loop_id), (run.as_str(), LogOwner::Run, None));
-        seen.push(status.as_str());
-    }
+    settle(&h.app, Duration::from_secs(60), || {
+        while let Ok(c) = rx.try_recv() {
+            let Change::Run { run: changed, owner, status, loop_id } = c else { continue };
+            assert_eq!((changed.as_str(), owner, loop_id), (run.as_str(), LogOwner::Run, None));
+            seen.push(status.as_str());
+        }
+        seen.last() == Some(&"delivered")
+    })
+    .await;
     assert_eq!(seen, ["queued", "starting", "running", "delivered"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
