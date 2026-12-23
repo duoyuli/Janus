@@ -104,10 +104,15 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
         .iter()
         .map(|(id, lead)| {
             let a = st.members.get(id);
+            let rest = if *lead { st.lead_rest() } else { None };
             let mine: Vec<_> = st.subtasks.iter().filter(|t| &t.member == id).collect();
             let cur = mine.iter().find(|t| t.status.is_busy());
             let next = mine.iter().find(|t| t.status.is_waiting_to_start());
-            let said = if finished { MemberStatus::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
+            let said = match &rest {
+                _ if finished => MemberStatus::Idle,
+                Some(rest) => rest.phase(),
+                None => a.map(|a| a.phase).unwrap_or_default(),
+            };
             let left = st.left.contains(id);
             let phase = if !lead && cur.is_none() && said != MemberStatus::Error { MemberStatus::Idle } else { said };
             let note = a.map(|a| a.note_in(l)).unwrap_or_default();
@@ -122,6 +127,8 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
                     tr!(l, "{n} 件待处理，其他子任务照常推进", "{n} pending · other subtasks keep going")
                 } else if let Some(c) = cur {
                     format!("{} {}", c.id, c.title)
+                } else if let Some(rest) = &rest {
+                    w.lead_rests(rest)
                 } else if !note.is_empty() {
                     note.to_string()
                 } else if st.run.status == Some(RecordStatus::Delivered) {

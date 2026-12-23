@@ -34,6 +34,7 @@ mod pages;
 pub use pages::Pages;
 pub mod preview;
 pub mod resources;
+mod rest;
 mod review;
 mod sessions;
 mod store;

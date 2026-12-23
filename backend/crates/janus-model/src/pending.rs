@@ -53,6 +53,17 @@ janus_base::wire_enum! {
     }
 }
 
+/// Why a goal run's lead, out of its turn, needs the person to go on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeadStop {
+    /// They took its session over, and it waits for their word.
+    Held,
+    /// They paused the run, and nothing is at work any more.
+    Paused,
+    /// Nobody is at work and nothing starts by itself.
+    Idle,
+}
+
 /// Something that holds work up until someone acts.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +120,9 @@ pub struct PendingFact {
     /// kinds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quota: Option<QuotaAsk>,
+    /// Why the lead waits for the person, for its own session's item; none for the other kinds.
+    #[serde(skip)]
+    pub lead_stop: Option<LeadStop>,
     /// An approval as the agent put it, which its one-click answers follow (`Words::pending_fact`).
     #[serde(skip)]
     pub approval: Option<Approval>,
@@ -144,6 +158,7 @@ impl PendingFact {
             other: String::new(),
             by_lead: false,
             quota: None,
+            lead_stop: None,
             approval: None,
             data: Value::Null,
         }

@@ -488,6 +488,9 @@ impl Words {
                 o.title = tr!(l, "「{}」需要你打开一个链接", "{} needs you to open a link", who);
             }
             PendingKind::Input => o.title = tr!(l, "「{}」需要你填一张表", "{} needs you to fill in a form", who),
+            PendingKind::Session if let Some(stop) = o.lead_stop => {
+                (o.label, o.title, o.text) = self.lead_stopped(stop, st);
+            }
             PendingKind::Session => {
                 o.title = tr!(l, "「{}」这一轮结束，等你回话", "{} finished its turn and is waiting for you", who)
             }

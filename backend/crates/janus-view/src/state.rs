@@ -2,6 +2,7 @@
 //! what each agent is doing, the requests that wait on someone, the messages on their way and the
 //! deliveries. The rest of `record_view` reads it to lay out the views.
 
+use super::rest::LeadRest;
 use super::*;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
@@ -13,6 +14,7 @@ use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::message::{MsgView, Retraction};
+use janus_model::session::status::StatusNote;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
 use serde::Deserialize;
@@ -129,9 +131,13 @@ impl SessionTurn {
     /// The turn after `e`.
     pub(super) fn after(self, e: &Event, d: &Value) -> SessionTurn {
         match e.kind() {
-            EventKind::AttemptStarted | EventKind::RunCreated | EventKind::SessionHandedBack => SessionTurn::OPENED,
+            // A chat others were brought into opens next as their lead's session (`run.crew`).
+            EventKind::AttemptStarted | EventKind::RunCreated | EventKind::RunCrew | EventKind::SessionHandedBack => {
+                SessionTurn::OPENED
+            }
             EventKind::SessionTakenOver => SessionTurn { person: true, idle: self.idle },
-            EventKind::SessionInterrupted if truthy(&d["finish"]) => self,
+            // Ending with the result so far lets go of it: nobody waits for their word any more.
+            EventKind::SessionInterrupted if truthy(&d["finish"]) => SessionTurn { person: false, ..self },
             EventKind::SessionInterrupted => SessionTurn { person: true, idle: self.idle },
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
@@ -167,6 +173,9 @@ pub struct RunInfo {
     pub now: i64,
     /// Paused by the person; leaving starting and running ends it (`move_to`).
     pub paused: bool,
+    /// The pause is Janus's own (`run.paused` by `janus`), which asks with an item of its own.
+    #[serde(skip)]
+    pub paused_by_janus: bool,
     pub workdir: String,
     /// The repository the run's own worktree was made from; empty for a run working in place.
     pub repo: String,
@@ -395,7 +404,7 @@ impl MemberView {
 }
 
 /// Something in a run that waits on the person: a decision the backend waits on (`key`), or a
-/// session whose turn ended (`subtask`, or `agent` outside any subtask).
+/// session that waits for them (`subtask`'s, or the lead's own outside any subtask).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
@@ -416,19 +425,15 @@ pub struct Request {
 }
 
 impl Request {
-    fn session_of(&self, target: &SessionTarget) -> bool {
-        self.kind == RequestKind::Session
-            && match target {
-                SessionTarget::Subtask(t) => self.subtask.as_deref() == Some(t),
-                SessionTarget::Member(a) => self.subtask.is_none() && self.member.as_deref() == Some(a),
-            }
+    /// The turn of subtask `id`'s session.
+    fn is_turn_of(&self, id: &str) -> bool {
+        self.kind == RequestKind::Session && self.subtask.as_deref() == Some(id)
     }
-}
 
-/// Whose session a turn belongs to: a subtask's, or an agent's outside any subtask.
-pub(super) enum SessionTarget {
-    Subtask(String),
-    Member(String),
+    /// The turn of the lead's own session (`RunState::follow_lead`).
+    pub(super) fn is_leads_turn(&self) -> bool {
+        self.kind == RequestKind::Session && self.subtask.is_none()
+    }
 }
 
 /// One delivery (`run.delivered`): what the lead handed over at the end of a round.
@@ -523,6 +528,12 @@ pub struct RunState {
     /// The lead's newest reply in its own conversation, for what shows where the lead is without its
     /// whole conversation.
     pub lead_reply: Option<LeadReply>,
+    /// The lead ended its goal: from then on its report is Janus's to deliver, or to wake it over.
+    #[serde(skip)]
+    pub(super) lead_reported: bool,
+    /// What the lead waited for as each of its turns ended, by that event's seq.
+    #[serde(skip)]
+    pub(super) lead_rests: BTreeMap<i64, LeadRest>,
     /// What became of each proposal of digital employees, for its card in the conversation.
     #[serde(skip)]
     pub proposals: Proposals,
@@ -619,16 +630,12 @@ impl RunState {
         (said.unwrap_or(0) < reply.seq).then_some(reply)
     }
 
-    fn drop_session(&mut self, target: SessionTarget) {
-        self.inbox.retain(|r| !r.session_of(&target));
+    fn drop_session(&mut self, subtask: &str) {
+        self.inbox.retain(|r| !r.is_turn_of(subtask));
     }
 
     fn drop_key(&mut self, key: &str) {
         self.inbox.retain(|r| r.kind == RequestKind::Session || r.key != key);
-    }
-
-    fn has_session(&self, target: SessionTarget) -> bool {
-        self.inbox.iter().any(|r| r.session_of(&target))
     }
 
     /// Its session closes: no turn, no waiting reply, and its attempt stops at `now`.
@@ -640,7 +647,7 @@ impl RunState {
                 at.end = Some(now);
             }
         }
-        self.drop_session(SessionTarget::Subtask(subtask.into()));
+        self.drop_session(subtask);
     }
 
     /// A message the person or an agent sent was put into a turn: the subtask's session goes on.
@@ -650,10 +657,8 @@ impl RunState {
             let t = self.subtask_mut(id).expect("subtask");
             t.session = t.session.map(|s| s.after(e, d));
             let member = t.member.clone();
-            self.drop_session(SessionTarget::Subtask(id.into()));
+            self.drop_session(id);
             self.member(&member).phase = MemberStatus::Thinking;
-        } else if let Some(to) = &e.to {
-            self.drop_session(SessionTarget::Member(to.clone()));
         }
     }
 
@@ -733,7 +738,10 @@ impl RunState {
                     }
                 }
             }
-            EventKind::RunPaused => self.run.paused = true,
+            EventKind::RunPaused => {
+                self.run.paused = true;
+                self.run.paused_by_janus = e.actor() == Actor::Janus;
+            }
             EventKind::RunResumed => self.run.paused = false,
             EventKind::SubtaskReady => {
                 let ids =
@@ -788,9 +796,7 @@ impl RunState {
                 if let Some(id) = t.as_deref() {
                     let x = self.subtask_mut(id).expect("subtask");
                     x.session = x.session.map(|s| s.after(e, d));
-                    self.drop_session(SessionTarget::Subtask(id.into()));
-                } else if let Some(to) = &e.to {
-                    self.drop_session(SessionTarget::Member(to.clone()));
+                    self.drop_session(id);
                 }
             }
             EventKind::UserMessage => self.on_user_message(e, d),
@@ -975,6 +981,7 @@ impl RunState {
             EventKind::RunMergeTarget => self.run.target = text(&d["branch"]),
             _ => {}
         }
+        self.follow_lead(e, d);
     }
 
     /// The run as it was created: its goal, kind, project and settings.
@@ -1031,7 +1038,9 @@ impl RunState {
         }
     }
 
-    /// An agent saying where it is; at the end of its turn, its session waits for the person.
+    /// An agent saying where it is. At the end of a turn in a subtask's session, which only
+    /// happens while the person holds it, that session waits for them; what the lead's own turn
+    /// ending means follows from the whole run (`follow_lead`).
     fn on_member_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
         let single = self.run.kind.solo().is_some();
         let a = self.member(&e.actor);
@@ -1052,38 +1061,30 @@ impl RunState {
         }
         // A chat (or a Loop) waiting for the next message is its normal state, not
         // something to handle.
-        if turn_over(d) && !single {
-            if let Some(id) = t {
-                let x = self.subtask_mut(id).expect("subtask");
-                x.session = x.session.map(|s| s.after(e, d));
-                if !self.has_session(SessionTarget::Subtask(id.into())) {
-                    self.inbox.push(Request {
-                        kind: RequestKind::Session,
-                        key: String::new(),
-                        seq: e.seq,
-                        ts: e.ts,
-                        subtask: Some(id.into()),
-                        member: None,
-                        d: json!({}),
-                        session: Some(sessions::subtask_key(id)),
-                    });
-                }
-            // After a delivery the review says where the lead is, so its turn ending is not
-            // a second entry.
-            } else if !(e.actor() == Actor::Lead && self.result().is_some())
-                && !self.has_session(SessionTarget::Member(e.actor.clone()))
-            {
+        if turn_over(d)
+            && !single
+            && let Some(id) = t
+        {
+            let x = self.subtask_mut(id).expect("subtask");
+            x.session = x.session.map(|s| s.after(e, d));
+            if !self.inbox.iter().any(|r| r.is_turn_of(id)) {
                 self.inbox.push(Request {
                     kind: RequestKind::Session,
                     key: String::new(),
                     seq: e.seq,
                     ts: e.ts,
-                    subtask: None,
-                    member: Some(e.actor.clone()),
+                    subtask: Some(id.into()),
+                    member: None,
                     d: json!({}),
-                    session: Some(sessions::member_key(&e.actor)),
+                    session: Some(sessions::subtask_key(id)),
                 });
             }
+        }
+        if t.is_none()
+            && e.actor() == Actor::Lead
+            && let Some(StatusNote::GoalDone | StatusNote::ReportReady) = d["note"].as_str().and_then(StatusNote::parse)
+        {
+            self.lead_reported = true;
         }
     }
 
@@ -1285,6 +1286,5 @@ impl RunState {
         let a = self.member("lead");
         a.phase = MemberStatus::Idle;
         a.hush();
-        self.drop_session(SessionTarget::Member("lead".into()));
     }
 }

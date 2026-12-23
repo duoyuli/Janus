@@ -9,7 +9,7 @@ use janus_base::pill::Tone;
 use janus_base::tr;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::inbox::{Alert, InboxEntry, InboxKind, RecordEntries};
-use janus_model::pending::PendingKind;
+use janus_model::pending::{LeadStop, PendingKind};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
@@ -144,7 +144,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     | PendingKind::SeatWait
                     | PendingKind::LoopTouched
                     | PendingKind::LoopFailed
-            ) || (f.kind == PendingKind::Question && f.subtasks.is_empty());
+            ) || (f.kind == PendingKind::Question && f.subtasks.is_empty())
+                || matches!(f.lead_stop, Some(LeadStop::Paused | LeadStop::Idle));
             e.actions = f.actions.clone();
             e.decision = f.decision.clone();
             out.push(e);

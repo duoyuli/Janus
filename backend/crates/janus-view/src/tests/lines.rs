@@ -564,6 +564,7 @@ fn cards_say_how_they_are_answered() {
     assert!(a.reply.is_none() && !a.actions.is_empty(), "an approval is answered with its actions");
 
     // A session that waits on the person takes the text as a message to that session.
+    log.add(ev("session.taken_over").actor("user").to("lead"));
     log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     let v = log.view();
     let s = v.cards.iter().find(|c| c.kind == CardKind::Session).and_then(|c| c.reply.as_ref()).expect("its reply");
@@ -703,7 +704,8 @@ fn a_changed_team_is_one_line() {
 /// with the seat count where it has one; an agent's own status keeps its words.
 #[test]
 fn janus_status_reads_in_the_readers_language() {
-    let mut log = goal_run();
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "g", "workdir": "/tmp/x" })));
     log.add(
         ev("member.status")
             .actor("lead")

@@ -13,6 +13,7 @@ mod inbox;
 mod lines;
 mod page;
 mod resources;
+mod rest;
 mod review;
 mod sessions;
 mod timeline;
@@ -249,7 +250,13 @@ fn a_sessions_turn_follows_its_events() {
     assert!(turn.person && turn.idle, "taking over keeps the turn's state");
     turn = after(turn, "user.message", json!({ "delivery": "prompt" }));
     assert_eq!(turn, SessionTurn { person: true, idle: false });
-    assert_eq!(after(turn, "session.interrupted", json!({ "finish": true })), turn, "finishing is not taking over");
+    let finish = json!({ "finish": true });
+    assert_eq!(after(turn, "session.interrupted", finish.clone()), SessionTurn::OPENED, "finishing lets go of it");
+    assert_eq!(
+        after(SessionTurn::OPENED, "session.interrupted", finish),
+        SessionTurn::OPENED,
+        "and takes nothing over"
+    );
     assert_eq!(after(turn, "session.handed_back", json!({})), SessionTurn::OPENED);
 }
 
@@ -289,6 +296,7 @@ fn a_subtask_named_lead_keeps_its_own_inbox_entry() {
     ]})));
     log.add(ev("attempt.started").to("m1").subtask("lead").attempt(1).data(json!({ "session": "s1" })));
     log.add(ev("member.status").actor("m1").subtask("lead").data(json!({ "status": "waiting_for_input" })));
+    log.add(ev("session.taken_over").actor("user").to("lead"));
     log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
     let refs = |s: &RunState| s.inbox.iter().map(|r| (r.subtask.clone(), r.member.clone())).collect::<Vec<_>>();
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None), (None, Some("lead".to_string()))]);

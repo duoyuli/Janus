@@ -4,6 +4,7 @@
 //! conversation that any message reopens.
 
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
+use super::rest::LeadRest;
 use super::turns::{self, EditedFile, Row};
 use super::{RunState, SessionTurn, text, turn_over};
 use janus_base::lang::Lang;
@@ -145,9 +146,20 @@ impl SessionFold {
             let turn = self.turns.entry(a.to_string()).or_insert(SessionTurn::OPENED);
             *turn = turn.after(e, d);
         }
+        // Its session opening shows no row, but starts it anew: where it stood before Janus stopped
+        // is not where it stands now.
+        if kind == EventKind::MemberStatus && !shown && e.subtask.is_none() && d["session"].is_string() {
+            self.turns.insert(e.actor.clone(), SessionTurn::OPENED);
+        }
         // Delivering ends the lead's turn, whatever its session's last status said.
         if kind == EventKind::RunDelivered {
             self.turns.insert("lead".into(), SessionTurn { person: false, idle: true });
+        }
+        // Nobody holds a session Janus closed; opened again, it is taken over anew.
+        if kind == EventKind::RunInterrupted
+            && let Some(turn) = self.turns.get_mut("lead").filter(|t| t.person)
+        {
+            *turn = SessionTurn::OPENED;
         }
     }
 
@@ -300,6 +312,8 @@ struct Facts {
     leave: bool,
     converse: bool,
     chat: bool,
+    /// The lead of a goal run at work, out of its turn: what it waits for.
+    rest: Option<LeadRest>,
 }
 
 impl Facts {
@@ -438,6 +452,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         leave: false,
         converse: false,
         chat: false,
+        rest: None,
     }
 }
 
@@ -460,6 +475,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             // A stopped one does not go on: nothing reopens it, in memory or not.
             converse: status != Some(RecordStatus::Cancelled),
             chat: true,
+            rest: None,
         }
     } else {
         let done = st.run.is_done();
@@ -473,6 +489,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             leave: !(gone || done || status == Some(RecordStatus::Cancelled)),
             converse: lead && done,
             chat: false,
+            rest: if lead { st.lead_rest() } else { None },
         }
     }
 }
@@ -618,8 +635,15 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             true,
         ),
         Composer::Managed => m(
-            l.pick("托管中 · Agent 自主推进", "Autopilot · Agent driving"),
-            Tone::Blue,
+            match &f.rest {
+                Some(LeadRest::Collaborators(_)) => {
+                    l.pick("托管中 · 在等协作者", "Autopilot · Waiting for collaborators")
+                }
+                Some(LeadRest::Report) => l.pick("托管中 · 正在准备交付", "Autopilot · Preparing the delivery"),
+                Some(LeadRest::Person(_)) => l.pick("等你继续", "Waiting for you to resume"),
+                None => l.pick("托管中 · Agent 自主推进", "Autopilot · Agent driving"),
+            },
+            if matches!(f.rest, Some(LeadRest::Person(_))) { Tone::Amber } else { Tone::Blue },
             vec![
                 b(Act::Interrupt, "打断并接管", "Interrupt and Take Over", false, true),
                 b(Act::TakeOver, "接管", "Take Over", false, false),

@@ -655,7 +655,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
         EventKind::MemberStatus => {
-            let said = janus_model::record::said::said(e, l);
+            let said = w.lead_said(e, st);
             note(format!("◌ {said}"), Some(Tone::Amber))
         }
         // A Loop's wake: when it started and why, then when it ended and when the next one is.

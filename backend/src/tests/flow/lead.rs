@@ -361,3 +361,69 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The lead ends its turns while a collaborator is still at work: nothing asks the person at any
+/// moment on the way to the delivery (the inbox, what it notifies of, the sidebar), its state says
+/// it waits for the collaborator, and the person can still write to it. A later round is the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_waiting_for_a_collaborator_asks_the_person_nothing() {
+    let h = harness(
+        "lead-waits-collab",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "T3": ["hold:t3-go"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    // Every state the run went through, as someone reading the inbox after each event sees it.
+    let asked = |app: &Arc<App>| {
+        let evs = events(app, &run);
+        (1..=evs.len())
+            .filter(|n| {
+                let view = janus_view::fold(&evs[..*n]);
+                view.state.inbox.iter().any(|r| r.kind == janus_view::RequestKind::Session)
+            })
+            .map(|n| evs[n - 1].kind.clone())
+            .collect::<Vec<_>>()
+    };
+    let lead_says = |app: &Arc<App>| {
+        let view = app.pages.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+        view.members.into_iter().find(|m| m.lead).unwrap().line
+    };
+    let quiet = |app: &Arc<App>| {
+        let inbox = app.holding.inbox(Lang::Zh, now_ms()).unwrap();
+        inbox.pending.is_empty() && inbox.alerts.is_empty()
+    };
+    let turns_over = |e: &[Event]| {
+        e.iter().filter(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("已")).count()
+    };
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &run, "the lead's goal ending", |e| turns_over(e) == 1).await;
+    lead_idle(&h.app, &run).await;
+    assert!(quiet(&h.app));
+    assert_eq!(lead_says(&h.app), "这一轮已结束，在等协作者：T2");
+
+    // The person writes to it meanwhile: it answers, and waits for T2 again.
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "进展如何？" }));
+    wait_until(&h.app, &run, "its answer's turn ending", |e| turns_over(e) == 2).await;
+    lead_idle(&h.app, &run).await;
+    assert!(quiet(&h.app));
+    assert_eq!(lead_says(&h.app), "这一轮已结束，在等协作者：T2");
+    release(&h, "t2-go", "");
+    wait_delivered(&h.app, &run).await;
+    assert_eq!(asked(&h.app), Vec::<String>::new());
+
+    // A later round: more work handed out, and a turn that ends before it is done.
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T3", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T3 at work", |e| subtask_event(e, "attempt.started", "T3")).await;
+    let before = turns_over(&events(&h.app, &run));
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再看看 T3" }));
+    wait_until(&h.app, &run, "the round's turn ending", |e| turns_over(e) == before + 1).await;
+    assert!(quiet(&h.app));
+    assert_eq!(lead_says(&h.app), "这一轮已结束，在等协作者：T3");
+    release(&h, "t3-go", "");
+    wait_until(&h.app, &run, "the second delivery", |e| count(e, "run.delivered") == 2).await;
+    assert_eq!(asked(&h.app), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -489,7 +489,7 @@ fn request_fact(st: &RunState, r: &Request) -> PendingFact {
             o.mode = InputMode::of(&r.d);
             o.text = text(&r.d["message"]);
         }
-        RequestKind::Session => {}
+        RequestKind::Session => o.lead_stop = r.is_leads_turn().then(|| st.lead_stop()).flatten(),
     }
     if o.text.is_empty() {
         o.text = text(&r.d["reason"]);

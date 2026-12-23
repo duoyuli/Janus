@@ -409,7 +409,9 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                     c.session = super::sessions::subtask_key(id);
                 }
                 None => {
-                    c.title = tr!(l, "「{name}」在等你回话", "{name} is waiting for you");
+                    if let Some(stop) = st.lead_stop() {
+                        (c.pill.text, c.title, c.text) = w.lead_stopped(stop, st);
+                    }
                     c.session = super::sessions::member_key(&c.member);
                 }
             }
