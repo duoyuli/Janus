@@ -418,8 +418,10 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
 
     let off = read(mac.put(&switch).json(&json!({ "enabled": false }))).await;
     assert_eq!(off["enabled"], false);
-    let gone = device.get(format!("{base}{v1}")).send().await;
-    assert!(gone.is_err_and(|e| e.is_connect()), "nothing listens any more");
+    // Refused, or cut off: a process a test beside this one is starting has a copy of the socket
+    // until its `exec`, and the system takes a connection for it that nothing answers.
+    let late = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert!(late.get(format!("{base}{v1}")).send().await.is_err(), "no device is answered any more");
     let links = read(mac.get(format!("{here}/api/{solo}/artifacts/{artifact}/devices"))).await;
     assert_eq!(links["list"], json!([]));
     assert!(links["about"].as_str().unwrap().contains("设置 › 通用"), "{links}");
