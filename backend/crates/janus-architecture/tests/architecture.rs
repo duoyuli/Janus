@@ -1200,7 +1200,7 @@ fn employees_are_read_through_the_library() {
     let mut hits = vec![];
     for path in service_sources() {
         let name = rel(&path);
-        // The page of a record reads whose picture to show, and no name.
+        // The library is where they are named.
         if name.contains("crates/janus-library/") {
             continue;
         }
