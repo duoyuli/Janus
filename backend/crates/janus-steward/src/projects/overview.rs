@@ -48,9 +48,7 @@ impl Steward {
         let known: HashSet<&str> = projects.iter().map(|p| p.id.as_str()).collect();
         // What is left of a project removed long ago is only seen.
         let there = |project: &str| known.contains(project);
-        // The first `PART_MAX` of the records at work listed, how many there are, and whether
-        // there are more than were read.
-        let at = |kind: RecordKind, statuses: Vec<RecordStatus>| -> Result<_> {
+        let read = |kind: RecordKind, statuses: Vec<RecordStatus>| -> Result<_> {
             let page = RecordsPage {
                 kind,
                 within: None,
@@ -59,12 +57,25 @@ impl Steward {
                 before: None,
                 limit: COUNTED_MAX,
             };
-            let (mut rows, more) = self.k.db.records_page(&page)?;
+            self.k.db.records_page(&page)
+        };
+        // The first `PART_MAX` of the records at work listed, how many there are, and whether
+        // there are more than were read.
+        let at = |kind: RecordKind, statuses: Vec<RecordStatus>| -> Result<_> {
+            let (mut rows, more) = read(kind, statuses)?;
             let total = rows.len();
             rows.truncate(PART_MAX);
             Ok((self.ports.records.listed(rows, l)?, total, more))
         };
-        let (goals, goals_total, more_goals) = at(RecordKind::Goal, vec![Queued, Starting, Running])?;
+        let (mut goals, mut goals_total, more_goals) = at(RecordKind::Goal, vec![Queued, Starting, Running])?;
+        // One the person had paused when Janus restarted is where they left it, among the paused
+        // ones: it asks nothing of them, so no entry of the inbox names it below.
+        let (interrupted, _) = read(RecordKind::Goal, vec![Interrupted])?;
+        let mut paused = self.ports.records.listed(interrupted, l)?;
+        paused.retain(|r| r.paused);
+        goals_total += paused.len();
+        goals.extend(paused);
+        goals.truncate(PART_MAX);
         let mut runs: Vec<String> = goals
             .iter()
             .map(|r| {

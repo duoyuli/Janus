@@ -516,3 +516,25 @@ async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
     assert_eq!(runs(&h.app), 1, "one run");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A run the person had paused when Janus restarted asks nothing of them, and the overview still
+/// names it, as paused, among what is at work: it can be told to go on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_paused_across_a_restart_is_in_the_overview() {
+    let h = harness("steward-overview-paused", &[("lead", false)], json!({}));
+    let paused =
+        h.app.runs.enqueue(NewGoal { goal: "先停一停".into(), project: "ws".into(), ..Default::default() }).await;
+    let paused = paused.unwrap();
+    lead_ready(&h.app, &paused).await;
+    act(&h, &paused, json!({ "type": "pause" }));
+    stop(&h.app).await;
+    let h = Harness { app: served_app(&h.dir, |_| {}), dir: h.dir.clone(), repo: h.repo.clone() };
+    h.app.recover().unwrap();
+    with_steward(&h);
+    let seen = say(&h.app, "call overview {}").await;
+    let line = seen.lines().find(|l| l.contains(&paused)).unwrap_or_else(|| panic!("{seen}"));
+    assert!(line.contains("先停一停") && line.contains("已暂停"), "{line}");
+    assert!(seen.find(&paused) < seen.find("在做的对话"), "among the runs at work: {seen}");
+    assert!(seen.contains("失败或中断的：没有"), "{seen}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

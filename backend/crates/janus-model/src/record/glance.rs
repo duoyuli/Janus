@@ -10,6 +10,8 @@ pub struct RecordGlance {
     pub title: String,
     /// Its state in a word or two.
     pub label: Pill,
+    /// The person or Janus paused it, or a restart interrupted it while the person had it paused.
+    pub paused: bool,
     /// The project it was made in, by id; `None` for a temporary chat.
     pub project: Option<String>,
     /// That project's name now, or as the record keeps it when the project is gone.

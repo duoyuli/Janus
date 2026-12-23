@@ -156,8 +156,13 @@ impl Holding {
     pub fn row_label(&self, row: &RecordRow, lang: Lang) -> Pill {
         match row.status == RecordStatus::Delivered && self.delivery_left_unfinished(&row.id) {
             true => janus_session::label::delivered_unfinished(lang),
-            false => janus_session::label::row_label(row, self.goals.paused(&row.id) || self.stopped_paused(row), lang),
+            false => janus_session::label::row_label(row, self.paused(row), lang),
         }
+    }
+
+    /// Whether goal `row` is paused, also once a restart interrupted it in the person's pause.
+    pub(crate) fn paused(&self, row: &RecordRow) -> bool {
+        self.goals.paused(&row.id) || self.stopped_paused(row)
     }
 
     /// Whether a restart interrupted goal `row` while the person had it paused

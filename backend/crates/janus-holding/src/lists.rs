@@ -193,6 +193,7 @@ impl Holding {
             id: row.id.clone(),
             title: row_title(row, lang),
             label: self.row_label(row, lang),
+            paused: self.paused(row),
             project,
             project_name,
         }
