@@ -83,6 +83,7 @@ pub(super) static PROFILE: Profile = Profile {
         board_wait: BoardWait { limit_secs: 60 * 60, env: &[], config: &[], native: NativeWait::Hold },
     }),
     plan_call: None,
+    retrying: None,
     account_notice: None,
     instructions: InstructionChannel::System,
     // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch

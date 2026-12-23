@@ -2,7 +2,7 @@
 
 use super::{
     AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
-    NativeWait, Profile, RecordLayout, RecordLine, Records,
+    NativeWait, Profile, RecordLayout, RecordLine, Records, Retrying,
 };
 use crate::agent_records::{UsageRecords, counts, find, of_session};
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -92,6 +92,7 @@ pub(super) static PROFILE: Profile = Profile {
         },
     }),
     plan_call: None,
+    retrying: Some(retrying),
     account_notice: None,
     instructions: InstructionChannel::Developer,
     launch_opening: None,
@@ -133,6 +134,18 @@ pub(crate) fn codex_bin(dir: &Path) -> PathBuf {
 /// Where the official runtimes report a goal: under their AIR metadata, sent to a client that
 /// declares AIR. Claude Code's runtime reports it there too.
 pub(super) const AIR_GOAL: GoalReport = GoalReport::SessionInfo(&["jetbrains", "air", "goal"]);
+
+/// `_meta.codex.error` of a `session_info_update`: Codex reports an error of the turn there, and
+/// `willRetry` says it tries again by itself. Nothing says when it got through; the turn goes on.
+fn retrying(update: &Value) -> Option<Retrying> {
+    let error = &update["_meta"]["codex"]["error"];
+    if update["sessionUpdate"] != "session_info_update" || error["willRetry"] != true {
+        return None;
+    }
+    let said = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let step = said(&error["message"])?;
+    Some(Retrying { reason: said(&error["additionalDetails"]).unwrap_or_else(|| step.clone()), step })
+}
 
 impl Driver for Codex {
     /// A custom API with a Base URL is a model provider of Janus's own in the runtime's config.
@@ -325,5 +338,32 @@ impl UsageRecords for Usage {
 
     fn by_model(&self) -> BTreeMap<String, Tokens> {
         self.by_model.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only an error Codex tries again by itself is a retry: one it gives up on, or of another turn,
+    /// comes in the same place without `willRetry`.
+    #[test]
+    fn a_retry_is_an_error_it_tries_again() {
+        let update =
+            |error: Value| json!({ "sessionUpdate": "session_info_update", "_meta": { "codex": { "error": error } } });
+        let details = "unexpected status 503 Service Unavailable: overloaded";
+        let error = json!({ "message": "Reconnecting... 2/5", "additionalDetails": details, "willRetry": true });
+        let read = retrying(&update(error.clone())).unwrap();
+        assert_eq!((read.step.as_str(), read.reason.as_str()), ("Reconnecting... 2/5", details));
+        let bare = retrying(&update(
+            json!({ "message": "Reconnecting... 1/5", "additionalDetails": null, "willRetry": true }),
+        ));
+        assert_eq!(bare.unwrap().reason, "Reconnecting... 1/5");
+        for other in [json!(false), json!(null), json!("true")] {
+            let mut error = error.clone();
+            error["willRetry"] = other;
+            assert_eq!(retrying(&update(error)), None);
+        }
+        assert_eq!(retrying(&json!({ "sessionUpdate": "session_info_update", "title": "x" })), None);
     }
 }

@@ -28,6 +28,8 @@ pub struct Turn {
     pub(crate) live_said: bool,
     pub(crate) live_tools: std::collections::BTreeSet<String>,
     plan: String,
+    /// The failed model request the agent is trying again, until it gets on with its work.
+    pub(crate) retrying: Option<janus_agents::kinds::Retrying>,
 }
 
 impl Turn {

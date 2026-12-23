@@ -10,7 +10,7 @@
 use super::*;
 
 /// `employee` runs on an agent of `kind` with the scripted agent behind it.
-fn on_kind(h: &Harness, employee: &str, kind: &str) {
+pub(super) fn on_kind(h: &Harness, employee: &str, kind: &str) {
     let agent = janus_agents::testkit::test_agent(
         kind,
         kind,

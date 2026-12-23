@@ -10,5 +10,14 @@
   "antigravity-verify": [
     {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "⚠ Verification Required"}},
     {"pause": 1.3}
+  ],
+  "codex-retry": [
+    {"sessionUpdate": "session_info_update", "_meta": {"codex": {"error": {"message": "Reconnecting... 1/5", "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": 503}}, "additionalDetails": "unexpected status 503 Service Unavailable: overloaded, url: http://127.0.0.1:1/v1/responses", "misalignment": null, "turnId": "turn_1", "willRetry": true}}}},
+    {"pause": 0.6},
+    {"sessionUpdate": "session_info_update", "_meta": {"codex": {"error": {"message": "Reconnecting... 2/5", "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": 503}}, "additionalDetails": "unexpected status 503 Service Unavailable: overloaded, url: http://127.0.0.1:1/v1/responses", "misalignment": null, "turnId": "turn_1", "willRetry": true}}}},
+    {"sessionUpdate": "session_info_update", "_meta": {"codex": {"error": {"message": "Reconnecting... 2/5", "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": 503}}, "additionalDetails": "unexpected status 503 Service Unavailable: overloaded, url: http://127.0.0.1:1/v1/responses", "misalignment": null, "turnId": "turn_1", "willRetry": true}}}},
+    {"hold": "play-go"},
+    {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "接上了。"}},
+    {"hold": "play-end"}
   ]
 }

@@ -99,10 +99,12 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         EventKind::UserMessage => !present(&d["id"]),
         // A Loop has no goal to open its session with; each wake is marked where it starts.
         EventKind::RunCreated => d["kind"] != "loop",
-        // Shown beside the conversation (plan, controls, commands, usage), not in it.
-        EventKind::MemberPlan | EventKind::SessionControls | EventKind::SessionCommands | EventKind::SessionUsage => {
-            false
-        }
+        // Shown beside the conversation (plan, controls, commands, usage, a retry), not in it.
+        EventKind::MemberPlan
+        | EventKind::SessionControls
+        | EventKind::SessionCommands
+        | EventKind::SessionUsage
+        | EventKind::SessionRetrying => false,
         // Stepping on another subtask's files says more than "both edited it": show only that.
         EventKind::SubtaskConflict => {
             let all: Vec<Conflict> = conflicts.iter().filter_map(|x| Conflict::of(x)).collect();

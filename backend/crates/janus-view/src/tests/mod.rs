@@ -245,11 +245,11 @@ fn a_sessions_turn_follows_its_events() {
     };
     let mut turn = SessionTurn::OPENED;
     turn = after(turn, "member.status", json!({ "status": "waiting_for_input" }));
-    assert_eq!(turn, SessionTurn { person: false, idle: true });
+    assert_eq!(turn, SessionTurn { person: false, idle: true, retrying: None });
     turn = after(turn, "session.taken_over", json!({}));
     assert!(turn.person && turn.idle, "taking over keeps the turn's state");
     turn = after(turn, "user.message", json!({ "delivery": "prompt" }));
-    assert_eq!(turn, SessionTurn { person: true, idle: false });
+    assert_eq!(turn, SessionTurn { person: true, idle: false, retrying: None });
     let finish = json!({ "finish": true });
     assert_eq!(after(turn, "session.interrupted", finish.clone()), SessionTurn::OPENED, "finishing lets go of it");
     assert_eq!(

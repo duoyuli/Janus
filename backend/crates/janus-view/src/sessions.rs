@@ -54,6 +54,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SessionInterrupted,
     EventKind::TurnStopped,
     EventKind::SessionNotice,
+    // A failed model request the agent tries again: beside the turn (`Quiet`), not a line of its own.
+    EventKind::SessionRetrying,
     // The member's session as it changed Agents: the same one, or a new one.
     EventKind::SessionMoved,
     EventKind::ResultSubmitted,
@@ -153,7 +155,7 @@ impl SessionFold {
         }
         // Delivering ends the lead's turn, whatever its session's last status said.
         if kind == EventKind::RunDelivered {
-            self.turns.insert("lead".into(), SessionTurn { person: false, idle: true });
+            self.turns.insert("lead".into(), SessionTurn { idle: true, ..SessionTurn::OPENED });
         }
         // Nobody holds a session Janus closed; opened again, it is taken over anew.
         if kind == EventKind::RunInterrupted
@@ -219,11 +221,28 @@ pub struct Quiet {
     /// When the header starts to say so.
     pub from: i64,
     pub text: String,
-    /// What the quiet likely is, on hover.
+    /// What the quiet likely is, or which try it is and the whole reason, on hover.
     pub help: String,
 }
 
 impl Quiet {
+    /// The agent tries a failed model request again, as `e` (`session.retrying`) says: at once, and
+    /// with the reason, since nothing new comes for a reason of its own.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#retrying
+    fn retrying(e: &Event, l: Lang) -> Quiet {
+        let d = super::data(e);
+        let (step, reason, name) = (text(&d["step"]), text(&d["reason"]), text(&d["agentName"]));
+        let who = janus_base::problem::agent::Who { name: &name, agent: None };
+        let why = janus_base::problem::agent::failed(&reason, who, l)
+            .map_or_else(|| janus_base::text::clip(&reason, 120), |p| p.title);
+        Quiet {
+            since: e.ts,
+            from: e.ts,
+            text: tr!(l, "正在重试：{why}", "Trying again: {why}"),
+            help: if step == reason { reason } else { format!("{step}\n{reason}") },
+        }
+    }
+
     fn of(last: Option<i64>, l: Lang) -> Option<Quiet> {
         let since = last?;
         Some(Quiet {
@@ -316,6 +335,8 @@ struct Facts {
     chat: bool,
     /// The lead of a goal run at work, out of its turn: what it waits for.
     rest: Option<LeadRest>,
+    /// The event that says it tries a failed model request again (`SessionTurn::retrying`).
+    retrying: Option<i64>,
 }
 
 impl Facts {
@@ -388,7 +409,12 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
         let rows = turns::rows(&shown, &options);
         let requests = aside::requests(&evs, st, &rows);
-        let quiet = if busy && requests.is_empty() { Quiet::of(last, l) } else { None };
+        let retrying = f.retrying.and_then(|s| drawn.events.get(&s));
+        let quiet = match retrying {
+            _ if !busy || !requests.is_empty() => None,
+            Some(e) => Some(Quiet::retrying(e, l)),
+            None => Quiet::of(last, l),
+        };
         out.insert(
             key,
             SessionView {
@@ -461,6 +487,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         converse: false,
         chat: false,
         rest: None,
+        retrying: turn.and_then(|s| s.retrying),
     }
 }
 
@@ -485,6 +512,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             converse: status != Some(RecordStatus::Cancelled),
             chat: true,
             rest: None,
+            retrying: turn.retrying,
         }
     } else {
         let done = st.run.is_done();
@@ -500,6 +528,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             converse: lead && done,
             chat: false,
             rest: if lead { st.lead_rest() } else { None },
+            retrying: turn.retrying,
         }
     }
 }

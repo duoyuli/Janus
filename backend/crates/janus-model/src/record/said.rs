@@ -25,7 +25,7 @@ use serde_json::Value;
 /// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
 /// restart interrupted, a run or a chat the person renamed, an Agent out of quota, a Loop's session
 /// changed, a call of the `janus` server, a session closed between turns, what Janus says of a
-/// session, a round of critique, what it found and what became of it. Any other event says its own
+/// session, an Agent that tries a failed model request again, a round of critique, what it found and what became of it. Any other event says its own
 /// text.
 pub fn said(e: &Event, l: Lang) -> String {
     let null = Value::Null;
@@ -113,6 +113,13 @@ pub fn said(e: &Event, l: Lang) -> String {
             (Some(why), Some(n)) => why.text(l, n),
             _ => e.text.clone(),
         },
+        EventKind::SessionRetrying if d["over"] == true => {
+            l.pick("不再重试，接着做", "Got through, no longer trying again").into()
+        }
+        EventKind::SessionRetrying => {
+            let why = clip(&text(&d["reason"]), 120);
+            tr!(l, "模型请求失败，Agent 正在重试：{why}", "A model request failed; the Agent is trying again: {why}")
+        }
         EventKind::CritiqueOpened => {
             let def = &d["subtasks"][0];
             let (id, title) = (text(&def["id"]), text(&def["title"]));

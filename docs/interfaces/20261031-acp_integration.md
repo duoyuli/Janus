@@ -233,10 +233,20 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | `config_option_update` | `session.controls` | 选项变了，记录整份新的选项 |
 | `usage_update`；`session/prompt` 返回的 `usage` 和 `_meta.quota.model_usage` | `session.usage` | 上下文快照（`used`、`size`、可选 `cost`）；一轮的 token（`inputTokens`、`outputTokens`、`totalTokens`、`cachedReadTokens`、`cachedWriteTokens`、`thoughtTokens`）和按模型的 `models` |
 | `notice` | `session.notice` | Agent 给用户的提示（例如某个集成用不了、退回了默认配置）：`data.severity`（`info` / `warning` / `error`，未知的值原样保存）、`data.title`、可选的 `data.description`。会话里显示为一行旁注，`warning` 用橙色、`error` 用红色，其余是灰色；不放进发给 Agent 的任何内容。一轮进行中到达的才记；会话空闲、等下一条消息时到达的不记 |
+| `session_info_update` 的 `_meta.codex.error`（只有 Codex） | `session.retrying` | 模型请求失败、Agent 自己在重试，见[正在重试](#retrying) |
 | `session/prompt` 返回的 `stopReason` 是 `max_tokens`、`max_turn_requests` 或 `refusal` | `turn.stopped` | 这一轮没做完就停了，`data.reason` 是原因（`StopReason`）；会话里由 Run 视图按读者的语言写一行旁注，带下一步建议：回复停在半截可以让它接着写，步数到了上限可以让它接着做，拒绝了可以换个说法或新开会话。`end_turn` 和 `cancelled` 不记 |
 | 不经 ACP：Agent 自己的会话记录 | `session.usage`（`data.source: "records"`） | 会话到目前为止按模型的累计 token，这一轮进行中每 20 秒读一次、有变化才记，这一轮结束时（包括出错、超时和被打断）再记一次，见[用量口径](20261213-usage.md#usage_accounting) |
 
 会话打开时，Janus 还把它提供的选项（模型、推理强度、其他下拉控制项，按 `agents::session_options` 整理，当前值是应用数字员工设置之后的值）记为一条 `session.controls`。
+
+<a id="retrying"></a>
+### 正在重试
+
+模型请求失败时，Codex 自己重试几次，每次在 `session_info_update` 的 `_meta.codex.error` 里报告：`message` 是第几次（`Reconnecting... 2/5`），`additionalDetails` 是原因，`willRetry` 为 `true`。同一处也报告不再重试的错误，所以只认 `willRetry === true`（`Profile.retrying`）。Janus 每次重试记一条 `session.retrying`，内容和上一条相同时不记。
+
+Codex 不说什么时候接上了。之后来了回复、思考、工具调用或计划，或者这一轮结束，Janus 就记一条 `data.over` 为 `true` 的 `session.retrying`。
+
+会话的视图把还没结束的重试放在 `quiet` 里：立刻显示「正在重试：原因」，悬停提示是 Codex 的原话；认得出的原因（服务商出错、限流、断网等）用和失败时相同的文字。它不在会话里占一行，结束后就不再显示。重试不算停滞检测的「有动静」，见[停滞检测](../domains/20261031-run_lifecycle.md#watchdog)。形状取自 codex-acp 2.17.0 接一个断开连接、返回 503 的模型接口；别的 Agent 没有这样的上报。
 
 <a id="account_notice"></a>
 ### 账号要验证的提示

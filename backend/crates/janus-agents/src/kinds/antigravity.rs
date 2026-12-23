@@ -84,6 +84,7 @@ pub(super) static PROFILE: Profile = Profile {
     // Its `/goal` reports no progress over ACP.
     goal: None,
     plan_call: Some(plan_call),
+    retrying: None,
     account_notice: Some(account_notice),
     instructions: InstructionChannel::System,
     launch_opening: None,

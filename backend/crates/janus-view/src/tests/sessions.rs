@@ -331,6 +331,28 @@ fn a_delivery_ends_the_leads_turn_for_the_review_and_the_composer() {
     assert_eq!(review.stage, crate::review::ReviewStage::Delivered);
 }
 
+/// While the agent tries a failed model request again, its turn says so at once, with the reason in the
+/// person's words and the agent's own on hover; not once it got through, nor in the conversation itself.
+#[test]
+fn a_running_turn_says_that_it_tries_a_request_again() {
+    let mut log = goal_run();
+    let retrying = |data: Value| ev("session.retrying").actor("researcher").subtask("T1").attempt(1).data(data);
+    let rows = |log: &Log| session(log, "subtask:T1", true, false).rows.len();
+    let before = rows(&log);
+    let reason = "unexpected status 503 Service Unavailable: overloaded";
+    log.add(retrying(json!({ "step": "Reconnecting... 2/5", "reason": reason, "agentName": "Codex" })));
+    let quiet = session(&log, "subtask:T1", true, false).quiet.unwrap();
+    assert_eq!((quiet.since, quiet.from), (log.last_ts(), log.last_ts()), "at once");
+    assert_eq!(quiet.text, "正在重试：Codex 的服务商暂时出了问题");
+    assert_eq!(quiet.help, format!("Reconnecting... 2/5\n{reason}"));
+    log.add(retrying(json!({ "step": "Reconnecting... 3/5", "reason": "stream closed early", "agentName": "Codex" })));
+    assert_eq!(session(&log, "subtask:T1", true, false).quiet.unwrap().text, "正在重试：stream closed early");
+    assert_eq!(rows(&log), before, "beside the conversation, not in it");
+    assert!(session(&log, "subtask:T1", false, false).quiet.is_none(), "not in a run that is not going on");
+    log.add(retrying(json!({ "over": true })));
+    assert_eq!(session(&log, "subtask:T1", true, false).quiet.unwrap().text, "没有新输出");
+}
+
 /// A running turn says, from `QUIET_AFTER_MS` after its newest event, that nothing new has come;
 /// not while it waits on the person, nor once it is no longer running.
 #[test]

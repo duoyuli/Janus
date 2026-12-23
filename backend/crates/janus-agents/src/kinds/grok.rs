@@ -87,6 +87,7 @@ pub(super) static PROFILE: Profile = Profile {
         board_wait: BoardWait::SHORT,
     }),
     plan_call: None,
+    retrying: None,
     account_notice: None,
     instructions: InstructionChannel::System,
     launch_opening: None,

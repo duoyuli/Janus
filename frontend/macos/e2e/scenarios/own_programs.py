@@ -15,7 +15,7 @@ from scenarios import scenario
 
 @scenario("own_programs", needs="setup")
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -98,6 +98,7 @@ def own_programs(ctx, c):
     c(run.has("goal.status", text="目标已完成"), "Grok 的目标完成经它自己的通知报告")
 
     antigravity(ctx, c)
+    codex_retries(ctx, c)
 
     if not ctx.app:
         return
@@ -146,3 +147,22 @@ def antigravity(ctx, c):
     failed = wait(lambda: next((a for a in ctx.api("GET", "/api/setup")["agents"] if a["id"] == t.member_agent["id"] and a["phase"] == "error"), None),
                   "检查不通过", 60)
     c("账号需要先验证" in failed["problem"]["title"], f"检查也不通过，写的是同一个原因（{failed['problem']['title']}）")
+
+
+def codex_retries(ctx, c):
+    """A chat on Codex whose model fails for a while: the running turn says it is trying again and why, until
+    the model answers."""
+    t = ctx.team("own-retry", members=("m1",), member_kind="codex")
+    chat = ctx.open_chat(t.member("m1"))
+    chat.act("message", member="lead", text="[play:codex-retry] 开始")
+    wait(lambda: len(chat.has("session.retrying")) == 2, "Codex 的第二次重试", 60)
+
+    def quiet(says):
+        return lambda r, s: says(r["conversations"]["member:lead"]["quiet"] or "")
+    ctx.ui(c, chat.id, quiet(lambda q: q.startswith("正在重试：") and "服务商暂时出了问题" in q),
+           "Codex 重试失败的模型请求时，活动行写正在重试和原因", pages=("talk",))
+    t.fake.touch("play-go")
+    wait(lambda: chat.has("session.retrying")[-1]["data"].get("over"), "Codex 接上了", 60)
+    ctx.ui(c, chat.id, quiet(lambda q: "正在重试" not in q), "接上以后不再写正在重试")
+    t.fake.touch("play-end")
+    wait(lambda: ctx.replied(chat.id, "[play:codex-retry]"), "Codex 的回复", 60)

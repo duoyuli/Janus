@@ -105,6 +105,7 @@ impl Sessions {
         let mut turn = crate::acp::updates::Turn::default();
         let started = now_ms();
         let out = self.stream_turn(h, session, text, ctx, ctl, &mut turn).await;
+        self.retry_over(h, &mut turn, ctx);
         self.end_calls(h, &mut turn, ctx);
         if let Ok(text) = &out {
             self.turn_answered(h, ctx, started, text);
@@ -231,6 +232,9 @@ impl Sessions {
         s: &mut Streaming<'_>,
     ) {
         let Some(u) = conn.kind.profile().session_update(method, params) else { return };
+        if let Some(retrying) = conn.kind.profile().retrying.and_then(|read| read(u)) {
+            return self.retrying(h, retrying, s.turn, ctx);
+        }
         let plan = conn.kind.profile().plan_call.and_then(|read| read(u));
         if plan.is_some() && u["sessionUpdate"] == "tool_call" {
             // What it said before the call is a piece of its own, as before any other call.
@@ -562,6 +566,13 @@ impl Sessions {
                 ),
             };
         }
+        // Its model answered.
+        if matches!(
+            u["sessionUpdate"].as_str(),
+            Some("agent_message_chunk" | "agent_thought_chunk" | "tool_call" | "tool_call_update" | "plan")
+        ) {
+            self.retry_over(h, turn, ctx);
+        }
         // The /goal state, { objective, status } or null once cleared, where the lead's kind
         // reports it: session info, or an update of its own (Grok's `goal_updated`).
         let goal_meta = ctx.goal.and_then(|g| g.report(u));
@@ -654,6 +665,35 @@ impl Sessions {
                 }
             }
         }
+    }
+
+    /// The agent tries a failed model request again: on record once per try. No sign of work: it got no
+    /// answer from its model, so a session that does nothing else for long is stalled.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#retrying
+    fn retrying<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        now: janus_agents::kinds::Retrying,
+        turn: &mut crate::acp::updates::Turn,
+        ctx: &Ctx<'_>,
+    ) {
+        if turn.retrying.as_ref() == Some(&now) {
+            return;
+        }
+        let agent = h.hub().member(ctx.member).map(|m| m.agent_name.clone()).unwrap_or_default();
+        h.hub().with_watch(&ctx.session(), ctx.attempt.unwrap_or(0), |w| w.retrying = Some(now.reason.clone()));
+        let data = json!({ "step": now.step, "reason": now.reason, "agentName": agent });
+        self.show(h, (EventKind::SessionRetrying, clip(&format!("正在重试：{}", now.reason), 200), data), ctx);
+        turn.retrying = Some(now);
+    }
+
+    /// The agent got on with its work, or its turn is over: it tries nothing again any more.
+    fn retry_over<H: Holder + ?Sized>(&self, h: &H, turn: &mut crate::acp::updates::Turn, ctx: &Ctx<'_>) {
+        if turn.retrying.take().is_none() {
+            return;
+        }
+        h.hub().with_watch(&ctx.session(), ctx.attempt.unwrap_or(0), |w| w.retrying = None);
+        self.show(h, (EventKind::SessionRetrying, "不再重试".into(), json!({ "over": true })), ctx);
     }
 
     /// Record a call that ended as `status` (`tool.call`), which ran for `ms`: its seq, and the

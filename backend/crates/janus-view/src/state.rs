@@ -119,11 +119,15 @@ pub struct SessionTurn {
     pub person: bool,
     /// The turn has ended and it waits for a message.
     pub idle: bool,
+    /// The `session.retrying` that says the agent tries a failed model request again, until it no
+    /// longer does.
+    #[serde(skip)]
+    pub retrying: Option<i64>,
 }
 
 impl SessionTurn {
     /// A session that just opened: the agent at work.
-    pub const OPENED: SessionTurn = SessionTurn { person: false, idle: false };
+    pub const OPENED: SessionTurn = SessionTurn { person: false, idle: false, retrying: None };
 
     fn with_idle(self, idle: bool) -> SessionTurn {
         SessionTurn { idle, ..self }
@@ -136,13 +140,15 @@ impl SessionTurn {
             EventKind::AttemptStarted | EventKind::RunCreated | EventKind::RunCrew | EventKind::SessionHandedBack => {
                 SessionTurn::OPENED
             }
-            EventKind::SessionTakenOver => SessionTurn { person: true, idle: self.idle },
+            EventKind::SessionTakenOver => SessionTurn { person: true, ..self },
             // Ending with the result so far lets go of it: nobody waits for their word any more.
             EventKind::SessionInterrupted if truthy(&d["finish"]) => SessionTurn { person: false, ..self },
-            EventKind::SessionInterrupted => SessionTurn { person: true, idle: self.idle },
+            EventKind::SessionInterrupted => SessionTurn { person: true, ..self },
+            EventKind::SessionRetrying => SessionTurn { retrying: (!truthy(&d["over"])).then_some(e.seq), ..self },
             EventKind::MemberStatus if turn_over(d) => self.with_idle(true),
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
-                self.with_idle(false)
+                // A new turn: a retry the service was stopped in is not this one's.
+                SessionTurn { idle: false, retrying: None, ..self }
             }
             EventKind::MessageDelivered => self.with_idle(false),
             _ => self,
@@ -805,7 +811,7 @@ impl RunState {
                     a.say(e);
                 }
             }
-            EventKind::SessionTakenOver | EventKind::SessionInterrupted => {
+            EventKind::SessionTakenOver | EventKind::SessionInterrupted | EventKind::SessionRetrying => {
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id)) {
                     x.session = x.session.map(|s| s.after(e, d));
                 }

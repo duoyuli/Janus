@@ -331,6 +331,14 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
         }
         EventKind::SubtaskStalled => {
             let idle = span(d["idleMs"].as_i64().unwrap_or(0), lang);
+            if let Some(why) = d["retrying"].as_str() {
+                let why = clip(why, 160);
+                return Some(tr!(
+                    lang,
+                    "- [停滞] {it}· {name} 已有 {idle} 没有输出或工具调用：模型请求一直失败，Agent 自己在重试（{why}）。",
+                    "- [Stalled] {it} · {name} has shown no output or tool call for {idle}: its model requests keep failing and the Agent keeps trying again ({why})."
+                ));
+            }
             tr!(
                 lang,
                 "- [停滞] {it}· {name} 已有 {idle} 没有输出或工具调用，可能在做耗时的操作，也可能卡住了。",

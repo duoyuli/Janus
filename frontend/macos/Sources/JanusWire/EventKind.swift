@@ -98,6 +98,7 @@ package enum EventKind: String {
     case messageDelivered = "message.delivered"
     case messageRetracted = "message.retracted"
     case sessionParked = "session.parked"
+    case sessionRetrying = "session.retrying"
     case sessionInterrupted = "session.interrupted"
     case sessionTakenOver = "session.taken_over"
     case sessionHandedBack = "session.handed_back"

@@ -79,6 +79,10 @@ pub struct Profile {
     /// Its plan, for one that writes it with a tool of its own rather than ACP's `plan` update.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub plan_call: Option<PlanCall>,
+    /// What an update says of a model request the agent is trying again by itself, for one that reports
+    /// it.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#retrying
+    pub retrying: Option<fn(&Value) -> Option<Retrying>>,
     /// Whether all an agent said in a turn is its notice that the account has to be verified first, for
     /// one that ends such a turn as if it had answered.
     // @project-doc docs/interfaces/20261031-acp_integration.md#account_notice
@@ -156,6 +160,15 @@ pub type LaunchOpening = fn(&Value, &[Value], &Path) -> Result<(&'static str, St
 /// The plan a session update carries as a call of the agent's own plan tool, as ACP's `plan` update;
 /// `None` for any other update.
 pub type PlanCall = fn(&Value) -> Option<Value>;
+
+/// A model request that failed and that the agent is trying again by itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Retrying {
+    /// Which try it is, in the agent's words (`Reconnecting... 2/5`).
+    pub step: String,
+    /// Why the request failed; the step again when the agent does not say.
+    pub reason: String,
+}
 
 /// How an agent is pointed at its isolated config directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

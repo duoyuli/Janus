@@ -163,6 +163,35 @@ async fn a_rejection_with_no_reject_option_is_a_cancellation() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An agent that only tries its model request again shows no sign of work: it is stalled all the same, and
+/// the lead reads why. Once its model answers, the report is taken back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_is_no_sign_of_work() {
+    let h =
+        harness_with("watchdog-retry", &[("lead", false), ("m1", true)], json!({ "T1": ["play:codex-retry"] }), |c| {
+            c.sessions.stall_after = Duration::from_secs(1)
+        });
+    own_programs::on_kind(&h, "m1", "codex");
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    let stalls = |e: &[Event]| -> Vec<(i64, Value)> {
+        let of = e.iter().filter(|e| e.kind.as_str() == "subtask.stalled");
+        of.map(|e| (e.ts, e.data.clone().unwrap())).collect()
+    };
+    wait_until(&h.runs, &run, "the stall", |e| !stalls(e).is_empty()).await;
+    let evs = events(&h.runs, &run);
+    let (at, stall) = stalls(&evs).remove(0);
+    let last_try = evs.iter().rfind(|e| e.kind.as_str() == "session.retrying").unwrap().ts;
+    assert!(stall["retrying"].as_str().unwrap().contains("503"), "{stall}");
+    assert!(stall["idleMs"].as_i64().unwrap() > at - last_try, "counted from before the last try: {stall}");
+    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("[停滞] T1") && board.contains("Agent 自己在重试") && board.contains("503"), "{board}");
+    std::fs::write(h.dir.join("fake/play-go"), "").unwrap();
+    wait_until(&h.runs, &run, "it works again", |e| stalls(e).iter().any(|(_, d)| d["resolved"] == true)).await;
+    std::fs::write(h.dir.join("fake/play-end"), "").unwrap();
+    wait_until(&h.runs, &run, "T1 handed in", |e| has(e, "subtask.succeeded")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The watchdog tells the lead about a silent attempt (once per quiet spell) and one repeating
 /// the same tool call, and leaves alone an attempt that waits on the person.
 #[tokio::test(flavor = "multi_thread")]

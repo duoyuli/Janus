@@ -392,7 +392,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::MemberMessage => "❝",
         K::UserMessage => "✎",
         K::MessageDelivered => "↪",
-        K::SessionParked => "◌",
+        K::SessionParked | K::SessionRetrying => "◌",
         K::SessionTakenOver => "✋",
         K::SessionHandedBack => "↻",
         K::SessionInterrupted => "‖",

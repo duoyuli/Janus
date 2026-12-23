@@ -46,6 +46,8 @@ pub struct Watch {
     pub last_ms: i64,
     /// This quiet spell was already reported; any sign of work starts a new one.
     pub(crate) idle_noticed: bool,
+    /// Why its model request failed, while the agent tries it again by itself (`session.retrying`).
+    pub(crate) retrying: Option<String>,
     /// The person holds the session (takeover or interrupt), so its silence is theirs.
     pub human: bool,
     /// Questions, approvals and forms of this attempt waiting on a person (`Held` guards).
@@ -266,7 +268,7 @@ impl Sessions {
         let now = now_ms();
         let limit = self.cfg.stall_after.as_millis() as i64;
         let wakes = h.wakes_sleeper();
-        let due: Vec<(SessionKey, i64, i64)> = h
+        let due: Vec<(SessionKey, i64, i64, Option<String>)> = h
             .hub()
             .watch
             .lock()
@@ -282,10 +284,10 @@ impl Sessions {
                     return None;
                 }
                 w.idle_noticed = true;
-                Some((session.clone(), w.attempt, now - w.last_ms))
+                Some((session.clone(), w.attempt, now - w.last_ms, w.retrying.clone()))
             })
             .collect();
-        for (session, n, idle) in due {
+        for (session, n, idle, retrying) in due {
             let SessionKey::Subtask(subtask) = session else {
                 self.emit(
                     h,
@@ -309,7 +311,7 @@ impl Sessions {
                 .subtask(&subtask)
                 .attempt(n)
                 .to(Actor::Lead)
-                .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
+                .data(json!({ "reason": StallReason::Idle, "idleMs": idle, "retrying": retrying })),
             );
         }
     }

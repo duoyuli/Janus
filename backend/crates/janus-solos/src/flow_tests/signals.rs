@@ -43,6 +43,28 @@ async fn antigravitys_steps_are_its_plan() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A failed model request Codex tries again by itself is on record once per try, with why it failed, and
+/// is over once the agent gets on with its reply: nothing of it is said in the chat.
+#[tokio::test(flavor = "multi_thread")]
+async fn codex_says_when_it_tries_a_request_again() {
+    let (h, id) = chat_on("signals-retry", "codex", "[play:codex-retry] 开始").await;
+    let retries = |e: &[Event]| data_of(e, "session.retrying");
+    wait_until(&h.solos, &id, "the second try", |e| retries(e).len() == 2).await;
+    let now = retries(&events(&h.solos, &id)).pop().unwrap();
+    assert_eq!(now["step"], "Reconnecting... 2/5");
+    assert!(now["reason"].as_str().unwrap().contains("503 Service Unavailable") && now["over"].is_null(), "{now}");
+    go(&h);
+    wait_until(&h.solos, &id, "the retry is over", |e| retries(e).len() == 3).await;
+    assert_eq!(retries(&events(&h.solos, &id)).pop().unwrap()["over"], true);
+    std::fs::write(h.dir.join("fake/play-end"), "").unwrap();
+    wait_until(&h.solos, &id, "the reply", |e| e.iter().any(|e| e.kind == "member.message" && e.text.contains("回复")))
+        .await;
+    let evs = events(&h.solos, &id);
+    assert_eq!(retries(&evs).len(), 3, "each once");
+    assert!(!data_of(&evs, "member.message").iter().any(|d| d["text"].as_str().unwrap().contains("Reconnecting")));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Antigravity's notice that the account has to be verified ends the turn as an error, not as a reply:
 /// nothing of it is on record as said, and the chat says what to do. The same words inside a reply are
 /// one.
