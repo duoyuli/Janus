@@ -318,14 +318,14 @@ def http(addr, method, path, body=None, timeout=30, raw=False, headers=None, loc
 
 
 def stand_in_shim(python):
-    """The Node script the stand-in runtime package's `bin` points at: it hands stdio to
-    fake_acp.py and exits with its status, so Janus's real Node launch path runs unchanged. Asked to
+    """The Node script the stand-in runtime package's `bin` points at: it hands stdio and
+    its arguments to fake_acp.py and exits with its status, so Janus's real Node launch path runs unchanged. Asked to
     stop, it leaves that to the agent (which gets the same TERM, as one process group) and exits
     once the agent has: an agent slow to stop (`exit-hold`) holds the runtime up as well."""
     return ("// Stand-in runtime for Janus's end-to-end test: the scripted agent speaks ACP on stdio.\n"
             "process.on('SIGTERM', () => {});\n"
             "const { spawnSync } = require('child_process');\n"
-            f"const r = spawnSync({json.dumps(python)}, [{json.dumps(FAKE_AGENT)}], {{ stdio: 'inherit' }});\n"
+            f"const r = spawnSync({json.dumps(python)}, [{json.dumps(FAKE_AGENT)}, ...process.argv.slice(2)], {{ stdio: 'inherit' }});\n"
             "process.exit(r.status === null ? 1 : r.status);\n")
 
 

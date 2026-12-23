@@ -94,7 +94,7 @@ def cli(ctx, c):
         c(code == 2 and "--auth" in said, "命令写错时说明用法，退出码 2")
 
         # A ChatGPT sign-in: the command starts it and comes back with its link, or with how it
-        # ended. The stand-in runtime has no sign-in, so here it ends at once and says so.
+        # ended. The stand-in's is told nothing to do (no FAKE_DIR), so here it ends at once and says so.
         code, _, said = janus("agent", "add", "codex", "--id", "cli-gpt", "--auth", "chatgpt", "--no-check")
         c(code == 0, f"用 ChatGPT 登录的 Codex 先保存不检查（{said.strip()[-120:]}）")
         code, gpt, said = janus("agent", "login", "cli-gpt")
@@ -102,3 +102,9 @@ def cli(ctx, c):
           f"janus agent login 在给出链接或登录结束时返回（{gpt['login'] if code == 0 else said.strip()[-120:]}）")
         code, _, said = janus("agent", "login", "cli-codex")
         c(code == 1 and "不需要登录" in said, "不用账号登录的 Agent，login 说明原因")
+        # Antigravity's account is the whole Mac's: without `--confirmed` nothing starts.
+        code, _, said = janus("agent", "add", "antigravity", "--id", "cli-agy", "--auth", "account", "--no-check")
+        c(code == 0, f"用 Google 账号登录的 Antigravity 先保存不检查（{said.strip()[-120:]}）")
+        code, _, said = janus("agent", "login", "cli-agy")
+        c(code == 1 and "所有 Antigravity Agent 一起变" in said and "确认" in said,
+          f"全机共用的账号，没有 --confirmed 时 login 说明会改变什么（{said.strip()[:120]}）")
