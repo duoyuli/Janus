@@ -4,6 +4,7 @@
 
 use anyhow::{Result, bail};
 use janus_base::wire_enum;
+use janus_kernel::records::PROJECT_OF;
 use janus_model::memory::{Memory, MemoryBasis, MemoryKind, MemoryRef};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
@@ -396,11 +397,13 @@ impl MemoryDb for Db {
 
     fn memory_recalls(&self, project: &str) -> Result<HashMap<String, (usize, i64)>> {
         self.rows(
-            "SELECT j.value, COUNT(*), MAX(e.ts) FROM events e, json_each(e.data, '$.ids') j
-              WHERE e.type = ?1 AND e.record_id IN (
-                SELECT id FROM runs WHERE json_extract(snapshot, '$.project.id') = ?2
-                UNION ALL SELECT id FROM solos WHERE json_extract(snapshot, '$.project.id') = ?2)
-              GROUP BY j.value",
+            &format!(
+                "SELECT j.value, COUNT(*), MAX(e.ts) FROM events e, json_each(e.data, '$.ids') j
+                  WHERE e.type = ?1 AND e.record_id IN (
+                    SELECT id FROM runs WHERE {PROJECT_OF} = ?2
+                    UNION ALL SELECT id FROM solos WHERE {PROJECT_OF} = ?2)
+                  GROUP BY j.value"
+            ),
             params![EventKind::MemoryRecalled.as_str(), project],
             |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as usize, r.get(2)?))),
         )

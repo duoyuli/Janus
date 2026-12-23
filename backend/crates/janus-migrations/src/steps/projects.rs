@@ -262,7 +262,7 @@ fn runs_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
     one_key_per_project(tx)?;
     tx.execute_batch(
         "CREATE UNIQUE INDEX IF NOT EXISTS runs_dispatch_key
-           ON runs (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;",
+           ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;",
     )?;
     Ok(changed)
 }

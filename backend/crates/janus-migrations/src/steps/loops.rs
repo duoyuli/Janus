@@ -15,7 +15,7 @@ pub fn loops_say_who_watches_and_who_gets_it(tx: &Transaction) -> Result<usize> 
     tx.execute_batch(
         "CREATE INDEX IF NOT EXISTS solos_loop ON solos (loop_id, created_at) WHERE loop_id IS NOT NULL;
          CREATE UNIQUE INDEX IF NOT EXISTS solos_dispatch_key
-           ON solos (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;",
+           ON solos (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;",
     )?;
     let config = |kind: &str, id: &str| -> Result<Option<Value>> {
         let data: Option<String> = tx

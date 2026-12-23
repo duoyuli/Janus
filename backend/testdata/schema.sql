@@ -197,17 +197,17 @@ CREATE INDEX inbox_marks_run ON inbox_marks (run);
 CREATE UNIQUE INDEX steward_follow_ups_consolidation
            ON steward_follow_ups (consolidation) WHERE consolidation IS NOT NULL;
 CREATE INDEX steward_team_messages_message ON steward_team_messages (message);
-CREATE UNIQUE INDEX runs_dispatch_key
-           ON runs (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 CREATE INDEX memories_project ON memories (project, updated_at);
 CREATE INDEX memory_revisions_project ON memory_revisions (project, change);
 CREATE INDEX solos_loop ON solos (loop_id, created_at) WHERE loop_id IS NOT NULL;
-CREATE UNIQUE INDEX solos_dispatch_key
-           ON solos (json_extract(snapshot, '$.project.id'), origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 CREATE INDEX runs_heads
                ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status);
 CREATE INDEX solos_heads
                ON solos (kind, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status);
+CREATE UNIQUE INDEX runs_dispatch_key
+               ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
+CREATE UNIQUE INDEX solos_dispatch_key
+               ON solos (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 PRAGMA user_version = 142;

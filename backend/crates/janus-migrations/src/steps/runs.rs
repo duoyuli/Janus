@@ -65,9 +65,15 @@ pub const RECORD_HEADS: &str = "CREATE INDEX IF NOT EXISTS runs_heads
              CREATE INDEX IF NOT EXISTS solos_heads
                ON solos (kind, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status);";
 
-/// Data version 142: the indexes of version 136 as a release candidate made them, before they minded
-/// a snapshot that is no JSON; `RECORD_HEADS` makes them again.
-pub const NO_RECORD_HEADS: &str = "DROP INDEX IF EXISTS runs_heads; DROP INDEX IF EXISTS solos_heads;";
+/// Data version 142: the indexes that read a record's project (versions 132, 134 and 136) as a
+/// release candidate made them, before they minded a snapshot that is no JSON. Dropped, and made
+/// again by `RECORD_HEADS` and `DISPATCH_KEYS_BY_PROJECT`.
+pub const NO_PROJECT_INDEXES: &str = "DROP INDEX IF EXISTS runs_heads; DROP INDEX IF EXISTS solos_heads;
+             DROP INDEX IF EXISTS runs_dispatch_key; DROP INDEX IF EXISTS solos_dispatch_key;";
+pub const DISPATCH_KEYS_BY_PROJECT: &str = "CREATE UNIQUE INDEX runs_dispatch_key
+               ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
+             CREATE UNIQUE INDEX solos_dispatch_key
+               ON solos (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;";
 
 /// Data version 142: an agent's call of an MCP tool says whose it is from its start (`data.mcp`), as
 /// it says once it is over: the server of the call that ended under the same id.

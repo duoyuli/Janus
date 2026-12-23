@@ -29,6 +29,12 @@ pub enum Within {
     Leftovers,
 }
 
+/// The project a record (a row of `runs` or `solos`) is in, by id: an SQL expression, NULL for one in
+/// none. The one way to ask it: a snapshot that is no JSON names no project, where `json_extract`
+/// alone fails the whole query, and SQLite takes `runs_heads`, `solos_heads` and the two
+/// `*_dispatch_key` indexes only for the very expression they are on.
+pub const PROJECT_OF: &str = "CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END";
+
 /// Whether the project of a record (`project`: its id, an SQL expression) is gone while the record
 /// stayed: no project has the id, and none being deleted has it.
 fn orphaned(project: &str) -> String {
@@ -637,30 +643,15 @@ impl RecordsDb for Db {
     fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)> {
         let conn = self.conn();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
-        let project = "json_extract(snapshot, '$.project.id')";
-        let (within, project) = match &page.within {
-            None => ("?2 IS NULL".to_string(), None),
-            Some(Within::Project(id)) => (format!("{project} = ?2"), Some(id)),
-            Some(Within::Loose) => (format!("?2 IS NULL AND COALESCE({project}, '') = ''"), None),
-            Some(Within::Leftovers) => (format!("?2 IS NULL AND {}", orphaned(project)), None),
+        let project = match &page.within {
+            Some(Within::Project(id)) => Some(id),
+            Some(Within::Loose | Within::Leftovers) | None => None,
         };
-        // A run's kind is always a goal (?1 named there only so both take the same parameters).
-        let of_kind = match page.kind {
-            RecordKind::Goal => "?1 IS NOT NULL",
-            RecordKind::Solo(_) => "kind = ?1",
+        let row = match page.kind {
+            RecordKind::Goal => run_row,
+            RecordKind::Solo(_) => solo_row,
         };
-        let rest = format!(
-            "WHERE {of_kind} AND {within}
-               AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
-               AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
-               AND (?7 IS NULL OR loop_id = ?7)
-             ORDER BY created_at DESC, id DESC LIMIT ?5"
-        );
-        let (sql, row): (String, fn(&rusqlite::Row<'_>) -> rusqlite::Result<RecordRow>) = match page.kind {
-            RecordKind::Goal => (select_runs(&rest), run_row),
-            RecordKind::Solo(_) => (select_solos(&rest), solo_row),
-        };
-        let mut stmt = conn.prepare(&sql)?;
+        let mut stmt = conn.prepare(&page_sql(page))?;
         let statuses = page
             .statuses
             .as_ref()
@@ -677,7 +668,7 @@ impl RecordsDb for Db {
 
     fn record_heads(&self) -> Result<Vec<RecordHead>> {
         self.rows(
-            RECORD_HEADS,
+            &heads_sql(),
             params![LogOwner::Run.as_str(), LogOwner::Solo.as_str(), SoloKind::Chat.as_str()],
             |r| {
                 Ok(RecordHead {
@@ -692,21 +683,29 @@ impl RecordsDb for Db {
 
     fn records_in(&self, project: &str) -> Result<Vec<(LogOwner, String)>> {
         self.rows(
-            "SELECT ?2, id FROM solos WHERE json_extract(snapshot, '$.project.id') = ?1
-             UNION ALL SELECT ?3, id FROM runs WHERE json_extract(snapshot, '$.project.id') = ?1",
+            &format!(
+                "SELECT ?2, id FROM solos WHERE {PROJECT_OF} = ?1
+                 UNION ALL SELECT ?3, id FROM runs WHERE {PROJECT_OF} = ?1"
+            ),
             params![project, LogOwner::Solo.as_str(), LogOwner::Run.as_str()],
             |r| Ok((wire(r, 0, LogOwner::parse)?, r.get(1)?)),
         )
     }
 
     fn orphaned_projects(&self) -> Result<Vec<(String, String)>> {
+        // Only a snapshot that names the project is asked for its name: one that is no JSON has neither.
+        let of = |table: &str| {
+            format!(
+                "SELECT {PROJECT_OF} AS project, created_at,
+                        CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.name') END AS name
+                 FROM {table}"
+            )
+        };
         let sql = format!(
-            "SELECT project, name, MAX(created_at) FROM (
-               SELECT json_extract(snapshot, '$.project.id') AS project, json_extract(snapshot, '$.project.name') AS name,
-                      created_at FROM runs
-               UNION ALL
-               SELECT json_extract(snapshot, '$.project.id'), json_extract(snapshot, '$.project.name'), created_at FROM solos
-             ) WHERE {} GROUP BY project ORDER BY MAX(created_at) DESC",
+            "SELECT project, name, MAX(created_at) FROM ({} UNION ALL {})
+             WHERE {} GROUP BY project ORDER BY MAX(created_at) DESC",
+            of("runs"),
+            of("solos"),
             orphaned("project")
         );
         self.rows(&sql, [], |r| Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default())))
@@ -765,14 +764,7 @@ impl RecordsDb for Db {
         let conn = self.conn();
         for (table, owner) in [("runs", LogOwner::Run), ("solos", LogOwner::Solo)] {
             let id = conn
-                .query_row(
-                    &format!(
-                        "SELECT id FROM {table}
-                         WHERE json_extract(snapshot, '$.project.id') = ?1 AND origin = ?2 AND dispatch_key = ?3"
-                    ),
-                    params![project, origin.as_str(), key],
-                    |r| r.get(0),
-                )
+                .query_row(&dispatched_sql(table), params![project, origin.as_str(), key], |r| r.get(0))
                 .optional()?;
             if let Some(id) = id {
                 return Ok(Some(DispatchedRecord { id, owner }));
@@ -792,13 +784,14 @@ impl RecordsDb for Db {
     }
 
     fn delivered_after(&self, project: &str, after: i64, limit: usize) -> Result<Vec<RecordRow>> {
-        let rest =
+        let rest = format!(
             "JOIN (SELECT record_id, MAX(ts) AS delivered FROM events WHERE type = ?2 AND ts > ?3 GROUP BY record_id)
                ON record_id = id
-             WHERE json_extract(snapshot, '$.project.id') = ?1 AND status != ?4
-             ORDER BY delivered DESC, id DESC LIMIT ?5";
+             WHERE {PROJECT_OF} = ?1 AND status != ?4
+             ORDER BY delivered DESC, id DESC LIMIT ?5"
+        );
         let (delivered, cancelled) = (EventKind::RunDelivered.as_str(), RecordStatus::Cancelled.as_str());
-        self.rows(&select_runs(rest), params![project, delivered, after, cancelled, limit as i64], run_row)
+        self.rows(&select_runs(&rest), params![project, delivered, after, cancelled, limit as i64], run_row)
     }
 
     fn dispatched_counts(&self, loop_id: &str) -> Result<Value> {
@@ -850,15 +843,44 @@ impl RecordsDb for Db {
     }
 }
 
-/// `RecordsDb::record_heads`. The expression is the one the two indexes are on, so SQLite takes it
-/// from them; left to choose, it takes the indexes in order of time and opens every snapshot.
-const RECORD_HEADS: &str = "
-    SELECT id, ?1 AS owner, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END AS project, status, created_at
-    FROM runs INDEXED BY runs_heads
-    UNION ALL
-    SELECT id, ?2, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, status, created_at
-    FROM solos INDEXED BY solos_heads WHERE kind = ?3
-    ORDER BY created_at DESC, id DESC";
+/// `RecordsDb::records_page`: ?1 is the kind, ?2 the project, ?3 and ?4 where the page before ended,
+/// ?5 how many, ?6 the statuses and ?7 the Loop.
+fn page_sql(page: &RecordsPage) -> String {
+    let within = match &page.within {
+        None => "?2 IS NULL".to_string(),
+        Some(Within::Project(_)) => format!("{PROJECT_OF} = ?2"),
+        Some(Within::Loose) => format!("?2 IS NULL AND COALESCE({PROJECT_OF}, '') = ''"),
+        Some(Within::Leftovers) => format!("?2 IS NULL AND {}", orphaned(PROJECT_OF)),
+    };
+    // A run's kind is always a goal (?1 named there only so both take the same parameters).
+    let (select, of_kind): (fn(&str) -> String, _) = match page.kind {
+        RecordKind::Goal => (select_runs, "?1 IS NOT NULL"),
+        RecordKind::Solo(_) => (select_solos, "kind = ?1"),
+    };
+    select(&format!(
+        "WHERE {of_kind} AND {within}
+           AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
+           AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
+           AND (?7 IS NULL OR loop_id = ?7)
+         ORDER BY created_at DESC, id DESC LIMIT ?5"
+    ))
+}
+
+/// `RecordsDb::dispatched`, in one of the two tables.
+fn dispatched_sql(table: &str) -> String {
+    format!("SELECT id FROM {table} WHERE {PROJECT_OF} = ?1 AND origin = ?2 AND dispatch_key = ?3")
+}
+
+/// `RecordsDb::record_heads`. Left to choose, SQLite takes the indexes in order of time and opens
+/// every snapshot.
+fn heads_sql() -> String {
+    format!(
+        "SELECT id, ?1 AS owner, {PROJECT_OF} AS project, status, created_at FROM runs INDEXED BY runs_heads
+         UNION ALL
+         SELECT id, ?2, {PROJECT_OF}, status, created_at FROM solos INDEXED BY solos_heads WHERE kind = ?3
+         ORDER BY created_at DESC, id DESC"
+    )
+}
 
 /// The table a record of `owner` is a row of.
 fn table_of(owner: LogOwner) -> &'static str {
@@ -971,12 +993,66 @@ mod tests {
             [("c2".into(), "solo", None), ("c1".into(), "solo", w1.clone()), ("r1".to_string(), "run", w1)],
             "no Loop's session, no consolidation"
         );
-        let plan: Vec<String> = db
-            .rows(&format!("EXPLAIN QUERY PLAN {RECORD_HEADS}"), params!["run", "solo", "chat"], |r| r.get(3))
-            .unwrap();
+        let plan = plan(&db, &heads_sql(), params!["run", "solo", "chat"]);
         for index in ["runs_heads", "solos_heads"] {
-            assert!(plan.iter().any(|p| p.contains(&format!("COVERING INDEX {index}"))), "{index}: {plan:?}");
+            assert!(plan.contains(&format!("COVERING INDEX {index}")), "{index}: {plan}");
         }
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// How SQLite means to answer `sql`.
+    fn plan(db: &Db, sql: &str, of: impl rusqlite::Params) -> String {
+        db.rows::<_, Vec<String>>(&format!("EXPLAIN QUERY PLAN {sql}"), of, |r| r.get(3)).unwrap().join("; ")
+    }
+
+    /// Asked for what is in one project, SQLite goes to its records by the index: that takes the
+    /// expression of the index (`PROJECT_OF`), word for word.
+    #[test]
+    fn a_projects_records_are_found_by_the_index() {
+        let (db, path) = temp_db("project-index");
+        for (kind, index) in [(RecordKind::Goal, "runs_heads"), (RecordKind::Solo(SoloKind::Chat), "solos_heads")] {
+            let within = Some(Within::Project("w".into()));
+            let page = RecordsPage { kind, within, statuses: None, loop_id: None, before: None, limit: 9 };
+            let of = params![kind.as_str(), "w", i64::MAX, "", 10, None::<String>, None::<String>];
+            let plan = plan(&db, &page_sql(&page), of);
+            assert!(plan.contains("SEARCH") && plan.contains(index), "{index}: {plan}");
+        }
+        for (table, index) in [("runs", "runs_dispatch_key"), ("solos", "solos_dispatch_key")] {
+            let plan = plan(&db, &dispatched_sql(table), params!["w", "loop", "k"]);
+            assert!(plan.contains(index), "{index}: {plan}");
+        }
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// A snapshot that is no JSON puts its record in no project, and fails no question about one.
+    #[test]
+    fn a_snapshot_that_is_no_json_is_in_no_project() {
+        let (db, path) = temp_db("no-json");
+        let chat = RecordKind::Solo(SoloKind::Chat);
+        for (id, kind) in [("r-bad", RecordKind::Goal), ("c-bad", chat), ("r", RecordKind::Goal), ("c", chat)] {
+            db.insert_record(id, kind, "", "/tmp", &json!({ "project": { "id": "gone", "name": "Gone" } }), 1).unwrap();
+        }
+        db.conn()
+            .execute_batch(
+                "UPDATE runs SET snapshot = 'not json', dispatch_key = 'k' WHERE id = 'r-bad';
+                 UPDATE solos SET snapshot = 'not json', dispatch_key = 'k' WHERE id = 'c-bad';",
+            )
+            .unwrap();
+        let ids = |kind, within| {
+            let page =
+                RecordsPage { kind, within: Some(within), statuses: None, loop_id: None, before: None, limit: 9 };
+            db.records_page(&page).unwrap().0.into_iter().map(|r| r.id).collect::<Vec<_>>()
+        };
+        for (kind, good, bad) in [(RecordKind::Goal, "r", "r-bad"), (chat, "c", "c-bad")] {
+            assert_eq!(ids(kind, Within::Project("gone".into())), [good]);
+            assert_eq!(ids(kind, Within::Leftovers), [good]);
+            assert_eq!(ids(kind, Within::Loose), [bad]);
+        }
+        let found = db.records_in("gone").unwrap().into_iter().map(|(_, id)| id).collect::<Vec<_>>();
+        assert_eq!(found, ["c", "r"]);
+        assert_eq!(db.orphaned_projects().unwrap(), [("gone".to_string(), "Gone".to_string())]);
+        assert!(db.dispatched("gone", RunOrigin::User, "k").unwrap().is_none());
+        assert!(db.delivered_after("gone", 0, 9).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(path);
     }
 

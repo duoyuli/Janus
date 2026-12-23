@@ -241,6 +241,9 @@ async fn what_removed_projects_left_is_one_group_deleted_at_once() {
             db.set_run_status(id, RecordStatus::Failed).unwrap();
         }
     }
+    // One whose snapshot is no JSON is in no project, and stops nothing below.
+    db.insert_record("torn", chat, "torn", "/tmp", &json!({}), 1).unwrap();
+    db.conn().execute("UPDATE solos SET snapshot = 'not json' WHERE id = 'torn'", []).unwrap();
     let ids = |list: &Value| -> Vec<String> {
         let mut ids: Vec<String> =
             list.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect();
@@ -250,7 +253,7 @@ async fn what_removed_projects_left_is_one_group_deleted_at_once() {
     let sidebar = read(&h.app, "/api/sidebar").await;
     let left = &sidebar["leftovers"];
     assert_eq!((ids(&left["records"]), &left["waiting"]), (vec!["old-1".into(), "old-2".into()], &json!(1)));
-    assert_eq!(ids(&sidebar["loose"]), ["loose"]);
+    assert_eq!(ids(&sidebar["loose"]), ["loose", "torn"]);
     assert!(!sidebar["byState"].to_string().contains("old-"), "{sidebar}");
     assert_eq!(ids(&read(&h.app, "/api/records?leftovers=1").await["records"]), ["old-1", "old-2"]);
     assert_eq!(get(&h.app, "/api/records?leftovers=1&loose=1").await.0, 400);
@@ -262,6 +265,9 @@ async fn what_removed_projects_left_is_one_group_deleted_at_once() {
     for (id, there) in [("old-1", false), ("old-2", false), ("here", true), ("loose", true)] {
         assert_eq!(db.record(id).unwrap().is_some(), there, "{id}");
     }
+    assert_eq!(ids(&read(&h.app, "/api/records?project=ws").await["records"]), ["here"]);
+    assert_eq!(delete(&h.app, "/api/setup/projects/ws").await.0, 200);
+    assert_eq!((db.record("here").unwrap().is_some(), db.record("torn").unwrap().is_some()), (false, true));
     assert_eq!(get(&h.app, "/api/leftovers/deletion").await.0, 404);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
