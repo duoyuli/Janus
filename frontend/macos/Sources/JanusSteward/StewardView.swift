@@ -131,7 +131,7 @@ private struct StewardPanel: View {
         Button { store.stewardTab = t } label: {
             Text(t.title)
                 .foregroundStyle(t == tab ? Color.ink : .dim)
-                .padding(.horizontal, 10).frame(minHeight: 28)
+                .padding(.horizontal, 7).frame(minHeight: 28)
                 .background(t == tab ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                 .contentShape(Rectangle())
         }
