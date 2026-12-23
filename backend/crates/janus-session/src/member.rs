@@ -72,9 +72,10 @@ impl Member {
     }
 
     /// What it is called without the number that tells it from its other clones (`开发 #2`).
-    fn own_name(&self) -> &str {
+    /// `names` are the ones whoever it was made from had: a number in one of those is theirs.
+    fn own_name(&self, names: &[String]) -> &str {
         match self.name.rsplit_once(" #") {
-            Some((name, n)) if n.parse::<usize>().is_ok() => name,
+            Some((name, n)) if n.parse::<usize>().is_ok() && !names.contains(&self.name) => name,
             _ => &self.name,
         }
     }
@@ -179,8 +180,9 @@ impl Sessions {
     }
 
     /// The members `team` has places for beyond those of `now` still in it, each a digital employee
-    /// or Agent as it is today, called as the run, which is in `lang`, calls them already if it does. Their ids are nobody else's in `now`, those who left included: only
-    /// the same person comes back under the id they had.
+    /// or Agent as it is today, called as the run, which is in `lang`, calls them already if it does.
+    /// Their ids are nobody else's in `now`, those who left included: only the same person comes
+    /// back under the id they had.
     pub(crate) fn newcomers(&self, team: &Team, now: &[Member], lang: Lang) -> Result<Vec<Member>> {
         let mut taken: HashSet<String> = Actor::RESERVED.iter().map(|w| w.to_string()).collect();
         let others = |id: &str, who: &One| now.iter().any(|m| m.id == id && !m.is(who));
@@ -211,7 +213,11 @@ impl Sessions {
             }
             let mut person = self.library.person_in(&seat.who, lang)?;
             if let Some(known) = now.iter().find(|m| m.is(&seat.who)) {
-                person.name = known.own_name().to_string();
+                let names = match &seat.who {
+                    One::Employee(id) => self.library.names_at(id, known.employee_version)?,
+                    One::Agent(_) => vec![person.name.clone()],
+                };
+                person.name = known.own_name(&names).to_string();
             }
             if person.duty.is_empty() {
                 person.duty = seat.job.clone();

@@ -5,6 +5,7 @@
 //! language of that work.
 
 use super::history::Edit;
+use super::history::store::EmployeeHistoryDb;
 use super::{Employee, EmployeeInput};
 use crate::Library;
 use anyhow::{Result, anyhow, bail};
@@ -71,6 +72,16 @@ impl Library {
         Ok(self.called(employee, lang))
     }
 
+    /// What the digital employee `id` was called in its version `version`, in each language; as it is
+    /// now when that is not known.
+    pub fn names_at(&self, id: &str, version: Option<i64>) -> Result<Vec<String>> {
+        let then = version.map(|v| self.k.db.employee_at(id, v)).transpose()?.flatten();
+        let Some(then) = then.map_or_else(|| self.k.db.get::<Employee>(id), |e| Ok(Some(e)))? else {
+            return Ok(vec![]);
+        };
+        Ok([Lang::Zh, Lang::En].map(|l| self.called(Employee { id: id.into(), ..then.clone() }, l).name).to_vec())
+    }
+
     /// The digital employee `named`: by its id, or by either name when it is the only one with it.
     pub fn employee_named(&self, named: &str) -> Result<Employee> {
         let lang = self.k.language();
@@ -124,7 +135,6 @@ impl Library {
 mod tests {
     use super::*;
     use crate::employee::Editor;
-    use crate::employee::history::store::EmployeeHistoryDb;
     use crate::testkit::library;
     use janus_base::testkit::input;
     use std::path::PathBuf;

@@ -103,6 +103,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A name of the person's that ends like a clone's number is all theirs: coming back, or getting
+    /// another clone, they are not called like someone else in the run, also once renamed.
+    #[test]
+    fn a_number_in_someones_own_name_stays() {
+        let dir = janus_base::testkit::scratch::dir("recrew-numbers");
+        let s = crate::testkit::sessions(&dir);
+        people(&s.library, &[("pm", true), ("a", false), ("b", false)]);
+        let call = |id: &str, name: &str| {
+            let mut draft = json!(s.library.employee(id).unwrap());
+            draft["name"] = json!(name);
+            s.library.save_employee(&janus_base::testkit::input(draft)).unwrap();
+        };
+        call("a", "Reviewer");
+        call("b", "Reviewer #2");
+        let with = |b: Value| team(json!([{ "employee": "pm" }, { "employee": "a" }, b]));
+        let both = s.members_for(&with(json!({ "employee": "b" })), Lang::Zh).unwrap();
+        call("b", "Someone");
+        let names = |members: &[Member]| -> Vec<String> {
+            members.iter().filter(|m| !m.left).map(|m| m.name.clone()).collect()
+        };
+        let without = team(json!([{ "employee": "pm" }, { "employee": "a" }]));
+        let alone = s.recrew(&both, &without, Lang::Zh, |_| 0).unwrap().everyone;
+        let back = s.recrew(&alone, &with(json!({ "employee": "b" })), Lang::Zh, |_| 0).unwrap().everyone;
+        assert_eq!(names(&back), ["pm", "Reviewer", "Reviewer #2"]);
+        let more = s.recrew(&both, &with(json!({ "employee": "b", "clones": 2 })), Lang::Zh, |_| 0).unwrap().everyone;
+        assert_eq!(names(&more), ["pm", "Reviewer", "Reviewer #2", "Reviewer #2 #2"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Who stays keeps their snapshot; clones come and go by their work; someone back is taken in
     /// again under the id they had; an Agent is known by the one it joined as.
     #[test]
