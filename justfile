@@ -47,6 +47,11 @@ e2e *args:
 e2e-product *args:
     python3 -I frontend/macos/e2e/product.py {{args}}
 
+# @project-doc docs/operations/20261223-e2e_vm.md#vm_setup
+# 端到端测试的虚拟机：setup 下载并准备好（约 31 GB，可以断点续传，不用管理员权限；换了版本后再运行一次就是更新），remove 全部删掉
+e2e-vm do="setup":
+    python3 -I backend/e2e/vm_setup.py {{do}}
+
 # 数据升级的端到端测试：从最近 3 个发布版本（总有最新的稳定版）写入数据，再用当前版本升级并逐项核对（可加 --from <标签>）
 e2e-upgrade *args:
     python3 -I backend/e2e/upgrade.py {{args}}
