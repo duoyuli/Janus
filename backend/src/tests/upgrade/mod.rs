@@ -12,6 +12,7 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 mod agents;
+mod default_employees;
 mod employees;
 mod loops;
 mod projects;
@@ -110,7 +111,7 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         conn.query_row("SELECT count(*) FROM configs WHERE kind = 'employee'", [], |r| r.get(0)).unwrap();
     assert_eq!(versions.len() as i64, employees);
     assert!(versions.iter().all(|(_, v, by)| *v == 1 && by == r#"{"kind":"migration"}"#), "{versions:?}");
-    for id in ["zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"] {
+    for id in ["zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter"] {
         assert_eq!(config(&conn, "employee", id)["seed"]["id"], id, "{id} knows its origin");
     }
     drop(conn);

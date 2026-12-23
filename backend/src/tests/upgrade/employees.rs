@@ -103,7 +103,7 @@ fn default_roles_take_the_names_of_their_people() {
     for (now, then, name, init) in [
         ("zhang-yiming", "pmo", "PMO", "LD"),
         ("li-yanhong", "marketing", "市场运营", "MK"),
-        ("zhang-xiaolong", "product-manager", "产品经理", "PD"),
+        ("ma-huateng", "product-manager", "产品经理", "PD"),
         ("qiu-bojun", "developer", "研发工程师", "RD"),
         ("lei-jun", "qa", "质量工程师", "QA"),
     ] {
@@ -135,7 +135,7 @@ fn default_roles_take_the_names_of_their_people() {
     for (id, name, init) in [
         ("zhang-yiming", "我的 PMO", "LD"),
         ("li-yanhong", "李彦宏", "彦宏"),
-        ("zhang-xiaolong", "张小龙", "小龙"),
+        ("ma-huateng", "马化腾", "化腾"),
         ("qiu-bojun", "求伯君", "伯君"),
     ] {
         let role = config(&conn, "employee", id);

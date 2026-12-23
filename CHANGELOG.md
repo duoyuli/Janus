@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.22.2
+
+- 改进：默认团队里的产品经理现在是「马化腾」，换了新头像。职责、指令和分组不变，团队、项目、值班和以前的任务里也跟着换。你给它改过名字、换过头像的，保持你的样子。
+
+- Improved: the product manager in the default team is now Pony (马化腾), with a new picture. The duty, instructions and group stay the same, and teams, projects, Loops and earlier tasks follow. A name or picture you chose yourself stays.
+
 ## 2026.12.22.1
 
 - 新功能：先有项目，再选谁来做。项目就是电脑上的一个文件夹，在里面交给一个人是对话，交给几个人是团队任务，都列在侧栏的项目下面。新建项目可以选已有的文件夹、新建一个空文件夹，或者克隆一个 Git 仓库。不想放进项目的，开一个临时对话，之后再放进去。
@@ -200,17 +206,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: in dark mode, text in progress in a session ("Working · 24s · Ran 2 commands", a command still running) showed in black and was hard to read. It is now light like the rest of the text, with a white sweep, and follows the system appearance when it changes while the app runs.
 - Tests: a new unit test checks that the sweeping text is light in the dark appearance and dark in the light one.
 
-## 2026.12.18.2
-
-- 修复：Claude Code 的对话和任务里不再出现没换模式的「模式切换为 …」。Claude Code 每轮开头都报一次当前模式，包括 Janus 打开会话时设好的那个，有时连报两次，Janus 以前每次都记成一行，一个对话开头就会连着两行「模式切换为 Bypass permissions」。现在报来的模式和会话当前的模式相同时不记录，以前记下的这类行也不再显示；Agent 真的换了模式、你自己切换模式时照常显示。
-- 测试：`sessions` 场景让替身 Agent 先连报两次当前模式再切换，核对只记下、只显示真切换的那一行。
-
-- Fixed: Claude Code chats and runs no longer show "Mode switched to …" when the mode did not change. Claude Code reports its current mode at the start of every turn, the one Janus set when the session opened included, sometimes twice in a row, and Janus recorded each report as a line, so a chat could open with two "Mode switched to Bypass permissions" lines. A report of the mode the session already runs in is no longer recorded, and such lines recorded before are no longer shown; a real switch by the agent and your own switches show as before.
-- Tests: in the `sessions` scenario the fake agent reports its current mode twice before switching, and only the real switch is recorded and shown.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.18 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.18.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。
@@ -225,7 +223,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.18 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.18.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
 - **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it.

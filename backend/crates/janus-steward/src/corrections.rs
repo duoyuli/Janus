@@ -206,7 +206,7 @@ mod tests {
     }
 
     fn corrections(memories: Vec<Memory>, said: usize) -> Corrections {
-        let to = Some(SaidTo { name: "张小龙".into(), lead: false, subtask: Some("T2".into()) });
+        let to = Some(SaidTo { name: "马化腾".into(), lead: false, subtask: Some("T2".into()) });
         Corrections {
             project: "官网".into(),
             memories,
@@ -217,7 +217,7 @@ mod tests {
                     .map(|i| Said { who: Speaker::Person, to: to.clone(), text: format!("先给我看计划 {i}") })
                     .collect(),
             }],
-            employees: vec![("李雷".into(), true), ("张小龙".into(), false)],
+            employees: vec![("李雷".into(), true), ("马化腾".into(), false)],
         }
     }
 
@@ -230,15 +230,15 @@ mod tests {
         let d = corrections_detail(&c, Lang::Zh);
         assert!(d.starts_with("「官网」项目整理项目记忆时"), "{d}");
         assert!(d.contains("\n1.［偏好］先给计划再动手：一句话\n   动手之前先列计划，等用户确认。"), "{d}");
-        assert!(d.contains("这个项目的数字员工：李雷（负责人）、张小龙"), "{d}");
-        assert!(d.contains("\n- 任务 r1「改版首页」\n  · 用户对 张小龙（子任务 T2）说：先给我看计划 0"), "{d}");
+        assert!(d.contains("这个项目的数字员工：李雷（负责人）、马化腾"), "{d}");
+        assert!(d.contains("\n- 任务 r1「改版首页」\n  · 用户对 马化腾（子任务 T2）说：先给我看计划 0"), "{d}");
         assert!(
             d.ends_with("不用改的，说明理由。") && !d.contains("propose_employees") && !d.contains("list_employees"),
             "{d}"
         );
         let en = corrections_detail(&c, Lang::En);
         assert!(
-            en.contains("1. [Preference] 先给计划再动手") && en.contains("· The person said to 张小龙 (subtask T2)"),
+            en.contains("1. [Preference] 先给计划再动手") && en.contains("· The person said to 马化腾 (subtask T2)"),
             "{en}"
         );
     }

@@ -64,10 +64,10 @@ SNOOZED_UNTIL = 4102444800000
 
 # Default digital employees whose id changed in data version 17 (`RENAMED`, in
 # backend/crates/janus-migrations/src/steps/employees.rs),
-# the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and the one that took
-# another person's name in data version 33 (`RENAMED_PEOPLE`).
+# the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and those that took
+# another person's name in data versions 33 (`RENAMED_PEOPLE`) and 143 (`XIAOLONG`).
 RENAMED = {"coordinator": "pmo", "researcher": "marketing", "implementer": "developer", "reviewer": "qa", "inner-grill": "friend"}
-PEOPLE = {"pmo": "zhang-yiming", "marketing": "li-yanhong", "product-manager": "zhang-xiaolong", "developer": "qiu-bojun", "qa": "zhang-ruimin", "zhang-ruimin": "lei-jun"}
+PEOPLE = {"pmo": "zhang-yiming", "marketing": "li-yanhong", "product-manager": "zhang-xiaolong", "developer": "qiu-bojun", "qa": "zhang-ruimin", "zhang-ruimin": "lei-jun", "zhang-xiaolong": "ma-huateng"}
 
 
 def current_id(employee_id):
@@ -527,7 +527,7 @@ def write_projects(ws, fake):
     api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent="claude", prompt="我自己写的质量要求：先跑全部测试。"))
     api("POST", "/api/setup/employees", {"id": "tester", "name": "测试员", "duty": "写测试", "agent": "claude", "prompt": "只写测试", "group": "我的"})
     lead = {"employee": "zhang-yiming"}
-    api("POST", "/api/setup/presets", {"id": "p-e2e", "name": "e2e", "lead": lead, "seats": [lead, {"employee": "lei-jun"}, {"employee": "tester", "clones": 2}]})
+    api("POST", "/api/setup/presets", {"id": "p-e2e", "name": "e2e", "lead": lead, "seats": [lead, {"employee": "lei-jun"}, {"employee": release_id("product-manager", employees)}, {"employee": "tester", "clones": 2}]})
     api("POST", "/api/setup/presets", {"id": "p-agents", "name": "直接用 Agent", "lead": {"agent": "claude"}, "seats": [{"agent": "claude"}, {"employee": "tester"}]})
     api("POST", "/api/setup/projects", {"id": "e2e", "name": "e2e", "path": ws, "who": {"preset": "p-e2e"}, "sharedContext": "共享资料", "readCommits": False})
     for place in ({"project": "e2e"}, {}):
@@ -554,7 +554,28 @@ def projects_kept():
     }
 
 
-def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, log):
+def renamed_since(wrote):
+    """What a release wrote, its default digital employees by the ids they have after upgrading."""
+    text = json.dumps(wrote, ensure_ascii=False)
+    for then in {**RENAMED, **PEOPLE}:
+        text = text.replace(f'"employee": "{then}"', f'"employee": "{current_id(then)}"')
+    return json.loads(text)
+
+
+def check_defaults(current_seeds):
+    """The default digital employees the person never touched are this version's: name, duty,
+    instructions and picture, and none is left under an id it had before."""
+    employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
+    check(set(current_seeds) <= set(employees) and not set(employees) & {**RENAMED, **PEOPLE}.keys(),
+          f"默认数字员工都在现在的 id 上（{sorted(employees)}）")
+    stale = [i for i, seed in current_seeds.items() if i not in ("zhang-yiming", "lei-jun")
+             and (employees[i]["name"], employees[i]["duty"], employees[i]["prompt"]) != seed]
+    check(not stale, f"没改过的默认数字员工换成当前的名字和文本{stale or ''}")
+    old_picture = [i for i in current_seeds if employees[i]["avatar"] != employees[i]["seed"].get("avatar")]
+    check(not old_picture, f"没换过头像的默认数字员工用当前版本的头像{old_picture or ''}")
+
+
+def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, current_seeds, log):
     """The upgrade of a release that has projects keeps what `write_projects` wrote."""
     say(f"  {tag} 的数据版本是 {old_version}，已经有项目")
     check(all(wrote.values()), f"旧版本写了：{'、'.join(wrote)}")
@@ -564,7 +585,8 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, stewa
     try:
         check_upgraded(meta, home, old_version, latest)
         kept = projects_kept()
-        for what, was in wrote.items():
+        check_defaults(current_seeds)
+        for what, was in renamed_since(wrote).items():
             check(kept[what] == was, f"{what}升级后不变" + ("" if kept[what] == was else f"：\n{was}\n{kept[what]}"))
         check_steward_projects(home, **steward)
     finally:
@@ -631,7 +653,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         old.stop()
     old_version = db_version(home)
     if projects:
-        return check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, log)
+        return check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, current_seeds, log)
     was = setup_names(before)
     teams = {t["name"]: t["id"] for t in before[was["teams"]]}
     insert_old_run(home, old_version, ws, ids, teams["e2e"])
@@ -668,7 +690,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         check(all("role" not in r for r in setup["employees"]), "数字员工不再带「定位」字段")
         for then in ("coordinator", "researcher", "implementer"):
             check(then not in employees, f"默认数字员工 {then} 现在是 {current_id(then)}")
-        for rid in ("zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun"):
+        for rid in ("zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun"):
             r = employees[rid]
             check((r["name"], r["duty"], r["prompt"]) == current_seeds[rid] and "seedUpdates" not in r,
                   f"没改过的默认数字员工 {rid} 换成当前的名字和文本" + ("" if old_seeds[rid] != current_seeds[rid] else "（这个版本的默认文本没变）"))

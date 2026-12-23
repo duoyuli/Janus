@@ -894,6 +894,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::runs::started_calls_name_their_server),
         ],
     },
+    Migration {
+        version: 143,
+        name: "默认的产品经理「张小龙」改为「马化腾」，id 从 zhang-xiaolong 变成 ma-huateng：预设、项目、值班、任务和对话、管家的派活、招聘顾问的建议、历史版本和头像都跟着换；名字还是「张小龙」的换名，用户改过的名字不变。新 id 已经被占用时留在原来的 id 上",
+        steps: &[Step::Defaults(steps::employees::xiaolong_becomes_ma_huateng)],
+    },
 ];
 
 /// The data version this build reads and writes.

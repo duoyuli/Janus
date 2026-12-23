@@ -1002,7 +1002,7 @@ mod tests {
     fn a_consolidation_is_told_the_runs_since_the_last() {
         let runs = vec![delivered("r1", "Add a mod function")];
         let said = |_: &str| {
-            let to = Some(SaidTo { name: "张小龙".into(), lead: false, subtask: Some("T2".into()) });
+            let to = Some(SaidTo { name: "马化腾".into(), lead: false, subtask: Some("T2".into()) });
             vec![
                 Said { who: Speaker::Person, to: None, text: "先给我看计划".into() },
                 Said { who: Speaker::Person, to: to.clone(), text: "别用 7878".into() },
@@ -1018,7 +1018,7 @@ mod tests {
         );
         assert!(
             p.contains(
-                "过程中：\n  · 用户说：先给我看计划\n  · 用户对 张小龙（子任务 T2）说：别用 7878\n  · 张小龙（子任务 T2）的成果里发现的问题：cargo test 失败"
+                "过程中：\n  · 用户说：先给我看计划\n  · 用户对 马化腾（子任务 T2）说：别用 7878\n  · 马化腾（子任务 T2）的成果里发现的问题：cargo test 失败"
             ),
             "{p}"
         );

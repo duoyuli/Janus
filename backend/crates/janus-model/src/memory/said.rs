@@ -36,7 +36,7 @@ pub struct SaidTo {
 }
 
 impl SaidTo {
-    /// Whom, in words: 「张小龙（子任务 T2）」, 「李雷（负责人）」, 「子任务 T2」.
+    /// Whom, in words: 「马化腾（子任务 T2）」, 「李雷（负责人）」, 「子任务 T2」.
     pub fn words(&self, lang: Lang) -> String {
         let name = &self.name;
         match (&self.subtask, name.is_empty()) {
@@ -95,15 +95,15 @@ mod tests {
         let to = |name: &str, lead: bool, subtask: Option<&str>| {
             Some(SaidTo { name: name.into(), lead, subtask: subtask.map(str::to_owned) })
         };
-        assert_eq!(said(Speaker::Person, to("张小龙", false, Some("T2"))), "用户对 张小龙（子任务 T2）说");
+        assert_eq!(said(Speaker::Person, to("马化腾", false, Some("T2"))), "用户对 马化腾（子任务 T2）说");
         assert_eq!(said(Speaker::Person, to("李雷", true, None)), "用户对 李雷（负责人）说");
         assert_eq!(said(Speaker::Person, to("", false, Some("T2"))), "用户对 子任务 T2 说");
         assert_eq!(said(Speaker::Person, None), "用户说");
         assert_eq!(said(Speaker::Rework, to("", false, Some("T1"))), "负责人要求 子任务 T1 返工");
         assert_eq!(said(Speaker::Issue, to("Bob", false, None)), "Bob 的成果里发现的问题");
-        assert_eq!(said(Speaker::Denied, to("张小龙", false, None)), "用户拒绝了 张小龙的请求");
-        assert_eq!(said(Speaker::Rework, to("张小龙", false, Some("T2"))), "负责人要求 张小龙（子任务 T2）返工");
-        assert_eq!(said(Speaker::Issue, to("张小龙", false, Some("T2"))), "张小龙（子任务 T2）的成果里发现的问题");
+        assert_eq!(said(Speaker::Denied, to("马化腾", false, None)), "用户拒绝了 马化腾的请求");
+        assert_eq!(said(Speaker::Rework, to("马化腾", false, Some("T2"))), "负责人要求 马化腾（子任务 T2）返工");
+        assert_eq!(said(Speaker::Issue, to("马化腾", false, Some("T2"))), "马化腾（子任务 T2）的成果里发现的问题");
         assert_eq!(
             (said(Speaker::Rework, None), said(Speaker::Issue, None)),
             ("负责人要求返工".into(), "发现的问题".into())

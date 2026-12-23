@@ -1,8 +1,8 @@
 //! Digital employees' data versions, called roles until data version 86: where a default came
 //! from (2), defaults added after the person's data was seeded (15, 26), the defaults' new ids
 //! (17), groups (25), who proposes digital employees (27), the general digital employee leaving the
-//! defaults (28, which undoes 6), the defaults named after people (32, 33), `role` becoming
-//! `employee` everywhere (86) and the fields named as the screens name them (96). Defaults are named as they were at each version and get today's
+//! defaults (28, which undoes 6), the defaults named after people (32, 33, and once more in 143),
+//! `role` becoming `employee` everywhere (86) and the fields named as the screens name them (96). Defaults are named as they were at each version and get today's
 //! text (`seed_once_named`).
 
 use crate::Given;
@@ -93,6 +93,9 @@ const NAMED_AFTER_PEOPLE: &[(&str, &str, &str, &str)] = &[
 /// they had, then the id they have now. The name and initials now are the default's own.
 const RENAMED_PEOPLE: &[(&str, &str, &str, &str)] = &[("zhang-ruimin", "张瑞敏", "瑞敏", "lei-jun")];
 
+/// The default employee that took another person's name in data version 143, in the same order.
+const XIAOLONG: (&str, &str, &str, &str) = ("zhang-xiaolong", "张小龙", "小龙", "ma-huateng");
+
 /// The default role that went by `id` at some data version: older migrations name roles as they
 /// were then, and get today's text. Today's, not the text shipped with that version, on purpose:
 /// the build keeps no older text, and a default the person has not changed is brought to today's
@@ -108,6 +111,7 @@ pub fn seed_once_named<'a>(defaults: &'a [EmployeeSeed], id: &str) -> Option<&'a
             .map(|(_, now)| *now)
             .or_else(|| NAMED_AFTER_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(_, now, ..)| *now))
             .or_else(|| RENAMED_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(.., now)| *now))
+            .or_else(|| (XIAOLONG.0 == id).then_some(XIAOLONG.3))
     };
     let mut now = id;
     while let Some(next) = next(now) {
@@ -567,3 +571,151 @@ pub const EMPLOYEE_TIDY: &str = "CREATE TABLE IF NOT EXISTS employee_tidy (
        chat TEXT NOT NULL,
        created_at INTEGER NOT NULL
      );";
+
+/// Data version 143: 张小龙 becomes 马化腾 (`XIAOLONG`), the way 张瑞敏 became 雷军 in version 33, on
+/// the data as it is laid out now. A default still carrying the old name takes the new one, in its
+/// versions too: an older version put back does not bring the old name along. A name the person
+/// chose stays. The new id reaches every place the employee is named: presets, projects and the ones
+/// being cloned, Loops, the records and what they were made for (their members' own ids are the
+/// record's and stay), the events that say who it was, the steward's dispatches, the recruiter's
+/// suggestions, the versions and the folder of the picture. One that is not the default, or whose new
+/// id is taken, is left as it is. What was said in a record keeps the name it was said under.
+pub fn xiaolong_becomes_ma_huateng(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
+    let (then, old_name, old_initials, now) = XIAOLONG;
+    let taken: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM configs WHERE kind = 'employee' AND id = ?1)
+             OR EXISTS (SELECT 1 FROM employee_revisions WHERE employee_id = ?1)",
+        [now],
+        |r| r.get(0),
+    )?;
+    let data: Option<String> = tx
+        .query_row("SELECT data FROM configs WHERE kind = 'employee' AND id = ?1", [then], |r| r.get(0))
+        .optional()?;
+    let Some(mut employee) = data.map(|d| serde_json::from_str::<Value>(&d)).transpose()? else { return Ok(0) };
+    let Some(today) = seed_once_named(given.defaults, now) else { return Ok(0) };
+    if taken || employee["seed"]["id"] != then {
+        return Ok(0);
+    }
+    let rename = |e: &mut Value| -> bool {
+        if e["name"] != old_name {
+            return false;
+        }
+        e["name"] = json!(today.file.name);
+        if e["initials"] == old_initials {
+            e["initials"] = json!(today.file.initials);
+        }
+        true
+    };
+    employee["id"] = json!(now);
+    employee["seed"]["id"] = json!(now);
+    rename(&mut employee);
+    tx.execute(
+        "UPDATE configs SET id = ?1, data = ?2 WHERE kind = 'employee' AND id = ?3",
+        rusqlite::params![now, employee.to_string(), then],
+    )?;
+    let mut changed = 1;
+    changed += edit_naming(tx, "employee_revisions", "data", ("employee_id = ?1", then), rename)?;
+    changed += tx.execute("UPDATE employee_revisions SET employee_id = ?1 WHERE employee_id = ?2", [now, then])?;
+
+    let quoted = format!("%\"{then}\"%");
+    let who = |v: &mut Value| names_employee(v, then, now);
+    for kind in ["preset", "project", "project_clone", "loop"] {
+        changed += edit_naming(tx, "configs", "data", ("kind = ?1", kind), who)?;
+    }
+    for table in ["runs", "solos"] {
+        changed += edit_naming(tx, table, "snapshot", ("snapshot LIKE ?1", &quoted), who)?;
+    }
+    // Kept as the service writes it, key for key: drafts are found by the whole text of it.
+    changed += tx.execute(
+        "UPDATE steward_dispatches SET who = replace(who, ?1, ?2) WHERE instr(who, ?1) > 0",
+        [format!("\"employee\":\"{then}\""), format!("\"employee\":\"{now}\"")],
+    )?;
+    changed += edit_naming(tx, "employee_tidy", "change", ("change LIKE ?1", &quoted), |change| {
+        let mut any = false;
+        for one in ["/merge/into", "/archive/who"] {
+            any |= change.pointer_mut(one).is_some_and(|id| same_id(id, then, now));
+        }
+        for from in change.pointer_mut("/merge/from").and_then(Value::as_array_mut).into_iter().flatten() {
+            any |= same_id(from, then, now);
+        }
+        any
+    })?;
+    let kinds: Vec<String> = tx
+        .prepare("SELECT DISTINCT type FROM events WHERE type = 'run.created' OR type LIKE 'loop.%' OR type LIKE 'employees.%'")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for kind in kinds {
+        changed += edit_naming(tx, "events", "data", ("type = ?1", &kind), |d| {
+            let mut any = names_employee(d, then, now);
+            for list in ["employees", "updated"] {
+                for e in d.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+                    // One proposed is there whole, with whom it changes; one made is `{id, name}`, or its id.
+                    if e.get_mut("changes").is_some_and(|id| same_id(id, then, now)) {
+                        rename(e);
+                        any = true;
+                    }
+                    any |= same_id(e, then, now) || e.get_mut("id").is_some_and(|id| same_id(id, then, now));
+                }
+            }
+            any
+        })?;
+    }
+    // The files last: a failure above leaves the picture where the database still says it is.
+    if let Some(home) = given.home {
+        let of = |id: &str| home.join("data/employees").join(id);
+        changed += super::runs::move_folder(&of(then), &of(now))?;
+    }
+    Ok(changed)
+}
+
+/// Edit the JSON in `column` of the rows of `table` that `at` picks (a condition on `?1`, and what
+/// that is); how many `f` changed. JSON that does not read is left alone.
+fn edit_naming(
+    tx: &rusqlite::Transaction,
+    table: &str,
+    column: &str,
+    at: (&str, &str),
+    f: impl Fn(&mut Value) -> bool,
+) -> Result<usize> {
+    let rows: Vec<(i64, String)> = tx
+        .prepare(&format!("SELECT rowid, {column} FROM {table} WHERE {} AND {column} IS NOT NULL", at.0))?
+        .query_map([at.1], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (rowid, data) in rows {
+        let Ok(mut v) = serde_json::from_str::<Value>(&data) else { continue };
+        if f(&mut v) {
+            tx.execute(
+                &format!("UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"),
+                rusqlite::params![v.to_string(), rowid],
+            )?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// Give the id `v` the new one when it is `then`; whether it was.
+fn same_id(v: &mut Value, then: &str, now: &str) -> bool {
+    let same = v == then;
+    if same {
+        *v = json!(now);
+    }
+    same
+}
+
+/// Everywhere in `v` an `employee` is named by `then`, on its own or as the `id` of `{id, name}`,
+/// name it by `now`; whether any was.
+fn names_employee(v: &mut Value, then: &str, now: &str) -> bool {
+    match v {
+        Value::Array(list) => list.iter_mut().fold(false, |any, v| names_employee(v, then, now) | any),
+        Value::Object(o) => o.iter_mut().fold(false, |any, (k, v)| {
+            any | match v {
+                Value::String(_) if k == "employee" => same_id(v, then, now),
+                Value::Object(e) if k == "employee" => e.get_mut("id").is_some_and(|id| same_id(id, then, now)),
+                v => names_employee(v, then, now),
+            }
+        }),
+        _ => false,
+    }
+}

@@ -12,11 +12,7 @@
 pub const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     ("zhang-yiming", include_str!("../employees/zhang-yiming.md"), include_bytes!("../employees/zhang-yiming.png")),
     ("li-yanhong", include_str!("../employees/li-yanhong.md"), include_bytes!("../employees/li-yanhong.png")),
-    (
-        "zhang-xiaolong",
-        include_str!("../employees/zhang-xiaolong.md"),
-        include_bytes!("../employees/zhang-xiaolong.png"),
-    ),
+    ("ma-huateng", include_str!("../employees/ma-huateng.md"), include_bytes!("../employees/ma-huateng.png")),
     ("qiu-bojun", include_str!("../employees/qiu-bojun.md"), include_bytes!("../employees/qiu-bojun.png")),
     ("lei-jun", include_str!("../employees/lei-jun.md"), include_bytes!("../employees/lei-jun.png")),
     ("friend", include_str!("../employees/friend.md"), include_bytes!("../employees/friend.png")),

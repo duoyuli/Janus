@@ -13,9 +13,9 @@ use janus_steward::store::projects::DispatchTarget;
 use janus_steward::store::wiki::WikiDb;
 use janus_steward::store::wiki::{NotedBy, Sent};
 
-/// A delivered goal run of project `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
+/// A delivered goal run of project `ws` whose members are 李雷 (the lead, `lead`) and 马化腾 (`m1`),
 /// in which checks failed at length, then the person said things to both and turned down a
-/// request of 张小龙's.
+/// request of 马化腾's.
 fn delivered_with_words(h: &Harness, id: &str) {
     let member = |key: &str, name: &str| {
         let employee = h.app.library.employee(key).unwrap();
@@ -25,7 +25,7 @@ fn delivered_with_words(h: &Harness, id: &str) {
         m
     };
     let config =
-        json!({ "project": { "id": "ws", "name": "ws" }, "members": [member("lead", "李雷"), member("m1", "张小龙")] });
+        json!({ "project": { "id": "ws", "name": "ws" }, "members": [member("lead", "李雷"), member("m1", "马化腾")] });
     h.app.k.db.insert_record(id, RecordKind::Goal, "改版首页", "/tmp", &config, now_ms() - 1000).unwrap();
     h.app.sessions.record(id, ev(EventKind::RunDelivered, Actor::Janus, "交付")).unwrap();
     h.app.k.db.set_run_status(id, RecordStatus::Delivered).unwrap();
@@ -83,7 +83,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
         json!({ "name": "招聘顾问", "agent": "fake", "proposeEmployees": true }),
     );
     h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
-    for (id, name) in [("lead", "李雷"), ("m1", "张小龙")] {
+    for (id, name) in [("lead", "李雷"), ("m1", "马化腾")] {
         let mut e = h.app.k.db.get_config(ConfigKind::Employee, id).unwrap().unwrap();
         e["name"] = json!(name);
         h.app.k.db.put_config(ConfigKind::Employee, id, &e, now_ms()).unwrap();
@@ -103,8 +103,8 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     for said in [
         "1.［偏好］先给计划再动手：用户的要求\n   动手之前先列计划，等用户确认。",
         "2.［做法］怎么跑测试：跑测试之前先装依赖",
-        "这个项目的数字员工：李雷（负责人）、张小龙",
-        "\n- 任务 r-done「改版首页」\n  · 用户对 李雷（负责人）说：先给我看计划\n  · 用户对 张小龙（子任务 T2）说：别用 7878 端口\n  · 用户拒绝了 张小龙（子任务 T2）的请求：rm -rf build",
+        "这个项目的数字员工：李雷（负责人）、马化腾",
+        "\n- 任务 r-done「改版首页」\n  · 用户对 李雷（负责人）说：先给我看计划\n  · 用户对 马化腾（子任务 T2）说：别用 7878 端口\n  · 用户拒绝了 马化腾（子任务 T2）的请求：rm -rf build",
         "由用户确认后再保存",
     ] {
         assert!(detail.contains(said), "{said} in {detail}");

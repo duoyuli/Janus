@@ -28,7 +28,7 @@ def setup(ctx, c):
 
     setup_ = ctx.api("GET", "/api/setup")
     seeded = {r["id"] for r in setup_["employees"]}
-    c({"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"} <= seeded
+    c({"zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter"} <= seeded
       and "generalist" not in seeded,
       "首次启动写入 7 个默认数字员工：产品研发组的负责人和 4 个专职角色，对话组的「老友」和「招聘顾问」；没有通用数字员工")
     default_groups = {r["group"] for r in setup_["employees"] if r.get("seed")}
@@ -333,7 +333,7 @@ def setup_editors(ctx, c):
     # Digital employees' pictures: the default ones come with theirs; one of your own, cropped
     # and scaled by the service, replaces it. Whoever is made without one is given a default face,
     # and can have another.
-    defaults = {"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"}
+    defaults = {"zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter"}
     st = ctx.app.until(lambda s: defaults <= set(s.get("avatars") or {}), "应用读到默认数字员工的头像", "reload")
     c(all(st["avatars"][r] == 256 for r in defaults), f"应用：7 位默认数字员工都带着 256 像素的头像（{st['avatars']}）")
     code, _ = ctx.api_error("PUT", "/api/employees/qiu-bojun/avatar", {"data": base64.b64encode(b"GIF89a not a png").decode()})
