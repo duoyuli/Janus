@@ -208,7 +208,7 @@ fn a_stream_message_is_read_by_its_event_and_data() {
 fn the_guide_names_the_kinds_from_their_profiles() {
     let zh = guide(Lang::Zh);
     assert!(
-        zh.contains("只有 Codex、Claude Code、OpenCode 和 Grok 能当（`canLead`），Pi 和 Antigravity 只做协作者"),
+        zh.contains("只有 Codex、Claude Code、OpenCode 和 Grok 能当（`canLead`），Pi 和 Antigravity 可以做协作者"),
         "{zh}"
     );
     assert!(zh.contains("Agent（Codex、Claude Code、Pi、OpenCode、Antigravity 或 Grok）"));

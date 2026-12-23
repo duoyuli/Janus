@@ -432,8 +432,8 @@ pub fn employee_draft(draft: &Value, agents: &[AgentView], employees: &[impl AsR
                 lang.pick("用 /goal 推进目标，需要时编排协作者", "Use /goal to pursue the goal and coordinate collaborators as needed")
             }
             Some(_) => lang.pick(
-                "这个 Agent 不支持 /goal，不能担任负责人，只做协作者和对话",
-                "This Agent has no /goal, so it can't lead; it works as a collaborator and in chats",
+                "这个 Agent 不支持 /goal，不能担任负责人，可以做协作者、对话和值班",
+                "This Agent has no /goal, so it can't lead; it works as a collaborator, in chats and on Loops",
             ),
             None => lang.pick("绑定 Agent 后才能担任负责人", "Bind an Agent before this employee can lead"),
         },

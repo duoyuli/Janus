@@ -1010,7 +1010,8 @@
 "在设置里打开" = "Open in Settings";
 "这一批数字员工已经处理过，或者被新的一批替换了" = "These digital employees were already handled, or a newer proposal replaced them";
 "找不到这位数字员工，可能已经删除" = "This digital employee can't be found; it may have been deleted";
-"Pi 不能担任负责人，只做协作者和对话。它没有权限模式：命令和改文件都不经批准。" = "Pi can't lead; it works as a collaborator and in chats. It has no permission modes: it runs commands and changes files without asking.";
+"Antigravity 不能担任负责人，可以做协作者、对话和值班。" = "Antigravity can't lead; it works as a collaborator, in chats and on Loops.";
+"Pi 不能担任负责人，可以做协作者、对话和值班。它没有权限模式：命令和改文件都不经批准。" = "Pi can't lead; it works as a collaborator, in chats and on Loops. It has no permission modes: it runs commands and changes files without asking.";
 "复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。" = "Copies Pi's logins, custom models and default model, without extensions or skills.";
 "模型厂商的 API，或兼容的网关。Pi 启动时从这个地址拉取模型列表。" = "A model provider's API, or a compatible gateway. Pi reads its model list from this address when it starts.";
 "接口格式" = "API Format";

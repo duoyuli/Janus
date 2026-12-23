@@ -46,7 +46,7 @@ pub(super) static PROFILE: Profile = Profile {
         color: "#4c4f9e",
         init: "PI",
         cmd: None,
-        note: Some("Pi 不能担任负责人，只做协作者和对话。它没有权限模式：命令和改文件都不经批准。"),
+        note: Some("Pi 不能担任负责人，可以做协作者、对话和值班。它没有权限模式：命令和改文件都不经批准。"),
         auths: &[
             Auth::import("复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。"),
             // Like Codex's: an endpoint and a key. Janus's extension asks the endpoint for its

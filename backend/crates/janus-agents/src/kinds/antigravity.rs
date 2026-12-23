@@ -47,7 +47,7 @@ pub(super) static PROFILE: Profile = Profile {
         color: "#1a73e8",
         init: "AG",
         cmd: None,
-        note: Some("Antigravity 不能担任负责人，只做协作者和对话。"),
+        note: Some("Antigravity 不能担任负责人，可以做协作者、对话和值班。"),
         auths: &[
             // Its Google sign-in is in the login keychain, which every agent's home reaches:
             // all Antigravity agents use the account signed in on this Mac.

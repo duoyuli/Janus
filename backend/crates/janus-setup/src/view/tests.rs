@@ -166,12 +166,12 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
         (chosen["permissions"][0]["value"].as_str(), chosen["others"][0]["value"].as_bool()),
         (Some("agent"), Some(true))
     );
-    // Pi has no /goal: bound to it, the employee only collaborates and chats.
+    // Pi has no /goal: bound to it, the employee collaborates, chats and watches.
     let pi = [view("pi", "pi", json!({ "controls": [] }))];
     let on_pi = employee_draft(&json!({ "agent": "pi" }), &pi, NOBODY, Zh);
     assert_eq!(
         (on_pi["canLead"].as_bool(), on_pi["leadNote"].as_str()),
-        (Some(false), Some("这个 Agent 不支持 /goal，不能担任负责人，只做协作者和对话"))
+        (Some(false), Some("这个 Agent 不支持 /goal，不能担任负责人，可以做协作者、对话和值班"))
     );
     let unbound = employee_draft(&json!({ "agent": "" }), &agents, NOBODY, Zh);
     assert_eq!(

@@ -49,7 +49,7 @@ janus steward test
 - `agent add` and `agent set` check the agent after saving and wait for the result; a failed check exits 1. `agent set` keeps what it is not given, saved credentials included.
 - `--env-stdin` reads environment lines from stdin, one `KEY=value` each; `agent set` replaces only the variables given. Claude Code's custom API (`--auth apikey`) takes its address, token and model this way; the template is in `kinds`.
 - `employee bind`: a new agent clears the model, effort and permissions chosen for the old one. The choices are that agent's `models`, `efforts` and `permissions` in `status`, there once it passed its check; `efforts` are the default model's, and `effortsByModel` gives each model's own when they differ. `--permission` is for an agent with one permission control; with more, use `--control ID=VALUE`.
-- Leads: only {leads} can lead (`canLead`); {others} work as collaborators and in chats. At least one digital employee needs an agent and `--lead`.
+- Leads: only {leads} can lead (`canLead`); {others} work as collaborators, in chats and on Loops. At least one digital employee needs an agent and `--lead`.
 - The Steward: after `steward set`, try it with `steward test`. Only the person can give the privacy consent, on the Steward page of the app.
 
 ## Rules
