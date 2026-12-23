@@ -67,7 +67,7 @@ def steward(s):
     t["steward"]["talk"] = [(a["ask"], [("add_follow_up", {"text": a["follow_up"], "due": friday(), "project": PROJECT})], a["reply"])]
     steward_setup(s.api, t, s.lines)
     s.api("POST", "/api/steward/messages", {"text": a["ask"]}, 120)
-    return wait(lambda: next(iter(s.api("GET", "/api/steward")["followUps"]["open"]), None), "管家记下的跟进", 60)
+    return wait(lambda: next(iter(s.api("GET", f"/api/steward?lang={s.lang}")["followUps"]["open"]), None), "管家记下的跟进", 60)
 
 
 def frame(app, name, *pages):
