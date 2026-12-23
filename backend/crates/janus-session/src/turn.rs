@@ -278,7 +278,7 @@ impl Sessions {
             }
         }
         self.flush_said(h, conn, s, ctx);
-        if let Some(u) = crate::acp::updates::prompt_usage(&res) {
+        if let Some(u) = crate::acp::updates::prompt_usage(conn.kind, &res) {
             self.show(h, u, ctx);
         }
         if let Some(why) = crate::acp::updates::stopped_short(&res) {

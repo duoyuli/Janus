@@ -93,6 +93,7 @@ pub(super) static PROFILE: Profile = Profile {
     }),
     plan_call: None,
     retrying: Some(retrying),
+    turn_usage: None,
     account_notice: None,
     instructions: InstructionChannel::Developer,
     launch_opening: None,

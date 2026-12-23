@@ -166,5 +166,21 @@
       "runTotal": 1700, "completeness": "完整",
       "subtasks": { "T1": 1000, "T2": 700 }, "attempts": { "T1#1": "失败", "T1#2": "成功", "T2#1": "成功" }
     }
+  },
+  {
+    "name": "each turn's own cost and tokens are added, as Grok reports them",
+    "events": [
+      { "seq": 1, "ts": 0, "type": "run.created", "actor": "user", "data": { "goal": "g" } },
+      { "seq": 2, "ts": 1000, "type": "attempt.started", "actor": "janus", "to": "m1", "subtask": "T1", "attempt": 1, "data": { "session": "s1" } },
+      { "seq": 3, "ts": 2000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "inputTokens": 200, "outputTokens": 100, "cachedReadTokens": 700, "totalTokens": 1000, "models": [{ "model": "grok-4.7", "inputTokens": 200, "outputTokens": 100, "cachedReadTokens": 700, "totalTokens": 1000 }], "turnCost": { "amount": 0.5, "currency": "USD" } } },
+      { "seq": 4, "ts": 3000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 400, "turnCost": { "amount": 0.25, "currency": "USD" } } },
+      { "seq": 5, "ts": 4000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 600 } },
+      { "seq": 6, "ts": 5000, "type": "session.usage", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "totalTokens": 500, "turnCost": { "amount": 0.5, "currency": "USD" } } },
+      { "seq": 7, "ts": 6000, "type": "subtask.succeeded", "actor": "m1", "subtask": "T1", "attempt": 1, "data": { "summary": "done" } }
+    ],
+    "expect": {
+      "runTotal": 2500, "completeness": "完整", "subtasks": { "T1": 2500 }, "subtaskUsd": { "T1": 1.25 },
+      "attemptUsd": { "T1#1": 1.25 }, "windowUsd": [2500, 6000, 0.75], "attempts": { "T1#1": "成功" }
+    }
   }
 ]

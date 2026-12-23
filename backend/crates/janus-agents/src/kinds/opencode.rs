@@ -84,6 +84,7 @@ pub(super) static PROFILE: Profile = Profile {
     }),
     plan_call: None,
     retrying: None,
+    turn_usage: None,
     account_notice: None,
     instructions: InstructionChannel::System,
     // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch

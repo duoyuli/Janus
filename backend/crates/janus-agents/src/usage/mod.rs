@@ -15,8 +15,9 @@
 //!   consumption: only the latest value, the peak and the ratio are kept, never added to tokens.
 //! - **Cost** is a running total per session (`usage_update`'s `cost`): the latest reading counts.
 //!   A reading below the previous one is a reset (`/clear`), so what was reached before it is kept;
-//!   a zero after a positive reading is a crashed result and is ignored. Currencies never mix and
-//!   nothing is estimated from tokens.
+//!   a zero after a positive reading is a crashed result and is ignored. Grok gives each turn's
+//!   own cost instead (`turnCost`), which is added up. Currencies never mix and nothing is
+//!   estimated from tokens.
 //! - **Missing stays `None`** and is written 「未上报」 / 「部分上报」, never 0.
 //! - **Time** is wall-clock; waiting for a person is kept apart as `wait_ms`.
 //! - The ledger is a pure function of the events, so a full read, a replay prefix, a restart and a
@@ -325,15 +326,22 @@ impl SessionReadings {
                 None
             }
             EventKind::SessionUsage => {
+                let currency = |cost: &Value| {
+                    let name = cost["currency"].as_str().unwrap_or("");
+                    if name.eq_ignore_ascii_case("USD") { "USD".to_string() } else { name.to_string() }
+                };
+                // One turn's own cost is an increment already.
+                if let Some(amount) = d["turnCost"]["amount"].as_f64() {
+                    return Some((currency(&d["turnCost"]), amount));
+                }
                 let amount = d["cost"]["amount"].as_f64()?;
-                let name = d["cost"]["currency"].as_str().unwrap_or("");
-                let currency = if name.eq_ignore_ascii_case("USD") { "USD" } else { name };
+                let currency = currency(&d["cost"]);
                 let session = match self.sid(e, actor) {
                     Some(id) => CostSession::Native(id.into()),
                     None => CostSession::Attempt(e.subtask.clone(), e.attempt),
                 };
-                let previous = self.previous.entry((actor.into(), session, currency.into())).or_default();
-                Some((currency.into(), rise(previous, amount)))
+                let previous = self.previous.entry((actor.into(), session, currency.clone())).or_default();
+                Some((currency, rise(previous, amount)))
             }
             _ => None,
         }

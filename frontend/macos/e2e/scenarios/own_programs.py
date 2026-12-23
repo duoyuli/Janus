@@ -96,6 +96,11 @@ def own_programs(ctx, c):
     c("submit T1 taken" in calls, "Grok 协作者用看板的 submit 交回结果")
     run.finish("Grok 负责人交付了")
     c(run.has("goal.status", text="目标已完成"), "Grok 的目标完成经它自己的通知报告")
+    used = ctx.api("GET", f"/api/runs/{run.id}/usage")["run"]
+    turns, rest = divmod(used["tokens"]["total"], 28698)
+    cost = used["cost"]["lines"]
+    c(turns >= 2 and rest == 0 and len(cost) == 1 and cost[0]["currency"] == "USD" and abs(cost[0]["amount"] - turns * 0.01128664) < 1e-9,
+      f"Grok 每轮的 token 和费用各计一次（{turns} 轮，{cost}）")
 
     antigravity(ctx, c)
     codex_retries(ctx, c)

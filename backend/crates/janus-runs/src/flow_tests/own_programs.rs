@@ -83,5 +83,15 @@ async fn a_grok_lead_reports_its_goal_in_its_own_notification() {
     wait_delivered(&h.runs, &run).await;
     let calls = h.calls();
     assert!(calls.contains("grok rules ok") && calls.contains("goal 测试"), "{calls}");
+    // A turn's usage counts once, though Grok says it twice: the turn's sum, with what it cost.
+    let turns: Vec<Value> = events(&h.runs, &run)
+        .into_iter()
+        .filter(|e| e.kind.as_str() == "session.usage")
+        .map(|e| e.data.unwrap())
+        .collect();
+    assert_eq!(turns.len(), 1, "{turns:?}");
+    assert_eq!((&turns[0]["totalTokens"], &turns[0]["cachedReadTokens"]), (&json!(28698), &json!(16384)));
+    assert_eq!(turns[0]["models"][0]["model"], "grok-4.7");
+    assert_eq!(turns[0]["turnCost"], json!({ "amount": 0.01128664, "currency": "USD" }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

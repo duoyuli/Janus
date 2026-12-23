@@ -5,6 +5,7 @@
 //! `orchestrator::on_update` only calls in here.
 
 use crate::watch::CallsOut;
+use janus_agents::kinds::AgentKind;
 use janus_base::wire_enum;
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
@@ -198,10 +199,14 @@ pub fn commands(u: &Value) -> Option<Shown> {
 /// work of this prompt alone (the Claude Code and Codex runtimes start it again at every prompt),
 /// so the usage ledger adds the turns of a session up. `_meta.quota.model_usage`, which both
 /// runtimes send in the same shape, also counts subagents and compaction that `usage` leaves out;
-/// its rows are kept per model as `models` and the ledger prefers them
+/// its rows are kept per model as `models` and the ledger prefers them. Grok says it in a place and
+/// shape of its own (`Profile::turn_usage`)
 /// (docs/interfaces/20261213-usage.md#usage_accounting).
 // @project-doc docs/interfaces/20261213-usage.md#usage_accounting
-pub(crate) fn prompt_usage(res: &Value) -> Option<Shown> {
+pub(crate) fn prompt_usage(kind: AgentKind, res: &Value) -> Option<Shown> {
+    if let Some(read) = kind.profile().turn_usage {
+        return Some((EventKind::SessionUsage, String::new(), read(res)?));
+    }
     let usage = res.get("usage").filter(|u| u.is_object());
     let models: Vec<Value> = res
         .pointer("/_meta/quota/model_usage")
@@ -478,13 +483,16 @@ mod tests {
 
     #[test]
     fn prompt_usage_keeps_every_count_and_the_quota_by_model() {
-        assert!(prompt_usage(&json!({ "stopReason": "end_turn" })).is_none());
+        assert!(prompt_usage(AgentKind::Claude, &json!({ "stopReason": "end_turn" })).is_none());
         assert!(
-            prompt_usage(&json!({ "stopReason": "end_turn", "usage": null })).is_none(),
+            prompt_usage(AgentKind::Claude, &json!({ "stopReason": "end_turn", "usage": null })).is_none(),
             "Codex sends null when it has no count"
         );
-        let (kind, _, data) =
-            prompt_usage(&json!({ "usage": { "inputTokens": 10, "outputTokens": 2, "totalTokens": 12 } })).unwrap();
+        let (kind, _, data) = prompt_usage(
+            AgentKind::Claude,
+            &json!({ "usage": { "inputTokens": 10, "outputTokens": 2, "totalTokens": 12 } }),
+        )
+        .unwrap();
         assert_eq!(kind.as_str(), "session.usage");
         assert_eq!(
             (data["totalTokens"].as_i64(), data["cachedWriteTokens"].is_null()),
@@ -504,7 +512,7 @@ mod tests {
                 ]
             } }
         });
-        let (_, _, data) = prompt_usage(&claude).unwrap();
+        let (_, _, data) = prompt_usage(AgentKind::Claude, &claude).unwrap();
         assert_eq!((data["cachedReadTokens"].as_i64(), data["cachedWriteTokens"].as_i64()), (Some(5000), Some(100)));
         assert_eq!(data["models"].as_array().unwrap().len(), 2);
         assert_eq!(
@@ -520,7 +528,7 @@ mod tests {
         let codex = json!({ "usage": null, "_meta": { "quota": { "token_count": null, "model_usage": [
             { "model": "gpt-5", "token_count": { "totalTokens": 3000, "inputTokens": 500, "cachedInputTokens": 2000, "cacheWriteInputTokens": 0, "outputTokens": 500, "reasoningOutputTokens": 200 } }
         ] } } });
-        let (_, _, data) = prompt_usage(&codex).unwrap();
+        let (_, _, data) = prompt_usage(AgentKind::Claude, &codex).unwrap();
         assert!(data["totalTokens"].is_null());
         assert_eq!(
             (data["models"][0]["thoughtTokens"].as_i64(), data["models"][0]["cachedWriteTokens"].as_i64()),

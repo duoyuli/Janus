@@ -231,7 +231,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方运行组件给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组。Agent 什么时候发都记：一轮中、两轮之间（对话等用户的消息时，例如 Claude Code 在会话打开后、找到新 Skill 时发）和 `session/load` 之后（`Sessions::record_commands`）；和这个会话上一次记录的相同时不记录，这份记录按会话保存，新会话从头记 |
 | `current_mode_update` | `session.control` | Agent 自己切换了模式。报来的模式和会话当前的模式相同时不记录：Claude Code 每轮开头都报一次当前模式，包括 Janus 打开会话时设好的那个，有时连报两次。当前的模式按这个会话记录过的事件推出（`agents::session_options::ModeTrack`）：会话打开时那条 `session.controls` 里类别为 `mode` 的选项的值，再加上之后每次成功的切换，包括用户切的和 Agent 真切的；之后的 `session.controls`（Agent 的 `config_option_update`、换模型时一并变了模式）只改当前值，不算会话里说过，紧跟着报来的这个模式照常记录。恢复的会话没有返回选项时，沿用事件里记下的模式。用户切到同一个模式照常记录。这项检查之前存下的重复记录按同一规则推断，会话视图不显示，数据不改 |
 | `config_option_update` | `session.controls` | 选项变了，记录整份新的选项 |
-| `usage_update`；`session/prompt` 返回的 `usage` 和 `_meta.quota.model_usage` | `session.usage` | 上下文快照（`used`、`size`、可选 `cost`）；一轮的 token（`inputTokens`、`outputTokens`、`totalTokens`、`cachedReadTokens`、`cachedWriteTokens`、`thoughtTokens`）和按模型的 `models` |
+| `usage_update`；`session/prompt` 返回的 `usage` 和 `_meta.quota.model_usage`（Grok 是 `_meta.usage`） | `session.usage` | 上下文快照（`used`、`size`、可选 `cost`）；一轮的 token（`inputTokens`、`outputTokens`、`totalTokens`、`cachedReadTokens`、`cachedWriteTokens`、`thoughtTokens`）和按模型的 `models`，Grok 另有这一轮的费用 `turnCost` |
 | `notice` | `session.notice` | Agent 给用户的提示（例如某个集成用不了、退回了默认配置）：`data.severity`（`info` / `warning` / `error`，未知的值原样保存）、`data.title`、可选的 `data.description`。会话里显示为一行旁注，`warning` 用橙色、`error` 用红色，其余是灰色；不放进发给 Agent 的任何内容。一轮进行中到达的才记；会话空闲、等下一条消息时到达的不记 |
 | `session_info_update` 的 `_meta.codex.error`（只有 Codex） | `session.retrying` | 模型请求失败、Agent 自己在重试，见[正在重试](#retrying) |
 | `session/prompt` 返回的 `stopReason` 是 `max_tokens`、`max_turn_requests` 或 `refusal` | `turn.stopped` | 这一轮没做完就停了，`data.reason` 是原因（`StopReason`）；会话里由 Run 视图按读者的语言写一行旁注，带下一步建议：回复停在半截可以让它接着写，步数到了上限可以让它接着做，拒绝了可以换个说法或新开会话。`end_turn` 和 `cancelled` 不记 |
@@ -262,6 +262,7 @@ Google 要求验证账号时，`agy` 不报错：这一轮只回复一句「⚠ 
 - `usage_update`：`used` 是此刻在上下文里的 token，`size` 是上下文窗口大小，`cost` 带 `amount` 和 `currency`，是会话的累计费用，但不是所有运行组件都发。快照按更新原样记录，不去重。
 - `session/prompt` 返回的 `usage`：这一轮提示自己的 token。ACP v1 的 `Usage` 注释写「across session」，与 `PromptResponse` 的「Token usage for this turn」矛盾；v2 改为「the completed work」，Claude Code 和 Codex 运行组件也都按每轮实现（Claude Code 在每轮开始清零，Codex 取这一轮前后的会话总量之差）。
 - 返回值的 `_meta.quota.model_usage`：Claude Code 和 Codex 运行组件按模型给出这一轮的计数（`token_count` 里缓存读取叫 `cachedInputTokens`，缓存写入叫 `cachedWriteTokens` 或 `cacheWriteInputTokens`，推理叫 `reasoningOutputTokens`）。Claude Code 的 `usage` 只算主循环，`model_usage` 还算子 Agent 和压缩，所以 Janus 把它按 ACP 的字段名记为 `models`，账本优先用它（`acp_view::prompt_usage`）。
+- Grok 的返回没有 `usage` 和 `_meta.quota`，这一轮的用量和费用在 `_meta.usage`，见[用量口径](20261213-usage.md#usage_accounting)。
 - 缺的字段写 `null`，不写 0。
 - `session/prompt` 返回的 token 只在这一轮正常返回时才有：进行中的一轮看不到，崩溃、超时或被杀掉的一轮永远没有。所以 Janus 还读 Agent 自己的会话记录（`agent_records`），找到记录的会话只按记录计 token，返回值里的 token 照常记下但不再计入，见[用量口径](20261213-usage.md#usage_accounting)。
 

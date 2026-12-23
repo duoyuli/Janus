@@ -146,6 +146,12 @@ OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("
 # Started as Grok (its GROK_HOME set): its opening is `_meta.rules` and `_meta.pluginDirs`, and it reports its goal in
 # its own notification (docs/interfaces/20261031-acp_integration.md#goal_status).
 GROK = bool(os.environ.get("GROK_HOME"))
+# The usage Grok 1.0.116 ended a turn of two model calls with: `usage` is the turn's sum, what stands beside it the
+# last call's. Every turn of the stand-in ends with it, and with the notification that repeats it (`grok_turn_over`).
+GROK_COUNTS = {"inputTokens": 28604, "outputTokens": 94, "totalTokens": 28698, "cachedReadTokens": 16384,
+               "cacheCreationTokens": 0, "reasoningTokens": 62, "modelCalls": 2, "apiDurationMs": 4571,
+               "costUsdTicks": 112866400}
+GROK_USAGE = dict(GROK_COUNTS, modelUsage={"grok-4.7-build": GROK_COUNTS}, numTurns=2)
 # Which account this agent runs on, for the ones a `quota-<account>` file says have nothing left.
 ACCOUNT = os.environ.get("FAKE_ACCOUNT", "fake")
 
@@ -1403,6 +1409,14 @@ def grok_goal(sid, objective, status):
         "sessionUpdate": "goal_updated", "goal_id": "g1", "objective": objective, "status": status}}})
 
 
+def grok_turn_over(sid, res):
+    """The response `res` as Grok ends a turn: its usage in `_meta`, sent once more in a notification before."""
+    send({"jsonrpc": "2.0", "method": "_x.ai/session_notification", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "turn_completed", "stop_reason": res.get("stopReason"), "usage": GROK_USAGE}}})
+    return dict(res, _meta={"modelId": "grok-4.7", "inputTokens": 14350, "outputTokens": 32, "totalTokens": 14382,
+                            "cachedReadTokens": 14208, "usage": GROK_USAGE})
+
+
 def as_kind(params):
     """The session as its kind has it, in Claude Code's shape for the rest of the script: Pi's opening (`as_pi`) and
     OpenCode's came with the launch, Antigravity's system layer is under `_meta.antigravity`, Grok's is `_meta.rules`
@@ -1594,6 +1608,8 @@ for line in STDIN:
             res = prompt(msg)
             if res is None:
                 continue
+            if GROK:
+                res = grok_turn_over(msg["params"]["sessionId"], res)
         else:
             res = {}
         if PI is not None and method == "session/new":

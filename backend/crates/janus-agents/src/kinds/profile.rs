@@ -83,6 +83,10 @@ pub struct Profile {
     /// it.
     // @project-doc docs/interfaces/20261031-acp_integration.md#retrying
     pub retrying: Option<fn(&Value) -> Option<Retrying>>,
+    /// What a `session/prompt` response says of its turn's usage, for one that says it apart from ACP's
+    /// `usage`: the data of a `session.usage` event.
+    // @project-doc docs/interfaces/20261213-usage.md#usage_accounting
+    pub turn_usage: Option<fn(&Value) -> Option<Value>>,
     /// Whether all an agent said in a turn is its notice that the account has to be verified first, for
     /// one that ends such a turn as if it had answered.
     // @project-doc docs/interfaces/20261031-acp_integration.md#account_notice

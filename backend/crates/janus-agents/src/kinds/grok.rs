@@ -12,6 +12,7 @@ use super::{
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::local_config::rewrite;
 use crate::runtimes::{Packed, RuntimeDef, Source};
+use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -88,6 +89,7 @@ pub(super) static PROFILE: Profile = Profile {
     }),
     plan_call: None,
     retrying: None,
+    turn_usage: Some(turn_usage),
     account_notice: None,
     instructions: InstructionChannel::System,
     launch_opening: None,
@@ -104,6 +106,51 @@ pub(super) static PROFILE: Profile = Profile {
     records: None,
     session_dirs: &[],
 };
+
+/// xAI counts a cost in ticks, ten billion to the US dollar (`costUsdTicks` in Grok's own session guide).
+const TICKS_PER_USD: f64 = 1e10;
+
+/// `_meta.usage` of a `session/prompt` response: the turn's sum over all its model calls, by model in
+/// `modelUsage`. The counts beside it in `_meta` are only the last call's; its `turn_completed`
+/// notification repeats these. Grok's input includes what was read from and written to the cache, which
+/// Janus counts apart. A cost that Grok says is not all of it is none.
+fn turn_usage(res: &Value) -> Option<Value> {
+    let meta = &res["_meta"];
+    let usage = Some(&meta["usage"]).filter(|u| u.is_object())?;
+    let mut data = tokens(usage).write();
+    let rows: Vec<(&String, &Value)> = usage["modelUsage"].as_object().into_iter().flatten().collect();
+    // Alone, the model goes by the name it is picked by (`grok-4.7`), not that of its build.
+    let picked = meta["modelId"].as_str().filter(|m| rows.len() == 1 && !m.is_empty());
+    let models: Vec<Value> = rows
+        .into_iter()
+        .map(|(name, row)| {
+            let mut counts = tokens(row).write();
+            counts["model"] = json!(picked.unwrap_or(name));
+            counts
+        })
+        .collect();
+    if !models.is_empty() {
+        data["models"] = json!(models);
+    }
+    let partial = usage["costIsPartial"] == true || usage["usageIsIncomplete"] == true;
+    if let Some(ticks) = usage["costUsdTicks"].as_f64().filter(|_| !partial) {
+        data["turnCost"] = json!({ "amount": ticks / TICKS_PER_USD, "currency": "USD" });
+    }
+    Some(data)
+}
+
+fn tokens(c: &Value) -> Tokens {
+    let n = |k: &str| c[k].as_i64();
+    let (read, written) = (n("cachedReadTokens"), n("cacheCreationTokens"));
+    Tokens {
+        input: n("inputTokens").map(|i| (i - read.unwrap_or(0) - written.unwrap_or(0)).max(0)),
+        output: n("outputTokens"),
+        total: n("totalTokens"),
+        cached_read: read,
+        cached_write: written,
+        thought: n("reasoningTokens"),
+    }
+}
 
 impl Driver for Grok {
     fn sign_in_env(&self, _agent: &Agent, _secret: &dyn Fn(&str) -> String) -> Vec<(&'static str, String)> {
@@ -174,6 +221,45 @@ const GROK_KEEP: &[&str] = &["models", "model"];
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A turn of Grok 1.0.116: the sum over its model calls, not the last call's counts beside it; cached
+    /// input apart from the rest; ticks as dollars, and no cost when it is not all of it.
+    #[test]
+    fn a_turns_usage_is_the_sum_with_its_cost() {
+        let counts = json!({
+            "inputTokens": 28604, "outputTokens": 94, "totalTokens": 28698, "cachedReadTokens": 16384,
+            "cacheCreationTokens": 0, "reasoningTokens": 62, "modelCalls": 2, "apiDurationMs": 4571, "costUsdTicks": 112866400
+        });
+        let mut usage = counts.clone();
+        usage["modelUsage"] = json!({ "grok-4.7-build": counts });
+        usage["numTurns"] = json!(2);
+        let mut res = json!({ "stopReason": "end_turn", "_meta": {
+            "modelId": "grok-4.7", "inputTokens": 14350, "outputTokens": 20, "totalTokens": 14370, "usage": usage
+        } });
+        let data = turn_usage(&res).unwrap();
+        assert_eq!(
+            (data["inputTokens"].as_i64(), data["cachedReadTokens"].as_i64(), data["totalTokens"].as_i64()),
+            (Some(12220), Some(16384), Some(28698))
+        );
+        assert_eq!(data["thoughtTokens"], 62);
+        assert_eq!(data["models"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            (&data["models"][0]["model"], &data["models"][0]["totalTokens"]),
+            (&json!("grok-4.7"), &json!(28698))
+        );
+        assert_eq!(data["turnCost"], json!({ "amount": 0.01128664, "currency": "USD" }));
+
+        res["_meta"]["usage"]["modelUsage"]["grok-mini"] = json!({ "totalTokens": 5 });
+        let two = turn_usage(&res).unwrap();
+        let names: Vec<&str> = two["models"].as_array().unwrap().iter().filter_map(|m| m["model"].as_str()).collect();
+        assert_eq!(names, ["grok-4.7-build", "grok-mini"], "several go by the names reported");
+        for flag in ["costIsPartial", "usageIsIncomplete"] {
+            let mut partial = res.clone();
+            partial["_meta"]["usage"][flag] = json!(true);
+            assert!(turn_usage(&partial).unwrap().get("turnCost").is_none(), "{flag}");
+        }
+        assert_eq!(turn_usage(&json!({ "stopReason": "end_turn", "_meta": { "totalTokens": 5 } })), None);
+    }
 
     /// Copying Grok's setup brings its models and sign-in, and finds the keys its custom models
     /// read from the environment; what would run or instruct it stays behind.
