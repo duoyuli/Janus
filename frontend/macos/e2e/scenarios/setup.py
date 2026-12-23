@@ -41,7 +41,7 @@ def setup(ctx, c):
     auths = next(k["auths"] for k in meta["kinds"] if k["id"] == "claude")
     custom = auths[-1]
     template = custom.get("template", "")
-    c([a["id"] for a in auths] == ["import", "oauth", "apikey"] and custom["label"] == "自定义 API" and custom.get("env")
+    c([a["id"] for a in auths] == ["import", "account", "oauth", "apikey"] and custom["label"] == "自定义 API" and custom.get("env")
       and not custom["fields"] and "export ANTHROPIC_AUTH_TOKEN=" in template and "export ANTHROPIC_BASE_URL=" in template,
       "Claude 的自定义 API 用环境变量设置，没有单独的 API Key 字段，并带模板")
     conns = [

@@ -21,5 +21,5 @@
 ## 后果
 
 - `ADAPTERS` 只有 Codex 和 Claude Code 两项，适配器清单不再需要启动参数字段。
-- 只有 Codex 的 ChatGPT 认证由 Janus 驱动登录（`account_login`）。
+- 只有 Codex 的 ChatGPT 认证由 Janus 驱动登录（`account_login`）。2026-12-23 起 Claude 和 Grok 也有，见 [ADR：Claude 和 Grok 在应用里登录账号](20261223-claude_and_grok_sign_in.md)。
 - 隔离目录变量只剩 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`。

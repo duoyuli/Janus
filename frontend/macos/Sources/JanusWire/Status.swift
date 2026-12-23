@@ -121,7 +121,7 @@ package enum AgentPhase: String, CaseIterable {
 
 /// How an Agent signs in to its model: the catalog's sign-in methods (`agents/mod.rs`, `AuthMethod`).
 package enum AuthMethod: String, CaseIterable {
-    case `import`, chatgpt, oauth, apikey
+    case `import`, chatgpt, account, oauth, apikey
 }
 
 /// What a sign-in method's field takes (`agents/catalog.rs`, `FieldType`).

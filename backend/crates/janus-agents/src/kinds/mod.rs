@@ -22,7 +22,7 @@ use std::path::Path;
 
 pub use pi::PI_PROVIDER_VAR;
 pub use profile::{
-    AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
+    AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Kept,
     NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records, Retrying,
 };
 

@@ -30,9 +30,9 @@ def own_programs(ctx, c):
     c(runtime["source"]["kind"] == "release" and runtime["package"] is None and not runtime["current"],
       f"Antigravity 的运行组件来自发布服务器，没有 npm 包，用到时才下载（{runtime['source']}）")
     gk = kinds["grok"]
-    c([a["id"] for a in gk["auths"]] == ["import", "apikey"] and gk["isolation"] == "GROK_HOME"
+    c([a["id"] for a in gk["auths"]] == ["import", "account", "apikey"] and gk["isolation"] == "GROK_HOME"
       and runtimes["grok"]["package"] == "@xai-official/grok",
-      f"Grok 的登录是复制本机配置和 xAI API Key，隔离目录变量是 GROK_HOME，运行组件来自 npm（{gk['isolation']} {runtimes['grok']['package']}）")
+      f"Grok 的登录是复制本机配置、Grok 账号和 xAI API Key，隔离目录变量是 GROK_HOME，运行组件来自 npm（{gk['isolation']} {runtimes['grok']['package']}）")
 
     # Antigravity may not lead.
     ctx.api("POST", "/api/setup/agents", {"id": "own-ag", "kind": "antigravity", "name": "AG", "auth": "apikey", "apiKey": "e2e-key"})

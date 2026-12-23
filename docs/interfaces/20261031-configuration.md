@@ -81,7 +81,7 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
    - `JANUS_AGENT_ID`。
    - 隔离的 `HOME` 里，用户目录的每一项都链接到原位置，只有「不带给 Agent 的路径」不放进去，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
 2. **这种 Agent 的默认值**（`Profile::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
-3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各种 Agent 的配置目录变量和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
+3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各种 Agent 的配置目录变量、`CLAUDE_SECURESTORAGE_CONFIG_DIR` 和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
 4. **这种 Agent 的变量**：
 
 | Agent 类型 | 变量 |

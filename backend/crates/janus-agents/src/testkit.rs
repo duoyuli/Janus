@@ -111,6 +111,8 @@ pub fn agents_config() -> AgentsConfig {
     AgentsConfig {
         runtime_check_after: crate::runtimes::FIRST_CHECK_AFTER,
         computer_use: crate::computer_use::Source::at(String::new()),
+        // Never the person's keychain.
+        security: "false".into(),
     }
 }
 

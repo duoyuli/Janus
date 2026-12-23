@@ -354,6 +354,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Claude and Grok sign in as Codex does, each with the arguments of its maker's own program, into
+    /// the agent's own folder: another agent of the kind is not signed in by it. The page Claude's
+    /// prints would end with a code to type in, so it is not given.
+    #[tokio::test]
+    async fn claude_and_grok_sign_in_to_accounts_of_their_own() {
+        let dir = janus_base::testkit::scratch::dir("login-account");
+        let sessions = crate::testkit::sessions(&dir);
+        for (kind, args, page) in [
+            ("claude", "login --cli auth login --claudeai", None),
+            ("grok", "login login --oauth", Some("https://auth.x.ai/oauth2/authorize?state=s")),
+        ] {
+            let (a, b) = (format!("{kind}-a"), format!("{kind}-b"));
+            let (fake, other) = (agent(&sessions, &a, kind, "account"), agent(&sessions, &b, kind, "account"));
+            assert_eq!(view(&sessions, &a)["phase"], "logged_out", "{kind}");
+            does(&fake, "hold");
+            does(&other, "fail");
+            sessions.start_login(&a).unwrap();
+            sessions.start_login(&b).unwrap();
+            if let Some(page) = page {
+                until("the page is there", || view(&sessions, &a)["loginLink"] == page).await;
+            }
+            assert_eq!(over(&sessions, &b).await["state"], "failed", "{kind}");
+            assert_eq!(view(&sessions, &a)["loginLink"].as_str(), page, "{kind}");
+            does(&fake, "ok");
+            assert_eq!(over(&sessions, &a).await["state"], "done", "{kind}");
+            let signed_in = |id: &str| view(&sessions, id)["loggedIn"].clone();
+            assert_eq!((signed_in(&a), signed_in(&b)), (json!(true), json!(false)), "{kind}");
+            let calls = std::fs::read_to_string(fake.join("calls.log")).unwrap();
+            assert!(calls.lines().any(|l| l == args), "{kind}: {calls}");
+            until("the check is over", || view(&sessions, &a)["phase"] == "ok").await;
+        }
+        assert_eq!(leaks(&dir), Vec::<PathBuf>::new());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Saving the agent while it signs in keeps the login; saved to sign in another way, or deleted, it
     /// is stopped and records nothing.
     #[tokio::test]

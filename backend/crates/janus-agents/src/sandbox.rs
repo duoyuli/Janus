@@ -50,9 +50,24 @@ pub(crate) const HOST_ENV: &[&str] =
 
 /// Variables that only Janus may set; an agent's own environment settings cannot override them:
 /// the sandbox's folders, and every agent's config folder (`Profile::config_dir`), so none can
-/// be pointed back at the person's own.
+/// be pointed back at the person's own; and Claude Code's variable that puts its sign-in in another
+/// keychain item than its config folder's.
 pub fn is_sandbox_var(k: &str) -> bool {
     matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
         || AgentKind::ALL.iter().any(|r| r.profile().config_dir_var() == Some(k))
+        || k == "CLAUDE_SECURESTORAGE_CONFIG_DIR"
         || k.starts_with("JANUS_")
+}
+
+#[cfg(test)]
+mod tests {
+    /// What an agent's own environment may not say: where its folders are, and, for Claude Code, in
+    /// whose keychain item its sign-in goes.
+    #[test]
+    fn an_agent_cannot_be_pointed_at_the_persons_sign_in() {
+        for var in ["HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "GROK_HOME", "CODEX_HOME"] {
+            assert!(super::is_sandbox_var(var), "{var}");
+        }
+        assert!(!super::is_sandbox_var("CLAUDE_CODE_EFFORT_LEVEL"));
+    }
 }

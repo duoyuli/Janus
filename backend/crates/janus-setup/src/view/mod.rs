@@ -41,6 +41,8 @@ fn catalog_label(lang: Lang, label: &str) -> String {
         "共用本机 Google 登录" => "This Mac's Google Sign-in",
         "自定义 API" => "Custom API",
         "Claude 订阅" => "Claude Subscription",
+        "Claude 账号" => "Claude Account",
+        "Grok 账号" => "Grok Account",
         other => other,
     };
     lang.pick(label, en).to_string()

@@ -36,11 +36,11 @@
 | 类型 | 运行组件 | 认证方式 | 配置目录变量 |
 | --- | --- | --- | --- |
 | `codex` | `codex` | 复制本机配置、ChatGPT 登录、自定义 API（OpenAI 或兼容 Responses API 的网关） | `CODEX_HOME` |
-| `claude` | `claude` | 复制本机配置、Claude 订阅 OAuth Token、自定义 API（Anthropic API 或兼容的网关，用环境变量设置） | `CLAUDE_CONFIG_DIR` |
+| `claude` | `claude` | 复制本机配置、Claude 账号登录、Claude 订阅 OAuth Token、自定义 API（Anthropic API 或兼容的网关，用环境变量设置） | `CLAUDE_CONFIG_DIR` |
 | `pi` | `pi` | 复制本机配置（`~/.pi/agent`）、自定义 API（接口格式、Base URL、API Key 和可选的默认模型，模型列表由 Pi 启动时从地址拉取） | `PI_CODING_AGENT_DIR` |
 | `opencode` | `opencode` | 复制本机配置（`~/.config/opencode`）、自定义 API（用环境变量设置厂商的 Key，例如 `DEEPSEEK_API_KEY`） | `OPENCODE_CONFIG_DIR` |
 | `antigravity` | `antigravity` | 共用这台 Mac 上 `agy` 登录的 Google 账号（并复制 `~/.gemini` 里的默认模型）、Gemini API Key | 启动参数 `--gemini-dir`（`agy` 没有对应的环境变量） |
-| `grok` | `grok` | 复制本机配置（`~/.grok` 的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录）、xAI API Key | `GROK_HOME` |
+| `grok` | `grok` | 复制本机配置（`~/.grok` 的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录）、Grok 账号登录、xAI API Key | `GROK_HOME` |
 
 只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261211-grok.md)。OpenCode 和 Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Antigravity 的 Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
 
@@ -78,7 +78,7 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 1. 沙箱变量：`HOME` 和 XDG 目录指向 `~/.janus/data/agents/<id>/home`，`TMPDIR` 指向 `~/.janus/tmp/agents/<id>`。
 2. 这种 Agent 的默认值：Claude Code 的 `API_TIMEOUT_MS=120000`，原因见[模型请求的超时](../interfaces/20261031-acp_integration.md#request_timeout)。
-3. 用户在 Agent 上填写的环境变量，以及「复制本机配置」带来的变量。值为空（`KEY=`）表示去掉这个变量，第 2 步的默认值也可以这样改写或去掉。沙箱变量和每一种 Agent 的隔离目录变量（`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`，取自 `Profile::config_dir`）不能在这里改写，填了也不带进任何 Agent 的进程。
+3. 用户在 Agent 上填写的环境变量，以及「复制本机配置」带来的变量。值为空（`KEY=`）表示去掉这个变量，第 2 步的默认值也可以这样改写或去掉。沙箱变量和每一种 Agent 的隔离目录变量（`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`，取自 `Profile::config_dir`）以及 `CLAUDE_SECURESTORAGE_CONFIG_DIR` 不能在这里改写，填了也不带进任何 Agent 的进程。
 4. 隔离目录变量（这种 Agent 自己的，如 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`；Antigravity 改为在启动参数后加 `--gemini-dir <隔离目录>`）、命令路径（Agent 的 `commandPath`）、所选登录方式的凭据（如 Claude 订阅的 `CLAUDE_CODE_OAUTH_TOKEN`、Antigravity 的 `GEMINI_API_KEY`、Grok 的 `XAI_API_KEY`）和关掉 Agent 自动更新的变量（OpenCode 的 `OPENCODE_DISABLE_AUTOUPDATE=1`、Antigravity 的 `AGY_CLI_DISABLE_AUTO_UPDATE=1`、Grok 的 `GROK_DISABLE_AUTOUPDATER=1`，版本由 Janus 管理）。Grok 另有 `GROK_FOLDER_TRUST=0`，见 [Grok 的启动方式](../operations/20261213-security_sources.md#grok)。Claude 的「自定义 API」使用第 3 步填写的变量。Claude Code 还有两项默认值 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 和 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`，原因见 [Claude Code 会话的环境默认值](../interfaces/20261031-acp_integration.md#background_tasks)。
 
 <a id="agent_check"></a>
@@ -104,13 +104,14 @@ Agent 另有两个和额度有关的字段：`standIn` 是额度用完时直接�
 <a id="account_login"></a>
 ## 登录账号
 
-有的认证方式是登录厂商的账号（`Profile::account_login`）：Codex 的 ChatGPT。登录由运行组件自带的官方程序做：它自己打开浏览器，在本机等浏览器回来，把凭据写进这个 Agent 的配置目录，所以同一种的两个 Agent 可以登录不同的账号。Janus 只启动它、停下它、记下怎样结束（`backend/crates/janus-session/src/login.rs`），流程对每一种都一样：
+有的认证方式是登录厂商的账号（`Profile::account_login`）：Codex 的 ChatGPT、Claude 账号和 Grok 账号（[ADR](../decisions/20261223-claude_and_grok_sign_in.md)）。登录由运行组件自带的官方程序做：它自己打开浏览器，在本机等浏览器回来，把凭据存在只属于这个 Agent 的地方，所以同一种的两个 Agent 可以登录不同的账号。Janus 只启动它、停下它、记下怎样结束（`backend/crates/janus-session/src/login.rs`），流程对每一种都一样：
 
 - **开始**：`POST /api/agents/{id}/login` 或 `janus agent login`。运行组件还没装的先装。一个 Agent 同一时间只有一次登录，进行中再点什么也不发生。
-- **等待**：最多 10 分钟（`LOGIN_WAIT`），记录的 `login.state` 是 `running`。应用写明在浏览器里完成；能给出登录页地址的，另有一个链接，供浏览器没有打开时用。
+- **等待**：最多 10 分钟（`LOGIN_WAIT`），记录的 `login.state` 是 `running`。应用写明在浏览器里完成；能给出登录页地址的（Codex 和 Grok），另有一个链接，供浏览器没有打开时用；Claude 的登录页要把授权码粘贴回程序，不给链接，取消后再试。
 - **结束**：`done`（成功）、`failed`（失败，`login.error` 是 Janus 写的原因）、`timeout`（超时）、`cancelled`（用户取消，`POST /api/agents/{id}/login/cancel`）。没有成功的写明怎样结束，可以再登录一次；原来登录着的照旧能用，这句话写在它的状态下面（`loginNote`）。取消、超时和删除 Agent 时，登录程序连同它启动的进程一起结束。
 - **之后**：登录结束时检查改回 `unchecked`，本机有账号的凭据时服务接着开始一次[配置检查](#agent_check)，不论登录从哪里发起、发起的客户端还在不在。取消不改动检查的结果。
 - **中途保存或重启**：登录中保存 Agent，认证方式没变时登录继续，换了认证方式就停下。服务重启时登录程序随旧进程结束，记录改为 `failed`（`reset_stale_checks`）。
+- **不再用这个账号**：Claude 和 Grok 换成别的认证方式或删除时，这次登录留下的凭据一起去掉（`AccountLogin::keeps`），否则会抢在新的认证方式前面。Codex 的 `auth.json` 留着，换回 ChatGPT 时接着用。从「复制本机配置」换成账号登录时，复制来的登录照旧能用，要换账号就重新登录。
 
 登录程序打印的内容怎样处理、凭据存在哪里，见[安全边界](../operations/20261031-security.md#account_login)。
 

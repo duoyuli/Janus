@@ -124,7 +124,7 @@ impl Sessions {
                     )
                 }
             }
-            AuthMethod::Chatgpt => {
+            AuthMethod::Chatgpt | AuthMethod::Account => {
                 if self.agents.logged_in(c) == Some(true) {
                     (true, "已登录".into())
                 } else {

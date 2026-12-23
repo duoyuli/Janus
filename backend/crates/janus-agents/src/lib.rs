@@ -57,6 +57,8 @@ pub struct AgentsConfig {
     pub runtime_check_after: std::time::Duration,
     /// Where the program that operates this Mac comes from (`computer_use`).
     pub computer_use: computer_use::Source,
+    /// macOS's program for the keychain (`security`), which removes what an agent's sign-in left there.
+    pub security: String,
 }
 
 /// The agents part, as the service holds it: the kernel it stands on, its waits, and its state
@@ -99,11 +101,13 @@ impl Agents {
 
 janus_base::wire_enum! {
     /// How an agent signs in to its model: the ids of the catalog's sign-in methods (`kinds`).
-    /// Copying this machine's setup, a ChatGPT account (Codex), a Claude subscription's OAuth token,
-    /// or a custom API (a key for Codex, environment lines for Claude Code and Pi).
+    /// Copying this machine's setup, an account signed in to in the browser (Codex's is ChatGPT's), a
+    /// Claude subscription's OAuth token, or a custom API (a key for Codex, environment lines for
+    /// Claude Code and Pi).
     pub enum AuthMethod {
         Import = "import",
         Chatgpt = "chatgpt",
+        Account = "account",
         Oauth = "oauth",
         Apikey = "apikey",
     }
@@ -438,7 +442,7 @@ impl Agent {
 
 /// `Agents::logged_in`, for what reads the Agents over the kernel alone.
 fn logged_in(k: &Kernel, c: &Agent) -> Option<bool> {
-    c.account_login().map(|login| k.cfg.layout.agent_config(&c.id).join(login.credentials).exists())
+    c.account_login().map(|login| (login.signed_in)(&k.cfg.layout.agent_config(&c.id)))
 }
 
 /// Saving or changing an agent, one at a time: a new agent's id is chosen and written before the next save
@@ -694,7 +698,9 @@ impl Agents {
                 self.logins.stop(&id);
             }
         }
-        (config.stand_in, config.out_of_quota_at) = prev.map(|p| (p.stand_in, p.out_of_quota_at)).unwrap_or_default();
+        if let Some(p) = &prev {
+            (config.stand_in, config.out_of_quota_at) = (p.stand_in.clone(), p.out_of_quota_at);
+        }
         if let Some(to) = &input.stand_in {
             config.stand_in = self.checked_stand_in(&id, to)?;
         }
@@ -727,6 +733,9 @@ impl Agents {
             protect_claude_env(&mut env, &mut secrets);
         }
         config.env = env;
+        if let Some(p) = prev.as_ref().filter(|p| p.auth != auth) {
+            self.forget_login(p);
+        }
         let home = self.agent_config(&id);
         std::fs::create_dir_all(&home)?;
         {
@@ -742,6 +751,28 @@ impl Agents {
         self.forget_quota(&id)?;
         self.put_agent(&config)?;
         Ok(config)
+    }
+
+    /// Remove what `agent`'s account login keeps (`AccountLogin::keeps`): it signs in another way now, or
+    /// is deleted. An item of the keychain that is not there is none to remove; one that could not be
+    /// removed is said in the log, by name.
+    // @project-doc docs/operations/20261031-security.md#account_login
+    fn forget_login(&self, agent: &Agent) {
+        let Some(login) = agent.account_login() else { return };
+        let kept = (login.keeps)(&self.agent_config(&agent.id));
+        for file in kept.files {
+            janus_base::layout::remove(&file);
+        }
+        for item in kept.keychain {
+            let done = std::process::Command::new(&self.cfg.security)
+                .args(["delete-generic-password", "-s", &item])
+                .stdin(std::process::Stdio::null())
+                .output();
+            // 44: no such item.
+            if !done.as_ref().is_ok_and(|out| out.status.success() || out.status.code() == Some(44)) {
+                janus_base::config::log(format!("agent {}: keychain item {item} was not removed", agent.id));
+            }
+        }
     }
 
     /// Write an agent's record and tell the app it changed: a check or a login moves on in
@@ -795,6 +826,9 @@ impl Agents {
         // The id names the paths removed below.
         check_id(id)?;
         self.logins.stop(id);
+        if let Some(agent) = self.k.db.get::<Agent>(id)? {
+            self.forget_login(&agent);
+        }
         self.k.db.delete_config(ConfigKind::Agent, id)?;
         self.forget_quota(id)?;
         self.no_longer_stands_in(id)?;
@@ -892,6 +926,67 @@ mod tests {
         let chatgpt = &views[0];
         assert_eq!(chatgpt["loggedIn"], false);
         assert!(views[1].get("loggedIn").is_none(), "no account, no login");
+    }
+
+    /// An agent that no longer signs in to its account, saved with a key or deleted, leaves nothing of
+    /// that sign-in to be used in place of the new way: not its files, nor its own items of the
+    /// keychain. The person's own item, and an agent that signs in otherwise, are never touched.
+    #[test]
+    fn an_account_left_is_forgotten() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = janus_base::testkit::scratch::dir("an_account_left_is_forgotten");
+        let k = crate::testkit::kernel_with(&dir, crate::shape::check, Box::leak(Box::default()), |_| {});
+        let (security, asked) = (dir.join("security"), dir.join("asked"));
+        std::fs::write(&security, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 44\n", asked.display())).unwrap();
+        std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let security = security.to_string_lossy().into_owned();
+        let app = Agents::new(k, AgentsConfig { security, ..crate::testkit::agents_config() });
+        let removed = || std::fs::read_to_string(&asked).unwrap_or_default();
+        let save = |kind: &str, auth: &str| {
+            app.save_agent(&input(json!({ "id": kind, "kind": kind, "auth": auth, "apiKey": "k", "token": "t" })))
+                .unwrap()
+        };
+        let signs_in = |kind: &str, file: &str, says: Value| {
+            std::fs::write(app.agent_config(kind).join(file), says.to_string()).unwrap();
+        };
+        let account = json!({ "oauthAccount": { "accountUuid": "u" } });
+
+        save("claude", "account");
+        assert_eq!(app.logged_in(&app.agent("claude").unwrap()), Some(false));
+        signs_in("claude", ".claude.json", json!({ "oauthAccount": null }));
+        assert_eq!(app.logged_in(&app.agent("claude").unwrap()), Some(false), "a file that names no account");
+        signs_in("claude", ".claude.json", account.clone());
+        signs_in("claude", ".credentials.json", json!({}));
+        assert_eq!(app.logged_in(&save("claude", "account")), Some(true), "saving it again keeps the sign-in");
+        assert_eq!(removed(), "");
+        save("claude", "oauth");
+        assert!([".claude.json", ".credentials.json"].iter().all(|f| !app.agent_config("claude").join(f).exists()));
+        let items: Vec<String> = removed().lines().map(str::to_owned).collect();
+        assert_eq!(items.len(), 3, "{items:?}");
+        assert!(
+            items.iter().all(|l| l.starts_with("delete-generic-password -s Claude Code-credentials-")),
+            "{items:?}"
+        );
+        save("claude", "apikey");
+        app.remove_agent("claude").unwrap();
+        assert_eq!(removed().lines().count(), 3, "it had no account any more");
+        save("claude", "account");
+        app.remove_agent("claude").unwrap();
+        assert_eq!(removed().lines().count(), 6, "deleted while it signs in to one");
+
+        save("grok", "account");
+        signs_in("grok", "auth.json", json!({}));
+        assert_eq!(app.logged_in(&app.agent("grok").unwrap()), Some(false));
+        signs_in("grok", "auth.json", json!({ "https://auth.x.ai::c": {} }));
+        assert_eq!(app.logged_in(&app.agent("grok").unwrap()), Some(true));
+        save("grok", "apikey");
+        assert!(!app.agent_config("grok").join("auth.json").exists(), "Grok would use it before the key");
+        save("codex", "chatgpt");
+        signs_in("codex", "auth.json", json!({}));
+        save("codex", "apikey");
+        assert!(app.agent_config("codex").join("auth.json").exists(), "as it was: it is there to come back to");
+        assert_eq!(removed().lines().count(), 6, "nothing of theirs is in the keychain");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Every field the catalog's sign-in methods ask for is one the editor can send and, unless it

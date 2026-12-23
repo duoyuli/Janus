@@ -8,8 +8,8 @@
 //! employee has another.
 
 use super::{
-    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, NativeWait,
-    OpeningMode, Profile,
+    AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
+    Kept, NativeWait, OpeningMode, Profile,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::local_config::rewrite;
@@ -49,6 +49,15 @@ pub(super) static PROFILE: Profile = Profile {
             Auth::import(
                 "复制 Grok 的模型设置（包括自定义模型的地址和 Key）和 grok login 的登录，以及终端里的 XAI_API_KEY。",
             ),
+            Auth {
+                login: true,
+                ..Auth::new(
+                    AuthMethod::Account,
+                    "Grok 账号",
+                    "创建后在浏览器里登录。登录只给这个 Agent 用，不影响本机的 Grok。",
+                    &[],
+                )
+            },
             Auth::new(
                 AuthMethod::Apikey,
                 "xAI API Key",
@@ -75,7 +84,15 @@ pub(super) static PROFILE: Profile = Profile {
     fixed_env: &[("GROK_DISABLE_AUTOUPDATER", "1"), ("GROK_FOLDER_TRUST", "0")],
     api_key_var: Some("XAI_API_KEY"),
     env_holds_secrets: false,
-    account_login: None,
+    // `grok login`, into the agent's own `GROK_HOME`: the browser comes back to a port of this Mac.
+    account_login: Some(AccountLogin {
+        auth: AuthMethod::Account,
+        args: &["login", "--oauth"],
+        signed_in: |config| signed_in(&config.join("auth.json")),
+        // It goes before `XAI_API_KEY`.
+        keeps: |config| Kept { files: vec![config.join("auth.json")], ..Kept::default() },
+        pages: &["https://auth.x.ai/", "https://accounts.x.ai/"],
+    }),
     api_check: ApiCheck::Key,
     default_mode: "always-approve",
     mode_settings: &[],
@@ -216,11 +233,7 @@ impl Driver for Grok {
         if src.join("config.toml").is_file() {
             out.push(("config.toml".into(), "模型和默认模型".into()));
         }
-        let signed_in = std::fs::read_to_string(src.join("auth.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .is_some_and(|v| v.as_object().is_some_and(|m| !m.is_empty()));
-        if signed_in {
+        if signed_in(&src.join("auth.json")) {
             out.push(("auth.json".into(), "Grok 登录令牌".into()));
         }
         out
@@ -246,6 +259,14 @@ impl Driver for Grok {
         }
         vars
     }
+}
+
+/// Whether its `auth.json` holds an account; signed out, it is an empty object.
+fn signed_in(auth: &Path) -> bool {
+    std::fs::read_to_string(auth)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|v| v.as_object().is_some_and(|m| !m.is_empty()))
 }
 
 /// Its config: the default model and its effort (`models`) and the models it can reach, custom

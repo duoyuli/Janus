@@ -171,6 +171,7 @@ pub async fn main() -> Result<()> {
                 "" => janus_agents::computer_use::feed::OFFICIAL.to_string(),
                 url => url.to_string(),
             }),
+            security: "security".into(),
         },
         steward: janus_steward::StewardConfig {
             tick: janus_steward::agent::work::TICK,

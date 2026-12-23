@@ -17,10 +17,15 @@ SECRETS = ["ABCD-EFGH", "someone@example.com", "sk-login-secret", "https://elsew
 
 
 def kind():
-    """Who it was started as, the file it leaves once signed in and what that says, and its maker's page."""
+    """Who it was started as, the file it leaves once signed in and what that says, and its maker's page.
+    Claude Code's tokens go to the keychain, which a stand-in leaves alone: its file says who signed in."""
     env = os.environ
     if env.get("CODEX_HOME"):
         return env["CODEX_HOME"], "auth.json", {"tokens": {"access_token": SECRETS[2]}}, "https://auth.openai.com/oauth/authorize?state=s"
+    if env.get("CLAUDE_CONFIG_DIR"):
+        return env["CLAUDE_CONFIG_DIR"], ".claude.json", {"oauthAccount": {"accountUuid": "u"}}, "https://claude.com/cai/oauth/authorize?code=true&state=s"
+    if env.get("GROK_HOME"):
+        return env["GROK_HOME"], "auth.json", {"https://auth.x.ai::c": {"key": SECRETS[2]}}, "https://auth.x.ai/oauth2/authorize?state=s"
     raise SystemExit("not an agent that signs in")
 
 

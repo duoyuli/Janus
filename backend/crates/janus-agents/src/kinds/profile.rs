@@ -214,12 +214,24 @@ pub struct AccountLogin {
     pub auth: AuthMethod,
     /// The arguments of the runtime's entry that start it; the CLI opens the browser itself.
     pub args: &'static [&'static str],
-    /// The file in the agent's config directory that holds the account's credentials once done.
-    pub credentials: &'static str,
+    /// Whether an agent with this config directory is signed in, from what the CLI leaves there.
+    pub signed_in: fn(&Path) -> bool,
+    /// What the CLI keeps of the sign-in, given the agent's config directory: removed once the agent
+    /// no longer signs in this way, where it would go on using the account in place of the new way.
+    // @project-doc docs/operations/20261031-security.md#account_login
+    pub keeps: fn(&Path) -> Kept,
     /// How the maker's sign-in pages begin, up to where only the maker decides what follows: the only
     /// address the person is shown (`login::sign_in_page`), for a browser that did not open. Empty
     /// where the page the CLI prints ends with a code to type back in, which Janus does not take.
     pub pages: &'static [&'static str],
+}
+
+/// What an account login leaves behind: files, and items of the login keychain by service name, each
+/// of one agent only.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Kept {
+    pub files: Vec<PathBuf>,
+    pub keychain: Vec<String>,
 }
 
 /// What a custom API needs filled in, checked without launching the agent.

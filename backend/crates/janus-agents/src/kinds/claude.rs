@@ -1,8 +1,8 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
 use super::{
-    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, NativeWait, Profile,
-    RecordLayout, RecordLine, Records,
+    AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, Kept,
+    NativeWait, Profile, RecordLayout, RecordLine, Records,
 };
 use crate::agent_records::{UsageRecords, counts, find};
 use crate::catalog::{Auth, Field, FieldKey, FieldType, Kind};
@@ -31,6 +31,15 @@ pub(super) static PROFILE: Profile = Profile {
         note: None,
         auths: &[
             Auth::import(""),
+            Auth {
+                login: true,
+                ..Auth::new(
+                    AuthMethod::Account,
+                    "Claude 账号",
+                    "创建后在浏览器里登录。登录只给这个 Agent 用，不影响本机的 Claude Code。",
+                    &[],
+                )
+            },
             Auth::new(
                 AuthMethod::Oauth,
                 "Claude 订阅",
@@ -82,7 +91,20 @@ pub(super) static PROFILE: Profile = Profile {
     // Its custom API is environment lines, which carry their own key.
     api_key_var: None,
     env_holds_secrets: true,
-    account_login: None,
+    // `claude auth login` of the Claude Code its runtime brings, as the runtime's own sign-in method
+    // runs it. The page it prints ends with a code to type back in, so it is not offered.
+    account_login: Some(AccountLogin {
+        auth: AuthMethod::Account,
+        args: &["--cli", "auth", "login", "--claudeai"],
+        signed_in,
+        // The tokens, in the keychain or, where that cannot be reached, in a file; and who they are of,
+        // in a file it writes anew.
+        keeps: |config| Kept {
+            files: [".credentials.json", ".claude.json"].map(|f| config.join(f)).to_vec(),
+            keychain: keychain_items(config),
+        },
+        pages: &[],
+    }),
     api_check: ApiCheck::Env,
     default_mode: "bypassPermissions",
     mode_settings: &[],
@@ -263,11 +285,34 @@ fn env_kept(k: &str) -> bool {
         || matches!(k, "API_TIMEOUT_MS" | "CLAUDE_CODE_MAX_OUTPUT_TOKENS" | "MAX_THINKING_TOKENS")
 }
 
+/// Whether the account Claude Code last signed in to with config directory `config` is on record there;
+/// its tokens are in the keychain, which is not read for this.
+fn signed_in(config: &Path) -> bool {
+    std::fs::read_to_string(config.join(".claude.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|v| v["oauthAccount"].as_object().is_some_and(|a| !a.is_empty()))
+}
+
+/// The person's own sign-in in the login keychain. One made with a config directory of its own has
+/// the directory's hash after it (`keychain_items`).
+const KEYCHAIN_ITEM: &str = "Claude Code-credentials";
+
+/// The items of the login keychain where Claude Code keeps the sign-in of an agent with config
+/// directory `config`: its own, named by the directory, and those a long one goes on in.
+// @project-doc docs/operations/20261031-security.md#account_login
+fn keychain_items(config: &Path) -> Vec<String> {
+    use sha2::{Digest, Sha256};
+    let hash = janus_base::util::hex(&Sha256::digest(config.to_string_lossy().as_bytes())[..4]);
+    let own = format!("{KEYCHAIN_ITEM}-{hash}");
+    vec![format!("{own}-overflow-a"), format!("{own}-overflow-b"), own]
+}
+
 /// Claude Code keeps its login in the macOS keychain; Claude Code itself reads it through `security`.
 fn keychain_credentials() -> Option<String> {
     let user = std::env::var("USER").ok()?;
     let out = std::process::Command::new("security")
-        .args(["find-generic-password", "-s", "Claude Code-credentials", "-a", &user, "-w"])
+        .args(["find-generic-password", "-s", KEYCHAIN_ITEM, "-a", &user, "-w"])
         .output()
         .ok()?;
     let text = String::from_utf8(out.stdout).ok()?.trim().to_string();
@@ -357,5 +402,17 @@ mod tests {
         for k in ["EDITOR", "CLAUDE_CODE_DISABLE_TELEMETRY", "HTTP_PROXY", "API_KEY"] {
             assert!(!env_kept(k), "{k}");
         }
+    }
+
+    /// The keychain items of an agent's sign-in are its own: never the person's, nor another
+    /// agent's.
+    #[test]
+    fn an_agents_keychain_items_are_its_own() {
+        let a = keychain_items(Path::new("/j/data/agents/a/config"));
+        // `printf %s /j/data/agents/a/config | shasum -a 256`, as Claude Code 2.1.355 names it.
+        assert_eq!(a[2], "Claude Code-credentials-d4d7c63f");
+        assert_eq!(a[..2], [format!("{}-overflow-a", a[2]), format!("{}-overflow-b", a[2])]);
+        let b = keychain_items(Path::new("/j/data/agents/b/config"));
+        assert!(a.iter().all(|item| !b.contains(item) && item != KEYCHAIN_ITEM));
     }
 }

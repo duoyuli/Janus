@@ -2,7 +2,7 @@
 
 use super::{
     AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
-    NativeWait, Profile, RecordLayout, RecordLine, Records, Retrying,
+    Kept, NativeWait, Profile, RecordLayout, RecordLine, Records, Retrying,
 };
 use crate::agent_records::{UsageRecords, counts, find, of_session};
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -58,7 +58,9 @@ pub(super) static PROFILE: Profile = Profile {
     account_login: Some(AccountLogin {
         auth: AuthMethod::Chatgpt,
         args: &["cli", "login"],
-        credentials: "auth.json",
+        signed_in: |config| config.join("auth.json").exists(),
+        // It stays when the agent signs in another way, for when it comes back to ChatGPT.
+        keeps: |_| Kept::default(),
         pages: &["https://auth.openai.com/oauth/authorize?"],
     }),
     api_check: ApiCheck::Key,

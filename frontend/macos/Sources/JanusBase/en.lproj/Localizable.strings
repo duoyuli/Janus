@@ -568,6 +568,10 @@
 "Claude 订阅" = "Claude Subscription";
 "OpenAI API，或兼容 Responses API 的网关。" = "OpenAI API or a gateway compatible with the Responses API.";
 "创建后在浏览器里登录。" = "Sign in through the browser after creating the Agent.";
+"Claude 账号" = "Claude Account";
+"创建后在浏览器里登录。登录只给这个 Agent 用，不影响本机的 Claude Code。" = "Sign in through the browser after creating the Agent. The sign-in is this Agent's alone; Claude Code on this Mac keeps its own.";
+"Grok 账号" = "Grok Account";
+"创建后在浏览器里登录。登录只给这个 Agent 用，不影响本机的 Grok。" = "Sign in through the browser after creating the Agent. The sign-in is this Agent's alone; Grok on this Mac keeps its own.";
 "在终端运行 claude setup-token，把生成的 token 粘贴到这里。" = "Run claude setup-token in Terminal and paste the resulting token here.";
 "Anthropic API，或兼容 Anthropic API 的网关：用环境变量设置地址、令牌和模型。" = "Anthropic API or a gateway compatible with it: set the endpoint, token and models as environment variables.";
 "填入模板" = "Insert Template";
