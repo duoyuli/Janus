@@ -50,6 +50,8 @@ package final class Snapshots {
     package let effects: DriverEffects
     /// What the views say of where things are and what a click runs (`Probes`).
     package let probes = DriverProbes()
+    /// What the app told the person, for longer than it shows.
+    let notices = NoticeLog()
     /// What the app reads, for `just tour` (`ResponseTap`).
     package let recorder = TourRecorder()
 
@@ -87,6 +89,7 @@ package final class Snapshots {
                 guard let text = try? String(contentsOf: cmd, encoding: .utf8), !text.isEmpty else { continue }
                 try? "".write(to: cmd, atomically: true, encoding: .utf8)
                 let lines = text.split(separator: "\n").map(String.init)
+                if let store = model.stores?.root { notices.begin(on: store) }
                 for (i, line) in lines.enumerated() {
                     await run(line, model: model, dir: dir)
                     try? await Task.sleep(nanoseconds: settle(after: line, before: i + 1 < lines.count ? lines[i + 1] : nil))

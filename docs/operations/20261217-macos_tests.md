@@ -62,6 +62,7 @@
 
 - `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、用别的应用打开文件、在 Finder 中显示、跟着登录页走、写剪贴板、读屏播报、问用户一句（删除项目前的确认框）、把应用提到前面、发系统通知、注册登录项、检查和安装更新。视图经环境值 `\.copy`、`\.openURL`、`\.openWithApp` 和 `\.reveal` 做这些事，`appEnvironment` 把它们接到 `SystemEffects`；store 直接用 `services.effects`。除了 `SystemEffects` 和系统权限自己打开系统设置的那几处，应用里不直接调用 `NSWorkspace` 打开或显示文件，`UITests` 的 `openingGoesThroughTheEffects` 守住这一点。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接和文件记下不打开（`state` 的 `opened`，从应用启动起的全部链接），在 Finder 中显示的记下不显示（`revealed`），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），没有更新源（`UpdatingApp.releases` 为空，不访问 GitHub），场景给了 `JANUS_E2E_UPDATES` 时用它写的替身，换上新版本只记下来（`update.installed`），窗口不打扰人时也不把应用提到前面。
 - `Probes`（`JanusDesign/Probes.swift`）：视图量出来、store 里读不到的东西，包括会话行和滚动位置、主窗口侧栏和页面的位置、屏幕上能点的按钮和点它执行的动作。它放在每个窗口的环境里（`appEnvironment`，主窗口、文档窗口和审阅窗口各设一次）。安装版没有，视图不多做任何事；驱动的 `DriverProbes` 记下来给 `state`（`conversation`、`mainLayout`、`clickable`）和 `click` 用。
+- 右上角的通知几秒后自己消失，`state` 不读它此刻还在不在：`NoticeLog` 跟着 `AppStore.toast` 记下来，`toast` 是这一批命令开始以来说的最后一句（开始时还显示着的也算），`toasts` 是最近说过的 50 句，用来等命令执行完之后才说的。
 - `ResponseTap`（`JanusWire/API.swift`）：服务端每个 GET 的回答多交给一处。安装版没有；驱动的 `TourRecorder` 在 `just tour` 录演示时记下回答（`tour-mark`、`tour-seal`、`tour-save`）。
 
 演示的回放（`TourReplay`）不属于驱动：它是「观看演示」这个产品功能，经 `ServedReplay` 代替服务端回答。

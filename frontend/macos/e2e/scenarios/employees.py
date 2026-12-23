@@ -316,7 +316,7 @@ def employees_delete(ctx, c):
                   "reload", "open settings:employees", f"employee {shown}", f"row-menu employee:{temp}")
     # Once, not until it is done: `answer` forgets what was asked, and the row is soon gone.
     ctx.app.do("answer yes", f"row-menu employee:{temp} 删除…")
-    st = ctx.app.until(lambda s: s.get("toast") == "已删除 临时工", "应用：从一行的菜单删掉没选中的数字员工")
+    st = ctx.app.until(lambda s: "已删除 临时工" in s["toasts"], "应用：从一行的菜单删掉没选中的数字员工")
     c("临时工" in st["asked"]["title"] and temp not in served("employees") and shows(st), f"应用：先确认再删，选中的还是原来那位（{st['asked']}）")
 
     # One the presets still have: where, at once, and the way there; nobody is asked to confirm.

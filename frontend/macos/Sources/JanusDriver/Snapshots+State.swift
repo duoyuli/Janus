@@ -43,9 +43,10 @@ extension Snapshots {
                  "loops": g.loops.map { ["count": JSON($0.count), "waiting": JSON($0.waiting), "line": JSON($0.line)] } ?? .null]
             })
         }
+        notices.hear()
         var j: JSON = [
             "screen": JSON(store.screen?.driverName), "settings": JSON(store.showingSettings),
-            "toast": store.toast.map { JSON($0) } ?? .null, "rightClicked": .array(rightClicked.map { JSON($0) }),
+            "toast": JSON(notices.latest), "toasts": JSON(notices.all), "rightClicked": .array(rightClicked.map { JSON($0) }),
             // The last question the app asked before going on (`SystemEffects.ask`).
             "asked": effects.asked.map { ["title": JSON($0.messageText), "text": JSON($0.informativeText), "warnings": JSON.array(($0.accessoryView as? QuestionWarnings)?.warnings.map { JSON($0) } ?? []), "ok": JSON($0.buttons[0].title)] } ?? .null,
             // What went wrong, shown until closed (`AppStore.fail`).
