@@ -666,7 +666,9 @@ pub fn xiaolong_becomes_ma_huateng(tx: &rusqlite::Transaction, given: &Given) ->
 /// Data version 144: a default employee has a name in each language, and goes by the one of the
 /// language it is read in until the person names it: `defaultName` says it still does. It is set on
 /// every default still called what its default is called in Chinese, the only name there was, and on
-/// its versions called so. Set already, it stays, so it can run again.
+/// its versions called so. A change to one still waiting for the person in a chat in English holds
+/// the whole employee, so it is called by its English name there too: else the change would name it.
+/// Set already, it stays, so it can run again.
 pub fn defaults_go_by_their_names(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     let mut changed = 0;
     for default in given.defaults {
@@ -689,6 +691,29 @@ pub fn defaults_go_by_their_names(tx: &rusqlite::Transaction, given: &Given) -> 
                 [id, name],
             )?;
         }
+        let named: bool = tx.query_row(
+            "SELECT data ->> '$.defaultName' IS NULL FROM configs WHERE kind = 'employee' AND id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        if named {
+            continue;
+        }
+        // Settled ones say what was saved then.
+        let open = "type = 'employees.proposed'
+             AND (SELECT s.snapshot ->> '$.language' FROM solos s WHERE s.id = record_id AND json_valid(s.snapshot)) = ?1
+             AND NOT EXISTS (SELECT 1 FROM events e WHERE e.record_id = events.record_id
+                 AND e.type IN ('employees.created', 'employees.declined')
+                 AND json_valid(e.data) AND e.data ->> '$.proposal' = events.seq)";
+        changed += edit_naming(tx, "events", "data", (open, "en"), |d| {
+            d.get_mut("employees").and_then(Value::as_array_mut).into_iter().flatten().fold(false, |any, e| {
+                let theirs = e["changes"] == id && e["name"] == name;
+                if theirs {
+                    e["name"] = json!(default.name_en);
+                }
+                theirs | any
+            })
+        })?;
     }
     Ok(changed)
 }

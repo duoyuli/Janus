@@ -272,6 +272,40 @@ fn defaults_nobody_named_go_by_their_names() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
+/// Version 144: a change to a default still waiting in a chat in English names it as it is called
+/// there now, so saving it names nobody. What was settled, someone the person named and a chat in
+/// Chinese stay.
+#[test]
+fn an_open_change_to_a_default_does_not_name_it() {
+    for (language, called) in [("en", "Yiming"), ("zh", "张一鸣")] {
+        let path = old_database(&format!("default-names-open-{language}"));
+        open_db(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        rewind(&conn, 143);
+        for table in ["configs", "employee_revisions"] {
+            conn.execute(&format!("UPDATE {table} SET data = json_remove(data, '$.defaultName')"), []).unwrap();
+        }
+        conn.execute("UPDATE configs SET data = json_set(data, '$.name', '老雷') WHERE id = 'lei-jun'", []).unwrap();
+        let change = |id: &str, name: &str| json!({ "name": name, "duty": "d", "prompt": "p", "changes": id });
+        let new = json!({ "name": "张一鸣", "duty": "d", "prompt": "p" });
+        let rows = |name: &str| {
+            let open = json!({ "employees": [change("zhang-yiming", name), change("lei-jun", "雷军"), new] });
+            vec![
+                ("solos", json!({ "language": language, "members": [] })),
+                ("employees.proposed", json!({ "employees": [change("zhang-yiming", "张一鸣")] })),
+                ("employees.created", json!({ "proposal": 1 })),
+                ("employees.proposed", open),
+            ]
+        };
+        write(&conn, &rows("张一鸣"));
+        drop(conn);
+        open_db(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        let expected: Vec<Value> = rows(called).into_iter().map(|(_, v)| v).collect();
+        assert_eq!(read(&conn), expected, "{language}");
+    }
+}
+
 /// Version 145: nobody keeps a color or a text for their avatar: not the employees and their
 /// versions, the members of a task or a chat, nor what a chat proposed and the call that did. All
 /// else stays, the numbers of the versions with it: one that changed only the color says so.
