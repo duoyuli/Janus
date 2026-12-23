@@ -409,8 +409,9 @@ def log(line):
         f.write(line + "\n")
 
 
-# A `plan-on` file in FAKE_DIR starts sessions in Plan mode, as an agent whose own default is Plan would.
-CONFIG = {"mode": "default" if ANTIGRAVITY else "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default",
+# A `plan-on` file in FAKE_DIR starts sessions in Plan mode, as an agent whose own default is Plan would: a toggle of
+# its own, or for Antigravity one of its modes.
+CONFIG = {"mode": ("plan" if os.path.exists(os.path.join(DIR, "plan-on")) else "default") if ANTIGRAVITY else "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default",
           "model": "plain"}
 SUBTASKS = {}  # session id -> subtask id, for follow-up prompts that do not repeat the subtask
 

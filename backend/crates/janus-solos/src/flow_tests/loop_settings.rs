@@ -686,6 +686,28 @@ async fn an_antigravity_watcher_asks_from_when_they_chose_a_mode() {
     s.done();
 }
 
+/// A session on Antigravity that opens in the agent's own plan mode leaves it, whether it asks or not: covered by
+/// the mode it opened in, the plan mode would not show, and could not be left.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_antigravity_session_never_stays_in_a_plan_mode() {
+    let h = Scene::set("chat-agy-plan", "antigravity");
+    checked_antigravity(&h);
+    std::fs::write(h.dir.join("fake/plan-on"), "").unwrap();
+    for (n, (picked, shown)) in [("skip-permissions", "skip-permissions"), ("auto", "auto")].into_iter().enumerate() {
+        let Value::Object(controls) = json!({ "mode": picked }) else { unreachable!() };
+        let who = One::Agent("antigravity".into());
+        let id = h.solos.create_chat(NewChat { who, controls, ..NewChat::default() }).await.unwrap();
+        act(&h, &id, json!({ "type": "message", "member": "lead", "text": "你好" }));
+        wait_until(&h.solos, &id, "the reply", |e| replied(e, "你好")).await;
+        let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+        let left: Vec<&str> = calls.lines().filter_map(|l| l.strip_prefix("set mode ")).collect();
+        assert_eq!(left, ["\"default\"", "\"auto\""][..=n], "{calls}");
+        let opened = data_of(&events(&h.solos, &id), "member.status");
+        assert!(opened.iter().any(|d| d["config"]["mode"] == shown), "{opened:?}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A chat on Antigravity in the mode that does not ask cannot be switched to one that would say it asks while the
 /// agent goes on not asking; one in a mode of its own is switched among those, and asks when it is loaded again
 /// too. A new chat with the Agent itself takes the mode of the last, and only one that was picked asks.

@@ -293,12 +293,14 @@ pub(crate) fn session_values(m: &Member) -> Value {
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
 pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {
     let sid = session["sessionId"].as_str().unwrap_or_default();
+    // What the agent lists, and the same with the mode the session keeps as it opened.
     let options = |session: &Value| {
-        let mut opts = janus_agents::session_options::session_options(session);
+        let listed = janus_agents::session_options::session_options(session);
+        let mut opts = listed.clone();
         janus_agents::session_options::add_opening_mode(&mut opts, m.kind, &m.session);
-        opts
+        (listed, opts)
     };
-    let mut opts = options(session);
+    let (mut listed, mut opts) = options(session);
     let mut applied = json!({ "controls": {} });
     for (cat, want, required) in [("model", m.model.as_str(), true), ("effort", m.effort.as_str(), false)] {
         let opt = opts[cat].clone();
@@ -325,7 +327,7 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
                 applied[cat] = json!(want);
                 // A model switch can change what else is on offer (Claude Code drops Auto on some models).
                 if r["configOptions"].is_array() {
-                    opts = options(&r);
+                    (listed, opts) = options(&r);
                 }
             }
             Err(err) if required => return Err(err.context(format!("设置模型 {want} 失败"))),
@@ -352,12 +354,19 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
             }
             continue;
         }
-        let res = if c["via"] == "mode" {
-            conn.request("session/set_mode", json!({ "sessionId": sid, "modeId": want })).await
-        } else {
-            conn.request("session/set_config_option", json!({ "sessionId": sid, "configId": id, "value": want })).await
-        };
+        let res = set_control_value(conn, sid, &c, &want).await;
         applied["controls"][id] = if res.is_ok() { want } else { current };
+    }
+    // A mode kept as it opened (`AT_OPENING`) covers the one the agent has the session in: not a plan mode either.
+    let covered = |c: &&Value| {
+        let over = |o: &Value| o["id"] == c["id"] && o["via"] == janus_agents::session_options::AT_OPENING;
+        c["category"] == "mode" && opts["controls"].as_array().is_some_and(|a| a.iter().any(over))
+    };
+    if let Some(c) = listed["controls"].as_array().and_then(|a| a.iter().find(covered))
+        && janus_agents::session_options::is_plan_value(&c["current"])
+        && let Err(err) = set_control_value(conn, sid, c, &c["options"][0]["value"]).await
+    {
+        bail!("关闭 {} 的 {} 失败：{err}", m.agent_name, str_of_value(&c["name"], "mode"));
     }
     // Plan toggles are switched off; a plan mode never runs (Codex will not pursue /goal in one).
     for t in opts["planToggles"].as_array().cloned().unwrap_or_default() {
@@ -376,6 +385,14 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
     }
     applied["label"] = json!(applied_label(&opts, &applied["controls"]));
     Ok(applied)
+}
+
+/// Switches control `c` of session `sid`, as the agent lists it, to `value`.
+async fn set_control_value(conn: &AcpConn, sid: &str, c: &Value, value: &Value) -> Result<Value> {
+    if c["via"] == "mode" {
+        return conn.request("session/set_mode", json!({ "sessionId": sid, "modeId": value })).await;
+    }
+    conn.request("session/set_config_option", json!({ "sessionId": sid, "configId": c["id"], "value": value })).await
 }
 
 pub(crate) fn str_of_value<'a>(v: &'a Value, fallback: &'a str) -> &'a str {
