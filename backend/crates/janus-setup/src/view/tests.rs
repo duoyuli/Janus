@@ -269,10 +269,7 @@ fn an_agents_card_says_what_its_phase_needs() {
         dress_agent(&mut c, &kinds, lang);
         c["phaseNote"].as_str().map(str::to_string)
     };
-    assert_eq!(
-        note("logging_in", Zh).as_deref(),
-        Some("在浏览器里完成 ChatGPT 登录，完成后自动检查。最多等 10 分钟。")
-    );
+    assert_eq!(note("logging_in", Zh).as_deref(), Some("在浏览器里登录 ChatGPT，完成后自动检查。最多等 10 分钟。"));
     assert_eq!(note("logged_out", En).as_deref(), Some("Not signed in to ChatGPT."));
     assert_eq!(note("unchecked", Zh).as_deref(), Some("还没有检查配置，读到模型后才能给数字员工使用。"));
     for quiet in ["checking", "ok", "error"] {
@@ -294,8 +291,8 @@ fn an_agents_card_says_how_its_sign_in_ended() {
     let failed = json!({ "state": "failed", "at": 1, "error": "登录程序以退出码 1 结束" });
     let said = [
         (json!({ "state": "cancelled", "at": 1 }), "已取消登录 ChatGPT，需要时再登录。"),
-        (failed, "登录 ChatGPT 没有成功：登录程序以退出码 1 结束。可以再试一次。"),
-        (json!({ "state": "timeout", "at": 1 }), "10 分钟内没有在浏览器里完成 ChatGPT 登录，已经停下。可以再试一次。"),
+        (failed, "没能登录 ChatGPT：登录程序以退出码 1 结束。可以再试一次。"),
+        (json!({ "state": "timeout", "at": 1 }), "10 分钟内没有在浏览器里登录 ChatGPT，已经停下。可以再试一次。"),
     ];
     for (login, says) in said {
         let out = dressed("logged_out", login.clone(), Zh);

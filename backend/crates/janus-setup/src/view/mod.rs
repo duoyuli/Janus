@@ -171,7 +171,7 @@ fn phase_note(phase: janus_agents::AgentPhase, login: &str, last: Option<String>
     match phase {
         P::LoggingIn => Some(tr!(
             lang,
-            "在浏览器里完成 {login} 登录，完成后自动检查。最多等 {minutes} 分钟。",
+            "在浏览器里登录 {login}，完成后自动检查。最多等 {minutes} 分钟。",
             "Finish signing in to {login} in the browser; it checks itself when you're done. It waits up to {minutes} minutes.",
             minutes = LOGIN_MINUTES
         )),
@@ -267,13 +267,13 @@ fn login_note(c: &Value, login: &str, lang: Lang) -> Option<String> {
         )),
         janus_agents::LoginState::Failed => Some(tr!(
             lang,
-            "登录 {login} 没有成功：{error}。可以再试一次。",
+            "没能登录 {login}：{error}。可以再试一次。",
             "Signing in to {login} did not work: {error}. You can try again.",
             error = s(&c["login"]["error"])
         )),
         janus_agents::LoginState::Timeout => Some(tr!(
             lang,
-            "{minutes} 分钟内没有在浏览器里完成 {login} 登录，已经停下。可以再试一次。",
+            "{minutes} 分钟内没有在浏览器里登录 {login}，已经停下。可以再试一次。",
             "The sign-in to {login} was not finished in the browser within {minutes} minutes and was stopped. You can try again.",
             minutes = LOGIN_MINUTES
         )),

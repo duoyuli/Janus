@@ -50,7 +50,7 @@ package final class AgentsStore {
     /// the person agreed to what the server says that does (`loginLine.confirm`).
     package func login(_ id: String) async {
         let asks = root.agent(id)?["loginLine"]["confirm"] ?? .null
-        if asks.exists, !root.services.effects.ask(question(asks["title"].str, asks["text"].str, ok: asks["ok"].str)) { return }
+        if asks.exists, !root.services.effects.ask(question(asks["title"].str, asks["text"].str, ok: asks["ok"].str, destructive: false)) { return }
         guard await root.mutate(.post, "/api/agents/\(id)/login", ["confirmed": JSON(asks.exists)], then: root.loadSetup) != nil else { return }
         // The server checks the agent itself once the login ends logged in.
         root.show(L.text("已开始登录：在打开的浏览器里完成，之后自动检查。"))
