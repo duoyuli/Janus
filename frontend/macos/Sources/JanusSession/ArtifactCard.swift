@@ -45,11 +45,12 @@ package struct ArtifactCard: View {
             .font(.note)
         }
         .slab(waits: false)
+        .onDisappear { run.store.hideLinks(card: Self.name(card, place)) }
     }
 
     private var linksShown: Binding<Bool> {
         let store = run.store, name = Self.name(card, place)
-        return Binding(get: { store.artifactLinks?.card == name }, set: { if !$0, store.artifactLinks?.card == name { store.artifactLinks = nil } })
+        return Binding(get: { store.artifactLinks?.card == name }, set: { if !$0 { store.hideLinks(card: name) } })
     }
 }
 

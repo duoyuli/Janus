@@ -90,6 +90,8 @@ package final class AppStore {
     package var otherDevices: JSON?
     /// The links for other devices under an Artifact's card, while they show.
     package var artifactLinks: ArtifactLinks?
+    /// The card links were last asked for from, while it is there: an answer for another does not show.
+    @ObservationIgnored var linksAskedFor: String?
     /// The tab of the panel beside the steward's conversation, nil while the panel is closed: other
     /// pages and the demonstration take the person to one.
     package var stewardTab: StewardTab? = .today {

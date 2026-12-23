@@ -36,14 +36,26 @@ extension AppStore {
     /// Let other devices open the Artifact pages, or no longer.
     package func setOtherDevices(_ enabled: Bool) async {
         let said = await mutate(.put, "/api/other-devices", ["enabled": .bool(enabled)], failed: L.text("改这项设置失败"))
-        if let said { otherDevices = said }
+        // A read on its way since before is of what was: this answer counts as the newest.
+        if let said, readOrder.land(\AppStore.otherDevices, readOrder.begin(\AppStore.otherDevices)) { otherDevices = said }
     }
 
     /// Shows an artifact's links for other devices under `card`, this Mac's addresses as they are now.
+    /// Finding them takes a moment: asked for from another card meanwhile, or the card gone
+    /// (`hideLinks`), these do not show.
     package func showLinks(run: String, owner: Owner, artifact: String, card: String) async {
+        linksAskedFor = card
         do {
-            artifactLinks = ArtifactLinks(card: card, try await api.get("\(owner.path(run))/artifacts/\(API.q(artifact))/devices"))
-        } catch { fail(error, context: L.text("没能拿到链接")) }
+            let links = ArtifactLinks(card: card, try await api.get("\(owner.path(run))/artifacts/\(API.q(artifact))/devices"))
+            if linksAskedFor == card { artifactLinks = links }
+        } catch { if linksAskedFor == card { fail(error, context: L.text("没能拿到链接")) } }
+    }
+
+    /// The links under `card` closed, or the card gone from the screen: those still on their way do
+    /// not show either.
+    package func hideLinks(card: String) {
+        if linksAskedFor == card { linksAskedFor = nil }
+        if artifactLinks?.card == card { artifactLinks = nil }
     }
 
     /// One of them on the clipboard, for the person to pass on.
