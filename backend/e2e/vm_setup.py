@@ -105,8 +105,9 @@ def ready():
 
 
 def ssh_options():
-    """The key and the machine's own host key, both made with the base: every clone has them."""
-    return ["-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", f"UserKnownHostsFile={known_hosts()}", "-o", "HostKeyAlias=janus-e2e-vm", "-o", "StrictHostKeyChecking=yes",
+    """The key and the machine's own host key, both made with the base: every clone has them. SSH
+    splits an option's value at spaces unless it is in quotes."""
+    return ["-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", f'UserKnownHostsFile="{known_hosts()}"', "-o", "HostKeyAlias=janus-e2e-vm", "-o", "StrictHostKeyChecking=yes",
             "-F", "none", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=6"]
 
 
@@ -304,9 +305,9 @@ class Image:
             for d, s in left.items():
                 for f in parts[d]:
                     f.result()
-                # Set before the other parts stop: those did not finish.
-                if self.failed:
-                    raise self.failed
+                # Stopped, its parts may not be whole: they stay for the next time.
+                if self.stop.is_set():
+                    raise self.failed or Failure("下载停下了")
                 self._join(d, s)
         finally:
             self.stop.set()
@@ -469,8 +470,14 @@ def setup():
             say(f"虚拟机已经准备好了（{DATA}）")
             return
         install_tart()
+        os.makedirs(DOWNLOADS, exist_ok=True)
+        # A folder for each image: what an interrupted download of another one left is of no use.
+        images = "image-" + IMAGE["digest"].split(":")[1][:12]
+        for name in os.listdir(DOWNLOADS):
+            if name.startswith("image") and (name != images or pulled()):
+                shutil.rmtree(os.path.join(DOWNLOADS, name))
         if not pulled():
-            image = Image(IMAGE["repository"], IMAGE["digest"], os.path.join(DOWNLOADS, "image"))
+            image = Image(IMAGE["repository"], IMAGE["digest"], os.path.join(DOWNLOADS, images))
             free, here = shutil.disk_usage(DATA).free / 1e9, sum(e.stat().st_size for e in os.scandir(image.dir)) / 1e9
             if free + here < NEEDS_GB:
                 raise Failure(f"磁盘只剩 {free:.0f} GB，准备过程中还要用约 {NEEDS_GB - here:.0f} GB")

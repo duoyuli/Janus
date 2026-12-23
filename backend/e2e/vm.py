@@ -19,6 +19,7 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -105,7 +106,9 @@ class Machine:
                 # `-c`: a clone, which takes neither time nor space on one volume.
                 subprocess.run(["cp", "-cR", os.path.realpath(src), to], check=True)
             there = shlex.quote(guest_dir(step))
-            self._copy_in(["-C", ROOT, "--null", "-T", listed], f"mkdir -p {there}/repo {there}/out && tar -xf - -C {there}/repo && git init -q {there}/repo")
+            # `-n`: only what is listed. Git names another repository inside the checkout as one
+            # folder, which would go in with all it ignores.
+            self._copy_in(["-n", "-C", ROOT, "--null", "-T", listed], f"mkdir -p {there}/repo {there}/out && tar -xf - -C {there}/repo && git init -q {there}/repo")
             self._copy_in(["-C", stage, "."], f"tar -xf - -C {there}")
 
     def _copy_in(self, what, command):
@@ -148,16 +151,27 @@ class Machine:
         try:
             code = self.run(step, argv, {SCRATCH: there, **env}, line=lambda text: say(text.replace(there, into)))
         except BaseException:
-            with contextlib.suppress(Failure):
-                self.pull(step, "out", into)
+            with contextlib.suppress(Failure, OSError):
+                self._take_out(step, into)
             raise
-        self.pull(step, "out", into)
-        for folder, _, names in os.walk(os.path.join(into, "report")):
-            for name in names:
-                if name.endswith((".md", ".json", ".log")):
-                    path = pathlib.Path(folder, name)
-                    path.write_bytes(path.read_bytes().replace(there.encode(), into.encode()))
+        self._take_out(step, into)
         return code
+
+    def _take_out(self, step, into):
+        """`run_test`'s copy: made ready in a folder of its own first, for scenarios of this Mac's
+        may still be writing into `into`."""
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-pull-") as tmp:
+            self.pull(step, "out", tmp)
+            for path in pathlib.Path(tmp, "report").rglob("*"):
+                if path.suffix in (".md", ".json", ".log") and path.is_file():
+                    path.write_bytes(path.read_bytes().replace(guest_dir(step, "out").encode(), into.encode()))
+            for name in os.listdir(tmp):
+                to = os.path.join(into, name)
+                if name == "report":
+                    shutil.copytree(os.path.join(tmp, name), to, dirs_exist_ok=True, copy_function=os.replace)
+                else:
+                    # Kept with --keep; beside this Mac's own of that name.
+                    os.rename(os.path.join(tmp, name), to + "-vm" if os.path.lexists(to) else to)
 
     def close(self):
         """Stop the machine and wait until it is gone; nothing for one that `just e2e` started."""
