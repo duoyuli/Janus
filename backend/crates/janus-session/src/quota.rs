@@ -195,7 +195,7 @@ impl Sessions {
             let new: Vec<Member> =
                 moved.iter().filter(|m| settled.members.contains(&m.id)).map(|m| (**m).clone()).collect();
             // A skill goes where each kind of agent reads it.
-            self.bundle_members(&row.kind.dirs(&self.k.cfg.layout, id), &new, self.k.run_lang(id))?;
+            self.rebundle_members(&row.kind.dirs(&self.k.cfg.layout, id), &new, self.k.run_lang(id))?;
             self.k.db.set_snapshot(id, row.kind.owner(), &with_members(&row.snapshot, &new))?;
         }
         match &live {

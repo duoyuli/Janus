@@ -382,6 +382,10 @@ impl Runs {
             self.sessions.swap_agents(&mut members, &queued.swap, LogOwner::Run),
             "starting on the Agents picked in place of ones out of quota",
         );
+        // Before the worktree, which takes a while: the library may change meanwhile, and a run whose
+        // skills cannot be copied leaves no worktree behind.
+        let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
+        self.sessions.bundle_members(&dirs, &members, queued.language)?;
         let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
@@ -431,18 +435,6 @@ impl Runs {
         } else {
             (workdir, None)
         };
-        // A run that cannot start leaves no worktree behind.
-        let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
-        if let Err(err) = self.sessions.bundle_members(&dirs, &members, queued.language) {
-            if let Some(w) = &worktree {
-                let kept = self.k.cfg.layout.deleted_runs();
-                let _writing = self.worktree_writes.take();
-                if let Err(e) = janus_model::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id, "HEAD") {
-                    janus_base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
-                }
-            }
-            return Err(err);
-        }
         let (goal_images, lang) = (queued.goal_images, queued.language);
         let mut config = json!({
             "members": members, "git": is_git, "baseRef": base_ref, "project": ProjectOf::of(&project), "who": queued.who,

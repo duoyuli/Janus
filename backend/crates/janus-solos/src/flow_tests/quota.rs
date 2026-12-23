@@ -81,6 +81,41 @@ async fn a_chat_asks_and_goes_on_on_another_agent() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Skills changed and deleted in the library since the chat began: on whatever Agent it goes on, it
+/// has the ones it began with, where that Agent reads them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_takes_the_skills_it_began_with_along() {
+    let h = scene_of("quota-chat-skills");
+    let library = &h.solos.library;
+    let skill = |name: &str, text: &str| json!({ "name": name, "description": "做事的写法", "content": text });
+    let edited = library.create_skill(&skill("edited", "写短些")).await.unwrap();
+    let deleted = library.create_skill(&skill("deleted", "先列提纲")).await.unwrap();
+    let id = chat(&h.solos, "lead", "你好").await;
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    library.edit_skill(&edited.id, &skill("edited", "写长些")).await.unwrap();
+    library.delete_item(&deleted.id).await.unwrap();
+
+    let bundle = RecordKind::Solo(SoloKind::Chat).dirs(&h.solos.k.cfg.layout, &id).bundle("lead");
+    for (n, (from, to, dir)) in
+        [("fake", "other", "skills"), ("other", "cx", ".agents/skills"), ("cx", "fake", "skills")].iter().enumerate()
+    {
+        quota_out(&h, from, true);
+        act(&h, &id, say("继续"));
+        wait_until(&h.solos, &id, "it asks", |e| count(e, "quota.ran_out") == n + 1).await;
+        if *to == "fake" {
+            quota_out(&h, "fake", false);
+            h.solos.agents.quota_back("fake").unwrap();
+        }
+        answer(&h, &id, json!({ "to": to })).await.unwrap();
+        let has = |name: &str| {
+            std::fs::read_to_string(bundle.join(dir).join("janus-skills/.skills").join(name).join("SKILL.md")).unwrap()
+        };
+        assert!(has("edited").contains("写短些") && has("deleted").contains("先列提纲"), "on {to}");
+        wait_until(&h.solos, &id, "it goes on", |e| count(e, "session.moved") == n + 1).await;
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The quota is back before the person says so: the next message that is answered settles the
 /// wait and clears the Agent's mark. Said to be back, the chat goes on without the message again.
 #[tokio::test(flavor = "multi_thread")]

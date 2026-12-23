@@ -30,9 +30,10 @@
 开始（`start_run`）时按项目和团队当时的设置准备：
 
 1. 重新读取项目和成员，检查目录和每个成员的运行环境；项目不在了或 Agent 不能用时，Run 记为 `failed`（`run.failed`，「任务没能开始」）。
-2. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workdir.md#workdir_worktree)。
-3. 复制 Skill，写入完整的 Run 快照（项目、团队、成员、是否 Git、基线、worktree），见[数据模型与存储](../architecture/20261031-data_model.md#snapshots)和[图片附件](#attachments)。
-4. 启动驱动它的后台任务，记 `run.created`，进入负责人的目标会话（`goal`）。
+2. 把 Skill 复制进各成员的资源包，见[Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)。放在创建 worktree 之前：大仓库建 worktree 要一会儿，其间资源库可能又变了。
+3. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workdir.md#workdir_worktree)。
+4. 写入完整的 Run 快照（项目、团队、成员、是否 Git、基线、worktree），见[数据模型与存储](../architecture/20261031-data_model.md#snapshots)和[图片附件](#attachments)。
+5. 启动驱动它的后台任务，记 `run.created`，进入负责人的目标会话（`goal`）。
 
 Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；同一毫秒内创建的 Run 依次加一，id 不会重复。
 

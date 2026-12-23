@@ -115,8 +115,12 @@ pub(crate) fn put_text(store: &Path, files: &[(&str, &str)]) -> Result<String> {
 /// On APFS `fs::copy` clones (`fclonefileat`), so a bundle per member costs no disk until an agent
 /// writes to it, however many skills are for everyone.
 pub(crate) fn copy_out(store: &Path, hash: &str, dest: &Path) -> Result<()> {
-    let src = store.join(hash);
-    for (rel, real) in files(&src).with_context(|| format!("资源库中缺少 Skill 内容 {hash}"))? {
+    copy(&store.join(hash), dest).with_context(|| format!("资源库中缺少 Skill 内容 {hash}"))
+}
+
+/// Copy the files of a skill folder to `dest`.
+pub(crate) fn copy(src: &Path, dest: &Path) -> Result<()> {
+    for (rel, real) in files(src)? {
         let to = dest.join(&rel);
         std::fs::create_dir_all(to.parent().unwrap_or(dest))?;
         std::fs::copy(real, to)?;

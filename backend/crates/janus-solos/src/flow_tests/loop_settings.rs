@@ -506,6 +506,32 @@ async fn a_library_change_keeps_the_stand_in_and_the_turn() {
     s.done();
 }
 
+/// The Agent runs out while the session at work has what the library no longer does: it goes on on
+/// the stand-in with what it had, and the next wake has the library as it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stand_in_gets_what_the_session_at_work_had() {
+    let s = Scene::new("loop-library-quota-busy").await;
+    s.skill("notes", "写短些").await;
+    s.wake().await;
+    s.h.solos.agents.stand_in("fake", "cx").unwrap();
+    s.h.solos.update_loop(&s.id, loop_input(&s.h.solos, json!({ "prompt": "[hold] 看看 CI" }))).await.unwrap();
+    let prompts = wake_prompts(&s.h.dir).len();
+    let n = count(&s.events(), "loop.slept");
+    s.h.solos.wake_loop(&s.id, WakeReason::Manual).await.unwrap();
+    assert!(settle(&s.h.solos, Duration::from_secs(10), || wake_prompts(&s.h.dir).len() == prompts + 1).await);
+    s.skill("notes", "写长些").await;
+    quota_out(&s.h, "fake", true);
+    wait_until(&s.h.solos, &s.solo, "it goes on on the stand-in", |e| has(e, "session.moved")).await;
+    std::fs::write(s.h.dir.join("fake/loop-go"), "").unwrap();
+    assert_eq!(s.member()["agent"], "cx");
+    assert!(s.has_skill("notes").unwrap().contains("写短些"), "what it had");
+    s.slept(n + 1).await;
+    s.h.solos.update_loop(&s.id, loop_input(&s.h.solos, json!({ "prompt": "看看 CI" }))).await.unwrap();
+    s.wake().await;
+    assert!(s.has_skill("notes").unwrap().contains("写长些"), "what the library has");
+    s.done();
+}
+
 /// A skill whose files are gone fails the wake with the reason a new Loop is refused for, and leaves
 /// what the session had; once it is right again, the next wake has it.
 #[tokio::test(flavor = "multi_thread")]

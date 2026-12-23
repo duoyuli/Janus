@@ -5,6 +5,7 @@
 //! the skill first.
 
 use super::*;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -71,5 +72,50 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
 
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A skill changed while a run's worktree is being made, which takes a while in a large repository:
+/// the run starts, with the skill as it was when the run took the library.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_skill_changed_while_the_worktree_is_made_does_not_stop_the_run() {
+    let h = harness("skill-mid-start", &[("lead", false), ("m1", true)], json!({}));
+    let skill = |text: &str| json!({ "name": "notes", "description": "整理会议记录", "content": text });
+    let notes = h.runs.library.create_skill(&skill("写短些")).await.unwrap();
+    let runs = h.runs.clone();
+    let (held, holding) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    // Another run's worktree is being written: this one waits its turn.
+    let other = std::thread::spawn(move || {
+        let _writing = runs.worktree_writes.take();
+        held.send(()).unwrap();
+        wait.recv().unwrap();
+    });
+    holding.recv().unwrap();
+    let new = janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+    // It answers once the run left the queue, which waits for its worktree.
+    let runs = h.runs.clone();
+    // Off the runtime's workers: one that waits for a lock may hold up its timers.
+    let here = tokio::runtime::Handle::current();
+    let enqueued = tokio::task::spawn_blocking(move || here.block_on(runs.enqueue(new)).unwrap());
+    let copy = |run: &str| {
+        let bundle = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, run).bundle("m1");
+        bundle.join("skills/janus-skills/.skills/notes/SKILL.md")
+    };
+    let copied = || {
+        let all = h.runs.k.db.records(RecordKind::Goal).unwrap();
+        all.iter().any(|r| copy(&r.id).exists())
+    };
+    settle(&h.runs, Duration::from_secs(3), copied).await;
+    h.runs.library.edit_skill(&notes.id, &skill("写长些")).await.unwrap();
+    go.send(()).unwrap();
+    other.join().unwrap();
+    let run = enqueued.await.unwrap();
+    let opened = settle(&h.runs, Duration::from_secs(60), || {
+        h.runs.run(&run).is_some_and(|r| r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead))
+    })
+    .await;
+    assert!(opened, "it starts: {:?}", events(&h.runs, &run).last().map(|e| e.text.clone()));
+    assert!(std::fs::read_to_string(copy(&run)).unwrap().contains("写短些"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

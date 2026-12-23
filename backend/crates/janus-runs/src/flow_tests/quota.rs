@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
+use janus_model::record::RecordKind;
 
 /// A team whose `m1` is on Agent `other`, the lead and `m2` on `fake`.
 fn team(name: &str, script: Value) -> Harness {
@@ -134,6 +135,29 @@ async fn another_kind_goes_on_in_a_new_session_that_knows_of_the_work() {
     assert!(moved.len() == 1 && moved[0]["carried"] == false, "{moved:?}");
     let m1 = h.runs.run(&run).unwrap().hub.member("m1").unwrap();
     assert_eq!((m1.model.as_str(), m1.kind.as_str()), ("", "codex"), "the other kind's own default model");
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A skill changed in the library since the run began: whoever goes on on another kind of Agent reads
+/// the one the run began with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_takes_the_skills_the_run_began_with_along() {
+    let h = team("quota-skills", json!({ "T1": ["skill:notes"] }));
+    account(&h, "cx", "codex");
+    let library = &h.runs.library;
+    let skill = |text: &str| json!({ "name": "notes", "description": "整理会议记录", "content": text });
+    let notes = library.create_skill(&skill("写短些")).await.unwrap();
+    quota_out(&h, "other", true);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 stopped", |e| has(e, "attempt.failed")).await;
+    library.edit_skill(&notes.id, &skill("写长些")).await.unwrap();
+    answer(&h, &run, json!({ "to": "cx" })).await.unwrap();
+    wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    assert!(h.calls().contains("skill notes read"));
+    let bundle = RecordKind::Goal.dirs(&h.runs.k.cfg.layout, &run).bundle("m1");
+    let read = std::fs::read_to_string(bundle.join(".agents/skills/janus-skills/.skills/notes/SKILL.md")).unwrap();
+    assert!(read.contains("写短些"), "{read}");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

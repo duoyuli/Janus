@@ -33,7 +33,7 @@ pub mod store;
 pub mod testkit;
 pub mod view;
 
-pub use deliver::{Delivery, MCP_ROUTER, SKILL_ROUTER, bundle, launch};
+pub use deliver::{Delivery, MCP_ROUTER, SKILL_ROUTER, bundle, launch, rebundle};
 pub use mcp::{McpServer, McpValues};
 pub use sources::{CHECK_EVERY, Source};
 

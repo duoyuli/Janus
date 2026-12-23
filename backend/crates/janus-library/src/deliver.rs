@@ -11,7 +11,7 @@ use janus_base::lang::Lang;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn skills(items: &[Resource]) -> impl Iterator<Item = &Resource> {
     items.iter().filter(|i| i.body == Body::Skill)
@@ -36,18 +36,48 @@ pub fn bundle(
     dir: &Path,
     lang: Lang,
 ) -> Result<()> {
+    remake(store, kind, items, uses, dir, lang, false)
+}
+
+/// `bundle` for a member who goes on with the very `items` the bundle was made of, as another agent
+/// reads them: what the library changed or deleted since comes from the bundle itself.
+pub fn rebundle(
+    store: &Path,
+    kind: AgentKind,
+    items: &[Resource],
+    uses: &HashMap<String, u64>,
+    dir: &Path,
+    lang: Lang,
+) -> Result<()> {
+    remake(store, kind, items, uses, dir, lang, true)
+}
+
+fn remake(
+    store: &Path,
+    kind: AgentKind,
+    items: &[Resource],
+    uses: &HashMap<String, u64>,
+    dir: &Path,
+    lang: Lang,
+    same_items: bool,
+) -> Result<()> {
+    let before = dir.with_extension("before");
+    if before.is_dir() {
+        // Janus stopped while one was made: the whole one is the one before.
+        clear(dir)?;
+        std::fs::rename(&before, dir)?;
+    }
     let routed: Vec<&Resource> = skills(items).collect();
     if routed.is_empty() {
         return clear(dir);
     }
     // Made where it stays: the catalog names each skill by its full path.
-    let before = dir.with_extension("before");
-    clear(&before)?;
     let had = dir.is_dir();
     if had {
         std::fs::rename(dir, &before)?;
     }
-    if let Err(err) = fill(store, kind, &routed, uses, dir, lang) {
+    let kept = same_items.then_some(&*before);
+    if let Err(err) = fill((store, kept), kind, &routed, uses, dir, lang) {
         clear(dir)?;
         if had {
             std::fs::rename(&before, dir)?;
@@ -65,9 +95,16 @@ fn clear(dir: &Path) -> Result<()> {
     }
 }
 
-/// Write the bundle of `routed` into `dir`.
+/// Skill `name` in bundle `dir`, whichever kind of agent it was made for.
+fn in_bundle(dir: &Path, name: &str) -> Option<PathBuf> {
+    let at = |k: &AgentKind| dir.join(k.profile().skills_dir).join(SKILL_ROUTER).join(".skills").join(name);
+    AgentKind::ALL.iter().map(at).find(|d| d.join("SKILL.md").is_file())
+}
+
+/// Write the bundle of `routed` into `dir`: each from the store, or from bundle `kept` when the store
+/// no longer has it.
 fn fill(
-    store: &Path,
+    (store, kept): (&Path, Option<&Path>),
     kind: AgentKind,
     routed: &[&Resource],
     uses: &HashMap<String, u64>,
@@ -76,7 +113,12 @@ fn fill(
 ) -> Result<()> {
     let router = dir.join(kind.profile().skills_dir).join(SKILL_ROUTER);
     for item in routed {
-        place_skill(store, item, &router.join(".skills").join(&item.name))?;
+        let to = router.join(".skills").join(&item.name);
+        let swept = !store.join(&item.revision).is_dir();
+        match kept.filter(|_| swept).and_then(|k| in_bundle(k, &item.name)) {
+            Some(from) => crate::skill::store::copy(&from, &to)?,
+            None => place_skill(store, item, &to)?,
+        }
     }
     crate::skill::router::write(&router, routed, uses, lang)?;
     if kind.profile().bundle_is_plugin {
@@ -283,6 +325,19 @@ mod tests {
         lost.revision = "gone".into();
         assert!(again(&[skill("pdf"), lost]).unwrap_err().to_string().contains("资源库中缺少 Skill 内容"));
         assert!(!kept("pdf") && kept("docx") && !claude.with_extension("before").exists());
+        // Janus stopped while it was made again: the whole one is the one before.
+        std::fs::rename(&claude, claude.with_extension("before")).unwrap();
+        std::fs::create_dir_all(claude.join("skills")).unwrap();
+        // The library has another `docx` now: only who goes on with what the bundle has takes it along.
+        std::fs::remove_dir_all(&store).unwrap();
+        assert!(again(&list[1..]).is_err());
+        assert!(kept("docx") && !claude.with_extension("before").exists());
+        for (kind, dir) in [(AgentKind::Codex, ".agents/skills"), (AgentKind::Claude, "skills")] {
+            rebundle(&store, kind, &list[1..], &HashMap::new(), &claude, Lang::Zh).unwrap();
+            let md = std::fs::read_to_string(claude.join(dir).join("janus-skills/.skills/docx/SKILL.md")).unwrap();
+            assert!(md.starts_with("---\nname: docx\n") && md.contains("Body"), "{md}");
+        }
+        assert!(!claude.join(".agents").exists() && claude.join(".claude-plugin/plugin.json").is_file());
         again(&[]).unwrap();
         assert!(!claude.exists());
         let empty = root.join("empty");

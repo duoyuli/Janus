@@ -13,7 +13,7 @@ use janus_model::record::Actor;
 use janus_model::who::{MAX_CLONES, One, Seat, Team};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +115,11 @@ impl Sessions {
         })
     }
 
+    /// How many sessions used each skill so far, by its id.
+    fn skill_counts(&self) -> Result<HashMap<String, u64>> {
+        Ok(self.k.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect())
+    }
+
     /// Copy each member's skills into its bundle, so later edits to the library do not change
     /// the run and no agent reads the library itself.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
@@ -124,9 +129,24 @@ impl Sessions {
         members: &[Member],
         lang: janus_base::lang::Lang,
     ) -> Result<()> {
-        let uses = self.k.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
+        let uses = self.skill_counts()?;
         for m in members {
             janus_library::bundle(&self.library.store_dir(), m.kind, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
+        }
+        Ok(())
+    }
+
+    /// Lay the skills members `moved` already have out as the Agents they are on now read them, as
+    /// they were when the record began, whatever the library did to them since.
+    pub(crate) fn rebundle_members(
+        &self,
+        dirs: &janus_base::layout::RecordDirs,
+        moved: &[Member],
+        lang: janus_base::lang::Lang,
+    ) -> Result<()> {
+        let uses = self.skill_counts()?;
+        for m in moved {
+            janus_library::rebundle(&self.library.store_dir(), m.kind, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
         }
         Ok(())
     }
