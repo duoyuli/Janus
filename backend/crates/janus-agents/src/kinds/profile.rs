@@ -219,8 +219,9 @@ impl BoardWait {
 pub enum NativeWait {
     /// It holds the `wait` call (OpenCode, Grok).
     Hold,
-    /// Its own `sleep` tool, which a steered message ends (Codex). Its runtime does not report
-    /// the call, so Janus takes the lead as asleep from having told it to sleep.
+    /// Its own `sleep` tool, which a steered message ends (Codex). The lead is asleep while that
+    /// call is out; under a runtime that does not report it (codex-acp before 2.17), from having
+    /// been told to sleep until it does anything else.
     Sleep,
     /// Claude Code's Monitor on the run's events file (`RecordDirs::lead_events`), after which it
     /// ends its turn: a line Janus writes there starts a turn of its own.

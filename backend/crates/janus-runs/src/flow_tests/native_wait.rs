@@ -5,6 +5,7 @@
 //! not pushed what only a resting one hears.
 
 use super::*;
+use janus_session::{Ctx, Holder};
 
 /// The run's agent is Codex, which takes steering.
 fn on_codex(h: &Harness) {
@@ -21,6 +22,170 @@ fn pushes(runs: &Arc<Runs>, run: &str) -> Vec<String> {
         .filter(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "board"))
         .map(|e| e.data.unwrap()["prompt"].as_str().unwrap_or_default().to_string())
         .collect()
+}
+
+/// Twelve hours, the longest Codex sleeps.
+const HALF_DAY: u64 = 43_200_000;
+
+/// The lead calls its `sleep` tool, as Codex's runtime reports it, and is asleep once this returns.
+async fn lead_sleeps(h: &Harness, run: &str, ms: u64) {
+    let title = if ms.is_multiple_of(1000) { format!("Sleep {}s", ms / 1000) } else { format!("Sleep {ms}ms") };
+    lead_calls(h, run, json!({ "sleep": ms }), &title).await;
+}
+
+/// The lead makes `call`, titled `title`, which is out once this returns.
+async fn lead_calls(h: &Harness, run: &str, call: Value, title: &str) {
+    let started = |evs: &[Event]| evs.iter().filter(|e| e.kind.as_str() == "tool.started" && e.text == title).count();
+    let before = started(&events(&h.runs, run));
+    release(h, "lead-call", &call.to_string());
+    wait_until(&h.runs, run, title, |e| started(e) > before).await;
+}
+
+/// The lead's sleep ended `how` ("steered", "by itself") for the `n`th time, and Janus heard so.
+async fn lead_woke(h: &Harness, run: &str, how: &str, n: usize) {
+    let slept =
+        |evs: &[Event]| evs.iter().filter(|e| e.kind.as_str() == "tool.call" && e.text.starts_with("Sleep ")).count();
+    wait_until(&h.runs, run, "the lead awake", |e| slept(e) >= n).await;
+    let last = h.calls().lines().rfind(|l| l.starts_with("lead woke")).map(str::to_owned);
+    assert_eq!(last.as_deref(), Some(&*format!("lead woke {how}")));
+}
+
+/// Whether the watchdog, looking at a lead quiet for an hour, reports it silent.
+fn reported_silent(h: &Harness, run: &str) -> bool {
+    let stalls = || events(&h.runs, run).iter().filter(|e| e.kind.as_str() == "lead.stalled").count();
+    let before = stalls();
+    let r = h.runs.run(run).unwrap();
+    quiet_long(&r);
+    h.runs.sessions.watchdog(&*r);
+    stalls() > before
+}
+
+/// The run that stood still for an hour (2026-12-23): `wait` told the lead to sleep and the first
+/// finish woke it; it looked at the board and wrote to the other collaborator, then slept again
+/// without calling `wait`. The next finish wakes it all the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_lead_asleep_again_without_wait_is_woken() {
+    let h = harness(
+        "native-resleep",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["hold:t1-go"], "T2": ["hold:t2-go"] }),
+    );
+    on_codex(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    wait_until(&h.runs, &run, "both started", |e| {
+        subtask_event(e, "attempt.started", "T1") && subtask_event(e, "attempt.started", "T2")
+    })
+    .await;
+    let (told, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    assert!(told.contains("sleep 工具"), "{told}");
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    release(&h, "t1-go", "");
+    lead_woke(&h, &run, "steered", 1).await;
+    assert!(pushes(&h.runs, &run).iter().any(|p| p.contains("[完成] T1")));
+
+    for (name, args) in [("board", json!({})), ("reply", json!({ "subtask": "T2", "text": "做完就交结果" }))] {
+        let (text, err) = tool(&h.runs, &run, "lead", name, args).await;
+        assert!(!err, "{name}: {text}");
+    }
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    let silent = reported_silent(&h, &run);
+    release(&h, "t2-go", "");
+    wait_until(&h.runs, &run, "T2 finished", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    let woken =
+        settle(&h.runs, Duration::from_secs(10), || pushes(&h.runs, &run).iter().any(|p| p.contains("[完成] T2")))
+            .await;
+    assert!(woken, "T2's finish was never pushed to the sleeping lead: {:?}", pushes(&h.runs, &run));
+    lead_woke(&h, &run, "steered", 2).await;
+    assert!(!silent, "it waited for T2");
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A subtask that finished while the lead was at work, which is not pushed it, wakes the lead as
+/// soon as it sleeps. A long call that is not `sleep`, a shell's `sleep` too, is work: its silence
+/// counts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finish_before_a_codex_lead_sleeps_wakes_it() {
+    let h = harness("native-window", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    on_codex(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let shell = json!({ "kind": "execute", "title": "sleep 600", "rawInput": { "command": "sleep 600", "cwd": "/" } });
+    lead_calls(&h, &run, shell, "sleep 600").await;
+    // Only the lead's own sleep is one: not a collaborator's, on the same agent.
+    let slept = json!({ "kind": "other", "title": "Sleep 60s", "rawInput": { "durationMs": 60_000 } });
+    let by = |subtask| Ctx { member: "m1", subtask, attempt: None, goal: None };
+    let r = h.runs.run(&run).unwrap();
+    assert!(r.sleeps_in(&by(None), &slept) && !r.sleeps_in(&by(Some("T1")), &slept));
+    assert!(!crate::testkit::test_run(1).sleeps_in(&by(None), &slept), "Claude Code has no such tool");
+    release(&h, "t1-go", "");
+    wait_until(&h.runs, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(pushes(&h.runs, &run).is_empty(), "a lead at work is not interrupted: {:?}", pushes(&h.runs, &run));
+    assert!(reported_silent(&h, &run), "a call that hangs is reported");
+    release(&h, "lead-call-end", "");
+    wait_until(&h.runs, &run, "the command ended", |_| h.calls().contains("lead call ended")).await;
+
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    lead_woke(&h, &run, "steered", 1).await;
+    assert_eq!(pushes(&h.runs, &run).iter().filter(|p| p.contains("[完成] T1")).count(), 1);
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A sleep that ran out leaves the lead at work: a finish is not pushed any more, and its silence
+/// counts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_lead_whose_sleep_ran_out_is_at_work() {
+    let h = harness("native-ranout", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    on_codex(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let (told, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    assert!(told.contains("sleep 工具"), "{told}");
+    lead_sleeps(&h, &run, 1000).await;
+    lead_woke(&h, &run, "by itself", 1).await;
+    // Sleeping the same time again and again is waiting, not going in circles.
+    for n in 2..=6 {
+        lead_sleeps(&h, &run, 300).await;
+        lead_woke(&h, &run, "by itself", n).await;
+    }
+    assert!(!has(&events(&h.runs, &run), "lead.stalled"), "{:?}", events(&h.runs, &run).last());
+    assert!(reported_silent(&h, &run), "an awake lead is watched");
+    release(&h, "t1-go", "");
+    wait_until(&h.runs, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(pushes(&h.runs, &run).is_empty(), "{:?}", pushes(&h.runs, &run));
+    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
+    assert!(board.contains("[完成] T1"), "{board}");
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Codex lead asleep with nothing on its board to wake it does not sleep its hours out: Janus
+/// asks it about its goal, which wakes it, and until then its silence counts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_lead_asleep_with_nothing_to_wait_for_is_asked() {
+    let h = harness_with("native-vain", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
+        c.sessions.goal_settle = Duration::from_secs(2)
+    });
+    on_codex(&h);
+    std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
+    std::fs::write(h.dir.join("fake/goal-answers.json"), json!(["还要再核对一下。"]).to_string()).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
+    assert!(board.contains("[完成] T1"), "{board}");
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    assert!(reported_silent(&h, &run), "nothing will wake it");
+    lead_woke(&h, &run, "steered", 1).await;
+    wait_until(&h.runs, &run, "the ask", |_| h.calls().contains("goal check")).await;
+    assert!(pushes(&h.runs, &run).is_empty(), "{:?}", pushes(&h.runs, &run));
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// A Codex lead's `wait` returns at once and tells it to sleep; asleep, it is not reported

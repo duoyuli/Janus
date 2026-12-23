@@ -5,6 +5,7 @@
 //! not pushed what only a resting one hears.
 
 use super::*;
+use janus_session::watch::CallsOut;
 
 /// The Monitor command `wait` gives a Claude Code lead, once its Monitor is seen watching.
 async fn arm_monitor(h: &Harness, run: &str) -> Arc<Run> {
@@ -34,11 +35,11 @@ async fn a_claude_lead_at_work_or_without_its_monitor_does_not_rest() {
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = arm_monitor(&h, &run).await;
 
-    r.hub.with_watch(&SessionKey::Lead, 0, |w| w.in_call = true);
+    r.hub.with_watch(&SessionKey::Lead, 0, |w| w.calls_out = CallsOut::Work);
     quiet_long(&r);
     h.app.sessions.watchdog(&*r);
     assert!(has(&events(&h.app, &run), "lead.stalled"), "a call that hangs under the Monitor is reported");
-    r.hub.with_watch(&SessionKey::Lead, 0, |w| w.in_call = false);
+    r.hub.with_watch(&SessionKey::Lead, 0, |w| w.calls_out = CallsOut::Nothing);
 
     std::fs::write(h.dir.join("fake/monitor-stop"), "").unwrap();
     wait_until(&h.app, &run, "the Monitor stopped", |_| h.calls().contains("monitor stopped")).await;

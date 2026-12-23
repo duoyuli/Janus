@@ -24,6 +24,19 @@ pub const WAIT_NOTICE_AFTER: std::time::Duration = std::time::Duration::from_sec
 /// The watchdog tells the lead about an attempt that made the same tool call this many times in a row.
 pub const LOOP_REPEAT: u32 = 5;
 
+/// What the tool calls a session has out come to (`Turn::calls_out`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CallsOut {
+    /// None is out.
+    #[default]
+    Nothing,
+    /// It is at work in one, and its silence counts.
+    Work,
+    /// The lead sleeps in one until its board wakes it (`Holder::sleeps_in`), whatever else is
+    /// out beside it: its model does nothing before that call returns.
+    Sleep,
+}
+
 /// What the watchdog knows about a running attempt: when its session last showed any sign of
 /// work, what phase/tool it is currently in, and recent tool calls for loop detection.
 #[derive(Default)]
@@ -43,14 +56,15 @@ pub struct Watch {
     /// Recent finished tool calls, for loop detection.
     pub calls: CallLoop,
     /// A goal's lead was told by `janus.wait` to wait in its own way (`NativeWait`) and has done
-    /// nothing since: its silence is the wait's, and the board wakes it.
+    /// nothing since: its silence is the wait's, and the board wakes it. A Codex runtime that
+    /// does not report `sleep` shows nothing else of it.
     pub told_to_wait: bool,
     /// A goal's lead watches its events file with Claude Code's Monitor until then (0: it does
     /// not): it has no turn of its own until a line there wakes it.
     pub monitor_until_ms: i64,
-    /// A tool call of the session is running: a lead whose Monitor watches is at work, not
-    /// waiting, and its silence counts.
-    pub in_call: bool,
+    /// What its running tool calls come to: a lead whose Monitor watches is at work while it has
+    /// one, not waiting, and its silence counts.
+    pub calls_out: CallsOut,
 }
 
 impl Watch {
@@ -58,6 +72,19 @@ impl Watch {
     /// silent for too long.
     pub fn stands_still(&self) -> bool {
         self.human || self.waits > 0 || self.idle_noticed
+    }
+
+    /// Whether its silence at `now` is not the agent's: it waits on a person, or is a lead waiting
+    /// for its board. One asleep waits only while the board has something to wake it with
+    /// (`board_wakes`, `Holder::waits_for_board`); otherwise nobody would hear of it for hours.
+    fn quiet_on_purpose(&self, now: i64, board_wakes: bool) -> bool {
+        self.human
+            || self.waits > 0
+            || match self.calls_out {
+                CallsOut::Sleep => board_wakes,
+                CallsOut::Work => self.told_to_wait,
+                CallsOut::Nothing => self.told_to_wait || self.monitor_until_ms > now,
+            }
     }
 }
 
@@ -238,6 +265,7 @@ impl Sessions {
     pub fn watchdog<H: Holder + ?Sized>(&self, h: &H) {
         let now = now_ms();
         let limit = self.cfg.stall_after.as_millis() as i64;
+        let board_wakes = h.waits_for_board();
         let due: Vec<(SessionKey, i64, i64)> = h
             .hub()
             .watch
@@ -245,9 +273,8 @@ impl Sessions {
             .unwrap()
             .iter_mut()
             .filter_map(|(session, w)| {
-                if w.human || w.waits > 0 || w.told_to_wait || (w.monitor_until_ms > now && !w.in_call) {
-                    // Waiting on a person, or a lead waiting for its board, is not the agent's
-                    // silence; the clock starts once they are done.
+                if w.quiet_on_purpose(now, board_wakes) {
+                    // The clock starts once the wait is over.
                     w.last_ms = now;
                     return None;
                 }

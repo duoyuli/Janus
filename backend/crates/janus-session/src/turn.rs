@@ -3,6 +3,7 @@
 
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
+use crate::watch::CallsOut;
 use crate::*;
 use crate::{open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
@@ -313,9 +314,9 @@ impl Sessions {
     /// When to look at the lead's goal next, and whether it has been quiet for long enough by then
     /// to settle it (`settle_goal`); otherwise the look only sees whether its board came to rest,
     /// which nothing in the session tells. A lead waiting for its board in its own way is quiet on
-    /// purpose, and so is one held by the person or with a call out; one whose turn has not
-    /// returned may still be thinking, so it is left alone for longer, and while its board is at
-    /// work altogether.
+    /// purpose, and so is one held by the person or at work in a call; one whose turn has not
+    /// returned may still be thinking, or sleep, so it is left alone for longer, and while its
+    /// board is at work altogether.
     // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
     fn look_at_goal<H: Holder + ?Sized>(
         &self,
@@ -332,7 +333,8 @@ impl Sessions {
         if std::mem::replace(&mut s.work_open, open) && !open {
             s.moved_on();
         }
-        let waits = held || !s.turn.tools.is_empty() || if s.following { h.waits_for_board() } else { open };
+        let at_work = s.turn.calls_out(|c| h.sleeps_in(ctx, c)) == CallsOut::Work;
+        let waits = held || at_work || if s.following { h.waits_for_board() } else { open };
         // Without steering nobody can tell whether a turn still runs, and it is not asked in it.
         let asks = s.asks < janus_model::session::goal_settle::ASKS && (s.following || conn.steering);
         let settles = !waits && (asks || s.confirmed().is_some());
@@ -594,9 +596,9 @@ impl Sessions {
                         h.hub().with_watch(&key, n, |w| {
                             w.phase = MemberStatus::Thinking;
                             w.last_tool = clip(&title, 60);
-                            w.in_call = false;
                         });
                     }
+                    self.note_calls_out(h, turn, ctx);
                     let ms = turn.started.remove(&id).map(|at| now_ms() - at);
                     let (seq, edited) = self.record_call(h, &id, &entry, status, ms, ctx);
                     if status == CallEnd::Completed {
@@ -609,8 +611,8 @@ impl Sessions {
                     h.hub().with_watch(&key, n, |w| {
                         w.phase = phase;
                         w.last_tool = clip(&title, 60);
-                        w.in_call = true;
                     });
+                    self.note_calls_out(h, turn, ctx);
                     if now_ms() - turn.last_status > 1500 {
                         turn.last_status = now_ms();
                         self.emit(
@@ -672,7 +674,17 @@ impl Sessions {
             let ms = turn.started.remove(&id).map(|at| now_ms() - at);
             self.record_call(h, &id, &call, CallEnd::Cancelled, ms, ctx);
         }
-        h.hub().with_watch(&ctx.session(), ctx.attempt.unwrap_or(0), |w| w.in_call = false);
+        self.note_calls_out(h, turn, ctx);
+    }
+
+    /// The turn's calls changed: the watchdog and the board see what the ones still out come to.
+    fn note_calls_out<H: Holder + ?Sized>(&self, h: &H, turn: &crate::acp::updates::Turn, ctx: &Ctx<'_>) {
+        let out = turn.calls_out(|c| h.sleeps_in(ctx, c));
+        let before =
+            h.hub().with_watch(&ctx.session(), ctx.attempt.unwrap_or(0), |w| std::mem::replace(&mut w.calls_out, out));
+        if out == CallsOut::Sleep && before.is_some_and(|before| before != out) {
+            h.fell_asleep();
+        }
     }
 
     /// Record the commands a session offers (`acp_view::commands`) when they changed since it last

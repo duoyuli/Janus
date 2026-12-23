@@ -4,6 +4,7 @@
 //! Each session update becomes an event (or nothing, when it repeats what was already said);
 //! `orchestrator::on_update` only calls in here.
 
+use crate::watch::CallsOut;
 use janus_base::wire_enum;
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
@@ -27,6 +28,17 @@ pub struct Turn {
     pub(crate) live_said: bool,
     pub(crate) live_tools: std::collections::BTreeSet<String>,
     plan: String,
+}
+
+impl Turn {
+    /// What the calls still out come to; `sleeps` tells one the lead sleeps in.
+    pub(crate) fn calls_out(&self, sleeps: impl Fn(&Value) -> bool) -> CallsOut {
+        match self.tools.values().any(sleeps) {
+            true => CallsOut::Sleep,
+            false if self.tools.is_empty() => CallsOut::Nothing,
+            false => CallsOut::Work,
+        }
+    }
 }
 
 /// An event to record: kind, one-line text, data.

@@ -44,3 +44,4 @@
 - 真实 Run（`real` 场景）里，Claude Code 负责人第一次拿到 Monitor 的说明时没有照做，又调用了 `wait`：它的思考写着 Monitor 是延迟加载的工具还没加载，又担心结束这一轮会被 `/goal` 拦下。说明因此写明 Monitor 没加载时先用 ToolSearch 加载、结束这一轮不会结束目标，之后它照做了。没照做时 `wait` 照常挂起到上限，只是这一轮一直开着。
 - 等待期间推送扩大到 `ends_board_wait`（子任务完成也叫醒），只在负责人在等时；它在干活时照旧只推需要它处理的消息。
 - 新增 Agent 种类时，同时决定它的负责人怎样等看板（`Goal::board_wait`）。
+- 2026-12-23：真实 Run 里，Codex 负责人被一次推送叫醒后没有再调用 `wait`，自己又睡了 12 小时，Janus 当它在干活，下一个子任务完成时没有叫醒它。codex-acp 从 2.17 起上报 `sleep`，「在睡」改为由还没返回的 `sleep` 调用推出，探针里那条推断只留给不上报的旧版本；睡着却没有事可等时由 Janus 问它，见 [Codex 负责人的 `sleep`](../interfaces/20261031-acp_integration.md#codex_sleep)。没有改成要求负责人必须先调用 `wait` 再睡：提示词约束不住模型。

@@ -358,7 +358,11 @@ Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memor
 <a id="codex_sleep"></a>
 ## Codex 负责人的 `sleep`
 
-Codex 负责人的进程在 `CODEX_CONFIG` 里打开 `features.sleep_tool.mode = "always_on"`，不管用的是哪个模型，工具清单里都有 `sleep`；协作者和对话不开。`sleep` 睡到时长用完或有插话进来（「Sleep interrupted by new input」），期间不调用模型，`/goal` 的这一轮也不返回。codex-acp 不把 `sleep` 报给客户端，Janus 看不到它，所以从 `wait` 叫它睡、它之后没再调用别的工具，推出它在睡（`Watch::told_to_wait`），看板有事时插话叫醒它，见[看板推送](../domains/20261031-goal_mode.md#board_push)。
+Codex 负责人的进程在 `CODEX_CONFIG` 里打开 `features.sleep_tool.mode = "always_on"`，不管用的是哪个模型，工具清单里都有 `sleep`；协作者和对话不开。`sleep` 睡到时长用完或有插话进来（「Sleep interrupted by new input」），期间不调用模型，`/goal` 的这一轮也不返回。睡下之前已经插进来、它还没读的话也会让 `sleep` 立即返回。看板有事时 Janus 插话叫醒它，见[看板推送](../domains/20261031-goal_mode.md#board_push)。
+
+codex-acp 从 2.17 起把 `sleep` 报给客户端：开始时是一条 `tool_call`，`kind` 为 `other`，`title` 为 `Sleep 43200s`（不是整秒时写成 `Sleep 1500ms`），`status` 为 `in_progress`，`rawInput` 只有 `{ "durationMs": 43200000 }`；结束时是同一个 `toolCallId` 的 `tool_call_update`，只带 `status: "completed"`，没有说是睡满了还是被叫醒的。Janus 只在 `calls::codex_sleep` 认这个形状，并且只对 Codex 负责人自己的会话用（`Holder::sleeps_in`）；shell 里的 `sleep` 是 `execute` 调用，不算。负责人是不是在睡由这一轮还没返回的调用推出（`Turn::calls_out`，记在 `Watch::calls_out`），和是谁叫它睡的无关。
+
+2.16 和更早的版本不上报 `sleep`。这时从 `wait` 叫它睡、它之后没再调用别的工具，推出它在睡（`Watch::told_to_wait`）；它不经 `wait` 自己睡下时 Janus 看不出来。
 
 <a id="request_timeout"></a>
 ### 模型请求的超时

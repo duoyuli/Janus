@@ -46,6 +46,9 @@ A `goal-answers.json` file answers those asks in turn instead (the last one agai
 With a `goal-hangs` file the lead reports its /goal active and that prompt is never answered, though the session is idle.
 With a `monitor` file the lead reports its /goal active too, and once FAKE_DIR/monitor-go holds a Monitor command it
 starts that Monitor and ends its turn, then wakes on its own for each line Janus writes to the file (`start_monitor`).
+While its goal goes on, a lead takes one call at a time from FAKE_DIR/lead-call (removed as it starts, logged "lead call
+<title>"): {"sleep": <ms>} is Codex's `sleep` as its runtime reports it, ended by a steer or once the time is up (logged
+"lead woke steered" or "lead woke by itself"); any other object is the call itself, out until FAKE_DIR/lead-call-end exists.
 As a goal-mode lead it logs whether its collaboration text arrived in the system layer (`_meta.systemPrompt.append`,
 as Janus gives Claude Code: "collaboration ok", "collaboration ok resumed"), then works on "/goal …" until FAKE_DIR/lead-go
 exists and ends with the text of that file. A lead whose session was loaded after a restart gets Janus's resume
@@ -501,6 +504,8 @@ def keep_transcript(sid):
 
 # Janus's ask steered into the turn that runs, not answered yet.
 ASKED = []
+# Every message steered in so far: one more ends a sleep.
+STEERED = []
 
 
 def is_goal_check(text):
@@ -559,6 +564,7 @@ def wait_cancel(seconds):
             if msg.get("method") == "_session/steering" and "id" in msg:
                 p = msg["params"]
                 log("steer " + " ".join(b.get("text", "") for b in p["prompt"]).replace("\n", " "))
+                STEERED.append(p["sessionId"])
                 links = [b["name"] for b in p["prompt"] if b.get("type") == "resource_link"]
                 if links:
                     log("links " + " ".join(links))
@@ -571,6 +577,43 @@ def wait_cancel(seconds):
                 send({"jsonrpc": "2.0", "id": msg["id"], "result": {"outcome": "injected"}})
                 if is_goal_check(p["prompt"][0].get("text", "")):
                     ASKED.append(p["sessionId"])
+    return False
+
+
+def lead_call(sid):
+    """The call FAKE_DIR/lead-call asks of a lead (see the module comment), in the shapes codex-acp 2.17 sends
+    (`SleepReporter`): what started comes with the first update, the last one only says it completed. True when cancelled."""
+    import time
+    path = os.path.join(DIR, "lead-call")
+    with open(path) as f:
+        asked = json.load(f)
+    os.remove(path)
+    ms = asked.get("sleep")
+    if ms is not None:
+        span = f"{ms // 1000}s" if ms % 1000 == 0 else f"{ms}ms"
+        asked = {"kind": "other", "title": f"Sleep {span}", "rawInput": {"durationMs": ms}}
+    call = f"call-{time.time_ns()}"
+    before, until = len(STEERED), time.time() + (ms or 0) / 1000
+
+    def upd(u):
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": dict(u, toolCallId=call)}})
+
+    def out():
+        if ms is None:
+            return not os.path.exists(os.path.join(DIR, "lead-call-end"))
+        return len(STEERED) == before and time.time() < until
+
+    upd(dict(asked, sessionUpdate="tool_call", status="in_progress"))
+    log("lead call " + asked["title"])
+    while out():
+        if wait_cancel(0.1):
+            return True
+    upd({"sessionUpdate": "tool_call_update", "status": "completed"})
+    if ms is None:
+        os.remove(os.path.join(DIR, "lead-call-end"))
+        log("lead call ended")
+    else:
+        log("lead woke " + ("steered" if len(STEERED) > before else "by itself"))
     return False
 
 
@@ -901,6 +944,8 @@ def prompt(msg):
         while not os.path.exists(go):
             if monitor and os.path.exists(os.path.join(DIR, "monitor-go")):
                 return start_monitor(sid)
+            if os.path.exists(os.path.join(DIR, "lead-call")) and lead_call(sid):
+                return {"stopReason": "cancelled"}
             if wait_cancel(0.2):
                 return {"stopReason": "cancelled"}
             if ASKED:

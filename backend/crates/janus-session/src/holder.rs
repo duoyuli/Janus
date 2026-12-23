@@ -37,6 +37,15 @@ pub trait Holder {
     /// it changed. A goal run watches for calls going in circles and keeps the run's traces.
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64);
 
+    /// Whether `call` of the session `ctx` speaks for is the sleep its lead waits for its board in
+    /// (Codex's, `NativeWait::Sleep`), which a message ends.
+    fn sleeps_in(&self, _ctx: &Ctx<'_>, _call: &Value) -> bool {
+        false
+    }
+
+    /// Its lead fell asleep in such a call: it hears at once what came to its board before.
+    fn fell_asleep(&self) {}
+
     /// The member whose session `seat` is: the main session's, or the one holding a goal's
     /// subtask (`None` when there is no such subtask).
     fn seat_member(&self, seat: &SessionKey) -> Option<String>;
@@ -111,6 +120,14 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).call_ended(ctx, entry, edited, seq)
     }
 
+    fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {
+        (**self).sleeps_in(ctx, call)
+    }
+
+    fn fell_asleep(&self) {
+        (**self).fell_asleep()
+    }
+
     fn seat_member(&self, seat: &SessionKey) -> Option<String> {
         (**self).seat_member(seat)
     }
@@ -169,6 +186,14 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         (**self).call_ended(ctx, entry, edited, seq)
+    }
+
+    fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {
+        (**self).sleeps_in(ctx, call)
+    }
+
+    fn fell_asleep(&self) {
+        (**self).fell_asleep()
     }
 
     fn seat_member(&self, seat: &SessionKey) -> Option<String> {

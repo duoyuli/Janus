@@ -4,9 +4,10 @@
 
 use super::*;
 use crate::board::member;
-use janus_agents::kinds::BoardWait;
+use janus_agents::kinds::{BoardWait, NativeWait};
 use janus_model::record::RecordKind;
 use janus_model::run::critique::Critiques;
+use janus_session::watch::CallsOut;
 
 /// A failed attempt is tried again after this long, not at once: what made it fail (a runtime
 /// that did not start, a dropped connection) often lasts a moment (AT-10).
@@ -801,12 +802,17 @@ impl Run {
         self.hub.lead().ok().and_then(|m| m.kind.profile().goal.as_ref()).map_or(&BoardWait::SHORT, |g| &g.board_wait)
     }
 
-    /// The lead waits for the board in its own way (`NativeWait`): it was told to by `wait` and
-    /// has done nothing since, or its Monitor watches the events file. What it would hear on its
-    /// next `wait` is pushed to wake it.
+    /// The lead waits for the board in its own way (`NativeWait`): it sleeps, whoever told it to,
+    /// it was told to by `wait` and has done nothing since, or its Monitor watches the events
+    /// file. What it would hear on its next `wait` is pushed to wake it.
     // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub fn lead_rests(&self) -> bool {
-        self.lead_told() || self.lead_monitors()
+        self.lead_sleeps() || self.lead_told() || self.lead_monitors()
+    }
+
+    /// The lead has its own `sleep` tool running (`Holder::sleeps_in`).
+    fn lead_sleeps(&self) -> bool {
+        self.hub.with_watch(&SessionKey::Lead, 0, |w| w.calls_out == CallsOut::Sleep).unwrap_or(false)
     }
 
     /// `wait` told the lead how to wait in its own way, and it has done nothing since.
@@ -882,16 +888,16 @@ impl Holder for Run {
         true
     }
 
-    /// The watchdog looks for calls going in circles (the lead polls the board on purpose, so
-    /// only its calls other than Janus's own tools count), and the files a call edited join the
-    /// run's traces.
+    /// The watchdog looks for calls going in circles (the lead polls the board and sleeps on
+    /// purpose, so only its calls other than Janus's own tools and its sleep count), and the
+    /// files a call edited join the run's traces.
     /// The lead doing anything but `wait` is no longer waiting as it was told; a Monitor it
     /// started on its events file watches for the board from now on, and hears at once what
     /// finished while it set it up. Stopping a background task may stop that Monitor: pushes go
     /// into its session again, and the next `wait` says how to start another.
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         let Some(runs) = self.runs() else { return };
-        if ctx.subtask.is_some() || !janus_session::calls::janus_own(entry) {
+        if ctx.subtask.is_some() || !(janus_session::calls::janus_own(entry) || self.sleeps_in(ctx, entry)) {
             runs.sessions.watch_call(self, &ctx.session(), entry);
         }
         if ctx.subtask.is_none() {
@@ -913,6 +919,17 @@ impl Holder for Run {
                 None => {}
             }
         }
+    }
+
+    fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {
+        ctx.subtask.is_none()
+            && self.board_wait().native == NativeWait::Sleep
+            && janus_session::calls::codex_sleep(call)
+    }
+
+    /// A subtask that finished while the lead was at work was not pushed: now it is.
+    fn fell_asleep(&self) {
+        self.lead_nudge.notify_one();
     }
 
     fn seat_member(&self, seat: &SessionKey) -> Option<String> {

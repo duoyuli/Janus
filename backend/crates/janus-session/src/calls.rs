@@ -220,6 +220,17 @@ pub fn janus_own(call: &Value) -> bool {
     })
 }
 
+/// A call to Codex's own `sleep` tool, as its runtime reports it: `Sleep 43200s`, with nothing but
+/// how long in its input. A command that sleeps in a shell is an `execute` call and not one.
+// @project-doc docs/interfaces/20261031-acp_integration.md#codex_sleep
+pub fn codex_sleep(call: &Value) -> bool {
+    let only_how_long =
+        |i: &serde_json::Map<String, Value>| i.len() == 1 && i.get("durationMs").is_some_and(Value::is_number);
+    call["kind"] == "other"
+        && call["title"].as_str().is_some_and(|t| t.starts_with("Sleep "))
+        && call["rawInput"].as_object().is_some_and(only_how_long)
+}
+
 /// A call to the board's `wait`.
 pub fn board_wait(call: &Value) -> bool {
     mcp(call).is_some_and(|m| m["server"] == "janus" && m["tool"] == "wait" && m.get("via").is_none())
@@ -294,6 +305,21 @@ mod tests {
         assert_eq!(mcp(&json!({ "rawInput": { "command": "ls" } })), None);
         let agy = json!({ "rawInput": { "ServerName": "janus", "ToolName": "submit", "Arguments": {} } });
         assert_eq!(mcp(&agy), Some(json!({ "server": "janus", "tool": "submit" })));
+    }
+
+    /// Codex's `sleep` as codex-acp reports it, whole or in fractions of a second; not a command
+    /// that sleeps, nor another tool that takes a duration.
+    #[test]
+    fn codex_sleep_is_told_from_a_command_that_sleeps() {
+        let call = |kind: &str, title: &str, input: Value| json!({ "kind": kind, "title": title, "rawInput": input, "status": "in_progress" });
+        assert!(codex_sleep(&call("other", "Sleep 43200s", json!({ "durationMs": 43_200_000 }))));
+        assert!(codex_sleep(&call("other", "Sleep 1500ms", json!({ "durationMs": 1500 }))));
+        assert!(!codex_sleep(&call("execute", "sleep 600", json!({ "command": "sleep 600" }))));
+        assert!(!codex_sleep(&call("execute", "Sleep 600s", json!({ "durationMs": 600_000 }))));
+        assert!(!codex_sleep(&call("other", "Record 60s", json!({ "durationMs": 60_000 }))));
+        let mcp = json!({ "server": "clock", "tool": "sleep", "arguments": { "durationMs": 1 } });
+        assert!(!codex_sleep(&call("other", "Sleep a while", mcp)));
+        assert!(!codex_sleep(&json!({ "title": "Sleep 1s" })));
     }
 
     /// Only Janus's own tools go without asking: a library tool reached through the router, or
