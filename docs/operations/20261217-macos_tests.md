@@ -6,7 +6,7 @@
 <a id="mac_swift_tests"></a>
 ## Swift 测试
 
-- `just test-mac`（`cd frontend/macos && swift test`，只装了命令行工具时加上 `scripts/swift-test-flags.sh` 给出的宏插件路径）运行 `frontend/macos/Tests/` 下两个目标的 Swift Testing 测试，括号里是测试文件或测试名。`JanusTests` 测应用的行为，依赖应用的各个库模块（可执行目标 `Janus` 只是组合根，测试不依赖它，见[源码结构](../architecture/20261031-frontend.md#source_layout)），按用到的模块 `@testable import`，带测试的构建只编一遍应用；store 用和应用一样的组装建出来（`AppStores.forTests`）：
+- `just test-mac`（`cd frontend/macos && swift test`，除了[在虚拟机里跑的](#mac_window_tests)，只装了命令行工具时加上 `scripts/swift-test-flags.sh` 给出的宏插件路径）运行 `frontend/macos/Tests/` 下两个目标的 Swift Testing 测试，括号里是测试文件或测试名。`JanusTests` 测应用的行为，依赖应用的各个库模块（可执行目标 `Janus` 只是组合根，测试不依赖它，见[源码结构](../architecture/20261031-frontend.md#source_layout)），按用到的模块 `@testable import`，带测试的构建只编一遍应用；store 用和应用一样的组装建出来（`AppStores.forTests`）：
   - 读服务端给的数据：Run 视图按 Run 页的用法读回（子任务按看板顺序、每个会话的一轮、请求按归属、交付、对话的事件和输入框），子任务的问题和交付时没解决的那一页、Run 行的标签、值班的时间表和阶段、服务端发来的每个状态都有对应的值、JSON 的布尔和数字分得开、只存共享资料时团队不变、值班表单把时间表写成 cron，打开的行带回的事件和行只并进对应的视图，别的版本的服务不用（`ServedRecordTests`）；收件箱条目、等待的行、记忆的作者和来处，系统通知只发新事项、不发窗口正显示的 Run 的、撤下已经没了的（`InboxTests`）；交付审阅（`ReviewTests`）；用量账本的每个范围、缺失保持缺失，Run 卡片的耗时只在运行时按秒推进、回放时冻结（`UsageLedgerTests`）；资源库的 Skill 按来源分组、使用情况和提示（`LibraryTests`）；首页的问题和数字员工的原因照服务端写的显示（`FormatTests`）；Run 列表滚动能读到每个 Run、刷新后保留读过 500 条以后的（`RecordPagerTests`）；本机环境里不带给 Agent 的路径的清单和分组（`AgentEnvTests`）；没有提议时不显示横幅（`ChatTests`）。
   - 和服务端对照：同值的枚举逐项对照 `backend/src` 里的定义（Run 和 Agent 的状态、消息的去向、用户操作），请求卡片的回答按服务端的 `reply` 填（`WireTests`）；每个请求都带应用的语言（`APITests`）；两种语言的资源都保留插值，切换语言并记住，预编译的正则和字符串方法的结果一致（`FormatTests`）。
   - 会话和输入：服务端排好的会话行加上用户的展开收起，会话旁边的计划、控制项、用量、待发送和请求，输入框建议的按键，diff、文档清单和实时预览，打开的会话先建最新的行、填满视图就停（`ServedSessionTests`）；输入法组字时状态更新不吞字、↩ 先确认组字，发送键决定哪种按法发送并被记住（`ComposerTests`）；图片类型按内容判断、大图缩小、粘贴只取图片、只有图片的剪贴板仍能 ⌘V（`AttachTests`）；Markdown 文档和表格的解析与排版（`MarkdownDocTests`、`MarkdownTableTests`）；现在按不了的按钮和开关在两种外观下画出来，字和底的对比度不低于 3:1（`DisabledControlTests`）；窗口、详情栏、设置面板、每种 sheet 和弹出层在零宽下的最小尺寸由根给出、不被按内容定高的文字撑高，页面在给它的栏里换行（`PageLayoutTests`）。
@@ -21,6 +21,16 @@
   - 提到 `just` 命令或 `JANUS_` 变量的文字只在源码运行时显示，错误以问题显示，窗口、sheet、弹出层和分栏只在给出自己最小尺寸的几处做出来（`ConventionTests`，见 [macOS 界面约定](../architecture/20261206-macos_ui_conventions.md#constraints)）。
   - 跨端的源码规则（文件大小、退役的名字、英文表的键只写一次）仍在架构测试里，见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules)。
 - `MacPermissionsTests` 使用注入的系统接口，覆盖首次启动、同版重启、签名身份或 bundle ID 变化、全部已授权时不弹引导、逐项引导只在检测到授权后前进、拒绝和跳过、实时撤权、系统不给答案时的「测不出来」、系统设置打开失败、引导记录保存失败，以及源码运行不申请权限。测试不访问 TCC 数据库、不触发系统授权弹窗。界面验收使用隔离的应用包和 Janus home，通过快照命令检查权限页与首次引导，不与滚动交互测试并行渲染。
+
+<a id="mac_window_tests"></a>
+## 在虚拟机里跑的测试
+
+要窗口真的显示在屏幕上、滚动和动画真的在走的测试，写在 `extension RealWindow` 里（`Tests/JanusTests/RealWindow.swift`）：会话滚动的 `SessionScrollTests`，和输入框组字时提示文字的显示（`ComposerTests` 的 `aFormsBoxHidesItsGreyTextWhileComposing`）。`just test-mac` 用 `--skip` 去掉它们，`just test-mac-window`（`frontend/macos/e2e/window_tests.py`）只跑它们，在[虚拟机](20261223-e2e_vm.md)里：
+
+- 测试在本机构建，把 `JanusTests.xctest`、`swift test` 自己用的助手 `swiftpm-testing-helper` 和 Testing 框架传进去运行，虚拟机里不用装 Swift 工具链。
+- **跳过算不通过**：有测试被跳过，或一个测试也没跑到，都判为失败（`verdict`）。虚拟机的屏幕一直亮着，没有理由跳过。
+- 新测试把窗口显示出来（`orderFront` 等）时要放进 `RealWindow`，由约定测试 `testsThatShowAWindowAreInRealWindow` 守住；只建窗口、不显示的不用。
+- CI 直接运行 `swift test`，包含它们。CI 用的本机可能锁着屏，所以 `SessionScrollTests` 仍带着锁屏时停用的条件，见[本机运行器](20261101-ci_release.md#local_runner)。
 
 <a id="snapshot_commands"></a>
 ## 查看界面
@@ -59,10 +69,10 @@
 <a id="quiet_app"></a>
 ## 测试时不打扰人
 
-端到端测试一轮会同时开十几个应用实例，在你的登录会话里运行。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/JanusDriver/QuietWindows.swift`）：
+端到端测试平时在[虚拟机](20261223-e2e_vm.md)里跑，碰不到你的桌面。仍会在你的登录会话里打开应用的是 `--real` 的场景、`--this-mac` 和 CI 的应用测试。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/JanusDriver/QuietWindows.swift`）：
 
 - 不激活、不出 Dock 图标和菜单（`.accessory`，自己从不激活；用 `.prohibited` 的话，打包的 `Janus.app` 根本不显示主窗口），不放菜单栏图标，也不发系统通知。
 - 每个窗口在显示之前就设成全透明、不接收鼠标（在测试模式下替换 `NSWindow` 的 `order(_:relativeTo:)`、`orderFrontRegardless` 和 `makeKeyAndOrderFront`，先隐藏再调用原来的方法），照常排版、绘制和响应快照命令；挪到屏幕外不行，系统会把带标题栏的窗口挪回来。
 - `shot` 只用应用自己画的 `cacheDisplay`，不向窗口服务器要截图，不会触发屏幕录制的授权。毛玻璃等材质画不出来，图片铺上窗口外观（浅色或深色）的窗口底色，弹出面板的截图也看得清文字和控件，只是少了半透明效果。
-- 想看着测试跑，或者要窗口服务器的真实截图时，设置 `JANUS_E2E_VISIBLE=1`，应用照常显示。`just screenshots`（README 的截图）总是这样运行。
-- 应用测试（`just test-mac`）自己开的窗口同样是透明、不接收鼠标的（`SessionScrollTests`）。
+- 想看着测试跑，或者要窗口服务器的真实截图时，加 `--this-mac` 并设置 `JANUS_E2E_VISIBLE=1`，应用照常显示。`just screenshots`（README 的截图）总是这样运行。
+- 应用测试自己开的窗口同样是透明、不接收鼠标的（`SessionScrollTests`）。

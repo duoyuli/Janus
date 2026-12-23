@@ -22,11 +22,12 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from lib import Failure  # noqa: E402
 import vm  # noqa: E402
 import vm_setup  # noqa: E402
+from window_tests import verdict  # noqa: E402
 
 LAYERS = [os.urandom(250_000), os.urandom(90_000), b"config"]
 
@@ -278,6 +279,23 @@ class Ready(unittest.TestCase):
     def test_a_size_that_is_not_a_number(self):
         with mock.patch.dict(os.environ, {vm.CPUS: "many"}), self.assertRaisesRegex(Failure, vm.CPUS):
             vm.size()
+
+
+class Verdict(unittest.TestCase):
+    PASSED = "◇ Test run started.\n✔ Test scrolls() passed after 1.2 seconds.\n✔ Test run with 2 tests in 1 suite passed after 8.1 seconds."
+
+    def test_all_ran(self):
+        self.assertIsNone(verdict(0, self.PASSED))
+
+    def test_a_skipped_test_is_a_failure(self):
+        self.assertIn("scrolls()", verdict(0, '➜ Test scrolls() skipped: "The screen is locked"\n' + self.PASSED))
+
+    def test_no_test_ran(self):
+        self.assertIsNotNone(verdict(0, "✔ Test run with 0 tests in 0 suites passed after 0.001 seconds."))
+        self.assertIsNotNone(verdict(0, ""))
+
+    def test_a_test_failed(self):
+        self.assertIsNotNone(verdict(1, "✘ Test run with 2 tests in 1 suite failed after 8.1 seconds with 1 issue."))
 
 
 if __name__ == "__main__":
