@@ -57,14 +57,33 @@ private func release(node: String) throws -> Updater.Release {
     #expect(throws: UpdateError.self) { try Updater.release(from: ["version": "1", "parts": [["name": "app", "file": "x", "sha256": JSON(String(repeating: "a", count: 64))]]], assets: [:], notes: "", page: nil) }
 }
 
+/// The parts of an update make one progress: bytes over the size of all of them. It never goes back,
+/// takes no more than a part's size from it, and says 100% only once everything is here.
+@Test func aDownloadIsOneProgressOverItsParts() {
+    var d = Updater.Download(parts: [100, 300])
+    #expect(d.done == 0 && d.total == 400 && d.percent == 0)
+    d.received(50, of: 0)
+    #expect(d.done == 50 && d.percent == 12)
+    d.received(120, of: 0)
+    #expect(d.done == 100, "a part counts for its size at most")
+    d.received(299, of: 1)
+    #expect(d.done == 399 && d.percent == 99, "not 100% while a byte is missing")
+    d.received(80, of: 0)
+    #expect(d.done == 399, "late news of an earlier part")
+    d.received(300, of: 1)
+    #expect(d.fraction == 1 && d.percent == 100)
+    #expect(Updater.Download(parts: []).fraction == 0)
+}
+
 /// A minimal signed bundle, the way package.sh signs Janus.app (ad hoc here).
-private func signedApp(_ dir: URL, version: String) throws -> URL {
+func signedApp(_ dir: URL, version: String, notes: String? = nil) throws -> URL {
     let app = dir.appendingPathComponent("Janus.app")
     try? FileManager.default.removeItem(at: app)
     let macos = app.appendingPathComponent("Contents/MacOS")
     try FileManager.default.createDirectory(at: macos, withIntermediateDirectories: true)
     try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Resources/node"), withIntermediateDirectories: true)
     try "node".write(to: app.appendingPathComponent("Contents/Resources/node/LICENSE"), atomically: true, encoding: .utf8)
+    if let notes { try notes.write(to: app.appendingPathComponent("Contents/Resources/release-notes.md"), atomically: true, encoding: .utf8) }
     try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: macos.appendingPathComponent("Janus"))
     let plist: NSDictionary = ["CFBundleIdentifier": "local.janus.test", "CFBundleExecutable": "Janus", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version]
     plist.write(to: app.appendingPathComponent("Contents/Info.plist"), atomically: true)

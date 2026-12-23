@@ -99,7 +99,7 @@ package struct StatusMenu: View {
         Button(L.text("新建")) { show(); store?.open(.start(.anywhere)) }.disabled(store == nil)
         Button(L.text("新建临时对话")) { show(); store?.open(.start(.loose)) }.disabled(store == nil)
         Button(L.text("设置…")) { show(); store?.openSettings(store?.settingsTab ?? .general) }.disabled(store == nil)
-        Button(L.text("检查更新…")) { show(); store?.openSettings(.updates); Task { await model.services.updater.check() } }
+        Button(L.text("检查更新…")) { show(); store?.checkForUpdates() }.disabled(store == nil)
         Button(L.text("打开日志")) { model.openLogs() }
         Divider()
         Button(L.text("退出 Janus")) { NSApp.terminate(nil) }.keyboardShortcut("q")

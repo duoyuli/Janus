@@ -1,0 +1,254 @@
+import AppKit
+import CryptoKit
+import Foundation
+@testable import JanusBase
+@testable import JanusDesign
+@testable import JanusDriver
+@testable import JanusPlatform
+@testable import JanusShell
+@testable import JanusState
+import JanusWire
+import Testing
+
+// The updater from a check to the swap, against a stand-in for GitHub (`FakeGitHub`) and for the
+// installed app: what is asked, downloaded and verified is real, the swap is only noted.
+
+/// GitHub as the updater sees it, answered inside this process: what each path of the API and each
+/// file holds.
+private final class FakeGitHub: URLProtocol, @unchecked Sendable {
+    struct Answer { var status = 200; var body = Data() }
+    /// By host, so tests beside each other have a GitHub of their own.
+    nonisolated(unsafe) private static var hosts: [String: @Sendable (String) async -> Answer] = [:]
+    private static let lock = NSLock()
+
+    static func serve(_ answer: @escaping @Sendable (String) async -> Answer) -> URL {
+        let host = "github-\(UUID().uuidString.lowercased()).test"
+        lock.withLock { hosts[host] = answer }
+        URLProtocol.registerClass(FakeGitHub.self)
+        return URL(string: "https://\(host)/repo")!
+    }
+
+    private static func answer(_ url: URL?) -> (@Sendable (String) async -> Answer)? {
+        lock.withLock { url?.host.flatMap { hosts[$0] } }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { answer(request.url) != nil }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    private var work: Task<Void, Never>?
+    override func startLoading() {
+        guard let url = request.url, let answer = Self.answer(url) else { return }
+        work = Task {
+            let a = await answer(url.path)
+            guard !Task.isCancelled else { return }
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: a.status, httpVersion: nil, headerFields: ["Content-Length": "\(a.body.count)"])!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: a.body)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+    override func stopLoading() { work?.cancel() }
+}
+
+/// Lets what waits at it through once opened.
+private actor Gate {
+    private var open = true
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    func close() { open = false }
+    func release() { open = true; waiting.forEach { $0.resume() }; waiting = [] }
+    func pass() async { if !open { await withCheckedContinuation { waiting.append($0) } } }
+}
+
+/// Releases on a stand-in GitHub, an installed app to update, and an updater between them.
+@MainActor private final class Rig {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("janus-flow-\(UUID().uuidString)")
+    let suite = "janus.tests.flow.\(UUID().uuidString)"
+    /// Holds the files of releases back while closed.
+    let files = Gate()
+    private(set) var swapped: [URL] = []
+    private(set) var updater: Updater!
+    private let store: Files
+
+    /// What the stand-in answers with, by path.
+    final class Files: @unchecked Sendable {
+        private let lock = NSLock()
+        private var answers: [String: Data] = [:]
+        private var asked: [String] = []
+        subscript(path: String) -> Data? {
+            get { lock.withLock { asked.append(path); return answers[path] } }
+            set { lock.withLock { answers[path] = newValue } }
+        }
+        var paths: [String] { lock.withLock { asked } }
+    }
+
+    var asked: [String] { store.paths }
+
+    init(running version: String, notes: String? = nil, releases: [String] = [], automatic: Bool = false) throws {
+        let store = Files(), files = files
+        self.store = store
+        let api = FakeGitHub.serve { path in
+            if path.hasSuffix(".gz") { await files.pass() }
+            return store[path].map { FakeGitHub.Answer(body: $0) } ?? FakeGitHub.Answer(status: 404)
+        }
+        let installed = try signedApp(dir.appendingPathComponent("installed"), version: version, notes: notes)
+        try publish(releases, api: api)
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.set(automatic, forKey: Updater.automaticKey)
+        updater = Updater(defaults: defaults, app: UpdatingApp(version: version, bundle: installed, releases: api) { [weak self] in self?.swapped.append($0) },
+                          home: .current(["JANUS_HOME": dir.appendingPathComponent("home").path]))
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: dir)
+        UserDefaults().removePersistentDomain(forName: suite)
+    }
+
+    /// The releases there are, newest first; what they carry is made as package.sh makes it.
+    private func publish(_ versions: [String], api: URL) throws {
+        var list: [JSON] = []
+        for version in versions {
+            let at = dir.appendingPathComponent(version)
+            _ = try signedApp(at, version: version)
+            let file = "Janus-\(version)-app.tar.gz"
+            try Updater.run("/usr/bin/tar", ["-czf", at.appendingPathComponent(file).path, "-C", at.path, "Janus.app"])
+            let data = try Data(contentsOf: at.appendingPathComponent(file))
+            let part: JSON = ["name": "app", "file": JSON(file), "sha256": JSON(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()),
+                              "size": JSON(data.count), "content": JSON(version)]
+            store["/repo/files/\(file)"] = data
+            store["/repo/files/\(version)/update.json"] = JSON.object(["version": JSON(version), "minimumSystemVersion": "14.0", "parts": .array([part])]).data()
+            let asset = { (name: String, path: String) -> JSON in ["name": JSON(name), "browser_download_url": JSON(api.appendingPathComponent("files/\(path)").absoluteString)] }
+            let release: JSON = ["tag_name": JSON("v\(version)"), "draft": false, "prerelease": JSON(version.contains("-rc.")), "body": JSON("- 改进：\(version)"),
+                                 "assets": .array([asset(file, file), asset("update.json", "\(version)/update.json")])]
+            list.append(release)
+            store["/repo/releases/tags/v\(version)"] = release.data()
+        }
+        if let stable = list.first(where: { !$0["prerelease"].truthy }) { store["/repo/releases/latest"] = stable.data() }
+        store["/repo/releases"] = JSON.array(list).data()
+        store["/repo/git/matching-refs/tags/v"] = JSON.array(versions.map { ["ref": JSON("refs/tags/v\($0)")] }).data()
+    }
+
+    /// The part a release has, not what its checksum was taken of.
+    func breakRelease(_ version: String) { store["/repo/files/Janus-\(version)-app.tar.gz"] = Data("no archive".utf8) }
+
+    /// The versions waiting on disk to be put in place.
+    var onDisk: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("home/cache/updates").path)) ?? []).sorted() }
+
+    func until(_ what: String, _ done: (Updater) -> Bool) async throws {
+        for _ in 0..<400 {
+            if done(updater) { return }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        Issue.record("\(what): still \(updater.state)")
+    }
+}
+
+/// With automatic updates off, the person downloads a new version and it waits for them to restart:
+/// nothing is swapped in on its own, and what they restart into is what was downloaded and verified.
+@MainActor @Test func aVersionIsDownloadedThenSwappedInWhenAsked() async throws {
+    let rig = try Rig(running: "2026.12.22", notes: "- 改进：现在这一版\n\n- Improved: this one", releases: ["2026.12.23"])
+    let u = rig.updater!
+    #expect(u.status.action == .check)
+    #expect(u.currentNotes.map { ReleaseNotes.text($0, english: false) } == "- 改进：现在这一版")
+    await u.check()
+    #expect(u.state == .available && u.status.action == .download)
+    #expect(u.status.title == expectedCopy("有新版本 2026.12.23", "2026.12.23 is available"))
+
+    await rig.files.close()
+    let downloading = Task { await u.download() }
+    try await rig.until("downloading") { if case .downloading = $0.state { true } else { false } }
+    #expect(u.status.progress != nil && u.status.action == nil, "nothing to press while it downloads")
+    await rig.files.release()
+    await downloading.value
+    #expect(u.state == .ready && u.status.action == .restart && rig.swapped.isEmpty)
+    #expect(!u.status.note.contains(expectedCopy("自己装上", "by itself")))
+    u.automatic = true
+    #expect(u.status.note.contains(expectedCopy("自己装上", "by itself")), "with automatic updates on, it says it installs by itself")
+    u.automatic = false
+
+    u.installStaged()
+    #expect(rig.swapped.map(\.lastPathComponent) == ["Janus.app"] && rig.swapped[0].path.contains("/2026.12.23/"))
+    #expect(u.state == .relaunching && u.status.action == nil && u.status.busy)
+}
+
+/// A download that is not what was released is refused, said why, and tried again as a download; a
+/// check that failed is tried again as a check.
+@MainActor @Test func whatFailedIsTriedAgain() async throws {
+    let rig = try Rig(running: "2026.12.22", releases: ["2026.12.23"])
+    let u = rig.updater!
+    await u.check()
+    rig.breakRelease("2026.12.23")
+    await u.download()
+    #expect(u.status.title == expectedCopy("没能更新到 2026.12.23", "Couldn't update to 2026.12.23"))
+    #expect(u.status.action == .retry && u.status.problem != nil && rig.swapped.isEmpty)
+    u.installStaged()
+    #expect(rig.swapped.isEmpty, "nothing was verified, so nothing is swapped in")
+
+    let offline = try Rig(running: "2026.12.22")
+    await offline.updater.check()
+    #expect(offline.updater.status.title == expectedCopy("没能检查更新", "Couldn't check for updates") && offline.updater.status.action == .retry)
+    await offline.updater.retry()
+    #expect(offline.asked.count == 2 && offline.updater.status.action == .retry)
+}
+
+/// Nothing newer: up to date, and when that was looked up. An app that is no release says so and
+/// offers nothing.
+@MainActor @Test func upToDateSaysWhenItWasChecked() async throws {
+    let rig = try Rig(running: "2026.12.23", releases: ["2026.12.23", "2026.12.22"])
+    await rig.updater.check()
+    let s = rig.updater.status
+    #expect(s.title == expectedCopy("已是最新", "Up to date") && s.action == .check && s.problem == nil)
+    #expect(s.note.contains(L.dateTime(try #require(rig.updater.checkedAt).timeIntervalSince1970 * 1000)))
+    #expect(rig.updater.currentNotes == nil, "a build without notes has none to show")
+
+    let own = Updater(app: UpdatingApp(version: "0", bundle: rig.dir, releases: nil))
+    #expect(!own.enabled && own.status.action == nil)
+    await own.check()
+    #expect(own.state == .idle)
+}
+
+/// 「重启并更新」 asks first while something is at work, and does nothing on a no.
+@MainActor @Test func restartingAsksWhileSomethingIsAtWork() async throws {
+    let rig = try Rig(running: "2026.12.22", releases: ["2026.12.23"])
+    let stores = AppStores.forTests(), u = stores.root.services.updater
+    #expect(!u.enabled, "the services of a test have no updates")
+    await rig.updater.check()
+    await rig.updater.download()
+    let effects = try #require(stores.root.services.effects as? DriverEffects)
+    rig.updater.isBusy = { true }
+    await stores.root.restartToUpdate(rig.updater)
+    #expect(effects.asked != nil && rig.swapped.isEmpty)
+    effects.answer = true
+    await stores.root.restartToUpdate(rig.updater)
+    #expect(rig.swapped.count == 1)
+}
+
+/// The changes of a version in the interface's language alone, without how to install the DMG.
+@Test func releaseNotesAreTheChangesInOneLanguage() {
+    let changes = "- 改进：默认数字员工有了英文名，`janus employee bind` 两种名字都认。\n  - 起过的名字不变\n- 修复：崩溃。\n\n- Improved: the employees have English names: Yiming (张一鸣), Robin (李彦宏), Pony (马化腾).\n  - Names you gave stay\n- Fixed: a crash."
+    let install = "\n\n---\n\n下载 Janus-2026.12.23.dmg，打开后把 Janus 拖进「应用程序」。\n\nDownload Janus-2026.12.23.dmg, open it and drag Janus into Applications."
+    let zh = "- 改进：默认数字员工有了英文名，`janus employee bind` 两种名字都认。\n  - 起过的名字不变\n- 修复：崩溃。"
+    let en = "- Improved: the employees have English names: Yiming (张一鸣), Robin (李彦宏), Pony (马化腾).\n  - Names you gave stay\n- Fixed: a crash."
+    for raw in [changes, changes + install, (changes + install).replacingOccurrences(of: "\n", with: "\r\n")] {
+        #expect(ReleaseNotes.text(raw, english: false) == zh)
+        #expect(ReleaseNotes.text(raw, english: true) == en)
+    }
+    // An item of its own paragraph, and a line about the version before the list.
+    #expect(ReleaseNotes.text("这一版只改了发布流程：\n\n- 修复：打包。\n\nOnly the release process changed:\n\n- Fixed: packaging.", english: false) == "这一版只改了发布流程：\n\n- 修复：打包。")
+}
+
+/// Releases as they were written before: with changes in Chinese alone they show as they are; the
+/// first ones only said how to install, which is nothing to show.
+@Test func olderReleaseNotesStillRead() {
+    let install = "下载 Janus-2026.11.16.dmg，打开后把 Janus 拖进「应用程序」。只支持 Apple 芯片（M 系列）的 Mac。"
+    #expect(ReleaseNotes.text("- 修复：更新后停住。\n\n---\n\n\(install)", english: true) == "- 修复：更新后停住。")
+    let first = "\(install)\n\n**Full Changelog**: https://github.com/duoyuli/Janus/compare/v2026.11.15.11...v2026.11.16"
+    #expect(ReleaseNotes.text(first, english: false).isEmpty && ReleaseNotes.text(first, english: true).isEmpty)
+    #expect(ReleaseNotes.text("", english: false).isEmpty)
+}
+
+/// A long list shows its first items, counted over every list of it.
+@Test func aLongListShowsItsStart() {
+    let nodes = MDDoc.parse("前言\n\n- 一\n- 二\n- 三\n\n1. 四\n2. 五")
+    let first = MDDoc.first(3, of: nodes)
+    #expect(first.all == 6 && first.shown.count == 2)
+    if case .list(_, _, let items) = first.shown.last { #expect(items.count == 2) } else { Issue.record("no list") }
+    #expect(MDDoc.first(9, of: nodes).shown == nodes)
+}

@@ -457,7 +457,7 @@ private struct SidebarNotices: View {
     var body: some View {
         let sources = stores.library.sourceUpdates
         VStack(alignment: .leading, spacing: 4) {
-            UpdateBadge(updater: store.services.updater) { store.openSettings(.updates) }
+            UpdateBadge(store: store)
             if !sources.isEmpty {
                 Button(L.text("\(sources.count) 个资源来源有更新")) { store.openLibrary(.skill) }
                     .buttonStyle(.textLink)
@@ -470,37 +470,48 @@ private struct SidebarNotices: View {
     }
 }
 
-/// A new Janus: what became of it, and the click that goes on with it.
+/// A new Janus, in a line: how far it is and what to do, in the update page's own words.
 struct UpdateBadge: View {
-    let updater: Updater
-    var open: () -> Void = {}
+    let store: AppStore
 
     var body: some View {
+        let updater = store.services.updater, status = updater.status
         switch updater.state {
         case .available:
-            Button(L.text("Janus \(Updater.label(updater.latest?.version ?? "")) 可以更新"), action: open).buttonStyle(.textLink)
-                .help(L.text("去「设置 › 关于 › 更新」看更新内容并安装"))
+            Button(status.title) { store.openSettings(.updates) }.buttonStyle(.textLink)
+                .help(L.text("去「设置 › 关于」看更新内容、下载更新"))
+        case .downloading(let progress):
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Button(status.title) { store.openSettings(.updates) }.buttonStyle(.bare).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text(verbatim: "\(progress.percent)%").monospacedDigit()
+                }
+                ProgressBar(progress.fraction, label: status.title, height: 3)
+            }
+        case .verifying, .relaunching:
+            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(status.title).lineLimit(1).truncationMode(.middle) }
         case .ready:
             HStack(spacing: 6) {
-                Text(L.text("新版本已下载，没有事在跑时换上"))
+                Text(status.title).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-                Button(L.text("现在"), action: open).buttonStyle(.textLink)
+                act(status)
             }
-        case .downloading, .verifying, .relaunching:
-            HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(updater.state.workingText ?? "") }
-        case .failed(let problem) where updater.latest != nil:
+            .help(status.note)
+        case .failed(.install, let problem):
             VStack(alignment: .leading, spacing: 2) {
-                Text(problem.title).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true)
-                // With automatic updates on, a retry waits like any automatic update; otherwise it asks
-                // first when something is at work.
-                Button(L.text("重试更新")) {
-                    Task {
-                        if updater.automatic { await updater.install(now: false) } else if await updater.mayInterrupt() { await updater.install() }
-                    }
-                }.buttonStyle(.textLink)
+                Text(status.title).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true)
+                act(status)
             }
-        default:
+            .help(problem.line)
+        case .idle, .checking, .upToDate, .failed(.check, _):
             EmptyView()
+        }
+    }
+
+    @ViewBuilder private func act(_ status: UpdateStatus) -> some View {
+        if let action = status.action {
+            Button(action.label) { Task { await store.update(action) } }.buttonStyle(.textLink).fixedSize()
         }
     }
 }

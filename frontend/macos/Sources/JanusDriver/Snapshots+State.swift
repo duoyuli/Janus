@@ -1,6 +1,7 @@
 import AppKit
 import JanusBase
 import JanusDesign
+import JanusPlatform
 import JanusSession
 import JanusSettings
 import JanusShell
@@ -205,8 +206,8 @@ extension Snapshots {
             // Settings › 关于 › 更新: whether updates install themselves.
             "autoUpdate": JSON(model.services.updater.automatic),
             "updateChannel": JSON(model.services.updater.channel.rawValue),
-            // Whether this app would update itself: never while a test drives it.
-            "updateEnabled": JSON(model.services.updater.enabled),
+            // The update page as it stands, and the versions the app would have swapped in.
+            "update": update(model.services.updater),
             // The digital employee on screen to edit: what is not saved yet, whether it offers
             // 招聘顾问 (a new one), and what it shows of leading: whether it may and the line under the switch.
             "employeeEdit": agents.employeeEdit.map { e in
@@ -599,5 +600,18 @@ extension Screen {
         case .run(let id): "run:\(id)"
         case .solo(let id): "solo:\(id)"
         }
+    }
+}
+
+extension Snapshots {
+    /// Settings › 关于 › 更新 as shown: what it says and offers, and the notes under it.
+    private func update(_ updater: Updater) -> JSON {
+        let status = updater.status, english = L.serverLanguage == "en"
+        return ["enabled": JSON(updater.enabled), "title": JSON(status.title), "note": JSON(status.note), "action": JSON(status.action?.label),
+                "done": status.progress.map { JSON($0.done) } ?? .null, "total": status.progress.map { JSON($0.total) } ?? .null,
+                "problem": status.problem?.json ?? .null, "current": JSON(updater.current), "latest": JSON(updater.latest?.version),
+                "currentNotes": JSON(updater.currentNotes.map { ReleaseNotes.text($0, english: english) }),
+                "latestNotes": JSON(updater.latest.map { ReleaseNotes.text($0.notes, english: english) }),
+                "installed": JSON.array(effects.installed.map { JSON($0.path) })]
     }
 }

@@ -28,10 +28,7 @@ package struct JanusCommands: Commands {
         // A task's or a chat's page, with its panel beside the conversation.
         let onPage = onRun && run?.isLoop != true && run?.isConsolidation != true
         CommandGroup(after: .appInfo) {
-            Button(L.text("检查更新…")) {
-                store?.openSettings(.updates)
-                Task { await model.services.updater.check() }
-            }.disabled(store == nil)
+            Button(L.text("检查更新…")) { store?.checkForUpdates() }.disabled(store == nil)
         }
         CommandGroup(replacing: .appSettings) {
             Button(L.text("设置…")) { store?.openSettings(store?.settingsTab ?? .general) }.keyboardShortcut(",").disabled(store == nil)
