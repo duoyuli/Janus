@@ -284,3 +284,21 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The lead's conversation reopened with nothing left to tell it (the message that reopened it was
+/// taken back) says it waits, so the run does not show it at work.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conversation_reopened_with_nothing_to_say_is_on_record_as_waiting() {
+    let h = harness("deliver-reopened", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = delivered_run(&h).await;
+    let r = h.runs.run(&run).unwrap();
+    r.hub.driving.idle().await;
+    let conn = r.hub.st.lock().unwrap().sessions[&SessionKey::Lead].conn.clone();
+    conn.kill().await;
+    assert!(settle(&h.runs, Duration::from_secs(10), || r.hub.st.lock().unwrap().main.sid().is_none()).await);
+    h.runs.spawn_conversation(r.clone());
+    wait_until(&h.runs, &run, "waiting", |e| data_of(e, "member.status").iter().any(|d| d["note"] == "session_open"))
+        .await;
+    assert!(!r.hub.st.lock().unwrap().main.in_turn());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

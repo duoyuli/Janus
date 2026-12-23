@@ -4,6 +4,8 @@
 //! can), takes the person's messages turn by turn and closes when the run leaves memory.
 
 use super::*;
+use janus_model::session::status::MemberStatus;
+use janus_session::status_ev;
 
 impl Runs {
     /// The lead's conversation after its goal was delivered, in the background
@@ -93,8 +95,12 @@ impl Conversant for Run {
         );
     }
 
-    /// The lead's session after delivery waits quietly for the person.
-    fn waits_first(&self) {}
+    /// The lead's session after delivery waits for the person: on record, or the run would show it
+    /// at work (the message that opened it was taken back meanwhile).
+    fn waits_first(&self) {
+        let Some(runs) = self.runs() else { return };
+        runs.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::SessionOpen, 0));
+    }
 
     /// Whoever follows the session has it leave memory, unless a round goes on (`follow_lead`).
     fn leave(self: &Arc<Self>, _opened: bool) {}

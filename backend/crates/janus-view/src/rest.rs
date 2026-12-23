@@ -126,7 +126,9 @@ impl Words {
         let note = e.data.as_ref().and_then(|d| d["note"].as_str()).and_then(StatusNote::parse);
         match (st.lead_rests.get(&e.seq), note) {
             (Some(rest @ (LeadRest::Collaborators(_) | LeadRest::Paused(_))), _)
-            | (Some(rest @ LeadRest::Report), Some(StatusNote::TurnOver)) => self.lead_rests(rest),
+            | (Some(rest @ LeadRest::Report), Some(StatusNote::TurnOver | StatusNote::SessionOpen)) => {
+                self.lead_rests(rest)
+            }
             _ => janus_model::record::said::said(e, self.lang),
         }
     }
