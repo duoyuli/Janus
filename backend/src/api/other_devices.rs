@@ -7,7 +7,7 @@ use axum::extract::{Path as UrlPath, State};
 use axum::middleware::from_fn_with_state;
 use axum::response::IntoResponse;
 use axum::{Extension, Router};
-use janus_access::other_devices::CameFrom;
+use janus_access::other_devices::{CameFrom, Switch};
 use janus_base::lang::Lang;
 use janus_kernel::http::{ApiError, ApiResult, Body, Wording, reply, word};
 use serde::Deserialize;
@@ -36,7 +36,7 @@ pub(crate) async fn follow(app: &Arc<App>) {
 pub(super) async fn setting(State(app): State<Arc<App>>, Wording(l): Wording) -> ApiResult {
     follow(&app).await;
     let reach = app.other_devices.reach(l).await;
-    let detail = if reach.enabled && !reach.problem.is_empty() {
+    let detail = if reach.switch != Switch::Off && !reach.problem.is_empty() {
         reach.problem
     } else {
         l.pick(
@@ -45,7 +45,7 @@ pub(super) async fn setting(State(app): State<Arc<App>>, Wording(l): Wording) ->
         )
         .to_string()
     };
-    reply(json!({ "enabled": reach.enabled, "detail": detail }))
+    reply(json!({ "enabled": reach.switch == Switch::On, "detail": detail }))
 }
 
 #[derive(Deserialize)]

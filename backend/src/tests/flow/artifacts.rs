@@ -5,6 +5,7 @@
 use super::chats::tool_chat;
 use super::*;
 use crate::app::test_app;
+use janus_access::other_devices::Switch;
 use janus_kernel::records::RecordsDb;
 use janus_library::artifacts::{self as store, NewFile, Publish};
 use janus_session::action::{By, RecordAction};
@@ -444,7 +445,7 @@ async fn a_port_held_by_another_program_is_said_and_tried_again() {
         app.other_devices.reach(Default::default()).await
     };
     let reach = follow().await;
-    assert!(reach.enabled && reach.addresses.is_empty());
+    assert!(reach.switch == Switch::On && reach.addresses.is_empty());
     assert!(reach.problem.contains(&format!("端口 {port} 被别的程序占着")), "{}", reach.problem);
     drop(held);
     assert!(!follow().await.problem.contains("端口"));
@@ -459,7 +460,15 @@ async fn a_port_held_by_another_program_is_said_and_tried_again() {
         assert_eq!(answers().await.unwrap(), 404, "on the same port again");
     }
     app.other_devices.choose(false).unwrap();
-    assert!(!test_app(&dir).other_devices.enabled(), "kept across a restart");
+    let app = test_app(&dir);
+    assert_eq!(app.other_devices.switch(), Switch::Off, "kept across a restart");
+
+    // A choice that cannot be read may have been to turn it off: nothing listens, and it says so.
+    app.k.db.conn().execute("UPDATE configs SET data = '{}' WHERE kind = 'other_devices'", []).unwrap();
+    crate::api::other_devices::follow(&app).await;
+    let reach = app.other_devices.reach(Default::default()).await;
+    assert_eq!(reach.switch, Switch::Unreadable);
+    assert!(reach.addresses.is_empty() && reach.problem.contains("读不出这项设置"), "{}", reach.problem);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

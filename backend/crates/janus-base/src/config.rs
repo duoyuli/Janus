@@ -38,9 +38,9 @@ pub struct Settings {
     /// Optional reference for displaying reported token usage.
     pub run_token_reference: Option<i64>,
     /// The one address other devices are to reach the Artifact pages on, instead of every address of
-    /// this Mac: `JANUS_OTHER_DEVICES_HOST`. Empty, the default, for every one. The tests set it to
-    /// `::1`: a loopback listener keeps them off the network, and macOS from asking about each build.
-    pub other_devices_host: Option<std::net::IpAddr>,
+    /// this Mac: `JANUS_OTHER_DEVICES_HOST`. Empty, the default, for every one; what is no address stops
+    /// the start, rather than have Janus listen on every one. The tests set it to `::1`: a loopback listener keeps them off the network, and macOS from asking about each build.
+    pub other_devices_host: String,
     /// The person's own home folder, which agents' and MCP servers' HOME mirrors but for what is hidden
     /// (`host_env`): `JANUS_HOST_HOME`, default `$HOME`.
     pub host_home: PathBuf,
@@ -162,7 +162,7 @@ pub fn read() -> Settings {
             file.get("run_token_reference"),
         ),
         home,
-        other_devices_host: pick("JANUS_OTHER_DEVICES_HOST", "other_devices_host", "").parse().ok(),
+        other_devices_host: pick("JANUS_OTHER_DEVICES_HOST", "other_devices_host", ""),
         host_home: std::env::var("JANUS_HOST_HOME")
             .ok()
             .filter(|v| !v.is_empty())

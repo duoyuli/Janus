@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | `JANUS_HOME` | 无 | `$HOME/.janus` | Janus home：数据、运行组件、配置和日志，见[部署方案](../operations/20261031-deployment.md#layout) |
 | `JANUS_ADDR` | `addr` | `127.0.0.1:7878` | HTTP 监听地址；也是写进看板 MCP URL 的地址 |
-| `JANUS_OTHER_DEVICES_HOST` | `other_devices_host` | 空 | 别的设备看 Artifact 的那个监听绑定的 IP，空时是所有网卡；端口和 `JANUS_ADDR` 相同。只给测试用：端到端测试设成 `::1`，不对网络监听，macOS 防火墙也不会为每次构建弹一次询问，见[安全边界：别的设备](../operations/20261206-security_network.md#other_devices) |
+| `JANUS_OTHER_DEVICES_HOST` | `other_devices_host` | 空 | 别的设备看 Artifact 的那个监听绑定的 IP，空时是所有网卡，写的不是 IP 时 Janus 不启动；端口和 `JANUS_ADDR` 相同。只给测试用：端到端测试设成 `::1`，不对网络监听，macOS 防火墙也不会为每次构建弹一次询问，见[安全边界：别的设备](../operations/20261206-security_network.md#other_devices) |
 | `JANUS_NODE` | `node` | `node` | 运行组件运行用的 Node 可执行文件；安装运行组件前也用它检查 Node 版本 |
 | `JANUS_MAX_CONCURRENT_ATTEMPTS` | `max_concurrent_attempts` | `3` | 单个 Run 同时运行的协作者尝试上限（范围 1 到 32），见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md) |
 | `JANUS_MAX_RUNNING_RUNS` | `max_running_runs` | `8` | 所有项目同时在做的目标 Run 上限（范围 1 到 32），更多的在派发队列里排队，见 [Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |

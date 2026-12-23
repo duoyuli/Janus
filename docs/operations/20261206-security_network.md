@@ -1,10 +1,11 @@
 # 安全边界：网络
 
-本文说明 Janus 在网络上暴露了什么、谁能访问：监听地址和看板令牌、本机应用用的本机令牌，客户端经 HTTP 读 Run 的文件时的限制，以及 Agent 发布的页面（Artifacts）怎样打开。Agent 的隔离和凭据见[安全边界](20261031-security.md)，运行组件等外部来源见[安全边界：运行组件与外部来源](20261213-security_sources.md)，接口的鉴权见 [HTTP API](../interfaces/20261031-http_api.md)。
+本文说明 Janus 在网络上暴露了什么、谁能访问：监听地址和看板令牌、给别的设备看 Artifact 的那个监听、本机应用用的本机令牌，客户端经 HTTP 读 Run 的文件时的限制，以及 Agent 发布的页面（Artifacts）怎样打开。Agent 的隔离和凭据见[安全边界](20261031-security.md)，运行组件等外部来源见[安全边界：运行组件与外部来源](20261213-security_sources.md)，接口的鉴权见 [HTTP API](../interfaces/20261031-http_api.md)。
 
 ## 导航
 
 - [网络暴露](#network_exposure)：新增监听、修改请求的鉴权或看板令牌时阅读。
+- [别的设备](#other_devices)：修改局域网和 Tailscale 里的设备能打开什么、怎样监听时阅读。
 - [本机令牌](#local_token)：修改本机应用和命令行怎样证明自己是本机时阅读。
 - [客户端读 Run 的文件](#run_files)：新增或修改经 HTTP 读文件的接口时阅读。
 - [Artifacts](#artifacts)：修改 Agent 发布的页面怎样存、怎样读、在应用里怎样打开时阅读。
@@ -12,7 +13,7 @@
 <a id="network_exposure"></a>
 ## 网络暴露
 
-- 服务有两个监听。Janus 自己的默认在 `127.0.0.1:7878`（`JANUS_ADDR`），只给这台 Mac 用，下面几条说的是它；另一个在所有网卡上，只有 Artifact 页面，见[别的设备](#other_devices)。没有供手机用的客户端，也不配对，取舍见 [ADR：去掉手机访问](../decisions/20261222-remove_phone_access.md)。
+- 服务有两个监听。Janus 自己的默认在 `127.0.0.1:7878`（`JANUS_ADDR`），只给这台 Mac 用，下面几条说的是它；同一端口的 `[::1]` 也由它回答，这样 `localhost` 到的是 Janus 自己。另一个在所有网卡上，只有 Artifact 页面，见[别的设备](#other_devices)。没有供手机用的客户端，也不配对，取舍见 [ADR：去掉手机访问](../decisions/20261222-remove_phone_access.md)。
 - 每个请求先过 `backend/crates/janus-access/src/guard.rs` 的 `guard`，按路径分：
   - `/api/`：只回答本机应用，其他一律 401，见[本机令牌](#local_token)。浏览器里的网页都得到 401：它们带 `Origin` 或 `Sec-Fetch-Site`，也没有令牌；把自己的域名改绑到 `127.0.0.1` 的网页，`Host` 也不是回环名字。
   - `/mcp/`：看板 MCP 端点和 MCP 路由，凭地址里的令牌，见下。
@@ -28,11 +29,13 @@
 
 局域网和 Tailscale 里的设备能用浏览器打开 Artifact 页面，不配对、不登录，只能看，见 [ADR：Artifact 页面能从别的设备打开](../decisions/20261223-artifacts_on_other_devices.md)。规则在 `backend/crates/janus-access/src/other_devices.rs`，路由在 `backend/src/api/other_devices.rs` 的 `pages`。
 
-- **监听**：绑定 `[::]`（没有 IPv6 时 `0.0.0.0`），端口和 Janus 自己的相同。本机发到 `127.0.0.1` 的请求仍进原来的监听；本机用自己的局域网地址打开时，和别的设备一样对待。
+- **监听**：绑定 `[::]`（没有 IPv6 时 `0.0.0.0`），端口和 Janus 自己的相同。本机发到 `127.0.0.1` 和 `localhost` 的请求仍进原来的监听；本机用自己的局域网地址打开时，和别的设备一样对待。
 - **上面有什么**：只有外壳、`.versions` 和页面的文件。`/api/`、`/mcp/`、`/oauth/`、给别的设备用的链接（`.devices`）和其他路径都没有路由，返回 404，带着本机令牌、把 `Host` 写成回环名字也一样。新接口默认就不在这里；要加进来先写 ADR。
 - **凭什么打开**：地址里的钥匙，和本机的同一把。没有、不对、换成别的 Artifact 或版本的，都是 404。不看来源的网段。
 - **只能看**：`CameFrom::may_comment` 决定能不能把评论和表单发给 Agent，别的设备不能：外壳不显示「评论」和「待发送」，`POST` 返回 403。要放开时只改这一处，并先更新 ADR。
 - **开关**：「设置 › 通用 › 在别的设备上看 Artifact」，默认打开。关掉时，`PUT /api/other-devices` 返回之前监听已经关闭。
+  存下的设置读不出来时当作关掉，并写明原因。
+- **占不满 Janus**：谁都能连上这个监听，所以同时最多 64 个连接，多的排队；30 秒没有收发的断开。连接再多，本机的应用和 Agent 也不受影响，只是别的设备要等。
 - **端口被占**：Janus 照常启动，原因写在设置和拿链接的地方，下次打开这些地方时再试。
 - **macOS 防火墙**：第一次监听时系统可能询问是否允许传入连接。被拦时 Janus 用系统自带的 `socketfilterfw` 读出来，写明去哪里放行；只读，不改防火墙的设置。
 - **明确接受**：流量是 HTTP 明文，局域网里能抓包的人看得到页面和地址；拿到链接的人能看这个 Artifact 的每一版，不能单独收回；IPv6 地址可能从公网连得到，这时只靠钥匙。

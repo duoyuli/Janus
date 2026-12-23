@@ -15,9 +15,22 @@ use janus_kernel::Kernel;
 use janus_store::{AppSetting, ConfigKind};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll, ready};
 use std::time::Duration;
-use tokio::sync::{Mutex, oneshot};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::net::TcpStream;
+use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, oneshot};
+use tokio::time::{Instant, Sleep};
+
+/// Connections from other devices at the same time; one more waits for one of them to close. They
+/// come from anyone on the network, key or not, and each takes one of the open files Janus itself
+/// needs (macOS gives a program 256): a browser opens six, so this is ten devices reading at once.
+const MOST_CONNECTIONS: usize = 64;
+
+/// A connection on which nothing has come or gone for this long is closed.
+const IDLE: Duration = Duration::from_secs(30);
 
 /// Where a request came in: which of the two listeners says it, not anything in the request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,10 +95,19 @@ enum Listener {
     Failed(std::io::Error),
 }
 
+/// What the switch says now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switch {
+    On,
+    Off,
+    /// The choice kept cannot be read: as if off, since the person may have turned it off.
+    Unreadable,
+}
+
 /// How other devices reach the pages now, or why they do not.
 #[derive(Debug)]
 pub struct Reach {
-    pub enabled: bool,
+    pub switch: Switch,
     /// The port of the links and this Mac's addresses for them; no address when not listening.
     pub port: u16,
     pub addresses: Vec<Address>,
@@ -98,8 +120,12 @@ impl OtherDevices {
         Arc::new(OtherDevices { k, cfg, listener: Mutex::default() })
     }
 
-    pub fn enabled(&self) -> bool {
-        self.k.db.app_setting_or_default::<Setting>().enabled
+    pub fn switch(&self) -> Switch {
+        match janus_base::config::logged(self.k.db.app_setting::<Setting>(), "reading whether other devices may look") {
+            Some(Setting { enabled: true }) => Switch::On,
+            Some(Setting { enabled: false }) => Switch::Off,
+            None => Switch::Unreadable,
+        }
     }
 
     /// Keep the person's choice; `follow` makes the listener do as it says.
@@ -114,7 +140,7 @@ impl OtherDevices {
     pub async fn follow(&self, pages: impl FnOnce() -> Router) {
         let mut listener = self.listener.lock().await;
         let on = matches!(*listener, Listener::On { .. });
-        if self.enabled() == on {
+        if (self.switch() == Switch::On) == on {
             return;
         }
         if let Listener::On { stop, closed, .. } = std::mem::take(&mut *listener) {
@@ -133,9 +159,14 @@ impl OtherDevices {
 
     /// How other devices reach the pages, as things are now.
     pub async fn reach(&self, l: Lang) -> Reach {
-        let enabled = self.enabled();
+        let switch = self.switch();
         let listening = match &*self.listener.lock().await {
-            _ if !enabled => Err(tr!(
+            _ if switch == Switch::Unreadable => Err(tr!(
+                l,
+                "读不出这项设置，先当作关掉，别的设备打不开。到「设置 › 通用」重新打开就好。",
+                "This setting can't be read, so it counts as off and other devices can't open it. Turn it on again in Settings › General."
+            )),
+            _ if switch == Switch::Off => Err(tr!(
                 l,
                 "已经在「设置 › 通用」里关掉，别的设备打不开。",
                 "Turned off in Settings › General, so other devices can't open it."
@@ -169,7 +200,7 @@ impl OtherDevices {
                 (port, found, problem)
             }
         };
-        Reach { enabled, port, addresses, problem }
+        Reach { switch, port, addresses, problem }
     }
 }
 
@@ -217,22 +248,76 @@ fn bind(host: Option<IpAddr>, port: u16) -> std::io::Result<tokio::net::TcpListe
     tokio::net::TcpListener::from_std(socket)
 }
 
-/// The socket as `axum::serve` takes it, saying when it is closed: its fields go in this order.
+/// The socket as `axum::serve` takes it: at most `MOST_CONNECTIONS` at a time, none kept once idle, and
+/// saying when it is closed. Its fields go in this order.
 struct Closing {
     socket: tokio::net::TcpListener,
+    room: Arc<Semaphore>,
+    idle: Duration,
     _closed: oneshot::Sender<()>,
 }
 
+impl Closing {
+    fn on(socket: tokio::net::TcpListener, idle: Duration, closed: oneshot::Sender<()>) -> Closing {
+        Closing { socket, room: Arc::new(Semaphore::new(MOST_CONNECTIONS)), idle, _closed: closed }
+    }
+}
+
 impl axum::serve::Listener for Closing {
-    type Io = tokio::net::TcpStream;
+    type Io = Connection;
     type Addr = std::net::SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        axum::serve::Listener::accept(&mut self.socket).await
+        let place = self.room.clone().acquire_owned().await.expect("never closed");
+        let (stream, from) = axum::serve::Listener::accept(&mut self.socket).await;
+        (Connection { stream, last: self.idle, idle: Box::pin(tokio::time::sleep(self.idle)), _place: place }, from)
     }
 
     fn local_addr(&self) -> std::io::Result<Self::Addr> {
         self.socket.local_addr()
+    }
+}
+
+/// A connection from another device, which ends once nothing has come or gone on it for `last`.
+struct Connection {
+    stream: TcpStream,
+    last: Duration,
+    idle: Pin<Box<Sleep>>,
+    _place: OwnedSemaphorePermit,
+}
+
+impl Connection {
+    /// What the stream answered; while it has nothing, whether that has lasted too long.
+    fn unless_idle<T>(&mut self, cx: &mut Context<'_>, answered: Poll<std::io::Result<T>>) -> Poll<std::io::Result<T>> {
+        if answered.is_ready() {
+            let until = Instant::now() + self.last;
+            self.idle.as_mut().reset(until);
+            return answered;
+        }
+        ready!(self.idle.as_mut().poll(cx));
+        Poll::Ready(Err(std::io::ErrorKind::TimedOut.into()))
+    }
+}
+
+impl AsyncRead for Connection {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
+        let read = Pin::new(&mut self.stream).poll_read(cx, buf);
+        self.unless_idle(cx, read)
+    }
+}
+
+impl AsyncWrite for Connection {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<std::io::Result<usize>> {
+        let written = Pin::new(&mut self.stream).poll_write(cx, buf);
+        self.unless_idle(cx, written)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
     }
 }
 
@@ -243,7 +328,7 @@ fn serve(socket: tokio::net::TcpListener, pages: Router) -> Listener {
     };
     let (stop, stopped) = oneshot::channel::<()>();
     let (told, closed) = oneshot::channel();
-    let socket = Closing { socket, _closed: told };
+    let socket = Closing::on(socket, IDLE, told);
     tokio::spawn(async move {
         let until = async move {
             let _ = stopped.await;
@@ -252,4 +337,54 @@ fn serve(socket: tokio::net::TcpListener, pages: Router) -> Listener {
         janus_base::config::logged(served.map_err(Into::into), "the listener for other devices");
     });
     Listener::On { port, stop, closed }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    fn listening(idle: Duration) -> (Closing, std::net::SocketAddr) {
+        let socket = bind(Some(Ipv6Addr::LOCALHOST.into()), 0).unwrap();
+        let at = socket.local_addr().unwrap();
+        (Closing::on(socket, idle, oneshot::channel().0), at)
+    }
+
+    /// Whoever opens connections and says nothing takes a bounded number of Janus's open files:
+    /// one past the most is taken only once another has gone.
+    #[tokio::test]
+    async fn only_so_many_connections_are_taken_at_once() {
+        use axum::serve::Listener;
+        let (mut listener, at) = listening(IDLE);
+        let mut there = vec![];
+        let mut here = vec![];
+        for _ in 0..MOST_CONNECTIONS {
+            there.push(TcpStream::connect(at).await.unwrap());
+            here.push(listener.accept().await.0);
+        }
+        there.push(TcpStream::connect(at).await.unwrap());
+        let more = tokio::time::timeout(Duration::from_millis(100), listener.accept()).await;
+        assert!(more.is_err(), "one too many waits");
+        here.pop();
+        tokio::time::timeout(Duration::from_secs(5), listener.accept()).await.expect("taken once there is room");
+    }
+
+    /// A connection with nothing on it ends; one in use does not, however long it lasts.
+    #[tokio::test]
+    async fn an_idle_connection_ends() {
+        use axum::serve::Listener;
+        let idle = Duration::from_millis(600);
+        let (mut listener, at) = listening(idle);
+        let mut there = TcpStream::connect(at).await.unwrap();
+        let mut here = listener.accept().await.0;
+        let began = Instant::now();
+        let mut byte = [0; 1];
+        while began.elapsed() < idle * 2 {
+            there.write_all(b"x").await.unwrap();
+            here.read_exact(&mut byte).await.unwrap();
+            tokio::time::sleep(idle / 10).await;
+        }
+        let ended = here.read(&mut byte).await.unwrap_err();
+        assert_eq!(ended.kind(), std::io::ErrorKind::TimedOut);
+    }
 }
