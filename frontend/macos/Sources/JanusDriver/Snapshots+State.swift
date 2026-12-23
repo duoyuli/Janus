@@ -200,6 +200,9 @@ extension Snapshots {
             "notificationApps": .object(steward.notificationApps),
             // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
             "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePick.open ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZonePick.query.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
+            // Settings › 通用 › 在别的设备上看 Artifact as the server words it, and the links under a card.
+            "otherDevices": store.otherDevices ?? .null,
+            "artifactLinks": store.artifactLinks.map { ["about": JSON($0.about), "list": JSON.array($0.list.map { ["network": JSON($0.network), "host": JSON($0.host), "url": JSON($0.url)] })] } ?? .null,
             "sendKey": JSON(model.services.sendKey.value.rawValue),
             // Settings › 通用 › 开机时打开: what the switch says of Janus as a login item.
             "launchAtLogin": JSON(model.services.launchAtLogin.state.rawValue),

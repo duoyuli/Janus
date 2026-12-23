@@ -5,8 +5,8 @@ import JanusPlatform
 import JanusState
 import SwiftUI
 
-/// Settings › 通用: the app's preferences: language, time zone, appearance, the send key and opening
-/// at login.
+/// Settings › 通用: the app's preferences: language, time zone, appearance, the send key, opening
+/// at login, and whether other devices may open the Artifact pages.
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct GeneralSettingsView: View {
     let store: AppStore
@@ -32,6 +32,7 @@ struct GeneralSettingsView: View {
                 Segmented(SendKey.allCases.reversed(), selection: Bindable(sendKey).value, label: L.text("发送消息"), title: \.title)
             }
             LaunchAtLoginRow(store: store)
+            OtherDevicesRow(store: store)
         }
     }
 }
@@ -66,6 +67,24 @@ struct LaunchAtLoginRow: View {
         // Only an app run from source is no Janus.app.
         case .unavailable: Backend.fromSource ? L.text("从源码运行的 Janus 不能开机时打开，用 just app 打包后可以") : L.text("这个 Janus 不能开机时打开")
         }
+    }
+}
+
+/// 在别的设备上看 Artifact: whether the Artifact pages open on other devices, on until turned off. What
+/// it says is the server's: what it does, or why no device gets through (its port taken), read again
+/// whenever Janus comes to the front.
+// @project-doc docs/domains/20261209-artifacts.md#other_devices
+struct OtherDevicesRow: View {
+    let store: AppStore
+
+    var body: some View {
+        let on = store.otherDevices?["enabled"].bool == true
+        SettingsRow(L.text("在别的设备上看 Artifact"), store.otherDevices?["detail"].str ?? "") {
+            Toggle(L.text("在别的设备上看 Artifact"), isOn: Binding(get: { on }, set: { enabled in Task { await store.setOtherDevices(enabled) } }))
+                .disabled(store.otherDevices == nil)
+        }
+        .task { await store.loadOtherDevices() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await store.loadOtherDevices() } }
     }
 }
 

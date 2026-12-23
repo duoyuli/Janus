@@ -3,8 +3,9 @@
 // page, a comment on the whole of it, and the forms the page handed in (`bridge.js`). They are kept in
 // this browser until sent, each version's apart, and sent together as one message (`POST` to this
 // same address). The bar switches between the artifact's versions, each at its own address, and is
-// brought up to date when the person comes back to the tab. The words come from the server, in the
-// run's language (`#janus-page`).
+// brought up to date when the person comes back to the tab. On this Mac it also lists the links that
+// open the page on other devices, where there is nothing to comment with (`mayComment`). The words
+// come from the server, in the run's language (`#janus-page`).
 // @project-doc docs/domains/20261209-artifacts.md#page_frame
 (() => {
   const data = JSON.parse(document.getElementById("janus-page").textContent);
@@ -83,6 +84,12 @@
   const olderText = h("span");
   const toNewest = h("a", { class: "btn", "data-janus": "newest" }, T.toNewest);
   const older = h("div", { class: "older", role: "status" }, olderText, toNewest);
+  // Puts what `button` opens right under it, inside the window.
+  const below = (button, box) => {
+    const under = button.getBoundingClientRect();
+    box.style.top = `${under.bottom + 4}px`;
+    box.style.left = `${Math.max(8, Math.min(under.left, innerWidth - box.offsetWidth - 8))}px`;
+  };
   const items = () => [...menu.querySelectorAll("a")];
   const drawMenu = () => {
     // The title only where it tells the versions apart.
@@ -113,9 +120,7 @@
     menu.hidden = !open;
     versionBtn.setAttribute("aria-expanded", String(open));
     if (!open) return;
-    const under = versionBtn.getBoundingClientRect();
-    menu.style.top = `${under.bottom + 4}px`;
-    menu.style.left = `${Math.max(8, Math.min(under.left, innerWidth - menu.offsetWidth - 8))}px`;
+    below(versionBtn, menu);
     const here = menu.querySelector("[aria-current]") || items()[0];
     here.focus();
     here.scrollIntoView({ block: "nearest" });
@@ -156,7 +161,7 @@
   addEventListener("focus", refresh);
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
-    setMenu(false);
+    closeAll();
     refresh();
   });
 
@@ -190,10 +195,82 @@
   });
   addEventListener("pointerdown", (e) => {
     if (!menu.hidden && !menu.contains(e.target) && !versionBtn.contains(e.target)) setMenu(false);
+    if (!links.hidden && !links.contains(e.target) && !linksBtn.contains(e.target)) setLinks(false);
   });
+  const closeAll = () => {
+    setMenu(false);
+    setLinks(false);
+  };
   // A click inside the page takes the focus from this window without a pointer event here.
-  addEventListener("blur", () => setMenu(false));
-  addEventListener("resize", () => setMenu(false));
+  addEventListener("blur", closeAll);
+  addEventListener("resize", closeAll);
+
+  // The links for other devices, asked for anew each time they are shown: this Mac's addresses
+  // change with the network it is on.
+  const links = h("div", { class: "links", id: "janus-links", role: "dialog", "aria-label": T.devices, tabindex: "-1", hidden: true });
+  const linksBtn = h(
+    "button",
+    { class: "btn links-btn", type: "button", title: T.devices, "aria-label": T.devices, "aria-haspopup": "dialog", "aria-expanded": "false", "aria-controls": "janus-links", "data-janus": "devices", onclick: () => setLinks(links.hidden) },
+    h("span", { class: "links-icon", "aria-hidden": "true" }),
+    h("span", { class: "links-label" }, T.devices),
+  );
+  const copied = (said) => {
+    links.querySelectorAll(".link-copy").forEach((b) => (b.textContent = T.copy));
+    said.textContent = T.copied;
+  };
+  const copy = async (url, said) => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // The browser refused it (a setting, a policy): the older way, from a selected field.
+      const field = h("textarea", { class: "offscreen", readonly: true });
+      field.value = url;
+      links.append(field);
+      field.select();
+      const done = document.execCommand("copy");
+      field.remove();
+      said.focus();
+      if (!done) return;
+    }
+    copied(said);
+  };
+  const drawLinks = (now) => {
+    links.replaceChildren(
+      h("div", { class: "links-title" }, T.devices),
+      h("div", { class: "links-about" }, now.about),
+      ...now.list.map((l) => {
+        const said = h("button", { class: "btn link-copy", type: "button", "aria-label": `${T.copy} ${l.network} ${l.host}`, "aria-live": "polite", onclick: () => copy(l.url, said) }, T.copy);
+        return h("div", { class: "link", "data-url": l.url }, h("div", { class: "link-where" }, h("span", { class: "link-network" }, l.network), h("span", { class: "link-host", title: l.url }, l.host)), said);
+      }),
+    );
+  };
+  let linksAsked = 0;
+  const setLinks = async (open) => {
+    const mine = ++linksAsked;
+    if (!open) {
+      links.hidden = true;
+      linksBtn.setAttribute("aria-expanded", "false");
+      return;
+    }
+    let now = { about: T.devicesFailed, list: [] };
+    try {
+      const r = await fetch(".devices");
+      if (r.ok) now = await r.json();
+    } catch {}
+    // Closed, or asked for again, while it waited.
+    if (mine !== linksAsked) return;
+    drawLinks(now);
+    links.hidden = false;
+    linksBtn.setAttribute("aria-expanded", "true");
+    below(linksBtn, links);
+    (links.querySelector(".link-copy") || links).focus();
+  };
+  links.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    setLinks(false);
+    linksBtn.focus();
+    e.stopPropagation();
+  });
 
   // The bar, the page and the panel.
   const commentBtn = h("button", { class: "btn", type: "button", "aria-pressed": "false", "data-janus": "comment", onclick: () => setCommenting(!commenting) }, T.comment);
@@ -206,9 +283,10 @@
     versionOnly,
     versionBtn,
     h("span", { class: "grow" }),
-    commentBtn,
-    pendingBtn,
+    data.onThisMac ? linksBtn : null,
+    data.mayComment ? [commentBtn, pendingBtn] : null,
   );
+  const viewOnly = h("div", { class: "view-only", role: "status", hidden: data.mayComment }, T.viewOnly);
   const hint = h("div", { class: "hint", hidden: true }, T.commenting);
   const frame = h("iframe", { src: data.page, title: data.title, sandbox: "allow-scripts allow-forms allow-popups allow-modals allow-downloads" });
   const list = h("div", { class: "list" });
@@ -223,7 +301,7 @@
     list,
     h("div", { class: "foot" }, h("label", { for: "janus-whole" }, T.whole), wholeBox, sendBtn, status, h("div", { class: "notice" }, T.notice)),
   );
-  document.body.append(bar, older, hint, h("div", { class: "main" }, frame, panel), menu);
+  document.body.append(bar, older, hint, h("div", { class: "main" }, frame, panel), viewOnly, menu, links);
 
   const toFrame = (m) => frame.contentWindow && frame.contentWindow.postMessage(Object.assign({ janus: 1 }, m), "*");
   const keep = () => store.set(kept, comments.length || whole.trim() ? JSON.stringify({ comments, whole }) : null);
@@ -298,6 +376,11 @@
     if (m.type === "ready") {
       toFrame({ type: "mode", on: commenting });
       pins();
+    } else if (!data.mayComment && ["pick", "mode", "open", "form"].includes(m.type)) {
+      // Nothing goes from here: a form says so, and what the page itself keeps still works below.
+      if (m.type !== "form") return;
+      viewOnly.textContent = T.formNotSent;
+      viewOnly.classList.add("bad");
     } else if (m.type === "pick" && m.anchor && typeof m.anchor.selector === "string") {
       const a = m.anchor;
       const comment = { id: next++, kind: "comment", text: "", anchor: { selector: String(a.selector).slice(0, 300), quote: String(a.quote || "").slice(0, 1000), html: String(a.html || "").slice(0, 400), label: String(a.label || "").slice(0, 60) } };
@@ -366,7 +449,7 @@
 
   render();
   drawVersions();
-  if (ready()) setPanel(true);
+  if (data.mayComment && ready()) setPanel(true);
   // What the end-to-end tests read of the frame.
   window.__janusFrame = { state: () => ({ commenting, panel: !panel.hidden, comments: comments.map((n, i) => ({ n: i + 1, kind: n.kind, text: n.text || "", label: n.label || "", anchor: n.anchor || null, data: n.data ?? null })), whole, ready: ready(), status: status.textContent }) };
 })();

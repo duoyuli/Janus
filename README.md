@@ -127,7 +127,7 @@ This time they found a real one: the export for October left out the invoices fr
 If a problem is still open, a fix hasn't been confirmed by anyone, or something didn't get done, the result stays out of your branch. Janus lists it all on one page, with the evidence and the reasons for not fixing. Answer each item with Fix it or Leave it, and send your answers back together. When you're satisfied, say "merge it" in the conversation. Until then, it isn't merged. What those who did the work say they couldn't find or check is on the page too, as Known Gaps; those don't hold the merge.
 
 **More than a few lines can say · you get a web page**<br>
-Reports, charts and clickable prototypes are published as an Artifact that opens in your browser. Click whatever isn't right and leave a comment there; anything it needs from you is a form. Send it all back at once, and the next version follows.
+Reports, charts and clickable prototypes are published as an Artifact that opens in your browser. Click whatever isn't right and leave a comment there; anything it needs from you is a form. Send it all back at once, and the next version follows. Earlier versions stay a click away, and you can copy a link to view the page on your phone or another computer.
 
 ### Next time, you don't start from zero
 
@@ -213,11 +213,12 @@ Yes, and where you can see it.
 
 ### Is it safe? Where does my data go?
 
-Janus is a tool for one person on one machine. Its service listens only on this Mac; web pages and other devices can't get in. Before you use it on a real project, know where the limits are:
+Janus is a tool for one person on one machine. Its service answers only the app on this Mac; web pages and other devices can't get in. The one exception is Artifact pages, which other devices can view with a link (see below). Before you use it on a real project, know where the limits are:
 
 - **There is no OS-level sandbox.** Agents can read and write everything in your home folder, and `gh` and SSH work as usual. When an agent runs a command such as `aws` or `kubectl`, it uses your own sign-in. Settings › Permissions has a list of paths not shared with agents. By default it holds only the agents' own configuration and Skill directories; cloud credentials, browser data and the like are not on it, so add them if you want them kept out. Even then, an agent can still read anything on the list by using its full path.
 - **Codex can operate your apps.** Once you allow it in macOS, it can see windows, click and type, and what is on the screen is sent to the model. In the default Full access mode, it doesn't ask before each action.
 - **Artifact pages run scripts.** They run in the browser's sandbox and can't reach Janus's credentials, but they can use the network.
+- **Anyone with its link can view an Artifact.** Devices on your local network or Tailscale can open the link without signing in; they can only look, not comment. On a local network the traffic is unencrypted, so others on it may be able to see the page. Turn this off in Settings › General.
 - **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this Mac. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
 - **The Steward's commands run directly.** It runs terminal commands and calls MCP tools as you, without asking first, and they can't be undone.
 

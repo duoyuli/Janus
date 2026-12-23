@@ -205,6 +205,62 @@ test("switch between the versions of a page, each keeping what was left on it", 
   expect(said.find((t: string) => t.includes("第二版的意见"))).toContain(`（${at.artifact} v2，最新的是 v3）的页面上发来 1 条评论`);
 });
 
+test("copy a link for another device, and look at the page there", async ({ page, request, browser, baseURL }) => {
+  const at = data.devices;
+  await publish(request, at, 2);
+  const path = (await service(request, `/api/solos/${at.chat}/artifacts/${at.artifact}/link`)).path as string;
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(path);
+  const open = page.getByRole("button", { name: "在别的设备上打开" });
+  const box = page.getByRole("dialog", { name: "在别的设备上打开" });
+  await open.click();
+  // This Mac's own networks, whichever it is on: a link each, or why there is none.
+  await expect(box.locator(".links-about")).toHaveText(/用浏览器打开对应的链接就能看|没有连上网络/);
+  await page.keyboard.press("Escape");
+  await expect(box).toBeHidden();
+  await expect(open).toBeFocused();
+
+  const links = [["局域网", "192.168.1.23"], ["Tailscale", "my-mac.tail1a2b3.ts.net"]].map(([network, host]) => ({ network, host, url: `http://${host}:7878${path}` }));
+  await page.route("**/.devices", (r) => r.fulfill({ json: { about: "打开链接就能看。", list: links } }));
+  await open.click();
+  await expect(box.locator(".link")).toHaveCount(2);
+  await expect(box.locator(".link").nth(1)).toContainText("Tailscalemy-mac.tail1a2b3.ts.net");
+  await box.getByRole("button", { name: "复制链接 Tailscale" }).click();
+  await expect(box.locator(".link-copy")).toHaveText(["复制链接", "已复制"]);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(links[1]!.url);
+  await settled(page);
+  await page.frameLocator("iframe").locator("#summary").click();
+  await expect(box).toBeHidden();
+
+  // A phone, on the listener for other devices, which the test keeps on this Mac.
+  const there = new URL(baseURL!);
+  there.hostname = "[::1]";
+  const phone = await browser.newContext({ viewport: { width: 390, height: 760 }, isMobile: true, hasTouch: true, locale: "zh-CN" });
+  const seen = await phone.newPage();
+  await seen.goto(new URL(path, there).href);
+  await expect(seen).toHaveTitle("季度报告 · v2");
+  const inner = seen.frameLocator("iframe");
+  await expect(inner.locator("#t")).toHaveText("季度报告 v2");
+  await expect(seen.locator(".view-only")).toHaveText("这里只能看。要评论，在装着 Janus 的 Mac 上打开这一页。");
+  await expect(seen.getByRole("button"), "nothing to comment or pass on with").toHaveCount(1);
+  await shot(seen, "phone-newest");
+  await inner.locator("#more").tap();
+  await expect(inner.locator("#clicks")).toHaveText("1");
+  await inner.locator("form button").tap();
+  await expect(seen.locator(".view-only")).toHaveText("表单没有发出去。要填写，在装着 Janus 的 Mac 上打开这一页。");
+  await expect(seen.locator(".panel")).toBeHidden();
+  await seen.locator(".version-btn").tap();
+  await settled(seen);
+  await shot(seen, "phone-list");
+  await seen.getByRole("menuitem").nth(1).tap();
+  await expect(seen).toHaveTitle("季度报告 · v1");
+  await expect(seen.locator(".older")).toContainText("正在看 v1，最新的是 v2");
+  await shot(seen, "phone-old");
+  const refused = await seen.evaluate(async () => (await fetch(location.pathname, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ comments: [{ kind: "comment", text: "手机上写的" }] }) })).status);
+  expect(refused, "the frame's own request is refused there").toBe(403);
+  await phone.close();
+});
+
 test("switch versions in English", async ({ page, request }) => {
   const at = data.english;
   await publish(request, at, 2);

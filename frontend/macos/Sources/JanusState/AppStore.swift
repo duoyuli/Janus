@@ -85,6 +85,11 @@ package final class AppStore {
     package var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
     package var timeZonePick = TimeZonePick()
+    /// Whether other devices may open the Artifact pages, and what Settings › 通用 says of it
+    /// (`GET /api/other-devices`).
+    package var otherDevices: JSON?
+    /// The links for other devices under an Artifact's card, while they show.
+    package var artifactLinks: ArtifactLinks?
     /// The tab of the panel beside the steward's conversation, nil while the panel is closed: other
     /// pages and the demonstration take the person to one.
     package var stewardTab: StewardTab? = .today {

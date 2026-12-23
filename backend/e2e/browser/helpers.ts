@@ -12,6 +12,8 @@ export const data = JSON.parse(process.env.JANUS_BROWSER_DATA ?? "{}") as {
   /** The chats that publish more versions, one in Chinese and one in English. */
   versions: Published;
   english: Published;
+  /** The one whose page is opened on another device. */
+  devices: Published;
   run: string;
   issues: string;
 };

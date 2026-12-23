@@ -3,7 +3,7 @@
 import json
 
 from app import drawn
-from lib import ApiError, http, subtask, wait
+from lib import ApiError, http, local_token, subtask, wait
 from scenarios import scenario
 
 
@@ -14,6 +14,11 @@ def opened(st):
     return [u for u in st.get("opened", []) if "/artifact/" in u]
 
 
+def token_of(link):
+    """The key in the address of a page's frame."""
+    return link.rstrip("/").rsplit("/", 1)[1]
+
+
 def page_html(ctx, run, card):
     """Where the page of `card` opens in the browser, at its newest version, and what it says."""
     link = ctx.api("GET", f"{ctx.at(run)}/artifacts/{card['artifact']}/link")["path"]
@@ -22,7 +27,7 @@ def page_html(ctx, run, card):
 
 @scenario("artifacts")
 def artifacts(ctx, c):
-    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论（浏览器里的评论和表单见 Artifact 页面测试）"""
+    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，换个版本号打不开；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片写着最新的是 v2，点「打开」打开的也是 v2，外壳列出两版各自的地址，旧版的写着正在看第几版；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；别的设备有链接就能看，够不到别的接口、发不了评论，卡片上能复制给它的链接，在设置里关掉后连不上；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开；还有子任务时卡片照常显示负责人的结论（浏览器里的评论和表单见 Artifact 页面测试）"""
     t = ctx.team("artifacts", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id
@@ -62,7 +67,7 @@ def artifacts(ctx, c):
       and lower.get("content-security-policy", "").startswith("sandbox allow-scripts") and lower.get("referrer-policy") == "no-referrer",
       "外壳里的页面带着沙箱的 CSP，Janus 的脚本在页面自己的脚本之前，不把地址传给别的网站")
     folder = link
-    token = folder.rstrip("/").rsplit("/", 1)[1]
+    token = token_of(folder)
     for path, local, code, what in ((f"{base}/link", False, 401, "不带本机令牌要地址"), (f"{folder}..%2F..%2Fsecret", False, 404, "跳出版本目录"),
                                     (f"{folder}.version.json", False, 404, "版本的记录"), (link.replace(token, "0" * len(token)), False, 404, "编造的地址"),
                                     (link.replace("/1/", "/2/"), False, 404, "拿 v1 的地址开别的版本"),
@@ -112,6 +117,50 @@ def artifacts(ctx, c):
         c(opened(st)[-1].endswith(newest), f"应用：v1 的旧卡片打开的也是最新的 v2（{opened(st)[-1]}）")
         ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-cards")
         c(drawn(ctx.app.picture(f"{chat}-cards")), f"应用：对话里的两张卡片画出来了（{chat}-cards.png）")
+
+    # Another device: the pages by their links and nothing else, for as long as the switch is on. The
+    # listener for it is kept off the network in tests (`Server`), at the server's own port.
+    elsewhere = f"[::1]:{ctx.addr.rsplit(':', 1)[1]}"
+
+    def there(method, path, body=None, **headers):
+        try:
+            return http(elsewhere, method, path, body, raw=True, headers=headers)[0]
+        except ApiError as e:
+            return e.code
+        except OSError:
+            return None
+    c(there("GET", newest) == 200 and there("GET", f"{link}index.html") == 200, "别的设备有链接就打得开，新旧版本都行，不用令牌")
+    token = {"Authorization": f"Bearer {local_token(ctx.home)}"}
+    got = {p: there("GET", p, **token) for p in ("/api/meta", f"{ctx.at(chat)}", f"{base}/link", f"/mcp/solo/{chat}/x/lead", "/oauth/steward/callback?code=c&state=s", f"{link}.devices", link.replace(token_of(link), "0" * 32))}
+    c(set(got.values()) == {404}, f"别的设备够不到接口、看板和登录回来的地址，钥匙不对也打不开，带着本机令牌也一样（{got}）")
+    c(there("POST", link, {"comments": [{"kind": "comment", "text": "别的设备写的"}]}, Origin=f"http://{elsewhere}") == 403, "别的设备发不了评论")
+    links = ctx.api("GET", f"{base}/devices?lang=zh")
+    c(links["about"] and all(x["url"] == f"http://{x['host']}:{ctx.addr.rsplit(':', 1)[1]}{newest}" for x in links["list"]),
+      f"给别的设备用的链接写明是哪个网络，打开最新一版（{links}）")
+    if ctx.app:
+        st = ctx.app.until(lambda s: s.get("artifactLinks"), "点卡片上的手机图标列出链接", f"open {ctx.owner(chat)}:{chat}", "artifact-links 2")
+        c(st["artifactLinks"] == links, f"应用：卡片列出的链接和服务端一致（{st['artifactLinks']}）")
+        ctx.app.do(f"shot {chat}-links")
+        c(drawn(ctx.app.picture(f"{chat}-links")), f"应用：拿链接的弹层画出来了（{chat}-links.png）")
+        if links["list"]:
+            st = ctx.app.do("artifact-link-copy 0")
+            c(st["feedback"]["clipboard"] == links["list"][0]["url"] and not st["artifactLinks"], "应用：点「复制链接」后链接在剪贴板上，弹层收起")
+        st = ctx.app.until(lambda s: (s.get("otherDevices") or {}).get("enabled") is True, "设置里读到开关", "open settings:general")
+        c(st["otherDevices"] == ctx.api("GET", "/api/other-devices?lang=zh"), f"应用：「在别的设备上看 Artifact」默认打开，说明和服务端一致（{st['otherDevices']}）")
+        ctx.app.do("shot other-devices")
+        c(drawn(ctx.app.picture("other-devices")), "应用：设置 › 通用里的这一行画出来了（other-devices.png）")
+        st = ctx.app.do("other-devices off")
+        c(st["otherDevices"]["enabled"] is False, "应用：关掉开关")
+    else:
+        ctx.api("PUT", "/api/other-devices", {"enabled": False})
+    c(there("GET", newest) is None and http(ctx.addr, "GET", newest, raw=True, local=False)[0] == 200, "关掉后别的设备连不上，这台 Mac 照常打开")
+    off = ctx.api("GET", f"{base}/devices?lang=zh")
+    c(off["list"] == [] and "设置 › 通用" in off["about"], f"关掉后没有链接，写明在哪里打开（{off}）")
+    if ctx.app:
+        ctx.app.do("other-devices on", "close-sheet", f"open {ctx.owner(chat)}:{chat}")
+    else:
+        ctx.api("PUT", "/api/other-devices", {"enabled": True})
+    c(there("GET", newest) == 200, "再打开就又能看")
 
     # What the person leaves on v1's page goes from its frame, as one message to the agent.
     comments = {"comments": [{"kind": "comment", "text": "标题再大一点", "anchor": {"selector": "#t", "quote": "", "html": '<h1 id="t">季度报告 v1</h1>'}},
