@@ -119,6 +119,9 @@ cp -R "$node_dir" "$app/Contents/Resources/node"
 sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s#__UPDATE_REPO__#$update_repo#" "$root/frontend/macos/Info.plist" >"$app/Contents/Info.plist"
 printf 'APPL????' >"$app/Contents/PkgInfo"
 printf '{"version":"%s","node":"%s"}\n' "$version" "$node_hash" >"$app/Contents/Resources/update-parts.json"
+# What this version changed, for Settings › 关于; a local build's version has no section and gets no file.
+notes="$("$root/frontend/macos/scripts/release-notes.sh" "$version")"
+if [ -n "$notes" ]; then printf '%s\n' "$notes" >"$app/Contents/Resources/release-notes.md"; fi
 # Signatures, inner code first.
 identity="${JANUS_SIGN_IDENTITY:--}"
 sign=(codesign --force --sign "$identity")
