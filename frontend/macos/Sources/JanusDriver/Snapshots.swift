@@ -31,7 +31,7 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     unattach <id> (an image about to be sent, as its ×) | large-image open served:<url>|attachment:<id> | large-image close | large-image in|out|fit|toggle (a picture shown large: a click on its thumbnail, Esc, ⌘+ ⌘- ⌘0, a double-click)
-///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
+///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | press-sheet escape (into the open sheet, as its Cancel or Close takes it) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
 ///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
@@ -504,6 +504,13 @@ package final class Snapshots {
                                                              context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) {
                 v.window?.makeFirstResponder(v)
                 v.keyDown(with: e)
+            }
+        // Esc in the sheet over the main window: the button that has it as its shortcut runs.
+        case "press-sheet":
+            if arg == "escape", let sheet = NSApp.windows.lazy.compactMap(\.attachedSheet).first,
+               let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: sheet.windowNumber,
+                                        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+                _ = sheet.performKeyEquivalent(with: e)
             }
         // An image about to be sent taken out, as the × on its thumbnail does (the start
         // page's or the steward's composer): `unattach <id>`.

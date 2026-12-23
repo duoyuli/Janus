@@ -216,17 +216,7 @@ package struct Segmented<T: Hashable>: View {
     package var body: some View {
         HStack(spacing: 0) {
             ForEach(items, id: \.self) { item in
-                let on = item == selection
-                Button { selection = item } label: {
-                    Text(title(item))
-                        .font(on ? .ui(14, .medium) : .text)
-                        .foregroundStyle(on ? Color.ink : .dim)
-                        .padding(.horizontal, 12).frame(minHeight: 28)
-                        .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.inside(Radius.field, gap: 2)))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.bare)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                Segment(title: title(item), on: item == selection) { selection = item }
             }
         }
         .padding(2)
@@ -234,6 +224,27 @@ package struct Segmented<T: Hashable>: View {
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+    }
+}
+
+private struct Segment: View {
+    let title: String
+    let on: Bool
+    let pick: () -> Void
+    @Local private var id = UUID()
+
+    var body: some View {
+        Button(action: pick) {
+            Text(title)
+                .font(on ? .ui(14, .medium) : .text)
+                .foregroundStyle(on ? Color.ink : .dim)
+                .padding(.horizontal, 12).frame(minHeight: 28)
+                .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.inside(Radius.field, gap: 2)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.bare)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .probedButton(title, id: id, action: pick)
     }
 }
 

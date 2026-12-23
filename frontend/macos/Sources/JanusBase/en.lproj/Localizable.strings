@@ -1959,7 +1959,13 @@
 "%@ 更新了什么" = "What's new in %@";
 "在 GitHub 上看" = "View on GitHub";
 "这个版本没写更新内容。" = "This version doesn't say what changed.";
-"展开全部 %lld 条" = "Show all %lld";
+"更新内容" = "What's New";
+"看哪一版" = "Which Version";
+"新版本" = "New Version";
+"现在这一版" = "Current Version";
+"新功能" = "New";
+"改进" = "Improved";
+"修复" = "Fixed";
 "帮助" = "Help";
 "再试一次。一直不行的话，在浏览器中打开发布页，下载 DMG 手动装。" = "Try again. If it keeps failing, open the release in your browser and install the DMG by hand.";
 "已是最新的测试版" = "Up to date with the latest release candidate";

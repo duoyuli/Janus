@@ -23,23 +23,6 @@ package enum MDDoc {
         var blocks: [Node]
     }
 
-    /// The start of `nodes` with at most `count` items of its lists, a block that is no list counting
-    /// as one, and how many there are in all.
-    package static func first(_ count: Int, of nodes: [Node]) -> (shown: [Node], all: Int) {
-        var shown: [Node] = [], all = 0
-        for node in nodes {
-            let room = max(count - all, 0)
-            guard case .list(let ordered, let start, let items) = node else {
-                if room > 0 { shown.append(node) }
-                all += 1
-                continue
-            }
-            if room > 0 { shown.append(.list(ordered: ordered, start: start, items: Array(items.prefix(room)))) }
-            all += items.count
-        }
-        return (shown, all)
-    }
-
     package enum Align: Hashable { case leading, center, trailing }
 
     package static func parse(_ text: String) -> [Node] {

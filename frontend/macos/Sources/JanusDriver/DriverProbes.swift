@@ -66,8 +66,10 @@ package final class DriverProbes: Probes {
             guard let r else { return .null }
             return ["x": JSON(Int(r.minX.rounded())), "y": JSON(Int(r.minY.rounded())), "width": JSON(Int(r.width.rounded())), "height": JSON(Int(r.height.rounded()))]
         }
-        let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.contentView?.bounds
-        return ["window": rect(window), "sidebar": rect(frames[.sidebar]), "page": rect(frames[.page])]
+        let main = NSApp.windows.first { $0.isVisible && $0.canBecomeMain && !$0.isSheet }
+        // The open sheet in the same coordinates: `click-at` presses what is on it.
+        let sheet = main.flatMap { main in main.attachedSheet.map { CGRect(x: $0.frame.minX - main.frame.minX, y: main.frame.maxY - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height) } }
+        return ["window": rect(main?.contentView?.bounds), "sidebar": rect(frames[.sidebar]), "page": rect(frames[.page]), "sheet": rect(sheet)]
     }
 
     // MARK: Buttons

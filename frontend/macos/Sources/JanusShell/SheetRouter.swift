@@ -45,6 +45,7 @@ struct SheetRouter: View {
         case .wikiPage(let p): StewardWikiEditor(steward: steward, page: p)
         case .connect: StewardConnectSheet(store: store, steward: steward)
         case .goal(let run): GoalSheet(run: run)
+        case .whatsNew(let w): WhatsNewSheet(store: store, whatsNew: w)
         }
     }
 

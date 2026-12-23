@@ -152,7 +152,9 @@ private actor Gate {
     let u = rig.updater!
     #expect(u.status.action == .check)
     #expect(u.currentNotes.map { ReleaseNotes.text($0, english: false) } == "- 改进：现在这一版")
+    #expect(u.versionNotes.map(\.version) == ["2026.12.22"])
     await u.check()
+    #expect(u.versionNotes.map(\.version) == ["2026.12.23", "2026.12.22"], "the newer one first")
     #expect(u.state == .available && u.status.action == .download)
     #expect(u.status.title == expectedCopy("有新版本 2026.12.23", "2026.12.23 is available"))
 
@@ -201,7 +203,7 @@ private actor Gate {
     let s = rig.updater.status
     #expect(s.title == expectedCopy("已是最新", "Up to date") && s.action == .check && s.problem == nil)
     #expect(s.note.contains(L.dateTime(try #require(rig.updater.checkedAt).timeIntervalSince1970 * 1000)))
-    #expect(rig.updater.currentNotes == nil, "a build without notes has none to show")
+    #expect(rig.updater.versionNotes.isEmpty, "a build without notes has none to show")
 
     let own = Updater(app: UpdatingApp(version: "0", bundle: rig.dir, releases: nil))
     #expect(!own.enabled && own.status.action == nil)
@@ -349,11 +351,37 @@ private actor Gate {
     #expect(ReleaseNotes.text("", english: false).isEmpty)
 }
 
-/// A long list shows its first items, counted over every list of it.
-@Test func aLongListShowsItsStart() {
-    let nodes = MDDoc.parse("前言\n\n- 一\n- 二\n- 三\n\n1. 四\n2. 五")
-    let first = MDDoc.first(3, of: nodes)
-    #expect(first.all == 6 && first.shown.count == 2)
-    if case .list(_, _, let items) = first.shown.last { #expect(items.count == 2) } else { Issue.record("no list") }
-    #expect(MDDoc.first(9, of: nodes).shown == nodes)
+/// The changes by kind, whatever order they were written in, each by its first sentence; what is of
+/// no kind comes last with its own word, and a line before the list stays over it.
+@MainActor @Test func changesAreGroupedByKind() {
+    let zh = ReleaseNotes.grouped("""
+    这一版要先备份。
+
+    - 修复：崩溃。
+    - 改进：升级到 v2.1 更快（不用等。真的）。以前要等「下载好。」才行。
+      - 小的也快
+    - 开发：换了 `a. B`。
+    - 新功能：**时间线**，看得到谁在做什么
+    - 改进（内部）：少读一次盘。
+    """)
+    #expect(zh.text == "这一版要先备份。")
+    #expect(zh.groups == [
+        .init(kind: .new, changes: [.init(title: "**时间线**，看得到谁在做什么", detail: "")]),
+        .init(kind: .improved, changes: [.init(title: "升级到 v2.1 更快（不用等。真的）", detail: "以前要等「下载好。」才行。\n- 小的也快"), .init(title: "少读一次盘", detail: "")]),
+        .init(kind: .fixed, changes: [.init(title: "崩溃", detail: "")]),
+        .init(kind: nil, changes: [.init(title: "开发：换了 `a. B`", detail: "")]),
+    ])
+    let en = ReleaseNotes.grouped("- Improved: tasks redo less. Gaps in v1.2, e.g. estimates, are told.\n- **Fixed**: macOS asked twice.").groups
+    #expect(en == [
+        .init(kind: .improved, changes: [.init(title: "Tasks redo less", detail: "Gaps in v1.2, e.g. estimates, are told.")]),
+        .init(kind: .fixed, changes: [.init(title: "macOS asked twice", detail: "")]),
+    ])
+}
+
+/// Notes that name no kind are shown as they were written.
+@MainActor @Test func changesOfNoKindStayAsWritten() {
+    for old in ["- **对话**：可以改名。很快。\n- **值班**：写明时间。", "只改了发布流程。", ""] {
+        let read = ReleaseNotes.grouped(old)
+        #expect(read.text == old && read.groups.isEmpty)
+    }
 }

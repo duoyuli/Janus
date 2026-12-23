@@ -60,6 +60,7 @@ extension Snapshots {
             "tour": tourState(stores),
             // The form sheet open, by what it opens on (`AppSheet.id`), and the shared context in it.
             "sheet": store.sheet.map { JSON($0.id) } ?? .null,
+            "whatsNew": store.whatsNew.map(whatsNew) ?? .null,
             "sharedContext": { if case .sharedContext(let d) = store.sheet { JSON(d.text) } else { .null } }(),
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
             "hostEnv": hostEnv.hostEnv.value.map { ["hidden": JSON.array(hostEnv.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janus": $0["janus"]] } ?? .null,
@@ -604,14 +605,21 @@ extension Screen {
 }
 
 extension Snapshots {
-    /// Settings › 关于 › 更新 as shown: what it says and offers, and the notes under it.
+    /// 「更新内容」 as shown: which version, and its changes by kind.
+    private func whatsNew(_ w: WhatsNew) -> JSON {
+        let shown = w.versions[w.shown], read = ReleaseNotes.grouped(ReleaseNotes.text(shown.notes, english: L.serverLanguage == "en"))
+        return ["versions": JSON.array(w.versions.map { JSON($0.version) }), "shown": JSON(shown.version), "page": JSON(shown.page?.absoluteString),
+                "text": JSON(read.text), "groups": JSON.array(read.groups.map { g in
+                    ["kind": JSON(g.kind?.title), "changes": JSON.array(g.changes.map { ["title": JSON($0.title), "detail": JSON($0.detail)] })]
+                })]
+    }
+
+    /// Settings › 关于 › 更新 as shown: what it says and offers.
     private func update(_ updater: Updater) -> JSON {
-        let status = updater.status, english = L.serverLanguage == "en"
+        let status = updater.status
         return ["enabled": JSON(updater.enabled), "title": JSON(status.title), "note": JSON(status.note), "action": JSON(status.action?.label),
                 "done": status.progress.map { JSON($0.done) } ?? .null, "total": status.progress.map { JSON($0.total) } ?? .null,
                 "problem": status.problem?.json ?? .null, "current": JSON(updater.current), "latest": JSON(updater.latest?.version),
-                "currentNotes": JSON(updater.currentNotes.map { ReleaseNotes.text($0, english: english) }),
-                "latestNotes": JSON(updater.latest.map { ReleaseNotes.text($0.notes, english: english) }),
                 "channelNote": JSON(updater.channelNote), "installed": JSON.array(effects.installed.map { JSON($0.path) })]
     }
 }

@@ -44,7 +44,7 @@ NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个�
 
 @scenario("updates", own=True, budget=60)
 def updates(ctx, c):
-    """应用内更新：已是最新时看得到现在这一版更新了什么；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。发布源和装着的应用都是替身，不替换任何 Janus.app"""
+    """应用内更新：点「更新内容」弹出一页，写着哪一版、按新功能、改进、修复分开，有新版本时先是新版本的，能换到现在这一版，关闭按钮和 Esc 都能关；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。发布源和装着的应用都是替身，不替换任何 Janus.app"""
     if ctx.no_app:
         c(True, "没有应用，跳过")
         return
@@ -69,23 +69,46 @@ def walk(ctx, c, source, installed):
         app.do(*lines, f"shot {name}")
         c(drawn(app.picture(name)), f"画出来了（{name}.png）")
 
+    def notes(what, *lines):
+        """The open sheet of what changed, and all it says."""
+        w = app.until(lambda s: s["whatsNew"], what, *lines)["whatsNew"]
+        return w, {g["kind"]: g["changes"] for g in w["groups"]}, json.dumps(w["groups"], ensure_ascii=False)
+
+    def closed(what, *lines):
+        st = app.until(lambda s: s["sheet"] is None, what, *lines)
+        c(st["whatsNew"] is None and st["update"]["title"], what)
+
     # Nothing newer: the version running, and what it changed, from the app itself.
     app.do("size 1200x900", "appearance dark", "auto-update off", "check-updates")
     st = until(lambda u: u["title"] == "已是最新", "查过，已是最新")
     c(st["note"].startswith("今天 ") and st["note"].endswith("检查过") and st["action"] == "检查更新", f"写着什么时候查过，旁边能再查（{st['note']}）")
-    c(st["currentNotes"].count("\n- ") == 2 and "默认数字员工有了英文名" in st["currentNotes"] and "Improved" not in st["currentNotes"],
-      "已是最新时看得到现在这一版更新了什么，只有中文")
     shot("updates-latest")
+    w, kinds, said = notes("点「更新内容」，看得到现在这一版更新了什么", "click 更新内容")
+    c(w["versions"] == [OLD] and w["shown"] == OLD and {k: len(v) for k, v in kinds.items()} == {"改进": 2, "修复": 1},
+      f"没有新版本时只有现在这一版的，改进和修复分开（{ {k: len(v) for k, v in kinds.items()} }）")
+    c("默认数字员工有了英文名" in said and "Improved" not in said and "改进：" not in said, "只有中文，每条不再重复是哪一类")
+    shot("updates-notes-current")
+    at = app.do()["mainLayout"]["sheet"]
+    # The middle of 「关闭」, at the trailing end of the footer.
+    closed("点「关闭」关上，回到关于页", f"click-at {at['x'] + at['width'] - 45},{at['y'] + at['height'] - 29}")
 
     # A newer one, downloaded by hand: automatic updates are off.
     total = source.publish(NEW, NEW_NOTES)
     app.do("click 检查更新")
     st = until(lambda u: u["title"] == f"有新版本 {NEW}", "发现新版本")
     c(st["action"] == "下载更新" and st["latest"] == NEW, "关着自动更新时，由你点「下载更新」")
-    c("Improved" not in st["latestNotes"] and "拖进" not in st["latestNotes"] and "---" not in st["latestNotes"] and st["latestNotes"].count("- ") == 10,
-      "新版本的更新内容只有中文，不带安装说明")
     shot("updates-available")
-    shot("updates-notes-all", "click 展开全部 10 条", f"click {OLD} 更新了什么")
+    w, kinds, said = notes("有新版本时点「更新内容」", "click 更新内容")
+    c(w["versions"] == [NEW, OLD] and w["shown"] == NEW and list(kinds) == ["新功能", "改进", "修复"] and [len(v) for v in kinds.values()] == [1, 5, 4],
+      "先是新版本的，新功能、改进、修复依次分开")
+    c("Improved" not in said and "拖进" not in said and w["text"] == "" and w["page"].endswith(NEW), "只有中文，不带安装说明，能去 GitHub 上看")
+    first = kinds["改进"][0]
+    c(first["title"].endswith("「等你回话」") and first["detail"].startswith("只有没有你"), f"每条先是第一句，其余在下面（{first['title']}）")
+    shot("updates-notes-new")
+    w = app.until(lambda s: s["whatsNew"]["shown"] == OLD, "换到现在这一版", "click 现在这一版")["whatsNew"]
+    c([g["kind"] for g in w["groups"]] == ["改进", "修复"], "也看得到现在这一版的")
+    shot("updates-notes-switched")
+    closed("按 Esc 关上", "press-sheet escape")
 
     channels(app, c, source, until, shot, os.path.join(ctx.home, "cache", "updates"))
 
@@ -114,12 +137,19 @@ def walk(ctx, c, source, installed):
     # The same in English, in light, and in a window as narrow as it gets.
     app.do("guide-language en")
     st = until(lambda u: u["action"] == "Restart and Update", "换成英文")
-    c("Improved" in st["currentNotes"] and "改进" not in st["currentNotes"] + st["latestNotes"], "英文界面只显示英文的更新内容")
     shot("updates-ready-en")
-    app.do("guide-language zh-Hans", "appearance light")
+    w, kinds, said = notes("英文的更新内容", "click What's New")
+    c(list(kinds) == ["New", "Improved", "Fixed"] and "改进" not in said and "Time when nobody worked" in said, "英文界面只显示英文的更新内容")
+    c({"New Version", "Current Version"} <= set(app.do()["clickable"]), "切换版本的两项也是英文")
+    shot("updates-notes-en")
+    app.do("press-sheet escape", "guide-language zh-Hans", "appearance light")
     until(lambda u: u["action"] == "重启并更新", "换回中文")
     shot("updates-ready-light")
+    shot("updates-notes-light", "click 更新内容")
+    app.do("press-sheet escape")
     shot("updates-ready-narrow", "appearance dark", "size 980x640")
+    shot("updates-notes-narrow", "click 更新内容")
+    app.do("press-sheet escape")
     app.do("size 1200x900")
     app.do("close-sheet", "open inbox", "shot updates-ready-sidebar", "auto-update on", "open settings:updates")
     st = app.do()["update"]

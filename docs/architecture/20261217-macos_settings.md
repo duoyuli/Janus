@@ -25,7 +25,7 @@
 - **通用**：语言、[时区](20261031-frontend.md#ui_time_zone)、外观、发送消息（[发送键](20261206-macos_ui_conventions.md#send_key)，说明写现在怎样换行）和[开机时打开](20261031-frontend.md#launch_at_login)，改了立即生效。
 - **权限**（`PermissionsSettingsView`）：先是「macOS 权限」，见 [macOS 权限](20261031-frontend.md#macos_permissions)；再是「不带给 Agent 的路径」和「试一条命令」，见[本机环境](#host_env)。
 - **用量**：按时间段汇总所有用量，见[时间段用量](20261206-macos_run_page.md#usage_summary)。
-- **关于**（`AboutSettingsView`）：最上面是版本、更新现在怎样和唯一的更新按钮，下面是[更新内容](20261031-frontend.md#release_notes)、自动更新和更新渠道（见[应用更新](20261031-frontend.md#updates)）；再下面隔开的是「帮助」（重新看一遍新手引导）和[反馈](20261031-frontend.md#feedback)。
+- **关于**（`AboutSettingsView`）：最上面是版本、更新现在怎样、弹出[更新内容](20261031-frontend.md#release_notes)的按钮和唯一的更新按钮，下面是自动更新和更新渠道（见[应用更新](20261031-frontend.md#updates)）；再下面隔开的是「帮助」（重新看一遍新手引导）和[反馈](20261031-frontend.md#feedback)。
 
 别处要打开某一栏的某一节时用 `AppStore.openSettings(_: SettingsSection)`：它打开那一节所在的一栏并滚到那里（`AppStore.settingsSection`，滚完清掉），例如「检查更新…」打开关于页的更新，「帮助 › 反馈问题…」打开它的反馈。打开一位数字员工用 `AppStore.editEmployee`：已有的在它自己的页面上（`AppStore.settingsEmployee`），新的在表单里。
 

@@ -114,6 +114,11 @@ private struct ProbedButton: ViewModifier {
             content
                 .onAppear { if enabled { probes.button(label, id: id, action: action) } }
                 .onChange(of: enabled) { probes.button(label, id: id, action: enabled ? action : nil) }
+                // Said in another language, it goes by its new label.
+                .onChange(of: label) { old, _ in
+                    probes.button(old, id: id, action: nil)
+                    if enabled { probes.button(label, id: id, action: action) }
+                }
                 .onScrollVisibilityChange(threshold: 0.5) { probes.button(label, id: id, inView: $0) }
                 .onDisappear { probes.button(label, id: id, action: nil) }
         } else {

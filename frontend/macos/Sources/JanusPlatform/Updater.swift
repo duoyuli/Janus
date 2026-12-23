@@ -149,6 +149,12 @@ package final class Updater {
     package var current: String { app.version }
     /// What the version running changed (`ReleaseNotes`), as it was packaged; nil in a build that is no release.
     package let currentNotes: String?
+    /// What there is to read of what changed: the newer version, then the one running. Empty in a
+    /// build that is no release.
+    package var versionNotes: [VersionNotes] {
+        (latest.map { [VersionNotes(version: $0.version, notes: $0.notes, page: $0.page)] } ?? [])
+            + (currentNotes.map { [VersionNotes(version: current, notes: $0)] } ?? [])
+    }
     let home: JanusHome
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?

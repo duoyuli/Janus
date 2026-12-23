@@ -1,5 +1,6 @@
 import Foundation
 import JanusBase
+import JanusPlatform
 import JanusWire
 
 /// The form sheet over the window: one at a time, each with what it opens on
@@ -32,6 +33,8 @@ package enum AppSheet: Identifiable {
     case connect(StewardConnect)
     /// A task's goal, to read whole and change.
     case goal(RecordModel)
+    /// What the versions of Janus changed, to read.
+    case whatsNew(WhatsNew)
 
     /// The same sheet while it shows, whatever is changed in it: another id replaces it.
     package var id: String {
@@ -52,8 +55,17 @@ package enum AppSheet: Identifiable {
         case .wikiPage(let p): "wiki:\(p["name"].str)"
         case .connect(let c): "connect:\(c.preset["preset"].str)"
         case .goal(let run): "goal:\(run.id)"
+        case .whatsNew: "whats-new"
         }
     }
+}
+
+/// What changed as its sheet opens: the newer version first, then the one running, and which of them
+/// shows. A check that finds another version while it is read changes nothing in it.
+package struct WhatsNew: Equatable {
+    package let versions: [VersionNotes]
+    package var shown = 0
+    package init(_ versions: [VersionNotes]) { self.versions = versions }
 }
 
 /// A project's shared context as its sheet opens: the saved text, or that with lines added.
@@ -135,6 +147,11 @@ extension AppStore {
     package var proposalSheet: ProposalSheet? {
         get { sheet { if case .proposal(let p) = $0 { p } else { nil } } }
         set { setSheet(newValue, AppSheet.proposal) { if case .proposal(let p) = $0 { p } else { nil } } }
+    }
+    /// What the versions changed, while its sheet is open.
+    package var whatsNew: WhatsNew? {
+        get { sheet { if case .whatsNew(let w) = $0 { w } else { nil } } }
+        set { setSheet(newValue, AppSheet.whatsNew) { if case .whatsNew(let w) = $0 { w } else { nil } } }
     }
     /// The guide is showing.
     package var guideShown: Bool { if case .guide = sheet { true } else { false } }
