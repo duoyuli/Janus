@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.23.4
+
+- 修复：Codex 负责人自己睡下后，协作者完成时也会被叫醒，任务不再停在那里。
+
+- Fixed: a Codex lead that goes to sleep on its own is now woken when a collaborator finishes, so the task no longer stands still.
+
 ## 2026.12.23.3
 
 - 新功能：在页面里切换 Artifact 的版本。点页面上方的版本号，列出每一版的时间和说明，点一下就切过去。从对话的卡片打开总是最新一版；看旧版时上面会提示，一下就能回到最新。没发出的评论按版本各自留着；页面开着时又出了新版，回到这个标签页就看得到。
@@ -174,21 +180,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Development: the Mac app's code moves into the library `JanusKit` and its executable is only the entry, so a build with tests compiles the app once; the checks that read the app's sources as text have a test target of their own, `JanusSourceTests`.
 - Tests: the upgrade test waits for an old release's lock to go after stopping it before starting the new build, and no longer compares fields the service works out as if they were stored.
 
-## 2026.12.20
-
-- 改进：设置面板的关闭按钮改成和 macOS 窗口一致的红色圆点，放在面板左上角；指针移上去时才显示 ×，浅色和深色下一样。按 Esc 或点面板外面仍然可以关闭。
-- 安全：Rust 依赖不再钉死在某个版本，版本由 `Cargo.lock` 锁定，有新版本时照常升级：rmcp 升到 3.16（管家用 MCP 接入的连接器，比如 Notion，OAuth 登录时会核对授权服务器的签发方，确认不了时丢掉保存的令牌；授权服务器没有写明签发方的连接器，升级后要在「上下文 › 信息源」里重新登录一次，GitHub 和 Notion 不受影响）、mail-parser 升到 1.0.6，agent-client-protocol、tokio、url、openssl、rustls 等升到最新的兼容版本；管家 sidecar 的 pi 升到 1.10，Web 客户端的 vite、@preact/signals 等也升了级。仓库打开了 GitHub 的依赖漏洞告警、恶意包告警和安全更新。
-- 开发：后端拆成约 20 个独立的包（Cargo workspace），改一处代码时只重新编译那个包和依赖它的包。改目标 Run 的一行代码后，`cargo test` 写盘从上一版的约 0.9 GiB 降到约 0.53 GiB（拆分前是 1.47 GiB），`cargo build` 从 0.57 GiB 降到 0.29 GiB，Clippy 从 0.30 GiB 降到 0.15 GiB。用户看到的功能不变。
-- 开发：架构测试禁止在 `Cargo.toml` 里用 `=` 把依赖钉死在一个版本。
-
-- Improved: the settings panel now closes with a red dot like a macOS window's close button, at the panel's top left; the × shows while the pointer is on it, the same in light and dark. Esc or a click outside the panel still closes it.
-- Security: Rust dependencies are no longer pinned to one version; `Cargo.lock` fixes the version each build uses, and new releases are taken as they come. rmcp goes to 3.16 (the steward's connectors that come in over MCP, such as Notion, check the issuer of the authorization server when they sign in with OAuth and drop stored tokens when it can't be confirmed; a connector whose authorization server names no issuer needs one more sign-in under Context › Sources after the update, while GitHub and Notion are not affected), mail-parser to 1.0.6, and agent-client-protocol, tokio, url, openssl, rustls and the rest to their latest compatible releases; the steward sidecar's pi goes to 1.10, and the web client's vite, @preact/signals and others are updated too. The repository now has GitHub's dependency alerts, malware alerts and security updates turned on.
-- Development: the backend is split into about 20 packages (a Cargo workspace), so an edit rebuilds only its package and the ones above it. After a one-line edit to goal runs, `cargo test` writes about 0.53 GiB instead of about 0.9 GiB in the last version (1.47 GiB before the split), `cargo build` 0.29 GiB instead of 0.57 GiB, and Clippy 0.15 GiB instead of 0.30 GiB. Nothing changes in what you see.
-- Development: an architecture test refuses a dependency pinned to one version with `=` in `Cargo.toml`.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.19.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.20 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。
@@ -203,7 +197,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.19.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.20 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
 - **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it.
