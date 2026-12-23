@@ -287,6 +287,8 @@ pub struct SessionView {
     /// The agent's latest plan, the controls it offers, its slash commands and this session's
     /// usage (`aside`).
     pub plan: Vec<Step>,
+    /// Whether anything of the plan is left to do: it shows over the composer only then.
+    pub plan_left: bool,
     pub controls: Vec<Control>,
     pub controls_state: ControlsState,
     pub commands: Vec<Command>,
@@ -409,6 +411,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
         let rows = turns::rows(&shown, &options);
         let requests = aside::requests(&evs, st, &rows);
+        let plan = aside::plan(&evs);
         let retrying = f.retrying.and_then(|s| drawn.events.get(&s));
         let quiet = match retrying {
             _ if !busy || !requests.is_empty() => None,
@@ -427,7 +430,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 busy,
                 working: busy && drawn.detail,
                 quiet,
-                plan: aside::plan(&evs),
+                plan_left: plan.iter().any(|s| !s.over),
+                plan,
                 controls: aside::controls(&evs, l),
                 controls_state,
                 commands: aside::commands(&evs),

@@ -56,6 +56,8 @@ extension Served {
         /// The rows as served (`Served.Session.rows` applies the person's clicks).
         package var rows: JSON
         package var plan: [Served.Session.Step]
+        /// Whether anything of the plan is left to do: it shows over the composer only then.
+        package var planLeft: Bool
         package var controls: [Served.Session.Control]
         /// Whether the controls show and can be switched now, as the server says (`ControlsState`).
         package var controlsState: ControlsState
@@ -88,7 +90,8 @@ extension Served {
             working = j["working"].bool ?? false
             quiet = SessionQuiet(j["quiet"])
             rows = j["rows"]
-            plan = j["plan"].array.map { Served.Session.Step(content: $0["content"].str, status: PlanStepStatus(rawValue: $0["status"].str)) }
+            plan = j["plan"].array.map { Served.Session.Step(content: $0["content"].str, status: PlanStepStatus(rawValue: $0["status"].str), over: $0["over"].bool ?? false) }
+            planLeft = j["planLeft"].bool ?? false
             controls = j["controls"].array.map(Served.Session.Control.init)
             controlsState = ControlsState(rawValue: j["controlsState"].str) ?? .hidden
             usage = j["usage"].isNull ? nil : Served.Session.Usage(j["usage"])
@@ -323,8 +326,8 @@ extension Served.Session {
     // MARK: Beside the conversation
 
     /// A step of the agent's plan, and how far it is (nil: a status this app does not know,
-    /// shown as not started).
-    package struct Step: Equatable { package let content: String; package let status: PlanStepStatus? }
+    /// shown as not started); `over` once nothing more comes of it.
+    package struct Step: Equatable { package let content: String; package let status: PlanStepStatus?; package let over: Bool }
 
     /// A control the agent offers for its session, in its own terms; `label` is its name and the
     /// current choice's.

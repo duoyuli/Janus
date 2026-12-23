@@ -37,7 +37,8 @@ fn session_state_comes_from_the_latest_events() {
     add(
         &mut log,
         "member.plan",
-        json!({ "entries": [{ "content": "读", "status": "completed" }, { "content": "改", "status": "in_progress" }] }),
+        json!({ "entries": [{ "content": "读", "status": "completed" }, { "content": "补", "status": "skipped" },
+            { "content": "跑", "status": "failed" }, { "content": "改", "status": "in_progress" }] }),
     );
     add(&mut log, "session.control", json!({ "id": "mode", "value": "full", "via": "mode" }));
     add(&mut log, "session.control", json!({ "id": "model", "failed": true }));
@@ -45,7 +46,10 @@ fn session_state_comes_from_the_latest_events() {
     add(&mut log, "session.usage", json!({ "used": 50000, "size": 200000 }));
     add(&mut log, "session.usage", json!({ "totalTokens": 1500 }));
     let evs = subtask_events(&log);
-    assert_eq!(aside::plan(&evs).iter().map(|s| s.status.as_str()).collect::<Vec<_>>(), ["completed", "in_progress"]);
+    assert_eq!(
+        aside::plan(&evs).iter().map(|s| (s.status.as_str(), s.over)).collect::<Vec<_>>(),
+        [("completed", true), ("skipped", true), ("failed", true), ("in_progress", false)]
+    );
     let c = aside::controls(&evs, Lang::Zh);
     assert_eq!(
         c.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),

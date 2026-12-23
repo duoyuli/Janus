@@ -85,7 +85,7 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
 /// What sits beside a conversation reads back as served.
 @Test func whatSitsBesideAConversationReadsBack() throws {
     let j: JSON = ["events": [1, 5], "composer": "managed", "open": true, "busy": true, "working": true,
-                   "plan": [["content": "读", "status": "completed"], ["content": "补", "status": "skipped"], ["content": "跑", "status": "failed"], ["content": "改", "status": "in_progress"]],
+                   "plan": [["content": "读", "status": "completed", "over": true], ["content": "补", "status": "skipped", "over": true], ["content": "改", "status": "in_progress", "over": false]], "planLeft": true,
                    "controls": [["id": "mode", "name": "模式", "via": "mode", "current": "full", "label": "模式：full", "options": [["value": "ask", "name": "ask"], ["value": "full", "name": "full"]]]],
                    "usage": ["percent": 25, "meter": "25%", "labels": "本会话 上下文 25%", "help": "h"],
                    "git": "Git 仓库 /a", "notes": ["1": ["note": " · 接上原会话", "git": "Git 仓库 /a"]],
@@ -93,7 +93,7 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     // Picked out of the run's events in one pass, as the state does for every session.
     let s = try #require(Served.Record.infos(["member:lead": j], events: events)["member:lead"])
     #expect(s.evs.map(\.seq) == [1, 5] && s.busy && s.working && s.composer == .managed)
-    #expect(s.plan.map(\.content) == ["读", "补", "跑", "改"] && s.plan.map { $0.status?.over } == [true, true, true, false] && s.controls[0].label == "模式：full" && s.controls[0].options.count == 2)
+    #expect(s.plan.map(\.content) == ["读", "补", "改"] && s.plan.map(\.over) == [true, true, false] && s.planLeft && s.controls[0].label == "模式：full" && s.controls[0].options.count == 2)
     #expect(s.usage?.meter == "25%" && s.git == "Git 仓库 /a" && s.notes[1]?.note == " · 接上原会话")
     #expect(s.pending.map(\.delivery) == [.queued] && s.requests.map(\.key) == ["a-1", "i-1"])
     #expect(s.requests.map(\.row) == [5, nil], "the row a request is about, when the server names one")

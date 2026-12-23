@@ -27,6 +27,8 @@ pub struct Step {
     /// `pending`, `in_progress` or `completed`, as the agent says; Antigravity's also `skipped` and
     /// `failed`.
     pub status: String,
+    /// Nothing more comes of it: done, skipped or failed.
+    pub over: bool,
 }
 
 /// The latest plan, if the agent published one.
@@ -34,7 +36,10 @@ pub(super) fn plan(evs: &[&Event]) -> Vec<Step> {
     let Some(e) = evs.iter().rev().find(|e| e.kind() == EventKind::MemberPlan) else { return vec![] };
     list(&data(e)["entries"])
         .iter()
-        .map(|s| Step { content: text(&s["content"]), status: text(&s["status"]) })
+        .map(|s| {
+            let status = text(&s["status"]);
+            Step { content: text(&s["content"]), over: matches!(&*status, "completed" | "skipped" | "failed"), status }
+        })
         .collect()
 }
 

@@ -189,7 +189,4 @@ package enum InputAction: String, CaseIterable {
 /// skipped and failed).
 package enum PlanStepStatus: String {
     case pending, inProgress = "in_progress", completed, skipped, failed
-
-    /// Nothing more comes of the step.
-    package var over: Bool { self == .completed || self == .skipped || self == .failed }
 }

@@ -9,11 +9,13 @@ import SwiftUI
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 struct PlanStrip: View {
     let steps: [Served.Session.Step]
+    /// Whether anything of it is left to do, as the server says.
+    let left: Bool
     @Local private var open = false
 
     var body: some View {
         let done = steps.filter { $0.status == .completed }.count
-        if PlanSteps.unfinished(steps) {
+        if left {
             VStack(alignment: .leading, spacing: 6) {
                 FoldLine(open: open) { open.toggle() } label: {
                     Text(verbatim: L.text("计划 \(done)/\(steps.count)"))
@@ -35,21 +37,18 @@ package struct PlanSteps: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
-                let now = s.status == .inProgress, over = s.status?.over == true
+                let now = s.status == .inProgress
                 let mark = PlanSteps.mark(s.status)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: mark.symbol)
                         .font(.system(size: 11, weight: .medium)).foregroundStyle(now ? Color.ink : .faint).frame(width: 14)
                         .accessibilityLabel(mark.label)
-                    Text(s.content).foregroundStyle(now ? Color.ink : over ? .faint : .dim).fixedSize(horizontal: false, vertical: true)
+                    Text(s.content).foregroundStyle(now ? Color.ink : s.over ? .faint : .dim).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-    /// Whether anything of the plan is left to do: the strip shows only then.
-    package static func unfinished(_ steps: [Served.Session.Step]) -> Bool { steps.contains { $0.status?.over != true } }
 
     package static func mark(_ status: PlanStepStatus?) -> (symbol: String, label: String) {
         switch status {

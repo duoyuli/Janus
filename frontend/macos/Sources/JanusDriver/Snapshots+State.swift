@@ -431,7 +431,7 @@ extension Snapshots {
                         "working": JSON(info.working),
                         // The agent's plan: whether its strip shows over the composer, and each step
                         // with what its mark says.
-                        "plan": ["shown": JSON(PlanSteps.unfinished(info.plan)),
+                        "plan": ["shown": JSON(info.planLeft),
                                  "steps": JSON.array(info.plan.map { ["text": JSON($0.content), "mark": JSON(PlanSteps.mark($0.status).label)] })],
                         // What a running turn gone quiet says of it, now.
                         "quiet": info.quiet?.line(at: L.nowMs()).map(JSON.init) ?? .null,

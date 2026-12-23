@@ -145,7 +145,7 @@ struct ComposerArea: View {
                 }
                 .padding(.horizontal, inner)
             }
-            PlanStrip(steps: info.plan).padding(.horizontal, inner)
+            PlanStrip(steps: info.plan, left: info.planLeft).padding(.horizontal, inner)
             PendingTray(pending: info.pending).padding(.horizontal, inner)
             let to = target
             let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
