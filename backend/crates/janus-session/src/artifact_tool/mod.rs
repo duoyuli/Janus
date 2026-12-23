@@ -73,8 +73,8 @@ impl ArtifactTool {
         let mut d = match self {
             ArtifactTool::PublishArtifact => json!({
                 "description": t(
-                    "把一页 HTML 发布成 Artifact 交给用户：页面在用户的浏览器里打开，对话里也有一张卡片。适合报告、图表、交互原型、对比表这类要看、要点的东西，也适合要用户填的东西。用户可以在页面上点选位置写评论；页面里的 <form data-janus=\"表单名\"> 提交时不离开页面，填的内容和评论攒在一起，用户点「发给 Agent」后作为一条消息发给你。\n\nhtml 是完整的页面；它用到的 CSS、JS、图片放进 files，按相对路径引用（不以 / 开头），也可以从 CDN 加载。脚本生成的大页面、图片，用 files 的 from 从工作目录读（整页写成 {\"path\": \"index.html\", \"from\": \"report/index.html\"}），不要把内容贴进参数。页面在沙箱里运行，localStorage 和 cookie 用不了：要记住用户的操作，用 janus.save(值) 和 await janus.load()；不是表单的结果（选中的方案、排好的顺序）用 janus.submit(数据, 名字) 交上来，同样攒着等用户发出。\n\n每次发布是一个新版本，旧版本不变。改已发布的 Artifact 写上 artifact 和 base_version，只给改了的文件：没给的沿用上一版，remove 列出要删的；只改几处文字时，那个文件写 edits。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
-                    "Publish an HTML page as an artifact for the person: it opens in their browser, and a card shows it in the conversation. For things to look at or click through (reports, charts, interactive prototypes, comparisons) and for things for them to fill in. They can pick a spot on the page and comment on it; a <form data-janus=\"form name\"> in the page is kept when submitted, without leaving the page, together with the comments, and when they press Send to Agent it all comes to you as one message.\n\nhtml is the whole page; the CSS, JS and images it uses go in files, referenced by relative path (not starting with /), or load from a CDN. A large page or an image a script made is read from the working directory with from in files (the whole page as {\"path\": \"index.html\", \"from\": \"report/index.html\"}); do not paste its content into the call. The page runs in a sandbox without localStorage or cookies: to remember what the person did, use janus.save(value) and await janus.load(); hand in a result that is not a form (the option they picked, the order they set) with janus.submit(data, name), kept the same way until they send it.\n\nEach publish is a new version and older ones stay as they were. To change a published artifact give its artifact and base_version, with only the files that changed: the others are kept from the version before, and remove names those to drop; to change a few passages of a file, give it edits. At most 16 MiB a file, 64 MiB and 255 files a version."
+                    "把一页 HTML 发布成 Artifact 交给用户：页面在用户的浏览器里打开，对话里也有一张卡片。适合报告、图表、交互原型、对比表这类要看、要点的东西，也适合要用户填的东西。用户可以在页面上点选位置写评论；页面里的 <form data-janus=\"表单名\"> 提交时不离开页面，填的内容和评论攒在一起，用户点「发给 Agent」后作为一条消息发给你。\n\nhtml 是完整的页面；它用到的 CSS、JS、图片放进 files，按相对路径引用（不以 / 开头），也可以从 CDN 加载。脚本生成的大页面、图片，用 files 的 from 从工作目录读（整页写成 {\"path\": \"index.html\", \"from\": \"report/index.html\"}），不要把内容贴进参数。页面在沙箱里运行，localStorage 和 cookie 用不了：要记住用户的操作，用 janus.save(值) 和 await janus.load()，新版本从前一版存下的接着用；不是表单的结果（选中的方案、排好的顺序）用 janus.submit(数据, 名字) 交上来，同样攒着等用户发出。\n\n每次发布是一个新版本，旧版本不变。改已发布的 Artifact 写上 artifact 和 base_version，只给改了的文件：没给的沿用上一版，remove 列出要删的；只改几处文字时，那个文件写 edits。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
+                    "Publish an HTML page as an artifact for the person: it opens in their browser, and a card shows it in the conversation. For things to look at or click through (reports, charts, interactive prototypes, comparisons) and for things for them to fill in. They can pick a spot on the page and comment on it; a <form data-janus=\"form name\"> in the page is kept when submitted, without leaving the page, together with the comments, and when they press Send to Agent it all comes to you as one message.\n\nhtml is the whole page; the CSS, JS and images it uses go in files, referenced by relative path (not starting with /), or load from a CDN. A large page or an image a script made is read from the working directory with from in files (the whole page as {\"path\": \"index.html\", \"from\": \"report/index.html\"}); do not paste its content into the call. The page runs in a sandbox without localStorage or cookies: to remember what the person did, use janus.save(value) and await janus.load(), and a new version starts from what the one before kept; hand in a result that is not a form (the option they picked, the order they set) with janus.submit(data, name), kept the same way until they send it.\n\nEach publish is a new version and older ones stay as they were. To change a published artifact give its artifact and base_version, with only the files that changed: the others are kept from the version before, and remove names those to drop; to change a few passages of a file, give it edits. At most 16 MiB a file, 64 MiB and 255 files a version."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "title": s("标题，用户在卡片上看到的。不写时用页面的 <title>，改版时沿用上一版的。", "Its title, as the person sees it on the card. Left out, the page's <title>, or for a new version the one before's."),
@@ -329,8 +329,14 @@ fn comments_refused(comments: &[PageComment]) -> Option<String> {
     })
 }
 
-/// Which page the person writes on, as its lead reads it: `e` published it.
-fn whose_page(e: &Event, title: &str, artifact: &str, version: u32, lang: Lang) -> String {
+/// Which page the person writes on, as its lead reads it: `e` published it, and `newest` is the
+/// artifact's newest version, said when the person was looking at an older one.
+fn whose_page(e: &Event, title: &str, artifact: &str, version: u32, newest: u32, lang: Lang) -> String {
+    let version = if newest > version {
+        tr!(lang, "{version}，最新的是 v{newest}", "{version}; the newest is v{newest}")
+    } else {
+        version.to_string()
+    };
     if e.published_work() {
         return tr!(
             lang,
@@ -564,16 +570,17 @@ impl Sessions {
             return Err(Refused::Invalid(anyhow!(why)));
         }
         let published = self.k.db.events_of(run_id, EventKind::ArtifactPublished, 0)?;
-        let of = |e: &&Event| {
-            let d = e.data.as_ref();
-            d.is_some_and(|d| d["artifact"] == artifact && d["version"].as_u64() == Some(u64::from(version)))
+        let version_of = |e: &Event| {
+            let d = e.data.as_ref().filter(|d| d["artifact"] == artifact)?;
+            u32::try_from(d["version"].as_u64()?).ok()
         };
-        let Some(e) = published.iter().find(of) else {
+        let newest = published.iter().filter_map(version_of).max().unwrap_or(version);
+        let Some(e) = published.iter().find(|e| version_of(e) == Some(version)) else {
             return Err(Refused::Invalid(anyhow!("这个任务没有发布过 {artifact} v{version}")));
         };
         let title = e.data.as_ref().and_then(|d| d["title"].as_str()).unwrap_or("");
         let lang = Lang::of_snapshot(&row.snapshot);
-        let whose = whose_page(e, title, artifact, version, lang);
+        let whose = whose_page(e, title, artifact, version, newest, lang);
         let text = comments_message(&whose, comments, lang);
         let to = SessionTarget { member: SessionKey::Lead.who().into(), subtask: String::new() };
         let message = RecordAction::Message { text, images: vec![], to, by: By::Page };

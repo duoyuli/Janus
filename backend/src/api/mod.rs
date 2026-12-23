@@ -10,7 +10,8 @@
 //! and files, `janus_view::api`). `router` merges them, nests the record pages under each owner's
 //! prefix (`records`), and puts the check of who asks (`janus_access::guard`) and the wording
 //! of refusals around them all. What it serves itself meets several parts: the service's meta and
-//! `janus status` (`setup`), starting a chat or a team's work (`start`) and the Artifact pages (`artifacts`).
+//! `janus status` (`setup`), starting a chat or a team's work (`start`), the Artifact pages
+//! (`artifacts`) and their way to other devices (`other_devices`), which have a listener of their own.
 
 use crate::app::App;
 use axum::Router;
@@ -25,6 +26,7 @@ use janus_session::action::Refused;
 use std::sync::Arc;
 
 mod artifacts;
+pub(crate) mod other_devices;
 mod setup;
 mod start;
 use janus_kernel::records::RecordsDb;
@@ -60,11 +62,14 @@ async fn owned_by(
 fn records(app: &Arc<App>) -> Router<Arc<App>> {
     let owned = |owner| from_fn_with_state((app.clone(), owner), owned_by);
     let link = |owner| get(artifacts::link).route_layer(owned(owner));
+    let devices = |owner| get(other_devices::artifact_links).route_layer(owned(owner));
     let runs = Router::new().nest("/api/runs", record_pages(app)).route_layer(owned(LogOwner::Run));
     let solos = Router::new().nest("/api/solos", record_pages(app)).route_layer(owned(LogOwner::Solo));
     runs.merge(solos)
-        .route("/api/runs/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Run))
-        .route("/api/solos/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Solo))
+        .route("/api/runs/{id}/artifacts/{artifact}/link", link(LogOwner::Run))
+        .route("/api/solos/{id}/artifacts/{artifact}/link", link(LogOwner::Solo))
+        .route("/api/runs/{id}/artifacts/{artifact}/devices", devices(LogOwner::Run))
+        .route("/api/solos/{id}/artifacts/{artifact}/devices", devices(LogOwner::Solo))
 }
 
 /// The pages every record has, under its id: written once, nested under the goal runs' prefix
@@ -83,8 +88,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/start", post(start::start))
         .route("/api/start/draft", post(start::draft))
         .merge(records(&app))
-        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
-        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
+        .route("/api/other-devices", get(other_devices::setting).put(other_devices::choose))
+        .merge(artifacts::pages())
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/.devices", get(artifacts::devices))
         .fallback(async || ApiError::not_found("没有这个接口"))
         .merge(janus_runs::api::routes().with_state(app.runs.clone()))
         .merge(janus_solos::api::routes().with_state(app.solos.clone()))
@@ -115,6 +121,7 @@ fn guarded(app: Arc<App>, routes: Router<Arc<App>>) -> Router {
     routes
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
+        .layer(axum::Extension(janus_access::other_devices::CameFrom::ThisMac))
         .layer(axum::middleware::from_fn_with_state(app.access.clone(), janus_access::guard::guard))
         .layer(from_fn_with_state(app.k.clone(), word))
         .with_state(app)

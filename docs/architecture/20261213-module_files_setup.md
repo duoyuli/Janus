@@ -19,7 +19,7 @@
 | `backend/src/lib.rs` | 组合根这个库：`app/`、`api/`、`cli/`、`start.rs` 和组合根的测试（`tests/`：跨几个叶子包的流程测试 `flow/`、数据升级测试 `upgrade/`） |
 | `backend/src/start.rs` | 命令行参数、启动顺序、按固定间隔运行的后台任务（`periodic`），以及交给 `cli/` 的配置命令 |
 | `backend/src/cli/mod.rs` | `janus guide`、`status`、`agent`、`employee`、`steward`：用户自己的 Agent 配置 Janus 的命令，带本机令牌请求正在运行的服务；给 Agent 的说明在 `backend/crates/janus-assets/cli/guide.*.md`，见[命令行](../interfaces/20261205-cli.md) |
-| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并各包的 `routes()`（`router`），把记录页挂在 `/api/runs`、`/api/solos` 两个前缀下并只回答各自的记录（`owned_by`），每个请求先过 `janus-access` 的鉴权（`janus_access::guard::guard`）。自己只留同时用到几个叶子包的路由：`setup`（服务的 meta 和 `janus status`）、`start`（开始一个对话或任务，和开始页显示的东西）、`artifacts`（Artifact 的外壳、页面和评论）；没有路由的路径返回 404 |
+| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并各包的 `routes()`（`router`），把记录页挂在 `/api/runs`、`/api/solos` 两个前缀下并只回答各自的记录（`owned_by`），每个请求先过 `janus-access` 的鉴权（`janus_access::guard::guard`）。自己只留同时用到几个叶子包的路由：`setup`（服务的 meta 和 `janus status`）、`start`（开始一个对话或任务，和开始页显示的东西）、`artifacts`（Artifact 的外壳、页面和评论）、`other_devices`（别的设备能打开的路由、开关和链接）；没有路由的路径返回 404 |
 | `backend/crates/janus-assets/src/lib.rs` | 编译进 `janus` 的非 Rust 文件：默认数字员工的文件和头像（`EMPLOYEE_FILES`）、Pi 的启动器和扩展（`PI_FILES`）、管家的 sidecar（`sidecar`）、Artifact 的外壳（`artifact_frame`）、没解决的问题那一页的模板（`issues_page`）、`janus guide` 的说明（`cli`）；只有 `janus` 依赖它，改了这些文件只重编它和 `janus`。除了 `janus guide` 的说明，组合根把它们装进 `Kernel::assets`（`app/mod.rs` 的 `ASSETS`，默认数字员工在这里由 `EmployeeSeed::all` 解析一次） |
 | `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `start.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`janus-store` 和 `janus-kernel` 不认领域 |
 | `backend/src/tests/upgrade/` | 用今天的代码读升级后的数据：升级完的库只有服务登记的对象（`data_shape::problems`），行读得成各领域的类型，见[数据升级测试](../operations/20261206-e2e_tests.md#upgrade_tests) |
@@ -62,6 +62,8 @@
 | --- | --- |
 | `backend/crates/janus-access/src/lib.rs` | 谁能访问 Janus（叶子包 `janus-access`，服务对象 `Access`）：读出或生成本机令牌（`data/secrets/local-token`，本机应用要带它），见[本机令牌](../operations/20261206-security_network.md#local_token) |
 | `backend/crates/janus-access/src/guard.rs` | 每个请求先过的鉴权（`guard`）：按路径分开看板 MCP、本机浏览器打开的地址和 `/api/`，本机应用的判断（`from_local_app`）和比较密钥（`same_secret`），见[网络暴露](../operations/20261206-security_network.md#network_exposure) |
+| `backend/crates/janus-access/src/other_devices.rs` | 别的设备看 Artifact 的监听（服务对象 `OtherDevices`）：开关（设置种类 `other_devices`）、按开关绑定和关闭、没能监听的原因，以及请求从哪个监听进来、能不能评论（`CameFrom`），见[别的设备](../operations/20261206-security_network.md#other_devices) |
+| `backend/crates/janus-access/src/addresses.rs` | 这台 Mac 给别的设备用的地址：列出网卡、分清局域网、Tailscale 和 VPN，查 Tailscale 上的机器名，以及 macOS 防火墙有没有拦下 Janus |
 | `backend/crates/janus-agents/src/host_env.rs` | 本机环境：把用户目录的每一项链接进每个 Agent 和 MCP 服务器的 HOME，清单里的路径和这种 Agent 自己的数据除外，默认清单（取自各 Agent 的 Profile）、用户增删的保存和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
 | `backend/crates/janus-agents/src/runtimes/mod.rs` | `Agents` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
 | `backend/crates/janus-agents/src/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |

@@ -914,6 +914,13 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "任务的问题清单分成错误和已知缺口（kind：fault、gap）：还没交付的这一轮里，做的人自己写明的算已知缺口，不再自动返工；其余的，以及已经交付过的，都算错误，显示不变",
         steps: &[Step::Custom(steps::issues::issues_have_a_kind)],
     },
+    Migration {
+        version: 147,
+        name: "Artifact 页面可以从别的设备打开：新设置 other_devices，默认打开",
+        steps: &[Step::Sql(
+            "INSERT OR IGNORE INTO configs (kind, id, data, updated_at) VALUES ('other_devices', 'app', '{\"enabled\":true}', 0);",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

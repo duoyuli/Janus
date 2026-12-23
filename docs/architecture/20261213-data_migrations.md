@@ -213,3 +213,4 @@
 | 144 | 默认数字员工有了英文名（`defaults_go_by_their_names`）：数字员工和它的历史版本里，名字还是默认中文名的加上 `defaultName: true`，之后按界面语言显示；改过名字的不加，两种语言都显示用户起的。英文对话里还没处理的修改提议存着整份配置，里面的默认中文名换成英文名，保存时才不会被当成用户改了名。任务和对话里的成员快照不变，见[中英文名字](../domains/20261031-agents_and_employees.md#employee_names) |
 | 145 | 数字员工不再有颜色和头像字（`employees_have_no_color_or_initials`）：数字员工和它的历史版本、任务和对话的成员、招聘顾问提议过的人（`employees.proposed` 事件，和 `propose_employees` 调用的参数）去掉 `color`、`initials`，用户自己挑过的颜色也不留，之后[颜色](../domains/20261031-agents_and_employees.md#employee_hue)从头像推出来。只差这两项的历史版本不删，版本号不变 |
 | 146 | 问题清单分出缺口（`issues_have_a_kind`）：`issue.raised` 加 `kind`。做的人自己写明的、这个任务最近一次交付之后记下的是 `gap`，其余都是 `fault`；`run.delivered` 的 `issues` 每条也加 `fault`。已经交付过的不改成缺口，那次交付的显示和合不合并都和原来一样；进行中的任务升级后不再为缺口返工，见[问题](../domains/20261031-run_lifecycle.md#issues) |
+| 147 | 新设置「在别的设备上看 Artifact」（设置种类 `other_devices`）：写入一行，`enabled` 是 `true`，见[别的设备](../operations/20261206-security_network.md#other_devices) |

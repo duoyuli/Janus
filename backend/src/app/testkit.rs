@@ -20,6 +20,11 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
         runs: janus_runs::testkit::config(),
         agents: janus_agents::testkit::agents_config(),
         steward: janus_steward::testkit::config(dir),
+        // Off the network, and on a port of its own.
+        other_devices: janus_access::other_devices::OtherDevicesConfig {
+            port: 0,
+            host: Some(std::net::Ipv6Addr::LOCALHOST.into()),
+        },
     };
     set(&mut cfg);
     App::new(db(&cfg.shared.layout), cfg)

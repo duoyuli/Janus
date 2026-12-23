@@ -9,6 +9,8 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 - [工具](#artifact_tools)：修改 `publish_artifact`、`read_artifact` 的行为时阅读。
 - [对话里的卡片](#artifact_card)：修改卡片上写什么、怎样标出新版本时阅读。
 - [打开页面](#viewer)：修改页面的地址、何时在浏览器里打开时阅读。
+- [版本之间切换](#versions)：修改版本列表、看旧版的提示或发现新版本的方式时阅读。
+- [在别的设备上打开](#other_devices)：修改手机和别的电脑怎样打开页面、拿链接的地方或它的开关时阅读。
 - [外壳和页面](#page_frame)：修改外壳的样子、评论怎样选位置、表单和 `window.janus` 时阅读。
 - [发回评论](#comments)：修改评论和表单怎样回到 Agent 时阅读。
 - [没解决的问题那一页](#issues_page)：修改交付时 Janus 发布什么、用户怎样逐条回复时阅读。
@@ -71,26 +73,47 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 | `title`、`description` | 这一版的标题和说明 |
 | `meta` | `v1 · 2 个文件 · 2 KB` |
 | `newest` | 这个 Artifact 现在的最新版本（视图按事件推出，`RunState::artifacts` 记着每次发布） |
-| `status` | 有了更新的版本时写「已有新版本 v2」，否则没有 |
+| `status` | 有了更新的版本时写「最新的是 v2，打开看最新版」，否则没有 |
 
-卡片上的「打开」在浏览器里打开这一版的外壳。负责人在一轮里发布的 Artifact 也以同样的卡片列在这一轮的交付卡片上，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
+卡片上的「打开」在浏览器里打开最新一版的外壳，旧版的卡片也一样；以前的版本在外壳里切换。旁边的手机图标列出给别的设备用的链接，见[在别的设备上打开](#other_devices)。负责人在一轮里发布的 Artifact 也以同样的卡片列在这一轮的交付卡片上，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
 
 <a id="viewer"></a>
 ## 打开页面
 
-每个版本有一个地址 `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`（`owner` 是 `run` 或 `solo`），打开的是这一版的外壳，不要令牌，只开这一版，只在本机的浏览器里打得开。应用用 `GET /api/runs/{id}/artifacts/{artifact}/{version}/link`（对话的在 `/api/solos/{id}/…`，按全局事件流通知里的 `owner`）拿到它，接在自己的服务地址后面。地址怎样派生、为什么只开这一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
+每个版本有一个地址 `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`（`owner` 是 `run` 或 `solo`），打开的是这一版的外壳，不要令牌；换成这台 Mac 的局域网或 Tailscale 地址，别的设备也能打开，见[在别的设备上打开](#other_devices)。应用不挑版本：用 `GET /api/runs/{id}/artifacts/{artifact}/link`（对话的在 `/api/solos/{id}/…`，按全局事件流通知里的 `owner`）拿到最新一版的地址，接在自己的服务地址后面；以前的版本在外壳里切换，见[版本之间切换](#versions)。浏览器历史里旧版的地址一直能打开。地址怎样派生、为什么一把钥匙只开一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
 
 - **发布后自动打开**：Agent 发布后，全局事件流的 `event` 通知带着 `artifact` 和 `version`，应用（`AppStore.openArtifact`）拿到地址就在系统浏览器里打开，每发布一版打开一次。应用没在运行时不打开，重新连上时不补开。Janus 自己发布的不带这两个字段，所以不自动打开。
-- **卡片的「打开」**：同样在浏览器里打开那一版。应用里没有内嵌的网页视图。
+- **卡片的「打开」**：同样在浏览器里打开最新一版。应用里没有内嵌的网页视图。
 
 页面里的文件按相对路径引用：以 `/` 开头的路径会指到 Janus 的根目录，所以工具说明要求不以 `/` 开头。CDN 上的脚本和样式照常加载。拿不到地址时，原因写在主窗口右上角。
+
+<a id="versions"></a>
+## 版本之间切换
+
+外壳上方的版本号在有两版以上时是一个按钮，点开列出全部版本，新的在上（`backend/src/api/artifacts.rs` 的 `listed`）：每一版的版本号、发布时间和说明，标出「最新」和「正在看」；各版标题不全一样时也写标题；那一版有没发出的评论时写「待发送 2」。列表长了在里面滚动，打开时停在正在看的那一版；上下方向键、Home、End 选，回车打开，Esc 关掉。只有一版时只写版本号。
+
+- **切换就是打开那一版的地址**，浏览器的后退能回到刚才那一版。为什么外壳能给出别的版本的地址、页面拿不到，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
+- **看的不是最新一版时**，上方一行写「正在看 v1，最新的是 v3」，旁边是「看最新版」。
+- **页面开着时又发了新版本**：回到这个标签页（页面重新可见，或窗口得到焦点）时，外壳问一次 `…/<token>/.versions`，有新版本就出现上面那一行，列表里也有它。不自动跳走，也不定时查。
+- **没发出的内容每版各自留着**，切走再回来还在；在旧版上照样能发。
+
+<a id="other_devices"></a>
+## 在别的设备上打开
+
+手机和别的电脑连得到这台 Mac 时，用浏览器打开链接就能看 Artifact，不配对、不登录，只能看。为什么这样定、哪些东西够不到，见[安全边界：别的设备](../operations/20261206-security_network.md#other_devices)。
+
+- **拿链接**：对话和交付里的卡片上，手机图标列出最新一版的链接；外壳上方的「在别的设备上打开」列出正在看的这一版的。每个网络一行，写着「局域网」「Tailscale」或「VPN」和地址，点「复制链接」复制。没有链接时写明原因：没连网络、端口被占、被 macOS 的防火墙拦下，或在设置里关掉了。链接只在这台 Mac 上拿得到，文字由服务端给（`backend/src/api/other_devices.rs` 的 `links`）。
+- **有哪些地址**：每次打开列表时现查（`backend/crates/janus-access/src/addresses.rs`）。列 Wi-Fi 和网线（`en*`）、Tailscale 和其他 VPN（`utun*`、`feth*`）的 IPv4 地址，一个网络只有 IPv6 时列一个 IPv6 地址；Tailscale 给这台 Mac 起了名字（`….ts.net`）时，名字排在它的 IP 前面。虚拟机和网络共享的网卡（`bridge*`）连得到，但不列。
+- **链接多久有效**：重启 Janus 后照样能用。这台 Mac 的局域网 IP 变了，旧链接就打不开，要重新复制；Tailscale 的名字和 IP 不变。
+- **页面上**：能切换版本，页面里能点，`janus.save` 存在那台设备的浏览器里。没有「评论」和「待发送」，底部写着要评论就去装着 Janus 的 Mac 上打开；页面里的表单提交时，那一行改为说明表单没有发出去。
+- **开关**：「设置 › 通用 › 在别的设备上看 Artifact」，默认打开，关掉立即生效。
 
 <a id="page_frame"></a>
 ## 外壳和页面
 
 外壳是 Janus 自己的页面（`backend/src/api/artifacts.rs` 的 `shell`，脚本和样式在 `backend/crates/janus-assets/artifact_frame/`），文字按 Run 的语言由服务端给出：
 
-- **上方**：标题、版本；有更新的版本时写「已有新版本 v<n>，在对话的卡片上打开」（外壳不知道别的版本的地址）；「评论」和「待发送」两个按钮，「待发送」带着要发的条数。
+- **上方**：标题；版本，点它[切换版本](#versions)；「评论」和「待发送」两个按钮，「待发送」带着要发的条数。
 - **中间**：Agent 的页面，在沙箱的 `<iframe>` 里。
 - **右边**：待发送的面板，逐条列出评论和表单，每条有编号、位置和删除；下面是「整体意见」和「发给 Agent」。有没发的内容时打开外壳就展开。
 
@@ -98,14 +121,14 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 
 - **评论**：点「评论」进入评论模式（页面上方提示，Esc 退出）：鼠标下的元素描出边框；点一个元素，或者选中一段文字，就在那里加一条评论，报给外壳的位置是元素的 CSS 选择器（有 `id` 的祖先就从它开始）、选中的文字、元素的开头 400 字的 HTML，以及给用户看的元素文字。评论模式下点击不会触发页面自己的操作。每条评论的编号画在页面上那个元素的文字末尾，点编号打开面板里那一条；在面板里点位置，页面滚到那个元素并闪一下。
 - **表单**：页面里带 `data-janus` 的 `<form>` 提交时不离开页面，填的内容（同名的多个值成为数组，文件只记文件名）加入待发送，表单名取 `data-janus` 的值；同名的表单再提交时替换上一份。
-- **`window.janus`**：`submit(data, name)` 像表单一样交上一份数据；`save(value)` 和 `await load()` 存取页面自己的状态（沙箱里 `localStorage` 和 cookie 用不了），存在外壳那边、按 Artifact 存，换了版本还在，最多 1 MiB；发出后页面收到 `janus:sent` 事件。不在外壳里打开时，这几个函数什么也不做，`load()` 返回 `null`。
+- **`window.janus`**：`submit(data, name)` 像表单一样交上一份数据；`save(value)` 和 `await load()` 存取页面自己的状态（沙箱里 `localStorage` 和 cookie 用不了），存在外壳那边，最多 1 MiB。每版各存一份：`load()` 读这一版存的，没存过就读前面最近一版的，所以新版本从前一版接着用，在旧版上的操作不会改到新版存的；发出后页面收到 `janus:sent` 事件。不在外壳里打开时，这几个函数什么也不做，`load()` 返回 `null`。
 
 待发送的内容存在浏览器里（外壳的 `localStorage`，按版本存），刷新、关掉标签页都还在，发出后清空。
 
 <a id="comments"></a>
 ## 发回评论
 
-点「发给 Agent」时，外壳把评论（空的不发）、表单和整体意见一次 `POST` 到外壳自己的地址（`Sessions::artifact_comments`）。服务端找到这一版的 `artifact.published`，用 Run 的语言写成一条消息：
+点「发给 Agent」时，外壳把评论（空的不发）、表单和整体意见一次 `POST` 到外壳自己的地址（`Sessions::artifact_comments`）。服务端找到这一版的 `artifact.published`，用 Run 的语言写成一条消息（这一版不是最新的时，版本后面写明最新的是哪一版，如「v1，最新的是 v3」）：
 
 ````text
 用户在你发布的 Artifact「季度报告」（a0123456789abcdef v1）的页面上发来 2 条评论和 1 份表单：

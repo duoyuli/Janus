@@ -120,12 +120,14 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [先有项目，再选一个人或几个人来做](20261222-projects.md)（部分被取代：管家逐个项目的开关见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)，移除项目见[彻底删除](20261222-delete_project_with_everything.md)）：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
 - [删除项目就是彻底删除](20261222-delete_project_with_everything.md)：想改删除项目的范围、加回收站，或让做过的事留下之前。
 - [新建项目时 Janus 可以建文件夹、克隆仓库](20261222-new_project_folders.md)：修改项目的来源、接受的仓库地址、克隆的方式或失败后的清理之前。
-- [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。
+- [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)（部分被取代：Artifact 页面见[别的设备能打开](20261223-artifacts_on_other_devices.md)）：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。
 - [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)（设备 cookie 的部分见[去掉手机访问](20261222-remove_phone_access.md)）：修改本机应用的判断或命令行进本机接口的方式之前。
 - [Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md)：修改 `from` 能读哪些文件、怎样校验路径，或想读工作目录以外之前。
 - [给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：修改交付说明或交付卡片的报告之前。
-- [在浏览器的页面上评论 Artifact，一次发回 Agent](20261209-artifact_page_comments.md)：修改外壳、页面脚本、评论接口或 `window.janus` 之前。
-- [Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md)（部分被取代：第 5 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的地址、响应头或自动打开之前。
+- [在浏览器的页面上评论 Artifact，一次发回 Agent](20261209-artifact_page_comments.md)（部分被取代：页面的状态怎样存见[切换版本](20261223-artifact_versions_in_the_frame.md)）：修改外壳、页面脚本、评论接口或 `window.janus` 之前。
+- [在 Artifact 的外壳里切换版本](20261223-artifact_versions_in_the_frame.md)：修改版本的地址和钥匙、外壳能给出哪些地址，或 `janus.save` 的状态怎样存之前。
+- [Artifact 页面能从别的设备打开，只能看](20261223-artifacts_on_other_devices.md)：想让别的设备能评论、能用别的接口，改监听的地址或端口、开关的默认值，或加上登录和加密之前。
+- [Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md)（部分被取代：第 5 条见[页面评论](20261209-artifact_page_comments.md)，第 1、2 条里按版本的部分见[切换版本](20261223-artifact_versions_in_the_frame.md)，只在本机打得开见[别的设备能打开](20261223-artifacts_on_other_devices.md)）：修改 Artifact 的地址、响应头或自动打开之前。
 - [Agent 发布 Artifacts，Mac 应用在隔离的网页视图里打开](20261209-agent_artifacts.md)（部分被取代：第 1 条的「不按路径读」见[从工作目录读](20261217-artifact_files_from_workdir.md)、有哪些工具、协作者能不能发布见[两个工具](20261222-two_artifact_tools.md)，第 3、4 条见[浏览器](20261209-artifacts_in_browser.md)，第 6 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的存储、读取接口或查看窗口的隔离之前。
 
 ### 客户端

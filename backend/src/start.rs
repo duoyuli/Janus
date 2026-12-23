@@ -1,10 +1,12 @@
 //! Starting Janus: the `janus` program's commands (`cli`, `migrate`, `--version`, `--help`), and
 //! the service itself: Janus home and its lock, the data upgrade, `App` built from the settings,
-//! the periodic jobs, and the listener the app reaches it on.
+//! the periodic jobs, the
+//! listener the app reaches it on, and the one other devices open the Artifact pages on.
 
 use crate::app::{App, Configs};
 use anyhow::Result;
 use janus_kernel::Config;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -106,7 +108,7 @@ pub async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_COMPUTER_USE_URL (computer_use_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_LOCAL_REMOTES (local_remotes) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_COMPUTER_USE_URL (computer_use_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_LOCAL_REMOTES (local_remotes), JANUS_OTHER_DEVICES_HOST (other_devices_host) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 janus_base::config::VERSION
             );
             return Ok(());
@@ -138,6 +140,7 @@ pub async fn main() -> Result<()> {
             foreign.join("、")
         ));
     }
+    let devices_host = devices_host(&settings.other_devices_host)?;
     let mut cfg = Configs {
         shared: Config {
             layout,
@@ -176,6 +179,10 @@ pub async fn main() -> Result<()> {
             mail_url: settings.mail_url.clone(),
             apple_helper: settings.apple_helper.clone(),
             trash_dir: settings.trash_dir.clone(),
+        },
+        other_devices: janus_access::other_devices::OtherDevicesConfig {
+            port: settings.addr.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or_default(),
+            host: devices_host,
         },
     };
     cfg.shorten(&settings.timers);
@@ -276,9 +283,10 @@ pub async fn main() -> Result<()> {
     let addr = app.k.cfg.addr.clone();
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     // Where the `janus` command finds this Janus (`cli::Janus::find`).
-    let bound = listener.local_addr()?.to_string();
+    let bound = listener.local_addr()?;
+    let twin = if devices_host == Some(Ipv6Addr::LOCALHOST.into()) { None } else { twin(bound).await };
     janus_base::config::logged(
-        janus_base::util::write_whole(&app.k.cfg.layout.addr_file(), bound.as_bytes()),
+        janus_base::util::write_whole(&app.k.cfg.layout.addr_file(), bound.to_string().as_bytes()),
         "address not written down",
     );
     // A project whose deletion was cut short goes on being deleted before anything in it could go on.
@@ -304,9 +312,38 @@ pub async fn main() -> Result<()> {
         janus_base::config::VERSION,
         app.k.cfg.layout.home().display()
     ));
-    let service = crate::api::router(app).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    crate::api::other_devices::follow(&app).await;
+    let service = crate::api::router(app).into_make_service_with_connect_info::<SocketAddr>();
+    if let Some(twin) = twin {
+        let service = service.clone();
+        tokio::spawn(async move {
+            janus_base::config::logged(axum::serve(twin, service).await.map_err(Into::into), "the listener on ::1");
+        });
+    }
     axum::serve(listener, service).await?;
     Ok(())
+}
+
+/// The one address the listener for other devices is kept to, none for every address.
+fn devices_host(written: &str) -> Result<Option<IpAddr>> {
+    match written {
+        "" => Ok(None),
+        ip => Ok(Some(ip.parse().map_err(|_| {
+            anyhow::anyhow!("JANUS_OTHER_DEVICES_HOST（other_devices_host）要写 IP 地址，现在是「{ip}」")
+        })?)),
+    }
+}
+
+/// `::1` at the port of `bound`, when that is `127.0.0.1`, for Janus itself too: `localhost` is
+/// first `::1`, and a connection there would otherwise go to the listener for other devices, which
+/// takes every address no other one does. Janus goes on without it.
+// @project-doc docs/operations/20261206-security_network.md#network_exposure
+async fn twin(bound: SocketAddr) -> Option<tokio::net::TcpListener> {
+    if bound.ip() != Ipv4Addr::LOCALHOST {
+        return None;
+    }
+    let at = (Ipv6Addr::LOCALHOST, bound.port());
+    janus_base::config::logged(tokio::net::TcpListener::bind(at).await.map_err(Into::into), "not listening on ::1")
 }
 
 /// Run `job` once `first` has passed, then every `every`, for as long as Janus runs. A round that
@@ -334,6 +371,31 @@ async fn round(what: &'static str, job: impl Future<Output = Result<()>> + Send 
         Err(e) => Err(anyhow::anyhow!("panicked: {e}")),
     };
     janus_base::config::logged(r, what);
+}
+
+#[cfg(test)]
+mod listening_tests {
+    use super::{devices_host, twin};
+
+    /// `localhost` on this Mac is Janus itself, at either loopback address.
+    #[tokio::test]
+    async fn localhost_is_janus_itself() {
+        let own = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let bound = own.local_addr().unwrap();
+        let twin = twin(bound).await.unwrap();
+        assert_eq!(twin.local_addr().unwrap(), format!("[::1]:{}", bound.port()).parse().unwrap());
+        assert!(super::twin("127.0.0.2:7878".parse().unwrap()).await.is_none(), "for 127.0.0.1 alone");
+    }
+
+    /// What is no address is refused: taken as none, it would mean every address of this Mac.
+    #[test]
+    fn a_mistyped_address_does_not_open_every_one() {
+        assert_eq!(devices_host("").unwrap(), None);
+        assert_eq!(devices_host("::1").unwrap(), Some("::1".parse().unwrap()));
+        for typo in ["localhost", "[::1]", "127.0.0"] {
+            assert!(devices_host(typo).unwrap_err().to_string().contains(typo));
+        }
+    }
 }
 
 #[cfg(test)]

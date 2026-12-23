@@ -33,6 +33,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone
+        | ConfigKind::OtherDevices
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent => plain(kind, data),
         // Typed structs of the parts above, which read them back themselves.

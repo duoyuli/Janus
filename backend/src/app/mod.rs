@@ -44,6 +44,7 @@ pub struct Configs {
     pub runs: janus_runs::RunsConfig,
     pub agents: janus_agents::AgentsConfig,
     pub steward: janus_steward::StewardConfig,
+    pub other_devices: janus_access::other_devices::OtherDevicesConfig,
 }
 
 impl Configs {
@@ -100,12 +101,14 @@ pub struct App {
     // The rest of the app.
     /// Who may ask Janus: this Mac's own programs, by the local token (`janus_access`).
     pub access: Arc<janus_access::Access>,
+    /// Whether other devices may open the Artifact pages, and the listener they reach them on.
+    pub other_devices: Arc<janus_access::other_devices::OtherDevices>,
 }
 
 impl App {
     /// An `App` over an open database: no run in memory, nothing in progress.
     pub fn new(db: Db, cfg: Configs) -> Arc<App> {
-        let Configs { shared, mut sessions, runs, agents: agents_cfg, steward } = cfg;
+        let Configs { shared, mut sessions, runs, agents: agents_cfg, steward, other_devices } = cfg;
         let k = Kernel::new(db, shared, &ASSETS);
         let agents = janus_agents::Agents::new(k.clone(), agents_cfg);
         let library = janus_library::Library::new(k.clone(), agents.clone());
@@ -162,6 +165,7 @@ impl App {
             },
         );
         let access = janus_access::Access::new(k.clone());
+        let other_devices = janus_access::other_devices::OtherDevices::new(k.clone(), other_devices);
         let app = Arc::new(App {
             k: k.clone(),
             sessions,
@@ -174,6 +178,7 @@ impl App {
             steward,
             library,
             access,
+            other_devices,
         });
         k.listen(listeners(&app));
         app

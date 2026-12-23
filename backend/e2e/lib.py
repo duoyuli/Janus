@@ -432,7 +432,9 @@ class Server:
 
     def start(self):
         env = {**os.environ, "JANUS_HOME": self.home, "JANUS_ADDR": self.addr, "JANUS_HOST_HOME": self.host_home,
-               "JANUS_COMPUTER_USE_URL": "file:///nonexistent/", **self.env}
+               "JANUS_COMPUTER_USE_URL": "file:///nonexistent/",
+               # The Artifact pages for other devices stay off the network (docs/interfaces/20261031-configuration.md).
+               "JANUS_OTHER_DEVICES_HOST": "::1", **self.env}
         self.proc = subprocess.Popen([self.binary], env=env, stdout=open(self.log, "a"), stderr=subprocess.STDOUT)
         for _ in range(300):
             if self.proc.poll() is not None:

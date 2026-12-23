@@ -809,7 +809,7 @@ fn an_artifact_is_a_card_where_it_was_published() {
     assert!(card.get("status").is_none(), "the newest says nothing more: {card}");
     log.add(published(2));
     let card = json!(log.view().lines[&first]);
-    assert_eq!((card["status"].as_str(), card["newest"].as_u64()), (Some("已有新版本 v2"), Some(2)));
+    assert_eq!((card["status"].as_str(), card["newest"].as_u64()), (Some("最新的是 v2，打开看最新版"), Some(2)));
 }
 
 /// Opening rows brings what they draw beyond what was drawn: with what the view brought at first,

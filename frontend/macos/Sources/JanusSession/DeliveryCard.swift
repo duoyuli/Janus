@@ -113,7 +113,7 @@ struct ReviewBody: View {
         if !page.reports.isEmpty || !page.changedFiles.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 PartTitle(page.headings.result)
-                ForEach(page.reports, id: \.artifact) { ArtifactCard(run: run, card: $0) }
+                ForEach(page.reports, id: \.artifact) { ArtifactCard(run: run, card: $0, place: .delivery) }
                 if !page.changedFiles.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(verbatim: page.changedFiles).selectable().fixedSize(horizontal: false, vertical: true)
@@ -143,7 +143,7 @@ struct ReviewBody: View {
         if let left = st.review?.unresolved, !left.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: left).foregroundStyle(st.review?.tone.needsPerson == true ? Color.you : .dim).selectable().fixedSize(horizontal: false, vertical: true)
-                if let page = st.page.issuesPage { ArtifactCard(run: run, card: page) }
+                if let page = st.page.issuesPage { ArtifactCard(run: run, card: page, place: .delivery) }
             }
         }
     }

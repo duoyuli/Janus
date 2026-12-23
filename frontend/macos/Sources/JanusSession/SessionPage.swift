@@ -138,7 +138,7 @@ struct FilesPane: View {
             if page.reports.isEmpty, page.delivered.isEmpty, page.written.isEmpty, page.files.isEmpty {
                 EmptyNote(L.text("它写的文档、网页和报告会出现在这里。"))
             }
-            ForEach(page.reports, id: \.artifact) { ArtifactCard(run: run, card: $0).padding(.vertical, 4) }
+            ForEach(page.reports, id: \.artifact) { ArtifactCard(run: run, card: $0, place: .files).padding(.vertical, 4) }
             ForEach(page.delivered + page.written, id: \.path) { d in
                 DocRow(name: d.name, detail: d.dir) { DocumentWindow.open(run: run, path: d.path, title: d.name) }.help(L.tilde(d.path))
             }
