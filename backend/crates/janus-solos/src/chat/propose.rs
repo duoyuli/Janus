@@ -167,7 +167,7 @@ impl Solos {
         if list.len() > MAX_PROPOSED {
             return Err(tr!(lang, "一次最多 {MAX_PROPOSED} 位", "At most {MAX_PROPOSED} at a time"));
         }
-        let saved = self.k.db.list::<Employee>().map_err(|e| e.to_string())?;
+        let saved = self.library.everyone(lang).map_err(|e| e.to_string())?;
         let mut employees: Vec<ProposedEmployee> = vec![];
         for (i, e) in list.iter().enumerate() {
             let n = i + 1;
@@ -261,7 +261,7 @@ impl Solos {
         let lang = run.hub.lang;
         let read = || {
             let library = &self.library;
-            let saved = self.k.db.list::<Employee>()?;
+            let saved = library.everyone(lang)?;
             Ok::<_, anyhow::Error>((saved, library.employee_usages(lang)?, library.presets()?, library.projects()?))
         };
         let (saved, usages, presets, projects) = read().map_err(|e| e.to_string())?;
@@ -273,6 +273,9 @@ impl Solos {
                 "id": employee.id, "name": employee.name, "duty": employee.duty, "group": employee.group, "color": employee.color, "initials": employee.initials, "lead": employee.lead,
                 "usage": usages.of(&employee.id).line, "presets": presets, "projects": projects,
             });
+            if let Some(name) = self.library.other_name(employee, lang) {
+                v["otherName"] = json!(name);
+            }
             if employee.archived() {
                 v["archived"] = json!(true);
             }
@@ -316,14 +319,16 @@ impl Solos {
         }
         let employees: Vec<ProposedEmployee> =
             asked.data.as_ref().and_then(|d| serde_json::from_value(d["employees"].clone()).ok()).unwrap_or_default();
-        let saved = self.k.db.list::<Employee>()?;
+        let lang = self.k.run_lang(run_id);
+        let saved = self.library.everyone(lang)?;
+        let called = |e: &Employee, name: &str| e.name == name || self.library.other_name(e, lang) == Some(name);
         let employees = employees
             .into_iter()
             .enumerate()
             .map(|(i, ProposedEmployee { employee, changes, reason })| {
                 let (existing, change) = match changes {
                     None => {
-                        (saved.iter().find(|known| known.name == employee.name).map(|known| known.id.clone()), None)
+                        (saved.iter().find(|known| called(known, &employee.name)).map(|known| known.id.clone()), None)
                     }
                     Some(id) => {
                         let was = saved.iter().find(|known| known.id == id).map(as_proposed);
@@ -355,6 +360,7 @@ impl Solos {
             bail!("没有勾选要保存的数字员工；一个也不要时选「不用了」");
         }
         let _one = self.settling.0.take();
+        let lang = self.k.run_lang(run_id);
         let mut open = self.still_open(run_id, proposal)?.employees;
         // Every change is checked, also one to someone left unticked: one that does not pass
         // saves nobody.
@@ -390,14 +396,13 @@ impl Solos {
                 None => new.push((employee, edit(reason))),
                 Some(EmployeeChange { id, .. }) => {
                     let saved = self
-                        .k
-                        .db
-                        .get::<Employee>(&id)?
-                        .ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
+                        .library
+                        .employee_in(&id, lang)
+                        .map_err(|_| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
                     if employee.lead {
                         self.library.check_lead_runtime(&employee.name, &saved.agent)?;
                     }
-                    let changed = self.library.changed_employee(&saved, employee)?;
+                    let changed = self.library.changed_employee(&saved, employee, lang)?;
                     updates.push(Saving { employee: changed, before: Some(saved), edit: edit(reason) });
                 }
             }

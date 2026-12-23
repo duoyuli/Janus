@@ -39,7 +39,7 @@ pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) 
     let projects = app.library.projects()?.len();
     reply(janus_setup::view::status::status(
         app.agents.agents()?,
-        app.library.employees()?,
+        app.library.employees(lang)?,
         &steward["setup"],
         projects,
         lang,

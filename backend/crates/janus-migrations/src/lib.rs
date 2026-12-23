@@ -899,6 +899,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "默认的产品经理「张小龙」改为「马化腾」，id 从 zhang-xiaolong 变成 ma-huateng：预设、项目、值班、任务和对话、管家的派活、招聘顾问的建议、历史版本和头像都跟着换；名字还是「张小龙」的换名，用户改过的名字不变。新 id 已经被占用时留在原来的 id 上",
         steps: &[Step::Defaults(steps::employees::xiaolong_becomes_ma_huateng)],
     },
+    Migration {
+        version: 144,
+        name: "默认数字员工有了英文名，界面用哪种语言就叫哪个：还用着默认名字的记下来（defaultName），历史版本也记；用户改过的名字两种语言都不变",
+        steps: &[Step::Defaults(steps::employees::defaults_go_by_their_names)],
+    },
 ];
 
 /// The data version this build reads and writes.

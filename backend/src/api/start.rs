@@ -251,7 +251,7 @@ impl App {
                 one => one,
             })
             .collect();
-        let employees = self.library.employees()?.into_iter().map(|e| e.employee);
+        let employees = self.library.employees(l)?.into_iter().map(|e| e.employee);
         let employees: Vec<Employee> = employees.map(|e| Employee { agent: now_on(e.agent.clone()), ..e }).collect();
         let agents = self.agents.agents()?;
         let ready = readiness::problems(&people, &employees, &agents, l);

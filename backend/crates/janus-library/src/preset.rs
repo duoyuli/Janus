@@ -5,7 +5,6 @@
 
 use crate::Library;
 use crate::clone::{ProjectClone, going_in};
-use crate::employee::Employee;
 use crate::loops::{LoopDef, kept_by_a_loop};
 use crate::project::Project;
 use anyhow::{Result, anyhow, bail};
@@ -19,7 +18,6 @@ use janus_kernel::told::Happened;
 use janus_model::who::{MAX_CLONES, One, Seat, Team, Who};
 use janus_store::{ConfigKind, Db, Setting};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 /// A team the person named (`configs` kind `preset`), for any project to use.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -247,31 +245,12 @@ impl Library {
         Ok(None)
     }
 
-    /// The person `one` is, for work to be given to: the digital employee, unless it is archived, or the Agent itself as an employee named after it
-    /// with no id, instructions, model or controls of its own, so it runs on the Agent's defaults.
-    // @project-doc docs/domains/20261120-chats.md#chat_model
-    pub fn person(&self, one: &One) -> Result<Employee> {
-        match one {
-            One::Employee(id) => {
-                let employee = self.employee(id)?;
-                if employee.archived() {
-                    bail!("数字员工「{}」已归档，先恢复再用", employee.name);
-                }
-                Ok(employee)
-            }
-            One::Agent(id) => {
-                let agent = self.agents.agent(id)?;
-                Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
-            }
-        }
-    }
-
     /// What `who` is called: the person's name, the preset's (said to be changed when this team has
     /// other people), or a team put together. Someone deleted since is called by their id.
     pub fn who_name(&self, who: &Who, lang: Lang) -> Result<String> {
         let ad_hoc = || lang.pick("临时队伍", "One-off team").to_string();
         Ok(match who {
-            Who::Employee(id) => self.employee(id).map_or_else(|_| id.clone(), |e| e.name),
+            Who::Employee(id) => self.employee_in(id, lang).map_or_else(|_| id.clone(), |e| e.name),
             Who::Agent(id) => self.person(&One::Agent(id.clone())).map_or_else(|_| id.clone(), |p| p.name),
             Who::Preset(id) => self.find_preset(id)?.map_or_else(ad_hoc, |p| p.name),
             Who::Team(team) => match &team.preset {
@@ -329,6 +308,7 @@ mod tests {
     use crate::testkit::{library, people};
     use janus_agents::testkit::test_agent;
     use serde_json::Value;
+    use serde_json::json;
 
     fn team(v: Value) -> Team {
         serde_json::from_value(v).unwrap()

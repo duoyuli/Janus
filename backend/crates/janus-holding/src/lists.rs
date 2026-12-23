@@ -198,7 +198,7 @@ impl Holding {
 
     /// The picture each digital employee has now, by id.
     pub(crate) fn pictures(&self) -> Result<HashMap<String, String>> {
-        Ok(self.library.employees()?.into_iter().map(|e| (e.employee.id, e.employee.avatar)).collect())
+        Ok(self.library.everyone(self.k.language())?.into_iter().map(|e| (e.id, e.avatar)).collect())
     }
 
     /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken
@@ -209,7 +209,11 @@ impl Holding {
             let who = Who::deserialize(&snapshot["who"]).ok();
             // A preset deleted meanwhile has nobody to show.
             let crew = who.and_then(|who| self.library.crew(&who).ok());
-            return crew.iter().flat_map(|c| c.people()).map(|one| self.library.face(&one)).collect();
+            return crew
+                .iter()
+                .flat_map(|c| c.people())
+                .map(|one| self.library.face(&one, Lang::of_snapshot(snapshot)))
+                .collect();
         };
         let mut members: Vec<&Value> = members.iter().filter(|m| m["left"] != true).collect();
         members.sort_by_key(|m| m["lead"] != true);

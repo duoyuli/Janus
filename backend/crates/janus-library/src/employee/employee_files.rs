@@ -7,6 +7,7 @@ use crate::employee::history::{Edit, Editor};
 use crate::employee::{Employee, EmployeeInput};
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::lang::Lang;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
 use janus_model::employee::file::{EmployeeFile, group_name};
@@ -56,27 +57,31 @@ impl Library {
                 agent: agent.into(),
                 ..EmployeeInput::from(&employee)
             };
-            made.push(self.employee_of(&input)?);
+            made.push(self.employee_of(&input, self.k.language())?);
         }
         Ok(made)
     }
 
     /// Digital employee `employee` with what `file` says of it (name, duty, group, avatar, whether
     /// it may lead, instructions), checked, nothing written yet; its agent, model, options and what
-    /// it may do beyond its instructions (`propose_employees`) stay as they are.
-    pub fn changed_employee(&self, employee: &Employee, file: EmployeeFile) -> Result<Employee> {
+    /// it may do beyond its instructions (`propose_employees`) stay as they are. Both call it as
+    /// `lang` does.
+    pub fn changed_employee(&self, employee: &Employee, file: EmployeeFile, lang: Lang) -> Result<Employee> {
         let kept = EmployeeInput::from(employee);
         let file = EmployeeInput::from(&file);
-        self.employee_of(&EmployeeInput {
-            name: file.name,
-            duty: file.duty,
-            group: file.group,
-            color: file.color,
-            initials: file.initials,
-            lead: file.lead,
-            prompt: file.prompt,
-            ..kept
-        })
+        self.employee_of(
+            &EmployeeInput {
+                name: file.name,
+                duty: file.duty,
+                group: file.group,
+                color: file.color,
+                initials: file.initials,
+                lead: file.lead,
+                prompt: file.prompt,
+                ..kept
+            },
+            lang,
+        )
     }
 
     /// Save digital employees `saving`, new ones and changes, together: a write that fails takes
@@ -86,7 +91,7 @@ impl Library {
         let _one_at_a_time = self.placing();
         for s in saving {
             let now = self.k.db.get::<Employee>(&s.employee.id)?;
-            if now != s.before {
+            if now.as_ref().map(|e| self.as_kept(e)) != s.before.as_ref().map(|e| self.as_kept(e)) {
                 bail!("「{}」刚被改过，请重新确认一次", now.as_ref().unwrap_or(&s.employee).name);
             }
         }
@@ -114,7 +119,7 @@ impl Library {
         for s in saved {
             let taken = match &s.before {
                 None => self.remove_employee(&s.id),
-                Some(before) => self.k.db.take_back_employee(before, s.version, now_ms()),
+                Some(before) => self.k.db.take_back_employee(&self.as_kept(before), s.version, now_ms()),
             };
             janus_base::config::logged(taken, &format!("taking back the save of digital employee {}", s.id));
         }
@@ -166,9 +171,10 @@ impl Library {
         self.agents.agent(agent)?;
         let mut out = vec![];
         let _one_at_a_time = self.placing();
-        let listed = self.k.db.list::<Employee>()?.into_iter().filter(|e| !e.archived() && e.group == group);
+        let lang = self.k.language();
+        let listed = self.employees_at_work(lang)?.into_iter().filter(|e| e.group == group);
         for employee in listed {
-            out.push(self.write_employee(&on_agent(&employee, agent), &Edit::user())?);
+            out.push(self.write_employee(&on_agent(&employee, agent), &Edit::user(), lang)?);
         }
         Ok(out)
     }
@@ -179,7 +185,8 @@ impl Library {
     // @project-doc docs/interfaces/20261205-cli.md#commands
     pub fn bind_employee(&self, id: &str, b: &Binding) -> Result<Employee> {
         let _one_at_a_time = self.placing();
-        let employee = self.employee(id)?;
+        let lang = self.k.language();
+        let employee = self.employee_in(id, lang)?;
         let mut input = match b.agent.as_deref() {
             Some(agent) => {
                 self.agents.agent(agent)?;
@@ -218,7 +225,7 @@ impl Library {
         if let Some(lead) = b.lead {
             input.lead = lead;
         }
-        self.write_employee(&input, &Edit::by(Editor::Cli))
+        self.write_employee(&input, &Edit::by(Editor::Cli), lang)
     }
 }
 

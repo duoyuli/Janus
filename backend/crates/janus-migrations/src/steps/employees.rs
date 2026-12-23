@@ -1,9 +1,10 @@
 //! Digital employees' data versions, called roles until data version 86: where a default came
 //! from (2), defaults added after the person's data was seeded (15, 26), the defaults' new ids
 //! (17), groups (25), who proposes digital employees (27), the general digital employee leaving the
-//! defaults (28, which undoes 6), the defaults named after people (32, 33, and once more in 143),
-//! `role` becoming `employee` everywhere (86) and the fields named as the screens name them (96). Defaults are named as they were at each version and get today's
-//! text (`seed_once_named`).
+//! defaults (28, which undoes 6), the defaults named after people (32, 33, and once more in 143) and
+//! named in either language (144), `role` becoming `employee` everywhere (86) and the fields named as
+//! the screens name them (96). Defaults are named as they were at each version and get today's text
+//! (`seed_once_named`).
 
 use crate::Given;
 use anyhow::Result;
@@ -664,6 +665,36 @@ pub fn xiaolong_becomes_ma_huateng(tx: &rusqlite::Transaction, given: &Given) ->
     if let Some(home) = given.home {
         let of = |id: &str| home.join("data/employees").join(id);
         changed += super::runs::move_folder(&of(then), &of(now))?;
+    }
+    Ok(changed)
+}
+
+/// Data version 144: a default employee has a name in each language, and goes by the one of the
+/// language it is read in until the person names it: `defaultName` says it still does. It is set on
+/// every default still called what its default is called in Chinese, the only name there was, and on
+/// its versions called so. Set already, it stays, so it can run again.
+pub fn defaults_go_by_their_names(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
+    let mut changed = 0;
+    for default in given.defaults {
+        let (id, name) = (default.file.id.as_str(), default.file.name.as_str());
+        let is_default: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM configs WHERE kind = 'employee' AND id = ?1
+                 AND json_valid(data) AND data ->> '$.seed.id' = ?1)",
+            [id],
+            |r| r.get(0),
+        )?;
+        if !is_default {
+            continue;
+        }
+        for (table, of) in [("configs", "kind = 'employee' AND id"), ("employee_revisions", "employee_id")] {
+            changed += tx.execute(
+                &format!(
+                    "UPDATE {table} SET data = json_set(data, '$.defaultName', json('true'))
+                     WHERE {of} = ?1 AND json_valid(data) AND data ->> '$.name' = ?2 AND data ->> '$.defaultName' IS NULL"
+                ),
+                [id, name],
+            )?;
+        }
     }
     Ok(changed)
 }

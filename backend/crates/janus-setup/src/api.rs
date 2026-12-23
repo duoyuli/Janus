@@ -36,7 +36,7 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
     let (usages, in_use) = (library.employee_usages(lang)?, library.employees_in_use(lang)?);
     let mut view = crate::view::setup(
         library.agents.agents()?,
-        library.employees()?,
+        library.employees(lang)?,
         |e| (usages.of(&e.id), in_use(&e.id, &e.name)),
         projects,
         library.presets()?,
@@ -69,5 +69,5 @@ async fn employee_draft(
     Wording(lang): Wording,
     Body(draft): Body<Value>,
 ) -> ApiResult {
-    reply(crate::view::employee_draft(&draft, &library.agents.agents()?, &library.employees()?, lang))
+    reply(crate::view::employee_draft(&draft, &library.agents.agents()?, &library.employees(lang)?, lang))
 }

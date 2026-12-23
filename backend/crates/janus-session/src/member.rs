@@ -6,6 +6,7 @@ use crate::Sessions;
 use anyhow::{Result, bail};
 use janus_agents::kinds::AgentKind;
 use janus_agents::session_options::{member_session, session_label};
+use janus_base::lang::Lang;
 use janus_library::employee::Employee;
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_library::store::LibraryDb;
@@ -71,6 +72,14 @@ impl Member {
             One::Agent(id) => self.own_agent.as_ref() == Some(id),
         }
     }
+
+    /// What it is called without the number that tells it from its other clones (`开发 #2`).
+    fn own_name(&self) -> &str {
+        match self.name.rsplit_once(" #") {
+            Some((name, n)) if n.parse::<usize>().is_ok() => name,
+            _ => &self.name,
+        }
+    }
 }
 
 impl Sessions {
@@ -123,12 +132,7 @@ impl Sessions {
     /// Copy each member's skills into its bundle, so later edits to the library do not change
     /// the run and no agent reads the library itself.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
-    pub fn bundle_members(
-        &self,
-        dirs: &janus_base::layout::RecordDirs,
-        members: &[Member],
-        lang: janus_base::lang::Lang,
-    ) -> Result<()> {
+    pub fn bundle_members(&self, dirs: &janus_base::layout::RecordDirs, members: &[Member], lang: Lang) -> Result<()> {
         let uses = self.skill_counts()?;
         for m in members {
             janus_library::bundle(&self.library.store_dir(), m.kind, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
@@ -142,7 +146,7 @@ impl Sessions {
         &self,
         dirs: &janus_base::layout::RecordDirs,
         moved: &[Member],
-        lang: janus_base::lang::Lang,
+        lang: Lang,
     ) -> Result<()> {
         let uses = self.skill_counts()?;
         for m in moved {
@@ -151,9 +155,9 @@ impl Sessions {
         Ok(())
     }
 
-    /// The members of `team`, when each one's agent can run now.
-    pub fn startable_members(&self, team: &Team) -> Result<Vec<Member>> {
-        self.startable(self.members_for(team)?)
+    /// The members of `team`, when each one's agent can run now (`members_for`).
+    pub fn startable_members(&self, team: &Team, lang: Lang) -> Result<Vec<Member>> {
+        self.startable(self.members_for(team, lang)?)
     }
 
     /// `members`, when each one's agent can run now.
@@ -164,24 +168,24 @@ impl Sessions {
         Ok(members)
     }
 
-    /// The members of a goal run `team` works on: everyone in it as they are now, the lead first.
+    /// The members of a goal run in `lang` that `team` works on: everyone in it as they are now, the lead first.
     /// The lead keeps the fixed member id "lead"; a collaborator with several clones becomes as many
     /// members that all record the same `employee`. An Agent itself is a member with no
     /// instructions of its own, whose duty is what it is there for this time (`Seat::job`). A
     /// member's id is never a word the log uses for someone else (`Actor::RESERVED`), nor another
     /// member's: one that would be is `<id>-employee` or `<id>-agent`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
-    pub fn members_for(&self, team: &Team) -> Result<Vec<Member>> {
+    pub fn members_for(&self, team: &Team, lang: Lang) -> Result<Vec<Member>> {
         if let Some(why) = self.library.cannot_lead(&team.lead)? {
             bail!("{why}，请换一个负责人");
         }
-        self.newcomers(team, &[])
+        self.newcomers(team, &[], lang)
     }
 
     /// The members `team` has places for beyond those of `now` still in it, each a digital employee
-    /// or Agent as it is today. Their ids are nobody else's in `now`, those who left included: only
+    /// or Agent as it is today, called as the run, which is in `lang`, calls them already if it does. Their ids are nobody else's in `now`, those who left included: only
     /// the same person comes back under the id they had.
-    pub(crate) fn newcomers(&self, team: &Team, now: &[Member]) -> Result<Vec<Member>> {
+    pub(crate) fn newcomers(&self, team: &Team, now: &[Member], lang: Lang) -> Result<Vec<Member>> {
         let mut taken: HashSet<String> = Actor::RESERVED.iter().map(|w| w.to_string()).collect();
         let others = |id: &str, who: &One| now.iter().any(|m| m.id == id && !m.is(who));
         // An id for each: as it is unless it is taken, by a word of the log or someone before it.
@@ -209,7 +213,10 @@ impl Sessions {
             if here.len() >= clones {
                 continue;
             }
-            let mut person = self.library.person(&seat.who)?;
+            let mut person = self.library.person_in(&seat.who, lang)?;
+            if let Some(known) = now.iter().find(|m| m.is(&seat.who)) {
+                person.name = known.own_name().to_string();
+            }
             if person.duty.is_empty() {
                 person.duty = seat.job.clone();
             }
@@ -243,6 +250,7 @@ impl Sessions {
 mod members_for_tests {
     use crate::Member;
     use janus_agents::testkit::test_agent;
+    use janus_base::lang::Lang;
     use janus_base::util::now_ms;
     use janus_library::testkit::people;
     use janus_model::record::Actor;
@@ -262,8 +270,8 @@ mod members_for_tests {
         let sessions = crate::testkit::sessions(&dir);
         people(&sessions.library, &[("pm", true), ("dev", false)]);
         let of = |id: &str| team(json!({ "employee": id }), json!([{ "employee": "pm" }, { "employee": "dev" }]));
-        assert_eq!(sessions.members_for(&of("pm")).unwrap()[0].id, "lead");
-        let refused = |id: &str| sessions.members_for(&of(id)).unwrap_err().to_string();
+        assert_eq!(sessions.members_for(&of("pm"), Lang::Zh).unwrap()[0].id, "lead");
+        let refused = |id: &str| sessions.members_for(&of(id), Lang::Zh).unwrap_err().to_string();
         assert!(refused("dev").contains("没有开启「可以担任负责人」"), "{}", refused("dev"));
 
         // An Agent without /goal (Pi) never leads: the editor refuses the mark, and an employee
@@ -296,7 +304,7 @@ mod members_for_tests {
                     { "employee": "dev", "clones": 3 }, { "employee": "lead-r", "clones": 4 }, { "employee": "dev-1" },
                     { "employee": "codex-1" }, { "agent": "codex-1", "job": "写测试" },
                 ]),
-            ))
+            ), Lang::Zh)
             .unwrap();
         let ids: Vec<&str> = members.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["lead", "dev-1-2", "dev-2", "dev-3", "dev-1", "codex-1", "codex-1-agent"]);
@@ -321,13 +329,16 @@ mod members_for_tests {
         let sessions = crate::testkit::sessions(&dir);
         people(&sessions.library, &[("lead", true), ("user", false), ("janus", false), ("steward", false)]);
         let members = sessions
-            .members_for(&team(
-                json!({ "employee": "lead" }),
-                json!([
-                    { "employee": "lead" }, { "employee": "user" }, { "employee": "janus", "clones": 2 },
-                    { "employee": "steward" },
-                ]),
-            ))
+            .members_for(
+                &team(
+                    json!({ "employee": "lead" }),
+                    json!([
+                        { "employee": "lead" }, { "employee": "user" }, { "employee": "janus", "clones": 2 },
+                        { "employee": "steward" },
+                    ]),
+                ),
+                Lang::Zh,
+            )
             .unwrap();
         let ids: Vec<&str> = members.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["lead", "user-employee", "janus-employee-1", "janus-employee-2", "steward-employee"]);

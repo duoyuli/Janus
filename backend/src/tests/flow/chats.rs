@@ -2,6 +2,7 @@
 //! docs/domains/20261120-chats.md).
 
 use super::*;
+use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_library::employee::history::Editor;
 use janus_library::employee::history::store::EmployeeHistoryDb;
@@ -193,7 +194,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(err.contains("没有勾选"), "creating nobody is declining: {err}");
     assert!(
         h.app.solos.open_proposal(&id).unwrap().is_some()
-            && !h.app.library.employees().unwrap().iter().any(|r| r.employee.group == "律所")
+            && !h.app.library.everyone(Lang::Zh).unwrap().iter().any(|r| r.group == "律所")
     );
 
     // The partner renamed and told otherwise; the lawyer's form sent back as it was.
@@ -227,7 +228,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     h.app.solos.decline_proposed(&id, third.proposal).unwrap();
     assert!(h.app.solos.open_proposal(&id).unwrap().is_none());
     assert!(h.app.solos.decline_proposed(&id, third.proposal).is_err(), "declined once");
-    assert!(!h.app.library.employees().unwrap().iter().any(|r| r.employee.name == "管家"));
+    assert!(!h.app.library.everyone(Lang::Zh).unwrap().iter().any(|r| r.name == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = janus_view::Layout { session: Some("member:lead".into()), ..Default::default() };
@@ -272,7 +273,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let picks = ["1".to_string(), "2".to_string()];
     assert!(h.app.solos.create_proposed(&id, fifth, &picks, &none, "fake").is_err());
     assert!(
-        !h.app.library.employees().unwrap().iter().any(|r| r.employee.name == "Counsel" || r.employee.name == "Clerk"),
+        !h.app.library.everyone(Lang::Zh).unwrap().iter().any(|r| r.name == "Counsel" || r.name == "Clerk"),
         "taken back"
     );
     assert!(h.app.k.db.employee_revisions("counsel").unwrap().is_empty(), "with the history it began");
@@ -446,6 +447,31 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     );
     assert_eq!(cards[0]["employees"][1]["change"], true);
     assert_eq!(cards[0]["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A hiring chat in English changes a default digital employee it reads by its English name:
+/// saved, it is still called by its own name in each language.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_proposed_in_english_does_not_name_a_default() {
+    let h = harness("chat-hire-names", &[("lead", false), ("m1", true)], json!({}));
+    h.app.library.sync_seeds().unwrap();
+    h.app.k.save_language(&json!({ "language": "en" })).unwrap();
+    let hc = tool_chat(&h, true).await;
+    let (text, _) = hc.call("list_employees", json!({ "ids": ["lei-jun"] })).await;
+    let listed: Vec<Value> = serde_json::from_str(&text).unwrap();
+    assert_eq!((&listed[0]["name"], &listed[0]["otherName"]), (&json!("Junzi"), &json!("雷军")));
+
+    let change = json!([{ "id": "lei-jun", "duty": "Looks for what is wrong" }]);
+    let (text, err) = hc.call("propose_employees", json!({ "employees": change })).await;
+    assert!(!err && text.contains("Junzi"), "{text}");
+    let open = h.app.solos.open_proposal(&hc.id).unwrap().unwrap();
+    let fields = &open.employees[0].change.as_ref().unwrap().fields;
+    assert_eq!(fields, &[janus_solos::chat::EmployeeField::Duty], "its name is no change");
+    h.app.solos.create_proposed(&hc.id, open.proposal, &["1".into()], &HashMap::new(), "").unwrap();
+    let named = [Lang::Zh, Lang::En].map(|l| h.app.library.employee_in("lei-jun", l).unwrap());
+    assert_eq!(named.each_ref().map(|e| e.name.as_str()), ["雷军", "Junzi"]);
+    assert_eq!(named[0].duty, "Looks for what is wrong");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

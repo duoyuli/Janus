@@ -45,6 +45,17 @@ struct PeopleMenuTests {
         #expect(agents.next(after: "c") == nil && agents.next(after: "a") == "c")
     }
 
+    /// A default digital employee is found by its name in the other language too; one the person
+    /// named has no other.
+    @Test func aDefaultIsFoundByEitherName() {
+        let stores = AppStores.forTests()
+        stores.root.employees = [employee("a", ["name": "Yiming", "otherName": "张一鸣", "duty": "Leads"]), employee("b", ["name": "Boss"])].map(Employee.init)
+        for (words, found) in [("张一", ["a"]), ("yim", ["a"]), ("lead", ["a"]), ("bos", ["b"]), ("雷", [])] {
+            #expect(stores.root.employees.filter { $0.found(by: words) }.map(\.id) == found)
+            #expect(["a", "b"].filter { stores.root.found(.employee($0), by: words) } == found)
+        }
+    }
+
     /// One still in use is not asked about: where it is used shows at once, in the server's words, with
     /// the buttons that go there, and nothing is sent.
     @Test func oneInUseSaysWhereBeforeAnythingIsAsked() async throws {

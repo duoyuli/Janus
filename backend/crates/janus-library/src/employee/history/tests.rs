@@ -211,7 +211,7 @@ fn a_save_taken_back_leaves_no_version() {
     let (app, dir) = app("take-back");
     let before = app.save_employee(&input(json!({ "id": "a", "name": "A" }))).unwrap();
     let changed = Employee { duty: "新职责".into(), ..before.clone() };
-    let new = app.employee_of(&input(json!({ "id": "n", "name": "N" }))).unwrap();
+    let new = app.employee_of(&input(json!({ "id": "n", "name": "N" })), Lang::Zh).unwrap();
     let chat = Editor::Proposal { chat: "c1".into() };
     let saving = [
         Saving { employee: new, before: None, edit: Edit::by(chat.clone()) },
@@ -234,8 +234,12 @@ fn a_save_taken_back_leaves_no_version() {
     let saving =
         [Saving { employee: changed, before: Some(before), edit: Edit::by(Editor::Proposal { chat: "c2".into() }) }];
     let saved = app.put_employees(&saving).unwrap();
-    app.save_employee_as(&input(json!({ "id": "a", "name": "A", "duty": "终端改的" })), &Edit::by(Editor::Cli))
-        .unwrap();
+    app.save_employee_as(
+        &input(json!({ "id": "a", "name": "A", "duty": "终端改的" })),
+        &Edit::by(Editor::Cli),
+        Lang::Zh,
+    )
+    .unwrap();
     app.take_back_employees(&saved);
     assert_eq!(app.employee("a").unwrap().duty, "终端改的");
     assert_eq!(versions(&app, "a").last(), Some(&(3, Editor::Cli)));

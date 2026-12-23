@@ -2,7 +2,6 @@
 //! who do the same or archiving someone unused, kept until the person decides on each. Accepting
 //! one changes the presets, the projects, the Loops and the people together, or nothing.
 
-use super::archive::{archive_in, employee_in, put_in};
 use super::history::store::keep_version;
 use super::history::{Edit, Editor};
 use super::{Employee, Face};
@@ -134,7 +133,7 @@ impl Library {
         if suggested.len() > MAX_SUGGESTED {
             return Err(tr!(lang, "一次最多 {MAX_SUGGESTED} 条", "At most {MAX_SUGGESTED} at a time"));
         }
-        let employees = self.k.db.list::<Employee>().map_err(|e| e.to_string())?;
+        let employees = self.everyone(lang).map_err(|e| e.to_string())?;
         let kept: HashSet<String> = suggested.iter().filter_map(|s| s.merge.as_ref()).map(|m| m.into.clone()).collect();
         let mut leaving = HashSet::new();
         let (mut checked, mut titles) = (vec![], vec![]);
@@ -244,7 +243,7 @@ impl Library {
     /// The suggestions the person has not decided on. One that names someone deleted or archived
     /// since is left out: there is nothing to accept any more.
     pub fn tidy(&self, lang: Lang) -> Result<TidyView> {
-        let employees = self.k.db.list::<Employee>()?;
+        let employees = self.everyone(lang)?;
         let at_work = |id: &String| employees.iter().any(|e| e.id == *id && !e.archived());
         let suggestions: Vec<SuggestionView> = open(&self.k.db.conn())?
             .into_iter()
@@ -307,7 +306,7 @@ impl Library {
                 open(&tx)?.into_iter().find(|o| o.n == n).context("这条建议已经处理过了，或者被新的一批替换了")?;
             tx.execute("DELETE FROM employee_tidy WHERE n = ?1", params![n])?;
             if accept {
-                done = accept_in(&self.k.db, &tx, decided, cannot_lead, lang)?;
+                done = self.accept_within(&tx, decided, cannot_lead, lang)?;
             }
             tx.commit()?;
         }
@@ -322,6 +321,75 @@ impl Library {
             self.k.tell(Happened::ProjectSaved(project));
         }
         Ok(accept.then_some(done.text))
+    }
+
+    /// Do what the person accepted, in `tx`; what was done.
+    fn accept_within(&self, tx: &Transaction<'_>, o: Open, cannot_lead: Option<String>, lang: Lang) -> Result<Done> {
+        let now = now_ms();
+        let m = match o.change {
+            TidyChange::Archive(a) => {
+                let name = self.archive_within(tx, &a.who, lang, now)?.name;
+                let text = tr!(lang, "{name}归档了，随时能恢复", "{name} is archived. Restore it any time.");
+                return Ok(Done { text, ..Done::default() });
+            }
+            TidyChange::Merge(m) => m,
+        };
+        let employees = self.everyone_within(tx, lang)?;
+        let mut into = self.employee_within(tx, &m.into, lang)?;
+        if into.archived() {
+            bail!("「{}」已归档，先恢复再把别人并进去", into.name);
+        }
+        let clones = going_in(tx)?;
+        let mut places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)?, loops: Db::list_in(tx)? };
+        places.projects.extend(clones.iter().map(|c| c.project.clone()));
+        let Places { presets, projects, loops } = merged(&m, &employees, places, cannot_lead)?;
+        let put = |kind, id: &str, data: serde_json::Value| self.k.db.put_config_in(tx, kind, id, &data, now);
+        for p in &presets {
+            put(Preset::KIND, &p.id, serde_json::to_value(p)?)?;
+        }
+        for p in &projects {
+            // One still being cloned is written where its clone is, and becomes a project from there.
+            match clones.iter().find(|c| c.project.id == p.id) {
+                Some(c) => put(
+                    ProjectClone::KIND,
+                    &p.id,
+                    serde_json::to_value(ProjectClone { project: p.clone(), ..c.clone() })?,
+                )?,
+                None => put(Project::KIND, &p.id, serde_json::to_value(p)?)?,
+            }
+        }
+        for l in &loops {
+            put(LoopDef::KIND, &l.id, serde_json::to_value(l)?)?;
+        }
+        if let Some(duty) = m.duty {
+            into.duty = duty;
+            self.put_within(tx, &into, now)?;
+            keep_version(
+                tx,
+                &self.as_kept(&into),
+                &Edit { by: Editor::Proposal { chat: o.chat }, reason: o.why },
+                now,
+            )?;
+        }
+        let mut names = vec![];
+        for id in &m.from {
+            names.push(self.archive_within(tx, id, lang, now)?.name);
+        }
+        let (names, into) = (names.join(lang.list_sep()), into.name);
+        Ok(Done {
+            text: tr!(
+                lang,
+                "已并进{into}，{names}归档了，随时能恢复",
+                "Merged into {into}. Archived: {names}. Restore any time."
+            ),
+            places_changed: !(presets.is_empty() && projects.is_empty()),
+            projects: projects
+                .into_iter()
+                .map(|p| p.id)
+                .filter(|id| !clones.iter().any(|c| c.project.id == *id))
+                .collect(),
+            loops: loops.into_iter().map(|l| l.id).collect(),
+        })
     }
 }
 
@@ -342,63 +410,6 @@ struct Done {
     loops: Vec<String>,
     /// Whether a project or a preset changed.
     places_changed: bool,
-}
-
-fn accept_in(db: &Db, tx: &Transaction<'_>, o: Open, cannot_lead: Option<String>, lang: Lang) -> Result<Done> {
-    let now = now_ms();
-    let m = match o.change {
-        TidyChange::Archive(a) => {
-            let name = archive_in(db, tx, &a.who, now)?.name;
-            let text = tr!(lang, "{name}归档了，随时能恢复", "{name} is archived. Restore it any time.");
-            return Ok(Done { text, ..Done::default() });
-        }
-        TidyChange::Merge(m) => m,
-    };
-    let employees = Db::list_in::<Employee>(tx)?;
-    let mut into = employee_in(tx, &m.into)?;
-    if into.archived() {
-        bail!("「{}」已归档，先恢复再把别人并进去", into.name);
-    }
-    let clones = going_in(tx)?;
-    let mut places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)?, loops: Db::list_in(tx)? };
-    places.projects.extend(clones.iter().map(|c| c.project.clone()));
-    let Places { presets, projects, loops } = merged(&m, &employees, places, cannot_lead)?;
-    let put = |kind, id: &str, data: serde_json::Value| db.put_config_in(tx, kind, id, &data, now);
-    for p in &presets {
-        put(Preset::KIND, &p.id, serde_json::to_value(p)?)?;
-    }
-    for p in &projects {
-        // One still being cloned is written where its clone is, and becomes a project from there.
-        match clones.iter().find(|c| c.project.id == p.id) {
-            Some(c) => {
-                put(ProjectClone::KIND, &p.id, serde_json::to_value(ProjectClone { project: p.clone(), ..c.clone() })?)?
-            }
-            None => put(Project::KIND, &p.id, serde_json::to_value(p)?)?,
-        }
-    }
-    for l in &loops {
-        put(LoopDef::KIND, &l.id, serde_json::to_value(l)?)?;
-    }
-    if let Some(duty) = m.duty {
-        into.duty = duty;
-        put_in(db, tx, &into, now)?;
-        keep_version(tx, &into, &Edit { by: Editor::Proposal { chat: o.chat }, reason: o.why }, now)?;
-    }
-    let mut names = vec![];
-    for id in &m.from {
-        names.push(archive_in(db, tx, id, now)?.name);
-    }
-    let (names, into) = (names.join(lang.list_sep()), into.name);
-    Ok(Done {
-        text: tr!(
-            lang,
-            "已并进{into}，{names}归档了，随时能恢复",
-            "Merged into {into}. Archived: {names}. Restore any time."
-        ),
-        places_changed: !(presets.is_empty() && projects.is_empty()),
-        projects: projects.into_iter().map(|p| p.id).filter(|id| !clones.iter().any(|c| c.project.id == *id)).collect(),
-        loops: loops.into_iter().map(|l| l.id).collect(),
-    })
 }
 
 /// The presets, projects and Loops that change when `m` puts its `into` where each `from` is, as

@@ -1,6 +1,7 @@
 ---
 id: recruiter
 name: 招聘顾问
+nameEn: Recruiter
 duty: 陪你把要做的事聊清楚，为你的行业设计一组数字员工或调整已有的，交给你确认后保存
 group: 对话
 color: "#c2410c"

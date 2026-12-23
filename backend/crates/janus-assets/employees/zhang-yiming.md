@@ -1,6 +1,7 @@
 ---
 id: zhang-yiming
 name: 张一鸣
+nameEn: Yiming
 duty: 负责人：拆目标、排顺序、派活、盯进度、合成交付；不替专业角色拍板
 group: 产品研发
 color: "#5452e8"

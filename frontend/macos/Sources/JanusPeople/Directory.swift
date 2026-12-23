@@ -16,6 +16,12 @@ extension AppStore {
         }
     }
 
+    /// Whether searching for `words` finds them.
+    package func found(_ one: One, by words: String) -> Bool {
+        if case .employee(let id) = one, let employee = employee(id) { return employee.found(by: words) }
+        return [person(one).name, duty(one)].contains { $0.localizedCaseInsensitiveContains(words) }
+    }
+
     /// What they are for, under their name.
     package func duty(_ one: One) -> String {
         switch one {

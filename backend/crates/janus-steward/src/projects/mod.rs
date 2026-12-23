@@ -340,12 +340,14 @@ impl Steward {
     fn list_people(&self, l: Lang) -> Result<String> {
         let employees: Vec<String> = self
             .library
-            .employees_at_work()?
+            .employees_at_work(l)?
             .into_iter()
             .filter(|e| !e.agent.is_empty())
             .map(|e| {
                 let duty = janus_base::text::one_line(janus_model::who::duty(&e.duty, true, l), 120);
-                tr!(l, "  - {}（{}）：{duty}", "  - {} ({}): {duty}", e.name, e.id)
+                let other =
+                    self.library.other_name(&e, l).map(|n| tr!(l, "，也叫 {n}", ", also {n}")).unwrap_or_default();
+                tr!(l, "  - {}（{}{other}）：{duty}", "  - {} ({}{other}): {duty}", e.name, e.id)
             })
             .collect();
         let agents: Vec<String> = self

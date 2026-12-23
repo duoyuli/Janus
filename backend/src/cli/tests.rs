@@ -136,6 +136,18 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
         (employee["agent"].as_str(), employee["model"].as_str(), employee["lead"].as_bool()),
         (Some("cx"), Some("gpt-x"), Some(true))
     );
+    // By name too, in either language; a name of the person's own is the only one it goes by.
+    for named in ["招聘顾问", "Recruiter"] {
+        let (bound, _) = janus(j(), &format!("employee bind {named} --model gpt-x"), "", &no_env).await.unwrap();
+        assert_eq!(bound["id"], "recruiter", "{named}");
+    }
+    let mut renamed = json!(app.library.employee("friend").unwrap());
+    renamed["name"] = json!("a/b?");
+    j().send("POST", "/api/setup/employees", &renamed).await.unwrap();
+    let (bound, _) = janus(j(), "employee bind a/b? --agent cx", "", &no_env).await.unwrap();
+    assert_eq!(bound["id"], "friend");
+    let gone = janus(j(), "employee bind 老友 --agent cx", "", &no_env).await.unwrap_err();
+    assert!(gone.to_string().contains("老友"), "{gone}");
     let refused = janus(j(), "employee bind recruiter --permission x", "", &no_env).await.unwrap_err();
     assert!(refused.to_string().contains("权限选项"), "an agent without one permission control: {refused}");
     let missing = janus(j(), "employee bind nobody --agent cx", "", &no_env).await.unwrap_err();

@@ -7,8 +7,10 @@ Janus versions are named by date, newest first. Each section lists the changes o
 ## 2026.12.22.2
 
 - 改进：默认团队里的产品经理现在是「马化腾」，换了新头像。职责、指令和分组不变，团队、项目、值班和以前的任务里也跟着换。你给它改过名字、换过头像的，保持你的样子。
+- 改进：默认数字员工有了英文名：Yiming（张一鸣）、Robin（李彦宏）、Pony（马化腾）、Bojun（求伯君）、Junzi（雷军）、Old Friend（老友）和 Recruiter（招聘顾问）。界面是英文时显示英文名，是中文时显示中文名，搜索、派活和 `janus employee bind` 两种名字都认。你起的名字在两种语言里都不变。
 
 - Improved: the product manager in the default team is now Pony (马化腾), with a new picture. The duty, instructions and group stay the same, and teams, projects, Loops and earlier tasks follow. A name or picture you chose yourself stays.
+- Improved: the default digital employees have English names: Yiming (张一鸣), Robin (李彦宏), Pony (马化腾), Bojun (求伯君), Junzi (雷军), Old Friend (老友) and Recruiter (招聘顾问). The app shows them in English and the Chinese ones in Chinese; search, the Steward and `janus employee bind` know both. A name you gave stays the same in both.
 
 ## 2026.12.22.1
 

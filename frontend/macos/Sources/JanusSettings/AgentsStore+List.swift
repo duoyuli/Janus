@@ -17,7 +17,7 @@ package struct EmployeeFilter: Equatable {
         case .idle: e.json["usage"]["idle"].truthy
         case .spare: e.spare
         }
-        return kept && (q.isEmpty || e.name.localizedCaseInsensitiveContains(q) || e.duty.localizedCaseInsensitiveContains(q))
+        return kept && (q.isEmpty || e.found(by: q))
     }
 }
 

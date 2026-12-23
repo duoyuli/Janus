@@ -28,25 +28,30 @@ impl Steward {
         only(named, "项目", name, "list_projects")
     }
 
-    /// Who the model calls `name`: a digital employee, an Agent or a team preset, by id or name.
+    /// Who the model calls `name`: a digital employee, an Agent or a team preset, by id or name, a
+    /// default digital employee by its name in either language.
     /// Someone archived is meant only where no one at work has the name, and refused then.
     pub(super) fn who_named(&self, name: &str) -> Result<Who> {
-        let name = name.trim();
+        let (name, lang) = (name.trim(), self.k.language());
         let (archived, at_work): (Vec<Employee>, Vec<Employee>) =
-            self.k.db.list::<Employee>()?.into_iter().partition(Employee::archived);
-        let employee = |e: Employee| (e.id.clone(), e.name, Who::Employee(e.id));
+            self.library.everyone(lang)?.into_iter().partition(Employee::archived);
+        let employee = |e: Employee| {
+            let is_named = e.name == name || self.library.other_name(&e, lang) == Some(name);
+            (e.id.clone(), is_named, Who::Employee(e.id))
+        };
         let employees = at_work.into_iter().map(employee);
-        let agents = self.k.db.list::<Agent>()?.into_iter().map(|a| (a.id.clone(), a.name, Who::Agent(a.id)));
-        let presets = self.library.presets()?.into_iter().map(|p| (p.id.clone(), p.name, Who::Preset(p.id)));
-        let mut all: Vec<(String, String, Who)> = employees.chain(agents).chain(presets).collect();
-        let known = all.iter().any(|(id, called, _)| id == name || called == name);
+        let agents = self.k.db.list::<Agent>()?.into_iter().map(|a| (a.id.clone(), a.name == name, Who::Agent(a.id)));
+        let presets = self.library.presets()?.into_iter().map(|p| (p.id.clone(), p.name == name, Who::Preset(p.id)));
+        let mut all: Vec<(String, bool, Who)> = employees.chain(agents).chain(presets).collect();
+        let known = all.iter().any(|(id, is_named, _)| id == name || *is_named);
         if !known {
             all.extend(archived.into_iter().map(employee));
         }
         let who = match all.iter().position(|(id, ..)| id == name) {
             Some(i) => all.swap_remove(i).2,
             None => {
-                let named = all.into_iter().filter(|(_, n, _)| n == name).map(|(id, _, who)| (id, who)).collect();
+                let named =
+                    all.into_iter().filter(|(_, is_named, _)| *is_named).map(|(id, _, who)| (id, who)).collect();
                 only(named, "数字员工、Agent 或团队预设", name, "list_people")?
             }
         };
@@ -149,5 +154,31 @@ mod tests {
         let namesake = json!({ "id": "ada-2", "name": "ada", "agent": "codex-1" });
         app.library.save_employee(&janus_base::testkit::input(namesake)).unwrap();
         assert_eq!(app.who_named("ada").unwrap(), Who::Employee("ada-2".into()));
+    }
+
+    /// A default digital employee is found by either of its names, and the list says both; one the
+    /// person named, by that name alone.
+    #[test]
+    fn a_default_is_given_work_by_either_name() {
+        let app = steward(&janus_base::testkit::scratch::dir("steward-names"));
+        people(&app.library, &[("ada", false)]);
+        app.library.sync_seeds().unwrap();
+        let on = serde_json::from_value(json!({ "agent": "codex-1" })).unwrap();
+        app.library.bind_employee("lei-jun", &on).unwrap();
+        for lang in ["zh", "en"] {
+            app.k.save_language(&json!({ "language": lang })).unwrap();
+            for named in ["雷军", "Junzi", "lei-jun"] {
+                assert_eq!(app.who_named(named).unwrap(), Who::Employee("lei-jun".into()), "{named} in {lang}");
+            }
+        }
+        for (lang, name, also) in [(Lang::Zh, "雷军", "也叫 Junzi"), (Lang::En, "Junzi", "also 雷军")] {
+            let listed = app.list_people(lang).unwrap();
+            assert!(listed.lines().any(|l| l.contains(name) && l.contains(also)), "{listed}");
+        }
+        let mut renamed = json!(app.library.employee("lei-jun").unwrap());
+        renamed["name"] = json!("老雷");
+        app.library.save_employee(&janus_base::testkit::input(renamed)).unwrap();
+        assert!(app.who_named("雷军").is_err() && app.who_named("Junzi").is_err());
+        assert_eq!(app.who_named("老雷").unwrap(), Who::Employee("lei-jun".into()));
     }
 }

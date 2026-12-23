@@ -124,7 +124,8 @@ impl Runs {
         let project = self.library.project(&new.project)?;
         let who = self.library.checked_who(&new.who.unwrap_or_else(|| project.who.clone()))?;
         let workdir = self.project_dir(&project)?;
-        let mut members = self.sessions.startable_members(&self.team_of(&who)?)?;
+        let lang = self.k.language();
+        let mut members = self.sessions.startable_members(&self.team_of(&who)?, lang)?;
         self.sessions.swap_agents(&mut members, &new.swap, LogOwner::Run)?;
         let origin = &new.origin;
         let goal = match new.goal.trim() {
@@ -138,7 +139,7 @@ impl Runs {
         })?;
         let reference = new.token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
         let mut config = json!({
-            "project": ProjectOf::of(&project), "who": who, "goalImages": goal_images, "language": self.k.language(),
+            "project": ProjectOf::of(&project), "who": who, "goalImages": goal_images, "language": lang,
         });
         if reference > 0 {
             config["tokenReference"] = json!(reference);
@@ -372,7 +373,8 @@ impl Runs {
         let queued = RecordSnapshot::of(&row.snapshot)?;
         let project = self.library.project(queued.project_id().unwrap_or_default())?;
         let team = self.team_of(queued.who.as_ref().unwrap_or(&project.who))?;
-        let (workdir, mut members) = (self.project_dir(&project)?, self.sessions.startable_members(&team)?);
+        let (workdir, mut members) =
+            (self.project_dir(&project)?, self.sessions.startable_members(&team, queued.language)?);
         if let (Some(lead), Some(picks)) = (members.first_mut(), queued.lead_picks) {
             (lead.model, lead.effort) = (picks.model, picks.effort);
         }

@@ -39,8 +39,8 @@ pub const SHAPES: &[Shape] = &[
             "avatar",
         ],
         // Default employees remember which default they came from (see `agents::sync_seeds`); an
-        // archived one, since when.
-        optional: &["seed", "archivedAt"],
+        // archived one, since when; and one the person gave no name of its own, that it has its default's.
+        optional: &["seed", "archivedAt", "defaultName"],
     },
     Shape {
         kind: ConfigKind::Project,

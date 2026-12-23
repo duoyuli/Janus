@@ -5,6 +5,7 @@ pub(crate) mod archive;
 pub mod employee_files;
 pub mod groups;
 pub mod history;
+mod names;
 pub mod similar;
 pub(crate) mod stats;
 pub mod tidy;
@@ -19,6 +20,7 @@ use anyhow::anyhow;
 use anyhow::bail;
 use janus_agents::kinds::AgentKind;
 use janus_agents::session_options::employee_session;
+use janus_base::lang::Lang;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
@@ -42,7 +44,13 @@ pub const RECRUITER: &str = "recruiter";
 #[serde(rename_all = "camelCase")]
 pub struct Employee {
     pub id: String,
+    /// The name the person gave it; a default one still going by its default's has that one in
+    /// Chinese here, and is called by the one of the language it is read in (`names`).
     pub name: String,
+    /// Whether it goes by its default's name. Its versions keep it too: one put back is called as
+    /// it was then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default_name: bool,
     /// What it is responsible for, shown to the lead.
     pub duty: String,
     /// The group it is listed under, to manage people by project or trade; empty for none. Only
@@ -80,8 +88,9 @@ impl AsRef<Employee> for Employee {
     }
 }
 
-/// An employee as the app sees it (`App::employees`): a default employee the person edited also
-/// carries `seedUpdates`, the newer default text of the edited fields.
+/// An employee as the app sees it (`Library::employees`): a default employee the person edited also
+/// carries `seedUpdates`, the newer default text of the edited fields, and one with another name in
+/// the other language `otherName`, to be found by.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmployeeView {
@@ -89,6 +98,8 @@ pub struct EmployeeView {
     pub employee: Employee,
     #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
     pub seed_updates: serde_json::Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_name: Option<&'static str>,
 }
 
 impl AsRef<Employee> for EmployeeView {
@@ -233,14 +244,16 @@ impl From<&EmployeeFile> for EmployeeInput {
 }
 
 impl Library {
-    /// Employees as the app sees them (`EmployeeView`).
-    pub fn employees(&self) -> Result<Vec<EmployeeView>> {
+    /// Employees as the app sees them in `lang` (`EmployeeView`).
+    pub fn employees(&self, lang: Lang) -> Result<Vec<EmployeeView>> {
         Ok(self
-            .k
-            .db
-            .list::<Employee>()?
+            .everyone(lang)?
             .into_iter()
-            .map(|employee| EmployeeView { seed_updates: seed_updates(&employee, &self.k.assets.employees), employee })
+            .map(|employee| EmployeeView {
+                seed_updates: seed_updates(&employee, &self.k.assets.employees),
+                other_name: self.other_name(&employee, lang),
+                employee,
+            })
             .collect())
     }
 
@@ -250,8 +263,11 @@ impl Library {
     /// made, if any. One without a picture is given a default face here, whoever made it.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
     pub(crate) fn put_employee(&self, employee: &Employee, edit: &Edit) -> Result<Option<i64>> {
-        let faced = if employee.avatar.is_empty() { self.with_face(employee)? } else { None };
-        let version = self.k.db.put_employee(faced.as_ref().unwrap_or(employee), edit, now_ms())?;
+        let mut kept = self.as_kept(employee);
+        if kept.avatar.is_empty() {
+            self.give_face(&mut kept)?;
+        }
+        let version = self.k.db.put_employee(&kept, edit, now_ms())?;
         let _ = self.k.changes.send(janus_kernel::Change::Employees);
         Ok(version)
     }
@@ -273,31 +289,27 @@ impl Library {
         Ok(())
     }
 
-    /// The employee `id`.
-    pub fn employee(&self, id: &str) -> Result<Employee> {
-        self.k.db.get::<Employee>(id)?.ok_or_else(|| anyhow!("数字员工 {id} 不存在"))
-    }
-
-    /// Save the digital employee `input` as the person saves it in the editor.
+    /// Save the digital employee `input` as the person saves it, in the app's language.
     pub fn save_employee(&self, input: &EmployeeInput) -> Result<Employee> {
-        self.save_employee_as(input, &Edit::user())
+        self.save_employee_in(input, self.k.language())
     }
 
-    /// Save the digital employee `input`, by whom `edit` says.
-    fn save_employee_as(&self, input: &EmployeeInput, edit: &Edit) -> Result<Employee> {
+    /// Save the digital employee `input`, its name as `lang` calls it, by whom `edit` says.
+    fn save_employee_as(&self, input: &EmployeeInput, edit: &Edit, lang: Lang) -> Result<Employee> {
         let _one_at_a_time = self.placing();
-        self.write_employee(input, edit)
+        self.write_employee(input, edit, lang)
     }
 
     /// `save_employee_as` for one that holds `placing`.
-    pub(crate) fn write_employee(&self, input: &EmployeeInput, edit: &Edit) -> Result<Employee> {
-        let employee = self.employee_of(input)?;
+    pub(crate) fn write_employee(&self, input: &EmployeeInput, edit: &Edit, lang: Lang) -> Result<Employee> {
+        let employee = self.employee_of(input, lang)?;
         self.put_employee(&employee, edit)?;
-        self.employee(&employee.id)
+        self.employee_in(&employee.id, lang)
     }
 
-    /// The digital employee `input` saves, checked; nothing written yet (`save_employee`).
-    pub(crate) fn employee_of(&self, input: &EmployeeInput) -> Result<Employee> {
+    /// The digital employee `input` saves, checked, its name as `lang` calls it; nothing written yet
+    /// (`save_employee`).
+    pub(crate) fn employee_of(&self, input: &EmployeeInput, lang: Lang) -> Result<Employee> {
         let name = input.name.trim();
         if name.is_empty() {
             bail!("数字员工需要一个名字");
@@ -325,6 +337,7 @@ impl Library {
         let employee = Employee {
             id: id.clone(),
             name: name.to_string(),
+            default_name: self.takes_default_name(prev.as_ref(), name, lang),
             duty: input.duty.clone(),
             group: janus_model::employee::file::group_name(&input.group)?,
             prompt: input.prompt.trim().to_string(),
@@ -402,23 +415,21 @@ impl Library {
         &self.k.assets.faces
     }
 
-    /// Digital employee `employee`, which has no picture, with one: the default it came from has
-    /// its own, anyone else gets the default face the fewest employees have. `None` when this build
+    /// Give digital employee `employee`, which has no picture, one: the default it came from has
+    /// its own, anyone else gets the default face the fewest employees have. None when this build
     /// has no faces.
-    fn with_face(&self, employee: &Employee) -> Result<Option<Employee>> {
-        let mut faced = employee.clone();
+    fn give_face(&self, employee: &mut Employee) -> Result<()> {
         let from = employee.seed.as_ref().map(|s| s.id.as_str());
         if let Some(default) = self.k.assets.employees.iter().find(|d| from == Some(d.file.id.as_str())) {
-            self.ship_avatar(default, &mut faced)?;
-            return Ok(Some(faced));
+            return self.ship_avatar(default, employee);
         }
         let taken: Vec<String> = self.k.db.list::<Employee>()?.into_iter().map(|e| e.avatar).collect();
         let Some(face) = self.faces().iter().min_by_key(|f| taken.iter().filter(|t| **t == f.hash).count()) else {
-            return Ok(None);
+            return Ok(());
         };
-        janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(&faced.id), face.png)?;
-        faced.avatar = face.hash.clone();
-        Ok(Some(faced))
+        janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(&employee.id), face.png)?;
+        employee.avatar = face.hash.clone();
+        Ok(())
     }
 
     /// Give every digital employee without a picture one: those from before each had one.
@@ -475,10 +486,14 @@ impl Library {
     pub fn sync_seeds(&self) -> Result<()> {
         if self.k.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
             for default in self.k.assets.employees.iter() {
-                let mut employee = self.employee_of(&EmployeeInput {
-                    propose_employees: default.propose_employees,
-                    ..EmployeeInput::from(&default.file)
-                })?;
+                let mut employee = self.employee_of(
+                    &EmployeeInput {
+                        propose_employees: default.propose_employees,
+                        ..EmployeeInput::from(&default.file)
+                    },
+                    Lang::Zh,
+                )?;
+                employee.default_name = true;
                 employee.seed = Some(SeedMark {
                     id: default.file.id.clone(),
                     duty: text_hash(&default.file.duty),
@@ -562,7 +577,7 @@ impl Library {
         *field.in_mark(employee.seed.as_mut().expect("a seeded employee")) = text_hash(text);
         // Keeping their own text changes no field: no version is kept.
         self.put_employee(&employee, &Edit::by(if adopt { Editor::Default } else { Editor::User }))?;
-        Ok(employee)
+        self.employee(id)
     }
 }
 
@@ -647,11 +662,11 @@ impl From<&Employee> for Face {
 }
 
 impl Library {
-    /// `one` as their tile shows them; someone deleted since goes by their id.
-    pub fn face(&self, one: &One) -> Face {
+    /// `one` as their tile shows them in `lang`; someone deleted since goes by their id.
+    pub fn face(&self, one: &One, lang: Lang) -> Face {
         let gone = || Face::from(&Employee { id: one.id().into(), name: one.id().into(), ..Employee::default() });
         match one {
-            One::Employee(id) => self.employee(id).map_or_else(|_| gone(), |e| Face::from(&e)),
+            One::Employee(id) => self.employee_in(id, lang).map_or_else(|_| gone(), |e| Face::from(&e)),
             One::Agent(id) => match self.agents.agent(id) {
                 Ok(agent) => Face {
                     name: agent.name.clone(),
@@ -835,7 +850,9 @@ mod seed_tests {
         assert_eq!(ids.len(), assets().employees.len());
         assert!(EmployeeSeed::parse("---\nid: x\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
         assert!(
-            EmployeeSeed::parse("---\nid: x\nname: n\n---\n\n指令", b"").err().is_some_and(|e| e.contains("缺少 duty"))
+            EmployeeSeed::parse("---\nid: x\nname: n\nnameEn: N\n---\n\n指令", b"")
+                .err()
+                .is_some_and(|e| e.contains("缺少 duty"))
         );
         assert!(EmployeeSeed::parse("id: x", b"").is_err());
         for default in assets().employees.iter() {
@@ -907,7 +924,7 @@ mod seed_tests {
             json!({ "prompt": qa.file.prompt })
         );
         let listed =
-            json!(app.employees().unwrap().into_iter().find(|listed| listed.employee.id == "lei-jun").unwrap());
+            json!(app.employees(Lang::Zh).unwrap().into_iter().find(|listed| listed.employee.id == "lei-jun").unwrap());
         assert_eq!(listed["seedUpdates"]["prompt"], qa.file.prompt, "the app is offered the new text");
 
         // Saving from the editor keeps the origin; the editor cannot set it.

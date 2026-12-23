@@ -248,7 +248,7 @@ impl Solos {
         let mut view = serde_json::to_value(def)?;
         view["title"] = json!(def.title());
         // Who watches, as its picture is drawn.
-        let face = self.library.face(&def.by);
+        let face = self.library.face(&def.by, self.k.language());
         view["byName"] = json!(face.name);
         view["byPerson"] = json!(face);
         view["day"] = json!(self.loop_day(def, next)?);

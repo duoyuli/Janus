@@ -749,6 +749,7 @@ impl Memories {
                 (!said.is_empty()).then_some(CorrectedIn { id, goal, said })
             })
             .collect();
+        let lang = self.k.run_lang(run);
         let employees = self
             .library
             .crew(&project.who)?
@@ -756,7 +757,7 @@ impl Memories {
             .iter()
             .filter_map(janus_model::who::One::employee)
             .enumerate()
-            .filter_map(|(k, id)| self.library.employee(id).ok().map(|e| (e.name, k == 0)))
+            .filter_map(|(k, id)| self.library.employee_in(id, lang).ok().map(|e| (e.name, k == 0)))
             .collect();
         Ok(Some(Corrections { project: project.name, memories, runs, employees }))
     }

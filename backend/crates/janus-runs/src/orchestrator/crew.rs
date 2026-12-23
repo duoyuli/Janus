@@ -194,11 +194,12 @@ impl Runs {
     /// Run `id` has no members yet: it is set up with `team`, whoever leads it.
     fn change_waiting_crew(&self, id: &str, team: &Team) -> Result<(), Refused> {
         let team = self.library.checked_team(team)?;
-        self.sessions.startable_members(&team)?;
         // The run does not leave the queue meanwhile, and one that just did is refused.
         let _turn = self.queue.turn();
         let row = self.k.db.record(id)?.context("run not found")?;
         self.stored_goal_facts(&row).allowed(RecordOp::Crew)?;
+        let lang = Lang::of_snapshot(&row.snapshot);
+        self.sessions.startable_members(&team, lang)?;
         // A preset deleted since names nobody: everyone in the new team is new.
         let before = match RecordSnapshot::of(&row.snapshot)?.who.map(|who| self.library.crew(&who)) {
             Some(Ok(Crew::Team(team))) => team,
@@ -216,9 +217,9 @@ impl Runs {
         }
         self.k.db.set_snapshot(id, LogOwner::Run, &snapshot)?;
         let changed = CrewChanged {
-            joined: self.more_in(&before, &team),
-            left: self.more_in(&team, &before),
-            lead: new_lead.then(|| self.called_now(&team.lead)),
+            joined: self.more_in(&before, &team, lang),
+            left: self.more_in(&team, &before, lang),
+            lead: new_lead.then(|| self.called_now(&team.lead, lang)),
         };
         // Someone's job alone changed: nothing to say of who is in it.
         if changed != CrewChanged::default() {
@@ -228,7 +229,7 @@ impl Runs {
     }
 
     /// Who `team` has more of than `other`: people not in it, and further clones of those who are.
-    fn more_in(&self, other: &Team, team: &Team) -> Vec<InCrew> {
+    fn more_in(&self, other: &Team, team: &Team, lang: Lang) -> Vec<InCrew> {
         let clones = |t: &Team, who: &One| {
             let seat = t.seats.iter().find(|s| s.who == *who)?;
             Some(if seat.who == t.lead { 1 } else { seat.clones.clamp(1, MAX_CLONES) })
@@ -236,7 +237,7 @@ impl Runs {
         let mut more = vec![];
         for seat in team.people() {
             let (had, has) = (clones(other, &seat.who).unwrap_or(0), clones(team, &seat.who).unwrap_or(0));
-            let name = self.called_now(&seat.who);
+            let name = self.called_now(&seat.who, lang);
             more.extend((had + 1..=has).map(|k| InCrew {
                 id: seat.who.id().to_string(),
                 name: if has == 1 { name.clone() } else { format!("{name} #{k}") },
@@ -245,9 +246,9 @@ impl Runs {
         more
     }
 
-    /// What `one` is called now; the id of someone deleted.
-    fn called_now(&self, one: &One) -> String {
-        self.library.who_name(&one.clone().into(), Lang::Zh).unwrap_or_else(|_| one.id().to_string())
+    /// What `one` is called now in a run in `lang`; the id of someone deleted.
+    fn called_now(&self, one: &One, lang: Lang) -> String {
+        self.library.who_name(&one.clone().into(), lang).unwrap_or_else(|_| one.id().to_string())
     }
 
     /// Run `id` has its members (`live` when the service holds it): who stays keeps what they are
@@ -276,7 +277,7 @@ impl Runs {
         let new = {
             let st = live.map(|run| run.hub.st.lock().unwrap());
             let board = st.as_ref().map_or(&stored, |st| &st.subtasks);
-            self.sessions.recrew(everyone, &team, |m| load(board, m))?
+            self.sessions.recrew(everyone, &team, snapshot.language, |m| load(board, m))?
         };
         self.sessions.bundle_members(&RecordKind::Goal.dirs(&self.k.cfg.layout, id), &new.joined, snapshot.language)?;
         let mut kept = row.snapshot.clone();

@@ -136,22 +136,22 @@ TEXTS = {
     "en": {
         "language": "en",
         "preset": "Product dev",
-        # The default digital employees are named after Chinese entrepreneurs: the English pictures use pinyin names.
-        "employees": {
-            "zhang-yiming": ("Zhang Yiming", "Lead: breaks the goal down, sequences and assigns the work, tracks progress and risk, delivers"),
-            "qiu-bojun": ("Qiu Bojun", "Designs, writes code, fixes bugs and adds tests; code and configuration changes go here"),
-            "lei-jun": ("Lei Jun", "Designs and runs tests and looks for what is wrong with others' changes; reads, never edits, while at it"),
+        # The default digital employees go by their English names here; their duties are only in Chinese.
+        "duties": {
+            "zhang-yiming": "Lead: breaks the goal down, sequences and assigns the work, tracks progress and risk, delivers",
+            "qiu-bojun": "Designs, writes code, fixes bugs and adds tests; code and configuration changes go here",
+            "lei-jun": "Designs and runs tests and looks for what is wrong with others' changes; reads, never edits, while at it",
         },
         "shared_context": "Python 3.12 with pytest. Money is Decimal, never float. Public API changes need an entry in docs/api.md.",
         "old_goal": "Fix rounding in tax totals",
         "old_report": "## Conclusion\nTax totals now round half-up per line before summing; the three invoices from the bug report come out right.",
         "goal": "Add CSV export for invoices, with tests and API docs",
         "report": ("## Conclusion\nInvoices can now be exported as CSV: `GET /invoices/export` streams the file, with tests and API docs. "
-                   "Lei Jun looked for what is wrong with it and found one error, fixed before this delivery.\n\n"
-                   "## What was done\n\n- **T1** Qiu Bojun added the CSV serializer in `ledger/export.py`, with unit tests.\n"
-                   "- **T2** Qiu Bojun exposed `GET /invoices/export`; it streams rows and rejects oversized ranges with 422.\n"
-                   "- **T3** Qiu Bojun documented the endpoint and added a changelog entry.\n"
-                   "- **Critique** Lei Jun checked a real export against the database: it sent invoices without the last day of the range. Fixed in T2.\n"),
+                   "Junzi looked for what is wrong with it and found one error, fixed before this delivery.\n\n"
+                   "## What was done\n\n- **T1** Bojun added the CSV serializer in `ledger/export.py`, with unit tests.\n"
+                   "- **T2** Bojun exposed `GET /invoices/export`; it streams rows and rejects oversized ranges with 422.\n"
+                   "- **T3** Bojun documented the endpoint and added a changelog entry.\n"
+                   "- **Critique** Junzi checked a real export against the database: it sent invoices without the last day of the range. Fixed in T2.\n"),
         "subtasks": [
             {"id": "T1", "title": "CSV serializer for invoices", "member": "qiu-bojun-1", "owns": ["ledger/export.py", "tests/test_export.py"],
              "description": "Add ledger/export.py that turns invoices into CSV rows, as a generator so the endpoint can stream it.",
@@ -246,7 +246,7 @@ TEXTS = {
     "zh": {
         "language": "zh-Hans",
         "preset": "产品研发",
-        "employees": {},
+        "duties": {},
         "shared_context": "Python 3.12，测试用 pytest。金额一律用 Decimal，不用 float。对外接口有变化时，在 docs/api.md 里补上说明。",
         "old_goal": "修复税额合计的舍入",
         "old_report": "## 结论\n税额现在逐行四舍五入后再求和，缺陷报告里的三张发票都算对了。",
@@ -447,6 +447,8 @@ class Stage:
 
     def _projects(self):
         t = self.t
+        # The app tells the service its language when it opens; the work before that is in it too.
+        self.api("PUT", "/api/language", {"language": "en" if t["language"] == "en" else "zh"})
         self.fake = Fake(os.path.join(BASE, "agent"))
         given = content(t)
         self.fake.touch("content.json", json.dumps(given, ensure_ascii=False))
@@ -462,8 +464,7 @@ class Stage:
         employees = {r["id"]: r for r in self.api("GET", "/api/setup")["employees"]}
         for rid, agent in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "codex")):
             r = dict(employees[rid], agent=agent, lead=rid == "zhang-yiming")
-            if rid in t["employees"]:
-                r["name"], r["duty"] = t["employees"][rid]
+            r["duty"] = t["duties"].get(rid, r["duty"])
             self.api("POST", "/api/setup/employees", r)
         lead = {"employee": "zhang-yiming"}
         self.api("POST", "/api/setup/presets", {"id": "dev", "name": t["preset"], "lead": lead,

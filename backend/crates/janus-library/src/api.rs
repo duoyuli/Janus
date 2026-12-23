@@ -76,8 +76,12 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/projects/{id}/shared-context/draft", post(shared_context_draft))
 }
 
-async fn save_employee(State(library): State<Arc<Library>>, Body(input): Body<EmployeeInput>) -> ApiResult {
-    reply(library.save_employee(&input)?)
+async fn save_employee(
+    State(library): State<Arc<Library>>,
+    Wording(lang): Wording,
+    Body(input): Body<EmployeeInput>,
+) -> ApiResult {
+    reply(library.save_employee_in(&input, lang)?)
 }
 
 async fn delete_employee(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -542,15 +546,16 @@ struct GroupBinding {
     agent: String,
 }
 
-/// Bind one digital employee as `janus employee bind` asks: its agent, model, effort, controls and
+/// Bind one digital employee, by its id or name, as `janus employee bind` asks: its agent, model, effort, controls and
 /// whether it may lead, changed in one step on the service.
 async fn bind_employee(
     State(library): State<Arc<Library>>,
     UrlPath(id): UrlPath<String>,
     Body(b): Body<crate::employee::employee_files::Binding>,
 ) -> ApiResult {
-    library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」，janus status 列出已有的")))?;
-    reply(library.bind_employee(&id, &b)?)
+    let named =
+        library.employee_named(&id).map_err(|e| ApiError::not_found(format!("{e}，janus status 列出已有的")))?;
+    reply(library.bind_employee(&named.id, &b)?)
 }
 
 /// Put a version of a digital employee back, as a new version; returns the saved employee.

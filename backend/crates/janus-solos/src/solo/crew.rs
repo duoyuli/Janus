@@ -2,6 +2,7 @@
 //! (`GoalRuns::take_chat`), and no Solo any more.
 
 use crate::Solos;
+use janus_base::lang::Lang;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::record::ops::{RecordOp, Why};
 use janus_model::record::quota::open;
@@ -23,7 +24,7 @@ impl Solos {
             return Err(Why::from(SoloWhy::OutOfQuota).into());
         }
         let team = self.library.checked_team(team)?;
-        self.sessions.startable_members(&team)?;
+        self.sessions.startable_members(&team, Lang::of_snapshot(&row.snapshot))?;
         // Nothing opens it while it changes hands: a message sent meanwhile waits for this.
         let _handing_over = self.registry.revival(&row.id).await;
         self.close_between_turns(&row.id, RecordOp::Crew, Parked::Crew).await?;

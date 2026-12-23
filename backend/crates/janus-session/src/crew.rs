@@ -28,8 +28,8 @@ impl Sessions {
     /// `everyone` of a run once `team` is its team. Who is in it already stays as they are, on the
     /// Agent they went on on and in the version they were taken in; only those who join are taken
     /// as they are today, and their Agents have to run. Of someone's clones the ones with the least
-    /// `load` leave, the last of them first.
-    pub fn recrew(&self, everyone: &[Member], team: &Team, load: impl Fn(&str) -> usize) -> Result<Recrew> {
+    /// `load` leave, the last of them first. The run is in `lang`.
+    pub fn recrew(&self, everyone: &[Member], team: &Team, lang: Lang, load: impl Fn(&str) -> usize) -> Result<Recrew> {
         let here: Vec<&Member> = everyone.iter().filter(|m| !m.left).collect();
         let mut stays: HashSet<&str> = HashSet::new();
         for seat in team.people() {
@@ -38,7 +38,7 @@ impl Sessions {
             theirs.sort_by_key(|id| Reverse(load(id)));
             stays.extend(theirs.into_iter().take(clones));
         }
-        let joined = self.startable(self.newcomers(team, everyone)?)?;
+        let joined = self.startable(self.newcomers(team, everyone, lang)?)?;
         let left: Vec<Member> = here
             .iter()
             .filter(|m| !stays.contains(m.id.as_str()))
@@ -72,6 +72,37 @@ mod tests {
         members.iter().map(|m| format!("{}{}", if m.left { "-" } else { "" }, m.id)).collect()
     }
 
+    /// Work calls a default digital employee by its name in the work's own language, and goes on
+    /// so: another of someone in it is called as they are, whatever they are called by then.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_names
+    #[test]
+    fn a_default_keeps_the_name_it_joined_under() {
+        let dir = janus_base::testkit::scratch::dir("recrew-names");
+        let s = crate::testkit::sessions(&dir);
+        people(&s.library, &[("pm", true)]);
+        s.library.sync_seeds().unwrap();
+        let bind = |id: &str| {
+            let on = serde_json::from_value(json!({ "agent": "codex-1" })).unwrap();
+            s.library.bind_employee(id, &on).unwrap();
+        };
+        bind("qiu-bojun");
+        bind("lei-jun");
+        let one = team(json!([{ "employee": "pm" }, { "employee": "qiu-bojun" }]));
+        let named = |lang| s.members_for(&one, lang).unwrap()[1].name.clone();
+        assert_eq!([named(Lang::Zh), named(Lang::En)], ["求伯君", "Bojun"]);
+
+        let first = s.members_for(&one, Lang::En).unwrap();
+        let mut renamed = json!(s.library.employee("qiu-bojun").unwrap());
+        renamed["name"] = json!("老求");
+        s.library.save_employee(&janus_base::testkit::input(renamed)).unwrap();
+        let more =
+            team(json!([{ "employee": "pm" }, { "employee": "qiu-bojun", "clones": 2 }, { "employee": "lei-jun" }]));
+        let grown = s.recrew(&first, &more, Lang::En, |_| 0).unwrap();
+        let names: Vec<&str> = grown.everyone.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["pm", "Bojun", "Bojun #2", "Junzi"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Who stays keeps their snapshot; clones come and go by their work; someone back is taken in
     /// again under the id they had; an Agent is known by the one it joined as.
     #[test]
@@ -80,9 +111,10 @@ mod tests {
         let s = crate::testkit::sessions(&dir);
         people(&s.library, &[("pm", true), ("dev", false), ("qa", false)]);
         let first = s
-            .members_for(&team(
-                json!([{ "employee": "pm" }, { "employee": "dev" }, { "agent": "codex-1", "job": "写测试" }]),
-            ))
+            .members_for(
+                &team(json!([{ "employee": "pm" }, { "employee": "dev" }, { "agent": "codex-1", "job": "写测试" }])),
+                Lang::Zh,
+            )
             .unwrap();
         let mut now = first;
         now[1].agent = "elsewhere".into();
@@ -95,6 +127,7 @@ mod tests {
                 &team(json!([
                     { "employee": "pm" }, { "employee": "dev", "clones": 3 }, { "agent": "codex-1" }, { "employee": "qa" },
                 ])),
+                Lang::Zh,
                 idle,
             )
             .unwrap();
@@ -110,15 +143,16 @@ mod tests {
 
         // `dev-2` is at work: the idle ones leave.
         let two = team(json!([{ "employee": "pm" }, { "employee": "dev" }]));
-        let shrunk = s.recrew(&grown.everyone, &two, |id| (id == "dev-2") as usize).unwrap();
+        let shrunk = s.recrew(&grown.everyone, &two, Lang::Zh, |id| (id == "dev-2") as usize).unwrap();
         assert_eq!(ids(&shrunk.everyone), ["lead", "dev-2", "-dev", "-dev-3", "-codex-1", "-qa"]);
-        let last = s.recrew(&grown.everyone, &two, idle).unwrap();
+        let last = s.recrew(&grown.everyone, &two, Lang::Zh, idle).unwrap();
         assert_eq!(ids(&last.everyone)[..2], ["lead", "dev"], "with nothing to choose by, the first stays");
 
         let back = s
             .recrew(
                 &shrunk.everyone,
                 &team(json!([{ "employee": "pm" }, { "employee": "dev", "clones": 2 }, { "employee": "qa" }])),
+                Lang::Zh,
                 idle,
             )
             .unwrap();
@@ -129,13 +163,15 @@ mod tests {
             s.recrew(
                 &back.everyone,
                 &team(json!([{ "employee": "pm" }, { "employee": "dev", "clones": 2 }, { "employee": "qa" }])),
-                idle
+                Lang::Zh,
+                idle,
             )
             .is_err(),
             "nothing changed"
         );
         assert!(
-            s.recrew(&back.everyone, &team(json!([{ "employee": "pm" }, { "employee": "nobody" }])), idle).is_err()
+            s.recrew(&back.everyone, &team(json!([{ "employee": "pm" }, { "employee": "nobody" }])), Lang::Zh, idle)
+                .is_err()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

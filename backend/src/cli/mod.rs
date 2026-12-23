@@ -513,10 +513,12 @@ impl Janus {
         self.save_agent(&input, line).await
     }
 
-    /// Bind a digital employee: the service changes what is given and keeps the rest, in one
-    /// step (`POST /api/employees/{id}/bind`).
+    /// Bind a digital employee, given by its id or its name: the service finds it, changes what is
+    /// given and keeps the rest, in one step (`POST /api/employees/{id}/bind`).
     async fn bind_employee(&self, line: &Line) -> Result<(String, i32)> {
-        let [id] = line.words.as_slice() else { return Err(usage("janus employee bind 后面写数字员工的 id")) };
+        let [named] = line.words.as_slice() else {
+            return Err(usage("janus employee bind 后面写数字员工的 id 或名字"));
+        };
         if line.has("--lead") && line.has("--no-lead") {
             return Err(usage("--lead 和 --no-lead 只能用一个"));
         }
@@ -532,13 +534,21 @@ impl Janus {
             "agent": line.one("--agent"), "model": line.one("--model"), "effort": line.one("--effort"),
             "permission": line.one("--permission"), "controls": controls, "lead": lead,
         });
-        self.send("POST", &format!("/api/employees/{id}/bind"), &body).await?;
+        // A name may hold anything a path may not.
+        let mut path = reqwest::Url::parse(&self.base).context("Janus 的地址不对")?;
+        path.path_segments_mut().map_err(|()| anyhow::anyhow!("Janus 的地址不对"))?.extend([
+            "api",
+            "employees",
+            named,
+            "bind",
+        ]);
+        let bound = self.send("POST", path.path(), &body).await?;
         let status = self.status().await?;
         let shown = status["employees"]
             .as_array()
             .into_iter()
             .flatten()
-            .find(|employee| employee["id"] == id.as_str())
+            .find(|employee| employee["id"] == bound["id"])
             .cloned();
         Ok((pretty(&shown.unwrap_or(Value::Null)), 0))
     }

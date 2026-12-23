@@ -85,7 +85,7 @@ impl Runs {
         let project = self.library.project(snapshot.project_id().context("临时对话不能拉人")?)?;
         let team = self.library.checked_team(team)?;
         let folder = self.project_dir(&project)?;
-        let members = self.sessions.startable_members(&team)?;
+        let members = self.sessions.startable_members(&team, snapshot.language)?;
         let (lead, with) = (members.first().context("no lead")?, snapshot.members().first().context("no member")?);
         let from = FromChat {
             was: with.name.clone(),

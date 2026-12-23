@@ -6,6 +6,7 @@ use super::Wake;
 use crate::Solos;
 use anyhow::{Context, Result, bail};
 use janus_agents::Agent;
+use janus_base::lang::Lang;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::history::store::EmployeeHistoryDb;
@@ -46,7 +47,8 @@ impl Solos {
     /// someone else's, or one that hands what it finds to another kind of who. The wake is the
     /// caller's.
     async fn open_anew(self: &Arc<Self>, was: &LoopDef, def: &LoopDef) -> Result<()> {
-        let watcher = self.library.person(&def.by)?;
+        // Called as the session, which goes on in the language it was made in, calls everyone.
+        let watcher = self.library.person_in(&def.by, self.k.run_lang(&def.solo))?;
         let member = (def.by != was.by).then(|| self.single_member(&watcher)).transpose()?;
         if !self.finish_loop_session(def).await {
             bail!("值班的会话没有结束，稍后再改");
@@ -78,7 +80,7 @@ impl Solos {
     /// refused when it opens, not gone on with as it was.
     pub(super) fn watcher_outdated(&self, def: &LoopDef) -> Result<bool> {
         let row = self.k.db.record(&def.solo)?.context("值班的会话不存在")?;
-        Ok(self.watcher_now(def, &stored_watcher(&row)?).map_or(true, |now| now.is_some_and(|n| n.what != What::Same)))
+        Ok(self.watcher_now(def, &row).map_or(true, |now| now.is_some_and(|n| n.what != What::Same)))
     }
 
     /// The session of Loop `def`, `row`'s, is about to open: with the one who watches as they are set
@@ -87,8 +89,7 @@ impl Solos {
     /// changes who watches and not the session: it changes here too.
     // @project-doc docs/domains/20261121-loops.md#watcher_settings
     pub(super) fn follow_watcher(&self, def: &LoopDef, row: &mut RecordRow) -> Result<()> {
-        let was = stored_watcher(row)?;
-        let Some(Now { member, what }) = self.watcher_now(def, &was)? else { return Ok(()) };
+        let Some(Now { member, what }) = self.watcher_now(def, row)? else { return Ok(()) };
         let name = member.name.clone();
         let profile = member.kind.profile();
         let takes_up = |s: &WatcherSetting| match s {
@@ -127,14 +128,15 @@ impl Solos {
         self.keep_watcher(row, member)
     }
 
-    /// Who watches Loop `def` now, when that is not `was`, whom its session was set up with, any
+    /// Who watches Loop `def` now, when that is not whom its session, `row`'s, was set up with, any
     /// more; None when nothing about how they work, or in the library, changed since. Compared with the digital employee
-    /// as `was` was made from it, not with `was` itself: an Agent out of quota put `was` on its
+    /// as the one set up was made from it, not with that one itself: an Agent out of quota put it on its
     /// stand-in, which the person did not set and which stays until they change something.
-    fn watcher_now(&self, def: &LoopDef, was: &Member) -> Result<Option<Now>> {
+    fn watcher_now(&self, def: &LoopDef, row: &RecordRow) -> Result<Option<Now>> {
+        let (was, lang) = (stored_watcher(row)?, Lang::of_snapshot(&row.snapshot));
         let (same_one, person) = match &def.by {
             // One archived since goes on watching.
-            One::Employee(id) => (was.employee == *id, self.library.employee(id)?),
+            One::Employee(id) => (was.employee == *id, self.library.employee_in(id, lang)?),
             One::Agent(id) => (
                 was.employee.is_empty() && was.own_agent.as_ref().is_none_or(|a| a == id),
                 self.library.person(&def.by)?,
@@ -164,7 +166,7 @@ impl Solos {
                 None => member,
             }
         };
-        let what = match self.changed(was, &member) {
+        let what = match self.changed(&was, &member) {
             _ if !same_one => What::SomeoneElse,
             changed if changed.is_empty() => What::Same,
             changed => What::Changed(changed),

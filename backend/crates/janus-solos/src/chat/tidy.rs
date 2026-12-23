@@ -34,7 +34,7 @@ impl Solos {
     /// recruiter, or, when they archived or never bound it, someone else who may propose digital
     /// employees. Its id.
     pub fn ask_tidy(self: &Arc<Self>) -> Result<String> {
-        let mut who: Vec<Employee> = self.library.employees_at_work()?;
+        let mut who: Vec<Employee> = self.library.employees_at_work(self.k.language())?;
         who.retain(|e| e.propose_employees && !e.agent.is_empty());
         let at = who.iter().position(|e| e.id == RECRUITER).unwrap_or(0);
         if who.is_empty() {

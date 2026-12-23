@@ -9,6 +9,8 @@ import JanusBase
 package struct Employee: Hashable, Identifiable {
     package let id: String
     package let name: String
+    /// Its name in the other language, for a default one the person gave no name; nil for everyone else.
+    let otherName: String?
     /// What it is responsible for.
     package let duty: String
     /// The group it is listed under; empty for none.
@@ -39,6 +41,7 @@ package struct Employee: Hashable, Identifiable {
         json = j
         id = j["id"].str
         name = j["name"].str
+        otherName = j["otherName"].string
         duty = j["duty"].str
         group = j["group"].str
         prompt = j["prompt"].str
@@ -52,6 +55,11 @@ package struct Employee: Hashable, Identifiable {
 
     /// Its face.
     package var person: Person { Person(id: id, name: name, color: color, picture: !avatar.isEmpty) }
+    /// Whether searching for `words` finds it: by its name, in either language, or its duty.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_names
+    package func found(by words: String) -> Bool {
+        [name, otherName ?? "", duty].contains { $0.localizedCaseInsensitiveContains(words) }
+    }
     /// Out of use: in no picker, kept with its history, and can come back.
     package var archived: Bool { json["archived"].truthy }
     /// The presets it is in, by id and name.

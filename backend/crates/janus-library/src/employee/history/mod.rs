@@ -62,7 +62,7 @@ impl VersionField {
     /// Whether `a` and `b` differ in this field.
     fn differs(self, a: &Employee, b: &Employee) -> bool {
         match self {
-            VersionField::Name => a.name != b.name,
+            VersionField::Name => (&a.name, a.default_name) != (&b.name, b.default_name),
             VersionField::Duty => a.duty != b.duty,
             VersionField::Group => a.group != b.group,
             VersionField::Lead => a.lead != b.lead,
@@ -94,7 +94,7 @@ impl Library {
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
     pub fn employee_history(&self, id: &str, lang: Lang) -> Result<Value> {
         self.employee(id)?;
-        let revisions = self.k.db.employee_revisions(id)?;
+        let revisions = self.revisions(id, lang)?;
         let versions: Vec<Value> = revisions
             .iter()
             .enumerate()
@@ -109,7 +109,7 @@ impl Library {
     /// such version.
     pub fn employee_revision(&self, id: &str, version: i64, lang: Lang) -> Result<Option<Value>> {
         self.employee(id)?;
-        let revisions = self.k.db.employee_revisions(id)?;
+        let revisions = self.revisions(id, lang)?;
         let Some(i) = revisions.iter().position(|r| r.version == version) else { return Ok(None) };
         let (r, before) = (&revisions[i], i.checked_sub(1).map(|p| &revisions[p]));
         let mut v = self.version_line(r, before, i + 1 == revisions.len(), lang);
@@ -137,7 +137,8 @@ impl Library {
     /// since leaves it unbound, as deleting the Agent did. `None` when there is no such version.
     pub fn restore_employee(&self, id: &str, version: i64) -> Result<Option<Employee>> {
         self.employee(id)?;
-        let Some(r) = self.k.db.employee_revisions(id)?.into_iter().find(|r| r.version == version) else {
+        let lang = self.k.language();
+        let Some(r) = self.revisions(id, lang)?.into_iter().find(|r| r.version == version) else {
             return Ok(None);
         };
         let mut input = EmployeeInput::from(&r.employee);
@@ -151,9 +152,15 @@ impl Library {
             };
         }
         let _one_at_a_time = self.placing();
-        let employee = self.employee_of(&input)?;
+        let employee = Employee { default_name: r.employee.default_name, ..self.employee_of(&input, lang)? };
         self.put_employee(&employee, &Edit::by(Editor::Restore { version }))?;
         Ok(Some(employee))
+    }
+
+    /// Digital employee `id`'s versions, the oldest first, each called as `lang` called it then.
+    fn revisions(&self, id: &str, lang: Lang) -> Result<Vec<Revision>> {
+        let revisions = self.k.db.employee_revisions(id)?.into_iter();
+        Ok(revisions.map(|r| Revision { employee: self.called(r.employee, lang), ..r }).collect())
     }
 
     /// Chat `id`'s title as its list shows it, `None` once it is deleted: the history names the

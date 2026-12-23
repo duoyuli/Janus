@@ -218,7 +218,7 @@ fn a_digital_employee_leads_before_an_agent_itself() {
         json!({ "id": "was", "agent": "cx", "lead": true, "archivedAt": 1 }),
     ]
     .into_iter()
-    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default() })
+    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default(), other_name: None })
     .collect();
     let out = setup(agents, employees, |_| (Usage::default(), None), vec![], vec![], |_| String::new(), Zh);
     assert_eq!(out["leads"], json!([{ "employee": "pm" }, { "agent": "cx" }]));
@@ -237,7 +237,7 @@ fn those_most_at_work_come_first() {
         json!({ "id": "newer", "agent": "cx" }),
     ]
     .into_iter()
-    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default() })
+    .map(|e| EmployeeView { employee: laid_over(e), seed_updates: Default::default(), other_name: None })
     .collect();
     let use_of = |e: &Employee| {
         let runs30 = match e.id.as_str() {

@@ -229,3 +229,45 @@ fn a_taken_id_leaves_the_product_manager_where_it_was() {
         assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     }
 }
+
+/// Version 144: a default nobody named goes by its default's name in either language, in the
+/// versions called so too; one the person named, and one of their own, do not.
+#[test]
+fn defaults_nobody_named_go_by_their_names() {
+    let path = old_database("default-names");
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 143);
+    for table in ["configs", "employee_revisions"] {
+        conn.execute(&format!("UPDATE {table} SET data = json_remove(data, '$.defaultName')"), []).unwrap();
+    }
+    conn.execute(
+        "UPDATE configs SET data = json_set(data, '$.name', '我的质量') WHERE kind = 'employee' AND id = 'lei-jun'",
+        [],
+    )
+    .unwrap();
+    let own = janus_library::testkit::test_employee("own", json!({ "name": "张一鸣" }));
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('employee', 'own', ?1, 0)",
+        [own.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let marked = |id: &str| config(&conn, "employee", id)["defaultName"] == true;
+    let default = ["zhang-yiming", "li-yanhong", NOW, "qiu-bojun", "friend", "recruiter"];
+    assert!(default.iter().all(|id| marked(id)), "still called what they came as");
+    assert!(!marked("lei-jun") && !marked("own"));
+    let versions: Vec<String> = conn
+        .prepare("SELECT employee_id FROM employee_revisions WHERE data ->> '$.defaultName' ORDER BY employee_id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .flatten()
+        .collect();
+    let mut all = [&default[..], &["lei-jun"]].concat();
+    all.sort();
+    assert_eq!(versions, all, "each first version, called by the default's name then");
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

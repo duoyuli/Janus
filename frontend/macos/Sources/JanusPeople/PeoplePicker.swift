@@ -74,7 +74,7 @@ package struct PeopleList: View {
     private func found(_ people: [One]) -> [One] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return people.filter { one in
-            (!leads || store.canLead(one)) && (q.isEmpty || store.person(one).name.localizedCaseInsensitiveContains(q) || store.duty(one).localizedCaseInsensitiveContains(q))
+            (!leads || store.canLead(one)) && (q.isEmpty || store.found(one, by: q))
         }
     }
 

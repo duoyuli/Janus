@@ -1192,6 +1192,28 @@ fn app_holds_only_the_parts_service_objects() {
     assert!(found.is_empty(), "keep a part's state in its service object; App holds Arcs:\n{}", found.join("\n"));
 }
 
+/// The record of a digital employee keeps a default one's Chinese name; the library says what it is
+/// called in the language it is read in, so everyone else reads employees there.
+// @project-doc docs/domains/20261031-agents_and_employees.md#employee_names
+#[test]
+fn employees_are_read_through_the_library() {
+    let mut hits = vec![];
+    for path in service_sources() {
+        let name = rel(&path);
+        // The page of a record reads whose picture to show, and no name.
+        if name.contains("crates/janus-library/") || name.ends_with("janus-view/src/pages.rs") {
+            continue;
+        }
+        let text = production(&path, &std::fs::read_to_string(&path).unwrap());
+        hits.extend(
+            text.lines()
+                .filter(|l| l.contains("::<Employee>(") || l.contains("employee::Employee>("))
+                .map(|l| format!("{name}: {}", l.trim())),
+        );
+    }
+    assert!(hits.is_empty(), "read digital employees through `Library`, which names them:\n{}", hits.join("\n"));
+}
+
 /// What Janus does differently for each kind of agent is written in that kind's profile and
 /// driver (`agents/kinds/`, docs/decisions/20261211-agent_profiles.md): the service elsewhere asks
 /// `kind.profile()` or `kind.driver()` and names no kind (`AgentKind::Codex`). `AgentKind::profile`

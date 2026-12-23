@@ -75,7 +75,7 @@ impl Solos {
         lang: Lang,
     ) -> Result<String> {
         let solos = self.me.upgrade().context("Janus is stopping")?;
-        let name = self.library.person(one)?.name;
+        let name = self.library.person_in(one, lang)?.name;
         let id = janus_base::util::new_id("r");
         let origin = RecordOrigin::Loop {
             loop_id: def.id.clone(),

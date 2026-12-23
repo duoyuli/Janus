@@ -11,7 +11,7 @@ HAN = re.compile(r"[\u4e00-\u9fff]")
 
 @scenario("language", own=True)
 def language(ctx, c):
-    """注入的语言跟随应用：英文界面的应用连上服务后，服务端记下英文；之后的任务里，负责人说明、协作者约定、看板工具的说明都是英文"""
+    """注入的语言跟随应用：英文界面的应用连上服务后，服务端记下英文；之后的任务里，负责人说明、协作者约定、看板工具的说明都是英文；默认数字员工显示英文名，换回中文显示中文名，在英文里只改职责不算改名"""
     with ctx.private("language", settings={"janus.language": "en"}) as ctx:
         if ctx.app:
             wait(lambda: ctx.api("GET", "/api/language")["language"] == "en", "应用把界面语言告诉服务端", 60)
@@ -44,3 +44,20 @@ def language(ctx, c):
           "协作者约定是英文，不列工具")
         first = run.has("attempt.started", subtask="T1")[0]["data"]["prompt"]
         c("Your subtask T1:" in first and "Acceptance criteria:" in first, "协作者的任务提示是英文")
+
+        # The default digital employees go by their English names; only another name is the person's.
+        def named(lang):
+            return {e["id"]: e["name"] for e in ctx.api("GET", f"/api/setup?lang={lang}")["employees"]}
+        defaults = {"zhang-yiming": ("张一鸣", "Yiming"), "li-yanhong": ("李彦宏", "Robin"), "ma-huateng": ("马化腾", "Pony"),
+                    "qiu-bojun": ("求伯君", "Bojun"), "lei-jun": ("雷军", "Junzi"), "friend": ("老友", "Old Friend"),
+                    "recruiter": ("招聘顾问", "Recruiter")}
+        def goes(zh, en):
+            return all((zh[i], en[i]) == pair for i, pair in defaults.items())
+        c(goes(named("zh"), named("en")), f"默认数字员工在两种语言里各有名字（{named('en')}）")
+        seen = next(e for e in ctx.api("GET", "/api/setup?lang=en")["employees"] if e["id"] == "zhang-yiming")
+        ctx.api("POST", "/api/setup/employees?lang=en", dict(seen, duty="Leads the team"))
+        c(goes(named("zh"), named("en")), "在英文里只改职责，中文里仍是中文名")
+        ctx.api("POST", "/api/setup/employees?lang=en", dict(seen, name="Boss"))
+        c((named("zh")["zhang-yiming"], named("en")["zhang-yiming"]) == ("Boss", "Boss"), "起了名字以后，两种语言都是这个名字")
+        if ctx.app:
+            ctx.app.do("open settings:employees", "shot settings-employees-en")

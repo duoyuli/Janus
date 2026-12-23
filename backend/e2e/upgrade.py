@@ -738,7 +738,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # much it is used and what keeps it from being deleted, and writes its lines. `archived` came with projects: nobody is.
         changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "unavailable", "permLabel",
                    "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets",
-                   "spare", "inUse", "archived")
+                   "spare", "inUse", "archived", "otherName")
         differ = {k: (b.get(k), t.get(k)) for k in {**b, **t} if k not in changed and b.get(k) != t.get(k)}
         check(not differ, f"自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变{differ or ''}")
         check("resources" not in t and t.get("avatar") and t.get("archived") is False, "数字员工不再带选的资源，分到一张默认头像，没有归档")

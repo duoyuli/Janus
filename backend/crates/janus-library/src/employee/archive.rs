@@ -9,6 +9,7 @@ use crate::employee::Employee;
 use crate::preset::used_in;
 use crate::project::Project;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
 use janus_base::util::now_ms;
 use janus_model::who::One;
 use janus_store::{ConfigKind, Db};
@@ -21,23 +22,24 @@ impl Employee {
 }
 
 impl Library {
-    /// The digital employees people are picked from: those not archived.
-    pub fn employees_at_work(&self) -> Result<Vec<Employee>> {
-        Ok(self.k.db.list::<Employee>()?.into_iter().filter(|e| !e.archived()).collect())
+    /// The digital employees people are picked from: those not archived, as
+    /// `lang` calls them.
+    pub fn employees_at_work(&self, lang: Lang) -> Result<Vec<Employee>> {
+        Ok(self.everyone(lang)?.into_iter().filter(|e| !e.archived()).collect())
     }
 
     /// Archive digital employee `id`, unless a preset or a project still has it: the person puts
     /// someone else there first. One archived already stays as it is.
     // @project-doc docs/domains/20261031-agents_and_employees.md#archived_employees
     pub fn archive_employee(&self, id: &str) -> Result<Employee> {
-        self.set_archived(id, |db, tx, now| archive_in(db, tx, id, now))
+        self.set_archived(id, |tx, lang, now| self.archive_within(tx, id, lang, now))
     }
 
     /// Bring digital employee `id` back as it was when it was archived.
     pub fn unarchive_employee(&self, id: &str) -> Result<Employee> {
-        self.set_archived(id, |db, tx, now| {
-            let employee = Employee { archived_at: None, ..employee_in(tx, id)? };
-            put_in(db, tx, &employee, now)?;
+        self.set_archived(id, |tx, lang, now| {
+            let employee = Employee { archived_at: None, ..self.employee_within(tx, id, lang)? };
+            self.put_within(tx, &employee, now)?;
             Ok(employee)
         })
     }
@@ -45,45 +47,55 @@ impl Library {
     fn set_archived(
         &self,
         id: &str,
-        change: impl FnOnce(&Db, &Transaction<'_>, i64) -> Result<Employee>,
+        change: impl FnOnce(&Transaction<'_>, Lang, i64) -> Result<Employee>,
     ) -> Result<Employee> {
         self.employee(id)?;
+        let lang = self.k.language();
         let employee = {
             let _one_at_a_time = self.placing();
             let mut conn = self.k.db.conn();
             let tx = conn.transaction()?;
-            let employee = change(&self.k.db, &tx, now_ms())?;
+            let employee = change(&tx, lang, now_ms())?;
             tx.commit()?;
             employee
         };
         let _ = self.k.changes.send(janus_kernel::Change::Employees);
         Ok(employee)
     }
-}
 
-/// Archive digital employee `id` in `tx` (`Library::archive_employee`), checked against the presets,
-/// projects, those being cloned with them, and Loops as `tx` has them.
-pub(crate) fn archive_in(db: &Db, tx: &Transaction<'_>, id: &str, now: i64) -> Result<Employee> {
-    let mut employee = employee_in(tx, id)?;
-    let one = One::Employee(id.to_string());
-    let mut projects = Db::list_in::<Project>(tx)?;
-    projects.extend(going_in(tx)?.into_iter().map(|c| c.project));
-    if let Some(why) = used_in(&one, &Db::list_in(tx)?, &projects, &Db::list_in(tx)?) {
-        bail!("「{}」不能归档：{why}", employee.name);
+    /// Archive digital employee `id` in `tx` (`archive_employee`), checked against the presets,
+    /// projects, those being cloned with them, and Loops as `tx` has them.
+    pub(crate) fn archive_within(&self, tx: &Transaction<'_>, id: &str, lang: Lang, now: i64) -> Result<Employee> {
+        let mut employee = self.employee_within(tx, id, lang)?;
+        let one = One::Employee(id.to_string());
+        let mut projects = Db::list_in::<Project>(tx)?;
+        projects.extend(going_in(tx)?.into_iter().map(|c| c.project));
+        if let Some(why) = used_in(&one, &Db::list_in(tx)?, &projects, &Db::list_in(tx)?) {
+            bail!("「{}」不能归档：{why}", employee.name);
+        }
+        if !employee.archived() {
+            employee.archived_at = Some(now);
+            self.put_within(tx, &employee, now)?;
+        }
+        Ok(employee)
     }
-    if !employee.archived() {
-        employee.archived_at = Some(now);
-        put_in(db, tx, &employee, now)?;
+
+    /// `everyone` as `tx` has them.
+    pub(crate) fn everyone_within(&self, tx: &Transaction<'_>, lang: Lang) -> Result<Vec<Employee>> {
+        Ok(Db::list_in::<Employee>(tx)?.into_iter().map(|e| self.called(e, lang)).collect())
     }
-    Ok(employee)
-}
 
-pub(crate) fn employee_in(tx: &Transaction<'_>, id: &str) -> Result<Employee> {
-    Db::list_in::<Employee>(tx)?.into_iter().find(|e| e.id == id).with_context(|| format!("数字员工 {id} 不存在"))
-}
+    /// `employee_in` as `tx` has it.
+    pub(crate) fn employee_within(&self, tx: &Transaction<'_>, id: &str, lang: Lang) -> Result<Employee> {
+        let everyone = self.everyone_within(tx, lang)?;
+        everyone.into_iter().find(|e| e.id == id).with_context(|| format!("数字员工 {id} 不存在"))
+    }
 
-pub(crate) fn put_in(db: &Db, tx: &Transaction<'_>, employee: &Employee, now: i64) -> Result<()> {
-    db.put_config_in(tx, ConfigKind::Employee, &employee.id, &serde_json::to_value(employee)?, now)
+    /// Write `employee`'s record in `tx`, with no version of its own.
+    pub(crate) fn put_within(&self, tx: &Transaction<'_>, employee: &Employee, now: i64) -> Result<()> {
+        let kept = serde_json::to_value(self.as_kept(employee))?;
+        self.k.db.put_config_in(tx, ConfigKind::Employee, &employee.id, &kept, now)
+    }
 }
 
 #[cfg(test)]
@@ -91,7 +103,6 @@ mod tests {
     use super::*;
     use crate::employee::history::store::EmployeeHistoryDb;
     use crate::testkit::{library, people};
-    use janus_base::lang::Lang;
     use janus_base::testkit::input;
     use janus_model::who::Who;
     use serde_json::json;
@@ -142,7 +153,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(200));
             let mut conn = app.k.db.conn();
             let tx = conn.transaction().unwrap();
-            archive_in(&app.k.db, &tx, "dev", 1).unwrap();
+            app.archive_within(&tx, "dev", Lang::Zh, 1).unwrap();
             tx.commit().unwrap();
             drop(conn);
             drop(archiving);
