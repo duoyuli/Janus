@@ -163,6 +163,12 @@ fn a_pending_subtask_with_its_dependencies_done_is_queued() {
     log.add(ev("run.interrupted"));
     assert_eq!(pill(&log, Lang::Zh, "T3"), (s("等你继续"), Tone::Gray), "an interrupted run starts nothing");
     assert_eq!(pill(&log, Lang::En, "T3"), (s("Waiting for you to resume"), Tone::Gray));
+    // Interrupted while the person had it paused, it still reads as the pause they made.
+    log.add(ev("run.interrupted").data(json!({ "after": "paused" })));
+    assert_eq!(pill(&log, Lang::Zh, "T3"), (s("已暂停"), Tone::Gray));
+    let v = log.view_in(Lang::Zh, false, &snapshot());
+    assert_eq!(v.capsule.text, "已暂停");
+    assert!(v.resume_note.unwrap().starts_with("你暂停了这个任务"));
 }
 
 /// The subtask whose retry broke off again waits for the attempt Janus paused the run for: it

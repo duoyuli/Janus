@@ -639,6 +639,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
                 Some(LeadRest::Collaborators(_)) => {
                     l.pick("托管中 · 在等协作者", "Autopilot · Waiting for collaborators")
                 }
+                Some(LeadRest::Paused(_)) => l.pick("托管中 · 任务已暂停", "Autopilot · The run is paused"),
                 Some(LeadRest::Report) => l.pick("托管中 · 正在准备交付", "Autopilot · Preparing the delivery"),
                 Some(LeadRest::Person(_)) => l.pick("等你继续", "Waiting for you to resume"),
                 None => l.pick("托管中 · Agent 自主推进", "Autopilot · Agent driving"),

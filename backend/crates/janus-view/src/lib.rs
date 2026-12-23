@@ -253,8 +253,8 @@ impl Fold {
         let read_only = !live && status == Some(RecordStatus::Cancelled);
         let resume_note = match status {
             _ if replaying => None,
-            Some(RecordStatus::Interrupted) => Some(words.resume_note(true)),
-            Some(RecordStatus::Failed) => Some(words.resume_note(false)),
+            Some(RecordStatus::Interrupted) => Some(words.resume_note(true, self.state.run.stopped_paused)),
+            Some(RecordStatus::Failed) => Some(words.resume_note(false, false)),
             _ => None,
         };
         // Janus paused the run itself: why, above the run card, with 「继续」.

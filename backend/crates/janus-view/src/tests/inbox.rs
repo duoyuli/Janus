@@ -40,7 +40,7 @@ fn entries(log: &Log, status: RecordStatus) -> Vec<InboxEntry> {
 
 fn entries_in(log: &Log, status: RecordStatus, lang: Lang) -> Vec<InboxEntry> {
     let r = row("r1", RecordKind::Goal, status);
-    let c = Candidate { row: &r, project_name: "商城".into(), why: String::new() };
+    let c = Candidate { row: &r, project_name: "商城".into(), stopped: None };
     // What the service reads for the inbox: the person's items only, not the whole view.
     let words = Words::of(lang, &snapshot(), jiff::tz::TimeZone::system());
     let asks = fold(&log.events).asks(true, &words);
@@ -57,7 +57,7 @@ fn entries_in(log: &Log, status: RecordStatus, lang: Lang) -> Vec<InboxEntry> {
 /// What a run's record alone asks.
 fn row_entries(id: &str, kind: RecordKind, status: RecordStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
-    let c = Candidate { row: &r, project_name: "W".into(), why: String::new() };
+    let c = Candidate { row: &r, project_name: "W".into(), stopped: None };
     inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()))
 }
 
@@ -300,15 +300,35 @@ fn a_consolidation_asks_to_be_looked_at() {
 #[test]
 fn a_stopped_run_says_why() {
     let r = row("r7", RecordKind::Goal, RecordStatus::Failed);
-    let c = Candidate { row: &r, project_name: "W".into(), why: "任务失败：Agent 进程退出".into() };
+    let failed = ev("run.failed").text("任务失败：Agent 进程退出").data(json!({ "error": "Agent 进程退出" })).0;
+    let why = janus_model::record::said::said(&failed, Lang::Zh);
+    assert!(why.contains("Agent 进程退出"));
+    let c = Candidate { row: &r, project_name: "W".into(), stopped: Some(failed) };
     let e = inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()));
-    assert_eq!((e[0].kind.as_str(), e[0].text.as_str()), ("failed", "任务失败：Agent 进程退出"));
-    assert_eq!(Alert::of(&e[0]).body, "上线支付页 · 任务失败：Agent 进程退出", "the notification says why too");
+    assert_eq!((e[0].kind.as_str(), e[0].text.as_str()), ("failed", why.as_str()));
+    assert_eq!(Alert::of(&e[0]).body, format!("上线支付页 · {why}"), "the notification says why too");
     let interrupted = ev("run.interrupted").text("编排器重启……").data(json!({ "after": "paused" })).0;
     assert_eq!(
         janus_model::record::said::said(&interrupted, Lang::En),
         "Janus restarted and closed the agent sessions at work. You paused it before the restart; it waits for you to resume it"
     );
+}
+
+/// A run a restart interrupted while the person had it paused asks nothing: the pause is theirs.
+/// Interrupted for any other reason, it does.
+#[test]
+fn a_run_interrupted_while_the_person_paused_it_asks_nothing() {
+    let r = row("r8", RecordKind::Goal, RecordStatus::Interrupted);
+    let after = |after: &str| {
+        let e = ev("run.interrupted").text("编排器重启……").data(json!({ "after": after })).0;
+        let c = Candidate { row: &r, project_name: "W".into(), stopped: Some(e) };
+        let entries = inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()));
+        entries.iter().map(|e| e.kind.as_str().to_string()).collect::<Vec<_>>()
+    };
+    assert!(after("paused").is_empty());
+    for why in ["janus_paused", "no_progress", "person"] {
+        assert_eq!(after(why), ["interrupted"], "{why}");
+    }
 }
 
 /// A queued run is read for what it asks: nothing until it has waited long, then the wait, which

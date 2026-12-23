@@ -58,8 +58,6 @@ janus_base::wire_enum! {
 pub enum LeadStop {
     /// They took its session over, and it waits for their word.
     Held,
-    /// They paused the run, and nothing is at work any more.
-    Paused,
     /// Nobody is at work and nothing starts by itself.
     Idle,
 }

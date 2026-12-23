@@ -21,9 +21,10 @@ use janus_kernel::records::RecordsDb;
 use janus_kernel::told::{Happened, Listener};
 use janus_kernel::{Change, Kernel};
 use janus_library::Library;
-use janus_model::record::LogOwner;
+use janus_model::record::events::EventKind;
 use janus_model::record::facts::OpFacts;
-use janus_model::record::status::RecordStatus;
+use janus_model::record::status::{AfterRestart, RecordStatus};
+use janus_model::record::{LogOwner, RecordKind};
 use janus_ports::{GoalRuns, Holds, KeptMemories, RecordViews, SoloStarts};
 use janus_session::Sessions;
 use std::sync::Arc;
@@ -155,8 +156,22 @@ impl Holding {
     pub fn row_label(&self, row: &RecordRow, lang: Lang) -> Pill {
         match row.status == RecordStatus::Delivered && self.delivery_left_unfinished(&row.id) {
             true => janus_session::label::delivered_unfinished(lang),
-            false => janus_session::label::row_label(row, self.goals.paused(&row.id), lang),
+            false => janus_session::label::row_label(row, self.goals.paused(&row.id) || self.stopped_paused(row), lang),
         }
+    }
+
+    /// Whether a restart interrupted goal `row` while the person had it paused
+    /// (`AfterRestart::keeps_pause`). Unreadable, it did not.
+    fn stopped_paused(&self, row: &RecordRow) -> bool {
+        row.kind == RecordKind::Goal
+            && row.status == RecordStatus::Interrupted
+            && janus_base::config::logged(
+                self.k.db.last_event_of(&row.id, &[EventKind::RunInterrupted]),
+                "reading how a run was interrupted",
+            )
+            .flatten()
+            .and_then(|e| e.data)
+            .is_some_and(|d| AfterRestart::keeps_pause(&d))
     }
 
     /// Whether run `run_id`'s latest delivery left work unfinished or its result held off the

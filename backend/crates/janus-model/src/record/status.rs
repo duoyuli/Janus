@@ -166,6 +166,12 @@ impl AfterRestart {
         d["after"].as_str().and_then(AfterRestart::parse)
     }
 
+    /// Whether `run.interrupted` with data `d` found the run paused by the person: it stays the
+    /// pause they made, and asks nothing of them.
+    pub fn keeps_pause(d: &serde_json::Value) -> bool {
+        AfterRestart::of(d) == Some(AfterRestart::Paused)
+    }
+
     /// The sessions Janus had paused the run for, from a `run.interrupted` event's data
     /// (`causes`), in `lang`: 「T1：…；负责人：…」.
     pub fn causes(d: &serde_json::Value, lang: Lang) -> String {

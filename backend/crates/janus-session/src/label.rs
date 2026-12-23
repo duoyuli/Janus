@@ -20,8 +20,8 @@ pub fn pending(n: usize, l: Lang) -> Pill {
 }
 
 /// A run's state as its row in the lists shows it: a chat is in session or ended; a queued run
-/// says where it is in the queue; a run at work that is `paused` (goal runs' memory) says so, as
-/// its run card does (D1).
+/// says where it is in the queue; a run at work that is `paused` (goal runs' memory), or was when a
+/// restart interrupted it, says so, as its run card does (D1).
 pub fn row_label(row: &RecordRow, paused: bool, lang: Lang) -> Pill {
     let l = lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };
@@ -32,7 +32,7 @@ pub fn row_label(row: &RecordRow, paused: bool, lang: Lang) -> Pill {
             pill(l.pick("已结束", "Ended"), Tone::Gray)
         };
     }
-    if paused && row.status.holds_pause() {
+    if paused && (row.status.holds_pause() || row.status == RecordStatus::Interrupted) {
         return pill(l.pick("已暂停", "Paused"), Tone::Gray);
     }
     match row.status {

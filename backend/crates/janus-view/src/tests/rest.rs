@@ -37,7 +37,7 @@ fn inbox_in(log: &Log, lang: Lang) -> Vec<InboxEntry> {
         queue_position: None,
         title: String::new(),
     };
-    let c = Candidate { row: &row, project_name: "BigA".into(), why: String::new() };
+    let c = Candidate { row: &row, project_name: "BigA".into(), stopped: None };
     inbox_entries(&c, Some(&fold(&log.events).asks(true, &words(lang))), &words(lang))
 }
 
@@ -316,23 +316,70 @@ fn a_pause_of_januss_and_quota_ask_once() {
     assert_eq!(kinds, ["run_paused"]);
 }
 
-/// The person paused the run: what is at work goes on, and once it is done the rest waits for them.
+/// The person paused the run: that is their own decision, so nothing asks for it, also once
+/// nobody is at work any more. The run says it is paused and can be resumed.
 #[test]
-fn a_paused_run_asks_once_nothing_is_at_work() {
+fn a_run_the_person_paused_asks_nothing() {
     let mut log = waiting_on_two();
     hands_out(&mut log, &[("T8", "m1"), ("T9", "m2")]);
     over(&mut log, "turn_over");
     log.add(ev("run.paused").actor("user"));
-    assert_eq!(asks(&log), [], "T6 and T7 go on");
+    assert_eq!(asks(&log), []);
+    assert_eq!(lead(&log).1, "这一轮已结束，在等协作者：T6、T7、T8、T9", "T6 and T7 go on");
     done(&mut log, "T6");
     done(&mut log, "T7");
-    let e = inbox(&log);
-    assert_eq!(e.len(), 1);
-    assert_eq!((e[0].label.as_str(), e[0].title.as_str()), ("等你继续", "任务暂停着，还有 2 个子任务没做：T8、T9"));
-    assert!(e[0].text.contains("继续") && e[0].can_wait, "{e:?}");
-    assert_eq!(view(&log).cards[0].title, e[0].title, "the run page says the same");
+    assert_eq!(asks(&log), []);
+    assert!(inbox(&log).is_empty(), "{:?}", inbox(&log));
+    let v = view(&log);
+    assert!(v.cards.is_empty() && v.board.pending.is_empty());
+    assert_eq!(v.capsule.text, "已暂停");
+    assert_eq!(lead(&log), ("摸鱼中".into(), "这一轮已结束，任务暂停着，继续后接着做：T8、T9".into()));
+    assert_eq!(v.sessions["member:lead"].mode.state, "托管中 · 任务已暂停");
     log.add(ev("run.resumed").actor("user"));
     assert_eq!(asks(&log), []);
+    assert_eq!(lead(&log).1, "这一轮已结束，在等协作者：T8、T9");
+}
+
+/// Nor does a lead that stopped with nothing left on the board, until the run is resumed.
+#[test]
+fn a_lead_that_stopped_in_a_paused_run_asks_once_resumed() {
+    let mut log = started();
+    log.add(ev("run.paused").actor("user"));
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input" })));
+    assert_eq!(asks(&log), []);
+    assert_eq!(lead(&log).1, "这一轮已结束，任务暂停着");
+    log.add(ev("run.resumed").actor("user"));
+    assert_eq!(asks(&log), [(PendingKind::Session, None)]);
+}
+
+/// What needs the person in a run they paused still asks: a question, an approval, and a session
+/// they hold, the lead's and a subtask's.
+#[test]
+fn a_paused_run_still_passes_on_what_agents_ask() {
+    let mut log = waiting_on_two();
+    log.add(ev("run.paused").actor("user"));
+    log.add(ev("approval.requested").actor("m1").subtask("T6").data(json!({ "key": "a-1", "command": "npm publish" })));
+    log.add(
+        ev("question.escalated").actor("lead").data(json!({ "key": "q-1", "question": "看几年？", "options": [] })),
+    );
+    log.add(ev("session.taken_over").actor("user").to("m2").subtask("T7"));
+    log.add(
+        ev("member.status")
+            .actor("m2")
+            .subtask("T7")
+            .data(json!({ "status": "waiting_for_input", "note": "turn_over_taken_over" })),
+    );
+    woken(&mut log);
+    log.add(ev("session.taken_over").actor("user").to("lead"));
+    over(&mut log, "turn_over_taken_over");
+    let expected = [
+        (PendingKind::Approval, Some("T6".to_string())),
+        (PendingKind::Question, None),
+        (PendingKind::Session, Some("T7".to_string())),
+        (PendingKind::Session, None),
+    ];
+    assert_eq!(asks(&log), expected);
+    assert_eq!(inbox(&log).len(), 4);
 }
 
 /// The lead stopped and nothing goes on by itself: the item says where the run stands and what

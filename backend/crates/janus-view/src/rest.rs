@@ -1,6 +1,7 @@
 //! Where the lead stands once its turn is over: it waits for its collaborators, Janus goes on by
-//! itself (a critique, the delivery, the lead's next turn), or nothing goes on until the person
-//! acts. Only the last asks for them, and it says where the run stopped and what they can do. The
+//! itself (a critique, the delivery, the lead's next turn), the run is paused, or nothing goes on
+//! until the person acts. Only the last asks for them, and it says where the run stopped and what
+//! they can do; a pause is their own decision, and the run says 「已暂停」 wherever it is listed. The
 //! rule is read off the run's state after each event, so everything that asks the person (the run
 //! page, the inbox, the sidebar, notifications, the steward) goes by it, for old logs too.
 
@@ -25,6 +26,8 @@ pub(super) enum LeadRest {
     Collaborators(Vec<String>),
     /// No subtask is left, and the lead's report is Janus's to have critiqued and deliver.
     Report,
+    /// The run is paused and nobody is at work: these subtasks start once it is resumed.
+    Paused(Vec<String>),
     /// Nothing goes on before the person acts.
     Person(LeadStop),
 }
@@ -35,6 +38,7 @@ impl LeadRest {
         match self {
             LeadRest::Collaborators(_) => MemberStatus::WaitingForMember,
             LeadRest::Report => MemberStatus::Coordinating,
+            LeadRest::Paused(_) => MemberStatus::Idle,
             LeadRest::Person(_) => MemberStatus::WaitingForInput,
         }
     }
@@ -53,17 +57,15 @@ impl RunState {
             return Some(LeadRest::Person(LeadStop::Held));
         }
         let left = self.left_to_do();
-        // A pause of the person's lets what is at work finish and starts nothing more; one of
-        // Janus's asks with an item of its own (`PendingKind::RunPaused`).
-        let paused = self.run.paused && !self.run.paused_by_janus;
-        Some(if left.is_empty() {
-            // Its goal ended, or a later round is on: Janus delivers it without being told.
-            match self.lead_reported || self.result().is_some() {
-                true => LeadRest::Report,
-                false => LeadRest::Person(LeadStop::Idle),
-            }
-        } else if paused && !self.subtasks.iter().any(|t| t.status.is_busy()) {
-            LeadRest::Person(LeadStop::Paused)
+        // Its goal ended, or a later round is on: Janus delivers it without being told.
+        let reports = self.lead_reported || self.result().is_some();
+        Some(if left.is_empty() && reports {
+            LeadRest::Report
+        } else if self.run.paused && !self.subtasks.iter().any(|t| t.status.is_busy()) {
+            // A pause of Janus's asks with an item of its own (`PendingKind::RunPaused`).
+            LeadRest::Paused(left)
+        } else if left.is_empty() {
+            LeadRest::Person(LeadStop::Idle)
         } else {
             LeadRest::Collaborators(left)
         })
@@ -123,7 +125,7 @@ impl Words {
     pub(super) fn lead_said(&self, e: &Event, st: &RunState) -> String {
         let note = e.data.as_ref().and_then(|d| d["note"].as_str()).and_then(StatusNote::parse);
         match (st.lead_rests.get(&e.seq), note) {
-            (Some(rest @ LeadRest::Collaborators(_)), _)
+            (Some(rest @ (LeadRest::Collaborators(_) | LeadRest::Paused(_))), _)
             | (Some(rest @ LeadRest::Report), Some(StatusNote::TurnOver)) => self.lead_rests(rest),
             _ => janus_model::record::said::said(e, self.lang),
         }
@@ -139,6 +141,15 @@ impl Words {
                 self.some_of(left)
             ),
             LeadRest::Report => StatusNote::ReportReady.text(self.lang, 0),
+            LeadRest::Paused(left) if left.is_empty() => {
+                self.lang.pick("这一轮已结束，任务暂停着", "This turn is over; the run is paused").into()
+            }
+            LeadRest::Paused(left) => tr!(
+                self.lang,
+                "这一轮已结束，任务暂停着，继续后接着做：{}",
+                "This turn is over; the run is paused, and goes on with these once resumed: {}",
+                self.some_of(left)
+            ),
             LeadRest::Person(_) => String::new(),
         }
     }
@@ -147,7 +158,6 @@ impl Words {
     /// title and a text.
     pub(super) fn lead_stopped(&self, stop: LeadStop, st: &RunState) -> (String, String, String) {
         let l = self.lang;
-        let go_on = l.pick("等你继续", "Waiting for you to resume");
         match stop {
             LeadStop::Held => (
                 l.pick("等你回话", "Waiting for You").into(),
@@ -158,25 +168,8 @@ impl Words {
                 )
                 .into(),
             ),
-            LeadStop::Paused => {
-                let left = st.left_to_do();
-                let (n, which) = (left.len(), self.some_of(&left));
-                (
-                    go_on.into(),
-                    tr!(
-                        l,
-                        "任务暂停着，还有 {n} 个子任务没做：{which}",
-                        "The run is paused with subtasks left to do ({n}): {which}"
-                    ),
-                    l.pick(
-                        "你暂停了这个任务，正在做的已经做完。在任务页点「继续」，剩下的会接着做。",
-                        "You paused this run, and what was at work is done. Click Resume on the run's page to go on with the rest.",
-                    )
-                    .into(),
-                )
-            }
             LeadStop::Idle => (
-                go_on.into(),
+                l.pick("等你继续", "Waiting for you to resume").into(),
                 l.pick("负责人停下来了，现在没有人在做事", "The lead stopped, and nobody is at work now").into(),
                 format!(
                     "{}{}",

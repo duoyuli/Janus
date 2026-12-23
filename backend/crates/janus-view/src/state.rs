@@ -9,6 +9,7 @@ use janus_base::problem::Problem;
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
+use janus_model::record::status::AfterRestart;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
@@ -173,9 +174,10 @@ pub struct RunInfo {
     pub now: i64,
     /// Paused by the person; leaving starting and running ends it (`move_to`).
     pub paused: bool,
-    /// The pause is Janus's own (`run.paused` by `janus`), which asks with an item of its own.
+    /// Interrupted while the person had it paused (`AfterRestart::keeps_pause`): it still reads
+    /// as paused, and continues where it stopped.
     #[serde(skip)]
-    pub paused_by_janus: bool,
+    pub stopped_paused: bool,
     pub workdir: String,
     /// The repository the run's own worktree was made from; empty for a run working in place.
     pub repo: String,
@@ -738,10 +740,7 @@ impl RunState {
                     }
                 }
             }
-            EventKind::RunPaused => {
-                self.run.paused = true;
-                self.run.paused_by_janus = e.actor() == Actor::Janus;
-            }
+            EventKind::RunPaused => self.run.paused = true,
             EventKind::RunResumed => self.run.paused = false,
             EventKind::SubtaskReady => {
                 let ids =
@@ -886,7 +885,7 @@ impl RunState {
                 self.run.move_to(RecordStatus::Failed);
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
-            EventKind::RunInterrupted => self.on_interrupted(e),
+            EventKind::RunInterrupted => self.on_interrupted(e, d),
             // The lead's agent closed while idle to give its seat back: a chat or a Loop's session
             // reads as closed, as after a restart; a goal keeps its status.
             EventKind::SessionParked => {
@@ -1181,8 +1180,9 @@ impl RunState {
     }
 
     /// The run stopping with Janus, and what it waits for.
-    fn on_interrupted(&mut self, e: &Event) {
+    fn on_interrupted(&mut self, e: &Event, d: &Value) {
         self.run.move_to(RecordStatus::Interrupted);
+        self.run.stopped_paused = AfterRestart::keeps_pause(d);
         // A Loop's questions outlive its session: the answer wakes it whenever it comes.
         if self.run.kind == RecordKind::Solo(SoloKind::Loop) {
             self.inbox.retain(|r| r.kind == RequestKind::Question);

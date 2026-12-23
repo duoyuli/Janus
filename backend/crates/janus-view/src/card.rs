@@ -26,6 +26,9 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
         }
         Some(RecordStatus::Cancelled) => return pill(l.pick("已停止", "Stopped"), Tone::Gray),
         Some(RecordStatus::Failed) => return pill(l.pick("任务失败", "Run Failed"), Tone::Red),
+        Some(RecordStatus::Interrupted) if st.run.stopped_paused => {
+            return pill(l.pick("已暂停", "Paused"), Tone::Gray);
+        }
         Some(RecordStatus::Interrupted) => return pill(l.pick("已中断", "Interrupted"), Tone::Gray),
         _ => {}
     }

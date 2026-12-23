@@ -230,8 +230,8 @@ impl Words {
     /// A subtask's status pill on the run as it stands. A subtask that waits to start with nothing
     /// holding it back (a pending one whose dependencies all succeeded, or one ready for its next
     /// attempt) says what it waits for, not 「等上游」 (D6): in a run at work, its turn (the run's
-    /// concurrency cap, or its member finishing another subtask), 「排队中」; in a paused run, the
-    /// pause, 「已暂停」; in a run interrupted or failed, the person continuing it, 「等你继续」. In a
+    /// concurrency cap, or its member finishing another subtask), 「排队中」; in a paused run, also
+    /// once a restart interrupted it, the pause, 「已暂停」; in a run interrupted or failed, the person continuing it, 「等你继续」. In a
     /// finished run nothing starts it, so it keeps the scheduler's word. One whose member's Agent (or
     /// the lead's) is out of quota waits for that, 「等额度」; one whose member left the team, for
     /// someone to do it, 「等人接手」.
@@ -258,6 +258,7 @@ impl Words {
             }
             _ if !waiting => self.subtask_pill(t.status),
             Some(RecordStatus::Running) if st.run.paused => pill(l.pick("已暂停", "Paused")),
+            Some(RecordStatus::Interrupted) if st.run.stopped_paused => pill(l.pick("已暂停", "Paused")),
             _ if st.waits_for_quota(&t.member) => {
                 Pill { text: l.pick("等额度", "Waiting for quota").into(), tone: Tone::Amber }
             }
@@ -406,10 +407,16 @@ impl Words {
     }
 
     /// Above the run card of a run that stopped short: a restart interrupted it (`interrupted`),
-    /// or it failed; either way it goes on from where it stopped.
-    pub fn resume_note(&self, interrupted: bool) -> String {
+    /// while the person had it `paused` or not, or it failed; either way it goes on from where it
+    /// stopped.
+    pub fn resume_note(&self, interrupted: bool, paused: bool) -> String {
         let l = self.lang;
-        let what = if interrupted {
+        let what = if paused {
+            l.pick(
+                "你暂停了这个任务，之后 Janus 服务重启过。做完的保留，没做完的接着做。",
+                "You paused this run, and the Janus service restarted since. Finished subtasks stay; the rest pick up where they stopped.",
+            )
+        } else if interrupted {
             l.pick(
                 "Janus 服务重启，任务中断了。做完的保留，没做完的接着做。",
                 "The Janus service restarted and interrupted this run. Finished subtasks stay; the rest pick up where they stopped.",

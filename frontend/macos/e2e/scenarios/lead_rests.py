@@ -1,7 +1,7 @@
 """A lead whose turn is over while its collaborators go on (docs/domains/20261031-goal_mode.md#lead_rest):
 nothing asks the person, on the project page, in the sidebar or in the inbox, and the lead reads as
-waiting for its collaborators. What only the person can move on still asks, and says what to do: a
-subtask they took over, and a run they paused with nothing left at work."""
+waiting for its collaborators. A subtask the person took over still asks. A run they paused does not:
+the pause is their own decision, and the lists and the run page say it is paused."""
 
 from app import drawn
 from lib import subtask, wait
@@ -10,7 +10,7 @@ from scenarios import listed, scenario
 
 @scenario("lead_rests", budget=60)
 def lead_rests(ctx, c):
-    """负责人一轮结束、协作者还在做时不提醒用户：项目页、侧栏和收件箱都没有「等你」，任务显示「团队干活中」，负责人写「在等协作者」，用户照常能给它发消息；用户打断并接管的子任务停下来时照旧「等你回话」，交还后消失；用户暂停了任务、正在做的做完后变成「等你继续」，写明还有哪个子任务没做，点继续后消失，最后照常交付"""
+    """负责人一轮结束、协作者还在做时不提醒用户：项目页、侧栏和收件箱都没有「等你」，任务显示「团队干活中」，负责人写「在等协作者」，用户照常能给它发消息；用户打断并接管的子任务停下来时照旧「等你回话」，交还后消失；用户暂停了任务、正在做的做完后也不提醒，列表和任务页写「已暂停」、能点「继续」，继续后照常交付"""
     t = ctx.team("lead-rests", members=("m1", "m2"), script={"T1": ["ok"], "T2": ["hold:t2-go"], "T3": ["ok"]})
     ws = t.project["id"]
     run = t.run("研究一下这只股票")
@@ -75,17 +75,23 @@ def lead_rests(ctx, c):
     run.wait_event("session.handed_back", subtask="T2")
     c(not served()[0], "交还托管后不再提醒")
 
-    # Paused by the person: what is at work finishes, then nothing goes on without them.
+    # Paused by the person: what is at work finishes, and nothing asks for their own pause.
     run.act("pause")
     run.wait_event("run.paused")
     c(not served()[0], "用户暂停任务时 T2 还在做，不提醒")
     t.fake.touch("t2-go")
     run.wait_event("subtask.succeeded", subtask="T2")
-    entries = wait(lambda: served()[0], "暂停着、没有人在做事时提醒", 30)
-    c([(e["label"], e["title"], e["canWait"]) for e in entries] == [("等你继续", "任务暂停着，还有 1 个子任务没做：T3", True)]
-      and "点「继续」" in entries[0]["text"],
-      f"T2 做完后没有人在做事，提醒写明停在哪、可以做什么（{entries[0]['title']}：{entries[0]['text']}）")
-    app_asks(1, "暂停着、没有人在做事时，项目页、侧栏和收件箱都有 1 件等你", "lead-rests-paused")
+    rest = "这一轮已结束，任务暂停着，继续后接着做：T3"
+    view, line = wait(lambda: (lambda v: v if v[1] == rest else None)(lead()), "T2 做完后负责人写着任务暂停着", 30)
+    entries, count, row = served()
+    c(not entries and count == 0 and row["waiting"] == 0 and row["time"] == row["label"]["text"] == "已暂停" and not row["atWork"],
+      f"服务端：暂停着、没有人在做事时也不提醒，列表写「已暂停」（{entries}，{count}，{row['time']!r}）")
+    c(view["capsule"]["text"] == "已暂停" and not view["cards"] and view["actions"]["resume"]["ok"],
+      f"服务端：任务页写「已暂停」，能点「继续」（{view['capsule']['text']}，{view['actions']['resume']}）")
+    app_asks(0, "暂停着、没有人在做事时，项目页、侧栏和收件箱都没有「等你」", "lead-rests-paused")
+    if ctx.app:
+        ctx.app.until(lambda s: listed(s, ws)[run.id]["time"] == "已暂停", "侧栏里这个任务写「已暂停」")
+    ctx.ui(c, run.id, lambda r, s: r["capsule"] == "已暂停" and not r["cards"], "任务页显示「已暂停」，没有要处理的卡片", pages=("talk",))
     run.act("resume")
     run.wait_event("run.delivered", timeout=60)
     c(run.has("subtask.succeeded", subtask="T3") and not [e for e in served()[0] if e["kind"] != "delivered"],

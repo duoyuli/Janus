@@ -148,6 +148,15 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
     assert_eq!(status(&restarted, &working), "interrupted");
     assert_eq!(left_to(&restarted, &working), "goes_on");
     assert_eq!(left_to(&restarted, &paused), "paused");
+    // The pause is the person's own: nothing asks for it, and the lists still say it is paused.
+    let inbox = restarted.holding.inbox(Lang::Zh, now_ms()).unwrap();
+    let asking: Vec<_> = inbox.pending.iter().map(|e| (e.run.as_str(), e.kind.as_str())).collect();
+    assert!(asking.iter().all(|(run, _)| *run != paused), "{asking:?}");
+    let label = |id: &str| {
+        let row = restarted.k.db.record(id).unwrap().unwrap();
+        restarted.holding.row_label(&row, Lang::Zh).text
+    };
+    assert_eq!((label(&paused).as_str(), label(&working).as_str()), ("已暂停", "已中断"));
 
     // The queue counts the continuing run as working while it is set up again.
     restarted.runs.continue_after_restart();

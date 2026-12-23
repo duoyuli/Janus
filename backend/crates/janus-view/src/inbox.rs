@@ -11,7 +11,8 @@ use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::inbox::{Alert, InboxEntry, InboxKind, RecordEntries};
 use janus_model::pending::{LeadStop, PendingKind};
 use janus_model::record::events::EventKind;
-use janus_model::record::status::RecordStatus;
+use janus_model::record::log::Event;
+use janus_model::record::status::{AfterRestart, RecordStatus};
 use janus_model::record::{RecordKind, SoloKind};
 
 /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
@@ -48,16 +49,13 @@ impl Views {
         live: bool,
         lang: Lang,
     ) -> Result<RecordEntries> {
-        let why = match (row.kind, row.status) {
-            (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => self
-                .k
-                .db
-                .last_event_of(&row.id, &[EventKind::RunFailed, EventKind::RunInterrupted])?
-                .map(|e| janus_model::record::said::said(&e, lang))
-                .unwrap_or_default(),
-            _ => String::new(),
+        let stopped = match (row.kind, row.status) {
+            (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => {
+                self.k.db.last_event_of(&row.id, &[EventKind::RunFailed, EventKind::RunInterrupted])?
+            }
+            _ => None,
         };
-        let c = Candidate { row, project_name, why };
+        let c = Candidate { row, project_name, stopped };
         let words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let read = reads_events(row) || self.stopped_for_quota(row)?;
         let asks = if read { Some(self.asks_of(row, live, lang)?) } else { None };
@@ -82,9 +80,9 @@ impl Views {
 pub struct Candidate<'a> {
     pub row: &'a RecordRow,
     pub project_name: String,
-    /// Why a goal run that failed or was interrupted stopped, from its last `run.failed` or
-    /// `run.interrupted`; empty for any other.
-    pub why: String,
+    /// The last `run.failed` or `run.interrupted` of a goal run that failed or was interrupted: why
+    /// it stopped; none for any other.
+    pub stopped: Option<Event>,
 }
 
 /// Whether the inbox reads record `r`'s events: a run at work or on the queue (it may have waited
@@ -125,6 +123,9 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             decision: String::new(),
         };
     let l = words.lang;
+    let why = c.stopped.as_ref().map(|e| janus_model::record::said::said(e, l)).unwrap_or_default();
+    // The person's own pause is theirs to end, also once a restart interrupted the run.
+    let keeps_pause = c.stopped.as_ref().and_then(|e| e.data.as_ref()).is_some_and(AfterRestart::keeps_pause);
     let mut out = vec![];
     if let Some(v) = asks {
         for f in &v.pending {
@@ -145,7 +146,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     | PendingKind::LoopTouched
                     | PendingKind::LoopFailed
             ) || (f.kind == PendingKind::Question && f.subtasks.is_empty())
-                || matches!(f.lead_stop, Some(LeadStop::Paused | LeadStop::Idle));
+                || f.lead_stop == Some(LeadStop::Idle);
             e.actions = f.actions.clone();
             e.decision = f.decision.clone();
             out.push(e);
@@ -259,12 +260,13 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 at,
             ))
         }
+        (RecordKind::Goal, RecordStatus::Interrupted) if keeps_pause => {}
         (RecordKind::Goal, RecordStatus::Interrupted) => out.push(entry(
             InboxKind::Interrupted,
             "interrupted",
             l.pick("已中断", "Interrupted").into(),
             l.pick("已中断，可以从中断处继续", "Interrupted and ready to resume").into(),
-            c.why.clone(),
+            why,
             l.pick("继续，或者忽略", "Resume the run or ignore it").into(),
             at,
         )),
@@ -273,7 +275,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             "failed",
             l.pick("失败了", "Failed").into(),
             l.pick("失败了，可以从中断处继续", "Failed and ready to resume").into(),
-            c.why.clone(),
+            why,
             l.pick("查看原因后继续，或者忽略", "Review the cause, then resume the run or ignore it").into(),
             at,
         )),

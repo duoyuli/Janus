@@ -177,7 +177,7 @@
 }
 ```
 
-- 条目来自需要关注的 Run（排队、进行中、已交付、中断、失败），排队、进行中和已交付（最新一次交付看过、之后又没有新消息的除外）的目标、开着的对话、值班和项目记忆的整理读事件，其余只看 Run 的状态；中断和失败的目标的 `text` 是最后一条 `run.interrupted` 或 `run.failed` 说的原因。排队太久（`queue_wait`）、等空位太久（`seat_wait`）、负责人没有动静（`lead_stall`）和没有人在做事、等用户继续（负责人的 `session`，用户没有接管它）的 `canWait` 为真；Janus 自己暂停的 Run（`run_paused`）和 Agent 的额度用完（`quota`）不能推迟，处理后消失；对话因为额度用完断掉、还没处理时，关着也读事件。条目和 Run 页的「待处理」出自同一个[视图](#run_view)。`key` 是 `<run id>/<什么>`，请求关闭前不变。
+- 条目来自需要关注的 Run（排队、进行中、已交付、中断、失败），排队、进行中和已交付（最新一次交付看过、之后又没有新消息的除外）的目标、开着的对话、值班和项目记忆的整理读事件，其余只看 Run 的状态；中断和失败的目标的 `text` 是最后一条 `run.interrupted` 或 `run.failed` 说的原因。用户自己暂停的目标不因为暂停产生条目，重启后也一样（`run.interrupted` 的 `after` 为 `paused`）。排队太久（`queue_wait`）、等空位太久（`seat_wait`）、负责人没有动静（`lead_stall`）和没有人在做事、等用户继续（负责人的 `session`，用户没有接管它）的 `canWait` 为真；Janus 自己暂停的 Run（`run_paused`）和 Agent 的额度用完（`quota`）不能推迟，处理后消失；对话因为额度用完断掉、还没处理时，关着也读事件。条目和 Run 页的「待处理」出自同一个[视图](#run_view)。`key` 是 `<run id>/<什么>`，请求关闭前不变。
 - 每个条目的 `tone` 是它的颜色（`InboxKind::tone`）：让 Agent 停着等的和失败的 Run 是 `red`，能等的是 `amber`，交付和整理好的项目记忆是 `green`（交付有没完成的或结果先没合并时是 `amber`，和 Run 卡片同一条规则 `Review::left_unfinished`；项目里那一行的颜色随条目），中断的 Run 是 `gray`。
 - `pending` 按到达时间从新到旧；`later` 是推迟的，按回来的时间排；`nextWake` 是下一条推迟的回来的时刻，客户端到时再读一次，不用定时轮询。
 - 条目、`byProject` 的行和 `alerts` 都带 `owner`（`run` 或 `solo`）：它是目标 Run 的还是 Solo（对话、值班、整理）的，客户端按它打开 `/api/runs/{id}` 或 `/api/solos/{id}`，不从别的字段推断。
