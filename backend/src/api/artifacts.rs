@@ -1,8 +1,10 @@
-//! Artifacts in the person's browser on this Mac. The app asks for a version's address; whoever
-//! holds it gets, on this Mac only (`janus_access::guard`):
-//! Janus's frame around the page (`shell`), the page's files in a sandbox (`page`), with a small
-//! script put into each HTML file that lets the page talk to the frame (`Assets::artifact_frame`),
-//! and the way to send the person's comments on the page to the agent (`comments`).
+//! Artifacts in the person's browser on this Mac. The app asks for an artifact's address, which is
+//! its newest version's; whoever holds a version's address gets, on this Mac only
+//! (`janus_access::guard`): Janus's frame around the page (`shell`), with the addresses of the
+//! artifact's other versions, which the frame asks for again when the person comes back to it
+//! (`versions`); the page's files in a sandbox (`page`), with a small script put into each HTML file
+//! that lets the page talk to the frame (`Assets::artifact_frame`); and the way to send the person's
+//! comments on the page to the agent (`comments`).
 
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
@@ -12,12 +14,13 @@ use janus_access::guard::same_secret;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiError, ApiResult, Body, ok};
-use janus_library::artifacts::{self as store, ENTRY};
+use janus_kernel::records::RecordRow;
+use janus_library::artifacts::{self as store, ENTRY, Version};
 use janus_model::record::LogOwner;
 use janus_session::action::stored_record;
 use janus_session::artifact_tool::PageComment;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 
@@ -27,7 +30,8 @@ const SANDBOX: &str = "sandbox allow-scripts allow-forms allow-popups allow-moda
 
 /// The secret in a version's address: derived from the local token, so it holds across restarts
 /// without being kept anywhere, opens that one version and nothing else, and gives nothing of
-/// the token away.
+/// the token away. The page inside the frame knows its own version's, so another version's cannot
+/// be made from it; the frame, which the page cannot read, is what knows them all.
 fn page_token(local: &str, run: &str, artifact: &str, version: u32) -> String {
     let said = format!("artifact\0{local}\0{run}\0{artifact}\0{version}");
     janus_base::util::hex(&Sha256::digest(said.as_bytes())[..16])
@@ -43,7 +47,7 @@ fn opened(
     artifact: &str,
     version: u32,
     token: &str,
-) -> Result<janus_kernel::records::RecordRow, ApiError> {
+) -> Result<RecordRow, ApiError> {
     let missing = || ApiError::not_found("没有这个页面");
     let row = stored_record(&app.k, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
     if !same_secret(token, &page_token(&app.access.local_token()?, &row.id, artifact, version)) {
@@ -52,48 +56,87 @@ fn opened(
     Ok(row)
 }
 
-/// The address of a version's frame (`/artifact/<owner>/<id>/<artifact>/<version>/<token>/`), for
-/// the app to open in the browser.
+/// The address of version `version`'s frame: `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`.
+fn address(app: &App, row: &RecordRow, artifact: &str, version: u32) -> Result<String, ApiError> {
+    let token = page_token(&app.access.local_token()?, &row.id, artifact, version);
+    Ok(format!("/artifact/{}/{}/{artifact}/{version}/{token}/", row.kind.owner(), row.id))
+}
+
+/// Every version of `artifact`, oldest first.
+fn stored(app: &App, row: &RecordRow, artifact: &str) -> Vec<Version> {
+    store::versions(&row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts(), artifact)
+}
+
+/// Where an artifact opens, for the app to open in the browser: the address of its newest
+/// version's frame, where the person can go to the others.
 // @project-doc docs/interfaces/20261031-http_api.md#artifacts
-pub(super) async fn link(
-    State(app): State<Arc<App>>,
-    UrlPath((id, artifact, version)): UrlPath<(String, String, u32)>,
-) -> ApiResult {
+pub(super) async fn link(State(app): State<Arc<App>>, UrlPath((id, artifact)): UrlPath<(String, String)>) -> ApiResult {
     let row = stored_record(&app.k, &id)?;
-    let root = row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts();
-    store::file(&root, &artifact, version, ENTRY).ok_or_else(|| ApiError::not_found("没有这个版本的 Artifact"))?;
-    let token = page_token(&app.access.local_token()?, &row.id, &artifact, version);
-    let path = format!("/artifact/{}/{}/{artifact}/{version}/{token}/", row.kind.owner(), row.id);
+    let newest = stored(&app, &row, &artifact).pop().ok_or_else(|| ApiError::not_found("没有这个 Artifact"))?;
+    let path = address(&app, &row, &artifact, newest.version)?;
     Ok(axum::Json(json!({ "path": path })).into_response())
 }
 
-/// The frame around a version's page: its title and version, the page in a sandboxed iframe, and
-/// the panel of what is to be sent, in the run's language. Its own scripts and styles run under a
+/// The versions of `artifact` as the frame of version `here` lists them, newest first: each with
+/// its address and what tells it from the others, and what the frame says while `here` is not the
+/// newest.
+// @project-doc docs/domains/20261209-artifacts.md#versions
+fn listed(app: &App, row: &RecordRow, all: &[Version], here: u32) -> Result<Value, ApiError> {
+    let lang = Lang::of_snapshot(&row.snapshot);
+    let clock = app.k.clock();
+    let newest = all.last().map_or(here, |v| v.version);
+    let mut list = vec![];
+    for v in all.iter().rev() {
+        list.push(json!({
+            "version": v.version, "path": address(app, row, &v.artifact, v.version)?, "title": v.title,
+            "description": v.description, "at": clock.date_time(v.ts, lang),
+            "newest": v.version == newest, "here": v.version == here,
+        }));
+    }
+    let older = if newest > here {
+        tr!(lang, "正在看 v{here}，最新的是 v{newest}", "You are viewing v{here}. The latest is v{newest}")
+    } else {
+        String::new()
+    };
+    Ok(json!({ "list": list, "older": older }))
+}
+
+/// The artifact's versions now, for the frame to ask when the person comes back to its tab
+/// (`shell.js`): one published since is there to switch to.
+pub(super) async fn versions(
+    State(app): State<Arc<App>>,
+    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
+    headers: HeaderMap,
+) -> ApiResult {
+    let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    not_from_elsewhere(&headers)?;
+    let body = listed(&app, &row, &stored(&app, &row, &artifact), version)?;
+    let headers = [(header::X_CONTENT_TYPE_OPTIONS, "nosniff"), (header::CACHE_CONTROL, "no-store")];
+    Ok((headers, axum::Json(body)).into_response())
+}
+
+/// The frame around a version's page: its title, the versions to switch between, the page in a
+/// sandboxed iframe, and the panel of what is to be sent, in the run's language. Its own scripts and styles run under a
 /// nonce and nothing else; it loads nothing from elsewhere and may not be framed.
 // @project-doc docs/domains/20261209-artifacts.md#page_frame
 pub(super) async fn shell(
     State(app): State<Arc<App>>,
     UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
+    headers: HeaderMap,
 ) -> ApiResult {
     let row = opened(&app, owner, &id, &artifact, version, &token)?;
-    let root = row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts();
-    let versions = store::versions(&root, &artifact);
-    let v = versions.iter().find(|v| v.version == version).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
+    not_from_elsewhere(&headers)?;
+    let all = stored(&app, &row, &artifact);
+    let v = all.iter().find(|v| v.version == version).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let lang = Lang::of_snapshot(&row.snapshot);
-    let newest = versions.last().map_or(version, |v| v.version);
-    let newer = if newest > version {
-        tr!(
-            lang,
-            "已有新版本 v{newest}，在对话的卡片上打开",
-            "v{newest} is out: open it from its card in the conversation"
-        )
-    } else {
-        String::new()
-    };
     let t = |zh, en| lang.pick(zh, en);
     let data = json!({
-        "title": v.title, "version": version, "newer": newer, "page": ENTRY, "key": format!("{}/{artifact}", row.id),
+        "title": v.title, "version": version, "versions": listed(&app, &row, &all, version)?, "page": ENTRY, "key": format!("{}/{artifact}", row.id),
         "text": {
+            "versions": t("切换版本", "Switch version"),
+            "newest": t("最新", "Latest"),
+            "here": t("正在看", "Viewing"),
+            "toNewest": t("看最新版", "View latest"),
             "comment": t("评论", "Comment"),
             "commenting": t("点页面上的元素，或选中一段文字，在那里写评论。按 Esc 退出。", "Click an element of the page, or select some words, to comment there. Esc to stop."),
             "pending": t("待发送", "To send"),
@@ -196,11 +239,24 @@ pub(super) struct Comments {
     comments: Vec<PageComment>,
 }
 
-/// Whether a request comes from a page of Janus's own origin, the frame: the page inside it has an
-/// opaque origin (`Origin: null`), and another site has its own.
-fn from_the_frame(headers: &HeaderMap) -> bool {
+/// Whether the page a request comes from is Janus's own, the frame: the page inside it has an
+/// opaque origin (`Origin: null`), and another site has its own. `None` when the request names none,
+/// as the browser's does when the person opens an address and when the frame reads its own.
+fn from_the_frame(headers: &HeaderMap) -> Option<bool> {
     let read = |name| headers.get(name).and_then(|v: &header::HeaderValue| v.to_str().ok());
-    matches!((read(header::HOST), read(header::ORIGIN)), (Some(host), Some(origin)) if origin == format!("http://{host}"))
+    let origin = read(header::ORIGIN)?;
+    Some(read(header::HOST).is_some_and(|host| origin == format!("http://{host}")))
+}
+
+/// The frame and its list hold the addresses of every version, which are for the frame alone: a
+/// script of the page or of another site that asks for them is refused. The browser would not let it
+/// read the answer either, as nothing here allows another origin.
+// @project-doc docs/operations/20261206-security_network.md#artifacts
+fn not_from_elsewhere(headers: &HeaderMap) -> Result<(), ApiError> {
+    match from_the_frame(headers) {
+        Some(false) => Err(ApiError::forbidden("只能在 Janus 打开的页面里看")),
+        _ => Ok(()),
+    }
 }
 
 /// What the person left on a version's page, sent from its frame: to the session that publishes
@@ -212,7 +268,7 @@ pub(super) async fn comments(
     Body(c): Body<Comments>,
 ) -> ApiResult {
     let row = opened(&app, owner, &id, &artifact, version, &token)?;
-    if !from_the_frame(&headers) {
+    if from_the_frame(&headers) != Some(true) {
         return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));
     }
     let message = app.sessions.artifact_comments(&row.id, &artifact, version, &c.comments)?;

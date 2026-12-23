@@ -15,7 +15,7 @@ fn the_comments_are_one_message_saying_where_each_is() {
         { "kind": "form", "label": "报名", "data": { "name": "张三", "days": ["一", "三"] } }
     ]));
     let by = |who: Actor| ev(EventKind::ArtifactPublished, who, "").into_event("r1", LogOwner::Run);
-    let whose = whose_page(&by(Actor::Lead), "季度报告", "a0123456789abcdef", 1, Lang::Zh);
+    let whose = whose_page(&by(Actor::Lead), "季度报告", "a0123456789abcdef", 1, 1, Lang::Zh);
     let said = comments_message(&whose, &batch, Lang::Zh);
     assert_eq!(
         said,
@@ -25,14 +25,14 @@ fn the_comments_are_one_message_saying_where_each_is() {
          表单「报名」\n```json\n{\n  \"name\": \"张三\",\n  \"days\": [\n    \"一\",\n    \"三\"\n  ]\n}\n```"
     );
     let form = comments(json!([{ "kind": "form", "data": { "pick": "B" } }]));
-    let whose = whose_page(&by(Actor::Lead), "Plan", "a0123456789abcdef", 2, Lang::En);
+    let whose = whose_page(&by(Actor::Lead), "Plan", "a0123456789abcdef", 2, 3, Lang::En);
     let said = comments_message(&whose, &form, Lang::En);
     assert!(
         said.starts_with("The person sent 1 form(s) from the page of the artifact you published, \"Plan\""),
         "{said}"
     );
     assert!(said.contains("\n\nForm\n```json"), "{said}");
-    let whose = whose_page(&by(Actor::Janus), "没解决的问题", "a0123456789abcdef", 1, Lang::Zh);
+    let whose = whose_page(&by(Actor::Janus), "没解决的问题", "a0123456789abcdef", 1, 1, Lang::Zh);
     assert_eq!(whose, " Janus 列的「没解决的问题」（a0123456789abcdef v1）上", "not the lead's own page");
 }
 

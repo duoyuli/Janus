@@ -63,8 +63,8 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
     let runs = Router::new().nest("/api/runs", record_pages(app)).route_layer(owned(LogOwner::Run));
     let solos = Router::new().nest("/api/solos", record_pages(app)).route_layer(owned(LogOwner::Solo));
     runs.merge(solos)
-        .route("/api/runs/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Run))
-        .route("/api/solos/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Solo))
+        .route("/api/runs/{id}/artifacts/{artifact}/link", link(LogOwner::Run))
+        .route("/api/solos/{id}/artifacts/{artifact}/link", link(LogOwner::Solo))
 }
 
 /// The pages every record has, under its id: written once, nested under the goal runs' prefix
@@ -84,6 +84,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/start/draft", post(start::draft))
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
+        // A hidden name, which no file of a page can have (`janus_library::artifacts::clean_path`).
+        .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/.versions", get(artifacts::versions))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
         .fallback(async || ApiError::not_found("没有这个接口"))
         .merge(janus_runs::api::routes().with_state(app.runs.clone()))

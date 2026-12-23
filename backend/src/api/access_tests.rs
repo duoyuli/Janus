@@ -58,7 +58,7 @@ const PRIVATE: &[(Method, &str)] = &[
     (Method::POST, "/api/library/mcp/draft"),
     (Method::POST, "/api/feedback/logs"),
     (Method::POST, "/api/employees/pm/history/1/restore"),
-    (Method::GET, "/api/runs/r1/artifacts/a0000000000000000/1/link"),
+    (Method::GET, "/api/runs/r1/artifacts/a0000000000000000/link"),
     (Method::GET, "/api/stream"),
 ];
 
@@ -110,7 +110,9 @@ async fn another_machine_is_never_let_in() {
         let r = status(mac(&app).request(method.clone(), format!("{base}{path}"))).await;
         assert_eq!(r, StatusCode::UNAUTHORIZED, "{method} {path}");
     }
-    for path in ["/oauth/steward/callback?code=c&state=s", "/artifact/run/r1/a0/1/t/"] {
+    for path in
+        ["/oauth/steward/callback?code=c&state=s", "/artifact/run/r1/a0/1/t/", "/artifact/run/r1/a0/1/t/.versions"]
+    {
         assert_eq!(status(http().get(format!("{base}{path}"))).await, StatusCode::NOT_FOUND, "{path}");
     }
 }

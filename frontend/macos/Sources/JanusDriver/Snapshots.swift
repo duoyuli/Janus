@@ -35,7 +35,7 @@ import SwiftUI
 ///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
-///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser; the card of that version when given)
+///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens its newest version in the browser; the card of that version when given)
 ///     report-open [issues] (the first page on the open run's delivery card, or the one that lists what is unresolved, as its 「打开」 opens it in the browser)
 ///     click <label> (a button on screen that is probed) | click-at <x,y> | double-click-at <x,y> | right-click <x,y> [item] (the mouse at a place in the main window, from its right and bottom edges when negative; a right click lists the menu that opens as `rightClicked`, and runs `item`)
 ///     row-menu employee:<id>|preset:<id> [item] (the menu of a row in Settings › 数字员工和团队: listed as `rightClicked`, and `item` run)
@@ -355,10 +355,10 @@ package final class Snapshots {
                 return a
             }
             guard let card = cards.first(where: { arg.isEmpty || String($0.version) == arg }) else { break }
-            await store.openArtifact(run: r.id, owner: r.owner, artifact: card.artifact, version: card.version)
+            await store.openArtifact(run: r.id, owner: r.owner, artifact: card.artifact)
         case "report-open":
             if let r = store.run, let report = arg == "issues" ? r.state.page.issuesPage : r.state.page.reports.first {
-                await store.openArtifact(run: r.id, owner: r.owner, artifact: report.artifact, version: report.version)
+                await store.openArtifact(run: r.id, owner: r.owner, artifact: report.artifact)
             }
         case "proposal-open": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open) }
         case "proposal-edit": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open, edit: arg) }
