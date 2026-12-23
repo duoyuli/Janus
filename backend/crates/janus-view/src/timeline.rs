@@ -326,9 +326,8 @@ fn subtask_doing(st: &RunState, t: &SubtaskView) -> Option<Doing> {
     if let Some(w) = asked(st, |r| r.subtask.as_deref() == Some(&t.id)) {
         return Some(Doing::Wait(w));
     }
-    let unanswered = t.question.as_ref().is_some_and(|q| q.blocking && q.answer.is_none());
     Some(match t.session {
-        _ if unanswered && t.status == SubtaskShown::WaitingForInput => Doing::Wait(Wait::Lead),
+        _ if st.waits_on_lead(t) => Doing::Wait(Wait::Lead),
         Some(s) if s.idle => Doing::Wait(Wait::Reply),
         _ => Doing::Work,
     })
@@ -653,7 +652,7 @@ fn pill(doing: Doing, state: SegmentState, l: Lang) -> Pill {
                 Wait::Form => l.pick("等你输入", "Needs input"),
                 Wait::Answer => l.pick("等你回答", "Waiting for your answer"),
                 Wait::Reply => l.pick("等你的消息", "Waiting for your message"),
-                Wait::Lead => l.pick("等负责人回答", "Waiting for the lead's answer"),
+                Wait::Lead => super::words::lead_answers(l),
                 Wait::Seat => l.pick("等空位", "Waiting for a Seat"),
             };
             (text, Tone::Amber)

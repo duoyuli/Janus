@@ -142,6 +142,7 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             } else if let Some(c) = cur {
                 let mut line = format!("{} {}", c.id, c.title);
                 match c.status {
+                    _ if st.waits_on_lead(c) => line += &format!(" · {}", super::words::lead_answers(l)),
                     SubtaskShown::WaitingForInput => line += l.pick(" · 等你回答", " · Waiting for your answer"),
                     SubtaskShown::WaitingForApproval => line += l.pick(" · 等你审批", " · Needs approval"),
                     _ if !note.is_empty() => line += &format!(" · {note}"),

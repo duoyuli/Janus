@@ -111,6 +111,7 @@ def decisions(ctx, c):
     # A question the lead leaves behind goes to the person, and the run still finishes.
     run.orchestrate(subtask("T3", t.member("m3")))
     run.wait_event("question.asked", subtask="T3")
+    waiting_on(ctx, c, run, "等负责人回答", "协作者的提问在负责人那里")
     # A question the lead hands over and then delivers without: it stays with the delivery.
     text, err = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "发版要用户的账号"})
     c(not err, "负责人又交出一个问题，没等回答就交付")
@@ -118,6 +119,7 @@ def decisions(ctx, c):
     t.fake.finish_lead("先交付，T3 的问题请用户回答")
     q = run.wait_event("question.escalated", subtask="T3")
     c(q, "负责人结束后，协作者的提问转给用户")
+    waiting_on(ctx, c, run, "等你回答", "提问转给用户以后")
     # Answered in words, none of its options picked: in the app as the person types it.
     if ctx.app:
         answer_in_words(ctx, c, run, q["data"]["key"])
@@ -252,6 +254,21 @@ def answer_in_app(ctx, c, run, fk, ak):
     ctx.app.do(f"card-send {fk}", f"card-send {ak}")
     answered = run.wait_event("question.answered", data__key=ak, timeout=30)
     c((answered["data"]["answer"], answered["data"]["note"]) == ("测试", "先在测试环境试"), "应用里提交的回答到达服务")
+
+
+def waiting_on(ctx, c, run, says, when):
+    """Who T3's question waits for, on the subtask and on its member's row; only a question passed
+    on to the person is listed for them."""
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
+    t3 = next(t for t in view["subtasks"] if t["id"] == "T3")
+    line = next(m["line"] for m in view["members"] if m["id"] == t3["member"])
+    asked = [r for r in view["inbox"] if r.get("subtask") == "T3"]
+    c(t3["pill"]["text"] == says and line.endswith(f" · {says}") and bool(asked) == (says == "等你回答"),
+      f"{when}：子任务写「{t3['pill']['text']}」，成员写「{line}」，等你处理的 {len(asked)} 件")
+    if ctx.app:
+        ctx.app.until(lambda s: any(m["line"] == line for m in (s.get("run") or {}).get("members", [])),
+                      f"应用：成员一行写「{says}」", f"open {ctx.owner(run.id)}:{run.id}", timeout=30)
+        c(True, f"应用：成员一行写「{says}」")
 
 
 def answer_in_words(ctx, c, run, key):

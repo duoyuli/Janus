@@ -427,10 +427,7 @@ impl BoardFold {
             open.push(o.about(&[&subtask], &[&member(&subtask), "lead"]).says(says));
         }
         for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::WaitingForInput) {
-            let Some(q) = t.question.as_ref().filter(|q| q.answer.is_none()) else { continue };
-            if st.inbox.iter().any(|r| r.kind != RequestKind::Session && r.key == q.key) {
-                continue;
-            }
+            let Some(q) = t.question.as_ref().filter(|q| q.is_leads()) else { continue };
             let o = fact(PendingKey::LeadQuestion(&t.id, q.seq), PendingKind::LeadQuestion, Some(q.seq), false);
             open.push(o.about(&[&t.id], &[&t.member, "lead"]).says(&q.question));
         }

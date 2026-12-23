@@ -132,6 +132,57 @@ fn subtasks_attempts_and_members_come_with_their_pills() {
     assert!(!zh.3.0.is_empty() && zh.3.0 != en.3.0);
 }
 
+/// A collaborator's question is the lead's until it is passed on: only then does its row, its pill
+/// or its subtask's say it waits for the person. A form it opens itself is the person's at once.
+#[test]
+fn a_question_waits_for_the_person_only_once_it_is_passed_on() {
+    let mut log = goal_run();
+    let said = |log: &Log, l: Lang| {
+        let v = log.view_in(l, true, &snapshot());
+        let m = v.members.iter().find(|m| m.id == "researcher").unwrap();
+        let line = m.line.rsplit(" · ").next().unwrap().to_string();
+        (v.state.subtask("T1").unwrap().pill.clone().unwrap().text, m.pill.text.clone(), line)
+    };
+    let says = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+    let t1 = |kind: &str, actor: &str, d: Value| ev(kind).actor(actor).subtask("T1").attempt(1).data(d);
+    let yours = |log: &Log| log.view().board.pending.iter().filter(|o| o.you).count();
+
+    log.add(t1("question.asked", "researcher", json!({ "key": "q1", "question": "上限？", "blocking": true })));
+    assert_eq!(said(&log, Lang::Zh), says("等负责人回答", "等队友", "等负责人回答"));
+    let en = "Waiting for the lead's answer";
+    assert_eq!(said(&log, Lang::En), says(en, "Waiting on a teammate", en));
+    assert_eq!(yours(&log), 0);
+
+    log.add(t1("question.escalated", "janus", json!({ "key": "q1" })));
+    assert_eq!(said(&log, Lang::Zh), says("等你回答", "等你输入", "等你回答"));
+    let en = "Waiting for your answer";
+    assert_eq!(said(&log, Lang::En), says(en, "Needs input", en));
+    assert_eq!(yours(&log), 1);
+
+    log.add(t1("question.answered", "user", json!({ "key": "q1", "answer": "1 万" })));
+    assert_eq!(said(&log, Lang::Zh).0, "干活中");
+    log.add(t1("question.asked", "researcher", json!({ "key": "q2", "question": "下限？", "blocking": true })));
+    assert_eq!(said(&log, Lang::Zh).0, "等负责人回答", "the next one is the lead's again");
+    log.add(t1("input.requested", "researcher", json!({ "key": "f1", "message": "填一下" })));
+    assert_eq!(said(&log, Lang::Zh), says("等你回答", "等你输入", "等你回答"));
+}
+
+/// Janus stopping takes the request with it, not whose answer the question waited for.
+#[test]
+fn a_question_passed_on_is_not_the_leads_after_a_restart() {
+    let pill = |escalated: bool| {
+        let mut log = goal_run();
+        let t1 = |kind: &str, d: Value| ev(kind).actor("researcher").subtask("T1").attempt(1).data(d);
+        log.add(t1("question.asked", json!({ "key": "q1", "question": "上限？", "blocking": true })));
+        if escalated {
+            log.add(t1("question.escalated", json!({ "key": "q1" })));
+        }
+        log.add(ev("run.interrupted").actor("janus"));
+        log.view().state.subtask("T1").unwrap().pill.clone().unwrap().text
+    };
+    assert_eq!((pill(false).as_str(), pill(true).as_str()), ("等负责人回答", "等你回答"));
+}
+
 /// A pending subtask whose dependencies have all succeeded only waits its turn (the concurrency cap,
 /// or its member being busy): it reads 「排队中」. One with a dependency still open waits on upstream.
 #[test]

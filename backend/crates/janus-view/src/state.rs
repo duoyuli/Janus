@@ -297,6 +297,16 @@ pub struct QuestionView {
     pub seq: i64,
     pub from: String,
     pub answer: Option<String>,
+    /// It was passed on to the person: no longer the lead's to answer.
+    #[serde(skip)]
+    pub escalated: bool,
+}
+
+impl QuestionView {
+    /// It still waits for the lead.
+    pub(super) fn is_leads(&self) -> bool {
+        self.answer.is_none() && !self.escalated
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -634,6 +644,15 @@ impl RunState {
 
     fn drop_session(&mut self, subtask: &str) {
         self.inbox.retain(|r| !r.is_turn_of(subtask));
+    }
+
+    /// Subtask `t`'s collaborator waits for the lead's answer, and for nothing from the person.
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    pub(super) fn waits_on_lead(&self, t: &SubtaskView) -> bool {
+        let asks_person = |r: &Request| r.kind != RequestKind::Session && r.subtask.as_deref() == Some(&t.id);
+        t.status == SubtaskShown::WaitingForInput
+            && t.question.as_ref().is_some_and(QuestionView::is_leads)
+            && !self.inbox.iter().any(asks_person)
     }
 
     fn drop_key(&mut self, key: &str) {
@@ -1129,9 +1148,10 @@ impl RunState {
                 seq: e.seq,
                 from: e.actor.clone(),
                 answer: None,
+                escalated: false,
             });
             let a = self.member(&e.actor);
-            a.phase = MemberStatus::WaitingForInput;
+            a.phase = MemberStatus::WaitingForMember;
             a.say(e);
         }
     }
@@ -1140,6 +1160,13 @@ impl RunState {
     fn on_question_escalated(&mut self, e: &Event, d: &Value) {
         let key = text(&d["key"]);
         self.drop_key(&key);
+        if let Some(x) = e.subtask.as_deref().and_then(|id| self.subtask_mut(id))
+            && let Some(q) = x.question.as_mut().filter(|q| q.key == key)
+        {
+            q.escalated = true;
+            let member = x.member.clone();
+            self.member(&member).phase = MemberStatus::WaitingForInput;
+        }
         let mut asked = json!({ "reason": d["reason"], "recommend": d["recommend"] });
         if e.subtask.is_none() {
             asked["question"] = d["question"].clone();

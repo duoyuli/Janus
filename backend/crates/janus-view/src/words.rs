@@ -53,6 +53,11 @@ pub struct Words {
     pub zone: jiff::tz::TimeZone,
 }
 
+/// A collaborator that asked the lead, wherever its status is written.
+pub(super) fn lead_answers(l: Lang) -> &'static str {
+    l.pick("等负责人回答", "Waiting for the lead's answer")
+}
+
 impl Words {
     /// For a run whose snapshot is `snapshot` (its `members`), read in `zone`.
     pub fn of(lang: Lang, snapshot: &Value, zone: jiff::tz::TimeZone) -> Words {
@@ -234,7 +239,8 @@ impl Words {
     /// once a restart interrupted it, the pause, 「已暂停」; in a run interrupted or failed, the person continuing it, 「等你继续」. In a
     /// finished run nothing starts it, so it keeps the scheduler's word. One whose member's Agent (or
     /// the lead's) is out of quota waits for that, 「等额度」; one whose member left the team, for
-    /// someone to do it, 「等人接手」.
+    /// someone to do it, 「等人接手」. One whose collaborator asked the lead waits for the lead
+    /// (`RunState::waits_on_lead`), until the question is passed on to the person.
     pub fn subtask_pill_on(&self, st: &RunState, t: &super::SubtaskView) -> Pill {
         use super::SubtaskShown;
         use janus_model::record::status::RecordStatus;
@@ -256,6 +262,7 @@ impl Words {
             _ if t.critique.is_some() && t.status == SubtaskShown::Running => {
                 Pill { text: l.pick("挑错中", "Critiquing").into(), tone: Tone::Violet }
             }
+            _ if st.waits_on_lead(t) => Pill { text: lead_answers(l).into(), tone: Tone::Amber },
             _ if !waiting => self.subtask_pill(t.status),
             Some(RecordStatus::Running) if st.run.paused => pill(l.pick("已暂停", "Paused")),
             Some(RecordStatus::Interrupted) if st.run.stopped_paused => pill(l.pick("已暂停", "Paused")),
