@@ -39,6 +39,19 @@ test("comment on a published page, fill its form and send it all to the agent", 
   await page.reload();
   await expect(inner.locator("#clicks")).toHaveText("2");
 
+  // Kept before versions had their own, and too much for the browser to hold twice: still there.
+  const together = await page.evaluate(() => {
+    const own = Object.keys(localStorage).find((k) => k.endsWith(":v1:state"))!;
+    const before = own.replace(":v1:", ":");
+    const kept = localStorage.getItem(own)! + " ".repeat(3_000_000);
+    localStorage.removeItem(own);
+    localStorage.setItem(before, kept);
+    return before;
+  });
+  await page.reload();
+  await expect(inner.locator("#clicks")).toHaveText("2");
+  expect(await page.evaluate((k) => localStorage.getItem(k), together)).toBeNull();
+
   // Comment mode: a click on the heading is a comment on it, not a click on the page.
   await page.getByRole("button", { name: "评论" }).click();
   await expect(page.locator(".hint")).toBeVisible();

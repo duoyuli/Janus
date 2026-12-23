@@ -45,15 +45,19 @@
   const together = `janus:artifact:${data.key}:state`;
   const before = store.get(together);
   if (before !== null) {
-    if (store.get(stateAt(1)) === null) store.set(stateAt(1), before);
+    // Gone first, to make room for it under its new name; put back when there is none even so.
     store.set(together, null);
+    if (store.get(stateAt(1)) === null) {
+      store.set(stateAt(1), before);
+      if (store.get(stateAt(1)) === null) store.set(together, before);
+    }
   }
   const stateFor = (version) => {
     for (let v = version; v > 0; v--) {
       const value = store.get(stateAt(v));
       if (value !== null) return value;
     }
-    return "null";
+    return store.get(together) ?? "null";
   };
   let { comments, whole } = unsent(data.version);
   let next = comments.reduce((m, n) => Math.max(m, n.id || 0), 0) + 1;
