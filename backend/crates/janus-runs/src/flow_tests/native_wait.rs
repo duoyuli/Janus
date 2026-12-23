@@ -1,8 +1,8 @@
 //! A lead that waits for its board in its own way (docs/decisions/20261219-lead_waits_natively.md):
-//! `wait` tells a Codex lead to sleep, and a Claude Code lead to watch its events file with
-//! Monitor and end its turn, instead of holding either; the board wakes them, with a push or a line
-//! in the file, and nothing takes their rest for a stall or a goal that is done. A lead at work is
-//! not pushed what only a resting one hears.
+//! `wait` tells a Codex lead to sleep, and a Claude Code lead whose goal is active to watch its
+//! events file with Monitor and end its turn, instead of holding either; the board wakes them, with
+//! a push or a line in the file, and nothing takes their rest for a stall or a goal that is done. A
+//! lead at work is not pushed what only a resting one hears.
 
 use super::*;
 use janus_session::{Ctx, Holder};
@@ -518,6 +518,32 @@ async fn a_claude_lead_reads_the_result_of_a_round_after_delivery() {
     assert!(told.is_err(), "held in its turn: {told:?}");
     let board = wait.await.unwrap();
     assert!(board.contains("[完成] T2") && !board.contains("Monitor"), "{board}");
+    round_reported(&h, &run).await;
+}
+
+/// Whenever such a `wait` comes back with subtasks still open, on one's finish or at its limit, it
+/// says how to wait for the others: during its goal the lead was told to end its turn instead.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_lead_waits_for_every_result_of_a_round_after_delivery() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "T3": ["hold:t3-go"], "unknown": ["round:round-go"] });
+    let h = harness("native-round-two", &[("lead", false), ("m1", false)], script);
+    let run = round_after_delivery(&h).await;
+    let subtasks = json!({ "subtasks": [subtask("T3", "m1", json!({}))] });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", subtasks).await;
+    assert!(!err, "{text}");
+    let wait = async |secs: u64| tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": secs })).await.0;
+    let again = "再次调用 wait";
+    let nothing = wait(1).await;
+    assert!(nothing.contains(again), "at its limit: {nothing}");
+    release(&h, "t2-go", "");
+    let first = wait(60).await;
+    assert!(first.contains("[完成] T2") && first.contains(again), "T3 is still open: {first}");
+    release(&h, "t3-go", "");
+    let mut last = wait(60).await;
+    while !last.contains("[完成] T3") {
+        last = wait(60).await;
+    }
+    assert!(!last.contains(again), "nothing left to wait for: {last}");
     round_reported(&h, &run).await;
 }
 

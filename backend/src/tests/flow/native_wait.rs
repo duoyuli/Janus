@@ -1,8 +1,8 @@
 //! A lead that waits for its board in its own way (docs/decisions/20261219-lead_waits_natively.md):
-//! `wait` tells a Codex lead to sleep, and a Claude Code lead to watch its events file with
-//! Monitor and end its turn, instead of holding either; the board wakes them, with a push or a line
-//! in the file, and nothing takes their rest for a stall or a goal that is done. A lead at work is
-//! not pushed what only a resting one hears.
+//! `wait` tells a Codex lead to sleep, and a Claude Code lead whose goal is active to watch its
+//! events file with Monitor and end its turn, instead of holding either; the board wakes them, with
+//! a push or a line in the file, and nothing takes their rest for a stall or a goal that is done. A
+//! lead at work is not pushed what only a resting one hears.
 
 use super::*;
 use janus_session::watch::CallsOut;

@@ -15,7 +15,7 @@ from scenarios import scenario
 
 @scenario("lead_waits", own=True, budget=85)
 def lead_waits(ctx, c):
-    """负责人在等协作者时不空转：Claude Code 负责人第一次调用 janus.wait 就拿到「用 Monitor 盯事件文件，然后结束这一轮」的说明，之后负责人会话里只有这一次 janus.wait；停滞检测缩短到 3 秒，协作者干了很久，「待处理」里也没有「负责人没有动静」；子任务完成后这次看板推送记成「看板推送 · 写进负责人用 Monitor 盯的文件」，接着是负责人自己开的一轮；应用里负责人的会话有这一轮，janus.wait 不超过一次，「待处理」里没有「负责人没有动静」；交付后用户再要一件事，负责人派出子任务后调用 janus.wait，这次一直挂到子任务完成、不提 Monitor，读到结果后才写报告，这一轮只交付一次；Codex 负责人被第一个子任务的完成叫醒后，不再调用 janus.wait、自己又睡下，睡着时不算没有动静，第二个子任务完成照样把它叫醒"""
+    """负责人在等协作者时不空转：Claude Code 负责人第一次调用 janus.wait 就拿到「用 Monitor 盯事件文件，然后结束这一轮」的说明，之后负责人会话里只有这一次 janus.wait；停滞检测缩短到 3 秒，协作者干了很久，「待处理」里也没有「负责人没有动静」；子任务完成后这次看板推送记成「看板推送 · 写进负责人用 Monitor 盯的文件」，接着是负责人自己开的一轮；应用里负责人的会话有这一轮，janus.wait 不超过一次，「待处理」里没有「负责人没有动静」；交付后用户再要一件事，负责人派出子任务后调用 janus.wait，这次一直挂到子任务完成、不叫它挂 Monitor，中途返回时写明要等就再次调用，读到结果后才写报告，这一轮只交付一次；Codex 负责人被第一个子任务的完成叫醒后，不再调用 janus.wait、自己又睡下，睡着时不算没有动静，第二个子任务完成照样把它叫醒"""
     # A session quiet for 3 seconds counts as stalled, instead of 10 minutes.
     with ctx.private("lead-waits", JANUS_STALL_AFTER_MS="3000") as ctx:
         run_it(ctx, c)
@@ -95,7 +95,8 @@ def after_delivery(run, t, c):
     t.fake.touch("t2-go")
     waiting.join(60)
     c(told and not told[-1][1] and "[完成] T2" in told[-1][0] and len(told) <= 2, f"T2 完成后 janus.wait 带着它的结果返回（{len(told)} 次，{told[-1:]}）")
-    c(not any("Monitor" in text for text, _ in told), "每次返回都不提 Monitor，也不叫它结束这一轮")
+    c(not any("tail -n" in text for text, _ in told) and all("再次调用 wait" in text for text, _ in told[:-1]) and "再次调用 wait" not in told[-1][0],
+      "没有一次叫它挂 Monitor；T2 还没完成就返回的，写明要等就再次调用 wait")
     t.fake.touch("round-go", "T2 看过了，没问题")
     wait(lambda: len(run.has("run.delivered")) == 2, "这一轮交付", 30)
     time.sleep(2)

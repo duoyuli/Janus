@@ -351,6 +351,9 @@ impl Runs {
                     text.push('\n');
                     text.push_str(&self.native_wait(run, native));
                 }
+                if open && !called && !rests {
+                    text.push_str(wait_again(run));
+                }
                 run.tell_lead_rests(rests);
                 return Ok(text);
             }
@@ -406,7 +409,7 @@ impl Runs {
             }
             if timed_out {
                 let (secs, pulse) = (limit.as_secs(), running_pulse(run, self.cfg.attempt_slots()));
-                return Ok(if pulse.is_empty() {
+                let mut text = if pulse.is_empty() {
                     tr!(
                         lang,
                         "{secs} 秒内看板上没有新消息，子任务仍在进行。",
@@ -418,7 +421,9 @@ impl Runs {
                         "{secs} 秒内看板上没有新消息。子任务实时进展：\n{pulse}",
                         "Nothing new on the board in {secs} s. Live progress of subtasks:\n{pulse}"
                     )
-                });
+                };
+                text.push_str(wait_again(run));
+                return Ok(text);
             }
             let _ = tokio::time::timeout_at(until, notified).await;
         }
@@ -970,6 +975,19 @@ fn started(d: &SubtaskDef, lang: Lang) -> String {
 /// A session's context share `ratio` and the limit for continuing in it, as percentages.
 fn context_over(ratio: f64) -> (String, String) {
     (format!("{:.0}%", ratio * 100.0), format!("{:.0}%", CONTINUE_CONTEXT_LIMIT * 100.0))
+}
+
+/// What a held `wait` that comes back with subtasks still open adds where the end of the lead's
+/// turn is its report (`Run::lead_turn_reports`): during its goal it was told to end its turn, and
+/// that the goal goes on.
+fn wait_again(run: &Run) -> &'static str {
+    if !run.lead_turn_reports() {
+        return "";
+    }
+    run.hub.lang.pick(
+        "\n还有子任务没结束。现在没有进行中的目标，结束这一轮就是交付：要等它们的结果，再次调用 wait，不要用 Monitor，看过结果再结束这一轮。",
+        "\nSubtasks are still open. No goal is active now, so ending this turn delivers it: to wait for their results call wait again, not Monitor, and end the turn once you have read them.",
+    )
 }
 
 /// One-line live heartbeat per running subtask when `janus.wait` times out, and how many wait to

@@ -813,6 +813,12 @@ impl Run {
         }
     }
 
+    /// The lead's `wait` is held although its agent has a Monitor (`lead_waits_by`): the end of
+    /// this turn is its report.
+    pub fn lead_turn_reports(&self) -> bool {
+        self.board_wait().native == NativeWait::Monitor && self.lead_waits_by() == NativeWait::Hold
+    }
+
     /// The lead waits for the board in its own way (`NativeWait`): it sleeps, whoever told it to,
     /// it was told to by `wait` and has done nothing since, or its Monitor watches the events
     /// file. What it would hear on its next `wait` is pushed to wake it.
