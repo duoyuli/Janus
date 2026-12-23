@@ -47,6 +47,11 @@ impl Run {
     /// One that waits for someone to do it does not, nor one that waits for the lead to decide on
     /// issues, nor what depends on either.
     pub fn going_on(&self, st: &RunState) -> bool {
+        self.going_on_but(st, |_| false)
+    }
+
+    /// `going_on`, taking the subtasks `waits` tells for ones that do not go on by themselves.
+    pub(super) fn going_on_but(&self, st: &RunState, waits: impl Fn(&Subtask) -> bool) -> bool {
         let critiques = self.critiques.lock().unwrap();
         if st.subtasks.iter().any(|t| t.being_critiqued(&critiques)) {
             return true;
@@ -58,6 +63,7 @@ impl Run {
         };
         let held = |t: &&Subtask| {
             self.unassigned(t)
+                || waits(t)
                 || (t.status() == SubtaskStatus::Pending && critiques.waits_on(&t.def).iter().any(undecided))
         };
         let mut stuck: HashSet<&str> = open().filter(held).map(|t| t.def.id.as_str()).collect();

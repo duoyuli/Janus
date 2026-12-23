@@ -329,12 +329,17 @@ impl Sessions {
         if ctx.subtask.is_some() || !(s.following || goal_active(h, ctx)) {
             return (None, false);
         }
-        let open = h.work_open();
+        let calls = s.turn.calls_out(|c| h.sleeps_in(ctx, c));
+        let asleep = calls == CallsOut::Sleep;
+        let open = if asleep { h.wakes_sleeper() } else { h.work_open() };
         if std::mem::replace(&mut s.work_open, open) && !open {
-            s.moved_on();
+            match asleep {
+                // Its board is no further for it: the quiet starts now, the asks go on counting.
+                true => s.heard = tokio::time::Instant::now(),
+                false => s.moved_on(),
+            }
         }
-        let at_work = s.turn.calls_out(|c| h.sleeps_in(ctx, c)) == CallsOut::Work;
-        let waits = held || at_work || if s.following { h.waits_for_board() } else { open };
+        let waits = held || calls == CallsOut::Work || if s.following && !asleep { h.waits_for_board() } else { open };
         // Without steering nobody can tell whether a turn still runs, and it is not asked in it.
         let asks = s.asks < janus_model::session::goal_settle::ASKS && (s.following || conn.steering);
         let settles = !waits && (asks || s.confirmed().is_some());

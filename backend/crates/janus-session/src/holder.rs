@@ -46,6 +46,12 @@ pub trait Holder {
     /// Its lead fell asleep in such a call: it hears at once what came to its board before.
     fn fell_asleep(&self) {}
 
+    /// Whether its lead, asleep in such a call, has something coming that wakes it. Otherwise its
+    /// sleep is no wait: Janus asks it about its goal, and its silence counts.
+    fn wakes_sleeper(&self) -> bool {
+        false
+    }
+
     /// The member whose session `seat` is: the main session's, or the one holding a goal's
     /// subtask (`None` when there is no such subtask).
     fn seat_member(&self, seat: &SessionKey) -> Option<String>;
@@ -128,6 +134,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).fell_asleep()
     }
 
+    fn wakes_sleeper(&self) -> bool {
+        (**self).wakes_sleeper()
+    }
+
     fn seat_member(&self, seat: &SessionKey) -> Option<String> {
         (**self).seat_member(seat)
     }
@@ -194,6 +204,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn fell_asleep(&self) {
         (**self).fell_asleep()
+    }
+
+    fn wakes_sleeper(&self) -> bool {
+        (**self).wakes_sleeper()
     }
 
     fn seat_member(&self, seat: &SessionKey) -> Option<String> {

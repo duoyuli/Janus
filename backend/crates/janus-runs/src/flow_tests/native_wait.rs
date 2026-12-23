@@ -165,6 +165,88 @@ async fn a_codex_lead_whose_sleep_ran_out_is_at_work() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A push the agent turns down leaves the lead asleep: its silence counts though another subtask
+/// goes on, instead of the run standing still unseen.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_lead_a_push_did_not_wake_is_reported() {
+    let h = harness(
+        "native-refused",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["hold:t1-go"], "T2": ["hold:t2-go"] }),
+    );
+    on_codex(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    wait_until(&h.runs, &run, "both started", |e| {
+        subtask_event(e, "attempt.started", "T1") && subtask_event(e, "attempt.started", "T2")
+    })
+    .await;
+    lead_sleeps(&h, &run, 300).await;
+    lead_woke(&h, &run, "by itself", 1).await;
+    std::fs::write(h.dir.join("fake/steer-refuse"), "").unwrap();
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    assert!(!reported_silent(&h, &run), "it waits for both");
+    release(&h, "t1-go", "");
+    wait_until(&h.runs, &run, "the push turned down", |e| {
+        e.iter().any(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().unwrap()["delivery"] == "queued")
+    })
+    .await;
+    assert!(pushes(&h.runs, &run).iter().any(|p| p.contains("[完成] T1")));
+    assert!(reported_silent(&h, &run), "the push did not wake it");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Codex lead that sleeps on a question only it can answer waits for nothing: it is asked, and
+/// its silence counts.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_lead_asleep_on_a_question_to_it_is_asked() {
+    let h = harness_with("native-asked", &[("lead", false), ("m1", true)], json!({ "T1": ["ask"] }), |c| {
+        c.sessions.goal_settle = Duration::from_secs(2)
+    });
+    on_codex(&h);
+    std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
+    std::fs::write(h.dir.join("fake/goal-answers.json"), json!(["这就回答。"]).to_string()).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    lead_woke(&h, &run, "steered", 1).await;
+    assert!(pushes(&h.runs, &run).iter().any(|p| p.contains("[提问] T1")), "{:?}", pushes(&h.runs, &run));
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    assert!(reported_silent(&h, &run), "T1 waits for it");
+    lead_woke(&h, &run, "steered", 2).await;
+    wait_until(&h.runs, &run, "the ask", |_| h.calls().contains("goal check")).await;
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Codex lead that sleeps until the person answers its question is let sleep, neither asked nor
+/// reported, and the answer wakes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_lead_asleep_until_the_person_answers_is_left_alone() {
+    let h = harness_with("native-person", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
+        c.sessions.goal_settle = Duration::from_secs(1)
+    });
+    on_codex(&h);
+    std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let asks = json!({ "question": "部署到哪个环境？", "why": "只有用户能定" });
+    let (text, err) = tool(&h.runs, &run, "lead", "ask_user", asks).await;
+    assert!(!err, "{text}");
+    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
+    assert!(board.contains("[完成] T1"), "{board}");
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!h.calls().contains("goal check") && !h.calls().contains("lead woke"), "{}", h.calls());
+    assert!(!reported_silent(&h, &run), "it waits for the person");
+    let evs = events(&h.runs, &run);
+    let key =
+        evs.iter().find(|e| e.kind.as_str() == "question.escalated").unwrap().data.as_ref().unwrap()["key"].clone();
+    act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "", "answer": "测试" }));
+    lead_woke(&h, &run, "steered", 1).await;
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A Codex lead asleep with nothing on its board to wake it does not sleep its hours out: Janus
 /// asks it about its goal, which wakes it, and until then its silence counts.
 #[tokio::test(flavor = "multi_thread")]

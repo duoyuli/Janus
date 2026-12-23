@@ -504,7 +504,7 @@ def keep_transcript(sid):
 
 # Janus's ask steered into the turn that runs, not answered yet.
 ASKED = []
-# Every message steered in so far: one more ends a sleep.
+# Every message taken into a turn so far: one more ends a sleep.
 STEERED = []
 
 
@@ -564,7 +564,6 @@ def wait_cancel(seconds):
             if msg.get("method") == "_session/steering" and "id" in msg:
                 p = msg["params"]
                 log("steer " + " ".join(b.get("text", "") for b in p["prompt"]).replace("\n", " "))
-                STEERED.append(p["sessionId"])
                 links = [b["name"] for b in p["prompt"] if b.get("type") == "resource_link"]
                 if links:
                     log("links " + " ".join(links))
@@ -575,6 +574,7 @@ def wait_cancel(seconds):
                     send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": "turn is ending"}})
                     continue
                 send({"jsonrpc": "2.0", "id": msg["id"], "result": {"outcome": "injected"}})
+                STEERED.append(p["sessionId"])
                 if is_goal_check(p["prompt"][0].get("text", "")):
                     ASKED.append(p["sessionId"])
     return False

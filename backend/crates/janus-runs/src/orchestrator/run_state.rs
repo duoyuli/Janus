@@ -8,6 +8,7 @@ use janus_agents::kinds::{BoardWait, NativeWait};
 use janus_model::record::RecordKind;
 use janus_model::run::critique::Critiques;
 use janus_session::watch::CallsOut;
+use janus_session::{Ask, Pending};
 
 /// A failed attempt is tried again after this long, not at once: what made it fail (a runtime
 /// that did not start, a dropped connection) often lasts a moment (AT-10).
@@ -843,6 +844,13 @@ impl Run {
         self.hub.with_watch(&SessionKey::Lead, 0, |w| w.told_to_wait = told);
     }
 
+    /// A subtask finished since the lead last read the board. A critique's end is never pushed.
+    fn finish_unheard(st: &RunSt) -> bool {
+        let unheard =
+            |t: &Subtask| t.def.critique.is_none() && t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor);
+        st.subtasks.iter().any(unheard)
+    }
+
     /// Whether subtask `id` is a critique Janus put on the board.
     pub fn is_critique(&self, id: &str) -> bool {
         self.hub.st.lock().unwrap().subtasks.iter().any(|t| t.def.id == id && t.def.critique.is_some())
@@ -980,10 +988,23 @@ impl Holder for Run {
             return false;
         }
         let st = self.hub.st.lock().unwrap();
-        // A critique's end is never pushed.
-        let unheard =
-            |t: &Subtask| t.def.critique.is_none() && t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor);
-        self.going_on(&st) || st.subtasks.iter().any(unheard)
+        self.going_on(&st) || Self::finish_unheard(&st)
+    }
+
+    /// The lead asleep hears from its board yet: the person owes it an answer (`ask_user`), a
+    /// finish is on its way to it, or a subtask goes on that does not wait for its own answer.
+    /// Nothing does when a push already went to it since its last call ended and it sleeps on:
+    /// its agent turned the message down, or lost it.
+    fn wakes_sleeper(&self) -> bool {
+        let st = self.hub.st.lock().unwrap();
+        if st.lead.called_at > 0 && st.lead.cursor > st.lead.called_at {
+            return false;
+        }
+        let asks = |t: &Subtask| {
+            let session = SessionKey::subtask(&t.def.id);
+            st.pending.values().any(|p| p.ask == Ask::Question && p.owner.session == session)
+        };
+        st.pending.values().any(Pending::outlives_session) || Self::finish_unheard(&st) || self.going_on_but(&st, asks)
     }
 
     fn work_open(&self) -> bool {

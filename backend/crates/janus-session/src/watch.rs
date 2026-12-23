@@ -75,13 +75,13 @@ impl Watch {
     }
 
     /// Whether its silence at `now` is not the agent's: it waits on a person, or is a lead waiting
-    /// for its board. One asleep waits only while the board has something to wake it with
-    /// (`board_wakes`, `Holder::waits_for_board`); otherwise nobody would hear of it for hours.
-    fn quiet_on_purpose(&self, now: i64, board_wakes: bool) -> bool {
+    /// for its board. One asleep waits only while something comes that wakes it (`wakes`,
+    /// `Holder::wakes_sleeper`); otherwise nobody would hear of it for hours.
+    fn quiet_on_purpose(&self, now: i64, wakes: bool) -> bool {
         self.human
             || self.waits > 0
             || match self.calls_out {
-                CallsOut::Sleep => board_wakes,
+                CallsOut::Sleep => wakes,
                 CallsOut::Work => self.told_to_wait,
                 CallsOut::Nothing => self.told_to_wait || self.monitor_until_ms > now,
             }
@@ -265,7 +265,7 @@ impl Sessions {
     pub fn watchdog<H: Holder + ?Sized>(&self, h: &H) {
         let now = now_ms();
         let limit = self.cfg.stall_after.as_millis() as i64;
-        let board_wakes = h.waits_for_board();
+        let wakes = h.wakes_sleeper();
         let due: Vec<(SessionKey, i64, i64)> = h
             .hub()
             .watch
@@ -273,7 +273,7 @@ impl Sessions {
             .unwrap()
             .iter_mut()
             .filter_map(|(session, w)| {
-                if w.quiet_on_purpose(now, board_wakes) {
+                if w.quiet_on_purpose(now, wakes) {
                     // The clock starts once the wait is over.
                     w.last_ms = now;
                     return None;
