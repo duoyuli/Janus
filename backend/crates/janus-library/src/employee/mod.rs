@@ -346,16 +346,17 @@ impl Library {
         Ok(employee)
     }
 
-    /// A digital employee may lead only on an Agent that runs `/goal` (`Profile::can_lead`); one
+    /// A digital employee may lead only on an Agent of a kind that can (`Profile::can_lead`); one
     /// bound to nothing yet is checked once it is bound.
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn check_lead_runtime(&self, name: &str, agent: &str) -> Result<()> {
         if agent.is_empty() {
             return Ok(());
         }
-        let kind = self.agents.agent(agent)?.kind;
-        if !kind.profile().can_lead() {
-            bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
+        let kind = self.agents.agent(agent)?.kind.profile();
+        if !kind.can_lead() {
+            let (kind, leads) = (kind.name(), AgentKind::lead_names(Lang::Zh));
+            bail!("数字员工「{name}」的 Agent 是 {kind}，不能担任负责人：先关掉「可以担任负责人」，或者换成 {leads}");
         }
         Ok(())
     }

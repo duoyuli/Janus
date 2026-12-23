@@ -138,7 +138,7 @@ fn a_digital_employees_lines_say_what_it_does_and_runs_on() {
     assert_eq!((line.as_str(), model), ("还没有填写职责", None));
 }
 
-/// The editor's draft: it may lead once bound to an Agent that runs /goal, and each control shows
+/// The editor's draft: it may lead once bound to an Agent of a kind that can, and each control shows
 /// the draft's value or, left open, the default the server marks (Codex: Full access), not the
 /// agent's current mode.
 #[test]
@@ -166,13 +166,13 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
         (chosen["permissions"][0]["value"].as_str(), chosen["others"][0]["value"].as_bool()),
         (Some("agent"), Some(true))
     );
-    // Pi has no /goal: bound to it, the employee collaborates, chats and watches.
-    let pi = [view("pi", "pi", json!({ "controls": [] }))];
-    let on_pi = employee_draft(&json!({ "agent": "pi" }), &pi, NOBODY, Zh);
-    assert_eq!(
-        (on_pi["canLead"].as_bool(), on_pi["leadNote"].as_str()),
-        (Some(false), Some("这个 Agent 不支持 /goal，不能担任负责人，可以做协作者、对话和值班"))
-    );
+    // Bound to an Agent that cannot lead, the employee collaborates, chats and watches.
+    for (kind, name) in [("pi", "Pi"), ("opencode", "OpenCode")] {
+        let agent = [view("a", kind, json!({ "controls": [] }))];
+        let draft = employee_draft(&json!({ "agent": "a" }), &agent, NOBODY, Zh);
+        let note = format!("{name} 不能担任负责人，可以做协作者、对话和值班");
+        assert_eq!((draft["canLead"].as_bool(), draft["leadNote"].as_str()), (Some(false), Some(note.as_str())));
+    }
     let unbound = employee_draft(&json!({ "agent": "" }), &agents, NOBODY, Zh);
     assert_eq!(
         (unbound["canLead"].as_bool(), unbound["leadNote"].as_str()),

@@ -113,7 +113,6 @@ pub(super) static PROFILE: Profile = Profile {
     // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
     goal: Some(Goal {
         report: GoalReport::Notification { method: "_x.ai/session_notification", update: "goal_updated" },
-        after_turn: false,
         clear: GoalClear::Command("/goal clear"),
         // The longest call tried: on 1.0.116 an MCP call of 1850 seconds inside `/goal` returned, and the goal
         // went on to complete. Its own limit is not known.

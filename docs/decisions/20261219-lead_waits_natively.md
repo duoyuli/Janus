@@ -1,6 +1,6 @@
 # ADR：负责人把等待交给 Agent 自带的机制，由事件叫醒
 
-- 状态：已采纳（accepted），记录于 2026-12-19。补充 [ADR：需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)，不取代它。
+- 状态：部分被取代（superseded），记录于 2026-12-19。OpenCode 的部分（第 1 条表格里的一行、取舍中的「OpenCode 不用后台 shell」）已被 [ADR：OpenCode 不当负责人](20261223-opencode_does_not_lead.md) 取代（superseded，2026-12-23），其余各条仍然有效。补充 [ADR：需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)，不取代它。
 - 相关文档：[看板 MCP 工具](../interfaces/20261031-board_mcp.md#wait)、[目标模式与共享看板](../domains/20261031-goal_mode.md#board_push)、[Run 生命周期](../domains/20261031-run_lifecycle.md#watchdog)、[ACP 集成](../interfaces/20261031-acp_integration.md#background_tasks)。
 
 ## 背景

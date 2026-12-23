@@ -77,8 +77,8 @@ pub struct Profile {
     /// for any other.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_meta
     pub opening_modes: &'static [OpeningMode],
-    /// Its `/goal`, which a lead drives a goal with; a kind without one collaborates, chats and
-    /// watches, and never leads.
+    /// Its `/goal`, which a lead drives a goal with; a kind without one, or whose lead Janus could
+    /// not follow, collaborates, chats and watches, and never leads.
     pub goal: Option<Goal>,
     /// Its plan, for one that writes it with a tool of its own rather than ACP's `plan` update.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
@@ -225,10 +225,6 @@ pub enum ApiCheck {
 pub struct Goal {
     /// Where its state is reported.
     pub report: GoalReport,
-    /// Its `/goal` is a command whose turn returns at once, the goal worked on after it and none
-    /// of that work reaching the client. Janus follows it with a prompt to carry on: that turn
-    /// joins the work and returns only once the goal settles.
-    pub after_turn: bool,
     /// How Janus ends it once the lead confirms it is done.
     pub clear: GoalClear,
     /// How its lead waits for the board.
@@ -260,7 +256,7 @@ impl BoardWait {
 /// when it is called again before the lead did anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeWait {
-    /// It holds the `wait` call (OpenCode, Grok).
+    /// It holds the `wait` call (Grok).
     Hold,
     /// Its own `sleep` tool, which a steered message ends (Codex). The lead is asleep while that
     /// call is out; under a runtime that does not report it (codex-acp before 2.17), from having
@@ -368,7 +364,7 @@ impl Profile {
         self.runtime.name
     }
 
-    /// Whether a member of this kind can lead a goal: the lead drives it with the agent's `/goal`.
+    /// Whether a member of this kind can lead a goal: Janus follows the lead through the agent's `/goal`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn can_lead(&self) -> bool {
         self.goal.is_some()

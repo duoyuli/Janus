@@ -251,6 +251,7 @@ impl Sessions {
 #[cfg(test)]
 mod members_for_tests {
     use crate::Member;
+    use janus_agents::kinds::AgentKind;
     use janus_agents::testkit::test_agent;
     use janus_base::lang::Lang;
     use janus_base::util::now_ms;
@@ -265,7 +266,7 @@ mod members_for_tests {
     }
 
     /// The Agent alone is not enough: a digital employee must also be marked to lead, and one whose
-    /// mark was taken off since, or whose Agent has no `/goal`, starts no run.
+    /// mark was taken off since, or whose Agent is of a kind that cannot lead, starts no run.
     #[test]
     fn a_run_starts_only_under_a_lead_who_may_lead() {
         let dir = janus_base::testkit::scratch::dir("members-lead");
@@ -276,18 +277,28 @@ mod members_for_tests {
         let refused = |id: &str| sessions.members_for(&of(id), Lang::Zh).unwrap_err().to_string();
         assert!(refused("dev").contains("没有开启「可以担任负责人」"), "{}", refused("dev"));
 
-        // An Agent without /goal (Pi) never leads: the editor refuses the mark, and an employee
-        // recorded with it anyway (written straight to the database) leads no run.
-        let pi = test_agent("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
-        sessions.k.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
-        let save = |lead: bool| {
-            let input = json!({ "id": "pm", "name": "派", "agent": "pi-1", "lead": lead });
-            sessions.library.save_employee(&janus_base::testkit::input(input))
-        };
-        assert!(save(true).unwrap_err().to_string().contains("不支持 /goal"));
-        let pm = save(false).unwrap();
-        sessions.k.db.put(&janus_library::employee::Employee { lead: true, ..pm }, now_ms()).unwrap();
-        assert!(refused("pm").contains("不支持 /goal"), "{}", refused("pm"));
+        // Every kind either leads or is refused: saving refuses the mark, and an employee recorded
+        // with it anyway (written straight to the database) leads no run, but still works in one.
+        for kind in AgentKind::ALL {
+            let (id, name) = (kind.as_str(), kind.profile().name());
+            let agent = test_agent(id, id, json!({ "name": id, "options": { "controls": [] } }));
+            sessions.k.db.put_config(ConfigKind::Agent, id, &agent, now_ms()).unwrap();
+            let save = |lead: bool| {
+                let input = json!({ "id": "pm", "name": "派", "agent": id, "lead": lead });
+                sessions.library.save_employee(&janus_base::testkit::input(input))
+            };
+            if matches!(kind, AgentKind::Codex | AgentKind::Claude | AgentKind::Grok) {
+                save(true).unwrap();
+                assert_eq!(sessions.members_for(&of("pm"), Lang::Zh).unwrap()[0].id, "lead", "{name} leads");
+                continue;
+            }
+            let why = format!("{name}，不能担任负责人");
+            let said = save(true).unwrap_err().to_string();
+            assert!(said.contains(&why) && said.contains("Codex、Claude Code 或 Grok"), "{said}");
+            let pm = save(false).unwrap();
+            sessions.k.db.put(&janus_library::employee::Employee { lead: true, ..pm }, now_ms()).unwrap();
+            assert!(refused("pm").contains(&why), "{}", refused("pm"));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

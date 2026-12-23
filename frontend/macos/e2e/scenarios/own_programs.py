@@ -1,10 +1,10 @@
 """OpenCode, Antigravity (docs/decisions/20261211-opencode_and_antigravity.md) and Grok
-(docs/decisions/20261211-grok.md): their kinds and sign-ins in the catalog, why Antigravity can't lead, a
-team led by OpenCode and one led by Grok. The stand-in OpenCode and Grok runtimes run the scripted agent as
-their own program; with `goal-command` OpenCode's `/goal` returns at once, as OpenCode's does, and Grok's
-reports its goal in xAI's own notification (`as_kind`, `goal-command` and `GROK` in
-backend/testdata/fake_acp.py). Antigravity's stand-in is put in once the server is up (`stand_in_antigravity`);
-what it reports in shapes of its own is in backend/testdata/acp_updates.json."""
+(docs/decisions/20261211-grok.md): their kinds and sign-ins in the catalog, OpenCode and
+Antigravity refused as leads (docs/decisions/20261223-opencode_does_not_lead.md), an OpenCode collaborator and
+a team led by Grok. The stand-in OpenCode and Grok runtimes run the scripted agent as their own program, and
+Grok's reports its goal in xAI's own notification (`as_kind` and `GROK` in backend/testdata/fake_acp.py).
+Antigravity's stand-in is put in once the server is up (`stand_in_antigravity`); what it reports in shapes of
+its own is in backend/testdata/acp_updates.json."""
 
 import re
 
@@ -15,12 +15,13 @@ from scenarios import scenario
 
 @scenario("own_programs", needs="setup")
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；OpenCode 和 Antigravity 写明并且确实不能担任负责人：存数字员工、存团队预设、开任务都被拒绝并写明原因；Codex 派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
     c([a["id"] for a in oc["auths"]] == ["import", "apikey"] and oc["isolation"] == "OPENCODE_CONFIG_DIR",
       f"OpenCode 的登录是复制本机配置和自定义 API，隔离目录变量是 OPENCODE_CONFIG_DIR（{oc['isolation']}）")
+    c("OpenCode 不能担任负责人" in oc.get("note", ""), f"OpenCode 的类型写明不能担任负责人（{oc.get('note')}）")
     c([a["id"] for a in ag["auths"]] == ["import", "apikey"] and "负责人" in ag.get("note", "")
       and ag["isolation"] == "--gemini-dir",
       f"Antigravity 共用本机 Google 登录或用 API Key，写明不能担任负责人，配置目录经 --gemini-dir 给出（{ag.get('note')}）")
@@ -42,19 +43,19 @@ def own_programs(ctx, c):
     # Never checked, so its runtime is never downloaded.
     ctx.api("DELETE", "/api/setup/agents/own-ag")
 
-    # A team led by OpenCode, with an OpenCode collaborator.
-    t = ctx.team("own", lead="opencode", members=("m1",), member_kind="opencode", fake_files=("goal-command",))
-    member = t.member("m1")
-    run = t.run("OpenCode 负责人派一个子任务")
-    run.wait_event("session.prompt", data__channel="followup")
+    # OpenCode may not lead: not as an employee, in a preset, or in a team put together for one run.
+    t = ctx.team("own", members=("m1",), member_kind="opencode")
+    member, agent_id = t.member("m1"), t.member_agent["id"]
+    no_lead(ctx, c, t, agent_id)
+
+    # It collaborates.
+    run = t.run("派一个子任务给 OpenCode")
     run.orchestrate(subtask("T1", member))
     run.wait_event("subtask.succeeded", subtask="T1")
     calls = t.fake.calls()
-    c("goal command " in calls and "carry on" in calls, "OpenCode 负责人的 /goal 立刻返回后，Janus 发了继续推进的提示")
     c(re.search(r"^opencode launch \d+ system ok$", calls, re.M), "OpenCode 启动时就拿到了系统层（内联配置）")
     c("submit T1 taken" in calls, "OpenCode 协作者用看板的 submit 交回结果")
-    run.finish("OpenCode 负责人交付了")
-    c("goal check" not in t.fake.calls(), "目标推进的那一轮等到目标完成才返回，Janus 没有问负责人是否完成")
+    run.finish("有 OpenCode 协作者的任务交付了")
 
     # A chat on OpenCode answers.
     chat = ctx.open_chat(member, opened=False)
@@ -64,7 +65,6 @@ def own_programs(ctx, c):
 
     # Effort by model: the default `plain` has none, `deep` has its own (`models` in fake_acp.py).
     t.fake.touch("models")
-    agent_id = t.member_agent["id"]
     ctx.api("POST", f"/api/agents/{agent_id}/check")
     def checked():
         a = next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == agent_id)
@@ -117,7 +117,28 @@ def own_programs(ctx, c):
     shown = (st.get("employeeEdit") or {}).get("efforts")
     c(shown == [o["value"] for o in deep["options"]] and drawn(ctx.app.picture("employee-effort-by-model")),
       f"应用：数字员工编辑器选 deep 时，推理强度是服务端给它的那一组（{shown}，employee-effort-by-model.png）")
+    # They are on OpenCode: the lead switch is off, with the server's reason under it.
+    st = ctx.app.until(lambda s: (s.get("employeeEdit") or {}).get("canLead") is not None, "数字员工编辑器读到负责人判断")
+    edit = st["employeeEdit"]
+    c(edit["canLead"] is False and edit["leadNote"].startswith("OpenCode 不能担任负责人"),
+      f"应用：OpenCode 的数字员工不能打开「可以担任负责人」，下面写明原因（{edit['leadNote']}）")
     ctx.app.do("close-sheet")
+
+
+def no_lead(ctx, c, t, agent_id):
+    """OpenCode Agent `agent_id` is refused as the lead wherever one is kept or started, and the answer says why."""
+    draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"agent": agent_id, "session": {}})
+    c(draft["canLead"] is False and draft["leadNote"].startswith("OpenCode 不能担任负责人"),
+      f"OpenCode 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
+    c({"agent": agent_id} not in ctx.api("GET", "/api/setup")["leads"], "能当负责人的名单里没有 OpenCode")
+    team = {"lead": {"agent": agent_id}, "seats": [{"agent": agent_id}, {"employee": t.member("m1")}]}
+    for what, path, body in (
+            ("存为负责人", "/api/setup/employees", {"id": "own-oc-lead", "name": "OC 负责人", "duty": "x", "agent": agent_id, "lead": True}),
+            ("存带队的团队预设", "/api/setup/presets", {"id": "own-oc-team", "name": "OC 队", **team}),
+            ("开一个由它带队的任务", "/api/start", {"text": "OpenCode 带队", "project": t.project["id"], "who": {"team": team}})):
+        code, text = ctx.api_error("POST", path, body)
+        c(code == 400 and "是 OpenCode，不能担任负责人" in text and "Codex、Claude Code 或 Grok" in text,
+          f"把 OpenCode {what}被拒绝，写明原因和能当的有哪些（{code} {text.strip()[:120]}）")
 
 
 def grok_permission(ctx, c, g):

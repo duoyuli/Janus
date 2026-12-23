@@ -49,8 +49,6 @@ struct Streaming<'t> {
     said_from: usize,
     /// Work on the holder's board was open when last looked at (`Holder::work_open`).
     work_open: bool,
-    /// The prompt out is a `/goal`.
-    sets_goal: bool,
 }
 
 /// Janus asked the lead whether its goal is done.
@@ -150,7 +148,6 @@ impl Sessions {
             asked: None,
             said_from: 0,
             work_open: false,
-            sets_goal: janus_model::session::goal_settle::starts_goal(text),
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { sessions: self, h, ctx };
@@ -206,7 +203,6 @@ impl Sessions {
                     prompt = send(&text);
                     s.following = false;
                     s.said_from = s.out.len();
-                    s.sets_goal = janus_model::session::goal_settle::starts_goal(&text);
                 }
                 Next::Follow => s.following = true,
                 Next::Done(out) => return Ok(out),
@@ -299,17 +295,6 @@ impl Sessions {
             conn.kind.profile().answered(&s.out)?;
         }
         s.heard = tokio::time::Instant::now();
-        // An agent whose `/goal` works on it after the command's turn returned, out of the
-        // client's sight: a prompt to carry on joins that work, and its turn shows it.
-        if let Some(goal) = ctx.goal
-            && std::mem::take(&mut s.sets_goal)
-            && goal.after_turn
-            && !interrupted
-        {
-            let text = janus_model::session::goal_settle::carry_on(h.hub().lang);
-            self.record_session_prompt(h, ctx, sid, PromptChannel::Followup, &text);
-            return Ok(Next::Send(text));
-        }
         // The lead answered Janus's ask: a confirmation ends the goal here, unless it went on to do more
         // and said something else of it.
         if let Some(asked) = s.asked.take() {

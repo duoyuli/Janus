@@ -175,7 +175,7 @@ pub fn setup_line(employee: &Employee, agents: &[AgentView], lang: Lang) -> Stri
 }
 
 /// Whether `employee` can be chosen to lead a team: marked to lead and bound to an Agent Janus
-/// knows. Saving refuses the mark on an Agent without /goal (`Profile::can_lead`), so the mark
+/// knows. Saving refuses the mark on an Agent that cannot lead (`Profile::can_lead`), so the mark
 /// says the Agent can lead.
 pub fn lead_choice(employee: &Employee, agents: &[AgentView]) -> bool {
     employee.lead && member_choice(employee, agents)

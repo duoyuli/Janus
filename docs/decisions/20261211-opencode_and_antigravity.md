@@ -1,6 +1,6 @@
 # ADR：加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话
 
-- 状态：已采纳（accepted），记录于 2026-12-11。来源：维护者要求经 ACP 接入 OpenCode 和 agy（Google Antigravity CLI），并确认了下载方式和登录方式。
+- 状态：部分被取代（superseded），记录于 2026-12-11。来源：维护者要求经 ACP 接入 OpenCode 和 agy（Google Antigravity CLI），并确认了下载方式和登录方式。第 5 条中 OpenCode 能担任负责人的部分和取舍中的「多发一条提示」已被 [ADR：OpenCode 不当负责人](20261223-opencode_does_not_lead.md) 取代（superseded，2026-12-23），其余各条仍然有效。
 - 取代：[ADR：加入 Pi](20261202-pi_runtime.md) 第 4 条中「现在是 Codex 和 Claude Code」这一句，能担任负责人的条件不变。
 - 相关文档：[Agent、数字员工与团队](../domains/20261031-agents_and_employees.md#providers)、[运行组件管理](../architecture/20261031-runtimes.md#release_runtimes)、[ACP 集成](../interfaces/20261031-acp_integration.md#opencode_launch)、[目标状态](../interfaces/20261031-acp_integration.md#goal_status)、[安全边界](../operations/20261213-security_sources.md#opencode_antigravity)。
 

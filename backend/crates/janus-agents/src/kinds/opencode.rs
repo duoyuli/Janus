@@ -6,10 +6,7 @@
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
 //! in `session/new` as for any agent.
 
-use super::{
-    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, NativeWait,
-    Profile,
-};
+use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Profile};
 use crate::catalog::{Auth, Kind};
 use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{RuntimeDef, Source};
@@ -39,7 +36,7 @@ pub(super) static PROFILE: Profile = Profile {
         color: "#3b3b3b",
         init: "OC",
         cmd: None,
-        note: None,
+        note: Some("OpenCode 不能担任负责人，可以做协作者、对话和值班。"),
         auths: &[
             Auth::import(
                 "复制 OpenCode 的服务商和默认模型，以及终端里的 API Key 变量。opencode auth login 保存的登录不复制。",
@@ -75,14 +72,9 @@ pub(super) static PROFILE: Profile = Profile {
     default_mode: "build",
     mode_settings: &[],
     opening_modes: &[],
-    goal: Some(Goal {
-        report: GoalReport::SessionInfo(&["opencode/goal"]),
-        after_turn: true,
-        clear: GoalClear::Command("/goal clear"),
-        // It gives an MCP server Janus hands it 12 hours. Its own way of waiting, a command in the
-        // background, ends the turn, and its goal pauses itself 30 minutes into such a wait.
-        board_wait: BoardWait { limit_secs: 60 * 60, env: &[], config: &[], native: NativeWait::Hold },
-    }),
+    // It has a `/goal`, but calls MCP tools from a script of its own, so Janus cannot tell a lead's
+    // board calls (docs/decisions/20261223-opencode_does_not_lead.md).
+    goal: None,
     plan_call: None,
     retrying: None,
     turn_usage: None,

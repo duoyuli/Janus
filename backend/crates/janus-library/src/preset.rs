@@ -9,6 +9,7 @@ use crate::loops::{LoopDef, kept_by_a_loop};
 use crate::project::Project;
 use anyhow::{Result, anyhow, bail};
 use janus_agents::AgentPhase;
+use janus_agents::kinds::AgentKind;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::{check_id, new_id, now_ms};
@@ -224,7 +225,7 @@ impl Library {
     }
 
     /// Why `one` cannot lead a team; `None` when it can: a digital employee marked to lead, on an
-    /// Agent that runs `/goal`, or such an Agent itself.
+    /// Agent of a kind that can (`Profile::can_lead`), or such an Agent itself.
     // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn cannot_lead(&self, one: &One) -> Result<Option<String>> {
         let person = self.person(one)?;
@@ -234,13 +235,14 @@ impl Library {
         if person.agent.is_empty() {
             return Ok(Some(format!("负责人「{}」还没有绑定 Agent", person.name)));
         }
-        if !self.agents.agent(&person.agent)?.kind.profile().can_lead() {
-            return Ok(Some(match one {
-                One::Agent(_) => format!("「{}」不支持 /goal，不能担任负责人", person.name),
-                One::Employee(_) => {
-                    format!("数字员工「{}」的 Agent 不支持 /goal，不能担任负责人", person.name)
-                }
-            }));
+        let kind = self.agents.agent(&person.agent)?.kind.profile();
+        if !kind.can_lead() {
+            let whose = match one {
+                One::Agent(_) => format!("「{}」", person.name),
+                One::Employee(_) => format!("数字员工「{}」的 Agent ", person.name),
+            };
+            let (kind, leads) = (kind.name(), AgentKind::lead_names(Lang::Zh));
+            return Ok(Some(format!("{whose}是 {kind}，不能担任负责人，可以换成 {leads}")));
         }
         Ok(None)
     }
@@ -338,24 +340,26 @@ mod tests {
     }
 
     /// A team has a lead who can lead, someone else, and each person once; the lead has one session
-    /// and the others at most `MAX_CLONES`. An Agent itself may be in it, and lead when it runs
-    /// `/goal`.
+    /// and the others at most `MAX_CLONES`. An Agent itself may be in it, and lead when its kind can;
+    /// one that cannot is told what it is and which kinds can.
     #[test]
     fn a_team_is_checked_where_it_is_kept_or_started() {
         let dir = janus_base::testkit::scratch::dir("team-checked");
         let app = library(&dir);
         people(&app, &[("pm", true), ("dev", false)]);
-        let pi = test_agent("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
-        app.k.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
+        for (id, kind) in [("pi-1", "pi"), ("oc-1", "opencode")] {
+            let agent = test_agent(id, kind, json!({ "name": id, "options": { "controls": [] } }));
+            app.k.db.put_config(ConfigKind::Agent, id, &agent, now_ms()).unwrap();
+        }
         let ok = team(json!({ "lead": { "employee": "pm" }, "seats": [
-            { "employee": "pm", "clones": 4 }, { "employee": "dev", "clones": 99 }, { "agent": "pi-1", "job": " 查资料 " },
+            { "employee": "pm", "clones": 4 }, { "employee": "dev", "clones": 99 }, { "agent": "oc-1", "job": " 查资料 " },
         ] }));
         let checked = app.checked_team(&ok).unwrap();
         assert_eq!(checked.seats.iter().map(|s| s.clones).collect::<Vec<_>>(), [1, MAX_CLONES, 1]);
         assert_eq!(checked.seats[2].job, "查资料");
         let by_agent =
             team(json!({ "lead": { "agent": "codex-1" }, "seats": [{ "agent": "codex-1" }, { "employee": "dev" }] }));
-        assert!(app.checked_team(&by_agent).is_ok(), "an Agent that runs /goal leads");
+        assert!(app.checked_team(&by_agent).is_ok(), "an Agent of a kind that can leads");
         for (bad, why) in [
             (
                 json!({ "lead": { "employee": "dev" }, "seats": [{ "employee": "pm" }, { "employee": "dev" }] }),
@@ -363,7 +367,11 @@ mod tests {
             ),
             (
                 json!({ "lead": { "agent": "pi-1" }, "seats": [{ "agent": "pi-1" }, { "employee": "dev" }] }),
-                "不支持 /goal",
+                "「pi-1」是 Pi，不能担任负责人",
+            ),
+            (
+                json!({ "lead": { "agent": "oc-1" }, "seats": [{ "agent": "oc-1" }, { "employee": "dev" }] }),
+                "「oc-1」是 OpenCode，不能担任负责人，可以换成 Codex、Claude Code 或 Grok",
             ),
             (json!({ "lead": { "employee": "pm" }, "seats": [{ "employee": "dev" }] }), "选择一个负责人"),
             (json!({ "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }] }), "至少还需要一名成员"),

@@ -70,8 +70,8 @@ impl AgentKind {
         AgentKind::ALL.iter().copied().filter(|k| k.profile().can_lead())
     }
 
-    /// The names of the kinds that can lead, as one choice in `lang`: 「Codex、Claude Code、OpenCode
-    /// 或 Grok」.
+    /// The names of the kinds that can lead, as one choice in `lang`: 「Codex、Claude Code 或
+    /// Grok」.
     pub fn lead_names(lang: Lang) -> String {
         names(AgentKind::leads(), lang, Joined::Or)
     }
@@ -171,8 +171,8 @@ mod tests {
 
     #[test]
     fn the_lead_kinds_are_named_from_the_profiles() {
-        assert_eq!(AgentKind::lead_names(Lang::Zh), "Codex、Claude Code、OpenCode 或 Grok");
-        assert_eq!(AgentKind::lead_names(Lang::En), "Codex, Claude Code, OpenCode or Grok");
+        assert_eq!(AgentKind::lead_names(Lang::Zh), "Codex、Claude Code 或 Grok");
+        assert_eq!(AgentKind::lead_names(Lang::En), "Codex, Claude Code or Grok");
     }
 
     /// A goal is read where its kind reports it, and only there; Grok's notification carries a
@@ -183,8 +183,8 @@ mod tests {
             json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": null } } } });
         let codex = AgentKind::Codex.profile().goal.as_ref().unwrap();
         assert_eq!(codex.report(&air), Some(&Value::Null), "a cleared goal");
-        assert_eq!(AgentKind::Opencode.profile().goal.as_ref().unwrap().report(&air), None);
         let grok = AgentKind::Grok.profile();
+        assert_eq!(grok.goal.as_ref().unwrap().report(&air), None);
         let params = json!({ "update": { "sessionUpdate": "goal_updated", "status": "active" } });
         let u = grok.session_update("_x.ai/session_notification", &params).unwrap();
         assert_eq!(grok.goal.as_ref().unwrap().report(u).unwrap()["status"], "active");

@@ -407,8 +407,8 @@ pub fn employee_lines(employee: &Employee, agents: &[AgentView], lang: Lang) -> 
 }
 
 /// What the digital employee editor shows of the draft being edited (`POST /api/employees/draft`):
-/// whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
-/// Code, not Pi, `Profile::can_lead`) and the line under that switch, and its Agent's session controls split into permission
+/// whether it may lead (it is bound to an Agent of a kind that can, `Profile::can_lead`) and the
+/// line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open); and the one of `employees` whose duty reads much the same (`similar`),
 /// for the person to use instead. A select left with one option (Codex's Collaboration mode once Plan is
@@ -433,14 +433,16 @@ pub fn employee_draft(draft: &Value, agents: &[AgentView], employees: &[impl AsR
     json!({
         "canLead": kind.is_some_and(|k| k.profile().can_lead()),
         "leadNote": match kind {
-            Some(r) if r.profile().can_lead() => {
-                lang.pick("用 /goal 推进目标，需要时编排协作者", "Use /goal to pursue the goal and coordinate collaborators as needed")
-            }
-            Some(_) => lang.pick(
-                "这个 Agent 不支持 /goal，不能担任负责人，可以做协作者、对话和值班",
-                "This Agent has no /goal, so it can't lead; it works as a collaborator, in chats and on Loops",
+            Some(r) if r.profile().can_lead() => lang
+                .pick("用 /goal 推进目标，需要时编排协作者", "Use /goal to pursue the goal and coordinate collaborators as needed")
+                .to_string(),
+            Some(r) => tr!(
+                lang,
+                "{} 不能担任负责人，可以做协作者、对话和值班",
+                "{} can't lead; it works as a collaborator, in chats and on Loops",
+                r.profile().name()
             ),
-            None => lang.pick("绑定 Agent 后才能担任负责人", "Bind an Agent before this employee can lead"),
+            None => lang.pick("绑定 Agent 后才能担任负责人", "Bind an Agent before this employee can lead").to_string(),
         },
         "permissions": permissions,
         "others": others,

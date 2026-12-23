@@ -297,11 +297,9 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="goal_status"></a>
 ## 目标状态
 
-Agent 报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），位置写在 Profile 的 `goal`（`GoalReport`）里，Janus 只按这个会话的 Agent 读：官方 Codex 和 Claude Code 运行组件写在 `session_info_update` 的 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送；OpenCode 写在 `session_info_update` 的 `_meta["opencode/goal"]`；Grok 用自己的扩展通知 `_x.ai/session_notification`，其中 `update.sessionUpdate` 为 `goal_updated`，带 `objective` 和 `status`（清除后是 `cleared`）。`Profile::session_update` 由此推出一条通知里哪部分算会话更新：ACP 的 `session/update`，以及目标报告所在的扩展通知（Grok 的这一条）。Pi 和 Antigravity 不报告，不能担任负责人。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null` 或 `cleared`；`data.objective`），事件文字由服务端按状态写：进行中、已完成、已暂停（Codex 的 `paused`，Grok 的各种 `*_paused` 和 `budget_limited`）、已清除，其他状态原样写出；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。
+Agent 报告 `/goal` 的状态（例如 `active`、`paused`、`complete`），位置写在 Profile 的 `goal`（`GoalReport`）里，Janus 只按这个会话的 Agent 读：官方 Codex 和 Claude Code 运行组件写在 `session_info_update` 的 `_meta.jetbrains.air.goal`，只在客户端声明了 AIR 时发送；Grok 用自己的扩展通知 `_x.ai/session_notification`，其中 `update.sessionUpdate` 为 `goal_updated`，带 `objective` 和 `status`（清除后是 `cleared`）。`Profile::session_update` 由此推出一条通知里哪部分算会话更新：ACP 的 `session/update`，以及目标报告所在的扩展通知（Grok 的这一条）。其他 Agent 的目标状态不读，它们[不能担任负责人](../domains/20261031-agents_and_employees.md#lead_capable)。Janus 只在主会话（负责人、对话、值班、整理）里读它，协作者的会话不读，状态变化记为 `goal.status` 事件（`data.status`，目标被清除时为 `null` 或 `cleared`；`data.objective`），事件文字由服务端按状态写：进行中、已完成、已暂停（Codex 的 `paused`，Grok 的各种 `*_paused` 和 `budget_limited`）、已清除，其他状态原样写出；状态为 `active` 时，即使 `session/prompt` 已经返回，也继续跟随会话的输出。
 
-OpenCode 的 `/goal` 是一条命令：这一轮立刻返回，目标在后台推进，这部分工作不经过 ACP 发给客户端，状态 `active` 也在返回之后才到。`Goal::after_turn` 标出这种 Agent；`/goal` 这一轮返回后，Janus 紧接着发一条继续推进的提示（`goal_settle::carry_on`，记为 `channel` 为 `followup` 的 `session.prompt`）。这条提示加入正在进行的工作，它这一轮要到会话空闲、也就是目标结束推进时才返回，期间的思考和工具调用照常流式到达。
-
-负责人确认完成后，Janus 按 `Goal::clear` 清除目标，不读 Agent 声明的 `controlMethod`：Codex、Claude Code 调用 `_session/goal`（`action: "clear"`，15 秒超时）；OpenCode 和 Grok 没有这个方法，发一轮 `/goal clear`。Grok 的 `/goal` 和 Codex、Claude Code 一样在发出它的这一轮里推进。
+负责人确认完成后，Janus 按 `Goal::clear` 清除目标，不读 Agent 声明的 `controlMethod`：Codex、Claude Code 调用 `_session/goal`（`action: "clear"`，15 秒超时）；Grok 没有这个方法，发一轮 `/goal clear`。三种 Agent 的 `/goal` 都在发出它的这一轮里推进。
 
 <a id="steering"></a>
 ## 插话

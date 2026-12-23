@@ -81,7 +81,6 @@ pub(super) static PROFILE: Profile = Profile {
     // Under the AIR metadata of the official runtimes, sent to a client that declares AIR.
     goal: Some(Goal {
         report: AIR_GOAL,
-        after_turn: false,
         clear: GoalClear::Method,
         // Its MCP client gives a call 300 seconds. Its `sleep` tool is on for a lead whatever
         // the model; a steered message ends it.

@@ -54,9 +54,6 @@ As a goal-mode lead it logs whether its collaboration text arrived in the system
 as Janus gives Claude Code: "collaboration ok", "collaboration ok resumed"), then works on "/goal …" until FAKE_DIR/lead-go
 exists and ends with the text of that file. A lead whose session was loaded after a restart gets Janus's resume
 prompt instead: it logs "lead resumed <sid> <prompt as JSON>", works until lead-go, then reports its goal cleared.
-With a `goal-command` file the lead's "/goal" is a command, as OpenCode's is: the turn returns at once and its goal
-is reported active (`_meta["opencode/goal"]`) only after that; it works on Janus's prompt to carry on until lead-go,
-reports the goal complete and ends with that file's text.
 Janus's word before delivery about what the round leaves unresolved ("[Janus] 交付前核对…") is logged ("delivery check") and
 answered with a report at once, or with FAKE_DIR/check-go's text once it exists when a `check-hold` file does.
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
@@ -925,28 +922,6 @@ def prompt(msg):
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
             "sessionUpdate": "session_info_update", "_meta": {"jetbrains": {"air": {"goal": None}}}}}})
         say(sid, open(go).read())
-        return {"stopReason": "end_turn"}
-    if text.startswith(("[Janus] 按目标继续推进", "[Janus] Carry on with the goal")):
-        # OpenCode's goal, worked on in the turn of the prompt that carries it on.
-        log("carry on")
-        go = os.path.join(DIR, "lead-go")
-        while not os.path.exists(go):
-            if wait_cancel(0.2):
-                return {"stopReason": "cancelled"}
-        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-            "sessionUpdate": "session_info_update", "_meta": {"opencode/goal": {"objective": "x", "status": "complete"}}}}})
-        say(sid, open(go).read())
-        return {"stopReason": "end_turn"}
-    if text.startswith("/goal ") and os.path.exists(os.path.join(DIR, "goal-command")):
-        # OpenCode: the command's turn returns at once, and the goal is reported active after it.
-        log("goal command " + text[len("/goal "):])
-        import time
-
-        def active():
-            time.sleep(0.3)
-            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-                "sessionUpdate": "session_info_update", "_meta": {"opencode/goal": {"objective": text[6:], "status": "active"}}}}})
-        threading.Thread(target=active, daemon=True).start()
         return {"stopReason": "end_turn"}
     if text.startswith("/goal ") and GROK:
         # Grok: its goal is worked on in this turn, and reported in its own notification.

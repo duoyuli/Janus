@@ -91,11 +91,6 @@ fn how_to_confirm(lang: janus_base::lang::Lang) -> String {
     )
 }
 
-/// The prompt after a `/goal` whose turn returns before the work (`Goal::after_turn`).
-pub fn carry_on(lang: janus_base::lang::Lang) -> String {
-    janus_base::tr!(lang, "[Janus] 按目标继续推进，直到完成。", "[Janus] Carry on with the goal until it is done.")
-}
-
 /// The report a lead gives when `said` confirms that its goal is done: what follows the marker, or,
 /// with nothing after it, what came before it in the same breath. Empty when it is the marker alone.
 pub fn confirmed(said: &str) -> Option<&str> {

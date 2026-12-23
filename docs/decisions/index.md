@@ -19,7 +19,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [交付前有人挑错，最多两轮](20261222-critique_until_sound.md)（部分被取代：第 6、7、11、12、15 条见[只返工点名的](20261223-rework_only_what_is_asked.md)）：修改挑错的时机、选人、轮数和停法、问题清单、`submit` 的字段或交付卡片的内容，或想恢复逐条证据和判定之前。
 - [通过 MCP 看板协作](20261031-board_over_mcp.md)：修改看板工具、编排校验或两者间的信息流之前。
 - [需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)：修改看板推送、插话或负责人读看板的方式之前。
-- [负责人把等待交给 Agent 自带的机制，由事件叫醒](20261219-lead_waits_natively.md)：修改负责人怎样等看板、`wait` 的上限，或给负责人进程单独的环境之前。
+- [负责人把等待交给 Agent 自带的机制，由事件叫醒](20261219-lead_waits_natively.md)（部分被取代：OpenCode 的部分见[OpenCode 不当负责人](20261223-opencode_does_not_lead.md)）：修改负责人怎样等看板、`wait` 的上限，或给负责人进程单独的环境之前。
 - [协作者认领文件，Janus 读回工作目录里的痕迹](20261113-claims_and_traces.md)（部分被取代：第 2 条认领见[精简工具](20261125-fewer_agent_tools.md)）：修改越界检测、对账或 diff 范围之前。
 - [多 Agent 协作的分工：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)：修改负责人说明、交付的验证，或想让协作者直接沟通之前。
 - [按验收标准自行验证](20261101-criteria_over_commands.md)（部分被取代：第 5 条见[只注入协作规则](20261125-collaboration_only_injection.md)，逐条回报证据见[挑错](20261222-critique_until_sound.md)）：想让 Janus 执行验证命令之前。
@@ -88,7 +88,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [内置运行时只保留 Codex 和 Claude Code](20261116-codex_and_claude_only.md)（部分被取代：第 1 条见[Pi](20261202-pi_runtime.md)、[Grok](20261211-grok.md)，第 3 条见[去掉自定义命令](20261120-codex_and_claude_code_only.md)）：想新增内置 Agent 之前。
 - [去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md)（部分被取代：第 1、2 条见[Pi](20261202-pi_runtime.md)）：想恢复命令接入之前。
 - [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)（部分被取代：第 1 条见[Pi 自定义 API](20261204-pi_custom_api.md)，第 4 条见[OpenCode](20261211-opencode_and_antigravity.md)）：修改 Pi 的启动器或谁能当负责人之前。
-- [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)：修改两者的下载、登录或目标跟随，或新增从发布服务器下载的组件之前。
+- [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)（部分被取代：第 5 条见[OpenCode 不当负责人](20261223-opencode_does_not_lead.md)）：修改两者的下载或登录，或新增从发布服务器下载的组件之前。
+- [OpenCode 不当负责人](20261223-opencode_does_not_lead.md)：想让 OpenCode 或新接入的 Agent 当负责人之前。
 - [重新加入 Grok，原生程序由 Janus 解压并校验 xAI 的签名](20261211-grok.md)：修改 Grok 的安装、登录或目标跟随，或新增 npm 里压缩的程序之前。
 - [Codex 的 Agent 默认能操作电脑，程序由 Janus 从 OpenAI 下载](20261222-codex_computer_use.md)：修改操作电脑的程序从哪来、怎样核对和更新，想给它加开关或给其他 Agent 之前。
 - [Pi 的自定义 API 填地址和密钥，模型列表由 Pi 进程拉取](20261204-pi_custom_api.md)：修改 Pi 的认证或模型列表之前。

@@ -41,7 +41,7 @@
 | `antigravity` | `antigravity` | 共用这台 Mac 上 `agy` 登录的 Google 账号（并复制 `~/.gemini` 里的默认模型）、Gemini API Key | 启动参数 `--gemini-dir`（`agy` 没有对应的环境变量） |
 | `grok` | `grok` | 复制本机配置（`~/.grok` 的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录）、xAI API Key | `GROK_HOME` |
 
-只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261211-grok.md)。Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
+只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261211-grok.md)。OpenCode 和 Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Antigravity 的 Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
 
 规则：
 
@@ -56,10 +56,16 @@
 <a id="lead_capable"></a>
 ### 能担任负责人的 Agent
 
-负责人用 Agent 自己的 `/goal` 推进目标，所以只有提供 `/goal`、并通过 ACP 报告目标状态的 Agent 能担任负责人（`Profile::can_lead`）：现在是 Codex、Claude Code、OpenCode 和 Grok。Pi 没有 `/goal`；Antigravity 的 `/goal` 只在回复正文里写完成标记，不报告状态，所以都不能。以后接入的 Agent 同样按这条判断。
+负责人用 Agent 自己的 `/goal` 推进目标，Janus 要能跟上它，所以能担任负责人的 Agent（`Profile::can_lead`，看类型的 `goal` 有没有填）要做到两点：通过 ACP 报告 `/goal` 的状态；工具调用里写明 MCP 的服务器和工具，Janus 才认得出它在调用看板。现在是 Codex、Claude Code 和 Grok，其余三种不能：
 
-- 数字员工编辑器读 `POST /api/employees/draft` 的 `canLead` 和 `leadNote`：Agent 不支持 `/goal` 时「可以担任负责人」关掉，下面写明原因；已经开启的仍可以关掉。
-- 保存数字员工（`save_employee`）、保存团队预设或项目、创建任务（`checked_team`、`members_for`）时都检查（`cannot_lead`），换了 Agent 后还开着「可以担任负责人」的数字员工在这些地方被拒绝，提示先关掉它。
+- Pi 没有 `/goal`。
+- Antigravity 的 `/goal` 只在回复正文里写完成标记，不报告状态。
+- OpenCode 用自己的脚本调用 MCP 工具，报给 Janus 的只有运行脚本这一步，见 [ADR：OpenCode 不当负责人](../decisions/20261223-opencode_does_not_lead.md)。
+
+以后接入的 Agent 同样按这两点判断。
+
+- 数字员工编辑器读 `POST /api/employees/draft` 的 `canLead` 和 `leadNote`：Agent 不能担任负责人时「可以担任负责人」关掉，下面写明原因；已经开启的仍可以关掉。
+- 保存数字员工（`save_employee`）、保存团队预设或项目、创建任务（`checked_team`、`members_for`）时都检查（`cannot_lead`），换了 Agent 后还开着「可以担任负责人」的数字员工在这些地方被拒绝，提示写明它的 Agent 是哪一种、能担任负责人的是哪几种。
 - 这样的数字员工照常做协作者，也可以[对话](20261120-chats.md)和[值班](20261121-loops.md)：都不要求「可以担任负责人」。
 
 <a id="agent_env"></a>
@@ -417,7 +423,7 @@ group: 律所
 前两种是一个人（`One`），开始后是[对话](20261120-chats.md)；后两种是团队（`Team`），开始后是任务。
 
 - **席位**（`Seat`）是一个人在团队里的位置：谁、分身数 `clones`（1 到 8，`MAX_CLONES`，负责人固定为 1），以及这次负责什么 `job`。`job` 给 Agent 本身用，数字员工有自己的职责；没写 `job` 的 Agent，负责人看到的是「通用，各类工作都能承担」，见[负责人知道什么](20261031-goal_mode.md#lead_brief)。同一个人只占一个席位。
-- **负责人**必须在席位里，并且能担任负责人（`Library::cannot_lead`）：数字员工要开启「可以担任负责人」（字段 `lead`）并绑定提供 `/goal` 的 Agent；Agent 本身只看提不提供 `/goal`。见[能担任负责人的 Agent](#lead_capable)和[目标模式](20261031-goal_mode.md#lead_role)。
+- **负责人**必须在席位里，并且能担任负责人（`Library::cannot_lead`）：数字员工要开启「可以担任负责人」（字段 `lead`）并绑定[能担任负责人的 Agent](#lead_capable)；Agent 本身只看类型。见[目标模式](20261031-goal_mode.md#lead_role)。
 - 除负责人外至少还要有一个人，只有一个人就不是团队。
 - 这些规则在保存预设、保存项目和创建任务时都检查（`checked_who`、`checked_team`）。
 - **团队预设**（`Preset`）是起了名字的团队，只有人，哪个项目都能用。

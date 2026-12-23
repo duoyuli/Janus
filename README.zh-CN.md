@@ -194,7 +194,7 @@ Codex 能看、能操作这台 Mac 上的应用：读窗口、点按钮、输入
 | --- | --- | --- | --- |
 | Codex | 单独做、带队、协作 | 复制本机配置、ChatGPT 登录或自定义 API | Full access |
 | Claude Code | 单独做、带队、协作 | 复制本机配置、Claude 订阅令牌或自定义 API | Bypass permissions |
-| OpenCode | 单独做、带队、协作 | 复制本机配置（不含 `opencode auth login` 的登录）或自定义 API | build（允许全部工具） |
+| OpenCode | 单独做、协作 | 复制本机配置（不含 `opencode auth login` 的登录）或自定义 API | build（允许全部工具） |
 | Grok | 单独做、带队、协作 | 复制本机配置（含 `grok login` 的登录）或 xAI API Key | Always-approve |
 | Antigravity | 单独做、协作 | 共用这台 Mac 上 agy 登录的 Google 账号，或 Gemini API Key | Auto |
 | Pi | 单独做、协作 | 复制本机配置或自定义 API | 没有权限模式，直接执行 |

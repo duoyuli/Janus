@@ -693,7 +693,7 @@ class Ctx:
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude",
              read_commits=False):
-        """A project and the preset its work goes to: a lead on a stand-in `lead` runtime (codex, claude, opencode or grok) and collaborators
+        """A project and the preset its work goes to: a lead on a stand-in `lead` runtime (codex, claude or grok) and collaborators
         on the stand-in `member_kind` runtime (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`. Its consolidations read its
         repository's commits only with `read_commits` (on, saving it starts the first consolidation):

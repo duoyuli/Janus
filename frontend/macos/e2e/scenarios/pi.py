@@ -35,9 +35,9 @@ def pi(ctx, c):
 
     # It may not lead: the editor says why, and saving one as a lead is refused.
     draft = ctx.api("POST", "/api/employees/draft?lang=zh", {"agent": agent, "session": {}})
-    c(draft["canLead"] is False and "/goal" in draft["leadNote"], f"Pi 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
+    c(draft["canLead"] is False and draft["leadNote"].startswith("Pi 不能担任负责人"), f"Pi 的数字员工不能担任负责人，并写明原因（{draft['leadNote']}）")
     code, text = ctx.api_error("POST", "/api/setup/employees", {"id": "pi-lead", "name": "Pi 负责人", "duty": "x", "agent": agent, "lead": True})
-    c(code == 400 and "/goal" in text, f"把 Pi 的数字员工存为负责人被拒绝（{code} {text.strip()[:60]}）")
+    c(code == 400 and "是 Pi，不能担任负责人" in text, f"把 Pi 的数字员工存为负责人被拒绝（{code} {text.strip()[:60]}）")
 
     # A collaborator on Pi: its board comes with the launch, and it hands its result in on it.
     run = t.run("Pi 协作者交一份结果")

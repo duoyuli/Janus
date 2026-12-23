@@ -89,7 +89,6 @@ pub(super) static PROFILE: Profile = Profile {
     opening_modes: &[],
     goal: Some(Goal {
         report: super::codex::AIR_GOAL,
-        after_turn: false,
         clear: GoalClear::Method,
         // Its MCP client gives an HTTP request 60 seconds and a call that sends nothing 5 minutes;
         // these lift both past the longest `wait`.
