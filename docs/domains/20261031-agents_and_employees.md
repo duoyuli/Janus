@@ -110,7 +110,7 @@ Agent 另有两个和额度有关的字段：`standIn` 是额度用完时直接�
 - **等待**：最多 10 分钟（`LOGIN_WAIT`），记录的 `login.state` 是 `running`。应用写明在浏览器里完成；能给出登录页地址的（Codex、Grok 和 Antigravity），另有一个链接，供浏览器没有打开时用；Claude 的登录页要把授权码粘贴回程序，不给链接，取消后再试。
 - **结束**：`done`（成功）、`failed`（失败，`login.error` 是 Janus 写的原因）、`timeout`（超时）、`cancelled`（用户取消，`POST /api/agents/{id}/login/cancel`）。没有成功的写明怎样结束，可以再登录一次；原来登录着的照旧能用，这句话写在它的状态下面（`loginNote`）。取消、超时和删除 Agent 时，登录程序连同它启动的进程一起结束。
 - **之后**：登录结束时检查改回 `unchecked`，本机有账号的凭据时服务接着开始一次[配置检查](#agent_check)，不论登录从哪里发起、发起的客户端还在不在。取消不改动检查的结果。
-- **中途保存或重启**：登录中保存 Agent，认证方式没变时登录继续，换了认证方式就停下。服务重启时登录程序随旧进程结束，记录改为 `failed`（`reset_stale_checks`）。
+- **中途保存或重启**：登录中保存 Agent，认证方式没变时登录继续，换了认证方式就停下。服务退出时登录程序跟着结束，不管是正常退出还是被强行结束；下次启动时记录改为 `failed`（`reset_stale_checks`）。
 - **整台 Mac 共用的账号**（`Account::Shared`）：Antigravity 的 Google 登录在钥匙串里只有一份。登录会改变所有 Antigravity Agent 的账号（用 API Key 的除外），所以先写明这一点，用户确认了才开始（请求里的 `confirmed`），没有确认时服务端拒绝；同一时间只有一个 Antigravity Agent 在登录。成功后 Janus 记下登录过（`Layout::shared_sign_in`），共用这个账号的 Agent 都重新检查。用户自己登录过的（`~/.gemini` 里有标记）不用再登录。
 - **不再用这个账号**：Claude 和 Grok 换成别的认证方式或删除时，这次登录留下的凭据一起去掉（`AccountLogin::keeps`），否则会抢在新的认证方式前面。Codex 的 `auth.json` 留着，换回 ChatGPT 时接着用；Antigravity 的登录属于整台 Mac，不动。从「复制本机配置」换成账号登录时，复制来的登录照旧能用，要换账号就重新登录。
 

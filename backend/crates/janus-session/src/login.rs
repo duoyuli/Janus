@@ -16,6 +16,12 @@ use tokio::process::{Child, Command};
 /// How much of what the program prints is looked through for its page before older text is dropped.
 const LOOKED_THROUGH: usize = 64 * 1024;
 
+/// Runs the program given after it, in its own place, and ends its process group once the other end
+/// of its input closes: Janus holds that end, so a sign-in goes with Janus however that ends, when
+/// nothing of Janus is left to stop it.
+const ENDS_WITH_JANUS: &str =
+    r#"exec 3<&0; (while read -r _; do :; done; kill -TERM 0) <&3 >/dev/null 2>&1 & exec "$@" 3<&-"#;
+
 impl Sessions {
     /// Start the account login of agent `id` in the background, so it finishes even if the app that
     /// asked goes away. Asking again while it is under way changes nothing. One to an account this
@@ -83,7 +89,7 @@ impl Sessions {
         let spec = self.spec_for(id)?;
         let (entry, _pin) = self.agents.runtime_entry(c.kind)?;
         let (program, args) = c.kind.profile().runtime.command(&entry, &self.k.cfg.node, login.args);
-        let mut cmd = Command::new(&program);
+        let mut cmd = Command::new("/bin/sh");
         cmd.env_clear();
         #[cfg(unix)]
         {
@@ -91,8 +97,11 @@ impl Sessions {
         }
         let child = cmd
             .envs(spec.env.iter().cloned())
+            .args(["-c", ENDS_WITH_JANUS, "sh"])
+            .arg(&program)
             .args(args)
-            // Open and silent: one that also takes a code typed in would read its end as an answer.
+            // Open and silent: one that also takes a code typed in would read its end as an answer,
+            // and the end of it is the end of Janus.
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

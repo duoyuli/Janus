@@ -54,7 +54,7 @@ impl Sessions {
     }
 
     /// A check or a login left half-done by a restart: the task that would have recorded its end
-    /// went with the old process (and `kill_on_drop` took the login command with it). The check
+    /// went with the old process, and so did the login's program (`ENDS_WITH_JANUS`). The check
     /// reads as "not checked" again and the login as failed, so the next login starts a new one.
     pub fn reset_stale_checks(&self) -> Result<()> {
         for mut c in self.k.db.list::<Agent>()? {
