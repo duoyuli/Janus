@@ -145,7 +145,7 @@ def record(s):
 
     s.deliver(run, "main")
     time.sleep(2)
-    reel.take("delivery", 3.5, f"open run:{run}", "page talk", "mention")
+    reel.take("delivery", 3.5, f"open run:{run}", "page talk")
     reel.take("delivery", 3.5, "swipe -360")
     say(f"  {s.lang}：delivery")
 

@@ -578,10 +578,10 @@ def stage(lang, server_bin, app_bin, node, raw):
         s.loops()
         time.sleep(3)
 
-        # Two things wait on it, the question and the delivery: the second is where the card starts.
+        # Opened at the end of the conversation, which is the delivery card.
         # Taller than the others, for the whole card.
-        app.do("size 1280x880")
-        shoot("delivery", f"open run:{main_run}", "page plan", "mention", "mention")
+        app.do("size 1280x930")
+        shoot("delivery", f"open run:{main_run}", "page plan")
         app.do("size 1280x800")
         shoot("project", "open project:ledger")
         shoot("start", "open start:ledger")
