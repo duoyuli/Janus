@@ -415,7 +415,7 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     }
     match e.kind() {
         EventKind::IssueSentBack if d["asMessage"] != true => {
-            let parts = [run.sent_back_words(d), run.for_lead_words(d)];
+            let parts = [run.sent_back_words(d), run.for_lead_words(d), run.unsent_words(d)];
             let parts: Vec<String> = parts.into_iter().flatten().collect();
             return Some(format!("- {}", parts.join("\n- ")));
         }

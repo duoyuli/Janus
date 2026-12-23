@@ -33,6 +33,11 @@ impl Runs {
         });
         let items = args["found"].as_array().into_iter().flatten();
         found.iter_mut().zip(items).for_each(|(f, item)| f.fixing = Fixing::read(item));
+        // One subtask's critique is about that one, and its own assignee fixes what is wrong with it, before
+        // anyone goes on from it.
+        if let Some(target) = &target {
+            found.iter_mut().for_each(|f| (f.subtask, f.fixing) = (Some(target.clone()), Fixing::default()));
+        }
         let scope = target.as_deref();
         let (gone, mut close) = {
             let critiques = run.critiques.lock().unwrap();
@@ -46,6 +51,14 @@ impl Runs {
                 errors.extend(e);
                 vec![]
             });
+            for c in close.iter().filter(|c| gone.contains(&c.issue)) {
+                let id = &c.issue;
+                errors.push(tr!(
+                    lang,
+                    "{id} 在 earlier 里说已经不在，又在 gaps 里要求补上，只能选一个",
+                    "{id} is gone by earlier and has to be closed by gaps; it is one or the other"
+                ));
+            }
             for (i, f) in found.iter().enumerate() {
                 if let Some(listed) = critiques.issues.same(f) {
                     let (n, id) = (i + 1, &listed.id);
@@ -59,11 +72,7 @@ impl Runs {
             (gone, close)
         };
         match &target {
-            // Its own assignee fixes what is wrong with one subtask's work, before anyone goes on from it.
-            Some(target) => {
-                found.iter_mut().for_each(|f| (f.subtask, f.fixing) = (Some(target.clone()), Fixing::default()));
-                close.iter_mut().for_each(|c| c.fixing = Fixing::default());
-            }
+            Some(_) => close.iter_mut().for_each(|c| c.fixing = Fixing::default()),
             None => {
                 errors.extend(self.not_work(run, &found, "found"));
                 let named = |label, i: usize, f: &Fixing| self.fixing_not_work(run, &format!("{label} #{}", i + 1), f);

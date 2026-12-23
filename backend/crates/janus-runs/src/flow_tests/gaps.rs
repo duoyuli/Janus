@@ -161,6 +161,10 @@ async fn every_gap_is_looked_at_before_a_critique_is_taken() {
         (json!({ "found": [], "earlier": [], "gaps": [{ "issue": "I1" }] }), "how"),
         (json!({ "found": [same], "earlier": [], "gaps": [] }), "I1"),
         (json!({ "found": [nobody], "earlier": [], "gaps": [] }), "T9"),
+        (
+            json!({ "found": [], "earlier": [{ "issue": "I1", "still": false }], "gaps": [{ "issue": "I1", "how": "补" }] }),
+            "只能选一个",
+        ),
     ] {
         let (text, err) = tool(&h.runs, &run, "C1", "report_issues", args.clone()).await;
         assert!(err && text.contains(why), "{args}: {text}");
@@ -192,10 +196,108 @@ async fn one_fixes_it_and_only_what_it_affects_follows() {
     let sent = &data_of(&evs, "issue.sent_back")[0]["subtasks"];
     assert_eq!(
         sent,
-        &json!([{ "subtask": "T2", "issues": ["I1"] }, { "subtask": "T3", "issues": [], "follows": ["I1"] }])
+        &json!([
+            { "subtask": "T2", "issues": ["I1"] },
+            { "subtask": "T3", "issues": [], "follows": ["I1"], "after": ["T2"] },
+        ])
     );
     let p = started(&evs, "T3", 2).unwrap()["prompt"].as_str().unwrap().to_string();
     assert!(p.contains("这条由 T2 改，已经改完"), "{p}");
+    over(&h, &h.runs, &run);
+}
+
+/// A run of T1 and T2, which builds on it, both changing `a.md`: owned by both when `owned`.
+async fn shared_file(name: &str, script: Value) -> (Harness, String) {
+    let h = harness(name, THREE, script);
+    let defs = json!([
+        subtask("T1", "m1", json!({ "owns": ["a.md"] })),
+        subtask("T2", "m2", json!({ "owns": ["a.md"], "deps": ["T1"] })),
+    ]);
+    let run = start(&h, defs).await;
+    wait_until(&h.runs, &run, "both done", |e| finished(e, "T1") == 1 && finished(e, "T2") == 1).await;
+    finish_lead(&h);
+    (h, run)
+}
+
+/// Two that go back and own the same file do not write it at once: they go in the order the lead gave them. The
+/// second does not depend on what becomes of the first: cancelled, it is not cancelled with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn those_that_share_a_file_go_back_one_after_the_other() {
+    let script = json!({ "T1": ["edit:a.md", "hold:t1-go"], "T2": ["edit:a.md"], "C1": ["find:T1 find:T2"] });
+    let (h, run) = shared_file("gaps-owns", script).await;
+    wait_until(&h.runs, &run, "T1 at it", |e| started(e, "T1", 2).is_some()).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let evs = events(&h.runs, &run);
+    assert!(started(&evs, "T2", 2).is_none(), "T1 is writing the file");
+    let sent = &data_of(&evs, "issue.sent_back")[0]["subtasks"];
+    let want = json!([{ "subtask": "T1", "issues": ["I1"] }, { "subtask": "T2", "issues": ["I2"], "after": ["T1"] }]);
+    assert_eq!(sent, &want);
+    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "不用改" })).await;
+    assert!(!err && text.contains("T1") && !text.contains("T2"), "{text}");
+    wait_until(&h.runs, &run, "T2 at its own", |e| finished(e, "T2") == 2).await;
+    over(&h, &h.runs, &run);
+}
+
+/// Whoever was to make the fix is cancelled: whoever was to follow keeps its result, and is no subtask that did
+/// not run.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follower_keeps_its_result_when_the_fix_is_cancelled() {
+    let script = json!({ "T1": ["edit:a.md", "hold:never"], "T2": ["edit:b.md"], "C1": ["find:T1>T2"] });
+    let (h, run) = done("gaps-nofix", THREE, &[("T1", &[]), ("T2", &["T1"])], script).await;
+    wait_until(&h.runs, &run, "T1 at it", |e| started(e, "T1", 2).is_some()).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "不改了" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "T2 kept", |e| finished(e, "T2") == 2).await;
+    let evs = events(&h.runs, &run);
+    assert!(started(&evs, "T2", 2).is_none() && !has(&evs, "subtask.blocked"));
+    over(&h, &h.runs, &run);
+}
+
+/// Whose work should follow and cannot go back with the fix is named to the lead, who has it done.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lead_hears_who_could_not_follow() {
+    // T2 is to fix I1 and T1 to follow it, while I2 has T1 fixed first and T2 follow.
+    let script = json!({
+        "T1": ["edit:a.md"], "T2": ["edit:b.md"], "C1": ["find:T1@T2>T1 find:T1@T1>T2"], "lead-told": ["ok"],
+    });
+    let (h, run) = done("gaps-unsent", THREE, &[("T1", &[]), ("T2", &[])], script).await;
+    wait_until(&h.runs, &run, "sent back", |e| has(e, "issue.sent_back")).await;
+    let evs = events(&h.runs, &run);
+    let sent = &data_of(&evs, "issue.sent_back")[0];
+    assert_eq!((&sent["unsent"], &sent["asMessage"]), (&json!([{ "subtask": "T2", "issue": "I2" }]), &json!(true)));
+    let told = evs.iter().filter(|e| e.kind == "user.message").filter_map(|e| e.data.as_ref()?["text"].as_str());
+    assert!(told.into_iter().any(|t| t.contains("没能一起发回") && t.contains("T2（I2）")), "the lead is told");
+    wait_delivered(&h.runs, &run).await;
+    over(&h, &h.runs, &run);
+}
+
+/// A critique of one subtask finds only what is in that one's work: said again as an issue without naming it, its
+/// known gap is still the same. Everything it found left as it is before the rework began, what waits starts without
+/// a second round.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_subtasks_critique_knows_its_gaps_and_ends_with_nothing_left_to_fix() {
+    // T3 keeps m1 busy, so T1's rework is still to begin when the lead declines what it is for.
+    let script = json!({ "T1": ["gaps:1,a.md"], "C1": ["hold:c1-go find"], "T3": ["hold:t3-go"] });
+    let h = harness("gaps-one", THREE, script);
+    let defs = json!([
+        subtask("T1", "m1", json!({ "critique": true })),
+        subtask("T2", "m2", json!({ "deps": ["T1"] })),
+        subtask("T3", "m1", json!({})),
+    ]);
+    let run = start(&h, defs).await;
+    wait_logged(&h, "C1 hold:c1-go find").await;
+    let same = json!({ "what": "T1 第 1 次写明的缺口 1：付费数据，公开渠道查不到", "basis": "看得到" });
+    let args = json!({ "found": [same], "earlier": [], "gaps": [] });
+    let (text, err) = tool(&h.runs, &run, "C1", "report_issues", args).await;
+    assert!(err && text.contains("I1"), "{text}");
+    release(&h, "c1-go", "");
+    wait_until(&h.runs, &run, "T1 back", |e| reopened(e) == ["T1"]).await;
+    let decline = json!({ "decline": [{ "issue": "I2", "reason": "用户要的" }] });
+    let (text, err) = tool(&h.runs, &run, "lead", "issues", decline).await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "T2 done", |e| finished(e, "T2") == 1).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!((count(&evs, "critique.opened"), started(&evs, "T1", 2)), (1, None), "nothing new to look at");
     over(&h, &h.runs, &run);
 }
 

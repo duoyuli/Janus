@@ -58,8 +58,8 @@ impl AuditFold {
             EventKind::ResultSubmitted => {
                 self.submitted.insert(format!("{subtask}#{n}"));
             }
-            // A critique hands in issues, not a result.
-            EventKind::SubtaskSucceeded if d["critique"].is_object() => {
+            // A critique hands in issues, not a result, and one kept as it was had its own counted.
+            EventKind::SubtaskSucceeded if d["critique"].is_object() || d["kept"] == true => {
                 self.active.remove(&subtask);
             }
             EventKind::SubtaskSucceeded => {

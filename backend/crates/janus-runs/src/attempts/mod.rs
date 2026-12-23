@@ -32,7 +32,7 @@ use janus_model::run::critique::Critique;
 use janus_model::run::event_data::AfterAttempt;
 use janus_model::run::event_data::FailReason;
 use janus_model::run::event_data::OutputKind;
-use janus_model::run::issues::{Issue, IssueKind};
+use janus_model::run::issues::IssueKind;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
@@ -585,9 +585,7 @@ impl Runs {
         let issues = match &reopen {
             Some(Reopen::Issues { ids }) => run.issues_for(id, ids),
             Some(Reopen::Retry { .. } | Reopen::Given { .. }) => {
-                let theirs = |i: &&Issue| i.fixer() == Some(id);
-                let left: Vec<String> =
-                    run.critiques.lock().unwrap().to_fix(None).filter(theirs).map(|i| i.id.clone()).collect();
+                let left: Vec<String> = run.critiques.lock().unwrap().left_to(id).map(|i| i.id.clone()).collect();
                 run.issue_text(&left)
             }
             None => String::new(),

@@ -179,6 +179,14 @@ pub fn said(e: &Event, l: Lang) -> String {
             if !lead.is_empty() {
                 to.push(tr!(l, "{lead} 交给负责人", "{lead} to the lead"));
             }
+            for x in list(&d["unsent"]) {
+                let (id, issue) = (text(&x["subtask"]), text(&x["issue"]));
+                to.push(tr!(
+                    l,
+                    "{id} 也要跟着 {issue} 改，没能发回，交给负责人安排",
+                    "{id} has to follow {issue} too and could not go back: the lead arranges it"
+                ));
+            }
             let (critique, to) = (text(&d["critique"]), to.join(l.pick("；", "; ")));
             tr!(l, "{critique} 要求改的发回去：{to}", "What {critique} wants fixed goes back: {to}")
         }

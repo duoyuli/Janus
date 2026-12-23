@@ -410,7 +410,7 @@ async fn issues_go_back_to_whoever_did_the_work() {
     let told = lead_told(&h);
     assert_eq!(told.len(), 2, "its issue, then to write its report again: {told:?}");
     assert!(told[0].contains("C1 发现的第 2 个问题") && !told[0].contains("第 1 个问题"), "{}", told[0]);
-    assert!(told[0].contains("已经由 Janus 发回执行者去改：T1（I1）"), "{}", told[0]);
+    assert!(told[0].contains("已经由 Janus 发回执行者去改：T1（改 I1）"), "{}", told[0]);
     let d = delivered(&evs);
     assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec![], Some(2)), "{d}");
     assert_eq!(merge_of(&d).0, "merged", "{d}");

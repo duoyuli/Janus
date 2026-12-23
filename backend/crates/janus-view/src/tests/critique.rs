@@ -178,6 +178,24 @@ fn a_gap_reads_as_who_stated_it_and_why_it_is_to_be_closed() {
     assert_eq!(pills, [("没解决", Tone::Amber), ("已知缺口", Tone::Gray)]);
 }
 
+/// A result kept as it was says nothing of whoever has it: at work on another subtask, they still are, and the
+/// audit misses no result of theirs.
+#[test]
+fn a_kept_result_leaves_its_member_at_work() {
+    let mut log = critiqued();
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "T2", "title": "另一件", "member": "researcher", "deps": [], "accept": [] },
+    ]})));
+    log.add(ev("attempt.started").to("researcher").subtask("T2").attempt(1).data(json!({ "session": "s3" })));
+    let before = log.view();
+    let phase = |v: &RecordView| v.state.members["researcher"].phase;
+    let rules = |v: &RecordView| v.audit.iter().map(|r| (r.ok, r.note.clone())).collect::<Vec<_>>();
+    log.add(ev("subtask.succeeded").subtask("T1").data(json!({ "summary": "列好了", "issues": [], "kept": true })));
+    assert_ne!(phase(&before), MemberStatus::Idle);
+    let after = log.view();
+    assert_eq!((phase(&after), rules(&after)), (phase(&before), rules(&before)));
+}
+
 /// A record kept when the critiques could go on for five rounds: what it says of having got nowhere
 /// is the text it was written with.
 #[test]

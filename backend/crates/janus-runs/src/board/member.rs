@@ -183,8 +183,8 @@ impl Runs {
         {
             return Err(lang
                 .pick(
-                    "这一轮你已经交了结果，不能再提问。还要负责人决定的事写进结果的 unresolved，再用 janus.submit 交一次（替换这一份），负责人会看到。",
-                    "You already handed in a result this turn, so you cannot ask now. Put what still needs the lead's decision in the result's unresolved and hand it in again with janus.submit (it replaces this one); the lead will see it.",
+                    "这一轮你已经交了结果，不能再提问。还要负责人决定的事写进结果的 summary，再用 janus.submit 交一次（替换这一份），负责人会看到。",
+                    "You already handed in a result this turn, so you cannot ask now. Put what still needs the lead's decision in the result's summary and hand it in again with janus.submit (it replaces this one); the lead will see it.",
                 )
                 .into());
         }

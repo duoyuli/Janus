@@ -887,6 +887,7 @@ impl Runs {
             if let Some(t) = st.subtasks.iter().find(|t| t.def.critique.is_some() && wanted.contains(&t.def.id)) {
                 return Err(not_the_leads(lang, &t.def.id));
             }
+            let critiques = run.critiques.lock().unwrap();
             let mut dropped: Vec<(String, Option<String>)> = vec![];
             let mut queue: Vec<(String, Option<String>)> = wanted.iter().map(|id| (id.clone(), None)).collect();
             while let Some((id, because)) = queue.pop() {
@@ -898,7 +899,7 @@ impl Runs {
                 }
                 t.set_phase(SubtaskPhase::SkippedByDecision { because: because.clone() });
                 dropped.push((id.clone(), because));
-                for d in st.subtasks.iter().filter(|x| x.def.deps.contains(&id)) {
+                for d in st.subtasks.iter().filter(|x| critiques.builds_on(&x.def).contains(&id)) {
                     queue.push((d.def.id.clone(), Some(id.clone())));
                 }
             }
@@ -906,6 +907,7 @@ impl Runs {
                 .iter()
                 .filter_map(|(id, _)| st.sessions.remove(&SessionKey::subtask(id)).map(|s| s.conn))
                 .collect();
+            drop(critiques);
             (dropped, conns)
         };
         for conn in conns {

@@ -18,7 +18,7 @@ use janus_base::lang::Lang;
 use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The most rounds before one delivery, those nobody handed in among them.
 pub const MAX_ROUNDS: i64 = 2;
@@ -140,8 +140,12 @@ pub struct Critiques {
     /// The last artifact published, and the last one before the round began.
     artifact: i64,
     base_artifact: i64,
-    /// When each subtask last succeeded.
+    /// When each subtask last succeeded with a result of its own: one kept as it was (`kept`) is no news.
     succeeded: HashMap<String, i64>,
+    /// Those that ended without a result and were not taken up again since.
+    failed: HashSet<String>,
+    /// Whom each subtask that went back waits for, as it was sent.
+    after: HashMap<String, Vec<String>>,
     delivered: i64,
 }
 
@@ -167,6 +171,7 @@ impl Critiques {
                 self.base_artifact = self.artifact;
                 self.rounds.clear();
                 self.given.clear();
+                self.after.clear();
                 self.delivered = e.seq;
             }
             // The merge that came with it may have moved the files on: what changes from here on is
@@ -190,15 +195,22 @@ impl Critiques {
             EventKind::SubtaskSucceeded | EventKind::SubtaskFailed => {
                 let Some(id) = e.subtask.as_deref() else { return };
                 let done = e.kind() == EventKind::SubtaskSucceeded;
+                match done {
+                    true => self.failed.remove(id),
+                    false => self.failed.insert(id.to_string()),
+                };
                 if done {
-                    self.succeeded.insert(id.to_string(), e.seq);
+                    let kept = d["kept"] == true;
+                    if !kept {
+                        self.succeeded.insert(id.to_string(), e.seq);
+                    }
                     // Whoever did it says it left these as they were: nothing for others to follow.
                     let left = texts(&d["unchanged"]);
                     let fixes = |g: &Given| g.to.as_deref() == Some(id) && !g.follows;
-                    let kept: Vec<String> = self.given.iter().filter(|g| fixes(g)).map(|g| g.issue.clone()).collect();
+                    let own: Vec<String> = self.given.iter().filter(|g| fixes(g)).map(|g| g.issue.clone()).collect();
                     self.given.retain(|g| {
-                        !left.contains(&g.issue)
-                            || !(g.to.as_deref() == Some(id) || g.follows && kept.contains(&g.issue))
+                        let its = g.to.as_deref() == Some(id);
+                        !(kept && its || left.contains(&g.issue) && (its || g.follows && own.contains(&g.issue)))
                     });
                 }
                 let end = match done {
@@ -207,6 +219,12 @@ impl Critiques {
                     false => End::Failed,
                 };
                 self.end_round(id, end);
+            }
+            EventKind::SubtaskSkippedByDecision => {
+                self.failed.extend(e.subtask.clone());
+            }
+            EventKind::SubtaskReopened => {
+                self.failed.remove(e.subtask.as_deref().unwrap_or_default());
             }
             EventKind::IssueSentBack | EventKind::CritiqueSettled => {
                 let id = d["critique"].as_str().unwrap_or_default();
@@ -217,7 +235,7 @@ impl Critiques {
                 }
                 let lead = texts(&d["lead"]);
                 r.sent = true;
-                r.to_lead = !lead.is_empty();
+                r.to_lead = !lead.is_empty() || !list(&d["unsent"]).is_empty();
                 let (at, mark) = (e.seq, r.mark.clone());
                 let given = |issue, to, follows| Given { issue, to, follows, at, mark: mark.clone() };
                 let mut all: Vec<Given> = lead.into_iter().map(|i| given(i, None, false)).collect();
@@ -225,6 +243,9 @@ impl Critiques {
                     let to = s["subtask"].as_str().map(str::to_owned);
                     all.extend(texts(&s["issues"]).into_iter().map(|i| given(i, to.clone(), false)));
                     all.extend(texts(&s["follows"]).into_iter().map(|i| given(i, to.clone(), true)));
+                    if let Some(to) = to {
+                        self.after.insert(to, texts(&s["after"]));
+                    }
                 }
                 r.lead_alone = r.to_lead && all.iter().all(|g| g.to.is_none());
                 self.given.extend(all);
@@ -315,23 +336,43 @@ impl Critiques {
         self.given.iter().filter(move |g| g.to.as_deref() == Some(id) && g.at > done)
     }
 
-    /// What subtask `t` waits for before it starts: what it depends on. Back with issues to fix, it
-    /// does not wait for others that are, unless one of them fixes what it is to follow.
+    /// What subtask `t` builds on and cannot start without: what it depends on. Back with issues to
+    /// fix, it goes on beside others that are.
+    pub fn builds_on(&self, t: &SubtaskDef) -> Vec<String> {
+        let back = |id: &str| self.at_hand(id).next().is_some();
+        t.deps.iter().filter(|d| !back(&t.id) || !back(d)).cloned().collect()
+    }
+
+    /// What subtask `t` waits for before it starts: what it builds on and, back with issues to fix, those
+    /// who fix what it is to follow or change the files it owns. One of those that came to nothing is
+    /// not waited for.
     // @project-doc docs/domains/20261031-run_lifecycle.md#rework_order
     pub fn waits_on(&self, t: &SubtaskDef) -> Vec<String> {
-        let own: Vec<&Given> = self.at_hand(&t.id).collect();
-        if own.is_empty() {
-            return t.deps.clone();
+        let mut on = self.builds_on(t);
+        if self.at_hand(&t.id).next().is_some() {
+            let after = self.after.get(&t.id).into_iter().flatten();
+            on.extend(after.filter(|id| !self.failed.contains(*id)).cloned());
         }
-        let fixers = self
-            .given
-            .iter()
-            .filter(|g| !g.follows && own.iter().any(|o| o.follows && o.issue == g.issue && o.at == g.at));
-        let mut on: Vec<String> = t.deps.iter().filter(|d| self.at_hand(d).next().is_none()).cloned().collect();
-        on.extend(fixers.filter_map(|g| g.to.clone()));
         on.sort();
         on.dedup();
         on
+    }
+
+    /// Who was given the issue of `g` to fix along with it, when `g` only follows.
+    fn fixer_of(&self, g: &Given) -> Option<&str> {
+        self.given.iter().find(|f| !f.follows && f.issue == g.issue && f.at == g.at)?.to.as_deref()
+    }
+
+    /// The issues still to be fixed that subtask `id`, taken up again by the lead, is to fix: those it was given,
+    /// and of those nobody is at, the ones about it and the ones it was named for.
+    pub fn left_to(&self, id: &str) -> impl Iterator<Item = &Issue> {
+        self.to_fix(None).filter(move |i| {
+            let last = self.given.iter().rfind(|g| g.issue == i.id && !g.follows);
+            match last.and_then(|g| g.to.as_deref()).filter(|to| !self.failed.contains(*to)) {
+                Some(to) => to == id,
+                None => i.fixer() == Some(id) || i.in_scope(Some(id)),
+            }
+        })
     }
 
     /// Whether subtask `id` may say of issue `issue` that it left it as it is: it is wrong with its
@@ -341,16 +382,20 @@ impl Critiques {
         about || self.at_hand(id).any(|g| g.issue == issue)
     }
 
-    /// Of the issues `ids` subtask `id` goes back with, those somebody else fixes and it follows.
-    pub fn followed(&self, id: &str, ids: &[String]) -> Vec<String> {
-        self.at_hand(id).filter(|g| g.follows && ids.contains(&g.issue)).map(|g| g.issue.clone()).collect()
+    /// Of the issues `ids` subtask `id` goes back with, those somebody else fixes and it follows, with
+    /// who that is.
+    pub fn followed(&self, id: &str, ids: &[String]) -> HashMap<String, String> {
+        let theirs = self.at_hand(id).filter(|g| g.follows && ids.contains(&g.issue));
+        theirs.filter_map(|g| Some((g.issue.clone(), self.fixer_of(g)?.to_string()))).collect()
     }
 
     /// Whether nothing is left to do of the issues `ids` subtask `id` goes back with: they are gone,
-    /// left as they are, or gaps nobody asked to have closed.
+    /// left as they are, gaps nobody asked to have closed, or to be followed once whoever was to fix them
+    /// has, which came to nothing.
     pub fn moot(&self, id: &str, ids: &[String]) -> bool {
-        let live = |g: &Given| ids.contains(&g.issue) && self.issues.get(&g.issue).is_some_and(Issue::to_fix);
-        !self.at_hand(id).any(live)
+        let fixed = |g: &Given| !g.follows || self.fixer_of(g).is_some_and(|by| !self.failed.contains(by));
+        let open = |g: &Given| self.issues.get(&g.issue).is_some_and(Issue::to_fix);
+        !self.at_hand(id).any(|g| ids.contains(&g.issue) && open(g) && fixed(g))
     }
 
     /// The issues the last critique of `scope` left that go back to be fixed. One about a subtask done
@@ -930,7 +975,7 @@ mod tests {
             "issue.sent_back",
             json!({ "critique": "C1", "lead": [], "subtasks": [
             { "subtask": "T1", "issues": ["I1"] }, { "subtask": "T2", "issues": ["I2"] },
-            { "subtask": "T3", "issues": [], "follows": ["I2"] },
+            { "subtask": "T3", "issues": [], "follows": ["I2"], "after": ["T2"] },
         ] }),
         );
         let on = |l: &Loop, id: &str, deps: &[&str]| l.now().waits_on(&def(id, deps));
@@ -943,6 +988,66 @@ mod tests {
         assert!(!l.now().moot("T1", &["I1".into()]));
         l.add("issue.declined", json!({ "id": "I1", "reason": "用户要的" }));
         assert!(l.now().moot("T1", &["I1".into()]), "left as it is before it began");
+    }
+
+    /// Whoever was to make a fix came to nothing: what was to follow it keeps its result, one that only had to
+    /// let it go first starts, and the lead taking up the one the issue is about gives it that issue.
+    #[test]
+    fn a_fix_that_came_to_nothing_holds_nobody() {
+        for end in ["subtask.failed", "subtask.skipped_by_decision"] {
+            let mut l = Loop::started();
+            for t in ["T1", "T2", "T3", "T4"] {
+                l.does(t, json!({}));
+            }
+            l.open("f1", None);
+            l.add(
+                "issue.raised",
+                json!({ "id": "I1", "kind": "fault", "what": "w", "basis": "b", "subtask": "T1", "critique": "C1", "fixBy": "T2" }),
+            );
+            l.add(
+                "issue.raised",
+                json!({ "id": "I2", "kind": "fault", "what": "w", "basis": "b", "subtask": "T4", "critique": "C1" }),
+            );
+            l.done("subtask.succeeded", json!({}));
+            l.add(
+                "issue.sent_back",
+                json!({ "critique": "C1", "lead": [], "subtasks": [
+                    { "subtask": "T2", "issues": ["I1"] },
+                    { "subtask": "T3", "issues": [], "follows": ["I1"], "after": ["T2"] },
+                    { "subtask": "T4", "issues": ["I2"], "after": ["T2"] },
+                ] }),
+            );
+            let t4: SubtaskDef = serde_json::from_value(
+                json!({ "id": "T4", "title": "", "description": "", "member": "m1", "deps": ["T2"], "accept": [] }),
+            )
+            .unwrap();
+            let left = |l: &Loop, t: &str| l.now().left_to(t).map(|i| i.id.clone()).collect::<Vec<_>>();
+            assert_eq!(l.now().waits_on(&t4), ["T2"], "it changes the same files");
+            assert!(l.now().builds_on(&t4).is_empty(), "it has its own to fix");
+            assert_eq!((left(&l, "T1"), left(&l, "T2")), (vec![], vec!["I1".to_string()]), "T2 is at it");
+            assert_eq!(l.now().followed("T3", &["I1".into()])["I1"], "T2");
+            l.log.add(ev(end).subtask("T2").data(json!({})));
+            assert!(l.now().waits_on(&t4).is_empty() && !l.now().moot("T4", &["I2".into()]), "{end}");
+            assert!(l.now().moot("T3", &["I1".into()]), "{end}: nothing to follow");
+            assert_eq!(left(&l, "T1"), ["I1"], "{end}: taken up by whose work it is about");
+        }
+    }
+
+    /// Kept as it was, a result is not looked at again: only a new one is.
+    #[test]
+    fn a_kept_result_is_no_new_work() {
+        for (data, next) in [(json!({ "kept": true, "unchanged": ["I1"] }), Step::Done), (json!({}), Step::Critique(2))]
+        {
+            let mut l = Loop::started();
+            l.does("T1", json!({}));
+            l.open("f1", Some("T1"));
+            l.find(1, Some("T1"));
+            l.done("subtask.succeeded", json!({}));
+            l.sent(&[("T1", "I1")], &[]);
+            l.add("issue.declined", json!({ "id": "I1", "reason": "用户要的" }));
+            l.does("T1", data);
+            assert_eq!(l.now().next(Some("T1"), ""), next);
+        }
     }
 
     /// All that is left declined: nothing more to look at.

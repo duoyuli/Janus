@@ -124,7 +124,7 @@ This time they found a real one: the export for October left out the invoices fr
 <p align="center"><sub>The conclusion first, then the changes. Anything unresolved is on this card too.</sub></p>
 
 **Left unresolved · on a page of its own, waiting for you**<br>
-If a problem is still open, a fix hasn't been confirmed by anyone, or something didn't get done, the result stays out of your branch. Janus lists it all on one page, with the evidence and the reasons for not fixing. Answer each item with Fix it or Leave it, and send your answers back together. When you're satisfied, say "merge it" in the conversation. Until then, it isn't merged.
+If a problem is still open, a fix hasn't been confirmed by anyone, or something didn't get done, the result stays out of your branch. Janus lists it all on one page, with the evidence and the reasons for not fixing. Answer each item with Fix it or Leave it, and send your answers back together. When you're satisfied, say "merge it" in the conversation. Until then, it isn't merged. What those who did the work say they couldn't find or check is on the page too, as Known Gaps; those don't hold the merge.
 
 **More than a few lines can say · you get a web page**<br>
 Reports, charts and clickable prototypes are published as an Artifact that opens in your browser. Click whatever isn't right and leave a comment there; anything it needs from you is a form. Send it all back at once, and the next version follows.

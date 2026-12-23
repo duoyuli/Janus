@@ -1292,6 +1292,10 @@ impl RunState {
             let x = self.subtask_mut(id).expect("subtask");
             x.progress = 100.0;
             x.summary = text(&d["summary"]);
+            // Kept as it was: whoever has it did nothing for it, and may be at work on another.
+            if d["kept"] == true {
+                return;
+            }
             self.end_live(id);
             let x = self.subtask_mut(id).expect("subtask");
             if let Some(at) = x.attempts.last_mut().filter(|a| a.status == AttemptShown::Running) {
