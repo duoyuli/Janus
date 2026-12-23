@@ -81,8 +81,8 @@ pub(super) static PROFILE: Profile = Profile {
     api_check: ApiCheck::Key,
     default_mode: "auto",
     mode_settings: &[],
-    // Its `/goal` reports no progress over ACP.
     opening_modes: &[],
+    // Its `/goal` reports no progress over ACP.
     goal: None,
     plan_call: Some(plan_call),
     retrying: None,
