@@ -6,6 +6,7 @@
 
 use crate::readiness;
 use janus_agents::AgentView;
+use janus_agents::kinds::AgentKind;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::tr;
@@ -239,7 +240,8 @@ fn models_hint(c: &Value, lang: Lang) -> Option<Hint> {
 }
 
 /// Where the editor's permission modes would be while the check has read none: that it is reading
-/// them, or that they are not read yet (with the link to check). None once they are.
+/// them, or that they are not read yet (with the link to check). Once they are, only that
+/// a kind takes them as a session opens (`Profile::opening_modes`).
 fn permissions_hint(c: &Value, lang: Lang) -> Option<Hint> {
     let name = s(&c["name"]);
     if s(&c["status"]) == "checking" {
@@ -253,6 +255,11 @@ fn permissions_hint(c: &Value, lang: Lang) -> Option<Hint> {
                 "Permission modes for {name} have not been loaded."
             ))
         })
+    } else if AgentKind::parse(s(&c["kind"])).is_some_and(|k| !k.profile().opening_modes.is_empty()) {
+        Some(Hint::says(lang.pick(
+            "改了权限，从新开的会话起生效；已经打开的会话不变。",
+            "A changed permission mode takes effect in new sessions; open ones keep theirs.",
+        )))
     } else {
         None
     }
@@ -349,12 +356,16 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
         c["loginLog"] = json!(clean);
         c["loginUrls"] = json!(urls);
     }
+    let opening_modes = AgentKind::parse(s(&c["kind"])).map_or(&[][..], |k| k.profile().opening_modes);
     if let Some(ctrls) = c["options"]["controls"].as_array_mut() {
         for x in ctrls.iter_mut().filter(|x| x["permission"] == true) {
             for o in x["options"].as_array_mut().into_iter().flatten() {
                 let (icon, widens) = permission_icon(o);
                 o["icon"] = json!(icon);
                 o["widens"] = json!(widens);
+                if let Some(mode) = opening_modes.iter().find(|m| o["value"] == m.value) {
+                    o["desc"] = json!(lang.pick(mode.says.0, mode.says.1));
+                }
             }
         }
     }

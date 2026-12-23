@@ -218,6 +218,11 @@ extension Snapshots {
             "employeeEdit": agents.employeeEdit.map { e in
                 ["id": JSON(e.id), "draft": e.draft, "dirty": JSON(e.dirty), "offersRecruiter": JSON(store.offersRecruiter(e.draft)),
                  "canLead": e.judged["canLead"], "leadNote": e.judged["leadNote"], "similar": e.judged["similar"],
+                 // The permission modes it offers, each with what is chosen, and the line under them.
+                 "permissions": JSON.array(e.judged["permissions"].array.map { x in
+                     ["name": x["name"], "value": x["value"], "options": JSON.array(x["options"].array.map { $0["name"] })]
+                 }),
+                 "permissionsHint": store.agent(e.draft["agent"].str)?["permissionsHint"]["text"] ?? .null,
                  // The effort levels the editor offers for its model, as the server lists them.
                  "efforts": JSON.array((store.agent(e.draft["agent"].str)?["options"]["effortFor"][e.draft["model"].str]["options"].array ?? []).map { $0["value"] })]
             } ?? .null,

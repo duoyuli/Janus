@@ -353,6 +353,22 @@ fn a_running_turn_says_that_it_tries_a_request_again() {
     assert_eq!(session(&log, "subtask:T1", true, false).quiet.unwrap().text, "没有新输出");
 }
 
+/// A permission mode a session took as it opened is not offered for switching beside its conversation, and
+/// is before a chat starts.
+#[test]
+fn a_mode_taken_at_opening_is_not_switched() {
+    let choices = json!([{ "value": "ask", "name": "Ask" }, { "value": "always-approve", "name": "Always-approve" }]);
+    let options = json!({ "controls": [{
+        "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "opening", "permission": true,
+        "current": "ask", "options": choices,
+    }] });
+    let mut log = chat_opened();
+    log.add(ev("session.controls").actor("lead").data(options.clone()));
+    assert!(session(&log, "member:lead", true, false).controls.is_empty());
+    let start = crate::session_controls(&options, Lang::Zh);
+    assert_eq!((start.len(), start[0].label.as_str()), (1, "模式：Ask"));
+}
+
 /// A running turn says, from `QUIET_AFTER_MS` after its newest event, that nothing new has come;
 /// not while it waits on the person, nor once it is no longer running.
 #[test]

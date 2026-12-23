@@ -61,6 +61,46 @@ fn shared_host_paths_go() {
     assert_eq!(left, 0);
 }
 
+/// Version 148: a checked Grok Agent offers its permission modes, at the one its sessions ran in before; one
+/// not checked and an Agent of another kind are left alone, and a second run changes nothing.
+#[test]
+fn a_grok_agent_offers_its_permission_modes() {
+    let path = temp_path("grok-mode");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 147);
+    let agent = |id: &str, kind: &str, options: Value| {
+        let data = json!({ "id": id, "kind": kind, "name": id, "auth": "import", "env": {}, "status": "ok", "options": options });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)",
+            params![id, data.to_string()],
+        )
+        .unwrap();
+    };
+    let checked = json!({ "model": { "id": "model", "current": "grok-4.7", "options": [] }, "controls": [], "planToggles": [], "effortByModel": {} });
+    agent("gk", "grok", checked.clone());
+    agent("oc", "opencode", checked.clone());
+    agent("new", "grok", Value::Null);
+    let mut conn = Connection::open(&path).unwrap();
+    let step = MIGRATIONS.iter().find(|m| m.version == 148).unwrap().steps.first().unwrap();
+    let mut run = || {
+        let tx = conn.transaction().unwrap();
+        let n = apply(&tx, step, &given(None)).unwrap();
+        tx.commit().unwrap();
+        n
+    };
+    assert_eq!((run(), run()), (1, 0));
+    let now = config(&conn, "agent", "gk")["options"].clone();
+    let mode = &now["controls"][0];
+    assert_eq!((&mode["id"], &mode["via"], &mode["permission"]), (&json!("mode"), &json!("opening"), &json!(true)));
+    assert_eq!((&mode["current"], &now["mode"]["current"]), (&json!("always-approve"), &json!("always-approve")));
+    let values: Vec<&str> = mode["options"].as_array().unwrap().iter().map(|o| o["value"].as_str().unwrap()).collect();
+    assert_eq!(values, ["ask", "auto-review", "always-approve"]);
+    assert_eq!(now["model"], checked["model"]);
+    assert_eq!(config(&conn, "agent", "oc")["options"], checked);
+    assert_eq!(config(&conn, "agent", "new")["options"], Value::Null);
+}
+
 /// Version 92: an Agent, the members of a run and its attempts use the screens' words, and Janus
 /// home's runtimes and check logs take their names; a second run changes nothing.
 #[test]

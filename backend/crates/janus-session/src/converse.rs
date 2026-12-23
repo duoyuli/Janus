@@ -182,7 +182,7 @@ pub async fn main_session_ready(
     }
     let mut applied = configure_session(conn, session, lead).await?;
     applied["resources"] = json!(resources);
-    let controls = crate::acp::updates::controls(session, &applied);
+    let controls = crate::acp::updates::controls(session, lead, &applied);
     Ok((sid, applied, controls))
 }
 

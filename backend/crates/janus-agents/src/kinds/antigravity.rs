@@ -82,6 +82,7 @@ pub(super) static PROFILE: Profile = Profile {
     default_mode: "auto",
     mode_settings: &[],
     // Its `/goal` reports no progress over ACP.
+    opening_modes: &[],
     goal: None,
     plan_call: Some(plan_call),
     retrying: None,

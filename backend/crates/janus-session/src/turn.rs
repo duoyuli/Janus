@@ -60,6 +60,13 @@ struct Asked {
     at: tokio::time::Instant,
 }
 
+/// The mode the member's session opened in is not among the options its agent reports anew.
+pub(crate) fn add_members_mode<H: Holder + ?Sized>(h: &H, ctx: &Ctx<'_>, options: &mut Value) {
+    if let Some(m) = h.hub().member(ctx.member) {
+        janus_agents::session_options::add_opening_mode(options, m.kind, &m.session);
+    }
+}
+
 impl Streaming<'_> {
     /// All it has said in the turn is so far the notice that its account has to be verified: held back,
     /// since that is how the turn fails if nothing follows (`Profile::account_notice`).
@@ -660,7 +667,10 @@ impl Sessions {
             }
             "available_commands_update" => self.record_commands(h, u, ctx),
             _ => {
-                if let Some(shown) = crate::acp::updates::event_for(u, turn) {
+                if let Some(mut shown) = crate::acp::updates::event_for(u, turn) {
+                    if shown.0 == EventKind::SessionControls {
+                        add_members_mode(h, ctx, &mut shown.2);
+                    }
                     self.show(h, shown, ctx);
                 }
             }

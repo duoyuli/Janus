@@ -3,11 +3,13 @@
 //! platform: Janus unpacks it and checks xAI's signature (docs/decisions/20261211-grok.md).
 //!
 //! A session's system layer goes in `_meta.rules`, its skills as a plugin in `_meta.pluginDirs`,
-//! its MCP servers in `session/new` as for any agent. Grok declares no permission mode over ACP,
-//! so its sessions open in its own unrestricted mode (`yoloMode`).
+//! its MCP servers in `session/new` as for any agent. Grok declares no permission mode over ACP: a
+//! session opens in the one its `_meta` names (`opening_modes`), its unrestricted one unless the
+//! employee has another.
 
 use super::{
-    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile,
+    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, OpeningMode,
+    Profile,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::local_config::rewrite;
@@ -75,9 +77,38 @@ pub(super) static PROFILE: Profile = Profile {
     env_holds_secrets: false,
     account_login: None,
     api_check: ApiCheck::Key,
-    // Grok declares no mode over ACP: its permissions are its `yoloMode` (`open_meta`).
-    default_mode: "default",
+    default_mode: "always-approve",
     mode_settings: &[],
+    // Grok declares no mode over ACP, but opens a session in the one its `_meta` names. Both false asks,
+    // on `session/load` too, where one left out keeps what the session had. It can also be switched in
+    // an open session (`x.ai/yolo_mode_changed`), which it does not answer: Janus could not tell that it
+    // took, so it does not offer that.
+    opening_modes: &[
+        OpeningMode {
+            value: "ask",
+            name: "Ask",
+            says: (
+                "运行工具前先请求批准，它认为安全的命令除外。",
+                "Asks for approval before it runs a tool, except for commands it considers safe.",
+            ),
+            meta: &[("yoloMode", false), ("autoMode", false)],
+        },
+        OpeningMode {
+            value: "auto-review",
+            name: "Auto-review",
+            says: (
+                "由它自己审查要做的事，拿不准的才请求批准。",
+                "Reviews what it is about to do itself and asks for approval only when unsure.",
+            ),
+            meta: &[("yoloMode", false), ("autoMode", true)],
+        },
+        OpeningMode {
+            value: "always-approve",
+            name: "Always-approve",
+            says: ("工具直接执行，不请求批准。", "Runs tools right away, without asking for approval."),
+            meta: &[("yoloMode", true)],
+        },
+    ],
     // Worked on in the turn that sets it, and reported in its own notification.
     // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
     goal: Some(Goal {
@@ -164,14 +195,11 @@ impl Driver for Grok {
         Ok(())
     }
     /// `system` is appended to its own system prompt, which a loaded session keeps. Every session
-    /// runs without asking (Janus's default for every agent, and Grok offers no mode to pick) and
-    /// without its ask-the-user tool, which waits half an hour for a client that has none.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
+    /// runs without its ask-the-user tool, which waits half an hour for a client that has none.
     fn open_meta(&self, meta: &mut Value, system: Option<&str>) {
         if let Some(text) = system {
             meta["rules"] = json!(text);
         }
-        meta["yoloMode"] = json!(true);
         meta["askUserQuestion"] = json!(false);
     }
     /// For this session only.

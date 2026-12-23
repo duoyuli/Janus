@@ -8,6 +8,7 @@
 //! testdata/fake_acp.py).
 
 use super::*;
+use janus_agents::kinds::AgentKind;
 
 /// `employee` runs on an agent of `kind` with the scripted agent behind it.
 pub(super) fn on_kind(h: &Harness, employee: &str, kind: &str) {
@@ -67,6 +68,42 @@ async fn an_antigravity_collaborator_gets_its_opening_and_its_folder() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_grok_collaborator_gets_its_rules_and_its_plugin() {
     collaborator_on("grok", "grok rules ok plugins 1 yolo no-ask").await;
+}
+
+/// A Grok employee's permission mode is what its sessions open in, a loaded one's included, and what the
+/// session's options say; left open it is the one that does not ask.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grok_session_opens_in_its_employees_permission_mode() {
+    for (mode, opened, shown) in
+        [(None, "yolo", "always-approve"), (Some("auto-review"), "auto", "auto-review"), (Some("ask"), "asks", "ask")]
+    {
+        let h =
+            harness(&format!("grok-mode-{opened}"), &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
+        on_kind(&h, "m1", "grok");
+        let mut agent = h.runs.k.db.get_config(ConfigKind::Agent, "grok").unwrap().unwrap();
+        janus_agents::session_options::add_opening_mode(&mut agent["options"], AgentKind::Grok, &Value::Null);
+        h.runs.k.db.put_config(ConfigKind::Agent, "grok", &agent, now_ms()).unwrap();
+        if let Some(mode) = mode {
+            let mut m1 = h.runs.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+            m1["session"] = json!({ "mode": mode });
+            h.runs.k.db.put_config(ConfigKind::Employee, "m1", &m1, now_ms()).unwrap();
+        }
+        let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+        let options = |e: &[Event]| -> Option<Value> {
+            let of = e.iter().find(|e| e.kind.as_str() == "session.controls" && e.actor == "m1")?;
+            of.data.clone()
+        };
+        wait_until(&h.runs, &run, "the session's options", |e| options(e).is_some()).await;
+        let options = options(&events(&h.runs, &run)).unwrap();
+        let control = options["controls"].as_array().unwrap().iter().find(|c| c["id"] == "mode").unwrap();
+        assert_eq!((&control["current"], &control["via"]), (&json!(shown), &json!("opening")));
+        let calls = h.calls();
+        assert!(calls.contains(&format!("grok rules ok plugins 0 {opened} no-ask")), "{mode:?}: {calls}");
+        assert!(!calls.contains("set_mode") && !calls.contains("control mode"), "nothing to switch: {calls}");
+        let started = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "attempt.started").unwrap();
+        assert_eq!(started.data.unwrap()["config"]["mode"], shown);
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
 }
 
 /// A Grok lead works on its goal in the `/goal` turn and reports it in its own notification,

@@ -453,3 +453,29 @@ pub fn agents_read_each_models_effort(tx: &rusqlite::Transaction) -> Result<usiz
         true
     })
 }
+
+/// Data version 148: a Grok Agent's session options hold the permission mode its employees may choose, which
+/// Grok itself does not list, as a check records it from now on. One not checked yet gets it with its check.
+pub fn grok_agents_offer_a_permission_mode(tx: &rusqlite::Transaction) -> Result<usize> {
+    super::super::edit_configs(tx, "agent", |_, a| {
+        if a.get("kind").and_then(Value::as_str) != Some("grok") {
+            return false;
+        }
+        let Some(options) = a.get_mut("options").and_then(Value::as_object_mut) else { return false };
+        let Some(controls) = options.get_mut("controls").and_then(Value::as_array_mut) else { return false };
+        if controls.iter().any(|c| c["id"] == "mode") {
+            return false;
+        }
+        let choices = json!([
+            { "value": "ask", "name": "Ask", "desc": null },
+            { "value": "auto-review", "name": "Auto-review", "desc": null },
+            { "value": "always-approve", "name": "Always-approve", "desc": null },
+        ]);
+        controls.push(json!({
+            "id": "mode", "name": "Mode", "desc": null, "category": "mode", "type": "select", "via": "opening",
+            "current": "always-approve", "permission": true, "options": choices,
+        }));
+        options.insert("mode".into(), json!({ "id": "mode", "current": "always-approve", "options": choices }));
+        true
+    })
+}

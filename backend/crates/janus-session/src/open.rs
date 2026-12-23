@@ -265,6 +265,9 @@ impl Sessions {
         let launch = janus_library::launch(m.kind, &items, http, &bundle, self.tools_server(h, seat));
         let mut meta = launch.meta;
         m.kind.driver().open_meta(&mut meta, system);
+        for (key, on) in m.kind.profile().opening_mode(&m.session).map_or(&[][..], |mode| mode.meta) {
+            meta[*key] = json!(on);
+        }
         let mut mcp_servers = launch.mcp_servers;
         mcp_servers.extend(extra);
         mcp_servers.extend(self.computer_use(h, m));
@@ -288,7 +291,12 @@ pub(crate) fn session_values(m: &Member) -> Value {
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
 pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {
     let sid = session["sessionId"].as_str().unwrap_or_default();
-    let mut opts = janus_agents::session_options::session_options(session);
+    let options = |session: &Value| {
+        let mut opts = janus_agents::session_options::session_options(session);
+        janus_agents::session_options::add_opening_mode(&mut opts, m.kind, &m.session);
+        opts
+    };
+    let mut opts = options(session);
     let mut applied = json!({ "controls": {} });
     for (cat, want, required) in [("model", m.model.as_str(), true), ("effort", m.effort.as_str(), false)] {
         let opt = opts[cat].clone();
@@ -315,7 +323,7 @@ pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> R
                 applied[cat] = json!(want);
                 // A model switch can change what else is on offer (Claude Code drops Auto on some models).
                 if r["configOptions"].is_array() {
-                    opts = janus_agents::session_options::session_options(&r);
+                    opts = options(&r);
                 }
             }
             Err(err) if required => return Err(err.context(format!("设置模型 {want} 失败"))),

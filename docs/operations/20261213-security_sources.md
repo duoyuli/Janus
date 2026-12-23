@@ -59,9 +59,9 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 - **Janus 解压并运行 xAI 的程序**：来源是 npm 的 `@xai-official/grok`（Apache-2.0），本平台的包里是 brotli 压缩的程序。Janus 不执行包的安装脚本（它会写 `~/.grok/bin` 和 shell 配置），用自己的 Node 解压到版本目录，`codesign --verify --strict` 确认签名属于 X.AI Corporation 的 Developer ID（团队 `5Y6N3AJ54S`）后才保留。官方不公布校验值，签名能发现传输损坏和被替换的程序，不能发现发布方本身的问题。见 [npm 里压缩的程序](../architecture/20261031-runtimes.md#packed_programs)。
 - **自动更新交给 Janus**：启动时设 `GROK_DISABLE_AUTOUPDATER=1` 并带 `--no-auto-update`；带 `--no-leader`，每个 Agent 的进程只服务自己的会话，不连到别的 Grok 进程。
 - **配置和登录在隔离目录**：`GROK_HOME` 指向 Agent 自己的配置目录，`auth.json`、会话和缓存都在里面；隔离 HOME 里默认没有用户的 `~/.grok`。复制本机配置时，自定义模型的 Key 随 `config.toml` 进入这个目录，见[复制本机配置](20261031-security.md#local_config_import)。
-- **不询问，也不问用户问题**：Grok 在 ACP 里没有权限模式，每个会话以 `_meta.yoloMode` 运行（工具调用不询问），和 Codex、Claude Code 的默认模式一样不受限；它问用户问题的工具用 `_meta.askUserQuestion: false` 关掉。
+- **默认不询问，也不问用户问题**：每个会话默认以 `_meta.yoloMode` 运行（工具调用不询问），和 Codex、Claude Code 的默认模式一样不受限；数字员工可以改成 Ask 或 Auto-review，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)。它问用户问题的工具用 `_meta.askUserQuestion: false` 关掉。
 - **项目的文件夹信任**：没有终端时 Grok 默认不信任带 `AGENTS.md`、`.grok/` 等文件的项目，会跳过其中的指令、Skill 和 MCP。Janus 设 `GROK_FOLDER_TRUST=0`，项目自己的配置和其他 Agent 一样生效。
-- **兼容目录**：Grok 默认读 `~/.claude`、`~/.cursor`、`~/.agents` 中的 Skill、MCP 和指令。`~/.claude` 和 `~/.agents` 默认在「不带给 Agent 的路径」里，用户移出去时 Grok 会用上；`~/.cursor` 始终不链接进 Grok 的隔离 HOME，见[各 Agent 在本机的位置](20261031-security.md#agent_paths)。
+- **兼容目录**：Grok 默认读 `~/.claude`、`~/.cursor`、`~/.agents` 中的 Skill、MCP 和指令。`~/.claude` 和 `~/.agents` 默认在「不带给 Agent 的路径」里，用户移出去时 Grok 会用上，其中 `~/.claude/settings.json` 的 `permissions.defaultMode` 为 `auto` 时，选了 Ask 的会话也不再询问；`~/.cursor` 始终不链接进 Grok 的隔离 HOME，见[各 Agent 在本机的位置](20261031-security.md#agent_paths)。
 
 <a id="computer_use"></a>
 ## Codex 操作电脑

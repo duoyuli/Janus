@@ -93,6 +93,7 @@ pub(super) static PROFILE: Profile = Profile {
     api_check: ApiCheck::BaseUrlAndKey,
     default_mode: "",
     mode_settings: &[],
+    opening_modes: &[],
     goal: None,
     plan_call: None,
     retrying: None,

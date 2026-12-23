@@ -74,6 +74,7 @@ pub(super) static PROFILE: Profile = Profile {
     api_check: ApiCheck::Env,
     default_mode: "build",
     mode_settings: &[],
+    opening_modes: &[],
     goal: Some(Goal {
         report: GoalReport::SessionInfo(&["opencode/goal"]),
         after_turn: true,

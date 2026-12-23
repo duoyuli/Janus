@@ -424,6 +424,9 @@ def model_options():
 
 
 def config_options():
+    if GROK:
+        # Grok lists its models and their effort only: its permission mode comes with `_meta` (`as_kind`).
+        return model_options()
     return model_options() + [
         {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": CONFIG["mode"],
          "options": [{"value": v, "name": v.title()} for v in ("read-only", "ask", "agent", "full")]},
@@ -1422,7 +1425,7 @@ def as_kind(params):
     OpenCode's came with the launch, Antigravity's system layer is under `_meta.antigravity`, Grok's is `_meta.rules`
     with its skills in `_meta.pluginDirs`. OpenCode logs "opencode launch <skill folders> <system ok|none>",
     Antigravity "antigravity dir <ok|missing>" for its `--gemini-dir`, Grok "grok rules <ok|none> plugins <n>
-    <yolo|asks> <no-ask|ask>"."""
+    <yolo|auto|asks> <no-ask|ask>"."""
     params = as_pi(params)
     if OPENCODE is not None:
         system = "".join(open(f).read() for f in OPENCODE.get("instructions") or [])
@@ -1432,7 +1435,7 @@ def as_kind(params):
     meta = params.get("_meta") or {}
     if GROK:
         log(f"grok rules {'ok' if meta.get('rules') else 'none'} plugins {len(meta.get('pluginDirs') or [])}"
-            f" {'yolo' if meta.get('yoloMode') else 'asks'} {'no-ask' if meta.get('askUserQuestion') is False else 'ask'}")
+            f" {'yolo' if meta.get('yoloMode') else 'auto' if meta.get('autoMode') else 'asks'} {'no-ask' if meta.get('askUserQuestion') is False else 'ask'}")
         return dict(params, _meta=dict(meta, systemPrompt={"append": meta.get("rules") or ""},
                                        additionalRoots=meta.get("pluginDirs") or []))
     if "antigravity" in meta:

@@ -491,7 +491,7 @@ impl Runs {
             if resumed.is_none() {
                 self.record_handoffs(run, &ctx, &start.handoffs);
             }
-            self.sessions.show(run, (EventKind::SessionControls, "会话选项".into(), janus_session::acp::updates::controls(&session, &applied)), &ctx);
+            self.sessions.show(run, (EventKind::SessionControls, "会话选项".into(), janus_session::acp::updates::controls(&session, &member, &applied)), &ctx);
             // A loaded session is the same member's, so its system layer is the same as when it opened:
             // nothing new went in, so nothing new is recorded.
             if resumed.is_none() && followup_from.is_none() {

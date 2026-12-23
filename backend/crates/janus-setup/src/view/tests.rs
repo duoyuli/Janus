@@ -332,6 +332,15 @@ fn the_editors_lines_follow_the_check_and_the_sign_in() {
         Zh,
     );
     assert!(read["modelsHint"].is_null() && read["permissionsHint"].is_null(), "the check read them");
+    // Grok takes its permission mode as a session opens: each says what it does, and since when one counts.
+    let mut options = json!({ "controls": [] });
+    janus_agents::session_options::add_opening_mode(&mut options, janus_agents::kinds::AgentKind::Grok, &Value::Null);
+    let grok = dressed(json!({ "kind": "grok", "status": "ok", "options": options }), En);
+    assert_eq!(hint(&grok, "permissionsHint").1, Some(false));
+    assert!(grok["permissionsHint"]["text"].as_str().unwrap().contains("in new sessions"));
+    let modes = grok["options"]["controls"][0]["options"].as_array().unwrap();
+    assert_eq!(modes[0]["desc"], "Asks for approval before it runs a tool, except for commands it considers safe.");
+    assert_eq!(modes.iter().map(|m| m["widens"].as_bool().unwrap()).collect::<Vec<_>>(), [false, false, true]);
     assert_eq!(never["loginLine"]["text"], "还没有登录。");
     assert_eq!(
         (never["loginLine"]["button"].as_str(), never["loginLine"]["menu"].as_str()),

@@ -921,6 +921,11 @@ pub const MIGRATIONS: &[Migration] = &[
             "INSERT OR IGNORE INTO configs (kind, id, data, updated_at) VALUES ('other_devices', 'app', '{\"enabled\":true}', 0);",
         )],
     },
+    Migration {
+        version: 148,
+        name: "Grok 的数字员工可以选权限（Ask、Auto-review、Always-approve）：检查过的 Grok Agent 的会话选项补上这一项，默认是 Always-approve，和以前一样不请求批准",
+        steps: &[Step::Custom(steps::agents::grok_agents_offer_a_permission_mode)],
+    },
 ];
 
 /// The data version this build reads and writes.

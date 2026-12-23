@@ -6,6 +6,7 @@
 
 use super::turns::Row;
 use super::{RunState, data, list, text, truthy};
+use janus_agents::session_options::AT_OPENING;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::{compact, num};
@@ -64,6 +65,8 @@ pub struct Control {
 pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
     let Some(i) = evs.iter().rposition(|e| e.kind() == EventKind::SessionControls) else { return vec![] };
     let mut out = offered(data(evs[i]), l);
+    // Kept as it opened: nothing to switch.
+    out.retain(|c| c.via != AT_OPENING);
     for e in &evs[i + 1..] {
         let s = data(e);
         if e.kind() != EventKind::SessionControl || truthy(&s["failed"]) {
@@ -129,7 +132,7 @@ fn offered(d: &Value, l: Lang) -> Vec<Control> {
         .filter(|c| c["permission"] != false && (c["type"] == "select" || list(&c["options"]).len() > 1))
     {
         let name = if c["category"] == "mode" { l.pick("模式", "Mode").into() } else { text(&c["name"]) };
-        add(text(&c["id"]), name, if c["via"] == "mode" { "mode" } else { "config" }, c);
+        add(text(&c["id"]), name, c["via"].as_str().unwrap_or("config"), c);
     }
     out
 }

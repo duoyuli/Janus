@@ -15,7 +15,7 @@ from scenarios import scenario
 
 @scenario("own_programs", needs="setup")
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -102,6 +102,7 @@ def own_programs(ctx, c):
     c(turns >= 2 and rest == 0 and len(cost) == 1 and cost[0]["currency"] == "USD" and abs(cost[0]["amount"] - turns * 0.01128664) < 1e-9,
       f"Grok 每轮的 token 和费用各计一次（{turns} 轮，{cost}）")
 
+    grok_permission(ctx, c, g)
     antigravity(ctx, c)
     codex_retries(ctx, c)
 
@@ -116,6 +117,29 @@ def own_programs(ctx, c):
     shown = (st.get("employeeEdit") or {}).get("efforts")
     c(shown == [o["value"] for o in deep["options"]] and drawn(ctx.app.picture("employee-effort-by-model")),
       f"应用：数字员工编辑器选 deep 时，推理强度是服务端给它的那一组（{shown}，employee-effort-by-model.png）")
+    ctx.app.do("close-sheet")
+
+
+def grok_permission(ctx, c, g):
+    """An employee on Grok `g` who asks first: what the check offers, what the session opens in, and that an open
+    session has no such switch."""
+    agent_id = g.member_agent["id"]
+    ctx.api("POST", f"/api/agents/{agent_id}/check")
+    wait(lambda: next((a for a in ctx.api("GET", "/api/setup")["agents"] if a["id"] == agent_id and a["phase"] == "ok"
+                       and a["options"].get("mode")), None), "Grok 检查通过，带上权限", 90)
+    ctx.api("POST", "/api/setup/employees", {"id": "own-asks", "name": "先问", "duty": "x", "agent": agent_id, "session": {"mode": "ask"}})
+    chat = ctx.open_chat("own-asks")
+    opened = [x for x in g.fake.calls().splitlines() if x.startswith("grok rules")][-1]
+    c(opened.endswith(" asks no-ask"), f"选了 Ask 的 Grok 数字员工，会话打开时不带 yoloMode，会请求批准（{opened}）")
+    view = ctx.api("GET", f"{ctx.at(chat.id)}/view")["sessions"]["member:lead"]
+    c(all(x["via"] != "opening" for x in view["controls"]), "打开着的会话里不列出 Grok 的权限：它只在打开会话时生效")
+    if not ctx.app:
+        return
+    st = ctx.app.do("employee own-asks", "shot grok-permission")
+    edit = st.get("employeeEdit") or {}
+    c(edit.get("permissions") == [{"name": "Mode", "value": "ask", "options": ["Ask", "Auto-review", "Always-approve"]}]
+      and "新开的会话" in (edit.get("permissionsHint") or "") and drawn(ctx.app.picture("grok-permission")),
+      f"应用：Grok 数字员工的权限有三种，写明从新开的会话起生效（{edit.get('permissions')} {edit.get('permissionsHint')}）")
     ctx.app.do("close-sheet")
 
 

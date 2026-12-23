@@ -4,6 +4,7 @@
 //! Each session update becomes an event (or nothing, when it repeats what was already said);
 //! `orchestrator::on_update` only calls in here.
 
+use crate::member::Member;
 use crate::watch::CallsOut;
 use janus_agents::kinds::AgentKind;
 use janus_base::wire_enum;
@@ -303,8 +304,9 @@ pub fn diffs(entry: &Value) -> Vec<Value> {
 /// The session's controls as it opened, with what Janus applied for the employee: the model, the
 /// reasoning effort and the other selects (a permission mode among them), each with its current
 /// value. The app offers them for switching while the session is open.
-pub fn controls(session: &Value, applied: &Value) -> Value {
+pub fn controls(session: &Value, member: &Member, applied: &Value) -> Value {
     let mut c = janus_agents::session_options::session_options(session);
+    janus_agents::session_options::add_opening_mode(&mut c, member.kind, &member.session);
     for cat in ["model", "effort"] {
         if !c[cat].is_null() && !applied[cat].is_null() {
             c[cat]["current"] = applied[cat].clone();

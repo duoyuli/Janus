@@ -86,6 +86,7 @@ pub(super) static PROFILE: Profile = Profile {
     api_check: ApiCheck::Env,
     default_mode: "bypassPermissions",
     mode_settings: &[],
+    opening_modes: &[],
     goal: Some(Goal {
         report: super::codex::AIR_GOAL,
         after_turn: false,

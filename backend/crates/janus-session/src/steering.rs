@@ -288,15 +288,9 @@ impl Sessions {
                 ctx,
             );
             if r["configOptions"].is_array() {
-                self.show(
-                    h,
-                    (
-                        EventKind::SessionControls,
-                        "会话选项已更新".into(),
-                        janus_agents::session_options::session_options(&r),
-                    ),
-                    ctx,
-                );
+                let mut options = janus_agents::session_options::session_options(&r);
+                crate::turn::add_members_mode(h, ctx, &mut options);
+                self.show(h, (EventKind::SessionControls, "会话选项已更新".into(), options), ctx);
             }
         }
         Ok(())

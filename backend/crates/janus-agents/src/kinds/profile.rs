@@ -73,6 +73,10 @@ pub struct Profile {
     /// The settings a session starts with for a permission mode, on top of the mode the runtime
     /// is told (`session/set_config_option`): each mode and its settings.
     pub mode_settings: &'static [(&'static str, &'static [(&'static str, &'static str)])],
+    /// The permission modes of a kind that offers none over ACP but takes one as a session opens; empty
+    /// for any other.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_meta
+    pub opening_modes: &'static [OpeningMode],
     /// Its `/goal`, which a lead drives a goal with; a kind without one collaborates, chats and
     /// watches, and never leads.
     pub goal: Option<Goal>,
@@ -164,6 +168,17 @@ pub type LaunchOpening = fn(&Value, &[Value], &Path) -> Result<(&'static str, St
 /// The plan a session update carries as a call of the agent's own plan tool, as ACP's `plan` update;
 /// `None` for any other update.
 pub type PlanCall = fn(&Value) -> Option<Value>;
+
+/// A permission mode a session is opened in and keeps (`Profile::opening_modes`).
+pub struct OpeningMode {
+    pub value: &'static str,
+    /// By the agent's own name for it.
+    pub name: &'static str,
+    /// What it lets the agent do, in Chinese and English.
+    pub says: (&'static str, &'static str),
+    /// What the `_meta` of `session/new` and `session/load` says to open in it.
+    pub meta: &'static [(&'static str, bool)],
+}
 
 /// A model request that failed and that the agent is trying again by itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -392,6 +407,13 @@ impl Profile {
             bail!("{} 没有回复，只提示账号需要验证：{}", self.name(), said.trim());
         }
         Ok(())
+    }
+
+    /// The mode a session opens in given the control values `chosen` for it: the kind's default when they
+    /// name none of its `opening_modes`; `None` for a kind without any.
+    pub fn opening_mode(&self, chosen: &Value) -> Option<&'static OpeningMode> {
+        let named = |v: &str| self.opening_modes.iter().find(|m| m.value == v);
+        chosen["mode"].as_str().and_then(named).or_else(|| named(self.default_mode))
     }
 
     /// The settings a session starts with for permission mode `mode`.

@@ -68,6 +68,27 @@ pub fn session_options(session: &Value) -> Value {
     out
 }
 
+/// `via` of a control a session takes only as it opens (`Profile::opening_modes`): chosen for an employee
+/// or before a chat starts, never switched in an open session.
+pub const AT_OPENING: &str = "opening";
+
+/// Puts the permission mode a kind takes as a session opens among the session's `options`, at the one a
+/// session with the control values `chosen` opens in. Nothing for a kind without such modes, nor for an
+/// agent that lists a mode of its own.
+pub fn add_opening_mode(options: &mut Value, kind: AgentKind, chosen: &Value) {
+    let profile = kind.profile();
+    let Some(current) = profile.opening_mode(chosen).filter(|_| options["mode"].is_null()) else { return };
+    let choices: Vec<Value> =
+        profile.opening_modes.iter().map(|m| json!({ "value": m.value, "name": m.name, "desc": null })).collect();
+    options["mode"] = json!({ "id": "mode", "current": current.value, "options": choices });
+    if let Some(controls) = options["controls"].as_array_mut() {
+        controls.push(json!({
+            "id": "mode", "name": "Mode", "desc": null, "category": "mode", "type": "select", "via": AT_OPENING,
+            "current": current.value, "permission": true, "options": choices,
+        }));
+    }
+}
+
 /// The reasoning effort an agent's `options` offer on `model` (empty: the agent's default model).
 /// Agents such as OpenCode offer other levels on each model, and none on some: the check reads them
 /// model by model into `effortByModel`; a model it has not read takes the default model's.
@@ -427,6 +448,36 @@ mod session_option_tests {
         let mut fresh = ModeTrack::default();
         fresh.options(&options("bypassPermissions"));
         assert!(!fresh.follow(&reported("bypassPermissions")));
+    }
+
+    /// Grok lists no permission mode: Janus offers the ones it opens a session in, at the one it opened in,
+    /// and an employee's choice of one is kept like any other. No other kind gets one.
+    #[test]
+    fn a_kind_that_takes_its_mode_at_opening_offers_it() {
+        let offered = |kind: AgentKind, chosen: Value| {
+            let mut options = session_options(&json!({ "configOptions": [] }));
+            add_opening_mode(&mut options, kind, &chosen);
+            options
+        };
+        let grok = offered(AgentKind::Grok, Value::Null);
+        assert_eq!(grok["controls"][0]["via"], AT_OPENING);
+        assert_eq!(
+            (&grok["controls"][0]["current"], &grok["mode"]["current"]),
+            (&json!("always-approve"), &json!("always-approve"))
+        );
+        assert_eq!(offered(AgentKind::Grok, json!({ "mode": "ask" }))["mode"]["current"], "ask");
+        assert_eq!(
+            offered(AgentKind::Grok, json!({ "mode": "bypassPermissions" }))["mode"]["current"],
+            "always-approve"
+        );
+        for kind in AgentKind::ALL.iter().filter(|k| **k != AgentKind::Grok) {
+            assert_eq!(offered(*kind, Value::Null)["controls"], json!([]), "{kind:?}");
+        }
+        let agent: Agent =
+            janus_base::testkit::input(crate::testkit::test_agent("grok", "grok", json!({ "options": grok })));
+        assert_eq!(member_session(&json!({}), &agent), json!({}), "left open, a session opens in the default");
+        assert_eq!(member_session(&json!({ "mode": "ask" }), &agent), json!({ "mode": "ask" }));
+        assert_eq!(session_label(&json!({ "mode": "ask" }), agent.controls()), "Ask");
     }
 
     #[test]

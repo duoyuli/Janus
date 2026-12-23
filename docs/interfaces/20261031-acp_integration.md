@@ -134,7 +134,7 @@ Grok：
 
 - `rules`：追加到 Grok 自己的系统提示之后（包在 `<human_rules>` 里）。只在建会话时读，`session/load` 恢复的会话保留建会话时的系统提示。
 - `pluginDirs`：资源库里有 Skill 时才有。资源包按 Claude Code 插件的布局（`.claude-plugin/plugin.json` 和 `skills/`）作为插件只为这个会话加载。
-- `yoloMode`：Grok 在 ACP 里没有权限模式，Janus 让每个会话不询问就调用工具，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)。
+- `yoloMode`、`autoMode`：会话的权限，`session/new` 和 `session/load` 都读。Always-approve（默认）是 `yoloMode: true`；Auto-review 是 `yoloMode: false`、`autoMode: true`；Ask 是两个都为 `false`，恢复时不能省略，省略就沿用会话原来的。只在打开会话时给：中途切换的 `x.ai/yolo_mode_changed` 没有回执，Janus 不用。见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)。
 - `askUserQuestion: false`：关掉它问用户问题的工具，这个工具等不到回答要等 30 分钟。
 
 <a id="standing_instructions"></a>
@@ -292,7 +292,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="session_controls"></a>
 ## 会话中切换控制项
 
-会话打开期间，用户可以在会话卡片中切换 Agent 提供的模型、推理强度和模式（`control` 操作，见 [Run 操作](20261206-http_api_runs.md#run_actions)）。Janus 把它交给这个会话（`Steer::Control`），无论 Agent 正在执行一轮、还是在人工接管中等待消息：来源是 session modes 的调用 `session/set_mode`，其他调用 `session/set_config_option`。成功后记一条 `session.control`（`data.by` 为 `user`）；返回了新的选项时，再记一条 `session.controls`。失败时 `session.control` 的 `data.failed` 为 `true`，会话照常继续。Plan 类的选项和值不在可选范围内，规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。恢复的历史会话沿用事件中最后一次 `session.controls`；重新打开的会话返回了选项时以新的为准。
+会话打开期间，用户可以在会话卡片中切换 Agent 提供的模型、推理强度和模式（`control` 操作，见 [Run 操作](20261206-http_api_runs.md#run_actions)）。Janus 把它交给这个会话（`Steer::Control`），无论 Agent 正在执行一轮、还是在人工接管中等待消息：来源是 session modes 的调用 `session/set_mode`，其他调用 `session/set_config_option`。成功后记一条 `session.control`（`data.by` 为 `user`）；返回了新的选项时，再记一条 `session.controls`。失败时 `session.control` 的 `data.failed` 为 `true`，会话照常继续。只在打开会话时生效的权限（`via` 为 `opening`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)）记在 `session.controls` 里，但不列出来切换。Plan 类的选项和值不在可选范围内，规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。恢复的历史会话沿用事件中最后一次 `session.controls`；重新打开的会话返回了选项时以新的为准。
 
 <a id="goal_status"></a>
 ## 目标状态
