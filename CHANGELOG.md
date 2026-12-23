@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.23.5
+
+- 修复：Claude Code 当负责人时，交付之后你再让它做事，它会等协作者做完、看过结果再交付。以前它派完活就结束这一轮，还没看到结果就算交付了。
+
+- Fixed: with Claude Code as the lead, when you ask for more after a delivery, it now waits for its collaborators to finish and reads their results before delivering again. It used to end its turn right after handing out the work, which counted as a delivery before any result was in.
+
 ## 2026.12.23.4
 
 - 修复：Codex 负责人自己睡下后，协作者完成时也会被叫醒，任务不再停在那里。
@@ -164,25 +170,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - New: you can name chats and tasks yourself. Right-click a chat in the sidebar, or a task under Pending or in the history on a team's page, and choose Rename; the name turns into a text field in place: Return or a click elsewhere saves it, Esc cancels. A name can't be empty or longer than 100 characters. A renamed chat keeps its name: its first message, or taking a message back, no longer puts the automatic title back. Renaming a task changes only the name shown in the lists and on its page; the goal stays the same and the lead isn't disturbed. Loops and team memory consolidations can't be renamed.
 - Development: the Mac app is split by layer into the modules `JanusBase`, `JanusWire`, `JanusPlatform`, `JanusDesign` and `JanusKit`, so the compiler keeps their dependencies pointing one way, and the end-to-end driver now plugs in through seams; nothing changes in what you see.
 
-## 2026.12.20.1
-
-- 修复：Janus 偶尔起不来，提示「另一个 Janus 正在使用」。上一个 Janus 退出时如果正好在启动 Agent，数据目录的锁会被多占一小会儿，紧接着启动的 Janus 就被拒绝（升级、重启时最容易碰到）。现在锁跟着 Janus 进程一起放开，退出后马上就能再启动。
-- 改进：一轮正在进行的会话很久没有新输出时，标题下的提示改成「没有新输出 · 25 秒」这样的写法；在等你审批或填表时不再这样提示，那段时间是在等你，不是 Agent 没动静。
-- 稳定性：Agent 卡片和编辑器里关于检查和登录的说明、删除 Agent 时会影响哪些数字员工、子任务的「第 N 次尝试」、团队里哪些数字员工可以选、负责人最多几个分身，改由服务统一给出，Mac 应用照着显示，说法和以前一样。「观看演示」跟着重新录制。
-- 开发：新增 `just test --changed`，写代码的中途只跑改到的包的测试；提交前仍跑完整的 `just test`。
-- 开发：Mac 应用的代码移进库 `JanusKit`，可执行程序只剩入口，带测试构建时应用只编译一遍；只看源码的检查放进单独的测试目标 `JanusSourceTests`。
-- 测试：数据升级测试停掉旧版本后先等它的锁放开再启动新版本，并且不再把服务算出的字段当成存储的数据去比较。
-
-- Fixed: Janus now and then failed to start, saying another Janus was using its data. When the previous Janus quit just as it was starting an agent, the lock on its data folder stayed held for a moment, and a Janus started right after was refused (most often on an update or a restart). The lock now goes with the Janus process, so it can start again as soon as the old one has quit.
-- Improved: when a running turn has shown nothing new for a while, the line under the session header now reads like "No new output · 25 sec"; it no longer shows while an approval or a form waits on you, since that time is spent waiting for you, not on a silent agent.
-- Stability: the Agent card's and editors' lines about checks and sign-in, which digital employees lose their Agent when it is deleted, a subtask's "Attempt N", which digital employees a team can take in, and how many clones the lead gets now come from the service, and the Mac app shows them as given; the wording is unchanged. The "Watch the Demo" recording is made again to match.
-- Development: `just test --changed` runs only the tests of the packages you changed while you work; the full `just test` is still the check before a commit.
-- Development: the Mac app's code moves into the library `JanusKit` and its executable is only the entry, so a build with tests compiles the app once; the checks that read the app's sources as text have a test target of their own, `JanusSourceTests`.
-- Tests: the upgrade test waits for an old release's lock to go after stopping it before starting the new build, and no longer compares fields the service works out as if they were stored.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.20 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.20.1 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。
@@ -197,7 +187,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.20 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.20.1 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
 - **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it.

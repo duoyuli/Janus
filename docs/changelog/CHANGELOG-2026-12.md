@@ -4,6 +4,22 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.20.1
+
+- 修复：Janus 偶尔起不来，提示「另一个 Janus 正在使用」。上一个 Janus 退出时如果正好在启动 Agent，数据目录的锁会被多占一小会儿，紧接着启动的 Janus 就被拒绝（升级、重启时最容易碰到）。现在锁跟着 Janus 进程一起放开，退出后马上就能再启动。
+- 改进：一轮正在进行的会话很久没有新输出时，标题下的提示改成「没有新输出 · 25 秒」这样的写法；在等你审批或填表时不再这样提示，那段时间是在等你，不是 Agent 没动静。
+- 稳定性：Agent 卡片和编辑器里关于检查和登录的说明、删除 Agent 时会影响哪些数字员工、子任务的「第 N 次尝试」、团队里哪些数字员工可以选、负责人最多几个分身，改由服务统一给出，Mac 应用照着显示，说法和以前一样。「观看演示」跟着重新录制。
+- 开发：新增 `just test --changed`，写代码的中途只跑改到的包的测试；提交前仍跑完整的 `just test`。
+- 开发：Mac 应用的代码移进库 `JanusKit`，可执行程序只剩入口，带测试构建时应用只编译一遍；只看源码的检查放进单独的测试目标 `JanusSourceTests`。
+- 测试：数据升级测试停掉旧版本后先等它的锁放开再启动新版本，并且不再把服务算出的字段当成存储的数据去比较。
+
+- Fixed: Janus now and then failed to start, saying another Janus was using its data. When the previous Janus quit just as it was starting an agent, the lock on its data folder stayed held for a moment, and a Janus started right after was refused (most often on an update or a restart). The lock now goes with the Janus process, so it can start again as soon as the old one has quit.
+- Improved: when a running turn has shown nothing new for a while, the line under the session header now reads like "No new output · 25 sec"; it no longer shows while an approval or a form waits on you, since that time is spent waiting for you, not on a silent agent.
+- Stability: the Agent card's and editors' lines about checks and sign-in, which digital employees lose their Agent when it is deleted, a subtask's "Attempt N", which digital employees a team can take in, and how many clones the lead gets now come from the service, and the Mac app shows them as given; the wording is unchanged. The "Watch the Demo" recording is made again to match.
+- Development: `just test --changed` runs only the tests of the packages you changed while you work; the full `just test` is still the check before a commit.
+- Development: the Mac app's code moves into the library `JanusKit` and its executable is only the entry, so a build with tests compiles the app once; the checks that read the app's sources as text have a test target of their own, `JanusSourceTests`.
+- Tests: the upgrade test waits for an old release's lock to go after stopping it before starting the new build, and no longer compares fields the service works out as if they were stored.
+
 ## 2026.12.20
 
 - 改进：设置面板的关闭按钮改成和 macOS 窗口一致的红色圆点，放在面板左上角；指针移上去时才显示 ×，浅色和深色下一样。按 Esc 或点面板外面仍然可以关闭。
