@@ -282,11 +282,12 @@ impl Sessions {
             self.record_session_prompt(h, ctx, sid, PromptChannel::Followup, &text);
             return Ok(Next::Send(text));
         }
-        // The lead answered Janus's ask: a confirmation ends the goal here, at the start of the reply
-        // or after what it checked first.
+        // The lead answered Janus's ask: a confirmation ends the goal here, unless it went on to do more
+        // and said something else of it.
         if let Some(asked) = s.asked.take() {
-            let reply = &s.out[asked.from..];
-            let confirmed = janus_model::session::goal_settle::confirmed(reply).or(s.confirmed()).map(str::to_string);
+            let last = &s.out[s.said_from.max(asked.from)..];
+            let reply = if last.trim().is_empty() { &s.out[asked.from..] } else { last };
+            let confirmed = janus_model::session::goal_settle::confirmed(reply).map(str::to_string);
             if let Some(report) = confirmed {
                 return Ok(self.end_goal(h, conn, ctx, sid, report, s.out[..asked.from].to_string()).await);
             }

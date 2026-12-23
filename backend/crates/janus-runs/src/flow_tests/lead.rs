@@ -271,6 +271,24 @@ async fn a_confirmation_in_a_later_turn_of_its_own_ends_the_goal() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A lead that confirms and then, before its turn ends, finds that it is not done after all is not taken at its first
+/// word: it is asked again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_confirmation_taken_back_in_the_same_turn_ends_nothing() {
+    let answers = json!([
+        { "say": "GOAL_DONE\n\n## 结论\n可以交付。", "more": "还有一个测试没过，我先改。" },
+        "GOAL_DONE\n## 结论\n这次都过了。",
+    ]);
+    let h = sticky("goalsettle-back", json!({}), answers, &[]);
+    release(&h, "lead-go", "先说到这里。");
+    let run =
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(goal_checks(&h), 2, "{}", h.calls());
+    assert_eq!(delivered_headline(&h, &run), "这次都过了。");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Asked as often as it is in a row and getting nowhere, a lead is asked anew once the work it
 /// handed out is over: the run does not wait for a restart or the person.
 #[tokio::test(flavor = "multi_thread")]

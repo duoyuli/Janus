@@ -41,7 +41,8 @@ session/set_mode is logged ("mode <id>"), and the resource links of each prompt 
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
 it is done is answered "GOAL_DONE" with the lead-go text (the marker alone with a `goal-check-bare` file), and `_session/goal` clear is logged ("goal clear").
 A `goal-answers.json` file answers those asks in turn instead (the last one again and again): a string is the reply;
-`{"say", "then"}` replies with `say`, and once its turn is over looks something up and says `then` in a turn of its own.
+`{"say", "then"}` replies with `say`, and once its turn is over looks something up and says `then` in a turn of its own;
+`{"say", "more"}` does so within the turn, and says `more`.
 With a `goal-hangs` file the lead reports its /goal active and that prompt is never answered, though the session is idle.
 With a `monitor` file the lead reports its /goal active too, and once FAKE_DIR/monitor-go holds a Monitor command it
 starts that Monitor and ends its turn, then wakes on its own for each line Janus writes to the file (`start_monitor`).
@@ -523,14 +524,16 @@ def goal_check(sid):
         return say(sid, step)
     say(sid, step["say"])
 
-    def own_turn():
+    def look_and_say(more):
         call = {"toolCallId": f"look-{n}", "title": "cat report.md", "kind": "execute", "rawInput": {"command": "cat report.md"}}
         for u in (dict(call, sessionUpdate="tool_call", status="pending"),
                   dict(call, sessionUpdate="tool_call_update", status="completed")):
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
-        say(sid, step["then"])
+        say(sid, more)
 
-    later = threading.Timer(0.5, own_turn)
+    if "more" in step:
+        return look_and_say(step["more"])
+    later = threading.Timer(0.5, look_and_say, [step["then"]])
     later.daemon = True
     later.start()
 
