@@ -5,6 +5,7 @@ whoever asked for a machine ends, however it ends, and that a second one waits. 
 `python3 -I backend/e2e/test_vm.py` (run as a script, it writes no bytecode into the checkout).
 """
 
+import errno
 import hashlib
 import http.server
 import json
@@ -44,7 +45,7 @@ class Registry:
         self.blobs = {digest(b): b for b in LAYERS}
         self.manifest = json.dumps({"layers": [{"digest": digest(b), "size": len(b)} for b in LAYERS[:2]],
                                     "config": {"digest": digest(LAYERS[2]), "size": len(LAYERS[2])}}).encode()
-        self.drop, self.sent, self.tokens_at_storage = None, 0, []
+        self.drop, self.sent, self.tokens_at_storage, self.refuse = None, 0, [], None
         registry = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -53,6 +54,8 @@ class Registry:
                 if self.path.startswith("/token"):
                     return self.answer(200, b'{"token": "secret"}')
                 if self.path.startswith("/storage/"):
+                    if registry.refuse:
+                        return self.answer(registry.refuse, b"")
                     registry.tokens_at_storage.append(self.headers.get("Authorization"))
                     first, last = map(int, re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers["Range"]).groups())
                     return self.answer(206, registry.blobs[name][first:last + 1], registry.drop)
@@ -129,6 +132,24 @@ class Download(unittest.TestCase):
         self.image().download()
         self.assertWhole()
 
+    def test_a_refusal_for_good_ends_it_and_what_is_here_stays(self):
+        part = os.path.join(self.dir, digest(LAYERS[0]).split(":")[1] + ".0")
+        with open(part, "wb") as f:
+            f.write(LAYERS[0][:30_000])
+        self.registry.refuse = 403
+        with self.assertRaisesRegex(Failure, "HTTP 403"):
+            self.image().download()
+        self.assertEqual(os.path.getsize(part), 30_000)
+        self.registry.refuse = None
+        self.image().download()
+        self.assertWhole()
+
+    def test_a_full_disk_ends_it(self):
+        full = mock.Mock(**{"write.side_effect": OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))})
+        keep = vm_setup.Image._keep
+        with mock.patch.object(vm_setup.Image, "_keep", lambda image, f, block: keep(image, full, block)), self.assertRaisesRegex(Failure, "写不进磁盘"):
+            self.image().download()
+
     def test_another_list_of_layers_is_refused(self):
         with self.assertRaisesRegex(Failure, "清单"):
             self.image("sha256:" + "0" * 64).download()
@@ -170,10 +191,10 @@ class Guard(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
         self.addCleanup(tmp.cleanup)
-        self.home = tmp.name
+        self.home = os.path.join(tmp.name, "janus-e2e-vm")
         self.vms = os.path.join(self.home, "tart", "vms")
         self.args = [GUARD, HERE, os.path.join(self.home, "lock")]
-        self.env = dict(os.environ, JANUS_E2E_VM_HOME=self.home)
+        self.env = dict(os.environ, JANUS_E2E_VM_HOME=tmp.name)
         with mock.patch.object(vm_setup, "DATA", self.home):
             os.makedirs(os.path.dirname(vm_setup.tart()))
             with open(vm_setup.tart(), "w") as f:
@@ -268,6 +289,29 @@ class Guard(unittest.TestCase):
         self.assertNotEqual(subprocess.run(["ps", "-p", str(left)], capture_output=True).returncode, 0)
         p.stdin.close()
         self.assertEqual(p.wait(20), 0)
+
+
+class Remove(unittest.TestCase):
+    def test_what_else_is_in_the_chosen_folder_stays(self):
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as disk:
+            pathlib.Path(disk, "photo").touch()
+            pathlib.Path(disk, "janus-e2e-vm", "tart").mkdir(parents=True)
+            done = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import vm_setup; vm_setup.LOCK = sys.argv[2]; vm_setup.remove()", HERE, disk + "/lock"],
+                                  env=dict(os.environ, JANUS_E2E_VM_HOME=disk), capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(sorted(os.listdir(disk)), ["lock", "photo"])
+
+
+class Report(unittest.TestCase):
+    def test_it_names_the_files_where_they_are_here(self):
+        there, m = vm.guest_dir("product", "out"), vm.Machine("192.0.2.1")
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as into:
+            def pull(step, name, to):
+                os.makedirs(os.path.join(to, "report"))
+                pathlib.Path(to, "report", "report.json").write_text(f'{{"error": "{there}/report/app/a.png"}}')
+            with mock.patch.object(m, "run", return_value=1), mock.patch.object(m, "pull", pull):
+                self.assertEqual(m.run_test("product", [], {}, into), 1)
+            self.assertEqual(pathlib.Path(into, "report", "report.json").read_text(), f'{{"error": "{into}/report/app/a.png"}}')
 
 
 class Ready(unittest.TestCase):

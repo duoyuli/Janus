@@ -16,6 +16,7 @@ import contextlib
 import fcntl
 import json
 import os
+import pathlib
 import re
 import shlex
 import signal
@@ -141,8 +142,8 @@ class Machine:
 
     def run_test(self, step, argv, env, into):
         """Run a test script (`argv`, in the checkout) that writes under `lib.scratch`: its lines are
-        printed and what it wrote is copied into `into`, whether it passed or not, with the paths it
-        names in both changed to `into`. Its exit code."""
+        printed and what it wrote is copied into `into`, whether it passed or not, with the paths
+        named in both the lines and the texts of `report/` changed to `into`. Its exit code."""
         there = guest_dir(step, "out")
         try:
             code = self.run(step, argv, {SCRATCH: there, **env}, line=lambda text: say(text.replace(there, into)))
@@ -151,6 +152,11 @@ class Machine:
                 self.pull(step, "out", into)
             raise
         self.pull(step, "out", into)
+        for folder, _, names in os.walk(os.path.join(into, "report")):
+            for name in names:
+                if name.endswith((".md", ".json", ".log")):
+                    path = pathlib.Path(folder, name)
+                    path.write_bytes(path.read_bytes().replace(there.encode(), into.encode()))
         return code
 
     def close(self):
