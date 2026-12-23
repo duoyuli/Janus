@@ -35,7 +35,7 @@ def review(ctx, c):
 
         def post(p):
             return {"seq": p["seq"], "kind": p["kind"], "by": p["by"], "subtask": p.get("subtask"), "title": p.get("title", ""),
-                    "text": p.get("text", ""), "you": p["you"], "settled": p.get("settled", "")}
+                    "text": p.get("text", ""), "brief": p.get("brief", ""), "you": p["you"], "settled": p.get("settled", "")}
         served = [post(r["post"]) for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "post"]
         kinds = [p["kind"] for p in served]
         c(st["run"]["posts"] == served and kinds[:2] == ["dispatch", "start"] and "result" in kinds
