@@ -645,11 +645,15 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
                 None => l.pick("托管中 · Agent 自主推进", "Autopilot · Agent driving"),
             },
             if matches!(f.rest, Some(LeadRest::Person(_))) { Tone::Amber } else { Tone::Blue },
-            vec![
-                b(Act::Interrupt, "打断并接管", "Interrupt and Take Over", false, true),
-                b(Act::TakeOver, "接管", "Take Over", false, false),
-                send("插话", "Steer"),
-            ],
+            // Out of its turn there is nothing to interrupt: taking it over is all there is to it.
+            match f.rest {
+                Some(_) => vec![b(Act::TakeOver, "接管", "Take Over", false, false), send("发送", "Send")],
+                None => vec![
+                    b(Act::Interrupt, "打断并接管", "Interrupt and Take Over", false, true),
+                    b(Act::TakeOver, "接管", "Take Over", false, false),
+                    send("插话", "Steer"),
+                ],
+            },
             agent(),
             true,
         ),

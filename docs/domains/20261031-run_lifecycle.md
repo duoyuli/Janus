@@ -346,6 +346,7 @@ Janus 只记下它看得到的事实：子任务的文件改动和工作目录�
 | 合并不下去，Janus 交给了负责人 | 之后负责人的每一轮结束都再次交付（`merge_stop`，从 `run.merge_handed_back` 推出），交付时合并，直到合并成功；是用户在对话里要求合并的，这期间的交付不因为要求时已经列着的问题先不合并（`asked_unmerged`） |
 | 交付后的一轮还没结束时负责人的会话断了，还有子任务在做 | 不交付，重新打开会话让它接着做，见[失败处理](20261031-goal_mode.md#failures_in_goal_mode) |
 | 用户暂停或 Janus 暂停（重开后没有进展又断了），且没有子任务在执行 | 暂停 |
+| 负责人的会话由用户接管着 | 不挑错、不交付，等用户交还或以当前结果完成 |
 | 其他 | 继续运行 |
 
 做它的人离开了队伍、一直没有另派的子任务不拦着交付：它们和等它们的子任务留在 `pending`，交付时逐个列出，也算没完成的事（先告诉负责人一次，worktree 里的结果先不合并）。
@@ -383,7 +384,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 用户通过 `POST /api/runs/{id}/actions` 操作 Run，参数见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_actions)：
 
 - **回答与审批**：`answer`、`approve`、`input`。
-- **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
+- **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。负责人不在一轮里、任务还在进行时（在等协作者或等交付）也能接管（`Sessions::wait_for_message`）：没有可以打断的一轮，`interrupt` 和 `takeOver` 一样当场接管，记 `session.taken_over`，会话算在一轮里（`Conversant::held_between_turns`）。之后 Janus 不给它发新的一轮，也不挑错、不交付，看板上需要它处理的消息排队，协作者照常做。用户发消息后它答一轮，答完仍由用户接管；交还托管时，它收到交还提示和这期间看板上的消息（见[看板推送](20261031-goal_mode.md#board_push)），任务照常走到交付；以当前结果完成时不开新的一轮，原来的报告照旧等交付。已交付、没有事在进行的负责人只等用户的消息，没有接管。
 - **改名**：`rename` 给 Run 另起一个标题，目标不变，见[改名](#record_title)。
 - **额度用完**：`quota` 回答一个 Agent 额度用完以后怎样接着做，见[额度用完](#quota)。
 - **改队伍**：`crew` 加人、减人、改分身数，还没开始时可以整支换掉，见[进行中改队伍](#crew_change)。

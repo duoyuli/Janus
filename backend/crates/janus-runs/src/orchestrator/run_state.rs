@@ -863,6 +863,10 @@ impl Holder for Run {
         true
     }
 
+    fn missed_while_held(&self, ctx: &Ctx<'_>) -> Option<Msg> {
+        self.runs().filter(|_| ctx.subtask.is_none())?.board_missed(self)
+    }
+
     fn tells_waits(&self) -> bool {
         true
     }

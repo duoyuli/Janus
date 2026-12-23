@@ -92,6 +92,8 @@ struct ComposerArea: View {
     /// The request shown above the composer, by key, when the person turned to another one than
     /// the oldest; each card keeps its own draft (`RecordModel.picks`, `notes`, `forms`).
     @Local private var turned: String?
+    /// Whose buttons these are, for a scenario to click.
+    @Local private var buttonsId = UUID()
 
     /// Requests of the session still waiting for the person, oldest first, each with the row of
     /// the conversation it is about.
@@ -227,8 +229,10 @@ struct ComposerArea: View {
             // ⌘. stops the turn, as it stops a running command elsewhere on the Mac: the one in the
             // middle of the page, not the one beside it.
             Button(b.label) { send(b.act) }.buttonStyle(.option).keyboardShortcut(".", modifiers: .command).help("⌘.")
+                .probedButton(b.label, id: buttonsId) { send(b.act) }
         } else {
             Button(b.label) { send(b.act) }.buttonStyle(.option)
+                .probedButton(b.label, id: buttonsId) { send(b.act) }
         }
     }
 

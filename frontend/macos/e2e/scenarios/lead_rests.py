@@ -1,6 +1,6 @@
 """A lead whose turn is over while its collaborators go on (docs/domains/20261031-goal_mode.md#lead_rest):
 nothing asks the person, on the project page, in the sidebar or in the inbox, and the lead reads as
-waiting for its collaborators. A subtask the person took over still asks. A run they paused does not:
+waiting for its collaborators; the person can take it over meanwhile and hand it back. A subtask the person took over still asks. A run they paused does not:
 the pause is their own decision, and the lists and the run page say it is paused."""
 
 from app import drawn
@@ -10,7 +10,7 @@ from scenarios import listed, scenario
 
 @scenario("lead_rests", budget=60)
 def lead_rests(ctx, c):
-    """负责人一轮结束、协作者还在做时不提醒用户：项目页、侧栏和收件箱都没有「等你」，任务显示「团队干活中」，负责人写「在等协作者」，用户照常能给它发消息；用户打断并接管的子任务停下来时照旧「等你回话」，交还后消失；用户暂停了任务、正在做的做完后也不提醒，列表和任务页写「已暂停」、能点「继续」，继续后照常交付"""
+    """负责人一轮结束、协作者还在做时不提醒用户：项目页、侧栏和收件箱都没有「等你」，任务显示「团队干活中」，负责人写「在等协作者」，用户照常能给它发消息，也能在应用里点「接管」接过它，交还后接着等协作者；用户打断并接管的子任务停下来时照旧「等你回话」，交还后消失；用户暂停了任务、正在做的做完后也不提醒，列表和任务页写「已暂停」、能点「继续」，继续后照常交付"""
     t = ctx.team("lead-rests", members=("m1", "m2"), script={"T1": ["ok"], "T2": ["hold:t2-go"], "T3": ["ok"]})
     ws = t.project["id"]
     run = t.run("研究一下这只股票")
@@ -63,6 +63,26 @@ def lead_rests(ctx, c):
       f"用户给负责人发消息，它答完接着等协作者，还是不提醒（{composer['state']}）")
     ctx.ui(c, run.id, lambda r, s: r["capsule"] == "团队干活中" and not r["cards"] and any(m["line"] == waiting for m in r["members"]),
            "任务页显示「团队干活中」，负责人写着在等协作者", pages=("talk",))
+
+    # The person takes the lead over while it is out of its turn: the button does it, on the page and on record.
+    if ctx.app:
+        ctx.app.until(lambda s: "接管" in s["clickable"], "负责人的输入框上有「接管」", f"open {ctx.owner(run.id)}:{run.id}", "page talk")
+        ctx.app.do("click 接管")
+    else:
+        run.act("takeOver", member="lead")
+    run.wait_event("session.taken_over", actor="user")
+    entries = wait(lambda: served()[0], "接管的负责人等用户", 30)
+    held = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh&session=member:lead")["sessions"]["member:lead"]["mode"]["state"]
+    c([e["title"] for e in entries] == ["你接管了负责人，它在等你的消息"] and held == "人工接管 · 等你回话",
+      f"负责人空闲时点「接管」，会话由用户接管（{held}，{[e['title'] for e in entries]}）")
+    if ctx.app:
+        ctx.app.until(lambda s: "交还托管" in s["clickable"], "接管后负责人的输入框上有「交还托管」", "shot lead-rests-taken")
+        ctx.app.do("click 交还托管")
+    else:
+        run.act("handBack", member="lead")
+    run.wait_event("session.handed_back", to="lead")
+    wait(lambda: lead()[1] == waiting, "交还后负责人答完一轮，接着等协作者", 30)
+    c(not served()[0], "交还后不再提醒，负责人接着等协作者")
 
     # A subtask the person stopped and holds waits for them.
     run.act("interrupt", subtask="T2")

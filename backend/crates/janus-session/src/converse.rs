@@ -88,6 +88,15 @@ pub trait Conversant: Holder + Send + Sync + 'static {
     /// the person cannot hold it (`Holder::takes_over`).
     fn resume_words(&self) -> Option<String>;
 
+    /// The person takes the main session over between its turns: `true` when the holder goes on
+    /// around it (a goal's round), which from now on waits for the session as if it were in a
+    /// turn; `false` when nothing would start a turn of it but their own message.
+    fn held_between_turns(&self) -> bool;
+
+    /// The person let go of a session they had taken over between its turns, with nothing said:
+    /// it waits again as it did before.
+    fn let_go_between_turns(&self);
+
     /// Nothing more goes in after the turn that ended with `text` (`goal_turn`: it belonged to a
     /// `/goal`): the holder settles it before the session waits for the next message.
     fn settled(&self, text: &str, goal_turn: bool);
@@ -499,10 +508,13 @@ impl Sessions {
 
     /// After the first goal, the lead session is a regular conversation: wait for the person's
     /// next message (or `/goal`), answer the agent's requests on the way, and give up if it exits.
+    /// The person may take it over meanwhile, with either button (there is no turn to interrupt):
+    /// it is held for them as after a turn of theirs (`wait_for_person`).
+    // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
     pub(crate) async fn wait_for_message<H: Conversant + ?Sized>(
         &self,
         h: &H,
-        conn: &AcpConn,
+        conn: &Arc<AcpConn>,
         rx: &mut mpsc::UnboundedReceiver<Incoming>,
         sid: &str,
         ctl: &mut Control,
@@ -535,6 +547,21 @@ impl Sessions {
                     Some(Steer::Park(why)) if h.parkable() => {
                         h.park(why);
                         return Ok(None);
+                    }
+                    Some(Steer::TakeOver | Steer::Interrupt)
+                        if let Some(resume) = h.resume_words()
+                            && h.held_between_turns() =>
+                    {
+                        h.turn_starting();
+                        self.take_over(h, ctl, ctx, false);
+                        let session = PromptSession { conn, rx: &mut *rx, sid };
+                        let next = self.wait_for_person(h, &session, ctl, ctx, HandingBack::Words(&resume)).await?;
+                        if next.is_some() {
+                            return Ok(next);
+                        }
+                        ctl.next_turn(h);
+                        h.let_go_between_turns();
+                        h.off_turn();
                     }
                     Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::HandBack | Steer::Redirect(_)) => {}
                 },

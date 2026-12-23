@@ -273,6 +273,12 @@ impl Conversant for Solo {
         None
     }
 
+    fn held_between_turns(&self) -> bool {
+        false
+    }
+
+    fn let_go_between_turns(&self) {}
+
     /// Its reply is the result: nothing to deliver, it waits for the next message.
     fn settled(&self, _text: &str, _goal_turn: bool) {
         let Some(solos) = self.solos() else { return };

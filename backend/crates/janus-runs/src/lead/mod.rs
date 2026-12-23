@@ -409,43 +409,10 @@ impl Runs {
             )
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
-        let Some(events) =
-            janus_base::config::logged(self.k.db.events(&run.hub.id, cursor), "reading the board to push")
-        else {
-            return;
-        };
         // A lead that waits in its own way hears of a finished subtask too: nothing else wakes it.
         let rests = run.lead_rests();
-        if !events.iter().any(|e| needs_lead(e) || (rests && ends_board_wait(e))) {
-            return;
-        }
-        let entries: Vec<String> = events.iter().filter_map(|e| board_entry(run, e)).collect();
-        let last = events.last().map(|e| e.seq).unwrap_or(cursor);
-        {
-            let mut st = run.hub.st.lock().unwrap();
-            if st.lead.waits > 0 || st.lead.cursor != cursor {
-                return;
-            }
-            st.lead.cursor = last;
-        }
-        self.keep_lead_read(run, last);
-        if entries.is_empty() {
-            return;
-        }
-        let entries = entries.join("\n");
-        let mut text = tr!(
-            run.hub.lang,
-            "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
-            "[Janus board push] New board messages need you:\n{entries}"
-        );
-        if waiting {
-            let headline = HEADLINE_HEADING.in_(run.hub.lang);
-            text.push_str(&tr!(
-                run.hub.lang,
-                "\n你的交付报告在等挑错结束。这一轮的回复不会替换它，除非以「## {headline}」开头重写一份。",
-                "\nYour delivery report waits for the critique to end. This turn's reply does not replace it, unless it is a new one that begins with '## {headline}'."
-            ));
-        }
+        let counts = |e: &Event| needs_lead(e) || (rests && ends_board_wait(e));
+        let Some((text, last)) = self.take_board(run, cursor, waiting, counts) else { return };
         let id = janus_base::util::new_id("push");
         let sent = if monitors {
             self.write_lead_events(run, &text)
@@ -469,12 +436,79 @@ impl Runs {
             return;
         }
         run.tell_lead_rests(false);
-        // Recorded as any push, saying it went to the file rather than into a turn.
+        self.record_push(run, &sid, &text, monitors);
+    }
+
+    /// The person hands back a lead whose goal had ended: what came to the board since it last
+    /// looked, what its subtasks came to included. It no longer reads the board by itself then,
+    /// and nothing was pushed for a finished subtask while they held it.
+    // @project-doc docs/domains/20261031-goal_mode.md#board_push
+    pub(crate) fn board_missed(&self, run: &Run) -> Option<Msg> {
+        let (cursor, sid, waiting) = {
+            let st = run.hub.st.lock().unwrap();
+            if !st.lead.phase().ended() {
+                return None;
+            }
+            (st.lead.cursor, st.main.sid()?.to_string(), run.lead_waits_for_critique(&st))
+        };
+        // What a delivery already brought together is no news.
+        let since = self.last_delivery_seq(&run.hub.id);
+        let (text, _) = self.take_board(run, cursor, waiting, |e| e.seq > since && ends_board_wait(e))?;
+        self.record_push(run, &sid, &text, false);
+        Some(Msg { id: janus_base::util::new_id("push"), text, from: Sender::Janus })
+    }
+
+    /// Everything new on the board after `cursor`, where the lead last looked, as one message for
+    /// it, when an entry of it `counts`; it counts as seen up to the seq returned. `waiting`: its
+    /// report waits for the critique.
+    fn take_board(
+        &self,
+        run: &Run,
+        cursor: i64,
+        waiting: bool,
+        counts: impl Fn(&Event) -> bool,
+    ) -> Option<(String, i64)> {
+        let events = janus_base::config::logged(self.k.db.events(&run.hub.id, cursor), "reading the board to push")?;
+        if !events.iter().any(counts) {
+            return None;
+        }
+        let entries: Vec<String> = events.iter().filter_map(|e| board_entry(run, e)).collect();
+        let last = events.last().map(|e| e.seq).unwrap_or(cursor);
+        {
+            let mut st = run.hub.st.lock().unwrap();
+            if st.lead.waits > 0 || st.lead.cursor != cursor {
+                return None;
+            }
+            st.lead.cursor = last;
+        }
+        self.keep_lead_read(run, last);
+        if entries.is_empty() {
+            return None;
+        }
+        let entries = entries.join("\n");
+        let mut text = tr!(
+            run.hub.lang,
+            "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
+            "[Janus board push] New board messages need you:\n{entries}"
+        );
+        if waiting {
+            let headline = HEADLINE_HEADING.in_(run.hub.lang);
+            text.push_str(&tr!(
+                run.hub.lang,
+                "\n你的交付报告在等挑错结束。这一轮的回复不会替换它，除非以「## {headline}」开头重写一份。",
+                "\nYour delivery report waits for the critique to end. This turn's reply does not replace it, unless it is a new one that begins with '## {headline}'."
+            ));
+        }
+        Some((text, last))
+    }
+
+    /// A board push on record, as any other; `monitor`: it went to the file rather than into a turn.
+    fn record_push(&self, run: &Run, sid: &str, text: &str, monitor: bool) {
         self.sessions.emit(
             run,
             ev(EventKind::SessionPrompt, Actor::Janus, PromptChannel::Board.label())
                 .to(Actor::Lead)
-                .data(json!({ "channel": PromptChannel::Board, "session": sid, "prompt": text, "monitor": monitors })),
+                .data(json!({ "channel": PromptChannel::Board, "session": sid, "prompt": text, "monitor": monitor })),
         );
     }
 

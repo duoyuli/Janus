@@ -427,3 +427,124 @@ async fn a_lead_waiting_for_a_collaborator_asks_the_person_nothing() {
     assert_eq!(asked(&h.app), Vec::<String>::new());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// What went into the lead's session as a prompt of its own, in order.
+fn lead_prompts(evs: &[Event]) -> Vec<String> {
+    evs.iter()
+        .filter(|e| e.kind == "session.prompt" && e.to.as_deref() == Some("lead"))
+        .filter_map(|e| e.data.as_ref())
+        .filter(|d| d["channel"] != "collaboration" && d["channel"] != "instructions" && d["channel"] != "board")
+        .filter_map(|d| d["prompt"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The person takes over a lead that is out of its turn, waiting for its collaborators, with
+/// either button: it is theirs, on record and on the page. Janus starts no turn of it and delivers
+/// nothing meanwhile, also once the last subtask is done; they can write to it as they hold it.
+/// Handed back, it hears what the subtasks came to, and the run goes on to its delivery.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_taken_over_between_its_turns_is_the_persons() {
+    for button in ["takeOver", "interrupt"] {
+        let h = harness(
+            &format!("lead-idle-{button}"),
+            &[("lead", false), ("m1", true), ("m2", true)],
+            json!({ "T1": ["hold:t1-go"], "T2": ["hold:t2-go"] }),
+        );
+        let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+        wait_until(&h.app, &run, "both at work", |e| {
+            ["T1", "T2"].iter().all(|t| subtask_event(e, "attempt.started", t))
+        })
+        .await;
+        finish_lead(&h);
+        wait_until(&h.app, &run, "the lead's goal ending", |e| {
+            e.iter().any(|x| x.kind == "member.status" && x.data.as_ref().is_some_and(|d| d["note"] == "goal_done"))
+        })
+        .await;
+        lead_idle(&h.app, &run).await;
+
+        act(&h, &run, json!({ "type": button, "member": "lead" }));
+        wait_until(&h.app, &run, "the lead waiting for the person", |e| {
+            e.iter().any(|x| x.data.as_ref().is_some_and(|d| d["note"] == "turn_over_taken_over"))
+        })
+        .await;
+        let taken = |e: &Event| e.kind == "session.taken_over" && e.to.as_deref() == Some("lead") && e.actor == "user";
+        assert!(events(&h.app, &run).iter().any(taken), "on record");
+        let page = || {
+            let view = h.app.pages.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+            view.sessions["member:lead"].mode.state.clone()
+        };
+        assert_eq!(page(), "人工接管 · 等你回话");
+        let held = || h.app.runs.run(&run).unwrap().hub.with_watch(&SessionKey::Lead, 0, |w| w.human);
+        assert_eq!(held(), Some(true), "its silence is the person's");
+        let asks = || {
+            let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
+            inbox.pending.iter().map(|e| e.title.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(asks(), ["你接管了负责人，它在等你的消息"]);
+
+        // Everything is done: the lead is not woken, and nothing is delivered.
+        let before = lead_prompts(&events(&h.app, &run)).len();
+        release(&h, "t1-go", "");
+        release(&h, "t2-go", "");
+        wait_until(&h.app, &run, "both done", |e| {
+            ["T1", "T2"].iter().all(|t| subtask_event(e, "subtask.succeeded", t))
+        })
+        .await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let evs = events(&h.app, &run);
+        assert_eq!(lead_prompts(&evs).len(), before, "{:?}", lead_prompts(&evs));
+        assert!(!has(&evs, "run.delivered") && !has(&evs, "critique.opened"));
+
+        // Their word is the next turn, and the lead stays theirs after it.
+        act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先别交付" }));
+        wait_until(&h.app, &run, "theirs again", |e| {
+            e.iter().filter(|x| x.data.as_ref().is_some_and(|d| d["note"] == "turn_over_taken_over")).count() == 2
+        })
+        .await;
+        assert_eq!((page().as_str(), held()), ("人工接管 · 等你回话", Some(true)));
+        assert!(!has(&events(&h.app, &run), "run.delivered"));
+
+        act(&h, &run, json!({ "type": "handBack", "member": "lead" }));
+        wait_delivered(&h.app, &run).await;
+        let evs = events(&h.app, &run);
+        let back = lead_prompts(&evs)[before + 1].clone();
+        assert!(back.starts_with("人工介入结束"), "{back}");
+        assert!(back.contains("T1") && back.contains("T2") && back.contains("看板"), "what they came to: {back}");
+        assert!(asks().iter().all(|t| !t.contains("接管")), "{:?}", asks());
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
+/// Taken over between its turns and let go with what is there: its report stands, and the run is
+/// delivered once the last subtask is done, with no turn of the lead in between.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_taken_over_between_its_turns_and_finished_delivers_its_report() {
+    let h = harness("lead-idle-finish", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &run, "the lead's goal ending", |e| {
+        e.iter().any(|x| x.data.as_ref().is_some_and(|d| d["note"] == "goal_done"))
+    })
+    .await;
+    lead_idle(&h.app, &run).await;
+    let before = lead_prompts(&events(&h.app, &run)).len();
+    act(&h, &run, json!({ "type": "takeOver", "member": "lead" }));
+    wait_until(&h.app, &run, "taken over", |e| has(e, "session.taken_over")).await;
+    act(&h, &run, json!({ "type": "finish", "member": "lead" }));
+    wait_until(&h.app, &run, "let go", |e| has(e, "session.interrupted")).await;
+    lead_idle(&h.app, &run).await;
+    let lead_line = || {
+        let view = h.app.pages.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+        view.members.into_iter().find(|m| m.lead).unwrap().line
+    };
+    assert_eq!(lead_line(), "这一轮已结束，在等协作者：T1");
+    assert!(h.app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.is_empty());
+    release(&h, "t1-go", "");
+    wait_delivered(&h.app, &run).await;
+    let evs = events(&h.app, &run);
+    assert_eq!(lead_prompts(&evs).len(), before);
+    let delivered = evs.iter().rfind(|e| e.kind == "run.delivered").unwrap().data.clone().unwrap();
+    assert!(delivered["summary"].as_str().unwrap().contains("目标已完成"), "{delivered}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -161,7 +161,8 @@ impl Sessions {
 
     /// The person hands the session back (`Steer::HandBack`, or a new goal while they hold it,
     /// `new_goal`): the agent is in charge again, and on record, so a session reopened later is
-    /// not held for them (`history::held_when_stopped`).
+    /// not held for them (`history::held_when_stopped`). What the agent missed meanwhile waits
+    /// with the rest of the queue (`Holder::missed_while_held`).
     pub fn hand_back<H: Holder + ?Sized>(&self, h: &H, ctl: &mut Control, ctx: &Ctx<'_>, new_goal: bool) {
         ctl.set_hold(h, Hold::Agent);
         // What the person wrote for a turn of theirs goes with the rest of the queue now.
@@ -175,6 +176,28 @@ impl Sessions {
         self.emit(
             h,
             ev(EventKind::SessionHandedBack, Actor::User, text).scope(ctx.subtask, ctx.attempt).to(Actor::of(member)),
+        );
+        if let Some(m) = h.missed_while_held(ctx) {
+            let (subtask, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+            self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
+            ctl.queued.push(m);
+        }
+    }
+
+    /// The person takes the session over: it waits for them once its turn ends, or now when it is
+    /// between turns.
+    pub(crate) fn take_over<H: Holder + ?Sized>(&self, h: &H, ctl: &mut Control, ctx: &Ctx<'_>, in_turn: bool) {
+        ctl.set_hold(h, Hold::Person);
+        let name = h.hub().member_name(ctx.member);
+        let text = match in_turn {
+            true => format!("接管 {name} 的会话：这一轮结束后等你的消息"),
+            false => format!("接管 {name} 的会话：现在等你的消息"),
+        };
+        self.emit(
+            h,
+            ev(EventKind::SessionTakenOver, Actor::User, text)
+                .scope(ctx.subtask, ctx.attempt)
+                .to(Actor::of(ctx.member)),
         );
     }
 
@@ -206,6 +229,8 @@ impl Sessions {
             let text = msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
             return Ok(Some(resume.with(text)));
         }
+        // A turn of theirs started a new watch: the silence from here on is the person's again.
+        ctl.set_hold(h, Hold::Person);
         self.emit(
             h,
             status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0)

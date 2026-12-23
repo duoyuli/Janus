@@ -156,6 +156,25 @@ impl Conversant for Run {
         Some(crate::lead::resume::resume_after_hold(self, !self.pursuing()))
     }
 
+    /// While the run goes on, the scheduler delivers and the board reaches the lead between its
+    /// turns: held, it counts as in one, so the delivery waits for the person and what comes to
+    /// the board queues. A lead that is done, or whose run is delivered, starts nothing by itself.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
+    fn held_between_turns(&self) -> bool {
+        let mut st = self.hub.st.lock().unwrap();
+        let goes_on = st.status.is_active() && self.hub.driving.active();
+        if goes_on {
+            st.main.set_in_turn(true);
+        }
+        goes_on
+    }
+
+    /// Its report still waits, as before.
+    fn let_go_between_turns(&self) {
+        let Some(runs) = self.runs() else { return };
+        runs.lead_turn_idle(self);
+    }
+
     /// The goal met, or a round after delivery. Nothing is delivered (and so merged) while the
     /// person holds the lead.
     fn settled(&self, text: &str, goal_turn: bool) {

@@ -164,6 +164,8 @@ fn a_lead_waiting_for_its_collaborators_asks_nothing() {
     let composer = &v.sessions["member:lead"].mode;
     assert_eq!(composer.state, "托管中 · 在等协作者");
     assert!(composer.enabled, "the person can still write to it");
+    let buttons: Vec<_> = composer.buttons.iter().map(|b| b.label.as_str()).collect();
+    assert_eq!(buttons, ["接管", "发送"], "no turn to interrupt");
 }
 
 /// Each time it stopped, the conversation says what it waited for then, not that it waits for the

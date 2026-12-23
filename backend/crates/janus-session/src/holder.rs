@@ -5,6 +5,7 @@
 
 use super::Hub;
 use super::ctx::Ctx;
+use super::steer::Msg;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
@@ -55,6 +56,13 @@ pub trait Holder {
     /// Its main session's agent waits in its own way for work still open (a goal's lead on its
     /// board): its quiet is not a sign the goal is done.
     fn waits_for_board(&self) -> bool;
+
+    /// The person hands back the session `ctx` speaks for: what its agent has not heard of and
+    /// nobody else would tell it, a message put on record as one Janus sends it. A goal's lead
+    /// hears what came to its board once its goal ended, when it no longer reads it by itself.
+    fn missed_while_held(&self, _ctx: &Ctx<'_>) -> Option<Msg> {
+        None
+    }
 
     /// Its sessions may operate this Mac where their agent can (`computer_use`): not those of a
     /// consolidation, background work nobody follows.
@@ -120,6 +128,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).waits_for_board()
     }
 
+    fn missed_while_held(&self, ctx: &Ctx<'_>) -> Option<Msg> {
+        (**self).missed_while_held(ctx)
+    }
+
     fn operates_mac(&self) -> bool {
         (**self).operates_mac()
     }
@@ -170,6 +182,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn waits_for_board(&self) -> bool {
         (**self).waits_for_board()
+    }
+
+    fn missed_while_held(&self, ctx: &Ctx<'_>) -> Option<Msg> {
+        (**self).missed_while_held(ctx)
     }
 
     fn operates_mac(&self) -> bool {

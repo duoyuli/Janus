@@ -205,18 +205,7 @@ impl Sessions {
             Steer::Park(_) => {}
             Steer::TakeOver => {
                 if !c.held_by_person() {
-                    c.set_hold(h, Hold::Person);
-                    self.emit(
-                        h,
-                        ev(
-                            EventKind::SessionTakenOver,
-                            Actor::User,
-                            format!("接管 {} 的会话：这一轮结束后等你的消息", h.hub().member_name(member)),
-                        )
-                        .subtask(subtask)
-                        .attempt(n)
-                        .to(Actor::of(member)),
-                    );
+                    self.take_over(h, c, ctx, true);
                 }
             }
             Steer::Control(control) => self.apply_control(h, conn, sid, control, ctx).await,
