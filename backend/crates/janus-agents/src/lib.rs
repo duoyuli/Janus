@@ -13,6 +13,7 @@ pub mod feedback;
 pub(crate) mod host_env;
 pub mod kinds;
 pub mod local_config;
+pub mod login;
 pub mod quota;
 pub mod runtimes;
 pub mod sandbox;
@@ -71,6 +72,8 @@ pub struct Agents {
     pub(crate) host_mirror: host_env::HostMirror,
     /// One agent saved at a time (`save_agent`).
     pub(crate) agent_saves: AgentSaves,
+    /// The account logins under way (`login`).
+    pub logins: login::Logins,
     /// Which account each agent is on, for what it reports of its quota (`quota::account`).
     pub(crate) accounts: quota::account::Accounts,
     /// The model prices in use (`usage::prices`).
@@ -87,6 +90,7 @@ impl Agents {
             computer_use: Default::default(),
             host_mirror: Default::default(),
             agent_saves: Default::default(),
+            logins: Default::default(),
             accounts: Default::default(),
             prices: Default::default(),
         })
@@ -171,14 +175,16 @@ pub enum AgentCheck {
 }
 
 janus_base::wire_enum! {
-    /// Where an account login (Codex with ChatGPT) is: stored as the agent's `login.state`,
-    /// with when it changed. A login cut off by a timeout or a restart reads as `Failed`/`Timeout`,
-    /// and the next login starts afresh.
+    /// Where an account login is: stored as the agent's `login.state`, with when it changed. One a
+    /// restart cut off reads as `Failed`, and the next login starts afresh.
     pub enum LoginState {
         Running = "running",
         Done = "done",
         Failed = "failed",
+        /// Not finished in the browser within `login::LOGIN_WAIT`.
         Timeout = "timeout",
+        /// Stopped by the person.
+        Cancelled = "cancelled",
     }
 }
 
@@ -186,6 +192,9 @@ janus_base::wire_enum! {
 struct Login {
     state: LoginState,
     at: i64,
+    /// Why it failed, in Janus's words: nothing the login program printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
 }
 
 /// One step of a check as it is recorded: its name (`运行组件`, `启动命令`, `凭据`, `启动 Agent`,
@@ -359,12 +368,22 @@ impl Agent {
         self.login.as_ref().map(|l| l.state)
     }
 
-    pub fn set_login(&mut self, to: LoginState) {
-        self.login = Some(Login { state: to, at: now_ms() });
+    /// A login that started at `started` is under way.
+    pub fn login_started(&mut self, started: i64) {
+        self.login = Some(Login { state: LoginState::Running, at: started, error: None });
     }
 
-    /// How Janus drives this agent's account login itself, if it does (`Profile::account_login`):
-    /// Codex with a ChatGPT account.
+    /// Its login is over, `error` saying why when it failed.
+    pub fn login_over(&mut self, to: LoginState, error: Option<String>) {
+        self.login = Some(Login { state: to, at: now_ms(), error });
+    }
+
+    /// Whether the login under way is the one that started at `started`.
+    pub fn login_is(&self, started: i64) -> bool {
+        self.login.as_ref().is_some_and(|l| l.state == LoginState::Running && l.at == started)
+    }
+
+    /// How Janus drives this agent's account login itself, if it does (`Profile::account_login`).
     pub fn account_login(&self) -> Option<&'static kinds::AccountLogin> {
         self.kind.profile().account_login(self.auth)
     }
@@ -497,9 +516,9 @@ pub struct AgentView {
     /// For an account login, whether the account's credentials are in its home.
     #[serde(skip_serializing_if = "Option::is_none")]
     logged_in: Option<bool>,
-    /// The tail of its login command's output, once it has logged in.
+    /// The maker's page to sign in on, while its login is under way (`login::sign_in_page`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    login_log: Option<String>,
+    login_link: Option<String>,
     pub phase: AgentPhase,
     /// How it stands with operating this Mac, which the setup puts in words
     /// (`computer_use::view::line`); none for a kind that cannot.
@@ -592,9 +611,6 @@ impl Agents {
             let secrets = read_secrets(&self.k.cfg.layout.agent_secrets(&id))?;
             let home = self.agent_config(&id);
             let logged_in = self.logged_in(&agent);
-            let login_log = agent.login_state().is_some().then(|| {
-                self.redact(&id, &janus_base::util::file_tail(&self.k.cfg.layout.agent_logs(&id).join("login.log"), 12))
-            });
             let mut options = agent.options.take().unwrap_or_default();
             mark_defaults(&mut options, agent.kind);
             if !options["controls"].is_null() {
@@ -610,7 +626,7 @@ impl Agents {
                     clock: janus_base::text::Clock { now: clock.now, zone: clock.zone.clone() },
                 }),
                 logged_in,
-                login_log,
+                login_link: self.logins.link(&id),
                 options,
                 agent,
             });
@@ -668,6 +684,16 @@ impl Agents {
         // A saved agent is checked again before it runs (`start_check`).
         let created = prev.as_ref().map_or_else(now_ms, |p| p.created_at);
         let mut config = Agent::new(id.clone(), kind, name, auth, created);
+        // A login under way goes on when it is still how the agent signs in, and is of no use else.
+        if let Some(p) = &prev
+            && self.logins.running(&id)
+        {
+            if p.auth == auth {
+                config.login = p.login.clone();
+            } else {
+                self.logins.stop(&id);
+            }
+        }
         (config.stand_in, config.out_of_quota_at) = prev.map(|p| (p.stand_in, p.out_of_quota_at)).unwrap_or_default();
         if let Some(to) = &input.stand_in {
             config.stand_in = self.checked_stand_in(&id, to)?;
@@ -768,6 +794,7 @@ impl Agents {
     pub fn remove_agent(self: &Arc<Self>, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
+        self.logins.stop(id);
         self.k.db.delete_config(ConfigKind::Agent, id)?;
         self.forget_quota(id)?;
         self.no_longer_stands_in(id)?;
@@ -863,8 +890,8 @@ mod tests {
             ]
         );
         let chatgpt = &views[0];
-        assert_eq!((chatgpt["loggedIn"].clone(), chatgpt["loginLog"].clone()), (json!(false), json!("")));
-        assert!(views[1].get("loggedIn").is_none() && views[1].get("loginLog").is_none(), "no account, no login");
+        assert_eq!(chatgpt["loggedIn"], false);
+        assert!(views[1].get("loggedIn").is_none(), "no account, no login");
     }
 
     /// Every field the catalog's sign-in methods ask for is one the editor can send and, unless it

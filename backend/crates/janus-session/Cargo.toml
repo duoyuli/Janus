@@ -30,3 +30,6 @@ serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "process", "sync", "time", "net"] }
 tokio-util.workspace = true
+
+[dev-dependencies]
+rustix.workspace = true

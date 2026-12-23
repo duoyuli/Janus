@@ -33,7 +33,7 @@ pub fn test_view(id: &str, kind: &str, phase: AgentPhase, extra: Value) -> Agent
         secrets_set: vec![],
         home: PathBuf::new(),
         logged_in: None,
-        login_log: None,
+        login_link: None,
         phase,
         computer_use: None,
         quota: None,

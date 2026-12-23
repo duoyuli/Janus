@@ -46,10 +46,14 @@ package final class AgentsStore {
         await root.mutate(.post, "/api/agents/\(id)/check", failed: L.text("没法开始检查"), then: root.loadSetup)
     }
 
-    func login(_ id: String) async {
+    package func login(_ id: String) async {
         guard await root.mutate(.post, "/api/agents/\(id)/login", then: root.loadSetup) != nil else { return }
         // The server checks the agent itself once the login ends logged in.
-        root.show(L.text("已开始登录：按它那一行里的提示操作，完成后自动检查。"))
+        root.show(L.text("已开始登录：在打开的浏览器里完成，之后自动检查。"))
+    }
+
+    package func cancelLogin(_ id: String) async {
+        await root.mutate(.post, "/api/agents/\(id)/login/cancel", then: root.loadSetup)
     }
 
     /// Agent `id`'s quota is back, the person says: it is not warned about until it runs out again.

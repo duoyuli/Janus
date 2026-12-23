@@ -78,6 +78,7 @@ struct AgentRow: View {
             if open {
                 VStack(alignment: .leading, spacing: 14) {
                     phase
+                    if let note = agent["loginNote"].string { Note(text: note, tone: .amber) }
                     facts
                     actions
                 }
@@ -96,17 +97,18 @@ struct AgentRow: View {
     }
 
     /// What its phase needs, in the server's words (`phaseNote`): the sign-in under way, signing
-    /// in, the check's steps, what its failure means, a first check.
+    /// in or how the last sign-in ended, the check's steps, what its failure means, a first check.
     @ViewBuilder private var phase: some View {
         let note = agent["phaseNote"].str
         switch AgentPhase.of(agent) {
         case .loggingIn:
             VStack(alignment: .leading, spacing: 8) {
                 Text(note).fixedSize(horizontal: false, vertical: true)
-                if agent["loginLog"].truthy {
-                    CodeBlock(text: agent["loginLog"].str, maxHeight: 160)
-                    ForEach(agent["loginUrls"].strings, id: \.self) { u in
-                        if let url = URL(string: u) { Link(u, destination: url).font(.note).underline().foregroundStyle(Color.ink) }
+                HStack(spacing: 10) {
+                    Button(L.text("取消登录")) { Task { await agents.cancelLogin(id) } }.buttonStyle(.line).controlSize(.small)
+                    // Only the maker's own page, as the server took it from the sign-in.
+                    if let page = agent["loginLink"].string.flatMap(URL.init(string:)) {
+                        Link(L.text("浏览器没有打开？点这里"), destination: page).font(.note).underline().foregroundStyle(Color.dim)
                     }
                 }
             }

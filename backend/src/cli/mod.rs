@@ -22,7 +22,7 @@ mod tests;
 /// The subcommands, as `main` tells them from starting the service.
 pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "employee", "steward"];
 
-/// How long a check or a sign-in link is waited for.
+/// How long a check or a sign-in's page is waited for.
 const WAIT: Duration = Duration::from_secs(300);
 
 /// The guide in `lang`, naming every kind, those that can lead and the others.
@@ -414,15 +414,16 @@ impl Janus {
         Ok((pretty(&a), code))
     }
 
-    /// Start the account sign-in of agent `id` and give back its link as soon as there is one:
-    /// the person opens it; the sign-in goes on in Janus after the command ends.
+    /// Start the account sign-in of agent `id`, which opens the person's browser, and give back its
+    /// page as soon as there is one, for a browser that did not open; the sign-in goes on in Janus
+    /// after the command ends.
     async fn login(&self, id: &str) -> Result<(String, i32)> {
         let mut stream = self.changes().await?;
         self.send("POST", &format!("/api/agents/{id}/login"), &json!({})).await?;
         let a = self
             .watch(&mut stream, id, |a, phase| {
-                let urls = a["login"]["urls"].as_array().is_some_and(|u| !u.is_empty());
-                urls || phase != Some(AgentPhase::LoggingIn)
+                let login = &a["login"];
+                login["link"].is_string() || login["givesLink"] != true || phase != Some(AgentPhase::LoggingIn)
             })
             .await?;
         Ok((pretty(&a), 0))

@@ -1,5 +1,4 @@
-//! Checking an agent step by step (runtime, launch command, credentials, a session and a trial prompt)
-//! and signing in to an agent account.
+//! Checking an agent step by step (runtime, launch command, credentials, a session and a trial prompt).
 
 use crate::Sessions;
 use crate::acp::client::AcpConn;
@@ -68,7 +67,7 @@ impl Sessions {
                 c.set_check(AgentCheck::Unchecked);
             }
             if logging_in {
-                c.set_login(LoginState::Failed);
+                c.login_over(LoginState::Failed, Some("登录时 Janus 退出了".into()));
             }
             self.agents.put_agent(&c)?;
         }
@@ -308,70 +307,6 @@ impl Sessions {
         self.agents.put_agent(&c)?;
         if c.check_state() == AgentCheck::Ok {
             self.agents.answered(id, started)?;
-        }
-        Ok(())
-    }
-
-    /// An account login through the runtime's bundled CLI (`Profile::account_login`, Codex's
-    /// ChatGPT login), into the agent's own config directory. The CLI opens the browser itself.
-    pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
-        let mut c = self.agents.agent(id)?;
-        let Some(login) = c.account_login() else {
-            bail!("这个 Provider 的认证方式不需要登录");
-        };
-        if c.login_state() == Some(LoginState::Running) {
-            return Ok(());
-        }
-        let spec = self.spec_for(id)?;
-        let (entry, _pin) = self.agents.runtime_entry(c.kind)?;
-        let (program, args) = c.kind.profile().runtime.command(&entry, &self.k.cfg.node, login.args);
-        let logs = self.k.cfg.layout.agent_logs(id);
-        std::fs::create_dir_all(&logs)?;
-        let log = std::fs::File::create(logs.join("login.log"))?;
-        let mut cmd = tokio::process::Command::new(&program);
-        cmd.env_clear();
-        let mut child = cmd
-            .envs(spec.env.iter().cloned())
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .stdout(log.try_clone()?)
-            .stderr(log)
-            .kill_on_drop(true)
-            .spawn()
-            .context("启动登录命令失败")?;
-        c.set_login(LoginState::Running);
-        self.agents.put_agent(&c)?;
-        let sessions = self.clone();
-        let id = id.to_string();
-        tokio::spawn(async move {
-            let status = tokio::time::timeout(Duration::from_secs(600), child.wait()).await;
-            let state = match status {
-                Ok(Ok(s)) if s.success() => LoginState::Done,
-                Ok(_) => LoginState::Failed,
-                Err(_) => {
-                    let _ = child.kill().await;
-                    LoginState::Timeout
-                }
-            };
-            janus_base::config::logged(sessions.login_ended(&id, state), "recording an agent's login");
-        });
-        Ok(())
-    }
-
-    /// Record how a login ended. Ending with the account's credentials in its home, the server
-    /// checks the agent itself (`start_check`, which returns a check already running): the
-    /// person was told it would be, whichever client started the login and whether or not one
-    /// is still listening.
-    fn login_ended(self: &Arc<Self>, id: &str, state: LoginState) -> Result<()> {
-        let mut c = self.agents.agent(id)?;
-        c.set_login(state);
-        c.set_check(AgentCheck::Unchecked);
-        if state == LoginState::Done {
-            self.agents.forget_quota(id)?;
-        }
-        self.agents.put_agent(&c)?;
-        if self.agents.logged_in(&c) == Some(true) {
-            self.start_check(id)?;
         }
         Ok(())
     }
@@ -643,40 +578,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A login that ends with the account's credentials in place starts the agent's check on
-    /// the server, whoever started the login; one that ends without them leaves it unchecked.
-    #[tokio::test]
-    async fn a_login_that_ends_logged_in_starts_a_check() {
-        let dir = janus_base::testkit::scratch::dir("login-check");
-        let sessions = crate::testkit::sessions(&dir);
-        for id in ["signed-in", "gave-up", "no-account"] {
-            let c = janus_agents::testkit::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
-            sessions.k.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
-        }
-        let home = sessions.agents.agent_config("signed-in");
-        std::fs::create_dir_all(&home).unwrap();
-        std::fs::write(home.join("auth.json"), "{}").unwrap();
-
-        sessions.login_ended("signed-in", LoginState::Done).unwrap();
-        let c = sessions.agents.agent("signed-in").unwrap();
-        assert_eq!(c.login_state(), Some(LoginState::Done));
-        assert!(matches!(c.check_state(), AgentCheck::Checking { .. }), "checked at once: {:?}", c.check_state());
-        assert_eq!(
-            sessions.checks.0.lock().unwrap().get("signed-in").copied(),
-            c.check_started_at(),
-            "the check runs here"
-        );
-
-        sessions.login_ended("gave-up", LoginState::Failed).unwrap();
-        sessions.login_ended("no-account", LoginState::Done).unwrap();
-        for id in ["gave-up", "no-account"] {
-            let c = sessions.agents.agent(id).unwrap();
-            assert_eq!(c.check_state(), AgentCheck::Unchecked, "{id}: no credentials, no check");
-            assert!(!sessions.checks.0.lock().unwrap().contains_key(id), "{id}: nothing started");
-        }
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
     /// A check's state is written whole: running has its start, failing has its reason, and a
     /// pass clears the reason of an earlier failure.
     #[test]
@@ -690,9 +591,10 @@ mod tests {
         let stored = json!(c);
         assert!(stored["error"].is_null() && stored["errorLog"].is_null(), "no old reason after a pass: {stored}");
         assert_eq!(stored["checkStartedAt"], 5, "the latest check's start stays, telling late writes apart");
-        c.set_login(LoginState::Running);
+        c.login_started(7);
         assert_eq!((c.login_state(), c.phase(false)), (Some(LoginState::Running), AgentPhase::LoggingIn));
-        c.set_login(LoginState::Timeout);
+        assert!(c.login_is(7) && !c.login_is(6));
+        c.login_over(LoginState::Timeout, None);
         assert_eq!(c.login_state(), Some(LoginState::Timeout));
     }
 }

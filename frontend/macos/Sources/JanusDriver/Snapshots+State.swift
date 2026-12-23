@@ -295,6 +295,12 @@ extension Snapshots {
                  }),
                  "reason": a["job"]["detail"], "recent": a["line"]["notes"]]
             }),
+            // What each Agent that signs in to an account says of it: in its row its state, its note, the
+            // page to sign in on and what its button starts; in its editor the line beside the button.
+            "logins": JSON.array(store.agents.filter { $0["loginLine"].exists }.map { a in
+                ["id": a["id"], "pill": a["pill"]["text"], "note": a["phaseNote"], "ended": a["loginNote"], "page": a["loginLink"],
+                 "menu": a["loginLine"]["menu"], "line": a["loginLine"]["text"]]
+            }),
             // Each Agent's 「操作电脑」 line as its details show it; none for one that has no such line.
             "computerUse": JSON.array(store.agents.filter { $0["computerUse"].truthy }.map { a in
                 let line = a["computerUse"]

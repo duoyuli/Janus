@@ -1520,6 +1520,7 @@ dependencies = [
  "janus-model",
  "janus-store",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",

@@ -91,7 +91,7 @@
     ├── runtimes/computer-use.log    # 操作电脑的程序的下载记录
     ├── steward.log                # 管家 sidecar 的安装输出和每次唤醒的 stderr，追加
     ├── steward/                     # 管家用的资源库 MCP 服务器的 stderr（mcp-<资源名>.log），追加
-    ├── agents/<agent>/              # 配置检查（check.log）和登录（login.log）的输出
+    ├── agents/<agent>/              # 配置检查（check.log）的输出
     ├── library/<资源>.log           # 预先准备命令服务器时它的 stderr
     ├── goals/<run>/                 # 每个 ACP 子进程的 stderr，MCP 路由启动的服务器的 mcp-<资源名>.log
     ├── chats/<对话>/                # 同上，对话的

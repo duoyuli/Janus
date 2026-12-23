@@ -73,7 +73,8 @@
 | POST | `/api/employees/{id}/seed` | 默认数字员工改过的职责或指令有新版默认文本时，采用或保留：body 是 `{field: "desc" 或 "prompt", adopt: true 或 false}`，返回保存后的数字员工。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
 | POST | `/api/agents/{id}/check` | 在后台启动配置检查，立即返回 Agent（检查的进度写在它上面） |
 | POST | `/api/agents/{id}/quota/clear` | 额度已经好了：清掉 Agent 的 `outOfQuotaAt`，返回保存后的 Agent；Agent 不存在返回 404。见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
-| POST | `/api/agents/{id}/login` | 启动 Codex 的 ChatGPT 账号登录；登录结束、本机有了账号凭据时，服务接着开始配置检查 |
+| POST | `/api/agents/{id}/login` | 开始[登录账号](../domains/20261031-agents_and_employees.md#account_login)，立即返回；已经在登录时什么也不做，认证方式不用登录的返回 400 |
+| POST | `/api/agents/{id}/login/cancel` | 取消进行中的登录；没有在登录时什么也不做 |
 | GET | `/api/employees/stats?lang=` | 最近的 Run 中各数字员工的子任务统计，见[数字员工的执行统计](../domains/20261031-agents_and_employees.md#employee_stats) |
 | POST | `/api/projects/{id}/shared-context/draft` | 打开共享资料时的草稿：请求体 `{lines}`（负责人的建议或一条记忆），返回 `{text, limit}`，`text` 是保存的共享资料末尾加上这些行（每行一个 `- `），还没保存；`limit` 是共享资料的字数上限。采纳建议、把记忆加入共享资料时都用它 |
 

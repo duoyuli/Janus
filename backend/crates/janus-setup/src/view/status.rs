@@ -32,7 +32,14 @@ fn agent(c: &Value) -> Value {
     let control =
         |x: &&Value| json!({ "id": x["id"], "name": x["name"], "default": x["default"], "options": choices(x) });
     let login = c["loginLabel"].is_string().then(|| {
-        json!({ "method": c["loginLabel"], "state": c["login"]["state"], "urls": c["loginUrls"], "loggedIn": c["loggedIn"] })
+        let kind = AgentKind::parse(s(&c["kind"]));
+        json!({
+            "method": c["loginLabel"], "state": c["login"]["state"], "loggedIn": c["loggedIn"],
+            // The page to sign in on, for a kind whose sign-in gives one while it is under way.
+            "link": c["loginLink"],
+            "givesLink": kind.and_then(|k| k.profile().account_login.as_ref()).is_some_and(|l| !l.pages.is_empty()),
+            "note": if c["phaseNote"].is_null() { &c["loginNote"] } else { &c["phaseNote"] },
+        })
     });
     json!({
         "id": c["id"], "kind": c["kind"], "name": c["name"], "auth": c["auth"],

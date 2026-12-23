@@ -9,6 +9,7 @@
 - [Agent 类型](#providers)：加一种 Agent 或改它的登录方式时阅读。
 - [能担任负责人的 Agent](#lead_capable)：判断哪些 Agent 能带队，或接入新 Agent 时阅读。
 - [配置检查](#agent_check)：排查 Agent 检查不通过时阅读。
+- [登录账号](#account_login)：修改在应用里登录账号的流程，或给一种 Agent 加上账号登录时阅读。
 - [会话控制项与权限模式](#permission_modes)：修改模型、权限模式等会话选项时阅读。
 - [各模型的推理强度](#effort_by_model)：修改推理强度的读取或选择时阅读。
 - [数字员工](#employees)：修改数字员工的字段和默认数字员工时阅读。
@@ -96,11 +97,22 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 一个 Agent 同一时间只记录一次检查的结果。检查开始时把 `status` 写成 `checking`，`checkStartedAt` 写成开始时间；服务在内存中记着每个 Agent 正在跑的检查（`App.checks`）。检查进行中再次发起，返回正在跑的这一次；记录还是 `checking` 但这次检查已经不在跑（检查中途 panic），就开始新的一次。每一步和最终结果只在记录的 `checkStartedAt` 仍是自己的开始时间时写入：保存 Agent 会写入不带开始时间的新记录，新检查会写入自己的开始时间，被取代的旧检查跑完后什么也不写，不会用旧配置的结果覆盖新的。应用收到这个 Agent 的 `agents` 通知、读到检查从 `checking` 变为 `unchecked`（被保存取代或服务重启）时，提示检查没有完成，而不是「检查未通过」。
 
-账号登录（Codex 的 ChatGPT 登录）结束时，服务记下登录的结果，把检查改回 `unchecked`；本机已有账号的凭据（`auth.json`）时接着开始一次检查（`Sessions::login_ended`，经 `start_check`）。检查由服务发起，不论登录是从应用、`janus agent login` 还是别处发起，也不依赖发起的客户端还连着；应用只显示服务送来的状态。
-
-`GET /api/setup` 的 `agents` 为每个 Agent 额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（登录命令正在运行；服务重启时登录命令随旧进程结束，启动时把留下的 `login.state=running` 改为 `failed`，和中途重启的配置检查改回 `unchecked` 一样，见 `reset_stale_checks`）、`logged_out`（需要账号登录但本机没有 `auth.json`）、`checking`、`ok`、`error`、`unchecked`。`GET /api/setup` 的 Agent 另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`AgentPhase::pill`），Agent 卡片照着画。
+`GET /api/setup` 的 `agents` 为每个 Agent 额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（正在[登录账号](#account_login)）、`logged_out`（需要账号登录但还没有登录）、`checking`、`ok`、`error`、`unchecked`。`GET /api/setup` 的 Agent 另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`AgentPhase::pill`），Agent 卡片照着画。
 
 Agent 另有两个和额度有关的字段：`standIn` 是额度用完时直接换成哪个 Agent（空为先问用户；要是另一个现有的 Agent，它被删掉时改回空），`outOfQuotaAt` 是上次发现额度用完的时刻，没有用完时为 `null`。`outOfQuotaAt` 由服务记，保存 Agent 时保持不变；有它时，通过了检查的 Agent 的 `pill` 是「额度用完了」。规则见[额度用完](20261031-run_lifecycle.md#quota)。
+
+<a id="account_login"></a>
+## 登录账号
+
+有的认证方式是登录厂商的账号（`Profile::account_login`）：Codex 的 ChatGPT。登录由运行组件自带的官方程序做：它自己打开浏览器，在本机等浏览器回来，把凭据写进这个 Agent 的配置目录，所以同一种的两个 Agent 可以登录不同的账号。Janus 只启动它、停下它、记下怎样结束（`backend/crates/janus-session/src/login.rs`），流程对每一种都一样：
+
+- **开始**：`POST /api/agents/{id}/login` 或 `janus agent login`。运行组件还没装的先装。一个 Agent 同一时间只有一次登录，进行中再点什么也不发生。
+- **等待**：最多 10 分钟（`LOGIN_WAIT`），记录的 `login.state` 是 `running`。应用写明在浏览器里完成；能给出登录页地址的，另有一个链接，供浏览器没有打开时用。
+- **结束**：`done`（成功）、`failed`（失败，`login.error` 是 Janus 写的原因）、`timeout`（超时）、`cancelled`（用户取消，`POST /api/agents/{id}/login/cancel`）。没有成功的写明怎样结束，可以再登录一次；原来登录着的照旧能用，这句话写在它的状态下面（`loginNote`）。取消、超时和删除 Agent 时，登录程序连同它启动的进程一起结束。
+- **之后**：登录结束时检查改回 `unchecked`，本机有账号的凭据时服务接着开始一次[配置检查](#agent_check)，不论登录从哪里发起、发起的客户端还在不在。取消不改动检查的结果。
+- **中途保存或重启**：登录中保存 Agent，认证方式没变时登录继续，换了认证方式就停下。服务重启时登录程序随旧进程结束，记录改为 `failed`（`reset_stale_checks`）。
+
+登录程序打印的内容怎样处理、凭据存在哪里，见[安全边界](../operations/20261031-security.md#account_login)。
 
 <a id="permission_modes"></a>
 ## 会话控制项与权限模式

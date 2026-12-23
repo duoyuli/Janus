@@ -5,8 +5,8 @@
 //! part above knows it asks through `above` (「关于你」, what the person said last).
 //!
 //! The package also holds what the session layer stands on and what stands only on it: the Agent
-//! Client Protocol (`acp`) and how an agent process starts (`launch`), an Agent's checks and
-//! sign-in (`checks`), and what the person does to a record's sessions (`action`). The service
+//! Client Protocol (`acp`) and how an agent process starts (`launch`), an Agent's checks (`checks`)
+//! and sign-in (`login`), and what the person does to a record's sessions (`action`). The service
 //! holds one `Sessions`, which keeps this part's state.
 
 mod about_you;
@@ -32,6 +32,7 @@ pub mod label;
 mod launch;
 pub mod live;
 mod log;
+mod login;
 pub mod mcp;
 mod member;
 pub mod messages;

@@ -1,0 +1,396 @@
+//! Signing an agent in to its maker's account (`Profile::account_login`): the runtime's own program
+//! does it in the person's browser, into the agent's own config directory. Janus starts it, stops it
+//! and records how it ended; what it prints is read for the maker's sign-in page and kept nowhere.
+
+use crate::Sessions;
+use anyhow::{Context, Result, bail};
+use janus_agents::login::{LOGIN_WAIT, SignIn, sign_in_page};
+use janus_agents::{Agent, AgentCheck, LoginState};
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::process::{Child, Command};
+
+/// How much of what the program prints is looked through for its page before older text is dropped.
+const LOOKED_THROUGH: usize = 64 * 1024;
+
+impl Sessions {
+    /// Start the account login of agent `id` in the background, so it finishes even if the app that
+    /// asked goes away. Asking again while it is under way changes nothing.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#account_login
+    pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.login_within(id, LOGIN_WAIT)
+    }
+
+    fn login_within(self: &Arc<Self>, id: &str, wait: Duration) -> Result<()> {
+        let mut c = self.agents.agent(id)?;
+        if c.account_login().is_none() {
+            bail!("这个 Agent 的认证方式不需要登录");
+        }
+        let Some(sign_in) = self.agents.logins.begin(id, c.kind) else { return Ok(()) };
+        c.login_started(sign_in.started);
+        if let Err(err) = self.agents.put_agent(&c) {
+            self.agents.logins.end(id, sign_in.started);
+            return Err(err);
+        }
+        let sessions = self.clone();
+        let id = id.to_string();
+        tokio::spawn(async move {
+            let ended = tokio::select! {
+                // Whoever stopped it recorded that; dropping the program ends it.
+                _ = sign_in.stopped() => return,
+                ended = sessions.run_login(&id, &sign_in, wait) => ended,
+            };
+            if !sessions.agents.logins.end(&id, sign_in.started) {
+                return;
+            }
+            let (state, error) = match ended {
+                Ok(state) => (state, None),
+                Err(err) => (LoginState::Failed, Some(sessions.agents.redact(&id, &format!("{err:#}")))),
+            };
+            let recorded = sessions.login_ended(&id, sign_in.started, state, error);
+            janus_base::config::logged(recorded, "recording an agent's login");
+        });
+        Ok(())
+    }
+
+    /// Run the program of agent `id`'s login until it ends or `wait` is over. An error is Janus's own
+    /// words: nothing the program said is in it.
+    async fn run_login(self: &Arc<Self>, id: &str, sign_in: &SignIn, wait: Duration) -> Result<LoginState> {
+        let c = self.agents.agent(id)?;
+        let login = c.account_login().context("认证方式改了")?;
+        // A new agent's runtime may not be installed: its check, which installs it, comes after.
+        let sessions = self.clone();
+        tokio::task::spawn_blocking(move || sessions.agents.ensure_runtime(c.kind))
+            .await?
+            .context("运行组件安装失败")?;
+        let spec = self.spec_for(id)?;
+        let (entry, _pin) = self.agents.runtime_entry(c.kind)?;
+        let (program, args) = c.kind.profile().runtime.command(&entry, &self.k.cfg.node, login.args);
+        let mut cmd = Command::new(&program);
+        cmd.env_clear();
+        #[cfg(unix)]
+        {
+            cmd.process_group(0);
+        }
+        let child = cmd
+            .envs(spec.env.iter().cloned())
+            .args(args)
+            // Open and silent: one that also takes a code typed in would read its end as an answer.
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .context("登录程序没能启动")?;
+        let mut program = Program(child);
+        let _stdin = program.0.stdin.take();
+        let (out, err) = (program.0.stdout.take(), program.0.stderr.take());
+        let reading = async {
+            tokio::join!(
+                self.read_login(id, sign_in, login.pages, out),
+                self.read_login(id, sign_in, login.pages, err)
+            );
+            // What it started may have closed its output early; only its own end counts.
+            std::future::pending::<()>().await
+        };
+        let status = tokio::select! {
+            status = program.0.wait() => status.context("登录程序中断了")?,
+            _ = reading => bail!("登录程序中断了"),
+            _ = tokio::time::sleep(wait) => return Ok(LoginState::Timeout),
+        };
+        match status.code() {
+            Some(0) => Ok(LoginState::Done),
+            Some(code) => bail!("登录程序以退出码 {code} 结束"),
+            None => bail!("登录程序被中止了"),
+        }
+    }
+
+    /// Read what the program prints to its end, so it never waits for a reader, taking only the page
+    /// to sign in on.
+    async fn read_login(&self, id: &str, sign_in: &SignIn, pages: &[&str], printed: Option<impl AsyncRead + Unpin>) {
+        let Some(mut printed) = printed else { return };
+        let mut buf = [0u8; 4096];
+        let mut seen = Some(Vec::new());
+        while let Ok(n @ 1..) = printed.read(&mut buf).await {
+            let Some(text) = &mut seen else { continue };
+            text.extend_from_slice(&buf[..n]);
+            if let Some(link) = sign_in_page(&String::from_utf8_lossy(text), pages) {
+                self.agents.logins.found(id, sign_in.started, link);
+                let _ = self.k.changes.send(janus_kernel::Change::Agents(id.to_string()));
+                seen = None;
+            } else if text.len() > LOOKED_THROUGH {
+                text.clear();
+            }
+        }
+    }
+
+    /// Stop agent `id`'s login. None under way is no error: it may have ended just now.
+    pub fn cancel_login(&self, id: &str) -> Result<()> {
+        self.agents.logins.stop(id);
+        let mut c = self.agents.agent(id)?;
+        if c.login_state() == Some(LoginState::Running) {
+            c.login_over(LoginState::Cancelled, None);
+            self.agents.put_agent(&c)?;
+        }
+        Ok(())
+    }
+
+    /// Record how the login that started at `started` ended, unless the agent's record is no longer of
+    /// it. Ending with the account's credentials in its home, the server checks the agent itself
+    /// (`start_check`, which returns a check already running): the person was told it would be,
+    /// whichever client started the login and whether or not one is still listening.
+    fn login_ended(self: &Arc<Self>, id: &str, started: i64, state: LoginState, error: Option<String>) -> Result<()> {
+        let mut c: Agent = self.agents.agent(id)?;
+        if !c.login_is(started) {
+            return Ok(());
+        }
+        c.login_over(state, error);
+        c.set_check(AgentCheck::Unchecked);
+        if state == LoginState::Done {
+            self.agents.forget_quota(id)?;
+        }
+        self.agents.put_agent(&c)?;
+        if self.agents.logged_in(&c) == Some(true) {
+            self.start_check(id)?;
+        }
+        Ok(())
+    }
+}
+
+/// A login's program, which leads a process group of its own: one that starts another to do the
+/// work would leave it running if only it were ended.
+struct Program(Child);
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        // None once it was waited for: it is over.
+        if let Some(pid) = self.0.id() {
+            janus_base::process::stop_group(pid);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use janus_agents::AgentPhase;
+    use janus_store::ConfigKind;
+    use serde_json::{Value, json};
+    use std::path::{Path, PathBuf};
+
+    /// An agent that signs in with the stand-in program, and the folder that says what it does
+    /// (`testdata/fake_login.py`).
+    fn agent(sessions: &Arc<Sessions>, id: &str, kind: &str, auth: &str) -> PathBuf {
+        let fake = sessions.k.cfg.layout.home().join(format!("fake-{id}"));
+        std::fs::create_dir_all(&fake).unwrap();
+        // The check that follows a login has the agent answer.
+        std::fs::write(fake.join("script.json"), "{}").unwrap();
+        let extra = json!({ "auth": auth, "status": "unchecked", "env": { "FAKE_DIR": fake.to_string_lossy() } });
+        let c = janus_agents::testkit::test_agent(id, kind, extra);
+        sessions.k.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
+        fake
+    }
+
+    fn does(fake: &Path, what: &str) {
+        std::fs::write(fake.join("login"), what).unwrap();
+    }
+
+    /// How often the program was started.
+    fn starts(fake: &Path) -> usize {
+        std::fs::read_to_string(fake.join("calls.log")).unwrap_or_default().matches("login ").count()
+    }
+
+    async fn until(what: &str, mut so: impl FnMut() -> bool) {
+        for _ in 0..600 {
+            if so() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("never: {what}");
+    }
+
+    fn view(sessions: &Sessions, id: &str) -> Value {
+        json!(sessions.agents.agents().unwrap().into_iter().find(|c| c.agent.id == id).unwrap())
+    }
+
+    fn state(sessions: &Sessions, id: &str) -> Option<LoginState> {
+        sessions.agents.agent(id).unwrap().login_state()
+    }
+
+    async fn over(sessions: &Sessions, id: &str) -> Value {
+        until("the login is over", || state(sessions, id) != Some(LoginState::Running)).await;
+        view(sessions, id)["login"].clone()
+    }
+
+    /// The process the program kept beside itself, once it runs.
+    async fn child(fake: &Path) -> rustix::process::Pid {
+        let file = fake.join("login-child");
+        until("the program runs", || std::fs::read_to_string(&file).is_ok_and(|t| !t.is_empty())).await;
+        let pid = std::fs::read_to_string(&file).unwrap().parse().unwrap();
+        std::fs::remove_file(&file).unwrap();
+        rustix::process::Pid::from_raw(pid).unwrap()
+    }
+
+    /// Every file under `dir` that holds one of the things a sign-in prints and Janus must not keep;
+    /// the credentials file the program itself writes is its own.
+    fn leaks(dir: &Path) -> Vec<PathBuf> {
+        let mut found = vec![];
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = e.path();
+            if path.is_dir() && !path.is_symlink() {
+                found.extend(leaks(&path));
+            } else if path.is_file() && !path.ends_with("config/auth.json") {
+                let bytes = std::fs::read(&path).unwrap_or_default();
+                let text = String::from_utf8_lossy(&bytes);
+                if leaked(&text) {
+                    found.push(path);
+                }
+            }
+        }
+        found
+    }
+
+    fn leaked(text: &str) -> bool {
+        ["ABCD-EFGH", "someone@example.com", "sk-login-secret", "elsewhere.example.com"]
+            .iter()
+            .any(|s| text.contains(s))
+    }
+
+    /// A login goes on while the person is in the browser, gives only the maker's page, is not started
+    /// twice, and ends with a check of the agent; nothing else it printed is kept anywhere.
+    #[tokio::test]
+    async fn a_login_gives_the_makers_page_and_ends_with_a_check() {
+        let dir = janus_base::testkit::scratch::dir("login-ok");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = agent(&sessions, "a", "codex", "chatgpt");
+        does(&fake, "hold");
+        sessions.start_login("a").unwrap();
+        assert_eq!(sessions.agents.agents().unwrap()[0].phase, AgentPhase::LoggingIn);
+        until("the page is there", || view(&sessions, "a")["loginLink"].is_string()).await;
+        assert_eq!(view(&sessions, "a")["loginLink"], "https://auth.openai.com/oauth/authorize?state=s");
+        sessions.start_login("a").unwrap();
+        sessions.start_login("a").unwrap();
+        does(&fake, "ok");
+        assert_eq!(over(&sessions, "a").await["state"], "done");
+        assert_eq!(starts(&fake), 1, "asked for three times, started once");
+        until("the check is over", || {
+            !matches!(
+                sessions.agents.agent("a").unwrap().check_state(),
+                AgentCheck::Unchecked | AgentCheck::Checking { .. }
+            )
+        })
+        .await;
+        let v = view(&sessions, "a");
+        assert_eq!((v["phase"].as_str(), v["loggedIn"].as_bool()), (Some("ok"), Some(true)), "{v}");
+        assert!(v.get("loginLink").is_none() && !leaked(&v.to_string()), "{v}");
+        assert_eq!(leaks(&dir), Vec::<PathBuf>::new());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One the person stops, one that fails and one nobody finishes each say so, leave no process
+    /// behind and can be started again.
+    #[tokio::test]
+    async fn a_login_that_comes_to_nothing_says_so_and_can_be_tried_again() {
+        let dir = janus_base::testkit::scratch::dir("login-not");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = agent(&sessions, "a", "codex", "chatgpt");
+        let gone = |pid| rustix::process::test_kill_process(pid).is_err();
+
+        does(&fake, "hold");
+        sessions.start_login("a").unwrap();
+        let kept = child(&fake).await;
+        sessions.cancel_login("a").unwrap();
+        assert_eq!(state(&sessions, "a"), Some(LoginState::Cancelled), "at once");
+        until("what it had started is gone", || gone(kept)).await;
+        sessions.cancel_login("a").unwrap();
+        assert_eq!(state(&sessions, "a"), Some(LoginState::Cancelled), "nothing to stop is no error");
+
+        sessions.login_within("a", Duration::from_secs(3)).unwrap();
+        let kept = child(&fake).await;
+        assert_eq!(over(&sessions, "a").await["state"], "timeout");
+        until("what it had started is gone", || gone(kept)).await;
+
+        does(&fake, "fail");
+        sessions.start_login("a").unwrap();
+        let ended = over(&sessions, "a").await;
+        assert_eq!(
+            (ended["state"].as_str(), ended["error"].as_str()),
+            (Some("failed"), Some("登录程序以退出码 1 结束"))
+        );
+        let c = sessions.agents.agent("a").unwrap();
+        assert_eq!(c.check_state(), AgentCheck::Unchecked, "no credentials, no check");
+        assert_eq!(view(&sessions, "a")["phase"], "logged_out");
+
+        does(&fake, "ok");
+        sessions.start_login("a").unwrap();
+        assert_eq!(over(&sessions, "a").await["state"], "done");
+        assert_eq!(leaks(&dir), Vec::<PathBuf>::new());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Two agents of one kind sign in to accounts of their own: each in its own folder, one stopped
+    /// without the other.
+    #[tokio::test]
+    async fn two_agents_of_a_kind_sign_in_apart() {
+        let dir = janus_base::testkit::scratch::dir("login-two");
+        let sessions = crate::testkit::sessions(&dir);
+        let (a, b) = (agent(&sessions, "a", "codex", "chatgpt"), agent(&sessions, "b", "codex", "chatgpt"));
+        does(&a, "hold");
+        does(&b, "hold");
+        sessions.start_login("a").unwrap();
+        sessions.start_login("b").unwrap();
+        child(&b).await;
+        sessions.cancel_login("a").unwrap();
+        assert_eq!(state(&sessions, "b"), Some(LoginState::Running));
+        does(&b, "ok");
+        assert_eq!(over(&sessions, "b").await["state"], "done");
+        assert_eq!(
+            (view(&sessions, "a")["loggedIn"].clone(), view(&sessions, "b")["loggedIn"].clone()),
+            (json!(false), json!(true))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Saving the agent while it signs in keeps the login; saved to sign in another way, or deleted, it
+    /// is stopped and records nothing.
+    #[tokio::test]
+    async fn a_login_follows_what_becomes_of_its_agent() {
+        let dir = janus_base::testkit::scratch::dir("login-saved");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = agent(&sessions, "a", "codex", "chatgpt");
+        does(&fake, "hold");
+        sessions.start_login("a").unwrap();
+        let kept = child(&fake).await;
+        let save = |auth: &str| {
+            let env = format!("FAKE_DIR={}", fake.display());
+            let body = json!({ "id": "a", "kind": "codex", "auth": auth, "apiKey": "k", "baseUrl": "https://gw.example/v1", "envText": env });
+            sessions.agents.save_agent(&janus_base::testkit::input(body)).unwrap()
+        };
+        assert_eq!(save("chatgpt").login_state(), Some(LoginState::Running));
+        assert_eq!(save("apikey").login_state(), None);
+        until("it is stopped", || rustix::process::test_kill_process(kept).is_err()).await;
+        assert_eq!(state(&sessions, "a"), None);
+
+        save("chatgpt");
+        sessions.start_login("a").unwrap();
+        let kept = child(&fake).await;
+        sessions.agents.remove_agent("a").unwrap();
+        until("it is stopped", || rustix::process::test_kill_process(kept).is_err()).await;
+        assert!(sessions.agents.agents().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An agent that signs in with a key has no login to start.
+    #[tokio::test]
+    async fn an_agent_with_a_key_does_not_log_in() {
+        let dir = janus_base::testkit::scratch::dir("login-key");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = agent(&sessions, "a", "codex", "apikey");
+        assert!(sessions.start_login("a").unwrap_err().to_string().contains("不需要登录"));
+        assert_eq!((starts(&fake), state(&sessions, "a")), (0, None));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

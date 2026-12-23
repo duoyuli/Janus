@@ -216,6 +216,10 @@ pub struct AccountLogin {
     pub args: &'static [&'static str],
     /// The file in the agent's config directory that holds the account's credentials once done.
     pub credentials: &'static str,
+    /// How the maker's sign-in pages begin, up to where only the maker decides what follows: the only
+    /// address the person is shown (`login::sign_in_page`), for a browser that did not open. Empty
+    /// where the page the CLI prints ends with a code to type back in, which Janus does not take.
+    pub pages: &'static [&'static str],
 }
 
 /// What a custom API needs filled in, checked without launching the agent.

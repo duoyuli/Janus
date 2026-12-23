@@ -143,31 +143,6 @@ fn permission_icon(o: &Value) -> (&'static str, bool) {
     }
 }
 
-/// The text a sign-in prints, without its terminal colors, and the links in it.
-fn login_log(log: &str) -> (String, Vec<String>) {
-    let mut clean = String::with_capacity(log.len());
-    let mut chars = log.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\u{1b}' && chars.peek() == Some(&'[') {
-            chars.next();
-            while let Some(&n) = chars.peek() {
-                chars.next();
-                if !(n.is_ascii_digit() || n == ';') {
-                    break;
-                }
-            }
-        } else {
-            clean.push(c);
-        }
-    }
-    let urls = clean
-        .split(|c: char| c.is_whitespace() || c == '<')
-        .filter(|w| w.starts_with("http://") || w.starts_with("https://"))
-        .map(str::to_string)
-        .collect();
-    (clean, urls)
-}
-
 /// How the agent's last check ended, for the app to say when a check it watched stops running:
 /// passed, failed and why, or cut off (a save of the agent or a restart); none while it runs.
 fn check_note(c: &Value, lang: Lang) -> Option<String> {
@@ -188,15 +163,16 @@ fn check_note(c: &Value, lang: Lang) -> Option<String> {
 /// What the agent card says under its line in its phase, beside the button that moves it on:
 /// how to finish a sign-in under way, that it is not signed in, that it has not been checked. None
 /// in the other phases, which show the check's steps or what its failure means instead.
-fn phase_note(phase: janus_agents::AgentPhase, login: &str, lang: Lang) -> Option<String> {
+fn phase_note(phase: janus_agents::AgentPhase, login: &str, last: Option<String>, lang: Lang) -> Option<String> {
     use janus_agents::AgentPhase as P;
     match phase {
         P::LoggingIn => Some(tr!(
             lang,
-            "按提示完成 {login} 登录，完成后自动检查。",
-            "Follow the steps to sign in to {login}; it checks itself when you're done."
+            "在浏览器里完成 {login} 登录，完成后自动检查。最多等 {minutes} 分钟。",
+            "Finish signing in to {login} in the browser; it checks itself when you're done. It waits up to {minutes} minutes.",
+            minutes = LOGIN_MINUTES
         )),
-        P::LoggedOut => Some(tr!(lang, "还没有登录 {login}。", "Not signed in to {login}.")),
+        P::LoggedOut => Some(last.unwrap_or_else(|| tr!(lang, "还没有登录 {login}。", "Not signed in to {login}."))),
         P::Unchecked => Some(
             lang.pick(
                 "还没有检查配置，读到模型后才能给数字员工使用。",
@@ -274,10 +250,40 @@ fn check_hint(c: &Value, lang: Lang) -> Hint {
     }
 }
 
+/// How long a sign-in waits, as the person reads it.
+const LOGIN_MINUTES: u64 = janus_agents::login::LOGIN_WAIT.as_secs() / 60;
+
+/// How the agent's last sign-in (`login`, the method's name) came to nothing: stopped, failed and
+/// why, or not finished in time. None while one is under way, after one that worked and before any.
+fn login_note(c: &Value, login: &str, lang: Lang) -> Option<String> {
+    match janus_agents::LoginState::parse(s(&c["login"]["state"]))? {
+        janus_agents::LoginState::Cancelled => Some(tr!(
+            lang,
+            "已取消登录 {login}，需要时再登录。",
+            "Sign-in to {login} cancelled. Sign in when you need it."
+        )),
+        janus_agents::LoginState::Failed => Some(tr!(
+            lang,
+            "登录 {login} 没有成功：{error}。可以再试一次。",
+            "Signing in to {login} did not work: {error}. You can try again.",
+            error = s(&c["login"]["error"])
+        )),
+        janus_agents::LoginState::Timeout => Some(tr!(
+            lang,
+            "{minutes} 分钟内没有在浏览器里完成 {login} 登录，已经停下。可以再试一次。",
+            "The sign-in to {login} was not finished in the browser within {minutes} minutes and was stopped. You can try again.",
+            minutes = LOGIN_MINUTES
+        )),
+        janus_agents::LoginState::Running | janus_agents::LoginState::Done => None,
+    }
+}
+
 /// The words of an account sign-in (`login`, the method's name): whether it is signed in, the
-/// editor's button and the card menu's item.
-fn login_line(c: &Value, login: &str, lang: Lang) -> Value {
-    if c["loggedIn"] == true {
+/// editor's button and the card menu's item, neither while one is under way.
+fn login_line(c: &Value, phase: janus_agents::AgentPhase, login: &str, lang: Lang) -> Value {
+    if phase == janus_agents::AgentPhase::LoggingIn {
+        json!({ "text": lang.pick("正在浏览器里登录。", "Signing in in the browser."), "button": null, "menu": null })
+    } else if c["loggedIn"] == true {
         json!({
             "text": tr!(lang, "已登录 {login}。", "Signed in to {login}."),
             "button": lang.pick("重新登录", "Sign In Again"),
@@ -343,19 +349,17 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
         .and_then(|k| k["auths"].as_array())
         .and_then(|a| a.iter().find(|a| a["id"] == c["auth"] && a["login"] == true));
     c["loginLabel"] = login.map_or(Value::Null, |a| json!(catalog_label(lang, s(&a["label"]))));
-    c["phaseNote"] = json!(phase_note(phase, s(&c["loginLabel"]), lang));
+    let last = c["loginLabel"].as_str().and_then(|label| login_note(c, label, lang));
+    c["phaseNote"] = json!(phase_note(phase, s(&c["loginLabel"]), last.clone(), lang));
+    // Signed out, the phase says it; signed in, it is what became of signing in again.
+    c["loginNote"] = json!(last.filter(|_| c["loggedIn"] == true));
     c["loginLine"] = match c["loginLabel"].as_str() {
-        Some(label) => login_line(c, label, lang),
+        Some(label) => login_line(c, phase, label, lang),
         None => Value::Null,
     };
     c["modelsHint"] = json!(models_hint(c, lang));
     c["permissionsHint"] = json!(permissions_hint(c, lang));
     c["checkHint"] = json!(check_hint(c, lang));
-    if let Some(log) = c["loginLog"].as_str() {
-        let (clean, urls) = login_log(log);
-        c["loginLog"] = json!(clean);
-        c["loginUrls"] = json!(urls);
-    }
     let opening_modes = AgentKind::parse(s(&c["kind"])).map_or(&[][..], |k| k.profile().opening_modes);
     if let Some(ctrls) = c["options"]["controls"].as_array_mut() {
         for x in ctrls.iter_mut().filter(|x| x["permission"] == true) {

@@ -123,6 +123,8 @@ takes nothing from session/new's `mcpServers` and `_meta`, and has its servers, 
 what Janus's launcher would hand Pi (`as_pi`); a new session's response names a startup banner
 (`_meta.piAcp.startupInfo`), which it then sends as its first text (logged "pi launch <servers>"). A custom
 API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key").
+
+Started to sign in to an account it is fake_login.py.
 """
 
 import fcntl
@@ -134,6 +136,11 @@ import signal
 import sys
 import threading
 import time
+
+if "login" in sys.argv:
+    sys.dont_write_bytecode = True
+    import fake_login
+    fake_login.run()
 
 # @project-doc docs/operations/20261031-testing.md#fake_acp
 DIR = os.environ["FAKE_DIR"]

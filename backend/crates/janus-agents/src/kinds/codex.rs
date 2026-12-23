@@ -55,7 +55,12 @@ pub(super) static PROFILE: Profile = Profile {
     api_key_var: Some("OPENAI_API_KEY"),
     env_holds_secrets: false,
     // A ChatGPT account: `codex login`, into the agent's own `CODEX_HOME`.
-    account_login: Some(AccountLogin { auth: AuthMethod::Chatgpt, args: &["cli", "login"], credentials: "auth.json" }),
+    account_login: Some(AccountLogin {
+        auth: AuthMethod::Chatgpt,
+        args: &["cli", "login"],
+        credentials: "auth.json",
+        pages: &["https://auth.openai.com/oauth/authorize?"],
+    }),
     api_check: ApiCheck::Key,
     // Full access.
     default_mode: "agent-full-access",

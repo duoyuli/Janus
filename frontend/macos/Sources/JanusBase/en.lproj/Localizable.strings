@@ -1735,7 +1735,9 @@
 "已经恢复" = "It's Back";
 "不再提示。之后用到时还是没有额度，会再告诉你" = "Stop mentioning it. If it's still out next time it's used, Janus tells you again";
 "依次检查运行组件、凭据、启动、会话，再让它真回一句话" = "Checks the runtime, the credentials, the start and the session, then asks for one real reply";
-"已开始登录：按它那一行里的提示操作，完成后自动检查。" = "Signing in: follow the steps in its row. It is checked once you're done.";
+"已开始登录：在打开的浏览器里完成，之后自动检查。" = "Signing in: finish in the browser that opened. It is checked once you're done.";
+"取消登录" = "Cancel Sign-In";
+"浏览器没有打开？点这里" = "Browser didn't open? Click here";
 "%@归档了，随时能恢复" = "%@ is archived; restore it whenever you like";
 "%@回来了" = "%@ is back";
 "读取整理建议失败" = "Couldn't Read the Suggestions";

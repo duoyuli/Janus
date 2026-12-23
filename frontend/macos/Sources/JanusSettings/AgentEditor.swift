@@ -137,7 +137,9 @@ package struct AgentEditor: View {
             if auth["login"].truthy, let prev, prev["loginLine"].exists {
                 HStack(spacing: 10) {
                     Text(prev["loginLine"]["text"].str).font(.note).foregroundStyle(Color.dim)
-                    Button(prev["loginLine"]["button"].str) { Task { await agents.login(prev["id"].str) } }.buttonStyle(.textLink).font(.note)
+                    if let start = prev["loginLine"]["button"].string {
+                        Button(start) { Task { await agents.login(prev["id"].str) } }.buttonStyle(.textLink).font(.note)
+                    }
                 }
             }
         }

@@ -133,7 +133,7 @@ impl Layout {
         self.tmp().join("agents").join(id)
     }
 
-    /// The configuration check's and the sign-in's output.
+    /// The configuration check's output.
     pub fn agent_logs(&self, id: &str) -> PathBuf {
         self.logs().join("agents").join(id)
     }

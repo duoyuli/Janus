@@ -44,7 +44,7 @@ impl Agents {
             Some(Logs::Agent { id }) => {
                 self.agent(id)?;
                 let dir = layout.agent_logs(id);
-                vec![(dir.join("check.log"), LINES), (dir.join("login.log"), LINES)]
+                vec![(dir.join("check.log"), LINES)]
             }
             Some(Logs::Runtime { id }) => {
                 if !crate::runtimes::has_log(id) {

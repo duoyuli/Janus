@@ -71,23 +71,14 @@ fn a_permission_choice_gets_an_icon_by_what_it_says() {
 }
 
 #[test]
-fn a_sign_in_log_loses_its_colors_and_gives_its_links() {
-    let (clean, urls) = login_log("\u{1b}[1;32mOpen\u{1b}[0m https://auth.example.com/x?a=1 then <https://b.example>");
-    assert_eq!(clean, "Open https://auth.example.com/x?a=1 then <https://b.example>");
-    assert_eq!(urls, ["https://auth.example.com/x?a=1", "https://b.example>"]);
-}
-
-#[test]
 fn a_dressed_agent_carries_its_lines_and_permission_icons() {
     let mut c = json!({
-        "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": "logged_out", "env": { "K": "v" }, "loginLog": "\u{1b}[0mgo https://x.io",
+        "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": "logged_out", "env": { "K": "v" },
         "options": { "controls": [{ "id": "mode", "permission": true, "name": "Mode", "options": [{ "value": "read-only", "name": "Read" }] }] },
     });
     dress_agent(&mut c, &janus_agents::catalog::kinds(), Zh);
     assert_eq!(c["envText"], "K=v");
     assert_eq!(c["loginLabel"], "ChatGPT");
-    assert_eq!(c["loginLog"], "go https://x.io");
-    assert_eq!(c["loginUrls"], json!(["https://x.io"]));
     assert_eq!(c["options"]["controls"][0]["options"][0]["icon"], "eye");
     let mut api = json!({ "id": "c2", "kind": "claude", "auth": "apikey", "phase": "unchecked" });
     dress_agent(&mut api, &janus_agents::catalog::kinds(), Zh);
@@ -273,16 +264,48 @@ fn those_most_at_work_come_first() {
 fn an_agents_card_says_what_its_phase_needs() {
     let kinds = janus_agents::catalog::kinds();
     let note = |phase: &str, lang| {
-        let mut c = json!({ "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": phase });
+        let mut c =
+            json!({ "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": phase, "login": { "state": "done" } });
         dress_agent(&mut c, &kinds, lang);
         c["phaseNote"].as_str().map(str::to_string)
     };
-    assert_eq!(note("logging_in", Zh).as_deref(), Some("按提示完成 ChatGPT 登录，完成后自动检查。"));
+    assert_eq!(
+        note("logging_in", Zh).as_deref(),
+        Some("在浏览器里完成 ChatGPT 登录，完成后自动检查。最多等 10 分钟。")
+    );
     assert_eq!(note("logged_out", En).as_deref(), Some("Not signed in to ChatGPT."));
     assert_eq!(note("unchecked", Zh).as_deref(), Some("还没有检查配置，读到模型后才能给数字员工使用。"));
     for quiet in ["checking", "ok", "error"] {
         assert_eq!(note(quiet, Zh), None, "{quiet}: the steps or the failure say it");
     }
+}
+
+/// A sign-in that came to nothing says how: in place of "not signed in" when there is no account yet,
+/// beside the agent's own state when an earlier sign-in still stands. While one is under way there is
+/// nothing to start.
+#[test]
+fn an_agents_card_says_how_its_sign_in_ended() {
+    let kinds = janus_agents::catalog::kinds();
+    let dressed = |phase: &str, login: Value, lang| {
+        let mut c = json!({ "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": phase, "login": login, "loggedIn": phase == "ok" });
+        dress_agent(&mut c, &kinds, lang);
+        c
+    };
+    let failed = json!({ "state": "failed", "at": 1, "error": "登录程序以退出码 1 结束" });
+    let said = [
+        (json!({ "state": "cancelled", "at": 1 }), "已取消登录 ChatGPT，需要时再登录。"),
+        (failed, "登录 ChatGPT 没有成功：登录程序以退出码 1 结束。可以再试一次。"),
+        (json!({ "state": "timeout", "at": 1 }), "10 分钟内没有在浏览器里完成 ChatGPT 登录，已经停下。可以再试一次。"),
+    ];
+    for (login, says) in said {
+        let out = dressed("logged_out", login.clone(), Zh);
+        assert_eq!((&out["phaseNote"], &out["loginNote"]), (&json!(says), &Value::Null));
+        let still = dressed("ok", login, Zh);
+        assert_eq!((&still["phaseNote"], &still["loginNote"]), (&Value::Null, &json!(says)));
+        assert_eq!(still["loginLine"]["menu"], "重新登录 ChatGPT");
+    }
+    let running = dressed("logging_in", json!({ "state": "running", "at": 1 }), En);
+    assert_eq!(running["loginLine"], json!({ "text": "Signing in in the browser.", "button": null, "menu": null }));
 }
 
 /// Deleting an Agent names the digital employees it leaves without one; none, nothing to say.
