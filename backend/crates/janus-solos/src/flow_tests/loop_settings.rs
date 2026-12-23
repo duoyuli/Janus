@@ -31,6 +31,9 @@ impl Scene {
         std::fs::write(h.dir.join("fake/models"), "").unwrap();
         account(&h, "other", "claude");
         account(&h, "cx", "codex");
+        for kind in ["opencode", "antigravity", "grok"] {
+            account(&h, kind, kind);
+        }
         save(&h, |e| e.agent = agent.into());
         let (id, solo) = new_loop(&h.solos, "看看 CI", Value::Null, true).await;
         let s = Scene { h, id, solo };
@@ -195,6 +198,31 @@ async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
         "nothing tells a session to go back to the Agent's own"
     );
     s.done();
+}
+
+/// A new process that loads the session is switched to the model and effort as they are now, on each
+/// kind of Agent whose `session/load` was seen to answer with the options (`Profile.loads_with_options`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loaded_session_goes_on_with_another_model() {
+    for kind in ["opencode"] {
+        let s = Scene::on(&format!("loop-settings-load-{kind}"), kind).await;
+        let first = s.opened()[0].0.clone();
+        s.lose_session().await;
+        save(&s.h, |e| (e.model, e.effort) = ("deep".into(), "low".into()));
+        s.wake().await;
+        assert_eq!(s.followed(), (vec![], vec![json!(["model", "effort"])]), "{kind}");
+        let (sid, config) = s.opened().pop().unwrap();
+        assert_eq!(
+            (sid, &config["model"], &config["effort"]),
+            (first.clone(), &json!("deep"), &json!("low")),
+            "{kind}"
+        );
+        let calls = std::fs::read_to_string(s.h.dir.join("fake/calls.log")).unwrap();
+        let loaded = calls.rfind(&format!("load {first}")).expect("the session is loaded");
+        let (model, effort) = (calls.rfind("set model \"deep\""), calls.rfind("set effort \"low\""));
+        assert!(Some(loaded) < model && model < effort, "{kind}: {calls}");
+        s.done();
+    }
 }
 
 /// An Agent that watches itself has its custom prompt; so does a digital employee on it.

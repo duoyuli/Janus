@@ -87,7 +87,9 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: Some(launch_opening),
     trusts_workspaces: false,
     loads_elsewhere: false,
-    loads_with_options: false,
+    // 2.6.7: a session a new process loads answers with its model and mode, and its next turn runs on
+    // the model it is switched to.
+    loads_with_options: true,
     loads_new_skills: false,
     loads_new_servers: false,
     http_mcp: HttpMcp::Declared,
