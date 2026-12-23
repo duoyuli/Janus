@@ -4,13 +4,16 @@
 
 Starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,
 makes a chat that published a page and a run delivered with issues not resolved, then runs the Playwright tests beside this script against it.
-Playwright drives the Chrome installed on this Mac; it downloads no browser. Its packages are
-installed here (`node_modules`, not in the repository) when missing or not what the lock file says.
+This happens in a virtual machine (backend/e2e/vm.py), where this script runs again on what was
+built here, with the Chrome the machine has; `--this-mac` keeps it here, with the Chrome installed on
+this Mac. Playwright downloads no browser. Its packages are installed here (`node_modules`, not in the
+repository) when missing or not what the lock file says, and copied into the machine.
 
-Usage: backend/e2e/browser/browser.py [--keep] [-- playwright arguments …]
+Usage: backend/e2e/browser/browser.py [--keep] [--this-mac] [-- playwright arguments …]
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -22,7 +25,12 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from lib import ADDR, Ctx, Failure, Registry, Server, build_server, local_token, lower_priority, machine_lock, real_node, say, scratch, stand_in_runtimes, subtask  # noqa: E402
+from lib import (ADDR, SERVER_BUILT, Ctx, Failure, Registry, Server, build_server, local_token, lower_priority, machine_lock, real_node, say,  # noqa: E402
+                 scratch, server_files, stand_in_runtimes, subtask)
+import vm  # noqa: E402
+
+# The browser the tests drive, when it is not the Chrome installed on the machine (playwright.config.ts).
+CHROME = "JANUS_BROWSER_CHROME"
 
 
 def install():
@@ -59,20 +67,34 @@ def prepare(ctx):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--keep", action="store_true", help="keep the scratch home")
+    p.add_argument("--this-mac", action="store_true", help="run on this Mac, with the Chrome installed on it, instead of in the virtual machine")
     p.add_argument("playwright", nargs="*", help="arguments for playwright test (after --)")
     a = p.parse_args()
+    if vm.GUEST in os.environ:
+        sys.exit(test(a, build_server(), scratch("janus-browser-e2e-")))
     machine_lock(" ".join(["just e2e-browser"] + sys.argv[1:]))
     lower_priority()
-    install()
-    subprocess.run(["npm", "run", "-s", "check"], cwd=HERE, check=True)
-    say("构建服务（cargo build）…")
-    server_bin = build_server()
-    tmp = scratch("janus-browser-e2e-")
+    # The machine starts while the rest is made ready.
+    with contextlib.nullcontext() if a.this_mac else vm.machine() as machine:
+        install()
+        subprocess.run(["npm", "run", "-s", "check"], cwd=HERE, check=True)
+        say("构建服务（cargo build）…")
+        server_bin = build_server()
+        tmp = scratch("janus-browser-e2e-")
+        say(f"临时目录：{tmp}")
+        if a.this_mac:
+            sys.exit(test(a, server_bin, tmp))
+        machine.push("browser", {**server_files(server_bin), "repo/backend/e2e/browser/node_modules": os.path.join(HERE, "node_modules")})
+        sys.exit(machine.run_test("browser", [f"{vm.CLT}/usr/bin/python3", "-I", "backend/e2e/browser/browser.py", *(["--keep"] if a.keep else []), "--", *a.playwright],
+                                  {SERVER_BUILT: vm.guest_dir("browser", "bin", "janus"), CHROME: vm.CHROME_APP}, tmp))
+
+
+def test(a, server_bin, tmp):
+    """Run the tests on this machine, writing under `tmp`; the exit code."""
     report = os.path.join(tmp, "report")
     home = os.path.join(tmp, "home")
     os.makedirs(report)
     os.makedirs(home)
-    say(f"临时目录：{tmp}")
     stand_in_runtimes(home, sys.executable)
     registry = Registry()
     env = {"JANUS_NODE": real_node(), "npm_config_registry": registry.url}
@@ -86,7 +108,7 @@ def main():
         data = prepare(ctx)
         env = dict(os.environ, JANUS_BROWSER_URL=f"http://{ADDR}", JANUS_BROWSER_DATA=json.dumps(data),
                    JANUS_BROWSER_REPORT=report, JANUS_BROWSER_TOKEN=local_token(home))
-        code = subprocess.run(["npx", "--no-install", "playwright", "test", *a.playwright], cwd=HERE, env=env).returncode
+        code = subprocess.run([os.path.join(HERE, "node_modules", ".bin", "playwright"), "test", *a.playwright], cwd=HERE, env=env).returncode
     except Failure as e:
         say(f"✗ 无法开始：{e}")
     finally:
@@ -97,8 +119,11 @@ def main():
     say(f"截图：{os.path.join(report, 'shots')}")
     if not a.keep and code == 0:
         shutil.rmtree(home, ignore_errors=True)
-    sys.exit(code)
+    return code
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Failure as e:
+        sys.exit(f"✗ {e}")

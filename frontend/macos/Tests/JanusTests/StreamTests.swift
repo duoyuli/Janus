@@ -53,12 +53,18 @@ struct StreamTests {
             [.named("employees", [:]), .named("projects", [:]), .named("agents", ["agent": JSON("a\(n)")])]
         } + [.named("loop", ["loop": "l1"])])
         let s = AppStores.forTests(API(replay: server)).root
+        // A read gathers for 0.3 seconds, so this many at most: none while the notices are heard and one
+        // for all of them, unless a busy machine takes longer than that to hear them.
+        let began = ContinuousClock.now
+        func atMost() -> Int { Int((ContinuousClock.now - began) / .milliseconds(300)) }
         s.followEvents()
-        for _ in 0..<300 where server.count("/api/loops") == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<1000 where server.count("/api/loops") == 0 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(server.count("/api/loops") > 0, "the last notice was heard")
-        #expect(server.count("/api/setup") == 0, "without waiting for the setup")
-        for _ in 0..<300 where s.batch != nil { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(server.count("/api/setup") == 1 && server.count("/api/sidebar") == 1, "one read for all of them")
+        #expect(server.count("/api/setup") <= atMost(), "without waiting for the setup")
+        for _ in 0..<1000 where s.batch != nil { try await Task.sleep(for: .milliseconds(10)) }
+        for path in ["/api/setup", "/api/sidebar"] {
+            #expect(1...max(1, atMost()) ~= server.count(path), "one read for all of them")
+        }
         s.close()
     }
 

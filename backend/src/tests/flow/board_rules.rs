@@ -118,7 +118,11 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
         |c| c.runs.retry_after = Duration::from_millis(300),
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+    // Written after `run.paused`, which it caused.
+    wait_until(&h.app, &run, "the attempt that paused the run over", |e| {
+        e.iter().filter(|e| e.kind == "attempt.failed").count() == 2
+    })
+    .await;
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
@@ -135,12 +139,13 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
     assert!(entry.text.contains("Janus 暂停了任务") && entry.text.contains("T1"), "{}", entry.text);
     assert!(!entry.text.contains("你暂停"), "{}", entry.text);
     let r = app2.runs.resume_run(&run).await.unwrap();
+    wait_until(&app2, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     {
+        // Read once the third attempt is over: it may have started before a read right after resuming.
         let st = r.hub.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == "T1").unwrap();
-        assert_eq!(t.attempts - t.retry_base, 1, "the attempt that paused the run is still not counted");
+        assert_eq!((t.attempts, t.retry_base), (3, 1), "the attempt that paused the run is still not counted");
     }
-    wait_until(&app2, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let opened = started(&events(&app2, &run), "T1");
     assert_eq!(opened[2]["session"], opened[0]["session"], "back into the session that broke off");
     assert!(opened[2]["prompt"].as_str().unwrap().contains("上一次尝试因为"), "{}", opened[2]);

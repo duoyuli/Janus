@@ -61,6 +61,12 @@ fn wrote(h: &Harness, id: &str, name: &str, text: &str) {
     std::fs::write(Path::new(&row.workdir).join(name), text).unwrap();
 }
 
+/// The reply to 「你好」 is on record before its turn is over, and a chat moves only between turns.
+async fn first_turn_over(h: &Harness, id: &str) {
+    let over = |e: &[Event]| e.last().and_then(|e| e.data.as_ref()).is_some_and(|d| d["status"] == "waiting_for_input");
+    wait_until(&h.solos, id, "the first reply's turn over", |e| replied(e, "你好") && over(e)).await;
+}
+
 async fn put_in(h: &Harness, id: &str, project: &str) -> Result<ActionReply, Refused> {
     request(h, id, &req(json!({ "type": "project", "project": project }))).await
 }
@@ -71,9 +77,7 @@ async fn put_in(h: &Harness, id: &str, project: &str) -> Result<ActionReply, Ref
 async fn a_temporary_chat_goes_on_in_the_project_it_is_put_in() {
     let h = harness("chat-into", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h.solos, "m1", "你好").await;
-    // The reply is on record before its turn is over, and a chat moves only between turns.
-    let over = |e: &[Event]| e.last().and_then(|e| e.data.as_ref()).is_some_and(|d| d["status"] == "waiting_for_input");
-    wait_until(&h.solos, &id, "the first reply's turn over", |e| replied(e, "你好") && over(e)).await;
+    first_turn_over(&h, &id).await;
     wrote(&h, &id, "草稿.md", "写好的");
     let folder = h.repo.canonicalize().unwrap();
     assert!(matches!(put_in(&h, &id, "ws").await, Ok(ActionReply::Done)));
@@ -111,7 +115,7 @@ async fn a_chat_whose_agent_stays_in_its_folder_starts_anew_in_the_project() {
     c["kind"] = json!("antigravity");
     h.solos.k.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
     let id = chat(&h.solos, "m1", "你好").await;
-    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    first_turn_over(&h, &id).await;
     wrote(&h, &id, "草稿.md", "写好的");
     assert!(matches!(put_in(&h, &id, "gone").await, Err(Refused::Invalid(_))));
     assert!(h.solos.solo(&id).unwrap().project.is_none() && !h.repo.join("草稿.md").exists());
@@ -161,8 +165,7 @@ async fn a_move_the_service_stopped_in_is_taken_back() {
 async fn a_move_the_service_stopped_after_is_finished() {
     let h = harness("chat-into-finished", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h.solos, "m1", "你好").await;
-    let over = |e: &[Event]| e.last().and_then(|e| e.data.as_ref()).is_some_and(|d| d["status"] == "waiting_for_input");
-    wait_until(&h.solos, &id, "the first reply's turn over", |e| replied(e, "你好") && over(e)).await;
+    first_turn_over(&h, &id).await;
     wrote(&h, &id, "草稿.md", "写好的");
     let stopped = "CREATE TRIGGER stopped BEFORE INSERT ON events WHEN NEW.type = 'run.in_project'
          BEGIN SELECT RAISE(ABORT, 'stopped'); END";

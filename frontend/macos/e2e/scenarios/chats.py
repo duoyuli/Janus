@@ -3,7 +3,7 @@
 import os
 import time
 
-from app import drawn, screen_locked
+from app import drawn
 from lib import paths_with, wait
 from scenarios import scenario
 
@@ -300,23 +300,19 @@ def long_chats(ctx, c):
     # Scrolling up while the conversation is still building its newest rows: the view stays where
     # the person took it, nothing more is put above what they read, and older rows come from the
     # button. (It went on building, and took the view back down for a second or two.)
-    if screen_locked():
-        # A locked screen gives windows no display cycles: a scroll never runs (as in ChatScrollTests).
-        c.skip("屏幕已锁定或显示器睡着，窗口不滚动：「打开后马上往上滑」没有检查，解锁后重跑 long-chats")
-    else:
-        ctx.app.do("open inbox", f"open {ctx.owner(chat)}:{chat}")
-        # Tall enough to go up, and down at its newest already: the swipe starts from there.
-        before = ctx.app.until(lambda s: (lambda cv: cv["content"] > cv["height"] + 400
-                                          and cv["offset"] + cv["height"] >= cv["content"] - 50)(s["run"]["conversation"]),
-                               "会话停在最新一行、可以往上翻了")["run"]["conversation"]
-        moved = ctx.app.do("swipe 400")["run"]["conversation"]
-        time.sleep(1.5)
-        later = ctx.app.do()["run"]["conversation"]
-        c(moved["offset"] < before["offset"] - 100 and not later["following"] and later["offset"] == moved["offset"]
-          and len(later["rows"]) == len(moved["rows"]),
-          f"应用：打开后马上往上滑，停在滑到的位置，上方不再自动加行（{len(moved['rows'])} 行，位置 {before['offset']} → {moved['offset']} → {later['offset']}，"
-          f"跟随 {moved['following']} → {later['following']}，内容高 {moved['content']}，可见高 {moved['height']}）")
-        # Opened afresh, the conversation starts at its newest again for what follows.
+    ctx.app.do("open inbox", f"open {ctx.owner(chat)}:{chat}")
+    # Tall enough to go up, and down at its newest already: the swipe starts from there.
+    before = ctx.app.until(lambda s: (lambda cv: cv["content"] > cv["height"] + 400
+                                      and cv["offset"] + cv["height"] >= cv["content"] - 50)(s["run"]["conversation"]),
+                           "会话停在最新一行、可以往上翻了")["run"]["conversation"]
+    moved = ctx.app.do("swipe 400")["run"]["conversation"]
+    time.sleep(1.5)
+    later = ctx.app.do()["run"]["conversation"]
+    c(moved["offset"] < before["offset"] - 100 and not later["following"] and later["offset"] == moved["offset"]
+      and len(later["rows"]) == len(moved["rows"]),
+      f"应用：打开后马上往上滑，停在滑到的位置，上方不再自动加行（{len(moved['rows'])} 行，位置 {before['offset']} → {moved['offset']} → {later['offset']}，"
+      f"跟随 {moved['following']} → {later['following']}，内容高 {moved['content']}，可见高 {moved['height']}）")
+    # Opened afresh, the conversation starts at its newest again for what follows.
     ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "重新打开后回到最新一行", "open inbox", f"open {ctx.owner(chat)}:{chat}")
 
     # The summary shows each earlier long reply in brief: the opening the server cut, closed; the

@@ -8,13 +8,18 @@ backend/testdata/fake_acp.py, and plays every user journey through the HTTP API 
 the board MCP endpoint the agents use. The app runs against the same server; after each journey
 its derived state is compared with what the server recorded, and its pages are pictured for review.
 
-Usage: frontend/macos/e2e/product.py [--packaged] [--real [--real-from HOME]] [--only NAME ...] [--no-app] [--keep] [--list] [--jobs N]
+The scenarios run in a virtual machine (backend/e2e/vm.py), where this script runs again on what was
+built here: no window opens on this Mac. Two kinds stay on it: the ones with real agents, whose
+accounts do not go into the machine, and `--no-app`, which opens nothing. `--this-mac` keeps all of them here.
+
+Usage: frontend/macos/e2e/product.py [--packaged] [--real [--real-from HOME]] [--only NAME ...] [--no-app] [--this-mac] [--keep] [--list] [--jobs N]
 `--real` adds the smoke test with the real Codex and Claude Code (network, tokens; see real.py),
 using a copy of the agents of the Janus home given by `--real-from` (~/.janus).
 """
 
 import argparse
 import concurrent.futures
+import contextlib
 import functools
 import itertools
 import math
@@ -31,22 +36,31 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from app import APP_BUILT, App, build_app, over_budget, run_scenario, write_report  # noqa: E402
-from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, jobs, lower_priority, machine_lock,  # noqa: E402
-                 real_node, run, say, scratch, stand_in_runtimes)
+from app import APP_BUILT, App, app_files, build_app, over_budget, read_report, run_scenario, write_report  # noqa: E402
+from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Checks, Failure, Registry, Server, build_server, foreign, jobs, lower_priority,  # noqa: E402
+                 machine_lock, real_node, run, say, scratch, server_files, stand_in_runtimes)
 import scenarios  # noqa: E402
+import vm  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
+
+
+# Set in the virtual machine: the packaged Janus.app that was copied in.
+PACKAGED_BUILT = "JANUS_PACKAGED_BUILT"
 
 
 def build(packaged, no_app=False):
     """(server binary, app binary, node for the runtimes); with `no_app` only the server is built."""
     if packaged:
-        app = os.path.join(ROOT, "dist", "Janus.app")
-        say("打包 dist/Janus.app（just app）…")
-        run([os.path.join(ROOT, "frontend", "macos", "scripts", "package.sh"), "--no-dmg"], cwd=ROOT)
+        app = os.environ.get(PACKAGED_BUILT)
+        if not app:
+            app = os.path.join(ROOT, "dist", "Janus.app")
+            say("打包 dist/Janus.app（just app）…")
+            run([os.path.join(ROOT, "frontend", "macos", "scripts", "package.sh"), "--no-dmg"], cwd=ROOT)
         return (os.path.join(app, "Contents", "MacOS", "janus-server"), os.path.join(app, "Contents", "MacOS", "Janus"),
                 os.path.join(app, "Contents", "Resources", "node", "bin", "node"))
-    if os.environ.get(SERVER_BUILT) and os.environ.get(APP_BUILT):
+    if vm.GUEST in os.environ:
+        pass  # copied in
+    elif os.environ.get(SERVER_BUILT) and os.environ.get(APP_BUILT):
         say("服务和应用已经由 just e2e 构建好了")
     elif no_app:
         say("构建服务（cargo build）…")
@@ -216,6 +230,7 @@ def main():
     p.add_argument("--real-from", default="~/.janus", help="Janus home whose agents the real smoke test copies")
     p.add_argument("--only", action="append", help="run only these scenarios (repeatable)")
     p.add_argument("--no-app", action="store_true", help="skip the app: API and agents only")
+    p.add_argument("--this-mac", action="store_true", help="run on this Mac instead of in the virtual machine: the app's windows open on your desktop, which must not be locked")
     p.add_argument("--keep", action="store_true", help="keep the scratch homes and teams")
     p.add_argument("--list", action="store_true", help="list the scenarios")
     p.add_argument("--jobs", help=f"scenarios at once (default: JANUS_E2E_JOBS, the checkout's .env, else {DEFAULT_JOBS})")
@@ -236,13 +251,63 @@ def main():
     n_jobs = jobs(a.jobs)
     machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
     lower_priority()
-    server_bin, app_bin, node = build(a.packaged, a.no_app)
-    tmp = scratch("janus-e2e-")
+    in_guest = vm.GUEST in os.environ
+    # What opens the app runs in the virtual machine; the real agents' accounts stay on this Mac.
+    there = [] if in_guest or a.this_mac or a.no_app else [s for s in chosen if not s.real]
+    here = [s for s in chosen if s not in there]
+    t0 = time.time()
+    # The machine starts while the build runs.
+    with vm.machine() if there else contextlib.nullcontext() as machine:
+        built = build(a.packaged, a.no_app)
+        tmp = scratch("janus-e2e-")
+        if not in_guest:
+            say(f"临时目录：{tmp}")
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            try:
+                apart = pool.submit(run_there, machine, there, a, n_jobs, built, tmp) if there else None
+                results = run_here(here, a, n_jobs, built, tmp) if here else []
+                results = (apart.result() if apart else []) + results
+            except BaseException:
+                # Ends what still runs in it, which the pool would wait for.
+                if machine:
+                    machine.close()
+                raise
+    if in_guest:
+        # The report's `.json` is read, merged and summed up on the Mac that started the machine.
+        write_report(os.path.join(tmp, "report", "report.md"), "", results)
+        sys.exit(any(not r.passed for r in results))
+    summary(results, a, n_jobs, tmp, time.time() - t0, bool(there))
+
+
+def run_there(machine, chosen, a, n_jobs, built, tmp):
+    """Run the scenarios in the virtual machine, which runs this script on what was built here; what
+    it wrote ends up in `tmp`, as if it had run here. Their results."""
+    server_bin, app_bin, _ = built
+    if a.packaged:
+        entries, env = {"app/Janus.app": os.path.dirname(os.path.dirname(os.path.dirname(app_bin)))}, {PACKAGED_BUILT: vm.guest_dir("product", "app", "Janus.app")}
+    else:
+        entries = {**server_files(server_bin), **app_files(app_bin)}
+        env = {SERVER_BUILT: vm.guest_dir("product", "bin", "janus"), APP_BUILT: vm.guest_dir("product", "app", "Janus")}
+    report = os.path.join(tmp, "report", "report.md")
+    try:
+        machine.push("product", entries)
+        flags = [f for f, on in (("--packaged", a.packaged), ("--keep", a.keep)) if on]
+        machine.run_test("product", [f"{vm.CLT}/usr/bin/python3", "-I", "frontend/macos/e2e/product.py", "--jobs", str(n_jobs), *flags]
+                         + [x for s in chosen for x in ("--only", s.name)], env, tmp)
+        results = read_report(report)
+    except (Failure, OSError) as e:
+        return [_setup_failure(f"虚拟机里的测试没有跑完：{e}")]
+    missing = {s.name for s in chosen} - {r.name for r in results}
+    return results + ([_setup_failure(f"虚拟机里没有跑到这些场景：{'、'.join(sorted(missing))}")] if missing else [])
+
+
+def run_here(chosen, a, n_jobs, built, tmp):
+    """Run the scenarios on this machine (a Mac, or the virtual machine itself); their results."""
+    server_bin, app_bin, node = built
     report_dir = os.path.join(tmp, "report")
-    os.makedirs(report_dir)
+    os.makedirs(report_dir, exist_ok=True)
     home = os.path.join(tmp, "home")
     os.makedirs(home)
-    say(f"临时目录：{tmp}")
     stand_in_runtimes(home, sys.executable)
     # The server's runtime update checks ask a stand-in registry, never npm (the --real smoke test
     # runs its own server, which installs from npm).
@@ -258,11 +323,12 @@ def main():
                         node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env, short_waits=SHORT_WAITS,
                         real_from=os.path.expanduser(a.real_from))
     results = []
-    t0 = time.time()
     first = [s for s in chosen if s.first]
     parallel = [s for s in chosen if not s.first and not s.own]
     own = [s for s in chosen if s.own]
-    apps = Apps(app_bin, home, report_dir, workers=0 if a.no_app else min(n_jobs, max(1, len(parallel))))
+    # The scenarios that bring their own need neither the shared server nor an app beside it.
+    shared = bool(first or parallel)
+    apps = Apps(app_bin, home, report_dir, workers=0 if a.no_app or not shared else min(n_jobs, max(1, len(parallel))))
     slots = Slots(n_jobs)
 
     def begin():
@@ -277,18 +343,19 @@ def main():
             done.append(run_scenario(s.fn, ctx, s.name, s.budget))
         return done
 
-    began = slots.add(Slots.BEGIN, begin)
+    began = slots.add(Slots.BEGIN, begin) if shared else None
     # The scenarios with a server and app of their own wait for a slot beside the others, the real
     # agents' smoke test (the longest of them) first.
     beside = [slots.add(Slots.rank(s), functools.partial(run_scenario, s.fn, ctx.with_app(None), s.name, s.budget)) for s in own]
     for s in own:
         say(f"\n== {s.name}（自带服务）：{s.doc}")
     try:
-        results += began.result()
+        if shared:
+            results += began.result()
         if parallel:
             say(f"\n== 在共用的服务上运行 {len(parallel)} 个场景，各用自己的应用（{apps.workers or 0} 个）")
-            shared = [slots.add(Slots.rank(s), functools.partial(apps.run, s, ctx)) for s in parallel]
-            results += [f.result() for f in shared]
+            each = [slots.add(Slots.rank(s), functools.partial(apps.run, s, ctx)) for s in parallel]
+            results += [f.result() for f in each]
     except Failure as e:
         say(f"\n✗ 无法开始：{e}")
         results.append(_setup_failure(str(e)))
@@ -297,32 +364,36 @@ def main():
         server.stop()
         results += [f.result() for f in beside]
         slots.close()
-    # Every scenario wrote into this one home; nothing landed outside the layout.
-    results.append(_home_layout(home))
-    elapsed = time.time() - t0
-    report = os.path.join(report_dir, "report.md")
-    shots = os.path.join(report_dir, "app")
-    write_report(report, "Janus 产品端到端测试", results, [
-        f"- 构建：{'dist/Janus.app' if a.packaged else '源码'}；用时 {elapsed:.0f} 秒",
-        f"- 服务日志：{os.path.join(report_dir, 'janus.log')}",
-        f"- 应用截图：{shots if not a.no_app else '（--no-app，未运行应用）'}",
-    ])
+    if shared:
+        # Every scenario wrote into this one home; nothing landed outside the layout.
+        results.append(_home_layout(home))
     if not a.keep:
         for name in os.listdir(tmp):
             if name != "report":
                 shutil.rmtree(os.path.join(tmp, name), ignore_errors=True)
+    return results
+
+
+def summary(results, a, n_jobs, tmp, elapsed, in_vm):
+    """Write the report, print what failed and where to look; ends the process with the outcome."""
+    report_dir = os.path.join(tmp, "report")
+    report = os.path.join(report_dir, "report.md")
+    shots = os.path.join(report_dir, "app")
+    os.makedirs(report_dir, exist_ok=True)
+    write_report(report, "Janus 产品端到端测试", results, [
+        f"- 构建：{'dist/Janus.app' if a.packaged else '源码'}；{'在虚拟机里运行；' if in_vm else ''}用时 {elapsed:.0f} 秒",
+        f"- 服务日志：{os.path.join(report_dir, 'janus.log')}",
+        f"- 应用截图：{shots if not a.no_app else '（--no-app，未运行应用）'}",
+    ])
     failed = [r for r in results if not r.passed]
     say(f"\n产品端到端测试：{len(results) - len(failed)}/{len(results)} 个场景通过，用时 {elapsed:.0f} 秒")
     for r in failed:
         say(f"  ✗ {r.name}：" + (r.error.splitlines()[0] if r.error else "; ".join(w for ok, w in r.items if not ok)))
     for r in over_budget(results):
         say(f"  ⚠ {r.name} 用了 {r.seconds:.0f} 秒，预算 {r.budget} 秒")
-    for r in results:
-        for what in r.skipped:
-            say(f"  ⚠ {r.name} 跳过：{what}")
     again = [r.name for r in failed if r.name in {s.name for s in SCENARIOS}]
     if again:
-        flags = "".join(f" {f}" for f, on in (("--packaged", a.packaged), ("--real", a.real), ("--no-app", a.no_app), (f"--jobs {n_jobs}", n_jobs != DEFAULT_JOBS)) if on)
+        flags = "".join(f" {f}" for f, on in (("--packaged", a.packaged), ("--real", a.real), ("--no-app", a.no_app), ("--this-mac", a.this_mac), (f"--jobs {n_jobs}", n_jobs != DEFAULT_JOBS)) if on)
         say("只重跑失败的场景：just e2e-product" + flags + "".join(f" --only {n}" for n in again))
     say(f"报告：{report}")
     if not a.no_app:
@@ -331,18 +402,19 @@ def main():
 
 
 def _home_layout(home):
-    from lib import Checks, foreign
     c = Checks("Janus home")
     c(not foreign(home), f"所有场景跑完后，Janus home 顶层只有布局声明过的名字：{sorted(os.listdir(home))}")
     return c
 
 
 def _setup_failure(error):
-    from lib import Checks
     c = Checks("启动")
     c.error = error
     return c
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Failure as e:
+        sys.exit(f"✗ {e}")
