@@ -170,8 +170,8 @@ impl LeadTool {
             }),
             LeadTool::Cancel => json!({
                 "description": t(
-                    "取消不再需要的子任务：还没开始的不再开始，执行中的被停止，依赖它们的子任务一并取消。已完成的子任务不受影响。写明理由取消的不再算没做完，理由会和它一起列在交付里给用户看。",
-                    "Cancel subtasks no longer needed: those not started will not start, running ones are stopped, and subtasks that depend on them are cancelled too. Finished subtasks are not affected. What you cancel no longer counts as left undone; your reason is listed with it in the delivery for the user."
+                    "取消不再需要的子任务：还没开始的不再开始，执行中的被停止，依赖它们的子任务一并取消；已完成的，和因为挑错同它们一起发回去改的，不受影响。写明理由取消的不再算没做完，理由会和它一起列在交付里给用户看。",
+                    "Cancel subtasks no longer needed: those not started will not start, running ones are stopped, and subtasks that depend on them are cancelled too; finished ones, and those a critique sent back together with them, are not affected. What you cancel no longer counts as left undone; your reason is listed with it in the delivery for the user."
                 ),
                 "inputSchema": {
                     "type": "object",

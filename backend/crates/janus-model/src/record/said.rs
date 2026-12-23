@@ -183,8 +183,8 @@ pub fn said(e: &Event, l: Lang) -> String {
                 let (id, issue) = (text(&x["subtask"]), text(&x["issue"]));
                 to.push(tr!(
                     l,
-                    "{id} 也要跟着 {issue} 改，没能发回，交给负责人安排",
-                    "{id} has to follow {issue} too and could not go back: the lead arranges it"
+                    "{id} 也要跟着 {issue} 改，没能一起发回，改好后提醒负责人安排",
+                    "{id} has to follow {issue} too and could not go back with it: the lead is reminded once it is fixed"
                 ));
             }
             let (critique, to) = (text(&d["critique"]), to.join(l.pick("；", "; ")));

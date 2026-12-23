@@ -253,7 +253,8 @@ async fn a_follower_keeps_its_result_when_the_fix_is_cancelled() {
     over(&h, &h.runs, &run);
 }
 
-/// Whose work should follow and cannot go back with the fix is named to the lead, who has it done.
+/// Whose work should follow and cannot go back with the fix is named to the lead once the fix is made, with who made
+/// it; not before, when there is nothing to do about it. It is told once.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_lead_hears_who_could_not_follow() {
     // T2 is to fix I1 and T1 to follow it, while I2 has T1 fixed first and T2 follow.
@@ -264,10 +265,54 @@ async fn the_lead_hears_who_could_not_follow() {
     wait_until(&h.runs, &run, "sent back", |e| has(e, "issue.sent_back")).await;
     let evs = events(&h.runs, &run);
     let sent = &data_of(&evs, "issue.sent_back")[0];
-    assert_eq!((&sent["unsent"], &sent["asMessage"]), (&json!([{ "subtask": "T2", "issue": "I2" }]), &json!(true)));
-    let told = evs.iter().filter(|e| e.kind == "user.message").filter_map(|e| e.data.as_ref()?["text"].as_str());
-    assert!(told.into_iter().any(|t| t.contains("没能一起发回") && t.contains("T2（I2）")), "the lead is told");
+    assert_eq!((&sent["unsent"], &sent["asMessage"]), (&json!([{ "subtask": "T2", "issue": "I2" }]), &json!(false)));
     wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    let held = json!({ "subtasks": ["T2"], "follows": [{ "subtask": "T2", "issue": "I2" }] });
+    assert_eq!(data_of(&evs, "run.delivery_held"), [held]);
+    let place = |f: &dyn Fn(&Event) -> bool| evs.iter().position(f).unwrap();
+    let fixed = evs.iter().rposition(|e| subtask_event(std::slice::from_ref(e), "subtask.succeeded", "T1")).unwrap();
+    let word = place(&|e| e.kind == "user.message" && e.text.contains("T1 已经改好 I2"));
+    assert!(fixed < word && word < place(&|e| e.kind == "critique.opened" && e.seq > evs[fixed].seq), "then checked");
+    over(&h, &h.runs, &run);
+}
+
+/// The fix failed, so whoever was to follow kept its result; the lead has the fix made after all: it hears that the
+/// other has to follow, though it was told of the failure before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fix_made_at_the_second_try_is_still_followed() {
+    let script = json!({
+        "T1": ["edit:a.md", "fail", "work-fail", "edit:a.md"], "T2": ["edit:b.md"], "C1": ["find:T1>T2"],
+    });
+    let (h, run) = done("gaps-late-fix", THREE, &[("T1", &[]), ("T2", &["T1"])], script).await;
+    std::fs::write(h.dir.join("fake/check-hold"), "").unwrap();
+    wait_until(&h.runs, &run, "told of the failure", |e| count(e, "run.delivery_held") == 1).await;
+    assert_eq!(data_of(&events(&h.runs, &run), "run.delivery_held")[0], json!({ "subtasks": ["T1"] }));
+    let retry = json!({ "subtask": "T1", "session": "continue", "note": "再改一次" });
+    let (text, err) = tool(&h.runs, &run, "lead", "retry", retry).await;
+    assert!(!err, "{text}");
+    release(&h, "check-go", "## 结论\n改好了。");
+    wait_delivered(&h.runs, &run).await;
+    let held = data_of(&events(&h.runs, &run), "run.delivery_held");
+    let follows = json!({ "subtasks": ["T2"], "follows": [{ "subtask": "T2", "issue": "I1" }] });
+    assert_eq!(held, [json!({ "subtasks": ["T1"] }), follows]);
+    over(&h, &h.runs, &run);
+}
+
+/// One with something of its own to fix goes on when the fix it was to follow too came to nothing, and is told of
+/// its own alone: not that the other one was made, nor to make it itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_is_told_to_follow_a_fix_that_failed() {
+    let script = json!({
+        "T1": ["edit:a.md", "hold:never"], "T2": ["edit:b.md", "edit:b.md"], "C1": ["find:T1>T2 find:T2"],
+    });
+    let (h, run) = done("gaps-failed-fix", THREE, &[("T1", &[]), ("T2", &["T1"])], script).await;
+    wait_until(&h.runs, &run, "T1 at it", |e| started(e, "T1", 2).is_some()).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "不改了" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "T2 at its own", |e| started(e, "T2", 2).is_some()).await;
+    let p = started(&events(&h.runs, &run), "T2", 2).unwrap()["prompt"].as_str().unwrap().to_string();
+    assert!(p.contains("I2") && !p.contains("I1") && !p.contains("已经改完"), "{p}");
     over(&h, &h.runs, &run);
 }
 

@@ -23,6 +23,8 @@ enum Undone {
     Nobody,
     /// It waits for `target`, whose critique stopped with issues left to fix.
     Waits { target: String },
+    /// Its work is to follow the fix of `issue`, which `by` made after it could go along.
+    Follows { issue: String, by: String },
 }
 
 impl Undone {
@@ -106,7 +108,8 @@ impl Runs {
         if ended_by_person(as_goal(&this_round)) {
             return false;
         }
-        if !this_round.iter().any(|e| e.kind() == EventKind::RunDeliveryHeld) && self.tell_undone(run, since) {
+        let first = !this_round.iter().any(|e| e.kind() == EventKind::RunDeliveryHeld);
+        if self.tell_undone(run, since, first) {
             return true;
         }
         let files = self.files_print(run);
@@ -373,7 +376,7 @@ impl Runs {
         }
         // A lead still at work on the goal finds its own on the board; one that has ended its turn
         // is told.
-        let tell = !(for_lead.is_empty() && unsent.is_empty()) && scope.is_none();
+        let tell = !for_lead.is_empty() && scope.is_none();
         let last = !run.critiques.lock().unwrap().another(scope);
         let mut data = json!({
             "critique": critique, "lead": for_lead, "asMessage": tell, "last": last,
@@ -509,14 +512,23 @@ impl Runs {
         }
     }
 
-    /// Tell the lead what its round leaves undone (`run.delivery_held`, once a round). Returns
+    /// Tell the lead what its round leaves undone (`run.delivery_held`): what failed or waits, once a round
+    /// (`first`), and each piece of work that is to follow a fix once that is made. Returns
     /// whether there was anything. In a worktree the work not on the branch yet counts, since the
     /// last merge-back: what an earlier delivery held off the branch still holds this one
     /// (`unfinished_to_bring`), and the lead hears it.
-    fn tell_undone(&self, run: &Run, since: i64) -> bool {
+    fn tell_undone(&self, run: &Run, since: i64, first: bool) -> bool {
         let undone = |st: &RunState, critiques: &Critiques| -> Vec<(String, String, Undone)> {
             let named = |t: &Subtask, u| (t.def.id.clone(), t.def.title.clone(), u);
-            st.subtasks.iter().filter_map(|t| Some(named(t, Undone::of(run, st, critiques, t)?))).collect()
+            let mut all: Vec<_> = match first {
+                true => st.subtasks.iter().filter_map(|t| Some(named(t, Undone::of(run, st, critiques, t)?))).collect(),
+                false => vec![],
+            };
+            all.extend(critiques.owed().filter_map(|o| {
+                let t = st.subtasks.iter().find(|t| t.def.id == o.subtask)?;
+                Some(named(t, Undone::Follows { issue: o.issue.clone(), by: o.by.clone() }))
+            }));
+            all
         };
         let mut left = {
             let st = run.hub.st.lock().unwrap();
@@ -535,7 +547,9 @@ impl Runs {
             return false;
         };
         let round = round_subtasks(&events, from);
-        left.retain(|(id, _, u)| round.contains(id.as_str()) || matches!(u, Undone::Waits { .. }));
+        left.retain(|(id, _, u)| {
+            round.contains(id.as_str()) || matches!(u, Undone::Waits { .. } | Undone::Follows { .. })
+        });
         if left.is_empty() {
             return false;
         }
@@ -552,6 +566,11 @@ impl Runs {
                 "- {id}「{name}」：没有开始，在等 {target} 的问题解决，或者你用 janus.issues 写明不改",
                 "- {id} \"{name}\": not started; it waits for {target}'s issues to be resolved, or for you to say with janus.issues why they stay"
             ),
+            Undone::Follows { issue, by } => tr!(
+                lang,
+                "- {id}「{name}」：{by} 已经改好 {issue}，它的成果也受影响，还没有跟着改；用 janus.retry 安排，note 里写明 {by} 改了什么",
+                "- {id} \"{name}\": {by} has fixed {issue}, which affects its work too, and it has not followed yet; have it done with janus.retry, saying in note what {by} changed"
+            ),
         };
         let lines = left.iter().map(line).collect::<Vec<_>>().join("\n");
         let (work, merge) = match run.worktree.is_some() {
@@ -567,10 +586,26 @@ impl Runs {
         };
         let text = tr!(
             lang,
-            "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会原样列给用户。这条核对每一轮只发一次。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
-            "[Janus] Before delivery: {work} these undone.\n{lines}\nDelivering now {merge}lists them for the user as they are. Janus checks this once a round. The last reply of this turn is the delivery report, in the delivery format of your brief."
+            "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会原样列给用户。同一件事只提醒这一次。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
+            "[Janus] Before delivery: {work} these undone.\n{lines}\nDelivering now {merge}lists them for the user as they are. Janus tells you of each only this once. The last reply of this turn is the delivery report, in the delivery format of your brief."
         );
-        let ids: Vec<&str> = left.iter().map(|(id, ..)| id.as_str()).collect();
+        let mut ids: Vec<&str> = vec![];
+        for (id, ..) in &left {
+            if !ids.contains(&id.as_str()) {
+                ids.push(id);
+            }
+        }
+        let follows: Vec<Value> = left
+            .iter()
+            .filter_map(|(id, _, u)| match u {
+                Undone::Follows { issue, .. } => Some(json!({ "subtask": id, "issue": issue })),
+                _ => None,
+            })
+            .collect();
+        let mut data = json!({ "subtasks": ids });
+        if !follows.is_empty() {
+            data["follows"] = json!(follows);
+        }
         self.sessions.emit(
             run,
             ev(
@@ -579,7 +614,7 @@ impl Runs {
                 format!("交付前把这一轮没处理的事告诉负责人：{}", ids.join("、")),
             )
             .to(Actor::Lead)
-            .data(json!({ "subtasks": ids })),
+            .data(data),
         );
         self.hold_for_lead(run, &text);
         true
@@ -706,7 +741,7 @@ impl Run {
     }
 
     /// The issues `ids` subtask `id` goes back with, as it reads them: what is still to be fixed, and
-    /// for one somebody else fixes, that it is to bring its own work in line with what they did.
+    /// for one somebody else fixed, that it is to bring its own work in line with what they did.
     pub fn issues_for(&self, id: &str, ids: &[String]) -> String {
         let lang = self.hub.lang;
         let (own, followed) = {
@@ -715,7 +750,8 @@ impl Run {
             let live = |i: &&String| critiques.issues.get(i).is_some_and(Issue::to_fix);
             let (followed, own): (Vec<String>, Vec<String>) =
                 ids.iter().filter(live).cloned().partition(|i| by.contains_key(i));
-            (own, followed.into_iter().filter_map(|i| by.get(&i).cloned().map(|by| (i, by))).collect::<Vec<_>>())
+            let made = |i: String| by.get(&i).cloned().flatten().map(|by| (i, by));
+            (own, followed.into_iter().filter_map(made).collect::<Vec<_>>())
         };
         let mut lines: Vec<String> = vec![self.issue_text(&own)].into_iter().filter(|t| !t.is_empty()).collect();
         for (issue, by) in followed {
@@ -781,8 +817,8 @@ impl Run {
         let list = (!unsent.is_empty()).then(|| unsent.join(lang.list_sep()))?;
         Some(tr!(
             lang,
-            "这些子任务的成果也要跟着改，但没能一起发回（没有能接手的人，或和别的子任务改同一处）：{list}。那一条改好后，由你用 janus.retry 安排。",
-            "The work of these has to follow too, but could not go back with it (nobody to take it, or it changes the same files as another): {list}. Once that issue is fixed, have it done with janus.retry."
+            "这些子任务的成果也要跟着改，但没能一起发回（没有能接手的人，或和别的子任务改同一处）：{list}。那一条改好后 Janus 会提醒你，到时再安排。",
+            "The work of these has to follow too, but could not go back with it (nobody to take it, or it changes the same files as another): {list}. Janus reminds you once that issue is fixed; have it done then."
         ))
     }
 

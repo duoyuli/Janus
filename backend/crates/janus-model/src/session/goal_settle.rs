@@ -82,9 +82,11 @@ pub fn nudge(lang: janus_base::lang::Lang) -> String {
 fn how_to_confirm(lang: janus_base::lang::Lang) -> String {
     janus_base::tr!(
         lang,
-        "如果目标已经全部完成并且你核对过结果：上一条回复已经是交付报告时，只回复 {DONE}；否则第一行只写 {DONE}，接着按负责人说明里交付的格式写最终回复（它就是交付报告）。\n\
+        "要核对就先核对完，再写下面的回复；写了 {DONE} 就结束这一轮，不再调用工具。\n\
+         如果目标已经全部完成并且你核对过结果：上一条回复已经是交付报告时，只回复 {DONE}；否则第一行只写 {DONE}，接着按负责人说明里交付的格式写最终回复（它就是交付报告）。\n\
          如果还没有完成，说明还差什么，然后继续推进。",
-        "If the goal is fully done and you have checked the result: when your last reply already is the delivery report, reply with {DONE} alone; otherwise write only {DONE} on the first line, then your final reply in the delivery format of your brief (it becomes the delivery report).\n\
+        "Do any checking first, then write the reply below; once you have written {DONE}, end your turn and call no more tools.\n\
+         If the goal is fully done and you have checked the result: when your last reply already is the delivery report, reply with {DONE} alone; otherwise write only {DONE} on the first line, then your final reply in the delivery format of your brief (it becomes the delivery report).\n\
          If it is not done yet, say what is missing, then carry on."
     )
 }
