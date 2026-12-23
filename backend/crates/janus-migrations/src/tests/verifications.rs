@@ -2,52 +2,8 @@
 //! failures and deliveries kept in fields of their own is said in their words.
 
 use super::*;
-use janus_model::record::LogOwner;
 use janus_model::run::issues::{Issues, Standing};
 use serde_json::Value;
-
-type Event = (&'static str, &'static str, Option<&'static str>, Option<i64>, Value);
-
-/// A log in a database at version 136, upgraded: every event left, with its seq.
-fn upgraded(name: &str, events: &[Event]) -> (Connection, Vec<janus_model::record::log::Event>) {
-    let path = temp_path(name);
-    drop(open_db(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    rewind(&conn, 136);
-    for (i, (kind, actor, subtask, attempt, data)) in events.iter().enumerate() {
-        conn.execute(
-            "INSERT INTO events (record_id, seq, ts, type, actor, subtask, attempt, text, data, owner)
-             VALUES ('r', ?1, 0, ?2, ?3, ?4, ?5, '', ?6, 'run')",
-            params![i as i64 + 1, kind, actor, subtask, attempt, data.to_string()],
-        )
-        .unwrap();
-    }
-    drop(conn);
-    drop(open_db(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    let after = conn
-        .prepare("SELECT seq, type, actor, subtask, attempt, text, data FROM events ORDER BY seq")
-        .unwrap()
-        .query_map([], |r| {
-            Ok(janus_model::record::log::Event {
-                record_id: "r".into(),
-                owner: LogOwner::Run,
-                seq: r.get(0)?,
-                ts: 0,
-                kind: r.get(1)?,
-                actor: r.get(2)?,
-                to: None,
-                subtask: r.get(3)?,
-                attempt: r.get(4)?,
-                text: r.get(5)?,
-                data: r.get::<_, Option<String>>(6)?.and_then(|d| serde_json::from_str(&d).ok()),
-            })
-        })
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap();
-    (conn, after)
-}
 
 /// What a verification that hands `verdict` in at attempt `n` left in the log.
 fn verified(n: i64, verdict: &str, summary: &str, checks: Value) -> Vec<Event> {
@@ -109,7 +65,7 @@ fn a_verdict_becomes_the_state_of_an_issue() {
     ));
     events.extend(verified(2, "approved", "能登录了", json!([])));
     events.push(("run.delivered", "janus", None, None, row(true)));
-    let (conn, after) = upgraded("verdicts", &events);
+    let (conn, after) = upgraded(136, "verdicts", &events);
     let data = |seq: i64| after.iter().find(|e| e.seq == seq).and_then(|e| e.data.clone()).unwrap();
 
     assert_eq!(
@@ -123,7 +79,7 @@ fn a_verdict_becomes_the_state_of_an_issue() {
     assert_eq!((raised.kind.as_str(), raised.actor.as_str(), raised.subtask.as_deref()), ("issue.raised", "m2", None));
     assert_eq!(
         data(4),
-        json!({ "id": "I1", "what": "登录不了", "basis": "能登录：点了没反应", "subtask": "T1", "critique": "V1" })
+        json!({ "id": "I1", "kind": "fault", "what": "登录不了", "basis": "能登录：点了没反应", "subtask": "T1", "critique": "V1" })
     );
     let summary = "判定：需要修改。登录不了\n\n验收标准：\n- 没达到：能登录。依据：点了没反应";
     assert_eq!((data(5)["summary"].as_str(), data(5).get("checks")), (Some(summary), None));
@@ -160,7 +116,7 @@ fn a_verdict_against_the_work_again_replaces_the_one_before() {
     let mut events: Vec<Event> = vec![("orchestration.accepted", "lead", None, None, defs)];
     events.extend(verified(1, "rejected", "登录不了", json!([])));
     events.extend(verified(2, "inconclusive", "", json!([])));
-    let (_, after) = upgraded("verdicts-again", &events);
+    let (_, after) = upgraded(136, "verdicts-again", &events);
     let issues = Issues::of(&after);
     let all: Vec<_> = issues.all().iter().map(|i| (i.id.as_str(), i.what.as_str(), i.standing())).collect();
     assert_eq!(all, [("I1", "登录不了", Standing::Resolved), ("I2", "V1 没有确认 T1 的结果", Standing::Open)]);
@@ -184,7 +140,7 @@ fn a_failed_result_check_is_said_where_the_attempt_failed() {
         ("verification.passed", "janus", t1, Some(2), json!({ "attemptId": "b" })),
         ("subtask.succeeded", "janus", t1, Some(2), json!({ "summary": "好了" })),
     ];
-    let (_, after) = upgraded("result-checks", &checked);
+    let (_, after) = upgraded(136, "result-checks", &checked);
     let left: Vec<_> = after.iter().map(|e| (e.seq, e.kind.as_str())).collect();
     assert_eq!(left, [(1, "orchestration.accepted"), (4, "attempt.failed"), (7, "subtask.succeeded")]);
     assert_eq!(
@@ -201,10 +157,22 @@ fn a_failed_result_check_is_said_where_the_attempt_failed() {
             None,
             json!({ "subtasks": [{ "id": "C1", "critique": { "round": 1 } }], "outcome": "f" }),
         ),
-        ("issue.raised", "m2", None, None, json!({ "id": "I1", "what": "错", "basis": "看", "critique": "C1" })),
-        ("run.delivered", "janus", None, None, json!({ "summary": "好了", "notDone": [], "issues": [{ "id": "I1" }] })),
+        (
+            "issue.raised",
+            "m2",
+            None,
+            None,
+            json!({ "id": "I1", "kind": "fault", "what": "错", "basis": "看", "critique": "C1" }),
+        ),
+        (
+            "run.delivered",
+            "janus",
+            None,
+            None,
+            json!({ "summary": "好了", "notDone": [], "issues": [{ "id": "I1", "kind": "fault" }] }),
+        ),
     ];
-    let (_, after) = upgraded("today", &today);
+    let (_, after) = upgraded(136, "today", &today);
     let same: Vec<_> = after.iter().map(|e| e.data.clone().unwrap()).collect();
     assert_eq!(same, today.map(|e| e.4));
 }
@@ -245,7 +213,7 @@ fn what_stood_beside_a_result_is_said_in_it() {
         ),
         ("subtask.failed", "janus", t1, None, json!({ "error": "断了", "reason": "attempts", "failures": [] })),
     ];
-    let (_, after) = upgraded("results", &events);
+    let (_, after) = upgraded(136, "results", &events);
     let data = |i: usize| after[i].data.clone().unwrap();
     let said = "做了登录。\n\n交接说明：看 login()\n\n验收标准：\n- 达到（测试）：能登录。依据：cargo test\n- 没达到：能退出\n\n\
                 其他依据：\n- 截图 a.png\n\n风险：\n- 没压测";
@@ -303,7 +271,7 @@ fn a_delivery_lists_what_was_not_done_and_says_the_rest() {
         ],
         "leadEdits": ["README.md"], "changed": ["README.md"],
     });
-    let (_, after) = upgraded("deliveries", &[("run.delivered", "janus", None, None, delivered)]);
+    let (_, after) = upgraded(136, "deliveries", &[("run.delivered", "janus", None, None, delivered)]);
     assert_eq!(
         after[0].data.clone().unwrap(),
         json!({

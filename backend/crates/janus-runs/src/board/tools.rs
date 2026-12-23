@@ -170,8 +170,8 @@ impl LeadTool {
             }),
             LeadTool::Cancel => json!({
                 "description": t(
-                    "取消不再需要的子任务：还没开始的不再开始，执行中的被停止，依赖它们的子任务一并取消。已完成的子任务不受影响。写明理由取消的不再算没做完，理由会和它一起列在交付里给用户看。",
-                    "Cancel subtasks no longer needed: those not started will not start, running ones are stopped, and subtasks that depend on them are cancelled too. Finished subtasks are not affected. What you cancel no longer counts as left undone; your reason is listed with it in the delivery for the user."
+                    "取消不再需要的子任务：还没开始的不再开始，执行中的被停止，依赖它们的子任务一并取消；已完成的，和因为挑错同它们一起发回去改的，不受影响。写明理由取消的不再算没做完，理由会和它一起列在交付里给用户看。",
+                    "Cancel subtasks no longer needed: those not started will not start, running ones are stopped, and subtasks that depend on them are cancelled too; finished ones, and those a critique sent back together with them, are not affected. What you cancel no longer counts as left undone; your reason is listed with it in the delivery for the user."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -185,8 +185,8 @@ impl LeadTool {
             }),
             LeadTool::Issues => json!({
                 "description": t(
-                    "问题清单：挑错的人、你和 Janus 发现的问题都在里面，整个任务一份。不带参数时列出全部。raise 把你自己发现的问题记进去；decline 写明某个问题为什么不改：它不再发回去改，你的理由只给用户看，它仍列为没解决，结果不会自动合并。问题不能删除或改写，之后挑错的人确认它不在了才算解决。",
-                    "The list of issues: everything those who critique, you and Janus found, one list for the whole run. Without arguments it lists them all. raise adds ones you found yourself; decline says why one stays as it is: it is not sent back to be fixed any more, your reason goes to the user alone, and it still counts as unresolved, so the result is not merged by itself. No issue can be deleted or reworded; it is resolved once a later critique finds it gone."
+                    "问题清单：挑错的人、你和 Janus 发现的问题，和协作者自己写明的已知缺口（只告诉用户，不影响合并），整个任务一份。不带参数时列出全部。raise 把你自己发现的问题记进去；decline 写明某个问题为什么不改：它不再发回去改，你的理由只给用户看，它仍列为没解决，结果不会自动合并。问题不能删除或改写，之后挑错的人确认它不在了才算解决。",
+                    "The list of issues: everything those who critique, you and Janus found, and the known gaps collaborators reported (told to the user, holding nothing), one list for the whole run. Without arguments it lists them all. raise adds ones you found yourself; decline says why one stays as it is: it is not sent back to be fixed any more, your reason goes to the user alone, and it still counts as unresolved, so the result is not merged by itself. No issue can be deleted or reworded; it is resolved once a later critique finds it gone."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -261,6 +261,20 @@ fn found_schema(lang: Lang, subtask: bool) -> Value {
             "The subtask whose result it is about; leave it out when you cannot tell"
         ) });
     }
+    schema
+}
+
+/// `schema` of something a critique wants fixed, with who fixes it and whose work follows.
+fn with_fixing(mut schema: Value, lang: Lang) -> Value {
+    let t = |zh, en| lang.pick(zh, en);
+    schema["properties"]["fix_by"] = json!({ "type": "string", "description": t(
+        "由哪个子任务的执行者改；不填就是问题所在的子任务。几处小改动（文字、数字、口径）写同一个最合适的，由他一次改完",
+        "The subtask whose assignee fixes it; left out, the one it is about. Give several small changes (wording, figures, terms) to the same, most suitable one, who makes them all in one go"
+    ) });
+    schema["properties"]["affects"] = json!({ "type": "array", "items": { "type": "string" }, "description": t(
+        "改了它，哪些别的子任务的成果确实要跟着改；它们等改完再开始。没有就不填",
+        "Other subtasks whose results really have to change once this is fixed; they start after the fix. Leave it out when there are none"
+    ) });
     schema
 }
 
@@ -441,8 +455,8 @@ impl MemberTool {
                             "A short paragraph: what is done, and what whoever goes on from it needs to know (interfaces, key decisions, caveats). The lead and the downstream subtasks read exactly this"
                         ) },
                         "unresolved": { "type": "array", "items": found_schema(lang, false), "description": t(
-                            "没做到或没核实的，一条写一个，原样进这个任务的问题清单；没有就不填",
-                            "What you did not do or could not check, one each; they go on the run's list of issues as you word them. Leave it out when there are none"
+                            "已知缺口：没做到、没核实、查不到或估算的，一条写一个，原样告诉用户；默认不会因此返工。没有就不填",
+                            "Known gaps: what you did not do, could not check or find, or estimated, one each; the user is told as you word them, and by itself none sends the subtask back. Leave it out when there are none"
                         ) },
                         "unchanged": { "type": "array", "items": { "type": "string" }, "description": t(
                             "发回来让你改的问题里没有改的，写编号，理由写在 summary 里；没有就不填",
@@ -522,14 +536,14 @@ impl CriticTool {
         json!({
             "name": self.as_str(),
             "description": t(
-                "交这一轮的结论，检查完一定要交一次。没有发现问题时 found 交空数组。Janus 当场核对：问题没有依据、之前没解决的问题没有逐条说明时不收下，返回全部要补的，补好再交。同一轮里再交会替换上一份。",
-                "Hand in this round's conclusion; always do so once you are done checking. When you found nothing, found is an empty array. Janus checks it at once: an issue without a basis, or an earlier unresolved issue you did not answer for, comes back with everything that is missing for you to complete and hand in again. Handing in again in the same turn replaces the earlier one."
+                "交这一轮的结论，检查完一定要交一次。没有发现问题时 found 交空数组。Janus 只把你写在 found、gaps 里的和 earlier 里还在的发回去改，不会自己加。Janus 当场核对：问题没有依据、之前没解决的问题没有逐条说明、有已知缺口却没交 gaps 时不收下，返回全部要补的，补好再交。同一轮里再交会替换上一份。",
+                "Hand in this round's conclusion; always do so once you are done checking. When you found nothing, found is an empty array. Janus sends back to be fixed only what you put in found and gaps and what earlier says is still there, and adds nothing of its own. It checks the conclusion at once: an issue without a basis, an earlier unresolved issue you did not answer for, or known gaps without a gaps argument come back with everything that is missing for you to complete and hand in again. Handing in again in the same turn replaces the earlier one."
             ),
             "inputSchema": {
                 "type": "object",
                 "required": ["found", "earlier"],
                 "properties": {
-                    "found": { "type": "array", "items": found_schema(lang, true), "description": t(
+                    "found": { "type": "array", "items": with_fixing(found_schema(lang, true), lang), "description": t(
                         "新发现的问题，一条写一个；之前的问题还在时写在 earlier 里，不在这里再写一遍",
                         "Issues new this round, one each; an earlier one still there goes in earlier, not here again"
                     ) },
@@ -546,7 +560,21 @@ impl CriticTool {
                                 "Whether it is still there: true when you checked again and it is; false when it is gone or never held"
                             ) }
                         }
-                    } }
+                    } },
+                    "gaps": { "type": "array", "description": t(
+                        "提示里列出要你判断的已知缺口中，要补上的那几个；没列出的照原样告诉用户，不返工。都不用补就交空数组；提示里没有缺口时不填",
+                        "Of the known gaps your prompt asks you to judge, those that have to be closed; the user is told of the others as they are and nothing is redone for them. An empty array when none has to be; leave it out when your prompt lists no gaps"
+                    ), "items": with_fixing(json!({
+                        "type": "object",
+                        "required": ["issue", "how"],
+                        "properties": {
+                            "issue": { "type": "string", "description": t("缺口的编号", "The gap's id") },
+                            "how": { "type": "string", "description": t(
+                                "怎样算改好：补上什么，从哪里能得到",
+                                "When it counts as closed: what to add, and where it can be had"
+                            ) }
+                        }
+                    }), lang) }
                 }
             },
             "annotations": act_hints()

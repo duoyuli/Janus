@@ -79,9 +79,11 @@ impl SubtaskStatus {
         }
         matches!(
             (self, to),
-            (Pending, Running | Blocked | Cancelled | SkippedByDecision)
+            // Sent back with issues and none is left to fix by the time it would start: it keeps its
+            // result.
+            (Pending, Running | Blocked | Succeeded | Cancelled | SkippedByDecision)
                 | (Running, Pending | Succeeded | Failed | Cancelled | SkippedByDecision)
-                | (Blocked, Pending | Cancelled | SkippedByDecision)
+                | (Blocked, Pending | Succeeded | Cancelled | SkippedByDecision)
                 // The lead's retry (subtask.reopened) reopens failed and cancelled subtasks, and a
                 // finished one goes back for rework, on its word or for the issues found in it.
                 | (Succeeded, Pending)
@@ -193,7 +195,7 @@ mod tests {
         assert!(!SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Running));
         assert!(!SubtaskStatus::Succeeded.can_transition_to(SubtaskStatus::Failed));
         assert!(!SubtaskStatus::Failed.can_transition_to(SubtaskStatus::Succeeded), "only another attempt does it");
-        assert!(!SubtaskStatus::Pending.can_transition_to(SubtaskStatus::Succeeded));
+        assert!(SubtaskStatus::Pending.can_transition_to(SubtaskStatus::Succeeded), "nothing is left to redo");
         assert!(!SubtaskStatus::Blocked.terminal());
         assert!(SubtaskStatus::Failed.terminal());
         assert!(SubtaskStatus::Failed.failed_dependency());

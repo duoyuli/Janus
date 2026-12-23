@@ -1,7 +1,7 @@
 """Having someone find fault with the work before it is delivered (docs/domains/20261031-run_lifecycle.md#critique):
 what they find goes back to whoever did it and is checked once more, and what the lead leaves as it is
 stays on the delivery; what the second round, the last one, finds is fixed once more and delivered as
-nobody confirmed it; and a critique starts ahead of the queue within a run's concurrency cap."""
+nobody confirmed it; what whoever did the work says is missing goes back only when a critique asks for it; and a critique starts ahead of the queue within a run's concurrency cap."""
 
 import os
 
@@ -128,6 +128,47 @@ def critique_last(ctx, c):
            and {t: [(i["id"], i["pill"], i["detail"]) for i in e] for t, e in r["issues"].items()} == issues
            and r["review"]["unresolved"] == view["review"]["unresolved"],
            "子任务、问题和交付卡片和服务端一致", pages=("talk", "subtask:T1", "subtask:C2"))
+
+
+@scenario("critique-gaps")
+def critique_gaps(ctx, c):
+    """自己写明的缺口：交结果时说没查到的不触发返工，挑错的人点名要补的那一处才发回去，写着怎样算改好，用到它的下游跟着改，别的子任务不重开；改完又写明的缺口不再发回；剩下的在交付卡片和 Janus 列的页面上写成已知缺口，不算没解决，结果照常合并"""
+    t = ctx.team("critique-gaps", members=("m1", "m2", "m3"), script={
+        "T1": ["gaps:2,cost.md"], "T2": ["gaps:2,price.md"], "T3": ["gaps:1,sum.md"], "C1": ["close:I1>T3"]})
+    m = t.member
+    run = t.run("研究一家公司的股票")
+    # T1 first, so that its gaps are I1 and I2.
+    run.orchestrate(subtask("T1", m("m1")), subtask("T2", m("m2"), deps=["T1"]), subtask("T3", m("m3"), deps=["T1", "T2"]))
+    run.read_board(lambda b: "[完成] T3" in b)
+    delivered = run.finish("## 结论\n研究完了")["data"]
+    required = [e["data"] for e in run.has("issue.required")]
+    c([(x["id"], x["critique"]) for x in required] == [("I1", "C1")], f"五处缺口里挑错的人只点名 I1（{required}）")
+    sent = [e["data"]["subtasks"] for e in run.has("issue.sent_back")]
+    ran = {x: len(run.has("attempt.started", subtask=x)) for x in ("T1", "T2", "T3")}
+    c(len(sent) == 1 and sent[0][0] == {"subtask": "T1", "issues": ["I1"]} and ran == {"T1": 2, "T2": 1, "T3": 2},
+      f"只有 T1 和用到它的 T3 又做了一次，T2 没有重开（{sent}，{ran}）")
+    again = run.has("attempt.started", subtask="T1")[-1]["data"]["prompt"]
+    c(required[0]["how"] in again and "I2" not in again, "发回 T1 的只有 I1，写着怎样算改好")
+    c([e["data"]["id"] for e in run.has("issue.resolved")] == ["I1"] and len(run.has("critique.opened")) == 2,
+      "第二轮确认 I1 补上了，返工时又写明的缺口没有再发回去")
+    left = delivered["issues"]
+    c(left and all(i["kind"] == "gap" and "required" not in i for i in left) and "I1" not in [i["id"] for i in left],
+      f"其余的都作为已知缺口列在交付里（{[i['id'] for i in left]}）")
+    c(delivered["merge"]["state"] == "merged" and os.path.exists(f"{t.repo}/cost.md"), f"已知缺口不挡合并（{delivered['merge']}）")
+
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
+    page = view["page"]["issuesPage"]
+    issues = {t: [(i["id"], i["pill"]["text"], i["detail"]) for i in e["issues"]] for t, e in view["page"]["subtasks"].items() if e.get("issues")}
+    c(view["capsule"]["text"] == "已交付" and view["review"]["unresolved"] == f"{len(left)} 个已知缺口",
+      f"服务端：照常「已交付」，卡片写有几个已知缺口（{view['capsule']}，{view['review']['unresolved']}）")
+    c([x[:2] for x in issues["T1"]][:2] == [("I1", "已解决"), ("I2", "已知缺口")], f"服务端：T1 的页上分得开补上的和已知缺口（{issues['T1']}）")
+    _, html = page_html(ctx, run.id, page)
+    c("已知缺口" in html and "没解决的问题" not in html and all(i["what"] in html and i["basis"] in html for i in left),
+      "列出来的页面标题是「已知缺口」，每一处都是原文和依据")
+    ctx.ui(c, run.id, lambda r, s: r["capsule"] == "已交付" and r["capsuleTone"] != "amber"
+           and {t: [(i["id"], i["pill"], i["detail"]) for i in e] for t, e in r["issues"].items()} == issues
+           and r["review"]["unresolved"] == view["review"]["unresolved"] and r["review"]["issuesPage"]["artifact"] == page["artifact"],
+           "已知缺口和交付卡片和服务端一致，不变橙色", pages=("talk", "subtask:T1"))
 
 
 @scenario("critique-first", own=True)

@@ -298,6 +298,12 @@ impl Subtask {
         }
     }
 
+    /// Sent back and not started: nothing is left to do, so it stands as it was.
+    pub fn keep_result(&mut self) {
+        self.reopen = None;
+        self.set_phase(SubtaskPhase::Succeeded { seq: None });
+    }
+
     /// Its `subtask.succeeded` was stored at `seq`: the current success, and where it last succeeded.
     pub fn success_recorded(&mut self, seq: i64) {
         if let SubtaskPhase::Succeeded { seq: at @ None } = &mut self.phase {
@@ -957,7 +963,14 @@ impl Holder for Run {
             return false;
         }
         let st = self.hub.st.lock().unwrap();
-        self.going_on(&st) || st.subtasks.iter().any(|t| t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor))
+        // A critique's end is never pushed.
+        let unheard =
+            |t: &Subtask| t.def.critique.is_none() && t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor);
+        self.going_on(&st) || st.subtasks.iter().any(unheard)
+    }
+
+    fn work_open(&self) -> bool {
+        self.going_on(&self.hub.st.lock().unwrap())
     }
 
     fn operates_mac(&self) -> bool {

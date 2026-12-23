@@ -261,8 +261,8 @@ impl Runs {
     /// worked on since the result was last brought back (or since the run started), as the board
     /// has them now, by the rule that colours a delivery (`Unfinished`). So a later turn that only
     /// answers a question does not bring back what an earlier delivery held, and work the lead
-    /// redid, or cancelled saying why, no longer holds it; nor does it while an issue is open. `None` when nothing is left unfinished
-    /// or there is nothing new to bring.
+    /// redid, or cancelled saying why, no longer holds it; an open issue does, a known gap does not.
+    /// `None` when nothing is left unfinished or there is nothing new to bring.
     fn unfinished_to_bring(&self, run: &Run, w: &WorktreeOf) -> Option<String> {
         let run_id = run.hub.id.as_str();
         let last = janus_base::config::logged(

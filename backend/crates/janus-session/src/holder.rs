@@ -57,6 +57,9 @@ pub trait Holder {
     /// board): its quiet is not a sign the goal is done.
     fn waits_for_board(&self) -> bool;
 
+    /// Work its main session's agent handed out goes on by itself (a goal's subtasks and critiques).
+    fn work_open(&self) -> bool;
+
     /// The person hands back the session `ctx` speaks for: what its agent has not heard of and
     /// nobody else would tell it, a message put on record as one Janus sends it. A goal's lead
     /// hears what came to its board once its goal ended, when it no longer reads it by itself.
@@ -128,6 +131,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).waits_for_board()
     }
 
+    fn work_open(&self) -> bool {
+        (**self).work_open()
+    }
+
     fn missed_while_held(&self, ctx: &Ctx<'_>) -> Option<Msg> {
         (**self).missed_while_held(ctx)
     }
@@ -182,6 +189,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn waits_for_board(&self) -> bool {
         (**self).waits_for_board()
+    }
+
+    fn work_open(&self) -> bool {
+        (**self).work_open()
     }
 
     fn missed_while_held(&self, ctx: &Ctx<'_>) -> Option<Msg> {

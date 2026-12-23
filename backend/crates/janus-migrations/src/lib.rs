@@ -909,6 +909,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "数字员工不再有自己的颜色和头像上的字（color、initials）：员工、历史版本、任务和对话的成员快照、对话里提议过的数字员工都去掉这两项，颜色改为从头像得出",
         steps: &[Step::Custom(steps::employees::employees_have_no_color_or_initials)],
     },
+    Migration {
+        version: 146,
+        name: "任务的问题清单分成错误和已知缺口（kind：fault、gap）：还没交付的这一轮里，做的人自己写明的算已知缺口，不再自动返工；其余的，以及已经交付过的，都算错误，显示不变",
+        steps: &[Step::Custom(steps::issues::issues_have_a_kind)],
+    },
 ];
 
 /// The data version this build reads and writes.

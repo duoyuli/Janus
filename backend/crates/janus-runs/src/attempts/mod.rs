@@ -32,6 +32,7 @@ use janus_model::run::critique::Critique;
 use janus_model::run::event_data::AfterAttempt;
 use janus_model::run::event_data::FailReason;
 use janus_model::run::event_data::OutputKind;
+use janus_model::run::issues::IssueKind;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
@@ -582,9 +583,9 @@ impl Runs {
         // One sent back with issues is to fix those; one the lead sends back, whatever its work
         // still has.
         let issues = match &reopen {
-            Some(Reopen::Issues { ids }) => run.issue_text(ids),
+            Some(Reopen::Issues { ids }) => run.issues_for(id, ids),
             Some(Reopen::Retry { .. } | Reopen::Given { .. }) => {
-                let left: Vec<String> = run.critiques.lock().unwrap().to_fix(Some(id)).map(|i| i.id.clone()).collect();
+                let left: Vec<String> = run.critiques.lock().unwrap().left_to(id).map(|i| i.id.clone()).collect();
                 run.issue_text(&left)
             }
             None => String::new(),
@@ -933,8 +934,12 @@ impl Runs {
             self.late_success(run, id, n, attempt_id);
             return;
         }
-        let issues: Vec<String> =
-            result.unresolved.iter().map(|f| self.raise_issue(run, Actor::of(ctx.member), f, None)).collect();
+        let issues: Vec<String> = result
+            .unresolved
+            .iter()
+            .filter(|f| run.critiques.lock().unwrap().issues.same(f).is_none())
+            .map(|f| self.raise_issue(run, Actor::of(ctx.member), f, IssueKind::Gap, None))
+            .collect();
         // The conclusion carries the result, so the app, the board and a resumed run read it from
         // this one event.
         let mut succeeded_data = json!({

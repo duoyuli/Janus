@@ -11,7 +11,7 @@
   - 和服务端对照：同值的枚举逐项对照 `backend/src` 里的定义（Run 和 Agent 的状态、消息的去向、用户操作），请求卡片的回答按服务端的 `reply` 填（`WireTests`）；每个请求都带应用的语言（`APITests`）；两种语言的资源都保留插值，切换语言并记住，预编译的正则和字符串方法的结果一致（`FormatTests`）。
   - 会话和输入：服务端排好的会话行加上用户的展开收起，会话旁边的计划、控制项、用量、待发送和请求，输入框建议的按键，diff、文档清单和实时预览，打开的会话先建最新的行、填满视图就停（`ServedSessionTests`）；输入法组字时状态更新不吞字、↩ 先确认组字，发送键决定哪种按法发送并被记住（`ComposerTests`）；图片类型按内容判断、大图缩小、粘贴只取图片、只有图片的剪贴板仍能 ⌘V（`AttachTests`）；Markdown 文档和表格的解析与排版（`MarkdownDocTests`、`MarkdownTableTests`）；现在按不了的按钮和开关在两种外观下画出来，字和底的对比度不低于 3:1（`DisabledControlTests`）；窗口、详情栏、设置面板、每种 sheet 和弹出层在零宽下的最小尺寸由根给出、不被按内容定高的文字撑高，页面在给它的栏里换行（`PageLayoutTests`）。
   - 界面：用量卡片在浅色与深色下的绘制，会话只在停在底部时跟随新内容（`SessionFollow`，`SessionViewTests`）；会话页的时间线、说话的人怎样署名、面板的开关和它读哪个会话、拉人后页面变成任务（`SessionPageTests`）；在真实窗口中用触控板手势往上翻后新回复不移动视图、回到底部后继续跟随、打开时停在最新处（`SessionScrollTests`）；交付卡片的收起和展开、交付行读服务端的数字和标记（`DeliveryTests`）；返回和前进（`NavigationTests`）。
-  - 应用更新（`UpdaterTests`）：版本号比较、测试版排在同一个版本号之前、两个渠道选哪个版本，只下载变化的部分，新版本必须是签名有效的同版本代码（用 `codesign` 现场签一个最小应用包），替换脚本移入新版本失败时旧应用完整放回原处，新的下载前清掉之前更新留下的版本（留着手动退回用的那份不动），自动更新默认开着，下载好的版本要连续几次检查都没有在做的事才换上（中间有一次忙就重新数）。
+  - 应用更新（`UpdaterTests`）：版本号比较、测试版排在同一个版本号之前、哪个版本属于哪个渠道，只下载变化的部分，新版本必须是签名有效的同版本代码（用 `codesign` 现场签一个最小应用包），替换脚本移入新版本失败时旧应用完整放回原处，新的下载前清掉之前更新留下的版本（留着手动退回用的那份不动），自动更新默认开着，下载好的版本要连续几次检查都没有在做的事才换上（中间有一次忙就重新数）。从检查到换上的整个过程（`UpdateFlowTests`）：替身的 GitHub 在进程内应答，下载和校验是真的，换上只记下来；核对每种状态说什么、能做什么，坏了的下载不装、能重试，有事在做时先确认，更新内容取哪种语言、旧格式的发布说明怎样显示；两个渠道各自只看到自己的版本，没有 RC 不算出错，从测试版换回稳定版不降级，换渠道时下载好的和正在下载的都丢掉，之前留在磁盘上的包不会被装上。
 
   只装命令行工具时，`@Test` 宏插件在 `usr/lib/swift/host/plugins/testing` 下、不会自动加载，`just test-mac` 检测到这种情况会加上 `-plugin-path`；CI 的 macOS 运行环境自带 Xcode，直接运行 `swift test`。
 - `JanusSourceTests` 把 `frontend/macos/Sources` 当文本读，核对编译器管不到的约定。它不依赖应用的任何模块，改应用的代码不用重链它：
@@ -43,7 +43,7 @@
 - **按 key 或 id 找对象，不按位置。** 并行的场景共用一个服务，收件箱和列表的顺序会变。
 - **等到生效才算执行完。** 例如 `close-sheet` 等到窗口上没有表单：一个窗口同时只显示一个表单，上一个还没关完就打开下一个，下一个不会出现。
 - **页面的写法只有一种。** `open` 的参数、`state` 的 `screen` 和 `history` 用同一种写法（`inbox`、`start:loose`、`project:<id>`、`run:<id>`、`solo:<id>`、`steward`……）；会话页右栏的 `page` 参数和 `state` 的 `panel` 也是同一种。
-- **不改用户的东西。** 剪贴板用私有的，外观只在应用内切换；打开浏览器、在 Finder 中显示、确认框（命令 `answer` 定好怎么答）、发通知、登录项和更新都经[驱动的接缝](#seams)换成能核对的做法。应用不检查、不下载更新，也不访问 GitHub。设置 `JANUS_DEFAULTS_SUITE` 时，本地设置（收件箱的推迟、外观、语言、显示档位）写进以它命名的独立存储。
+- **不改用户的东西。** 剪贴板用私有的，外观只在应用内切换；打开浏览器、在 Finder 中显示、确认框（命令 `answer` 定好怎么答）、发通知、登录项和更新都经[驱动的接缝](#seams)换成能核对的做法。应用不访问 GitHub，默认没有更新；场景经 `JANUS_E2E_UPDATES` 给出替身的应用和发布源（`frontend/macos/e2e/releases.py`）时，检查、下载和校验照真的做，换上那一步只记进 `state` 的 `update.installed`。设置 `JANUS_DEFAULTS_SUITE` 时，本地设置（收件箱的推迟、外观、语言、显示档位）写进以它命名的独立存储。
 
 执行的节奏：下一行是 `shot` 时先等 0.9 秒让页面画完，其余各行之间等 0.2 秒，`state` 写完不再等。
 
@@ -60,7 +60,7 @@
 
 端到端驱动（模块 `JanusDriver`，`Snapshots`）只在设置了 `JANUS_SNAPSHOT_DIR` 时由组合根（可执行目标 `Janus` 的 `AppDelegate`）建出来。只有组合根链接这个模块，产品模块都不依赖它，所以产品代码提不到驱动，也不按「是不是在测试」分支；`ModuleTests` 的 `onlyTheCompositionRootLinksTheDriver` 守住这一点。驱动经三个接缝接进应用，组合根把它们和应用的服务（更新、通知、开机时打开、发送键、头像）一起装进 `AppServices`，交给每个 store，演示的 store 也用同一份。文档窗口和审阅窗口（`SideWindows`）也由 `AppServices` 持有，驱动从这里读最新的审阅窗口（`review`）。三个接缝是：
 
-- `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、用别的应用打开文件、在 Finder 中显示、跟着登录页走、写剪贴板、读屏播报、问用户一句（删除项目前的确认框）、把应用提到前面、发系统通知、注册登录项、检查和安装更新。视图经环境值 `\.copy`、`\.openURL`、`\.openWithApp` 和 `\.reveal` 做这些事，`appEnvironment` 把它们接到 `SystemEffects`；store 直接用 `services.effects`。除了 `SystemEffects` 和系统权限自己打开系统设置的那几处，应用里不直接调用 `NSWorkspace` 打开或显示文件，`UITests` 的 `openingGoesThroughTheEffects` 守住这一点。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接和文件记下不打开（`state` 的 `opened`，从应用启动起的全部链接），在 Finder 中显示的记下不显示（`revealed`），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），不访问 GitHub（`Updater.enabled`），窗口不打扰人时也不把应用提到前面。
+- `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、用别的应用打开文件、在 Finder 中显示、跟着登录页走、写剪贴板、读屏播报、问用户一句（删除项目前的确认框）、把应用提到前面、发系统通知、注册登录项、检查和安装更新。视图经环境值 `\.copy`、`\.openURL`、`\.openWithApp` 和 `\.reveal` 做这些事，`appEnvironment` 把它们接到 `SystemEffects`；store 直接用 `services.effects`。除了 `SystemEffects` 和系统权限自己打开系统设置的那几处，应用里不直接调用 `NSWorkspace` 打开或显示文件，`UITests` 的 `openingGoesThroughTheEffects` 守住这一点。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接和文件记下不打开（`state` 的 `opened`，从应用启动起的全部链接），在 Finder 中显示的记下不显示（`revealed`），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），没有更新源（`UpdatingApp.releases` 为空，不访问 GitHub），场景给了 `JANUS_E2E_UPDATES` 时用它写的替身，换上新版本只记下来（`update.installed`），窗口不打扰人时也不把应用提到前面。
 - `Probes`（`JanusDesign/Probes.swift`）：视图量出来、store 里读不到的东西，包括会话行和滚动位置、主窗口侧栏和页面的位置、屏幕上能点的按钮和点它执行的动作。它放在每个窗口的环境里（`appEnvironment`，主窗口、文档窗口和审阅窗口各设一次）。安装版没有，视图不多做任何事；驱动的 `DriverProbes` 记下来给 `state`（`conversation`、`mainLayout`、`clickable`）和 `click` 用。
 - `ResponseTap`（`JanusWire/API.swift`）：服务端每个 GET 的回答多交给一处。安装版没有；驱动的 `TourRecorder` 在 `just tour` 录演示时记下回答（`tour-mark`、`tour-seal`、`tour-save`）。
 

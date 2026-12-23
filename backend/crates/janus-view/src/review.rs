@@ -68,7 +68,7 @@ pub struct Review {
     /// answered with (`RecordView::cards`).
     #[serde(skip)]
     pub decisions: Vec<String>,
-    /// How much is not resolved, in one line (`words`): which, and the person's say on each, is on the page
+    /// How much is not resolved, and how many known gaps there are, in one line (`words`): which, and the person's say on each, is on the page
     /// Janus publishes with the delivery (`Page::issues_page`). Empty when there is nothing.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub unresolved: String,
@@ -79,7 +79,7 @@ pub struct Review {
     pub critique_note: String,
     /// What the delivery left unfinished: the run card says so in amber and the inbox counts it.
     pub unfinished: Unfinished,
-    /// The issues still open, and the subtasks of its round without a result.
+    /// The issues still open, the known gaps among them, and the subtasks of its round without a result.
     #[serde(skip)]
     pub issues: Vec<Issue>,
     #[serde(skip)]
@@ -97,9 +97,14 @@ impl Review {
     }
 
     /// How many things it puts before the person besides the result: what to decide, and what is
-    /// not resolved.
+    /// not resolved. A known gap is told on the card and asks nothing.
     pub fn to_look_at(&self) -> usize {
-        self.decisions.len() + self.issues.len() + self.not_done.len()
+        self.decisions.len() + self.issues.len() - self.known_gaps() + self.not_done.len()
+    }
+
+    /// How many known gaps the delivery tells of.
+    pub fn known_gaps(&self) -> usize {
+        self.issues.iter().filter(|i| i.known_gap()).count()
     }
 }
 

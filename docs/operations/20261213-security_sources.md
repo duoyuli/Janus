@@ -116,7 +116,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 <a id="app_updates"></a>
 ## 应用更新的来源
 
-- 更新只来自 Info.plist 中 `JanusUpdateRepo` 指定的 GitHub 仓库的发布（只有 CI 带版本号打包的发布写入它，本地打包不写，不会更新自己）：稳定版渠道取 GitHub 的最新 Release，测试版渠道取最近 20 个发布中版本最新的（含预发布），见[发布渠道](20261101-ci_release.md#channels)。通过 HTTPS 下载，每个部分都核对 `update.json` 中的 SHA-256。
+- 更新只来自 Info.plist 中 `JanusUpdateRepo` 指定的 GitHub 仓库的发布（只有 CI 带版本号打包的发布写入它，本地打包不写，不会更新自己）：稳定版渠道取 GitHub 的最新 Release，测试版渠道取最新的预发布，两个渠道互不更新，见[发布渠道](20261101-ci_release.md#channels)。通过 HTTPS 下载，每个部分都核对 `update.json` 中的 SHA-256。
 - 当前应用用固定证书签名时，新版本必须满足当前应用的指定要求（同一个 bundle ID、同一张证书），否则拒绝安装。这挡住了被篡改的 Release 附件；能签出被接受的更新的只有持有签名证书的人，证书的 `.p12` 和 Actions secrets 要妥善保管。
 - 发布用固定证书签名，私钥只在生成它的机器的 `~/.config/janus/signing/` 和仓库的 Actions secrets 中，不在 Janus home。当前应用是 ad-hoc 签名（2026.11.18.5 之前的发布）时没有签名者可以要求，只依靠 HTTPS 和 SHA-256，信任程度与手动下载 DMG 相同；更新到固定证书签名的版本之后，只接受同一张证书签名的版本。
 - 替换脚本只移动应用包、打开新应用，不使用管理员权限；应用所在目录不可写时放弃更新。

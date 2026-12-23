@@ -114,6 +114,7 @@ impl Runs {
                 return Err(Cancelled.into());
             }
             self.critique_subtasks(run);
+            self.call_off_moot_rework(run);
             let cap = self.cfg.attempt_slots();
             let now = std::time::Instant::now();
             let deciding = run.delivering.lock().unwrap();
@@ -123,12 +124,14 @@ impl Runs {
                     st.subtasks.iter().filter(|t| which(t)).map(|t| t.def.id.clone()).collect()
                 };
                 // What depends on a subtask waits for its critique too, when the lead asked for one.
-                let ready = {
+                let (ready, waits_on) = {
                     let critiques = run.critiques.lock().unwrap();
-                    ids(&|t| t.ready_for_others(&critiques))
+                    let waits_on: HashMap<String, Vec<String>> =
+                        st.subtasks.iter().map(|t| (t.def.id.clone(), critiques.waits_on(&t.def))).collect();
+                    (ids(&|t| t.ready_for_others(&critiques)), waits_on)
                 };
                 let failed = ids(&|t| t.status().failed_dependency());
-                let failed_dep = |t: &Subtask| t.def.deps.iter().find(|d| failed.contains(*d)).cloned();
+                let failed_dep = |t: &Subtask| waits_on[&t.def.id].iter().find(|d| failed.contains(*d)).cloned();
                 let mut blocked = vec![];
                 let mut unblocked = vec![];
                 for t in st.subtasks.iter_mut().filter(|t| t.status() == SubtaskStatus::Pending) {
@@ -176,7 +179,7 @@ impl Runs {
                         }
                         let t = &mut st.subtasks[i];
                         // An automatic retry waits for its moment; the member is free meanwhile.
-                        if t.def.deps.iter().all(|d| ready.contains(d))
+                        if waits_on[&t.def.id].iter().all(|d| ready.contains(d))
                             && !busy.contains(&t.member)
                             && !stopped.contains(&t.member)
                             && t.due(now)

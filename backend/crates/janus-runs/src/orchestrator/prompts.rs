@@ -165,8 +165,8 @@ pub fn reopen_section(reopen: &Reopen, issues: &str, lang: Lang) -> String {
     if !issues.is_empty() {
         p.push_str(&tr!(
             lang,
-            "\n\n检查出来、还没解决的问题：\n{issues}\n逐条改好。不同意的、和任务范围冲突的不要硬改，交结果时把编号写进 unchanged，在那段话里写明为什么，或请负责人决定。它们已经在问题清单里，没改的不用再写进 unresolved。",
-            "\n\nIssues found in this work and not resolved yet:\n{issues}\nFix each of them. Do not force a change for one you disagree with, or one that conflicts with the subtask's scope: put its id in unchanged when you hand in and say why in the summary, or ask the lead to decide. They are on the list already: do not repeat one you left in unresolved."
+            "\n\n要改的问题：\n{issues}\n只改这些，别的不动。不同意的、和任务范围冲突的不要硬改，交结果时把编号写进 unchanged，在那段话里写明为什么，或请负责人决定。它们和你之前写明的缺口都已经在清单里，unresolved 只写新出现的。",
+            "\n\nIssues to fix:\n{issues}\nFix these and leave the rest as it is. Do not force a change for one you disagree with, or one that conflicts with the subtask's scope: put its id in unchanged when you hand in and say why in the summary, or ask the lead to decide. They, and the gaps you reported before, are on the list already: put only new ones in unresolved."
         ));
     }
     if let Reopen::Given { .. } = reopen {
@@ -203,8 +203,8 @@ pub fn continued_prompt(
         ),
         Reopen::Issues { .. } => tr!(
             lang,
-            "子任务 {id} 的成果检查出了问题，请在原来的会话中接着改（第 {n} 次尝试），之前的上下文和读过的文件都还在。",
-            "Issues were found in the work of subtask {id}. Go on in your original session and fix them (attempt {n}); the earlier context and the files you read are still here."
+            "子任务 {id} 有要改的问题，请在原来的会话中接着改（第 {n} 次尝试），之前的上下文和读过的文件都还在。",
+            "Subtask {id} comes back to you with issues to fix. Go on in your original session and fix them (attempt {n}); the earlier context and the files you read are still here."
         ),
     };
     p.push_str(&reopen_section(reopen, issues, lang));
@@ -240,7 +240,7 @@ pub fn collaborator_rules(lang: Lang) -> String {
 
 需要决定时：遇到超出你权限的决定，向负责人提问，然后结束这一轮；回答会作为下一条消息送来。
 
-完成时：交结果，然后结束这一轮，子任务才算交了。别人看的是成果本身，之后可能有没做过它的人来挑错，挑出的问题会发回给你改。没做到或没核实的如实写出来，不影响子任务完成；验收标准本身不合理或在这里做不到时，向负责人提问请它修改。",
+完成时：交结果，然后结束这一轮，子任务才算交了。别人看的是成果本身，之后可能有没做过它的人来挑错，要你改的会发回给你。没做到、没核实、查不到和估算的如实写出来，会原样告诉用户，不影响子任务完成；验收标准本身不合理或在这里做不到时，向负责人提问请它修改。",
         "You are a collaborator on the Janus team: do the subtask the lead gives you.
 
 How you work:
@@ -249,7 +249,7 @@ How you work:
 
 When you need a decision: If a decision is beyond your authority, ask the lead and end your turn; the answer comes as your next message.
 
-When you finish: Hand in your result, then end your turn: that hands the subtask in. Others look at the work itself; someone who did none of it may find fault with it later, and what they find comes back to you to fix. Say plainly what you did not do or could not check; the subtask still counts as done. If an acceptance criterion is unreasonable or cannot be met here, ask the lead to revise it.",
+When you finish: Hand in your result, then end your turn: that hands the subtask in. Others look at the work itself; someone who did none of it may find fault with it later, and what needs fixing comes back to you. Say plainly what you did not do, could not check or find, or estimated: the user is told as you word it, and the subtask still counts as done. If an acceptance criterion is unreasonable or cannot be met here, ask the lead to revise it.",
     )
     .to_string()
 }

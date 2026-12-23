@@ -15,7 +15,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::run::event_data::BoardPostKind;
-use janus_model::run::issues::Found;
+use janus_model::run::issues::{Found, ToClose};
 use janus_model::run::subtasks::SubtaskDef;
 use serde_json::Value;
 use serde_json::json;
@@ -59,6 +59,8 @@ impl HandedIn {
 pub struct Report {
     pub found: Vec<Found>,
     pub gone: Vec<String>,
+    /// The known gaps that are to be closed.
+    pub close: Vec<ToClose>,
 }
 
 impl Handed {
@@ -138,12 +140,12 @@ impl Runs {
         let unchanged = texts(&args["unchanged"]);
         {
             let critiques = run.critiques.lock().unwrap();
-            let unknown = unchanged.iter().filter(|id| !critiques.open_in(Some(subtask)).any(|i| i.id == **id));
+            let unknown = unchanged.iter().filter(|id| !critiques.answers_for(subtask, id));
             wrong.extend(unknown.map(|id| {
                 tr!(
                     lang,
-                    "unchanged 里的 {id} 不是这个子任务没解决的问题",
-                    "unchanged: {id} is not an open issue in this subtask's work"
+                    "unchanged 里的 {id} 不是要这个子任务改的问题",
+                    "unchanged: {id} is not an issue this subtask was to fix"
                 )
             }));
         }
@@ -181,8 +183,8 @@ impl Runs {
         {
             return Err(lang
                 .pick(
-                    "这一轮你已经交了结果，不能再提问。还要负责人决定的事写进结果的 unresolved，再用 janus.submit 交一次（替换这一份），负责人会看到。",
-                    "You already handed in a result this turn, so you cannot ask now. Put what still needs the lead's decision in the result's unresolved and hand it in again with janus.submit (it replaces this one); the lead will see it.",
+                    "这一轮你已经交了结果，不能再提问。还要负责人决定的事写进结果的 summary，再用 janus.submit 交一次（替换这一份），负责人会看到。",
+                    "You already handed in a result this turn, so you cannot ask now. Put what still needs the lead's decision in the result's summary and hand it in again with janus.submit (it replaces this one); the lead will see it.",
                 )
                 .into());
         }

@@ -5,7 +5,7 @@
 #                                          every Janus.app on the stable channel installs.
 #   rc      v<YYYY.MM.DD>[.<N>]-rc.<K>    on any branch (rc/<name> by convention); a prerelease, so
 #                                          only apps that follow the RC channel see it. Its version
-#                                          comes after the latest stable one (or nobody would get it),
+#                                          comes after the latest stable one (or an app coming from it gets none),
 #                                          and a candidate that changes data migrations is built on
 #                                          the latest main, so its migrations follow main's.
 #
@@ -41,7 +41,7 @@ if [[ "$tag" =~ ^v([0-9]+(\.[0-9]+)+)-rc\.[0-9]+$ ]]; then
   latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
   latest="${latest#v}"
   if [ -n "$latest" ] && ! newer "$base" "$latest"; then
-    echo "RC ${tag} 不比最新的稳定版 ${latest} 新，RC 渠道收不到它：用比 ${latest} 新的版本号。"
+    echo "RC ${tag} 不比最新的稳定版 ${latest} 新，从稳定版换到 RC 渠道的应用收不到它：用比 ${latest} 新的版本号。"
     exit 1
   fi
   if ! git diff --quiet origin/main..."$sha" -- backend/crates/janus-migrations/src; then

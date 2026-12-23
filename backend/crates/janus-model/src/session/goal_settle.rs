@@ -53,18 +53,39 @@ impl<'a> GoalState<'a> {
 /// How long a lead's session must be quiet, after its turn returned, before Janus asks.
 // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
 pub const SETTLE: Duration = Duration::from_secs(90);
-/// How many times Janus asks in one stretch of following.
+/// How many times in a row Janus asks a lead that gets nowhere in between.
 pub const ASKS: u8 = 3;
-/// The word a lead starts its reply with to confirm the goal is done.
+/// The word a lead confirms with that the goal is done: at the start of its reply, or on a line of
+/// its own.
 pub(crate) const DONE: &str = "GOAL_DONE";
 
+/// What Janus asks a lead whose turn is over.
 pub fn ask(lang: janus_base::lang::Lang) -> String {
+    let how = how_to_confirm(lang);
     janus_base::tr!(
         lang,
-        "[Janus] 你的这一轮已经结束，但目标仍然标记为进行中，会话也已经安静了一段时间。\n\
+        "[Janus] 你的这一轮已经结束，但目标仍然标记为进行中，会话也已经安静了一段时间。\n{how}",
+        "[Janus] Your turn has ended, but the goal is still marked active and the session has been quiet for a while.\n{how}"
+    )
+}
+
+/// What Janus asks a lead whose turn has not come back, while nothing is left at work on its board.
+pub fn nudge(lang: janus_base::lang::Lang) -> String {
+    let how = how_to_confirm(lang);
+    janus_base::tr!(
+        lang,
+        "[Janus] 你已经有一段时间没有动静，看板上也没有在做或等着做的子任务，目标仍然标记为进行中。\n{how}",
+        "[Janus] You have been quiet for a while, nothing on the board is at work or waiting to start, and the goal is still marked active.\n{how}"
+    )
+}
+
+fn how_to_confirm(lang: janus_base::lang::Lang) -> String {
+    janus_base::tr!(
+        lang,
+        "要核对就先核对完，再写下面的回复；写了 {DONE} 就结束这一轮，不再调用工具。\n\
          如果目标已经全部完成并且你核对过结果：上一条回复已经是交付报告时，只回复 {DONE}；否则第一行只写 {DONE}，接着按负责人说明里交付的格式写最终回复（它就是交付报告）。\n\
          如果还没有完成，说明还差什么，然后继续推进。",
-        "[Janus] Your turn has ended, but the goal is still marked active and the session has been quiet for a while.\n\
+        "Do any checking first, then write the reply below; once you have written {DONE}, end your turn and call no more tools.\n\
          If the goal is fully done and you have checked the result: when your last reply already is the delivery report, reply with {DONE} alone; otherwise write only {DONE} on the first line, then your final reply in the delivery format of your brief (it becomes the delivery report).\n\
          If it is not done yet, say what is missing, then carry on."
     )
@@ -75,11 +96,22 @@ pub fn carry_on(lang: janus_base::lang::Lang) -> String {
     janus_base::tr!(lang, "[Janus] 按目标继续推进，直到完成。", "[Janus] Carry on with the goal until it is done.")
 }
 
-/// The lead's reply to `ask`, when it confirms: the summary without the marker.
-pub fn confirmed(reply: &str) -> Option<String> {
-    let t = reply.trim_start();
-    let rest = t.strip_prefix(DONE)?;
-    Some(rest.trim().to_string())
+/// The report a lead gives when `said` confirms that its goal is done: what follows the marker, or,
+/// with nothing after it, what came before it in the same breath. Empty when it is the marker alone.
+pub fn confirmed(said: &str) -> Option<&str> {
+    let said = said.trim();
+    if let Some(rest) = said.strip_prefix(DONE) {
+        return Some(rest.trim());
+    }
+    let mut at = 0;
+    for line in said.split_inclusive('\n') {
+        if line.trim() == DONE {
+            let (before, after) = (said[..at].trim(), said[at + line.len()..].trim());
+            return Some(if after.is_empty() { before } else { after });
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// Whether a prompt to the lead is a `/goal` command, which starts a goal.
@@ -116,11 +148,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_reply_that_starts_with_the_marker_confirms() {
-        assert_eq!(confirmed("GOAL_DONE\n已完成：divide 已加上。").as_deref(), Some("已完成：divide 已加上。"));
-        assert_eq!(confirmed("  GOAL_DONE").as_deref(), Some(""));
+    fn a_marker_at_the_start_or_on_a_line_of_its_own_confirms() {
+        assert_eq!(confirmed("GOAL_DONE\n已完成：divide 已加上。"), Some("已完成：divide 已加上。"));
+        assert_eq!(confirmed("  GOAL_DONE"), Some(""));
+        assert_eq!(confirmed("我核对过了。\n\nGOAL_DONE\n\n## 结论\n加好了。"), Some("## 结论\n加好了。"));
+        assert_eq!(confirmed("## 结论\n加好了。\n\nGOAL_DONE\n"), Some("## 结论\n加好了。"));
         assert!(confirmed("还差测试没跑，GOAL_DONE 之后再说").is_none());
+        assert!(confirmed("还差测试没跑。\n做完再回 GOAL_DONE").is_none());
         assert!(confirmed("继续推进").is_none());
-        assert!(ask(janus_base::lang::Lang::Zh).contains(DONE) && ask(janus_base::lang::Lang::En).contains(DONE));
+        for lang in [janus_base::lang::Lang::Zh, janus_base::lang::Lang::En] {
+            assert!(ask(lang).contains(DONE) && nudge(lang).contains(DONE));
+        }
     }
 }

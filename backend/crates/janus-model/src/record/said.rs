@@ -10,6 +10,7 @@ use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::record::quota::{Moved, RanOut, Settled};
 use crate::record::status::{AfterRestart, RecordFailure};
+use crate::run::issues::IssueKind;
 use crate::session::goal_settle::GoalState;
 use crate::session::status::{Parked, StatusNote};
 use crate::session::withdrawal::Withdrawal;
@@ -136,7 +137,18 @@ pub fn said(e: &Event, l: Lang) -> String {
             .into(),
         EventKind::IssueRaised => {
             let (id, what, basis) = (text(&d["id"]), text(&d["what"]), text(&d["basis"]));
-            tr!(l, "{id}：{what}（依据：{basis}）", "{id}: {what} (basis: {basis})")
+            match d["kind"].as_str().and_then(IssueKind::parse) {
+                Some(IssueKind::Gap) => {
+                    tr!(l, "写明缺口 {id}：{what}（依据：{basis}）", "states gap {id}: {what} (basis: {basis})")
+                }
+                Some(IssueKind::Fault) | None => {
+                    tr!(l, "{id}：{what}（依据：{basis}）", "{id}: {what} (basis: {basis})")
+                }
+            }
+        }
+        EventKind::IssueRequired => {
+            let (id, how) = (text(&d["id"]), text(&d["how"]));
+            tr!(l, "{id} 要补上，怎样算改好：{how}", "{id} is to be closed; fixed when: {how}")
         }
         EventKind::IssueResolved => {
             let id = text(&d["id"]);
@@ -150,16 +162,33 @@ pub fn said(e: &Event, l: Lang) -> String {
             let mut to: Vec<String> = list(&d["subtasks"])
                 .iter()
                 .map(|s| {
-                    let (id, issues) = (text(&s["subtask"]), texts(&s["issues"]).join(l.list_sep()));
-                    tr!(l, "{issues} 发回 {id}", "{issues} to {id}")
+                    let (id, issues, follows) = (text(&s["subtask"]), texts(&s["issues"]), texts(&s["follows"]));
+                    let (own, after) = (issues.join(l.list_sep()), follows.join(l.list_sep()));
+                    match (own.is_empty(), after.is_empty()) {
+                        (_, true) => tr!(l, "{own} 发回 {id}", "{own} to {id}"),
+                        (true, _) => tr!(l, "{id} 等 {after} 改完再跟着改", "{id} follows once {after} is fixed"),
+                        (false, _) => tr!(
+                            l,
+                            "{own} 发回 {id}，它还要等 {after} 改完跟着改",
+                            "{own} to {id}, which also follows once {after} is fixed"
+                        ),
+                    }
                 })
                 .collect();
             let lead = texts(&d["lead"]).join(l.list_sep());
             if !lead.is_empty() {
                 to.push(tr!(l, "{lead} 交给负责人", "{lead} to the lead"));
             }
+            for x in list(&d["unsent"]) {
+                let (id, issue) = (text(&x["subtask"]), text(&x["issue"]));
+                to.push(tr!(
+                    l,
+                    "{id} 也要跟着 {issue} 改，没能一起发回，改好后提醒负责人安排",
+                    "{id} has to follow {issue} too and could not go back with it: the lead is reminded once it is fixed"
+                ));
+            }
             let (critique, to) = (text(&d["critique"]), to.join(l.pick("；", "; ")));
-            tr!(l, "{critique} 发现的问题发回去改：{to}", "What {critique} found goes back to be fixed: {to}")
+            tr!(l, "{critique} 要求改的发回去：{to}", "What {critique} wants fixed goes back: {to}")
         }
         EventKind::IssueReworked => {
             let ids = texts(&d["issues"]).join(l.list_sep());

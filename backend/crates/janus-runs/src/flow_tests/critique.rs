@@ -164,11 +164,14 @@ async fn a_critique_sees_the_work_and_the_record_never_what_its_makers_say() {
         assert!(!p.contains(never) && !layer.contains(never), "{never}: {p}");
     }
     assert!(layer.contains("只检查，不改"), "{layer}");
-    // What the executor said is not resolved is an issue like any other, and the round answers for it.
-    assert!(p.contains("还没解决的问题") && p.contains("- I1：空字符串边界还没测"), "{p}");
+    // What the executor says is missing is not wrong: the round judges whether it is to be closed, once.
+    let (_, gaps) = p.split_once("做的人自己写明的缺口").expect("the gaps apart");
+    assert!(gaps.contains("- I1：空字符串边界还没测") && !p.contains("还没解决的问题"), "{p}");
     // The next round is told what the last one found.
     let p = prompt(&evs, "C2", 1);
-    assert!(p.contains("还没解决的问题") && p.contains("- I2：C1 发现的第 1 个问题"), "{p}");
+    let (wrong, left) = p.split_once("之前看过、照原样留着的缺口").expect("not to be judged again");
+    assert!(wrong.contains("还没解决的问题") && wrong.contains("- I2：C1 发现的第 1 个问题"), "{p}");
+    assert!(left.contains("- I1：") && !p.contains("只把要补的写进 gaps"), "{p}");
     // The first looks for everything; the second checks that it is fixed and what fixing it changed.
     let first = prompt(&evs, "C1", 1);
     assert!(
@@ -407,7 +410,7 @@ async fn issues_go_back_to_whoever_did_the_work() {
     let told = lead_told(&h);
     assert_eq!(told.len(), 2, "its issue, then to write its report again: {told:?}");
     assert!(told[0].contains("C1 发现的第 2 个问题") && !told[0].contains("第 1 个问题"), "{}", told[0]);
-    assert!(told[0].contains("已经由 Janus 发回原来的执行者去改：T1（I1）"), "{}", told[0]);
+    assert!(told[0].contains("已经由 Janus 发回执行者去改：T1（改 I1）"), "{}", told[0]);
     let d = delivered(&evs);
     assert_eq!((open(&d), d["critique"]["rounds"].as_i64()), (vec![], Some(2)), "{d}");
     assert_eq!(merge_of(&d).0, "merged", "{d}");

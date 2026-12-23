@@ -112,7 +112,8 @@ pub(crate) fn subtask_outcomes(events: &[Event]) -> HashMap<String, SubtaskOutco
             }
             EventKind::SubtaskSucceeded => {
                 t.outcome = Some(true);
-                t.ended = Some(e.ts);
+                // Sent back and then kept as it was, it was done when it first was.
+                t.ended = t.ended.filter(|_| d["kept"] == true).or(Some(e.ts));
             }
             EventKind::SubtaskFailed => t.outcome = Some(false),
             // A retry starts the count again: what matters is how the subtask finally went.

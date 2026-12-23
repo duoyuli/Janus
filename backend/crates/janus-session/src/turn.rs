@@ -4,7 +4,7 @@
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
 use crate::*;
-use crate::{open::*, requests::*};
+use crate::{open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
 use janus_agents::kinds::GoalClear;
 use janus_base::lang::Lang;
@@ -38,13 +38,38 @@ struct Streaming<'t> {
     /// Goal mode: the prompt has returned but the agent's goal is still active, so the agent
     /// keeps working in further turns of its own; the session is followed until it settles.
     following: bool,
-    /// Following a goal that does not settle by itself: when the session last moved, how many
-    /// times Janus has asked the lead, and where the reply to the last ask starts in `out`.
+    /// A goal that does not settle by itself: when the session last moved, how many times Janus has
+    /// asked the lead since it last got anywhere (`moved_on`), and the last ask not answered yet.
     heard: tokio::time::Instant,
     asks: u8,
-    asked_at: Option<usize>,
+    asked: Option<Asked>,
+    /// Where what the agent has said since its last tool call, or since it was last spoken to,
+    /// starts in `out`.
+    said_from: usize,
+    /// Work on the holder's board was open when last looked at (`Holder::work_open`).
+    work_open: bool,
     /// The prompt out is a `/goal`.
     sets_goal: bool,
+}
+
+/// Janus asked the lead whether its goal is done.
+struct Asked {
+    /// Where its reply starts in `Streaming::out`.
+    from: usize,
+    at: tokio::time::Instant,
+}
+
+impl Streaming<'_> {
+    /// The lead got somewhere since Janus last asked: quiet again, it is asked anew.
+    fn moved_on(&mut self) {
+        self.asks = 0;
+        self.heard = tokio::time::Instant::now();
+    }
+
+    /// The lead confirms its goal in what it last said: the report it gives with it.
+    fn confirmed(&self) -> Option<&str> {
+        janus_model::session::goal_settle::confirmed(&self.out[self.said_from..])
+    }
 }
 
 /// What one wake-up of a streaming turn leads to.
@@ -107,7 +132,9 @@ impl Sessions {
             following: false,
             heard: tokio::time::Instant::now(),
             asks: 0,
-            asked_at: None,
+            asked: None,
+            said_from: 0,
+            work_open: false,
             sets_goal: janus_model::session::goal_settle::starts_goal(text),
         };
         // However the turn ends, the app drops what it previewed of it.
@@ -116,17 +143,14 @@ impl Sessions {
         let mut records = self.records_turn(h, ctx, sid);
         let out: Result<String> = async {
         loop {
+            let held = ctl.as_deref().is_some_and(Control::held_by_person);
+            let (look, quiet_goal) = self.look_at_goal(h, conn, ctx, held, &mut s);
+            let look = until(look);
             let steer = next_steer(&mut ctl);
             // Text the agent has said is shown once it stops talking for a moment, not only at its
             // next tool call: an agent may say what it is about to do, then write a long file for minutes.
             let unshown = s.out.len() > s.flushed || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
-            // A lead waiting for its board in its own way is quiet on purpose.
-            let settle_wait = s.following
-                && s.turn.tools.is_empty()
-                && s.asks < janus_model::session::goal_settle::ASKS
-                && !(ctx.subtask.is_none() && h.waits_for_board());
-            let settle = until(settle_wait.then_some(s.heard + self.cfg.goal_settle));
             let live_tick = until(crate::live::live_due(s.turn));
             let records_tick = until(records.due());
             let next = tokio::select! {
@@ -138,7 +162,10 @@ impl Sessions {
                     records.poll();
                     Next::Wait
                 }
-                _ = settle => self.ask_whether_goal_done(h, ctx, sid, &mut s),
+                _ = look => match quiet_goal {
+                    true => self.settle_goal(h, conn, ctx, sid, &mut s).await?,
+                    false => Next::Wait,
+                },
                 _ = quiet => {
                     self.flush_said(h, &mut s, ctx);
                     Next::Wait
@@ -149,6 +176,9 @@ impl Sessions {
                     // The attempt's sender only goes away when the run is cancelled.
                     let Some(cmd) = cmd else { return Err(Cancelled.into()) };
                     self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                    // What it says from here on answers this.
+                    s.said_from = s.out.len();
+                    s.moved_on();
                     self.steered_while_following(h, c, ctx, &mut s)
                 }
                 msg = session.rx.recv() => self.incoming(h, session, msg, ctx, &mut ctl, &mut s).await?,
@@ -158,6 +188,7 @@ impl Sessions {
                 Next::Send(text) => {
                     prompt = send(&text);
                     s.following = false;
+                    s.said_from = s.out.len();
                     s.sets_goal = janus_model::session::goal_settle::starts_goal(&text);
                 }
                 Next::Follow => s.following = true,
@@ -190,8 +221,15 @@ impl Sessions {
         ctx: &Ctx<'_>,
         s: &mut Streaming<'_>,
     ) {
-        if let Some(u) = conn.kind.profile().session_update(method, params) {
-            self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
+        let Some(u) = conn.kind.profile().session_update(method, params) else { return };
+        self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
+        if u["sessionUpdate"] == "tool_call" {
+            s.said_from = s.out.len();
+            // At work in a turn of its own. What it does in answer to an ask counts once it took a
+            // while (`prompt_returned`), or a lead that only looks around would be asked forever.
+            if s.following && !crate::calls::janus_own(u) {
+                s.moved_on();
+            }
         }
     }
 
@@ -244,32 +282,18 @@ impl Sessions {
             self.record_session_prompt(h, ctx, sid, PromptChannel::Followup, &text);
             return Ok(Next::Send(text));
         }
-        // The lead answered Janus's ask: a confirmation ends the goal here.
-        if let Some(from) = s.asked_at.take()
-            && let Some(summary) = janus_model::session::goal_settle::confirmed(&s.out[from..])
-            && let Some(goal) = ctx.goal
-        {
-            let _ = match goal.clear {
-                GoalClear::Method => {
-                    conn.send_request(
-                        "_session/goal",
-                        json!({ "sessionId": sid, "action": "clear" }),
-                        Some(STEER_TIMEOUT),
-                    )
-                    .await
-                }
-                GoalClear::Command(text) => {
-                    let prompt = json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] });
-                    conn.send_request("session/prompt", prompt, Some(STEER_TIMEOUT)).await
-                }
-            };
-            h.hub().st.lock().unwrap().main.set_goal_active(false);
-            self.emit(
-                h,
-                ev(EventKind::GoalStatus, Actor::Janus, "负责人确认目标已完成，Janus 结束了目标")
-                    .data(json!({ "status": null, "by": "janus" })),
-            );
-            return Ok(Next::Done(if summary.is_empty() { s.out[..from].to_string() } else { summary }));
+        // The lead answered Janus's ask: a confirmation ends the goal here, unless it went on to do more
+        // and said something else of it.
+        if let Some(asked) = s.asked.take() {
+            let last = &s.out[s.said_from.max(asked.from)..];
+            let reply = if last.trim().is_empty() { &s.out[asked.from..] } else { last };
+            let confirmed = janus_model::session::goal_settle::confirmed(reply).map(str::to_string);
+            if let Some(report) = confirmed {
+                return Ok(self.end_goal(h, conn, ctx, sid, report, s.out[..asked.from].to_string()).await);
+            }
+            if asked.at.elapsed() >= self.cfg.stall_after {
+                s.moved_on();
+            }
         }
         if res["stopReason"] == "cancelled" && !interrupted {
             // Nobody asked for this: the agent stopped on its own. Retry it like any failure.
@@ -286,20 +310,105 @@ impl Sessions {
         Ok(Next::Done(std::mem::take(&mut s.out)))
     }
 
-    /// Following a goal that does not settle by itself: ask the lead whether it is done.
-    fn ask_whether_goal_done<H: Holder + ?Sized>(
+    /// When to look at the lead's goal next, and whether it has been quiet for long enough by then
+    /// to settle it (`settle_goal`); otherwise the look only sees whether its board came to rest,
+    /// which nothing in the session tells. A lead waiting for its board in its own way is quiet on
+    /// purpose, and so is one held by the person or with a call out; one whose turn has not
+    /// returned may still be thinking, so it is left alone for longer, and while its board is at
+    /// work altogether.
+    // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
+    fn look_at_goal<H: Holder + ?Sized>(
         &self,
         h: &H,
+        conn: &AcpConn,
+        ctx: &Ctx<'_>,
+        held: bool,
+        s: &mut Streaming<'_>,
+    ) -> (Option<tokio::time::Instant>, bool) {
+        if ctx.subtask.is_some() || !(s.following || goal_active(h, ctx)) {
+            return (None, false);
+        }
+        let open = h.work_open();
+        if std::mem::replace(&mut s.work_open, open) && !open {
+            s.moved_on();
+        }
+        let waits = held || !s.turn.tools.is_empty() || if s.following { h.waits_for_board() } else { open };
+        // Without steering nobody can tell whether a turn still runs, and it is not asked in it.
+        let asks = s.asks < janus_model::session::goal_settle::ASKS && (s.following || conn.steering);
+        let settles = !waits && (asks || s.confirmed().is_some());
+        let quiet = if s.following { self.cfg.goal_settle } else { self.cfg.goal_settle * 2 };
+        match settles {
+            true => (Some(s.heard + quiet), true),
+            false => (Some(tokio::time::Instant::now() + self.cfg.goal_settle), false),
+        }
+    }
+
+    /// The lead's session is quiet with its goal still active. One that said it is done, in whichever
+    /// turn, gets its goal ended; any other is asked. A lead whose turn never returned is asked in
+    /// that turn; when the agent says there is none, the ask is a prompt of its own.
+    async fn settle_goal<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
         ctx: &Ctx<'_>,
         sid: &str,
         s: &mut Streaming<'_>,
-    ) -> Next {
+    ) -> Result<Next> {
+        use janus_model::session::goal_settle::{ask, nudge};
+        if let Some(report) = s.confirmed().map(str::to_string) {
+            self.flush_said(h, s, ctx);
+            if !s.following {
+                conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+            }
+            return Ok(self.end_goal(h, conn, ctx, sid, report, s.out[..s.said_from].to_string()).await);
+        }
         s.asks += 1;
-        let text = janus_model::session::goal_settle::ask(h.hub().lang);
-        self.record_session_prompt(h, ctx, sid, PromptChannel::GoalCheck, &text);
+        let lang = h.hub().lang;
+        let (text, steered) = match s.following {
+            true => (ask(lang), Steered::Idle),
+            false => (nudge(lang), self.steer_into_turn(h, conn, sid, &nudge(lang)).await),
+        };
+        // What it said before is a message of its own, ahead of the ask.
         self.flush_said(h, s, ctx);
-        s.asked_at = Some(s.out.len());
-        Next::Send(text)
+        self.record_session_prompt(h, ctx, sid, PromptChannel::GoalCheck, &text);
+        s.heard = tokio::time::Instant::now();
+        s.said_from = s.out.len();
+        s.asked = Some(Asked { from: s.out.len(), at: s.heard });
+        Ok(match steered {
+            Steered::Idle => Next::Send(text),
+            Steered::Injected | Steered::Refused | Steered::Unsure => Next::Wait,
+        })
+    }
+
+    /// End the goal the lead confirmed with `report`; confirmed with nothing more, what it said
+    /// `before` is the turn's text.
+    async fn end_goal<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        ctx: &Ctx<'_>,
+        sid: &str,
+        report: String,
+        before: String,
+    ) -> Next {
+        let _ = match ctx.goal.map(|g| &g.clear) {
+            Some(GoalClear::Method) => {
+                let clear = json!({ "sessionId": sid, "action": "clear" });
+                conn.send_request("_session/goal", clear, Some(STEER_TIMEOUT)).await
+            }
+            Some(GoalClear::Command(text)) => {
+                let prompt = json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] });
+                conn.send_request("session/prompt", prompt, Some(STEER_TIMEOUT)).await
+            }
+            None => Ok(Value::Null),
+        };
+        h.hub().st.lock().unwrap().main.set_goal_active(false);
+        self.emit(
+            h,
+            ev(EventKind::GoalStatus, Actor::Janus, "负责人确认目标已完成，Janus 结束了目标")
+                .data(json!({ "status": null, "by": "janus" })),
+        );
+        Next::Done(if report.is_empty() { before } else { report })
     }
 
     /// After the person's command, while following an active goal there is no prompt in flight to
@@ -351,9 +460,7 @@ impl Sessions {
             None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
             Some(Incoming::Notification { method, params }) => {
                 s.heard = tokio::time::Instant::now();
-                if let Some(u) = conn.kind.profile().session_update(&method, &params) {
-                    self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
-                }
+                self.arrived(h, conn, &method, &params, ctx, s);
                 if s.following && !goal_active(h, ctx) {
                     self.flush_said(h, s, ctx);
                     return Ok(Next::Done(std::mem::take(&mut s.out)));

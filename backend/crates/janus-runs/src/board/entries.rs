@@ -13,6 +13,7 @@ use janus_model::record::log::Event;
 use janus_model::run::event_data::AfterAttempt;
 use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::event_data::FailReason;
+use janus_model::run::issues::Issue;
 use janus_model::session::delivery::Delivery;
 use janus_session::LOOP_REPEAT;
 use janus_session::watch::StallReason;
@@ -357,6 +358,8 @@ fn critique_entry(run: &Run, d: &Value, subtask: &str, it: &str, name: &str) -> 
         issues.iter().filter(|i| i.critique.as_deref() == Some(subtask)).map(|i| i.line(lang)).collect();
     let gone: Vec<&str> =
         issues.iter().filter(|i| i.resolved.as_deref() == Some(subtask)).map(|i| i.id.as_str()).collect();
+    let required = |i: &&Issue| i.required.as_ref().is_some_and(|r| r.critique == subtask);
+    let close: Vec<String> = issues.iter().filter(required).map(|i| i.line(lang)).collect();
     let mut entry = match found.len() {
         0 => tr!(lang, "- [挑错] {it}· {name}：没有发现新问题", "- [Critique] {it} · {name}: found nothing new"),
         n => {
@@ -368,6 +371,14 @@ fn critique_entry(run: &Run, d: &Value, subtask: &str, it: &str, name: &str) -> 
             )
         }
     };
+    if !close.is_empty() {
+        let (n, close) = (close.len(), close.join("\n").replace('\n', "\n  "));
+        entry.push_str(&tr!(
+            lang,
+            "\n  {n} 个已知缺口要补上：\n  {close}",
+            "\n  Known gaps to be closed: {n}\n  {close}"
+        ));
+    }
     if !gone.is_empty() {
         let gone = gone.join(lang.list_sep());
         entry.push_str(&tr!(lang, "\n  已经解决：{gone}", "\n  Resolved: {gone}"));
@@ -404,7 +415,7 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     }
     match e.kind() {
         EventKind::IssueSentBack if d["asMessage"] != true => {
-            let parts = [run.sent_back_words(d), run.for_lead_words(d)];
+            let parts = [run.sent_back_words(d), run.for_lead_words(d), run.unsent_words(d)];
             let parts: Vec<String> = parts.into_iter().flatten().collect();
             return Some(format!("- {}", parts.join("\n- ")));
         }
@@ -462,8 +473,8 @@ fn succeeded_entry(run: &Run, e: &Event, d: &Value, subtask: &str, it: &str, nam
         let left = run.issue_text(&left).replace('\n', "\n  ");
         msg.push_str(&tr!(
             lang,
-            "\n  它写明没解决的，已记进问题清单：\n  {left}",
-            "\n  What it says is unresolved, now on the list of issues:\n  {left}"
+            "\n  它写明的已知缺口，会原样告诉用户，不用为它们返工：\n  {left}",
+            "\n  Known gaps it reported; the user is told of them as they are, and nothing has to be redone for them:\n  {left}"
         ));
     }
     if !outputs.is_empty() {

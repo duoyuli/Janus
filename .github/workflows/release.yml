@@ -175,11 +175,7 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           version="${GITHUB_REF_NAME#v}"
           # The change log is written before tagging: the section "## <version>" in CHANGELOG.md.
-          notes="$(awk -v h="## ${version}" '
-            $0 == h { on = 1; next }
-            on && /^## / { exit }
-            on { if (!started && $0 == "") next; started = 1; print }
-          ' CHANGELOG.md)"
+          notes="$(frontend/macos/scripts/release-notes.sh "$version")"
           if [ -z "$notes" ]; then
             echo "CHANGELOG.md 缺少「## ${version}」一节：发布前先写这一版的 change log"
             exit 1

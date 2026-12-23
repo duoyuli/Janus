@@ -70,7 +70,7 @@
 5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。这一步带上 Actions 密钥 `JANUS_GITHUB_CLIENT_SECRET`：它是 Janus 在 GitHub 上的 OAuth 应用的密钥，编进服务里给管家的 GitHub 连接器用（见[安全边界](20261206-security_steward.md#steward_connectors)）。打标签发布时缺这个密钥，这一步直接失败；手动跑、不打标签时可以没有。
 6. 检查应用、服务、`janus-code-mode`、`janus-apple` 和内置 Node.js 都是 arm64，校验签名；把两个更新部分重新拼装成应用再校验一次签名（更新器就是这样拼装的）；计算 SHA-256 写入 `SHA256SUMS.txt`（只写文件名，下载后在同一目录执行 `shasum -a 256 -c SHA256SUMS.txt` 即可核对）。
 7. 上传为工作流产物（`Janus-<版本>`），`dmg` 到此结束。最后一步恢复签名改过的钥匙串搜索列表，失败时也执行。
-8. `publish` 在 `dmg` 成功后开始，从 `dmg` 的输出取版本号和渠道，下载这次运行的 `Janus-<版本>` 产物，确认这个提交的 CI 已经通过（见第 3 步），然后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 权限」处理后者。
+8. `publish` 在 `dmg` 成功后开始，从 `dmg` 的输出取版本号和渠道，下载这次运行的 `Janus-<版本>` 产物，确认这个提交的 CI 已经通过（见第 3 步），然后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语，`frontend/macos/scripts/release-notes.sh` 取）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 权限」处理后者。
 
 发布一个稳定版本或测试版的完整操作见[发布步骤](#release_steps)。
 
@@ -87,13 +87,15 @@
 
 | 渠道 | 标签 | 从哪里打 | GitHub Release | 谁会更新到它 |
 | --- | --- | --- | --- | --- |
-| 稳定版 | `v<年>.<月>.<日>[.<序号>]` | 只能是 main 上的提交 | 正式版，即 `releases/latest` | 所有应用 |
-| 测试版（RC） | 稳定版的写法加 `-rc.<序号>`，例如 `v2026.11.27-rc.1` | 任意分支，约定叫 `rc/<名字>` | prerelease | 只有选了测试版渠道的应用 |
+| 稳定版 | `v<年>.<月>.<日>[.<序号>]` | 只能是 main 上的提交 | 正式版，即 `releases/latest` | 选了稳定版渠道的应用（默认） |
+| 测试版（RC） | 稳定版的写法加 `-rc.<序号>`，例如 `v2026.11.27-rc.1` | 任意分支，约定叫 `rc/<名字>` | prerelease | 选了测试版渠道的应用 |
+
+两个渠道互不更新：选了测试版的应用收不到稳定版，反过来也一样，只有用户自己换渠道才跨过去（见 [ADR](../decisions/20261223-isolated_update_channels.md)）。
 
 `release-channel.sh` 在打包前检查：
 
 - 稳定版的提交必须在 `origin/main` 上，否则提示先合并到 main，或改打 RC 标签。
-- RC 的版本号（去掉 `-rc.<序号>`）必须比最新的稳定版新：同一个版本号的正式版比它的 RC 新，比最新稳定版旧的 RC 没人收得到。
+- RC 的版本号（去掉 `-rc.<序号>`）必须比最新的稳定版新：同一个版本号的正式版比它的 RC 新，比最新稳定版旧的 RC，从稳定版换过来的应用收不到。
 - RC 相对 main 改了数据迁移（`backend/crates/janus-migrations/src/`）时，必须建在最新的 main 之上，迁移的版本号才会接在 main 后面；合并回 main 时版本号也不能变，见合并前检查第 13 条。
 - 标签既不是稳定版也不是 RC 的写法时失败。
 
@@ -157,8 +159,8 @@
 ### 测试版转稳定版
 
 1. 把 `rc/<名字>` 合进 main（rebase 或 fast-forward）。分支改了数据迁移时，迁移的版本号不能变；main 上在这之后又有了别的迁移时，先把测试版的迁移合进 main，别的迁移接在后面（合并前检查第 13 条）。
-2. 在 `CHANGELOG.md` 里把这批改动的各个 RC 小节合并进稳定版那一节，删掉 RC 小节。稳定版的版本号照常用转正当天的日期：同一天转正时就是 RC 去掉 `-rc.<序号>` 的那个（`2026.11.26.12-rc.3` 转正为 `2026.11.26.12`），之后哪天转正都比 RC 新，装着 RC 的 Mac 都能收到。
-3. 按[稳定版](#release_steps)的步骤发布。选了测试版的 Mac 也会收到它：稳定版比它的 RC 新。
+2. 在 `CHANGELOG.md` 里把这批改动的各个 RC 小节合并进稳定版那一节，删掉 RC 小节。稳定版的版本号照常用转正当天的日期：同一天转正时就是 RC 去掉 `-rc.<序号>` 的那个（`2026.11.26.12-rc.3` 转正为 `2026.11.26.12`），之后哪天转正都比 RC 新，装着 RC 的 Mac 换到稳定版渠道就能收到。
+3. 按[稳定版](#release_steps)的步骤发布。选了测试版的 Mac 不会自动换到它，会留在最后一个 RC 上，更新渠道的说明里写着稳定版已经有哪个版本。告诉用户：想用转正后的版本，在「设置 › 关于」把更新渠道换成「稳定版」。
 4. 删掉远端和本地的 `rc/<名字>` 分支（`git push origin --delete rc/<名字>`）。RC 的标签和 prerelease 留着，是测试过的记录。
 
 ### 发布失败时
@@ -185,7 +187,7 @@
 | `Janus-<版本>-node.tar.gz` | `Contents/Resources/node` |
 | `update.json` | `version`、`build`、`minimumSystemVersion` 和 `parts`：每个部分的 `name`（`app` / `node`）、`file`、`sha256`、`size`、`content` |
 
-Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，同时写进应用的 `Contents/Resources/update-parts.json`。已安装应用的这个值与新版本相同时，更新器不下载 Node.js，直接复制本机的。打包时用 `COPYFILE_DISABLE=1` 和 `--no-mac-metadata`，压缩包里没有 AppleDouble 文件和扩展属性，解开后正好是签过名的文件。
+Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，同时写进应用的 `Contents/Resources/update-parts.json`。已安装应用的这个值与新版本相同时，更新器不下载 Node.js，直接复制本机的。`CHANGELOG.md` 里这个版本的一节同样由 `release-notes.sh` 取出，写进应用的 `Contents/Resources/release-notes.md`，关于页据此显示[当前版本更新了什么](../architecture/20261031-frontend.md#release_notes)，不联网也有。打包时用 `COPYFILE_DISABLE=1` 和 `--no-mac-metadata`，压缩包里没有 AppleDouble 文件和扩展属性，解开后正好是签过名的文件。
 
 <a id="signing"></a>
 ## 签名

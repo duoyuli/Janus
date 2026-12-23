@@ -149,7 +149,7 @@ fn a_result_on_no_branch_waits_until_the_person_asks() {
             &mut log,
             json!({
                 "headline": "h", "merge": { "state": state, "note": "没进分支" },
-                "issues": [{ "id": "I1", "what": "漏了单位", "basis": "第 1 行", "by": "qa" }],
+                "issues": [{ "id": "I1", "kind": "fault", "what": "漏了单位", "basis": "第 1 行", "by": "qa" }],
             }),
         );
         let waits = log.view().review.unwrap();
@@ -200,7 +200,7 @@ fn what_the_person_decides_is_apart_from_what_is_not_resolved() {
         &mut log,
         json!({
             "decisions": ["被忽略的文件要带回吗？"],
-            "issues": [{ "id": "I1", "what": "空输入崩溃", "basis": "cargo test 复现", "by": "qa", "subtask": "T2" }],
+            "issues": [{ "id": "I1", "kind": "fault", "what": "空输入崩溃", "basis": "cargo test 复现", "by": "qa", "subtask": "T2" }],
             "notDone": [{ "subtask": "T3", "title": "文档", "status": "failed" }],
         }),
     );
@@ -213,6 +213,33 @@ fn what_the_person_decides_is_apart_from_what_is_not_resolved() {
     assert_eq!(r.to_look_at(), 3);
     let en = log.view_in(Lang::En, true, &json!({})).review.unwrap();
     assert_eq!(en.unresolved, "Subtasks failed: 1 · Issues still open: 1");
+}
+
+/// Known gaps are told beside what is not resolved and count as nothing wrong: the delivery stays green, and the inbox
+/// asks nothing for them. One a critique asked to have closed is a problem like any other.
+#[test]
+fn known_gaps_are_told_and_are_no_problem() {
+    let gap = |id: &str| json!({ "id": id, "kind": "gap", "what": "2025 年分产品毛利没有披露", "basis": "查过年报", "by": "qa", "subtask": "T2" });
+    let mut log = start();
+    delivered(&mut log, json!({ "issues": [gap("I1"), gap("I2")], "merge": { "state": "merged", "note": "已合并" } }));
+    let v = log.view();
+    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付", Tone::Green));
+    let r = v.review.unwrap();
+    assert!(r.unresolved == "2 个已知缺口" && !r.left_unfinished() && r.to_look_at() == 0, "{}", r.unresolved);
+    let copy = page_of(&log, Lang::Zh).summary.unwrap();
+    assert!(copy.contains("已知缺口：\n- I1 2025 年分产品毛利没有披露（依据：查过年报 · qa 自己写明）\n"), "{copy}");
+    assert!(!copy.contains("没解决"), "{copy}");
+    assert_eq!(log.view_in(Lang::En, true, &json!({})).review.unwrap().unresolved, "Known gaps: 2");
+
+    let mut required = gap("I2");
+    required["required"] = json!({ "critique": "C1", "how": "补上公告日期" });
+    let mut log = start();
+    delivered(&mut log, json!({ "issues": [gap("I1"), required] }));
+    let v = log.view();
+    let r = v.review.unwrap();
+    assert_eq!((r.unresolved.as_str(), r.tone, r.to_look_at()), ("1 个问题没解决、1 个已知缺口", Tone::Amber, 1));
+    let copy = page_of(&log, Lang::Zh).summary.unwrap();
+    assert!(copy.contains("qa 自己写明 · C1 认为要补上，怎样算改好：补上公告日期"), "{copy}");
 }
 
 #[test]
@@ -238,8 +265,8 @@ fn what_a_delivery_left_unfinished_weighs_more_than_the_rest() {
         &mut log,
         json!({
             "issues": [
-                { "id": "I1", "what": "空输入崩溃", "basis": "复现", "by": "qa", "subtask": "T2", "critique": "C1" },
-                { "id": "I2", "what": "没有文档", "basis": "README 里没有", "by": "qa", "declined": "另一个任务里做" },
+                { "id": "I1", "kind": "fault", "what": "空输入崩溃", "basis": "复现", "by": "qa", "subtask": "T2", "critique": "C1" },
+                { "id": "I2", "kind": "fault", "what": "没有文档", "basis": "README 里没有", "by": "qa", "declined": "另一个任务里做" },
             ],
             "critique": { "rounds": 2, "sameKind": true, "missing": "changed_since" },
             "notDone": [

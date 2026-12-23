@@ -381,3 +381,24 @@ extension EnvironmentValues {
         set { self[AvatarImageKey.self] = newValue }
     }
 }
+
+/// How far something is, as a bar as wide as there is room for.
+package struct ProgressBar: View {
+    let value: Double
+    let label: String
+    let height: CGFloat
+    package init(_ value: Double, label: String, height: CGFloat = 6) {
+        self.value = value
+        self.label = label
+        self.height = height
+    }
+
+    package var body: some View {
+        Capsule().fill(Color.up2)
+            .overlay(alignment: .leading) {
+                GeometryReader { g in Capsule().fill(Color.accent).frame(width: max(g.size.width * min(max(value, 0), 1), value > 0 ? height : 0)) }
+            }
+            .frame(height: height)
+            .accessibilityRepresentation { ProgressView(value: min(max(value, 0), 1)) { Text(label) } }
+    }
+}

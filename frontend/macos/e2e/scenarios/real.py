@@ -112,9 +112,14 @@ def real(ctx, c):
         c(usage["run"]["tokens"]["total"], f"真实 Agent 上报了用量：{usage['run']['tokens']}")
         # What nobody could confirm, or was not done, is the person's to settle before it is merged.
         delivered = [e for e in events if e["type"] == "run.delivered"][-1]["data"]
-        left, merged = delivered["issues"] + delivered["notDone"], "def mod" in open(os.path.join(repo, "calc.py")).read()
+        left, merged = wrong(delivered["issues"]) + delivered["notDone"], "def mod" in open(os.path.join(repo, "calc.py")).read()
         c(delivered["merge"]["state"] == ("held" if left else "merged") and merged == (not left),
           f"没有没解决的问题时，交付就把结果合并回项目文件夹所在的分支，有的话留给用户决定（还列着 {left}，{delivered['merge']}）")
+
+
+def wrong(issues):
+    """The issues of a delivery that hold its merge: all but the gaps no critique asked to have closed."""
+    return [i for i in issues if i["kind"] == "fault" or i.get("required")]
 
 
 @contextlib.contextmanager

@@ -227,7 +227,7 @@ fn the_page_of_the_unresolved_is_apart_from_the_reports() {
     log.add(ev("artifact.published").actor("janus").data(json!({
         "artifact": "a0000000000000001", "version": 1, "title": "没解决的问题", "description": "第 1 次交付", "files": 1, "size": 10,
     })));
-    let issue = json!({ "id": "I1", "what": "空输入崩溃", "basis": "复现", "by": "m1" });
+    let issue = json!({ "id": "I1", "kind": "fault", "what": "空输入崩溃", "basis": "复现", "by": "m1" });
     delivered(&mut log, json!({ "issues": [issue] }));
     let p = page_of(&log, Lang::Zh);
     assert!(p.changes.reports.is_empty());
@@ -387,7 +387,7 @@ fn the_copied_summary_says_what_the_card_does() {
         json!({
             "headline": "加法做好了", "summary": "完整报告", "decisions": ["要不要支持小数？"],
             "changed": ["calc.py", "test.py"],
-            "issues": [{ "id": "I1", "what": "空输入崩溃", "basis": "复现", "by": "qa", "declined": "以后再做" }],
+            "issues": [{ "id": "I1", "kind": "fault", "what": "空输入崩溃", "basis": "复现", "by": "qa", "declined": "以后再做" }],
             "notDone": [{ "subtask": "T2", "title": "文档", "status": "failed" }],
         }),
     );

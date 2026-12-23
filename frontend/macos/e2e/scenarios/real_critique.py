@@ -12,7 +12,7 @@ import subprocess
 
 from lib import read_file, wait
 from scenarios import scenario
-from scenarios.real import drive, real_team
+from scenarios.real import drive, real_team, wrong
 
 GOAL = ("给 calc.py 增加 parse_duration(text)：把「1h30m」「45m」「90s」这样的时长换成秒数（整数），单位只有 h、m、s，按这个顺序，每个最多一次；"
         "其他写法（空字符串、没有单位、单位重复或顺序不对、前后或中间有别的字符）一律抛出 ValueError。在 test_calc.py 补上测试。"
@@ -71,8 +71,11 @@ def real_critique(ctx, c):
         back = [x for e in of("issue.sent_back") for x in e["data"]["subtasks"]]
         c(back and all(len(sessions[x["subtask"]]) > 1 and len(set(sessions[x["subtask"]])) == 1 for x in back),
           f"问题发回做它的人，在原来的会话里改（{back}）")
+        # Only what a critic named goes back: whatever an assignee says is missing stays on the list unless one asked for it.
+        gaps = {e["data"]["id"] for e in of("issue.raised") if e["data"]["kind"] == "gap"} - {e["data"]["id"] for e in of("issue.required")}
+        c(not gaps & {i for x in back for i in x["issues"]}, f"没有挑错的人点名的缺口不发回去（{sorted(gaps)}）")
         delivered = of("run.delivered")[-1]["data"]
-        left = delivered["issues"]
+        left = wrong(delivered["issues"])
         c(of("issue.resolved"), f"第二轮确认改好了（解决 {len(of('issue.resolved'))} 个，还列着 {left}）")
         # What the second round still found is fixed once more, and nobody looks at it again.
         c(delivered["merge"]["state"] == ("held" if left else "merged"), f"都确认改好了才在交付时合并，否则留给用户决定（{delivered['merge']}）")

@@ -33,6 +33,7 @@ mod collaboration;
 mod crew;
 mod critique;
 mod delivery;
+mod gaps;
 mod lead;
 mod library_router;
 mod live;
