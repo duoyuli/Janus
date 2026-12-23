@@ -6,13 +6,13 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 ## 2026.12.22.2
 
-- 改进：默认团队里的产品经理现在是「马化腾」，换了新头像。职责、指令和分组不变，团队、项目、值班和以前的任务里也跟着换。你给它改过名字、换过头像的，保持你的样子。
-- 改进：默认数字员工有了英文名：Yiming（张一鸣）、Robin（李彦宏）、Pony（马化腾）、Bojun（求伯君）、Junzi（雷军）、Old Friend（老友）和 Recruiter（招聘顾问）。界面是英文时显示英文名，是中文时显示中文名，搜索、派活和 `janus employee bind` 两种名字都认。你起的名字在两种语言里都不变。
-- 改进：数字员工不再单独设颜色和头像字，设置更少。侧栏、时间线这些放不下头像的地方，颜色取自头像的底色，同一个任务里的人尽量不撞色。以前自己挑的颜色不再保留，想换颜色就换一张头像。
+- 改进：默认团队里的产品经理现在是「马化腾」，换了新头像。职责、指令和分组不变，已有的团队、项目和值班里也跟着换。以前的任务和对话里只换头像，名字还是当时的。你给它改过名字、换过头像的，保持你的样子。
+- 改进：默认数字员工有了英文名：Yiming（张一鸣）、Robin（李彦宏）、Pony（马化腾）、Bojun（求伯君）、Junzi（雷军）、Old Friend（老友）和 Recruiter（招聘顾问）。界面是英文时显示英文名，是中文时显示中文名；搜索、让管家派活和 `janus employee bind` 两种名字都认。你起的名字在两种语言里都不变，已经开始的任务和对话保留开始时的名字。
+- 改进：数字员工不用再单独设颜色和头像上的字。侧栏、时间线这些放不下头像的地方，颜色取自头像的背景，同一个任务里的人尽量不用同一种颜色。以前自己挑的颜色不再保留，想换颜色就换一张头像。
 
-- Improved: the product manager in the default team is now Pony (马化腾), with a new picture. The duty, instructions and group stay the same, and teams, projects, Loops and earlier tasks follow. A name or picture you chose yourself stays.
-- Improved: the default digital employees have English names: Yiming (张一鸣), Robin (李彦宏), Pony (马化腾), Bojun (求伯君), Junzi (雷军), Old Friend (老友) and Recruiter (招聘顾问). The app shows them in English and the Chinese ones in Chinese; search, the Steward and `janus employee bind` know both. A name you gave stays the same in both.
-- Improved: digital employees no longer have a color and initials to set. Where there is no room for a picture, such as the sidebar and the timeline, the color comes from what the picture stands on, and people in one task are told apart. A color you picked before is not kept: change the picture to change the color.
+- Improved: the product manager in the default team is now Pony (马化腾), with a new picture. The duty, instructions and group stay the same, and your teams, projects and Loops follow. Earlier tasks and chats show the new picture but keep the name from that time. A name or picture you chose yourself stays.
+- Improved: the default digital employees have English names: Yiming (张一鸣), Robin (李彦宏), Pony (马化腾), Bojun (求伯君), Junzi (雷军), Old Friend (老友) and Recruiter (招聘顾问). The app shows the English names in English and the Chinese ones in Chinese; search, the Steward and `janus employee bind` accept both. A name you gave stays the same in both languages, and tasks and chats already started keep the names they started with.
+- Improved: digital employees no longer have a color and initials to set. Where there is no room for a picture, such as the sidebar and the timeline, the color comes from the picture's background, and people in one task get different colors where possible. A color you picked before is not kept: change the picture to change the color.
 
 ## 2026.12.22.1
 
