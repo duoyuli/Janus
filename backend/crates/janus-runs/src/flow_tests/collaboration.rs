@@ -45,7 +45,6 @@ async fn a_long_wait_ends_when_the_person_writes_to_the_lead() {
     let h = harness("collab-wait-person", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    holding_lead(&h, &run);
     let (runs, id) = (h.runs.clone(), run.clone());
     let began = tokio::time::Instant::now();
     let waiting = tokio::spawn(async move { tool(&runs, &id, "lead", "wait", json!({ "timeout_sec": 120 })).await });
@@ -67,7 +66,6 @@ async fn a_message_steered_in_before_the_wait_ends_it() {
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    holding_lead(&h, &run);
     // The lead's last call ended here.
     let ended = events(&h.runs, &run).last().unwrap().seq;
     h.runs.run(&run).unwrap().hub.st.lock().unwrap().lead.called_at = ended;
@@ -91,7 +89,6 @@ async fn interrupting_the_lead_voids_its_wait() {
     let h = harness("collab-wait-interrupt", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    holding_lead(&h, &run);
     let (runs, id) = (h.runs.clone(), run.clone());
     let began = tokio::time::Instant::now();
     let waiting = tokio::spawn(async move { tool(&runs, &id, "lead", "wait", json!({ "timeout_sec": 120 })).await });
@@ -117,7 +114,6 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    holding_lead(&h, &run);
 
     let began = tokio::time::Instant::now();
     let (done, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
@@ -125,7 +121,6 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
     assert!(done.contains("[开始] T1") && done.contains("[完成] T1"), "the start comes with the finish: {done}");
     assert!(!done.contains("子任务实时进展"), "{done}");
 
-    holding_lead(&h, &run);
     let began = tokio::time::Instant::now();
     let (asked, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
     assert!(began.elapsed() < Duration::from_secs(10), "took {:?}", began.elapsed());

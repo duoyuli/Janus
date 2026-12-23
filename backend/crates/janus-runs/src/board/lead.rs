@@ -241,13 +241,13 @@ impl Runs {
 
     async fn board_wait_inner(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let wait = run.board_wait();
-        let limit = wait_limit(args, wait.limit_secs);
+        let limit = wait_limit(args, run.board_wait().limit_secs);
         let until = tokio::time::Instant::now() + limit;
         // A lead that waits in its own way is told how instead of being held; one told already
         // that calls again has not, and is held (`NativeWait`).
-        let told = run.lead_told();
-        let tell = wait.native != NativeWait::Hold && !told;
+        let native = run.lead_waits_by();
+        let told = native != NativeWait::Hold && run.lead_told();
+        let tell = native != NativeWait::Hold && !told;
         // The lead's session this call came from. A call left over from a session that broke off
         // (its request not dropped yet) must not take what the reopened session is to read from
         // where it left off (`lead_read_to`), so it ends once another session is the lead's.
@@ -349,7 +349,7 @@ impl Runs {
                 let rests = open && !urgent && !called && (tell || told);
                 if rests {
                     text.push('\n');
-                    text.push_str(&self.native_wait(run, wait.native));
+                    text.push_str(&self.native_wait(run, native));
                 }
                 run.tell_lead_rests(rests);
                 return Ok(text);
@@ -400,7 +400,7 @@ impl Runs {
                     )
                 };
                 text.push('\n');
-                text.push_str(&self.native_wait(run, wait.native));
+                text.push_str(&self.native_wait(run, native));
                 run.tell_lead_rests(true);
                 return Ok(text);
             }

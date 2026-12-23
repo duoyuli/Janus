@@ -454,3 +454,87 @@ async fn a_finish_while_the_monitor_is_set_up_reaches_the_file() {
     wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A round after delivery, no goal going on: the person asks for one more thing and the lead hands
+/// out T2, which works until `t2-go`. The lead's turn lasts until `round-go`, which holds its reply.
+async fn round_after_delivery(h: &Harness) -> String {
+    let run = delivered_run(h).await;
+    act(h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
+    wait_until(&h.runs, &run, "the follow-up prompt", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再做一件事")
+        })
+    })
+    .await;
+    let (read, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
+    assert!(read.contains("[完成] T1"), "{read}");
+    let subtasks = json!({ "subtasks": [subtask("T2", "m1", json!({}))] });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", subtasks).await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "T2 started", |e| subtask_event(e, "attempt.started", "T2")).await;
+    run
+}
+
+/// The lead read T2's result and replies: the round is delivered once, with that reply.
+async fn round_reported(h: &Harness, run: &str) {
+    release(h, "round-go", "T2 的结果看过了，都对");
+    let delivered = |e: &[Event]| e.iter().filter(|x| x.kind.as_str() == "run.delivered").count();
+    wait_until(&h.runs, run, "the round delivered", |e| delivered(e) == 2).await;
+    wait_status(&h.runs, run, "delivered").await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(delivered(&events(&h.runs, run)), 2, "delivered once");
+    assert_eq!(last_summary(&h.runs, run), "T2 的结果看过了，都对");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What the run's last delivery says.
+fn last_summary(runs: &Arc<Runs>, run: &str) -> String {
+    let last = events(runs, run).into_iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap();
+    last.data.unwrap()["summary"].as_str().unwrap_or_default().to_string()
+}
+
+/// After a delivery the lead works in a turn of its own with no goal going on, whose end is its
+/// report: a Claude Code lead that does what `wait` says there still reads the subtask's result
+/// before the round is delivered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_lead_reads_the_result_of_a_round_after_delivery() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"] });
+    let h = harness("native-round", &[("lead", false), ("m1", false)], script);
+    let run = round_after_delivery(&h).await;
+    let (runs, id) = (h.runs.clone(), run.clone());
+    let mut wait = tokio::spawn(async move { tool(&runs, &id, "lead", "wait", json!({ "timeout_sec": 120 })).await.0 });
+    let told = tokio::time::timeout(Duration::from_secs(3), &mut wait).await;
+    if let Ok(told) = &told {
+        // Told to watch its events file and end its turn, it does.
+        let cmd = told.as_ref().unwrap().split('`').nth(1).unwrap_or_default();
+        release(&h, "monitor-go", cmd);
+        lead_idle(&h.runs, &run).await;
+    }
+    release(&h, "t2-go", "");
+    wait_until(&h.runs, &run, "T2 finished", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let delivered = events(&h.runs, &run).iter().filter(|e| e.kind.as_str() == "run.delivered").count();
+    assert_eq!(delivered, 1, "delivered before the lead read T2, as {:?}", last_summary(&h.runs, &run));
+    assert!(told.is_err(), "held in its turn: {told:?}");
+    let board = wait.await.unwrap();
+    assert!(board.contains("[完成] T2") && !board.contains("Monitor"), "{board}");
+    round_reported(&h, &run).await;
+}
+
+/// A Codex lead in such a round sleeps without ending its turn, so it reads the result as in its
+/// goal: the finish is pushed into the turn and wakes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_lead_is_woken_in_a_round_after_delivery() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"] });
+    let h = harness("native-round-codex", &[("lead", false), ("m1", false)], script);
+    on_codex(&h);
+    let run = round_after_delivery(&h).await;
+    let (told, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    assert!(told.contains("sleep 工具"), "{told}");
+    lead_sleeps(&h, &run, HALF_DAY).await;
+    assert!(!reported_silent(&h, &run), "it waits for T2");
+    release(&h, "t2-go", "");
+    lead_woke(&h, &run, "steered", 1).await;
+    assert_eq!(pushes(&h.runs, &run).iter().filter(|p| p.contains("[完成] T2")).count(), 1);
+    round_reported(&h, &run).await;
+}

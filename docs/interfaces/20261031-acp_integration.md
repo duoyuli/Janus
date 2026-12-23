@@ -347,7 +347,7 @@ OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在
 
 Janus 为 Claude Code 设置 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`：Janus 把返回的一轮当作 Agent 的回答，而 Claude Code 允许把命令或子 Agent 放到后台，这一轮会在工作完成之前返回。
 
-`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` 不影响 Monitor 工具（官方文档写明 MCP 任务和 Monitor 照常在后台运行）。负责人用它盯看板的事件文件：挂上后这一轮返回，目标仍是 `active`，期间不调用模型；文件里有新行时，Claude Code 以 task-notification 自己开一轮，只经 `session/update` 推给客户端，没有 prompt 响应，Janus 照常跟随（见[看板推送](../domains/20261031-goal_mode.md#board_push)）。Monitor 到期时也开一轮。Monitor 的调用在 ACP 里是一个 `tool_call`（`_meta.claudeCode.toolName` 为 `Monitor`，`rawInput` 有 `command` 和 `timeout_ms`），立即完成。
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` 不影响 Monitor 工具（官方文档写明 MCP 任务和 Monitor 照常在后台运行）。目标进行中的负责人用它盯看板的事件文件：挂上后这一轮返回，目标仍是 `active`，期间不调用模型；文件里有新行时，Claude Code 以 task-notification 自己开一轮，只经 `session/update` 推给客户端，没有 prompt 响应，Janus 照常跟随（见[看板推送](../domains/20261031-goal_mode.md#board_push)）。Monitor 到期时也开一轮。Monitor 的调用在 ACP 里是一个 `tool_call`（`_meta.claudeCode.toolName` 为 `Monitor`，`rawInput` 有 `command` 和 `timeout_ms`），立即完成。
 
 负责人的进程另外设三项，让一次 `janus.wait` 能挂到 30 分钟（[`wait`](20261031-board_mcp.md#wait)）：`MCP_TOOL_TIMEOUT=2400000`（一次 MCP 调用的上限，默认 60 秒），`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`（不按没有输出判超时），`BUN_CONFIG_HTTP_IDLE_TIMEOUT=2400`（HTTP 连接的空闲上限，默认 300 秒）。协作者和对话不设，它们的 MCP 调用仍是 60 秒。三项来自 `Goal::board_wait`，替换 Agent 上填写的同名变量。
 

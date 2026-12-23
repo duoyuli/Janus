@@ -803,6 +803,16 @@ impl Run {
         self.hub.lead().ok().and_then(|m| m.kind.profile().goal.as_ref()).map_or(&BoardWait::SHORT, |g| &g.board_wait)
     }
 
+    /// What the lead does now instead of holding a `wait` call. A Monitor wakes it after its turn
+    /// ended, which Janus follows only while its goal is active; in any other turn, one after a
+    /// delivery, the end is its report, so it is held there and reads the results first.
+    pub fn lead_waits_by(&self) -> NativeWait {
+        match self.board_wait().native {
+            NativeWait::Monitor if !self.hub.st.lock().unwrap().main.goal_active() => NativeWait::Hold,
+            native => native,
+        }
+    }
+
     /// The lead waits for the board in its own way (`NativeWait`): it sleeps, whoever told it to,
     /// it was told to by `wait` and has done nothing since, or its Monitor watches the events
     /// file. What it would hear on its next `wait` is pushed to wake it.

@@ -224,7 +224,8 @@ pub enum NativeWait {
     /// been told to sleep until it does anything else.
     Sleep,
     /// Claude Code's Monitor on the run's events file (`RecordDirs::lead_events`), after which it
-    /// ends its turn: a line Janus writes there starts a turn of its own.
+    /// ends its turn: a line Janus writes there starts a turn of its own. Only while its goal is
+    /// active; otherwise the turn's end is its report, and it is held (`Run::lead_waits_by`).
     Monitor,
 }
 

@@ -65,12 +65,6 @@ pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String 
     run
 }
 
-/// The scripted lead (Claude Code) was already told how to wait in its own way and has done
-/// nothing since: its `wait` holds as any lead's does (`NativeWait`).
-pub fn holding_lead(h: &impl Stage<App: GoalServing>, run: &str) {
-    h.app().goal_runs().run(run).unwrap().tell_lead_rests(true);
-}
-
 pub fn finish_lead(h: &impl Stage) {
     release(h, "lead-go", "目标已完成");
 }

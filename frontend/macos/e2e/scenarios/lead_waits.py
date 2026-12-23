@@ -2,17 +2,20 @@
 a Claude Code lead with nothing to do is told to watch its events file with Monitor and end its
 turn, instead of calling `janus.wait` again and again; while a collaborator works it is not taken
 for quiet, and the subtask's finish is written to the file and wakes it into a turn of its own. A
-Codex lead sleeps instead: a finish wakes it whether `wait` told it to sleep or it slept again by itself."""
+Codex lead sleeps instead: a finish wakes it whether `wait` told it to sleep or it slept again by itself.
+In a round after a delivery, where no goal goes on and a turn's end is the report, the Claude Code lead's `wait`
+is held until the subtask it handed out is done."""
 
+import threading
 import time
 
 from lib import subtask, wait
 from scenarios import scenario
 
 
-@scenario("lead_waits", own=True, budget=75)
+@scenario("lead_waits", own=True, budget=85)
 def lead_waits(ctx, c):
-    """负责人在等协作者时不空转：Claude Code 负责人第一次调用 janus.wait 就拿到「用 Monitor 盯事件文件，然后结束这一轮」的说明，之后负责人会话里只有这一次 janus.wait；停滞检测缩短到 3 秒，协作者干了很久，「待处理」里也没有「负责人没有动静」；子任务完成后这次看板推送记成「看板推送 · 写进负责人用 Monitor 盯的文件」，接着是负责人自己开的一轮；应用里负责人的会话有这一轮，janus.wait 不超过一次，「待处理」里没有「负责人没有动静」；Codex 负责人被第一个子任务的完成叫醒后，不再调用 janus.wait、自己又睡下，睡着时不算没有动静，第二个子任务完成照样把它叫醒"""
+    """负责人在等协作者时不空转：Claude Code 负责人第一次调用 janus.wait 就拿到「用 Monitor 盯事件文件，然后结束这一轮」的说明，之后负责人会话里只有这一次 janus.wait；停滞检测缩短到 3 秒，协作者干了很久，「待处理」里也没有「负责人没有动静」；子任务完成后这次看板推送记成「看板推送 · 写进负责人用 Monitor 盯的文件」，接着是负责人自己开的一轮；应用里负责人的会话有这一轮，janus.wait 不超过一次，「待处理」里没有「负责人没有动静」；交付后用户再要一件事，负责人派出子任务后调用 janus.wait，这次一直挂到子任务完成、不提 Monitor，读到结果后才写报告，这一轮只交付一次；Codex 负责人被第一个子任务的完成叫醒后，不再调用 janus.wait、自己又睡下，睡着时不算没有动静，第二个子任务完成照样把它叫醒"""
     # A session quiet for 3 seconds counts as stalled, instead of 10 minutes.
     with ctx.private("lead-waits", JANUS_STALL_AFTER_MS="3000") as ctx:
         run_it(ctx, c)
@@ -20,7 +23,7 @@ def lead_waits(ctx, c):
 
 
 def run_it(ctx, c):
-    t = ctx.team("lead-waits", lead="claude", members=("m1",), script={"T1": ["hold:t1-go"]}, fake_files=("monitor",))
+    t = ctx.team("lead-waits", lead="claude", members=("m1",), script={"T1": ["hold:t1-go"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"]}, fake_files=("monitor",))
     run = t.run("等一个要跑很久的子任务")
     run.orchestrate(subtask("T1", t.member("m1")))
     run.wait_event("attempt.started", subtask="T1")
@@ -66,6 +69,38 @@ def run_it(ctx, c):
             c(len(calls) <= 1, f"应用：负责人的会话里没有反复的 janus.wait（{calls}）")
             c(not [e for e in st["pending"] if e["run"] == run.id and e["kind"] == "lead_stall"], "应用：「待处理」里没有「负责人没有动静」")
     run.finish("等到了")
+    after_delivery(run, t, c)
+
+
+def after_delivery(run, t, c):
+    """The person asks the delivered run for one more thing."""
+    run.wait_status("delivered")
+    run.act("message", member="lead", text="再等一个子任务")
+    run.wait_event("session.prompt", data__prompt="再等一个子任务")
+    run.lead().call("wait", {"timeout_sec": 5})
+    run.orchestrate(subtask("T2", t.member("m1")))
+    run.wait_event("attempt.started", subtask="T2")
+    told = []
+
+    def reads():
+        # A quiet T2 is reported stalled once in between: the lead reads that and waits on.
+        while not told or not (told[-1][1] or "[完成] T2" in told[-1][0]):
+            told.append(run.lead().call("wait", {"timeout_sec": 60}))
+
+    waiting = threading.Thread(target=reads, daemon=True)
+    waiting.start()
+    # Longer than the shortened stall.
+    time.sleep(6)
+    c(not run.has("lead.stalled") and len(run.has("run.delivered")) == 1, f"交付后的一轮里负责人用 janus.wait 等着，6 秒里没算作没有动静，也没有交付（{run.has('lead.stalled')}）")
+    t.fake.touch("t2-go")
+    waiting.join(60)
+    c(told and not told[-1][1] and "[完成] T2" in told[-1][0] and len(told) <= 2, f"T2 完成后 janus.wait 带着它的结果返回（{len(told)} 次，{told[-1:]}）")
+    c(not any("Monitor" in text for text, _ in told), "每次返回都不提 Monitor，也不叫它结束这一轮")
+    t.fake.touch("round-go", "T2 看过了，没问题")
+    wait(lambda: len(run.has("run.delivered")) == 2, "这一轮交付", 30)
+    time.sleep(2)
+    said = [e["data"]["summary"] for e in run.has("run.delivered")]
+    c(len(said) == 2 and said[1] == "T2 看过了，没问题", f"看过结果后写的报告才是这一轮的交付，只交付一次（{said}）")
 
 
 def sleeps_again(ctx, c):

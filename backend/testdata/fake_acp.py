@@ -13,7 +13,8 @@ then asks session/request_permission about it with three options and AIR's title
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
 words and hands nothing in), "hold:<file>"
-(stays at work until FAKE_DIR/<file> exists, then hands in), "holdfail:<file>" (the same, then fails) or "rich" (thinks,
+(stays at work until FAKE_DIR/<file> exists, then hands in), "holdfail:<file>" (the same, then fails), "round:<file>" (a lead's turn after a delivery, without a goal: takes
+`monitor-go` and `lead-call` as its goal does, until FAKE_DIR/<file> exists, whose text is its reply) or "rich" (thinks,
 publishes a plan and its slash commands, runs a tool that stays in progress for a moment and then reports a file diff,
 reports its context usage and switches its own mode, having first reported twice the mode it runs in as Claude Code
 does at the start of a turn; the prompt response carries token usage). The last outcome repeats.
@@ -1031,6 +1032,19 @@ def prompt(msg):
         return content_turn(sid, subtask, next((ids.get(subtask, {}) for goal, ids in content()["critiques"].items() if goal in text), {}))
     if outcome == "content":
         return content_turn(sid, subtask, content()["subtasks"][subtask])
+    if outcome.startswith("round:"):
+        # A lead's turn after a delivery, no goal going on: at work until FAKE_DIR/<name> exists, whose text is its
+        # reply; meanwhile it starts the Monitor and makes the calls it is asked for, as in its goal.
+        go = os.path.join(DIR, outcome.split(":", 1)[1])
+        while not os.path.exists(go):
+            if os.path.exists(os.path.join(DIR, "monitor-go")):
+                return start_monitor(sid)
+            if os.path.exists(os.path.join(DIR, "lead-call")) and lead_call(sid):
+                return {"stopReason": "cancelled"}
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
+        say(sid, open(go).read())
+        return {"stopReason": "end_turn"}
     if outcome.startswith("holdfail:"):
         # Stays at work until FAKE_DIR/<name> exists, then fails (a failure that comes once the
         # test has set the run up around it).

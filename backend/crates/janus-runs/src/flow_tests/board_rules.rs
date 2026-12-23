@@ -415,7 +415,6 @@ async fn parallel_waits_hand_over_each_message_once() {
     let h = harness("parallel-waits", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
-    holding_lead(&h, &run);
     let live = h.runs.run(&run).unwrap();
     let waits = || live.hub.st.lock().unwrap().lead.waits;
     let slow = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 3 }));
