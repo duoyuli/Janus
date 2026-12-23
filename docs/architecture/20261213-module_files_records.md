@@ -158,7 +158,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/orchestrator/conversation.rs` | 交付后和负责人的对话（`spawn_conversation`），以及目标 Run 对主会话每一轮的处理（`Conversant for Run`：目标是否还在推进、交付、对话结束后离开内存） |
 | `backend/crates/janus-runs/src/lead/resume.rs` | 负责人在重启或会话中断后回到目标：子任务各在哪里（`board_on_resume`）、什么打断了它，新会话写进说明，加载回原会话时写进下一条提示 |
 | `backend/crates/janus-runs/src/lead/report.rs` | 负责人一轮的报告：按说明要求的标题从最后一条回复拆出结论（`LeadReport`），这一轮负责人建议写进共享资料的行（`shared_context_suggestions`），以及之后的会话读到的交付文字 |
-| `backend/crates/janus-runs/src/board/lead.rs` | 负责人的看板工具：编排、`wait`、回答、返工（`retry`）、修订或接受结果（`amend`）、取消、交给用户决定（`ask_user`，经会话层的 `Sessions::escalate`） |
+| `backend/crates/janus-runs/src/board/lead.rs` | 负责人的看板工具：编排、`wait`、回答、返工（`retry`）、修订结果（`amend`）、取消、交给用户决定（`ask_user`，经会话层的 `Sessions::escalate`） |
 | `backend/crates/janus-runs/src/board/critic.rs` | 问题清单上的工具：挑错的人交结论（`report_issues`），负责人看清单、记下问题、写明不改（`issues`），以及给问题编号（`raise_issue`） |
 | `backend/crates/janus-runs/src/board/views.rs` | 看板给会话看的内容：一个子任务的全部信息（`board` 带 `subtask`）和协作者眼里的其他子任务（`board`） |
 | `backend/crates/janus-runs/src/board/member.rs` | 协作者的看板工具：交结果（`janus.submit`，交来时就核对，不合格的同一轮退回）、给负责人的提问（`janus.ask`，`Question`，可附拆分提议）、写进展（`board_post`）；交的东西在这一轮结束时由尝试取走 |

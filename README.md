@@ -77,7 +77,7 @@ It works right in the folder, with everything it can do natively. The plan, the 
 Choose a saved team, or put one together on the spot. In a Git repository, the team works in a copy and doesn't touch your files. Go and do something else; you're called in only when a decision is yours.
 
 **Halfway in and one isn't enough · bring in more**<br>
-When a chat grows into something bigger, click Add People and it becomes a team task. The agent you were talking to stays on as the lead, so you don't have to repeat a word. People can also join or leave while a task is under way.
+When a chat grows into something bigger, click Bring In and it becomes a team task. The agent you were talking to stays on as the lead, so you don't have to repeat a word. People can also join or leave while a task is under way.
 
 **Not sure what you want yet · just talk**<br>
 Open a Temporary Chat that belongs to no project. If it turns into something, move it to one and carry on.

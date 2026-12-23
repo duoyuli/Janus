@@ -73,8 +73,8 @@ pub struct Profile {
     /// The settings a session starts with for a permission mode, on top of the mode the runtime
     /// is told (`session/set_config_option`): each mode and its settings.
     pub mode_settings: &'static [(&'static str, &'static [(&'static str, &'static str)])],
-    /// Its `/goal`, which a lead drives a goal with; a kind without one only collaborates and
-    /// chats.
+    /// Its `/goal`, which a lead drives a goal with; a kind without one collaborates, chats and
+    /// watches, and never leads.
     pub goal: Option<Goal>,
     /// How Janus's instructions reach its system layer.
     pub instructions: InstructionChannel,

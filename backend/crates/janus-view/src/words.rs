@@ -604,8 +604,7 @@ impl Words {
                 if o.text.is_empty() {
                     o.text = o.lines.join(self.semi());
                 }
-                o.sub =
-                    l.pick("负责人可以重做、接受结果或取消", "The lead can retry, accept the result, or cancel").into();
+                o.sub = l.pick("负责人可以重做或取消", "The lead can retry or cancel").into();
             }
             PendingKind::Blocked => {
                 let id = o.subtasks.last().cloned().unwrap_or_default();

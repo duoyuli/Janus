@@ -974,7 +974,6 @@
 "侧栏" = "Sidebar";
 "返回" = "Back";
 "Janus 服务 %@" = "Janus service %@";
-"配对" = "Pairing";
 "已交付" = "Delivered";
 "负责人上岗中" = "Lead getting started";
 "和 %@ 的新对话" = "New chat with %@";
@@ -1732,7 +1731,7 @@
 "复制本机 %@ 的配置，或填一个密钥" = "Copy this Mac's %@ settings, or enter a key";
 "能当负责人" = "Can lead";
 "能" = "Yes";
-"不能，只做别人派的活和对话" = "No, only chats and work handed to it";
+"不能，可以做协作者、对话和值班" = "No; it works as a collaborator, in chats and on Loops";
 "谁在用" = "Used by";
 "还没有数字员工用它" = "No digital employee uses it yet";
 "新建一位" = "Create One";
