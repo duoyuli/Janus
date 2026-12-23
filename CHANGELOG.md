@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.23.3
+
+- 新功能：在页面里切换 Artifact 的版本。点页面上方的版本号，列出每一版的时间和说明，点一下就切过去。从对话的卡片打开总是最新一版；看旧版时上面会提示，一下就能回到最新。没发出的评论按版本各自留着；页面开着时又出了新版，回到这个标签页就看得到。
+- 新功能：用手机或别的电脑看 Artifact。点卡片上的手机图标，或页面上方的「在别的设备上打开」，复制局域网或 Tailscale 的链接，在那台设备的浏览器里打开就能看，不用登录。别的设备只能看，不能评论，也打不开 Janus 的其他内容。默认打开，不需要就在「设置 › 通用」里关掉。macOS 问是否允许传入连接时选「允许」。链接没有加密，拿到链接的人能看这个 Artifact 的每一版，别发给不该看的人。
+- 改进：更新内容不再占着「设置 › 关于」的页面。点「更新内容」弹出一页，新功能、改进和修复分开列，每条先写重点，细节在下面。
+
+- New: switch between the versions of an Artifact on its page. Press the version number at the top to list every version with its time and description, and pick one. Opening it from a card always shows the latest; an older version says so at the top and is one click from the latest. Comments not sent yet stay with their version, and a version published while the page is open shows when you come back to its tab.
+- New: view an Artifact on your phone or another computer. Press the phone icon on its card, or "Open on another device" on the page, copy the link for your local network or Tailscale, and open it in a browser there. No sign-in. Other devices can only view: they cannot comment or reach anything else in Janus. It is on by default; turn it off in Settings › General. If macOS asks whether to accept incoming connections, choose Allow. The link is not encrypted, and anyone who has it can view every version of that Artifact, so be careful whom you send it to.
+- Improved: what changed no longer fills the Settings › About page. Press "What's New" to open it on its own, with new features, improvements and fixes apart, and the main point of each change ahead of its details.
+
 ## 2026.12.23.2
 
 - 改进：团队任务少返工。以前做的人如实写明的缺口（查不到、没核实、估算的）也会一条条发回去改，几个子任务常常整个重做两遍。现在由挑错的人判断：补得上、不补又会影响结论的才发回，其余作为「已知缺口」告诉你，不返工，也不拦着合并。真正的错误照样发回、改好、再核对。
@@ -176,23 +186,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Development: the backend is split into about 20 packages (a Cargo workspace), so an edit rebuilds only its package and the ones above it. After a one-line edit to goal runs, `cargo test` writes about 0.53 GiB instead of about 0.9 GiB in the last version (1.47 GiB before the split), `cargo build` 0.29 GiB instead of 0.57 GiB, and Clippy 0.15 GiB instead of 0.30 GiB. Nothing changes in what you see.
 - Development: an architecture test refuses a dependency pinned to one version with `=` in `Cargo.toml`.
 
-## 2026.12.19.2
-
-- 改进：负责人等协作者时不再反复空转、不再消耗 token。以前负责人没事可做时每隔一会儿就调一次等待，醒来再等，一直占着模型；现在交给 Agent 自己的等待：Claude Code 负责人用 Monitor 盯着这个任务的事件，结束这一轮；Codex 负责人用它自带的睡眠。协作者交回结果时，负责人马上被叫醒；等的这段时间不会被当成「卡住了」报给你。目标一直有效，不会被暂停或清掉。
-- 改进：其他 Agent 当负责人时，一次等待能等到这个 Agent 允许的最长时间（例如 OpenCode 60 分钟），不再几十秒就回来一次；有人给负责人发消息、或你接管它的会话时，等待立即结束，负责人马上读到。
-- 稳定性：资源库代码模式（MCP 路由的 `run_code`）的脚本改在单独的小程序 `janus-code-mode` 里运行，它只带脚本的运行环境，不带 Janus 服务的其他部分。它随安装包一起签名和公证。
-- 开发：后端改成 Cargo workspace，架构测试和代码模式各成一个包。改一行代码后 `cargo test` 不再把服务编译两遍，写盘从约 1.47 GiB 降到约 0.9 GiB。从源码安装的要重新 `just install`，才会装上 `janus-code-mode`。
-- 测试：新增 `lead_waits` 场景，核对负责人等协作者时不空转、不被报成卡住；`real` 场景核对负责人的每次等待都正常返回；测试可以用 `JANUS_STALL_AFTER_MS` 缩短判定卡住的时间。
-
-- Improved: a lead waiting for its collaborators no longer spins or spends tokens. A lead with nothing to do used to call wait again and again, keeping the model busy; now it waits the way its agent does: a Claude Code lead watches this task's events with Monitor and ends its turn, a Codex lead uses its own sleep. When a collaborator hands back a result, the lead wakes at once, and while it waits it is not reported to you as stuck. The goal stays active the whole time; it is never paused or cleared.
-- Improved: with other agents as the lead, one wait can last as long as that agent allows (OpenCode: 60 minutes) instead of coming back every few tens of seconds; a message to the lead, or you taking over its session, ends the wait at once so the lead reads it right away.
-- Stability: scripts of the resource library's code mode (the MCP router's `run_code`) now run in a small program of their own, `janus-code-mode`, which holds the script runtime and nothing else of the Janus service. It is signed and notarized with the installer.
-- Development: the backend is now a Cargo workspace, with the architecture checks and code mode each in a package of their own. After a one-line edit `cargo test` no longer builds the service twice, and writes about 0.9 GiB to disk instead of about 1.47 GiB. A source install needs `just install` again to get `janus-code-mode`.
-- Tests: a new `lead_waits` scenario checks that a waiting lead neither spins nor is reported as stuck; the `real` scenario checks that every wait of the lead returns; tests can shorten how long a quiet session takes to count as stuck with `JANUS_STALL_AFTER_MS`.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.19.1 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.19.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。
@@ -207,7 +203,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.19.1 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.19.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
 - **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it.

@@ -4,6 +4,20 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.19.2
+
+- 改进：负责人等协作者时不再反复空转、不再消耗 token。以前负责人没事可做时每隔一会儿就调一次等待，醒来再等，一直占着模型；现在交给 Agent 自己的等待：Claude Code 负责人用 Monitor 盯着这个任务的事件，结束这一轮；Codex 负责人用它自带的睡眠。协作者交回结果时，负责人马上被叫醒；等的这段时间不会被当成「卡住了」报给你。目标一直有效，不会被暂停或清掉。
+- 改进：其他 Agent 当负责人时，一次等待能等到这个 Agent 允许的最长时间（例如 OpenCode 60 分钟），不再几十秒就回来一次；有人给负责人发消息、或你接管它的会话时，等待立即结束，负责人马上读到。
+- 稳定性：资源库代码模式（MCP 路由的 `run_code`）的脚本改在单独的小程序 `janus-code-mode` 里运行，它只带脚本的运行环境，不带 Janus 服务的其他部分。它随安装包一起签名和公证。
+- 开发：后端改成 Cargo workspace，架构测试和代码模式各成一个包。改一行代码后 `cargo test` 不再把服务编译两遍，写盘从约 1.47 GiB 降到约 0.9 GiB。从源码安装的要重新 `just install`，才会装上 `janus-code-mode`。
+- 测试：新增 `lead_waits` 场景，核对负责人等协作者时不空转、不被报成卡住；`real` 场景核对负责人的每次等待都正常返回；测试可以用 `JANUS_STALL_AFTER_MS` 缩短判定卡住的时间。
+
+- Improved: a lead waiting for its collaborators no longer spins or spends tokens. A lead with nothing to do used to call wait again and again, keeping the model busy; now it waits the way its agent does: a Claude Code lead watches this task's events with Monitor and ends its turn, a Codex lead uses its own sleep. When a collaborator hands back a result, the lead wakes at once, and while it waits it is not reported to you as stuck. The goal stays active the whole time; it is never paused or cleared.
+- Improved: with other agents as the lead, one wait can last as long as that agent allows (OpenCode: 60 minutes) instead of coming back every few tens of seconds; a message to the lead, or you taking over its session, ends the wait at once so the lead reads it right away.
+- Stability: scripts of the resource library's code mode (the MCP router's `run_code`) now run in a small program of their own, `janus-code-mode`, which holds the script runtime and nothing else of the Janus service. It is signed and notarized with the installer.
+- Development: the backend is now a Cargo workspace, with the architecture checks and code mode each in a package of their own. After a one-line edit `cargo test` no longer builds the service twice, and writes about 0.9 GiB to disk instead of about 1.47 GiB. A source install needs `just install` again to get `janus-code-mode`.
+- Tests: a new `lead_waits` scenario checks that a waiting lead neither spins nor is reported as stuck; the `real` scenario checks that every wait of the lead returns; tests can shorten how long a quiet session takes to count as stuck with `JANUS_STALL_AFTER_MS`.
+
 ## 2026.12.19.1
 
 - 改进：会话的「摘要」和「详细」两档分得更开，对话和团队的会话都一样。「摘要」只看结果：每一轮（包括正在进行的）都收成 Agent 的一行，进行中时这一行接着写它此刻在做的一步（例如「正在运行 git log …」），工具调用、思考和过程中说的话都收在里面，点开才看；结束的一轮是这一行加回复，没有回复、又没说明怎样结束时写「没有回复」。「详细」看全部过程：开头注入的说明、每次调用、思考、过程中说的话，以及「正在干活」的那一行。档位里「摘要」排在前面，悬停说明写两档各看什么。
