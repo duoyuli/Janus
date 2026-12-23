@@ -83,6 +83,7 @@ pub(super) static PROFILE: Profile = Profile {
     mode_settings: &[],
     // Its `/goal` reports no progress over ACP.
     goal: None,
+    plan_call: Some(plan_call),
     instructions: InstructionChannel::System,
     launch_opening: None,
     trusts_workspaces: false,
@@ -99,6 +100,23 @@ pub(super) static PROFILE: Profile = Profile {
     records: None,
     session_dirs: &[CLI_DIR],
 };
+
+/// Its plan is a call of its `update_steps` tool, each with the whole list: `title` and `status`,
+/// where `done` is ACP's `completed`; `skipped` and `failed`, which ACP has no word for, stay.
+fn plan_call(u: &Value) -> Option<Value> {
+    let call = matches!(u["sessionUpdate"].as_str(), Some("tool_call" | "tool_call_update"));
+    if !call || u["name"] != "update_steps" {
+        return None;
+    }
+    let steps = u["rawInput"]["steps"].as_array().map(|steps| {
+        let entry = |s: &Value| {
+            let status = if s["status"] == "done" { json!("completed") } else { s["status"].clone() };
+            json!({ "content": s["title"], "status": status })
+        };
+        steps.iter().map(entry).collect::<Vec<_>>()
+    });
+    Some(json!({ "sessionUpdate": "plan", "entries": steps }))
+}
 
 impl Driver for Antigravity {
     fn sign_in_env(&self, _agent: &Agent, _secret: &dyn Fn(&str) -> String) -> Vec<(&'static str, String)> {
@@ -193,6 +211,22 @@ const AGY_KEEP: &[&str] = &["model"];
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A call of its plan tool is its plan, whether it starts or ends; other calls stay calls.
+    #[test]
+    fn its_steps_are_its_plan() {
+        let steps = json!([{ "status": "done", "title": "a" }, { "status": "skipped", "title": "b" }]);
+        for update in ["tool_call", "tool_call_update"] {
+            let u = json!({ "sessionUpdate": update, "toolCallId": "c", "name": "update_steps", "rawInput": { "steps": steps } });
+            assert_eq!(
+                plan_call(&u).unwrap(),
+                json!({ "sessionUpdate": "plan", "entries": [
+                    { "content": "a", "status": "completed" }, { "content": "b", "status": "skipped" }] })
+            );
+        }
+        assert!(plan_call(&json!({ "sessionUpdate": "tool_call", "name": "write_file", "rawInput": {} })).is_none());
+        assert!(plan_call(&json!({ "sessionUpdate": "agent_message_chunk", "name": "update_steps" })).is_none());
+    }
 
     /// A Gemini API key is used only when its settings name Gemini's API as the provider; going
     /// back to the Google account takes that out again, and the rest of the settings stay.

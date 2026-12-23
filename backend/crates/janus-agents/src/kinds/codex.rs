@@ -91,6 +91,7 @@ pub(super) static PROFILE: Profile = Profile {
             native: NativeWait::Sleep,
         },
     }),
+    plan_call: None,
     instructions: InstructionChannel::Developer,
     launch_opening: None,
     trusts_workspaces: false,

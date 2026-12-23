@@ -3,19 +3,19 @@
 team led by OpenCode and one led by Grok. The stand-in OpenCode and Grok runtimes run the scripted agent as
 their own program; with `goal-command` OpenCode's `/goal` returns at once, as OpenCode's does, and Grok's
 reports its goal in xAI's own notification (`as_kind`, `goal-command` and `GROK` in
-backend/testdata/fake_acp.py). Antigravity downloads from Google's release server, which no test reaches,
-so it is only checked as far as the catalog and the lead rule."""
+backend/testdata/fake_acp.py). Antigravity's stand-in is put in once the server is up (`stand_in_antigravity`);
+what it reports in shapes of its own is in backend/testdata/acp_updates.json."""
 
 import re
 
 from app import drawn
-from lib import subtask, wait
+from lib import stand_in_antigravity, subtask, wait
 from scenarios import scenario
 
 
 @scenario("own_programs", needs="setup")
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -97,6 +97,8 @@ def own_programs(ctx, c):
     run.finish("Grok 负责人交付了")
     c(run.has("goal.status", text="目标已完成"), "Grok 的目标完成经它自己的通知报告")
 
+    antigravity(ctx, c)
+
     if not ctx.app:
         return
     # The editor of a new Antigravity: its note says it can't lead.
@@ -109,3 +111,26 @@ def own_programs(ctx, c):
     c(shown == [o["value"] for o in deep["options"]] and drawn(ctx.app.picture("employee-effort-by-model")),
       f"应用：数字员工编辑器选 deep 时，推理强度是服务端给它的那一组（{shown}，employee-effort-by-model.png）")
     ctx.app.do("close-sheet")
+
+
+def antigravity(ctx, c):
+    """A chat on Antigravity: the plan it writes with its own tool shows as its plan."""
+    stand_in_antigravity(ctx.home, ctx.python)
+    t = ctx.team("own-agy", members=("m1",), member_kind="antigravity")
+    chat = ctx.open_chat(t.member("m1"))
+    chat.act("message", member="lead", text="[play:antigravity-steps] 开始")
+    wait(lambda: chat.has("member.plan"), "Antigravity 的计划", 60)
+
+    def plan(shown, *steps):
+        """The app draws the plan over the composer (`shown`) or no more, each step with its mark."""
+        def drawn_so(r, s):
+            p = r["conversations"]["member:lead"]["plan"]
+            return p["shown"] is shown and [(x["text"], x["mark"]) for x in p["steps"]] == list(steps)
+        return drawn_so
+    ctx.ui(c, chat.id, plan(True, ("读代码", "进行中"), ("改代码", "未开始"), ("补文档", "未开始"), ("跑测试", "未开始")),
+           "Antigravity 用 update_steps 写的计划在输入框上方", pages=("talk",))
+    t.fake.touch("play-go")
+    wait(lambda: ctx.replied(chat.id, "[play:antigravity-steps]"), "Antigravity 的回复", 60)
+    c(len(chat.has("member.plan")) == 2 and not chat.has("tool.call"), "它的计划工具只记成计划，不记成工具调用")
+    ctx.ui(c, chat.id, plan(False, ("读代码", "已完成"), ("改代码", "已完成"), ("补文档", "已跳过"), ("跑测试", "失败")),
+           "跳过和失败的步骤照样写出来，没有剩下的步骤后计划收起")

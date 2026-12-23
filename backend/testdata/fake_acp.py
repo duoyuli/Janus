@@ -80,7 +80,7 @@ edit as a tool call and ends the turn (a lead asked for more work after delivery
 One that names "[merge]" has Janus merge the result by that very message, in the turn it asks in (logged "merge taken|refused"), and says what came of it.
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
-FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[stream]" writes the reply in 40
+FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
 "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
@@ -581,6 +581,23 @@ def wait_cancel(seconds):
     return False
 
 
+def play(sid, name):
+    """Send the updates `acp_updates.json` keeps under `name`, in the shapes the real agents sent them. An entry
+    {"hold": <file>} waits for FAKE_DIR/<file>, which it removes. True once the turn is cancelled."""
+    with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "acp_updates.json")) as f:
+        entries = json.load(f)[name]
+    for u in entries:
+        if "hold" in u:
+            gate = os.path.join(DIR, u["hold"])
+            while not os.path.exists(gate):
+                if wait_cancel(0.05):
+                    return True
+            os.remove(gate)
+            continue
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+    return False
+
+
 def lead_call(sid):
     """The call FAKE_DIR/lead-call asks of a lead (see the module comment), in the shapes codex-acp 2.17 sends
     (`SleepReporter`): what started comes with the first update, the last one only says it completed. True when cancelled."""
@@ -801,6 +818,9 @@ def prompt(msg):
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
                 "sessionUpdate": "notice", "severity": "warning", "title": "MCP server unavailable",
                 "description": "Continuing without it."}}})
+        played = re.search(r"\[play:([\w-]+)\]", text)
+        if played and play(sid, played.group(1)):
+            return {"stopReason": "cancelled"}
         if "[long]" in text:
             # A reply longer than any preview: 500 numbered lines, then the answer.
             say(sid, "".join(f"第 {i + 1} 行：一段很长的回复，结尾也要留在记录里。\n" for i in range(500)))

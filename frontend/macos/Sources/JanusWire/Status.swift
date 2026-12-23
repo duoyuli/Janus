@@ -185,7 +185,11 @@ package enum InputAction: String, CaseIterable {
     case accept, decline, cancel
 }
 
-/// How far a step of an agent's plan is, as the agent says (ACP's plan entries).
+/// How far a step of an agent's plan is, as the agent says (ACP's plan entries; Antigravity's also
+/// skipped and failed).
 package enum PlanStepStatus: String {
-    case pending, inProgress = "in_progress", completed
+    case pending, inProgress = "in_progress", completed, skipped, failed
+
+    /// Nothing more comes of the step.
+    package var over: Bool { self == .completed || self == .skipped || self == .failed }
 }

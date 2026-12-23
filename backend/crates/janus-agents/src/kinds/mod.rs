@@ -23,7 +23,7 @@ use std::path::Path;
 pub use pi::PI_PROVIDER_VAR;
 pub use profile::{
     AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
-    NativeWait, Profile, RecordLayout, RecordLine, Records,
+    NativeWait, PlanCall, Profile, RecordLayout, RecordLine, Records,
 };
 
 wire_enum! {

@@ -1,0 +1,44 @@
+//! What agents say of their work beside the reply, in the shapes the real ones sent
+//! (`testdata/acp_updates.json`, docs/interfaces/20261031-acp_integration.md#session_view).
+
+use super::*;
+use crate::testkit::chat;
+
+/// A chat with `m1` on an Agent of `kind`, its first message `text`.
+async fn chat_on(name: &str, kind: &str, text: &str) -> (Harness, String) {
+    let h = harness(name, &[("lead", false), ("m1", true)], json!({}));
+    account(&h, kind, kind);
+    on_agent(&h, "m1", kind);
+    let id = chat(&h.solos, "m1", text).await;
+    (h, id)
+}
+
+fn go(h: &Harness) {
+    std::fs::write(h.dir.join("fake/play-go"), "").unwrap();
+}
+
+/// Antigravity's plan tool is its plan, not a tool call: each list it writes is recorded once, with the
+/// steps it skipped or that failed as such, and what it said before stays a message of its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravitys_steps_are_its_plan() {
+    let (h, id) = chat_on("signals-steps", "antigravity", "[play:antigravity-steps] 开始").await;
+    wait_until(&h.solos, &id, "the first plan", |e| has(e, "member.plan")).await;
+    go(&h);
+    wait_until(&h.solos, &id, "the reply", |e| e.iter().any(|e| e.kind == "member.message" && e.text.contains("回复")))
+        .await;
+    let evs = events(&h.solos, &id);
+    let plans: Vec<Vec<String>> = data_of(&evs, "member.plan")
+        .iter()
+        .map(|d| d["entries"].as_array().unwrap().iter().map(|s| s["status"].as_str().unwrap().into()).collect())
+        .collect();
+    assert_eq!(
+        plans,
+        [["in_progress", "pending", "pending", "pending"], ["completed", "completed", "skipped", "failed"]]
+    );
+    assert_eq!(data_of(&evs, "member.plan")[0]["entries"][0]["content"], "读代码");
+    assert!(!has(&evs, "tool.started") && !has(&evs, "tool.call"), "no tool call of it");
+    let said: Vec<String> =
+        data_of(&evs, "member.message").iter().map(|d| d["text"].as_str().unwrap().into()).collect();
+    assert_eq!(said[0], "先列步骤。");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

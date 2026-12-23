@@ -86,6 +86,7 @@ pub(super) static PROFILE: Profile = Profile {
         // Not measured yet: what it gives an MCP call, and whether a message ends its own wait.
         board_wait: BoardWait::SHORT,
     }),
+    plan_call: None,
     instructions: InstructionChannel::System,
     launch_opening: None,
     trusts_workspaces: false,

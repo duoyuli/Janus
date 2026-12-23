@@ -574,18 +574,14 @@ def stand_in_runtimes(home, python):
     Janus starts a built-in runtime as `node <bin of the npm package>` from
     `<home>/cache/runtimes/<id>/current`; here that script hands stdio to fake_acp.py, so the release
     build's own launch path (runtime lookup, Node, isolation, lead rules) runs unchanged. OpenCode's is
-    its own program, which here is a shell script handing over the same way. Antigravity's comes from
-    Google's release server, which no test reaches: it has no stand-in."""
+    its own program, which here is a shell script handing over the same way. Antigravity's is not among
+    them (`stand_in_antigravity`)."""
     stand_ins = {id_: (package, STAND_IN_VERSION) for id_, package in RUNTIME_PACKAGES.items()}
     programs = {id_: (package, STAND_IN_VERSION) for id_, (package, _) in PROGRAM_RUNTIMES.items()}
     for id_, (package, version) in {**stand_ins, **FIXED_RUNTIMES, **programs}.items():
         d = os.path.join(home, "cache", "runtimes", id_)
         if id_ in PROGRAM_RUNTIMES:
-            program = os.path.join(d, version, PROGRAM_RUNTIMES[id_][1])
-            os.makedirs(os.path.dirname(program), exist_ok=True)
-            with open(program, "w") as f:
-                f.write(f"#!/bin/sh\nexec {shlex.quote(python)} {shlex.quote(FAKE_AGENT)} \"$@\"\n")
-            os.chmod(program, 0o755)
+            stand_in_program(os.path.join(d, version, PROGRAM_RUNTIMES[id_][1]), python)
         else:
             pkg = os.path.join(d, version, "node_modules", package)
             os.makedirs(pkg, exist_ok=True)
@@ -593,13 +589,34 @@ def stand_in_runtimes(home, python):
                 json.dump({"name": package, "version": version, "bin": {package.split("/")[-1]: "shim.js"}}, f)
             with open(os.path.join(pkg, "shim.js"), "w") as f:
                 f.write(stand_in_shim(python))
-        # What Janus writes after a real install: a version without it is not listed and cannot be
-        # switched to.
-        with open(os.path.join(d, version, ".janus-runtime.json"), "w") as f:
-            json.dump({"id": id_, "version": version, "ref": version, "package": package, "installedAt": 1}, f)
-        link = os.path.join(d, "current")
-        if not os.path.islink(link):
-            os.symlink(version, link)
+        installed(d, id_, version, package)
+
+
+def stand_in_program(program, python):
+    """`program` as a shell script that hands over to the scripted agent."""
+    os.makedirs(os.path.dirname(program), exist_ok=True)
+    with open(program, "w") as f:
+        f.write(f"#!/bin/sh\nexec {shlex.quote(python)} {shlex.quote(FAKE_AGENT)} \"$@\"\n")
+    os.chmod(program, 0o755)
+
+
+def installed(d, id_, version, package):
+    """Mark `version` in runtime directory `d` as Janus does after a real install, and the one it starts: a
+    version without the mark is not listed and cannot be switched to."""
+    with open(os.path.join(d, version, ".janus-runtime.json"), "w") as f:
+        json.dump({"id": id_, "version": version, "ref": version, "package": package, "installedAt": 1}, f)
+    link = os.path.join(d, "current")
+    if not os.path.islink(link):
+        os.symlink(version, link)
+
+
+def stand_in_antigravity(home, python):
+    """Antigravity's runtime as the scripted agent, put in while the server runs: an installed runtime is
+    looked up at its maker's as the server starts, and Antigravity's is Google's release server, which no
+    test may reach."""
+    d = os.path.join(home, "cache", "runtimes", "antigravity")
+    stand_in_program(os.path.join(d, STAND_IN_VERSION, "agy"), python)
+    installed(d, "antigravity", STAND_IN_VERSION, None)
 
 
 def real_node():

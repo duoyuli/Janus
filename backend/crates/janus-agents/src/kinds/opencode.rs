@@ -82,6 +82,7 @@ pub(super) static PROFILE: Profile = Profile {
         // background, ends the turn, and its goal pauses itself 30 minutes into such a wait.
         board_wait: BoardWait { limit_secs: 60 * 60, env: &[], config: &[], native: NativeWait::Hold },
     }),
+    plan_call: None,
     instructions: InstructionChannel::System,
     // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch
     launch_opening: Some(launch_opening),

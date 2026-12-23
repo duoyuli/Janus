@@ -223,7 +223,12 @@ impl Sessions {
         s: &mut Streaming<'_>,
     ) {
         let Some(u) = conn.kind.profile().session_update(method, params) else { return };
-        self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
+        let plan = conn.kind.profile().plan_call.and_then(|read| read(u));
+        if plan.is_some() && u["sessionUpdate"] == "tool_call" {
+            // What it said before the call is a piece of its own, as before any other call.
+            self.flush_said(h, s, ctx);
+        }
+        self.on_update(h, plan.as_ref().unwrap_or(u), &mut s.out, &mut s.flushed, s.turn, ctx);
         if u["sessionUpdate"] == "tool_call" {
             s.said_from = s.out.len();
             // At work in a turn of its own. What it does in answer to an ask counts once it took a

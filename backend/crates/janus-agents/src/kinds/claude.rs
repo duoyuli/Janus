@@ -103,6 +103,7 @@ pub(super) static PROFILE: Profile = Profile {
             native: NativeWait::Monitor,
         },
     }),
+    plan_call: None,
     instructions: InstructionChannel::System,
     launch_opening: None,
     trusts_workspaces: true,

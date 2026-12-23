@@ -13,7 +13,7 @@ struct PlanStrip: View {
 
     var body: some View {
         let done = steps.filter { $0.status == .completed }.count
-        if done < steps.count {
+        if PlanSteps.unfinished(steps) {
             VStack(alignment: .leading, spacing: 6) {
                 FoldLine(open: open) { open.toggle() } label: {
                     Text(verbatim: L.text("计划 \(done)/\(steps.count)"))
@@ -35,16 +35,30 @@ package struct PlanSteps: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
-                let done = s.status == .completed, now = s.status == .inProgress
+                let now = s.status == .inProgress, over = s.status?.over == true
+                let mark = PlanSteps.mark(s.status)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: done ? "checkmark" : now ? "circle.dotted" : "circle")
+                    Image(systemName: mark.symbol)
                         .font(.system(size: 11, weight: .medium)).foregroundStyle(now ? Color.ink : .faint).frame(width: 14)
-                        .accessibilityLabel(done ? L.text("已完成") : now ? L.text("进行中") : L.text("未开始"))
-                    Text(s.content).foregroundStyle(now ? Color.ink : done ? .faint : .dim).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(mark.label)
+                    Text(s.content).foregroundStyle(now ? Color.ink : over ? .faint : .dim).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Whether anything of the plan is left to do: the strip shows only then.
+    package static func unfinished(_ steps: [Served.Session.Step]) -> Bool { steps.contains { $0.status?.over != true } }
+
+    package static func mark(_ status: PlanStepStatus?) -> (symbol: String, label: String) {
+        switch status {
+        case .completed: ("checkmark", L.text("已完成"))
+        case .inProgress: ("circle.dotted", L.text("进行中"))
+        case .skipped: ("minus", L.text("已跳过"))
+        case .failed: ("xmark", L.text("失败"))
+        case .pending, nil: ("circle", L.text("未开始"))
+        }
     }
 }
 

@@ -417,6 +417,10 @@ extension Snapshots {
                         "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map { row($0, run: r, st: s) }),
                         // The line under the conversation that the agent is at it (`WorkingLine`).
                         "working": JSON(info.working),
+                        // The agent's plan: whether its strip shows over the composer, and each step
+                        // with what its mark says.
+                        "plan": ["shown": JSON(PlanSteps.unfinished(info.plan)),
+                                 "steps": JSON.array(info.plan.map { ["text": JSON($0.content), "mark": JSON(PlanSteps.mark($0.status).label)] })],
                         // What a running turn gone quiet says of it, now.
                         "quiet": info.quiet?.line(at: L.nowMs()).map(JSON.init) ?? .null,
                         // The requests waiting above the composer, each with the row of the step it is about,

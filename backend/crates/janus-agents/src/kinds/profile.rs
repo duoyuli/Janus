@@ -76,6 +76,9 @@ pub struct Profile {
     /// Its `/goal`, which a lead drives a goal with; a kind without one collaborates, chats and
     /// watches, and never leads.
     pub goal: Option<Goal>,
+    /// Its plan, for one that writes it with a tool of its own rather than ACP's `plan` update.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+    pub plan_call: Option<PlanCall>,
     /// How Janus's instructions reach its system layer.
     pub instructions: InstructionChannel,
     /// For a kind that takes a session's opening (its MCP servers, skills and system layer) when
@@ -145,6 +148,10 @@ janus_base::wire_enum! {
 /// A session's opening given at launch: from its `_meta`, its MCP servers in ACP's shape and the
 /// agent's temp folder, the variable it goes in and its value.
 pub type LaunchOpening = fn(&Value, &[Value], &Path) -> Result<(&'static str, String)>;
+
+/// The plan a session update carries as a call of the agent's own plan tool, as ACP's `plan` update;
+/// `None` for any other update.
+pub type PlanCall = fn(&Value) -> Option<Value>;
 
 /// How an agent is pointed at its isolated config directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

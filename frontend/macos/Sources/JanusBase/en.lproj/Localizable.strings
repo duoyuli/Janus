@@ -249,6 +249,7 @@
 "已复制交付摘要" = "Delivery summary copied";
 "已复制用量" = "Usage copied";
 "已完成" = "Completed";
+"已跳过" = "Skipped";
 "已完成：%@" = "Completed: %@";
 "已导入" = "Imported";
 "已导入 %@" = "Imported %@";

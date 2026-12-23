@@ -23,7 +23,8 @@ use serde_json::Value;
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Step {
     pub content: String,
-    /// `pending`, `in_progress` or `completed`, as the agent says.
+    /// `pending`, `in_progress` or `completed`, as the agent says; Antigravity's also `skipped` and
+    /// `failed`.
     pub status: String,
 }
 
