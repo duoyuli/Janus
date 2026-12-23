@@ -36,7 +36,7 @@ Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../
 - **Janus 自己的启动器和扩展**：`backend/crates/janus-assets/pi/` 中的 `janus-pi`、`janus-pi.mjs`、`janus-pi-ext.mjs` 和 `janus-pi-gateway.mjs` 编译进 Janus，安装时写进 Pi 的版本目录，由 `pi-acp` 经 `PI_ACP_PI_COMMAND` 运行。它们只读启动环境里的 `JANUS_PI_LAUNCH`（会话的开场：MCP 服务器、Skill 和系统提示）、`JANUS_PI_PROVIDER`（自定义 API）和找 Node 用的 `JANUS_NODE`，不读写文件。唯一的网络访问是自定义 API 的模型列表：在 Pi 进程里请求用户填的 Base URL，带用户填的 Key，和 Pi 之后的模型请求是同一个地址、同一个 Key，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。Janus 服务本身不访问这个地址。
 - **看板令牌和自定义 API 的 Key 在启动环境里**：会话的 MCP 服务器（看板和 `janus-tools` 的地址，地址里带这个会话的令牌）和自定义 API 的 Key 放在 `pi-acp` 和启动器进程的启动环境中，同一用户的其他进程可以读到。启动器在 Pi 启动前删除这两个变量，Pi 和它运行的命令看不到；令牌和 Key 不进命令行参数和文件，令牌也不进模型请求。这是明确接受的风险。
 - **仓库里的 Pi 配置不加载**：启动器总带 `--no-approve`，工作目录里 `.pi` 的扩展、设置、MCP 服务器和 Skill 不加载；`AGENTS.md` 这类上下文文件照常读取。隔离 HOME 里默认没有用户的 `~/.pi`，见[本机环境](20261031-security.md#host_env)。
-- **没有审批**：Pi 没有权限模式，命令和改文件都不经确认，和 Codex、Claude Code 的默认模式一样不受限，但没有可以改选的模式。需要审批的工作用 Codex、Claude Code 或 Antigravity。
+- **没有审批**：Pi 没有权限模式，命令和改文件都不经确认，和 Codex、Claude Code 的默认模式一样不受限，但没有可以改选的模式。需要审批的工作用 Codex、Claude Code、Antigravity 或 Grok，并给它选一个会询问的模式。
 - **`pi-acp` 自己运行的命令**：`PATH` 里有 `pi` 时，`pi-acp` 在会话开始时运行 `pi --version` 和 `npm view` 查询更新，结果只进它的启动信息，Janus 丢掉这段文字。
 
 <a id="opencode_antigravity"></a>
@@ -48,8 +48,8 @@ Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../
 - **自动更新交给 Janus**：Janus 启动它们时设 `OPENCODE_DISABLE_AUTOUPDATE=1` 和 `AGY_CLI_DISABLE_AUTO_UPDATE=1`，它们不替换版本目录里的程序；新版本照[运行组件安装](#adapter_install)的规则自动安装。
 - **共用本机的 Google 登录**：Antigravity Agent 用的是这台 Mac 上 `agy` 在钥匙串里的 Google 登录，所有 Antigravity Agent 共用一个账号，用量记在这个账号上。Janus 不读这份凭据，见[本机环境](20261031-security.md#host_env)。
 - **OpenCode 的系统层文件**：OpenCode 的指令只接受文件路径，Janus 把会话的系统层（Janus 的说明和用户的长期要求）写进 Agent 临时目录 `~/.janus/tmp/agents/<id>/janus-opencode/`，经进程环境变量 `OPENCODE_CONFIG_CONTENT` 引用，不写进 Agent 的配置目录；临时目录在每次启动 Janus 时清空。见 [OpenCode 的启动](../interfaces/20261031-acp_integration.md#opencode_launch)。
-- **Janus 自己工具的请求直接放行**：Antigravity 在 `auto` 模式下调用 MCP 工具前也请求批准。请求的是看板工具或 `find_tools` 时 Janus 直接允许一次，资源库的其他工具照常问用户，见[用户请求的回复](../interfaces/20261031-acp_integration.md#user_request_replies)。`agy` 把会话里 MCP 工具的说明缓存在它的配置目录（`antigravity-cli/mcp/`），里面没有地址和令牌。
-- **权限**：OpenCode 默认允许全部工具（读 `.env` 一类的文件除外），没有更细的权限模式，和 Codex、Claude Code 的默认模式一样不受限。Antigravity 默认 Auto：工作区内的编辑和沙箱里的命令不询问，其他操作先由它自己审查。
+- **Janus 自己工具的请求直接放行**：Antigravity 选了会询问的权限模式时，调用 MCP 工具前也请求批准。请求的是看板工具或 `find_tools` 时 Janus 直接允许一次，资源库的其他工具照常问用户，见[用户请求的回复](../interfaces/20261031-acp_integration.md#user_request_replies)。`agy` 把会话里 MCP 工具的说明缓存在它的配置目录（`antigravity-cli/mcp/`），里面没有地址和令牌。
+- **权限**：OpenCode 默认允许全部工具（读 `.env` 一类的文件除外），没有更细的权限模式，和 Codex、Claude Code 的默认模式一样不受限。Antigravity 默认也不受限：没有选权限模式的数字员工和直接用 Agent 的对话，以 `--dangerously-skip-permissions` 启动，不经确认就能修改任意文件、执行命令、访问网络和调用资源库的工具。选了 Default、Accept edits 或 Auto 的不带这个参数，恢复会话和值班再次开工也不带；打开着的会话不能在两者之间切换。需要审批时在数字员工的「权限」里改选。见 [ADR：Antigravity 默认不请求批准](../decisions/20261223-antigravity_skips_permissions.md)。
 
 <a id="grok"></a>
 ## Grok 的启动方式

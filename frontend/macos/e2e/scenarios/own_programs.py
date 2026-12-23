@@ -13,9 +13,9 @@ from lib import stand_in_antigravity, subtask, wait
 from scenarios import scenario
 
 
-@scenario("own_programs", needs="setup")
+@scenario("own_programs", needs="setup", budget=45)
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；OpenCode 和 Antigravity 写明并且确实不能担任负责人：存数字员工、存团队预设、开任务都被拒绝并写明原因；Codex 派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；OpenCode 和 Antigravity 写明并且确实不能担任负责人：存数字员工、存团队预设、开任务都被拒绝并写明原因；Codex 派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 的数字员工没选权限时不请求批准，选了 Auto 的照常请求；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户；Grok 的权限可以选，只在打开会话时生效；Codex 重试失败的模型请求时写明正在重试和原因，接上后不再写"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -164,11 +164,52 @@ def grok_permission(ctx, c, g):
     ctx.app.do("close-sheet")
 
 
+def antigravity_permission(ctx, c, t):
+    """An employee on Antigravity `t` who chose no permission mode is not asked about, and one who chose Auto is:
+    what the check offers, how each one's session starts, and that only the open one that asks can be switched."""
+    agent_id = t.member_agent["id"]
+    ctx.api("POST", f"/api/agents/{agent_id}/check")
+    agent = wait(lambda: next((a for a in ctx.api("GET", "/api/setup")["agents"] if a["id"] == agent_id and a["phase"] == "ok"
+                               and a["options"].get("mode")), None), "Antigravity 检查通过，带上权限", 90)
+    mode = next(x for x in agent["options"]["controls"] if x["id"] == "mode")
+    c([o["value"] for o in mode["options"]] == ["default", "accept-edits", "auto", "skip-permissions"] and mode["default"] == "skip-permissions",
+      f"Antigravity 的权限是它自己的三种加 Skip permissions，默认是后者（{mode['default']}）")
+    ctx.api("POST", "/api/setup/employees", {"id": "own-auto", "name": "选了 Auto", "duty": "x", "agent": agent_id, "session": {"mode": "auto"}})
+    saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == "own-auto")
+    c(saved["session"] == {"mode": "auto"}, f"明确选的 Auto 存得下（{saved['session']}）")
+    for who, started, vias in ((t.member("m1"), "skips", ["opening"]), ("own-auto", "asks", ["config"])):
+        chat = ctx.open_chat(who)
+        opened = [x for x in t.fake.calls().splitlines() if x.startswith("antigravity dir")][-1]
+        c(opened == f"antigravity dir ok {started}", f"{who} 的会话启动时{'带' if started == 'skips' else '不带'}跳过批准的参数（{opened}）")
+        controls = chat.has("session.controls")[-1]["data"]["controls"]
+        c([x["via"] for x in controls if x["id"] == "mode"] == vias, f"{who} 的会话记下它的权限怎样给的（{vias}）")
+        shown = [x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view")["sessions"]["member:lead"]["controls"] if x["id"] == "mode"]
+        c(bool(shown) is (started == "asks") and all(o["value"] != "skip-permissions" for x in shown for o in x["options"]),
+          "打开着的会话：不请求批准的不列出权限，会请求的只在 Antigravity 自己的几种之间切换")
+        chat.act("message", member="lead", text="[ask-diff] 写个长文件")
+        if started == "asks":
+            asked = wait(lambda: chat.has("approval.requested"), "选了 Auto 的请求批准", 60)[-1]
+            chat.act("approve", key=asked["data"]["key"], member="lead", allow=True, option="a1", label="Allow once")
+        wait(lambda: ctx.replied(chat.id, "[ask-diff]"), f"{who} 的回复", 60)
+        c(bool(chat.has("approval.requested")) is (started == "asks"), f"{who} {'的请求到了用户这里' if started == 'asks' else '没有停下来请求批准'}")
+    if not ctx.app:
+        return
+    for who, value in ((t.member("m1"), "skip-permissions"), ("own-auto", "auto")):
+        shot = f"antigravity-permission-{value}"
+        edit = ctx.app.do("reload", f"employee {who}", f"shot {shot}").get("employeeEdit") or {}
+        offered = edit.get("permissions") or [{}]
+        c(offered[0].get("value") == value and (offered[0].get("options") or [None])[-1] == "Skip permissions" and len(offered[0]["options"]) == 4
+          and "新开的会话" in (edit.get("permissionsHint") or "") and drawn(ctx.app.picture(shot)),
+          f"应用：Antigravity 数字员工的权限选中 {value}，写明从新开的会话起生效（{offered}，{shot}.png）")
+        ctx.app.do("close-sheet")
+
+
 def antigravity(ctx, c):
-    """A chat on Antigravity: the plan it writes with its own tool shows as its plan, and
+    """Antigravity's permissions, and a chat on it: the plan it writes with its own tool shows as its plan, and
     its notice that the account has to be verified as an error of its account."""
     stand_in_antigravity(ctx.home, ctx.python)
     t = ctx.team("own-agy", members=("m1",), member_kind="antigravity")
+    antigravity_permission(ctx, c, t)
     chat = ctx.open_chat(t.member("m1"))
     chat.act("message", member="lead", text="[play:antigravity-steps] 开始")
     wait(lambda: chat.has("member.plan"), "Antigravity 的计划", 60)

@@ -212,6 +212,38 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
     assert!(member_spec(spec(AgentKind::Claude, vec![]), &claude, "规则", false).env.is_empty());
 }
 
+/// Only an Antigravity member whose mode is not to ask starts with the argument that skips permissions, after its
+/// other arguments: not in a mode it was given, nor in none. No other kind's process starts otherwise, whatever
+/// its mode is called.
+#[test]
+fn only_an_antigravity_session_that_does_not_ask_starts_skipping_permissions() {
+    let args = |kind: AgentKind, session: Value| {
+        let spec = janus_session::acp::client::AgentSpec {
+            id: "c".into(),
+            kind,
+            name: "Agent".into(),
+            program: "agent".into(),
+            args: vec!["acp".into(), "--own".into()],
+            env: vec![],
+            pins: vec![],
+            quota: None,
+        };
+        let mut m = member_with(kind, "", "");
+        m.session = session;
+        member_spec(spec, &m, "", false).args
+    };
+    let modes = ["skip-permissions", "default", "accept-edits", "auto", "ask", "always-approve", "bypassPermissions"];
+    for kind in AgentKind::ALL {
+        assert_eq!(args(*kind, json!({})), ["acp", "--own"], "{kind:?}: nothing says it may skip");
+        for mode in modes {
+            let skips = *kind == AgentKind::Antigravity && mode == "skip-permissions";
+            let wanted: &[&str] =
+                if skips { &["acp", "--own", "--dangerously-skip-permissions"] } else { &["acp", "--own"] };
+            assert_eq!(args(*kind, json!({ "mode": mode })), wanted, "{kind:?} in {mode}");
+        }
+    }
+}
+
 /// Only a goal's lead starts with what lets it wait for its board: Claude Code's MCP timeouts
 /// lifted past the longest `wait`, replacing the agent's own. A collaborator's process, and a chat's,
 /// keep the agent's settings.

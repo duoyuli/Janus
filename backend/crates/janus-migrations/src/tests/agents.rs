@@ -101,6 +101,144 @@ fn a_grok_agent_offers_its_permission_modes() {
     assert_eq!(config(&conn, "agent", "new")["options"], Value::Null);
 }
 
+/// Version 149: a checked Antigravity Agent offers its new default; whoever chose no permission mode goes on in
+/// it, in a run, a chat and a Loop. Whoever ever chose one goes on asking, and every member has a mode then. Other
+/// kinds are left alone, and a second run changes nothing.
+#[test]
+fn antigravity_stops_asking_only_where_no_mode_was_chosen() {
+    let path = temp_path("agy-mode");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 148);
+    let put = |kind: &str, id: &str, data: Value| {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)",
+            params![kind, id, data.to_string()],
+        )
+        .unwrap();
+    };
+    let modes = json!([{ "value": "default", "name": "Default" }, { "value": "accept-edits", "name": "Accept edits" }]);
+    let options = json!({ "mode": { "id": "mode", "current": "default", "options": modes }, "controls": [
+        { "id": "mode", "category": "mode", "via": "config", "current": "default", "options": modes },
+        { "id": "other", "category": "x", "current": "a", "options": [{ "value": "a" }] }] });
+    for (id, kind, options) in [
+        ("ag", "antigravity", options.clone()),
+        ("picked", "antigravity", options.clone()),
+        ("new", "antigravity", Value::Null),
+        ("cc", "claude", options.clone()),
+    ] {
+        put("agent", id, json!({ "id": id, "kind": kind, "name": id, "options": options }));
+    }
+    put("employee", "open", json!({ "id": "open", "agent": "ag", "session": {} }));
+    put("employee", "asks", json!({ "id": "asks", "agent": "ag", "session": { "mode": "auto" } }));
+    put("employee", "asked", json!({ "id": "asked", "agent": "ag", "session": {} }));
+    conn.execute(
+        "INSERT INTO employee_revisions (employee_id, version, data, editor, reason, created_at) VALUES ('asked', 1, ?1, '{}', '', 0)",
+        [json!({ "session": { "mode": "auto" } }).to_string()],
+    )
+    .unwrap();
+    let member = |id: &str, employee: &str, agent: &str, session: Value| {
+        let kind = if agent == "cc" { "claude" } else { "antigravity" };
+        json!({ "id": id, "employee": employee, "employeeVersion": (employee == "asked").then_some(1), "agent": agent,
+            "kind": kind, "session": session, "permission": "Auto" })
+    };
+    let auto = || json!({ "mode": "auto" });
+    let solo = |id: &str, kind: &str, m: Value| {
+        conn.execute(
+            "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, ?2, '', '/w', ?3, 'waiting', 0)",
+            params![id, kind, json!({ "members": [m] }).to_string()],
+        )
+        .unwrap();
+    };
+    let in_run = json!([
+        member("lead", "open", "cc", auto()),
+        member("a", "open", "ag", auto()),
+        member("b", "asks", "ag", auto()),
+        member("c", "open", "ag", json!({ "mode": "accept-edits" })),
+        member("d", "", "picked", json!({})),
+        member("e", "asks", "ag", json!({})),
+        member("f", "gone", "ag", auto()),
+        member("g", "asked", "ag", auto()),
+    ]);
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r', 'g', '/w', ?1, 'running', 0)",
+        [json!({ "members": in_run }).to_string()],
+    )
+    .unwrap();
+    solo("chat", "chat", member("lead", "open", "ag", auto()));
+    solo("agent-chat", "chat", member("lead", "", "ag", auto()));
+    solo("key-chat", "chat", member("lead", "", "ag", json!({})));
+    solo("switched", "chat", member("lead", "open", "ag", auto()));
+    solo("picked-before", "chat", member("lead", "", "picked", json!({ "mode": "default" })));
+    solo("picked-auto", "chat", member("lead", "", "picked", auto()));
+    solo("loop", "loop", member("lead", "open", "ag", auto()));
+    solo("agent-loop", "loop", member("lead", "", "picked", auto()));
+    solo("asking-loop", "loop", member("lead", "asks", "ag", auto()));
+    let switch = |record: &str, data: Value| {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES (?1, 1, 0, 'session.control', 'lead', '', ?2, 'solo')",
+            params![record, data.to_string()],
+        )
+        .unwrap();
+    };
+    switch("switched", json!({ "id": "mode", "value": "default", "via": "config", "by": "user" }));
+    // The agent's own report, and a switch of something else, chose no mode.
+    switch("chat", json!({ "id": "mode", "value": "default", "via": "mode" }));
+    switch("agent-chat", json!({ "id": "model", "value": "m", "via": "config", "by": "user" }));
+
+    let mut conn = Connection::open(&path).unwrap();
+    let step = MIGRATIONS.iter().find(|m| m.version == 149).unwrap().steps.first().unwrap();
+    let mut run = || {
+        let tx = conn.transaction().unwrap();
+        let n = apply(&tx, step, &given(None)).unwrap();
+        tx.commit().unwrap();
+        n
+    };
+    assert_eq!((run(), run()), (2 + 1 + 5, 0), "two agents, the run, and five of the others");
+    let values = |c: &Value| -> Vec<String> {
+        c["options"].as_array().unwrap().iter().map(|o| o["value"].as_str().unwrap().to_string()).collect()
+    };
+    let now = config(&conn, "agent", "ag")["options"].clone();
+    for offered in [&now["mode"], &now["controls"][0]] {
+        assert_eq!(
+            (values(offered), &offered["current"]),
+            (vec!["default".into(), "accept-edits".into(), "skip-permissions".into()], &json!("default"))
+        );
+    }
+    assert_eq!(now["controls"][1], options["controls"][1]);
+    assert_eq!(config(&conn, "agent", "cc")["options"], options);
+    assert_eq!(config(&conn, "agent", "new")["options"], Value::Null);
+    let members = |table: &str, id: &str| -> Vec<(String, String)> {
+        let sql = format!("SELECT snapshot FROM {table} WHERE id = ?1");
+        let s: String = conn.query_row(&sql, [id], |r| r.get(0)).unwrap();
+        let s: Value = serde_json::from_str(&s).unwrap();
+        let of = |m: &Value| (m["session"]["mode"].as_str().unwrap().into(), m["permission"].as_str().unwrap().into());
+        s["members"].as_array().unwrap().iter().map(of).collect()
+    };
+    let is = |mode: &str, permission: &str| (mode.to_string(), permission.to_string());
+    let skips = || is("skip-permissions", "Skip permissions");
+    assert_eq!(
+        members("runs", "r"),
+        [
+            is("auto", "Auto"),
+            skips(),
+            is("auto", "Auto"),
+            is("accept-edits", "Auto"),
+            skips(),
+            is("default", "Auto"),
+            is("auto", "Auto"),
+            is("auto", "Auto"),
+        ]
+    );
+    for id in ["chat", "agent-chat", "key-chat", "loop", "agent-loop"] {
+        assert_eq!(members("solos", id), [skips()], "{id}");
+    }
+    for id in ["switched", "picked-auto", "asking-loop"] {
+        assert_eq!(members("solos", id), [is("auto", "Auto")], "{id}");
+    }
+    assert_eq!(members("solos", "picked-before"), [is("default", "Auto")]);
+}
+
 /// Version 92: an Agent, the members of a run and its attempts use the screens' words, and Janus
 /// home's runtimes and check logs take their names; a second run changes nothing.
 #[test]

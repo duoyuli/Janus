@@ -134,7 +134,7 @@ fn permission_icon(o: &Value) -> (&'static str, bool) {
     let read_only = ["readonly", "read-only", "read_only", "read only"].iter().any(|p| v.contains(p));
     if read_only {
         ("eye", false)
-    } else if ["full", "bypass", "always", "yolo", "danger", "dontask"].iter().any(|p| v.contains(p)) {
+    } else if ["full", "bypass", "always", "yolo", "danger", "dontask", "skip"].iter().any(|p| v.contains(p)) {
         ("exclamationmark.shield", true)
     } else if v.contains("edit") {
         ("pencil", false)

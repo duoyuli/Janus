@@ -13,7 +13,7 @@ use janus_agents::AgentCheck;
 use janus_agents::AuthMethod;
 use janus_agents::CheckStep;
 use janus_agents::LoginState;
-use janus_agents::session_options::{add_opening_mode, session_options};
+use janus_agents::session_options::{offer_opening_modes, session_options};
 use janus_base::util::now_ms;
 use janus_base::util::str_of;
 use serde_json::Value;
@@ -222,7 +222,7 @@ impl Sessions {
                 conn.skip_startup_banner(&mut rx, &session).await;
                 conn.read_quota();
                 let mut options = session_options(&session);
-                add_opening_mode(&mut options, conn.kind, &Value::Null);
+                offer_opening_modes(&mut options, conn.kind);
                 let models = options["model"]["options"].as_array().map(|a| a.len()).unwrap_or(0);
                 let perms: Vec<String> = options["controls"].as_array().cloned().unwrap_or_default().iter().filter(|c| c["permission"] == true).map(|c| match c["options"].as_array() {
                     Some(o) if !o.is_empty() => format!("{}：{}", str_of(c, "name"), o.iter().map(|x| str_of(x, "name").to_string()).collect::<Vec<_>>().join(" / ")),

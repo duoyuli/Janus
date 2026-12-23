@@ -77,6 +77,7 @@ pub(super) static PROFILE: Profile = Profile {
         ),
         ("agent-full-access", &[("approval_policy", "never"), ("sandbox_mode", "danger-full-access")]),
     ],
+    lists_modes: true,
     opening_modes: &[],
     // Under the AIR metadata of the official runtimes, sent to a client that declares AIR.
     goal: Some(Goal {

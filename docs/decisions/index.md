@@ -80,6 +80,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [默认只有 8 个 Agent 配置的路径不带给 Agent，Agent 自己的数据始终隔离](20261222-hidden_paths_eight_defaults.md)：想改默认清单、把云服务凭据等再默认排除，或接入新 Agent 决定哪些路径不链接之前。
 - [权限交给 Agent 原生模式](20261031-agent_native_permissions.md)：想在 Janus 层加权限控制之前。
 - [Codex 和 Claude Code 默认不受限运行](20261118-unrestricted_default_mode.md)：修改权限模式默认值之前。
+- [Antigravity 默认不请求批准，选了权限模式的照所选](20261223-antigravity_skips_permissions.md)：修改 Antigravity 的权限默认值、启动参数，或想让打开着的会话切换到不请求批准之前。
 - [Claude Code 的自定义 API 用环境变量设置](20261120-claude_env_auth.md)（部分被取代：私有变量见[全部显示](20261121-agent_env_visible.md)）：修改 Claude 的认证表单之前。
 - [Agent 的环境变量在编辑器里全部显示，令牌也在](20261121-agent_env_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改环境变量的显示之前。
 - [使用官方 ACP 适配器](20261115-official_acp_adapters.md)（部分被取代：Grok 和 Pi 见[两种运行时](20261116-codex_and_claude_only.md)）：修改适配器来源、插话或目标状态之前。

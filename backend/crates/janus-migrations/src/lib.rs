@@ -926,6 +926,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Grok 的数字员工可以选权限（Ask、Auto-review、Always-approve）：检查过的 Grok Agent 的会话选项补上这一项，默认是 Always-approve，和以前一样不请求批准",
         steps: &[Step::Custom(steps::agents::grok_agents_offer_a_permission_mode)],
     },
+    Migration {
+        version: 149,
+        name: "Antigravity 默认不请求批准（Skip permissions）：检查过的 Antigravity Agent 的会话选项补上这一项；没有选过权限的任务、对话和值班改用它，选过的（包括在会话里切换过的）不变",
+        steps: &[Step::Custom(steps::agents::antigravity_skips_permissions_unless_chosen)],
+    },
 ];
 
 /// The data version this build reads and writes.

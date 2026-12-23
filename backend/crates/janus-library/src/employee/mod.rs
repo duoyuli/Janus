@@ -20,7 +20,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
 use janus_agents::kinds::AgentKind;
-use janus_agents::session_options::employee_session;
+use janus_agents::session_options::saved_session;
 use janus_base::lang::Lang;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
@@ -319,11 +319,14 @@ impl Library {
             self.check_lead_runtime(name, &input.agent)?;
         }
         // The session controls this employee chose, checked against what its agent declares.
+        let prev = self.k.db.get::<Employee>(&id)?;
         let session = match input.agent.as_str() {
             "" => json!({}),
-            c => employee_session(&input.session, self.agents.agent(c)?.controls()),
+            c => {
+                let had = prev.as_ref().filter(|p| p.agent == c).map(|p| &p.session).unwrap_or(&Value::Null);
+                saved_session(&input.session, had, &self.agents.agent(c)?)
+            }
         };
-        let prev = self.k.db.get::<Employee>(&id)?;
         let employee = Employee {
             id: id.clone(),
             name: name.to_string(),

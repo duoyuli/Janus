@@ -110,18 +110,24 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 - `category` 为 `model` 的控制项是模型，`thought_level` 是推理强度。
 - 其余 `select` 和 `boolean` 类型的控制项都是会话控制项（`controls`）。
 - 用 ACP session modes 报告模式的 Agent，模式转换成 id 为 `mode` 的控制项。
-- Agent 不在 ACP 里声明、但打开会话时能指定的权限模式（`Profile::opening_modes`，现在只有 Grok），由 Janus 加成 id 为 `mode`、`via` 为 `opening` 的控制项（`add_opening_mode`）。
+- Agent 不在 ACP 里声明、但打开会话时能指定的权限模式（`Profile::opening_modes`），由 Janus 加进来：Grok 自己不列模式，加成 id 为 `mode`、`via` 为 `opening` 的控制项；Antigravity 自己列了几种（`Profile::lists_modes`），「不请求批准」的一种加在它们旁边（`offer_opening_modes`）。以这种模式打开的会话，它的 `mode` 控制项 `via` 为 `opening`，打开以后不能切换（`add_opening_mode`）。
 
 一个控制项满足以下任一条件时，被视为权限模式（`permission: true`），在数字员工编辑器的「权限」区域显示：
 
 - `category` 是 `mode` 或 `_permission`。
 - id（`-` 视为 `_`）是 `mode`、`permission_mode`、`plan_mode`、`approval_policy` 或 `sandbox`。
 
-各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）、Antigravity 的 Default / Accept edits / Auto。Grok 是 Ask（运行工具前先请求批准，它认为安全的命令除外）/ Auto-review（自己审查，拿不准的才请求批准）/ Always-approve（不询问），名字用 Grok 自己的，说明由服务端写。OpenCode 只有 `build` 和 `plan` 两种模式，`plan` 被去掉（见[不使用 Plan 模式](#no_plan_mode)）后只剩 `build`，它默认允许全部工具。Pi 没有权限模式：它的运行组件把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
+各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）、Antigravity 的 Default / Accept edits / Auto（`agy` 只对一部分账号提供 Auto），加上 Janus 补的 Skip permissions（不请求批准）。Grok 是 Ask（运行工具前先请求批准，它认为安全的命令除外）/ Auto-review（自己审查，拿不准的才请求批准）/ Always-approve（不询问），名字用 Grok 自己的，说明由服务端写。OpenCode 只有 `build` 和 `plan` 两种模式，`plan` 被去掉（见[不使用 Plan 模式](#no_plan_mode)）后只剩 `build`，它默认允许全部工具。Pi 没有权限模式：它的运行组件把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
 
-数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），OpenCode 用 `build`，Antigravity 用 Auto（`auto`：工作区内的编辑和沙箱里的命令不询问，其他的先由它自己审查，需要时再请求批准），Grok 用 Always-approve（`always-approve`），由 `Profile::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的 Agent 给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
+数字员工没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），OpenCode 用 `build`，Antigravity 用 Skip permissions（`skip-permissions`），Grok 用 Always-approve（`always-approve`），由 `Profile::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进数字员工：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的 Agent 给每个控制项带上 `default`，数字员工编辑器按它选中并标注「默认」，选回默认值时去掉数字员工中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)和 [ADR：Antigravity 默认不请求批准](../decisions/20261223-antigravity_skips_permissions.md)。
 
 模式还要在 Agent 启动时给一次（`Profile::mode_settings`，`member_spec` 合并进运行组件进程的 `CODEX_CONFIG`）：Codex 的运行组件只把会话模式带进它自己发出的每一轮提示，`/goal` 和 Codex 接着推进目标的各轮用的是线程自己的审批和沙箱设置，这些设置在线程创建时取自配置，没有时是「需要时询问」加「只能写工作目录」的沙箱。所以负责人显示 Full access，`/goal` 里却会弹审批、访问钥匙串和工作目录外的文件失败。Janus 按成员的模式把线程的设置一起给上：Read-only 是 `on-request` 加 `read-only`，Workspace access 是 `on-request` 加 `workspace-write`，Auto review 再加 `approvals_reviewer = auto_review`，Full access 是 `never` 加 `danger-full-access`；Janus 不认识的模式（例如 Codex 的权限配置文件）不给，由 Agent 自己的配置决定。会话中途切换模式时，之后的普通提示照新模式，已经在跑的目标仍按启动时的设置，要整个目标换模式就在下一个会话生效。Claude Code 的运行组件把模式设在整个会话上（`setPermissionMode`），`/goal` 也照它执行，不需要这一步。
+
+Antigravity 的 Skip permissions 是启动参数（见[权限参数](../interfaces/20261031-acp_integration.md#antigravity_permissions)），带了它，会话里选什么模式都不再询问。所以：
+
+- 只有成员快照里明写 `skip-permissions` 时才带；选了 Default、Accept edits 或 Auto 的不带，快照里没有模式的也不带。恢复会话和值班再次开工按同一份快照决定，会询问的不会变成不询问。
+- 跳过批准的会话不提供权限切换，服务端也拒绝；会询问的会话只能在 `agy` 自己的模式之间切换，中途的切换只管到这个进程结束，恢复时回到快照里的模式。改数字员工的权限从新开的会话起生效，值班从下次开工起生效。
+- 选过的模式 `agy` 现在不提供时，用 `agy` 当前的模式，不落回默认；保存数字员工的其他设置时留着这个选择（`member_session`、`saved_session`）。
 
 Grok 的权限只在打开会话时给（`_meta`，见[ACP 集成](../interfaces/20261031-acp_integration.md#session_meta)）：改了数字员工的权限，从新开的会话起生效，已经打开的不变，编辑器在权限下面写明；会话里不提供切换，开始页在对话开始前可以选。Grok 还会读隔离 HOME 里 `~/.claude/settings.json` 的 `permissions.defaultMode`。`~/.claude` 默认不带给 Agent，这时 Ask 确实会问；用户把它移出「不带给 Agent 的路径」、而 `defaultMode` 是 `auto` 时，Ask 的会话实际按 Auto-review 运行，同一条命令不再问；是 `bypassPermissions` 时照样问（2026-12-23 用 Grok 1.0.116 在 Janus 启动的环境里试过）。
 

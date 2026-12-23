@@ -276,7 +276,8 @@ pub fn system_layer(parts: &[&str]) -> String {
 
 /// How the runtime starts for `member`'s session: with the system layer when its agent takes it
 /// from the environment (Codex's developer instructions; Claude Code takes it in `session/new`),
-/// with the settings its permission mode needs from the start (`AgentKind::mode_settings`), and,
+/// with the settings or arguments its permission mode needs from the start (`Profile::mode_settings`,
+/// `OpeningMode::args`), and,
 /// for a goal's lead (`lead`), with what its kind needs to wait for the board (`BoardWait`).
 pub fn member_spec(
     mut spec: crate::acp::client::AgentSpec,
@@ -291,6 +292,9 @@ pub fn member_spec(
     }
     let mode = member.session["mode"].as_str().unwrap_or_default();
     settings.extend(profile.mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
+    // Janus starts a process per session, so what it starts with is of this session alone.
+    let args = profile.opening_mode(&member.session).map_or(&[][..], |mode| mode.args);
+    spec.args.extend(args.iter().map(|a| a.to_string()));
     // @project-doc docs/interfaces/20261031-acp_integration.md#background_tasks
     if let Some(wait) = profile.goal.as_ref().map(|g| &g.board_wait).filter(|_| lead) {
         settings.extend(wait.config.iter().map(|(k, v)| (*k, json!(v))));

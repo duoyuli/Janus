@@ -5,7 +5,7 @@ use crate::Sessions;
 use crate::acp::client::AcpConn;
 use crate::messages::Taken;
 use crate::*;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use janus_base::text::clip;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -260,6 +260,11 @@ impl Sessions {
         ctx: &Ctx<'_>,
     ) -> Result<()> {
         let SessionControl { id, value, via } = control;
+        // The agent would take the switch and go on not asking (`AT_OPENING`).
+        let keeps = |m: &Member| m.kind.profile().opening_mode(&m.session).is_some();
+        if (*via == ControlVia::Mode || id == "mode") && h.hub().member(ctx.member).is_some_and(|m| keeps(&m)) {
+            bail!("这个会话的权限在打开时已经定下，不能中途切换");
+        }
         if *via == ControlVia::Mode {
             conn.request("session/set_mode", json!({ "sessionId": sid, "modeId": value })).await?;
             self.show(

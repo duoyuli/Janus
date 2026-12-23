@@ -147,6 +147,10 @@ OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("
 # Started as Grok (its GROK_HOME set): its opening is `_meta.rules` and `_meta.pluginDirs`, and it reports its goal in
 # its own notification (docs/interfaces/20261031-acp_integration.md#goal_status).
 GROK = bool(os.environ.get("GROK_HOME"))
+# Started as Antigravity (its `--gemini-dir` given), and with the argument that has it ask for nothing, whatever
+# mode its sessions are in (docs/decisions/20261223-antigravity_skips_permissions.md).
+ANTIGRAVITY = "--gemini-dir" in sys.argv
+SKIPS = ANTIGRAVITY and "--dangerously-skip-permissions" in sys.argv
 # The usage Grok 1.0.116 ended a turn of two model calls with: `usage` is the turn's sum, what stands beside it the
 # last call's. Every turn of the stand-in ends with it, and with the notification that repeats it (`grok_turn_over`).
 GROK_COUNTS = {"inputTokens": 28604, "outputTokens": 94, "totalTokens": 28698, "cachedReadTokens": 16384,
@@ -406,7 +410,7 @@ def log(line):
 
 
 # A `plan-on` file in FAKE_DIR starts sessions in Plan mode, as an agent whose own default is Plan would.
-CONFIG = {"mode": "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default",
+CONFIG = {"mode": "default" if ANTIGRAVITY else "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default",
           "model": "plain"}
 SUBTASKS = {}  # session id -> subtask id, for follow-up prompts that do not repeat the subtask
 
@@ -428,6 +432,10 @@ def config_options():
     if GROK:
         # Grok lists its models and their effort only: its permission mode comes with `_meta` (`as_kind`).
         return model_options()
+    if ANTIGRAVITY:
+        return model_options() + [
+            {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": CONFIG["mode"],
+             "options": [{"value": v, "name": v.title()} for v in ("default", "accept-edits", "auto", "plan")]}]
     return model_options() + [
         {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": CONFIG["mode"],
          "options": [{"value": v, "name": v.title()} for v in ("read-only", "ask", "agent", "full")]},
@@ -478,7 +486,10 @@ signal.signal(signal.SIGTERM, on_term)
 
 
 def ask_client(method, params):
-    """Send a request to the client and block until its response arrives."""
+    """Send a request to the client and block until its response arrives. One for approval is not sent by an
+    agent that skips them: it is as if the person allowed it once."""
+    if SKIPS and method == "session/request_permission":
+        return {"outcome": {"outcome": "selected", "optionId": params["options"][0]["optionId"]}}
     rid = f"fake-{method}"
     send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
     for line in STDIN:
@@ -1433,7 +1444,7 @@ def as_kind(params):
     """The session as its kind has it, in Claude Code's shape for the rest of the script: Pi's opening (`as_pi`) and
     OpenCode's came with the launch, Antigravity's system layer is under `_meta.antigravity`, Grok's is `_meta.rules`
     with its skills in `_meta.pluginDirs`. OpenCode logs "opencode launch <skill folders> <system ok|none>",
-    Antigravity "antigravity dir <ok|missing>" for its `--gemini-dir`, Grok "grok rules <ok|none> plugins <n>
+    Antigravity "antigravity dir <ok|missing> <skips|asks>" for its `--gemini-dir` and whether it asks, Grok "grok rules <ok|none> plugins <n>
     <yolo|auto|asks> <no-ask|ask>"."""
     params = as_pi(params)
     if OPENCODE is not None:
@@ -1449,7 +1460,8 @@ def as_kind(params):
                                        additionalRoots=meta.get("pluginDirs") or []))
     if "antigravity" in meta:
         at = sys.argv.index("--gemini-dir") + 1 if "--gemini-dir" in sys.argv else None
-        log("antigravity dir " + ("ok" if at and os.path.isdir(sys.argv[at]) else "missing"))
+        log("antigravity dir " + ("ok" if at and os.path.isdir(sys.argv[at]) else "missing")
+            + (" skips" if SKIPS else " asks"))
         return dict(params, _meta=dict(meta, systemPrompt=meta["antigravity"].get("systemPrompt") or {}))
     return params
 

@@ -73,8 +73,10 @@ pub struct Profile {
     /// The settings a session starts with for a permission mode, on top of the mode the runtime
     /// is told (`session/set_config_option`): each mode and its settings.
     pub mode_settings: &'static [(&'static str, &'static [(&'static str, &'static str)])],
-    /// The permission modes of a kind that offers none over ACP but takes one as a session opens; empty
-    /// for any other.
+    /// Whether its sessions list permission modes over ACP.
+    pub lists_modes: bool,
+    /// The permission modes a session takes only as it opens: all of them for a kind that lists none over
+    /// ACP, beside the listed ones for one that does (`lists_modes`); empty for a kind without any.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_meta
     pub opening_modes: &'static [OpeningMode],
     /// Its `/goal`, which a lead drives a goal with; a kind without one, or whose lead Janus could
@@ -183,6 +185,8 @@ pub struct OpeningMode {
     pub says: (&'static str, &'static str),
     /// What the `_meta` of `session/new` and `session/load` says to open in it.
     pub meta: &'static [(&'static str, bool)],
+    /// What the process of a session in it starts with, after its other arguments.
+    pub args: &'static [&'static str],
 }
 
 /// A model request that failed and that the agent is trying again by itself.
@@ -410,11 +414,19 @@ impl Profile {
         Ok(())
     }
 
-    /// The mode a session opens in given the control values `chosen` for it: the kind's default when they
-    /// name none of its `opening_modes`; `None` for a kind without any.
+    /// The one of its `opening_modes` a session opens in given the control values `chosen` for it. When they
+    /// name none of them it is the kind's default, or none for a kind that lists modes: the session is then in
+    /// one of those, and never in one that asks for less because nothing says so.
     pub fn opening_mode(&self, chosen: &Value) -> Option<&'static OpeningMode> {
         let named = |v: &str| self.opening_modes.iter().find(|m| m.value == v);
-        chosen["mode"].as_str().and_then(named).or_else(|| named(self.default_mode))
+        let named_by_default = || named(self.default_mode).filter(|_| !self.lists_modes);
+        chosen["mode"].as_str().and_then(named).or_else(named_by_default)
+    }
+
+    /// Whether a mode left open is another than any its sessions list: a mode chosen among the listed ones
+    /// must then not be lost, or the session would run in one that asks for less.
+    pub fn defaults_beside_listed(&self) -> bool {
+        self.lists_modes && self.opening_modes.iter().any(|m| m.value == self.default_mode)
     }
 
     /// The settings a session starts with for permission mode `mode`.

@@ -25,3 +25,4 @@
 - 应用的连接数据给每个控制项带上 `default`，角色编辑器按它选中和标注「默认」。
 - 安全边界文档记录了这一默认值；需要审批的场景，在数字员工的「权限」中改选其他模式。
 - 2026-11-22 补充：Codex 负责人显示 Full access，`/goal` 里却仍弹审批，钥匙串和工作目录外的文件也用不了。原因是 Codex 的适配器只把会话模式带进它自己发出的提示，`/goal` 的各轮用线程自己的设置，默认是「需要时询问」加工作目录沙箱。现在 Janus 启动 Codex 时按成员的模式把线程的审批和沙箱设置写进 `CODEX_CONFIG`，默认的 Full access 在 `/goal` 里也真正生效，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)。
+- 2026-12-23 补充：Antigravity 也改为默认不请求批准，用的是启动参数，不是它声明的模式，见 [ADR：Antigravity 默认不请求批准](20261223-antigravity_skips_permissions.md)。

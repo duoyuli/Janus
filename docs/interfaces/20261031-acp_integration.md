@@ -18,6 +18,7 @@
 - [插话](#steering)：修改插话时阅读。
 - [Pi 的启动](#pi_launch)：修改 Pi 怎样拿到看板、Skill 和系统层，或它的启动信息时阅读。
 - [OpenCode 的启动](#opencode_launch)：修改 OpenCode 怎样拿到 Skill 和系统层，或它的启动变量时阅读。
+- [Antigravity 的权限参数](#antigravity_permissions)：修改 Antigravity 的启动参数，或它什么时候请求批准时阅读。
 - [Claude Code 会话的环境默认值](#background_tasks)：修改 Claude Code 的环境变量时阅读。
 - [操作电脑](#computer_use)：修改 Codex 会话怎样拿到操作电脑的程序，或怎样认出它的状态时阅读。
 - [用户请求的回复](#user_request_replies)：修改审批、表单的回复时阅读。
@@ -122,7 +123,7 @@ Antigravity：
 
 - `antigravity.systemPrompt.append`：`agy acp` 在 `initialize` 的 `agentCapabilities._meta.antigravity.systemPrompt.append` 声明支持，只追加到它自己的系统提示之后。顶层的 `systemPrompt` 它不读。
 - `additionalRoots`：资源库里有 Skill 时才有。`agy` 从资源包的 `.agents/skills` 读到 `janus-skills`。
-- Antigravity 在 `auto` 模式下调用 MCP 工具前仍会请求批准，没有放行某个服务器的 `_meta`；Janus 自己工具的请求由 Janus 直接放行，见[用户请求的回复](#user_request_replies)。
+- Antigravity 选了会询问的权限模式时，调用 MCP 工具前会请求批准，没有放行某个服务器的 `_meta`；Janus 自己工具的请求由 Janus 直接放行，见[用户请求的回复](#user_request_replies)。
 
 Grok：
 
@@ -295,7 +296,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 <a id="session_controls"></a>
 ## 会话中切换控制项
 
-会话打开期间，用户可以在会话卡片中切换 Agent 提供的模型、推理强度和模式（`control` 操作，见 [Run 操作](20261206-http_api_runs.md#run_actions)）。Janus 把它交给这个会话（`Steer::Control`），无论 Agent 正在执行一轮、还是在人工接管中等待消息：来源是 session modes 的调用 `session/set_mode`，其他调用 `session/set_config_option`。成功后记一条 `session.control`（`data.by` 为 `user`）；返回了新的选项时，再记一条 `session.controls`。失败时 `session.control` 的 `data.failed` 为 `true`，会话照常继续。只在打开会话时生效的权限（`via` 为 `opening`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)）记在 `session.controls` 里，但不列出来切换。Plan 类的选项和值不在可选范围内，规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。恢复的历史会话沿用事件中最后一次 `session.controls`；重新打开的会话返回了选项时以新的为准。
+会话打开期间，用户可以在会话卡片中切换 Agent 提供的模型、推理强度和模式（`control` 操作，见 [Run 操作](20261206-http_api_runs.md#run_actions)）。Janus 把它交给这个会话（`Steer::Control`），无论 Agent 正在执行一轮、还是在人工接管中等待消息：来源是 session modes 的调用 `session/set_mode`，其他调用 `session/set_config_option`。成功后记一条 `session.control`（`data.by` 为 `user`）；返回了新的选项时，再记一条 `session.controls`。失败时 `session.control` 的 `data.failed` 为 `true`，会话照常继续。只在打开会话时生效的权限（`via` 为 `opening`，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)）记在 `session.controls` 里，但不列出来切换；以这种模式打开的会话收到切换 `mode` 的操作时，Janus 不发给 Agent，按失败记录。Plan 类的选项和值不在可选范围内，规则见 [不使用 Plan 模式](../domains/20261031-agents_and_employees.md#no_plan_mode)。恢复的历史会话沿用事件中最后一次 `session.controls`；重新打开的会话返回了选项时以新的为准。
 
 <a id="goal_status"></a>
 ## 目标状态
@@ -362,6 +363,19 @@ OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在
 
 系统层在启动时就定了，恢复会话时系统层变了就要换一个进程，见[恢复会话时的系统层](#reload_system_layer)。
 
+<a id="antigravity_permissions"></a>
+## Antigravity 的权限参数
+
+`agy` 在 ACP 里列出 Default、Accept edits、Auto（只对一部分账号）和 Plan，没有不请求批准的模式。不请求批准要在启动时给参数 `--dangerously-skip-permissions`（`OpeningMode::args`，`member_spec` 加在 `acp` 和 `--gemini-dir <隔离目录>` 之后），成员快照里的模式是 `skip-permissions` 时才给，配置检查不给。
+
+用 `agy` 1.6.3 实测，是否询问由进程决定，和会话的模式、会话以前怎样打开都无关：
+
+- 带参数的进程里，Default 和 Accept edits 的会话也不询问，打开时设和中途切换都一样；恢复以前会询问的会话，也不再询问。
+- 不带参数的进程恢复以前跳过批准的会话，会重新询问。
+- 参数不改变会话列出的模式和当前值，所以 `add_opening_mode` 在 `session.controls` 里把这种会话的 `mode` 写成 `skip-permissions`，`via` 写成 `opening`。
+
+不带参数时，Accept edits 只放行工作目录内的文件修改，Default 都询问。Auto 在测试环境里没有提供，没有实测。规则和取舍见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)和 [ADR：Antigravity 默认不请求批准](../decisions/20261223-antigravity_skips_permissions.md)。
+
 <a id="background_tasks"></a>
 ## Claude Code 会话的环境默认值
 
@@ -415,7 +429,7 @@ Claude Code 和 Codex 的运行组件声明 `agentCapabilities.quota`，ACP 里�
 <a id="user_request_replies"></a>
 ## 用户请求的回复
 
-`session/request_permission` 请求的是 Janus 自己的工具（看板 `janus` 的工具，或 `janus-tools` 只列出资源库的 `find_tools`）时，Janus 直接回复 Agent 的 `allow_once` 选项，不记事件，也不问用户（`calls::janus_own`）。这些工具是会话向 Janus 回报的通道，和 Claude Code 的 `permissions.allow`（见 [`_meta` 扩展](#session_meta)）作用相同；经 `call_tool` 或 `run_code` 调用的资源库工具照常按 Agent 的权限模式询问。Antigravity 在 `auto` 模式下调用 MCP 工具前也会请求批准，没有这一步，它的协作者交不了结果。
+`session/request_permission` 请求的是 Janus 自己的工具（看板 `janus` 的工具，或 `janus-tools` 只列出资源库的 `find_tools`）时，Janus 直接回复 Agent 的 `allow_once` 选项，不记事件，也不问用户（`calls::janus_own`）。这些工具是会话向 Janus 回报的通道，和 Claude Code 的 `permissions.allow`（见 [`_meta` 扩展](#session_meta)）作用相同；经 `call_tool` 或 `run_code` 调用的资源库工具照常按 Agent 的权限模式询问。Antigravity 选了会询问的权限模式时，调用 MCP 工具前也会请求批准，没有这一步，它的协作者交不了结果。
 
 其他 `session/request_permission` 和 `elicitation/create` 的处理（`user_request`）：
 

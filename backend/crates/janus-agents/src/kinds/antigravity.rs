@@ -2,7 +2,7 @@
 //! downloads `agy` from Google's release server rather than npm
 //! (docs/decisions/20261211-opencode_and_antigravity.md).
 
-use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Profile};
+use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, OpeningMode, Profile};
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{Release, RuntimeDef, Source};
@@ -79,9 +79,20 @@ pub(super) static PROFILE: Profile = Profile {
     env_holds_secrets: false,
     account_login: None,
     api_check: ApiCheck::Key,
-    default_mode: "auto",
+    default_mode: "skip-permissions",
     mode_settings: &[],
-    opening_modes: &[],
+    lists_modes: true,
+    // Tried on agy 1.6.3: a process started with this argument asks for nothing in any of its sessions, new or
+    // loaded, whatever mode they are in or are switched to, so it is a mode of its own and only of the sessions
+    // that have it. Without it, a session that ran with it asks again.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#antigravity_permissions
+    opening_modes: &[OpeningMode {
+        value: "skip-permissions",
+        name: "Skip permissions",
+        says: ("工具直接执行，不请求批准。", "Runs tools right away, without asking for approval."),
+        meta: &[],
+        args: &["--dangerously-skip-permissions"],
+    }],
     // Its `/goal` reports no progress over ACP.
     goal: None,
     plan_call: Some(plan_call),

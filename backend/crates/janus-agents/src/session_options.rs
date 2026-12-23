@@ -72,20 +72,51 @@ pub fn session_options(session: &Value) -> Value {
 /// or before a chat starts, never switched in an open session.
 pub const AT_OPENING: &str = "opening";
 
-/// Puts the permission mode a kind takes as a session opens among the session's `options`, at the one a
-/// session with the control values `chosen` opens in. Nothing for a kind without such modes, nor for an
-/// agent that lists a mode of its own.
-pub fn add_opening_mode(options: &mut Value, kind: AgentKind, chosen: &Value) {
+/// The control among a session's `options` that switches its permission mode (`options["mode"]`).
+fn mode_control(options: &mut Value) -> Option<&mut Value> {
+    options["controls"].as_array_mut()?.iter_mut().find(|c| c["category"] == "mode")
+}
+
+/// Offers the permission modes a kind takes as a session opens (`Profile::opening_modes`) among an agent's
+/// `options`, for an employee or a chat about to start to choose from: as a control of their own, at the
+/// default, or beside the modes the agent lists.
+pub fn offer_opening_modes(options: &mut Value, kind: AgentKind) {
     let profile = kind.profile();
-    let Some(current) = profile.opening_mode(chosen).filter(|_| options["mode"].is_null()) else { return };
+    // One that lists modes and has none now, or the other way round, is not the agent these are of.
+    if profile.opening_modes.is_empty() || options["mode"].is_null() == profile.lists_modes {
+        return;
+    }
     let choices: Vec<Value> =
         profile.opening_modes.iter().map(|m| json!({ "value": m.value, "name": m.name, "desc": null })).collect();
-    options["mode"] = json!({ "id": "mode", "current": current.value, "options": choices });
+    if profile.lists_modes {
+        if let Some(listed) = mode_control(options).and_then(|c| c["options"].as_array_mut()) {
+            listed.extend(choices.iter().cloned());
+        }
+        if let Some(listed) = options["mode"]["options"].as_array_mut() {
+            listed.extend(choices);
+        }
+        return;
+    }
+    options["mode"] = json!({ "id": "mode", "current": profile.default_mode, "options": choices });
     if let Some(controls) = options["controls"].as_array_mut() {
         controls.push(json!({
             "id": "mode", "name": "Mode", "desc": null, "category": "mode", "type": "select", "via": AT_OPENING,
-            "current": current.value, "permission": true, "options": choices,
+            "current": profile.default_mode, "permission": true, "options": choices,
         }));
+    }
+}
+
+/// Puts the permission mode a session with the control values `chosen` opened in among the session's
+/// `options`, when it is one it keeps (`AT_OPENING`). A session in one its agent lists has those alone: it
+/// is switched among them, and not to one that takes another opening.
+pub fn add_opening_mode(options: &mut Value, kind: AgentKind, chosen: &Value) {
+    let Some(opened) = kind.profile().opening_mode(chosen) else { return };
+    offer_opening_modes(options, kind);
+    let Some(control) = mode_control(options) else { return };
+    if control["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == opened.value)) {
+        control["current"] = json!(opened.value);
+        control["via"] = json!(AT_OPENING);
+        options["mode"]["current"] = json!(opened.value);
     }
 }
 
@@ -190,6 +221,24 @@ pub fn employee_session(chosen: &Value, controls: &[Value]) -> Value {
     Value::Object(out)
 }
 
+/// What an employee on `agent` keeps of the control values `chosen` as it is saved (`employee_session`), given
+/// the ones it had on that agent before (`had`). A permission mode it had that the agent does not offer now
+/// (Antigravity's Auto, on an account without it) stays where one left open would ask for less
+/// (`Profile::defaults_beside_listed`): saving something else is not choosing that.
+pub fn saved_session(chosen: &Value, had: &Value, agent: &Agent) -> Value {
+    let mut out = employee_session(chosen, agent.controls());
+    let mode = &chosen["mode"];
+    if agent.kind.profile().defaults_beside_listed()
+        && out["mode"].is_null()
+        && mode.is_string()
+        && !is_plan_value(mode)
+        && *mode == had["mode"]
+    {
+        out["mode"] = mode.clone();
+    }
+    out
+}
+
 /// The value a control takes when an employee leaves it open: the runtime's default mode for the agent's
 /// mode control when the agent offers it, otherwise the agent's own current value.
 pub fn control_default(c: &Value, kind: AgentKind) -> Value {
@@ -211,13 +260,23 @@ pub fn mark_defaults(options: &mut Value, kind: AgentKind) {
 }
 
 /// The control values a member's sessions open with: the employee's choices, plus the default for any
-/// control the employee left open whose default differs from the agent's current value.
+/// control the employee left open whose default differs from the agent's current value. A permission mode
+/// chosen that the agent does not offer now is not left open: where the default would ask for less
+/// (`Profile::defaults_beside_listed`), it is the agent's current one, said so that it stays.
 pub fn member_session(chosen: &Value, agent: &Agent) -> Value {
     let mut session = employee_session(chosen, agent.controls());
+    let keeps_listed = agent.kind.profile().defaults_beside_listed();
     for c in agent.controls() {
         let id = str_of(c, "id");
+        if session.get(id).is_some() {
+            continue;
+        }
         let default = control_default(c, agent.kind);
-        if session.get(id).is_none() && default != c["current"] {
+        if keeps_listed && c["category"] == "mode" && !chosen[id].is_null() {
+            // Never the plan mode, as for a session that starts in one.
+            let asks = if is_plan_value(&c["current"]) { &c["options"][0]["value"] } else { &c["current"] };
+            session[id] = asks.clone();
+        } else if default != c["current"] {
             session[id] = default;
         }
     }
@@ -478,6 +537,86 @@ mod session_option_tests {
         assert_eq!(member_session(&json!({}), &agent), json!({}), "left open, a session opens in the default");
         assert_eq!(member_session(&json!({ "mode": "ask" }), &agent), json!({ "mode": "ask" }));
         assert_eq!(session_label(&json!({ "mode": "ask" }), agent.controls()), "Ask");
+    }
+
+    /// Antigravity's sessions as agy 1.6.3 lists them; its Auto is not offered to every account.
+    fn antigravity(current: &str, modes: &[&str]) -> Value {
+        session_options(
+            &json!({ "configOptions": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select",
+            "currentValue": current, "options": modes.iter().map(|v| json!({ "value": v, "name": v })).collect::<Vec<_>>() }] }),
+        )
+    }
+
+    fn antigravity_agent(current: &str, modes: &[&str]) -> Agent {
+        let mut options = antigravity(current, modes);
+        offer_opening_modes(&mut options, AgentKind::Antigravity);
+        let agent = crate::testkit::test_agent("ag", "antigravity", json!({ "options": options }));
+        janus_base::testkit::input(agent)
+    }
+
+    const LISTED: &[&str] = &["default", "accept-edits", "auto", "plan"];
+
+    fn values(control: &Value) -> Vec<&str> {
+        control["options"].as_array().unwrap().iter().map(|o| o["value"].as_str().unwrap()).collect()
+    }
+
+    /// Antigravity offers the mode that does not ask beside the ones it lists, as the default. Only a session
+    /// opened in it says so, and keeps it; one in another mode has the listed ones to switch among.
+    #[test]
+    fn a_mode_beside_the_listed_ones_is_of_the_sessions_opened_in_it() {
+        let agent = antigravity_agent("default", LISTED);
+        let control = &agent.controls()[0];
+        assert_eq!(values(control), ["default", "accept-edits", "auto", "skip-permissions"]);
+        assert_eq!((&control["current"], &control["via"]), (&json!("default"), &json!("config")));
+        assert_eq!(control_default(control, agent.kind), "skip-permissions");
+        assert_eq!(member_session(&json!({}), &agent), json!({ "mode": "skip-permissions" }));
+        assert_eq!(session_label(&member_session(&json!({}), &agent), agent.controls()), "Skip permissions");
+
+        let opened = |mode: Value| {
+            let mut options = antigravity("default", LISTED);
+            add_opening_mode(&mut options, AgentKind::Antigravity, &mode);
+            options["controls"][0].clone()
+        };
+        let skips = opened(json!({ "mode": "skip-permissions" }));
+        assert_eq!((&skips["current"], &skips["via"]), (&json!("skip-permissions"), &json!(AT_OPENING)));
+        // One that says nothing, as a member from before did, is in the agent's own mode too.
+        for mode in
+            [json!({}), json!({ "mode": "default" }), json!({ "mode": "accept-edits" }), json!({ "mode": "auto" })]
+        {
+            let asks = opened(mode.clone());
+            assert_eq!(asks, antigravity("default", LISTED)["controls"][0], "{mode}");
+            assert_eq!(AgentKind::Antigravity.profile().opening_mode(&mode).map(|m| m.value), None, "{mode}");
+        }
+    }
+
+    /// Each of Antigravity's listed modes, Auto among them, is a choice that is kept; one its account does not
+    /// offer now becomes the mode it is in, which asks, and never the default, which does not.
+    #[test]
+    fn a_chosen_mode_never_turns_into_one_that_does_not_ask() {
+        let agent = antigravity_agent("default", LISTED);
+        for mode in ["default", "accept-edits", "auto"] {
+            let chosen = json!({ "mode": mode });
+            assert_eq!(saved_session(&chosen, &json!({}), &agent), chosen, "saved as chosen");
+            assert_eq!(member_session(&chosen, &agent), chosen);
+        }
+        let without_auto = antigravity_agent("default", &["default", "accept-edits", "plan"]);
+        let auto = json!({ "mode": "auto" });
+        let member = member_session(&auto, &without_auto);
+        assert_eq!(member, json!({ "mode": "default" }));
+        assert_eq!(member_session(&member, &without_auto), member, "and stays, taken from one agent to another");
+        assert_eq!(saved_session(&auto, &auto, &without_auto), auto, "saving something else keeps the choice");
+        assert_eq!(saved_session(&auto, &json!({}), &without_auto), json!({}), "it cannot be chosen anew");
+        let planning = antigravity_agent("plan", &["default", "plan"]);
+        assert_eq!(member_session(&auto, &planning), json!({ "mode": "default" }), "never the plan mode");
+
+        // Where every mode is a listed one, a choice that is gone leaves the default as before.
+        let bypasses =
+            session_options(&json!({ "configOptions": [{ "id": "mode", "category": "mode", "type": "select",
+            "currentValue": "default", "options": [{ "value": "default" }, { "value": "bypassPermissions" }] }] }));
+        let claude: Agent =
+            janus_base::testkit::input(crate::testkit::test_agent("cc", "claude", json!({ "options": bypasses })));
+        assert_eq!(member_session(&auto, &claude), json!({ "mode": "bypassPermissions" }));
+        assert_eq!(saved_session(&auto, &auto, &claude), json!({}));
     }
 
     #[test]

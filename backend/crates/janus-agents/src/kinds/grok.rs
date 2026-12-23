@@ -83,6 +83,7 @@ pub(super) static PROFILE: Profile = Profile {
     // on `session/load` too, where one left out keeps what the session had. It can also be switched in
     // an open session (`x.ai/yolo_mode_changed`), which it does not answer: Janus could not tell that it
     // took, so it does not offer that.
+    lists_modes: false,
     opening_modes: &[
         OpeningMode {
             value: "ask",
@@ -92,6 +93,7 @@ pub(super) static PROFILE: Profile = Profile {
                 "Asks for approval before it runs a tool, except for commands it considers safe.",
             ),
             meta: &[("yoloMode", false), ("autoMode", false)],
+            args: &[],
         },
         OpeningMode {
             value: "auto-review",
@@ -101,12 +103,14 @@ pub(super) static PROFILE: Profile = Profile {
                 "Reviews what it is about to do itself and asks for approval only when unsure.",
             ),
             meta: &[("yoloMode", false), ("autoMode", true)],
+            args: &[],
         },
         OpeningMode {
             value: "always-approve",
             name: "Always-approve",
             says: ("工具直接执行，不请求批准。", "Runs tools right away, without asking for approval."),
             meta: &[("yoloMode", true)],
+            args: &[],
         },
     ],
     // Worked on in the turn that sets it, and reported in its own notification.

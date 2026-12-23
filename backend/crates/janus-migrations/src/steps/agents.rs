@@ -2,7 +2,8 @@
 //! (7), agents started by a custom command (9), Claude's API key and private variables leaving the
 //! database (13), Pi's API key becoming a custom API (51), `connection` becoming `agent`
 //! everywhere (90), and its kind, command path and check, the runtimes' folders and the check's
-//! log taking the screens' words (92).
+//! log taking the screens' words (92). Then the permission modes Janus adds to those an agent lists: Grok's
+//! (148) and Antigravity's (149).
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -478,4 +479,106 @@ pub fn grok_agents_offer_a_permission_mode(tx: &rusqlite::Transaction) -> Result
         options.insert("mode".into(), json!({ "id": "mode", "current": "always-approve", "options": choices }));
         true
     })
+}
+
+const SKIPS: &str = "skip-permissions";
+
+/// Data version 149: Antigravity's default is not to ask. A checked Antigravity Agent's session options offer it
+/// beside the modes agy lists, as a check records it from now on. A member of a run, a chat or a Loop kept the
+/// default of before, Auto, as if it was chosen, or no mode on an account without Auto: it goes on in the new
+/// default, unless a mode was ever chosen for it (`chose`), and has a mode in any case.
+pub fn antigravity_skips_permissions_unless_chosen(tx: &rusqlite::Transaction) -> Result<usize> {
+    let mut asks_in: BTreeMap<String, String> = BTreeMap::new();
+    let mut changed = super::super::edit_configs(tx, "agent", |id, a| {
+        if a.get("kind").and_then(Value::as_str) != Some("antigravity") {
+            return false;
+        }
+        let Some(options) = a.get_mut("options").and_then(Value::as_object_mut) else { return false };
+        if let Some(mode) = options.get("mode").and_then(|m| m["current"].as_str()).filter(|m| *m != "plan") {
+            asks_in.insert(id.into(), mode.into());
+        }
+        let mut any = false;
+        let mut offer = |modes: &mut Value| {
+            if let Some(modes) = modes["options"].as_array_mut().filter(|o| o.iter().all(|x| x["value"] != SKIPS)) {
+                modes.push(json!({ "value": SKIPS, "name": "Skip permissions", "desc": null }));
+                any = true;
+            }
+        };
+        options.get_mut("mode").filter(|m| m.is_object()).map(&mut offer);
+        let controls = options.get_mut("controls").and_then(Value::as_array_mut).into_iter().flatten();
+        controls.filter(|c| c["category"] == "mode").for_each(offer);
+        any
+    })?;
+    let mut members: Vec<(&str, String, Value)> = vec![];
+    for table in ["runs", "solos"] {
+        let rows: Vec<(String, String)> = tx
+            .prepare(&format!("SELECT id, snapshot FROM {table} WHERE snapshot LIKE '%\"antigravity\"%'"))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        members.extend(rows.into_iter().filter_map(|(id, s)| Some((table, id, serde_json::from_str(&s).ok()?))));
+    }
+    for (table, id, mut snapshot) in members {
+        let mut any = false;
+        for m in snapshot["members"].as_array_mut().into_iter().flatten().filter(|m| m["kind"] == "antigravity") {
+            let mode = m["session"]["mode"].as_str().map(str::to_owned);
+            if !m.is_object() || mode.as_deref().is_some_and(|mode| mode != "auto") {
+                continue;
+            }
+            let now = match (chose(tx, &id, m)?, mode) {
+                (false, _) => {
+                    m["permission"] = json!("Skip permissions");
+                    SKIPS.to_string()
+                }
+                (true, Some(_)) => continue,
+                (true, None) => {
+                    let agent = m["agent"].as_str().unwrap_or_default();
+                    asks_in.get(agent).cloned().unwrap_or_else(|| "default".into())
+                }
+            };
+            if !m["session"].is_object() {
+                m["session"] = json!({});
+            }
+            m["session"]["mode"] = json!(now);
+            any = true;
+        }
+        if any {
+            changed += tx.execute(
+                &format!("UPDATE {table} SET snapshot = ?1 WHERE id = ?2"),
+                rusqlite::params![snapshot.to_string(), id],
+            )?;
+        }
+    }
+    Ok(changed)
+}
+
+/// Whether the person ever chose a permission mode for member `m` of record `id`, which is in Antigravity's
+/// default of before or in none: in its session; on its digital employee, now or as it was then, or one that is
+/// not known any more; or for a chat with the Agent itself, where a new chat takes the mode of the one before, so
+/// that another in any of them was chosen.
+fn chose(tx: &rusqlite::Transaction, id: &str, m: &Value) -> Result<bool> {
+    let any = |sql: &str, params: &[&dyn rusqlite::ToSql]| -> Result<bool> {
+        Ok(tx.query_row(&format!("SELECT EXISTS ({sql})"), params, |r| r.get(0))?)
+    };
+    let switched =
+        "SELECT 1 FROM events WHERE record_id = ?1 AND type = 'session.control' AND actor = ?2 AND json_valid(data)
+        AND data ->> '$.by' = 'user' AND (data ->> '$.id' = 'mode' OR data ->> '$.via' = 'mode')";
+    if any(switched, &[&id, &m["id"].as_str().unwrap_or_default()])? {
+        return Ok(true);
+    }
+    let employee = m["employee"].as_str().unwrap_or_default();
+    if employee.is_empty() {
+        let chats = "SELECT 1 FROM solos s, json_each(s.snapshot, '$.members') m WHERE s.kind = 'chat' AND json_valid(s.snapshot)
+            AND m.value ->> '$.employee' = '' AND m.value ->> '$.agent' = ?1 AND m.value ->> '$.kind' = 'antigravity'
+            AND m.value ->> '$.session.mode' NOT IN ('auto', 'skip-permissions')";
+        let chat = "SELECT 1 FROM solos WHERE id = ?1 AND kind = 'chat'";
+        return Ok(any(chat, &[&id])? && any(chats, &[&m["agent"].as_str().unwrap_or_default()])?);
+    }
+    let modes: Vec<Option<String>> = tx
+        .prepare(
+            "SELECT data ->> '$.session.mode' FROM configs WHERE kind = 'employee' AND id = ?1 AND json_valid(data)
+             UNION ALL SELECT data ->> '$.session.mode' FROM employee_revisions WHERE employee_id = ?1 AND version = ?2 AND json_valid(data)",
+        )?
+        .query_map(rusqlite::params![employee, m["employeeVersion"].as_i64()], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(modes.is_empty() || modes.iter().any(Option::is_some))
 }

@@ -9,8 +9,10 @@ use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
 use janus_kernel::records::solos::SolosDb;
 use janus_library::employee::Employee;
 use janus_library::employee::history::store::{Edit, EmployeeHistoryDb};
+use janus_model::chat::NewChat;
 use janus_model::loops::WakeReason;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::who::One;
 
 /// A Loop watched by `lead`, awake once and asleep again, on an Agent that offers two models: with
 /// another account of its kind (`other`) and one of another kind (`cx`) to go to.
@@ -34,7 +36,10 @@ impl Scene {
 
     /// The same, `lead` on `agent` watching for themself: for a kind that leads no team.
     async fn alone(name: &str, agent: &str) -> Scene {
-        let h = Scene::set(name, agent);
+        Scene::watched_alone(Scene::set(name, agent)).await
+    }
+
+    async fn watched_alone(h: Harness) -> Scene {
         let who = json!({ "employee": "lead" });
         let input = json!({ "prompt": "看看 CI", "by": who, "to": who, "schedule": null, "wakeNow": true });
         let view = h.solos.create_loop("ws", janus_base::testkit::input(input)).await.unwrap();
@@ -631,4 +636,94 @@ async fn a_chat_keeps_the_library_it_began_with() {
     .await;
     assert_eq!(resources(&s), json!([]));
     s.done();
+}
+
+/// Antigravity `antigravity` as a check reads it: its own modes, and the one that does not ask.
+fn checked_antigravity(h: &Harness) {
+    let mut agent = stored_agent(h, "antigravity");
+    let modes: Vec<Value> =
+        ["default", "accept-edits", "auto"].iter().map(|v| json!({ "value": v, "name": v })).collect();
+    agent["options"] = json!({
+        "mode": { "id": "mode", "current": "default", "options": modes },
+        "controls": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "config",
+            "current": "default", "permission": true, "options": modes }],
+    });
+    janus_agents::session_options::offer_opening_modes(
+        &mut agent["options"],
+        janus_agents::kinds::AgentKind::Antigravity,
+    );
+    h.solos.k.db.put_config(ConfigKind::Agent, "antigravity", &agent, now_ms()).unwrap();
+}
+
+/// How each of the scripted Antigravity's processes was started, in order: whether it asks.
+fn asks(h: &Harness) -> Vec<bool> {
+    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    calls.lines().filter_map(|l| l.strip_prefix("antigravity dir ok ")).map(|l| l == "asks").collect()
+}
+
+/// A Loop on Antigravity whose watcher chose no permission mode never asks, its session loaded again included;
+/// once they chose one it asks, in a new session and each time that one is loaded, Auto included.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_antigravity_watcher_asks_from_when_they_chose_a_mode() {
+    let h = Scene::set("loop-settings-agy-mode", "antigravity");
+    checked_antigravity(&h);
+    save(&h, |e| e.session = json!({}));
+    let s = Scene::watched_alone(h).await;
+    s.lose_session().await;
+    s.wake().await;
+    assert_eq!(asks(&s.h), [false, false], "opened and loaded");
+
+    save(&s.h, |e| e.session = json!({ "mode": "auto" }));
+    s.wake().await;
+    assert_eq!(s.followed().0, [json!(["session"])]);
+    s.lose_session().await;
+    s.wake().await;
+    assert_eq!(asks(&s.h), [false, false, true, true]);
+    assert_eq!(
+        (&s.member()["session"], &s.opened().pop().unwrap().1["mode"]),
+        (&json!({ "mode": "auto" }), &json!("auto"))
+    );
+    s.done();
+}
+
+/// A chat on Antigravity in the mode that does not ask cannot be switched to one that would say it asks while the
+/// agent goes on not asking; one in a mode of its own is switched among those, and asks when it is loaded again
+/// too. A new chat with the Agent itself takes the mode of the last, and only one that was picked asks.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_antigravity_chat_keeps_to_whether_it_asks() {
+    let h = Scene::set("chat-agy-mode", "antigravity");
+    checked_antigravity(&h);
+    let who = One::Agent("antigravity".into());
+    let open = async |picks: Value| {
+        let Value::Object(controls) = picks else { unreachable!() };
+        let id = h.solos.create_chat(NewChat { who: who.clone(), controls, ..NewChat::default() }).await.unwrap();
+        act(&h, &id, json!({ "type": "message", "member": "lead", "text": "你好" }));
+        wait_until(&h.solos, &id, "the reply", |e| replied(e, "你好")).await;
+        id
+    };
+    let switch = |id: &str, to: &str| {
+        act(&h, id, json!({ "type": "control", "member": "lead", "id": "mode", "value": to, "via": "config" }));
+    };
+    let skips = open(json!({})).await;
+    switch(&skips, "default");
+    wait_until(&h.solos, &skips, "the switch", |e| has(e, "session.control")).await;
+    let refused = data_of(&events(&h.solos, &skips), "session.control").pop().unwrap();
+    assert_eq!(refused["failed"], true, "{refused}");
+    let calls = || std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    assert!(!calls().contains("set mode"), "the agent is not told: {}", calls());
+
+    let picked = open(json!({ "mode": "auto" })).await;
+    switch(&picked, "default");
+    wait_until(&h.solos, &picked, "the switch", |e| has(e, "session.control")).await;
+    assert!(data_of(&events(&h.solos, &picked), "session.control").pop().unwrap()["failed"].is_null());
+    crate::testkit::restart(&h.solos, &picked).await;
+    let row = h.solos.k.db.record(&picked).unwrap().unwrap();
+    let said = action_of(json!({ "type": "message", "member": "lead", "text": "接着说" }));
+    h.solos.act_on_solo(&row, &said).await.unwrap_or_else(|err| panic!("{err:?}"));
+    wait_until(&h.solos, &picked, "the reply after it", |e| replied(e, "接着说")).await;
+    open(json!({})).await;
+    open(json!({ "mode": "skip-permissions" })).await;
+    open(json!({})).await;
+    assert_eq!(asks(&h), [false, true, true, true, false, false]);
+    let _ = std::fs::remove_dir_all(&h.dir);
 }

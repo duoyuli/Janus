@@ -341,6 +341,22 @@ fn the_editors_lines_follow_the_check_and_the_sign_in() {
     let modes = grok["options"]["controls"][0]["options"].as_array().unwrap();
     assert_eq!(modes[0]["desc"], "Asks for approval before it runs a tool, except for commands it considers safe.");
     assert_eq!(modes.iter().map(|m| m["widens"].as_bool().unwrap()).collect::<Vec<_>>(), [false, false, true]);
+    // Antigravity's own modes keep what it says of them; the one beside them is marked as what it is, the default.
+    let modes = json!([{ "value": "default", "name": "Default", "desc": "Ask before edits." }, { "value": "auto", "name": "Auto", "desc": "" }]);
+    let mut options = json!({ "mode": { "id": "mode", "current": "default", "options": modes }, "controls": [{ "id": "mode",
+        "name": "Mode", "category": "mode", "type": "select", "via": "config", "current": "default", "permission": true, "options": modes }] });
+    janus_agents::session_options::offer_opening_modes(&mut options, janus_agents::kinds::AgentKind::Antigravity);
+    janus_agents::session_options::mark_defaults(&mut options, janus_agents::kinds::AgentKind::Antigravity);
+    let antigravity = dressed(json!({ "kind": "antigravity", "status": "ok", "options": options }), Zh);
+    let control = &antigravity["options"]["controls"][0];
+    let modes = control["options"].as_array().unwrap();
+    assert_eq!(control["default"], "skip-permissions");
+    assert_eq!(
+        (&modes[0]["desc"], &modes[2]["desc"]),
+        (&json!("Ask before edits."), &json!("工具直接执行，不请求批准。"))
+    );
+    assert_eq!(modes.iter().map(|m| m["widens"].as_bool().unwrap()).collect::<Vec<_>>(), [false, false, true]);
+    assert!(antigravity["permissionsHint"]["text"].as_str().unwrap().contains("新开的会话"));
     assert_eq!(never["loginLine"]["text"], "还没有登录。");
     assert_eq!(
         (never["loginLine"]["button"].as_str(), never["loginLine"]["menu"].as_str()),

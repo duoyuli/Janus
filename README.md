@@ -196,7 +196,7 @@ The way you work today isn't affected. Each agent has its own configuration dire
 | Claude Code | Work alone, lead, collaborate | Copy local settings, a Claude subscription token or a custom API | Bypass permissions |
 | OpenCode | Work alone, collaborate | Copy local settings (without the `opencode auth login` sign-in) or a custom API | build (allows all tools) |
 | Grok | Work alone, lead, collaborate | Copy local settings (with the `grok login` sign-in) or an xAI API key | Always-approve |
-| Antigravity | Work alone, collaborate | The Google account agy is signed in to on this Mac, or a Gemini API key | Auto |
+| Antigravity | Work alone, collaborate | The Google account agy is signed in to on this Mac, or a Gemini API key | Skip permissions |
 | Pi | Work alone, collaborate | Copy local settings or a custom API | No permission modes; acts without asking |
 
 Permissions are each agent's own modes; Janus adds no switches on top. **With these defaults, agents will hardly ever stop to ask before they change files, run commands or use the network.** To be asked first, switch Codex, Claude Code, Antigravity or Grok to a stricter mode.

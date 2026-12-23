@@ -71,6 +71,7 @@ pub(super) static PROFILE: Profile = Profile {
     api_check: ApiCheck::Env,
     default_mode: "build",
     mode_settings: &[],
+    lists_modes: true,
     opening_modes: &[],
     // It has a `/goal`, but calls MCP tools from a script of its own, so Janus cannot tell a lead's
     // board calls (docs/decisions/20261223-opencode_does_not_lead.md).

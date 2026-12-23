@@ -62,7 +62,8 @@ async fn an_opencode_collaborator_gets_its_opening_at_launch() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_antigravity_collaborator_gets_its_opening_and_its_folder() {
-    collaborator_on("antigravity", "antigravity dir ok").await;
+    // Its Agent offers no modes, so none says that it may skip permissions.
+    collaborator_on("antigravity", "antigravity dir ok asks").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -102,6 +103,72 @@ async fn a_grok_session_opens_in_its_employees_permission_mode() {
         assert!(!calls.contains("set_mode") && !calls.contains("control mode"), "nothing to switch: {calls}");
         let started = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "attempt.started").unwrap();
         assert_eq!(started.data.unwrap()["config"]["mode"], shown);
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
+/// Antigravity `ag` as a check reads it: its own modes, and the one that does not ask.
+fn checked_antigravity(h: &Harness) {
+    let mut agent = h.runs.k.db.get_config(ConfigKind::Agent, "antigravity").unwrap().unwrap();
+    let modes: Vec<Value> =
+        ["default", "accept-edits", "auto"].iter().map(|v| json!({ "value": v, "name": v })).collect();
+    agent["options"] = json!({
+        "mode": { "id": "mode", "current": "default", "options": modes },
+        "controls": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "config",
+            "current": "default", "permission": true, "options": modes }],
+    });
+    janus_agents::session_options::offer_opening_modes(&mut agent["options"], AgentKind::Antigravity);
+    h.runs.k.db.put_config(ConfigKind::Agent, "antigravity", &agent, now_ms()).unwrap();
+}
+
+/// An Antigravity collaborator whose employee chose no mode is started to skip permissions, and its request never
+/// comes to the person; in each mode of its own, Auto too, it is not, and the request does.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_antigravity_collaborator_asks_exactly_when_its_employee_chose_a_mode() {
+    for (mode, shown, via) in [
+        (None, "skip-permissions", "opening"),
+        (Some("default"), "default", "config"),
+        (Some("accept-edits"), "accept-edits", "config"),
+        (Some("auto"), "auto", "config"),
+    ] {
+        let name = format!("agy-mode-{shown}");
+        let h = harness(&name, &[("lead", false), ("m1", true)], json!({ "T1": ["permission"] }));
+        on_kind(&h, "m1", "antigravity");
+        checked_antigravity(&h);
+        if let Some(mode) = mode {
+            // As the editor saves it.
+            let m1 = h.runs.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+            let mut input = m1.clone();
+            input["session"] = json!({ "mode": mode });
+            let saved = h.runs.library.save_employee(&janus_base::testkit::input(input)).unwrap();
+            assert_eq!(saved.session, json!({ "mode": mode }), "a choice is kept, Auto too");
+        }
+        let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+        let done = |e: &[Event]| has(e, "approval.requested") || has(e, "subtask.succeeded");
+        wait_until(&h.runs, &run, "a request or the result", done).await;
+        let evs = events(&h.runs, &run);
+        assert_eq!(has(&evs, "approval.requested"), mode.is_some(), "{mode:?}");
+        let calls = h.calls();
+        assert!(
+            calls.contains(&format!("antigravity dir ok {}", if mode.is_some() { "asks" } else { "skips" })),
+            "{calls}"
+        );
+        let of_m1 = calls.split_once("antigravity dir").unwrap().1;
+        assert_eq!(of_m1.contains("set mode"), !matches!(mode, None | Some("default")), "{mode:?}: {calls}");
+        let options = evs.iter().find(|e| e.kind.as_str() == "session.controls" && e.actor == "m1").unwrap();
+        let controls = options.data.as_ref().unwrap()["controls"].as_array().unwrap();
+        let control = controls.iter().find(|c| c["id"] == "mode").unwrap();
+        assert_eq!((&control["current"], &control["via"]), (&json!(shown), &json!(via)));
+        let offered = control["options"].as_array().unwrap().iter().any(|o| o["value"] == "skip-permissions");
+        assert_eq!(offered, mode.is_none(), "an open session that asks is not offered not to");
+        let started = evs.iter().find(|e| e.kind.as_str() == "attempt.started").unwrap();
+        assert_eq!(started.data.as_ref().unwrap()["config"]["mode"], shown);
+        if mode.is_some() {
+            let asked = evs.iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
+            let key = &asked.data.as_ref().unwrap()["key"];
+            act(&h, &run, json!({ "type": "approve", "key": key, "subtask": "T1", "allow": true, "option": "a1" }));
+            wait_until(&h.runs, &run, "T1 handed in", |e| has(e, "subtask.succeeded")).await;
+        }
         let _ = std::fs::remove_dir_all(&h.dir);
     }
 }
