@@ -309,6 +309,8 @@ struct Facts {
     human: bool,
     idle: bool,
     resume: bool,
+    /// The person had the run paused when Janus stopped (`RunInfo::stopped_paused`).
+    paused: bool,
     leave: bool,
     converse: bool,
     chat: bool,
@@ -441,6 +443,11 @@ fn members(st: &RunState) -> Vec<&str> {
     members
 }
 
+/// Janus stopped with the run paused by the person: it waits for them to go on, as they left it.
+fn paused(st: &RunState) -> bool {
+    st.run.status == Some(RecordStatus::Interrupted) && st.run.stopped_paused
+}
+
 /// A subtask's session: open while an attempt runs.
 fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
     let turn = t.session;
@@ -449,6 +456,7 @@ fn subtask_facts(st: &RunState, t: &super::SubtaskView) -> Facts {
         human: turn.is_some_and(|s| s.person),
         idle: turn.is_some_and(|s| s.idle),
         resume: matches!(st.run.status, Some(RecordStatus::Interrupted | RecordStatus::Failed)),
+        paused: paused(st),
         leave: false,
         converse: false,
         chat: false,
@@ -471,6 +479,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             // A chat has no takeover: stopping a turn leaves it waiting for the next message.
             human: false,
             resume: false,
+            paused: false,
             leave: false,
             // A stopped one does not go on: nothing reopens it, in memory or not.
             converse: status != Some(RecordStatus::Cancelled),
@@ -486,6 +495,7 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             human: turn.person,
             idle: turn.idle,
             resume: !gone && matches!(status, Some(RecordStatus::Interrupted | RecordStatus::Failed)),
+            paused: paused(st),
             leave: !(gone || done || status == Some(RecordStatus::Cancelled)),
             converse: lead && done,
             chat: false,
@@ -658,7 +668,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
             true,
         ),
         Composer::Interrupted => m(
-            l.pick("已中断", "Interrupted"),
+            if f.paused { l.pick("已暂停", "Paused") } else { l.pick("已中断", "Interrupted") },
             Tone::Gray,
             vec![
                 b(Act::ResumeRun, "从中断处继续", "Resume Interrupted Run", false, false),

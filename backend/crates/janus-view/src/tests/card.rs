@@ -219,6 +219,7 @@ fn a_pending_subtask_with_its_dependencies_done_is_queued() {
     assert_eq!(pill(&log, Lang::Zh, "T3"), (s("已暂停"), Tone::Gray));
     let v = log.view_in(Lang::Zh, false, &snapshot());
     assert_eq!(v.capsule.text, "已暂停");
+    assert_eq!(v.sessions["member:lead"].mode.state, "已暂停", "the composer says so too");
     assert!(v.resume_note.unwrap().starts_with("你暂停了这个任务"));
 }
 
