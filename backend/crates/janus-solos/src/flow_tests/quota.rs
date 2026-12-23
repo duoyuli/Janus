@@ -208,9 +208,11 @@ async fn a_loop_goes_on_on_its_stand_in_or_fails() {
     wait_until(&h.solos, &solo, "the wake fails", |e| has(e, "loop.failed")).await;
     let failed = data_of(&events(&h.solos, &solo), "loop.failed");
     assert!(failed[0]["error"].as_str().unwrap().contains("usage limit"), "{failed:?}");
-    settle(&h.solos, Duration::from_secs(20), || status(&h.solos, &solo) == "failed").await;
+    // Kept with the Agent last, once the session is on record as failed.
+    let kept = || stored_agent(&h, "fake")["outOfQuotaAt"].is_i64();
+    assert!(settle(&h.solos, Duration::from_secs(20), kept).await);
+    assert_eq!(status(&h.solos, &solo), "failed");
     assert!(!has(&events(&h.solos, &solo), "quota.ran_out"), "nobody is asked");
-    assert!(stored_agent(&h, "fake")["outOfQuotaAt"].is_i64());
 
     h.solos.agents.stand_in("fake", "other").unwrap();
     h.solos.wake_loop_now(&id).unwrap();
