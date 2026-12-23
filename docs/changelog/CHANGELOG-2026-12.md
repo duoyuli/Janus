@@ -4,6 +4,14 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.19
+
+- 修复：深色模式下，会话里进行中的文字（「正在工作 · 24 秒 · 运行 2 条命令」、正在运行的命令）显示成黑色，几乎看不清。现在和其他文字一样是浅色，扫过的光是白色；应用运行中切换系统外观也会跟着换色。
+- 测试：新增单测，核对扫光文字在深色外观下是浅色、浅色外观下是深色。
+
+- Fixed: in dark mode, text in progress in a session ("Working · 24s · Ran 2 commands", a command still running) showed in black and was hard to read. It is now light like the rest of the text, with a white sweep, and follows the system appearance when it changes while the app runs.
+- Tests: a new unit test checks that the sweeping text is light in the dark appearance and dark in the light one.
+
 ## 2026.12.18.2
 
 - 修复：Claude Code 的对话和任务里不再出现没换模式的「模式切换为 …」。Claude Code 每轮开头都报一次当前模式，包括 Janus 打开会话时设好的那个，有时连报两次，Janus 以前每次都记成一行，一个对话开头就会连着两行「模式切换为 Bypass permissions」。现在报来的模式和会话当前的模式相同时不记录，以前记下的这类行也不再显示；Agent 真的换了模式、你自己切换模式时照常显示。
