@@ -8,8 +8,8 @@
 //! employee has another.
 
 use super::{
-    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, OpeningMode,
-    Profile,
+    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, NativeWait,
+    OpeningMode, Profile,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::local_config::rewrite;
@@ -115,8 +115,9 @@ pub(super) static PROFILE: Profile = Profile {
         report: GoalReport::Notification { method: "_x.ai/session_notification", update: "goal_updated" },
         after_turn: false,
         clear: GoalClear::Command("/goal clear"),
-        // Not measured yet: what it gives an MCP call, and whether a message ends its own wait.
-        board_wait: BoardWait::SHORT,
+        // The longest call tried: on 1.0.116 an MCP call of 1850 seconds inside `/goal` returned, and the goal
+        // went on to complete. Its own limit is not known.
+        board_wait: BoardWait { limit_secs: 30 * 60, env: &[], config: &[], native: NativeWait::Hold },
     }),
     plan_call: None,
     retrying: None,

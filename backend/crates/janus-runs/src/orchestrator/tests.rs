@@ -673,7 +673,7 @@ fn a_subtasks_state_carries_its_own_data() {
 /// `wait` never holds longer than the lead's agent lets an MCP call last, whatever it is asked,
 /// and says so: a longer one only ever came back as an error (L-44). Claude Code's lead is
 /// started with its MCP timeouts lifted (`BoardWait::env`); Codex gives a call 300 seconds,
-/// OpenCode 12 hours; Grok is not measured yet and keeps under the common 60 seconds.
+/// OpenCode 12 hours; Grok returned a call of 1850 seconds, the longest tried.
 #[test]
 fn wait_returns_before_the_agent_gives_up_on_it() {
     use janus_base::lang::Lang;
@@ -681,7 +681,7 @@ fn wait_returns_before_the_agent_gives_up_on_it() {
     assert_eq!(limit(AgentKind::Claude), 30 * 60);
     assert!(limit(AgentKind::Codex) < 300);
     assert_eq!(limit(AgentKind::Opencode), 60 * 60);
-    assert!(limit(AgentKind::Grok) < 60);
+    assert_eq!(limit(AgentKind::Grok), 30 * 60);
     for kind in [AgentKind::Claude, AgentKind::Codex, AgentKind::Opencode, AgentKind::Grok] {
         let max = limit(kind);
         for asked in [json!({}), json!({ "timeout_sec": max + 1 }), json!({ "timeout_sec": 99_999 })] {

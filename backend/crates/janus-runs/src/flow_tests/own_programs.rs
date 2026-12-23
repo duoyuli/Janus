@@ -132,3 +132,27 @@ async fn a_grok_lead_reports_its_goal_in_its_own_notification() {
     assert_eq!(turns[0]["turnCost"], json!({ "amount": 0.01128664, "currency": "USD" }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A Grok lead's wait holds up to 30 minutes, and what the person writes ends it at once: Grok takes no
+/// message into a turn, so this one waits for the turn to end, which the call would otherwise hold open.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_ends_a_grok_leads_long_wait() {
+    let h = harness("grok-wait", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    on_kind(&h, "lead", "grok");
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    assert_eq!(h.runs.run(&run).unwrap().board_wait().limit_secs, 30 * 60);
+    wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let (runs, id) = (h.runs.clone(), run.clone());
+    let began = tokio::time::Instant::now();
+    let waiting = tokio::spawn(async move { tool(&runs, &id, "lead", "wait", json!({})).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!waiting.is_finished(), "nothing needs the lead yet");
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "顺便把 README 也改了" }));
+    let (woke, _) = tokio::time::timeout(Duration::from_secs(30), waiting).await.expect("the wait ended").unwrap();
+    assert!(began.elapsed() < Duration::from_secs(10), "took {:?}", began.elapsed());
+    assert!(woke.contains("有发给你的消息"), "{woke}");
+    let routed = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "message.routed").unwrap();
+    assert_ne!(routed.data.unwrap()["delivery"], "steer", "not steered in");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
