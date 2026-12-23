@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end data upgrade test: old releases write data, the current build upgrades it.
 
-For each release tag (default: the three newest `v*` tags) this builds that release's server from
+For each release tag (default: the three newest `v*` tags, the newest stable release always one of them) this builds that release's server from
 the tag's source, starts it on a scratch Janus home, writes data through its API the way the app
 does (agents, default and custom digital employees, an edited default, two teams of one folder) plus a
 finished run with that release's member snapshot, and starts it again to write what its API
@@ -711,11 +711,12 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent
         # `agent` (it was `connection`; checked below). `unavailable`, `permLabel`, `setupLine`,
         # `leadChoice` (an older service's `canLead`), `memberChoice`, `displayInit` (`displayInitials`
-        # from 96), `line`, `modelLine`, `usage` and `presets` are not stored: the service says why the
-        # employee cannot run now, whether a team can take it in and which do, how much it is used,
-        # and writes its lines. `archived` came with projects: nobody is.
+        # from 96), `line`, `modelLine`, `usage`, `presets`, `spare` and `inUse` are not stored: the
+        # service says why the employee cannot run now, whether a team can take it in and which do, how
+        # much it is used and what keeps it from being deleted, and writes its lines. `archived` came with projects: nobody is.
         changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "unavailable", "permLabel",
-                   "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets", "archived")
+                   "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets",
+                   "spare", "inUse", "archived")
         differ = {k: (b.get(k), t.get(k)) for k in {**b, **t} if k not in changed and b.get(k) != t.get(k)}
         check(not differ, f"自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变{differ or ''}")
         check("resources" not in t and t.get("avatar") and t.get("archived") is False, "数字员工不再带选的资源，分到一张默认头像，没有归档")
@@ -784,6 +785,14 @@ def check_settled(tag, tmp, home, new, new_bin, old_version, latest):
     check(refused.returncode != 0 and "更新的 Janus" in (refused.stdout + refused.stderr), "拒绝打开更新版本的数据")
 
 
+def newest_tags():
+    """The three newest releases. With as many candidates since, the newest stable one takes the place
+    of the third: it is what most people upgrade from."""
+    tags = subprocess.run(["git", "-C", ROOT, "tag", "--list", "v*", "--sort=-creatordate"], capture_output=True, text=True, check=True).stdout.split()
+    stable = next((t for t in tags if "-rc." not in t), None)
+    return tags[:3] if stable is None or stable in tags[:3] else tags[:2] + [stable]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--from", dest="tags", action="append", help="release tag to upgrade from (repeatable)")
@@ -792,7 +801,7 @@ def main():
     a = p.parse_args()
     machine_lock(" ".join(["just e2e-upgrade"] + sys.argv[1:]))
     lower_priority()
-    tags = a.tags or subprocess.run(["git", "-C", ROOT, "tag", "--list", "v*", "--sort=-creatordate"], capture_output=True, text=True, check=True).stdout.split()[:3]
+    tags = a.tags or newest_tags()
     tmp = tempfile.mkdtemp(prefix="janus-upgrade-e2e-")
     say(f"临时目录：{tmp}")
     try:
