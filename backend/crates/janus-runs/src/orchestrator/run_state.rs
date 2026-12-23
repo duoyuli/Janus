@@ -298,6 +298,12 @@ impl Subtask {
         }
     }
 
+    /// Sent back and not started: nothing is left to do, so it stands as it was.
+    pub fn keep_result(&mut self) {
+        self.reopen = None;
+        self.set_phase(SubtaskPhase::Succeeded { seq: None });
+    }
+
     /// Its `subtask.succeeded` was stored at `seq`: the current success, and where it last succeeded.
     pub fn success_recorded(&mut self, seq: i64) {
         if let SubtaskPhase::Succeeded { seq: at @ None } = &mut self.phase {

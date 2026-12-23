@@ -17,6 +17,8 @@ use janus_model::employee::hue::Hue;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
 use janus_model::record::RecordKind;
 use janus_model::run::critique::Critique;
+use janus_model::run::issues::Issue;
+use janus_model::run::unfinished::words_for_gaps;
 use janus_model::session::status::MemberStatus;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
@@ -810,14 +812,21 @@ impl Words {
             .collect()
     }
 
+    fn issue_line(&self, i: &Issue) -> String {
+        let (id, what, detail) = (&i.id, &i.what, super::issues::detail(i, self));
+        tr!(self.lang, "{id} {what}（{detail}）", "{id} {what} ({detail})")
+    }
+
+    /// The known gaps a delivery tells of, a line each, for the text to copy.
+    pub(super) fn known_gaps(&self, r: &Review) -> Vec<String> {
+        r.issues.iter().filter(|i| i.known_gap()).map(|i| self.issue_line(i)).collect()
+    }
+
     /// Each thing a delivery leaves unresolved, a line each, for the text to copy: the open issues,
     /// then what was not done.
     pub(super) fn unresolved(&self, r: &Review) -> Vec<String> {
         let l = self.lang;
-        let issues = r.issues.iter().map(|i| {
-            let (id, what, detail) = (&i.id, &i.what, super::issues::detail(i, self));
-            tr!(l, "{id} {what}（{detail}）", "{id} {what} ({detail})")
-        });
+        let issues = r.issues.iter().filter(|i| !i.known_gap()).map(|i| self.issue_line(i));
         let not_done = r.not_done.iter().map(|n| match (n.words(l), &n.reason) {
             (what, Some(why)) => tr!(l, "{what}（负责人的理由：{why}）", "{what} (the lead's reason: {why})"),
             (what, None) => what,
@@ -825,7 +834,7 @@ impl Words {
         issues.chain(not_done).collect()
     }
 
-    /// A delivery's review in words: how much it left unresolved, how it was critiqued, and
+    /// A delivery's review in words: how much it left unresolved and how many gaps it tells of, how it was critiqued, and
     /// the person's words it was merged by.
     pub fn review(&self, r: &mut Review) {
         let l = self.lang;
@@ -843,7 +852,8 @@ impl Words {
             ),
             false => t,
         });
-        r.unresolved = left.into_iter().chain(cancelled).collect::<Vec<_>>().join(l.pick("、", " · "));
+        let gaps = Some(words_for_gaps(r.known_gaps(), l)).filter(|t| !t.is_empty());
+        r.unresolved = left.into_iter().chain(cancelled).chain(gaps).collect::<Vec<_>>().join(l.pick("、", " · "));
         if let Some(c) = &r.critique {
             let same_kind = c.same_kind.then(|| {
                 l.pick(

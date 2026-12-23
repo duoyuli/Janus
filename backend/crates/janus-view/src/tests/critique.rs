@@ -34,7 +34,7 @@ fn critiqued() -> Log {
 
 fn found(log: &mut Log) {
     for (id, what, subtask) in [("I1", "漏了一处", Some("T1")), ("I2", "目标没写全", None)] {
-        let mut d = json!({ "id": id, "what": what, "basis": "grep", "critique": "C1" });
+        let mut d = json!({ "id": id, "kind": "fault", "what": what, "basis": "grep", "critique": "C1" });
         if let Some(s) = subtask {
             d["subtask"] = s.into();
         }
@@ -70,7 +70,7 @@ fn a_round_reads_as_who_looks_what_they_found_and_where_it_went() {
         last,
         [
             ("挑出 2 个问题", "- I1：漏了一处\n  依据：grep\n- I2：目标没写全\n  依据：grep"),
-            ("把问题发回 T1 去改", "- I1：漏了一处\n  依据：grep"),
+            ("把 C1 要求改的发回 T1", "- I1：漏了一处\n  依据：grep"),
             ("交给负责人处理的问题", "- I2：目标没写全\n  依据：grep"),
         ],
         "each issue in the words of whoever found it"
@@ -113,8 +113,8 @@ fn an_issue_changed_after_the_last_round_reads_as_not_confirmed() {
         "goalSeq": 1, "headline": "做好了",
         "critique": { "rounds": 2, "sameKind": false },
         "issues": [
-            { "id": "I1", "what": "漏了一处", "basis": "grep", "by": "implementer", "subtask": "T1", "reworked": true },
-            { "id": "I2", "what": "目标没写全", "basis": "grep", "by": "implementer" },
+            { "id": "I1", "kind": "fault", "what": "漏了一处", "basis": "grep", "by": "implementer", "subtask": "T1", "reworked": true },
+            { "id": "I2", "kind": "fault", "what": "目标没写全", "basis": "grep", "by": "implementer" },
         ],
         "merge": { "state": "held", "note": "还没放进分支" },
     })));
@@ -135,6 +135,47 @@ fn an_issue_changed_after_the_last_round_reads_as_not_confirmed() {
     let (issues, v) = read(Lang::En);
     assert!(issues[0].1.ends_with("Changed since, and not confirmed by anyone yet"), "{issues:?}");
     assert_eq!(v.review.unwrap().unresolved, "Issues still open: 1 · Issues changed but not confirmed: 1");
+}
+
+/// Who said it, and why it goes back, on the board and in the audit: a gap an assignee states is marked as something
+/// to know, and the critique that wants it closed says when it is.
+#[test]
+fn a_gap_reads_as_who_stated_it_and_why_it_is_to_be_closed() {
+    let mut log = critiqued();
+    let gap = |id: &str| json!({ "id": id, "kind": "gap", "what": "没查到披露日期", "basis": "年报", "subtask": "T1" });
+    log.add(ev("issue.raised").actor("researcher").data(gap("I1")));
+    log.add(ev("issue.raised").actor("researcher").data(gap("I2")));
+    assert_eq!(said(&log, "issue.raised"), "写明缺口 I2：没查到披露日期（依据：年报）");
+    log.add(ev("issue.required").actor("implementer").data(json!({ "id": "I1", "critique": "C1", "how": "写上日期" })));
+    assert_eq!(said(&log, "issue.required"), "I1 要补上，怎样算改好：写上日期");
+    log.add(
+        ev("subtask.succeeded").subtask("C1").attempt(1).data(json!({ "critique": { "round": 1, "target": "T1" } })),
+    );
+    log.add(ev("issue.sent_back").to("lead").data(json!({ "critique": "C1", "lead": [], "subtasks": [
+        { "subtask": "T1", "issues": ["I1"] }, { "subtask": "T2", "issues": [], "follows": ["I1"] },
+    ] })));
+    assert_eq!(said(&log, "issue.sent_back"), "C1 要求改的发回去：I1 发回 T1；T2 等 I1 改完再跟着改");
+    log.add(
+        ev("subtask.reopened").subtask("T1").data(json!({ "reason": "issues", "issues": ["I1"], "critique": "C1" })),
+    );
+    let kept = json!({ "summary": "列好了", "issues": [], "unchanged": ["I1"], "kept": true });
+    log.add(ev("subtask.succeeded").subtask("T1").data(kept));
+    let v = log.view();
+    let titles: Vec<(&str, Option<Tone>)> = posts(&v).iter().map(|p| (p.title.as_str(), p.tone)).collect();
+    assert_eq!(
+        titles[titles.len() - 5..],
+        [
+            ("写明了一个缺口", None),
+            ("写明了一个缺口", None),
+            ("1 个已知缺口要补上", Some(Tone::Amber)),
+            ("把 C1 要求改的发回 T1", Some(Tone::Amber)),
+            ("没有要改的了，保留原来的结果", Some(Tone::Green)),
+        ]
+    );
+    assert_eq!(v.state.subtask("T1").unwrap().status, SubtaskShown::Succeeded);
+    let page = fold(&log.events).page(&v, &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC), None);
+    let pills: Vec<_> = page.subtasks["T1"].issues.iter().map(|i| (i.pill.text.as_str(), i.pill.tone)).collect();
+    assert_eq!(pills, [("没解决", Tone::Amber), ("已知缺口", Tone::Gray)]);
 }
 
 /// A record kept when the critiques could go on for five rounds: what it says of having got nowhere

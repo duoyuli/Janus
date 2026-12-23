@@ -18,7 +18,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
-use janus_model::run::issues::Issue;
+use janus_model::run::issues::{Issue, IssueKind};
 use janus_session::watch::StallReason;
 use serde::Serialize;
 use serde_json::Value;
@@ -287,15 +287,22 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             let found: Vec<&Issue> = st.critiques.issues.all().iter().filter(|i| of(&i.critique)).collect();
             let gone: Vec<&str> =
                 st.critiques.issues.all().iter().filter(|i| of(&i.resolved)).map(|i| i.id.as_str()).collect();
-            let n = found.len();
+            let wants = |i: &&Issue| i.required.as_ref().is_some_and(|r| r.critique == id);
+            let close: Vec<&Issue> = st.critiques.issues.all().iter().filter(wants).collect();
+            let (n, gaps) = (found.len(), close.len());
             (p.title, p.tone) = match n {
+                _ if n > 0 && gaps > 0 => (
+                    tr!(l, "挑出 {n} 个问题，{gaps} 个已知缺口要补上", "Issues found: {n} · Gaps to close: {gaps}"),
+                    Some(Tone::Amber),
+                ),
+                _ if gaps > 0 => (tr!(l, "{gaps} 个已知缺口要补上", "Gaps to close: {gaps}"), Some(Tone::Amber)),
                 _ if n > 0 => (tr!(l, "挑出 {n} 个问题", "Issues found: {n}"), Some(Tone::Amber)),
                 _ if d["skipped"] == true => {
                     (l.pick("你提前结束了挑错", "You ended the critique early").into(), Some(Tone::Amber))
                 }
                 _ => (l.pick("没有发现新问题", "Found nothing new").into(), Some(Tone::Green)),
             };
-            p.text = found.iter().map(|i| i.line(l)).collect::<Vec<_>>().join("\n");
+            p.text = found.iter().chain(&close).map(|i| i.line(l)).collect::<Vec<_>>().join("\n");
             if !gone.is_empty() {
                 let gone = gone.join(w.and());
                 p.lines.push(tr!(l, "确认已经解决：{gone}", "Confirmed resolved: {gone}"));
@@ -306,6 +313,13 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.kind = PostKind::Result;
             p.by = Actor::of(&t.member);
             p.group = true;
+            // Called off before it began again: the result is the one it had, said already.
+            if d["kept"] == true {
+                p.by = Actor::Janus;
+                let title = l.pick("没有要改的了，保留原来的结果", "Nothing left to fix; the result stays as it was");
+                (p.title, p.tone) = (title.into(), Some(Tone::Green));
+                return Some(p);
+            }
             p.text = text(&d["summary"]);
             (p.title, p.tone) = (l.pick("交了结果", "Handed in").into(), Some(Tone::Green));
             for g in texts(&d["traceGaps"]) {
@@ -329,7 +343,10 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 p.by = Actor::Janus;
                 p.group = true;
                 p.tone = Some(Tone::Amber);
-                p.title = tr!(l, "把问题发回 {id} 去改", "Sends the issues back to {id}");
+                p.title = match text(&d["critique"]) {
+                    c if c.is_empty() => tr!(l, "把问题发回 {id} 去改", "Sends the issues back to {id}"),
+                    c => tr!(l, "把 {c} 要求改的发回 {id}", "Sends what {c} wants fixed back to {id}"),
+                };
                 p.text = issue_lines(st, &texts(&d["issues"]), l);
             } else if matches!(reason, Some(ReopenReason::LeadRetry | ReopenReason::Reassigned)) {
                 p.kind = PostKind::Rework;
@@ -362,8 +379,12 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 return None;
             }
             p.group = true;
-            p.tone = Some(Tone::Amber);
-            p.title = l.pick("报告了一个问题", "Reports an issue").into();
+            (p.title, p.tone) = match d["kind"].as_str().and_then(IssueKind::parse) {
+                Some(IssueKind::Gap) => (l.pick("写明了一个缺口", "States a gap").into(), None),
+                Some(IssueKind::Fault) | None => {
+                    (l.pick("报告了一个问题", "Reports an issue").into(), Some(Tone::Amber))
+                }
+            };
             p.subtask = d["subtask"].as_str().filter(|t| st.subtask(t).is_some()).map(str::to_owned);
             p.text = issue_lines(st, &[text(&d["id"])], l);
         }

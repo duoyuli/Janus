@@ -6,7 +6,7 @@ from scenarios import listed, scenario
 
 @scenario("failures")
 def failures(ctx, c):
-    """失败与处理：尝试失败后回到原会话重试、交了结果之后这一轮出错时结果照样交上、重试后下游恢复、交结果时说没做到的照样算完成并记成问题、取消连带下游、负责人要求在原会话返工、返工时提醒基于旧结果的下游、说没做到却不写依据的当场退回"""
+    """失败与处理：尝试失败后回到原会话重试、交了结果之后这一轮出错时结果照样交上、重试后下游恢复、交结果时说没做到的照样算完成并记成已知缺口、取消连带下游、负责人要求在原会话返工、返工时提醒基于旧结果的下游、说没做到却不写依据的当场退回"""
     t = ctx.team("failures", members=("m1", "m2", "m3", "m4", "m5", "m6", "m8", "m9"), script={
         "T1": ["fail", "work-fail", "ok"], "T2": ["ok"], "T3": ["unresolved"], "T4": ["fail", "work-fail"],
         "T5": ["ok"], "T6": ["ok"], "D6": ["slow", "ok"], "T7": ["no-basis", "no-basis"],
@@ -28,8 +28,8 @@ def failures(ctx, c):
       "自动重试回到断掉的会话，告诉它上次为什么中断，不重发任务")
     c("[无法开始] T2" in board, "依赖失败的下游标为无法开始")
     raised = [e["data"] for e in run.has("issue.raised")]
-    c([(x["id"], x["subtask"], x["what"]) for x in raised] == [("I1", "T3", "导出的表头没做")] and not run.has("attempt.failed", subtask="T3"),
-      f"T3 交结果时说有一处没做到：照样算完成，说的那一处记成问题 I1（{raised}）")
+    c([(x["id"], x["kind"], x["subtask"], x["what"]) for x in raised] == [("I1", "gap", "T3", "导出的表头没做")] and not run.has("attempt.failed", subtask="T3"),
+      f"T3 交结果时说有一处没做到：照样算完成，说的那一处记成已知缺口 I1（{raised}）")
     c("导出的表头没做" in board.split("[完成] T3", 1)[1][:400], "负责人在看板上看到 T3 说没做到的")
     run.wait_event("subtask.succeeded", subtask="T8", timeout=60)
     t8_notes = [e["data"] for e in run.has("session.notice", subtask="T8")]
@@ -67,7 +67,7 @@ def failures(ctx, c):
     delivered = run.finish("能做的都做了，T4 这部分没有做")["data"]
     left = [(n["subtask"], n["status"], n.get("reason", "")) for n in delivered["notDone"]]
     c([x[:2] for x in left] == [("T4", "skipped_by_decision"), ("T5", "skipped_by_decision"), ("T7", "failed")] and left[0][2] == "这部分不做了", f"交付列出没有结果的 T4、T5、T7，取消的写着理由（{left}）")
-    c([i["id"] for i in delivered["issues"]] == ["I1"], f"T3 说没做到的还没解决，也列在交付里（{delivered['issues']}）")
+    c([i["id"] for i in delivered["issues"]] == ["I1"], f"T3 说没做到的也列在交付里（{delivered['issues']}）")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {
         "T1": "succeeded", "T2": "succeeded", "T3": "succeeded", "T4": "skipped_by_decision", "T5": "skipped_by_decision",
         "T6": "succeeded", "D6": "succeeded", "T7": "failed", "T8": "succeeded"},

@@ -38,7 +38,7 @@ impl Run {
         let critiques = self.critiques.lock().unwrap();
         let ready = |id: &String| st.subtasks.iter().any(|t| &t.def.id == id && t.ready_for_others(&critiques));
         st.subtasks.iter().any(|t| match t.status() {
-            SubtaskStatus::Pending => t.def.deps.iter().all(ready) && !self.unassigned(t),
+            SubtaskStatus::Pending => critiques.waits_on(&t.def).iter().all(ready) && !self.unassigned(t),
             _ => t.being_critiqued(&critiques),
         })
     }
@@ -57,7 +57,8 @@ impl Run {
             st.subtasks.iter().find(of).is_some_and(|t| !t.ready_for_others(&critiques))
         };
         let held = |t: &&Subtask| {
-            self.unassigned(t) || (t.status() == SubtaskStatus::Pending && t.def.deps.iter().any(undecided))
+            self.unassigned(t)
+                || (t.status() == SubtaskStatus::Pending && critiques.waits_on(&t.def).iter().any(undecided))
         };
         let mut stuck: HashSet<&str> = open().filter(held).map(|t| t.def.id.as_str()).collect();
         if stuck.is_empty() {
@@ -66,7 +67,7 @@ impl Run {
         loop {
             let more: Vec<&str> = open()
                 .filter(|t| !stuck.contains(t.def.id.as_str()))
-                .filter(|t| t.def.deps.iter().any(|d| stuck.contains(d.as_str())))
+                .filter(|t| critiques.waits_on(&t.def).iter().any(|d| stuck.contains(d.as_str())))
                 .map(|t| t.def.id.as_str())
                 .collect();
             if more.is_empty() {

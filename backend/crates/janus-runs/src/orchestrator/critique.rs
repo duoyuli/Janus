@@ -10,7 +10,7 @@ use janus_agents::kinds::AgentKind;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::run::critique::{Critique, Critiques, Scope, Step, Summary};
-use janus_model::run::issues::Issue;
+use janus_model::run::issues::{Issue, IssueKind};
 use janus_model::run::subtasks::{MAX_ATTEMPTS, owns_clashes};
 use janus_model::run::traces::Actor as Editor;
 use janus_model::session::delivery::PromptChannel;
@@ -38,7 +38,7 @@ impl Undone {
                         x.def.id == **id && x.status() == SubtaskStatus::Succeeded && !x.ready_for_others(critiques)
                     })
                 };
-                t.def.deps.iter().find(held).map(|target| Undone::Waits { target: target.clone() })
+                critiques.waits_on(&t.def).iter().find(held).map(|target| Undone::Waits { target: target.clone() })
             }
             _ => None,
         }
@@ -158,14 +158,14 @@ impl Runs {
         critiques.changed(files, || self.files_at_start(run, files, touched))
     }
 
-    /// What a delivery says of the critiques: the issues still open, and how the result was looked
-    /// at, nothing for one that did not change and nobody looked at.
+    /// What a delivery says of the critiques: the issues still open with the known gaps, and how the
+    /// result was looked at, nothing for one that did not change and nobody looked at.
     pub(super) fn critiqued(&self, run: &Run, files: &str, since: i64) -> (Vec<Issue>, Option<Summary>) {
         let changed = self.changed(run, files, since);
         let critiques = run.critiques.lock().unwrap();
         let summary = critiques.summary(files, changed);
         let looked_at = summary.rounds > 0 || summary.missing.is_some();
-        (critiques.issues.open().cloned().collect(), looked_at.then_some(summary))
+        (critiques.delivered_with_it(), looked_at.then_some(summary))
     }
 
     /// What the files of `run`'s working directory are now, in a line: equal for equal files.
@@ -326,37 +326,43 @@ impl Runs {
         pick(&candidates, &did_on).map(|(c, same)| (c.id.clone(), same))
     }
 
-    /// What the last critique of `scope` left to fix goes to whoever did it: a subtask's back into
-    /// its own session, the rest to the lead.
+    /// What the last critique of `scope` wants fixed goes to whoever is to fix it: the assignee it
+    /// named, or whoever did the work, back into their own session; the rest to the lead. Those
+    /// whose work has to follow a fix go back with it, and start once it is made.
     fn send_back(&self, run: &Run, scope: Scope<'_>) {
         let (critique, issues) = left(run, scope);
-        let mut back: Vec<(String, Vec<String>)> = vec![];
+        let mut back: Vec<Back> = vec![];
         let mut for_lead: Vec<String> = vec![];
         {
             let st = run.hub.st.lock().unwrap();
             for i in &issues {
-                let owner = i.subtask.as_deref().filter(|id| goes_back(run, &st, id, &back));
-                match owner {
+                let fixer = [i.fix_by.as_deref(), i.subtask.as_deref()].into_iter().flatten();
+                match fixer.into_iter().find(|id| goes_back(run, &st, id, &back)) {
                     None => for_lead.push(i.id.clone()),
-                    Some(id) => match back.iter_mut().find(|(s, _)| s == id) {
-                        Some((_, ids)) => ids.push(i.id.clone()),
-                        None => back.push((id.to_string(), vec![i.id.clone()])),
-                    },
+                    Some(id) => {
+                        Back::of(&mut back, id).issues.push(i.id.clone());
+                        for a in &i.affects {
+                            // One already waiting on whom it is to follow cannot be waited on in turn.
+                            if a == id || waits(&back, id, a) || !goes_back(run, &st, a, &back) {
+                                continue;
+                            }
+                            let b = Back::of(&mut back, a);
+                            b.follows.push(i.id.clone());
+                            b.after.push(id.to_string());
+                        }
+                    }
                 }
             }
         }
-        for (id, ids) in &back {
-            let title = format!("{critique} 发现的问题发回 {id} 去改：{}", ids.join("、"));
+        for Back { subtask: id, issues: own, follows, .. } in &back {
+            let ids = [own.as_slice(), follows].concat();
+            let why = run.why_back(&critique, &ids);
             self.sessions.emit(
                 run,
-                ev(EventKind::SubtaskReopened, Actor::Janus, title)
+                ev(EventKind::SubtaskReopened, Actor::Janus, format!("{critique} 要求改的发回 {id}：{why}"))
                     .subtask(id)
                     .data(json!({ "reason": ReopenReason::Issues.as_str(), "issues": ids, "critique": critique })),
             );
-            let mut st = run.hub.st.lock().unwrap();
-            if let Some(t) = Run::subtask_mut(&mut st, id).filter(|t| t.status() == SubtaskStatus::Succeeded) {
-                t.reopen(Reopen::Issues { ids: ids.clone() });
-            }
         }
         // A lead still at work on the goal finds its own on the board; one that has ended its turn
         // is told.
@@ -364,10 +370,17 @@ impl Runs {
         let last = !run.critiques.lock().unwrap().another(scope);
         let data = json!({
             "critique": critique, "lead": for_lead, "asMessage": tell, "last": last,
-            "subtasks": back.iter().map(|(id, ids)| json!({ "subtask": id, "issues": ids })).collect::<Vec<_>>(),
+            "subtasks": back.iter().map(Back::data).collect::<Vec<_>>(),
         });
-        let title = format!("{critique} 发现的问题交给做的人去改：{}", ids_of(&issues).join("、"));
+        let title = format!("{critique} 要求改的交给做的人：{}", run.why_back(&critique, &ids_of(&issues)));
         self.sessions.emit(run, ev(EventKind::IssueSentBack, Actor::Janus, title).to(Actor::Lead).data(data.clone()));
+        // Free to start once it is on record who has what: that says what each waits for.
+        for b in back {
+            let mut st = run.hub.st.lock().unwrap();
+            if let Some(t) = Run::subtask_mut(&mut st, &b.subtask).filter(|t| t.status() == SubtaskStatus::Succeeded) {
+                t.reopen(Reopen::Issues { ids: [b.issues, b.follows].concat() });
+            }
+        }
         if tell {
             let words = [run.for_lead_words(&data), run.sent_back_words(&data)];
             let words = words.into_iter().flatten().collect::<Vec<_>>().join("\n");
@@ -386,6 +399,37 @@ impl Runs {
         run.wake.notify_one();
     }
 
+    /// A subtask about to go back to work on issues of which none is left to fix keeps its result: the
+    /// lead declined them, whoever it was to follow changed nothing, or an earlier Janus sent it back
+    /// for gaps nobody asked to have closed. One already at work on them is let finish.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#rework_order
+    pub(super) fn call_off_moot_rework(&self, run: &Run) {
+        let off: Vec<(String, Vec<String>, Option<String>)> = {
+            let mut st = run.hub.st.lock().unwrap();
+            let critiques = run.critiques.lock().unwrap();
+            let waits = |t: &&mut Subtask| matches!(t.status(), SubtaskStatus::Pending | SubtaskStatus::Blocked);
+            st.subtasks
+                .iter_mut()
+                .filter(waits)
+                .filter_map(|t| {
+                    let Some(Reopen::Issues { ids }) = &t.reopen else { return None };
+                    let ids = Some(ids.clone()).filter(|ids| critiques.moot(&t.def.id, ids))?;
+                    t.keep_result();
+                    Some((t.def.id.clone(), ids, t.result.clone()))
+                })
+                .collect()
+        };
+        for (id, ids, result) in off {
+            let data = json!({ "summary": result.unwrap_or_default(), "issues": [], "unchanged": ids, "kept": true });
+            let title = format!("{id} 没有要改的了，保留原来的结果");
+            let done = ev(EventKind::SubtaskSucceeded, Actor::Janus, title).subtask(&id).data(data);
+            let seq = self.sessions.emit(run, done);
+            if let Some(t) = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), &id) {
+                t.success_recorded(seq);
+            }
+        }
+    }
+
     /// The rounds are over and changed the work since the lead wrote its conclusion: it writes it
     /// again, given the facts alone.
     fn conclude_again(&self, run: &Run, files: &str) {
@@ -393,7 +437,8 @@ impl Runs {
         let lang = run.hub.lang;
         let (critique, since, open) = {
             let critiques = run.critiques.lock().unwrap();
-            let open: Vec<String> = critiques.issues.open().map(|i| i.line_for_lead(lang)).collect();
+            let left = critiques.delivered_with_it();
+            let open: Vec<String> = left.iter().filter(|i| i.wrong()).map(|i| i.line_for_lead(lang)).collect();
             (critiques.last(None).unwrap_or_default().to_string(), critiques.concluded_at(), open)
         };
         let changed: Vec<String> = run.hub.st.lock().unwrap().traces.edited_since(since).into_iter().collect();
@@ -536,21 +581,55 @@ fn left(run: &Run, scope: Scope<'_>) -> (String, Vec<Issue>) {
     (critiques.last(scope).unwrap_or_default().to_string(), critiques.to_send(scope).cloned().collect())
 }
 
-fn ids_of(issues: &[Issue]) -> Vec<&str> {
-    issues.iter().map(|i| i.id.as_str()).collect()
+fn ids_of(issues: &[Issue]) -> Vec<String> {
+    issues.iter().map(|i| i.id.clone()).collect()
+}
+
+/// A subtask that goes back: the issues it fixes, those somebody else fixes and it follows, and who
+/// that is.
+#[derive(Default)]
+struct Back {
+    subtask: String,
+    issues: Vec<String>,
+    follows: Vec<String>,
+    after: Vec<String>,
+}
+
+impl Back {
+    fn of<'a>(all: &'a mut Vec<Back>, id: &str) -> &'a mut Back {
+        let at = all.iter().position(|b| b.subtask == id).unwrap_or_else(|| {
+            all.push(Back { subtask: id.to_string(), ..Default::default() });
+            all.len() - 1
+        });
+        &mut all[at]
+    }
+
+    fn data(&self) -> Value {
+        let mut d = json!({ "subtask": self.subtask, "issues": self.issues });
+        if !self.follows.is_empty() {
+            d["follows"] = json!(self.follows);
+        }
+        d
+    }
+}
+
+/// Whether `id` starts only after `on`, directly or through others that go back too.
+fn waits(back: &[Back], id: &str, on: &str) -> bool {
+    let after = back.iter().filter(|b| b.subtask == id).flat_map(|b| &b.after);
+    after.into_iter().any(|a| a == on || waits(back, a, on))
 }
 
 /// Whether what is wrong with subtask `id` can go back to whoever did it: it is done, they are still
 /// in the team, and it owns no files with one that is open or goes back too (`back`).
-fn goes_back(run: &Run, st: &RunState, id: &str, back: &[(String, Vec<String>)]) -> bool {
-    if back.iter().any(|(s, _)| s == id) {
+fn goes_back(run: &Run, st: &RunState, id: &str, back: &[Back]) -> bool {
+    if back.iter().any(|b| b.subtask == id) {
         return true;
     }
     let Some(t) = st.subtasks.iter().find(|t| t.def.id == id && t.def.critique.is_none()) else { return false };
     if t.status() != SubtaskStatus::Succeeded || run.hub.member(&t.member).is_none() {
         return false;
     }
-    let returning = |t: &Subtask| t.def.id == id || back.iter().any(|(s, _)| *s == t.def.id);
+    let returning = |t: &Subtask| t.def.id == id || back.iter().any(|b| b.subtask == t.def.id);
     let open: Vec<&SubtaskDef> =
         st.subtasks.iter().filter(|t| !t.status().terminal() || returning(t)).map(|t| &t.def).collect();
     let deps: HashMap<&str, &[String]> =
@@ -575,6 +654,51 @@ impl Run {
             .join("\n")
     }
 
+    /// Why the issues `ids` go back after `critique`, in a line: who raised each and that the critique
+    /// wants it fixed.
+    fn why_back(&self, critique: &str, ids: &[String]) -> String {
+        let critiques = self.critiques.lock().unwrap();
+        let why = |i: &Issue| {
+            let id = &i.id;
+            let by = if i.by == Actor::Janus.as_str() { "Janus".to_string() } else { self.hub.member_name(&i.by) };
+            match (i.kind, i.critique.as_deref()) {
+                (IssueKind::Gap, _) => format!("{id}（{by} 自己写明的缺口，{critique} 认为要补上）"),
+                (IssueKind::Fault, Some(c)) if c == critique => format!("{id}（{critique} 发现）"),
+                (IssueKind::Fault, Some(c)) => format!("{id}（{c} 发现，{critique} 核对后还在）"),
+                (IssueKind::Fault, None) => format!("{id}（{by} 提出，{critique} 核对后还在）"),
+            }
+        };
+        ids.iter().filter_map(|id| critiques.issues.get(id)).map(why).collect::<Vec<_>>().join("、")
+    }
+
+    /// The issues `ids` subtask `id` goes back with, as it reads them: what is still to be fixed, and
+    /// for one somebody else fixes, that it is to bring its own work in line with what they did.
+    pub fn issues_for(&self, id: &str, ids: &[String]) -> String {
+        let lang = self.hub.lang;
+        let (own, followed) = {
+            let critiques = self.critiques.lock().unwrap();
+            let followed = critiques.followed(id, ids);
+            let live = |i: &&String| critiques.issues.get(i).is_some_and(Issue::to_fix);
+            let (followed, own): (Vec<String>, Vec<String>) =
+                ids.iter().filter(live).cloned().partition(|i| followed.contains(i));
+            let by = |i: String| critiques.issues.get(&i).and_then(Issue::fixer).map(str::to_owned).map(|by| (i, by));
+            (own, followed.into_iter().filter_map(by).collect::<Vec<_>>())
+        };
+        let mut lines: Vec<String> = vec![self.issue_text(&own)].into_iter().filter(|t| !t.is_empty()).collect();
+        for (issue, by) in followed {
+            let line = self.issue_text(&[issue]);
+            let st = self.hub.st.lock().unwrap();
+            let result = st.subtasks.iter().find(|t| t.def.id == by).and_then(|t| t.result.clone());
+            let result = clip(&result.unwrap_or_default(), 1200);
+            lines.push(tr!(
+                lang,
+                "{line}\n  这条由 {by} 改，已经改完；你只把自己的成果里受影响的地方跟着改对。{by} 交的结果：{result}",
+                "{line}\n  {by} fixed this one; only bring what it affects in your own work in line. What {by} handed in: {result}"
+            ));
+        }
+        lines.join("\n")
+    }
+
     /// What `issue.sent_back` (`d`) sent to subtasks, as the lead reads it.
     pub fn sent_back_words(&self, d: &Value) -> Option<String> {
         let lang = self.hub.lang;
@@ -584,8 +708,8 @@ impl Run {
             .into_iter()
             .flatten()
             .map(|s| {
-                let (id, issues) = (s["subtask"].as_str().unwrap_or_default(), ids_in(&s["issues"]));
-                let issues = issues.join(lang.list_sep());
+                let id = s["subtask"].as_str().unwrap_or_default();
+                let issues = [ids_in(&s["issues"]), ids_in(&s["follows"])].concat().join(lang.list_sep());
                 tr!(lang, "{id}（{issues}）", "{id} ({issues})")
             })
             .collect();
@@ -596,8 +720,8 @@ impl Run {
         };
         Some(tr!(
             lang,
-            "{critique} 发现的问题已经由 Janus 发回原来的执行者去改：{back}。不用你转交，{next}。",
-            "Janus sent what {critique} found back to whoever did it: {back}. You need not pass it on; {next}."
+            "{critique} 要求改的已经由 Janus 发回执行者去改：{back}。不用你转交，{next}。",
+            "Janus sent what {critique} wants fixed back to those who are to fix it: {back}. You need not pass it on; {next}."
         ))
     }
 
@@ -609,8 +733,8 @@ impl Run {
         let issues = (!ids.is_empty()).then(|| self.issue_text(&ids))?;
         Some(tr!(
             lang,
-            "{critique} 发现的这些问题没有能直接发回的执行者，由你处理：\n{issues}\n你自己做的部分自己改，别人做的用 janus.retry 交给人改；不该改的用 janus.issues 写明为什么。",
-            "Nobody could be sent these issues {critique} found, so they are yours to deal with:\n{issues}\nFix what you did yourself, and hand what others did to someone with janus.retry; for one that should stay, say why with janus.issues."
+            "{critique} 要求改的这些问题没有能直接发回的执行者，由你处理：\n{issues}\n你自己做的部分自己改，别人做的用 janus.retry 交给人改；不该改的用 janus.issues 写明为什么。",
+            "Nobody could be sent these issues {critique} wants fixed, so they are yours to deal with:\n{issues}\nFix what you did yourself, and hand what others did to someone with janus.retry; for one that should stay, say why with janus.issues."
         ))
     }
 }

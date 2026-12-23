@@ -76,6 +76,7 @@ package enum EventKind: String {
     case issueRaised = "issue.raised"
     case issueResolved = "issue.resolved"
     case issueDeclined = "issue.declined"
+    case issueRequired = "issue.required"
     case issueSentBack = "issue.sent_back"
     case issueReworked = "issue.reworked"
     // Sessions

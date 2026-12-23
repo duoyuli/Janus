@@ -4,7 +4,7 @@
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
 "ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "think-fail" (thinks, then fails at once), "plan-fail" (writes a plan, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
-`locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "leave:<issue>,<file>" (sent back with issues: edits the file and hands in that it left that issue as it was), "unresolved" (hands in its result with one
+`locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "leave:<issue>,<file>" (sent back with issues: edits the file and hands in that it left that issue as it was), "gaps:<n>,<file>" (edits the file and hands in n things it could not find, worded anew each time), "unresolved" (hands in its result with one
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
@@ -19,7 +19,7 @@ reports its context usage and switches its own mode, having first reported twice
 does at the start of a turn; the prompt response carries token usage). The last outcome repeats.
 A critique (its prompt opens "第 1 轮挑错（C1）" or "Critique, round 1 (C1)") takes its outcomes under its own id, C1, C2
 and so on; without any it finds nothing. An outcome is words separated by spaces: "find" (finds an issue nobody's in
-particular), "find:<subtask>" (one in that subtask's work), "still" (every earlier issue is still there, instead of gone),
+particular), "find:<subtask>" (one in that subtask's work; "find:T1@T2>T3,T4" has T2 fix it and T3 and T4 follow), "close:<gap>" (wants that known gap closed, with the same "@" and ">"), "still" (every earlier issue is still there, instead of gone),
 "still:<issue>,<issue>" (those are), "no-basis" (hands in an issue without a basis first, which is refused), "write:<file>"
 (changes a file though it should not), "hold:<file>" (works until FAKE_DIR/<file> exists); or one of "fail", "mute", "slow"
 and the like, as for a subtask. What it handed in is logged ("critique C1 taken|refused").
@@ -102,7 +102,7 @@ With a `content.json` in FAKE_DIR the agent says and writes what the file gives 
 demonstration data this way): the outcome "content" works on its subtask as `subtasks.<subtask id>` describes (`thought`, `plan`,
 `files` it writes and reports as edits with diffs, `commands` of which the last stays in progress while it works,
 `context` and `cost` for a usage snapshot, `permission` to ask for first, `hold` naming a file in FAKE_DIR to wait for,
-`seconds` at work, then a result from `summary` and `unresolved` (`what`, `basis`), with `tokens` as the turn's usage; a critique's entry is `critiques.<the run's goal>.<its id>`, empty when there is none, and it hands in its `found` instead); a lead whose goal starts with a
+`seconds` at work, then a result from `summary` and `unresolved` (`what`, `basis`), with `tokens` as the turn's usage; a critique's entry is `critiques.<the run's goal>.<its id>`, empty when there is none, and it hands in its `found`, `gaps` and `still` instead); a lead whose goal starts with a
 key of `goals` works until FAKE_DIR/go-<key> exists and ends with that goal's `report`, `tokens` and `cost`; a Loop titles
 its session `loop_title` and answers a wake with `loops.<first line of its prompt>`, else `loop_default`.
 A session's subtask and the issues it is to answer for are kept in FAKE_DIR (`session-<id>.json`), so a session loaded after a restart
@@ -275,24 +275,35 @@ def hand_in(sid, body):
     say(sid, body.get("summary", ""))
 
 
-def report_issues(sid, found, still=()):
-    """Hand in what a critique came to (logged "critique <id> taken|refused"): the issues it `found`, and of the earlier
-    ones its prompt listed, those `still` there."""
+def report_issues(sid, found, still=(), gaps=()):
+    """Hand in what a critique came to (logged "critique <id> taken|refused"): the issues it `found`, of the earlier
+    ones its prompt listed, those `still` there, and the known gaps to be closed."""
     subtask = SUBTASKS.get(sid, "unknown")
     earlier = [{"issue": i, "still": i in still} for i in CRITICS.get(sid, [])]
-    text, err = tool(sid, "report_issues", {"found": found, "earlier": earlier})
+    text, err = tool(sid, "report_issues", {"found": found, "earlier": earlier, "gaps": list(gaps)})
     log(f"critique {subtask} {'refused ' + json.dumps(text, ensure_ascii=False) if err else 'taken'}")
     say(sid, f"{subtask} 检查完了，发现 {len(found)} 个问题。")
 
 
+def fixing(arg):
+    """「T1@T2>T3,T4」: whose work (or which gap) it is, who fixes it and whose work follows."""
+    arg, _, affects = arg.partition(">")
+    about, _, by = arg.partition("@")
+    return about, {**({"fix_by": by} if by else {}), **({"affects": affects.split(",")} if affects else {})}
+
+
 def critique(sid, subtask, outcome):
     """A critique's turn as its outcome's words say (see the module comment); True when cancelled."""
-    found, still = [], []
+    found, still, gaps = [], [], []
     for word in outcome.split():
         name, _, arg = word.partition(":")
         if name == "find":
             issue = {"what": f"{subtask} 发现的第 {len(found) + 1} 个问题", "basis": f"照 {subtask} 的步骤能看到"}
-            found.append(dict(issue, subtask=arg) if arg else issue)
+            about, by = fixing(arg)
+            found.append({**issue, **({"subtask": about} if about else {}), **by})
+        elif name == "close":
+            about, by = fixing(arg)
+            gaps.append({"issue": about, "how": f"{about} 查到原始公告并写上日期", **by})
         elif name == "still":
             still = arg.split(",") if arg else CRITICS.get(sid, [])
         elif name == "no-basis":
@@ -304,7 +315,7 @@ def critique(sid, subtask, outcome):
             while not os.path.exists(os.path.join(DIR, arg)):
                 if wait_cancel(0.2):
                     return True
-    report_issues(sid, found, still)
+    report_issues(sid, found, still, gaps)
     return False
 
 
@@ -674,7 +685,7 @@ def content_turn(sid, subtask, d):
              "rawOutput": commands[-1].get("output", "")})
     show_plan(len(plan))
     if sid in CRITICS:
-        report_issues(sid, d.get("found", []), d.get("still", []))
+        report_issues(sid, d.get("found", []), d.get("still", []), d.get("gaps", []))
         return {"stopReason": "end_turn", "usage": tokens(d.get("tokens", 1500))}
     hand_in(sid, result(d.get("unresolved"), summary=d.get("summary", "")))
     return {"stopReason": "end_turn", "usage": tokens(d.get("tokens", 1500))}
@@ -934,7 +945,7 @@ def prompt(msg):
     if m:
         remember(sid, subtask)
     outcome = next_outcome(subtask)
-    if sid in CRITICS and outcome.split(":")[0].split(" ")[0] in ("ok", "find", "still", "no-basis", "write", "hold"):
+    if sid in CRITICS and outcome.split(":")[0].split(" ")[0] in ("ok", "find", "close", "still", "no-basis", "write", "hold"):
         return {"stopReason": "cancelled" if critique(sid, subtask, outcome) else "end_turn"}
     if outcome in ("usage", "usage-quiet", "usage-turns"):
         if outcome == "usage-quiet":
@@ -1038,6 +1049,13 @@ def prompt(msg):
                 "rawInput": {"file_path": name}}}})
         if wait_cancel(2):
             return {"stopReason": "cancelled"}
+    if outcome.startswith("gaps:"):
+        n, name = outcome.split(":", 1)[1].split(",")
+        edit(sid, name, subtask)
+        turn = open(os.path.join(DIR, f"count-{subtask}")).read()
+        listed = [{"what": f"{subtask} 第 {turn} 次写明的缺口 {i + 1}：付费数据，公开渠道查不到", "basis": "查过公告和年报"} for i in range(int(n))]
+        hand_in(sid, result(listed, summary=f"{subtask} 完成，{n} 处没查到"))
+        return {"stopReason": "end_turn"}
     if outcome.startswith("leave:"):
         issue, name = outcome.split(":", 1)[1].split(",")
         edit(sid, name, subtask)

@@ -378,7 +378,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::IssueRaised => "⚠",
         K::IssueResolved => "✓",
         K::IssueSentBack => "↺",
-        K::IssueReworked => "✎",
+        K::IssueReworked | K::IssueRequired => "✎",
         K::RunFailed => "✕",
         K::RunInterrupted => "■",
         K::MemberStatus => "·",
@@ -693,7 +693,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(tr!(l, "用了 Skill：{name}", "Used skill: {name}"), Some(Tone::Gray))
         }
         _ => {
-            let (icon, tone) = mark(kind);
+            let (icon, tone) = if super::page::quiet(e) { ("·", None) } else { mark(kind) };
             let who = w.name(&e.actor);
             let said = janus_model::record::said::said(e, l);
             note(tr!(l, "{icon} {who}：{said}", "{icon} {who}: {said}"), tone)
@@ -970,13 +970,13 @@ fn result_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     })
 }
 
-/// What a submitted result `d` says is not resolved, each with what it rests on.
+/// What a submitted result `d` says is missing from it, each with what it rests on.
 pub(super) fn unresolved_lines(d: &Value, l: janus_base::lang::Lang) -> Vec<String> {
     list(&d["unresolved"])
         .iter()
         .map(|u| {
             let (what, basis) = (text(&u["what"]), text(&u["basis"]));
-            tr!(l, "没解决：{what}（依据：{basis}）", "Unresolved: {what} (basis: {basis})")
+            tr!(l, "缺口：{what}（依据：{basis}）", "Gap: {what} (basis: {basis})")
         })
         .collect()
 }

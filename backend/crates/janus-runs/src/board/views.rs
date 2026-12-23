@@ -258,6 +258,7 @@ pub fn stands(i: &Issue, lang: Lang) -> &'static str {
     match i.standing() {
         Standing::Resolved => lang.pick("已解决", "resolved"),
         Standing::Accepted => lang.pick("用户已接受", "accepted by the user"),
+        Standing::Known => lang.pick("已知缺口，会告诉用户", "known gap, the user is told"),
         Standing::Declined => lang.pick("没解决，写明不改", "unresolved, stays as it is"),
         Standing::Reworked => Issue::reworked_words(lang),
         Standing::Open => lang.pick("没解决", "unresolved"),
@@ -383,7 +384,7 @@ mod tests {
     fn a_subtask_lists_its_issues() {
         let mut log = janus_model::testkit::Log::default();
         for (id, subtask) in [("I1", "T1"), ("I2", "T1"), ("I3", "T2")] {
-            let data = json!({ "id": id, "what": format!("{id} is wrong"), "basis": "run it", "subtask": subtask, "critique": "C1" });
+            let data = json!({ "id": id, "kind": "fault", "what": format!("{id} is wrong"), "basis": "run it", "subtask": subtask, "critique": "C1" });
             log.add(janus_model::testkit::ev("issue.raised").data(data));
         }
         log.add(janus_model::testkit::ev("issue.resolved").data(json!({ "id": "I1", "critique": "C2" })));

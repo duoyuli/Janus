@@ -1019,7 +1019,7 @@ fn running_pulse(run: &Run, cap: usize) -> String {
     for t in st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Pending) {
         if run.unassigned(t) {
             nobodys += 1;
-        } else if !t.def.deps.iter().all(succeeded) {
+        } else if !critiques.waits_on(&t.def).iter().all(succeeded) {
             upstream += 1;
         } else if !t.due(now_at) {
             retrying += 1;

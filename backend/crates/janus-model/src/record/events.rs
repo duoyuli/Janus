@@ -109,6 +109,8 @@ wire_enum! {
         CritiqueSettled = "critique.settled",
         IssueRaised = "issue.raised",
         IssueResolved = "issue.resolved",
+        /// A critique wants a gap closed that whoever did the work reported.
+        IssueRequired = "issue.required",
         /// The lead says why an issue stays as it is.
         IssueDeclined = "issue.declined",
         /// What a critique left to fix went to whoever did it.

@@ -3,8 +3,9 @@
 
 use super::*;
 use crate::testkit::*;
+use janus_model::record::LogOwner;
 use janus_model::testkit::default_employees;
-use serde_json::json;
+use serde_json::{Value, json};
 
 // The upgrades of each area are in their own file under `migrations/tests/`; this file keeps the
 // helpers and the checks of the whole: versions, backups, the data shape. A new migration's test
@@ -12,6 +13,7 @@ use serde_json::json;
 mod acceptances;
 mod agents;
 mod employees;
+mod issues;
 mod runs;
 mod settings;
 mod steward;
@@ -125,4 +127,48 @@ fn files(root: &Path, dir: &Path) -> Vec<String> {
     }
     out.sort();
     out
+}
+
+/// A row of a log: its kind, actor, subtask, attempt and data.
+type Event = (&'static str, &'static str, Option<&'static str>, Option<i64>, Value);
+
+/// A log in a database at version `from`, upgraded: every event left, with its seq.
+fn upgraded(from: u32, name: &str, events: &[Event]) -> (Connection, Vec<janus_model::record::log::Event>) {
+    let path = temp_path(name);
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, from);
+    for (i, (kind, actor, subtask, attempt, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, subtask, attempt, text, data, owner)
+             VALUES ('r', ?1, 0, ?2, ?3, ?4, ?5, '', ?6, 'run')",
+            params![i as i64 + 1, kind, actor, subtask, attempt, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let after = conn
+        .prepare("SELECT seq, type, actor, subtask, attempt, text, data FROM events ORDER BY seq")
+        .unwrap()
+        .query_map([], |r| {
+            Ok(janus_model::record::log::Event {
+                record_id: "r".into(),
+                owner: LogOwner::Run,
+                seq: r.get(0)?,
+                ts: 0,
+                kind: r.get(1)?,
+                actor: r.get(2)?,
+                to: None,
+                subtask: r.get(3)?,
+                attempt: r.get(4)?,
+                text: r.get(5)?,
+                data: r.get::<_, Option<String>>(6)?.and_then(|d| serde_json::from_str(&d).ok()),
+            })
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    (conn, after)
 }

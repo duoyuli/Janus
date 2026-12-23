@@ -6,7 +6,7 @@ use crate::board::member::Report;
 use janus_library::project::{Wins, shared_context_section};
 use janus_model::json::texts;
 use janus_model::run::critique::{Critique, Scope};
-use janus_model::run::issues::{Found, Issue};
+use janus_model::run::issues::{Fixing, Found, Issue, IssueKind};
 use std::collections::BTreeMap;
 
 /// The most characters of one thing the person said that go in the prompt.
@@ -25,12 +25,14 @@ pub fn critic_rules(lang: Lang) -> String {
 
 - 看成果本身，需要时自己运行。做的人和负责人怎么说自己的成果，不会告诉你；Janus 记下的命令和输出会给你，那是记录，不是结论。
 - 问题是没达到目标、验收标准或用户说过的话，或者做错、做坏了的地方。每一条都要有依据，让别人照着能看到它；拿不出依据的不算。
+- 做的人自己写明的缺口会原样告诉用户，不是错误。只有现在补得上、不补又会影响结论或用户的要求的，才要求补。
 - 不要改、新建或删除工作目录里的文件，也不要提交。运行时要写文件的，写到工作目录之外的临时目录。
 - 检查完用 janus.report_issues 交，没有发现问题也要交，然后结束这一轮。",
         "On the Janus team you find fault with work others did. You only check it; you do not change it.
 
 - Look at the work itself, and run it when you need to. You are not told what whoever did it, or the lead, says of it. You are given the commands and output Janus recorded: a record, not a conclusion.
 - An issue is where the work falls short of the goal, the acceptance criteria or what the user said, or is wrong or broken. Each needs a basis that lets others see it for themselves; without one it does not count.
+- A gap whoever did the work reported is told to the user as it is; it is not an error. Ask for it to be closed only when that can be done now and leaving it would affect the conclusion or what the user asked for.
 - Do not change, create or delete files in the working directory, and do not commit. What writes files when you run it goes in a temporary directory outside it.
 - When you are done, hand in with janus.report_issues, also when you found nothing, then end your turn.",
     )
@@ -127,8 +129,8 @@ impl Runs {
             ),
             (true, _) => tr!(
                 lang,
-                "第 {round} 轮挑错（{id}）：核对{whose}上一轮的问题改好没有，只检查不改。先逐条核对下面还没解决的问题，再看上一轮之后的改动有没有带来新问题。别的地方不再找新问题，除非它会让成果不能用。",
-                "Critique, round {round} ({id}): check whether what the round before found in {whose} is fixed; check only, change nothing. First check each unresolved issue below, then whether what was changed since that round brought new ones. Look for nothing new anywhere else, unless it makes the work unusable."
+                "第 {round} 轮挑错（{id}）：核对{whose}上一轮的问题改好没有，只检查不改。先逐条核对下面还没解决的问题，再看为改它们做的改动有没有带来新问题。上一轮就有的别的地方不再提，除非它会让成果不能用。",
+                "Critique, round {round} ({id}): check whether what the round before found in {whose} is fixed; check only, change nothing. First check each unresolved issue below, then whether what was changed to fix them brought new ones. Raise nothing else that was there in the round before, unless it makes the work unusable."
             ),
         };
         if critique.target.is_some() {
@@ -251,11 +253,14 @@ impl Runs {
         let Ended { report, skipped, edited, sid } = ended;
         // Ids are given one at a time.
         let _one_at_a_time = run.orchestrating.lock().unwrap();
-        let found = report.found.len();
-        let summary = match (skipped, found) {
-            (true, 0) => tr!(lang, "用户提前结束了这一轮挑错", "The user ended this critique early"),
-            (_, 0) => tr!(lang, "没有发现新问题", "Found nothing new"),
-            (_, n) => tr!(lang, "发现 {n} 个问题", "Found {n} issue(s)"),
+        let summary = match (skipped, report.found.len(), report.close.len()) {
+            (true, 0, 0) => tr!(lang, "用户提前结束了这一轮挑错", "The user ended this critique early"),
+            (_, 0, 0) => tr!(lang, "没有要改的新问题", "Nothing new to fix"),
+            (_, n, 0) => tr!(lang, "发现 {n} 个问题", "Found {n} issue(s)"),
+            (_, 0, m) => tr!(lang, "要补上 {m} 个已知缺口", "{m} known gap(s) to close"),
+            (_, n, m) => {
+                tr!(lang, "发现 {n} 个问题，要补上 {m} 个已知缺口", "Found {n} issue(s), and {m} known gap(s) to close")
+            }
         };
         if !settle_success(run, id, attempt_id, |t| t.result = Some(summary.clone())) {
             self.late_success(run, id, n, attempt_id);
@@ -269,10 +274,14 @@ impl Runs {
             );
         }
         for f in &report.found {
-            self.raise_issue(run, Actor::of(ctx.member), f, Some(id));
+            self.raise_issue(run, Actor::of(ctx.member), f, IssueKind::Fault, Some(id));
+        }
+        for c in &report.close {
+            let title = format!("{} 要补上：{}", c.issue, clip(&c.how, 80));
+            self.sessions.emit(run, ev(EventKind::IssueRequired, Actor::of(ctx.member), title).data(c.data(id)));
         }
         if let Some(files) = &edited {
-            self.raise_issue(run, Actor::Janus, &edited_meanwhile(id, files, lang), Some(id));
+            self.raise_issue(run, Actor::Janus, &edited_meanwhile(id, files, lang), IssueKind::Fault, Some(id));
         }
         let mut data = json!({ "attemptId": attempt_id, "critique": critique, "skipped": skipped, "summary": summary });
         self.add_cost(run, &mut data, &sid, started_ms);
@@ -312,7 +321,7 @@ fn edited_meanwhile(id: &str, files: &[String], lang: Lang) -> Found {
             )
         }
     };
-    Found { what, basis, subtask: None }
+    Found { what, basis, subtask: None, fixing: Fixing::default() }
 }
 
 /// What the person said in the run after its goal: every message to anyone, those taken back left
@@ -364,14 +373,15 @@ fn said(events: &[Event], lang: Lang) -> String {
     said.join("\n")
 }
 
-/// What earlier rounds found in `scope`: the issues to answer for, and the ones already gone. One
-/// the lead leaves as it is says only that it was not fixed: its reason is for the person, and
+/// What is on the list about `scope`: the issues to answer for, the known gaps to judge and those
+/// already looked at, and what is gone. One the lead leaves as it is says only that it was not fixed: its reason is for the person, and
 /// would answer the question for whoever looks.
 fn issues_section(run: &Run, scope: Scope<'_>) -> String {
     let lang = run.hub.lang;
     let critiques = run.critiques.lock().unwrap();
     let open: Vec<String> = critiques
         .open_in(scope)
+        .filter(|i| i.wrong())
         .map(|i| {
             let line = i.line(lang);
             match i.declined.is_some() {
@@ -380,6 +390,7 @@ fn issues_section(run: &Run, scope: Scope<'_>) -> String {
             }
         })
         .collect();
+    let (to_judge, left) = critiques.gaps(scope);
     let about = |i: &&Issue| scope.is_none() || i.subtask.as_deref() == scope;
     let gone: Vec<String> = critiques
         .issues
@@ -398,6 +409,22 @@ fn issues_section(run: &Run, scope: Scope<'_>) -> String {
             "\n\nIssues not resolved yet. Check again whether each is still there, and answer for each in earlier:\n{open}"
         ));
     }
+    if !to_judge.is_empty() {
+        let gaps = to_judge.iter().map(|i| gap_line(i, lang)).collect::<Vec<_>>().join("\n");
+        p.push_str(&tr!(
+            lang,
+            "\n\n做的人自己写明的缺口（没做到、没核实、查不到、估算的），Janus 会原样告诉用户。逐条看，只把要补的写进 gaps：现在补得上，而且不补会影响结论或用户的要求。公开渠道查不到的、没有披露的、写明了依据的估算，留着就行：\n{gaps}",
+            "\n\nGaps those who did the work reported (not done, not checked, not to be found, estimated). Janus tells the user of them as they are. Look at each, and put in gaps only those to be closed: it can be done now, and leaving it would affect the conclusion or what the user asked for. What is not publicly available or not disclosed, and an estimate that says what it rests on, can stay:\n{gaps}"
+        ));
+    }
+    if !left.is_empty() {
+        let left = left.iter().map(|i| format!("- {}：{}", i.id, i.what)).collect::<Vec<_>>().join("\n");
+        p.push_str(&tr!(
+            lang,
+            "\n\n之前看过、照原样留着的缺口，不用再判断，换个说法也不算新问题：\n{left}",
+            "\n\nGaps looked at before and left as they are. Do not judge them again; the same gap in other words is no new issue:\n{left}"
+        ));
+    }
     if !gone.is_empty() {
         let gone = gone.join("\n");
         p.push_str(&tr!(
@@ -407,6 +434,15 @@ fn issues_section(run: &Run, scope: Scope<'_>) -> String {
         ));
     }
     p
+}
+
+/// A known gap as whoever judges it reads it: with whose work it is about.
+fn gap_line(i: &Issue, lang: Lang) -> String {
+    let line = i.line(lang);
+    match &i.subtask {
+        Some(s) => tr!(lang, "{line}（{s}）", "{line} ({s})"),
+        None => line,
+    }
 }
 
 /// The last commands Janus recorded of the work in `scope`, those of critiques left out.

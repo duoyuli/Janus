@@ -5,6 +5,7 @@
 - 部分取代：[ADR：协作者用工具交结果和提问](20261125-hand_in_with_tools.md) 中 `janus.submit` 的字段；仍然用工具交，仍然当场核对。
 - 修订：[ADR：交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)，这次核对只管 Janus 自己记下的事实（失败、没人做），成果对不对由挑错决定；[ADR：交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)，「没完成」改为按问题清单判断。
 - 修订：[ADR：给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)，不只报告，凡是一句结论说不完的都发布，结论始终显示；[ADR：Artifact 的工具并成两个，只由负责人发布](20261222-two_artifact_tools.md)，多出 Janus 自己发布的一页。
+- 部分被取代：第 6 条（发回给谁）、第 7 条（第二轮看什么）、第 11 条和第 12 条（执行者写明没做到的和挑错发现的同样处理）和第 15 条（挡住合并的问题），见 [ADR：只返工挑错的人点名的，已知缺口告诉用户](20261223-rework_only_what_is_asked.md)。最多两轮、问题不能删、原样给用户看都不变。
 - 不变：[ADR：负责人的交付报告仍写在回复里](20261126-lead_report_in_prose.md)（结论仍是最后一条回复）、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)。
 - 相关文档：[词汇表](../domains/20261213-glossary.md)、[交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md)、[事件](../interfaces/20261031-events.md)。
 

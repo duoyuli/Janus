@@ -18,7 +18,7 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
-use janus_model::run::issues::Issue;
+use janus_model::run::issues::{Issue, IssueKind};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -67,6 +67,9 @@ pub struct Headings {
     /// Over what is not resolved, in the text to copy.
     #[serde(skip)]
     pub unresolved: String,
+    /// Over the known gaps, there too.
+    #[serde(skip)]
+    pub gaps: String,
     /// Over what the lead leaves for the person to decide.
     pub decisions: String,
 }
@@ -188,6 +191,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::InputRequested
         | EventKind::ResultAmended
         | EventKind::IssueReworked
+        | EventKind::IssueRequired
         | EventKind::UserMessage => "write",
         EventKind::AnswerDelivered | EventKind::InputAnswered | EventKind::DecisionWithdrawn => "reply",
         EventKind::ApprovalRequested => "flag",
@@ -249,6 +253,11 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         EventKind::ToolStarted | EventKind::SessionPrompt => Some(Tone::Blue),
         _ => None,
     }
+}
+
+/// `e` puts a known gap on the list: something to know, so it is marked as the quiet ones are.
+pub(super) fn quiet(e: &Event) -> bool {
+    e.kind() == EventKind::IssueRaised && e.data.as_ref().is_some_and(|d| d["kind"] == json!(IssueKind::Gap))
 }
 
 /// One labelled line.
@@ -375,6 +384,7 @@ fn headings(again: bool, l: janus_base::lang::Lang) -> Headings {
         }
         .into(),
         unresolved: l.pick("没解决的问题", "Unresolved Problems").into(),
+        gaps: l.pick("已知缺口", "Known Gaps").into(),
         decisions: l.pick("要你决定的事", "For You to Decide").into(),
     }
 }
@@ -497,6 +507,7 @@ fn summary(
     section(&heads.result, reports.chain(files).collect());
     if let Some(rv) = review {
         section(&heads.unresolved, w.unresolved(rv));
+        section(&heads.gaps, w.known_gaps(rv));
         section(&heads.decisions, rv.decisions.clone());
     }
     for more in [text(&d["merge"]["note"]), text(&d["summary"])] {
@@ -773,7 +784,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         ),
         EventKind::ResultSubmitted => {
             let unresolved = super::lines::unresolved_lines(d, l);
-            (!unresolved.is_empty()).then(|| Detail { kind: "note", text: unresolved.join("\n"), tone: Tone::Amber })
+            (!unresolved.is_empty()).then(|| Detail { kind: "note", text: unresolved.join("\n"), tone: Tone::Gray })
         }
         EventKind::ApprovalRequested => {
             plain("code", format!("$ {}", janus_base::text::show_hidden(&text(&d["command"]))), Tone::Gray)
@@ -784,7 +795,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         seq: e.seq,
         ts: e.ts,
         attempt,
-        mark: event_mark(kind),
+        mark: if quiet(e) { EventMark { icon: "dot", tone: None } } else { event_mark(kind) },
         who: w.name(&e.actor),
         text: janus_model::record::said::said(e, l),
         detail,

@@ -6,6 +6,7 @@
 pub mod acceptances;
 pub mod agents;
 pub mod employees;
+pub mod issues;
 pub mod library;
 pub mod loops;
 pub mod memories;

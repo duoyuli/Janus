@@ -67,7 +67,8 @@ pub struct Unfinished {
     pub failed: usize,
     /// Subtasks that never ran: still waiting, or blocked by a dependency.
     pub not_run: usize,
-    /// Issues still open, those the lead leaves as they are among them.
+    /// Issues still open, those the lead leaves as they are among them. A known gap is none
+    /// (`Issue::known_gap`): it is told, and holds nothing.
     pub issues: usize,
     /// Issues the work was changed because of, with nobody looking at it since (`Issue::reworked`).
     pub unconfirmed: usize,
@@ -114,10 +115,12 @@ impl Unfinished {
         issues: impl IntoIterator<Item = &'a Issue>,
     ) -> Unfinished {
         let mut u = Unfinished::default();
-        for i in issues {
+        for i in issues.into_iter().filter(|i| !i.known_gap()) {
             match i.standing() {
                 Standing::Reworked => u.unconfirmed += 1,
-                Standing::Resolved | Standing::Accepted | Standing::Declined | Standing::Open => u.issues += 1,
+                Standing::Resolved | Standing::Accepted | Standing::Known | Standing::Declined | Standing::Open => {
+                    u.issues += 1
+                }
             }
         }
         for status in subtasks {
@@ -129,6 +132,11 @@ impl Unfinished {
         }
         u
     }
+}
+
+/// How many known gaps a delivery lists, in words: 「3 个已知缺口」; empty when none.
+pub fn words_for_gaps(n: usize, l: Lang) -> String {
+    if n == 0 { String::new() } else { tr!(l, "{n} 个已知缺口", "Known gaps: {n}") }
 }
 
 /// Whether delivery `d` left work unfinished the person has not taken as it is

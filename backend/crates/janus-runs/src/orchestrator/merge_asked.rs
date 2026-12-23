@@ -196,7 +196,8 @@ impl Runs {
                     .into(),
             });
         }
-        let issues: Vec<String> = run.critiques.lock().unwrap().issues.open().map(|i| i.id.clone()).collect();
+        let issues: Vec<String> =
+            run.critiques.lock().unwrap().issues.open().filter(|i| i.wrong()).map(|i| i.id.clone()).collect();
         let basis = json!({ "asked": asked, "acceptedIssues": issues });
         let quote = clip(&asked.text, 80);
         let retarget = target != current;
