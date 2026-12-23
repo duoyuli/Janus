@@ -75,7 +75,7 @@ def history(ctx, c, t):
     ctx.api("DELETE", ctx.at(chat))
 
 
-@scenario("employees")
+@scenario("employees", budget=40)
 def employees(ctx, c):
     """数字员工按分组列出：默认数字员工各在自己的组；整组改名和换 Agent、导出成文件；招聘顾问在对话里用工具交出团队，用户在对话里勾选后创建，从开始页去找的一键加进刚才的队伍，或者不要这一批"""
     t = ctx.team("employees", members=("m1",))
@@ -314,8 +314,9 @@ def employees_delete(ctx, c):
     items = ["试聊", "归档", "导出为文件…", "", "删除…"]
     ctx.app.until(lambda s: shows(s) and s["rightClicked"] == items, f"应用：数字员工一行的菜单是 {items}",
                   "reload", "open settings:employees", f"employee {shown}", f"row-menu employee:{temp}")
-    st = ctx.app.until(lambda s: s.get("toast") == "已删除 临时工", "应用：从一行的菜单删掉没选中的数字员工",
-                       "answer yes", f"row-menu employee:{temp} 删除…")
+    # Once, not until it is done: `answer` forgets what was asked, and the row is soon gone.
+    ctx.app.do("answer yes", f"row-menu employee:{temp} 删除…")
+    st = ctx.app.until(lambda s: s.get("toast") == "已删除 临时工", "应用：从一行的菜单删掉没选中的数字员工")
     c("临时工" in st["asked"]["title"] and temp not in served("employees") and shows(st), f"应用：先确认再删，选中的还是原来那位（{st['asked']}）")
 
     # One the presets still have: where, at once, and the way there; nobody is asked to confirm.
@@ -332,8 +333,8 @@ def employees_delete(ctx, c):
 
     st = ctx.app.do("open settings:presets", f"row-menu preset:{squad['id']}")
     c(st["rightClicked"] == ["修改…", "用它开始", "", "删除…"], f"应用：团队预设一行的菜单（{st['rightClicked']}）")
-    st = ctx.app.until(lambda s: all(p["id"] != squad["id"] for p in s["presets"]), "应用：从一行的菜单删掉正被项目使用的预设",
-                       "answer yes", f"row-menu preset:{squad['id']} 删除…")
+    ctx.app.do("answer yes", f"row-menu preset:{squad['id']} 删除…")
+    st = ctx.app.until(lambda s: all(p["id"] != squad["id"] for p in s["presets"]), "应用：从一行的菜单删掉正被项目使用的预设")
     c("「用着小队的项目」" in st["asked"]["text"], f"应用：确认框写明谁在用它（{st['asked']}）")
     kept = served("projects")[shop["id"]]["who"]
     c(squad["id"] not in served("presets") and kept == {"team": {"lead": t.preset["lead"], "seats": t.preset["seats"]}}, f"项目改成直接记下这几个人（{kept}）")
