@@ -84,6 +84,7 @@ pub(super) static PROFILE: Profile = Profile {
     // Its `/goal` reports no progress over ACP.
     goal: None,
     plan_call: Some(plan_call),
+    account_notice: Some(account_notice),
     instructions: InstructionChannel::System,
     launch_opening: None,
     trusts_workspaces: false,
@@ -116,6 +117,15 @@ fn plan_call(u: &Value) -> Option<Value> {
         steps.iter().map(entry).collect::<Vec<_>>()
     });
     Some(json!({ "sessionUpdate": "plan", "entries": steps }))
+}
+
+/// Its notice that Google wants the account verified, which is all it says then: the notice as a
+/// whole, not a reply that quotes or explains it.
+fn account_notice(said: &str) -> bool {
+    let said = said.trim().trim_start_matches(['\u{26a0}', '\u{fe0f}']).trim().trim_end_matches('.');
+    ["Verification Required", "Verify your account to continue", "Verify your account to continue using Antigravity"]
+        .iter()
+        .any(|notice| said.eq_ignore_ascii_case(notice))
 }
 
 impl Driver for Antigravity {
@@ -226,6 +236,31 @@ mod tests {
         }
         assert!(plan_call(&json!({ "sessionUpdate": "tool_call", "name": "write_file", "rawInput": {} })).is_none());
         assert!(plan_call(&json!({ "sessionUpdate": "agent_message_chunk", "name": "update_steps" })).is_none());
+    }
+
+    /// Only the notice as a whole is one: a reply that quotes it, explains it or goes on after it is a
+    /// reply.
+    #[test]
+    fn only_the_whole_notice_asks_to_verify() {
+        for said in [
+            "⚠ Verification Required",
+            "\n\u{26a0}\u{fe0f} Verification Required\n",
+            "Verification Required",
+            "⚠ Verify your account to continue.",
+            "⚠️ verify your account to continue using Antigravity.",
+        ] {
+            assert!(account_notice(said), "{said}");
+        }
+        for said in [
+            "",
+            "⚠",
+            "Example:\n⚠ Verification Required",
+            "⚠ Verification Required is the label shown in the UI.",
+            "⚠ Verification Required\n\nThis banner means Google wants the account verified.",
+            "`Verification Required`",
+        ] {
+            assert!(!account_notice(said), "{said}");
+        }
     }
 
     /// A Gemini API key is used only when its settings name Gemini's API as the provider; going

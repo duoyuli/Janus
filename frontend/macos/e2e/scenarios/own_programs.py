@@ -15,7 +15,7 @@ from scenarios import scenario
 
 @scenario("own_programs", needs="setup")
 def own_programs(ctx, c):
-    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划"""
+    """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告；Antigravity 用自己的工具写的计划显示成计划，它要求验证账号时按登录类错误告诉用户"""
     meta = ctx.api("GET", "/api/meta")
     kinds = {k["id"]: k for k in meta["kinds"]}
     oc, ag = kinds["opencode"], kinds["antigravity"]
@@ -114,7 +114,8 @@ def own_programs(ctx, c):
 
 
 def antigravity(ctx, c):
-    """A chat on Antigravity: the plan it writes with its own tool shows as its plan."""
+    """A chat on Antigravity: the plan it writes with its own tool shows as its plan, and
+    its notice that the account has to be verified as an error of its account."""
     stand_in_antigravity(ctx.home, ctx.python)
     t = ctx.team("own-agy", members=("m1",), member_kind="antigravity")
     chat = ctx.open_chat(t.member("m1"))
@@ -134,3 +135,14 @@ def antigravity(ctx, c):
     c(len(chat.has("member.plan")) == 2 and not chat.has("tool.call"), "它的计划工具只记成计划，不记成工具调用")
     ctx.ui(c, chat.id, plan(False, ("读代码", "已完成"), ("改代码", "已完成"), ("补文档", "已跳过"), ("跑测试", "失败")),
            "跳过和失败的步骤照样写出来，没有剩下的步骤后计划收起")
+    t.fake.touch("verify-account")
+    chat.act("message", member="lead", text="再说一次")
+    wait(lambda: chat.has("run.failed"), "账号要验证时对话停下", 60)
+    problem = ctx.api("GET", f"{ctx.at(chat.id)}/view")["run"]["problem"]
+    c("账号需要先验证" in problem["title"] and "Google 账号" in problem["fix"]
+      and not any("Verification Required" in e["data"].get("text", "") for e in chat.has("member.message")),
+      f"Antigravity 要求验证账号：服务端写明原因和去哪里处理，不记成回复（{problem['title']}：{problem['fix']}）")
+    ctx.api("POST", f"/api/agents/{t.member_agent['id']}/check")
+    failed = wait(lambda: next((a for a in ctx.api("GET", "/api/setup")["agents"] if a["id"] == t.member_agent["id"] and a["phase"] == "error"), None),
+                  "检查不通过", 60)
+    c("账号需要先验证" in failed["problem"]["title"], f"检查也不通过，写的是同一个原因（{failed['problem']['title']}）")

@@ -262,6 +262,10 @@ impl Sessions {
                     self.check_step(id, &mut check, "试运行", Some(false), "Agent 没有返回任何内容，可能是模型或凭据有误".into());
                     bail!("Agent 没有返回任何内容");
                 }
+                if let Err(err) = conn.kind.profile().answered(&reply) {
+                    self.check_step(id, &mut check, "试运行", Some(false), format!("{err:#}"));
+                    return Err(err);
+                }
                 self.check_step(id, &mut check, "试运行", Some(true), format!("回复：{}", janus_base::text::clip(reply.trim(), 40)));
                 options["effortByModel"] = efforts_by_model(&conn, &sid, &options).await;
                 Ok(Found { agent_info: conn.agent_info.clone(), options, reply: reply.trim().to_string() })
@@ -606,6 +610,28 @@ mod tests {
             matches!(sessions.agents.agent("gone").unwrap().check_state(), AgentCheck::Error { .. }),
             "its own check records the result"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The trial run of an account that has to be verified first fails, though the turn ended as any does.
+    #[tokio::test]
+    async fn an_account_to_verify_does_not_pass() {
+        let dir = janus_base::testkit::scratch::dir("check-verify");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = dir.join("fake");
+        std::fs::create_dir_all(&fake).unwrap();
+        std::fs::write(fake.join("verify-account"), "").unwrap();
+        let extra = json!({ "auth": "import", "status": "checking", "checkStartedAt": 1, "env": { "FAKE_DIR": fake.to_string_lossy() } });
+        let agent = janus_agents::testkit::test_agent("agy", "antigravity", extra);
+        let config = sessions.agents.agent_config("agy").join("antigravity-cli");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("settings.json"), "{}").unwrap();
+        sessions.k.db.put_config(ConfigKind::Agent, "agy", &agent, 1).unwrap();
+        sessions.run_check("agy", 1).await.unwrap();
+        let AgentCheck::Error { error, .. } = sessions.agents.agent("agy").unwrap().check_state() else {
+            panic!("the check passed");
+        };
+        assert!(error.starts_with("试运行") && error.contains("Verification Required"), "{error}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

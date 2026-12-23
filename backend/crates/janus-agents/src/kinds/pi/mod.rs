@@ -95,6 +95,7 @@ pub(super) static PROFILE: Profile = Profile {
     mode_settings: &[],
     goal: None,
     plan_call: None,
+    account_notice: None,
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
     trusts_workspaces: false,

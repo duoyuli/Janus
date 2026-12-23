@@ -7,7 +7,7 @@ use crate::AuthMethod;
 use crate::agent_records::UsageRecords;
 use crate::catalog::Kind;
 use crate::runtimes::RuntimeDef;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -79,6 +79,10 @@ pub struct Profile {
     /// Its plan, for one that writes it with a tool of its own rather than ACP's `plan` update.
     // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub plan_call: Option<PlanCall>,
+    /// Whether all an agent said in a turn is its notice that the account has to be verified first, for
+    /// one that ends such a turn as if it had answered.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#account_notice
+    pub account_notice: Option<fn(&str) -> bool>,
     /// How Janus's instructions reach its system layer.
     pub instructions: InstructionChannel,
     /// For a kind that takes a session's opening (its MCP servers, skills and system layer) when
@@ -362,6 +366,15 @@ impl Profile {
             ApiCheck::BaseUrlAndKey => (true, "已保存 Base URL 和 API Key".into()),
             ApiCheck::Key => (true, "已保存 API Key".into()),
         }
+    }
+
+    /// Fails when `said`, all an agent said in a turn, is no reply but its notice that the account has
+    /// to be verified (`account_notice`).
+    pub fn answered(&self, said: &str) -> Result<()> {
+        if self.account_notice.is_some_and(|is| is(said)) {
+            bail!("{} 没有回复，只提示账号需要验证：{}", self.name(), said.trim());
+        }
+        Ok(())
     }
 
     /// The settings a session starts with for permission mode `mode`.

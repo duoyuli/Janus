@@ -24,7 +24,7 @@
 ## 取舍
 
 - **新的下载来源**：`agy` 不是开源软件，Janus 下载并执行 Google 发布的程序。SHA-512 和程序来自同一份清单，只能发现传输损坏，不能发现发布方本身的问题，信任边界与运行官方安装脚本相同，但不让脚本改用户的 shell 配置。
-- **共用一个 Google 账号**：所有 Antigravity Agent 用同一个账号，用量和账号要求的验证都落在它上面。Google 要求验证账号时，`agy` 只回复「Verification Required」，Janus 看不出原因，试运行仍显示这句回复。需要分开计费时选 Gemini API Key。
+- **共用一个 Google 账号**：所有 Antigravity Agent 用同一个账号，用量和账号要求的验证都落在它上面。Google 要求验证账号时，`agy` 只回复「Verification Required」，照常结束这一轮；Janus 认出整条都是这句提示时按登录类错误处理（见[账号要验证的提示](../interfaces/20261031-acp_integration.md#account_notice)）。需要分开计费时选 Gemini API Key。
 - **系统层落成文件**：OpenCode 的 `instructions` 只接受路径，系统层只好写进 Agent 自己的临时目录。它不在任何配置目录里，每次启动 Janus 时清空；同一用户的其他进程能读到它，与系统层在 Codex 进程环境变量里的暴露程度相同。
 - **多发一条提示**：OpenCode 的会话里会多出一条「按目标继续推进」的提示。不发的话，负责人推进目标的过程不会出现在会话里，Janus 还会在安静 90 秒后打断它问是否完成。OpenCode 自己的目标审查不一定在这一轮结束前给出结论，这时仍由「问负责人是否完成」收尾。
 - **Antigravity 不做负责人**：它的 `/goal` 不报告状态，Janus 只能从回复正文里找完成标记来判断目标结束。仓库约定要 Agent 交回结构化的东西时给工具、不解析正文，「问负责人是否完成」里的标记只是兜底，不能当作主路径。

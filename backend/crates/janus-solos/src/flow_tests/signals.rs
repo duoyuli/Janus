@@ -42,3 +42,24 @@ async fn antigravitys_steps_are_its_plan() {
     assert_eq!(said[0], "先列步骤。");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Antigravity's notice that the account has to be verified ends the turn as an error, not as a reply:
+/// nothing of it is on record as said, and the chat says what to do. The same words inside a reply are
+/// one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_to_verify_is_no_reply() {
+    let (h, id) = chat_on("signals-verify", "antigravity", "说说 ⚠ Verification Required").await;
+    let said = |e: &[Event]| e.iter().any(|e| e.kind == "member.message" && e.text.contains("回复"));
+    wait_until(&h.solos, &id, "the reply", said).await;
+    assert!(!has(&events(&h.solos, &id), "run.failed"));
+    std::fs::write(h.dir.join("fake/verify-account"), "").unwrap();
+    let row = h.solos.k.db.record(&id).unwrap().unwrap();
+    let message = action_of(json!({ "type": "message", "member": "lead", "text": "再说一次" }));
+    h.solos.act_on_solo(&row, &message).await.unwrap_or_else(|err| panic!("{err:?}"));
+    wait_until(&h.solos, &id, "the chat fails", |e| has(e, "run.failed")).await;
+    let evs = events(&h.solos, &id);
+    assert_eq!(count(&evs, "member.message"), 1, "the notice is not on record as said");
+    let error = data_of(&evs, "run.failed").pop().unwrap()["error"].as_str().unwrap().to_string();
+    assert!(error.contains("Verification Required"), "{error}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

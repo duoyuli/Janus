@@ -238,6 +238,13 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 会话打开时，Janus 还把它提供的选项（模型、推理强度、其他下拉控制项，按 `agents::session_options` 整理，当前值是应用数字员工设置之后的值）记为一条 `session.controls`。
 
+<a id="account_notice"></a>
+### 账号要验证的提示
+
+Google 要求验证账号时，`agy` 不报错：这一轮只回复一句「⚠ Verification Required」（或「Verify your account to continue」），照常以 `end_turn` 结束。Janus 把它当成登录类错误（`Profile.account_notice`、`Profile::answered`）：这一轮以错误结束，不把这句话记成回复，用户看到的是账号要先验证、去哪里处理；检查里的试运行同样不通过。
+
+只有这一轮说过的全部内容就是这句提示才算（去掉首尾空白、⚠ 和句号后整句相同）。回复里引用、解释这句话，或者它前后还有别的内容，都是正常回复。这句话单独出现时先不写入会话也不预览，后面还有内容就照常显示。这条规则按 `agy` 里的文字和其他客户端的处理写成，没有用要验证的真实账号试过。
+
 ### 用量字段的口径
 
 `session.usage` 的几种形态含义不同，Janus 原样记录，口径由用量账本统一处理：

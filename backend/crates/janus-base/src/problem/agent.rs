@@ -19,7 +19,16 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
     let name = who.name;
     let settings = |p: Problem| p.open(open_label(Place::Agents, l), Place::Agents, who.agent);
     let code = status(raw).or_else(|| embedded_status(raw));
-    let p = if signed_out(raw) {
+    let p = if account_unverified(raw) {
+        settings(Problem::user(
+            tr!(l, "{name} 的账号需要先验证", "{name}'s account has to be verified first"),
+            tr!(
+                l,
+                "在这台 Mac 上打开 Antigravity，按它的提示在浏览器里完成 Google 账号的验证；再到「设置 › Agent」打开 {name}，点「检查」通过后重试。",
+                "Open Antigravity on this Mac and verify the Google account in the browser as it asks; then open {name} in Settings › Agents, run Check, and try again once it passes."
+            ),
+        ))
+    } else if signed_out(raw) {
         settings(Problem::user(
             tr!(l, "{name} 没有登录，或凭据失效了", "{name} is not signed in, or its credentials expired"),
             tr!(
@@ -136,6 +145,12 @@ fn window_used_up(raw: &str) -> bool {
         || ["hour", "daily", "weekly", "session"].iter().any(|w| lower.contains(&format!("{w} limit reached")))
 }
 
+/// Whether `raw` says Google wants the account Antigravity is signed in with verified: signing in
+/// again would not help.
+fn account_unverified(raw: &str) -> bool {
+    says(raw, &["verification required", "verify your account to continue"])
+}
+
 /// Whether `raw` says the Agent is not signed in, or its credentials are no good any more.
 fn signed_out(raw: &str) -> bool {
     says(
@@ -189,6 +204,10 @@ mod tests {
         let p = failed("Authentication required", CLAUDE, Lang::Zh).unwrap();
         assert_eq!(p.title, "Claude Code 没有登录，或凭据失效了");
         assert_eq!(p.actions[0].to, Target::Open { place: Place::Agents, item: Some("c1".into()) });
+        let agy = Who { name: "AG", agent: Some("a1") };
+        let p = failed("Antigravity 没有回复，只提示账号需要验证：⚠ Verification Required", agy, Lang::Zh).unwrap();
+        assert!(p.title == "AG 的账号需要先验证" && p.fix.contains("打开 Antigravity"), "{}", p.fix);
+        assert_eq!(p.actions[0].to, Target::Open { place: Place::Agents, item: Some("a1".into()) });
         let p = failed("启动 claude-agent-acp 失败: No such file or directory (os error 2)", CLAUDE, Lang::Zh).unwrap();
         assert!(p.title.starts_with("找不到 Claude Code"));
         assert!(

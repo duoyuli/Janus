@@ -103,6 +103,8 @@ text (and removes it), so a test can call the memory tools meanwhile.
 While FAKE_DIR/quota-<FAKE_ACCOUNT> exists (FAKE_ACCOUNT in its environment, "fake" without it), every prompt fails as an
 account with nothing left does, a turn waiting for a file too. With an `own-sessions` file a session loads only when the
 agent's own config directory holds its transcript.
+While FAKE_DIR/verify-account exists, every prompt is answered by Antigravity's notice alone that the account is to be
+verified, and ends as any turn does.
 With a `content.json` in FAKE_DIR the agent says and writes what the file gives it (frontend/macos/e2e/screenshots.py stages
 demonstration data this way): the outcome "content" works on its subtask as `subtasks.<subtask id>` describes (`thought`, `plan`,
 `files` it writes and reports as edits with diffs, `commands` of which the last stays in progress while it works,
@@ -583,7 +585,8 @@ def wait_cancel(seconds):
 
 def play(sid, name):
     """Send the updates `acp_updates.json` keeps under `name`, in the shapes the real agents sent them. An entry
-    {"hold": <file>} waits for FAKE_DIR/<file>, which it removes. True once the turn is cancelled."""
+    {"hold": <file>} waits for FAKE_DIR/<file>, which it removes, {"pause": <s>} that long. True once the turn is
+    cancelled."""
     with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "acp_updates.json")) as f:
         entries = json.load(f)[name]
     for u in entries:
@@ -593,6 +596,10 @@ def play(sid, name):
                 if wait_cancel(0.05):
                     return True
             os.remove(gate)
+            continue
+        if "pause" in u:
+            if wait_cancel(u["pause"]):
+                return True
             continue
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
     return False
@@ -760,6 +767,9 @@ def prompt(msg):
     text = msg["params"]["prompt"][0]["text"]
     keep_transcript(sid)
     check_quota()
+    if os.path.exists(os.path.join(DIR, "verify-account")):
+        play(sid, "antigravity-verify")
+        return {"stopReason": "end_turn"}
     if re.search(r"^You are the Loop of the project|^你是项目「[^」]*」（[^）]*）的值班", SYSTEM.get(sid, "")):
         # A wake sends the Loop's prompt as it is; the tests talk to a Loop as the person with "[me] ".
         if text.startswith("[me] "):

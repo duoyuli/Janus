@@ -92,6 +92,7 @@ pub(super) static PROFILE: Profile = Profile {
         },
     }),
     plan_call: None,
+    account_notice: None,
     instructions: InstructionChannel::Developer,
     launch_opening: None,
     trusts_workspaces: false,

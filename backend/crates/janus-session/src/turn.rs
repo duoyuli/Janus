@@ -61,6 +61,12 @@ struct Asked {
 }
 
 impl Streaming<'_> {
+    /// All it has said in the turn is so far the notice that its account has to be verified: held back,
+    /// since that is how the turn fails if nothing follows (`Profile::account_notice`).
+    fn notice(&self, conn: &AcpConn) -> bool {
+        self.flushed == 0 && conn.kind.profile().answered(&self.out).is_err()
+    }
+
     /// The lead got somewhere since Janus last asked: quiet again, it is asked anew.
     fn moved_on(&mut self) {
         self.asks = 0;
@@ -150,13 +156,15 @@ impl Sessions {
             let steer = next_steer(&mut ctl);
             // Text the agent has said is shown once it stops talking for a moment, not only at its
             // next tool call: an agent may say what it is about to do, then write a long file for minutes.
-            let unshown = s.out.len() > s.flushed || !s.turn.thought.is_empty();
+            let notice = s.notice(conn);
+            let unshown = (s.out.len() > s.flushed && !notice) || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
             let live_tick = until(crate::live::live_due(s.turn));
             let records_tick = until(records.due());
             let next = tokio::select! {
                 _ = live_tick => {
-                    self.live_frame(h, ctx, &s.out[s.flushed..], s.turn);
+                    let said = if notice { "" } else { &s.out[s.flushed..] };
+                    self.live_frame(h, ctx, said, s.turn);
                     Next::Wait
                 }
                 _ = records_tick => {
@@ -168,7 +176,7 @@ impl Sessions {
                     false => Next::Wait,
                 },
                 _ = quiet => {
-                    self.flush_said(h, &mut s, ctx);
+                    self.flush_said(h, conn, &mut s, ctx);
                     Next::Wait
                 }
                 res = &mut prompt, if !s.following => self.prompt_returned(h, session, ctx, &mut ctl, &mut s, res?).await?,
@@ -207,7 +215,7 @@ impl Sessions {
                     self.arrived(h, conn, &method, &params, ctx, &mut s);
                 }
             }
-            self.flush_said(h, &mut s, ctx);
+            self.flush_said(h, conn, &mut s, ctx);
         }
         out
     }
@@ -226,7 +234,7 @@ impl Sessions {
         let plan = conn.kind.profile().plan_call.and_then(|read| read(u));
         if plan.is_some() && u["sessionUpdate"] == "tool_call" {
             // What it said before the call is a piece of its own, as before any other call.
-            self.flush_said(h, s, ctx);
+            self.flush_said(h, conn, s, ctx);
         }
         self.on_update(h, plan.as_ref().unwrap_or(u), &mut s.out, &mut s.flushed, s.turn, ctx);
         if u["sessionUpdate"] == "tool_call" {
@@ -265,7 +273,7 @@ impl Sessions {
                 Incoming::Closed => break,
             }
         }
-        self.flush_said(h, s, ctx);
+        self.flush_said(h, conn, s, ctx);
         if let Some(u) = crate::acp::updates::prompt_usage(&res) {
             self.show(h, u, ctx);
         }
@@ -276,6 +284,9 @@ impl Sessions {
             return Err(Cancelled.into());
         }
         let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
+        if s.flushed == 0 {
+            conn.kind.profile().answered(&s.out)?;
+        }
         s.heard = tokio::time::Instant::now();
         // An agent whose `/goal` works on it after the command's turn returned, out of the
         // client's sight: a prompt to carry on joins that work, and its turn shows it.
@@ -368,7 +379,7 @@ impl Sessions {
     ) -> Result<Next> {
         use janus_model::session::goal_settle::{ask, nudge};
         if let Some(report) = s.confirmed().map(str::to_string) {
-            self.flush_said(h, s, ctx);
+            self.flush_said(h, conn, s, ctx);
             if !s.following {
                 conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
             }
@@ -381,7 +392,7 @@ impl Sessions {
             false => (nudge(lang), self.steer_into_turn(h, conn, sid, &nudge(lang)).await),
         };
         // What it said before is a message of its own, ahead of the ask.
-        self.flush_said(h, s, ctx);
+        self.flush_said(h, conn, s, ctx);
         self.record_session_prompt(h, ctx, sid, PromptChannel::GoalCheck, &text);
         s.heard = tokio::time::Instant::now();
         s.said_from = s.out.len();
@@ -474,7 +485,7 @@ impl Sessions {
                 s.heard = tokio::time::Instant::now();
                 self.arrived(h, conn, &method, &params, ctx, s);
                 if s.following && !goal_active(h, ctx) {
-                    self.flush_said(h, s, ctx);
+                    self.flush_said(h, conn, s, ctx);
                     return Ok(Next::Done(std::mem::take(&mut s.out)));
                 }
             }
@@ -492,9 +503,11 @@ impl Sessions {
     }
 
     /// Show what the agent thought and said since it was last shown.
-    fn flush_said<H: Holder + ?Sized>(&self, h: &H, s: &mut Streaming<'_>, ctx: &Ctx<'_>) {
+    fn flush_said<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, s: &mut Streaming<'_>, ctx: &Ctx<'_>) {
         self.flush_thought(h, &mut s.turn.thought, ctx);
-        self.flush_message(h, &s.out, &mut s.flushed, ctx);
+        if !s.notice(conn) {
+            self.flush_message(h, &s.out, &mut s.flushed, ctx);
+        }
     }
 
     /// Agent text since the last tool call becomes one `member.message` event, so the session reads like a chat.
