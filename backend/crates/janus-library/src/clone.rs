@@ -195,20 +195,24 @@ impl Library {
     fn end_clone(&self, mut clone: ProjectClone, done: std::result::Result<(), CloneError>) -> Result<()> {
         let staging = clone.staging();
         let id = clone.project.id.clone();
-        let failure = {
+        let settled = {
+            // In the order `clone_project` takes them: the other way round, a clone that ends as another
+            // starts would wait for it for ever, and it for this one.
+            let _one_at_a_time = self.placing();
             // Held until the project is there: a stop comes before that or finds no clone to stop.
             let mut going = self.state.clones.lock().unwrap();
             let stopped = going.remove(&id).is_none();
             match done {
-                _ if stopped => None,
-                Ok(()) => match self.settle_project(&clone, &staging) {
-                    Ok(()) => return Ok(()),
-                    Err(failure) => Some(failure),
-                },
-                Err(CloneError::TimedOut) => Some(CloneFailure::TimedOut),
-                Err(CloneError::Stopped) => None,
-                Err(CloneError::Said(what)) => Some(CloneFailure::Said(what)),
+                _ if stopped => Err(None),
+                Ok(()) => self.settle_project(&clone, &staging).map_err(Some),
+                Err(CloneError::TimedOut) => Err(Some(CloneFailure::TimedOut)),
+                Err(CloneError::Stopped) => Err(None),
+                Err(CloneError::Said(what)) => Err(Some(CloneFailure::Said(what))),
             }
+        };
+        let Err(failure) = settled else {
+            self.told_of_project(&id);
+            return Ok(());
         };
         remove_staging(&staging);
         match failure {
@@ -222,7 +226,7 @@ impl Library {
         Ok(())
     }
 
-    /// Put the finished clone in its place and make the project of it.
+    /// Put the finished clone in its place and make the project of it, while the caller holds `placing`.
     fn settle_project(&self, clone: &ProjectClone, staging: &Path) -> std::result::Result<(), CloneFailure> {
         let folder = Path::new(&clone.project.path);
         if self.free_folder(folder, "").is_err() {
@@ -236,14 +240,12 @@ impl Library {
             let _ = std::fs::rename(folder, staging);
             return Err(CloneFailure::Said(format!("{err:#}")));
         }
-        self.told_of_project(&clone.project.id);
         Ok(())
     }
 
     /// Put the project of clone `id` in the clone's place, in one write: as it is stored now, whom it
     /// is given to having maybe changed since it started (`accept_in`).
     fn turn_into_project(&self, id: &str) -> Result<()> {
-        let _one_at_a_time = self.placing();
         let mut conn = self.k.db.conn();
         let tx = conn.transaction()?;
         let clone = going_in(&tx)?.into_iter().find(|c| c.project.id == id).context("克隆的记录不在了")?;
@@ -461,6 +463,30 @@ pub(crate) mod tests {
         assert_eq!(app.clones().unwrap()[0].failure, Some(CloneFailure::Taken));
         assert_eq!(names(&code), ["calc"]);
         assert_eq!(names(&code.join("calc")), ["mine.txt"]);
+    }
+
+    /// A clone that ends while something else is being saved waits with nothing in hand: who saves may
+    /// be starting another clone, and need the list of them.
+    #[tokio::test]
+    async fn a_clone_that_ends_waits_its_turn_empty_handed() {
+        let (app, code) = at("clone-turn");
+        let project = Project {
+            id: "w1".into(),
+            name: "calc".into(),
+            path: code.join("calc").to_string_lossy().into(),
+            ..Default::default()
+        };
+        let clone = ProjectClone { project, url: "https://h/calc".into(), started_at: 1, failure: None };
+        app.k.db.put(&clone, 1).unwrap();
+        std::thread::scope(|s| {
+            let saving = app.placing();
+            let ending = s.spawn(|| ended_well(&app, clone));
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(app.state.clones.try_lock().is_ok(), "the clones are free");
+            assert!(!ending.is_finished());
+            drop(saving);
+        });
+        assert!(app.find_project("w1").unwrap().is_some());
     }
 
     /// After a restart a clone that was going on is a failed one, its folder gone and no other.
