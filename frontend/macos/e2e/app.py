@@ -1,7 +1,6 @@
 """The macOS app as the end-to-end tests drive it, and how a scenario run is recorded and reported
 (docs/operations/20261206-e2e_tests.md#product_e2e)."""
 
-import ctypes
 import itertools
 import json
 import os
@@ -38,6 +37,12 @@ def build_app(tests=False, **kw):
     run(["swift", "build", "-q"] + flags, cwd=mac, **kw)
     bins = subprocess.run(["swift", "build", "--show-bin-path"], cwd=mac, capture_output=True, text=True, check=True).stdout.strip()
     return os.path.join(bins, "Janus")
+
+
+def app_files(binary):
+    """What the built app needs in the virtual machine (vm.Machine.push): its resources are beside it."""
+    built = os.path.dirname(binary)
+    return {f"app/{name}": os.path.join(built, name) for name in ["Janus", "janus-apple"] + [n for n in os.listdir(built) if n.endswith(".bundle")]}
 
 
 class App:
@@ -154,19 +159,6 @@ def drawn(path):
     return w >= 300 and h >= 200 and os.path.getsize(path) > w * h / 400
 
 
-def screen_locked():
-    """The login session's screen is locked, or the display asleep (it sleeps before an idle screen
-    locks): windows then get no display cycles."""
-    out = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True, text=True).stdout
-    if "CGSSessionScreenIsLocked" in out:
-        return True
-    cg = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-    cg.CGMainDisplayID.restype = ctypes.c_uint32
-    cg.CGDisplayIsAsleep.argtypes = [ctypes.c_uint32]
-    cg.CGDisplayIsAsleep.restype = ctypes.c_bool
-    return cg.CGDisplayIsAsleep(cg.CGMainDisplayID())
-
-
 # A scenario that took more than this many times its budget fails: it has become slow, or waits on
 # something it should not. Up to there the report and the summary only name it.
 OVER_BUDGET = 2
@@ -197,12 +189,25 @@ def over_budget(results):
     return sorted((r for r in results if r.budget and r.seconds > r.budget), key=lambda r: r.budget / r.seconds)
 
 
+def read_report(path):
+    """The scenarios of a report written by `write_report`, from its `.json`."""
+    with open(os.path.splitext(path)[0] + ".json") as f:
+        found = json.load(f)["scenarios"]
+    results = []
+    for s in found:
+        c = Checks(s["name"])
+        c.error, c.seconds, c.budget = s["error"], s["seconds"], s["budget"]
+        c.items, c.at = [(k["ok"], k["what"]) for k in s["checks"]], [k["at"] for k in s["checks"]]
+        results.append(c)
+    return results
+
+
 def write_report(path, title, results, notes=()):
     """The report for people at `path` (each check after the second it was made at), and the same
     beside it as `.json`, for comparing one run with another."""
     with open(os.path.splitext(path)[0] + ".json", "w") as f:
         json.dump({"title": title, "scenarios": [
-            {"name": r.name, "passed": r.passed, "seconds": round(r.seconds, 1), "budget": r.budget, "error": r.error, "skipped": r.skipped,
+            {"name": r.name, "passed": r.passed, "seconds": round(r.seconds, 1), "budget": r.budget, "error": r.error,
              "checks": [{"ok": ok, "what": what, "at": round(at, 1)} for (ok, what), at in zip(r.items, r.at)]}
             for r in results]}, f, ensure_ascii=False, indent=1)
     lines = [f"# {title}", ""]
@@ -216,7 +221,6 @@ def write_report(path, title, results, notes=()):
         lines.append("")
         for (ok, what), at in zip(r.items, r.at):
             lines.append(f"- {'✓' if ok else '✗'} `{at:.1f}s` {what}")
-        lines += [f"- ⚠ 跳过：{what}" for what in r.skipped]
         if r.error:
             lines.append("")
             lines.append("```text")

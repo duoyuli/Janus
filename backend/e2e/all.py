@@ -5,11 +5,12 @@
 Everything is built first, once: the service and the app with its tests, side by side. The steps get what was built and build nothing
 themselves, so none waits on another's lock on a build directory.
 
-Five steps share nothing but the machine, so they run side by side, up to `--jobs` of them at
+The steps share nothing but the machine, so they run side by side, up to `--jobs` of them at
 once (lib.jobs), the longest first: the Mac app's end-to-end test, the static checks and the
 orchestrator's tests (one cargo step: they share a build directory), the test of published
-Artifact pages in Chrome, the data upgrade test and the app's tests, each through its own `just` recipe;
-the product test runs that many scenarios at once too. Everything runs at a lower priority
+Artifact pages in Chrome, the data upgrade test, the app's tests and those of them that need a real
+window, each through its own `just` recipe; the product test runs that many scenarios at once too.
+The ones with a user interface run in one virtual machine (vm.py), started here beside the builds. Everything runs at a lower priority
 (lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
 as it ends, with its time, the end of the log of any that failed, and the product test's summary,
 and leaves the times in `summary.json` there. Arguments other than `--jobs` go to the product test.
@@ -31,16 +32,30 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from app import APP_BUILT, build_app  # noqa: E402
-from lib import JOBS, ROOT, SERVER_BUILT, build_server, jobs, lower_priority, machine_lock, scratch  # noqa: E402
+from lib import JOBS, ROOT, SERVER_BUILT, Failure, build_server, jobs, lower_priority, machine_lock, scratch  # noqa: E402
+import vm  # noqa: E402
+
 
 def main():
     p = argparse.ArgumentParser(add_help=False)
     p.add_argument("--jobs")
     a, args = p.parse_known_args()
     n_jobs = jobs(a.jobs)
+    if "--this-mac" in args:
+        raise Failure("just e2e 里有页面操作的都在虚拟机里跑，不接受 --this-mac；要在本机打开窗口，单独运行 just e2e-product --this-mac 或 just e2e-browser --this-mac")
     # Its steps run under this lock: they find it held and do not queue.
     machine_lock(" ".join(["just e2e"] + sys.argv[1:]))
     lower_priority()
+    with vm.machine() as machine:
+        try:
+            verify(args, n_jobs, machine)
+        except BaseException:
+            # Ends what the steps still run in it, which they would wait for.
+            machine.close()
+            raise
+
+
+def verify(args, n_jobs, machine):
     logs = scratch("janus-e2e-all-")
     t0 = time.time()
     print("构建服务（cargo build）和应用及其测试（swift build --build-tests）…", flush=True)
@@ -65,13 +80,14 @@ def main():
         ("Artifact 页面测试", "just e2e-browser"),
         ("数据升级测试", "just e2e-upgrade"),
         ("应用测试", "just test-mac --skip-build"),
+        ("真实窗口的应用测试", "just test-mac-window"),
     ]
     print(f"运行 {len(steps)} 步，同时最多 {min(n_jobs, len(steps))} 步（--jobs {n_jobs}），日志在 {logs}", flush=True)
     results, lock, t2 = {}, threading.Lock(), time.time()
     # Built above: no step builds the service or the app again (a packaged build,
     # --packaged, still makes its own release builds of the service and the app). The product
     # test runs as many scenarios at once as there are slots here.
-    env = dict(os.environ, **{SERVER_BUILT: server_bin, APP_BUILT: app_bin, JOBS: str(n_jobs)})
+    env = dict(os.environ, **{SERVER_BUILT: server_bin, APP_BUILT: app_bin, JOBS: str(n_jobs), vm.RUNNING: machine.ip})
 
     def step(n, name, cmd):
         log = os.path.join(logs, f"{n}.log")
@@ -112,4 +128,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Failure as e:
+        sys.exit(f"✗ {e}")

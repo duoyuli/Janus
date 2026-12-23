@@ -38,12 +38,12 @@ diskio *args:
 
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
-# --jobs N 是同时跑几样（默认 4，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
-# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试五步，都跑完再汇总
+# --jobs N 是同时跑几样（默认 6，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
+# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试、真实窗口的应用测试，都跑完再汇总；有页面操作的都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
 
-# 产品端到端测试：真实的服务和应用，替身 Agent 跑完每条用户旅程（--only <场景>、--list、--no-app、--keep、--jobs N）
+# 产品端到端测试：真实的服务和应用，替身 Agent 跑完每条用户旅程，在虚拟机里跑（--only <场景>、--list、--no-app、--keep、--jobs N；--this-mac 留在本机跑，窗口开在桌面上）
 e2e-product *args:
     python3 -I frontend/macos/e2e/product.py {{args}}
 
@@ -90,7 +90,7 @@ mac:
     cd frontend/macos && swift run Janus
 
 # @project-doc docs/operations/20261206-e2e_tests.md#browser_e2e
-# Artifact 页面测试：在真实服务上，用本机的 Chrome 打开 Agent 发布的页面，写评论、填表单、发回去（--keep 留下临时目录）
+# Artifact 页面测试：在真实服务上，用虚拟机里的 Chrome 打开 Agent 发布的页面，写评论、填表单、发回去（--keep 留下临时目录；--this-mac 用本机的 Chrome）
 e2e-browser *args:
     python3 -I backend/e2e/browser/browser.py {{args}}
 

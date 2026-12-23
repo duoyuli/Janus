@@ -151,7 +151,7 @@ def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"
 # How many things an end-to-end run does at once (docs/operations/20261031-testing.md#e2e_jobs):
 # `--jobs N`, else this variable, else the checkout's `.env`, else `DEFAULT_JOBS`.
 JOBS = "JANUS_E2E_JOBS"
-DEFAULT_JOBS = 4
+DEFAULT_JOBS = 6
 
 
 def _dotenv(name):
@@ -217,6 +217,12 @@ def build_server(**kw):
     return os.path.join(json.loads(meta)["target_directory"], "debug", "janus")
 
 
+def server_files(binary):
+    """What the service needs in the virtual machine (vm.Machine.push): the code mode's program is
+    beside it."""
+    return {f"bin/{name}": os.path.join(os.path.dirname(binary), name) for name in ("janus", "janus-code-mode")}
+
+
 class Failure(Exception):
     """A check that the rest of a scenario depends on did not hold."""
 
@@ -224,12 +230,10 @@ class Failure(Exception):
 class Checks:
     """The checks of one scenario: each is printed and kept for the report, with when it was made
     (`at`, seconds since the scenario began), so the report shows where a scenario's time went.
-    `budget` is the seconds the scenario may take, when it has one. `skipped` are the checks this
-    machine could not make (`skip`), named again in the summary so the lost coverage shows."""
+    `budget` is the seconds the scenario may take, when it has one."""
 
     def __init__(self, name):
         self.name, self.items, self.error, self.seconds = name, [], None, 0.0
-        self.skipped = []
         self.at, self.began, self.budget = [], time.time(), None
 
     def __call__(self, ok, what):
@@ -238,11 +242,6 @@ class Checks:
         self.at.append(time.time() - self.began)
         say(f"  {'✓' if ok else '✗'} [{self.name}] {what}")
         return ok
-
-    def skip(self, what):
-        """A check not made here, and why (`what`): it neither passes nor fails the scenario."""
-        self.skipped.append(what)
-        say(f"  ⚠ [{self.name}] 跳过：{what}")
 
     def must(self, ok, what):
         if not self(ok, what):
