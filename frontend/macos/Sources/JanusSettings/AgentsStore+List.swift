@@ -40,7 +40,6 @@ extension AgentsStore {
     /// in the server's words, before anything is asked: read again first, as a Loop made meanwhile
     /// sends no news of the setup. The page goes on to the next in the list when it showed the one
     /// deleted, and otherwise stays.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_delete
     package func remove(_ employee: Employee) async {
         await root.loadSetup()
         guard let employee = root.employee(employee.id) else { return }

@@ -15,9 +15,6 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [团队怎样协作](20261223-team_collaboration.md)：想改负责人与 Janus 的分工、谁能当负责人、挑错的轮数和范围、交结果的方式，或加上时间和费用上限之前。
 - [Artifact 的工具并成两个，只由负责人发布](20261222-two_artifact_tools.md)：想给 Artifact 加工具、让协作者自己发布，或再合并负责人和协作者的看板工具之前。
 - [后端的代码怎样分层](20261223-code_structure.md)：包怎样划分、功能之间怎样调用、任务和 Solo 为什么分开、每种 Agent 的差异写在哪。阅读时机：新加包、端口或一种 Agent，或让一个包依赖另一个之前。
-- [工作区值班派发独立的 Run](20261121-workspace_loops.md)（部分被取代：第 5、9 条见[精简工具](20261223-team_collaboration.md)，第 2 条见[Solo](20261223-code_structure.md#runs_and_solos)）：想让值班带团队、改文件或等 Run 结束之前。
-- [对话可以直接用 Agent，在用户的项目文件夹里做](20261204-chats_with_agents_in_folders.md)：修改对话的对象、目录或新对话页之前。
-- [打开对话就打开会话，同时开着的对话有上限](20261202-chat_session_pool.md)：修改 `max_open_chats` 之前。
 - [工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md)（部分被取代：第 4 条见[按需检索](20261123-memory_on_demand.md)，第 5 条见[Solo](20261223-code_structure.md#runs_and_solos)）：想让 Agent 改共享资料、记忆跨工作区或改整理时机之前。
 - [团队记忆按需检索，不放进会话的说明](20261123-memory_on_demand.md)（部分被取代：第 2 条见[关于你](20261214-about_you.md)）：修改 `janus.recall` 或记忆进会话的方式之前。
 - [团队记忆记下依据和每个版本，整理可以撤销](20261130-memory_sources_and_versions.md)：修改记忆的来源、历史、撤销或外部内容的标记之前。
@@ -34,22 +31,10 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ### Agent、权限与数字员工
 
-- [每个 Agent 使用独立的配置目录](20261031-isolated_agent_homes.md)：修改运行环境、配置复制或凭据之前。
-- [Agent 的用户目录镜像用户自己的，只挡列出的路径](20261122-mirror_host_home.md)（部分被取代：默认清单见[只有 8 个路径](20261222-hidden_paths_eight_defaults.md)）：修改 Agent 和 MCP 能用的本机内容之前。
-- [默认只有 8 个 Agent 配置的路径不带给 Agent，Agent 自己的数据始终隔离](20261222-hidden_paths_eight_defaults.md)：想改默认清单、把云服务凭据等再默认排除，或接入新 Agent 决定哪些路径不链接之前。
-- [权限交给 Agent 原生模式](20261031-agent_native_permissions.md)：想在 Janus 层加权限控制之前。
-- [Codex 和 Claude Code 默认不受限运行](20261118-unrestricted_default_mode.md)：修改权限模式默认值之前。
-- [Antigravity 默认不请求批准，选了权限模式的照所选](20261223-antigravity_skips_permissions.md)：修改 Antigravity 的权限默认值、启动参数，或想让打开着的会话切换到不请求批准之前。
-- [Claude Code 的自定义 API 用环境变量设置](20261120-claude_env_auth.md)（部分被取代：私有变量见[全部显示](20261121-agent_env_visible.md)）：修改 Claude 的认证表单之前。
-- [Agent 的环境变量在编辑器里全部显示，令牌也在](20261121-agent_env_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改环境变量的显示之前。
+- [Agent 的环境和权限](20261223-agent_environment.md)：独立的配置目录、照搬用户目录只挡列出的路径、权限用 Agent 自己的模式且默认不询问、令牌在编辑器里看得到。阅读时机：想在 Janus 层加权限控制、改默认的权限模式、改 Agent 看得到用户的哪些东西，或接入新的 Agent 之前。
+- [项目、数字员工和对话](20261223-projects_and_employees.md)：项目只是文件夹、一个人直接改团队用副本、对话按数量关、删除项目就全删、Agent 只能提议数字员工、值班只看不改。阅读时机：想改项目和团队的关系、对话在哪干活、新项目从哪来、删除的范围、谁能写数字员工，或值班能做什么之前。
 - [支持哪些 Agent，程序从哪来](20261223-agent_runtimes.md)：只接入实测过的几种、用到才下载并自动更新、Pi 锁定版本、厂商程序由 Janus 下载、Codex 能操作电脑、在应用里登录。阅读时机：接入新的 Agent，或改程序的来源、核对、更新和登录之前。
 - [显示 Claude Code 和 Codex 报告的剩余额度和重置时间](20261223-quota_left.md)：想显示别的 Agent 的额度、定时刷新、显示余额，或按读到的额度提前停人之前。
-- [数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md)（部分被取代：第 3 条见[不做导入](20261126-no_role_import.md)，第 5 条见[对话提议](20261126-propose_employees_in_chat.md)，文件里的 id 和颜色见[颜色](20261222-employee_color_from_picture.md)）：修改分组或导出格式之前。
-- [不做从文件导入数字员工](20261126-no_role_import.md)：想恢复导入之前。
-- [招聘顾问在对话里用工具交出数字员工，用户确认后创建](20261126-propose_employees_in_chat.md)（部分被取代：第 4、5 条见[不做导入](20261126-no_role_import.md)、[卡片](20261201-proposal_card_edits.md)）：修改 `propose_employees` 或提议的确认之前。
-- [提议的数字员工是对话里的一张卡片，创建前可以修改](20261201-proposal_card_edits.md)：修改提议卡片或创建时的核对之前。
-- [招聘顾问也能提议修改已有的数字员工](20261207-recruiter_changes_employees.md)：修改 `list_employees` 或修改提议之前。
-- [数字员工的颜色从头像推出来，不是一项设置](20261222-employee_color_from_picture.md)：想给数字员工加回颜色、存下分到的颜色，或改同一个任务里怎样避免撞色之前。
 
 ### 资源库与 MCP
 
@@ -67,9 +52,6 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 ### 数据、凭据与访问
 
 - [数据存在哪、状态从哪来](20261223-data_and_state.md)：事件是唯一事实来源、派生状态只在服务端算、数据自动升级、Janus home 按「丢了能不能再有」分类。阅读时机：想加状态表、让客户端自己算、改升级的方式，或在 `~/.janus` 里外存新东西之前。
-- [先有项目，再选一个人或几个人来做](20261222-projects.md)（部分被取代：管家逐个项目的开关见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)，移除项目见[彻底删除](20261222-delete_project_with_everything.md)，不显示恢复时间见[剩余额度](20261223-quota_left.md)）：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
-- [删除项目就是彻底删除](20261222-delete_project_with_everything.md)：想改删除项目的范围、加回收站，或让做过的事留下之前。
-- [新建项目时 Janus 可以建文件夹、克隆仓库](20261222-new_project_folders.md)：修改项目的来源、接受的仓库地址、克隆的方式或失败后的清理之前。
 - [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)（部分被取代：Artifact 页面见[别的设备能打开](20261223-artifacts_on_other_devices.md)）：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。
 - [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)（设备 cookie 的部分见[去掉手机访问](20261222-remove_phone_access.md)）：修改本机应用的判断或命令行进本机接口的方式之前。
 - [Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md)：修改 `from` 能读哪些文件、怎样校验路径，或想读工作目录以外之前。
@@ -140,6 +122,5 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复托管打包兜底之前。
 - [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复 CI 的托管兜底之前。
 - [管家主动判断，通知按应用分档、判断只交一个工具、横幅由应用投递](20261203-steward_proactive.md)（已被取代：[去掉判断](20261208-steward_no_judging.md)）：想恢复主动判断之前。
-- [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261222-projects.md)，之后见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：想改新项目对管家默认开还是关之前。
+- [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261223-projects_and_employees.md#projects)，之后见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：想改新项目对管家默认开还是关之前。
 - [管家不再整理文件夹](20261206-steward_no_folder_changes.md)（已被取代：[整理文件夹](20261207-steward_tidies_folders.md)）：想让文件夹只读之前。
-- [用户自己选择共享给 Agent 的本机登录和工具配置](20261122-share_host_env.md)（已被取代：[镜像](20261122-mirror_host_home.md)）：想换回逐项共享之前。

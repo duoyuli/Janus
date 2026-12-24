@@ -6,7 +6,6 @@ import SwiftUI
 /// In place of a digital employee's form: every version, newest first; one opened shows what it
 /// changed from the one before, and can be put back. The words are the server's
 /// (`backend/crates/janus-library/src/employee/history/`).
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
 struct EmployeeHistoryView: View {
     let store: AppStore
     let agents: AgentsStore

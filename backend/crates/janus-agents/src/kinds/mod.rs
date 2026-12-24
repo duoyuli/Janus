@@ -71,7 +71,6 @@ impl AgentKind {
     }
 
     /// The kinds that can lead a goal, in their order.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn leads() -> impl Iterator<Item = AgentKind> {
         AgentKind::ALL.iter().copied().filter(|k| k.profile().can_lead())
     }

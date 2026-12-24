@@ -123,7 +123,6 @@ pub fn add_opening_mode(options: &mut Value, kind: AgentKind, chosen: &Value) {
 /// The reasoning effort an agent's `options` offer on `model` (empty: the agent's default model).
 /// Agents such as OpenCode offer other levels on each model, and none on some: the check reads them
 /// model by model into `effortByModel`; a model it has not read takes the default model's.
-// @project-doc docs/domains/20261031-agents_and_employees.md#effort_by_model
 pub fn effort_on(options: &Value, model: &str) -> Value {
     match options["effortByModel"].get(model) {
         Some(effort) if !model.is_empty() => effort.clone(),
@@ -144,7 +143,6 @@ pub fn efforts_for(options: &Value) -> Value {
 
 /// A control that switches the agent into a plan mode: Codex's `plan-mode` (an on/off select), or
 /// a boolean toggle such as `plan_mode`.
-// @project-doc docs/domains/20261031-agents_and_employees.md#no_plan_mode
 pub fn is_plan_toggle(c: &Value) -> bool {
     str_of(c, "id").to_ascii_lowercase().contains("plan")
 }

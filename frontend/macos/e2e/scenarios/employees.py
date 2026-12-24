@@ -1,5 +1,4 @@
-"""Digital employees by group, exported as employee files, and 招聘顾问 proposing a team in a chat
-(docs/domains/20261031-agents_and_employees.md#employee_groups, #employee_files)."""
+"""Digital employees by group, exported as employee files, and 招聘顾问 proposing a team in a chat."""
 
 import json
 import os
@@ -17,8 +16,7 @@ def employee(ctx, **fields):
 
 def history(ctx, c, t):
     """Every save keeps a version: changed twice and put back to the first, the history and each
-    version's changes drawn as the server words them, and a chat records the version it used
-    (docs/domains/20261031-agents_and_employees.md#employee_history)."""
+    version's changes drawn as the server words them, and a chat records the version it used."""
     fields = {"name": "审校", "duty": "审稿", "prompt": "逐段读。\n标出错字。", "agent": t.member_agent["id"]}
     eid = employee(ctx, **fields)["id"]
     employee(ctx, **dict(fields, id=eid, prompt="逐段读。\n标出错字和病句。"))
@@ -299,7 +297,6 @@ def employees_delete(ctx, c):
     if not ctx.app:
         c(True, "（--no-app：跳过）")
         return
-    # (docs/domains/20261031-agents_and_employees.md#employee_delete)
     t = ctx.team("employees-delete", members=("m1",))
     shown = t.member("m1")
     temp = employee(ctx, name="临时工", duty="帮几天忙", agent=t.member_agent["id"])["id"]

@@ -1,7 +1,7 @@
 # ADR：显示 Claude Code 和 Codex 报告的剩余额度和重置时间
 
 - 状态：已采纳（accepted），记录于 2026-12-23。
-- 部分取代：[ADR：先有项目，再选一个人或几个人来做](20261222-projects.md) 第 12 条的最后一句「Janus 不显示恢复时间，因为各家 Agent 给的不可靠」。
+- 部分取代：[ADR：先有项目，再选一个人或几个人来做](20261223-projects_and_employees.md#projects) 第 12 条的最后一句「Janus 不显示恢复时间，因为各家 Agent 给的不可靠」。
 - 不变：第 12 条的其余部分。额度用完停下谁、问谁、怎样接着做、什么时候清掉标记，都不看这里读到的数。
 - 信任边界：不扩大。额度由 Agent 自己的程序用它自己的登录去读，Janus 不读登录，也不多连任何地址。
 - 相关文档：[剩余额度](../domains/20261223-runs.md#quota)、[`quota/account.rs`](../../backend/crates/janus-agents/src/quota/account.rs)。

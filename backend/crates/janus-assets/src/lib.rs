@@ -8,7 +8,6 @@
 /// and market, PRD, engineering, QA) a default project starts with, each named after the Chinese
 /// entrepreneur it stands for; then the 对话 group, 老友 to talk something through with in a chat
 /// and 招聘顾问, who designs digital employees in one.
-// @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
 pub const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     ("zhang-yiming", include_str!("../employees/zhang-yiming.md"), include_bytes!("../employees/zhang-yiming.png")),
     ("li-yanhong", include_str!("../employees/li-yanhong.md"), include_bytes!("../employees/li-yanhong.png")),
@@ -21,7 +20,6 @@ pub const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
 
 /// The default faces, `faces/01.png` and on (256×256): what a digital employee without a picture of
 /// its own is given, in this order, and what the person can choose from. Made up, nobody real.
-// @project-doc docs/domains/20261031-agents_and_employees.md#avatars
 pub const FACES: &[&[u8]] = &[
     include_bytes!("../faces/01.png"),
     include_bytes!("../faces/02.png"),

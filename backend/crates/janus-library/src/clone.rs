@@ -22,7 +22,6 @@ use tokio::sync::oneshot;
 const LIMIT: Duration = Duration::from_secs(30 * 60);
 
 /// A project on its way from a Git repository, as stored (`configs` kind `project_clone`).
-// @project-doc docs/domains/20261031-agents_and_employees.md#project_from
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectClone {

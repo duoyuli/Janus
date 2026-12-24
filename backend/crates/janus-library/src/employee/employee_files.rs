@@ -18,7 +18,6 @@ use std::collections::BTreeMap;
 
 impl Employee {
     /// Its file; `EmployeeFile::parse` reads it back the same.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
     pub fn file(&self) -> EmployeeFile {
         EmployeeFile {
             name: self.name.clone(),

@@ -455,7 +455,6 @@ package final class AppStore {
 
     /// Delete preset `id`, once the person agrees to what becomes of what goes to it, as the server says
     /// (`deleteNote`). Whether it went.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#preset_delete
     package func remove(preset id: String) async -> Bool {
         guard let preset = preset(id) else { return false }
         guard services.effects.ask(question(L.text("删除「\(preset.name)」？"), preset.deleteNote, ok: L.text("删除"))) else { return false }

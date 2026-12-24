@@ -7,7 +7,6 @@ import JanusWire
 extension AppStore {
     /// Delete project `project` with everything Janus kept for it, once the person agrees to what
     /// the server says goes; its folder is not touched. True when it went.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#project_delete
     package func delete(_ project: Project) async -> Bool {
         let id = project.id
         return await deleteAll(at: "/api/setup/projects/\(API.q(id))", done: L.text("已删除项目「\(project.name)」"), of: { $0 == id }) { self.project(id) == nil }

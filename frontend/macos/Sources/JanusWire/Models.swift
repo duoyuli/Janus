@@ -57,7 +57,6 @@ package struct Employee: Hashable, Identifiable {
     /// Its face.
     package var person: Person { Person(id: id, name: name, hue: hue, picture: !avatar.isEmpty) }
     /// Whether searching for `words` finds it: by its name, in either language, or its duty.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_names
     package func found(by words: String) -> Bool {
         [name, otherName ?? "", duty].contains { $0.localizedCaseInsensitiveContains(words) }
     }

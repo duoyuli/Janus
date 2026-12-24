@@ -153,7 +153,6 @@ impl Kind {
 }
 
 /// Agent types for the "Add Agent" dialog: one per kind.
-// @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub fn kinds() -> Value {
     Value::Array(AgentKind::ALL.iter().map(|kind| kind.profile().catalog.to_json(*kind)).collect())
 }

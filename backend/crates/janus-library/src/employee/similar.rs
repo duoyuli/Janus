@@ -11,7 +11,6 @@ const ALIKE: f64 = 0.4;
 const COMPARABLE: usize = 3;
 
 /// The one of `employees` at work whose duty reads most like `duty`, other than `id` itself.
-// @project-doc docs/domains/20261031-agents_and_employees.md#similar_duty
 pub fn similar<'a>(id: &str, duty: &str, employees: &'a [impl AsRef<Employee>]) -> Option<&'a Employee> {
     let draft = words(duty);
     if draft.len() < COMPARABLE {

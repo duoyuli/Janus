@@ -43,7 +43,7 @@ package final class EmployeeEdit {
 }
 
 /// A digital employee's versions, shown in place of its form: the versions as listed and the one
-/// opened (docs/domains/20261031-agents_and_employees.md#employee_history). Every word is the server's.
+/// opened. Every word is the server's.
 package struct EmployeeHistory {
     /// Whose versions these are: an answer about anyone else, looked at before, is not for here.
     var of = ""

@@ -28,7 +28,6 @@ package struct Person: Hashable, Identifiable, Sendable {
 
 /// The seven colors people come in, and the grey of an Agent itself (`janus_model::employee::hue`).
 /// Whose is which is the server's to say; how each looks is `Hue.color`.
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_hue
 package enum Hue: String, CaseIterable, Sendable {
     case grey, blue, green, orange, violet, cyan, pink, yellow
 

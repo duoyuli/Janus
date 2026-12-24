@@ -38,9 +38,9 @@
 
 | 约定 | 来由 | 决定和做法 |
 | --- | --- | --- |
-| 不动用户的环境 | [L-10](#l10)、[L-11](#l11)、[L-34](#l34) | [隔离的配置目录](docs/decisions/20261031-isolated_agent_homes.md)、[新文件放哪](docs/operations/20261031-deployment.md#new_files) |
+| 不动用户的环境 | [L-10](#l10)、[L-11](#l11)、[L-34](#l34) | [隔离的配置目录](docs/decisions/20261223-agent_environment.md#own_config)、[新文件放哪](docs/operations/20261031-deployment.md#new_files) |
 | 数字员工的资源只在会话启动时注入 | [L-09](#l09)、[L-10](#l10) | [ADR](docs/decisions/20261116-launch_time_resources.md) |
-| 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
+| 权限交给 Agent | [L-09](#l09) | [权限完全用 Agent 自己的模式](docs/decisions/20261223-agent_environment.md#native_permissions) |
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45)、[L-65](#l65) | [只注入协作规则](docs/decisions/20261223-team_collaboration.md)、[共用「关于你」](docs/decisions/20261214-about_you.md)、[用工具交结果](docs/decisions/20261223-team_collaboration.md)、[交付报告是文字](docs/decisions/20261223-team_collaboration.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
 | 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [服务端算派生状态](docs/decisions/20261223-data_and_state.md#derived_state)、[全局事件流](docs/interfaces/20261031-http_api.md#global_stream) |
@@ -120,14 +120,14 @@ CI 只跑 `cargo test`，`cargo fmt --check` 和 Clippy 从 10-31 起一直失�
 
 用户 2026-10-30 定下角色上不要 Janus 自己的权限开关和校验，10-31「可写 / 只读」的标注又出现在界面上。Agent 还两次提议把 Skill 和 MCP 写进提示词或协作者名单（10-31、11-18），都被否定。
 
-教训：用户定下的设计决定，当时就写成 ADR 和 `AGENTS.md` 的约定。废弃一个概念时全仓库检索，把界面文案、校验、提示词和文档里的残留一并删掉，否则下一个 Agent 会照着残留把它带回来。见 [ADR：权限交给 Agent 原生模式](docs/decisions/20261031-agent_native_permissions.md)。
+教训：用户定下的设计决定，当时就写成 ADR 和 `AGENTS.md` 的约定。废弃一个概念时全仓库检索，把界面文案、校验、提示词和文档里的残留一并删掉，否则下一个 Agent 会照着残留把它带回来。见 [决策：权限完全用 Agent 自己的模式](docs/decisions/20261223-agent_environment.md#native_permissions)。
 
 <a id="l10"></a>
 ### L-10：借鉴外部项目时照搬了它的边界
 
 2026-11-15 设计资源库时参考 magpie，方案沿用了它把 Skill 和 MCP 写进 `~/.claude`、`~/.codex` 的做法。用户指出 Janus 应在 ACP 启动时注入：通过 ACP 启动的是一套不加载本机全局设置的独立 Agent。
 
-教训：借鉴之前先对照本项目的边界：不改用户自己的 Agent 配置，每个 Agent 用隔离目录，资源只在会话启动时注入。只取外部项目的想法，不取它的落点。见 [ADR：在会话启动时注入](docs/decisions/20261116-launch_time_resources.md)和 [ADR：每个 Agent 使用独立的配置目录](docs/decisions/20261031-isolated_agent_homes.md)。
+教训：借鉴之前先对照本项目的边界：不改用户自己的 Agent 配置，每个 Agent 用隔离目录，资源只在会话启动时注入。只取外部项目的想法，不取它的落点。见 [ADR：在会话启动时注入](docs/decisions/20261116-launch_time_resources.md)和 [决策：每个 Agent 有自己的配置目录](docs/decisions/20261223-agent_environment.md#own_config)。
 
 <a id="l11"></a>
 ### L-11：运行数据和依赖放进了仓库
@@ -274,7 +274,7 @@ MCP 路由的目的是会话只拿到一个入口、上下文不随资源库增�
 
 用户要让 Claude 的 API 接入能粘贴多行 `export KEY=value`。Agent 顺手把「自定义 API」改名为「环境变量」，id 也改了，带来本不需要的数据升级和兼容分支。
 
-教训：用户要的是换一种填法时，界面上的名字和接口里的 id 不变。改名是另一件事，要用户提出或先问过。见 [ADR：Claude Code 的自定义 API 用环境变量设置](docs/decisions/20261120-claude_env_auth.md)。
+教训：用户要的是换一种填法时，界面上的名字和接口里的 id 不变。改名是另一件事，要用户提出或先问过。见 [决策：自定义 API 用环境变量填](docs/decisions/20261223-agent_environment.md#env_text)。
 
 <a id="l32"></a>
 ### L-32：change log 只写看得见的变化

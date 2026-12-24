@@ -30,7 +30,6 @@ impl Library {
 
     /// Archive digital employee `id`, unless a preset or a project still has it: the person puts
     /// someone else there first. One archived already stays as it is.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#archived_employees
     pub fn archive_employee(&self, id: &str) -> Result<Employee> {
         self.set_archived(id, |tx, lang, now| self.archive_within(tx, id, lang, now))
     }

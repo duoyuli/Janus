@@ -1,7 +1,6 @@
-//! Flow tests of deleting a project (`Holding::delete_all_of`,
-//! docs/domains/20261031-agents_and_employees.md#project_delete): everything Janus kept for it goes,
-//! what is the person's and what is of other places stays, work going on is stopped first, and a
-//! deletion cut short is finished later.
+//! Flow tests of deleting a project (`Holding::delete_all_of`): everything Janus kept for it
+//! goes, what is the person's and what is of other places stays, work going on is stopped first, and
+//! a deletion cut short is finished later.
 
 use super::*;
 use janus_base::lang::Lang;

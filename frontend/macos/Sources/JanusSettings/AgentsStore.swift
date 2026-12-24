@@ -165,7 +165,6 @@ package final class AgentsStore {
 
     /// Take employee `id` out of use, or back. The server refuses one still in a preset, a project
     /// or a Loop, and says which.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#archived_employees
     package func archive(_ id: String, _ out: Bool) async {
         guard await root.mutate(.post, "/api/employees/\(API.q(id))/\(out ? "archive" : "unarchive")", then: root.loadSetup) != nil else { return }
         let name = root.employee(id)?.name ?? ""
@@ -216,7 +215,6 @@ package final class AgentsStore {
 
     /// `<id>.md` for each, and `<id>.png` for a picture, in `dir`, made when it is not there; Finder
     /// then shows `written`.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
     private func export(_ employees: [Employee], to dir: URL, showing written: URL) async {
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

@@ -22,7 +22,6 @@ struct Use<'a> {
 
 impl Library {
     /// What keeps the digital employee of an id and a name from being deleted; `None` when nothing does.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_delete
     pub fn employees_in_use(&self, l: Lang) -> Result<impl Fn(&str, &str) -> Option<Problem> + use<>> {
         let (presets, loops) = (self.presets()?, self.loop_defs()?);
         let (projects, to_come) = (self.projects()?, self.projects_and_to_come()?);

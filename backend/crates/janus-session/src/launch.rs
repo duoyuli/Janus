@@ -26,7 +26,6 @@ impl Sessions {
         // Sandbox first, then the runtime's defaults and the variables configured on this agent
         // (an empty value unsets one), then its isolation and credentials, so nothing the user
         // typed can point the agent back at the host's own directories.
-        // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
         let kind = c.kind;
         let mut env = self.agents.sandbox_env(id, kind)?;
         env.extend(kind.profile().default_env.iter().map(|(k, v)| (k.to_string(), v.to_string())));

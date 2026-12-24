@@ -91,7 +91,6 @@ private struct UnsavedBar: View {
 /// Everyone, to find by name or by what they do: by group, those most at work lately first, the
 /// archived ones last (`AgentsStore+List.swift`). A group's own menu renames it, puts it on one Agent or
 /// writes it to files; each person's has what can be done to them (`EmployeeMenu`).
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
 private struct EmployeeList: View {
     let store: AppStore
     let agents: AgentsStore
@@ -271,7 +270,6 @@ private struct EmployeePage: View {
 
 /// The list tidied up: what 招聘顾问 suggests to merge and to archive, each to accept or let go.
 /// Nothing happens to anyone without a click here.
-// @project-doc docs/domains/20261031-agents_and_employees.md#tidy
 private struct TidyBox: View {
     let store: AppStore
     let agents: AgentsStore

@@ -5,7 +5,6 @@ import JanusDesign
 import JanusWire
 
 /// Digital employees by group: how the lists order them.
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
 extension AppStore {
 
     /// The groups digital employees are listed under, in the server's order (`employeeGroups` of

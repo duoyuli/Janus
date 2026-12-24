@@ -2,7 +2,7 @@
 
 - 状态：已被取代（superseded），记录于 2026-11-26，用户在 2026-11-26 定下。2026-12-22 被 [ADR：去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md) 整篇取代：没有配对的设备了，两个接口又只给本机应用。扩大了信任边界（合并前检查第 5 条）。它当时取代下面两份 ADR 中「只返回给本机应用」的部分：
   - [ADR：MCP 服务器的值在编辑器里能看能改](20261119-mcp_values_visible.md)的第 2 条；
-  - [ADR：Agent 的环境变量在编辑器里全部显示](20261121-agent_env_visible.md)的第 2 条。
+  - [ADR：Agent 的环境变量在编辑器里全部显示](20261223-agent_environment.md#env_text)的第 2 条。
 - 相关文档：
   - [安全边界：凭据保存](../operations/20261031-security.md#secrets)；
   - [ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)；

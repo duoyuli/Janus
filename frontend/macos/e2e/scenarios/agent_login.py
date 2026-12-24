@@ -1,4 +1,4 @@
-"""Signing Agents in to their makers' accounts from the app (docs/domains/20261031-agents_and_employees.md#account_login).
+"""Signing Agents in to their makers' accounts from the app.
 Every sign-in is the stand-in's (backend/testdata/fake_login.py): no browser opens, no maker's program or
 service is reached, and macOS's program for the keychain is a stand-in too, first on the server's PATH."""
 

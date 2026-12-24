@@ -130,7 +130,6 @@ async fn unarchive_employee(State(library): State<Arc<Library>>, UrlPath(id): Ur
 }
 
 /// What the recruiter suggests to tidy the digital employees up, not decided on yet.
-// @project-doc docs/domains/20261031-agents_and_employees.md#tidy
 async fn tidy(State(library): State<Arc<Library>>, Wording(lang): Wording) -> ApiResult {
     reply(library.tidy(lang)?)
 }
@@ -153,7 +152,6 @@ async fn decide_tidy(
 }
 
 /// A digital employee's versions, the newest first: when, who, why and what changed.
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
 async fn employee_history(
     State(library): State<Arc<Library>>,
     UrlPath(id): UrlPath<String>,

@@ -85,7 +85,6 @@ impl Employee {
 impl Library {
     /// Digital employee `id`'s versions, the newest first, as its history lists them: when, who,
     /// why and what changed from the one before. The newest is what it is now.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
     pub fn employee_history(&self, id: &str, lang: Lang) -> Result<Value> {
         self.employee(id)?;
         let revisions = self.revisions(id, lang)?;

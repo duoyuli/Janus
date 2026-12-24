@@ -49,7 +49,7 @@ Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../
 - **共用本机的 Google 登录**：Antigravity Agent 用的是这台 Mac 上 `agy` 在钥匙串里的 Google 登录，所有 Antigravity Agent 共用一个账号，用量记在这个账号上。在应用里可以登录或换这个账号，要先确认，见[登录账号](20261031-security.md#account_login)。Janus 不读这份凭据，见[本机环境](20261031-security.md#host_env)。
 - **OpenCode 的系统层文件**：OpenCode 的指令只接受文件路径，Janus 把会话的系统层（Janus 的说明和用户的长期要求）写进 Agent 临时目录 `~/.janus/tmp/agents/<id>/janus-opencode/`，经进程环境变量 `OPENCODE_CONFIG_CONTENT` 引用，不写进 Agent 的配置目录；临时目录在每次启动 Janus 时清空。见 [OpenCode 的启动](../interfaces/20261031-acp_integration.md#opening)。
 - **Janus 自己工具的请求直接放行**：Antigravity 选了会询问的权限模式时，调用 MCP 工具前也请求批准。请求的是看板工具或 `find_tools` 时 Janus 直接允许一次，资源库的其他工具照常问用户，见[用户请求的回复](../interfaces/20261031-acp_integration.md#settings)。`agy` 把会话里 MCP 工具的说明缓存在它的配置目录（`antigravity-cli/mcp/`），里面没有地址和令牌。
-- **权限**：OpenCode 默认允许全部工具（读 `.env` 一类的文件除外），没有更细的权限模式，和 Codex、Claude Code 的默认模式一样不受限。Antigravity 默认也不受限：没有选权限模式的数字员工和直接用 Agent 的对话，以 `--dangerously-skip-permissions` 启动，不经确认就能修改任意文件、执行命令、访问网络和调用资源库的工具。选了 Default、Accept edits 或 Auto 的不带这个参数，恢复会话和值班再次开工也不带；打开着的会话不能在两者之间切换。需要审批时在数字员工的「权限」里改选。见 [ADR：Antigravity 默认不请求批准](../decisions/20261223-antigravity_skips_permissions.md)。
+- **权限**：OpenCode 默认允许全部工具（读 `.env` 一类的文件除外），没有更细的权限模式，和 Codex、Claude Code 的默认模式一样不受限。Antigravity 默认也不受限：没有选权限模式的数字员工和直接用 Agent 的对话，以 `--dangerously-skip-permissions` 启动，不经确认就能修改任意文件、执行命令、访问网络和调用资源库的工具。选了 Default、Accept edits 或 Auto 的不带这个参数，恢复会话和值班再次开工也不带；打开着的会话不能在两者之间切换。需要审批时在数字员工的「权限」里改选。见 [ADR：Antigravity 默认不请求批准](../decisions/20261223-agent_environment.md#antigravity)。
 
 <a id="grok"></a>
 ## Grok 的启动方式
@@ -147,7 +147,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261223
 <a id="project_clone"></a>
 ## 克隆用户的仓库
 
-用户新建项目时可以填一个 Git 仓库，Janus 把它克隆到用户选的文件夹下。决策见 [ADR：新建项目时 Janus 可以建文件夹、克隆仓库](../decisions/20261222-new_project_folders.md)，行为见[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from)。
+用户新建项目时可以填一个 Git 仓库，Janus 把它克隆到用户选的文件夹下。决策见 [ADR：新建项目时 Janus 可以建文件夹、克隆仓库](../decisions/20261223-projects_and_employees.md#new_folder)，行为见[新项目的文件夹从哪里来](../domains/20261031-agents_and_employees.md#project_from)。
 
 - **只认 https 和 SSH**（`git::address`，和[管家的 Wiki 同步](20261206-security_steward.md#steward_wiki_remote)同一份检查）：不接受 `http://`、`file:`、本机路径、`ext::`、以 `-` 开头的地址或主机，也不接受空白和控制字符。运行时另设 `GIT_ALLOW_PROTOCOL=https:ssh`，它盖过用户 Git 配置里的 `protocol.*`，所以地址改写（`insteadOf`）和重定向也走不到别的传输上。地址放在 `--` 之后。本机文件夹只在 `JANUS_LOCAL_REMOTES=1`（测试用）时放开。
 - **凭据**：带用户名或密码的 https 地址和带密码的 SSH 地址直接拒绝，拒绝的原因里不重复地址。登录用这台 Mac 上 Git 已有的凭据助手和 SSH 密钥，不能提示输入（`GIT_TERMINAL_PROMPT=0`，SSH 用 `BatchMode=yes`）。Git 的报错存进数据库并显示给用户之前，去掉其中地址里的用户名和密码（用户的 `insteadOf` 可能写了令牌），最多 400 字。

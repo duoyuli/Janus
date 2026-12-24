@@ -15,7 +15,6 @@ struct TidyArgs {
 
 impl Solos {
     /// `propose_tidy`: keep the chat's suggestions for the person (`Library::suggest_tidy`).
-    // @project-doc docs/domains/20261031-agents_and_employees.md#tidy
     pub fn propose_tidy(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let TidyArgs { suggestions } = serde_json::from_value(args.clone())

@@ -360,7 +360,6 @@ impl Drop for CheckEnded {
 /// in turn (after its trial run, which used the default model): OpenCode, for one, offers other
 /// levels on each model and none on some. A model whose switch fails or says nothing is left out,
 /// and takes the default model's (`effort_on`).
-// @project-doc docs/domains/20261031-agents_and_employees.md#effort_by_model
 async fn efforts_by_model(conn: &AcpConn, sid: &str, options: &Value) -> Value {
     let mut out = serde_json::Map::new();
     let Some(model) = options["model"]["id"].as_str() else { return json!(out) };

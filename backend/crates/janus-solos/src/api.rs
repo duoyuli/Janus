@@ -54,7 +54,6 @@ pub fn routes() -> Router<Arc<Solos>> {
 // Chats.
 
 /// Start a chat that looks the digital employees over and suggests what to tidy up; its id.
-// @project-doc docs/domains/20261031-agents_and_employees.md#tidy
 async fn ask_tidy(State(solos): State<Arc<Solos>>) -> ApiResult {
     reply(json!({ "id": solos.ask_tidy()? }))
 }

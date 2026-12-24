@@ -19,7 +19,6 @@ pub trait LibraryDb {
     /// The work of each digital employee, by id: how many runs, chats and Loops it did something in
     /// since `since`, and when it last did, ever. Doing something is being given a goal to lead, a
     /// subtask, a message or a Loop's round; consolidating a project's memory is not the person's work.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_usage
     fn employee_uses(&self, since: i64) -> Result<HashMap<String, (u64, i64)>>;
 }
 

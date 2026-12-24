@@ -12,7 +12,6 @@ use janus_store::{ConfigKind, Db, Setting};
 use serde::{Deserialize, Serialize};
 
 /// A project being deleted, as stored (`configs` kind `project_deletion`).
-// @project-doc docs/domains/20261031-agents_and_employees.md#project_delete
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectDeletion {

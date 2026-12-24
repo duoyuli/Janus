@@ -156,7 +156,7 @@ OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("
 # its own notification.
 GROK = bool(os.environ.get("GROK_HOME"))
 # Started as Antigravity (its `--gemini-dir` given), and with the argument that has it ask for nothing, whatever
-# mode its sessions are in (docs/decisions/20261223-antigravity_skips_permissions.md).
+# mode its sessions are in.
 ANTIGRAVITY = "--gemini-dir" in sys.argv
 SKIPS = ANTIGRAVITY and "--dangerously-skip-permissions" in sys.argv
 # The usage Grok 1.0.116 ended a turn of two model calls with: `usage` is the turn's sum, what stands beside it the

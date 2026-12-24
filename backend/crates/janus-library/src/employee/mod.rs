@@ -351,7 +351,6 @@ impl Library {
 
     /// A digital employee may lead only on an Agent of a kind that can (`Profile::can_lead`); one
     /// bound to nothing yet is checked once it is bound.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn check_lead_runtime(&self, name: &str, agent: &str) -> Result<()> {
         if agent.is_empty() {
             return Ok(());
@@ -380,7 +379,6 @@ impl Library {
     /// is, or an image file in any still format a browser or the Mac offers, cropped to its largest
     /// centered square and scaled down here, so every client sends the file as it is. The record
     /// keeps the picture's hash, so a client knows when it changed.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#avatars
     pub fn set_employee_avatar(&self, id: &str, image: &str) -> Result<Employee> {
         use base64::Engine;
         check_id(id)?;
@@ -474,7 +472,6 @@ impl Library {
     /// `prompt` the person never edited moves to the text this build ships; an edited one stays as
     /// it is, and the app offers the new text (`seed_updates`). A default employee the person deleted
     /// stays deleted.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
     pub fn sync_seeds(&self) -> Result<()> {
         if self.k.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
             for default in self.k.assets.employees.iter() {

@@ -34,10 +34,7 @@ docs/decisions/20261216-steward_hub.md
 docs/decisions/20261219-code_mode_helper.md
 docs/decisions/20261219-local_runner_only.md
 docs/decisions/20261220-macos_modules.md
-docs/decisions/20261222-delete_project_with_everything.md
-docs/decisions/20261222-employee_color_from_picture.md
 docs/decisions/index.md
-docs/domains/20261031-agents_and_employees.md
 docs/domains/20261116-resource_library.md
 docs/domains/20261120-chats.md
 docs/domains/20261121-loops.md

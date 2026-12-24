@@ -147,7 +147,7 @@
 | `Color.you` / `youGround` | `#ff7a5c` | `#b5472c` | 等你处理的件数和状态，以及问你的卡片的底 |
 | `Color.add` / `del` | `#4fc98a` / `#ff7f8c` | `#38794f` / `#b0414b` | 改动的增删；删除类的操作和出错的字用 `del` |
 
-- **人的颜色**（`Hue`）：七种颜色加灰。谁是哪一种由服务端给（`hue`，见[颜色](../domains/20261031-agents_and_employees.md#employee_hue)），应用只管每一种怎么画；Agent 本身是灰底加它的图标（`AgentLogo`）。人画成 `Face`（他的头像图片；没创建和已删除的人没有图片，是他的颜色的人像剪影），几个人排成 `Faces`，侧栏和列表的行首用 `PeopleDots`（一个人一个小方块，在干活时闪烁）。时间线上一段活用做它的人的颜色。别处不用这些颜色。
+- **人的颜色**（`Hue`）：七种颜色加灰。谁是哪一种由服务端给（`hue`，见[颜色](../domains/20261031-agents_and_employees.md#employees)），应用只管每一种怎么画；Agent 本身是灰底加它的图标（`AgentLogo`）。人画成 `Face`（他的头像图片；没创建和已删除的人没有图片，是他的颜色的人像剪影），几个人排成 `Faces`，侧栏和列表的行首用 `PeopleDots`（一个人一个小方块，在干活时闪烁）。时间线上一段活用做它的人的颜色。别处不用这些颜色。
 - **状态不用颜色分**：`Tone` 里只有要你处理的显示成 `you`，其余都是灰阶；进行中、完成、失败靠文字和时间线上的样子区分。
 - **字体**：界面用随应用带的 Funnel Sans（中文回落到系统的苹方），路径、分支、时间、数字和代码用 Geist Mono，由 `Typeface.register()` 在第一个窗口出现前注册。字号只用 `Font` 上的几档：`display` 28（页面标题、开始页的那一句）、`paneTitle` 19（表单标题）、`heading` 16（交付这样的卡片标题）、`section` 15（段落标题）、`text` 14（正文）、`strong`（正文加粗）、`note` 13、`fine` 12、`mono` 12.5。页面不用系统的语义字号（`.body`、`.callout`、`.caption`），也不写 `.system(size:)`，图标除外。
 - **圆角**（`Radius`）：输入框和卡片 `box` 14，页面 `pane` 12，输入栏 `field` 8，按钮 `control` 7，小标签 `chip` 5。画在另一个圆角形状里的东西取外层圆角减去间距（`Radius.inside`）。

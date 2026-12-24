@@ -20,7 +20,6 @@ impl Library {
     }
 
     /// `employee` by the name it goes by in `lang`.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_names
     pub(crate) fn called(&self, mut employee: Employee, lang: Lang) -> Employee {
         if employee.default_name
             && let Some(default) = self.default_of(&employee.id)

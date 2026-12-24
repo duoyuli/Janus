@@ -3,7 +3,7 @@
 - 状态：已采纳（accepted），记录于 2026-12-22。部分取代下面几份 ADR，各自其余的条目不变：
   - [ADR：管家派活只起草](20261208-steward_drafts_only.md) 第 1 条：默认仍是草稿，用户可以让一个项目的活不经草稿；
   - [ADR：管家看所有团队，推进打开的团队的任务](20261216-steward_hub.md) 第 1、2、4 条里「不能派」的团队只能看，以及防线里的「范围由用户的档位定」；
-  - [ADR：先有项目，再选一个人或几个人来做](20261222-projects.md) 第 14 条，以及第 1、16、17 条里管家的开关；
+  - [ADR：先有项目，再选一个人或几个人来做](20261223-projects_and_employees.md#projects) 第 14 条，以及第 1、16、17 条里管家的开关；
   - [ADR：管家把事转交给对话](20261215-steward_hands_off_to_chats.md) 第 1 条的「对话也只起草」和第 2 条的「对管家打开的团队」。
 - 信任边界：扩大两处。以前关掉过某个项目的人，升级后管家能在那里起草和推进；用户打开新开关的项目里，活不经用户过目就开始。
 - 相关文档：[项目和团队](../domains/20261206-steward_projects.md#teams)、[派活不用确认](../domains/20261206-steward_projects.md#auto_dispatch)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[数据升级](../architecture/20261031-data_model.md#migrations)。

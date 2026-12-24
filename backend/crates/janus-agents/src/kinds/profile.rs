@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 pub struct Profile {
     // ---- Who it is
     /// Its entry in the "Add Agent" dialog: name, look, and ways to sign in.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#providers
     pub catalog: Kind,
     /// The runtime that starts it: its npm package, or the versions Janus fixed. Its `name` is the
     /// agent's name where the person reads it.
@@ -70,7 +69,6 @@ pub struct Profile {
     // ---- Its sessions
     /// The permission mode a session starts in when its employee leaves the mode open, so goals
     /// run without stopping for approvals; empty for a kind without permission modes.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
     pub default_mode: &'static str,
     /// The settings a session starts with for a permission mode, on top of the mode the runtime
     /// is told (`session/set_config_option`): each mode and its settings.

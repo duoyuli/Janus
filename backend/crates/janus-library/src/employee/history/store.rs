@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Who saved a version of a digital employee (`employee_revisions.editor`, as JSON).
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Editor {

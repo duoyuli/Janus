@@ -8,7 +8,6 @@ use std::collections::HashMap;
 wire_enum! {
     /// The seven colors people come in, the ones the default faces stand on, and the grey of an
     /// Agent itself. How each looks, light and dark, is the app's.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_hue
     #[derive(Default)]
     pub enum Hue {
         #[default]

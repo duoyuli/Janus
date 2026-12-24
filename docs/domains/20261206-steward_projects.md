@@ -1,6 +1,6 @@
 # 管家的跟进与转交
 
-本文记录管家记下的跟进和到期提醒，以及它怎样把用户的事转交出去：在哪个项目做、由谁做，草稿的确认，派出的 Run 和开的对话，团队消息，以及它能对它们做什么。项目和「交给谁」的模型见 [ADR：先有项目，再选一个人或几个人来做](../decisions/20261222-projects.md)。安全上的限制见[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)和[管家把事转交给对话](../operations/20261206-security_steward.md#steward_chats)。
+本文记录管家记下的跟进和到期提醒，以及它怎样把用户的事转交出去：在哪个项目做、由谁做，草稿的确认，派出的 Run 和开的对话，团队消息，以及它能对它们做什么。项目和「交给谁」的模型见 [ADR：先有项目，再选一个人或几个人来做](../decisions/20261223-projects_and_employees.md#projects)。安全上的限制见[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)和[管家把事转交给对话](../operations/20261206-security_steward.md#steward_chats)。
 
 ## 导航
 

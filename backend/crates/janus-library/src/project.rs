@@ -82,7 +82,6 @@ pub struct ProjectInput {
 }
 
 /// A folder Janus makes for a new project, in the folder `into`, which is there.
-// @project-doc docs/domains/20261031-agents_and_employees.md#project_from
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase", deny_unknown_fields)]
 pub enum ProjectFrom {
@@ -453,7 +452,6 @@ mod project_tests {
 
 /// The project's shared context as a section of a prompt; nothing when the project has none.
 /// `wins` names what takes precedence when the two disagree.
-// @project-doc docs/domains/20261031-agents_and_employees.md#shared_context
 pub fn shared_context_section(shared_context: &str, wins: Wins, lang: Lang) -> String {
     let shared_context = shared_context.trim();
     if shared_context.is_empty() {

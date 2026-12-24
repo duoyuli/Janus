@@ -1,6 +1,6 @@
-"""Where a project comes from and goes to (docs/domains/20261031-agents_and_employees.md#project_from):
+"""Where a project comes from and goes to:
 a new empty folder, a repository cloned (one on this Mac, `JANUS_LOCAL_REMOTES`, so nothing leaves
-it), and deleted with everything done in it (#project_delete)."""
+it), and deleted with everything done in it."""
 
 import json
 import os

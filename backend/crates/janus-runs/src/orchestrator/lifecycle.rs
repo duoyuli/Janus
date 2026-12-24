@@ -468,7 +468,6 @@ impl Runs {
 
     /// Delete goal run `id` because its project is deleted: one at work is stopped first, and one
     /// being set up is waited for, then stopped.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#project_delete
     pub async fn discard_goal(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
         for _ in 0..DISCARD_TRIES {
             if let Some(run) = self.run(id) {

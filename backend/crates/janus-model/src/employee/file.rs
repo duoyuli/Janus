@@ -8,7 +8,6 @@ use janus_base::front_matter;
 use serde::{Deserialize, Serialize};
 
 /// What an employee file says about one digital employee.
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmployeeFile {

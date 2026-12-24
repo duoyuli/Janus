@@ -37,7 +37,6 @@ pub struct Usages {
 }
 
 impl Library {
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_usage
     pub fn employee_usages(&self, lang: Lang) -> Result<Usages> {
         let clock = self.k.clock();
         let uses = self.k.db.employee_uses(clock.now - DAYS * 24 * 60 * 60 * 1000)?;

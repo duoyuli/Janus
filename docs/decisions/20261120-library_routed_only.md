@@ -24,7 +24,7 @@
 ## 取舍
 
 - **上下文只随路由增长**：会话只多 `janus-tools` 和 `janus-skills` 两项；资源库再大，Skill 也只占一条描述。`janus-tools` 仍列出背后的全部工具，Claude Code 和 Codex 自己按需搜索 MCP 工具，不会全部放进提示词。
-- **不能再给个别数字员工收口**：每个数字员工都能调用资源库里所有服务器的工具，包括写数据、发消息这类有副作用的操作。权限由 Agent 的原生模式决定，Janus 不另加开关（见 [ADR：权限交给 Agent 原生模式](20261031-agent_native_permissions.md)）；负责人派出子任务后调用路由工具，照旧记在看板上、交付时列为风险。不想让数字员工用的服务器，从资源库删除。
+- **不能再给个别数字员工收口**：每个数字员工都能调用资源库里所有服务器的工具，包括写数据、发消息这类有副作用的操作。权限由 Agent 的原生模式决定，Janus 不另加开关（见 [ADR：权限交给 Agent 原生模式](20261223-agent_environment.md#native_permissions)）；负责人派出子任务后调用路由工具，照旧记在看板上、交付时列为风险。不想让数字员工用的服务器，从资源库删除。
 - **Janus 进程联网并使用凭据**：以前由 Agent 进程连接 HTTP、SSE 服务器、使用 header 的值；现在由 Janus 进程连接。这扩大了 Janus 的信任边界：Janus 向用户填写的地址发出请求，`Authorization` 这类值在 Janus 进程中使用。值仍只在连接时从 `secrets/library/` 读取，不进快照、事件和日志。HTTP 客户端用 `reqwest`，TLS 用 macOS 系统的证书库，遵循系统代理。
 - **少量 Skill 也走路由**：Agent 多读一次 `SKILL.md`，在原生 `/` 菜单里也不能点名单个资源库 Skill；换来规则只有一条，提示词不随 Skill 数量增长。
 - **Codex 不支持 SSE 的限制消失**：路由用 HTTP 交给 Agent，SSE 服务器对两种 Agent 都能用。

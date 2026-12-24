@@ -135,7 +135,6 @@ pub(crate) fn import_files(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
 /// sign-in the setup may have brought is not among it (`Agents::forget_login`). A settings file that
 /// cannot be read is of no use to its program either, and goes whole: it must not keep the agent on the
 /// setup it leaves.
-// @project-doc docs/domains/20261031-agents_and_employees.md#account_login
 pub(crate) fn forget_import(kind: AgentKind, home: &Path) -> Result<()> {
     let copied = &kind.profile().copied;
     let remove = |file: &Path| std::fs::remove_file(file).with_context(|| format!("删除 {} 失败", file.display()));

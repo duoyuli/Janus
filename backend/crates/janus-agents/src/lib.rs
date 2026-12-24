@@ -173,7 +173,6 @@ impl AgentPhase {
 /// `checkStartedAt`, `error` and `errorLog`), read and written only through `Agent::check`
 /// and `set_check`, so a check never reads as running without its start or as failed without its
 /// reason, and a passing check leaves no old error behind.
-// @project-doc docs/domains/20261031-agents_and_employees.md#agent_check
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AgentCheck {
     Unchecked,

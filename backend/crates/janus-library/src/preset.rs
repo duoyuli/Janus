@@ -85,7 +85,6 @@ impl Library {
     }
 
     /// Save a preset, new or changed, and tell the app.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#teams
     pub fn save_preset(&self, input: &PresetInput) -> Result<Preset> {
         let name = input.name.trim();
         if name.is_empty() {
@@ -109,7 +108,6 @@ impl Library {
     /// Delete a preset. Whatever goes to it (a project's work, one still being cloned too, what a
     /// Loop finds, a run that waits to start) goes to the same people from now on, as a team put
     /// together, in the same write: nothing names a preset that is gone. The runs it did keep its name.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#preset_delete
     pub fn delete_preset(&self, id: &str) -> Result<()> {
         let was = Who::Preset(id.to_string());
         let people = {
@@ -226,7 +224,6 @@ impl Library {
 
     /// Why `one` cannot lead a team; `None` when it can: a digital employee marked to lead, on an
     /// Agent of a kind that can (`Profile::can_lead`), or such an Agent itself.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub fn cannot_lead(&self, one: &One) -> Result<Option<String>> {
         let person = self.person(one)?;
         if one.employee().is_some() && !person.lead {

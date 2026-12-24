@@ -1,5 +1,5 @@
-//! Tidying the digital employees up (docs/domains/20261031-agents_and_employees.md#tidy): the chat
-//! that looks them over, what it suggests and what the person's decision does to work after it.
+//! Tidying the digital employees up: the chat that looks them over, what it suggests
+//! and what the person's decision does to work after it.
 
 use super::chats::tool_chat;
 use super::*;

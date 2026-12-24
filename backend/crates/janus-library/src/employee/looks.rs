@@ -30,7 +30,6 @@ impl Looks {
 
     /// The color of each of `people` seen together, given by id with whether they lead
     /// (`Hue::apart`). One deleted since goes by their id.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_hue
     pub fn together<'a>(&self, people: impl IntoIterator<Item = (&'a str, bool)>) -> HashMap<String, Hue> {
         let own = |id: &str| self.0.get(id).map_or_else(|| Hue::of_id(id), |l| l.hue);
         Hue::apart(people.into_iter().map(|(id, lead)| (id.to_string(), own(id), lead)))

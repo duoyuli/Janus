@@ -16,7 +16,6 @@ use std::collections::HashMap;
 impl Library {
     /// How each employee's subtasks went in recent runs (the ones `runs()` lists): how many finished,
     /// were done in one attempt or failed, and how long a success took. The numbers behind choosing an employee's agent and model, or rewriting its instructions.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_stats
     pub fn employee_stats(&self) -> Result<Value> {
         let mut out: HashMap<String, EmployeeStat> = HashMap::new();
         let runs = self.k.db.records(RecordKind::Goal)?;

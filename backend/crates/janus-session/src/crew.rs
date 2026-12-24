@@ -74,7 +74,6 @@ mod tests {
 
     /// Work calls a default digital employee by its name in the work's own language, and goes on
     /// so: another of someone in it is called as they are, whatever they are called by then.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_names
     #[test]
     fn a_default_keeps_the_name_it_joined_under() {
         let dir = janus_base::testkit::scratch::dir("recrew-names");

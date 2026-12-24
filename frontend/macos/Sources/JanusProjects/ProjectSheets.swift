@@ -7,7 +7,6 @@ import SwiftUI
 
 /// A new project: a folder of this Mac, a repository cloned into one, or an empty one made for it,
 /// and who its work goes to unless said otherwise.
-// @project-doc docs/domains/20261031-agents_and_employees.md#projects
 package struct NewProjectSheet: View {
     enum Source: CaseIterable { case folder, git, empty }
 

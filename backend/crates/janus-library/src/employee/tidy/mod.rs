@@ -119,7 +119,6 @@ impl Library {
     /// Check the suggestions a chat with digital employee `me` makes and keep them for the person,
     /// in place of those they had not decided on. What comes back says them in words; an error says
     /// which one is wrong and why, and keeps none.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#tidy
     pub fn suggest_tidy(
         &self,
         chat: &str,

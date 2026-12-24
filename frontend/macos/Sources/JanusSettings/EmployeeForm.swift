@@ -66,7 +66,6 @@ struct EmployeeForm: View {
     }
 
     /// Under what it is for: someone who does much the same, as the server finds, or how to put it.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#similar_duty
     @ViewBuilder private var duty: some View {
         let similar = edit.judged["similar"]
         if let line = similar["line"].string {
