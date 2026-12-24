@@ -4,6 +4,26 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.23.8
+
+- 修复：Agent 从「复制本机配置」换成别的方式（API Key、token 或登录账号）后，复制来的设置不再留着。以前可能还在用复制来的模型服务商、环境变量、模型或登录。你自己加的设置保留；保存没成功时，一切回到保存前的样子。
+- 升级后要知道：以前已经从「复制本机配置」换过方式的 Agent，不会自动清理。要清理的话，在「设置 › Agent」把它换回「复制本机配置」保存一次，再换成要用的方式；或者删掉它重新添加。
+- 修复：额度用完、审批、填表这些卡片，窗口很矮时也一直看得到按钮。以前要在卡片里往下滚才看得到。
+- 改进：额度用完时，按钮上直接写明点下去由谁接着做，例如「换成 Codex 工作号 接着做」或「还用 Codex 接着做」。待处理里的按钮也是同一句。
+- 修复：Claude Code 当负责人、交付之后你再让它做事时，如果它没等协作者做完就先停下，Janus 会等结果出来，让它看过再交付。以前会把「还在等结果」这类话当成交付报告。它的程序中途退出，或者 Janus 重启，也一样会接着做完。
+- 修复：项目要求 OpenCode 每次用工具都先问你时，它交结果、提问这些 Janus 自己的操作不再问你。其他工具照旧先问。
+- 修复：OpenCode 的值班多用几次 Janus 自己的工具，不再误报原地打转。
+- 修复：界面用英文时，添加和编辑 Agent 的页面里不再夹着几处中文说明。
+
+- Fixed: when an agent moves from Copy Local Settings to another way of signing in (an API key, a token or an account), the copied settings no longer stay behind. It could go on using the copied model provider, environment variables, model or sign-in. Settings you added yourself are kept, and if saving fails, everything goes back to how it was.
+- To know after upgrading: agents that already moved away from Copy Local Settings are not cleaned up automatically. To clean one up, switch it back to Copy Local Settings in Settings › Agents, save, then switch to the way you want; or delete the agent and add it again.
+- Fixed: the cards for running out of quota, approvals and forms keep their buttons in view even in a very low window. You used to have to scroll down inside the card to reach them.
+- Improved: when an agent runs out of quota, the button says who goes on if you click it, such as "Switch to Codex Work and Go On" or "Stay with Codex and Go On". The button in the inbox says the same.
+- Fixed: with Claude Code as the lead, when you ask for more after a delivery and it stops before its collaborators are done, Janus now waits for the results and has it read them before delivering. Words like "still waiting for the result" used to be taken for the delivery report. The work also goes on to the end if the lead's program exits or Janus restarts midway.
+- Fixed: in a project that has OpenCode ask before every tool, it no longer asks you about Janus's own steps, such as handing in a result or asking a question. Every other tool still asks first.
+- Fixed: a Loop on OpenCode that uses Janus's own tools a few times is no longer wrongly reported as going in circles.
+- Fixed: with the interface in English, a few descriptions on the pages for adding and editing an agent no longer show in Chinese.
+
 ## 2026.12.23.7
 
 - 新功能：可以在 Janus 里登录 Claude 和 Grok 账号了。在「设置 › Agent」添加时选「Claude 账号」或「Grok 账号」，创建后在浏览器里登录，不用再打开终端。登录只给这个 Agent 用，不影响你平时用的 Claude Code 和 Grok；添加两个同类的 Agent，可以各用各的账号。
@@ -176,25 +196,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - To know after upgrading: running commands, using the library and telling you about other tasks no longer have switches for the Steward, and neither does code mode; any you had turned off are on. If WeChat is connected, what other tasks ask or report, such as questions and failures, also goes through WeChat's servers.
 - Data upgrade: the data version goes to 142, with a backup made before upgrading as usual. Each team becomes a project and a team preset, and several teams on one folder become one project; chats started in a folder go to that folder's project. Tasks, chats, Loops and memory are all kept, and tasks you had accepted show as delivered. Subtasks held up because an independent verification did not pass go on, and what it said becomes unresolved issues.
 
-## 2026.12.22
-
-- 改进：团队任务里的页面（Artifact）改由负责人发布。协作者不再带发布页面的工具，它把 HTML 写进工作目录，由负责人发布；你在页面上写的评论和提交的表单交给负责人，由它安排修改。协作者以前发布的页面照常能打开，之后的评论也交给负责人。
-- 改进：Agent 的四个 Artifact 工具合成两个：`publish_artifact` 发布新页面，也能只改已发布页面里的几处；`read_artifact` 读一个页面，不写是哪个时列出全部。对话、值班和负责人每次开会话时读到的工具说明少了约七分之一。
-- 改进：团队交付时除了发布的页面还有子任务或改动的文件，交付卡片会同时显示负责人的结论和页面；只交付一份报告时仍用报告代替结论。
-- 修复：Agent 改已发布的页面时修改没有传进来，以前会悄悄发布一个和上一版一样的新版本；现在不发布，并告诉 Agent 原因。
-- 修复：负责人编排子任务时写了 Janus 不认识的字段，以前会被悄悄忽略，依赖因此可能丢掉，子任务提前开始。现在整份编排不通过，并告诉负责人哪个子任务的哪个字段不认识、有哪些字段可用；编排通过后，返回里写明每个子任务由谁做、依赖哪些子任务。
-- 数据升级：数据版本升到 130，以前「列出 Artifact」的调用记录改用新的工具名，会话里的统计不变。
-
-- Improved: in a team's task, pages (Artifacts) are now published by the lead. Collaborators no longer have the tools for it: they write the HTML into the working directory and the lead publishes it. Comments and forms you send from a page go to the lead, who arranges the changes. Pages a collaborator published before still open, and new comments on them go to the lead too.
-- Improved: the agents' four Artifact tools are now two. `publish_artifact` publishes a new page and can also change just a few passages of a published one; `read_artifact` reads a page, or lists them all when none is named. The tool descriptions that chats, Loops and leads read at the start of a session are about a seventh shorter.
-- Improved: when a team delivers subtasks or changed files along with a published page, the delivery card shows both the lead's conclusion and the page; a round that delivers only a report still shows the report in place of the conclusion.
-- Fixed: when an agent changed a published page but its change didn't come through, a new version identical to the last was published without a word. It is no longer published, and the agent is told why.
-- Fixed: when a lead planned subtasks with a field Janus doesn't know, the field was silently ignored, so a dependency could be lost and a subtask start too early. The whole plan is now refused, and the lead is told which field of which subtask is unknown and which fields there are. When a plan is accepted, the answer says who does each subtask and which subtasks it depends on.
-- Data upgrade: the data version goes to 130; recorded calls that listed Artifacts take the new tool's name, and the counts in a session stay the same.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.20.3 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.22 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。对话和任务都能自己起名字。
@@ -209,7 +213,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.20.3 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.22 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
 - **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it. Chats and tasks can be renamed.
