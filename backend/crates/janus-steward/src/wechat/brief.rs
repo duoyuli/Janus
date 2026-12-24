@@ -76,7 +76,8 @@ impl Steward {
     }
 
     /// Send what waits to go (the brief, the runs' notes), if the person's latest WeChat message
-    /// is within 24 hours.
+    /// is within 24 hours. At once, not after a few minutes in case they see it in the app: a
+    /// request holds an agent up, and one settled meanwhile is left out as it is sent.
     // @project-doc docs/domains/20261206-steward_wechat.md#wechat_outbox
     pub(crate) fn queue_wechat_waiting(&self) -> Result<()> {
         let receiving = self.state.wechat.receiving.lock().unwrap();
@@ -97,7 +98,8 @@ impl Steward {
     /// the person's messages that waited for their answer are answered, all in the context of
     /// their latest message while it is within 24 hours. Their words are answered; pictures not
     /// yet fetched when Janus stopped are not (where to fetch them was only in memory). Past the
-    /// 24 hours, neither goes (`interrupted`).
+    /// 24 hours, neither goes (`interrupted`). An answer cut off while it was being sent goes again
+    /// whole, so parts of it may come twice: better that than an answer the person never gets.
     pub(crate) fn resume_wechat(&self) -> Result<()> {
         self.queue_wechat_waiting()?;
         let receiving = self.state.wechat.receiving.lock().unwrap();

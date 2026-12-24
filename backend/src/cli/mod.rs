@@ -573,6 +573,8 @@ impl Janus {
         Ok((pretty(&shown.unwrap_or(Value::Null)), 0))
     }
 
+    /// The steward's model. Not `autoDispatch`, which the same request takes: what it risks is
+    /// said only where the app asks the person to confirm it.
     async fn set_steward(
         &self,
         line: &Line,

@@ -138,6 +138,8 @@ async function run(start) {
     baseUrl,
     reasoning: thinks.reasoning,
     ...(thinks.thinkingLevelMap ? { thinkingLevelMap: thinks.thinkingLevelMap } : {}),
+    // Said of every model, on purpose with no setting: one that takes no pictures answers with an
+    // error the person reads in the conversation.
     input: ["text", "image"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: windowOf(start.model, baseUrl, catalog()),

@@ -344,7 +344,8 @@ impl Steward {
                 }],
                 "organizeMinutes": s.organize_minutes,
                 "revisitAt": s.revisit_at.text(),
-                // What it does without asking, which the person reads before they consent.
+                // What it does without asking, which the person reads before they consent. Something
+                // new that widens what it may do is said here, rather than put behind a switch.
                 "actsNote": tr!(
                     l,
                     "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。",

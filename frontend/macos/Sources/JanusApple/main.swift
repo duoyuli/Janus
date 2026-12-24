@@ -8,6 +8,8 @@ import ScriptingBridge
 // runs it from Janus.app, so macOS asks the person on Janus's behalf and with Janus's words
 // (Info.plist). It reads only once macOS allowed it, through Apple's own interfaces (EventKit for
 // Calendar and Reminders, Apple Events to Notes), never their files, and it changes nothing.
+// Calendar and Reminders do not go by Apple Events too: those do not expand repeating events, are
+// slow for reminders, and macOS would ask to "control" the app.
 //
 //   janus-apple <calendar|reminders|notes> allow     ask macOS (it asks the person once)
 //   janus-apple calendar read <from-ms> <to-ms>      events between the two

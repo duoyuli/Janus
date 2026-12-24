@@ -991,7 +991,9 @@ impl Steward {
     /// Remove everything the steward keeps: settings, key, sources, items, the wiki (its files
     /// and history), follow-ups, plans to tidy folders, messages and log, and the WeChat
     /// connection (disconnected first). What a plan moved stays where it is. Its sidecar stays
-    /// installed (it is cache).
+    /// installed (it is cache). Not touched: `logs/steward.log`, and the backups made before an
+    /// upgrade (`janus-migrations`), whole copies of the database that still hold all of it until
+    /// newer ones push them out.
     pub fn forget_steward(&self) -> Result<Value> {
         {
             // All of it under `acting`, the consent withdrawn first: from then on no tool writes

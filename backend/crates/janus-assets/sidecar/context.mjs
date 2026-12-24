@@ -42,7 +42,8 @@ const THINKING_BUDGETS = { off: 0, minimal: 1024, low: 2048, medium: 8192, high:
  * answer with no `<think>` around it, where nothing can tell it apart; asked for thinking, the
  * server hands it back as thinking, which is not the answer (`textOf`). A bare `reasoning: false`
  * in a gateway's list of models is not taken as its word: one said so of a local Qwen that
- * reasons.
+ * reasons. Answers from before that hold such reasoning teach the model to go on writing it: they
+ * are replayed as the conversation's history, so clear the conversation before looking further.
  */
 const UNKNOWN = { reasoning: true, thinkingLevelMap: { minimal: null } };
 

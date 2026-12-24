@@ -254,7 +254,8 @@ impl Steward {
     }
 
     /// Start `d`, kept as going, as run or chat `run`, and log it under message `by`. One that
-    /// fails to start waits for the person's go.
+    /// fails to start waits for the person's go and is not tried again: mostly no agent can be used
+    /// or the folder is gone, which another try would not change.
     fn start_claimed(self: &Arc<Self>, d: &Dispatch, run: &str, by: Option<String>) -> Result<()> {
         let said = match d.asked.said() {
             Some(m) => self.k.db.message(&m.id)?,

@@ -15,7 +15,7 @@
 - **没有同意就不收。** 每种收集开始前都核对（[`sources/mod.rs`](../../backend/crates/janus-steward/src/sources/mod.rs)）。归纳之前、用户点「现在收一遍」时，全部收一次。
 - **一个信息源同一时间只有一次收集。** 本机信息源改设置也排在同一把锁后面，所以刚关掉的目录不会被正在进行的收集写回来。
 - **会话只取用户说的话。** Agent 的回答、工具输出和系统包装都不收。Janus 自己的对话和任务从 Janus 的记录读，不读 Agent 的会话文件，那里是 Janus 写给 Agent 的说明。
-- 每个条目记着来自信息源的哪一处（[`Place`](../../backend/crates/janus-steward/src/store/mod.rs)），不再读的目录按它删；删除信息源时，条目、跳过的记录、收拾方案和登录一起删。
+- 每个条目记着来自信息源的哪一处（[`Place`](../../backend/crates/janus-steward/src/store/mod.rs)），不再读的目录按它删；删除信息源时，条目、跳过的记录、收拾方案和登录一起删。Wiki 引用过的条目例外：引用另存了原话和一份正文，条目删掉或到期后还在，删除管家的全部数据时才清掉（[`Citation`](../../backend/crates/janus-steward/src/store/wiki.rs)）。
 - 会话、系统通知和每个本机应用只能各有一个信息源，两个会把同一件事收两遍。
 
 <a id="notifications"></a>
