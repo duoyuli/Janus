@@ -14,7 +14,7 @@
 <a id="checklist"></a>
 ## 规则与教训的对应
 
-`AGENTS.md`「合并前检查」和「约定」各条的来由见下面两张表。表里没有出现的教训（L-15、L-18 至 L-21、L-24 至 L-27、L-31 至 L-33、L-36 至 L-38、L-44、L-50 至 L-53、L-56、L-57、L-59 至 L-62、L-66 至 L-68、L-72、L-73）不对应某一条规则或约定，是做事过程和设计上的教训。
+`AGENTS.md`「合并前检查」和「约定」各条的来由见前两张表，写在别处的约定见第三张。表里没有出现的教训（L-15、L-20、L-21、L-25、L-27、L-31 至 L-33、L-36、L-38、L-44、L-51 至 L-53、L-56、L-57、L-59、L-60、L-62、L-67、L-68、L-72、L-73）不对应某一条规则或约定，是做事过程和设计上的教训。
 
 `AGENTS.md`「合并前检查」各条的来由：
 
@@ -48,12 +48,15 @@
 | 指令只有一份 | [L-14](#l14)、[L-71](#l71) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [维护者的本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
 | 开发和生产分开 | [L-55](#l55) | [和服务的关系](docs/architecture/20261031-frontend.md#server_process) |
-| 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261206-macos_ui_conventions.md#settings) |
 
-只由[架构测试](docs/architecture/20261116-modules.md#enforced_rules)守住、不写进 `AGENTS.md` 的约定的来由：
+不写进 `AGENTS.md`、由文档或[架构测试](docs/architecture/20261116-modules.md#enforced_rules)守住的约定的来由：
 
 | 约定 | 来由 | 具体做法 |
 | --- | --- | --- |
+| 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261206-macos_ui_conventions.md#settings) |
+| 新能力靠现有角色接力，加工具前先问有没有必要 | [L-37](#l37) | [每一块管什么](docs/domains/20261224-product_principles.md#roles) |
+| 只把用户才能定的事交给用户，操作看得到结果 | [L-18](#l18)、[L-19](#l19)、[L-24](#l24)、[L-26](#l26)、[L-50](#l50) | [什么交给用户](docs/domains/20261224-product_principles.md#user_decisions) |
+| 少一些结构，不给自主的 Agent 设上限 | [L-61](#l61)、[L-66](#l66) | [少一些结构，多让模型发挥](docs/domains/20261224-product_principles.md#less_structure) |
 | 依赖不用 `=` 钉死版本，有新版本就升 | [L-69](#l69) | [依赖更新](docs/operations/20261101-ci_release.md#dependency_updates)、`dependencies_are_not_pinned_to_one_version` |
 
 <a id="lessons"></a>
