@@ -30,9 +30,9 @@ Janus 是本地优先的多 Agent 协作工作空间：经 ACP（Agent Client Pr
 ## 分类
 
 - [架构](architecture/index.md)：组件和数据流总览、分包、存储、运行组件、macOS 应用。阅读时机：改模块边界、启动、存储的数据、数据目录、运行组件，或 `frontend/` 的结构和界面。
-- [领域](domains/index.md)：任务、对话、值班、项目记忆、数字员工和项目、资源库、Artifact、管家的规则。阅读时机：改这些功能的行为、状态或权限。
+- [领域](domains/index.md)：产品原则，任务、对话、值班、项目记忆、数字员工和项目、资源库、Artifact、管家的规则。阅读时机：加功能，改这些功能的行为、状态或权限。
 - [接口](interfaces/index.md)：HTTP API、事件、ACP、用量、配置项和 `janus` 命令。阅读时机：加改路由、事件、ACP 行为、环境变量或命令，或新增一种 Agent。
-- [运维](operations/index.md)：安装和排查、发布、测试、安全边界。阅读时机：安装或升级，发布版本，跑或写测试，评估凭据、网络和隔离的风险。
+- [运维](operations/index.md)：安装和排查、发布、测试、威胁模型和安全边界。阅读时机：安装或升级，发布版本，跑或写测试，评估凭据、网络和隔离的风险。
 - [决策](decisions/index.md)：仍然有效的大权衡和放弃过的做法。阅读时机：想改变一种已有的做法，或想知道为什么不那样做。
 
 第一次来：先读[词汇表](domains/20261213-glossary.md)，再读[架构总览](architecture/index.md#components)和[任务怎样运行](domains/20261223-runs.md)。
