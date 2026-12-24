@@ -423,6 +423,36 @@ fn keys_leave_every_agents_environment() {
     assert!(has_key(&report.backup.unwrap()), "the backup before the upgrade has it, as the security document says");
 }
 
+/// Writing the database anew is owed until it was done: when something reads the old log just then,
+/// or Janus stops before it, the next start does it.
+#[test]
+fn old_keys_are_written_over_at_a_later_start_when_they_could_not_be() {
+    let path = temp_path("env-keys-owed");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 151);
+    let a = json!({ "id": "a", "kind": "codex", "env": { "GW_KEY": "typed-in-key" } }).to_string();
+    conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', 'a', ?1, 0)", params![a]).unwrap();
+    drop(conn);
+    let has_key = || {
+        let files = std::fs::read_dir(path.parent().unwrap()).unwrap().flatten().map(|e| e.path());
+        files
+            .filter(|p| p.is_file())
+            .any(|f| std::fs::read(f).unwrap_or_default().windows(b"typed-in-key".len()).any(|w| w == b"typed-in-key"))
+    };
+    let owed = Layout::new(home_of(&path)).rewrite_owed();
+    // A reader keeps the log from being emptied.
+    let reader = Connection::open(&path).unwrap();
+    reader.execute_batch("BEGIN; SELECT count(*) FROM configs;").unwrap();
+    let (db, _) = open_db(&path).unwrap();
+    assert!(config(&db.conn(), "agent", "a")["env"]["GW_KEY"].is_null(), "the upgrade itself went through");
+    assert!(has_key() && owed.is_file());
+    drop(reader);
+    drop(db);
+    let (_db, again) = open_db(&path).unwrap();
+    assert!(again.applied.is_empty() && !has_key() && !owed.exists());
+}
+
 /// Version 152 stopped halfway keeps every value: the secrets file is written before the database
 /// changes, and when a later agent cannot be done nothing in the database has. Done again it ends the
 /// same, and again after that it changes nothing. A dry run touches no file.

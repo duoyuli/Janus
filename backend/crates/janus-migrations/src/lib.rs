@@ -1128,6 +1128,7 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
     }
     let mut report = Report { from, to, backup: None, applied: vec![] };
     if from == to {
+        write_anew_if_owed(conn, layout);
         return Ok(report);
     }
     if !fresh && let Some(layout) = layout {
@@ -1141,21 +1142,38 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
             changed += apply(&tx, step, &given).with_context(|| format!("数据升级 {}「{}」失败", m.version, m.name))?;
         }
         tx.pragma_update(None, "user_version", m.version)?;
+        if m.version == KEYS_LEAVE
+            && changed > 0
+            && let Some(layout) = layout
+        {
+            // Before the commit: stopped right after it, Janus still knows.
+            std::fs::write(layout.rewrite_owed(), "")?;
+        }
         tx.commit()?;
         report.applied.push((m.version, m.name, changed));
-        if m.version == KEYS_LEAVE && changed > 0 {
-            janus_base::config::logged(leave_nothing_deleted(conn), "writing the database anew without its old values");
-        }
     }
+    write_anew_if_owed(conn, layout);
     Ok(report)
 }
 
-/// Write the database anew: SQLite leaves what was changed or deleted in its file, and in its log
-/// (WAL), until the space is used again. The data is committed already, so a disk too full for this
-/// stops nothing.
+/// Write the database anew when an upgrade took values out of it that are to be nowhere
+/// (`Layout::rewrite_owed`). The data is committed already, so a disk too full for this stops
+/// nothing: the next start tries again.
+fn write_anew_if_owed(conn: &Connection, layout: Option<&Layout>) {
+    let Some(owed) = layout.map(Layout::rewrite_owed).filter(|p| p.exists()) else { return };
+    let done = leave_nothing_deleted(conn).and_then(|()| Ok(std::fs::remove_file(&owed)?));
+    janus_base::config::logged(done, "writing the database anew without its old values");
+}
+
+/// SQLite leaves what was changed or deleted in its file, and in its log (WAL), until the space is
+/// used again: both are written anew.
 fn leave_nothing_deleted(conn: &Connection) -> Result<()> {
     conn.execute_batch("VACUUM")?;
-    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    // Something else reading the log keeps it from being emptied, which is no error to SQLite.
+    let busy: bool = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))?;
+    if busy {
+        bail!("something else has the database open");
+    }
     Ok(())
 }
 

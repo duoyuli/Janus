@@ -73,6 +73,11 @@ impl Layout {
         self.data().join("janus.db")
     }
 
+    /// There while the database is still to be written anew, without the values an upgrade took out.
+    pub fn rewrite_owed(&self) -> PathBuf {
+        self.data().join("rewrite-owed")
+    }
+
     /// Emptied when Janus starts: nothing runs yet that could be using it.
     pub fn tmp(&self) -> PathBuf {
         self.home.join("tmp")
