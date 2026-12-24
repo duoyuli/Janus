@@ -90,9 +90,9 @@ class Machine:
 
     def push(self, step, entries):
         """Make `step`'s folder in the machine: `repo`, the checkout as it stands (what Git tracks
-        or would), and each of `entries`, {path in the folder: path here}."""
+        or would, without the documents), and each of `entries`, {path in the folder: path here}."""
         with tempfile.TemporaryDirectory(prefix="janus-e2e-push-") as tmp:
-            files = subprocess.run(["git", "ls-files", "-coz", "--exclude-standard"], cwd=ROOT,
+            files = subprocess.run(["git", "ls-files", "-coz", "--exclude-standard", "--", ".", ":!docs"], cwd=ROOT,
                                    capture_output=True, check=True).stdout.split(b"\0")
             listed = os.path.join(tmp, "files")
             with open(listed, "wb") as f:
