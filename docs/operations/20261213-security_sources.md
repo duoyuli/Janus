@@ -4,7 +4,7 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 
 共同的规则：
 
-- 地址写在代码里，接口不能指定别的；用户填的只有要克隆的仓库、资源库和模型服务的地址。
+- 地址写在代码里，接口不能指定别的；用户填的只有要克隆的仓库、[Wiki 同步](20261206-security_steward.md#steward_wiki_remote)的仓库、资源库、模型服务，和自己加给管家的 [MCP 连接器](20261206-security_steward.md#steward_connectors)的地址。
 - 不运行包和官方的安装脚本：它们会改用户的 shell 配置和目录。
 - 校验值和文件来自同一方时，只能发现传输损坏和被替换的文件，发现不了发布方本身的问题。**明确接受**。
 
@@ -17,6 +17,7 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 | Pi | npm，版本锁定在代码里 | npm 自己的 | 随 Janus |
 | Grok | npm 包里压缩的程序 | `codesign`，xAI 的团队（[`XAI_TEAM`](../../backend/crates/janus-agents/src/kinds/grok.rs)） | 自动 |
 | Antigravity | Google 的发布服务器 | SHA-512（[`release.rs`](../../backend/crates/janus-agents/src/runtimes/release.rs)） | 自动 |
+| 管家的 sidecar（pi SDK） | npm，每个包的版本锁定在 [`package-lock.json`](../../backend/crates/janus-assets/sidecar/package-lock.json) | npm 按锁定文件里的哈希 | 随 Janus |
 
 - **自动更新不问用户**：发现新版本就装上并切换。**明确接受**：信任边界和用户手动 `npm install` 最新版相同，被篡改的新版本会直接装上。各 Agent 自带的更新都关掉，只由 Janus 换版本。
 - 安装在 Janus 自己的环境里跑（`PATH`、npm 配置、代理），不是 Agent 的隔离环境。
