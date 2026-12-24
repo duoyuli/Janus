@@ -370,6 +370,18 @@ impl Agents {
         if resume { self.resume_auto_updates(kind) } else { self.install_runtime(kind, version) }
     }
 
+    /// Start installing the current version again in the background, for one whose files are broken:
+    /// the newly downloaded copy takes the place of the one there. A pin stays.
+    pub fn start_runtime_reinstall(self: &Arc<Self>, kind: AgentKind) -> Result<()> {
+        let job = JobGuard::begin(self.clone(), kind, JobAction::Reinstall)?;
+        std::thread::spawn(move || {
+            let current = job.app().runtime_version(kind).context("还没有安装，没有可以重装的版本");
+            let r = current.and_then(|v| job.app().install_runtime(kind, Some(&v)));
+            job.finish(r.as_ref().map(|v| format!("已重新安装 {v}")));
+        });
+        Ok(())
+    }
+
     /// Make the newest version current again after the person resumes automatic updates, downloading
     /// it only if it is not on disk (so an offline resume still works when it is); offline with no
     /// known newest, the latest installed version is used.
@@ -1145,6 +1157,44 @@ mod tests {
         assert_eq!(runs(&app), "new");
     }
 
+    /// The runtime `id` as `GET /api/runtimes` gives it.
+    fn dressed(app: &Agents, id: &str) -> Value {
+        let all = serde_json::to_value(view::dress(app.runtimes(), now_ms(), janus_base::lang::Lang::Zh)).unwrap();
+        all.as_array().unwrap().iter().find(|a| a["id"] == id).unwrap().clone()
+    }
+
+    /// 「重新安装」 is the current version's, a fixed runtime's too: refused while a session runs
+    /// from it, and failing or not, one the person pinned stays pinned and the retry is the same.
+    #[test]
+    fn the_current_version_is_installed_again_pinned_or_fixed() {
+        let dir = janus_base::testkit::scratch::dir("runtime-reinstall-current");
+        let app = crate::testkit::agents(&dir);
+        app.use_runtime_version(Claude, "9.9.9").unwrap();
+        for kind in [Claude, Pi] {
+            let again = || {
+                app.start_runtime_reinstall(kind).unwrap();
+                app.runtime_state.wait_idle(kind);
+                dressed(&app, kind.as_str())
+            };
+            let before = app.runtime_version(kind);
+            let (_, session) = app.runtime_entry(kind).unwrap();
+            let shown = again();
+            assert_eq!(shown["job"]["action"], "reinstall");
+            assert!(shown["line"]["problem"]["title"].as_str().unwrap().contains("还有会话在用"), "{shown}");
+            assert_eq!(
+                (&shown["line"]["state"], &shown["line"]["retry"]),
+                (&json!("installFailed"), &json!("reinstall"))
+            );
+            drop(session);
+            // The test app runs `python3` as Node: refused where the download would start.
+            assert_eq!(again()["line"]["problem"]["title"], "Node 版本太旧了");
+            assert_eq!((app.runtime_version(kind), app.runtime_pinned(kind)), (before, kind == Claude));
+        }
+        let fixed = Pi.profile().runtime.fixed().unwrap().version;
+        app.install_runtime_with(Pi, Some(fixed), |to, _| write_version(to, Pi, fixed, "new")).unwrap();
+        assert_eq!(std::fs::read_to_string(app.runtime_entry(Pi).unwrap().0).unwrap(), "new");
+    }
+
     /// Checking an Agent installs its runtime again when what a session runs is gone from it: the
     /// same version, still pinned when the person pinned it. One that is whole is left alone.
     #[test]
@@ -1266,17 +1316,10 @@ mod tests {
         let app = crate::testkit::agents(&dir);
         // The test app runs `python3` as the runtime, and its version check refuses it.
         app.start_runtime_install(Claude, Some("10.0.0".into())).unwrap();
-        let mut job = Value::Null;
-        for _ in 0..200 {
-            job = listed(&app, "claude")["job"].clone();
-            if job["state"] != "running" {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        app.runtime_state.wait_idle(Claude);
+        let claude = dressed(&app, "claude");
+        let job = &claude["job"];
         assert_eq!(job["state"], "error");
-        let line = serde_json::to_value(view::dress(app.runtimes(), now_ms(), janus_base::lang::Lang::Zh)).unwrap();
-        let claude = line.as_array().unwrap().iter().find(|a| a["id"] == "claude").unwrap();
         assert_eq!(claude["line"]["problem"]["title"], "Node 版本太旧了", "Janus's own Node check, taken as it is");
         let detail = job["detail"].as_str().unwrap();
         for bad in ["npm", "@agentclientprotocol", "node_modules"] {

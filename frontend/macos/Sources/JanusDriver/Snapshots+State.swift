@@ -292,7 +292,11 @@ extension Snapshots {
                  "state": JSON(RuntimeText.state(a, seen: agents.autoUpdateSeen)?.rawValue ?? a["line"]["state"].str),
                  "menuShown": JSON(!a["line"]["menu"].array.isEmpty),
                  "menu": JSON.array(a["line"]["menu"].array.map { item -> JSON in
-                     AgentsStore.RuntimeAction(rawValue: item["action"].str) == .use ? JSON("switch:\(item["version"].str)") : JSON("resume:\(a["latest"].str)")
+                     switch AgentsStore.RuntimeAction(rawValue: item["action"].str) {
+                     case .use: JSON("switch:\(item["version"].str)")
+                     case .reinstall: JSON("reinstall:\(item["version"].str)")
+                     case .install, nil: JSON("resume:\(a["latest"].str)")
+                     }
                  }),
                  "reason": a["job"]["detail"], "recent": a["line"]["notes"]]
             }),

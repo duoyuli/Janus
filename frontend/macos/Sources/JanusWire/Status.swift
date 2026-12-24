@@ -157,7 +157,7 @@ package enum RuntimeJob {
     }
 
     package enum Action: String, CaseIterable {
-        case install, auto
+        case install, reinstall, auto
 
         package static func of(_ job: JSON) -> Action? { Action(rawValue: job["action"].str) }
     }

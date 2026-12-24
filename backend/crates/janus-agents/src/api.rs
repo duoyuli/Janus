@@ -77,6 +77,8 @@ wire_enum! {
         /// automatic updates: the pin goes, and the newest version installed is switched to
         /// without downloading it again.
         Install = "install",
+        /// Download the current version again in place of the copy on disk, pinned or not.
+        Reinstall = "reinstall",
         /// Switch to an installed version and pin it: automatic updates leave it alone.
         Use = "use",
     }
@@ -136,8 +138,8 @@ async fn runtimes(State(agents): State<Arc<Agents>>, Wording(lang): Wording) -> 
     reply(runtimes_in(&agents, lang))
 }
 
-/// `install` (body: optional `version`) or `use` an installed `version`. Installs run in the
-/// background; the app follows `GET /api/runtimes`. `use` pins the version; `install` on a pinned
+/// `install` (body: optional `version`), `reinstall` the current one or `use` an installed
+/// `version`. Installs run in the background; the app follows `GET /api/runtimes`. `use` pins the version; `install` on a pinned
 /// runtime resumes automatic updates.
 async fn runtime_action(
     State(agents): State<Arc<Agents>>,
@@ -150,6 +152,7 @@ async fn runtime_action(
     let version = body.and_then(|Body(b)| b.version).filter(|v| !v.is_empty());
     match action {
         RuntimeAction::Install => agents.start_runtime_install(kind, version),
+        RuntimeAction::Reinstall => agents.start_runtime_reinstall(kind),
         RuntimeAction::Use => agents.use_runtime_version(kind, version.as_deref().unwrap_or("")),
     }?;
     reply(runtimes_in(&agents, lang))

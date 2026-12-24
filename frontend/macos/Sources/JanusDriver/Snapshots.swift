@@ -34,6 +34,7 @@ import SwiftUI
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | press-sheet escape (into the open sheet, as its Cancel or Close takes it) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
 ///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
+///     runtime-menu <id> install|use|reinstall (the first such entry of that runtime's 「版本」 menu)
 ///     agent-login <id> | agent-login-cancel <id> (「登录 …」 and 「取消登录」 of that agent's card)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens its newest version in the browser; the card of that version when given)
@@ -459,6 +460,11 @@ package final class Snapshots {
         case "guide": store.replayGuide()
         case "guide-close": store.closeGuide()
         case "guide-language": if let l = AppLanguage(rawValue: arg) { await store.chooseLanguage(l) }
+        // The entry of a runtime's version menu that does this, as clicking it: `runtime-menu claude reinstall`.
+        case "runtime-menu":
+            let args = arg.split(separator: " ").map(String.init)
+            let menu = store.runtimes["runtimes"].array.first { $0["id"].str == args.first }?["line"]["menu"].array ?? []
+            if let id = args.first, let item = menu.first(where: { $0["action"].str == args.last }) { await agents.chooseVersion(item, of: id) }
         case "agent-login": await agents.login(arg)
         case "agent-login-cancel": await agents.cancelLogin(arg)
         // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).

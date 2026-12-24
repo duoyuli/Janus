@@ -99,9 +99,15 @@ package final class AgentsStore {
     }
 
     /// What `/api/runtimes/{id}/{action}` does with a runtime: install (the newest, or a named
-    /// version; on a pinned runtime this resumes automatic updates) or switch to an installed one
-    /// and pin it.
-    package enum RuntimeAction: String { case install, use }
+    /// version; on a pinned runtime this resumes automatic updates), download the current version
+    /// again, or switch to an installed one and pin it.
+    package enum RuntimeAction: String { case install, reinstall, use }
+
+    /// Entry `item` of runtime `id`'s version menu, chosen.
+    package func chooseVersion(_ item: JSON, of id: String) async {
+        guard let action = RuntimeAction(rawValue: item["action"].str) else { return }
+        await runtimeAction(id, action, version: item["version"].string)
+    }
 
     func runtimeAction(_ id: String, _ action: RuntimeAction, version: String? = nil) async {
         do { root.runtimes = try await api.post("/api/runtimes/\(API.q(id))/\(action.rawValue)", version.map { ["version": JSON($0)] } ?? [:]) } catch { root.fail(error); return }

@@ -24,7 +24,7 @@ CHECK_AFTER = 15
 
 @scenario("runtime-updates", own=True, budget=40)
 def runtime_updates(ctx, c):
-    """运行组件自动升级：服务启动后自己发现并安装新版本，旧版本保留；设置页开着时自己刷新；切回旧版本即固定，重启服务后仍固定；恢复自动更新回到最新；重装同一个版本换上新下载的一份"""
+    """运行组件自动升级：服务启动后自己发现并安装新版本，旧版本保留；设置页开着时自己刷新；切回旧版本即固定，重启服务后仍固定；恢复自动更新回到最新；菜单里「重新安装」当前版本换上新下载的一份"""
     reg = Registry()
     reg.latest[CLAUDE] = NEW
     # The server's check gets no answer about claude until the page shows the version before it.
@@ -89,9 +89,10 @@ def runtime_updates(ctx, c):
             st = ctx.app.do()
             claude_row = next(x for x in st["runtimes"] if x["id"] == "claude")
             c(claude_row["state"] == "autoUpdated", f"应用：刚自动更新完显示「已自动更新」（{claude_row['state']}）")
-            c(claude_row["menu"] == [f"switch:{STAND_IN_VERSION}"], f"应用：菜单里是切回 {STAND_IN_VERSION}（{claude_row['menu']}）")
+            c(claude_row["menu"] == [f"switch:{STAND_IN_VERSION}", f"reinstall:{NEW}"],
+              f"应用：菜单里是切回 {STAND_IN_VERSION} 和重新安装 {NEW}（{claude_row['menu']}）")
             codex_row = next(x for x in st["runtimes"] if x["id"] == "codex")
-            c(codex_row["menuShown"] is False, "应用：只有一个已装版本的运行组件没有切回入口")
+            c(codex_row["menu"] == [f"reinstall:{STAND_IN_VERSION}"], f"应用：只装过一个版本的，菜单里只有重新安装（{codex_row['menu']}）")
             ctx.app.do("shot runtime-line")
             c(drawn(ctx.app.picture("runtime-line")), "应用：设置 › Agent 的运行组件一行画出来了（runtime-line.png）")
             # The reminder that used to sit in the sidebar is gone with the automatic update.
@@ -117,7 +118,7 @@ def runtime_updates(ctx, c):
             claude_row = next(x for x in st["runtimes"] if x["id"] == "claude")
             c(claude_row["state"] == "idle" and claude_row["menuShown"] is True,
               f"应用：固定后没有状态词，菜单里可以恢复自动更新（{claude_row['state']}/{claude_row['menu']}）")
-            c(claude_row["menu"] == [f"resume:{NEW}", f"switch:{NEW}"],
+            c(claude_row["menu"] == [f"resume:{NEW}", f"switch:{NEW}", f"reinstall:{STAND_IN_VERSION}"],
               f"应用：固定时菜单首项是恢复自动更新（{claude_row['menu']}）")
             ctx.app.do("shot runtime-pinned")
             c(drawn(ctx.app.picture("runtime-pinned")), "应用：固定状态画出来了（runtime-pinned.png）")
@@ -159,17 +160,24 @@ def runtime_updates(ctx, c):
             c(next(x for x in st["runtimes"] if x["id"] == "claude")["state"] == "idle",
               "应用：手动恢复自动更新后没有状态词")
 
-        # The same version installed again takes the place of the copy on disk, here a broken one.
+        # 「重新安装」 in the menu: the newly downloaded copy takes the place of the one on disk, here
+        # a broken one whose program is still there.
         pkg = os.path.join(ctx.home, "cache", "runtimes", "claude", NEW, "node_modules", *CLAUDE.split("/"), "package.json")
         whole = read_file(pkg)
         with open(pkg, "w") as f:
             f.write(whole.replace(NEW, "0.0.0-broken"))
-        ctx.api("POST", "/api/runtimes/claude/install", {"version": NEW})
-        a = wait(lambda: (lambda x: x if (x["job"] or {}).get("state") != "running" else None)(claude()),
-                 "重装已经装着的版本", 60)
-        c(a["job"]["state"] == "ok" and a["current"] == NEW, f"重装同一个版本成功（{a['job']}）")
+        if ctx.app:
+            ctx.app.do("runtime-menu claude reinstall")
+        else:
+            ctx.api("POST", "/api/runtimes/claude/reinstall")
+        a = wait(lambda: (lambda x: x if x["job"]["action"] == "reinstall" and x["job"]["state"] != "running" else None)(claude()),
+                 "重新安装当前版本", 60)
+        c(a["job"]["state"] == "ok" and a["current"] == NEW and not a["pinned"], f"重新安装当前版本成功（{a['job']}）")
         c(read_file(pkg) == whole, "重装后用的是新下载的那一份")
         c(any(v["version"] == STAND_IN_VERSION for v in a["versions"]), "重装不清掉可以切回的旧版本")
+        if ctx.app:
+            st = ctx.app.until(lambda s: f"已重新安装 {NEW}" in (s.get("toast") or ""), "应用：装完说一声", timeout=10)
+            c(next(x for x in st["runtimes"] if x["id"] == "claude")["state"] == "idle", "应用：重装完没有状态词")
 
         # An Agent whose runtime is not installed: the line says so, with a light 安装 link. The
         # server's check looks only at installed runtimes, so it stays missing for the app.

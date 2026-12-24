@@ -1,10 +1,10 @@
 //! What an Agent card's runtime line shows, worked out from the runtime as `GET /api/runtimes`
 //! lists it: the state word after the version, the version menu (resume automatic updates, switch
-//! back), Janus's own notes about the last install for the failure popover, and the hover text.
+//! back, install the current one again), Janus's own notes about the last install for the failure popover, and the hover text.
 //! Clients only lay these out; whether the person already saw an automatic update is theirs.
 
-use super::RuntimeView;
 use super::jobs::{JobAction, JobState};
+use super::{RuntimeView, SourceView};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::tr;
@@ -23,6 +23,14 @@ fn failed(a: &RuntimeView) -> bool {
 
 fn has_current(a: &RuntimeView) -> bool {
     a.current.as_deref().is_some_and(|c| !c.is_empty())
+}
+
+/// The current version when it can be downloaded again. A release server offers only its newest,
+/// and a fixed runtime is installed only as this Janus fixed it: an older one cannot be.
+fn current_offered(a: &RuntimeView) -> Option<String> {
+    let any = matches!(a.source, SourceView::Npm { .. }) && !a.fixed;
+    let current = a.current.clone().filter(|c| !c.is_empty())?;
+    (any || a.latest.as_ref().is_none_or(|l| *l == current)).then_some(current)
 }
 
 /// The installed versions other than the current one, the version installed last first.
@@ -44,15 +52,21 @@ janus_base::wire_enum! {
     }
 }
 
+/// Whether the job is, or was, the current version installed again: an install, not an update.
+fn again(a: &RuntimeView) -> bool {
+    a.job.as_ref().is_some_and(|j| j.action == JobAction::Reinstall)
+}
+
 fn state(a: &RuntimeView, now: i64) -> CardState {
+    let updates = has_current(a) && !again(a);
     if running(a) {
-        return if has_current(a) { CardState::Updating } else { CardState::Installing };
-    }
-    if !has_current(a) {
-        return if failed(a) { CardState::InstallFailed } else { CardState::NotInstalled };
+        return if updates { CardState::Updating } else { CardState::Installing };
     }
     if failed(a) {
-        return CardState::Failed;
+        return if updates { CardState::Failed } else { CardState::InstallFailed };
+    }
+    if !has_current(a) {
+        return CardState::NotInstalled;
     }
     if auto_updated(a).is_some_and(|(_, until)| now < until) {
         return CardState::AutoUpdated;
@@ -89,6 +103,7 @@ janus_base::wire_enum! {
     pub(crate) enum MenuAction {
         Install = "install",
         Use = "use",
+        Reinstall = "reinstall",
     }
 }
 
@@ -118,6 +133,8 @@ pub(crate) struct Line {
     running: bool,
     /// An action can be offered: install when nothing is, or the menu when it has something.
     install: bool,
+    /// What trying again does after a failure.
+    retry: Option<MenuAction>,
     menu: Vec<MenuItem>,
     notes: Vec<String>,
     detail: String,
@@ -156,6 +173,10 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
         let label = tr!(lang, "切回 {v}", "Switch to {v}");
         menu.push(MenuItem { action: MenuAction::Use, version: Some(v), label });
     }
+    if let Some(v) = current_offered(a) {
+        let label = tr!(lang, "重新安装 {v}", "Reinstall {v}");
+        menu.push(MenuItem { action: MenuAction::Reinstall, version: Some(v), label });
+    }
     let hover = if !has_current(a) {
         lang.pick(
             "第一次检查 Agent 时会自动装。装不上时可以在这里再来一次。",
@@ -189,7 +210,8 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
         failure,
         problem,
         running: running(a),
-        install: matches!(state, CardState::NotInstalled | CardState::InstallFailed) && menu.is_empty(),
+        install: !has_current(a) && !running(a) && menu.is_empty(),
+        retry: failure.map(|_| if again(a) { MenuAction::Reinstall } else { MenuAction::Install }),
         menu,
         notes: recent_notes(&a.log, 4),
         detail: if raw.is_empty() {
@@ -217,8 +239,8 @@ pub fn dress(runtimes: Vec<RuntimeView>, now: i64, lang: Lang) -> Vec<Dressed> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::VersionView;
     use super::super::jobs::JobView;
-    use super::super::{SourceView, VersionView};
     use super::*;
     use crate::kinds::AgentKind;
     use janus_base::lang::Lang::{En, Zh};
@@ -282,12 +304,12 @@ mod tests {
     }
 
     #[test]
-    fn the_version_menu_resumes_updates_then_switches_back() {
+    fn the_version_menu_resumes_updates_switches_back_and_reinstalls() {
         let mut a = runtime(job(JobState::Ok, JobAction::Install, Some(0)));
         a.pinned = true;
         let l = serde_json::to_value(line(&a, 0, Zh)).unwrap();
         let labels: Vec<&str> = l["menu"].as_array().unwrap().iter().map(|m| m["label"].as_str().unwrap()).collect();
-        assert_eq!(labels, ["恢复自动更新（1.3.0）", "切回 1.1.0", "切回 1.0.0"]);
+        assert_eq!(labels, ["恢复自动更新（1.3.0）", "切回 1.1.0", "切回 1.0.0", "重新安装 1.2.0"]);
         assert_eq!(
             (l["menu"][0]["action"].as_str(), l["menu"][1]["version"].as_str()),
             (Some("install"), Some("1.1.0"))
@@ -297,6 +319,8 @@ mod tests {
         failed.as_mut().unwrap().detail = "网络不通".into();
         let l = serde_json::to_value(line(&missing(failed), 0, En)).unwrap();
         assert_eq!((l["install"].as_bool(), l["failure"].as_str()), (Some(true), Some("Installation Didn't Finish")));
+        assert!(l["menu"].as_array().unwrap().is_empty(), "nothing to install again");
+        assert_eq!(l["retry"], "install");
         assert_eq!(l["detail"], "网络不通");
         assert!(l["problem"]["title"].is_string(), "a failure says what to do");
     }
@@ -312,15 +336,39 @@ mod tests {
         assert_eq!(p.title, "Node 版本太旧了");
     }
 
-    /// Pi's runtime runs the versions Janus fixed: no older one to switch back to, and the hover
-    /// says why.
+    /// The current version installed again reads as an install, never as an update.
     #[test]
-    fn a_fixed_runtime_offers_no_versions() {
+    fn a_reinstall_says_it_installs() {
+        let l = line(&runtime(job(JobState::Running, JobAction::Reinstall, None)), 0, Zh);
+        assert_eq!((l.state, l.word), (CardState::Installing, Some("安装中…")));
+        let l = line(&runtime(job(JobState::Error, JobAction::Reinstall, Some(1))), 0, Zh);
+        assert_eq!(
+            (l.state, l.failure, l.retry),
+            (CardState::InstallFailed, Some("安装没成功"), Some(MenuAction::Reinstall))
+        );
+        assert!(!l.install, "it is installed");
+        assert_eq!(line(&runtime(job(JobState::Ok, JobAction::Reinstall, Some(1))), 1, Zh).state, CardState::Idle);
+    }
+
+    /// Pi's runtime runs the versions Janus fixed: no older one to switch back to, and the hover
+    /// says why. What can no longer be downloaded is not offered: another version than the one
+    /// fixed, or than a release server's newest.
+    #[test]
+    fn only_what_can_be_downloaded_is_reinstalled() {
         let mut a = runtime(job(JobState::Ok, JobAction::Install, Some(0)));
         a.fixed = true;
+        assert!(line(&a, 0, Zh).menu.is_empty(), "older than this Janus's");
+        a.latest = a.current.clone();
         let l = line(&a, 0, Zh);
-        assert!(l.menu.is_empty());
+        assert_eq!(l.menu.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["重新安装 1.2.0"]);
         assert!(l.hover.contains("版本由 Janus 锁定"), "{}", l.hover);
+
+        let mut a = runtime(None);
+        a.source = SourceView::Release { manifest: None };
+        let reinstalls = |a: &RuntimeView| line(a, 0, Zh).menu.iter().any(|m| m.action == MenuAction::Reinstall);
+        assert!(!reinstalls(&a), "its server offers 1.3.0 only");
+        a.latest = None;
+        assert!(reinstalls(&a), "not known to be older");
     }
 
     #[test]

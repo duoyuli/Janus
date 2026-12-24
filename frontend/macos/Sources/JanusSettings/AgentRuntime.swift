@@ -72,7 +72,7 @@ struct RuntimeFact: View {
             HStack(spacing: 14) {
                 Button(installFailed ? L.text("安装") : L.text("重试更新")) {
                     why = false
-                    Task { await agents.runtimeAction(id, .install) }
+                    Task { await agents.runtimeAction(id, .init(rawValue: line["retry"].str) ?? .install) }
                 }
                 .buttonStyle(.fill)
                 .disabled(running)
@@ -85,8 +85,8 @@ struct RuntimeFact: View {
     }
 }
 
-/// The runtime's versions installed before, to go back to: a native menu, among the Agent's
-/// buttons; nothing while there is only the one.
+/// The runtime's versions installed before, to go back to, and the current one, to install again:
+/// a native menu, among the Agent's buttons.
 struct RuntimeVersions: View {
     let agents: AgentsStore
     let a: JSON
@@ -94,24 +94,15 @@ struct RuntimeVersions: View {
     var body: some View {
         let id = a["id"].str, items = a["line"]["menu"].array
         if !items.isEmpty {
-            Menu(L.text("历史版本")) {
+            Menu(L.text("版本")) {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                    let action = AgentsStore.RuntimeAction(rawValue: item["action"].str)
-                    Button(item["label"].str) {
-                        Task {
-                            switch action {
-                            case .use: await agents.runtimeAction(id, .use, version: item["version"].str)
-                            case .install: await agents.runtimeAction(id, .install)
-                            case nil: break
-                            }
-                        }
-                    }
-                    if action == .install && i + 1 < items.count { Divider() }
+                    if i > 0, items[i - 1]["action"] != item["action"] { Divider() }
+                    Button(item["label"].str) { Task { await agents.chooseVersion(item, of: id) } }
                 }
             }
             .menuStyle(.button).menuIndicator(.hidden).fixedSize()
             .disabled(a["line"]["running"].truthy)
-            .help(L.text("切到装过的版本。同一类 Agent 共用这个组件，切换后从下个会话开始用。"))
+            .help(L.text("切到装过的版本，或者重新安装现在这个。同一类 Agent 共用这个组件，换过以后从下个会话开始用。"))
         }
     }
 }

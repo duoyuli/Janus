@@ -753,6 +753,7 @@
 /* A runtime line under each Agent: Janus keeps it up to date; the person only ever picks an older version. */
 "运行组件" = "Runtime";
 "切回 %@" = "Switch to %@";
+"版本" = "Version";
 "不会自动更新" = "Won't Auto-Update";
 "恢复自动更新" = "Resume Auto-Updates";
 "恢复自动更新（%@）" = "Resume Auto-Updates (%@)";
@@ -776,7 +777,7 @@
 "没有更多信息" = "Nothing more to show";
 "已切到 %@，下个会话开始用" = "Switched to %@; the next session uses it";
 "Janus 用它启动 Agent。它会自动保持最新，正在跑的会话不受影响。" = "Janus uses it to start Agents. It keeps itself up to date; sessions already running keep their version.";
-"切到装过的版本。同一类 Agent 共用这个组件，切换后从下个会话开始用。" = "Switch to a version that's installed. Agents of the same kind share this runtime; the next session uses it.";
+"切到装过的版本，或者重新安装现在这个。同一类 Agent 共用这个组件，换过以后从下个会话开始用。" = "Switch to a version that's installed, or reinstall this one. Agents of the same kind share this runtime; the next session uses it.";
 "你选了这个版本，它不会被自动更新，直到你恢复自动更新。" = "You picked this version, so it won't auto-update until you resume auto-updates.";
 "第一次检查 Agent 时会自动装。装不上时可以在这里再来一次。" = "It installs the first time you check the Agent. If that doesn't work, try again here.";
 "换头像：选张图片，也可以直接把图片拖进来" = "Change the avatar: pick an image, or drop one on it";

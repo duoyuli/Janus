@@ -105,7 +105,7 @@ just mac       # 从源码运行应用；开发时服务用 just dev
 | 配置检查停在「运行组件」 | `runtimes/<id>.log`：没有网络、Node.js 太旧或找不到 `npm` |
 | 找不到 `node` 或 Agent 的命令 | 应用读登录 shell 的 `PATH`，在新终端里 `which node` 试；连着服务时重新 `just start`。也可以在 Agent 设置里填命令路径 |
 | 停在「凭据」「打开会话」或「试运行」 | 提示里有缺什么，或 Agent 返回的认证错误 |
-| 停在「启动 Agent」，或自动升级后 Agent 不正常 | `agents/<id>/check.log`。在 Agent 详情的「历史版本」里切回旧版本，切回后不再自动升级；Pi 不能切换 |
+| 停在「启动 Agent」，或自动升级后 Agent 不正常 | `agents/<id>/check.log`。在 Agent 详情的「版本」里重新安装，或切回旧版本，切回后不再自动升级；Pi 只能重新安装 |
 | 负责人不接受 `/goal` | Agent 太旧，或 Claude Code 关掉了 hooks |
 | 任务卡在等待 | 对话里有没有等你处理的审批、表单或提问；某次尝试失败看任务日志目录里的 `<subtask>-a<n>.log` |
 | 用量没有金额 | 价格没同步：在「设置 › 用量」点「同步价格」，原因在 `janus.log` |

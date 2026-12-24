@@ -25,9 +25,10 @@ wire_enum! {
 
 wire_enum! {
     /// Who started the job: Janus checking for a newer version by itself, or a person installing a
-    /// version, retrying, or resuming automatic updates.
+    /// version, retrying, or resuming automatic updates, or installing the current version again.
     pub enum JobAction {
         Install = "install",
+        Reinstall = "reinstall",
         Auto = "auto",
     }
 }

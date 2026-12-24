@@ -77,7 +77,7 @@ def pi(ctx, c):
     st = ctx.app.until(lambda s: any(a["id"] == "pi" for a in s.get("runtimes", [])), "设置页读到 Pi 的运行组件",
                        "reload", "open settings:agents")
     row = next(a for a in st["runtimes"] if a["id"] == "pi")
-    c(row["current"] == version and row["menuShown"] is False, f"应用：Pi 的运行组件是 {version}，没有切换版本的菜单（{row['menu']}）")
+    c(row["current"] == version and row["menu"] == [f"reinstall:{version}"], f"应用：Pi 的运行组件是 {version}，菜单里只有重新安装，不能切换（{row['menu']}）")
     ctx.app.do("shot pi-runtimes", "close-sheet")
 
     # The collaborator's session and the chat as the app shows them: no banner in either.
