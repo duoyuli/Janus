@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Tests of the end-to-end tests' virtual machine without one: the image's download (vm_setup.Image)
+against a registry made here, and the guard (vm.guard) with a stand-in for Tart: what is left when
+whoever asked for a machine ends, however it ends, and that a second one waits. Run:
+`python3 -I backend/e2e/test_vm.py` (run as a script, it writes no bytecode into the checkout).
+"""
+
+import errno
+import hashlib
+import http.server
+import json
+import os
+import pathlib
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
+
+from lib import Failure  # noqa: E402
+import vm  # noqa: E402
+import vm_setup  # noqa: E402
+from window_tests import verdict  # noqa: E402
+
+LAYERS = [os.urandom(250_000), os.urandom(90_000), b"config"]
+
+
+def digest(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+class Registry:
+    """A registry with one image, which sends its blobs from another address, as ghcr.io does. It
+    drops each connection after `drop` bytes and counts what it sent."""
+
+    def __init__(self):
+        self.blobs = {digest(b): b for b in LAYERS}
+        self.manifest = json.dumps({"layers": [{"digest": digest(b), "size": len(b)} for b in LAYERS[:2]],
+                                    "config": {"digest": digest(LAYERS[2]), "size": len(LAYERS[2])}}).encode()
+        self.drop, self.sent, self.tokens_at_storage, self.refuse = None, 0, [], None
+        registry = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                name = self.path.rpartition("/")[2]
+                if self.path.startswith("/token"):
+                    return self.answer(200, b'{"token": "secret"}')
+                if self.path.startswith("/storage/"):
+                    if registry.refuse:
+                        return self.answer(registry.refuse, b"")
+                    registry.tokens_at_storage.append(self.headers.get("Authorization"))
+                    first, last = map(int, re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers["Range"]).groups())
+                    return self.answer(206, registry.blobs[name][first:last + 1], registry.drop)
+                if self.headers.get("Authorization") != "Bearer secret":
+                    return self.answer(401, b"")
+                if "/manifests/" in self.path:
+                    return self.answer(200, registry.manifest)
+                self.send_response(307)
+                self.send_header("Location", f"{registry.url}/storage/{name}")
+                self.end_headers()
+
+            def answer(self, status, body, drop=None):
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                registry.sent += len(body[:drop])
+                self.wfile.write(body[:drop])
+
+            def log_message(self, *a):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+class Download(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
+        self.addCleanup(tmp.cleanup)
+        self.dir, self.registry = tmp.name, Registry()
+        self.addCleanup(self.registry.server.server_close)
+        self.addCleanup(self.registry.server.shutdown)
+        for patch in (mock.patch.object(vm_setup.Image, "PART", 100_000), mock.patch.object(vm_setup, "say", lambda *_: None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def image(self, wanted=None):
+        return vm_setup.Image("some/image", wanted or digest(self.registry.manifest), self.dir, self.registry.url, at_once=2)
+
+    def here(self):
+        return {p.name: p.read_bytes() for p in pathlib.Path(self.dir).iterdir()}
+
+    def assertWhole(self):
+        self.assertEqual(self.here(), {"manifest.json": self.registry.manifest, **{digest(b).split(":")[1]: b for b in LAYERS}})
+
+    def test_goes_on_after_dropped_connections(self):
+        self.registry.drop = 60_000
+        image = self.image()
+        with mock.patch.object(image.stop, "wait", lambda seconds: seconds > 10 or image.stop.is_set()):
+            image.download()
+        self.assertWhole()
+
+    def test_goes_on_where_an_earlier_run_was_stopped(self):
+        whole = digest(LAYERS[0]).split(":")[1]
+        for i, have in ((0, 100_000), (1, 30_000)):
+            with open(os.path.join(self.dir, f"{whole}.{i}"), "wb") as f:
+                f.write(LAYERS[0][i * 100_000:i * 100_000 + have])
+        self.image().download()
+        self.assertWhole()
+        self.assertEqual(self.registry.sent - len(b'{"token": "secret"}') - len(self.registry.manifest), sum(map(len, LAYERS)) - 130_000)
+
+    def test_the_token_does_not_follow_to_the_storage(self):
+        self.image().download()
+        self.assertEqual(set(self.registry.tokens_at_storage), {None})
+
+    def test_a_layer_changed_on_the_way_is_refused_and_not_kept(self):
+        bad = digest(LAYERS[1])
+        self.registry.blobs[bad] = bytes(len(LAYERS[1]))
+        with self.assertRaisesRegex(Failure, "SHA-256"):
+            self.image().download()
+        self.assertFalse([n for n in self.here() if n.startswith(bad.split(":")[1])])
+        self.registry.blobs[bad] = LAYERS[1]
+        self.image().download()
+        self.assertWhole()
+
+    def test_a_refusal_for_good_ends_it_and_what_is_here_stays(self):
+        part = os.path.join(self.dir, digest(LAYERS[0]).split(":")[1] + ".0")
+        with open(part, "wb") as f:
+            f.write(LAYERS[0][:30_000])
+        self.registry.refuse = 403
+        with self.assertRaisesRegex(Failure, "HTTP 403"):
+            self.image().download()
+        self.assertEqual(os.path.getsize(part), 30_000)
+        self.registry.refuse = None
+        self.image().download()
+        self.assertWhole()
+
+    def test_a_full_disk_ends_it(self):
+        full = mock.Mock(**{"write.side_effect": OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))})
+        keep = vm_setup.Image._keep
+        with mock.patch.object(vm_setup.Image, "_keep", lambda image, f, block: keep(image, full, block)), self.assertRaisesRegex(Failure, "写不进磁盘"):
+            self.image().download()
+
+    def test_another_list_of_layers_is_refused(self):
+        with self.assertRaisesRegex(Failure, "清单"):
+            self.image("sha256:" + "0" * 64).download()
+        self.assertEqual(self.here(), {})
+
+    def test_a_pinned_file_that_does_not_match_is_refused(self):
+        source = os.path.join(self.dir, "tool.tar.gz")
+        with open(source, "wb") as f:
+            f.write(b"something else")
+        with mock.patch.object(vm_setup, "DOWNLOADS", os.path.join(self.dir, "downloads")):
+            with self.assertRaisesRegex(Failure, "SHA-256"):
+                vm_setup.fetch("Tool", {"version": "1", "url": "file://" + source, "sha256": "0" * 64})
+            self.assertEqual(os.listdir(vm_setup.DOWNLOADS), [])
+
+
+# Stands in for `tart`: a machine is its folder, with the process that "runs" it.
+TART = """#!/bin/sh
+vms="$TART_HOME/vms"
+echo "$1" >> "$TART_HOME/calls"
+case $1 in
+clone) mkdir "$vms/$3" ;;
+run) echo $$ > "$vms/$2/pid"; exec sleep 600 ;;
+ip) echo 192.0.2.1 ;;
+stop) kill "$(cat "$vms/$2/pid")" ;;
+delete) rm -r "$vms/$2" ;;
+esac
+"""
+# The guard, with a lock of the test's own and a machine that is ready at once.
+GUARD = "import sys; sys.path.insert(0, sys.argv[1]); import vm; vm.LOCK = sys.argv[2]; vm._desktop = lambda ip: True; vm.guard(4, 8)"
+# Whoever asks for a machine: says it has one, then waits.
+ASKER = """import subprocess, sys, time
+p = subprocess.Popen([sys.executable, "-I", "-c", sys.argv[1], *sys.argv[2:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
+print(p.stdout.readline(), end="", flush=True)
+time.sleep(600)
+"""
+
+
+class Guard(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
+        self.addCleanup(tmp.cleanup)
+        self.home = os.path.join(tmp.name, "janus-e2e-vm")
+        self.vms = os.path.join(self.home, "tart", "vms")
+        self.args = [GUARD, HERE, os.path.join(self.home, "lock")]
+        self.env = dict(os.environ, JANUS_E2E_VM_HOME=tmp.name)
+        with mock.patch.object(vm_setup, "DATA", self.home):
+            os.makedirs(os.path.dirname(vm_setup.tart()))
+            with open(vm_setup.tart(), "w") as f:
+                f.write(TART)
+            os.chmod(vm_setup.tart(), 0o755)
+        os.makedirs(self.vms)
+
+    def ask(self):
+        """A process that asks for a machine."""
+        # Interrupted, it prints where: not part of the test's own output.
+        p = subprocess.Popen([sys.executable, "-I", "-c", ASKER, *self.args], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        return p
+
+    def guard(self):
+        p = subprocess.Popen([sys.executable, "-I", "-c", *self.args], env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        for done in (p.stdin.close, p.stdout.close, p.wait, p.kill):
+            self.addCleanup(done)
+        return p
+
+    def pid(self):
+        with open(os.path.join(self.vms, vm.NAME, "pid")) as f:
+            return int(f.read())
+
+    def assertGone(self, pid):
+        end = time.time() + 20
+        while time.time() < end:
+            running = subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0
+            if not running and os.listdir(self.vms) == []:
+                return
+            time.sleep(0.05)
+        self.fail(f"left: {os.listdir(self.vms)}, the machine's process {'runs' if running else 'ended'}")
+
+    def test_the_machine_ends_with_whoever_asked_for_it(self):
+        for how in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
+            with self.subTest(how=how):
+                p = self.ask()
+                self.assertEqual(p.stdout.readline(), "ip 192.0.2.1\n")
+                pid = self.pid()
+                p.send_signal(how)
+                self.assertGone(pid)
+
+    def test_the_machine_ends_with_its_guard(self):
+        p = self.guard()
+        self.assertEqual(p.stdout.readline(), "ip 192.0.2.1\n")
+        pid = self.pid()
+        p.terminate()
+        self.assertGone(pid)
+
+    def test_a_second_machine_waits_for_the_first(self):
+        first, second = self.guard(), self.guard()
+        said = {}
+        for p in (first, second):
+            said[p] = p.stdout.readline()
+        has = first if said[first].startswith("ip") else second
+        waits = second if has is first else first
+        self.assertTrue(said[has].startswith("ip "), said)
+        self.assertTrue(said[waits].startswith("wait "), said)
+        with open(os.path.join(self.home, "tart", "calls")) as f:
+            self.assertEqual(f.read().split().count("run"), 1)
+        has.stdin.close()
+        self.assertEqual(waits.stdout.readline(), "ip 192.0.2.1\n")
+        waits.stdin.close()
+        self.assertEqual(waits.wait(20), 0)
+        self.assertEqual(os.listdir(self.vms), [])
+
+    def test_one_that_waits_leaves_the_running_one_alone(self):
+        has = self.guard()
+        self.assertEqual(has.stdout.readline(), "ip 192.0.2.1\n")
+        waits = self.guard()
+        self.assertTrue(waits.stdout.readline().startswith("wait "))
+        waits.stdin.close()
+        self.assertEqual(waits.wait(20), 0)
+        os.kill(self.pid(), 0)
+        self.assertEqual(os.listdir(self.vms), [vm.NAME])
+        has.stdin.close()
+        self.assertEqual(has.wait(20), 0)
+
+    def test_what_a_killed_guard_left_is_cleared_before_the_next(self):
+        p = self.guard()
+        self.assertEqual(p.stdout.readline(), "ip 192.0.2.1\n")
+        left = self.pid()
+        p.kill()
+        p.wait()
+        # Its machine is still there: nothing was left to end it.
+        self.assertEqual(os.listdir(self.vms), [vm.NAME])
+        p = self.guard()
+        self.assertEqual(p.stdout.readline(), "ip 192.0.2.1\n")
+        self.assertNotEqual(self.pid(), left)
+        self.assertNotEqual(subprocess.run(["ps", "-p", str(left)], capture_output=True).returncode, 0)
+        p.stdin.close()
+        self.assertEqual(p.wait(20), 0)
+
+
+class Remove(unittest.TestCase):
+    def test_what_else_is_in_the_chosen_folder_stays(self):
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as disk:
+            pathlib.Path(disk, "photo").touch()
+            pathlib.Path(disk, "janus-e2e-vm", "tart").mkdir(parents=True)
+            done = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import vm_setup; vm_setup.LOCK = sys.argv[2]; vm_setup.remove()", HERE, disk + "/lock"],
+                                  env=dict(os.environ, JANUS_E2E_VM_HOME=disk), capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(sorted(os.listdir(disk)), ["lock", "photo"])
+
+
+class Report(unittest.TestCase):
+    def test_it_names_the_files_where_they_are_here(self):
+        there, m = vm.guest_dir("product", "out"), vm.Machine("192.0.2.1")
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as into:
+            # A scenario of this Mac's still writes its log there.
+            log = pathlib.Path(into, "report", "janus-real.log")
+            log.parent.mkdir()
+            log.write_text(there)
+            pathlib.Path(into, "home").mkdir()
+
+            def pull(step, name, to):
+                os.makedirs(os.path.join(to, "report", "app"))
+                os.makedirs(os.path.join(to, "home"))
+                pathlib.Path(to, "report", "report.json").write_text(f'{{"error": "{there}/report/app/a.png"}}')
+            with mock.patch.object(m, "run", return_value=1), mock.patch.object(m, "pull", pull):
+                self.assertEqual(m.run_test("product", [], {}, into), 1)
+            self.assertEqual(pathlib.Path(into, "report", "report.json").read_text(), f'{{"error": "{into}/report/app/a.png"}}')
+            self.assertEqual(log.read_text(), there)
+            self.assertEqual(sorted(os.listdir(into)), ["home", "home-vm", "report"])
+
+
+class Push(unittest.TestCase):
+    def test_only_what_git_would_take_goes_in(self):
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as tmp:
+            root, inner = pathlib.Path(tmp, "root"), pathlib.Path(tmp, "root", "inner")
+            for repo in (root, inner):
+                repo.mkdir()
+                subprocess.run(["git", "init", "-q", repo], check=True)
+                pathlib.Path(repo, ".gitignore").write_text(".env\n")
+                pathlib.Path(repo, ".env").write_text("secret")
+                pathlib.Path(repo, "code").write_text("code")
+            built = pathlib.Path(tmp, "built")
+            built.write_text("built")
+            m = vm.Machine("192.0.2.1")
+            with mock.patch.object(vm, "ROOT", str(root)), mock.patch.object(vm, "HOME", tmp + "/guest"), mock.patch.object(m, "_ssh", lambda command: ["/bin/sh", "-c", command]):
+                m.push("step", {"bin/janus": str(built)})
+            there = pathlib.Path(tmp, "guest", "run", "step")
+            got = {str(p.relative_to(there)) for p in there.rglob("*") if p.is_file() and ".git/" not in str(p)}
+            self.assertEqual(got, {"bin/janus", "repo/.gitignore", "repo/code"})
+
+
+class Options(unittest.TestCase):
+    def test_a_folder_with_a_space_stays_one_name(self):
+        with mock.patch.object(vm_setup, "DATA", "/Volumes/My Disk"):
+            said = subprocess.run(["ssh", "-G", *vm_setup.ssh_options(), "host"], capture_output=True, text=True, check=True).stdout
+        self.assertIn(f"userknownhostsfile /Volumes/My Disk/ssh/{vm_setup.base_name()}.known_hosts\n", said.replace('"', ""))
+
+
+class Ready(unittest.TestCase):
+    def test_what_is_missing_is_named(self):
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as home, mock.patch.object(vm_setup, "DATA", home), mock.patch.object(vm_setup, "TART_HOME", home + "/tart"):
+            with self.assertRaisesRegex(Failure, r"还缺：Tart .*、虚拟机的基础镜像。运行 just e2e-vm setup"):
+                vm.start()
+
+    def test_a_size_that_is_not_a_number(self):
+        with mock.patch.dict(os.environ, {vm.CPUS: "many"}), self.assertRaisesRegex(Failure, vm.CPUS):
+            vm.size()
+
+
+class Verdict(unittest.TestCase):
+    PASSED = "◇ Test run started.\n✔ Test scrolls() passed after 1.2 seconds.\n✔ Test run with 2 tests in 1 suite passed after 8.1 seconds."
+
+    def test_all_ran(self):
+        self.assertIsNone(verdict(0, self.PASSED))
+
+    def test_a_skipped_test_is_a_failure(self):
+        self.assertIn("scrolls()", verdict(0, '➜ Test scrolls() skipped: "The screen is locked"\n' + self.PASSED))
+
+    def test_no_test_ran(self):
+        self.assertIsNotNone(verdict(0, "✔ Test run with 0 tests in 0 suites passed after 0.001 seconds."))
+        self.assertIsNotNone(verdict(0, ""))
+
+    def test_a_test_failed(self):
+        self.assertIsNotNone(verdict(1, "✘ Test run with 2 tests in 1 suite failed after 8.1 seconds with 1 issue."))
+
+
+if __name__ == "__main__":
+    unittest.main()

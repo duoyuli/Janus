@@ -51,36 +51,38 @@ private func composing(_ text: String) -> ComposerField.TextView {
     #expect(!composing)
 }
 
-/// The same in a form's box: its grey text goes while composing and is back once that is given up.
-@Test @MainActor func aFormsBoxHidesItsGreyTextWhileComposing() async throws {
-    // The typefaces first: another test making them known between two drawings changes the grey text.
-    Typeface.register()
-    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.ignoresMouseEvents = true
-    window.alphaValue = 0
-    let host = NSHostingView(rootView: TextArea(text: .constant(""), placeholder: "占位文字").frame(width: 300, height: 120))
-    window.contentView = host
-    window.orderFrontRegardless()
-    defer { window.close() }
-    func find(_ v: NSView) -> NSTextView? { v as? NSTextView ?? v.subviews.lazy.compactMap(find).first }
-    host.layoutSubtreeIfNeeded()
-    let field = try #require(find(host))
-    window.makeFirstResponder(field)
-    field.insertionPointColor = .clear
-    func drawn() async throws -> Data {
-        for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
-        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
-        return try #require(rep.tiffRepresentation)
+extension RealWindow {
+    /// The same in a form's box: its grey text goes while composing and is back once that is given up.
+    @Test @MainActor func aFormsBoxHidesItsGreyTextWhileComposing() async throws {
+        // The typefaces first: another test making them known between two drawings changes the grey text.
+        Typeface.register()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        window.alphaValue = 0
+        let host = NSHostingView(rootView: TextArea(text: .constant(""), placeholder: "占位文字").frame(width: 300, height: 120))
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func find(_ v: NSView) -> NSTextView? { v as? NSTextView ?? v.subviews.lazy.compactMap(find).first }
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(find(host))
+        window.makeFirstResponder(field)
+        field.insertionPointColor = .clear
+        func drawn() async throws -> Data {
+            for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return try #require(rep.tiffRepresentation)
+        }
+        let nowhere = NSRange(location: NSNotFound, length: 0)
+        let empty = try await drawn()
+        // A blank stands for what is composed: with nothing else drawn, only the grey text is gone.
+        field.setMarkedText(" ", selectedRange: NSRange(location: 1, length: 0), replacementRange: nowhere)
+        #expect(try await drawn() != empty)
+        field.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: nowhere)
+        #expect(try await drawn() == empty)
     }
-    let nowhere = NSRange(location: NSNotFound, length: 0)
-    let empty = try await drawn()
-    // A blank stands for what is composed: with nothing else drawn, only the grey text is gone.
-    field.setMarkedText(" ", selectedRange: NSRange(location: 1, length: 0), replacementRange: nowhere)
-    #expect(try await drawn() != empty)
-    field.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: nowhere)
-    #expect(try await drawn() == empty)
 }
 
 /// Text that really changes from outside replaces the field's text but keeps the caret in it.

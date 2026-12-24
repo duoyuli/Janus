@@ -154,7 +154,7 @@
 ## 编写场景
 
 
-- 场景是 `frontend/macos/e2e/scenarios/` 中带 `@scenario` 的函数，参数是 `ctx`（服务、应用和辅助函数）和 `c`（检查）。`c(条件, 说明)` 记一项检查，`c.must` 失败时中止场景。说明写成用户能理解的行为。
+- 场景是 `frontend/macos/e2e/scenarios/` 中带 `@scenario` 的函数，参数是 `ctx`（服务、应用和辅助函数）和 `c`（检查）。`c(条件, 说明)` 记一项检查，`c.must` 失败时中止场景。说明写成用户能理解的行为。场景在[虚拟机](20261223-e2e_vm.md)里跑，屏幕一直亮着，也没有别的程序：检查没有「跳过」，不成立就是没通过。用到的文件都从检出目录、构建结果或场景自己建的目录里来，不读本机的其他路径。
 - 服务的 `npm_config_registry` 指向 `backend/e2e/lib.py` 的替身 registry（`Registry`，`ctx.registry`），运行组件的新版本检查不访问 npm：每个包的最新版本默认是替身运行组件的版本，场景可以改（`ctx.registry.latest[包名]`），问过哪些包记在 `ctx.registry.asked`。它还为每个版本生成 npm tarball（`package/package.json` 和一个把 stdio 交给 `fake_acp.py` 的 `shim.js`，`dist` 带 `shasum` 和 `integrity`），所以自动升级的 `npm install` 走的是真实安装路径；场景可以用 `Registry.close()` 停掉它，让下一次真实安装失败，用来检查失败时的界面文案和日志。自带服务的场景要配一个自己的 `Registry`（`npm_config_registry=reg.url`），不要改共用 registry 的 `latest`，否则会影响共用服务上的其他场景。`--real` 的冒烟测试用自己的服务，从真实的 npm 安装。
 - `ctx.team(...)` 建一个项目和同名的团队预设，`team.run(目标)` 把目标交给这个预设，`run.orchestrate`、`run.read_board`、`run.finish` 扮演负责人，`run.act` 执行用户操作，`run.wait_event` 等事件，`ctx.ui` 核对应用的状态并截图。服务和 Run 的部分在 `backend/e2e/lib.py`，驱动应用在 `frontend/macos/e2e/app.py`，场景的登记和 `ctx.ui` 在 `frontend/macos/e2e/scenarios/__init__.py`。
 - 每个场景用自己的名字（同时是项目、团队预设、Agent 和数字员工的 id 的前缀），场景之间不共享 `FAKE_DIR`：负责人等待的 `lead-go` 文件对同一目录下的所有负责人生效。

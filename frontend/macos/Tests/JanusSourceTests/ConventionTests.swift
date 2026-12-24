@@ -84,6 +84,24 @@ import Testing
     #expect(found.isEmpty, "make windows, sheets and popovers where they get their own smallest size: \(found)")
 }
 
+/// A test that puts a window on the screen belongs to `RealWindow`, which runs in the virtual machine
+/// and not on the desktop of whoever runs `just test-mac`.
+@Test func testsThatShowAWindowAreInRealWindow() throws {
+    let tests = repo.appendingPathComponent("frontend/macos/Tests/JanusTests")
+    var found: [String] = [], inside = 0
+    for name in try FileManager.default.contentsOfDirectory(atPath: tests.path) where name.hasSuffix(".swift") {
+        var declared = ""
+        let text = try String(contentsOf: tests.appendingPathComponent(name), encoding: .utf8)
+        for (n, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if let first = line.first, first.isLetter || first == "@" { declared = String(line) }
+            guard ["orderFront", "orderBack", "makeKeyAndOrderFront", ".order("].contains(where: line.contains) else { continue }
+            if declared.hasPrefix("extension RealWindow") { inside += 1 } else { found.append("\(name):\(n + 1)") }
+        }
+    }
+    #expect(found.isEmpty, "put a test that orders a window in into `extension RealWindow`: \(found)")
+    #expect(inside > 0, "no test shows a window any more, or this check no longer finds them")
+}
+
 /// Where `name` is called in `code`: the index just past each `name` that is not the end of a
 /// longer name (`Window(` is not `NSWindow(`).
 private func calls(of name: String, in code: String) -> [String.Index] {

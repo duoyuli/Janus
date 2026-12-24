@@ -38,14 +38,19 @@ diskio *args:
 
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
-# --jobs N 是同时跑几样（默认 4，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
-# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试五步，都跑完再汇总
+# --jobs N 是同时跑几样（默认 6，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
+# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试、真实窗口的应用测试，都跑完再汇总；有页面操作的都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
 
-# 产品端到端测试：真实的服务和应用，替身 Agent 跑完每条用户旅程（--only <场景>、--list、--no-app、--keep、--jobs N）
+# 产品端到端测试：真实的服务和应用，替身 Agent 跑完每条用户旅程，在虚拟机里跑（--only <场景>、--list、--no-app、--keep、--jobs N；--this-mac 留在本机跑，窗口开在桌面上）
 e2e-product *args:
     python3 -I frontend/macos/e2e/product.py {{args}}
+
+# @project-doc docs/operations/20261223-e2e_vm.md#vm_setup
+# 端到端测试的虚拟机：setup 下载并准备好（约 31 GB，可以断点续传，不用管理员权限；换了版本后再运行一次就是更新），remove 全部删掉
+e2e-vm do="setup":
+    python3 -I backend/e2e/vm_setup.py {{do}}
 
 # 数据升级的端到端测试：从最近 3 个发布版本（总有最新的稳定版）写入数据，再用当前版本升级并逐项核对（可加 --from <标签>）
 e2e-upgrade *args:
@@ -85,14 +90,19 @@ mac:
     cd frontend/macos && swift run Janus
 
 # @project-doc docs/operations/20261206-e2e_tests.md#browser_e2e
-# Artifact 页面测试：在真实服务上，用本机的 Chrome 打开 Agent 发布的页面，写评论、填表单、发回去（--keep 留下临时目录）
+# Artifact 页面测试：在真实服务上，用虚拟机里的 Chrome 打开 Agent 发布的页面，写评论、填表单、发回去（--keep 留下临时目录；--this-mac 用本机的 Chrome）
 e2e-browser *args:
     python3 -I backend/e2e/browser/browser.py {{args}}
 
 # 只装了命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式加载：参数由 swift-test-flags.sh 给出，CI 也用它
-# macOS 应用的测试（Swift Testing）；参数交给 swift test（--skip-build 用已经构建好的测试，just e2e 这样调）
+# macOS 应用的测试（Swift Testing），要在屏幕上开窗口的除外（just test-mac-window）；参数交给 swift test（--skip-build 用已经构建好的测试，just e2e 这样调）
 test-mac *args:
-    cd frontend/macos && swift test {{args}} $(scripts/swift-test-flags.sh)
+    cd frontend/macos && swift test --skip 'JanusTests\.RealWindow/' {{args}} $(scripts/swift-test-flags.sh)
+
+# @project-doc docs/operations/20261217-macos_tests.md#mac_window_tests
+# 要在屏幕上开窗口的应用测试（会话滚动、输入框组字），在虚拟机里跑；改了会话滚动或输入框时运行
+test-mac-window:
+    python3 -I frontend/macos/e2e/window_tests.py
 
 # 构建 dist/Janus.app（原生界面 + 内置服务和 Node.js，不打 DMG）
 app:
