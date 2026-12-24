@@ -418,7 +418,8 @@ mod tests {
         let change = |op: TidyOp, modified: Option<i64>| TidyChange { op, group: String::new(), bytes: 0, modified };
         let s = |x: &str| x.to_string();
         let now = janus_base::util::modified_ms(&std::fs::metadata(root.join("a.dmg")).unwrap());
-        let later = now + RECENT_MS + 1;
+        // Counted from its own time: on a busy computer it is written a moment after the first one.
+        let later = modified("b.zip").unwrap() + RECENT_MS + 1;
         let make = |op: TidyOp, was: Option<i64>, at: i64| make(&root, &change(op, was), &bin, at, Lang::En);
 
         assert!(make(TidyOp::Mkdir { path: s("Installers") }, None, now).is_ok());
