@@ -10,7 +10,7 @@
   - 读服务端给的数据：Run 视图按 Run 页的用法读回（子任务按看板顺序、每个会话的一轮、请求按归属、交付、对话的事件和输入框），子任务的问题和交付时没解决的那一页、Run 行的标签、值班的时间表和阶段、服务端发来的每个状态都有对应的值、JSON 的布尔和数字分得开、只存共享资料时团队不变、值班表单把时间表写成 cron，打开的行带回的事件和行只并进对应的视图，别的版本的服务不用（`ServedRecordTests`）；收件箱条目、等待的行、记忆的作者和来处，系统通知只发新事项、不发窗口正显示的 Run 的、撤下已经没了的（`InboxTests`）；交付审阅（`ReviewTests`）；用量账本的每个范围、缺失保持缺失，Run 卡片的耗时只在运行时按秒推进、回放时冻结（`UsageLedgerTests`）；资源库的 Skill 按来源分组、使用情况和提示（`LibraryTests`）；首页的问题和数字员工的原因照服务端写的显示（`FormatTests`）；Run 列表滚动能读到每个 Run、刷新后保留读过 500 条以后的（`RecordPagerTests`）；本机环境里不带给 Agent 的路径的清单和分组（`AgentEnvTests`）；没有提议时不显示横幅（`ChatTests`）。
   - 和服务端对照：同值的枚举逐项对照 `backend/src` 里的定义（Run 和 Agent 的状态、消息的去向、用户操作），请求卡片的回答按服务端的 `reply` 填（`WireTests`）；每个请求都带应用的语言（`APITests`）；两种语言的资源都保留插值，切换语言并记住，预编译的正则和字符串方法的结果一致（`FormatTests`）。
   - 会话和输入：服务端排好的会话行加上用户的展开收起，会话旁边的计划、控制项、用量、待发送和请求，输入框建议的按键，diff、文档清单和实时预览，打开的会话先建最新的行、填满视图就停（`ServedSessionTests`）；输入法组字时状态更新不吞字、↩ 先确认组字，发送键决定哪种按法发送并被记住（`ComposerTests`）；图片类型按内容判断、大图缩小、粘贴只取图片、只有图片的剪贴板仍能 ⌘V（`AttachTests`）；Markdown 文档和表格的解析与排版（`MarkdownDocTests`、`MarkdownTableTests`）；现在按不了的按钮和开关在两种外观下画出来，字和底的对比度不低于 3:1（`DisabledControlTests`）；窗口、详情栏、设置面板、每种 sheet 和弹出层在零宽下的最小尺寸由根给出、不被按内容定高的文字撑高，页面在给它的栏里换行（`PageLayoutTests`）。
-  - 界面：用量卡片在浅色与深色下的绘制，会话只在停在底部时跟随新内容（`SessionFollow`，`SessionViewTests`）；会话页的时间线、说话的人怎样署名、面板的开关和它读哪个会话、拉人后页面变成任务（`SessionPageTests`）；在真实窗口中用触控板手势往上翻后新回复不移动视图、回到底部后继续跟随、打开时停在最新处（`SessionScrollTests`）；交付卡片的收起和展开、交付行读服务端的数字和标记（`DeliveryTests`）；返回和前进（`NavigationTests`）。
+  - 界面：用量卡片在浅色与深色下的绘制，会话只在停在底部时跟随新内容（`SessionFollow`，`SessionViewTests`）；会话页的时间线、说话的人怎样署名、面板的开关和它读哪个会话、拉人后页面变成任务（`SessionPageTests`）；窗口最矮时，输入框上方放不下的卡片仍露出整个主按钮（`RequestCardTests`）；在真实窗口中用触控板手势往上翻后新回复不移动视图、回到底部后继续跟随、打开时停在最新处（`SessionScrollTests`）；交付卡片的收起和展开、交付行读服务端的数字和标记（`DeliveryTests`）；返回和前进（`NavigationTests`）。
   - 应用更新（`UpdaterTests`）：版本号比较、测试版排在同一个版本号之前、哪个版本属于哪个渠道，只下载变化的部分，新版本必须是签名有效的同版本代码（用 `codesign` 现场签一个最小应用包），替换脚本移入新版本失败时旧应用完整放回原处，新的下载前清掉之前更新留下的版本（留着手动退回用的那份不动），自动更新默认开着，下载好的版本要连续几次检查都没有在做的事才换上（中间有一次忙就重新数）。从检查到换上的整个过程（`UpdateFlowTests`）：替身的 GitHub 在进程内应答，下载和校验是真的，换上只记下来；核对每种状态说什么、能做什么，坏了的下载不装、能重试，有事在做时先确认，更新内容取哪种语言、旧格式的发布说明怎样显示；两个渠道各自只看到自己的版本，没有 RC 不算出错，从测试版换回稳定版不降级，换渠道时下载好的和正在下载的都丢掉，之前留在磁盘上的包不会被装上。
 
   只装命令行工具时，`@Test` 宏插件在 `usr/lib/swift/host/plugins/testing` 下、不会自动加载，`just test-mac` 检测到这种情况会加上 `-plugin-path`；CI 的 macOS 运行环境自带 Xcode，直接运行 `swift test`。
@@ -25,7 +25,7 @@
 <a id="mac_window_tests"></a>
 ## 在虚拟机里跑的测试
 
-要窗口真的显示在屏幕上、滚动和动画真的在走的测试，写在 `extension RealWindow` 里（`Tests/JanusTests/RealWindow.swift`）：会话滚动的 `SessionScrollTests`，和输入框组字时提示文字的显示（`ComposerTests` 的 `aFormsBoxHidesItsGreyTextWhileComposing`）。`just test-mac` 用 `--skip` 去掉它们，`just test-mac-window`（`frontend/macos/e2e/window_tests.py`）只跑它们，在[虚拟机](20261223-e2e_vm.md)里：
+要窗口真的显示在屏幕上、滚动和动画真的在走的测试，写在 `extension RealWindow` 里（`Tests/JanusTests/RealWindow.swift`）：会话滚动的 `SessionScrollTests`，和输入框组字时提示文字的显示（`ComposerTests` 的 `aFormsBoxHidesItsGreyTextWhileComposing`），以及留在可视区底部的卡片按钮点得到（`RequestCardTests` 的 `aLongCardsButtonsAreClickedWhereTheyShow`）。`just test-mac` 用 `--skip` 去掉它们，`just test-mac-window`（`frontend/macos/e2e/window_tests.py`）只跑它们，在[虚拟机](20261223-e2e_vm.md)里：
 
 - 测试在本机构建，把 `JanusTests.xctest`、`swift test` 自己用的助手 `swiftpm-testing-helper` 和 Testing 框架传进去运行，虚拟机里不用装 Swift 工具链。
 - **跳过算不通过**：有测试被跳过，或一个测试也没跑到，都判为失败（`verdict`）。虚拟机的屏幕一直亮着，没有理由跳过。

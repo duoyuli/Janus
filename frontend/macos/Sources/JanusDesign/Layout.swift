@@ -56,10 +56,21 @@ package struct Yielding<Content: View>: View {
 
     package var body: some View {
         ScrollView {
-            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            content.environment(\.yielding, true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(minHeight: min(height, 80), maxHeight: height)
+    }
+}
+
+private struct YieldingKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Inside a `Yielding`, whose end may be out of view.
+    package var yielding: Bool {
+        get { self[YieldingKey.self] }
+        set { self[YieldingKey.self] = newValue }
     }
 }
 

@@ -158,9 +158,69 @@ package struct UserBubble: View {
 extension View {
     /// The ground of a card in the conversation; one that waits on the person says so with its color.
     func slab(waits: Bool) -> some View {
-        padding(.horizontal, 16).padding(.vertical, 14)
+        padding(.horizontal, Slab.side).padding(.vertical, Slab.end)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(waits ? Color.youGround : Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+            .coordinateSpace(.named(Slab.space))
+    }
+
+    /// The last part of a card that waits on the person (`slab`), what they answer it with: in a card taller
+    /// than its place above the composer it stays at the end of what is in view, over the rest of the card,
+    /// which scrolls under it. A line over it says that there is more.
+    func slabControls() -> some View { modifier(SlabControls()) }
+}
+
+/// The measures of a card's ground, and its coordinate space.
+private enum Slab {
+    static let side: CGFloat = 16
+    static let end: CGFloat = 14
+    static let space = "slab"
+}
+
+// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
+struct SlabControls: ViewModifier {
+    @Environment(\.yielding) private var yielding
+
+    func body(content: Content) -> some View {
+        if yielding {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { ground }
+                .visualEffect { row, at in row.offset(y: Self.lift(at)) }
+                // Beside the row, not in it: inside, the row would measure as if it were in its place.
+                .overlay(alignment: .top) {
+                    Color.clear
+                        .overlay(alignment: .top) { Color.line2.frame(height: 1).padding(.horizontal, -Slab.side).offset(y: -Self.over) }
+                        .visualEffect { line, at in line.offset(y: Self.lift(at)).opacity(Self.lift(at) < -1 ? 1 : 0) }
+                        .allowsHitTesting(false)
+                }
+        } else {
+            content
+        }
+    }
+
+    nonisolated private static func lift(_ at: GeometryProxy) -> CGFloat {
+        lift(row: at.size.height, top: at.frame(in: .named(Slab.space)).minY, seen: at.bounds(of: .scrollView))
+    }
+
+    /// How far the ground goes over the row, within the space there.
+    private static let over: CGFloat = 8
+
+    /// How far up from its place the row is drawn (0 or less), with `top` its place in the card and `seen`
+    /// what is in view of the scroll view it is in, from the row's own top. A row taller than its share
+    /// keeps only its beginning in view, so the card can still be read over it; it never covers the card's
+    /// first line.
+    nonisolated static func lift(row: CGFloat, top: CGFloat, seen: CGRect?) -> CGFloat {
+        guard let seen else { return 0 }
+        let wanted = seen.maxY - min(row + Slab.end, seen.height * 0.5)
+        return min(0, max(wanted, Slab.end + 28 - top))
+    }
+
+    /// The card's own ground, on the page's so that nothing shows through, with its lower corners.
+    private var ground: some View {
+        let shape = UnevenRoundedRectangle(bottomLeadingRadius: Radius.pane, bottomTrailingRadius: Radius.pane)
+        return ZStack { shape.fill(Color.pane); shape.fill(Color.youGround) }
+            .padding(.top, -Self.over).padding(.horizontal, -Slab.side).padding(.bottom, -Slab.end)
     }
 }
 

@@ -106,6 +106,7 @@ struct QuotaCard: View {
                     .accessibilityAddTraits(always ? .isSelected : [])
                 }
             }
+            .slabControls()
         }
         .slab(waits: true)
         // The server's suggestion moved: an Agent it would have gone to ran out too.

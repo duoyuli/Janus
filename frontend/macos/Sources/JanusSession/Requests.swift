@@ -60,7 +60,7 @@ struct AskShell<Content: View, Controls: View>: View {
                 Text(verbatim: L.text("\(card.facts[i].0)：\(card.facts[i].1)")).font(.note).foregroundStyle(Color.dim)
                     .fixedSize(horizontal: false, vertical: true).selectable()
             }
-            controls
+            VStack(alignment: .leading, spacing: 10) { controls }.slabControls()
         }
         .slab(waits: true)
     }
