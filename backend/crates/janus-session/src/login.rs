@@ -6,6 +6,7 @@ use crate::Sessions;
 use anyhow::{Context, Result, bail};
 use janus_agents::kinds::{Account, AccountLogin};
 use janus_agents::login::{Begun, LOGIN_WAIT, SignIn, sign_in_page};
+use janus_agents::runtimes::VersionPin;
 use janus_agents::{Agent, AgentCheck, LoginState};
 use std::process::Stdio;
 use std::sync::Arc;
@@ -78,8 +79,8 @@ impl Sessions {
             _ = sign_in.stopped() => return Ok(LoginState::Cancelled),
             program = self.start_program(id, login) => program?,
         };
-        let _stdin = program.0.stdin.take();
-        let (out, err) = (program.0.stdout.take(), program.0.stderr.take());
+        let _stdin = program.child.stdin.take();
+        let (out, err) = (program.child.stdout.take(), program.child.stderr.take());
         let reading = async {
             tokio::join!(
                 self.read_login(id, sign_in, login.pages, out),
@@ -91,7 +92,7 @@ impl Sessions {
         let cut_short = tokio::select! {
             // First: a program that is through is, whoever wants it stopped by now.
             biased;
-            status = program.0.wait() => return ended(status.context("登录程序中断了")?),
+            status = program.child.wait() => return ended(status.context("登录程序中断了")?),
             state = reading => state,
             _ = sign_in.stopped() => LoginState::Cancelled,
             _ = tokio::time::sleep(wait) => LoginState::Timeout,
@@ -110,7 +111,7 @@ impl Sessions {
             .await?
             .context("运行组件安装失败")?;
         let spec = self.spec_for(id)?;
-        let (entry, _pin) = self.agents.runtime_entry(c.kind)?;
+        let (entry, pin) = self.agents.runtime_entry(c.kind)?;
         let (program, args) = c.kind.profile().runtime.command(&entry, &self.k.cfg.node, login.args);
         let mut cmd = Command::new("/bin/sh");
         cmd.env_clear();
@@ -131,7 +132,7 @@ impl Sessions {
             .kill_on_drop(true)
             .spawn()
             .context("登录程序没能启动")?;
-        Ok(Program(child))
+        Ok(Program { child, _pins: spec.pins.into_iter().chain([pin]).collect() })
     }
 
     /// Read what the program prints to its end, so it never waits for a reader, taking only the page
@@ -209,14 +210,18 @@ impl Sessions {
 
 /// A login's program, which leads a process group of its own: one that starts another to do the
 /// work would leave it running if only it were ended.
-struct Program(Child);
+struct Program {
+    child: Child,
+    /// Keeps the files it runs from while it runs, as a session's (`AgentSpec::pins`).
+    _pins: Vec<Arc<VersionPin>>,
+}
 
 impl Program {
     /// End it, and wait until it is gone: TERM at first, KILL for one that ignores that (`stop_group`).
     async fn end(&mut self) {
-        if let Some(pid) = self.0.id() {
+        if let Some(pid) = self.child.id() {
             janus_base::process::stop_group(pid);
-            let _ = self.0.wait().await;
+            let _ = self.child.wait().await;
         }
     }
 }
@@ -233,7 +238,7 @@ fn ended(status: std::process::ExitStatus) -> Result<LoginState> {
 impl Drop for Program {
     fn drop(&mut self) {
         // None once it was waited for: it is over.
-        if let Some(pid) = self.0.id() {
+        if let Some(pid) = self.child.id() {
             janus_base::process::stop_group(pid);
         }
     }
@@ -243,6 +248,7 @@ impl Drop for Program {
 mod tests {
     use super::*;
     use janus_agents::AgentPhase;
+    use janus_agents::kinds::AgentKind;
     use janus_store::ConfigKind;
     use serde_json::{Value, json};
     use std::path::{Path, PathBuf};
@@ -340,6 +346,16 @@ mod tests {
         assert_eq!(view(&sessions, "a")["loginLink"], "https://auth.openai.com/oauth/authorize?state=s");
         sessions.start_login("a", false).unwrap();
         sessions.start_login("a", false).unwrap();
+        // The program keeps the version it runs from: not replaced under it.
+        let reinstalled = || {
+            sessions.agents.start_runtime_reinstall(AgentKind::Codex).unwrap();
+            let codex = || sessions.agents.runtimes().into_iter().find(|r| r.id == AgentKind::Codex).unwrap().job;
+            while codex().is_some_and(|j| j.ended.is_none()) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            codex().unwrap().detail
+        };
+        assert!(reinstalled().contains("还有会话在用"));
         does(&fake, "ok");
         assert_eq!(over(&sessions, "a").await["state"], "done");
         assert_eq!(starts(&fake), 1, "asked for three times, started once");
