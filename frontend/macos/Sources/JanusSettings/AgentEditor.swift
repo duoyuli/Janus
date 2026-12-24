@@ -184,10 +184,10 @@ package struct AgentEditor: View {
         FormField(label, hint: L.catalogText(f["help"].str)) {
             switch FieldType.of(f) {
             case .select:
-                ChoiceField(name, choices: f["options"].array.map { Choice(id: $0[0].str, title: $0[1].str) }, chosen: draft[key].str) { draft[key] = JSON($0) }
+                ChoiceField(name, choices: f["options"].array.map { Choice(id: $0[0].str, title: L.catalogText($0[1].str)) }, chosen: draft[key].str) { draft[key] = JSON($0) }
             case .secret:
                 let saved = prev?["secretsSet"].strings.contains(key) == true
-                SecureField(saved ? L.text("已保存，留空表示不修改") : f["placeholder"].str, text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 }))
+                SecureField(saved ? L.text("已保存，留空表示不修改") : L.catalogText(f["placeholder"].str), text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 }))
                     .field().accessibilityLabel(name)
             case .text:
                 TextField(L.catalogText(f["placeholder"].str), text: str(key)).field().accessibilityLabel(name)
@@ -212,7 +212,7 @@ package struct AgentEditor: View {
             }
         }) {
             TextArea(text: str("envText"),
-                     placeholder: auth?["placeholder"].str ?? "",
+                     placeholder: L.catalogText(auth?["placeholder"].str ?? ""),
                      minHeight: auth != nil ? 155 : 70, maxHeight: 200, mono: true, label: L.text("环境变量"))
         }
     }
@@ -257,7 +257,7 @@ package struct AgentEditor: View {
                         Text(verbatim: L.text("从 \(L.tilde(p["source"].str)) 复制")).font(.ui(13, .semibold))
                         if !showSource { Button(L.text("更改")) { showSource = true }.buttonStyle(.textLink) }
                     }
-                    ForEach(p["files"].array, id: \.self) { f in copied(f["file"].str, f["note"].str) }
+                    ForEach(p["files"].array, id: \.self) { f in copied(f["file"].str, L.catalogText(f["note"].str)) }
                     ForEach(p["env"].array, id: \.self) { e in copied("$" + e["name"].str, L.text("shell 环境变量")) }
                 }
                 .font(.note)

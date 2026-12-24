@@ -65,6 +65,7 @@
 | `backend/crates/janus-agents/src/runtimes/mod.rs` 的 `tests` | 版本切换与旧版本清理、固定版本不被清理、自动升级的判定（有更新的已安装运行组件才自动装，相同/更旧/固定/有任务在跑时不装）、手动切回固定、`install {}` 解除固定并切到已安装的新版本、固定跨重启保留、失败原因和日志步骤不含 npm、包名或 `node_modules`、从 `package.json` 的 `bin` 读取入口 |
 | `backend/crates/janus-agents/src/agent_records.rs` 的 `tests` | 读 Agent 自己的会话记录：Claude Code 一个响应只按最后一行计一次、只读新增的部分、文件变短时从头重读，Codex 的缓存从输入中分出并跟随模型，会话 id 只能是普通的名字 |
 | `backend/crates/janus-session/src/launch.rs` 的 `tests` | 保存的 Agent 怎样启动：Claude Code 导出的变量传到运行时、私有变量按名字来回不变；任何 Agent 都不能被指到它自己挑的配置目录；Pi 的自定义 API 作为一个变量交给启动器；Claude Code 的模型请求两分钟没有回应就放弃，除非 Agent 自己另有设置 |
+| `backend/crates/janus-agents/src/catalog.rs` 的 `tests` | 添加 Agent 时显示的文字，以及「复制本机配置」列出的内容，在应用的英文表里都有 |
 | `backend/crates/janus-agents/src/local_config.rs` 的 `tests` | 复制 Pi 的本机配置只带登录、自定义模型和默认模型，不带包、扩展和 Skill |
 | `backend/crates/janus-setup/src/readiness.rs` 的 `tests` | 首页的第一步和团队一行按列表的样子写；数字员工的权限一行用它的 Agent 的说法；团队的问题按原因归在一起；新建团队预设负责人所在的分组 |
 | `backend/crates/janus-library/src/employee/employee_files.rs` 的 `tests` | 数字员工文件读回和写出的一样；整组改名并一起改用同一个 Agent |

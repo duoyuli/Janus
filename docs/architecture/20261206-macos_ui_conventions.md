@@ -201,7 +201,7 @@
 <a id="constraints"></a>
 ## 实现约束
 
-- 界面文案通过 `L.text` 读取。简体中文使用 Swift 源字符串，新增或修改源字符串时同步维护 `en.lproj/Localizable.strings`。带插值的资源键使用 Foundation 格式占位符，译文可以按位置调整参数顺序。端口、路径和其他标识符作为字符串传入。
+- 界面文案通过 `L.text` 读取。简体中文使用 Swift 源字符串，新增或修改源字符串时同步维护 `en.lproj/Localizable.strings`。带插值的资源键使用 Foundation 格式占位符，译文可以按位置调整参数顺序。端口、路径和其他标识符作为字符串传入。服务端目录里的文字（Agent 的名称、说明、认证方式、字段、选项、提示，以及「复制本机配置」列出的内容）是中文，应用显示时用 `L.catalogText` 查同一张表，漏了键就显示中文；`janus-agents` 的 `catalog.rs` 有测试对着真正的目录核对。
 - 视图中的局部状态用 `Local`（`SwiftUI.State` 的别名）声明：新 SDK 中 `@State` 是宏，宏插件只随 Xcode 提供，只装命令行工具时无法编译。别名展开为同一个属性包装器，两种环境都能构建。
 - 包着 SwiftUI `task(id:)`、`popover` 的 `package` 函数，函数体里要用一个本模块内部的类型（`Debounced`、`PopoverBody`、`PickerBody`）。函数体里只有公开的东西时，Release 构建会把它内联到别的模块；这几个 SwiftUI 函数的类型描述符由直接调用它们的模块生成，没有直接调用的模块链接时就报 `opaque type descriptor … symbol(s) not found`。Debug 构建不内联，看不出来，要用 `just app` 验证。
 - 输入法的组合内容不能当作普通草稿读写：`ComposerField` 在 `hasMarkedText()` 时跳过绑定文本的写回，`textDidChange` 只写已上屏的文字；否则 SwiftUI 的任意重绘都会用旧草稿覆盖正在输入的候选字，表现为吞字。组合的字不在草稿里，草稿看着还是空的，所以占位提示和灰色的补全在组合期间不画（`Composer` 和 `TextArea` 的 `composing`），否则和拼音叠成重影。组合期间发送键也不发送：⌘↩ 等组合上屏，单独的 ↩ 交给输入法上屏。

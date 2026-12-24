@@ -566,6 +566,24 @@
 
 /* Janus-owned Agent catalog and resource support labels from the service. */
 "Claude 订阅" = "Claude Subscription";
+"复制本机配置" = "Copy Local Settings";
+"复制 Grok 的模型设置（包括自定义模型的地址和 Key）和 grok login 的登录，以及终端里的 XAI_API_KEY。" = "Copies Grok's model settings (custom models with their endpoints and keys), its grok login sign-in, and XAI_API_KEY from your terminal.";
+"用 xAI 控制台（console.x.ai）的 API Key，按用量计费。" = "Uses an API key from the xAI Console (console.x.ai), billed by usage.";
+"使用这台 Mac 上 Antigravity 登录的 Google 账号（所有 Antigravity Agent 共用），并复制默认模型。还没登录时，先在 Antigravity 里登录 Google 账号。" = "Uses the Google account Antigravity is signed in to on this Mac (shared by every Antigravity Agent) and copies its default model. If there is none yet, sign in to Google in Antigravity first.";
+"用 Gemini Developer API 的 Key，不用 Google 账号。" = "Uses a Gemini Developer API key instead of a Google account.";
+"复制 OpenCode 的服务商和默认模型，以及终端里的 API Key 变量。opencode auth login 保存的登录不复制。" = "Copies OpenCode's providers and default model, and the API key variables from your terminal. Sign-ins saved by opencode auth login are not copied.";
+"用环境变量填服务商的 API Key，OpenCode 会用上有 Key 的服务商。不填也能用 OpenCode 的免费模型。" = "Set your providers' API keys as environment variables; OpenCode uses the providers that have one. Without any, OpenCode's free models still work.";
+"模型和服务商设置" = "Model and provider settings";
+"模型与接入点变量" = "Model and endpoint variables";
+"模型和默认模型" = "Models and default model";
+"服务商和默认模型" = "Providers and default model";
+"自定义的模型和接入点" = "Custom models and endpoints";
+"账号信息" = "Account details";
+"登录令牌" = "Sign-in token";
+"登录令牌（来自钥匙串）" = "Sign-in token (from the keychain)";
+"ChatGPT 登录令牌" = "ChatGPT sign-in token";
+"Grok 登录令牌" = "Grok sign-in token";
+"登录凭据和 API Key" = "Sign-ins and API keys";
 "OpenAI API，或兼容 Responses API 的网关。" = "OpenAI API or a gateway compatible with the Responses API.";
 "创建后在浏览器里登录。" = "Sign in through the browser after creating the Agent.";
 "Claude 账号" = "Claude Account";

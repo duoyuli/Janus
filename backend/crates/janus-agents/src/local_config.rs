@@ -178,10 +178,7 @@ mod tests {
         std::fs::write(codex.join("auth.json"), r#"{ "auth_mode": "chatgpt", "tokens": { "access_token": "t" } }"#)
             .unwrap();
         let plan = AgentKind::Codex.driver().import_plan(&codex, &person);
-        assert_eq!(
-            plan,
-            [("config.toml".into(), "gpt · 默认".into()), ("auth.json".into(), "ChatGPT 登录令牌".into())]
-        );
+        assert_eq!(plan, [("config.toml".into(), "gpt".into()), ("auth.json".into(), "ChatGPT 登录令牌".into())]);
         std::fs::write(codex.join("auth.json"), r#"{ "OPENAI_API_KEY": "sk-secret" }"#).unwrap();
         assert_eq!(AgentKind::Codex.driver().import_plan(&codex, &person)[1].1, "API Key");
 

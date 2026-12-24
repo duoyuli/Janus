@@ -196,3 +196,55 @@ pub(crate) fn parse_env<'a>(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// Every string `v` holds, but its keys.
+    fn texts(v: &Value, out: &mut BTreeSet<String>) {
+        match v {
+            Value::String(s) => _ = out.insert(s.clone()),
+            Value::Array(items) => items.iter().for_each(|v| texts(v, out)),
+            Value::Object(fields) => fields.values().for_each(|v| texts(v, out)),
+            _ => {}
+        }
+    }
+
+    /// The app shows what the "Add Agent" dialog reads in Chinese unless its English table has it
+    /// (`L.catalogText`): every text of the catalog is in there, and what a copied setup is said to hold.
+    #[test]
+    fn every_text_of_the_catalog_has_its_english() {
+        let mut shown = BTreeSet::new();
+        texts(&kinds(), &mut shown);
+        let dir = janus_base::testkit::scratch::dir("catalog-english");
+        for file in
+            ["config.toml", "settings.json", ".claude.json", ".credentials.json", "models.json", "opencode.json"]
+        {
+            std::fs::write(dir.join(file), "").unwrap();
+        }
+        let auth = r#"{ "auth_mode": "chatgpt", "https://auth.x.ai": { "key": "k" } }"#;
+        std::fs::write(dir.join("auth.json"), auth).unwrap();
+        let cli = dir.join("antigravity-cli");
+        std::fs::create_dir_all(&cli).unwrap();
+        std::fs::write(cli.join("settings.json"), "{}").unwrap();
+        for kind in AgentKind::ALL {
+            let plan = kind.driver().import_plan(&dir, &dir);
+            assert!(!plan.is_empty(), "{kind:?} finds its files");
+            shown.extend(plan.into_iter().map(|(_, note)| note));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let table = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../frontend/macos/Sources/JanusBase/en.lproj/Localizable.strings"
+        );
+        let table = std::fs::read_to_string(table).unwrap();
+        let chinese = |s: &&String| s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+        let quoted = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+        let missing: Vec<_> =
+            shown.iter().filter(chinese).filter(|s| !table.contains(&format!("\n\"{}\" = ", quoted(s)))).collect();
+        assert!(missing.is_empty(), "add their English to Localizable.strings: {missing:#?}");
+    }
+}

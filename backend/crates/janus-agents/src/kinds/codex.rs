@@ -192,9 +192,10 @@ impl Driver for Codex {
         if has("config.toml") {
             let t: Option<toml::Table> =
                 std::fs::read_to_string(src.join("config.toml")).ok().and_then(|s| s.parse().ok());
-            let get =
-                |k: &str| t.as_ref().and_then(|t| t.get(k)).and_then(|v| v.as_str()).unwrap_or("默认").to_string();
-            out.push(("config.toml".into(), format!("{} · {}", get("model"), get("model_provider"))));
+            let get = |k: &str| t.as_ref()?.get(k)?.as_str();
+            let named: Vec<&str> = ["model", "model_provider"].into_iter().filter_map(get).collect();
+            let note = if named.is_empty() { "模型和服务商设置".to_string() } else { named.join(" · ") };
+            out.push(("config.toml".into(), note));
         }
         if has("auth.json") {
             let mode = std::fs::read_to_string(src.join("auth.json"))
