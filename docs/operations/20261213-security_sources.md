@@ -1,6 +1,6 @@
 # 安全边界：运行组件与外部来源
 
-本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、Codex 操作电脑的程序、测试用的 npm 包和虚拟机、应用更新、维护者的本机运行器、模型价格，以及用户新建项目时克隆的仓库。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露和本机令牌见[安全边界：网络](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
+本文是[安全边界](20261031-security.md)的一部分，说明 Janus 从外部取来、在用户或维护者的机器上运行的东西有哪些限制：Agent 的运行组件（npm 包、Pi、OpenCode、Antigravity、Grok）、Codex 操作电脑的程序、测试用的 npm 包、应用更新、维护者的本机运行器、模型价格，以及用户新建项目时克隆的仓库。Agent 运行环境隔离、凭据保存、工作目录访问、资源库和数字员工文件见[安全边界](20261031-security.md)，网络暴露和本机令牌见[安全边界：网络](20261206-security_network.md)，管家的 sidecar 见[安全边界：管家](20261206-security_steward.md)。
 
 ## 导航
 
@@ -10,7 +10,6 @@
 - [Grok 的启动方式](#grok)：修改 Grok 的解压和签名校验、登录或开场，或评估它能做什么时阅读。
 - [Codex 操作电脑](#computer_use)：修改 Codex Computer Use 的下载、校验或启动，或评估它能做什么时阅读。
 - [测试用的 npm 包](#test_npm)：修改 `backend/e2e/browser/` 的 npm 依赖或安装方式时阅读。
-- [测试用的虚拟机](#test_vm)：修改虚拟机的镜像、里面装的工具，或要往虚拟机里放东西时阅读。
 - [应用更新的来源](#app_updates)：修改更新来源和签名时阅读。
 - [本机运行器](#local_runner)：修改工作流的运行环境、处理 Pull Request 前阅读。
 - [模型价格的来源](#model_prices)：修改价格来源时阅读。
@@ -87,31 +86,9 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 [Artifact 页面测试](20261206-e2e_tests.md#browser_e2e)（`backend/e2e/browser/`）用 Playwright 驱动浏览器，它的 npm 包是一个下载来源，只在开发机上跑测试时下载：
 
 - 依赖和版本锁在 `backend/e2e/browser/package-lock.json`，lockfile 带每个包的 `resolved` 地址和 `integrity` 哈希，`npm ci` 按它安装，哈希对不上就失败。新增依赖要能说明为什么需要，并选发布满两周的版本。
-- 安装带 `--ignore-scripts`，不执行包的安装和生命周期脚本；Playwright 不下载浏览器，用[虚拟机](#test_vm)里写死版本的 Chrome，`--this-mac` 时用本机已装的。
+- 安装带 `--ignore-scripts`，不执行包的安装和生命周期脚本；用本机已装的 Chrome（`channel: "chrome"`），不下载浏览器。
 - 这些包不进 `janus` 二进制和安装包，构建和发布都不用它们，用户机器上不安装。
 - 信任边界与在开发机上执行 `npm ci` 相同：被篡改的新版本进不来（版本和哈希都锁定），已锁定版本本身的问题要靠升级前审查。
-
-<a id="test_vm"></a>
-## 测试用的虚拟机
-
-有页面操作的端到端测试在一台 macOS 虚拟机里跑（[端到端测试的虚拟机](20261223-e2e_vm.md)、[ADR](../decisions/20261223-e2e_in_vm.md)）。它只在开发机上用，不进 `janus` 二进制和安装包，用户的机器上没有。
-
-- **来源**：四样东西都在 `backend/e2e/vm_setup.py` 里写死版本和 SHA-256，核对不上就删掉并停下，不用 `latest`。
-
-  | 东西 | 从哪里来 | 核对 |
-  | --- | --- | --- |
-  | Tart（运行虚拟机的程序） | `github.com/openai/tart` 的发布包 | SHA-256，再由 macOS 核对开发者签名和公证（`spctl`） |
-  | macOS 镜像 `cirruslabs/macos-golden-gate-vanilla` | `ghcr.io`，第三方制作 | 按摘要取镜像的清单，每一层核对 SHA-256，Tart 导入时再核对一遍 |
-  | Node.js | `nodejs.org`，和 `Janus.app` 内置的同一个版本 | SHA-256 |
-  | Chrome for Testing | Google 的 `storage.googleapis.com/chrome-for-testing-public`，不会自己更新 | SHA-256 |
-
-  Git 和 Python 从本机的命令行工具复制进去，不另外下载。
-- **以谁的身份运行**：Tart 以维护者自己的账户运行，不用管理员权限，也不装系统组件；都放在 `~/.local/share/janus-e2e-vm/`，不改用户的配置。镜像里的程序只在虚拟机里运行。
-- **虚拟机里有什么**：检出的文件（Git 跟踪的和没有被忽略的，不含 `docs/`）、构建出的服务和应用、浏览器测试的 npm 包和替身 Agent。**账号、密钥、钥匙串、`~/.janus` 和各 Agent 的配置都不放进去**，要用真实 Agent 的 `--real` 场景因此留在本机。`.gitignore` 忽略的文件（如 `.env`）不会传进去；新建又没有忽略的文件会，所以密钥不要放在检出目录里。
-- **虚拟机够得着什么**：没有共享目录、剪贴板、声音和 USB，文件只经 SSH 传进和取出。取出时由 `tar` 解包，写不到目标目录之外。网络是默认的 NAT：虚拟机能访问外网，局域网里的其他机器连不到它。NAT 不挡虚拟机访问本机和局域网，本机监听在所有网卡上的服务它连得到，这是接受的风险：里面跑的是我们自己的代码和写死版本的镜像。
-- **谁能进虚拟机**：镜像的用户名和密码是公开的 `admin`。准备时换成只认密钥登录，密钥为这台 Mac 单独生成，放在 `~/.local/share/janus-e2e-vm/ssh/`；连接时核对虚拟机的主机密钥。准备过程中有几十秒仍能用公开的密码登录，那时只有本机连得到它。
-- **留下多久**：每次运行用一个克隆，结束后删掉，测试里发生的事不会带到下一次。基础镜像做好后不再改动。
-- **剩下的风险**：镜像由第三方制作，并且关掉了 Gatekeeper。摘要保证每次用的是同一份，不能证明里面没有问题。它能影响的是测试结果和一台没有密钥的虚拟机。取回的报告和截图是虚拟机里的程序写的，按数据看待，不执行。
 
 <a id="app_updates"></a>
 ## 应用更新的来源

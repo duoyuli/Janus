@@ -77,18 +77,10 @@ def foreign(home):
 _print = threading.Lock()
 
 
-# Set for a test running in the virtual machine (vm.Machine.run_test): the folder its run writes to,
-# which is copied back.
-SCRATCH = "JANUS_E2E_SCRATCH"
-
-
 def scratch(prefix):
     """A new folder for one run, `<tmp>/<prefix>` and mkdtemp's eight characters. Its report stays
     there for the person to look at; this kind's folders more than a day old are removed first, so
     they do not pile up (only names mkdtemp made: `janus-e2e-builds` is a cache, not a run)."""
-    if os.environ.get(SCRATCH):
-        os.makedirs(os.environ[SCRATCH], exist_ok=True)
-        return os.environ[SCRATCH]
     base = tempfile.gettempdir()
     made = re.compile(re.escape(prefix) + r"[A-Za-z0-9_]{8}")
     cutoff = time.time() - 24 * 3600
