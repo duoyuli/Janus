@@ -1,6 +1,6 @@
 //! A project memory (`memories`): memories its runs' agents keep for the runs after them,
 //! each with where it came from, and the versions each memory had before (`memory_revisions`). The
-//! rules are the orchestrator's (`orchestrator/memory.rs`).
+//! rules are the module's above (`memory/mod.rs`).
 
 use anyhow::{Result, bail};
 use janus_base::wire_enum;

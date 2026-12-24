@@ -189,6 +189,7 @@ pub enum NotedBy {
     /// Janus, from consolidation `consolidation` (its Solo's id), with what it wrote of it for the
     /// goal (`detail`): the memories it kept of the person's corrections, what the person said and
     /// to whom, and what is asked.
+    /// Kept as written, not worked out again when read: the memories may have changed since.
     Consolidation { consolidation: String, detail: String },
 }
 

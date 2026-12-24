@@ -16,7 +16,9 @@ use serde_json::Value;
 use serde_json::json;
 
 wire_enum! {
-    /// A tool on the lead's board.
+    /// A tool on the lead's board. `board` and `wait` stay two: `wait` takes the messages it returns
+    /// as read and may hold the turn, which a glance at the board must not do. `reply`, `retry`,
+    /// `amend` and `cancel` lead to different things and need different arguments.
     pub enum LeadTool {
         Board = "board",
         Orchestrate = "orchestrate",
@@ -379,7 +381,8 @@ pub const SUMMARY_MAX_CHARS: usize = 2000;
 pub const SPLIT_MAX_SUBTASKS: usize = 8;
 
 wire_enum! {
-    /// A tool a collaborator has on the board.
+    /// A tool a collaborator has on the board. `board_post` and `ask` stay two: after one it goes on
+    /// working, the other waits for the lead. What it waited for, written as progress, went unanswered.
     pub enum MemberTool {
         BoardPost = "board_post",
         Board = "board",

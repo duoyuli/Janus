@@ -336,7 +336,9 @@ impl Solos {
     /// a run left, and a squash merge of it); and copies of the brought ones a rebase or a
     /// cherry-pick made (the same `git patch-id`), as after `git pull --rebase`. A copy is
     /// committed after the merge-back that brought what it copies: only the commits since the
-    /// first of those are compared, so an old repository's old commits are not diffed.
+    /// first of those are compared, so an old repository's old commits are not diffed. Known to be
+    /// missed, and told as someone else's: a copy that was changed on the way or kept its commit
+    /// time, a squash whose message was rewritten, and a copy of a commit git has since dropped.
     fn janus_commits(&self, dir: &Path, top: &str, read: &[Commit], merges_since: i64) -> HashSet<String> {
         if read.is_empty() {
             return HashSet::new();

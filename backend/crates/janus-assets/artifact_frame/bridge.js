@@ -1,4 +1,4 @@
-// What Janus puts into each HTML file of a published page it serves (`http::artifacts::page`),
+// What Janus puts into each HTML file of a published page it serves (`api/artifacts.rs`, `page`),
 // ahead of the page's own scripts; the stored file is unchanged. It runs in the page's sandbox, with
 // no more than the page has, and talks only to the frame around it (`shell.js`), by postMessage:
 //
@@ -7,6 +7,9 @@
 // - A `<form data-janus="name">` is handed in when submitted, without leaving the page.
 // - In comment mode it outlines what is under the pointer and reports the element clicked or the
 //   words selected; it draws the numbers of the comments where they are.
+//
+// A page with a strict policy of its own (a `<meta>` CSP) may keep this from running: the person can
+// then only comment on the whole page, which the frame does without it.
 (() => {
   if (window.janus) return;
   const framed = window.parent !== window;

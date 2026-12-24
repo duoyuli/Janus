@@ -84,8 +84,8 @@ pub fn in_repository(dir: &Path) -> bool {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Start {
     /// After this commit, the one checked out when the last consolidation began: every commit on
-    /// the branch since, whenever it was made (one pulled from someone else is older than the
-    /// consolidation, and still new here).
+    /// the branch since, also one made before that consolidation (pulled from someone else, it is
+    /// older and still new here). `read` leaves out the ones older than `COMMITS_DAYS` all the same.
     After(String),
     /// Committed at or after this time (ms): where the last consolidation began, when the commit it
     /// began at is not recorded (one from before it was) or not under `HEAD` any more (a branch

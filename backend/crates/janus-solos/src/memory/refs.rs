@@ -11,6 +11,7 @@ pub(super) const REFS_MAX: usize = 5;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum RefState {
     Same,
+    /// Not the same, whichever is newer: a run's worktree may be behind the project folder's branch.
     Changed,
     Gone,
 }
@@ -24,7 +25,8 @@ fn inside(rel: &str) -> bool {
 }
 
 /// What file `rel` under `root` holds now, as a hash; `None` when it is not a file there or the path
-/// leaves `root`.
+/// leaves `root`. What it holds, not a commit or a time: that works outside git too, counts changes
+/// not committed, and is the same in every worktree.
 fn hash_now(root: &Path, rel: &str) -> Option<String> {
     inside(rel).then(|| root.join(rel)).filter(|p| p.is_file()).and_then(|p| janus_base::git::file_hash(&p))
 }

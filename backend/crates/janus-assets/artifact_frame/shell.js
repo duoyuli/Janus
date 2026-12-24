@@ -1,4 +1,4 @@
-// The frame Janus serves around a published page (`http::artifacts::shell`): the page in a
+// The frame Janus serves around a published page (`api/artifacts.rs`, `shell`): the page in a
 // sandboxed iframe, and beside it what the person is to send the agent: comments on spots of the
 // page, a comment on the whole of it, and the forms the page handed in (`bridge.js`). They are kept in
 // this browser until sent, each version's apart, and sent together as one message (`POST` to this
