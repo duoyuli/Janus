@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""`just diskio <command>`: how many bytes a command writes to disk, with everything it starts
-(docs/operations/20261031-testing.md#disk_writes).
+"""`just diskio <command>`: how many bytes a command writes to disk, with everything it starts.
 
 The command runs as a launchd job of its own (`launchctl bootstrap` of a plist in a temporary
 directory), so the system puts it in a resource coalition of its own: every process it starts,

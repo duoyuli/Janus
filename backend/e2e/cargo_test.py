@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""`just test`: the orchestrator's tests (docs/operations/20261031-testing.md#running_tests).
+"""`just test`: the orchestrator's tests.
 
 A full `cargo test` uses every core for minutes; several worktrees running it at once kept the
 machine at a load of 20 to 40 and end-to-end scenarios timed out. So a full run waits for any
-other full run on this machine (`lib.TEST_LOCK`, its own lock: see there why not the e2e one,
-docs/operations/20261031-testing.md#test_lock). A narrowed run (`narrowed`) is a part of the tests
+other full run on this machine (`lib.TEST_LOCK`, its own lock: see there why not the e2e one).
+A narrowed run (`narrowed`) is a part of the tests
 and does not wait.
 
 `--changed` tests only the packages the work touched (`plan`): the files changed in the working

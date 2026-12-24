@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The app's tests that need a real window on a screen (`RealWindow`, frontend/macos/Tests/JanusTests/RealWindow.swift),
-run in the virtual machine (docs/operations/20261217-macos_tests.md#mac_window_tests).
+run in the virtual machine.
 
 The test bundle is built here and run there by the test helper `swift test` itself uses, copied from
 this Mac's Command Line Tools with the Testing framework the bundle was linked against. A test

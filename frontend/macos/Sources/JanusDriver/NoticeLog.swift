@@ -4,7 +4,6 @@ import Observation
 /// What the app told the person at its top right (`AppStore.toast`), kept for `state`. A notice goes
 /// by itself after seconds; a batch that draws a picture first, on a loaded Mac, writes its state
 /// later than that.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 @MainActor
 final class NoticeLog {
     /// The last one said since the batch began, or still up when it did (`toast`).

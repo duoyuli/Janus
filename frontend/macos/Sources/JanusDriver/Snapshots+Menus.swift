@@ -6,7 +6,6 @@ import SwiftUI
 
 /// The menus of a list's rows by whom they belong to, not by where they are (lists change order under a
 /// full run).
-// @project-doc docs/operations/20261217-macos_tests.md#snapshot_commands
 extension Snapshots {
     /// The menu of a row in Settings › 数字员工和团队, `employee:<id>` or `preset:<id>`: its items'
     /// titles, a separator's empty. `choose` runs the item of that title, as a click on it does.

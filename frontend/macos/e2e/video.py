@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The demonstration video in docs/assets/demo (docs/operations/20261206-e2e_tests.md#demo_video).
+"""The demonstration video in docs/assets/demo.
 
 On the screenshots' demonstration data (screenshots.py), the app goes through one run from
 start to finish, as the person would: a goal written on the ledger project's start page and handed to
@@ -8,7 +8,8 @@ lead's question answered on the run page, the delivery, the inbox and the stewar
 pictures its own window at each step, in the dark and the light appearance; ImageMagick puts a
 caption under each picture and joins them, each held as long as it takes to read, into an
 animated GIF per language and appearance, which the README shows (GitHub plays no video kept in
-the repository).
+the repository). Recorded again when a page or a step it shows has changed, its captions with it
+(`CAPTIONS`); watch each one to the end before committing it.
 
 Usage: frontend/macos/e2e/video.py [--lang en|zh ...] [--out DIR] [--keep]
 """

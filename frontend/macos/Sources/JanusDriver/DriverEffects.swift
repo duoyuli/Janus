@@ -5,7 +5,6 @@ import JanusPlatform
 /// The effects of an app a test drives (`SystemEffects`): nothing reaches the person's browser,
 /// Finder, clipboard, notifications, login items or GitHub, and the app is never swapped for another. What the app would have opened, shown in
 /// Finder or copied is kept for `state`; a sign-in page is followed as a browser would, back to the service.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 package final class DriverEffects: SystemEffects {
     /// The pages and files the app would have opened, in the browser or in their app, oldest first.
     private(set) var opened: [URL] = []

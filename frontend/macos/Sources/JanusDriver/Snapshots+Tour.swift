@@ -2,7 +2,7 @@ import Foundation
 import JanusBase
 import JanusShell
 
-/// The demonstration's commands (docs/operations/20261206-e2e_tests.md#tour), for the scenario that
+/// The demonstration's commands, for the scenario that
 /// plays it and for `just tour`, which records it:
 ///
 ///     tour (start it, as 「观看演示」) | tour-next (「下一步」) | tour-click (the click the step asks

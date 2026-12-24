@@ -7,7 +7,7 @@ import SwiftUI
 /// forward, post system notifications, register as a login item, look for updates. The app does
 /// them (`LiveEffects`); the end-to-end driver keeps them for its `state` instead and leaves the
 /// person alone. The composition root picks one.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
+// @project-doc docs/operations/20261031-testing.md#seams
 @MainActor
 package protocol SystemEffects: AnyObject {
     /// Opens `url`: a page in the browser, a file or a folder in its app.

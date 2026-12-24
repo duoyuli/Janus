@@ -24,19 +24,16 @@ cc-fix:
 dev:
     cd backend && cargo build && cargo run --bin janus
 
-# @project-doc docs/operations/20261031-testing.md#test_lock
 # 运行后端测试（参数交给 cargo test）：改代码的中途用 --changed 只跑改到的包，或 -p <包> 只跑指定的包；提交前跑不带它们的完整运行，它在这台 Mac 上同一时间只跑一份，别的在排队
 test *args:
     python3 -I backend/e2e/cargo_test.py {{args}}
 
-# @project-doc docs/operations/20261031-testing.md#disk_writes
 # 量一条命令连同它启动的所有进程写了多少磁盘，在当前目录运行它（--json FILE 把结果追加进文件，--label NAME 起名）；--top 列出开机以来各程序写了多少
 [no-cd]
 [positional-arguments]
 diskio *args:
     @python3 -I "{{justfile_directory()}}/backend/e2e/diskio.py" "$@"
 
-# @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
 # --jobs N 是同时跑几样（默认 6，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
 # 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试、真实窗口的应用测试，都跑完再汇总；有页面操作的都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
@@ -47,7 +44,6 @@ e2e *args:
 e2e-product *args:
     python3 -I frontend/macos/e2e/product.py {{args}}
 
-# @project-doc docs/operations/20261223-e2e_vm.md#vm_setup
 # 端到端测试的虚拟机：setup 下载并准备好（约 31 GB，可以断点续传，不用管理员权限；换了版本后再运行一次就是更新），remove 全部删掉
 e2e-vm do="setup":
     python3 -I backend/e2e/vm_setup.py {{do}}
@@ -56,17 +52,14 @@ e2e-vm do="setup":
 e2e-upgrade *args:
     python3 -I backend/e2e/upgrade.py {{args}}
 
-# @project-doc docs/operations/20261206-e2e_tests.md#screenshots
 # 重拍 docs/assets/screenshots 里的界面截图：演示数据，中英文、浅色和深色各一套（--lang en|zh、--out <目录>、--keep）；需要 ImageMagick
 screenshots *args:
     python3 -I frontend/macos/e2e/screenshots.py {{args}}
 
-# @project-doc docs/operations/20261206-e2e_tests.md#demo_video
 # 重录 docs/assets/demo 里 README 的演示视频（GIF）：同一套演示数据走完一个任务，中英文、浅色和深色各一个（--lang en|zh、--out <目录>、--keep）；需要 ImageMagick
 video *args:
     python3 -I frontend/macos/e2e/video.py {{args}}
 
-# @project-doc docs/operations/20261206-e2e_tests.md#tour
 # 重录应用里「观看演示」回放的录像（frontend/macos/Sources/JanusState/Tour）：同一套演示数据，脚本化的 Agent 干活，不连模型（--lang en|zh、--out <目录>、--keep）
 tour *args:
     python3 -I frontend/macos/e2e/tour.py {{args}}
@@ -88,7 +81,6 @@ lint:
 mac:
     cd frontend/macos && swift run Janus
 
-# @project-doc docs/operations/20261206-e2e_tests.md#browser_e2e
 # Artifact 页面测试：在真实服务上，用虚拟机里的 Chrome 打开 Agent 发布的页面，写评论、填表单、发回去（--keep 留下临时目录；--this-mac 用本机的 Chrome）
 e2e-browser *args:
     python3 -I backend/e2e/browser/browser.py {{args}}
@@ -98,7 +90,6 @@ e2e-browser *args:
 test-mac *args:
     cd frontend/macos && swift test --skip 'JanusTests\.RealWindow/' {{args}} $(scripts/swift-test-flags.sh)
 
-# @project-doc docs/operations/20261217-macos_tests.md#mac_window_tests
 # 要在屏幕上开窗口的应用测试（会话滚动、输入框组字），在虚拟机里跑；改了会话滚动或输入框时运行
 test-mac-window:
     python3 -I frontend/macos/e2e/window_tests.py

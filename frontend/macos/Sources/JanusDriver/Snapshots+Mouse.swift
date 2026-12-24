@@ -5,7 +5,6 @@ import JanusBase
 /// in the main window, handed to the window that is there, so what covers a button, holds it back (a
 /// sheet) or takes a press for dragging the window shows here as it does for the person. Made here
 /// because the window server sends the driver's windows none (`QuietWindows`).
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 extension Snapshots {
     /// `x,y` in points from the top left of the main window, from its right or bottom edge when
     /// negative: the window there (the sheet where it covers the main one), and where that is in it.

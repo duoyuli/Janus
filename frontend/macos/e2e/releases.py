@@ -1,5 +1,4 @@
-"""A stand-in for Janus's GitHub releases and for the installed app that updates from them
-(docs/operations/20261213-e2e_scenarios.md#writing_scenarios). The app under test looks for updates,
+"""A stand-in for Janus's GitHub releases and for the installed app that updates from them. The app under test looks for updates,
 downloads, unpacks and verifies them for real, over HTTP on this Mac; the swap itself is only noted
 (`DriverEffects`), so no Janus.app is ever replaced."""
 

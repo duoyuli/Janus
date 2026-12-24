@@ -19,7 +19,6 @@ import os
 import subprocess
 import sys
 
-# @project-doc docs/operations/20261031-testing.md#fake_servers
 LOG = os.environ.get("FAKE_MCP_LOG")
 CANCELLED = os.environ.get("FAKE_MCP_CANCELLED")
 if LOG:

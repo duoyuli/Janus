@@ -6,10 +6,3 @@ docs/decisions/index.md
 docs/domains/20261206-run_workdir.md
 docs/domains/20261213-glossary.md
 docs/index.md
-docs/operations/20261031-testing.md
-docs/operations/20261206-e2e_tests.md
-docs/operations/20261206-test_layout.md
-docs/operations/20261213-e2e_scenarios.md
-docs/operations/20261217-macos_tests.md
-docs/operations/20261223-e2e_vm.md
-docs/operations/index.md

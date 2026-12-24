@@ -8,7 +8,6 @@ import SwiftUI
 /// its windows. Every store gets the same ones, the demonstration's too. An app a test drives gets
 /// the driver's effects, probes and tap (`Snapshots`); the person's app gets its own effects and
 /// none of the others.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 @MainActor
 package final class AppServices {
     package let effects: any SystemEffects

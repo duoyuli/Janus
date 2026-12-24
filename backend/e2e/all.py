@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""`just e2e`: every check a requirement needs before it is done, side by side
-(docs/operations/20261031-testing.md#e2e).
+# @project-doc docs/operations/20261031-testing.md#running_tests
+"""`just e2e`: every check a requirement needs before it is done, side by side.
 
 Everything is built first, once: the service and the app with its tests, side by side. The steps get what was built and build nothing
 themselves, so none waits on another's lock on a build directory.

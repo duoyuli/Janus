@@ -1,5 +1,4 @@
-"""The environment a terminal gives a command, for the commands the test scripts run
-(docs/operations/20261031-testing.md#shell_env).
+"""The environment a terminal gives a command, for the commands the test scripts run.
 
 `python3` on a Mac without its own Python is /usr/bin/python3, which xcrun starts after adding
 the Command Line Tools' build settings to the environment: `SDKROOT` when it is not set, and

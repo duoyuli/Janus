@@ -14,7 +14,6 @@ use std::sync::OnceLock;
 /// process's template. A copy is a file of its own, opened with its own connection: no test
 /// writes to another's database or to the template. Its commits do not wait for the disk: it is
 /// thrown away, and pages written before it goes never reach the disk.
-// @project-doc docs/operations/20261031-testing.md#test_db_template
 pub fn db(layout: &Layout, check: Check) -> Db {
     let path = layout.db();
     if !["", "-wal", "-shm"].iter().any(|s| with_suffix(&path, s).exists()) {

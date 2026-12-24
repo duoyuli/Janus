@@ -1,5 +1,5 @@
-"""The macOS virtual machine the tests with a user interface run in
-(docs/operations/20261223-e2e_vm.md, docs/decisions/20261223-e2e_in_vm.md).
+# @project-doc docs/operations/20261223-e2e_vm.md#vm_run
+"""The macOS virtual machine the tests with a user interface run in.
 
 One machine at a time for the whole Mac, made for one run and gone after it: a guard process
 (`guard`) clones it from the base `just e2e-vm setup` made (vm_setup.py), starts it with no window
@@ -41,7 +41,7 @@ NAME = "janus-e2e-run"
 RUNNING = "JANUS_E2E_VM"
 # Set in the machine: the test scripts there run what was built and copied in, and start no machine.
 GUEST = "JANUS_E2E_GUEST"
-# The machine's size, when the default does not suit this Mac (docs/operations/20261223-e2e_vm.md#vm_size).
+# The machine's size, when the default does not suit this Mac.
 CPUS, MEMORY = "JANUS_E2E_VM_CPUS", "JANUS_E2E_VM_MEMORY_GB"
 # A step's folder in the machine; `out` in it is where its test writes what is copied back.
 HOME = f"/Users/{ADMIN}"

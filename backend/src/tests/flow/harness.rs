@@ -62,7 +62,6 @@ impl Serving for App {
 }
 
 /// `members`: (employee id, writable). The first one leads.
-// @project-doc docs/operations/20261031-testing.md#harness
 pub(super) fn harness(name: &str, members: &[(&str, bool)], script: Value) -> Harness {
     harness_with(name, members, script, |_| {})
 }

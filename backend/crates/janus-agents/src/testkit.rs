@@ -51,7 +51,6 @@ pub fn fake_acp() -> PathBuf {
 /// `<node> <bin of the runtime package>` from `cache/runtimes/<id>/current`; tests run Python in
 /// place of Node, so the bin is the script itself and the launch path is the real one. A runtime
 /// that is the agent's own program (`program_in`) gets a program that runs the script.
-// @project-doc docs/operations/20261031-testing.md#fake_acp
 pub fn stand_in_runtimes(layout: &Layout) {
     let script = fake_acp();
     for (kind, a) in crate::runtimes::defs() {

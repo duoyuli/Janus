@@ -143,7 +143,7 @@ if "login" in sys.argv:
     import fake_login
     fake_login.run()
 
-# @project-doc docs/operations/20261031-testing.md#fake_acp
+# @project-doc docs/operations/20261031-testing.md#fake_agent
 DIR = os.environ["FAKE_DIR"]
 # What Janus's launcher would have handed Pi: the session's opening.
 PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNCH") else None

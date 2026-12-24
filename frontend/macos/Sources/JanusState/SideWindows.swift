@@ -8,7 +8,6 @@ import Observation
 /// The app's windows besides the main one: one per document (`DocumentWindow`) and one per diff
 /// under review (`DiffWindow`), each brought forward when opened again. Held by the app's services,
 /// so every store opens into the same windows, the demonstration's too.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 @MainActor
 package final class SideWindows {
     package let documents = AppWindows(size: CGSize(width: 880, height: 720), least: CGSize(width: 480, height: 360), autosave: "JanusDocument")

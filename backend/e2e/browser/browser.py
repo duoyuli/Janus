@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""The test of what Janus serves to the browser on this Mac: a published Artifact in Janus's frame
-(docs/operations/20261206-e2e_tests.md#browser_e2e).
+"""The test of what Janus serves to the browser on this Mac: a published Artifact in Janus's frame.
 
 Starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,
 makes a chat that published a page and a run delivered with issues not resolved, then runs the Playwright tests beside this script against it.

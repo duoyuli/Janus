@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""The screenshots in docs/assets/screenshots (docs/operations/20261206-e2e_tests.md#screenshots).
+"""The screenshots in docs/assets/screenshots.
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures six pages of the app in the light and the dark appearance: the start
 page, a project, a task while its team works, the same one delivered, the inbox, and the steward.
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
-The pictures are converted to sRGB and reduced to 256 colours with ImageMagick.
+The pictures are converted to sRGB and reduced to 256 colours with ImageMagick. Taken again when
+a page they show has changed; look at each one before committing it (`--out` leaves the checkout alone).
 
 Usage: frontend/macos/e2e/screenshots.py [--lang en|zh ...] [--out DIR] [--keep]
 """

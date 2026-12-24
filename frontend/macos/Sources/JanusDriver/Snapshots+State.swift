@@ -15,7 +15,7 @@ import SwiftUI
 extension Snapshots {
     /// What the app shows, for checks that a picture cannot make: the inbox, the menu bar,
     /// the settings it loaded, and what it derived for the open run (the end-to-end test
-    /// compares these with the server, docs/operations/20261206-e2e_tests.md#product_e2e).
+    /// compares these with the server).
     func state(_ name: String, stores: AppStores, model: AppModel, dir: String) {
         let store = stores.root
         let steward = stores.steward
@@ -517,7 +517,7 @@ extension Snapshots {
                 "subtaskMs": ["work": JSON(r.usage.time.workMs), "critique": JSON(r.usage.time.critiqueMs), "rework": JSON(r.usage.time.reworkMs)],
                 // The run's wall-clock time right now, from the same displayed ledger and
                 // live judgement as the view: the end-to-end test checks it advances by the
-                // second without new events (docs/operations/20261213-e2e_scenarios.md#scenarios_runs).
+                // second without new events.
                 "elapsedMs": r.elapsedMs(at: L.nowMs()).map { JSON($0) } ?? .null,
                 // Where the run works and where its result went, as the delivery shows it.
                 "worktree": JSON(s.run.repo.isEmpty ? nil : s.run.workdir), "branch": JSON(s.run.branch.isEmpty ? nil : s.run.branch), "merged": .bool(s.run.merged),

@@ -950,7 +950,6 @@ pub fn latest() -> u32 {
 /// `testdata/schema.sql` holds, from which a test's database is made without migrating. The few
 /// rows a migration writes on a fresh database carry the time it ran; they are written with one
 /// fixed time instead (`fixed_times`), so the file changes only when the database does.
-// @project-doc docs/operations/20261031-testing.md#test_db_template
 pub fn schema(defaults: &[EmployeeSeed]) -> Result<String> {
     let mut conn = Connection::open_in_memory()?;
     upgrade(&mut conn, None, defaults)?;

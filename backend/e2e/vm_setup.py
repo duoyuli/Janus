@@ -1,5 +1,5 @@
 """The base of the tests' virtual machine: `just e2e-vm setup` downloads what it is made of and makes
-it, `just e2e-vm remove` deletes all of it (docs/operations/20261223-e2e_vm.md#vm_setup).
+it, `just e2e-vm remove` deletes all of it.
 
 Everything is pinned here, by version and SHA-256: Tart (which runs the machine), the macOS image,
 Node.js and Chrome. A run clones the base (vm.py) and never changes it. To update: change the pins,

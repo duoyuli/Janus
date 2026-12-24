@@ -1,5 +1,5 @@
 // The tests of what Janus serves to the browser on this Mac, run by browser.py (beside it) against
-// a server it started (docs/operations/20261206-e2e_tests.md#browser_e2e). JANUS_BROWSER_CHROME is the
+// a server it started. JANUS_BROWSER_CHROME is the
 // browser of the virtual machine they run in; without it, the Chrome installed on this Mac. Results and pictures go to the run's report directory,
 // never the repository.
 

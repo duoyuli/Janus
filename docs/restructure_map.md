@@ -120,7 +120,7 @@ A 和 C 都会碰 `janus-agents`，A 只改运行组件的安装（`runtimes`）
 | `operations/20261217-macos_tests.md` | 9181 | 并入 `testing` | F | `ModuleTests.swift` 指向 `seams`，改到新章节 |
 | `operations/20261223-e2e_vm.md` | 5303 | 同名 | F | 虚拟机测试仍然有效。篇幅已在上限附近，按标准核对一遍即可 |
 | `operations/20261031-security.md` | 29178 | 同名 | F | 边界和接受的风险是规则 5 的依据，一条都不能无声丢掉；机制的细节指向代码。README 链接它 |
-| `operations/20261206-security_network.md` | 9233 | 并入 `security` | F | |
+| `operations/20261206-security_network.md` | 9233 | 同名 | F | 并进 `security` 会超出上限，单独成篇 |
 | `operations/20261213-security_sources.md` | 14508 | 并入 `security` | F | 留每个下载来源、怎样校验；`security` 装不下时单独留这一篇 |
 | `operations/20261206-security_steward.md` | 19619 | 同名 | F | README 链接它 |
 

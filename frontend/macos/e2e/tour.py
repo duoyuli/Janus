@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""The demonstration's recording in frontend/macos/Sources/JanusState/Tour
-(docs/operations/20261206-e2e_tests.md#tour).
+"""The demonstration's recording in frontend/macos/Sources/JanusState/Tour.
 
 On the screenshots' demonstration data (screenshots.py), with the scripted agent doing the work,
 the steward notes a promise made in Claude Code as a follow-up for the ledger project; it goes to

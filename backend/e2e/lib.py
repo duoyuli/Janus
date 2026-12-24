@@ -1,4 +1,4 @@
-"""Shared pieces of the end-to-end tests (docs/operations/20261206-e2e_tests.md#product_e2e).
+"""Shared pieces of the end-to-end tests.
 
 A scratch Janus home and teams outside the checkout, a server on a free port of 127.0.0.1 (never the
 person's own 7878; two test runs, for example two Janus tasks in their own worktrees, do not collide), the HTTP API the app uses, the board's MCP endpoint the agents use, the
@@ -107,7 +107,8 @@ def run(cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
 
 
-# One end-to-end run at a time on this machine (docs/operations/20261031-testing.md#e2e_lock):
+# @project-doc docs/operations/20261031-testing.md#e2e_lock
+# One end-to-end run at a time on this machine:
 # runs from several worktrees at once slowed each other until scenarios timed out. A fixed path,
 # not the temporary directory: TMPDIR may differ between the sessions that start runs.
 E2E_LOCK = os.path.join("/tmp", f"janus-e2e-{os.getuid()}.lock")
@@ -147,7 +148,7 @@ def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"
     _held_lock.append(f)
 
 
-# How many things an end-to-end run does at once (docs/operations/20261031-testing.md#e2e_jobs):
+# How many things an end-to-end run does at once:
 # `--jobs N`, else this variable, else the checkout's `.env`, else `DEFAULT_JOBS`.
 JOBS = "JANUS_E2E_JOBS"
 DEFAULT_JOBS = 6

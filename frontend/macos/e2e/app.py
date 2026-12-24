@@ -1,5 +1,4 @@
-"""The macOS app as the end-to-end tests drive it, and how a scenario run is recorded and reported
-(docs/operations/20261206-e2e_tests.md#product_e2e)."""
+"""The macOS app as the end-to-end tests drive it, and how a scenario run is recorded and reported."""
 
 import itertools
 import json

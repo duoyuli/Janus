@@ -6,7 +6,6 @@ import SwiftUI
 /// What the driver learns from the views (`Probes`), for `state` and `click`: where the
 /// conversation's rows are within its visible area, where the main window lays out its sidebar and
 /// its page, and the buttons on screen by their accessibility label.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 package final class DriverProbes: Probes {
     // MARK: The conversation
 

@@ -4,7 +4,6 @@ import SwiftUI
 /// conversation's rows and the main window's parts are laid out, and the buttons on screen with what
 /// a click on each runs. The app has none (`EnvironmentValues.probes` is nil) and its views add
 /// nothing; the end-to-end driver puts its own in every window's environment.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 @MainActor
 package protocol Probes: AnyObject {
     /// Row `id` of the conversation, `order`-th in it, is at `frame` in its scroll view, measured

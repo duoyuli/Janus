@@ -2,7 +2,7 @@
   "name": "janus-browser-e2e",
   "private": true,
   "type": "module",
-  "description": "The test of what Janus serves to the browser on this Mac: published Artifact pages (docs/operations/20261206-e2e_tests.md#browser_e2e).",
+  "description": "The test of what Janus serves to the browser on this Mac: published Artifact pages.",
   "engines": {
     "node": ">=22.19"
   },

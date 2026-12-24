@@ -8,7 +8,6 @@ package enum HTTPMethod: String {
 
 /// Where what the service answers goes besides the caller: the end-to-end driver taps it to record
 /// the demonstration (`just tour`). The app has none.
-// @project-doc docs/operations/20261217-macos_tests.md#seams
 package protocol ResponseTap: Sendable {
     /// `answer` came back for `GET path`.
     func note(_ path: String, _ answer: JSON)

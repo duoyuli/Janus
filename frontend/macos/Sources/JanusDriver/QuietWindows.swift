@@ -6,7 +6,6 @@ import ObjectiveC
 /// shows is fully transparent and lets the pointer through, while it lays out, draws and reacts as
 /// on screen (`Snapshots` pictures it with `cacheDisplay`). `JANUS_E2E_VISIBLE` set shows it as
 /// usual: to watch a test, and for the README's screenshots, which need the window server's picture.
-// @project-doc docs/operations/20261217-macos_tests.md#quiet_app
 @MainActor
 package enum QuietWindows {
     /// Before anything shows: no activation, and every window hidden before the main run loop

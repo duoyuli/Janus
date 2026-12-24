@@ -92,8 +92,8 @@ private func targets() throws -> [Target] {
     #expect(found.isEmpty, "a module uses only the layers below it: \(found)")
 }
 
-/// The end-to-end driver (`JANUS_SNAPSHOT_DIR`) reaches the app only through its seams
-/// (docs/operations/20261217-macos_tests.md#seams): only the composition root links it, so no
+/// The end-to-end driver (`JANUS_SNAPSHOT_DIR`) reaches the app only through its seams:
+/// only the composition root links it, so no
 /// product module can name it. Product code that knew the driver had come to branch on it
 /// (`Snapshots.active`), eight files of it.
 @Test func onlyTheCompositionRootLinksTheDriver() throws {

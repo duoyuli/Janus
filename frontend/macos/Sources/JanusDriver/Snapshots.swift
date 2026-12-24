@@ -12,7 +12,7 @@ import SwiftUI
 
 /// Development aid: with `JANUS_SNAPSHOT_DIR` set, the app reads one command per line from
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
-/// recording rights (docs/operations/20261217-macos_tests.md#snapshot_commands).
+/// recording rights.
 ///
 ///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|replay:<n>
 ///     start-project <id>|loose | start-who <who, as JSON> | start-control <id> <value> | start-carry on|off | start-swap <agent> <instead>|own | start-text <text> | start-go (the start page) | try-chat <employee>
