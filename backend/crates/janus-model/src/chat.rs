@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 /// A chat to start (`janus_ports::SoloStarts::start_chat`), for the person or the steward: who it
 /// is with; the project it works in, by id (empty for a temporary one, in a directory of its own);
 /// its first message, if there is one, which goes to it as soon as its session is open.
-// @project-doc docs/domains/20261120-chats.md#chat_model
 #[derive(Clone, Debug, Default)]
 pub struct NewChat {
     /// Chosen before it starts, so a draft starts it once; empty for one made now.

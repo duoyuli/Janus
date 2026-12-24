@@ -682,7 +682,6 @@ impl Sessions {
     /// (`Conversant::system`, its history among it). The messages left while no session was open
     /// are its first turn; without any, it waits for one. When it ends or cannot open, the holder
     /// leaves memory and the next message opens it again.
-    // @project-doc docs/domains/20261120-chats.md#chat_session
     pub async fn hold_conversation<H: Conversant>(self: &Arc<Self>, h: &Arc<H>) -> Result<()> {
         let lead = h.hub().lead()?;
         let standing = standing_instructions(&lead, h.hub().lang);

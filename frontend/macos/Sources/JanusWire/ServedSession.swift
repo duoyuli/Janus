@@ -729,7 +729,6 @@ extension Served.Session {
 /// Digital employees a chat proposed, as their card in the conversation reads (`Line::Proposal`):
 /// who they are (new, or a change to a saved one), and whether the person still has them to save or
 /// what became of them.
-// @project-doc docs/domains/20261120-chats.md#proposed_employees
 package struct ProposalLine {
     package enum State: String { case open, created, declined, replaced }
     package struct Employee: Identifiable {

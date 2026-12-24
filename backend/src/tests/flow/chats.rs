@@ -1,5 +1,4 @@
-//! Flow tests of chats with one digital employee (`Solos::create_chat`,
-//! docs/domains/20261120-chats.md).
+//! Flow tests of chats with one digital employee.
 
 use super::*;
 use janus_base::lang::Lang;

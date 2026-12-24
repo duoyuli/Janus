@@ -14,7 +14,6 @@ use janus_session::action::Refused;
 impl Solos {
     /// Bring `team` into chat `row`, its lead included: the chat's session closes and the record
     /// goes on as theirs. A team that cannot start leaves the chat as it is, its session open.
-    // @project-doc docs/domains/20261120-chats.md#bring_in
     pub async fn bring_in(&self, row: &RecordRow, team: &Team) -> Result<(), Refused> {
         // Without a word said it has no title, and the team would have nothing to work on.
         if row.goal.trim().is_empty() {

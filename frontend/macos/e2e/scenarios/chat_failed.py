@@ -1,5 +1,4 @@
-"""A chat whose agent errors on the prompt, as OpenCode does when its model is down
-(docs/domains/20261120-chats.md)."""
+"""A chat whose agent errors on the prompt, as OpenCode does when its model is down."""
 
 from app import drawn
 from lib import wait

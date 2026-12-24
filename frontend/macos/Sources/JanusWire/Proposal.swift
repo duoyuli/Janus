@@ -3,7 +3,6 @@ import JanusBase
 
 /// The digital employees a chat proposed and nobody has acted on yet, as the server has them
 /// (`GET /api/chats/{id}/proposal`).
-// @project-doc docs/domains/20261120-chats.md#proposed_employees
 package struct Proposal: Equatable {
     /// Which proposal it is: the `employees.proposed` event that made it. Creating or declining names it,
     /// so a newer proposal is never acted on by mistake.

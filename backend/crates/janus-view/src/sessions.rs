@@ -342,7 +342,6 @@ struct Facts {
 impl Facts {
     /// A chat's controls are always there, as the person left them, greyed until its session
     /// opens; any other session's show while it is live and open or taking messages.
-    // @project-doc docs/domains/20261120-chats.md#chat_app
     fn controls(&self, live: bool, replaying: bool, chat: bool) -> ControlsState {
         if replaying {
             ControlsState::Hidden

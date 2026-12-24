@@ -1,5 +1,4 @@
-"""One person at work in a project: a chat with an Agent itself in the project's folder
-(docs/domains/20261120-chats.md)."""
+"""One person at work in a project: a chat with an Agent itself in the project's folder."""
 
 import json
 import os

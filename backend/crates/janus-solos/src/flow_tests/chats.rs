@@ -1,5 +1,5 @@
-//! Chats with one digital employee (`Solos::create_chat`, docs/domains/20261120-chats.md): the
-//! turns of a conversation, what the person sends while one runs, reopening after a restart.
+//! Chats with one digital employee: the turns of a conversation, what the person sends while one
+//! runs, reopening after a restart.
 
 use super::*;
 use crate::testkit::{chat, new_loop, restart};

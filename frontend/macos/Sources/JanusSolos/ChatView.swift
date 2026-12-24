@@ -6,7 +6,6 @@ import SwiftUI
 
 /// A chat's page, the same as a task's with one on it: no timeline over the conversation, and what
 /// it works in said in the composer. Bringing others in makes it a task on the same page.
-// @project-doc docs/domains/20261120-chats.md#chat_app
 package struct ChatView: View {
     let run: RecordModel
 
@@ -24,7 +23,7 @@ package struct ChatView: View {
             }
         }
         // Opening a chat opens its session if it was closed, so its controls are there before
-        // anything is sent (docs/domains/20261120-chats.md#chat_session).
+        // anything is sent.
         .task(id: run.id) { await run.act(.open) }
     }
 }

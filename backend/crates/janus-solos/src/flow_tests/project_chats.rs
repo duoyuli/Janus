@@ -1,4 +1,5 @@
-//! Chats with an Agent itself and chats in a project (`NewChat::who`, `NewChat::project`, docs/domains/20261120-chats.md): what a chat needs to start.
+//! Chats with an Agent itself and chats in a project (`NewChat::who`, `NewChat::project`): what a
+//! chat needs to start.
 
 use super::*;
 use crate::testkit::chat;

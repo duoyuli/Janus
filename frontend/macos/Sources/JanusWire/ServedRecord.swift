@@ -252,7 +252,6 @@ package struct RunInfo {
     package var problem: Problem?
     /// A conversation with one digital employee rather than a goal: no board, no delivery, and
     /// its one member is not a lead.
-    // @project-doc docs/domains/20261120-chats.md#chat_app
     var chat: Bool { kind == .chat }
     /// A project Loop's session (`kind` `loop`): one member like a chat, woken on a rhythm.
     var loop: Bool { kind == .loop }

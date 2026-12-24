@@ -107,7 +107,6 @@ impl Library {
     /// The person `one` is, for work in `lang` to be given to: the digital employee, unless it is
     /// archived, or the Agent itself as an employee named after it with no id, instructions, model or
     /// controls of its own, so it runs on the Agent's defaults.
-    // @project-doc docs/domains/20261120-chats.md#chat_model
     pub fn person_in(&self, one: &One, lang: Lang) -> Result<Employee> {
         match one {
             One::Employee(id) => {

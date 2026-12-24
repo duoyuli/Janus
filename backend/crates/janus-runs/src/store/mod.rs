@@ -76,7 +76,6 @@ pub trait RunsDb {
     /// A chat becomes the queued goal run `a` says, under its id, in one transaction: its row, whose
     /// log it is, and the paths in it that named the chat's own directory. The lead's board starts
     /// from here. The new events as stored come back.
-    // @project-doc docs/domains/20261120-chats.md#bring_in
     fn adopt_chat(&self, a: Adopted<'_>) -> Result<[Event; 2]>;
 
     /// Take run `id` off the dispatch queue into `to`, with `event` (numbered as the next in the

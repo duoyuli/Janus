@@ -1,5 +1,5 @@
 //! Flow tests of chats with an Agent itself and chats in a project (`NewChat::who`,
-//! `NewChat::project`, docs/domains/20261120-chats.md).
+//! `NewChat::project`).
 
 use super::*;
 use janus_base::lang::Lang;

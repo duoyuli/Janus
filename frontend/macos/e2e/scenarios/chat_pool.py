@@ -1,5 +1,5 @@
 """How many chats stay open, and a chat's controls whether or not its session is open
-(docs/domains/20261120-chats.md#chat_session, issue #12)."""
+(issue #12)."""
 
 from app import drawn
 from lib import wait

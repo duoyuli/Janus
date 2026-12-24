@@ -86,7 +86,6 @@ pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
 
 /// The controls an Agent's session options (`session_options`) offer at their current values,
 /// labelled as a session's: what the start page lets the person pick before a chat starts.
-// @project-doc docs/domains/20261120-chats.md#chat_app
 pub fn session_controls(options: &Value, l: Lang) -> Vec<Control> {
     labelled(offered(options, l), l)
 }

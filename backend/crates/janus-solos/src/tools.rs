@@ -136,7 +136,6 @@ impl JanusTools for Served<'_> {
 impl SessionServers for Solos {
     /// A chat's token reaches only the tools of its caller: never a board, which a chat does not
     /// have, nor a tool its digital employee lacks.
-    // @project-doc docs/domains/20261120-chats.md#chat_model
     async fn janus(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
         let solo = self.let_in(id, token, seat)?;
         let served = Served { solos: self, solo: &solo, seat, tools: self.session_tools(&solo) };

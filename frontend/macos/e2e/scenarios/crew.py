@@ -1,5 +1,5 @@
-"""Who does it, chosen and changed as the work goes: a temporary team of Agents, its people changed while a goal run goes on, others brought into a chat
-(docs/domains/20261120-chats.md#bring_in), and an Agent out of quota handed over to another."""
+"""Who does it, chosen and changed as the work goes: a temporary team of Agents, its people changed while a goal run goes on, others brought into a chat,
+and an Agent out of quota handed over to another."""
 
 import json
 import os

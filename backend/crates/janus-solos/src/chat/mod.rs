@@ -136,7 +136,6 @@ impl Solos {
     /// `swap` names for theirs: its
     /// Agent's, each at the value the chat takes (`chat_with`, else the Agent's default). Null
     /// before the Agent's first passing check.
-    // @project-doc docs/domains/20261120-chats.md#chat_app
     pub fn chat_options(
         &self,
         who: &One,

@@ -193,7 +193,6 @@ package struct SessionMenu: View {
 }
 
 /// The projects a loose chat can go into, with what it said and the files it wrote.
-// @project-doc docs/domains/20261120-chats.md#into_project
 struct ProjectChoices: View {
     let run: RecordModel
 
@@ -213,7 +212,6 @@ struct ProjectChoices: View {
 
 /// Bringing others into a chat, or changing who is on a task: the team as it is, to add to and take
 /// from, or one of the presets. What was said stays; a chat becomes a task with its id kept.
-// @project-doc docs/domains/20261120-chats.md#bring_in
 struct CrewPopover: View {
     let run: RecordModel
     @Local private var crew: Crew

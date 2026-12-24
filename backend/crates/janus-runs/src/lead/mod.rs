@@ -591,7 +591,6 @@ impl Runs {
         let events = self.k.db.events(&run.hub.id, 0)?;
         // A run that was a chat starts from the chat until its lead has the goal, however often its
         // session broke off before that.
-        // @project-doc docs/domains/20261120-chats.md#bring_in
         let from_chat = FromChat::starting(&events);
         let resume = resume.filter(|_| from_chat.is_none());
         let resumed = resume.is_some();

@@ -1278,7 +1278,6 @@ pub(super) fn artifact(p: &Published, st: &RunState, l: Lang) -> ArtifactLine {
 }
 
 /// The card of the proposal `e` (`Line::Proposal`).
-// @project-doc docs/domains/20261120-chats.md#proposed_employees
 fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
     let l = w.lang;
     // A change is of someone who has a color; a new one, who has no picture yet, goes by its name.

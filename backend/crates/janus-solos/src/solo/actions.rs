@@ -149,7 +149,6 @@ impl Solos {
     /// message would open it, so its controls are there before anything is sent; an open one
     /// counts as used just now, last in line to close when too many chats are open (`trim_chats`).
     /// A stopped chat stays as it is. Only a chat opens this way.
-    // @project-doc docs/domains/20261120-chats.md#chat_session
     async fn open_chat(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         if row.kind.solo() != Some(SoloKind::Chat) {

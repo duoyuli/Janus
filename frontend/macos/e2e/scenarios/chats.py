@@ -1,4 +1,4 @@
-"""Chats with one digital employee (docs/domains/20261120-chats.md)."""
+"""Chats with one digital employee."""
 
 import os
 import time

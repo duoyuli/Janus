@@ -8,7 +8,6 @@ import SwiftUI
 /// instructions to read, ticked or not (new ones whose name is taken start unticked), and one agent
 /// for the new ones. A change to a saved employee says what it changes and keeps that employee's
 /// agent. Nothing is saved until they choose Create (Save); a new one never replaces anyone.
-// @project-doc docs/domains/20261120-chats.md#proposed_employees
 package struct ProposalSheetView: View {
     let store: AppStore
     @Local private var open: Set<String> = []
