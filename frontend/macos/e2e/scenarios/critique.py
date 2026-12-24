@@ -60,9 +60,9 @@ def critique(ctx, c):
            "子任务、问题和交付卡片和服务端一致", pages=("talk", "plan", "subtask:T1", "subtask:C1", "audit"))
     if ctx.app:
         st = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk")
-        c(not any(page["artifact"] in u for u in opened(st)), "应用：Janus 列问题的页面不自动打开")
-        st = ctx.app.until(lambda s: any(page["artifact"] in u for u in opened(s)), "点卡片上的「打开」", "report-open issues")
-        c(opened(st)[-1].endswith(link), "应用：交付卡片上的「打开」在浏览器里打开这一页")
+        c(not any(page["artifact"] in u for u in opened(st, run.id)), "应用：Janus 列问题的页面不自动打开")
+        st = ctx.app.until(lambda s: any(page["artifact"] in u for u in opened(s, run.id)), "点卡片上的「打开」", "report-open issues")
+        c(opened(st, run.id)[-1].endswith(link), "应用：交付卡片上的「打开」在浏览器里打开这一页")
         for look in ("light", "dark"):
             for at in ("talk", "audit"):
                 shot = f"{run.id}-{at}-{look}"

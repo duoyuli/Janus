@@ -6,7 +6,7 @@ import os
 import time
 
 from app import drawn
-from lib import git_repo, subtask, wait
+from lib import git_repo, http, subtask, wait
 from scenarios import listed, scenario
 
 
@@ -64,7 +64,7 @@ def temporary_team(ctx, c):
 
 @scenario("bring-in", budget=60)
 def bring_in(ctx, c):
-    """对话中途拉人：和负责人聊过的临时对话，放进项目之前、没说过话时都不能拉人；放进项目后拉来一个 Agent，对话变成同一个 id 的任务，之前说的都在，原来聊的那位接着自己的会话当负责人，把聊的事做完并交付；侧栏里它从临时对话移到项目下，再从对话的接口读返回 404"""
+    """对话中途拉人：和负责人聊过的临时对话，放进项目之前、没说过话时都不能拉人；放进项目后拉来一个 Agent，对话变成同一个 id 的任务，之前说的都在，原来聊的那位接着自己的会话当负责人，把聊的事做完并交付；侧栏里它从临时对话移到项目下，再从对话的接口读返回 404，对话里打开过的 Artifact 地址照样能用"""
     t = ctx.team("bring-in", members=("m1",), script={"T1": ["write:fixed.txt"]})
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     folder = git_repo(ctx.path("bring-in", "chats", "ledger"), {"README.md": "ledger\n"})
@@ -78,6 +78,10 @@ def bring_in(ctx, c):
     r.act("message", member="lead", text="税额差一分")
     wait(lambda: ctx.replied(r.id, "税额差一分"), "负责人在对话里回复", 60)
     r.wait_status("running")
+    r.act("message", member="lead", text="[artifact] 把差额列成一页")
+    page = wait(lambda: r.has("artifact.published"), "负责人在对话里发布一页", 60)[0]["data"]["artifact"]
+    r.wait_status("running")
+    link = ctx.api("GET", f"{ctx.at(r.id)}/artifacts/{page}/link")["path"]
     code, why = r.act_error("crew", team=team)
     c(code == 400 and "先放进项目" in why, f"临时对话要先放进项目才能拉人（{code}：{why[:60]}）")
     if ctx.app:
@@ -94,6 +98,11 @@ def bring_in(ctx, c):
     ctx.owners.pop(r.id)
     c(said == {"ok": True, "owner": "run"} and ctx.api_error("GET", f"/api/solos/{r.id}")[0] == 404 and under() == [(r.id, "goal")],
       "对话变成了同一个 id 的任务，从任务的接口读，侧栏里也写成任务")
+    # A page opened from the chat goes on: it is reloaded, asks for the other versions and shows them.
+    read = lambda at: http(ctx.addr, "GET", at, raw=True, local=False)[1].decode()  # noqa: E731
+    now = ctx.api("GET", f"{ctx.at(r.id)}/artifacts/{page}/link")["path"]
+    c(link.startswith("/artifact/solo/") and now.startswith("/artifact/run/") and "季度报告" in read(link) and "季度报告" in read(f"{link}index.html")
+      and '"version":1' in read(f"{link}.versions").replace(" ", ""), f"在对话里打开的 Artifact 页面，变成任务后原来的地址照样能刷新、列出版本（{link}）")
     if ctx.app:
         ctx.app.until(lambda s: listed(s, pid).get(r.id, {}).get("owner") == "run" and r.id not in [x["id"] for x in s["sidebar"]["loose"]]
                       and s["screen"] == f"run:{r.id}", "对话变成任务后，应用跟着打开任务", f"open run:{r.id}", "shot bring-in-task")

@@ -37,11 +37,16 @@ async fn talked(h: &Harness, who: &str, project: &str) -> String {
     let body = json!({ "project": project, "who": { "employee": who }, "text": "税额差一分" });
     let id = post_ok(h, "/api/start", body).await["id"].as_str().unwrap().to_string();
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "税额差一分")).await;
+    idle(h, &id).await;
+    id
+}
+
+/// Wait until chat `id` is between turns.
+async fn idle(h: &Harness, id: &str) {
     settle(&h.app, Duration::from_secs(10), || {
-        h.app.solos.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.idle_since().is_some())
+        h.app.solos.solo(id).is_some_and(|s| s.hub.st.lock().unwrap().main.idle_since().is_some())
     })
     .await;
-    id
 }
 
 async fn bring_in(h: &Harness, id: &str, team: Value) -> (u16, Value) {
@@ -133,6 +138,78 @@ async fn another_lead_reads_what_was_said() {
     assert!(!h.calls().contains("loaded in"), "{}", h.calls());
     finish_lead(&h);
     wait_delivered(&h.app, &id).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The addresses of a chat's artifact given out before others were brought in open it as before,
+/// on this Mac and on other devices: the frame, the way to its versions, the page, and on this Mac
+/// alone its comments, which reach the lead. The key still counts, and no other id opens with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chats_artifact_links_open_it_once_it_is_a_run() {
+    let h = harness("crew-artifact", &[("lead", false), ("m1", true)], json!({}));
+    let c = super::chats::tool_chat(&h, false).await;
+    let (project, _) = ledger(&h);
+    let (text, err) = c.call("publish_artifact", json!({ "title": "对账", "html": "<h1>one</h1>" })).await;
+    assert!(!err, "{text}");
+    let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
+    let (text, err) =
+        c.call("publish_artifact", json!({ "artifact": artifact, "base_version": 1, "html": "<h1>two</h1>" })).await;
+    assert!(!err, "{text}");
+    let here = format!("http://{}", h.app.k.cfg.addr);
+    let link = async |owner: &str| {
+        let url = format!("{here}/api/{owner}/{}/artifacts/{artifact}/link", c.id);
+        let r = crate::api::as_this_mac(&h.app.k.cfg.layout).get(url).send().await.unwrap();
+        r.json::<Value>().await.unwrap()["path"].as_str().unwrap().to_string()
+    };
+    let v2 = link("solos").await;
+    crate::api::other_devices::follow(&h.app).await;
+    let elsewhere = format!("http://[::1]:{}", h.app.other_devices.reach(Default::default()).await.port);
+    let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    let got = async |base: &str, path: &str| {
+        let r = browser.get(format!("{base}{path}")).send().await.unwrap();
+        (r.status().as_u16(), r.text().await.unwrap())
+    };
+
+    idle(&h, &c.id).await;
+    let into = json!({ "type": "project", "project": project });
+    let (status, answer) = post(&h.app, &format!("/api/solos/{}/actions", c.id), into).await;
+    assert_eq!(status, 200, "{answer}");
+    idle(&h, &c.id).await;
+    let (status, answer) = bring_in(&h, &c.id, pair("lead")).await;
+    assert_eq!(status, 200, "{answer}");
+    wait_until(&h.app, &c.id, "the goal", |e| prompts(e).iter().any(|(c, _)| c == "goal")).await;
+    assert_eq!(h.app.k.db.record(&c.id).unwrap().unwrap().kind, RecordKind::Goal);
+
+    for base in [&here, &elsewhere] {
+        let (status, frame) = got(base, &v2).await;
+        assert!(status == 200 && frame.contains("对账"), "{base}: {frame}");
+        assert!(got(base, &format!("{v2}index.html")).await.1.contains("two"));
+        let (status, list) = got(base, &format!("{v2}.versions")).await;
+        assert_eq!(status, 200, "{list}");
+        let list: Value = serde_json::from_str(&list).unwrap();
+        let v1 = list["list"].as_array().unwrap().last().unwrap()["path"].as_str().unwrap().to_string();
+        assert!(got(base, &format!("{v1}index.html")).await.1.contains("one"), "to another version from there");
+        // The address the chat's app gave of v1 is no other than the run's but for what it was.
+        assert!(got(base, &v1.replacen("/run/", "/solo/", 1)).await.0 == 200);
+        let key = v2.trim_end_matches('/').rsplit('/').next().unwrap();
+        for forged in [v2.replace(key, &"0".repeat(32)), v2.replace("/2/", "/1/"), v2.replace(&c.id, "rnowhere")] {
+            assert_eq!(got(base, &forged).await.0, 404, "{forged}");
+        }
+    }
+
+    // A comment from the page that was open all along, and one from another device.
+    let send = async |base: &str, text: &str| {
+        let said = json!({ "comments": [{ "kind": "comment", "text": text }] });
+        browser.post(format!("{base}{v2}")).header("origin", base).json(&said).send().await.unwrap().status().as_u16()
+    };
+    assert_eq!(send(&elsewhere, "从手机上写的").await, 403);
+    assert_eq!(send(&here, "合计再核一遍").await, 200);
+    let heard = |e: &[Event], text: &str| {
+        e.iter()
+            .any(|e| e.kind.as_str() == "user.message" && e.data.as_ref().is_some_and(|d| d.to_string().contains(text)))
+    };
+    wait_until(&h.app, &c.id, "the comment to the lead", |e| heard(e, "合计再核一遍")).await;
+    assert!(!heard(&events(&h.app, &c.id), "从手机上写的"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

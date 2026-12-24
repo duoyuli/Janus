@@ -130,11 +130,9 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     assert!(v1.starts_with(&format!("/artifact/solo/{}/{artifact}/1/", c.id)) && v1.ends_with('/'), "{v1}");
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
     let at = |path: &str| format!("http://{}{path}", h.app.k.cfg.addr);
-    // A chat is a Solo: under a run's prefix neither its page's address nor its page is there.
+    // A chat is a Solo: a run's routes do not give its page's address.
     let as_run = format!("http://{}/api/runs/{}/artifacts/{artifact}/link", h.app.k.cfg.addr, c.id);
     assert_eq!(mac.get(as_run).send().await.unwrap().status(), 404);
-    let swapped = v1.replacen("/artifact/solo/", "/artifact/run/", 1);
-    assert_eq!(browser.get(at(&swapped)).send().await.unwrap().status(), 404);
     let header = |r: &reqwest::Response, name: &str| r.headers()[name].to_str().unwrap().to_string();
 
     let frame = browser.get(at(&v1)).send().await.unwrap();
@@ -312,7 +310,6 @@ async fn a_frame_switches_between_the_versions_of_its_artifact_alone() {
         v1.replace(&key(&v1), &"0".repeat(32)),
         v1.replace(&key(&v1), &key(&v2)),
         elsewhere.replace(&key(&elsewhere), &key(&v1)),
-        v1.replacen("/artifact/solo/", "/artifact/run/", 1),
     ] {
         assert_eq!(ask(&format!("{forged}.versions"), None).await.unwrap().status(), 404, "{forged}");
         assert_eq!(ask(&forged, None).await.unwrap().status(), 404, "{forged}");

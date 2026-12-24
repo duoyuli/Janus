@@ -41,26 +41,21 @@ fn page_token(local: &str, run: &str, artifact: &str, version: u32) -> String {
     janus_base::util::hex(&Sha256::digest(said.as_bytes())[..16])
 }
 
-/// The run or Solo of a version's address, when the address is right (its owner too); a wrong
-/// one is a 404 like a missing file, so it tells nothing of what exists.
+/// The run or Solo of a version's address, when the address is right; a wrong one is a 404 like a
+/// missing file, so it tells nothing of what exists. Its id and its key say which: whether the
+/// address was given out when the record was a chat or a run does not matter (`Runs::take_chat`).
 // @project-doc docs/operations/20261206-security_network.md#artifacts
-fn opened(
-    app: &App,
-    owner: LogOwner,
-    run: &str,
-    artifact: &str,
-    version: u32,
-    token: &str,
-) -> Result<RecordRow, ApiError> {
+fn opened(app: &App, run: &str, artifact: &str, version: u32, token: &str) -> Result<RecordRow, ApiError> {
     let missing = || ApiError::not_found("没有这个页面");
-    let row = stored_record(&app.k, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
+    let row = stored_record(&app.k, run).map_err(|_| missing())?;
     if !same_secret(token, &page_token(&app.access.local_token()?, &row.id, artifact, version)) {
         return Err(missing());
     }
     Ok(row)
 }
 
-/// The address of version `version`'s frame: `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`.
+/// The address of version `version`'s frame: `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`,
+/// `owner` what the record is now.
 fn address(app: &App, row: &RecordRow, artifact: &str, version: u32) -> Result<String, ApiError> {
     let token = page_token(&app.access.local_token()?, &row.id, artifact, version);
     Ok(format!("/artifact/{}/{}/{artifact}/{version}/{token}/", row.kind.owner(), row.id))
@@ -121,10 +116,10 @@ fn listed(app: &App, row: &RecordRow, all: &[Version], here: u32) -> Result<Valu
 /// (`shell.js`): one published since is there to switch to.
 pub(super) async fn versions(
     State(app): State<Arc<App>>,
-    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
+    UrlPath((_, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
     headers: HeaderMap,
 ) -> ApiResult {
-    let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    let row = opened(&app, &id, &artifact, version, &token)?;
     not_from_elsewhere(&headers)?;
     Ok(for_the_frame(listed(&app, &row, &stored(&app, &row, &artifact), version)?))
 }
@@ -132,10 +127,10 @@ pub(super) async fn versions(
 /// The links that open this version on other devices, for its frame on this Mac to list.
 pub(super) async fn devices(
     State(app): State<Arc<App>>,
-    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
+    UrlPath((_, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
     headers: HeaderMap,
 ) -> ApiResult {
-    let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    let row = opened(&app, &id, &artifact, version, &token)?;
     not_from_elsewhere(&headers)?;
     let path = address(&app, &row, &artifact, version)?;
     Ok(for_the_frame(super::other_devices::links(&app, &path, Lang::of_snapshot(&row.snapshot)).await))
@@ -155,10 +150,10 @@ fn for_the_frame(body: Value) -> Response {
 pub(super) async fn shell(
     State(app): State<Arc<App>>,
     Extension(from): Extension<CameFrom>,
-    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
+    UrlPath((_, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
     headers: HeaderMap,
 ) -> ApiResult {
-    let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    let row = opened(&app, &id, &artifact, version, &token)?;
     not_from_elsewhere(&headers)?;
     let all = stored(&app, &row, &artifact);
     let v = all.iter().find(|v| v.version == version).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
@@ -253,9 +248,9 @@ fn with_bridge(html: &[u8], bridge: &str) -> Vec<u8> {
 /// script put in.
 pub(super) async fn page(
     State(app): State<Arc<App>>,
-    UrlPath((owner, id, artifact, version, token, path)): UrlPath<(LogOwner, String, String, u32, String, String)>,
+    UrlPath((_, id, artifact, version, token, path)): UrlPath<(LogOwner, String, String, u32, String, String)>,
 ) -> ApiResult {
-    let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    let row = opened(&app, &id, &artifact, version, &token)?;
     let root = row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts();
     let real = store::file(&root, &artifact, version, &path).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
@@ -305,11 +300,11 @@ fn not_from_elsewhere(headers: &HeaderMap) -> Result<(), ApiError> {
 pub(super) async fn comments(
     State(app): State<Arc<App>>,
     Extension(from): Extension<CameFrom>,
-    UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
+    UrlPath((_, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,
     headers: HeaderMap,
     Body(c): Body<Comments>,
 ) -> ApiResult {
-    let row = opened(&app, owner, &id, &artifact, version, &token)?;
+    let row = opened(&app, &id, &artifact, version, &token)?;
     if !from.may_comment() {
         return Err(ApiError::forbidden("在别的设备上只能看，要评论请在装着 Janus 的 Mac 上打开这一页"));
     }

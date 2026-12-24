@@ -7,11 +7,11 @@ from lib import ApiError, http, local_token, subtask, wait
 from scenarios import scenario
 
 
-def opened(st):
-    """The Artifact pages the app opened in the browser, oldest first, out of every link it opened
-    (`opened`, kept by the driver's effects): an app goes from one scenario to the next, and links
-    another one opened (feedback, a problem's) are there too."""
-    return [u for u in st.get("opened", []) if "/artifact/" in u]
+def opened(st, record):
+    """The Artifact pages of `record` the app opened in the browser, oldest first, out of every link it
+    opened (`opened`, kept by the driver's effects): an app goes from one scenario to the next, and opens
+    what is published in the others that run meanwhile too."""
+    return [u for u in st.get("opened", []) if "/artifact/" in u and f"/{record}/" in u]
 
 
 def token_of(link):
@@ -82,10 +82,10 @@ def artifacts(ctx, c):
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: [(a["title"], a["meta"], a["status"]) for a in r["artifacts"]] == [(a["title"], a["meta"], "") for a in served],
                "对话里的卡片和服务端一致")
-        st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s)), "发布后应用在浏览器里打开 v1")
-        c(opened(st)[0].endswith(link), f"应用：发布后自动在浏览器里打开 v1（{opened(st)}）")
-        st = ctx.app.until(lambda s: len(opened(s)) == 2, "点「打开」再在浏览器里打开", f"open {ctx.owner(chat)}:{chat}", "artifact-open")
-        c(opened(st)[1].endswith(link), "应用：卡片的「打开」在浏览器里打开它")
+        st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s, chat)), "发布后应用在浏览器里打开 v1")
+        c(opened(st, chat)[0].endswith(link), f"应用：发布后自动在浏览器里打开 v1（{opened(st, chat)}）")
+        st = ctx.app.until(lambda s: len(opened(s, chat)) == 2, "点「打开」再在浏览器里打开", f"open {ctx.owner(chat)}:{chat}", "artifact-open")
+        c(opened(st, chat)[1].endswith(link), "应用：卡片的「打开」在浏览器里打开它")
 
     h.act("message", member="lead", text="[artifact] 改一下")
     wait(lambda: len(published()) == 2, "Agent 发布 v2", 60)
@@ -104,17 +104,17 @@ def artifacts(ctx, c):
         got = e.code
     c(got == 403, f"页面自己的脚本读不到别的版本的地址（{got}）")
     if ctx.app:
-        st = ctx.app.until(lambda s: any("/2/" in u for u in opened(s)), "发布 v2 后应用在浏览器里打开它")
-        c(opened(st)[-1].endswith(newest), "应用：v2 发布后也自动在浏览器里打开")
+        st = ctx.app.until(lambda s: any("/2/" in u for u in opened(s, chat)), "发布 v2 后应用在浏览器里打开它")
+        c(opened(st, chat)[-1].endswith(newest), "应用：v2 发布后也自动在浏览器里打开")
     served = cards()
     c([a.get("status", "") for a in served] == ["最新的是 v2，打开看最新版", ""] and all(a["newest"] == 2 for a in served),
       f"服务端：v1 的卡片写着最新的是 v2（{[a.get('status') for a in served]}）")
 
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: [a["status"] for a in r["artifacts"]] == ["最新的是 v2，打开看最新版", ""], "v1 的卡片写着最新的是 v2，和服务端一致")
-        before = len(opened(ctx.app.do(f"open {ctx.owner(chat)}:{chat}")))
-        st = ctx.app.until(lambda s: len(opened(s)) > before, "点 v1 卡片的「打开」", "artifact-open 1")
-        c(opened(st)[-1].endswith(newest), f"应用：v1 的旧卡片打开的也是最新的 v2（{opened(st)[-1]}）")
+        before = len(opened(ctx.app.do(f"open {ctx.owner(chat)}:{chat}"), chat))
+        st = ctx.app.until(lambda s: len(opened(s, chat)) > before, "点 v1 卡片的「打开」", "artifact-open 1")
+        c(opened(st, chat)[-1].endswith(newest), f"应用：v1 的旧卡片打开的也是最新的 v2（{opened(st, chat)[-1]}）")
         ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-cards")
         c(drawn(ctx.app.picture(f"{chat}-cards")), f"应用：对话里的两张卡片画出来了（{chat}-cards.png）")
 
@@ -196,12 +196,12 @@ def artifacts(ctx, c):
     if ctx.app:
         link = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{report['artifact']}/link")["path"]
         ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == shown(served) and r["review"]["headline"] == delivered["headline"], "交付卡片是结论加报告的卡片，和服务端一致", pages=("page talk",))
-        st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s)), "负责人发布报告后应用在浏览器里打开它")
+        st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s, run.id)), "负责人发布报告后应用在浏览器里打开它")
         c(True, "应用：负责人发布的报告也自动在浏览器里打开")
-        before = len(opened(st))
+        before = len(opened(st, run.id))
         st = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "report-open")
-        st = ctx.app.until(lambda s: len(opened(s)) > before, "点交付卡片上报告的「打开」")
-        c(opened(st)[-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
+        st = ctx.app.until(lambda s: len(opened(s, run.id)) > before, "点交付卡片上报告的「打开」")
+        c(opened(st, run.id)[-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
         ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page talk", f"shot {run.id}-report")
         c(drawn(ctx.app.picture(f"{run.id}-report")), f"应用：带报告的交付卡片画出来了（{run.id}-report.png）")
 
