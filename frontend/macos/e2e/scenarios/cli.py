@@ -42,6 +42,9 @@ def cli(ctx, c):
         code, guide, _ = janus("guide")
         c(code == 0 and guide.startswith("# 用命令行配置 Janus") and "用户确认之前不要改任何设置" in guide,
           "janus guide 给出说明，按应用的语言，要求先出方案、用户确认后再改")
+        kinds = [k["id"] for k in p.api("GET", "/api/setup-status")["kinds"]]
+        c(len(kinds) == 6 and all(f"`{k}`：" in guide for k in kinds) and f"<{'|'.join(kinds)}>" in guide,
+          f"说明写了每种 Agent 能用的登录方式：{'、'.join(kinds)}")
         code, status, _ = janus("status")
         left = " / ".join(status["left"])
         c(code == 0 and "还没有通过检查的 Agent" in left and "管家还没有配模型" in left and "招聘顾问" in left,
@@ -92,6 +95,8 @@ def cli(ctx, c):
         c(code == 1 and "本机令牌" in said, f"在没有本机令牌的 Janus home 里运行，命令说明原因（{said.strip()[:80]}）")
         code, _, said = janus("agent", "add", "codex")
         c(code == 2 and "--auth" in said, "命令写错时说明用法，退出码 2")
+        code, _, said = janus("agent", "add", "--auth", "apikey")
+        c(code == 2 and all(k in said.splitlines()[0] for k in kinds), f"没写是哪种 Agent 时列出全部：{said.splitlines()[0]}")
 
         # A ChatGPT sign-in: the command starts it and comes back with its link, or with how it
         # ended. The stand-in's is told nothing to do (no FAKE_DIR), so here it ends at once and says so.

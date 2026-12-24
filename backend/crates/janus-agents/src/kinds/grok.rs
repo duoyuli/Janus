@@ -42,7 +42,6 @@ pub(super) static PROFILE: Profile = Profile {
         desc: "xAI Grok Build",
         color: "#111111",
         init: "GK",
-        cmd: None,
         note: None,
         auths: &[
             Auth::import(
@@ -66,6 +65,7 @@ pub(super) static PROFILE: Profile = Profile {
         ],
     },
     runtime: &RUNTIME,
+    command: "grok",
     home: "~/.grok",
     host_paths: &[".grok", ".agents"],
     // Grove is the part of it that keeps worktrees. It loads skills, rules, MCP servers and hooks

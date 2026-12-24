@@ -34,7 +34,6 @@ pub(super) static PROFILE: Profile = Profile {
         desc: "OpenCode coding agent",
         color: "#3b3b3b",
         init: "OC",
-        cmd: None,
         note: Some("OpenCode 不能担任负责人，可以做协作者、对话和值班。"),
         auths: &[
             Auth::import(
@@ -54,6 +53,7 @@ pub(super) static PROFILE: Profile = Profile {
         ],
     },
     runtime: &RUNTIME,
+    command: "opencode",
     home: "~/.config/opencode",
     host_paths: &[".config/opencode", ".agents"],
     // Its sign-in and sessions are in `.local/share`, where its background service answers in

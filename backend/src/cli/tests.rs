@@ -247,7 +247,58 @@ fn the_guide_names_the_kinds_from_their_profiles() {
     let en = guide(Lang::En);
     assert!(en.contains("only Codex, Claude Code and Grok can lead"), "{en}");
     for text in [&zh, &en] {
-        assert!(!text.contains("{kinds}") && !text.contains("{leads}") && !text.contains("{others}"));
+        assert!(!["{", "}"].iter().any(|b| text.contains(b)), "a placeholder is left: {text}");
+        assert!(text.contains("janus agent add <codex|claude|pi|opencode|antigravity|grok>"), "{text}");
     }
     assert!(usage_lines().contains("janus agent add <codex|claude|pi|opencode|antigravity|grok>"));
+}
+
+/// For every kind, the guide says how to find it on this Mac, every way it signs in with the
+/// options that way takes, and the variable its key is commonly in.
+#[test]
+fn the_guide_covers_every_kind() {
+    for text in [guide(Lang::Zh), guide(Lang::En)] {
+        let look = text.lines().find(|l| l.contains("command -v")).unwrap();
+        for kind in AgentKind::ALL {
+            let p = kind.profile();
+            assert!(look.contains(&format!("`{}`", p.home)), "{kind}: {look}");
+            assert!(look.split(['`', ' ']).any(|w| w == p.command), "{kind}: {look}");
+            let ways = text.lines().find(|l| l.contains(&format!("`{kind}`")) && l.contains("`import`"));
+            let ways = ways.unwrap_or_else(|| panic!("no ways to sign in for {kind}: {text}"));
+            for auth in p.catalog.auths {
+                assert!(ways.contains(&format!("`{}`", auth.id.as_str())), "{kind}: {ways}");
+            }
+            assert!(p.api_key_var.is_none_or(|v| text.contains(v)), "{kind}: the variable of its key");
+        }
+        let ways = |kind: &str| text.lines().find(|l| l.contains(&format!("`{kind}`"))).unwrap().to_string();
+        assert!(ways("opencode").contains("--env-stdin") && ways("grok").contains("--api-key-*"), "{text}");
+        assert!(ways("grok").contains("janus agent login") && !ways("opencode").contains("janus agent login"));
+    }
+}
+
+/// Every kind can be added from the command, and one that is none is told which there are.
+#[tokio::test]
+async fn every_kind_is_added_from_the_command() {
+    let (_app, j) = served("kinds").await;
+    let env = |k: &str| (k == "MY_KEY").then(|| "sk-cli-any-kind".to_string());
+    for kind in AgentKind::ALL {
+        let p = kind.profile();
+        let api = p.catalog.auth("apikey");
+        let mut line = format!("agent add {kind} --id x-{kind} --auth apikey --no-check");
+        for field in api.fields {
+            line += match field.key {
+                FieldKey::ApiKey => " --api-key-env MY_KEY",
+                FieldKey::BaseUrl => " --base-url https://gw.example/v1",
+                FieldKey::Api => " --api openai-completions",
+                _ => "",
+            };
+        }
+        let stdin = if api.env { "SOME_API_KEY=sk-cli-any-kind" } else { "" };
+        line += if api.env { " --env-stdin" } else { "" };
+        let (agent, code) = janus(j(), &line, stdin, &env).await.unwrap_or_else(|e| panic!("{line}: {e:#}"));
+        assert_eq!((code, agent["kind"].as_str()), (0, Some(kind.as_str())), "{line}: {agent}");
+        assert_eq!(agent["canLead"], p.can_lead(), "{agent}");
+    }
+    let err = janus(j(), "agent add --auth apikey", "", &no_env).await.unwrap_err().to_string();
+    assert!(AgentKind::ALL.iter().all(|k| err.contains(k.as_str())), "{err}");
 }

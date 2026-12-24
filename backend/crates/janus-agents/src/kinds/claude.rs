@@ -27,7 +27,6 @@ pub(super) static PROFILE: Profile = Profile {
         desc: "Anthropic Claude Code",
         color: "#b4532a",
         init: "CC",
-        cmd: Some("claude"),
         note: None,
         auths: &[
             Auth::import(""),
@@ -64,6 +63,7 @@ pub(super) static PROFILE: Profile = Profile {
         ],
     },
     runtime: &RUNTIME,
+    command: "claude",
     home: "~/.claude",
     // `.claude.json` holds the account and the person's MCP servers, and is beside `.claude`, not in it.
     host_paths: &[".claude", ".claude.json"],

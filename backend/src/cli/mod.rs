@@ -8,8 +8,9 @@ use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::AgentInput;
 use janus_agents::AgentPhase;
 use janus_agents::catalog::FieldKey;
-use janus_agents::kinds::{AgentKind, Joined, names};
+use janus_agents::kinds::{Account, AgentKind, Joined, Profile, names};
 use janus_base::lang::Lang;
+use janus_base::tr;
 use janus_kernel::stream::{AgentNotice, StreamEvent};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -25,24 +26,78 @@ pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "employee", "stewar
 /// How long a check or a sign-in's page is waited for.
 const WAIT: Duration = Duration::from_secs(300);
 
-/// The guide in `lang`, naming every kind, those that can lead and the others.
+/// The guide in `lang`. What differs between the kinds is filled in from their profiles: their names,
+/// how to find each on this Mac, how each signs in, and those that can lead.
 fn guide(lang: Lang) -> String {
-    let all = || AgentKind::ALL.iter().copied();
+    let some = |which: &dyn Fn(&Profile) -> bool, joined| {
+        names(AgentKind::ALL.iter().copied().filter(|k| which(k.profile())), lang, joined)
+    };
+    let own = |p: &Profile| p.account_login.as_ref().filter(|l| matches!(l.account, Account::Own(_))).is_some();
+    let no_link = |p: &Profile| p.account_login.as_ref().is_some_and(|l| l.pages.is_empty());
+    let shared = |p: &Profile| p.account_login.is_some() && !own(p);
+    let env = |p: &Profile| p.catalog.auths.iter().any(|a| a.env);
+    let commands: Vec<&str> = AgentKind::ALL.iter().map(|k| k.profile().command).collect();
+    let homes: Vec<String> = AgentKind::ALL.iter().map(|k| format!("`{}`", k.profile().home)).collect();
+    let ways: Vec<String> = AgentKind::ALL.iter().map(|k| ways(*k, lang)).collect();
     let text = match lang {
         Lang::Zh => janus_assets::cli::GUIDE_ZH,
         Lang::En => janus_assets::cli::GUIDE_EN,
     };
-    text.replace("{kinds}", &names(all(), lang, Joined::Or))
+    text.replace("{kinds}", &some(&|_| true, Joined::Or))
         .replace("{leads}", &names(AgentKind::leads(), lang, Joined::And))
-        .replace("{others}", &names(all().filter(|k| !k.profile().can_lead()), lang, Joined::And))
+        .replace("{others}", &some(&|p| !p.can_lead(), Joined::And))
+        .replace("{commands}", &commands.join(" "))
+        .replace("{homes}", &homes.join(lang.pick("、", ", ")))
+        .replace("{ways}", &ways.join("\n"))
+        .replace("{no_link}", &some(&no_link, Joined::And))
+        .replace("{shared}", &some(&shared, Joined::And))
+        .replace("{env}", &some(&env, Joined::And))
+        .replace("{add}", &kind_ids("|"))
         .trim_end()
         .to_string()
 }
 
+/// The ways an agent of `kind` signs in, a line of the guide: each `--auth`, with the options it takes.
+fn ways(kind: AgentKind, lang: Lang) -> String {
+    let p = kind.profile();
+    let ways: Vec<String> = p
+        .catalog
+        .auths
+        .iter()
+        .map(|auth| {
+            let mut takes: Vec<String> = auth.fields.iter().map(|f| format!("`{}`", option_of(f.key))).collect();
+            takes.extend(auth.env.then(|| "`--env-stdin`".to_string()));
+            takes.extend(auth.login.then(|| lang.pick("再 `janus agent login`", "then `janus agent login`").into()));
+            let takes = takes.join(lang.pick("、", ", "));
+            match takes.is_empty() {
+                true => format!("`{}`", auth.id.as_str()),
+                false => tr!(lang, "`{}`（{takes}）", "`{}` ({takes})", auth.id.as_str()),
+            }
+        })
+        .collect();
+    tr!(lang, "- {}，`{kind}`：{}", "- {}, `{kind}`: {}", p.name(), ways.join(lang.pick("、", ", ")))
+}
+
+/// The option that gives a sign-in field.
+fn option_of(field: FieldKey) -> &'static str {
+    match field {
+        FieldKey::ApiKey => "--api-key-*",
+        FieldKey::Token => "--token-*",
+        FieldKey::Source => "--source",
+        FieldKey::BaseUrl => "--base-url",
+        FieldKey::Api => "--api",
+        FieldKey::Model => "--model",
+    }
+}
+
+/// Every kind as `janus agent add` takes it.
+fn kind_ids(between: &str) -> String {
+    AgentKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>().join(between)
+}
+
 /// The command lines, with the kinds an agent can be added as.
 fn usage_lines() -> String {
-    let kinds: Vec<&str> = AgentKind::ALL.iter().map(|k| k.as_str()).collect();
-    USAGE.replace("{kinds}", &kinds.join("|"))
+    USAGE.replace("{kinds}", &kind_ids("|"))
 }
 
 const USAGE: &str = "用法（说明见 janus guide）：
@@ -215,12 +270,7 @@ fn merge_env(current: &str, given: &str) -> String {
 }
 
 /// The fields an agent's sign-in takes from options: `--source`, `--base-url`, `--api`, `--model`.
-const AGENT_FIELDS: [(&str, FieldKey); 4] = [
-    ("--source", FieldKey::Source),
-    ("--base-url", FieldKey::BaseUrl),
-    ("--api", FieldKey::Api),
-    ("--model", FieldKey::Model),
-];
+const AGENT_FIELDS: [FieldKey; 4] = [FieldKey::Source, FieldKey::BaseUrl, FieldKey::Api, FieldKey::Model];
 const AGENT_OPTIONS: [&str; 13] = [
     "--id",
     "--name",
@@ -460,8 +510,8 @@ impl Janus {
         env: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Option<String>> {
         one_stdin(line)?;
-        for (option, field) in AGENT_FIELDS {
-            if let Some(v) = line.one(option) {
+        for field in AGENT_FIELDS {
+            if let Some(v) = line.one(option_of(field)) {
                 input.set(field, v.to_string());
             }
         }
@@ -492,7 +542,7 @@ impl Janus {
         env: &dyn Fn(&str) -> Option<String>,
     ) -> Result<(String, i32)> {
         let [kind] = line.words.as_slice() else {
-            return Err(usage("janus agent add 后面写一种 Agent：codex、claude 或 pi"));
+            return Err(usage(format!("janus agent add 后面写一种 Agent：{}", kind_ids("、"))));
         };
         if !line.has("--auth") {
             return Err(usage("要写 --auth：这种 Agent 怎样登录，janus status 的 kinds 列出每种的方式"));

@@ -23,6 +23,8 @@ pub struct Profile {
     /// agent's name where the person reads it.
     // @project-doc docs/architecture/20261031-runtimes.md#catalog
     pub runtime: &'static RuntimeDef,
+    /// What the person's own agent is started with in a terminal: how one installed on this Mac is found.
+    pub command: &'static str,
     /// Where the person's own agent keeps its setup on this machine: what 「复制本机配置」 copies
     /// from unless another folder is chosen.
     pub home: &'static str,

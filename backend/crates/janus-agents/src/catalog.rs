@@ -17,9 +17,6 @@ pub struct Kind {
     pub desc: &'static str,
     pub color: &'static str,
     pub init: &'static str,
-    /// The command whose path the person may choose; none for a kind that only runs the version
-    /// installed with its runtime (Pi).
-    pub cmd: Option<&'static str>,
     /// What it cannot do in Janus, whole, as the app translates it (`L.catalogText`).
     pub note: Option<&'static str>,
     pub auths: &'static [Auth],
@@ -123,7 +120,8 @@ impl Auth {
 
 impl Kind {
     /// The kind as the dialog reads it (`kinds`): `id` is its kind, and a command path to choose
-    /// (`commandPath`) says whether the command is on the person's `PATH` (`detected`).
+    /// (`commandPath`) says whether the command is on the person's `PATH` (`detected`); none for a kind
+    /// that only runs the version installed with its runtime (`Profile::command_var`).
     fn to_json(&self, kind: AgentKind) -> Value {
         let profile = kind.profile();
         let mut out = json!({
@@ -136,7 +134,8 @@ impl Kind {
         {
             auth["fields"][0]["placeholder"] = json!(profile.home);
         }
-        if let Some(cmd) = self.cmd {
+        if profile.command_var.is_some() {
+            let cmd = profile.command;
             out["commandPath"] =
                 json!({ "cmd": cmd, "placeholder": format!("/path/to/{cmd}"), "detected": which(cmd) });
         }

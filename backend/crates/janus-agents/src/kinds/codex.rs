@@ -26,7 +26,6 @@ pub(super) static PROFILE: Profile = Profile {
         desc: "OpenAI Codex",
         color: "#1f2937",
         init: "CX",
-        cmd: Some("codex"),
         note: None,
         auths: &[
             Auth::import(""),
@@ -43,6 +42,7 @@ pub(super) static PROFILE: Profile = Profile {
         ],
     },
     runtime: &RUNTIME,
+    command: "codex",
     home: "~/.codex",
     // `.agents` holds the skills it shares with other agents.
     host_paths: &[".codex", ".agents"],

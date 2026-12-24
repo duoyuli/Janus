@@ -48,7 +48,6 @@ pub(super) static PROFILE: Profile = Profile {
         desc: "Google Antigravity CLI",
         color: "#1a73e8",
         init: "AG",
-        cmd: None,
         note: Some("Antigravity 不能担任负责人，可以做协作者、对话和值班。"),
         auths: &[
             // Its Google sign-in is in the login keychain, which every agent's home reaches:
@@ -77,6 +76,7 @@ pub(super) static PROFILE: Profile = Profile {
         ],
     },
     runtime: &RUNTIME,
+    command: "agy",
     home: "~/.gemini",
     host_paths: &[".gemini"],
     // It reads other agents' settings only when the person has it import them.
