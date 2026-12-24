@@ -15,8 +15,8 @@ import struct
 import zlib
 from urllib.parse import quote
 
-from app import drawn
-from lib import ROOT, wait
+from app import drawn, screen_locked
+from lib import ROOT, Failure, wait
 from scenarios import scenario
 
 # A 1×1 PNG: what a pasted screenshot looks like to Janus.
@@ -138,7 +138,16 @@ def large_images(ctx, c, sent):
     c(st["largeImage"] is None and st["zoomMenu"] == menu(False), f"没在看大图时，「显示」菜单的放大、缩小和显示整张图片不可用（{st['zoomMenu']}）")
     # Scenarios share the app: each try opens the page again and clicks again (the same picture
     # stays open).
-    st = app.until(lambda s: s["largeImage"], "大图读出来了", "open steward", "click 第 1 张图片")
+    locked = screen_locked()
+    try:
+        st = app.until(lambda s: s["largeImage"], "大图读出来了", "open steward", "click 第 1 张图片", timeout=15 if locked else 60)
+    except Failure:
+        if not locked:
+            raise
+        # The picture shows in a popover, which a display that stays asleep never puts on screen.
+        c.skip("屏幕已锁定或显示器睡着，弹出层出不来：看大图没有检查，解锁后重跑 steward")
+        app.do("large-image close")
+        return
     st = app.do("menu-open 放大图片")
     c(st["zoomMenu"] == menu(True), f"看着大图时这三项可用（{st['zoomMenu']}）")
     z = st["largeImage"] or {}
@@ -167,17 +176,23 @@ def large_images(ctx, c, sent):
         return app.until(lambda s: near((s["largeImage"] or {}).get("magnification"), want) and s["largeImage"].get("zooming") is None,
                          what, show=lambda s: s["largeImage"])
     middle = lambda st: all(abs(v - 0.5) < 0.01 for v in (st["largeImage"] or {}).get("middle") or [9])  # noqa: E731
-    st = zoom("「显示 › 放大图片」（⌘+）放大一级", 0.45 * 1.5, "menu 放大图片")
-    c(middle(st), f"从菜单放大后，看到的那一块的中心还在图的正中（{st['largeImage']['middle']}）")
-    zoom("双击回到整张图", 0.45, "large-image double-click")
-    st = zoom("再双击放大到图片本身的大小", 1, "large-image double-click")
-    c(middle(st), f"在中间双击放大到图片本身的大小，看到的是图的中间一块（{st['largeImage']['middle']}）")
-    for _ in range(6):
-        app.do("menu 放大图片")
-    zoom("一直放大，停在最大 4 倍", 4)
-    zoom("「显示整张图片」（⌘0）回到整张图", 0.45, "menu 显示整张图片")
-    st = app.do("menu 缩小图片")
-    c(near((st["largeImage"] or {}).get("magnification"), 0.45), "整张图时「缩小图片」（⌘-）不再缩小")
+    if screen_locked():
+        # The keys, the menu and a double-click zoom with an animation, which a locked screen never
+        # runs: it gives windows no display cycles, and one stuck on its way puts its first
+        # magnification back over the wheel's. The wheel below zooms at once.
+        c.skip("屏幕已锁定或显示器睡着，缩放动画不走：菜单、双击、⌘0 和 ⌘- 的缩放没有检查，解锁后重跑 steward")
+    else:
+        st = zoom("「显示 › 放大图片」（⌘+）放大一级", 0.45 * 1.5, "menu 放大图片")
+        c(middle(st), f"从菜单放大后，看到的那一块的中心还在图的正中（{st['largeImage']['middle']}）")
+        zoom("双击回到整张图", 0.45, "large-image double-click")
+        st = zoom("再双击放大到图片本身的大小", 1, "large-image double-click")
+        c(middle(st), f"在中间双击放大到图片本身的大小，看到的是图的中间一块（{st['largeImage']['middle']}）")
+        for _ in range(6):
+            app.do("menu 放大图片")
+        zoom("一直放大，停在最大 4 倍", 4)
+        zoom("「显示整张图片」（⌘0）回到整张图", 0.45, "menu 显示整张图片")
+        st = app.do("menu 缩小图片")
+        c(near((st["largeImage"] or {}).get("magnification"), 0.45), "整张图时「缩小图片」（⌘-）不再缩小")
     st = zoom("按住 ⌘ 往前转两格滚轮放大", 0.45 * 1.15 ** 2, "large-image wheel 2")
     c(middle(st), f"⌘ 加滚轮以指针为中心放大，指针在中间，看到的中心还在图的正中（{st['largeImage']['middle']}）")
     zoom("往回转三格，回到整张为止", 0.45, "large-image wheel -3")

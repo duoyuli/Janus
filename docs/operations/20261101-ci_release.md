@@ -28,7 +28,7 @@
 | Orchestrator (cargo test) | `cargo test --locked`（Rust 编排器的全部测试，含流程测试） |
 | macOS app | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次） |
 
-编排器的前两步本地用 `just lint` 执行，`just fmt` 按配置格式化。端到端测试只在本地的 `just e2e` 里跑，有页面操作的在[虚拟机](20261223-e2e_vm.md)里。
+编排器的前两步本地用 `just lint` 执行，`just fmt` 按配置格式化。端到端测试要应用、Chrome 和服务，只在本地的 `just e2e` 里跑。
 
 - **编排器在 macOS 上测**：和本地的 `just test` 一样。测试要 `git` 和 `python3`，用机器上的。
 - **Rust 的编译产物复用本机的缓存**：两个 Orchestrator 任务和 Release 的打包经过 `.github/actions/rust`（见 [Rust 版本](#rust_toolchain)），机器上装了 mbx 时，Cargo 走它的 shim，复用之前构建的产物。每次检出都会清掉工作目录里的 `target`，但缓存在 mbx 自己的目录里。npm 包从机器上 npm 自己的下载缓存装。
@@ -123,7 +123,7 @@
    ```
 
 3. **审查**：对这次要发的改动（上一次发布之后的提交，包括别的会话已经合进 main、还没审过的）运行 Claude Code 内置的 `/code-review medium`。它起新的子 Agent 审查，写代码的会话不审自己的代码；审什么、怎么报按仓库根目录的 [`REVIEW.md`](../../REVIEW.md)。修掉它确认的问题，再做下一步的验证。修完只看修的那几处，不再整轮重审，一轮接一轮地审下去只会在 Nit 上打转。跑不了 `/code-review` 的 Agent 照 `REVIEW.md` 自己审一遍。
-4. **验证**：`just e2e` 必须通过。有页面操作的在[虚拟机](20261223-e2e_vm.md)里跑，本机锁着屏、显示器睡着都不影响结果。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
+4. **验证**：`just e2e` 必须通过。没人在电脑前时放在 `caffeinate -d` 下跑：显示器睡着时，检查真实窗口滚动的测试会自己跳过，等于没测。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
 5. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)，同时把第 11 个版本归档并进「更早的版本」），单独一个提交，提交说明是 `Write the change log for <版本>`。
 6. **先推提交，再打标签**：推送前再 `git fetch`，main 动过就先 rebase。标签所在提交只改了 `.claude/` 时没有 CI，Release 等不到它，不要只为这样的提交打标签。打完标签后别的会话照常可以推 main：推送到 main 的 CI 互不取消（见[持续集成](#ci)）。
 7. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（本机运行器先跑完 CI，再打包，最后读 CI 的结论并发布），用 `gh release view <标签>` 确认附件齐全（5 个）。本机运行器离线时两条工作流都在排队，等它回来。
@@ -230,7 +230,7 @@ plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.
 ./svc.sh start
 ```
 
-`svc.sh` 生成的 LaunchAgent 默认带 `SessionCreate`，任务跑在脱离图形登录会话的新会话里，所以要关掉它。应用测试里检查真实窗口滚动的用例（`SessionScrollTests` 的 `aConversationKeepsThePlaceThePersonScrolledTo`）在锁屏或显示器睡着时会自己跳过，因为这时窗口没有显示周期（空闲的机器先关显示器、再锁屏，只看锁屏会在中间这段误报失败）；在脱离图形会话的会话里它查不到锁屏状态，照跑并失败。2026-11-24 本机运行器第一次接手应用测试时机器正锁着屏，就是这样误报了失败；关掉 `SessionCreate` 之后同一个用例在锁屏时跳过，在两种会话里各跑一次对照过。重装服务（`svc.sh uninstall` 再 `install`）后要重新改一次。锁屏时 CI 不检查这个用例；发布前的 `just e2e` 在虚拟机里一定会检查它，见[在虚拟机里跑的测试](20261217-macos_tests.md#mac_window_tests)。
+`svc.sh` 生成的 LaunchAgent 默认带 `SessionCreate`，任务跑在脱离图形登录会话的新会话里，所以要关掉它。应用测试里检查真实窗口滚动的用例（`SessionScrollTests` 的 `aConversationKeepsThePlaceThePersonScrolledTo`）在锁屏或显示器睡着时会自己跳过，因为这时窗口没有显示周期（空闲的机器先关显示器、再锁屏，只看锁屏会在中间这段误报失败）；在脱离图形会话的会话里它查不到锁屏状态，照跑并失败。2026-11-24 本机运行器第一次接手应用测试时机器正锁着屏，就是这样误报了失败；关掉 `SessionCreate` 之后同一个用例在锁屏时跳过，在两种会话里各跑一次对照过。重装服务（`svc.sh uninstall` 再 `install`）后要重新改一次。锁屏时本机这条腿不检查这个用例，和锁屏时跑 `just test-mac` 一样。
 
 运行器启动时的 `PATH` 在 `config.sh` 运行时记进 `.path`，要包含 `cargo`、`swift`、`node`、`gh` 和 `python3`。查看状态用 `./svc.sh status` 或 `gh api repos/duoyuli/Janus/actions/runners`。
 
