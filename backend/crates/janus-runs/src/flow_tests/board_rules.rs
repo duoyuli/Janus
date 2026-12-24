@@ -1,6 +1,6 @@
 //! What the board accepts and how it keeps order: orchestrations checked one at a time, a
 //! dependency named twice, collaborator input sizes, a lead's reply kept for its own subtask, and the
-//! pause before a failed attempt is tried again (`docs/review/20261120-agent_team_collaboration.md`).
+//! pause before a failed attempt is tried again.
 
 use super::*;
 use janus_base::lang::Lang;

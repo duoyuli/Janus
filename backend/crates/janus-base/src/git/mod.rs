@@ -19,7 +19,6 @@ use std::time::Duration;
 /// `GIT_OPTIONAL_LOCKS=0` stops `git status` and friends from refreshing the index. Older git
 /// ignores the variable. The variable covers `status`, but porcelain `git diff` refreshes the
 /// index regardless: compare against HEAD with the plumbing `git diff-index`, which never does.
-/// See docs/research/20261112-multi_agent_collaboration.md (P0).
 pub fn read_only(cwd: &Path, args: &[&str]) -> Command {
     let mut cmd = command(cwd);
     cmd.args(args).env("GIT_OPTIONAL_LOCKS", "0");
