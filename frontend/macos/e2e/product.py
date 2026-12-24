@@ -262,7 +262,9 @@ def main():
     first = [s for s in chosen if s.first]
     parallel = [s for s in chosen if not s.first and not s.own]
     own = [s for s in chosen if s.own]
-    apps = Apps(app_bin, home, report_dir, workers=0 if a.no_app else min(n_jobs, max(1, len(parallel))))
+    # The scenarios that bring their own need neither the shared server nor an app beside it.
+    shared = bool(first or parallel)
+    apps = Apps(app_bin, home, report_dir, workers=0 if a.no_app or not shared else min(n_jobs, max(1, len(parallel))))
     slots = Slots(n_jobs)
 
     def begin():
@@ -277,18 +279,19 @@ def main():
             done.append(run_scenario(s.fn, ctx, s.name, s.budget))
         return done
 
-    began = slots.add(Slots.BEGIN, begin)
+    began = slots.add(Slots.BEGIN, begin) if shared else None
     # The scenarios with a server and app of their own wait for a slot beside the others, the real
     # agents' smoke test (the longest of them) first.
     beside = [slots.add(Slots.rank(s), functools.partial(run_scenario, s.fn, ctx.with_app(None), s.name, s.budget)) for s in own]
     for s in own:
         say(f"\n== {s.name}（自带服务）：{s.doc}")
     try:
-        results += began.result()
+        if shared:
+            results += began.result()
         if parallel:
             say(f"\n== 在共用的服务上运行 {len(parallel)} 个场景，各用自己的应用（{apps.workers or 0} 个）")
-            shared = [slots.add(Slots.rank(s), functools.partial(apps.run, s, ctx)) for s in parallel]
-            results += [f.result() for f in shared]
+            each = [slots.add(Slots.rank(s), functools.partial(apps.run, s, ctx)) for s in parallel]
+            results += [f.result() for f in each]
     except Failure as e:
         say(f"\n✗ 无法开始：{e}")
         results.append(_setup_failure(str(e)))
@@ -297,8 +300,9 @@ def main():
         server.stop()
         results += [f.result() for f in beside]
         slots.close()
-    # Every scenario wrote into this one home; nothing landed outside the layout.
-    results.append(_home_layout(home))
+    if shared:
+        # Every scenario wrote into this one home; nothing landed outside the layout.
+        results.append(_home_layout(home))
     elapsed = time.time() - t0
     report = os.path.join(report_dir, "report.md")
     shots = os.path.join(report_dir, "app")
