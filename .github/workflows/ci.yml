@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# Every job waits for the one local runner, however long it is offline, and takes its turn there: a
+# Every job waits for the one local runner (GitHub cancels it after 24 hours) and takes its turn there: a
 # release waits for the CI of the commit it tags, which is the run's own conclusion. Pushes never
 # cancel each other's runs. The jobs need nothing from each other, so a push queues all of them at
 # once, ahead of the release a tag pushed after it starts.

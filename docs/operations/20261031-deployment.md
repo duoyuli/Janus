@@ -53,10 +53,11 @@ just mac       # 从源码运行应用；开发时服务用 just dev
 - **应用**默认自动更新，也可以在「设置 › 关于」里手动更新。应用要在可写的目录里，不能直接从 DMG 里运行。
 - **从源码安装的服务**：更新代码后 `just install && just restart`。
 - **数据**由新版本第一次启动时升级，之前先备份到 `backups/`，留最近 5 份。想先看会改什么，执行 `janus migrate --dry-run`。
-- **退回旧版本**：旧版本打不开升级过的数据。
-  1. 退出 Janus，停掉服务。
-  2. 把 `backups/` 里升级前的那份复制成 `data/janus.db`，删掉 `data/janus.db-wal` 和 `data/janus.db-shm`。
-  3. 打开旧版本。上一个应用在 `cache/updates/previous/`。升级之后写入的数据不在备份里。
+- **退回旧版本**：旧版本打不开升级过的数据，提示「这份数据来自更新的 Janus」。装回新版本就能用，什么都不丢；确实要退回时：
+  1. 在「设置 › 关于」关掉自动更新，退出 Janus，停掉服务。
+  2. 把整个 `data/` 另存一份：升级之后写入的数据只在这里，备份里没有。
+  3. 把 `backups/` 里的 `janus-v<数据版本>-<时间>.db` 复制成 `data/janus.db`，删掉 `data/janus.db-wal` 和 `data/janus.db-shm`。选数据版本不高于提示里「只支持到」那个数的最新一份。
+  4. 打开旧版本，上一个应用在 `cache/updates/previous/`。备份只有数据库，有的升级还会改写 `data/` 里的文件，跨几个版本退回时可能对不上。
 
 <a id="backup"></a>
 ## 备份、换机器和卸载
@@ -99,6 +100,7 @@ just mac       # 从源码运行应用；开发时服务用 just dev
 | 现象 | 看哪里、怎么办 |
 | --- | --- |
 | 服务起不来，应用停在「Janus 服务没有启动」 | `janus.out.log` 的末尾。多半是另一个用同一 home 的 Janus 还在：先退出它，或 `just stop` |
+| 「这份数据来自更新的 Janus」 | 打开的是旧版本，装回新版本；要退回见[升级和退回](#upgrade) |
 | 提示端口被占用，已改用别的端口 | 不影响使用。想固定，在 `config.toml` 里改 `addr` |
 | 配置检查停在「运行组件」 | `runtimes/<id>.log`：没有网络、Node.js 太旧或找不到 `npm` |
 | 找不到 `node` 或 Agent 的命令 | 应用读登录 shell 的 `PATH`，在新终端里 `which node` 试；连着服务时重新 `just start`。也可以在 Agent 设置里填命令路径 |

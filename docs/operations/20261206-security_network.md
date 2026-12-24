@@ -22,7 +22,7 @@ Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎�
 <a id="other_devices"></a>
 ## 别的设备
 
-局域网和 Tailscale 里的设备拿到链接就能在浏览器里看 Artifact 页面，不配对、不登录，默认打开，在「设置 › 通用」里能关。
+局域网和 Tailscale 里的设备拿到链接就能在浏览器里看 Artifact 页面，不配对、不登录，默认打开，在「设置 › 通用」里能关。链接怎样给出见 [Artifact](../domains/20261209-artifacts.md#other_devices)。
 
 - 这个监听只装 Artifact 页面的路由（[`pages`](../../backend/src/api/other_devices.rs)），别的路径没有路由，带着本机令牌也一样是 404。新接口默认就不在上面，要加先写决策。
 - 只能看，不能把评论和表单发给 Agent。这件事只由 [`CameFrom::may_comment`](../../backend/crates/janus-access/src/other_devices.rs) 决定：发给 Agent 的话会让它在这台 Mac 上动手，而链接会被转发，还是明文传输。
