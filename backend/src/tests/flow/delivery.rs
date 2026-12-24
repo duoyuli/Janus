@@ -141,18 +141,11 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The lead's agent exits after delivery, its turn over, while a round's subtask still runs: the run
-/// stays in memory until the scheduler is done with it, then leaves, and the global stream tells of it then,
-/// so the clients read it as no longer live.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
-    let h = harness(
-        "deliver-left",
-        &[("lead", false), ("m1", true)],
-        json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["hold:round-go"] }),
-    );
-    let run = delivered_run(&h).await;
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
+/// A round after delivery whose lead's agent exits, its turn over, while T2 runs until `t2-go`: the run
+/// stays in memory. With what the global stream has told of it since.
+async fn round_without_its_lead(h: &Harness) -> (String, Notices) {
+    let run = delivered_run(h).await;
+    act(h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
     wait_until(&h.app, &run, "the follow-up prompt", |e| {
         e.iter().any(|x| {
             x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再做一件事")
@@ -162,7 +155,7 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     let (text, err) =
         tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
-    wait_logged(&h, "T2 hold:t2-go").await;
+    wait_logged(h, "T2 hold:t2-go").await;
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let r = h.app.runs.run(&run).unwrap();
     assert!(settle(&h.app, Duration::from_secs(20), || !r.hub.st.lock().unwrap().main.in_turn()).await);
@@ -173,6 +166,20 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     assert!(settle(&h.app, Duration::from_secs(20), over).await, "the lead's session is over");
     assert!(h.app.runs.run(&run).is_some() && r.hub.driving.active(), "it stays while T2 runs");
     assert_eq!(notices.of(&run), 0);
+    (run, notices)
+}
+
+/// The lead's agent exits after delivery, its turn over, while a round's subtask still runs: the run
+/// stays in memory until the scheduler is done with it, then leaves, and the global stream tells of it then,
+/// so the clients read it as no longer live. The lead is a Codex one, whose reply was its report: a
+/// Claude Code one is opened again for the result first (`reported_too_early`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["hold:round-go"] });
+    let h = harness("deliver-left", &[("lead", false), ("m1", true)], script);
+    account(&h, "cx", "codex");
+    on_agent(&h, "lead", "cx");
+    let (run, mut notices) = round_without_its_lead(&h).await;
     std::fs::write(h.dir.join("fake/t2-go"), "").unwrap();
     // The round is delivered as T2 ends, while the run is still in memory; it leaves once the
     // scheduler is done, and is told of again then.
@@ -181,6 +188,27 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     assert!(h.app.runs.run(&run).is_none(), "told once it left");
     let view = h.app.pages.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
     assert!(!serde_json::to_value(view).unwrap()["live"].as_bool().unwrap_or(true), "read as no longer live");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The same with a Claude Code lead: it comes back for T2's result, so the run is delivered with its
+/// session open and stays. The global stream tells of the run again once that session is over too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_whose_lead_came_back_for_a_result_is_told_again_as_it_leaves() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["hold:round-go"] });
+    let h = harness("deliver-came-back", &[("lead", false), ("m1", true)], script);
+    let (run, mut notices) = round_without_its_lead(&h).await;
+    std::fs::write(h.dir.join("fake/t2-go"), "").unwrap();
+    told(&h.app, &mut notices, &run, 1, "the round delivered").await;
+    wait_status(&h.app, &run, "delivered").await;
+    lead_idle(&h.app, &run).await;
+    let r = h.app.runs.run(&run).expect("its lead's session is open");
+    let before = notices.of(&run);
+    let conn = r.hub.st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
+    conn.kill().await;
+    told(&h.app, &mut notices, &run, before + 1, "the run out of memory").await;
+    assert!(settle(&h.app, Duration::from_secs(10), || h.app.runs.run(&run).is_none()).await);
+    assert_eq!(status(&h.app, &run), "delivered");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

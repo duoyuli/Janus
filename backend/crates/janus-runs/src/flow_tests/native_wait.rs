@@ -719,6 +719,122 @@ async fn a_claude_lead_the_person_stopped_is_not_woken() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The lead's agent exits: its session is over once this returns. Opened again, the lead is held in
+/// that turn until `back` says what it replies.
+async fn lead_exits(h: &Harness, run: &str) {
+    let _ = std::fs::remove_file(h.dir.join("fake/lead-go"));
+    let live = h.runs.run(run).unwrap();
+    let conn = live.hub.st.lock().unwrap().sessions[&SessionKey::Lead].conn.clone();
+    conn.kill().await;
+    assert!(settle(&h.runs, Duration::from_secs(10), || live.hub.st.lock().unwrap().main.sid().is_none()).await);
+}
+
+/// What the lead heard as its session was opened again, each time.
+fn heard_back(h: &Harness) -> Vec<String> {
+    h.calls().lines().filter(|l| l.starts_with("lead resumed ")).map(str::to_owned).collect()
+}
+
+/// Its session opened again, the lead hears what T2 came to and has the round delivered with what it says then.
+async fn back(h: &Harness, run: &str) {
+    wait_until(&h.runs, run, "the lead back", |_| !heard_back(h).is_empty() || deliveries(&h.runs, run) > 1).await;
+    assert_eq!(deliveries(&h.runs, run), 1, "delivered as {:?}", last_summary(&h.runs, run));
+    release(h, "lead-go", "T2 的结果看过了，都对");
+    wait_until(&h.runs, run, "the round delivered", |_| deliveries(&h.runs, run) == 2).await;
+    wait_status(&h.runs, run, "delivered").await;
+    assert_eq!(last_summary(&h.runs, run), "T2 的结果看过了，都对");
+}
+
+/// The agent of a lead that ended its turn early exits while T2 is at work: the lead is opened again
+/// once T2 is done, not before, and what it says to the result is the report. The run then leaves
+/// memory with its lead, as any delivered one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_lead_gone_before_the_result_is_opened_again_for_it() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"] });
+    let h = harness("native-early-gone", &[("lead", false), ("m1", false)], script);
+    let run = round_after_delivery(&h).await;
+    ends_its_turn_early(&h, &run, "等 T2", false).await;
+    lead_exits(&h, &run).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert!(heard_back(&h).is_empty(), "nothing for it yet");
+    release(&h, "t2-go", "");
+    back(&h, &run).await;
+    let heard = heard_back(&h);
+    assert!(heard.len() == 1 && heard[0].contains("[完成] T2"), "{heard:?}");
+    lead_idle(&h.runs, &run).await;
+    lead_exits(&h, &run).await;
+    assert!(settle(&h.runs, Duration::from_secs(10), || h.runs.run(&run).is_none()).await, "left memory");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// It exits in the turn the result woke it for: it goes back to that turn, told once more where the
+/// board stands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_lead_cut_off_as_it_reads_the_result_goes_back_to_it() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"] });
+    let h = harness("native-early-cut", &[("lead", false), ("m1", false)], script);
+    let run = round_after_delivery(&h).await;
+    ends_its_turn_early(&h, &run, "等 T2", false).await;
+    release(&h, "t2-go", "");
+    woken(&h, &run, 1).await;
+    lead_exits(&h, &run).await;
+    back(&h, &run).await;
+    let heard = heard_back(&h);
+    assert!(heard.len() == 1 && heard[0].contains("T2"), "{heard:?}");
+    assert_eq!(results_told(&h.runs, &run).len(), 1);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// When Janus restarts in such a round.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Restart {
+    /// The lead's turn goes on, T2 is at work.
+    InItsTurn,
+    /// The lead ended its turn early, T2 is at work.
+    WaitingForT2,
+    /// The lead reads what T2 came to.
+    Woken,
+}
+
+/// Janus restarts: the lead goes on in its session, and the round is delivered with what it says
+/// once T2's result is in, whenever that is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_of_a_claude_lead_goes_on_after_a_restart() {
+    for at in [Restart::InItsTurn, Restart::WaitingForT2, Restart::Woken] {
+        let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"] });
+        let h = harness(&format!("native-restart-{at:?}"), &[("lead", false), ("m1", false)], script);
+        let run = round_after_delivery(&h).await;
+        if at != Restart::InItsTurn {
+            ends_its_turn_early(&h, &run, "等 T2", false).await;
+        }
+        if at == Restart::Woken {
+            release(&h, "t2-go", "");
+            woken(&h, &run, 1).await;
+        }
+        let _ = std::fs::remove_file(h.dir.join("fake/lead-go"));
+        stop_runs(&h.runs).await;
+        let runs = served_runs(&h.dir, |_| {});
+        runs.recover().unwrap();
+        runs.sessions.recover().unwrap();
+        runs.continue_after_restart();
+        let h = Harness { runs, dir: h.dir.clone(), repo: h.repo.clone() };
+        if at != Restart::Woken {
+            // Told to go on, the lead ends its turn before T2 is done once more.
+            wait_until(&h.runs, &run, "the lead back", |_| !heard_back(&h).is_empty()).await;
+            release(&h, "lead-go", "还在等 T2");
+            lead_idle(&h.runs, &run).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(deliveries(&h.runs, &run), 1, "{at:?}");
+            release(&h, "t2-go", "");
+            let told = woken(&h, &run, 1).await;
+            assert!(told.contains("[完成] T2"), "{at:?}: {told}");
+            round_reported(&h, &run).await;
+            continue;
+        }
+        back(&h, &run).await;
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
 /// Another kind of lead that ends such a turn early is left as it was: its reply is the report,
 /// delivered once T2 is done.
 #[tokio::test(flavor = "multi_thread")]

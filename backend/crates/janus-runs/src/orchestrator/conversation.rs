@@ -199,7 +199,7 @@ impl Conversant for Run {
     fn settled(&self, text: &str, goal_turn: bool) {
         let Some(runs) = self.runs() else { return };
         if self.pursuing() {
-            runs.goal_met(self, text);
+            runs.goal_met(self, text, goal_turn);
         } else {
             runs.turn_after_delivery(self, text, goal_turn);
         }
