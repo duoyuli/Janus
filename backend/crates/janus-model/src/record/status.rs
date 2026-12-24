@@ -18,7 +18,7 @@ wire_enum! {
     /// attempts finish), and cancelling sets `Cancelled`.
     #[derive(Default)]
     pub enum RecordStatus {
-        /// Waiting in the dispatch queue for a free slot (`orchestrator/queue.rs`): nothing of it
+        /// Waiting in the dispatch queue for a free slot (`janus_runs::queue`): nothing of it
         /// has started, no worktree, no members snapshot, no session.
         Queued = "queued",
         /// Created, the lead's goal session is starting.

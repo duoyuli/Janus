@@ -1,8 +1,7 @@
 //! Changes as the person reads them: a subtask's saved diff (`git diff-index -p HEAD`, then a list
 //! of new untracked files) file by file, hunk by hunk, with each line's number on both sides; the
 //! lines a tool call's edit removed and added, with three lines of context; and a review of a diff
-//! written back to an agent as one message. Worked out here once for every client
-//! (docs/decisions/20261126-backend_owns_derived_state.md).
+//! written back to an agent as one message. Worked out here once for every client.
 
 use janus_base::lang::Lang;
 use janus_base::tr;

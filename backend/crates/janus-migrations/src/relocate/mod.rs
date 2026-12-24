@@ -41,7 +41,6 @@ pub fn current_db(layout: &Layout) -> PathBuf {
 
 /// One change of layout: what moves where, what goes, and what the moved paths mean to others.
 /// A later migration that moves files builds one of these and calls `apply`.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 #[derive(Default)]
 pub(crate) struct Relocation {
     moves: Vec<(PathBuf, PathBuf)>,

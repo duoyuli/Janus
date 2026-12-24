@@ -1,8 +1,7 @@
 //! What the session layer asks of the parts above it besides its holders (`Holder`): 「关于你」
 //! for a session starting, and what the person said last in a conversation before it is taken
 //! back. Like `Holder`, they name the session layer's own types and live with it; the service
-//! hands their implementations to `Sessions::new`
-//! (docs/decisions/20261219-ports_between_packages.md).
+//! hands their implementations to `Sessions::new`.
 
 use anyhow::Result;
 use janus_base::lang::Lang;

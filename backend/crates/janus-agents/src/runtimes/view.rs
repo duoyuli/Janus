@@ -211,7 +211,6 @@ pub struct Dressed {
 }
 
 /// The runtimes as `GET /api/runtimes` returns them, each with its `line` in `lang`.
-// @project-doc docs/architecture/20261031-runtimes.md#api_shape
 pub fn dress(runtimes: Vec<RuntimeView>, now: i64, lang: Lang) -> Vec<Dressed> {
     runtimes.into_iter().map(|runtime| Dressed { line: line(&runtime, now, lang), runtime }).collect()
 }

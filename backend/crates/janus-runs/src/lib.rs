@@ -7,7 +7,7 @@
 //!
 //! A leaf package: only the service depends on it. The other parts ask goal runs through
 //! `janus_ports::GoalRuns`, which `Runs` answers; goal runs ask the view and the project memory
-//! through their ports (docs/architecture/20261116-modules.md#packages).
+//! through their ports.
 
 pub mod api;
 pub mod attempts;
@@ -44,7 +44,7 @@ use std::sync::{Arc, Weak};
 
 /// Goal runs: the runs in memory and their turns at the slots, over the session layer
 /// (`Sessions`) and the library. It holds its own state, and asks what it does not know of the
-/// parts beside it through their ports (docs/decisions/20261219-ports_between_packages.md): what a
+/// parts beside it through their ports: what a
 /// run's log comes to (`RecordViews`) and the project memory (`ProjectMemory`). The other parts ask it
 /// through `janus_ports::GoalRuns`.
 pub struct Runs {

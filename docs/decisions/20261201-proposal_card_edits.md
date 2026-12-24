@@ -1,7 +1,7 @@
 # ADR：提议的数字员工是对话里的一张卡片，创建前可以修改
 
 - 状态：已采纳（accepted），记录于 2026-12-01。取代 [ADR：招聘顾问在对话里用工具交出数字员工，用户确认后创建](20261126-propose_employees_in_chat.md) 第 4 条里的「对话上方显示」和「服务端从事件读回这一批再创建，不接受应用传来的内容」；能力开关、工具、提议存在事件里、同一批只处理一次仍按那份 ADR。 提议里的颜色和头像字已被 [ADR：数字员工的颜色从头像推出来](20261222-employee_color_from_picture.md) 去掉（2026-12-22）。
-- 相关文档：[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)、[接口](../interfaces/20261213-http_api_routes.md#proposed_employees)、[事件](../interfaces/20261031-events.md)、[安全边界：数字员工文件](../operations/20261031-security.md#employee_files)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)。
+- 相关文档：[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)、[接口](../interfaces/20261213-http_api_routes.md#proposed_employees)、[事件](../interfaces/20261031-events.md)、[安全边界：数字员工文件](../operations/20261031-security.md#employee_files)、[ADR：由事件推导的状态只在服务端算](20261223-data_and_state.md#derived_state)。
 
 ## 背景
 

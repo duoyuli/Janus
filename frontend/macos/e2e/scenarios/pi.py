@@ -1,4 +1,4 @@
-"""Pi as an Agent (docs/decisions/20261202-pi_runtime.md): its kind in the editor, its runtime that
+"""Pi as an Agent: its kind in the editor, its runtime that
 Janus fixes, why it can't lead, and a collaborator and a chat on it. The stand-in Pi runtime runs
 the scripted agent the way pi-acp runs Pi (`as_pi` in backend/testdata/fake_acp.py)."""
 

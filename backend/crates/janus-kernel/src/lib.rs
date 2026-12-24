@@ -47,7 +47,6 @@ pub struct Config {
 
 /// What every part shares: the database, where Janus lives, the files built into it, the
 /// broadcasts the app's streams follow, and the listeners of what happened.
-// @project-doc docs/architecture/20261116-modules.md#kernel
 pub struct Kernel {
     pub db: Db,
     pub cfg: Config,

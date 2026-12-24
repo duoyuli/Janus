@@ -202,9 +202,8 @@ pub async fn main() -> Result<()> {
         janus_library::CHECK_EVERY,
         |app| async move { app.library.check_sources().await.map(drop) },
     );
-    // ACP runtimes: ask npm for newer versions shortly after start, then every few hours, and
+    // ACP runtimes: ask their sources for newer versions shortly after start, then every few hours, and
     // install what it finds without asking; a version the person pinned stays.
-    // @project-doc docs/architecture/20261031-runtimes.md#update_check
     periodic(
         &app,
         "runtime update check stopped",

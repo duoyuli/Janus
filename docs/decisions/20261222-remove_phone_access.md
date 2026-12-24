@@ -26,7 +26,7 @@
 4. **浏览器能打开的只剩两类地址**：登录回来的 `/oauth/` 和 Agent 发布的 `/artifact/`，只对回环地址放行，凭地址里的 `state` 或 `token`。`/mcp/` 仍用自己的令牌。
 5. **读凭据的两个接口不变，读的人变少**：`GET /api/library/mcp/{id}/draft` 和 `GET /api/agents/{id}/env` 又只给本机应用。
 6. **`janus-devices` 改名 `janus-access`**：它只剩本机令牌和鉴权，服务对象是 `Access`，没有自己的路由。
-7. **升级时清掉旧数据**：[数据版本 131](../architecture/20261213-data_migrations.md) 删掉 `configs` 里的 `phone_access` 一行和 `data/secrets/devices/` 目录，已经配对的设备随之失效。
+7. **升级时清掉旧数据**：[数据版本 131](../architecture/20261031-data_model.md#migrations) 删掉 `configs` 里的 `phone_access` 一行和 `data/secrets/devices/` 目录，已经配对的设备随之失效。
 8. **Artifact 页面的浏览器测试留下**：它测的是 Artifact 的外壳和评论，不是 Web 客户端，搬到 `backend/e2e/browser/`，用 `just e2e-browser` 单独跑，`just e2e` 里是「Artifact 页面测试」一步。npm 包从此只用来跑这组测试，不进 `janus`，构建和打包都不需要它。
 
 ## 取舍
@@ -41,5 +41,5 @@
 - 「手机访问」页、设置里的那一栏、README 里的手机一节和它的截图都删掉。用过它的用户升级后，手机上的页面打不开，不用做别的。
 - CI 没有 Web 客户端的任务，打包不需要 Node.js。开发时只有跑 Artifact 页面测试要用 Node.js 和 npm。
 - 本机上直接请求接口的脚本和测试只有一种办法：带本机令牌。没带或不对就是 401，没有设备 cookie 这条退路。
-- 「客户端只展示、状态在服务端算」仍然有效，理由不再是两个客户端要一致，而是规则只写一份，见 [ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)。
+- 「客户端只展示、状态在服务端算」仍然有效，理由不再是两个客户端要一致，而是规则只写一份，见 [ADR：由事件推导的状态只在服务端算](20261223-data_and_state.md#derived_state)。
 - 想再让别的设备连进来，要先写新的 ADR，重新定鉴权和传输加密。

@@ -3,10 +3,11 @@
 //! it only once macOS confirms whose it is, and puts a copy in the configuration directory of every
 //! agent of a kind that can use it (`Profile::computer_use`), where that agent's own copy must be:
 //! the program finds itself through `CODEX_HOME`. A session gets it as a command MCP server when it
-//! opens; nothing is written in any agent's configuration.
+//! opens. Janus writes nothing in any agent's configuration; the program itself adds a `notify` line
+//! to the agent's `config.toml`, which its sessions do not depend on.
 //!
 //! All of it happens in the background. A session never waits for it: without a copy it opens
-//! without the tools (docs/decisions/20261222-codex_computer_use.md).
+//! without the tools (docs/decisions/20261223-agent_runtimes.md#computer_use).
 
 pub mod feed;
 pub mod view;
@@ -316,6 +317,9 @@ impl Agents {
     /// agent has no copy. Two things it cannot do without: `CODEX_HOME`, where it finds its own
     /// background part (without it, it starts the one in the person's `~/.codex`), and a `codex`
     /// on `PATH`, which it asks for the person's policies: the one the runtime brings.
+    ///
+    /// The program calls being started this way its old one, and OpenAI's newer plugin goes another
+    /// way: when it stops starting, look there first.
     // @project-doc docs/interfaces/20261031-acp_integration.md#computer_use
     pub fn computer_use_server(&self, id: &str, kind: AgentKind) -> Option<Value> {
         let cli = kind.profile().computer_use.filter(|_| supported())?;
@@ -470,7 +474,10 @@ fn swap(new: &Path, old: &Path) -> Result<()> {
     renameat_with(CWD, new, CWD, old, RenameFlags::EXCHANGE).context("没能换上新的一份")
 }
 
-/// Whether any process runs a program in `dir`; when that cannot be told, it is taken to.
+/// Whether any process runs a program in `dir`; when that cannot be told, it is taken to. A pin is
+/// not enough to tell: the program's background part is one for the whole Mac. A session joins the
+/// one already running, another agent's or the person's own, and it stays some seconds after its last
+/// session.
 fn runs_from(dir: &Path) -> bool {
     let Ok(listed) = run_text(Command::new("ps").args(["-axww", "-o", "comm="])) else { return true };
     let whole = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());

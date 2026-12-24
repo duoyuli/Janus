@@ -1,6 +1,5 @@
 //! OpenCode, through its own program, which serves ACP itself (`opencode acp`). Its runtime is
-//! npm's `@opencode/cli`, whose program comes in a package per platform
-//! (docs/decisions/20261211-opencode_and_antigravity.md).
+//! npm's `@opencode/cli`, whose program comes in a package per platform.
 //!
 //! OpenCode reads no `_meta` when a session opens, so a session's skills and system layer go to it
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
@@ -70,6 +69,8 @@ pub(super) static PROFILE: Profile = Profile {
     account_login: None,
     copied: Copied { settings: &[(CONFIG_FILES[0], OPENCODE_KEEP), (CONFIG_FILES[1], OPENCODE_KEEP)], files: &[] },
     api_check: ApiCheck::Env,
+    // Its own modes are `build` and `plan`. `build` asks only before reading files like `.env`, unless
+    // the project's config says to ask.
     default_mode: "build",
     mode_settings: &[],
     lists_modes: true,
@@ -87,6 +88,8 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: Some(launch_opening),
     own_server: Some(own_server),
     trusts_workspaces: false,
+    // Tried: `session/load` fails in another folder. Whether its model hears of new skills and servers
+    // was not tried.
     loads_elsewhere: false,
     // 2.6.7: a session a new process loads answers with its model and mode, and its next turn runs on
     // the model it is switched to.
@@ -117,6 +120,10 @@ fn own_server(id: &str) -> String {
 /// It asks before each tool a script calls, not before the script, by `<server>_<tool>`, and what it asks
 /// Janus names only the script. So Janus's tools are let through here and everything else asks as it did:
 /// what a project's config says for one of its modes goes before what it says for all, so both have the rule.
+/// A mode the project defines with rules of its own still asks, and so does `janus-tools`, on purpose.
+///
+/// The commands it runs can read this variable, so the MCP servers, whose addresses carry the
+/// session's token, are left out: they go in `session/new`.
 // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_own_tools
 fn launch_opening(opening: &Launch<'_>) -> Result<(&'static str, String)> {
     let Launch { meta, own_server, scratch, .. } = opening;

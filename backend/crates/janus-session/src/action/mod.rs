@@ -108,7 +108,7 @@ pub enum RecordAction {
     Cancel,
     /// Continue an interrupted, failed or finished record where it was.
     ResumeRun,
-    /// The person opened a chat in the app: its session opens if it is closed (`App::open_chat`).
+    /// The person opened a chat in the app: its session opens if it is closed (`Solos::open_chat`).
     Open,
     /// An Agent is out of quota (`quota.ran_out`): its members go on on Agent `to`, or on the same
     /// one, which has some again; `always` uses `to` from now on without asking.

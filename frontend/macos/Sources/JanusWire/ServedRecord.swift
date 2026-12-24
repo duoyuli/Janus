@@ -5,7 +5,7 @@ import JanusBase
 // `backend/crates/janus-view/src/lib.rs`): its subtasks, agents, requests, messages, deliveries, the shared board
 // and where its delivery's review stands, with the board's words already written in the app's
 // language. The app decodes it and computes none of it
-// (docs/decisions/20261126-backend_owns_derived_state.md).
+// (docs/decisions/20261223-data_and_state.md#derived_state).
 
 package struct Event: Identifiable, Hashable {
     package let seq: Int

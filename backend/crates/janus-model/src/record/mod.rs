@@ -52,7 +52,7 @@ wire_enum! {
 
 /// What a record is: a goal run, or a Solo of one kind. It travels as one string (`goal`, or the
 /// Solo's kind), as `run.created` records it and the lists filter by it.
-// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
+// @project-doc docs/architecture/20261031-data_model.md#locations
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum RecordKind {
     #[default]

@@ -44,7 +44,8 @@ pub trait UsageRecords: Send {
 /// `projects/<project>/<session>.jsonl` (with `<session>/` beside it) and `session-env/<session>/`,
 /// Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`, Pi's
 /// `sessions/<project>/<time>_<session>.jsonl`, Antigravity's
-/// `antigravity-cli/{conversations,implicit,annotations,brain}/<session>…`.
+/// `antigravity-cli/{conversations,implicit,annotations,brain}/<session>…`. OpenCode's, in a database
+/// under its HOME, and Grok's, in its config folder, are left there.
 pub fn forget(config: &Path, sessions: &HashSet<String>) {
     fn walk(dir: &Path, sessions: &HashSet<String>, depth: u8) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };

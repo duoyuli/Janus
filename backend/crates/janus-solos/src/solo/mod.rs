@@ -36,7 +36,7 @@ use std::time::Duration;
 const CLOSING: Duration = Duration::from_secs(20);
 
 /// One agent working on its own: a chat, a Loop's session or a consolidation.
-// @project-doc docs/architecture/20261213-module_files_records.md#files_solo_view
+// @project-doc docs/decisions/20261223-code_structure.md#runs_and_solos
 pub struct Solo {
     /// The Solos that hold it, which its session's hooks act through (`Holder`, `Conversant`): the
     /// session layer calls them with nothing of the Solos.

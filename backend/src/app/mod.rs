@@ -189,7 +189,7 @@ impl App {
     /// After a restart, what the previous process left unfinished, in the order each relies on:
     /// goal runs and the Solos put their records on record as interrupted, then the session layer
     /// interrupts the commands that were running and withdraws the requests nobody waits on any
-    /// more (docs/architecture/20261116-modules.md#startup).
+    /// more.
     pub fn recover(&self) -> anyhow::Result<()> {
         self.runs.recover()?;
         self.solos.recover()?;

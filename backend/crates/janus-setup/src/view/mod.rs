@@ -1,8 +1,7 @@
 //! What the setup screens show, written for the client's language on top of the setup objects:
 //! each agent's line, its check as a list of steps, its environment as text and the icons of its
 //! permission choices; each digital employee's line and the line of its model (its
-//! permission line and the groups the lists show are `setup::readiness`'s). The Mac app draws these as they come
-//! (docs/decisions/20261126-backend_owns_derived_state.md).
+//! permission line and the groups the lists show are `setup::readiness`'s). The Mac app draws these as they come.
 
 use crate::readiness;
 use janus_agents::AgentView;

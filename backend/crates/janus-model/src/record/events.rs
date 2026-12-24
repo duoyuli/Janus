@@ -6,7 +6,10 @@
 use janus_base::wire_enum;
 
 wire_enum! {
-    /// The kind of an event, grouped as the events document lists them.
+    /// The kind of an event. A new one, or a change to what one holds, is read in three places:
+    /// the view's fold (`janus_view::Fold`), the lead's board (`janus_runs::board::entries`) and
+    /// bringing a run back (`janus_runs::orchestrator::recovery`). Check all three, and
+    /// `audit_category`, which files a kind it does not name under the subtasks.
     // @project-doc docs/interfaces/20261031-events.md#event_types
     pub enum EventKind {
         /// A kind an earlier Janus wrote and this one no longer does, as `Event::kind` reads it
@@ -193,7 +196,9 @@ wire_enum! {
 
 impl EventKind {
     /// What answers or withdraws a request (`data.key`): a question, an approval, a form, or an
-    /// Agent out of quota.
+    /// Agent out of quota. Open requests are read from the log and have no table of their own, so
+    /// whoever drops one from `HubState::pending` writes one of these (or stops the record): without
+    /// it the card stays open and every answer to it is refused.
     pub const SETTLES_REQUEST: [EventKind; 6] = [
         EventKind::QuestionAnswered,
         EventKind::ApprovalGranted,

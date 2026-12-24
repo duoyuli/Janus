@@ -1,5 +1,5 @@
 //! The commands a client sent with an id (`commands`): each id acts once, whatever is retried
-//! (`engine::holding::dispatch`), and a restart leaves the ones in flight unknown.
+//! (`Sessions::request_action`), and a restart leaves the ones in flight unknown.
 
 use anyhow::Result;
 use janus_model::record::status::CommandState;

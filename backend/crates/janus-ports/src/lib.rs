@@ -2,7 +2,7 @@
 //! only the types of the packages below (the session layer and under it), never a part's own. The
 //! part that knows the answer implements it, and the service hands the implementation to the part
 //! that asks where it puts them together, so neither depends on the other
-//! (docs/decisions/20261219-ports_between_packages.md).
+//! (docs/decisions/20261223-code_structure.md#ports).
 //!
 //! A port says which way a call goes, not what kinds there are: a closed set (the kinds of a
 //! record, of an agent) is still one `match` listing each.

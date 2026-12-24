@@ -1,5 +1,5 @@
 //! The kinds of agent (Agent 类型): what an agent runs on, and everything Janus does differently
-//! for each kind (docs/decisions/20261211-agent_profiles.md).
+//! for each kind (docs/decisions/20261223-code_structure.md#agent_kinds).
 //!
 //! Each kind is a module here with its `Profile`: the facts, which every kind must give, and its
 //! `Driver`, the little code of its own. `AgentKind::profile` is the one place that names every
@@ -29,9 +29,9 @@ pub use profile::{
 
 wire_enum! {
     /// What an agent runs on (its kind): Codex or Claude Code, each started through its official runtime;
-    /// Pi, started through `pi-acp` and Janus's launcher (docs/decisions/20261202-pi_runtime.md);
+    /// Pi, started through `pi-acp` and Janus's launcher;
     /// or OpenCode, Antigravity and Grok, whose own programs serve ACP
-    /// (docs/decisions/20261211-opencode_and_antigravity.md, docs/decisions/20261211-grok.md).
+    /// (docs/decisions/20261223-agent_runtimes.md#kinds).
     pub enum AgentKind {
         Codex = "codex",
         Claude = "claude",

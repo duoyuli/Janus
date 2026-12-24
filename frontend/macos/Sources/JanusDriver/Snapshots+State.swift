@@ -280,8 +280,7 @@ extension Snapshots {
                  "canUndo": d["canUndo"], "undone": d["undone"]]
             }),
             "editingMemory": memory.editingMemory?["id"] ?? .null,
-            // Each Agent card's runtime line as the settings page shows it
-            // (docs/architecture/20261031-runtimes.md#api_shape): what the server says, the
+            // Each Agent card's runtime line as the settings page shows it: what the server says, the
             // state word the line derives, what its version menu holds, and — for a failed
             // install — exactly the two texts the popover shows (the server-worded reason and
             // Janus's own recent steps), so a test can check neither names the install tool.

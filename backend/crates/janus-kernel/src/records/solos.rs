@@ -1,5 +1,5 @@
 //! The rows of `solos`: what changes on a Solo besides its events. It is inserted, read and
-//! deleted with the runs (`insert_record`, `record`, `delete_record`).
+//! deleted with the runs (`insert_solo`, `record`, `delete_record`).
 
 use anyhow::Result;
 use janus_model::record::events::EventKind;
@@ -8,7 +8,6 @@ use janus_store::Db;
 use rusqlite::params;
 use serde_json::Value;
 
-// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 /// The queries of a Solo's own columns.
 pub trait SolosDb {
     fn set_solo_status(&self, id: &str, status: RecordStatus) -> Result<()>;

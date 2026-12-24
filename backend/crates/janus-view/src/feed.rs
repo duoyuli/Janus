@@ -4,7 +4,7 @@
 //! (`merge`): subtasks dispatched, started and handed over, results, what a critique found, rework, conflicts,
 //! what got stuck, what waits on the person, and each delivery. Each subtask's topic holds everything
 //! said about it, the back and forth between its collaborator and the lead included. Written here
-//! for every client (docs/decisions/20261126-backend_owns_derived_state.md).
+//! for every client.
 
 use super::review::Review;
 use super::turns::{Gap, Row, SUMMARY_CHARS};

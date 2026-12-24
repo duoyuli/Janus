@@ -1,6 +1,6 @@
 """Runtime updates: Janus checks for a newer version itself shortly after it starts, installs it in
 the background and keeps the previous one for switching back; picking a version pins it until the
-person resumes automatic updates (docs/architecture/20261031-runtimes.md#update_check). The app is
+person resumes automatic updates. The app is
 left on 「设置 › Agent」 the whole time: every state below is what the open page read by itself,
 never a `reload` that would hide a page that does not refresh."""
 

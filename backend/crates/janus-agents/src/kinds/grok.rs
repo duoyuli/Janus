@@ -1,6 +1,6 @@
 //! Grok, xAI's agent, through its CLI Grok Build, which serves ACP itself (`grok agent stdio`).
 //! Its runtime is npm's `@xai-official/grok`, whose program comes compressed in a package per
-//! platform: Janus unpacks it and checks xAI's signature (docs/decisions/20261211-grok.md).
+//! platform: Janus unpacks it and checks xAI's signature.
 //!
 //! A session's system layer goes in `_meta.rules`, its skills as a plugin in `_meta.pluginDirs`,
 //! its MCP servers in `session/new` as for any agent. Grok declares no permission mode over ACP: a

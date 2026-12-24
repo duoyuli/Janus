@@ -1,4 +1,4 @@
-"""Codex Agents operate this Mac (docs/architecture/20261031-runtimes.md#computer_use). The program is a
+"""Codex Agents operate this Mac. The program is a
 stand-in put in the Agent's folder, never started; that OpenAI's own is downloaded and checked is
 tried by hand, for a test here takes nothing from the network."""
 

@@ -22,15 +22,15 @@
 - 运行组件来自 npm（`@agentclientprotocol/codex-acp`、`@agentclientprotocol/claude-agent-acp`、`@opencode/cli`、`@xai-official/grok`，Pi 的是锁定版本的 `pi-acp@0.0.35` 和 `@earendil-works/pi-coding-agent@1.7.0`）。Janus 不校验包的签名，信任边界与手动执行 `npm install` 相同。Antigravity 的 `agy` 来自 Google 的发布服务器，见 [OpenCode 和 Antigravity 的启动方式](#opencode_antigravity)；Grok 的程序由 Janus 从 npm 包里解压，并核对 xAI 的签名，见 [Grok 的启动方式](#grok)。
 - npm 安装带 `--ignore-scripts`，不执行包自带的安装和生命周期脚本。
 - 安装命令在 Janus 进程自己的环境中运行（`PATH`、npm 配置、代理），不是 Agent 的隔离环境。
-- 服务启动后和之后每 6 小时，Janus 对已安装、没有锁定版本的运行组件自动查询最新版本：npm 上的执行 `npm view <包> version`，向 npm（或用户 npm 配置里的 registry）查询，Antigravity 读发布清单；查到比当前新的版本时，**不需要用户确认，直接安装并切换**，这扩大了信任边界，见 [ADR：自动接受并安装运行组件的新版本](../decisions/20261124-automatic_adapter_updates.md)和[自动检查与升级](../architecture/20261031-runtimes.md#update_check)。
+- 服务启动后和之后每 6 小时，Janus 对已安装、没有锁定版本的运行组件自动查询最新版本：npm 上的执行 `npm view <包> version`，向 npm（或用户 npm 配置里的 registry）查询，Antigravity 读发布清单；查到比当前新的版本时，**不需要用户确认，直接安装并切换**，这扩大了信任边界，见 [ADR：自动接受并安装运行组件的新版本](../decisions/20261223-agent_runtimes.md#on_demand)和[自动检查与升级](../architecture/20261031-runtimes.md#update_check)。
 - 自动接受的代价由以下限制控制：安装仍带 `--ignore-scripts`，只执行运行组件进程本身；每个版本装在自己的目录，切换前的版本保留，用户可以从「历史版本」切回并固定（固定后不再自动升级），坏版本不会删掉能用的旧版本；安装和升级的版本、命令和输出记在 `~/.janus/logs/runtimes/<id>.log`。Janus 不校验包的签名，也不做安装后的启动探测或自动回滚，坏版本要由用户切回。
 - 来源写在代码中，应用和接口不能指定其他来源。
-- Pi 的运行组件版本锁定在代码里（[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)），不自动检查 npm 上的新版本，也不能切换；只在 Janus 升级、锁定的版本变了时安装新的组合。
+- Pi 的运行组件版本锁定在代码里（[锁定版本的运行组件](../architecture/20261031-runtimes.md#catalog)），不自动检查 npm 上的新版本，也不能切换；只在 Janus 升级、锁定的版本变了时安装新的组合。
 
 <a id="pi_runtime"></a>
 ## Pi 的启动方式
 
-Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../decisions/20261202-pi_runtime.md)：
+Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../decisions/20261223-agent_runtimes.md#pi)：
 
 - **新的下载来源**：npm 上的 `pi-acp`（MIT）和 `@earendil-works/pi-coding-agent`（MIT），版本锁定，安装同样带 `--ignore-scripts`。
 - **Janus 自己的启动器和扩展**：`backend/crates/janus-assets/pi/` 中的 `janus-pi`、`janus-pi.mjs`、`janus-pi-ext.mjs` 和 `janus-pi-gateway.mjs` 编译进 Janus，安装时写进 Pi 的版本目录，由 `pi-acp` 经 `PI_ACP_PI_COMMAND` 运行。它们只读启动环境里的 `JANUS_PI_LAUNCH`（会话的开场：MCP 服务器、Skill 和系统提示）、`JANUS_PI_PROVIDER`（自定义 API）和找 Node 用的 `JANUS_NODE`，不读写文件。唯一的网络访问是自定义 API 的模型列表：在 Pi 进程里请求用户填的 Base URL，带用户填的 Key，和 Pi 之后的模型请求是同一个地址、同一个 Key，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。Janus 服务本身不访问这个地址。
@@ -42,9 +42,9 @@ Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../
 <a id="opencode_antigravity"></a>
 ## OpenCode 和 Antigravity 的启动方式
 
-两种 Agent 扩大了信任边界，见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)：
+两种 Agent 扩大了信任边界，见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261223-agent_runtimes.md#own_programs)：
 
-- **新的下载来源**：OpenCode 来自 npm 的 `@opencode/cli`（MIT），原生程序在按平台分的可选依赖里，安装同样带 `--ignore-scripts`。Antigravity 的 `agy` 不是开源软件，来自 Google 的发布服务器：Janus 读 Google 自动更新服务上的发布清单，从 `storage.googleapis.com` 下载压缩包，整个文件的 SHA-512 与清单一致才解开，只取出程序本身。清单和压缩包来自同一方，校验只防传输损坏和半截文件，不防发布方本身。官方安装脚本（会改 shell 配置）不执行。地址写在代码里，见[从发布服务器下载的运行组件](../architecture/20261031-runtimes.md#release_runtimes)。
+- **新的下载来源**：OpenCode 来自 npm 的 `@opencode/cli`（MIT），原生程序在按平台分的可选依赖里，安装同样带 `--ignore-scripts`。Antigravity 的 `agy` 不是开源软件，来自 Google 的发布服务器：Janus 读 Google 自动更新服务上的发布清单，从 `storage.googleapis.com` 下载压缩包，整个文件的 SHA-512 与清单一致才解开，只取出程序本身。清单和压缩包来自同一方，校验只防传输损坏和半截文件，不防发布方本身。官方安装脚本（会改 shell 配置）不执行。地址写在代码里，见[从发布服务器下载的运行组件](../architecture/20261031-runtimes.md#catalog)。
 - **自动更新交给 Janus**：Janus 启动它们时设 `OPENCODE_DISABLE_AUTOUPDATE=1` 和 `AGY_CLI_DISABLE_AUTO_UPDATE=1`，它们不替换版本目录里的程序；新版本照[运行组件安装](#adapter_install)的规则自动安装。
 - **共用本机的 Google 登录**：Antigravity Agent 用的是这台 Mac 上 `agy` 在钥匙串里的 Google 登录，所有 Antigravity Agent 共用一个账号，用量记在这个账号上。在应用里可以登录或换这个账号，要先确认，见[登录账号](20261031-security.md#account_login)。Janus 不读这份凭据，见[本机环境](20261031-security.md#host_env)。
 - **OpenCode 的系统层文件**：OpenCode 的指令只接受文件路径，Janus 把会话的系统层（Janus 的说明和用户的长期要求）写进 Agent 临时目录 `~/.janus/tmp/agents/<id>/janus-opencode/`，经进程环境变量 `OPENCODE_CONFIG_CONTENT` 引用，不写进 Agent 的配置目录；临时目录在每次启动 Janus 时清空。见 [OpenCode 的启动](../interfaces/20261031-acp_integration.md#opencode_launch)。
@@ -54,9 +54,9 @@ Pi 扩大了信任边界，见 [ADR：加入 Pi 作为第三种内置 Agent](../
 <a id="grok"></a>
 ## Grok 的启动方式
 
-Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211-grok.md)：
+Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261223-agent_runtimes.md#own_programs)：
 
-- **Janus 解压并运行 xAI 的程序**：来源是 npm 的 `@xai-official/grok`（Apache-2.0），本平台的包里是 brotli 压缩的程序。Janus 不执行包的安装脚本（它会写 `~/.grok/bin` 和 shell 配置），用自己的 Node 解压到版本目录，`codesign --verify --strict` 确认签名属于 X.AI Corporation 的 Developer ID（团队 `5Y6N3AJ54S`）后才保留。官方不公布校验值，签名能发现传输损坏和被替换的程序，不能发现发布方本身的问题。见 [npm 里压缩的程序](../architecture/20261031-runtimes.md#packed_programs)。
+- **Janus 解压并运行 xAI 的程序**：来源是 npm 的 `@xai-official/grok`（Apache-2.0），本平台的包里是 brotli 压缩的程序。Janus 不执行包的安装脚本（它会写 `~/.grok/bin` 和 shell 配置），用自己的 Node 解压到版本目录，`codesign --verify --strict` 确认签名属于 X.AI Corporation 的 Developer ID（团队 `5Y6N3AJ54S`）后才保留。官方不公布校验值，签名能发现传输损坏和被替换的程序，不能发现发布方本身的问题。见 [npm 里压缩的程序](../architecture/20261031-runtimes.md#catalog)。
 - **自动更新交给 Janus**：启动时设 `GROK_DISABLE_AUTOUPDATER=1` 并带 `--no-auto-update`；带 `--no-leader`，每个 Agent 的进程只服务自己的会话，不连到别的 Grok 进程。
 - **配置和登录在隔离目录**：`GROK_HOME` 指向 Agent 自己的配置目录，`auth.json`（复制来的或[在应用里登录](20261031-security.md#account_login)的）、会话和缓存都在里面；隔离 HOME 里默认没有用户的 `~/.grok`。复制本机配置时，自定义模型的 Key 随 `config.toml` 进入这个目录，见[复制本机配置](20261031-security.md#local_config_import)。
 - **默认不询问，也不问用户问题**：每个会话默认以 `_meta.yoloMode` 运行（工具调用不询问），和 Codex、Claude Code 的默认模式一样不受限；数字员工可以改成 Ask 或 Auto-review，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)。它问用户问题的工具用 `_meta.askUserQuestion: false` 关掉。
@@ -66,7 +66,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261211
 <a id="computer_use"></a>
 ## Codex 操作电脑
 
-每个 Codex 的 Agent 默认带着 OpenAI 的程序 Codex Computer Use，这扩大了信任边界，见 [ADR：Codex 的 Agent 默认能操作电脑](../decisions/20261222-codex_computer_use.md)：
+每个 Codex 的 Agent 默认带着 OpenAI 的程序 Codex Computer Use，这扩大了信任边界，见 [ADR：Codex 的 Agent 默认能操作电脑](../decisions/20261223-agent_runtimes.md#computer_use)：
 
 - **能做什么**：列出这台 Mac 上的应用，读窗口的内容和截图，点击、滚动、拖动、输入文字和按键。经它能碰到的东西和坐在电脑前的用户一样多，不受 Agent 的隔离目录和工作目录限制。官方文档写明它不操作终端应用和 ChatGPT 自己，也不替用户通过管理员认证和系统的安全提示。
 - **谁有**：Codex 的 Agent 开的对话、值班，以及任务里的负责人和协作者。项目记忆的整理和配置检查没有，其他种类的 Agent 没有。

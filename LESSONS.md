@@ -30,7 +30,7 @@
 | 8 | 复用 | [L-07](#l07)、[L-40](#l40) | |
 | 9 | 仓库不被修改 | [L-11](#l11) | |
 | 10 | 类型化状态 | [L-08](#l08)、[L-47](#l47)、[L-39](#l39)、[L-70](#l70) | [ADR：macOS 应用按层分模块](docs/decisions/20261220-macos_modules.md) |
-| 11 | 数据升级 | [L-22](#l22)、[L-16](#l16) | [ADR：数据随版本自动升级](docs/decisions/20261118-data_migrations.md)、[数据升级测试](docs/operations/20261206-e2e_tests.md#upgrade_tests) |
+| 11 | 数据升级 | [L-22](#l22)、[L-16](#l16) | [ADR：数据随版本自动升级](docs/decisions/20261223-data_and_state.md#migrations)、[数据升级测试](docs/operations/20261206-e2e_tests.md#upgrade_tests) |
 | 12 | 端到端验证 | [L-23](#l23)、[L-30](#l30)、[L-49](#l49)、[L-54](#l54)、[L-17](#l17) | [端到端验证](docs/operations/20261031-testing.md#e2e) |
 | 13 | 测试版的迁移 | [L-46](#l46) | [发布渠道](docs/operations/20261101-ci_release.md#channels) |
 
@@ -43,7 +43,7 @@
 | 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45)、[L-65](#l65) | [只注入协作规则](docs/decisions/20261223-team_collaboration.md)、[共用「关于你」](docs/decisions/20261214-about_you.md)、[用工具交结果](docs/decisions/20261223-team_collaboration.md)、[交付报告是文字](docs/decisions/20261223-team_collaboration.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
-| 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream) |
+| 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [服务端算派生状态](docs/decisions/20261223-data_and_state.md#derived_state)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
 | 指令只有一份 | [L-14](#l14)、[L-71](#l71) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
@@ -134,7 +134,7 @@ CI 只跑 `cargo test`，`cargo fmt --check` 和 Clippy 从 10-31 起一直失�
 
 2026-10-30 适配器装在仓库的 `third_party/`，产物和日志写在仓库的 `.janus/`。默认工作目录指向仓库内的 `examples/calc`，其中的文件被 Run 删除。
 
-教训：仓库只放代码。数据、依赖、配置和日志放进 Janus home；Run 和测试的工作目录不指向仓库内部，验证时用临时的 `JANUS_HOME` 和仓库外的目录。见 [ADR：用户数据、依赖和日志都放在 Janus home](docs/decisions/20261031-user_home_layout.md)。
+教训：仓库只放代码。数据、依赖、配置和日志放进 Janus home；Run 和测试的工作目录不指向仓库内部，验证时用临时的 `JANUS_HOME` 和仓库外的目录。见 [ADR：用户数据、依赖和日志都放在 Janus home](docs/decisions/20261223-data_and_state.md#home)。
 
 <a id="l12"></a>
 ### L-12：给 Agent 规定步骤，而不是给标准
@@ -211,7 +211,7 @@ Token 预算接进调度器后，达到参考值会拦住下游任务、要求�
 
 2026-11-18 删除数字员工的「定位」、重写默认指令后，老用户数据库里仍是旧字段和旧文本：表只用 `CREATE TABLE IF NOT EXISTS` 创建，没有数据版本。同一天，新版应用还连上了没有升级的旧服务。
 
-教训：存储的数据每次变化都带一条迁移，升级时自动完成（规则 11）；应用和服务握手核对版本。见 [ADR：数据随版本自动升级](docs/decisions/20261118-data_migrations.md)。
+教训：存储的数据每次变化都带一条迁移，升级时自动完成（规则 11）；应用和服务握手核对版本。见 [ADR：数据随版本自动升级](docs/decisions/20261223-data_and_state.md#migrations)。
 
 <a id="l23"></a>
 ### L-23：只有进程内测试，真实产品没被完整验证过
@@ -393,7 +393,7 @@ Janus 注入每个会话的说明里写着「跑测试、读代码」这类编�
 
 应用自己从事件推导 Run、任务、收件箱等状态（约 1300 行 Swift），服务端也推导一份；两边对不上时，卡片点哪个选项都被服务端拒绝。2026-11-26 用户要求界面只做展示。
 
-教训：客户端只解码和画。由事件推出的状态、业务规则和这些条目的文字都在服务端算，只有界面自己的状态（折叠、草稿、外观）留在客户端。见 [ADR](docs/decisions/20261126-backend_owns_derived_state.md)。
+教训：客户端只解码和画。由事件推出的状态、业务规则和这些条目的文字都在服务端算，只有界面自己的状态（折叠、草稿、外观）留在客户端。见 [ADR](docs/decisions/20261223-data_and_state.md#derived_state)。
 
 <a id="l49"></a>
 ### L-49：只在本机地址上测 Web 客户端

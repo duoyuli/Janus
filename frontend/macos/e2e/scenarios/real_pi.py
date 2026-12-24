@@ -1,5 +1,5 @@
 """The real Pi (`--real`): Janus installs `pi-acp` and Pi from npm, the versions it fixes, and a
-collaborator and a chat run on them (docs/decisions/20261202-pi_runtime.md). The model is a stand-in
+collaborator and a chat run on them. The model is a stand-in
 on 127.0.0.1 that speaks OpenAI's chat completions, so no tokens are spent; it records every request,
 which shows what reached the model: Janus's tools, its system layer, the skill router, and never
 the board's address. The lead is the scripted stand-in Codex, which only orchestrates."""

@@ -2,7 +2,7 @@
 
 > 上级索引：[接口文档](index.md)
 
-本文是对话、值班和项目记忆各自的接口：对话、值班的增删改和开工，项目记忆的读写、历史和整理。对话、值班的会话和整理都是 [Solo](../decisions/20261210-solos_and_session_layer.md)，它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，只是路径在 `/api/solos/{id}/…` 下，见 [HTTP API：Run](20261206-http_api_runs.md)；规则见[对话](../domains/20261120-chats.md)、[值班](../domains/20261121-loops.md)和[项目记忆](../domains/20261123-project_memory.md)。
+本文是对话、值班和项目记忆各自的接口：对话、值班的增删改和开工，项目记忆的读写、历史和整理。对话、值班的会话和整理都是 [Solo](../decisions/20261223-code_structure.md#runs_and_solos)，它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，只是路径在 `/api/solos/{id}/…` 下，见 [HTTP API：Run](20261206-http_api_runs.md)；规则见[对话](../domains/20261120-chats.md)、[值班](../domains/20261121-loops.md)和[项目记忆](../domains/20261123-project_memory.md)。
 
 <a id="chats"></a>
 ## 对话

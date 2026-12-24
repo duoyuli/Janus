@@ -36,7 +36,6 @@ pub struct Line {
 }
 
 /// Agent's line in `l`.
-// @project-doc docs/architecture/20261031-runtimes.md#computer_use
 pub fn line(s: &Standing, l: Lang) -> Line {
     let later = l.pick(
         "Janus 在后台从 OpenAI 下载这个程序，约 33 MB。现在开的会话还不能操作电脑，之后的可以。",

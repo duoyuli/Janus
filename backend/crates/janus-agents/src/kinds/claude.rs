@@ -77,10 +77,13 @@ pub(super) static PROFILE: Profile = Profile {
     driver: &Claude,
     config_dir: ConfigDir::Var("CLAUDE_CONFIG_DIR"),
     command_var: Some("CLAUDE_CODE_EXECUTABLE"),
+    // Claude Code waits 10 minutes for a model's answer by default. A gateway that takes a request and
+    // never answers would hold the turn that long before a retry.
     default_env: &[("API_TIMEOUT_MS", "120000")],
     fixed_env: &[
         // Janus reads a returned turn as the agent's answer. A command or subagent Claude Code
-        // sends to the background would end the turn before the work is done.
+        // sends to the background would end the turn before the work is done. Monitor still works
+        // with this set: a lead waits for its board with it (`NativeWait::Monitor`).
         // @project-doc docs/interfaces/20261031-acp_integration.md#background_tasks
         ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
         // Its own memory would be kept per working directory, and every run and chat has its
@@ -98,7 +101,9 @@ pub(super) static PROFILE: Profile = Profile {
         args: &["--cli", "auth", "login", "--claudeai"],
         account: Account::Own(signed_in),
         // The tokens, in the keychain or, where that cannot be reached, in a file; and who they are of,
-        // in a file it writes anew.
+        // in a file it writes anew. It has no setting to use the file instead. Keeping the keychain
+        // out of the agent's HOME would force it, but every other tool the agent runs would lose the
+        // keychain too.
         keeps: |config| Kept {
             files: [".credentials.json", ".claude.json"].map(|f| config.join(f)).to_vec(),
             keychain: keychain_items(config),
@@ -303,6 +308,9 @@ const KEYCHAIN_ITEM: &str = "Claude Code-credentials";
 
 /// The items of the login keychain where Claude Code keeps the sign-in of an agent with config
 /// directory `config`: its own, named by the directory, and those a long one goes on in.
+/// The hash is of the path exactly as `CLAUDE_CONFIG_DIR` gives it (`Sessions::spec_for`), so both
+/// must be written the same way, and moving Janus home changes it. Claude Code puts the path in
+/// Unicode NFC first and Janus does not: for a path that is not, the items are left behind.
 // @project-doc docs/operations/20261031-security.md#account_login
 fn keychain_items(config: &Path) -> Vec<String> {
     use sha2::{Digest, Sha256};

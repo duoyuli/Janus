@@ -181,6 +181,7 @@ impl Driver for Codex {
     /// and its system layer goes in at launch.
     fn open_meta(&self, _meta: &mut Value, _system: Option<&str>) {}
 
+    /// The session may also reach the files in these folders, so only the bundle goes here.
     fn bundle_meta(&self, path: &str) -> Value {
         json!({ "additionalRoots": [path] })
     }

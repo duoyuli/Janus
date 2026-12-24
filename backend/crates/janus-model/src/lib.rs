@@ -6,7 +6,7 @@
 //! what a record asks of the person (`pending`), an inbox entry (`inbox`), and JSON fields read the
 //! way the events carry them (`json`); image attachments (`attachments`); worktrees on the
 //! person's repository (`worktrees`); a Loop's schedule (`schedule`); and the seats agents take
-//! (`seats`). It stands on `janus-base` alone (docs/architecture/20261116-modules.md#packages).
+//! (`seats`). It stands on `janus-base` alone.
 
 pub mod attachments;
 pub mod chat;

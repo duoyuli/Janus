@@ -1,6 +1,6 @@
 //! Every file built into Janus that is not Rust, as the bytes the service reads. Only the service
-//! and the data upgrades depend on this package: a change to a script or a picture rebuilds this
-//! package and them, nothing below.
+//! depends on this package, and hands the parts what they read (`janus_kernel::assets`): a change to
+//! a script or a picture rebuilds this package and it, nothing below.
 
 /// The default employees, two files each in `employees/`: `<id>.md` with the metadata in a `---`
 /// header and the employee's instructions as the body, and `<id>.png`, its picture (256×256). They

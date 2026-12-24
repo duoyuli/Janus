@@ -1,4 +1,4 @@
-//! Pi, started through `pi-acp` and Janus's launcher (docs/decisions/20261202-pi_runtime.md).
+//! Pi, started through `pi-acp` and Janus's launcher (docs/decisions/20261223-agent_runtimes.md#pi).
 //! `pi-acp` takes no MCP server and no `_meta`, so a session's opening goes to Pi when its
 //! process starts, through Janus's launcher and extension.
 
@@ -52,7 +52,8 @@ pub(super) static PROFILE: Profile = Profile {
         auths: &[
             Auth::import("复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。"),
             // Like Codex's: an endpoint and a key. Janus's extension asks the endpoint for its
-            // models when Pi starts (`janus-pi-gateway.mjs`).
+            // models when Pi starts (`janus-pi-gateway.mjs`). Not environment lines as Claude Code's:
+            // Pi reads no address or model from the environment and would go on asking the maker's API.
             Auth::new(
                 AuthMethod::Apikey,
                 "自定义 API",
@@ -127,7 +128,10 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &["sessions"],
 };
 
-/// The session's system layer, skills and MCP servers, for Janus's launcher.
+/// The session's system layer, skills and MCP servers, for Janus's launcher. In a variable, not an
+/// argument or a file: the servers' addresses carry the session's token. The launcher takes it out of
+/// what Pi's commands see; the person's other processes can still read it in the environment `pi-acp`
+/// started with, which is accepted.
 fn launch_opening(opening: &Launch<'_>) -> Result<(&'static str, String)> {
     let pi = &opening.meta["pi"];
     let launch = json!({ "system": pi["system"], "skills": pi["skills"], "mcpServers": opening.mcp_servers });

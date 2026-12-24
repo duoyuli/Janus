@@ -1,5 +1,5 @@
 //! The composition root: `App` built from every part's service object (`app`), their routes
-//! merged behind the device guard (`api`), the `janus` command that sets Janus up from a terminal
+//! merged behind the local token (`api`), the `janus` command that sets Janus up from a terminal
 //! (`cli`), and the start (`start`). The parts are packages of their own (`crates/`); what is here
 //! only puts them together, and its tests (`tests`) are the flows that cross several of them and
 //! the reads of upgraded data with today's code.

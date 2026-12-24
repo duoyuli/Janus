@@ -56,7 +56,7 @@ pub trait KindHooks: Send + Sync {
     fn answered(&self, _solos: &Solos, _solo: &Solo) {}
 }
 
-/// Each kind's hooks, given once when the service starts (`Sessions::new`), by the modules that know
+/// Each kind's hooks, given once when the service starts (`Solos::new`), by the modules that know
 /// them.
 pub struct SoloKinds {
     pub chats: &'static dyn KindHooks,

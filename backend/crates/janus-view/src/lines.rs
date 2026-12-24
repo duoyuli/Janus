@@ -1,8 +1,7 @@
 //! What each event of a conversation says in one line, in the person's language: a section's
 //! divider, a note from Janus, a message in a bubble with how it went in, a submitted result, a
 //! request, a tool call's verb and what it worked on. The rows (`turns`) say where an event goes;
-//! this says what it reads, so no client words an event itself
-//! (docs/decisions/20261126-backend_owns_derived_state.md).
+//! this says what it reads, so no client words an event itself.
 
 use super::state::Published;
 use super::words::Words;

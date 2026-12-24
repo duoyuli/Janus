@@ -7,7 +7,6 @@ use janus_kernel::records::RecordsDb;
 use janus_library::project::Project;
 use janus_model::session::AboutYou;
 
-// @project-doc docs/architecture/20261116-modules.md#agent_parts
 impl Sessions {
     /// 「关于你」 for a session starting now, in `l`, for the work of `project` (none for a chat):
     /// none when the person turned it off for every session (设置 › 管家 › 隐私) or for this project,

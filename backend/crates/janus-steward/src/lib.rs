@@ -22,8 +22,7 @@
 //!
 //! `janus-steward` is a leaf package: only the service depends on it. The steward asks the other
 //! parts through their ports (`StewardPorts`), and the session layer asks its wiki for 「关于你」
-//! through `wiki::about_you::WikiAboutYou` (docs/architecture/20261116-modules.md#packages,
-//! docs/decisions/20261219-ports_between_packages.md).
+//! through `wiki::about_you::WikiAboutYou`.
 
 use anyhow::{Context, Result, bail};
 use janus_base::util::{new_id, now_ms};
@@ -615,8 +614,8 @@ pub struct StewardState {
     pub(crate) router: std::sync::Arc<janus_session::router::McpRouter>,
 }
 
-/// What the steward asks of the parts beside it, each through its port
-/// (docs/decisions/20261219-ports_between_packages.md), wired by the composition root.
+/// What the steward asks of the parts beside it, each through its port, wired by the composition
+/// root.
 pub struct StewardPorts {
     /// Goal runs: what it dispatches and what they deliver.
     pub runs: Arc<dyn janus_ports::GoalRuns>,

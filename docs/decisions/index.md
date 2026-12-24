@@ -13,18 +13,12 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 ### 协作与任务
 
 - [团队怎样协作](20261223-team_collaboration.md)：想改负责人与 Janus 的分工、谁能当负责人、挑错的轮数和范围、交结果的方式，或加上时间和费用上限之前。
-- [事件是唯一事实来源](20261031-events_as_source_of_truth.md)：想加独立的状态表、改事件格式或恢复方式之前。
 - [Artifact 的工具并成两个，只由负责人发布](20261222-two_artifact_tools.md)：想给 Artifact 加工具、让协作者自己发布，或再合并负责人和协作者的看板工具之前。
-- [编排器的模块按功能分，各层只朝下引用](20261211-modules_by_feature.md)（部分被取代：第 4 条的文本检查见[workspace 的各层](20261220-workspace_layers.md)）：想知道各部分为什么这样分时。
-- [后端分成 workspace 的各层，常改的代码在叶子包](20261220-workspace_layers.md)：新加一个包或一部分、让一个包依赖另一个、往组合根里加代码或测试，或想知道改一行为什么写这么多盘之前。
-- [每种 Agent 是一个驱动，差异只写在它自己的目录里](20261211-agent_drivers.md)（部分被取代：第 1、3 条见[Profile](20261211-agent_profiles.md)）：想知道为什么按种类分模块时。
-- [每种 Agent 的事实写成 Profile，驱动只留自己的代码](20261211-agent_profiles.md)：接入新 Agent 或为某种 Agent 特殊处理之前。
-- [Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)：修改会话层、Run 或 Solo 的结构和存储之前。
-- [功能包之间经端口调用](20261219-ports_between_packages.md)：让一个功能用另一个功能、新加或修改 `janus-ports` 的端口，或把还在 `janus` 里的部分分成包之前。
-- [工作区值班派发独立的 Run](20261121-workspace_loops.md)（部分被取代：第 5、9 条见[精简工具](20261223-team_collaboration.md)，第 2 条见[Solo](20261210-solos_and_session_layer.md)）：想让值班带团队、改文件或等 Run 结束之前。
+- [后端的代码怎样分层](20261223-code_structure.md)：包怎样划分、功能之间怎样调用、任务和 Solo 为什么分开、每种 Agent 的差异写在哪。阅读时机：新加包、端口或一种 Agent，或让一个包依赖另一个之前。
+- [工作区值班派发独立的 Run](20261121-workspace_loops.md)（部分被取代：第 5、9 条见[精简工具](20261223-team_collaboration.md)，第 2 条见[Solo](20261223-code_structure.md#runs_and_solos)）：想让值班带团队、改文件或等 Run 结束之前。
 - [对话可以直接用 Agent，在用户的项目文件夹里做](20261204-chats_with_agents_in_folders.md)：修改对话的对象、目录或新对话页之前。
 - [打开对话就打开会话，同时开着的对话有上限](20261202-chat_session_pool.md)：修改 `max_open_chats` 之前。
-- [工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md)（部分被取代：第 4 条见[按需检索](20261123-memory_on_demand.md)，第 5 条见[Solo](20261210-solos_and_session_layer.md)）：想让 Agent 改共享资料、记忆跨工作区或改整理时机之前。
+- [工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md)（部分被取代：第 4 条见[按需检索](20261123-memory_on_demand.md)，第 5 条见[Solo](20261223-code_structure.md#runs_and_solos)）：想让 Agent 改共享资料、记忆跨工作区或改整理时机之前。
 - [团队记忆按需检索，不放进会话的说明](20261123-memory_on_demand.md)（部分被取代：第 2 条见[关于你](20261214-about_you.md)）：修改 `janus.recall` 或记忆进会话的方式之前。
 - [团队记忆记下依据和每个版本，整理可以撤销](20261130-memory_sources_and_versions.md)：修改记忆的来源、历史、撤销或外部内容的标记之前。
 - [团队记忆的整理读仓库的提交记录](20261216-memory_from_commits.md)（部分被取代：第 2–5 条的增量、范围和认法见[按提交图读增量](20261217-memory_commits_by_graph.md)）：修改整理读 Git 的范围、冷启动的时机之前。
@@ -48,19 +42,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [Antigravity 默认不请求批准，选了权限模式的照所选](20261223-antigravity_skips_permissions.md)：修改 Antigravity 的权限默认值、启动参数，或想让打开着的会话切换到不请求批准之前。
 - [Claude Code 的自定义 API 用环境变量设置](20261120-claude_env_auth.md)（部分被取代：私有变量见[全部显示](20261121-agent_env_visible.md)）：修改 Claude 的认证表单之前。
 - [Agent 的环境变量在编辑器里全部显示，令牌也在](20261121-agent_env_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改环境变量的显示之前。
-- [使用官方 ACP 适配器](20261115-official_acp_adapters.md)（部分被取代：Grok 和 Pi 见[两种运行时](20261116-codex_and_claude_only.md)）：修改适配器来源、插话或目标状态之前。
-- [ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)（部分被取代：第 4 条的检查更新和手动升级见[自动升级](20261124-automatic_adapter_updates.md)）：修改适配器的安装方式之前。
-- [自动接受并安装适配器的新版本](20261124-automatic_adapter_updates.md)：修改升级、固定或回滚之前。
-- [内置运行时只保留 Codex 和 Claude Code](20261116-codex_and_claude_only.md)（部分被取代：第 1 条见[Pi](20261202-pi_runtime.md)、[Grok](20261211-grok.md)，第 3 条见[去掉自定义命令](20261120-codex_and_claude_code_only.md)）：想新增内置 Agent 之前。
-- [去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md)（部分被取代：第 1、2 条见[Pi](20261202-pi_runtime.md)）：想恢复命令接入之前。
-- [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)（部分被取代：第 1 条见[Pi 自定义 API](20261204-pi_custom_api.md)，第 4 条见[OpenCode](20261211-opencode_and_antigravity.md)）：修改 Pi 的启动器或谁能当负责人之前。
-- [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)（部分被取代：第 5 条见[OpenCode 不当负责人](20261223-team_collaboration.md#lead_decides)）：修改两者的下载或登录，或新增从发布服务器下载的组件之前。
+- [支持哪些 Agent，程序从哪来](20261223-agent_runtimes.md)：只接入实测过的几种、用到才下载并自动更新、Pi 锁定版本、厂商程序由 Janus 下载、Codex 能操作电脑、在应用里登录。阅读时机：接入新的 Agent，或改程序的来源、核对、更新和登录之前。
 - [显示 Claude Code 和 Codex 报告的剩余额度和重置时间](20261223-quota_left.md)：想显示别的 Agent 的额度、定时刷新、显示余额，或按读到的额度提前停人之前。
-- [重新加入 Grok，原生程序由 Janus 解压并校验 xAI 的签名](20261211-grok.md)：修改 Grok 的安装、登录或目标跟随，或新增 npm 里压缩的程序之前。
-- [Claude 和 Grok 在应用里登录账号，每个 Agent 登录自己的](20261223-claude_and_grok_sign_in.md)：修改 Claude 或 Grok 的登录命令、是否已登录的判断、换认证方式时清掉什么，或想给别的 Agent 加应用内登录之前。
-- [在应用里登录 Antigravity 的 Google 账号，先确认会改变整台 Mac](20261223-antigravity_sign_in.md)：修改 Antigravity 的登录、确认的条件、登录后让谁重新检查，或想给每个 Agent 单独的 Google 账号之前。
-- [Codex 的 Agent 默认能操作电脑，程序由 Janus 从 OpenAI 下载](20261222-codex_computer_use.md)：修改操作电脑的程序从哪来、怎样核对和更新，想给它加开关或给其他 Agent 之前。
-- [Pi 的自定义 API 填地址和密钥，模型列表由 Pi 进程拉取](20261204-pi_custom_api.md)：修改 Pi 的认证或模型列表之前。
 - [数字员工按分组管理，用文件导入导出，招聘顾问写文件交付](20261125-role_files.md)（部分被取代：第 3 条见[不做导入](20261126-no_role_import.md)，第 5 条见[对话提议](20261126-propose_employees_in_chat.md)，文件里的 id 和颜色见[颜色](20261222-employee_color_from_picture.md)）：修改分组或导出格式之前。
 - [不做从文件导入数字员工](20261126-no_role_import.md)：想恢复导入之前。
 - [招聘顾问在对话里用工具交出数字员工，用户确认后创建](20261126-propose_employees_in_chat.md)（部分被取代：第 4、5 条见[不做导入](20261126-no_role_import.md)、[卡片](20261201-proposal_card_edits.md)）：修改 `propose_employees` 或提议的确认之前。
@@ -83,9 +66,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ### 数据、凭据与访问
 
-- [用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)（部分被取代：目录划分和第 5 条见[home 分类](20261121-home_layout.md)）：想在 `~/.janus` 外存东西之前。
-- [Janus home 按「丢了能不能再有」分类，路径只从 `Layout` 取](20261121-home_layout.md)：新增写盘或改文件位置之前。
-- [数据随版本自动升级](20261118-data_migrations.md)：改存储的数据或升级与备份之前。
+- [数据存在哪、状态从哪来](20261223-data_and_state.md)：事件是唯一事实来源、派生状态只在服务端算、数据自动升级、Janus home 按「丢了能不能再有」分类。阅读时机：想加状态表、让客户端自己算、改升级的方式，或在 `~/.janus` 里外存新东西之前。
 - [先有项目，再选一个人或几个人来做](20261222-projects.md)（部分被取代：管家逐个项目的开关见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)，移除项目见[彻底删除](20261222-delete_project_with_everything.md)，不显示恢复时间见[剩余额度](20261223-quota_left.md)）：想改项目、团队预设、临时队伍的关系，对话怎样变成团队任务，或额度用完怎么办之前。
 - [删除项目就是彻底删除](20261222-delete_project_with_everything.md)：想改删除项目的范围、加回收站，或让做过的事留下之前。
 - [新建项目时 Janus 可以建文件夹、克隆仓库](20261222-new_project_folders.md)：修改项目的来源、接受的仓库地址、克隆的方式或失败后的清理之前。
@@ -100,8 +81,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ### 客户端
 
-- [用原生 macOS 应用做展示层](20261101-native_macos_app.md)（部分被取代：第 4 条见[服务端算](20261126-backend_owns_derived_state.md)）：想改变应用与服务的关系或打包签名之前。
-- [由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)：在客户端加状态或改 `janus-view` 之前。
+- [用原生 macOS 应用做展示层](20261101-native_macos_app.md)（部分被取代：第 4 条见[服务端算](20261223-data_and_state.md#derived_state)）：想改变应用与服务的关系或打包签名之前。
 - [macOS 应用是按层分的 SwiftPM 模块](20261220-macos_modules.md)：给应用加模块或功能、让一个模块用另一个模块、加 store 或进程级的状态，或想知道应用的驱动为什么在安装版里之前。
 - [任务页是一个群](20261127-run_page_as_group.md)（部分被取代：群的说法见[和负责人对话](20261128-run_page_as_lead_conversation.md)）：修改插进对话的动态之前。
 - [任务页是和负责人的对话，组员的工作记录各占一个标签](20261128-run_page_as_lead_conversation.md)：修改任务页的会话切换和标签之前。
@@ -159,7 +139,6 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)（已被取代：[托管打包按需](20261203-release_hosted_on_demand.md)、[CI 的托管 Mac 按需](20261217-ci_hosted_on_demand.md)，两者又被[只用本机运行器](20261219-local_runner_only.md)取代）：想知道本机为什么先跑时。
 - [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复托管打包兜底之前。
 - [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复 CI 的托管兜底之前。
-- [和一名数字员工的对话是一种 Run](20261120-chats_as_runs.md)（已被取代：[Solo](20261210-solos_and_session_layer.md)）：想让对话再走 Run 之前。
 - [管家主动判断，通知按应用分档、判断只交一个工具、横幅由应用投递](20261203-steward_proactive.md)（已被取代：[去掉判断](20261208-steward_no_judging.md)）：想恢复主动判断之前。
 - [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261222-projects.md)，之后见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：想改新项目对管家默认开还是关之前。
 - [管家不再整理文件夹](20261206-steward_no_folder_changes.md)（已被取代：[整理文件夹](20261207-steward_tidies_folders.md)）：想让文件夹只读之前。

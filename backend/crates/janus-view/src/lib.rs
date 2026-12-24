@@ -2,17 +2,17 @@
 //! subtasks and their attempts, what each agent is doing, the requests that wait on someone, the
 //! messages on their way, the deliveries, the shared board's facts and where a delivery's review
 //! stands. One fold over the events, here and nowhere else: the app shows what this serves and
-//! computes none of it (docs/decisions/20261126-backend_owns_derived_state.md).
+//! computes none of it (docs/decisions/20261223-data_and_state.md#derived_state).
 //!
 //! The fold takes events one at a time (`Fold::apply`), so a run that gains events is brought up
 //! to date from where it stood (`Views`), and a replayed position is the same fold over the first
-//! events (`?until=`). It serves facts, not wording: kinds, ids, numbers and the agents' own text;
-//! the app writes them in the person's language.
+//! events (`?until=`). The fold holds facts; the words the person reads are written from them, in
+//! their language, when a view is served (`words`).
 //!
 //! A leaf package: only the service depends on it. Goal runs, the Loops and the steward read it
 //! through `janus_ports::RecordViews`, which `Views` answers; the session layer asks what the
 //! person said last through `janus_session::SaidSource`; where goal runs and Solos meet puts a
-//! record's page together from it (docs/architecture/20261116-modules.md#packages).
+//! record's page together from it.
 
 pub mod api;
 mod aside;
@@ -476,7 +476,7 @@ pub struct RecordView {
     /// At work at this position (`RecordStatus::is_active`: its lead starting, or running): its
     /// elapsed time ticks and the lists mark it live.
     pub at_work: bool,
-    /// What can be done to the whole run now, by `RecordOp` (`engine::record::ops::answers`); filled in by the
+    /// What can be done to the whole run now, by `RecordOp` (`janus_model::record::ops`); filled in by the
     /// service, which knows its memory of the run.
     pub actions: BTreeMap<&'static str, janus_model::record::ops::OpAnswer>,
     /// What the run is called, as the lists call it (`janus_session::row_title`); filled in by the service,

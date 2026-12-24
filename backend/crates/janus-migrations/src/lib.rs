@@ -42,7 +42,9 @@ pub enum Step {
     /// objects it changed.
     Custom(fn(&Transaction) -> Result<usize>),
     /// A change that also reaches files in Janus home (credentials, a move of folders). It gets
-    /// the home as that data version laid it out; the dry run passes none and changes no file.
+    /// the home as that data version laid it out; the dry run passes none and changes no file. Files
+    /// do not roll back with the transaction: change them last, and so that running the step again is
+    /// safe.
     Home(fn(&Transaction, Option<&Path>) -> Result<usize>),
     /// A change that writes today's default digital employees (an older version giving a default
     /// today's text, `steps::employees::seed_once_named`), and may also reach files in Janus home
@@ -1090,7 +1092,7 @@ pub fn open(layout: &Layout, defaults: &[EmployeeSeed]) -> Result<(janus_store::
 /// Bring a database to `latest()`. A database with data is copied to `backups/` of its home first;
 /// each migration runs in its own transaction with its version. A database from a newer Janus is
 /// refused: this build does not know what that data means and could damage it.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
+// @project-doc docs/architecture/20261031-data_model.md#migrations
 pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[EmployeeSeed]) -> Result<Report> {
     let fresh =
         conn.query_row("SELECT count(*) = 0 FROM sqlite_master WHERE type = 'table'", [], |r| r.get::<_, bool>(0))?;

@@ -184,8 +184,7 @@ package struct SessionQuiet: Equatable {
 /// its rows in turns at the display level the app asked for, the agent's plan, the controls and
 /// commands it offers, this session's usage, its Git facts, the messages on their way to it and
 /// the requests waiting above its composer. The app decodes them and applies only the person's own
-/// clicks (`rows(_:events:open:)`); it groups and words nothing itself
-/// (docs/decisions/20261126-backend_owns_derived_state.md).
+/// clicks (`rows(_:events:open:)`); it groups and words nothing itself.
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 extension Served.Session {
     /// The space above a row: turns and sections stand apart, the blocks of one turn sit close.

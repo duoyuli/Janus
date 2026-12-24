@@ -26,7 +26,8 @@ impl Sessions {
     /// Start the account login of agent `id` in the background, so it finishes even if the app that
     /// asked goes away. Asking again while it is under way changes nothing. One to an account this
     /// whole Mac shares (`Account::Shared`) starts only when the person `confirmed` that every agent
-    /// on it changes, and one at a time.
+    /// on it changes, and one at a time. Nothing is signed out first: one that fails or is cancelled
+    /// leaves the account there was.
     // @project-doc docs/domains/20261031-agents_and_employees.md#account_login
     pub fn start_login(self: &Arc<Self>, id: &str, confirmed: bool) -> Result<()> {
         self.login_within(id, confirmed, LOGIN_WAIT)

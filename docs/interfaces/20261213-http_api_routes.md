@@ -21,14 +21,14 @@
 
 路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、项目、团队预设，数字员工的头像、文件、分组、绑定、历史版本和统计，项目的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、项目文件夹的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，目标 Run 的 MCP 服务在 `backend/crates/janus-runs/src/api.rs`，开始一件事和开始页在服务的 `backend/src/api/start.rs`，一条记录的视图、新打开的行、输入框的建议、会话的资源和用量账本、记录的事件流和文件在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），侧栏、列表、收件箱、删除 Agent（要先问有没有 Run 或 Solo 还占着它）和记录页的读取、操作、删除、导出在 `backend/crates/janus-holding/src/api.rs`（记录页同样挂在两个前缀下），管家的在 `backend/crates/janus-steward/src/api.rs`，全局事件流在 `backend/crates/janus-kernel/src/api.rs`，反馈问题的日志在 `backend/crates/janus-agents/src/api.rs`；同时用到几个叶子包的（服务的 meta 和 `janus status`、对话的草稿、Artifact 的页面）在组合根的 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
 
-一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
+一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261223-code_structure.md#runs_and_solos)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
 
 <a id="routes_meta"></a>
 ### 应用、语言和时区
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算；另加正在克隆的项目的 id）和管家是不是正在做事（`stewardAtWork`）；应用自动更新等前一个为空、后一个为 `false` 再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)。还有审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
+| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261031-data_model.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算；另加正在克隆的项目的 id）和管家是不是正在做事（`stewardAtWork`）；应用自动更新等前一个为空、后一个为 `false` 再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)。还有审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
 | GET | `/api/language` | 应用当前的语言 `{"language": ...}`，取 `zh` 或 `en`：之后创建的 Run 给 Agent 的文字用这种语言，没有设置过时为 `zh`，见[注入的语言](../domains/20261223-runs.md#tools) |
 | GET | `/api/time-zone?lang=` | Janus 的时区和可选的时区，见[时区](20261031-http_api.md#time_zone) |
 | PUT | `/api/time-zone` | 选时区 `{"zone": "Asia/Shanghai"}`，空字符串跟随系统，见[时区](20261031-http_api.md#time_zone) |

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The runtime an Agent's row names: the version Janus starts this kind of Agent with. Janus keeps
 /// it up to date in the background; only an update that did not finish asks for a look.
-// @project-doc docs/architecture/20261031-runtimes.md#api_shape
+// @project-doc docs/architecture/20261031-runtimes.md#update_check
 struct RuntimeFact: View {
     let store: AppStore
     let agents: AgentsStore

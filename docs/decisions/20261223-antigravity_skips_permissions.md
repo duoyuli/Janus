@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-23。来源：维护者对照 Lody 核对各 Agent 的能力后，同意「Antigravity 默认跳过权限确认，数字员工明确选了模式的按所选」。
 - 补充：[ADR：Codex 和 Claude Code 默认不受限运行](20261118-unrestricted_default_mode.md)，那里的默认值规则现在也适用于 Antigravity。
-- 相关文档：[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)、[Antigravity 的权限参数](../interfaces/20261031-acp_integration.md#antigravity_permissions)、[安全边界](../operations/20261213-security_sources.md#opencode_antigravity)、[ADR：加入 OpenCode 和 Antigravity](20261211-opencode_and_antigravity.md)。
+- 相关文档：[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes)、[Antigravity 的权限参数](../interfaces/20261031-acp_integration.md#antigravity_permissions)、[安全边界](../operations/20261213-security_sources.md#opencode_antigravity)、[ADR：加入 OpenCode 和 Antigravity](20261223-agent_runtimes.md#own_programs)。
 
 ## 背景
 

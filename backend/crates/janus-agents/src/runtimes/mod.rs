@@ -1,6 +1,6 @@
 //! ACP runtimes, installed on demand into Janus home and upgraded in place.
 //!
-//! Every built-in runtime uses a published npm package. A runtime is installed the first time an
+//! A runtime is a published npm package or the maker's own release (`Source`). It is installed the first time an
 //! agent needs it, or from the Agents page, and each version gets its own directory:
 //!
 //! ```text
@@ -123,8 +123,7 @@ impl RuntimeDef {
 }
 
 /// A runtime installed in the versions Janus tested, never updated from npm: a new combination
-/// comes with a new Janus release (docs/decisions/20261202-pi_runtime.md).
-// @project-doc docs/architecture/20261031-runtimes.md#fixed_versions
+/// comes with a new Janus release.
 pub struct Fixed {
     /// The package whose `bin` is the runtime's script.
     pub package: &'static str,
@@ -141,7 +140,6 @@ pub struct Fixed {
 }
 
 /// Every runtime, each kind of agent's (`Profile::runtime`), with the kind it belongs to.
-// @project-doc docs/architecture/20261031-runtimes.md#catalog
 pub fn defs() -> impl Iterator<Item = (AgentKind, &'static RuntimeDef)> {
     AgentKind::ALL.iter().map(|kind| (*kind, kind.profile().runtime))
 }
@@ -203,7 +201,7 @@ pub struct VersionView {
     pub current: bool,
 }
 
-/// One runtime as `GET /api/runtimes` lists it (docs/architecture/20261031-runtimes.md#api_shape).
+/// One runtime as `GET /api/runtimes` lists it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeView {
@@ -248,7 +246,6 @@ impl Agents {
         self.runtime_current(kind).filter(|dir| want.is_none_or(|v| dir.ends_with(v)))
     }
 
-    // @project-doc docs/architecture/20261031-runtimes.md#running_sessions
     /// The script a session of this runtime runs, and a pin that keeps its version installed
     /// while the session holds it.
     pub fn runtime_entry(&self, kind: AgentKind) -> Result<(PathBuf, Arc<VersionPin>)> {
@@ -412,7 +409,6 @@ impl Agents {
     /// Make an installed version current again (roll back, or forward) and pin it: the person chose
     /// it, so automatic updates leave it alone until they resume them. It happens holding the
     /// runtime's job slot, so no install starts, or switches the version, halfway through.
-    // @project-doc docs/architecture/20261031-runtimes.md#upgrade_rollback
     pub fn use_runtime_version(&self, kind: AgentKind, version: &str) -> Result<()> {
         if kind.profile().runtime.fixed().is_some() {
             bail!("这个运行组件的版本由 Janus 锁定，随 Janus 升级");
@@ -433,7 +429,6 @@ impl Agents {
         Ok(())
     }
 
-    // @project-doc docs/architecture/20261031-runtimes.md#on_demand
     /// Install the runtime now unless it is there already; for the agent check, which an
     /// agent needs to pass before it is used. An install already running (the person's, or an
     /// automatic update) is waited for rather than failed: it may be what installs it.
@@ -457,7 +452,7 @@ impl Agents {
         note(&self.runtime_log(kind), line);
     }
 
-    /// The newest version npm offers.
+    /// The newest version its source offers.
     fn latest_runtime_version(&self, kind: AgentKind) -> Result<String> {
         let v = newest_version(kind)?;
         self.runtime_state.latest.lock().unwrap().insert(kind, (v.clone(), now_ms()));
@@ -465,7 +460,7 @@ impl Agents {
         Ok(v)
     }
 
-    /// Ask npm for the newest version of every installed runtime (blocking; run it off the async
+    /// Ask its source for the newest version of every installed runtime (blocking; run it off the async
     /// threads). A later version is installed and made current right away, as the runtime's `auto`
     /// job: nobody is asked and nothing pops up. A version the person pinned is left alone, and a
     /// failed lookup (offline, npm missing) is logged only — never shown as the runtime's job,
@@ -518,7 +513,8 @@ impl Agents {
     }
 
     // @project-doc docs/architecture/20261031-runtimes.md#install_steps
-    /// Install a version in a staging directory, then make it current. Returns the version.
+    /// Install a version in a staging directory, then make it current. Returns the version. Only that
+    /// it installed is checked, not that it works: a bad version stays until the person switches back.
     fn install_runtime(&self, kind: AgentKind, version: Option<&str>) -> Result<String> {
         let d = kind.profile().runtime;
         let dir = self.runtime_dir(kind);
@@ -527,7 +523,7 @@ impl Agents {
         std::fs::create_dir_all(log_path.parent().unwrap())?;
         let staging = dir.join(format!(".staging-{}", now_ms()));
         // The log line names the version only: the app shows Janus's own lines in the failure
-        // popover, and package names never belong in the interface (docs/architecture/20261031-runtimes.md#update_check).
+        // popover, and package names never belong in the interface.
         self.runtime_note(kind, &format!("开始安装 {}", version.unwrap_or("最新版本")));
         let built = (|| -> Result<String> {
             std::fs::create_dir_all(&staging)?;
@@ -702,7 +698,6 @@ pub(crate) fn newer(a: &str, b: &str) -> bool {
     parts(a) > parts(b)
 }
 
-// @project-doc docs/architecture/20261031-runtimes.md#layout
 /// Point `current` at `version`, atomically: a new link renamed over the old one.
 pub(crate) fn switch_current(dir: &Path, version: &str) -> Result<()> {
     let tmp = dir.join(format!(".current-{}", now_ms()));
@@ -768,7 +763,9 @@ pub enum Npm<'a> {
 
 /// Every npm install Janus runs: production dependencies only, and never a package's install or
 /// lifecycle scripts (they are not what Janus runs, and an update would otherwise execute
-/// package-provided code at install time). Output goes to `log`, as with `logged`.
+/// package-provided code at install time). Optional dependencies stay: the agents' own programs come
+/// in them, one package per platform. It runs in Janus's own environment, for the person's npm
+/// settings and proxies. Output goes to `log`, as with `logged`.
 pub fn npm_install(dir: &Path, what: Npm, log: &Path) -> Result<()> {
     let mut cmd = Command::new("npm");
     match what {

@@ -1,6 +1,5 @@
 //! Antigravity, Google's agent, through its CLI `agy`, which serves ACP itself (`agy acp`). Janus
-//! downloads `agy` from Google's release server rather than npm
-//! (docs/decisions/20261211-opencode_and_antigravity.md).
+//! downloads `agy` from Google's release server rather than npm.
 
 use super::{
     Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Profile,
@@ -15,7 +14,6 @@ use std::path::Path;
 struct Antigravity;
 
 /// Where Google lists the newest `agy` for each platform: its version, download and SHA-512.
-// @project-doc docs/architecture/20261031-runtimes.md#release_runtimes
 const RELEASES: &str = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 
 /// This machine as Google names its builds (`darwin_arm64`).
@@ -91,7 +89,9 @@ pub(super) static PROFILE: Profile = Profile {
     api_key_var: Some("GEMINI_API_KEY"),
     env_holds_secrets: false,
     // `agy login`: the browser comes back to a port of this Mac, and the sign-in goes to the login
-    // keychain, where every `agy` on this Mac reads it.
+    // keychain, where every `agy` on this Mac reads it. An account for each agent would take a
+    // keychain for each, and the other tools it runs would lose the person's sign-ins; a Gemini API
+    // key is the way to keep agents apart.
     account_login: Some(AccountLogin {
         auth: AuthMethod::Account,
         args: &["login"],
@@ -126,6 +126,7 @@ pub(super) static PROFILE: Profile = Profile {
     launch_opening: None,
     own_server: None,
     trusts_workspaces: false,
+    // Not tried, as `loads_new_skills` and `loads_new_servers`: off until someone does.
     loads_elsewhere: false,
     // agy 1.6.3: a session a new process loads answers with its model, effort and mode, each back at
     // its default, and its next turn runs on what it is switched to.
@@ -159,7 +160,8 @@ fn plan_call(u: &Value) -> Option<Value> {
 }
 
 /// Its notice that Google wants the account verified, which is all it says then: the notice as a
-/// whole, not a reply that quotes or explains it.
+/// whole, not a reply that quotes or explains it. The words are from `agy` and from how other clients
+/// read them, not tried with an account that has to be verified.
 fn account_notice(said: &str) -> bool {
     let said = said.trim().trim_start_matches(['\u{26a0}', '\u{fe0f}']).trim().trim_end_matches('.');
     ["Verification Required", "Verify your account to continue", "Verify your account to continue using Antigravity"]

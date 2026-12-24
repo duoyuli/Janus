@@ -106,8 +106,8 @@ impl Agents {
 janus_base::wire_enum! {
     /// How an agent signs in to its model: the ids of the catalog's sign-in methods (`kinds`).
     /// Copying this machine's setup, an account signed in to in the browser (Codex's is ChatGPT's), a
-    /// Claude subscription's OAuth token, or a custom API (a key for Codex, environment lines for
-    /// Claude Code and Pi).
+    /// Claude subscription's OAuth token, or a custom API (an address and a key for Codex and Pi,
+    /// environment lines for Claude Code and OpenCode).
     pub enum AuthMethod {
         Import = "import",
         Chatgpt = "chatgpt",
@@ -218,7 +218,6 @@ pub struct CheckStep {
 /// An agent, as stored (`configs` kind `agent`). Its secrets (an API key, a
 /// token, private environment values) are in its secrets file (`Layout::agent_secrets`), never
 /// here; a private variable is here by name only.
-// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Agent {

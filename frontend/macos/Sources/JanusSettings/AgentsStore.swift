@@ -15,7 +15,7 @@ package final class AgentsStore {
     let api: API
 
     /// Automatic updates already shown: leaving the settings page and coming back does not show
-    /// "已自动更新" again (docs/architecture/20261031-runtimes.md#update_check).
+    /// "已自动更新" again.
     package var autoUpdateSeen: Set<String> = []
     /// Where the popover with the line to paste into the person's own agent is open, if anywhere.
     package var agentSetupOpen: AgentSetupPlace?

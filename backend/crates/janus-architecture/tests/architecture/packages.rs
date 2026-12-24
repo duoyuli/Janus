@@ -1,7 +1,6 @@
 //! The rules between the packages: each depends only on the packages below it, and a leaf only
 //! the composition root (`janus`) depends on; a part asks another beside it through a port
-//! (docs/architecture/20261116-modules.md#packages,
-//! docs/decisions/20261219-ports_between_packages.md). The compiler keeps a package to what its
+//! (docs/architecture/20261116-modules.md#packages). The compiler keeps a package to what its
 //! manifest names, so these read the manifests, not the code.
 
 use super::root;
@@ -11,8 +10,7 @@ use std::path::Path;
 /// The packages of the workspace and the packages of Janus each one depends on (in any of its
 /// dependency tables), from the bottom up: each depends only on packages below it, and a leaf
 /// (`janus-migrations`, the features) on nothing but what it stands on, with only `janus` above it.
-/// Cargo refuses a cycle; this table also refuses a package depending on one beside it
-/// (docs/architecture/20261116-modules.md#packages).
+/// Cargo refuses a cycle; this table also refuses a package depending on one beside it.
 const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-architecture", &[]),
     ("janus-code-mode", &[]),
@@ -171,7 +169,7 @@ fn packages_depend_only_on_the_packages_below_them() {
 }
 
 /// The leaf packages: only `janus` depends on each, so a change to one rebuilds it and the service
-/// alone; and no leaf depends on another (docs/architecture/20261116-modules.md#packages). A part
+/// alone; and no leaf depends on another. A part
 /// another part asks reads it through a port (`janus_ports`), answered by the leaf where the
 /// service puts them together.
 const LEAVES: &[&str] = &[
@@ -204,7 +202,7 @@ fn only_the_service_depends_on_a_leaf() {
 
 /// The steward asks the parts beside it through their ports (`GoalRuns`, `SoloStarts`, `Records`,
 /// `RecordViews`, `ProjectMemory`, held in `StewardPorts`): its package depends on `janus-ports` and on
-/// no other feature, so it cannot name one (ADR 20261219-ports_between_packages).
+/// no other feature, so it cannot name one.
 #[test]
 fn the_steward_asks_the_other_parts_through_ports() {
     let deps = janus_dependencies(&root().join("backend/crates/janus-steward/Cargo.toml"));

@@ -1,6 +1,6 @@
 //! What a kind of agent is, as facts (`Profile`): every field must be given, so a new kind answers
 //! each of them, and what follows from them is derived here once instead of answered again by
-//! each kind (docs/decisions/20261211-agent_drivers.md).
+//! each kind.
 
 use super::Driver;
 use crate::AuthMethod;
@@ -137,7 +137,6 @@ pub struct Profile {
     /// The kind can operate this Mac through OpenAI's program for it, which Janus then gets and
     /// hands its sessions: where a version of its runtime has the folder with the agent's own
     /// command, which the program needs. None for a kind that cannot.
-    // @project-doc docs/architecture/20261031-runtimes.md#computer_use
     pub computer_use: Option<fn(&Path) -> Option<PathBuf>>,
     /// For a kind whose runtime reports how much of its account's quota is used and when it resets
     /// (`quota/status`): the pool the account's own windows are in, the others being of single
@@ -226,7 +225,9 @@ pub enum ConfigDir {
     Flag(&'static str),
 }
 
-/// An account login Janus drives.
+/// An account login Janus drives, by the agent's own program. Claude Code's, Grok's and
+/// Antigravity's were written from the programs' help and source, not tried with a real account.
+// @project-doc docs/decisions/20261223-agent_runtimes.md#sign_in
 pub struct AccountLogin {
     /// The sign-in method it is for.
     pub auth: AuthMethod,

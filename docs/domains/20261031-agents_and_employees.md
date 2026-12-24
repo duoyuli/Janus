@@ -42,17 +42,17 @@
 | `antigravity` | `antigravity` | 共用这台 Mac 上 `agy` 登录的 Google 账号（并复制 `~/.gemini` 里的默认模型）、Google 账号登录（登录的也是这一份）、Gemini API Key | 启动参数 `--gemini-dir`（`agy` 没有对应的环境变量） |
 | `grok` | `grok` | 复制本机配置（`~/.grok` 的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录）、Grok 账号登录、xAI API Key | `GROK_HOME` |
 
-只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261211-opencode_and_antigravity.md)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261211-grok.md)。OpenCode 和 Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Antigravity 的 Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
+只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261223-agent_runtimes.md#kinds)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261223-agent_runtimes.md#own_programs)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261223-agent_runtimes.md#own_programs)。OpenCode 和 Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Antigravity 的 Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261223-agent_runtimes.md#pi)。
 
 规则：
 
 - Agent ID 由名字生成（小写字母和 `-`），可以手动指定，不能重复。已有 Agent 不能修改类型。Agent、数字员工、项目和团队预设的 id 都只能用小写字母、数字和 `-`，以字母或数字开头，最长 40 个字符（`check_id`）：它们是 Janus home 中目录和文件的名字，保存和删除时都会校验。
-- 每种 Agent 通过自己的运行组件（ACP 适配器）启动。运行组件在第一次检查用到它的 Agent 时自动安装，见[运行组件管理](../architecture/20261031-runtimes.md#on_demand)。
+- 每种 Agent 通过自己的运行组件（ACP 适配器）启动。运行组件在第一次检查用到它的 Agent 时自动安装，见[运行组件管理](../architecture/20261031-runtimes.md#install_steps)。
 - 有正在运行的任务使用某个 Agent 时，不能删除它。
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
-- Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的命令路径（`Profile::command_var` 为空），见[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)。OpenCode、Antigravity 和 Grok 的运行组件就是它们自己的程序，同样不能另指命令路径。
+- Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的命令路径（`Profile::command_var` 为空），见[锁定版本的运行组件](../architecture/20261031-runtimes.md#catalog)。OpenCode、Antigravity 和 Grok 的运行组件就是它们自己的程序，同样不能另指命令路径。
 - 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧 Agent 中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
-- Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
+- Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261223-agent_runtimes.md#pi)。
 
 <a id="lead_capable"></a>
 ### 能担任负责人的 Agent
@@ -86,7 +86,7 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 `run_check` 按顺序执行以下步骤，结果在应用中逐步显示：
 
-1. **运行组件**：Agent 需要的运行组件没有安装时当场安装：Codex 和 Claude Code 的装最新版本，Pi 装 Janus 锁定的版本（见[锁定版本的运行组件](../architecture/20261031-runtimes.md#fixed_versions)）。
+1. **运行组件**：Agent 需要的运行组件没有安装时当场安装：Codex 和 Claude Code 的装最新版本，Pi 装 Janus 锁定的版本（见[锁定版本的运行组件](../architecture/20261031-runtimes.md#catalog)）。
 2. **启动命令**：找到 CLI 和运行组件的入口。
 3. **凭据**：检查所选认证方式需要的凭据是否齐全。Claude 的「自定义 API」由 Claude Code 在后续的试运行中验证，网关可以使用自己的变量名。Pi 的「自定义 API」要有 Base URL 和 API Key；地址能不能拉到模型，看下一步打开会话报的模型数。
 4. **启动 Agent**：启动子进程并完成 ACP `initialize`，60 秒超时。
@@ -104,7 +104,7 @@ Agent 另有两个和额度有关的字段：`standIn` 是额度用完时直接�
 <a id="account_login"></a>
 ## 登录账号
 
-有的认证方式是登录厂商的账号（`Profile::account_login`）：Codex 的 ChatGPT、Claude 账号和 Grok 账号（[ADR](../decisions/20261223-claude_and_grok_sign_in.md)），以及 Antigravity 的 Google 账号（[ADR](../decisions/20261223-antigravity_sign_in.md)）。登录由运行组件自带的官方程序做：它自己打开浏览器，在本机等浏览器回来，把凭据存在只属于这个 Agent 的地方，所以同一种的两个 Agent 可以登录不同的账号；Antigravity 例外，见下面的「整台 Mac 共用的账号」。Janus 只启动它、停下它、记下怎样结束（`backend/crates/janus-session/src/login.rs`），流程对每一种都一样：
+有的认证方式是登录厂商的账号（`Profile::account_login`）：Codex 的 ChatGPT、Claude 账号和 Grok 账号（[ADR](../decisions/20261223-agent_runtimes.md#sign_in)），以及 Antigravity 的 Google 账号（[ADR](../decisions/20261223-agent_runtimes.md#sign_in)）。登录由运行组件自带的官方程序做：它自己打开浏览器，在本机等浏览器回来，把凭据存在只属于这个 Agent 的地方，所以同一种的两个 Agent 可以登录不同的账号；Antigravity 例外，见下面的「整台 Mac 共用的账号」。Janus 只启动它、停下它、记下怎样结束（`backend/crates/janus-session/src/login.rs`），流程对每一种都一样：
 
 - **开始**：`POST /api/agents/{id}/login` 或 `janus agent login`。运行组件还没装的先装。一个 Agent 同一时间只有一次登录，进行中再点什么也不发生。
 - **等待**：最多 10 分钟（`LOGIN_WAIT`），记录的 `login.state` 是 `running`。应用写明在浏览器里完成；能给出登录页地址的（Codex、Grok 和 Antigravity），另有一个链接，供浏览器没有打开时用；Claude 的登录页要把授权码粘贴回程序，不给链接，取消后再试。
@@ -203,7 +203,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 
 专职数字员工仍然保留，需要时加进团队：它们按「一位负责人推进产品从需求到上线」设计。负责人只负责拆解、顺序、分工、跟进和汇总，不定义产品范围和成功标准：产品范围、优先级、成功标准和产品验收归写 PRD 的协作者，市场侧成功指标归做市场的协作者，技术方案归写代码的协作者，质量结论归做质量的协作者。每个默认数字员工一个文件 `backend/crates/janus-assets/employees/<id>.md`，编译时打进 Janus（`EMPLOYEE_FILES`），格式就是[数字员工文件](#employee_files)，只是 `duty` 和 `nameEn`（英文名，只有默认数字员工读这个键）必须写。id 就是文件名，改名要加一条迁移，见数据版本 17、32 和 143；`group` 是首次启动时它所在的组，之后不随版本更新。改职责或指令不需要迁移，按下面的规则随版本更新；新增一名要把文件加进 `EMPLOYEE_FILES`，再加一条迁移（照数据版本 15，用 `add_seed`），老用户升级时才会有它。
 
-默认职责和指令随版本更新（`sync_seeds`，设计见 [ADR：数据随版本自动升级](../decisions/20261118-data_migrations.md)）：
+默认职责和指令随版本更新（`sync_seeds`，设计见 [ADR：数据随版本自动升级](../decisions/20261223-data_and_state.md#migrations)）：
 
 - 每个默认数字员工的 `seed` 记录它来自哪个默认数字员工，以及用户最后拿到的职责和指令的哈希。
 - 启动时逐项比较：当前文本的哈希与记录相同，说明用户没改过，换成这个版本的默认文本并更新记录；与记录不同，说明用户改过，保留用户的文本。

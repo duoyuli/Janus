@@ -14,6 +14,9 @@
 
 use std::path::{Path, PathBuf};
 
+/// The paths in Janus home. They are on record as absolute paths in the database, in events and in
+/// the agents' own files, so a path that changes here comes with a data upgrade that moves the files
+/// and rewrites them (`Relocation` in `janus-migrations`).
 // @project-doc docs/operations/20261031-deployment.md#layout_paths
 #[derive(Clone, Debug)]
 pub struct Layout {
@@ -124,8 +127,9 @@ impl Layout {
         self.agent(id).join("home")
     }
 
-    /// On record while this Mac is signed in, through Janus, to the one account all agents of `kind`
-    /// share: an empty file, the sign-in itself being where the agent's maker keeps it.
+    /// On record once this Mac was signed in, through Janus, to the one account all agents of `kind`
+    /// share: an empty file, the sign-in itself being where the agent's maker keeps it. Never taken
+    /// back: signed out elsewhere, it still reads as signed in until a check fails.
     pub fn shared_sign_in(&self, kind: &str) -> PathBuf {
         self.data().join("shared-sign-ins").join(kind)
     }
@@ -269,7 +273,8 @@ impl Layout {
     }
 
     /// The version the person switched to by hand: automatic updates leave it alone while this
-    /// file names it. No file means the runtime follows the newest version.
+    /// file names it. No file means the runtime follows the newest version. The one thing in
+    /// the cache that cannot be made again: clearing the cache ends the pin.
     pub fn runtime_pin(&self, id: &str) -> PathBuf {
         self.runtimes().join(id).join("pinned")
     }

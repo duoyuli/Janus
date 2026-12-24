@@ -6,7 +6,6 @@ use janus_model::employee::faces::DefaultFace;
 use janus_model::employee::seeds::EmployeeSeed;
 
 /// The files built into Janus that a part writes out or serves.
-// @project-doc docs/architecture/20261116-modules.md#kernel
 #[derive(Default)]
 pub struct Assets {
     /// Today's default digital employees, read from their files.

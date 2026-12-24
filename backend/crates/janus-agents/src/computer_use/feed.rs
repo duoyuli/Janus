@@ -71,7 +71,9 @@ fn between<'a>(text: &'a str, from: &str, to: &str) -> Option<&'a str> {
     Some(rest.split_once(to)?.0)
 }
 
-/// Download the program out of `release` into the folder `into`, as `into/<APP>`.
+/// Download the program out of `release` into the folder `into`, as `into/<APP>`. The feed's own
+/// signature is of the whole zip, which is never here to check: the program's signature and
+/// notarization are checked instead.
 pub fn fetch(release: &Release, into: &Path, log: &Path) -> Result<()> {
     let part = into.join(".download");
     let tail = release.length.saturating_sub(zip::END_AT_MOST)..release.length;

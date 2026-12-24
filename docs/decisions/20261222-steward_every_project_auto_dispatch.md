@@ -6,7 +6,7 @@
   - [ADR：先有项目，再选一个人或几个人来做](20261222-projects.md) 第 14 条，以及第 1、16、17 条里管家的开关；
   - [ADR：管家把事转交给对话](20261215-steward_hands_off_to_chats.md) 第 1 条的「对话也只起草」和第 2 条的「对管家打开的团队」。
 - 信任边界：扩大两处。以前关掉过某个项目的人，升级后管家能在那里起草和推进；用户打开新开关的项目里，活不经用户过目就开始。
-- 相关文档：[项目和团队](../domains/20261206-steward_projects.md#teams)、[派活不用确认](../domains/20261206-steward_projects.md#auto_dispatch)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[数据升级](../architecture/20261213-data_migrations.md#migrations)。
+- 相关文档：[项目和团队](../domains/20261206-steward_projects.md#teams)、[派活不用确认](../domains/20261206-steward_projects.md#auto_dispatch)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[数据升级](../architecture/20261031-data_model.md#migrations)。
 
 ## 背景
 

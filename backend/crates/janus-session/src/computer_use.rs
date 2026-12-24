@@ -10,7 +10,8 @@ use janus_model::tools::CallEnd;
 use serde_json::Value;
 
 /// The start of what the program answers while macOS has not let it look at the screen or operate
-/// apps: "… are not granted", "… are still pending".
+/// apps: "… are not granted", "… are still pending". It does not say which of the two is missing, so
+/// the settings page names both.
 const NOT_PERMITTED: &str = "Computer Use permissions are";
 
 impl Sessions {

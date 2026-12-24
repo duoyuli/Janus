@@ -16,7 +16,7 @@ pub struct Shape {
     pub optional: &'static [&'static str],
 }
 
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
+// @project-doc docs/architecture/20261031-data_model.md#migrations
 pub const SHAPES: &[Shape] = &[
     Shape {
         kind: ConfigKind::Employee,

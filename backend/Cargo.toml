@@ -79,7 +79,9 @@ description = "Janus control plane: schedules local coding agents over ACP and r
 workspace = true
 
 # The composition root is a library and carries the tests that cross several parts; the binary
-# is `main.rs` alone and compiles no tests (docs/decisions/20261220-workspace_layers.md).
+# is `main.rs` alone and compiles no tests (docs/decisions/20261223-code_structure.md#layers). No
+# tests/ folder here either: an integration test makes `cargo test` build the program once more.
+# What looks at Janus from outside goes in a package of its own (janus-architecture).
 [lib]
 doctest = false
 

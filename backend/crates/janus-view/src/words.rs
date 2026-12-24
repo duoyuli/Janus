@@ -1,7 +1,6 @@
 //! What the person reads about a run's facts, in their language: each open item's title and the
 //! line below it, each decision's title, what passed between subtasks, what a delivery asks them to
-//! look at, and the answers one click gives. Written here once for every client
-//! (docs/decisions/20261126-backend_owns_derived_state.md).
+//! look at, and the answers one click gives. Written here once for every client.
 
 use super::board::BoardFacts;
 use super::review::Review;

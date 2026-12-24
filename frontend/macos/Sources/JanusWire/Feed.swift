@@ -4,8 +4,7 @@ import JanusBase
 /// The team's updates in a task's conversation, as the server writes them (`backend/crates/janus-view/src/feed.rs`): the
 /// posts everyone should see sit in the lead's conversation at their place (`Served.Session.Row.post`);
 /// each subtask's topic holds everything said about it; who is at work is one line each. The app
-/// decodes and draws them; it groups and words nothing itself
-/// (docs/decisions/20261126-backend_owns_derived_state.md).
+/// decodes and draws them; it groups and words nothing itself.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 package struct Post: Equatable, Identifiable {
     package enum Kind: String {

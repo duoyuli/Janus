@@ -7,7 +7,6 @@ import SwiftUI
 
 /// Whether this Agent's sessions can operate this Mac, in the service's words (`computerUse`): what
 /// to know or do about it, why it does not work, and getting it again where that helps.
-// @project-doc docs/architecture/20261031-runtimes.md#computer_use
 struct ComputerUseFact: View {
     let store: AppStore
     let agents: AgentsStore

@@ -85,7 +85,6 @@ pub struct Db {
 impl Db {
     /// Opens the database of `layout` with WAL and foreign keys on, and brings it up to this
     /// build's data version with `upgrade` (the service's migrations), saying what that did.
-    // @project-doc docs/architecture/20261213-data_migrations.md#migrations
     pub fn open_with<R>(
         layout: &Layout,
         upgrade: impl FnOnce(&mut Connection, &Layout) -> Result<R>,

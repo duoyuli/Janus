@@ -104,7 +104,7 @@ Janus 在最上层另写两个文件，都不算页：`index.md` 按种类列出
 - **怎么写**：开头一句写明这是用户自己在 Wiki 里维护的偏好和做事的方式，供参考、不是规则；本次目标、项目的共享资料和用户这次说的话优先；和这次任务无关的条目不用照做。这句防止偏好在无关的场景里改变做法。
 - **放在哪里**：系统层里 Janus 的说明（含共享资料）之后、之前的对话和用户的长期要求之前（见[系统层](../interfaces/20261031-acp_integration.md#standing_instructions)）。对话、目标 Run 的负责人（开始时和交付后新开的会话）、每个协作者、值班和整理项目记忆的会话都带。管家自己读 Wiki，不另外带。
 - **什么时候定**：会话启动时生成，中途不变；Wiki 改了，下一个新开的会话才生效。`session/load` 恢复的会话交回它打开时记下的那一份（`recorded_system`），不重新生成。
-- **谁问、谁答**：会话的持有者（目标 Run、Solo 的各种类）在管家之下，不能点管家的名，经会话层的 `Sessions::about_you`（`janus-session` 的 `about_you.rs`）问：先看项目的开关，再经会话层往上问的接口 `AboutYouSource` 由管家按总开关和 Wiki 给出；管家的实现是 `janus-steward` 的 `WikiAboutYou`（`wiki/about_you.rs`，只持有 kernel），由组合根交给 `Sessions`，见[端口](../decisions/20261219-ports_between_packages.md)。Solo 的各种类经 `KindHooks::about_you` 按快照里的项目看它的开关：在项目里的对话、值班和整理都按自己的项目，临时对话不属于项目，只看总开关。
+- **谁问、谁答**：会话的持有者（目标 Run、Solo 的各种类）在管家之下，不能点管家的名，经会话层的 `Sessions::about_you`（`janus-session` 的 `about_you.rs`）问：先看项目的开关，再经会话层往上问的接口 `AboutYouSource` 由管家按总开关和 Wiki 给出；管家的实现是 `janus-steward` 的 `WikiAboutYou`（`wiki/about_you.rs`，只持有 kernel），由组合根交给 `Sessions`，见[端口](../decisions/20261223-code_structure.md#ports)。Solo 的各种类经 `KindHooks::about_you` 按快照里的项目看它的开关：在项目里的对话、值班和整理都按自己的项目，临时对话不属于项目，只看总开关。
 - **开关**：管家设置的 `aboutYou`（「设置 › 管家 › 隐私」）管所有对话和任务；项目的 `aboutYou`（项目页的「关于你」）只管这个项目的任务、对话、值班和整理。两处默认打开，数据版本 102 把已有的补成打开。
 - **看得到带了什么**：带了的会话记一条 `session.prompt`（`channel` 为 `about_you`，另有 `commit`：「我」页当时的提交，`items`：带了几条，`leftOut`：放不下几条），会话页能展开看全文，标为「关于你」。「我」页的页面上和「设置 › 管家 › 隐私」的开关下写着现在会带几条；放不下时写明 Agent 只看得到前几条，请用户合并或删掉一些（`about_you_line`）。
 

@@ -7,8 +7,7 @@
 //!
 //! A leaf package: only the service depends on it. The other parts ask the Solos through
 //! `janus_ports::SoloStarts` and the project memory through `janus_ports::ProjectMemory`, which `Solos`
-//! and `Memories` answer; the Solos ask goal runs and the record views through their ports
-//! (docs/architecture/20261116-modules.md#packages).
+//! and `Memories` answer; the Solos ask goal runs and the record views through their ports.
 
 pub mod api;
 pub mod chat;
@@ -39,9 +38,9 @@ use std::sync::{Arc, Weak};
 
 /// The Solos: the ones in memory, what each kind does, the Loops' clock, the consolidations'
 /// turns and the chats' proposals, over the session layer (`Sessions`), the library and the project
-/// memory (`Memories`). It asks what it does not know of the parts beside it through their ports
-/// (docs/decisions/20261219-ports_between_packages.md): goal runs (`GoalRuns`) and what a record's
-/// log comes to (`RecordViews`). The other parts ask it through `janus_ports::SoloStarts`.
+/// memory (`Memories`). It asks what it does not know of the parts beside it through their ports:
+/// goal runs (`GoalRuns`) and what a record's log comes to (`RecordViews`). The other parts ask it
+/// through `janus_ports::SoloStarts`.
 pub struct Solos {
     /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
     pub k: Arc<Kernel>,

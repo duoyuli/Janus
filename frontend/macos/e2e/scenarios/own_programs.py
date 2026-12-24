@@ -1,5 +1,4 @@
-"""OpenCode, Antigravity (docs/decisions/20261211-opencode_and_antigravity.md) and Grok
-(docs/decisions/20261211-grok.md): their kinds and sign-ins in the catalog, OpenCode and
+"""OpenCode, Antigravity and Grok: their kinds and sign-ins in the catalog, OpenCode and
 Antigravity refused as leads, an OpenCode collaborator and
 a team led by Grok. The stand-in OpenCode and Grok runtimes run the scripted agent as their own program, and
 Grok's reports its goal in xAI's own notification (`as_kind` and `GROK` in backend/testdata/fake_acp.py).

@@ -1,7 +1,6 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead so CI
 //! keeps them. Each rule reads the source as text; a rule that needs an exception names it in its
-//! test, with the reason. The doc lists every rule, one line per test
-//! (docs/architecture/20261116-modules.md#enforced_rules).
+//! test, with the reason.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -693,7 +692,7 @@ fn every_place_names_one_node_floor() {
 /// packages beside each other (`janus-runs`, `janus-solos`), which cannot name each other
 /// (`only_the_service_depends_on_a_leaf`); where the two meet (an action's dispatch, the lists
 /// and the inbox, deleting, closing idle sessions) is the package `janus-holding`, which asks
-/// both through `janus_ports::Holds` (ADR 20261219-ports_between_packages). Each serves its own
+/// both through `janus_ports::Holds`. Each serves its own
 /// sessions' MCP servers.
 const APART: &[(&str, &[&str])] = &[("backend/crates/janus-solos/src/solo", &["chat", "loops", "memory"])];
 
@@ -738,8 +737,7 @@ struct Layered {
     /// longest part its path starts with. The service object holds every part's state, so every
     /// part names it; that is not counted.
     parts: &'static [&'static str],
-    /// One level a row of the module document's table
-    /// (docs/architecture/20261116-modules.md#agent_parts).
+    /// From the bottom up, one level an entry.
     levels: &'static [&'static [&'static str]],
 }
 
@@ -919,7 +917,7 @@ fn a_call_of_an_app_method_is_told_from_its_receiver() {
 
 /// No part names another that names it back, however far round, by a path or through the service
 /// object (`part_uses`): each can be read with what is below it alone, and a change to one never
-/// reaches back into what it stands on (ADR 20261210-solos_and_session_layer).
+/// reaches back into what it stands on.
 #[test]
 fn the_parts_name_each_other_in_one_direction() {
     no_cycles(&SOLOS);
@@ -1083,7 +1081,7 @@ fn migration_steps_do_not_call_business_code() {
     called.dedup();
     assert!(
         called.is_empty(),
-        "copy what a migration step needs into its file (data_migrations.md, 迁移的写法):\n{}",
+        "copy what a migration step needs into its file (20261031-data_model.md#migrations):\n{}",
         called.join("\n")
     );
 }
@@ -1217,7 +1215,7 @@ fn employees_are_read_through_the_library() {
 }
 
 /// What Janus does differently for each kind of agent is written in that kind's profile and
-/// driver (`agents/kinds/`, docs/decisions/20261211-agent_profiles.md): the service elsewhere asks
+/// driver (`agents/kinds/`): the service elsewhere asks
 /// `kind.profile()` or `kind.driver()` and names no kind (`AgentKind::Codex`). `AgentKind::profile`
 /// is then the one match over the kinds, and a new kind fails to compile until its profile gives
 /// every fact and its driver writes every hook.
@@ -1578,8 +1576,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("accept_suggestion", "adopt_suggestion", false),
     // One resource of the library (资源).
     ("/api/library/items", "/api/library/resources", false),
-    // A chat, a Loop's session and a consolidation are Solos; a run is a goal (ADR
-    // 20261210-solos_and_session_layer).
+    // A chat, a Loop's session and a consolidation are Solos; a run is a goal.
     ("RunKind", "RecordKind", true),
     ("single_member_run", "new_solo", true),
     ("lead_conversation", "hold_conversation", true),
