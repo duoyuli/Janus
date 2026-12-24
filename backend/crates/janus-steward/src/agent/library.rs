@@ -24,7 +24,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
-/// The router's tools, and the two that reach the skills.
 /// How much of what a tool, a script or a skill's file gave back the model reads.
 const ANSWER_MAX: usize = 40_000;
 /// The most skills `find_skills` lists for some words.

@@ -206,7 +206,6 @@ fn answering(wake: &Wake) -> Result<&Message> {
 impl Steward {
     /// Set in `s` whether work handed off to each project of `asked` goes without the person's go;
     /// one to turn on has to be there.
-    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
     pub(super) fn set_auto_dispatch(
         &self,
         s: &mut Settings,

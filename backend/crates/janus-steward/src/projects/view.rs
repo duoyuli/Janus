@@ -9,9 +9,6 @@ impl Steward {
     /// with its switch for work that goes without asking, and the runs it dispatched and the chats
     /// it started this week; with the goals waiting for the person's go (shown over the conversation), each with its
     /// project and who does it, as the person may change them.
-    // @project-doc docs/domains/20261206-steward_projects.md#teams
-    // @project-doc docs/domains/20261206-steward_projects.md#chats
-    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
     pub(crate) fn projects_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = self
             .library

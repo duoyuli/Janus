@@ -1,5 +1,4 @@
-//! A project whose work goes without the person's go
-//! (docs/domains/20261206-steward_projects.md#auto_dispatch): what they ask of the steward there is
+//! A project whose work goes without the person's go: what they ask of the steward there is
 //! dispatched at once, once a message; everywhere else it stays a draft, whatever the model says;
 //! one that cannot start is a draft that says so, and one a stopped Janus left half way is
 //! settled. The steward is the stand-in sidecar (testdata/fake_pi.py), which calls the tools its

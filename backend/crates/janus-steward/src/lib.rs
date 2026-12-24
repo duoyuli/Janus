@@ -1,14 +1,14 @@
 //! The steward: one agent of the person's own, apart from projects and chats. Sources the
-//! person turns on (a folder, the records of their Claude Code and Codex sessions, the
-//! notifications of chosen apps) are collected into items in Janus's database; the steward reads
+//! person turns on (a folder, what they said in their agent sessions, the notifications of chosen
+//! apps, Calendar and the like on this Mac, their accounts) are collected into items in Janus's database; the steward reads
 //! them through its tools, keeps what it learns about the person in their wiki (`wiki`: Markdown
 //! files they can change themselves), writes a daily brief, answers in its conversation and keeps
 //! the follow-ups the person can pass on (`follow_ups`), and tidies the folders the person
 //! lets it (`tidy`).
 //!
 //! The agent is the pi SDK in a Node.js sidecar (`sidecar`), with the model, endpoint and key the
-//! person configured; it runs one short session per wake (a brief, a message) and has no tools but
-//! the steward's own (`tools`). What it may do is decided here, not in its prompt:
+//! person configured: one that stays for the conversation, and a new one for each thing done in
+//! the background. It has no tools but those given here (`tools`). What it may do is decided here, not in its prompt:
 //!
 //! - reading items and the wiki, and keeping the wiki, it just does (each change a commit, logged
 //!   and undone by putting the page back), but what the person wrote there it only suggests
@@ -282,7 +282,6 @@ pub struct Settings {
     /// The projects, by id, where what the person asks of it goes at once, as a goal for a team or
     /// a chat, with no draft waiting for their go. None until the person turns one on; one that is
     /// gone is taken out (`Steward::forget_project`).
-    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
     pub auto_dispatch: std::collections::BTreeSet<String>,
     /// Who else the person is (an address, a name), besides what their connected accounts say:
     /// what is theirs is told from what others said to them.

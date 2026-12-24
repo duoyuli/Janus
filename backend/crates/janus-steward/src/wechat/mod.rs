@@ -75,7 +75,8 @@ enum Stage {
     Code {
         wrong: bool,
     },
-    /// The number typed, sent with the next poll and then forgotten; shown as scanned.
+    /// The number typed; shown as scanned. It goes with every poll until iLink says something
+    /// other than `wait`, as openclaw-weixin does: one answered `wait` did not take it.
     Typed(String),
 }
 
@@ -284,7 +285,8 @@ impl Steward {
 
     /// The person disconnects WeChat: nothing more is received or sent, and the token and the
     /// connection are removed. An answer already being written is still kept in the
-    /// conversation (it is not sent); what waited is not answered. The conversation stays.
+    /// conversation (it is not sent); what waited is not answered. The conversation stays. WeChat
+    /// itself then says 「暂无法连接 OpenClaw」 above the ClawBot's chat, whatever host it had.
     pub fn wechat_disconnect(&self) -> Result<Value> {
         self.wechat_end(false)?;
         Ok(json!({ "ok": true }))
@@ -484,6 +486,7 @@ impl Steward {
                         base = next;
                     }
                 }
+                // Bound already, and iLink gives no new token: the person disconnects it where it is.
                 "binded_redirect" => return Err(BindError::AlreadyBound),
                 "confirmed" => return self.bound(era, &ilink, &st, &base).map_err(failed),
                 _ => {}
@@ -747,8 +750,6 @@ pub(super) async fn stopped(stopping: Option<watch::Receiver<bool>>) {
     }
 }
 
-/// No binding under way any more (`binding` is its lock, held): one that was is stopped and
-/// can no longer connect.
 /// Remove the token's file; that it is gone is fine, that it could not be removed is said.
 fn remove_secret(path: &Path) -> Result<()> {
     crate::remove_kept(path).context("微信的凭据文件没删掉，再断开一次试试")

@@ -138,7 +138,6 @@ impl Asked {
 
 /// A goal the steward wrote, for a message of the person's; or the chat a
 /// follow-up the person passed on became.
-// @project-doc docs/domains/20261206-steward_projects.md#teams
 #[derive(Clone, Debug)]
 pub struct Dispatch {
     pub id: String,

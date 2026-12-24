@@ -1,7 +1,6 @@
 //! What the steward keeps in Janus's database, besides its settings and sources (`configs`):
-//! the items its sources collected, the folder changes it proposed, its conversation and briefs,
-//! and its activity, everything it did. Its wiki is files (`steward::wiki`); what goes with it is
-//! in `wiki`.
+//! the items its sources collected, its conversation and briefs, its follow-ups, and its activity,
+//! everything it did. Its wiki is files (`crate::wiki`); what goes with it is in `wiki`.
 
 pub mod activity;
 pub mod notifications;

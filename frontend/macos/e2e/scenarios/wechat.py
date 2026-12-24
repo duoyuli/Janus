@@ -1,4 +1,4 @@
-"""The steward over WeChat (docs/domains/20261206-steward_wechat.md#wechat): connecting by the code the
+"""The steward over WeChat: connecting by the code the
 app draws, a number typed on the Mac, a message from the phone answered back in its context, and
 disconnecting, against a stand-in for Tencent's iLink on the loopback (`JANUS_WECHAT_URL`)."""
 

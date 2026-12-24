@@ -1,4 +1,4 @@
-"""The steward handing the person's work off to a chat (docs/domains/20261206-steward_projects.md#chats):
+"""The steward handing the person's work off to a chat:
 drafted with who it is with and where it works, sent from the app as the chat's sheet sends it, and
 what each turn said written back into the conversation until the person speaks in the chat, with the
 stand-in sidecar and agent."""

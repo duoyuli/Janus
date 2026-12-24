@@ -87,7 +87,6 @@ struct ProjectView: View {
 
     /// Turn the project's switch for work the steward starts directly: on only once the person read
     /// what that risks, off at once.
-    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
     private func autoDispatch(_ on: Bool) {
         if on, !confirm(
             L.text("让管家在「\(project.name)」里直接开工？"),

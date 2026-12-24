@@ -1,4 +1,4 @@
-"""The steward as the person's way into every project (docs/domains/20261206-steward_projects.md#teams):
+"""The steward as the person's way into every project:
 what a run it did not dispatch waits for comes into the conversation and is answered there; a run
 waiting long on the queue is told as a fact, in the conversation and the inbox."""
 

@@ -1,4 +1,4 @@
-//! The steward handing the person's asks off to a chat (docs/domains/20261206-steward_projects.md#chats):
+//! The steward handing the person's asks off to a chat:
 //! drafted with who it is with and where it works, sent on the person's go as the first message of
 //! a chat the steward started; what each turn said written back into the steward's conversation by
 //! Janus, until the person speaks in the chat and takes it over. The steward is the stand-in

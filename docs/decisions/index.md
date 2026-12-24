@@ -55,13 +55,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 - [管家能看什么、能做什么](20261223-steward_scope.md)：想加信息源、放宽永远不读的范围、改连接器的工具或登录方式、改收拾文件夹的确认，或改资源库和 Shell 的范围之前。
 - [管家怎样运行](20261223-steward_agent.md)：想改管家的对话和上下文、前台和后台、外部账号怎样收、要不要主动提醒、Janus 自己做的事的池子、Wiki 用文件和 Git 同步，或微信怎样连接之前。
-- [管家把用户的事交给团队](20261204-steward_teams.md)（部分被取代：第 2、4 条见[只起草](20261208-steward_drafts_only.md)）：修改管家和团队的边界之前。
-- [管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md)（部分被取代：第 5 条见[只起草](20261208-steward_drafts_only.md)）：修改管家替用户处理团队请求（`answer_team`）之前。
-- [管家派活只起草](20261208-steward_drafts_only.md)（部分被取代：第 1 条见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改派活的确认之前。
-- [管家能动所有项目，每个项目可以设成派活不用确认](20261222-steward_every_project_auto_dispatch.md)：想再加逐个项目的限制、改哪些情况可以不经用户确认就派活，或改打开时的风险说明之前。
-- [管家把事转交给对话](20261215-steward_hands_off_to_chats.md)（部分被取代：只起草和打开的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改转交的对话、目录或写回之前。
-- [跟进交给数字员工或 Agent](20261217-follow_ups_hand_off_to_chats.md)：修改跟进交给谁、交给对话的方式或跟进的来源之前。
-- [管家看所有团队，推进打开的团队的任务，主动告诉等你的事](20261216-steward_hub.md)（部分被取代：「不能派」的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改管家能看到哪些团队、能推进哪些任务，或团队消息写哪些任务之前。
+- [管家把事转交出去](20261223-steward_handoff.md)：想改管家能看哪些项目、派活要不要确认、能推进什么、凭用户的哪句话批准，或什么动静写进对话之前。
 
 ## 历史决策
 
@@ -72,4 +66,3 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)（已被取代：[托管打包按需](20261203-release_hosted_on_demand.md)、[CI 的托管 Mac 按需](20261217-ci_hosted_on_demand.md)，两者又被[只用本机运行器](20261219-local_runner_only.md)取代）：想知道本机为什么先跑时。
 - [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复托管打包兜底之前。
 - [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复 CI 的托管兜底之前。
-- [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261223-projects_and_employees.md#projects)，之后见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：想改新项目对管家默认开还是关之前。

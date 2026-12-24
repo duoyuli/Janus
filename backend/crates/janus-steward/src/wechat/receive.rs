@@ -57,7 +57,7 @@ pub(super) enum Reply {
 impl Steward {
     /// Receive until disconnected, or until the connection lapses for good; after a failure
     /// here (the database), again a little later.
-    // @project-doc docs/domains/20261206-steward_wechat.md#wechat_receive
+    // @project-doc docs/domains/20261206-steward_wechat.md#wechat_outbox
     pub(super) async fn receive(self: Arc<Self>, conn: Arc<Conn>, tx: mpsc::UnboundedSender<Reply>) {
         while let Err(e) = self.receive_until_stopped(&conn, &tx).await {
             janus_base::config::log(format!("微信：收消息出错，稍后再收：{e:#}"));

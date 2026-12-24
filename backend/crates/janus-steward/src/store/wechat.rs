@@ -61,7 +61,6 @@ pub struct Lapsed {
 }
 
 /// The ClawBot the steward is bound to: one row, while it is connected.
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat
 #[derive(Clone, Debug, PartialEq)]
 pub struct WechatLink {
     /// This connection, new each time the person connects (the same ClawBot again too): what

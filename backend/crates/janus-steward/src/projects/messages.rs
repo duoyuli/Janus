@@ -345,7 +345,6 @@ impl Steward {
     /// its failure and what holds it up, and of a Loop's session a long wait for a seat; an ask
     /// or a holdup only while it lasts. Of a chat it started, only a turn ending, until the person
     /// takes the chat over. None for anything else, and for an event noted already.
-    // @project-doc docs/domains/20261206-steward_projects.md#chats
     fn team_message_of_event(&self, e: &Event, n: i64) -> Result<Option<Note>> {
         let Some(kind) = message_kind(e) else { return Ok(None) };
         // Written once: an event seen again (caught up, or twice on the stream) costs one read.

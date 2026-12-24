@@ -89,7 +89,6 @@ impl Steward {
     /// Dispatch `d` as run or chat `row`, which it became, stands now: in the project `row` is in,
     /// a temporary chat having been put in one since; and a team's, led by who it went to, once
     /// others were brought into the chat.
-    // @project-doc docs/domains/20261206-steward_projects.md#chats
     pub(crate) fn as_it_stands(&self, mut d: Dispatch, row: &RecordRow) -> Dispatch {
         if let Some(project) = janus_session::project_of(row) {
             d.to.project = project;

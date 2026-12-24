@@ -1,4 +1,4 @@
-"""The steward passing the person's work on to a project's team (docs/domains/20261206-steward_projects.md#teams):
+"""The steward passing the person's work on to a project's team:
 drafts waiting for the person's go, a goal dispatched and what its run asks and delivers coming back into the
 conversation, and a project whose work goes without that go, with the stand-in sidecar and team."""
 

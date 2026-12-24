@@ -41,7 +41,6 @@ impl Part {
 
 impl Steward {
     /// What is at work and what waits on the person, across every project and chat.
-    // @project-doc docs/domains/20261206-steward_projects.md#teams
     pub(super) fn overview(&self, l: Lang) -> Result<String> {
         use RecordStatus::*;
         let projects = self.library.projects()?;

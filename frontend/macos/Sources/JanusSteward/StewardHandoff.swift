@@ -5,7 +5,7 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-// Handing work off (docs/domains/20261206-steward_projects.md): a goal the steward drafted, to send
+// Handing work off: a goal the steward drafted, to send
 // from the conversation, and a follow-up passed on from its row. Both say what is to be done, in
 // which project and who does it, and either can be changed before it goes.
 

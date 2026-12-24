@@ -240,7 +240,6 @@ package final class StewardStore {
 
     /// Whether what the steward hands off to project `id` goes without the person's go
     /// (`projects.rows`). Nil while the steward is not set up, or for a project it does not list yet.
-    // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
     package func autoDispatches(_ project: String) -> Bool? {
         guard let view, StewardSetupStage.of(view)?.holdsPages != true else { return nil }
         return view["projects"]["rows"].array.first { $0["id"].str == project }?["autoDispatch"].truthy
