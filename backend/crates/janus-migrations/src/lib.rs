@@ -79,6 +79,7 @@ pub enum Target {
     Config(&'static str),
     /// Each member in a run's snapshot, read back when a run resumes: `runs.config.team` for the
     /// migrations that edit members, all written before data version 81 named the list `members`.
+    /// A new migration does not use it: it edits `snapshot.members` of `runs` and `solos` itself.
     RunMember,
 }
 

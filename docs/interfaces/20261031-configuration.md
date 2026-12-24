@@ -22,7 +22,7 @@ Agent 的环境完全由 [`Sessions::spec_for`](../../backend/crates/janus-sessi
 3. 用户在 Agent 上填的变量，和从本机复制来的。
 4. Janus 控制的：配置目录、凭据、固定的开关和运行组件要的变量。
 
-目录和 `JANUS_` 开头的变量，用户填了也不算数（[`is_sandbox_var`](../../backend/crates/janus-agents/src/sandbox.rs)）。不然一行设置就能让 Agent 用回用户自己的配置和登录，隔离就没有了。
+目录和 `JANUS_` 开头的变量，用户填了也不算数，会被忽略（[`is_sandbox_var`](../../backend/crates/janus-agents/src/sandbox.rs)）。不然一行设置就能让 Agent 用回用户自己的配置和登录，隔离就没有了。
 
 <a id="cli"></a>
 ## `janus` 命令

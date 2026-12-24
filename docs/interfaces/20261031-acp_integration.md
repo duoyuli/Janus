@@ -27,7 +27,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 
 整个会话都有效的话放在系统层，依次是 Janus 的说明（协作机制、共享资料、项目记忆）、「关于你」、之前的对话、用户的长期要求（Agent 的自定义提示词和数字员工的指令）。工具和 Skill 的用法不写在这里，由工具说明和 Agent 自己的机制给出。
 
-- **恢复的会话拿回它原来那一份，一个字不改**（[`recorded_system`](../../backend/crates/janus-session/src/converse.rs)）。内容一变，Agent 就会当成新指令再收一遍。所以改了指令，只对新开的会话生效；周围变了而它必须知道的事，另用一条提示告诉它（`Conversant::changed_since`）。
+- **恢复的会话拿回它原来那一份，一个字不改**（[`recorded_system`](../../backend/crates/janus-session/src/converse.rs)）。内容一变，Agent 就会当成新指令再收一遍。所以改了数字员工的指令，旧对话和进行中的任务仍用原来的，之后新建的才用新的（值班除外，见[快照](../architecture/20261031-data_model.md#snapshots)）；周围变了而它必须知道的事，另用一条提示告诉它（`Conversant::changed_since`）。
 - 系统层在启动时就定下的 Agent（`Profile::system_at_launch`），加载失败要新开会话时得换一个进程（[`Sessions::open_conversation`](../../backend/crates/janus-session/src/converse.rs)）。
 - 会话的文件夹变了，Agent 又不能在别处加载，就新开会话，带上最近的对话。
 
@@ -45,7 +45,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 
 - `session/prompt` 返回不等于目标做完。目标还在进行时，主会话继续跟随 Agent 的输出：它可能自己再开一轮。
 - 负责人等看板时不占着一轮反复查，各种 Agent 有自己的等法（[`NativeWait`](../../backend/crates/janus-agents/src/kinds/profile.rs)），由 `Run::lead_waits_by` 按当时的情况选。
-- 用户的话优先插进正在进行的一轮，插不进去就排到这一轮结束。没等到答复时，Agent 可能已经收到，所以不重发也不排队，只告诉用户没有确认（[`Sessions::steer_into_turn`](../../backend/crates/janus-session/src/steering.rs)）。
+- 用户的话优先插进正在进行的一轮，插不进去就排到这一轮结束。十几秒没等到答复时，Agent 可能已经收到，所以不重发也不排队，只告诉用户没有确认（[`Sessions::steer_into_turn`](../../backend/crates/janus-session/src/steering.rs)）。
 - 斜杠命令和新目标总是单独作为一条提示：和别的话拼在一起，Agent 只把它当文字读（[`Sessions::take_queued`](../../backend/crates/janus-session/src/messages.rs)）。
 
 <a id="session_view"></a>
