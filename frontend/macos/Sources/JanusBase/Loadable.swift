@@ -3,7 +3,6 @@ import Foundation
 /// Something a page reads from the service: not asked for yet, on its way, read, or not read and
 /// why. One value, so "not read yet" and "failed" cannot both be nil, and a page that failed can
 /// say so with 「重试」 instead of spinning (`LoadableView`).
-// @project-doc docs/architecture/20261031-frontend.md#errors
 package enum Loadable<Value> {
     case idle
     case loading

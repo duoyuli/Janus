@@ -6,7 +6,6 @@ import SwiftUI
 
 /// The agent's own plan above the composer: one line, the step it is on, that opens to every step.
 /// Gone once there is nothing left to do.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 struct PlanStrip: View {
     let steps: [Served.Session.Step]
     /// Whether anything of it is left to do, as the server says.

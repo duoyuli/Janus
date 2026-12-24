@@ -17,7 +17,6 @@ extension View {
 
 /// The bar over a page: where it is (crumbs, its title) at the start, what can be done to it at the
 /// end. With `menu`, that is a 「…」 there and the same menu on a right click anywhere on the bar.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#interaction_actions
 package struct Bar<Lead: View, Trail: View, Items: View>: View {
     @ViewBuilder var lead: Lead
     @ViewBuilder var trail: Trail

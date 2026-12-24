@@ -29,7 +29,7 @@
 | 7 | 死代码 | [L-06](#l06) | [由测试守住的规则](docs/architecture/20261116-modules.md#enforced_rules) |
 | 8 | 复用 | [L-07](#l07)、[L-40](#l40) | |
 | 9 | 仓库不被修改 | [L-11](#l11) | |
-| 10 | 类型化状态 | [L-08](#l08)、[L-47](#l47)、[L-39](#l39)、[L-70](#l70) | [ADR：macOS 应用按层分模块](docs/decisions/20261220-macos_modules.md) |
+| 10 | 类型化状态 | [L-08](#l08)、[L-47](#l47)、[L-39](#l39)、[L-70](#l70) | [ADR：macOS 应用按层分模块](docs/decisions/20261223-mac_app.md#modules) |
 | 11 | 数据升级 | [L-22](#l22)、[L-16](#l16) | [ADR：数据随版本自动升级](docs/decisions/20261223-data_and_state.md#migrations)、[数据升级测试](docs/operations/20261206-e2e_tests.md#upgrade_tests) |
 | 12 | 端到端验证 | [L-23](#l23)、[L-30](#l30)、[L-49](#l49)、[L-54](#l54)、[L-17](#l17) | [端到端验证](docs/operations/20261031-testing.md#e2e) |
 | 13 | 测试版的迁移 | [L-46](#l46) | [发布渠道](docs/operations/20261101-ci_release.md#channels) |
@@ -48,7 +48,7 @@
 | 指令只有一份 | [L-14](#l14)、[L-71](#l71) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
 | 开发和生产分开 | [L-55](#l55) | [与 Janus 服务的关系](docs/architecture/20261031-frontend.md#server_process) |
-| 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261217-macos_settings.md#screens_settings) |
+| 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261206-macos_ui_conventions.md#settings) |
 
 只由[架构测试](docs/architecture/20261116-modules.md#enforced_rules)守住、不写进 `AGENTS.md` 的约定的来由：
 
@@ -225,7 +225,7 @@ Token 预算接进调度器后，达到参考值会拦住下游任务、要求�
 
 macOS 权限引导里查不到的两项做成了「我已在系统设置中开启」。bundle ID 换了之后，用户对着旧条目点了确认，新应用其实没有授权，界面却显示已确认。
 
-教训：应用能查到的状态（权限、安装、连接、版本）由应用检测并如实显示。确实查不到就显示「无法检测」，不显示成已完成。见 [ADR：集中引导 macOS 权限](docs/decisions/20261117-macos_permission_guidance.md)。
+教训：应用能查到的状态（权限、安装、连接、版本）由应用检测并如实显示。确实查不到就显示「无法检测」，不显示成已完成。见 [ADR：集中引导 macOS 权限](docs/decisions/20261223-mac_app.md#permissions)。
 
 <a id="l25"></a>
 ### L-25：替负责人做看板上的判断
@@ -267,7 +267,7 @@ MCP 路由的目的是会话只拿到一个入口、上下文不随资源库增�
 
 团队首页的任务记录从做出来起就没显示过（读取挂在列表为空时不画的容器上）。检查只看「截图存在且不是纯色」，两个版本之后才由用户发现。
 
-教训：端到端检查核对内容。页面要列出什么，就让应用的状态（`state`）带上它实际显示的数据，和服务端的结果逐项比较；看截图时对照这一页应有的每一块逐项找。见 [macOS 应用](docs/architecture/20261206-macos_ui_conventions.md#constraints)。
+教训：端到端检查核对内容。页面要列出什么，就让应用的状态（`state`）带上它实际显示的数据，和服务端的结果逐项比较；看截图时对照这一页应有的每一块逐项找。
 
 <a id="l31"></a>
 ### L-31：只改表单，却把用户熟悉的名字也改了
@@ -323,7 +323,7 @@ MCP 路由的目的是会话只拿到一个入口、上下文不随资源库增�
 
 用户说验收时信息太多，Agent 只画了一张更紧凑的交付卡片。按流程推下来有六处对不上，例如负责人还在处理时验收按钮还在，再次交付把所有子任务从头列一遍。
 
-教训：设计一个页面，先列出它在整个流程里的所有状态、进出这些状态的分支和对应的内部变化，再设计每个状态显示什么。见[交付的审阅](docs/architecture/20261206-macos_run_page.md#review)。
+教训：设计一个页面，先列出它在整个流程里的所有状态、进出这些状态的分支和对应的内部变化，再设计每个状态显示什么。见[会话页](docs/architecture/20261031-frontend.md#pages)。
 
 <a id="l39"></a>
 ### L-39：新变体靠分支加进来

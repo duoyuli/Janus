@@ -235,7 +235,6 @@ pub struct Suggestions {
 
 /// The suggestions for `draft` given the commands of `menu`; `files` finds the working-directory files
 /// whose path contains what follows `@`, best first.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
 pub fn suggestions(menu: &Menu, draft: &str, l: Lang, files: impl FnOnce(&str) -> Vec<String>) -> Suggestions {
     let commands = &menu.commands;
     let ghost = argument_hint(draft, commands);

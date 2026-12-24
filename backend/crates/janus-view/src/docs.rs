@@ -42,7 +42,6 @@ struct Found {
 }
 
 /// The candidates collected so far, by the path as written.
-// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 #[derive(Clone, Debug, Default)]
 pub(super) struct DocsFold {
     found: BTreeMap<String, Found>,

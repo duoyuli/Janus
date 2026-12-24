@@ -359,7 +359,6 @@ fn check_problem(c: &Value, lang: Lang) -> Option<janus_base::problem::Problem> 
 }
 
 /// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
-// @project-doc docs/architecture/20261217-macos_settings.md#setup_lines
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
     let phase = janus_agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(janus_agents::AgentPhase::Unchecked);

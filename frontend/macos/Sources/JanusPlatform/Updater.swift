@@ -98,7 +98,6 @@ package final class Updater {
     /// from main. RC: the release candidates (prereleases) tagged on test branches. Only the person
     /// crosses over, by changing it. That never goes back to an older version: the build stays until
     /// one of the new channel is newer, as an older server refuses data a newer one has upgraded.
-    // @project-doc docs/architecture/20261031-frontend.md#update_channels
     package enum Channel: String, CaseIterable, Identifiable {
         case stable, rc
         package var id: String { rawValue }
@@ -457,7 +456,6 @@ package final class Updater {
     /// (`check`), for what ends without a word.
     package func lookAgain() { news?.yield() }
 
-    // @project-doc docs/architecture/20261031-frontend.md#auto_update
     /// Swap in the staged version once the runs are quiet (`waitForQuiet`), led by the global
     /// stream's news rather than a clock. Turning automatic updates off stops waiting; the version
     /// stays staged.

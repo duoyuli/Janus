@@ -5,7 +5,6 @@ import JanusWire
 import Observation
 
 /// What the panel beside a record's conversation shows.
-// @project-doc docs/architecture/20261206-macos_run_page.md#side_panel
 package enum RunPanel: Hashable {
     /// One piece of work, or one person: each with the session it is done in.
     case subtask(String), member(String)
@@ -82,10 +81,9 @@ package final class RecordModel {
     /// read-only run shows the ledger's recorded value and does not redraw every second.
     package var elapsedTicks: Bool { canAct && shown.atWork && shown.run.start > 0 }
 
-    /// The ledger's summary line at `now` (docs/architecture/20261206-macos_run_page.md#usage_ledger):
-    /// the plan's 用量 and the snapshot's `elapsedMs` ask here, so the number they show and the live
-    /// judgement cannot drift apart. The ledger's rows under it are as recorded and do not follow the clock.
-    // @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
+    /// The ledger's summary line at `now`: the plan's 用量 and the snapshot's `elapsedMs` ask here, so
+    /// the number they show and the live judgement cannot drift apart. The ledger's rows under it are
+    /// as recorded and do not follow the clock.
     package func usageCard(at now: Double) -> (line: String, voice: String) {
         usage.cardLine(progress: shown.page.progress, at: now, since: shown.run.start, ticking: canAct && shown.atWork)
     }
@@ -105,7 +103,6 @@ package final class RecordModel {
     /// for a position no longer shown is dropped.
     /// `early`: the live view at `path`, asked for while the run's record was still on its way
     /// (`read`); used while it is still the view the page shows.
-    // @project-doc docs/architecture/20261031-frontend.md#event_derivation
     package func loadServed(early: (path: String, view: Task<JSON?, Never>)? = nil) {
         let until = replayedSeq
         let last = until ?? lastSeq
@@ -660,7 +657,6 @@ package final class RecordModel {
     /// Put in place each preview whose event the view shown covers. A preview cleared because its
     /// text went on record waits for the view that has the record: cleared at once, the conversation
     /// shrank for the moment the view took to come and grew back, and jumped while an agent worked.
-    // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
     private func showPreviews() {
         for (key, next) in nextPreview where next.seq <= viewSeq {
             if preview[key] != next.preview { preview[key] = next.preview }

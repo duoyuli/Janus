@@ -150,9 +150,9 @@ def chats(ctx, c):
           + "".join(f"；{trail[max(0, i - 2):i + 4]}" for i in back[:3]) + "）")
         c(drawn(ctx.app.picture(f"{chat}-working")), f"应用：干活时会话最后一行是一行思考（{chat}-working.png）")
 
-        # The two levels look apart (docs/architecture/20261213-macos_session_card.md#session_turns).
-        # While the agent works, the summary is its turn's one live line naming the step it is on:
-        # no call, no thought and no line of work under it; the detail lists them as they come.
+        # The two levels look apart. While the agent works, the summary is its turn's one live line
+        # naming the step it is on: no call, no thought and no line of work under it; the detail lists
+        # them as they come.
         h.act("message", member="lead", text="[work] 两档对照")
         shots = []
 

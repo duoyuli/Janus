@@ -9,7 +9,6 @@ import SwiftUI
 /// the panel lies over the conversation. Until it has a model and the person's consent, the start
 /// page is there instead. Everything shown is the server's view (`GET /api/steward`); the page only
 /// lays it out and sends what the person does.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 package struct StewardView: View {
     let store: AppStore
     let steward: StewardStore
@@ -156,7 +155,6 @@ private struct StewardPanel: View {
 /// Before the steward can work: what it is for, then the two things it needs, a model of the
 /// person's own and their consent to read, which says what goes where. The model itself is filled in
 /// where it is changed later, Settings › 管家.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_entry
 private struct StewardStart: View {
     let store: AppStore
     let steward: StewardStore

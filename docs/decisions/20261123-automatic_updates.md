@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-11-23。2026-12-23 起更新在「设置 › 关于」，由用户更新分成「下载更新」和「重启并更新」两步，下载好的版本随时能点「重启并更新」换上（原来的「现在更新」）。
 - 补充：[ADR：应用内增量更新](20261102-in_app_updates.md)：在同一条下载、校验和替换路径上加上「不用点击，空闲时自动装上」。
-- 相关文档：[macOS 应用：自动更新](../architecture/20261031-frontend.md#auto_update)、[安全边界：应用更新的来源](../operations/20261213-security_sources.md#app_updates)。
+- 相关文档：[macOS 应用：自动更新](../architecture/20261031-frontend.md#updates)、[安全边界：应用更新的来源](../operations/20261213-security_sources.md#app_updates)。
 
 ## 背景
 

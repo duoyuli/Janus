@@ -6,7 +6,6 @@ import SwiftUI
 
 /// The start page of a Janus without a project yet: the one thing to do first, what can be done
 /// without it, and what is still missing before anyone can work.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_start
 struct FirstView: View {
     let stores: AppStores
     private var store: AppStore { stores.root }

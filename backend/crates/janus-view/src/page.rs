@@ -269,7 +269,6 @@ pub struct Line {
 
 /// Where a run's worktree was made from and where its result goes, for the person to read, with
 /// the places it can go instead.
-// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitPlace {
@@ -330,7 +329,6 @@ impl TraceFold {
 }
 
 /// The run page's lines and lists for `view` once it has its documents and title.
-// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, w: &Words, only: Option<&str>) -> Page {
     let (review, docs, title, sessions) = (view.review.as_ref(), &view.docs, view.title.as_str(), &view.sessions);
     let headings = headings(st.deliveries.len() > 1, w.lang);

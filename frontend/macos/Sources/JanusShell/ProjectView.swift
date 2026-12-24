@@ -9,7 +9,6 @@ import SwiftUI
 /// A project, all of it on one page: a line to start something from, what waits on the person and
 /// everything done here, and beside it who watches it, what is remembered of it, and what everyone
 /// working here is given.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_project
 struct ProjectView: View {
     let stores: AppStores
     let project: Project

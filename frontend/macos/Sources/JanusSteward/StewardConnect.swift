@@ -8,7 +8,6 @@ import SwiftUI
 // (`setup.presets`, the connection's view, the source's `connector`); the app only lays them out.
 
 /// The sheet that connects an account, step by step as its preset lists them (`steps[].key`).
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_connect
 package struct StewardConnectSheet: View {
     let store: AppStore
     let steward: StewardStore

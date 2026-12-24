@@ -24,7 +24,6 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 /// The language to write in, and the run's members by name.
-// @project-doc docs/architecture/20261031-frontend.md#event_derivation
 pub struct Words {
     pub lang: Lang,
     names: HashMap<String, String>,

@@ -8,7 +8,6 @@ import SwiftUI
 // grouped, its text, the files it changed, and the preview of what it is writing right now.
 
 /// The vertical rhythm of a conversation: a turn's blocks sit close, turns stand apart.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 package enum SessionRhythm {
     /// Before what opens a turn or a section.
     static let round: CGFloat = 20
@@ -351,7 +350,6 @@ struct WholeToggle: View {
 /// thinks, the newest of its thinking, at most `height` tall, its top fading out. Bounded so the
 /// conversation moves by a few lines at most when the thought goes on record and folds to one
 /// line (`ThoughtLine`), instead of jumping at every step of the agent's work.
-// @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 struct WorkingLine: View {
     let thought: String
     /// Three and a half lines of the note font. What takes the thought's place on record (its own

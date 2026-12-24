@@ -207,7 +207,6 @@ janus_base::wire_enum! {
 /// How long a running turn sends nothing before its conversation says it is quiet: a long think
 /// or a long piece of writing, not a hang. Far below the watchdog's `STALL_AFTER`, which tells the
 /// lead (or the person) about a session that has stopped.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 pub const QUIET_AFTER_MS: i64 = 20_000;
 
 /// A running turn that has sent nothing for a while, for the conversation's header to say so:
@@ -378,7 +377,6 @@ impl Facts {
 
 /// Every conversation of the run: each subtask's, each agent's (the lead's is the run's one session
 /// in a chat, a Loop or a consolidation). `live`: the run is in the service's memory.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn<'_>) -> BTreeMap<String, SessionView> {
     let status = st.run.status;
     let l = drawn.lang;

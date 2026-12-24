@@ -109,7 +109,6 @@ extension AppStore {
     /// the dates the app writes itself are in that zone too, like the ones the server writes.
     /// `DateFormatter` and `Calendar.current` follow it; `TimeZone.current` and `Date.FormatStyle`
     /// stay on the system's, so the app reads `NSTimeZone.default` instead of them.
-    // @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
     package func loadTimeZone() async {
         guard await refresh(self, \.timeZone, "/api/time-zone", context: L.text("读取时区失败"), { $0 }) else { return }
         if let zone = TimeZone(identifier: timeZone?["using"].str ?? "") { NSTimeZone.default = zone }

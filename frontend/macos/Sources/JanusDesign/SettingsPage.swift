@@ -7,7 +7,7 @@ import SwiftUI
 // is told apart by its size, its weight and the room over it.
 
 /// One page of the settings: its bar, and the page under it.
-// @project-doc docs/architecture/20261217-macos_settings.md#settings_layout
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#settings
 package struct SettingsPage<Trail: View, Content: View>: View {
     let title: String
     let width: CGFloat

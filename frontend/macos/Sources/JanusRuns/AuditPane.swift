@@ -7,7 +7,6 @@ import SwiftUI
 
 /// The audit log in the panel: every state on the page comes from these events. One opened shows
 /// what it holds; 「回放到这里」 puts the page beside it back to that moment.
-// @project-doc docs/architecture/20261206-macos_run_page.md#replay
 struct AuditPane: View {
     let run: RecordModel
 

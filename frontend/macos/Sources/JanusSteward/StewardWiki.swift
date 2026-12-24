@@ -13,7 +13,6 @@ import SwiftUI
 /// (the person's own first, the others by kind) and the one open beside them; under them where the
 /// files are and how they sync. The suggestions on what the person wrote are on their pages, with a
 /// line each here until then. What it syncs to and how often it looks are in the steward's settings.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 struct StewardWiki: View {
     let store: AppStore
     let steward: StewardStore

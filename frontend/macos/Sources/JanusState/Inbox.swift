@@ -103,7 +103,6 @@ package enum InboxKind: String, CaseIterable {
 
 /// The global inbox as the server keeps it: what every run waits on the person for, from the same
 /// facts the run page shows, and what the person put off or ignored, the same on every client.
-// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 @Observable @MainActor
 package final class InboxModel {
     /// What waits now, newest first.

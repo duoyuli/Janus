@@ -6,7 +6,6 @@ import SwiftUI
 /// The day of a project's Loops, one above another: twelve hours back and twelve ahead, the present a
 /// line down the middle. A wake that found nothing is a hollow square, one that handed something out
 /// a solid one in the watcher's color, one to come a ring. Picking a row shows that Loop under it.
-// @project-doc docs/architecture/20261206-macos_screens.md#loops_page
 struct LoopDays: View {
     let loops: [JSON]
     let picked: String?

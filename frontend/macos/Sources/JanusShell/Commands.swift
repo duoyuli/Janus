@@ -58,8 +58,7 @@ package struct JanusCommands: Commands {
             .keyboardShortcut("p", modifiers: [.command, .control]).disabled(!steward && !(onPage && run?.panel != nil))
             Button(side?.open == false ? L.text("显示侧栏") : L.text("隐藏侧栏")) { side?.open.toggle() }
                 .keyboardShortcut("s", modifiers: [.command, .control]).disabled(side == nil)
-            // One way back everywhere (docs/architecture/20261206-macos_ui_conventions.md#navigation): to
-            // the page the person came from.
+            // One way back everywhere: to the page the person came from.
             Button(L.text("返回")) { store?.back() }.keyboardShortcut("[").disabled(!(store?.canGoBack ?? false))
             Button(L.text("前进")) { store?.goForward() }.keyboardShortcut("]").disabled(store?.forwardStack.isEmpty ?? true)
             Divider()

@@ -9,7 +9,6 @@ import SwiftUI
 /// What a digital employee is, to read and change: picture and group, name, what it is for, its
 /// instructions, who does the work and how, and what it may do. The settings' page shows it for the
 /// one chosen, the sheet for a new one; both keep it in an `EmployeeEdit`.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings_employees
 struct EmployeeForm: View {
     let store: AppStore
     let agents: AgentsStore
@@ -102,7 +101,6 @@ struct EmployeeForm: View {
 
     /// The Agent it runs on, with what that Agent offers: its models, their levels, its permission
     /// modes and its other choices, all as the check read them.
-    // @project-doc docs/architecture/20261217-macos_settings.md#employee_permissions
     private var engine: some View {
         let options = agent?["options"] ?? .null
         // The levels the picked model offers, as the server reads them per model.

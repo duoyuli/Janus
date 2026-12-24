@@ -12,7 +12,6 @@ use rusqlite::params;
 use std::collections::HashMap;
 
 /// One entry's mark: put off until a time (ms), or not to be reminded of again.
-// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InboxMark {
     Snoozed { until: i64 },

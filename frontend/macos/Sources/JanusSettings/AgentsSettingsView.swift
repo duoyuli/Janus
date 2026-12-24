@@ -8,7 +8,6 @@ import SwiftUI
 /// Settings › Agent: the programs that do the work, a row each. A row says whether it can work now
 /// and opens on the rest: its sign-in and check, its runtime, who uses it, its quota and what is
 /// done to it. The ones that need the person are open to begin with. Below, one more of any kind.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings_agents
 struct AgentsSettingsView: View {
     let store: AppStore
     let agents: AgentsStore

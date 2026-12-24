@@ -8,7 +8,6 @@ import SwiftUI
 /// Settings › 用量: what every Agent used over a period, tasks, chats, Loops and all: the total,
 /// what it would cost at list prices, a bar for each Agent and its models, and the numbers behind
 /// them (`GET /api/usage`). The last period picked comes back next time.
-// @project-doc docs/architecture/20261206-macos_run_page.md#usage_summary
 struct UsageSettingsView: View {
     let store: AppStore
     let agents: AgentsStore

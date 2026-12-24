@@ -6,8 +6,7 @@ import SwiftUI
 
 // One team update in the conversation with the lead or in a subtask's topic, as the server wrote it (`Post`): who says it and
 // when, then what it is. That someone started or handed something in is one quiet line that opens
-// their work beside the conversation; what waits on the person is a card in place
-// (docs/architecture/20261206-macos_run_page.md#run_group).
+// their work beside the conversation; what waits on the person is a card in place.
 
 package struct PostRow: View {
     let run: RecordModel

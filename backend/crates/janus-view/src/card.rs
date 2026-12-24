@@ -15,7 +15,6 @@ use serde::Serialize;
 /// The run card's status: out of quota with nobody to go on, stopped, failed or interrupted first, then paused, then where the
 /// delivery's review stands, then the lead starting, then what waits on the person, else the collaborators
 /// at work.
-// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill {
     let l = w.lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };

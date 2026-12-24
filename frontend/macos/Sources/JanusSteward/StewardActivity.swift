@@ -5,7 +5,6 @@ import SwiftUI
 
 /// 记录: everything the steward did, by day, newest first, each with what can be done about it:
 /// undo it, or see the brief it wrote.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_activity
 struct StewardActivity: View {
     let steward: StewardStore
     /// The view's `activity`.

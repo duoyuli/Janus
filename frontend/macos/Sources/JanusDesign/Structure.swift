@@ -45,7 +45,6 @@ package struct EmptyNote: View {
 /// The app's one motion for things that appear, fold open or float in (settings, a toast, a fold):
 /// short and easing out, so the result is there before the eye waits for it; none with Reduce
 /// Motion. Pages swap without motion: going somewhere is instant.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#motion
 package enum Motion {
     package static func quick(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: 0.18) }
     /// For places without the SwiftUI environment at hand (styles, actions).

@@ -7,7 +7,6 @@ import SwiftUI
 /// 简报: the latest few days to switch between and the older ones in a list, when the brief is
 /// written, then the one picked: what it says, what Janus lists for the person to act on, and what
 /// came of it since. Briefs are kept until the person deletes them.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_briefs
 struct StewardBriefs: View {
     let store: AppStore
     let steward: StewardStore

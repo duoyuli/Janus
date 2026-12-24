@@ -3,11 +3,11 @@ import CoreText
 import JanusBase
 import SwiftUI
 
-// The look of Janus, light and dark (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).
-// Both are quiet: greys, and color for people, a digital employee's face, their row of the timeline,
-// the dots of who is at work. Light is warm paper with soft dark grey on it, never black on white,
-// and one calm blue (`accent`) for what to press; dark draws the same in `ink`.
-// In both, what waits on the person (`you`) and a diff (`add`, `del`) have a color of their own.
+// The look of Janus, light and dark. Both are quiet: greys, and color for people, a digital
+// employee's face, their row of the timeline, the dots of who is at work. Light is warm paper with
+// soft dark grey on it, never black on white, and one calm blue (`accent`) for what to press; dark
+// draws the same in `ink`. In both, what waits on the person (`you`) and a diff (`add`, `del`) have a
+// color of their own.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
 extension Color {
     /// The window behind the panes: the sidebar, the bar over a page.
@@ -88,9 +88,8 @@ extension Hue {
     ]
 }
 
-/// The corner radii, small and few (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).
-/// Something drawn inside a rounded shape takes the outer radius less the gap between them
-/// (`inside`), so the two curves stay concentric.
+/// The corner radii, small and few. Something drawn inside a rounded shape takes the outer radius
+/// less the gap between them (`inside`), so the two curves stay concentric.
 package enum Radius {
     /// A composer, a delivery, a sheet.
     package static let box: CGFloat = 14

@@ -8,7 +8,6 @@ import SwiftUI
 
 /// The start page: one sentence that says where and who (each picked in place), the box to write in,
 /// where the work happens, and the people. One person makes it a chat, several a team's task.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_start
 package struct StartView: View {
     let store: AppStore
     let start: StartStore

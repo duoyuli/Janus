@@ -9,7 +9,6 @@ import Observation
 /// What is about to start: where, who does it, what was written, and what the server says of it
 /// (`POST /api/start/draft`). The start page shows and changes it; other pages set it
 /// (`StartsWork`).
-// @project-doc docs/architecture/20261031-frontend.md#stores
 @Observable @MainActor
 package final class StartStore: StartsWork {
     package let root: AppStore

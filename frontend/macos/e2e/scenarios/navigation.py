@@ -1,4 +1,4 @@
-"""返回 and 前进 through the app's pages (docs/architecture/20261206-macos_ui_conventions.md#navigation)."""
+"""返回 and 前进 through the app's pages."""
 
 from app import drawn
 from scenarios import scenario

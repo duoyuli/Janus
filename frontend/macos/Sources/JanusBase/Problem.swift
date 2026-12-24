@@ -4,7 +4,6 @@ import Foundation
 /// what happened, what the person can do, the buttons that take them there, and the tool's own words
 /// for the details. The app lays it out and does what its buttons say. Only what the server cannot
 /// say (it is not reachable) is worded here.
-// @project-doc docs/architecture/20261031-frontend.md#errors
 package struct Problem: Equatable, Identifiable {
     /// Who can make it right: the person, time, Janus itself, or not known.
     package enum Owner: String { case user, wait, janus, unknown }

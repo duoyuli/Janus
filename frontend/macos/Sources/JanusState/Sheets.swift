@@ -3,9 +3,9 @@ import JanusBase
 import JanusPlatform
 import JanusWire
 
-/// The form sheet over the window: one at a time, each with what it opens on
-/// (docs/architecture/20261206-macos_ui_conventions.md#overlays). Every sheet the app opens is a
-/// case here, shown in one place (`SheetRouter`), so two can never ask for the window at once.
+/// The form sheet over the window: one at a time, each with what it opens on. Every sheet the app
+/// opens is a case here, shown in one place (`SheetRouter`), so two can never ask for the window at
+/// once.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 package enum AppSheet: Identifiable {
     /// The guide for a new Janus.

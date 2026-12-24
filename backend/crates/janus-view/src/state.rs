@@ -689,7 +689,6 @@ impl RunState {
     }
 
     /// Fold one more event in.
-    // @project-doc docs/architecture/20261031-frontend.md#event_derivation
     pub fn apply(&mut self, e: &Event) {
         let null = Value::Null;
         let d = e.data.as_ref().unwrap_or(&null);

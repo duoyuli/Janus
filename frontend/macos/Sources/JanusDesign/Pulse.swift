@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 // What moves while someone is at work. Both move in Core Animation, not in SwiftUI: a frame redrawn
-// by SwiftUI walks the whole window's display list
-// (docs/architecture/20261206-macos_ui_conventions.md#constraints). Both stand still under Reduce Motion.
+// by SwiftUI walks the whole window's display list. Both stand still under Reduce Motion.
 
 /// A square of color that dims and comes back, `after` seconds into its turn.
 package struct Blink: NSViewRepresentable {

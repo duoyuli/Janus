@@ -110,7 +110,6 @@ impl Review {
 
 /// The review of the run's latest delivery; `None` before the first one, and for a chat, a Loop
 /// or a consolidation. `live`: the run is in the service's memory.
-// @project-doc docs/architecture/20261206-macos_run_page.md#review
 pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let r = s.result().filter(|_| !s.run.kind.solo().is_some())?;
     let (stage, conflict) = stage(s, r, live);

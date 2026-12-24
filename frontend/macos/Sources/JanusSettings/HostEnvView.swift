@@ -11,7 +11,6 @@ import SwiftUI
 /// where tools look, not what can be read. The list is under why each path is on it, what Janus put
 /// there folded; below, folded too, a command can be tried as the person and as an agent, to see
 /// whether a tool works for agents. Changes apply at once, sessions already running included.
-// @project-doc docs/architecture/20261217-macos_settings.md#host_env
 struct HostEnvView: View {
     let store: AppStore
     let hostEnv: HostEnvStore

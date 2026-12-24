@@ -7,7 +7,6 @@ import SwiftUI
 /// 返回, and the page chosen. The pages are grouped by what they serve: the app, 关于 included; who does the work
 /// (the Agents, the digital employees and the team presets, the steward); what everyone shares. A setting that belongs to one feature stays on that feature's page. 返回 or Esc shows
 /// the page the settings were opened from, unchanged; the last one opened here comes back next time.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 package struct SettingsView<StewardPane: View>: View {
     let store: AppStore
     let agents: AgentsStore

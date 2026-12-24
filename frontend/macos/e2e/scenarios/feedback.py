@@ -1,4 +1,4 @@
-"""反馈 from the app becomes a GitHub new-issue page (docs/architecture/20261031-frontend.md#feedback)."""
+"""反馈 from the app becomes a GitHub new-issue page."""
 
 from urllib.parse import parse_qs, urlsplit
 

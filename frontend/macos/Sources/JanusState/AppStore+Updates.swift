@@ -3,7 +3,6 @@ import JanusDesign
 import JanusPlatform
 
 /// What the person does about updates of the app, from the page, the sidebar and the menus.
-// @project-doc docs/architecture/20261031-frontend.md#updates
 extension AppStore {
     /// 「检查更新…」: shows the update page and looks for a newer version.
     package func checkForUpdates() {

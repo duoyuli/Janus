@@ -11,7 +11,6 @@ import SwiftUI
 /// The form sheet the window shows (`AppStore.sheet`), each by what it opens on. The window has
 /// this one place for sheets, so opening one from another (a memory's line taken into the shared
 /// context) replaces it rather than waiting for it to close.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct SheetRouter: View {
     let stores: AppStores
     private var agents: AgentsStore { stores.agents }

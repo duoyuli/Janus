@@ -9,7 +9,6 @@ import SwiftUI
 /// reached on demand through one entry for skills (`janus-skills`) and one for servers
 /// (`janus-tools`), which the question mark explains. Skills are listed by where they came from
 /// (`SkillTab`); servers one after another (`McpTab`); each tab ends with 推荐.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_library
 package struct LibraryView: View {
     let store: AppStore
     let library: LibraryStore

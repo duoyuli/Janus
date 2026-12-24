@@ -1,6 +1,6 @@
 # ADR：Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供
 
-- 状态：已被取代（superseded），记录于 2026-11-26。2026-12-22 被 [ADR：去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md) 整篇取代：Web 客户端已删除。在那之前，2026-11-29 起，功能对齐的目标、第 6 条和逐页对齐 Mac 的约定已被 [ADR：Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md) 取代。用户在 2026-11-26 定下方向（做一个和 macOS 客户端功能对齐、支持手机的 Web 版本）和技术栈（TypeScript + Vite + Preact）。部分取代 [ADR：用原生 macOS 应用做展示层](20261101-native_macos_app.md) 的第 2 条（macOS 应用是唯一的界面，编排器不提供 `/` 页面）。手机怎样连到服务、怎样配对见 [ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)：除了本机的 Mac 应用，每个接口都要配对得到的设备 cookie，Web 客户端的文件不要。
+- 状态：已被取代（superseded），记录于 2026-11-26。2026-12-22 被 [ADR：去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md) 整篇取代：Web 客户端已删除。在那之前，2026-11-29 起，功能对齐的目标、第 6 条和逐页对齐 Mac 的约定已被 [ADR：Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md) 取代。用户在 2026-11-26 定下方向（做一个和 macOS 客户端功能对齐、支持手机的 Web 版本）和技术栈（TypeScript + Vite + Preact）。部分取代 [ADR：用原生 macOS 应用做展示层](20261223-mac_app.md#native) 的第 2 条（macOS 应用是唯一的界面，编排器不提供 `/` 页面）。手机怎样连到服务、怎样配对见 [ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)：除了本机的 Mac 应用，每个接口都要配对得到的设备 cookie，Web 客户端的文件不要。
 - 相关文档：[ADR：由事件推导的状态只在服务端算](20261223-data_and_state.md#derived_state)、[安全边界](../operations/20261213-security_sources.md#test_npm)、[部署方案](../operations/20261031-deployment.md#install)、[CI 与发布](../operations/20261101-ci_release.md)、[端到端验证](../operations/20261206-e2e_tests.md#browser_e2e)。
 
 ## 背景

@@ -66,7 +66,6 @@ pub struct Control {
 
 /// The session's controls as they stand: the last full list, then each switch since. A control
 /// with one choice is not offered.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
     let Some(i) = evs.iter().rposition(|e| e.kind() == EventKind::SessionControls) else { return vec![] };
     let mut out = offered(data(evs[i]), l);

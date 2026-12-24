@@ -8,7 +8,6 @@ import SwiftUI
 /// A task's page: the conversation with its lead under the team's timeline, and beside it what a
 /// member or a subtask did, the changes, the acceptance criteria, the audit log. Waiting in the
 /// dispatch queue, what it will do and where it waits.
-// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 package struct RunView: View {
     let run: RecordModel
 
@@ -117,7 +116,6 @@ struct TimelinePane: View {
 
 /// A run waiting in the dispatch queue: it starts by itself once a slot is free; the person may
 /// start it now (past the slots) or cancel it. One stopped while it waited has nothing more to show.
-// @project-doc docs/architecture/20261206-macos_screens.md#queued_run
 struct QueuedView: View {
     let run: RecordModel
 
@@ -156,7 +154,6 @@ struct QueuedView: View {
 
 /// Over the page while it shows an earlier moment: where that is among the events, the way to step
 /// through them, and back to now.
-// @project-doc docs/architecture/20261206-macos_run_page.md#replay
 struct ReplayBar: View {
     let run: RecordModel
 

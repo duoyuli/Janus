@@ -5,7 +5,6 @@ import ServiceManagement
 /// Settings › 通用 › 开机时打开: Janus.app as a login item of this Mac (`SMAppService.mainApp`).
 /// Off until the person turns it on. macOS keeps whether it is on, and the person can change it in
 /// System Settings › General › Login Items too, so the state is read from macOS, never stored here.
-// @project-doc docs/architecture/20261031-frontend.md#launch_at_login
 @MainActor @Observable package final class LaunchAtLogin {
     /// What macOS says of Janus as a login item.
     package enum State: String {

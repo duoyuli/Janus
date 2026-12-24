@@ -600,7 +600,6 @@ pub const SUMMARY_CHARS: usize = 200;
 /// In the summary, each earlier turn's long reply shows its opening, worked out here once
 /// (`text::excerpt`); the newest reply shows whole. A finished run's conversation is mostly the
 /// lead's long reports, and drawing every one whole made its page slow to open.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 fn summarize_replies(rows: &mut [Row], evs: &[&Event]) {
     let newest = rows.iter().rposition(|r| matches!(r, Row::Text { reply: true, .. }));
     let by_seq: std::collections::HashMap<i64, &Event> = evs.iter().map(|e| (e.seq, *e)).collect();

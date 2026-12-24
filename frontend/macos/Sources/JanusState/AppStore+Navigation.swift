@@ -8,6 +8,8 @@ extension AppStore {
     /// Steps kept each way: enough for a session, never a growing list.
     static let historyLimit = 50
 
+    /// The one way to a page: every jump is a step 返回 can take back.
+    // @project-doc docs/architecture/20261206-macos_ui_conventions.md#navigation
     package func open(_ s: Screen) {
         // Settings fill the window: going to a page shows it, so they close.
         showingSettings = false

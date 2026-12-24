@@ -6,7 +6,6 @@ import SwiftUI
 /// Settings › 权限: the macOS permissions Janus needs, then what of the person's home folder is
 /// not shared with agents, and a command to try there. The notification source's 「打开权限设置」 opens this
 /// page; other places open it at 不带给 Agent 的路径 through `AppStore.settingsSection`.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct PermissionsSettingsView: View {
     let store: AppStore
     let hostEnv: HostEnvStore

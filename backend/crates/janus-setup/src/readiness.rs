@@ -215,7 +215,6 @@ pub struct GetStartedProgress {
 
 /// Get Started: what a first goal needs, in order: an Agent that passed its check, digital
 /// employees bound to an Agent (at least two, one of them able to lead), a project.
-// @project-doc docs/architecture/20261217-macos_onboarding.md#guide
 pub fn get_started(
     agents: &[AgentView],
     employees: &[impl AsRef<Employee>],

@@ -8,9 +8,8 @@ import Foundation
 @testable import JanusWire
 import Testing
 
-// The page of a task or a chat (docs/architecture/20261206-macos_run_page.md#run_group): the
-// timeline over the conversation, how the team's updates sit in it, the panel beside it, and what
-// a chat becomes when others join.
+// The page of a task or a chat: the timeline over the conversation, how the team's updates sit in it,
+// the panel beside it, and what a chat becomes when others join.
 
 // MARK: The timeline
 

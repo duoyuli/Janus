@@ -1,4 +1,4 @@
-"""Settings › 关于 › 更新 (docs/architecture/20261031-frontend.md#updates), from a stand-in for GitHub's
+"""Settings › 关于 › 更新, from a stand-in for GitHub's
 releases (`releases.Releases`) to a stand-in for the installed app: everything but the swap is real."""
 
 import json

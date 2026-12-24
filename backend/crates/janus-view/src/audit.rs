@@ -22,7 +22,6 @@ pub struct Rule {
 }
 
 /// What the rules count while the events go by.
-// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 #[derive(Clone, Debug, Default)]
 pub(super) struct AuditFold {
     /// Each subtask's running attempt.

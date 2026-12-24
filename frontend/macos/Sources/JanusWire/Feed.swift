@@ -5,7 +5,6 @@ import JanusBase
 /// posts everyone should see sit in the lead's conversation at their place (`Served.Session.Row.post`);
 /// each subtask's topic holds everything said about it; who is at work is one line each. The app
 /// decodes and draws them; it groups and words nothing itself.
-// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 package struct Post: Equatable, Identifiable {
     package enum Kind: String {
         case dispatch, start, result, failed, rework, lead, conflict, stuck, note, question, message, ask, delivery

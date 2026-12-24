@@ -7,7 +7,6 @@ import SwiftUI
 
 /// 信息源: what the steward reads, in the server's parts (this Mac, Apple's apps, accounts,
 /// services), each headed by how often it is looked at; a way to read them all now, and to add one.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_sources
 struct StewardSources: View {
     let store: AppStore
     let steward: StewardStore

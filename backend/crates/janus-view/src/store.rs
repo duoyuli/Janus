@@ -12,7 +12,6 @@ pub trait ViewsDb {
     /// The newest command list (a `session.commands` event's data) that a session on Agent
     /// `agent` offered, in any run: what a conversation's composer offers before
     /// its own session has said. The member that recorded it is found among its run's members.
-    // @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
     fn last_commands(&self, agent: &str) -> Result<Option<Value>>;
 }
 

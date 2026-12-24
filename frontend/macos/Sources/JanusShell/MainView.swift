@@ -12,7 +12,6 @@ import SwiftUI
 /// The window: the sidebar, and beside it the page it opened, in a pane of its own under its bar.
 /// Settings take the whole window while they show. Laid out by hand, not a split view: the bar over
 /// the page and the sidebar's top row take the title bar's place.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct MainView: View {
     let stores: AppStores
     /// The demonstration these pages show, if they are its (`TourView`).

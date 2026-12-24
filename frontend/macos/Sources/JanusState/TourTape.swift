@@ -2,11 +2,10 @@ import Foundation
 import JanusBase
 import JanusWire
 
-/// The demonstration's recording (docs/architecture/20261217-macos_onboarding.md#tour): what the
-/// server answered the app at each moment of one staged run, from the steward's follow-up to the
-/// delivery. `just tour` records it on the screenshots' demonstration data, a scripted
-/// agent doing the work; the app plays it back on its own pages, with no server and no model.
-// @project-doc docs/architecture/20261217-macos_onboarding.md#tour
+/// The demonstration's recording: what the server answered the app at each moment of one staged run,
+/// from the steward's follow-up to the delivery. `just tour` records it on the screenshots'
+/// demonstration data, a scripted agent doing the work; the app plays it back on its own pages, with
+/// no server and no model.
 package struct TourTape {
     /// The format this app reads; a recording of another is not played.
     package static let version = 1

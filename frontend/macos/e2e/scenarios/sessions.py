@@ -92,8 +92,7 @@ def sessions(ctx, c):
 
 
 def conversation_in_turns(ctx, c, run):
-    """The app lays T1's session out in turns, from the same events the server holds
-    (docs/architecture/20261213-macos_session_card.md#session_turns)."""
+    """The app lays T1's session out in turns, from the same events the server holds."""
     evs = [e for e in run.events() if e.get("subtask") == "T1"]
     commands = [x["name"] for x in next(e for e in reversed(evs) if e["type"] == "session.commands")["data"]["commands"]]
     hint = next(x["hint"] for x in next(e for e in reversed(evs) if e["type"] == "session.commands")["data"]["commands"] if x["name"] == "review")
@@ -153,9 +152,9 @@ def conversation_in_turns(ctx, c, run):
     c(conv(st)["preview"] == {"text": "", "tools": 0}, "会话结束后没有残留的实时预览")
     modes = [n["text"] for n in conv(st)["notes"] if "模式切换为" in n["text"]]
     c(len(modes) == 1, f"应用：会话里只有 Agent 真切换模式的那一行，没有报来的当前模式：{modes}")
-    # Each call as its line reads (docs/architecture/20261213-macos_session_card.md#session_turns): a
-    # failed command with its exit code and the description the agent gave it, an MCP call through
-    # Janus's router by the tool it reached, the file an edit named, a thought by how long it took.
+    # Each call as its line reads: a failed command with its exit code and the description the agent
+    # gave it, an MCP call through Janus's router by the tool it reached, the file an edit named, a
+    # thought by how long it took.
     calls = conv(st)["calls"]
     cmd = next((x for x in calls if x.get("what") == "npm test"), None)
     c(cmd and cmd["badge"] == "失败 · 退出码 2" and cmd["about"] == "跑一遍测试" and cmd["icon"] == "terminal",

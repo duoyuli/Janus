@@ -1,4 +1,4 @@
-"""Reviewing a delivery (docs/architecture/20261206-macos_run_page.md#review): the lead's conclusion and
+"""Reviewing a delivery: the lead's conclusion and
 the rest of its report, one round at a time, and no stopping once a result is out. The questions it
 leaves with a delivery are in the decisions scenario."""
 

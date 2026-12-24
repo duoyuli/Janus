@@ -7,7 +7,6 @@ import SwiftUI
 
 /// A project's memory: who tidies it and from what, and every memory, to search, change, add to the
 /// shared context or delete; under them the ones a consolidation took out, to bring back.
-// @project-doc docs/architecture/20261206-macos_screens.md#project_memory
 package struct MemoryView: View {
     let store: AppStore
     let memory: MemoryStore

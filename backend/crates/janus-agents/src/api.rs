@@ -214,7 +214,6 @@ struct PeriodQuery {
 
 /// A period's usage as the settings page shows it: its lines worded in `lang` (`usage::view`), and
 /// the usage itself (`usage`).
-// @project-doc docs/architecture/20261206-macos_run_page.md#usage_summary
 async fn usage(State(agents): State<Arc<Agents>>, Params(q): Params<PeriodQuery>, Wording(lang): Wording) -> ApiResult {
     let zone = agents.k.time_zone();
     let now = janus_base::util::now_ms();

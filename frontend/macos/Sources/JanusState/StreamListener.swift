@@ -3,7 +3,6 @@ import JanusBase
 
 /// A notice of the server's global stream (`GET /api/stream`): what changed, with what the server
 /// said of it. The root (`AppStore.followEvents`) hands every one to the stores that listen.
-// @project-doc docs/architecture/20261031-frontend.md#server_sync
 package enum StreamNotice: Equatable {
     /// A record made, deleted, given another status or title, or out of the server's memory:
     /// `run` its id, `loop` the Loop that dispatched it, if one did.
@@ -50,7 +49,6 @@ package enum StreamNotice: Equatable {
 /// A store that keeps what it shows up to date with the server's global stream. The composition
 /// root registers each feature's store once with the root (`AppStore.listen`); a store says itself
 /// which notices it reads again on, so the stream names no feature.
-// @project-doc docs/architecture/20261031-frontend.md#stores
 @MainActor
 package protocol StreamListener: AnyObject {
     /// Read again what notice `notice` changed, of what this store has read.

@@ -85,7 +85,6 @@ package final class SidebarModel: StreamListener {
 
 /// The left of the window: where to start something, what waits, the steward, then the projects
 /// with what was last done in each, as the server lays them out (`GET /api/sidebar`).
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct Sidebar: View {
     let stores: AppStores
     private var store: AppStore { stores.root }

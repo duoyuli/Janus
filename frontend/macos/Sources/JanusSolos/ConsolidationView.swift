@@ -7,7 +7,6 @@ import SwiftUI
 
 /// One consolidation of a project's memory: the session that did it, and beside it what it came to,
 /// memory by memory, to look at and to undo.
-// @project-doc docs/architecture/20261206-macos_screens.md#consolidation_page
 package struct ConsolidationView: View {
     let run: RecordModel
     let memory: MemoryStore

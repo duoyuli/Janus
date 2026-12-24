@@ -4,10 +4,8 @@ import JanusState
 import JanusWire
 import Observation
 
-/// The demonstration (docs/architecture/20261217-macos_onboarding.md#tour): its own stores on the
-/// recording, the step shown, and the person's clicks that move it on. The person's own stores,
-/// server and data are not touched; leaving ends it.
-// @project-doc docs/architecture/20261217-macos_onboarding.md#tour
+/// The demonstration: its own stores on the recording, the step shown, and the person's clicks that
+/// move it on. The person's own stores, server and data are not touched; leaving ends it.
 @Observable @MainActor
 package final class Tour {
     package let stores: AppStores

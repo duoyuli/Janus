@@ -9,7 +9,6 @@ import SwiftUI
 /// day's brief, a follow-up come due), then the drafts waiting for the person's go, and the box to
 /// write in. A reply takes as long as the steward's work; the box stays open meanwhile, and what is
 /// sent then goes into that work.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_chat
 package struct StewardConversation: View {
     let store: AppStore
     let steward: StewardStore
@@ -292,7 +291,6 @@ private struct DeliveryLine: View {
 /// What a run or a chat the steward passes on asked, delivered or said, written by Janus: what it is
 /// about over the card, a way to it, and its words. Several caught up at once in one message have no
 /// one title, nor one page to open.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_handoffs
 private struct NewsCard: View {
     let store: AppStore
     let message: JSON

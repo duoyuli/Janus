@@ -234,7 +234,6 @@ package final class AppStore {
     /// Read the sidebar again: who waits and who is at work in it follow from what happens in a
     /// record, with no `run` notice of its own. An unchanged one leaves the sidebar alone, and
     /// the pages that list records of their own unless the server told of a change (`told`).
-    // @project-doc docs/architecture/20261031-frontend.md#server_sync
     func loadSidebar(told: Bool) async {
         let before = sidebar
         await refresh(self, \.sidebar, "/api/sidebar", context: L.text("读取侧栏失败"), retry: { [weak self] in await self?.loadRuns() }, SidebarView.init)
@@ -254,7 +253,6 @@ package final class AppStore {
     }
 
     /// Whether an app update has to wait: a run is at work, or the steward is (`stewardAtWork`).
-    // @project-doc docs/architecture/20261031-frontend.md#auto_update
     package func busyForUpdate() async -> Bool {
         guard let m = try? await api.get("/api/meta") else { return true }
         return !m["atWork"].array.isEmpty || m["stewardAtWork"].truthy
@@ -321,7 +319,6 @@ package final class AppStore {
     /// Where the person came from and went back from, for 返回 and 前进 (⌘[ and ⌘], and the arrows in
     /// the toolbar): every way of going to a page (the sidebar, a row, the inbox, a notification)
     /// is one step, the same way back.
-    // @project-doc docs/architecture/20261206-macos_ui_conventions.md#navigation
     package var backStack: [Screen] = []
     package var forwardStack: [Screen] = []
 

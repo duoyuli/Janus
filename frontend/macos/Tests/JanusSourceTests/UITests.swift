@@ -1,9 +1,9 @@
 import Foundation
 import Testing
 
-// The shared pieces of the interface have one home each (docs/architecture/20261031-frontend.md):
-// these checks keep a page from drawing its own copy again, which is how the copies drifted apart
-// (card borders at three strengths and four radii, popovers at five widths).
+// The shared pieces of the interface have one home each: these checks keep a page from drawing its
+// own copy again, which is how the copies drifted apart (card borders at three strengths and four
+// radii, popovers at five widths).
 
 /// The interface's sources: the shared components and every page.
 private let ui = ["JanusDesign", "JanusPeople", "JanusSession", "JanusProjects", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell"]
@@ -64,7 +64,7 @@ private func pageLines(containing text: String) throws -> [String] {
 }
 
 /// A lasting animation is not driven frame by frame through SwiftUI: every frame walks the whole
-/// window's display list (docs/architecture/20261206-macos_ui_conventions.md#constraints).
+/// window's display list.
 @Test func noFrameByFrameAnimation() throws {
     #expect(try lines(containing: "TimelineView(.animation").isEmpty)
     #expect(try lines(containing: "repeatForever").isEmpty)

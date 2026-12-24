@@ -70,7 +70,6 @@ pub struct SkillRow {
 /// The resources of a session. `delivered` is what its opening recorded (`config.resources`),
 /// none before it opened; `events` its own `mcp.routed` and `skill.used`; `library` the library's
 /// items now, by id; `agent_mcp`: its Agent offers its own `/mcp`.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_resources
 pub fn resources(
     delivered: Option<&Value>,
     events: &[&Event],

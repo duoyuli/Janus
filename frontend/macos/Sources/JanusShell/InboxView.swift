@@ -7,7 +7,6 @@ import SwiftUI
 /// The inbox: everything, in any project, that waits on the person, each under what it belongs to
 /// with its answers right there. One can be put off (when nothing is held up by it) or no longer
 /// shown. What is only working is listed last.
-// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 struct InboxView: View {
     let stores: AppStores
     private var store: AppStore { stores.root }

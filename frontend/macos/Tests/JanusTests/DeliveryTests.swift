@@ -8,7 +8,7 @@ import Foundation
 import SwiftUI
 import Testing
 
-// The delivery in the conversation, as pictures (docs/architecture/20261206-macos_run_page.md#review).
+// The delivery in the conversation, as pictures.
 
 // MARK: The usage line
 

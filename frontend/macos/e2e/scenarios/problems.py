@@ -1,6 +1,5 @@
 """What went wrong, said so the person knows what to do next: a refused request, a failed attempt,
-the problem shown until it is closed and reported from the app with its logs
-(docs/architecture/20261206-macos_ui_conventions.md#errors)."""
+the problem shown until it is closed and reported from the app with its logs."""
 
 import os
 from urllib.parse import parse_qs, urlsplit

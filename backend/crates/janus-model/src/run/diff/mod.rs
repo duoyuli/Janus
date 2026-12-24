@@ -75,7 +75,6 @@ const LINE_CHARS: usize = 1000;
 /// A saved diff, read file by file from `r` without holding all of it: every file is counted, and
 /// `take` decides, once a file is read, whether its hunks stay (`File::hunks`). A diff of hundreds
 /// of thousands of files is read in one pass and kept as their counts.
-// @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -> std::io::Result<Vec<File>> {
     let mut files: Vec<File> = vec![];
     let (mut old_n, mut new_n, mut line_id) = (0usize, 0usize, 0usize);

@@ -94,7 +94,6 @@ fn amount(estimate: Option<f64>, tokens: &Tokens, turns: usize, lang: Lang) -> V
 }
 
 /// The summary of `usage` (as `period_usage::of` returns it), made at `issued`.
-// @project-doc docs/architecture/20261206-macos_run_page.md#usage_summary
 pub fn summary(usage: &PeriodUsage, issued: i64, zone: &TimeZone, lang: Lang) -> Value {
     let tokens = &usage.tokens;
     let total = tokens.total;

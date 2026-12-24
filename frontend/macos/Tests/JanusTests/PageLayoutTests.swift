@@ -57,9 +57,9 @@ private let longSummary = "整理完了：改了 0 条，删了 0 条。这次�
 
 // Every view that roots a window, a sheet or a popover is measured the way its window works out its
 // smallest size: with nothing proposed. Text that sizes to its content stands one character a line
-// there, so a root that leaves its smallest size to its content makes the window that tall
-// (docs/architecture/20261206-macos_ui_conventions.md#constraints). Where these roots may be made is
-// checked against the source by `windowRootsAreMadeInOnePlace` (Tests/JanusSourceTests/ConventionTests.swift).
+// there, so a root that leaves its smallest size to its content makes the window that tall. Where
+// these roots may be made is checked against the source by `windowRootsAreMadeInOnePlace`
+// (Tests/JanusSourceTests/ConventionTests.swift).
 
 /// The main window at its smallest: every page and pane laid out in it must fit there.
 private let smallestWindow = CGSize(width: 980, height: 640)

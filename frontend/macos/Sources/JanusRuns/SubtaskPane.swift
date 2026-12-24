@@ -7,7 +7,6 @@ import SwiftUI
 
 /// One subtask in the panel: whose it is and how it stands, then its session, to follow and to step
 /// into, what was asked for, what came of it, and everything that happened to it.
-// @project-doc docs/architecture/20261206-macos_run_page.md#subtask_panel
 struct SubtaskPane: View {
     enum Part: CaseIterable { case session, brief, result, course }
     let run: RecordModel

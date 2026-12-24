@@ -3,7 +3,6 @@ import JanusBase
 
 /// What the update page says at its top, in one place: how things stand, a quieter line on it, how
 /// far a download is, and the one thing to do now.
-// @project-doc docs/architecture/20261031-frontend.md#updates
 package struct UpdateStatus: Equatable {
     /// What the page's one button does.
     package enum Action {

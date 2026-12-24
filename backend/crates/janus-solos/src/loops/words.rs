@@ -16,7 +16,6 @@ pub const MINUTE_CHOICES: [u32; 5] = [5, 10, 15, 20, 30];
 pub const HOUR_CHOICES: [u32; 7] = [1, 2, 3, 4, 6, 8, 12];
 
 /// A schedule as the Loop form shows it: one of the common shapes, or any other cron expression.
-// @project-doc docs/architecture/20261206-macos_screens.md#loops
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Shape {

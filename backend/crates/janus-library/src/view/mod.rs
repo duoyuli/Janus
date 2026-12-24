@@ -251,7 +251,6 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
 
 /// The library as `GET /api/library` returns it, in words for `lang`; `warm` says how preparing
 /// a server went, by its id and revision.
-// @project-doc docs/architecture/20261217-macos_settings.md#setup_lines
 pub fn dress_library(lib: &mut Value, warm: &dyn Fn(&str, &str) -> Option<Warm>, lang: Lang) {
     for i in lib["resources"].as_array_mut().into_iter().flatten() {
         let state = warm(s(&i["id"]), s(&i["revision"]));

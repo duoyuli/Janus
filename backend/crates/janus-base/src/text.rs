@@ -33,7 +33,6 @@ pub fn tokens(s: &str) -> usize {
 /// or list (no heading, table, code block or rule; one too short to say anything, such as a lone
 /// marker, is passed over), clipped to `n` characters. `None` when that is nearly all of it, so
 /// folding it to the opening would hide next to nothing.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 pub fn excerpt(md: &str, n: usize) -> Option<String> {
     let mut para: Vec<&str> = vec![];
     let mut fence = false;
@@ -268,7 +267,6 @@ pub fn hh_mm(minute: i64) -> String {
 
 /// What a typed message says: without the blank lines and spaces around it, except one space
 /// kept before a leading `/`, which is how the person sends `/word` as words (`is_command`).
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_composer
 pub fn message(text: &str) -> String {
     let t = text.trim();
     if t.starts_with('/') && text.trim_end() != t { format!(" {t}") } else { t.to_string() }

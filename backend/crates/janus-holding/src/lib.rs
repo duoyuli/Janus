@@ -135,7 +135,6 @@ impl Holding {
     /// The runs whose agents are at work now, which restarting the server (an app update) would
     /// cut off: a goal at work, or a session in a turn (the lead after delivery, a chat, a Loop, a
     /// consolidation). A session open but waiting for the person is not at work.
-    // @project-doc docs/architecture/20261031-frontend.md#auto_update
     pub fn at_work(&self) -> Vec<String> {
         let mut ids = self.runs.at_work();
         ids.extend(self.solos.at_work());

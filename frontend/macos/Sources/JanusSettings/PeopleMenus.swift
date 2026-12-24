@@ -5,7 +5,6 @@ import JanusWire
 import SwiftUI
 
 /// What can be done to a digital employee: its row's 「…」 and right click, and the same over its page.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#interaction_actions
 package struct EmployeeMenu: View {
     let store: AppStore
     let agents: AgentsStore

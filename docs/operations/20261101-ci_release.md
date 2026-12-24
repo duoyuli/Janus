@@ -83,7 +83,7 @@
 <a id="channels"></a>
 ## 发布渠道
 
-发布分两个渠道，应用在「设置 › 关于 › 更新」里选跟随哪一个（见 [macOS 应用：更新渠道](../architecture/20261031-frontend.md#update_channels)），设计见 [ADR](../decisions/20261126-release_channels.md)：
+发布分两个渠道，应用在「设置 › 关于 › 更新」里选跟随哪一个（见 [macOS 应用：更新渠道](../architecture/20261031-frontend.md#updates)），设计见 [ADR](../decisions/20261126-release_channels.md)：
 
 | 渠道 | 标签 | 从哪里打 | GitHub Release | 谁会更新到它 |
 | --- | --- | --- | --- | --- |
@@ -187,7 +187,7 @@
 | `Janus-<版本>-node.tar.gz` | `Contents/Resources/node` |
 | `update.json` | `version`、`build`、`minimumSystemVersion` 和 `parts`：每个部分的 `name`（`app` / `node`）、`file`、`sha256`、`size`、`content` |
 
-Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，同时写进应用的 `Contents/Resources/update-parts.json`。已安装应用的这个值与新版本相同时，更新器不下载 Node.js，直接复制本机的。`CHANGELOG.md` 里这个版本的一节同样由 `release-notes.sh` 取出，写进应用的 `Contents/Resources/release-notes.md`，关于页的「更新内容」据此显示[当前版本更新了什么](../architecture/20261031-frontend.md#release_notes)，不联网也有。打包时用 `COPYFILE_DISABLE=1` 和 `--no-mac-metadata`，压缩包里没有 AppleDouble 文件和扩展属性，解开后正好是签过名的文件。
+Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，同时写进应用的 `Contents/Resources/update-parts.json`。已安装应用的这个值与新版本相同时，更新器不下载 Node.js，直接复制本机的。`CHANGELOG.md` 里这个版本的一节同样由 `release-notes.sh` 取出，写进应用的 `Contents/Resources/release-notes.md`，关于页的「更新内容」据此显示当前版本更新了什么，不联网也有。打包时用 `COPYFILE_DISABLE=1` 和 `--no-mac-metadata`，压缩包里没有 AppleDouble 文件和扩展属性，解开后正好是签过名的文件。
 
 <a id="signing"></a>
 ## 签名

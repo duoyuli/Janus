@@ -7,7 +7,6 @@ import SwiftUI
 
 /// Settings › 通用: the app's preferences: language, time zone, appearance, the send key, opening
 /// at login, and whether other devices may open the Artifact pages.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct GeneralSettingsView: View {
     let store: AppStore
     @Local private var appearance = Appearance.saved
@@ -39,7 +38,6 @@ struct GeneralSettingsView: View {
 
 /// 开机时打开: a switch for Janus.app as a login item, off until turned on. The state is macOS's,
 /// read again whenever Janus comes to the front, since System Settings can change it too.
-// @project-doc docs/architecture/20261031-frontend.md#launch_at_login
 struct LaunchAtLoginRow: View {
     let store: AppStore
     private var login: LaunchAtLogin { store.services.launchAtLogin }
@@ -90,7 +88,6 @@ struct OtherDevicesRow: View {
 
 /// The time zone Janus keeps time in: following the system, or one chosen. Loops wake, the
 /// steward writes its brief and every time is shown by it.
-// @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
 struct TimeZoneRow: View {
     let store: AppStore
 

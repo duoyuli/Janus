@@ -4,9 +4,7 @@ import SwiftUI
 /// Every editor sheet looks and closes the same way: a title (and at most one line under it), the
 /// form scrolling between two hairlines, and one footer with what removes the thing at the leading
 /// edge and Cancel (Esc) and the main action (↩) at the trailing edge. What went wrong in it shows
-/// over the end of the form until it is closed (`NoticeCards`)
-/// (docs/architecture/20261206-macos_ui_conventions.md#overlays).
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
+/// over the end of the form until it is closed (`NoticeCards`).
 package struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: View>: View {
     let title: String
     var subtitle = ""
@@ -206,8 +204,8 @@ package enum Popover {
 }
 
 extension View {
-    /// A popover of the app's own (docs/architecture/20261206-macos_ui_conventions.md#overlays):
-    /// what is in it laid out by `PopoverBody`.
+    /// A popover of the app's own: what is in it laid out by `PopoverBody`, a type of this module
+    /// for the same reason as `Debounced`.
     package func popover<Content: View>(isPresented: Binding<Bool>, width: CGFloat, height: CGFloat? = nil, arrowEdge: Edge = .bottom,
                                 @ViewBuilder content: @escaping () -> Content) -> some View {
         popover(isPresented: isPresented, arrowEdge: arrowEdge) { PopoverBody(width: width, height: height, content: content) }
@@ -217,7 +215,6 @@ extension View {
 /// What a popover shows: the same inset and one of the three widths (`Popover`), with `height` a
 /// scroll view that tall. The width is set here, never left to what is in it: text that sizes to
 /// its content measures itself on one line when no width is given, and one character a line at none.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
 struct PopoverBody<Content: View>: View {
     let width: CGFloat
     var height: CGFloat?

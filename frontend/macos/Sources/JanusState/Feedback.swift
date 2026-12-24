@@ -7,7 +7,6 @@ import JanusPlatform
 /// new issue on Janus's GitHub repository, filled in on GitHub's new-issue page in the browser, where
 /// they read it and submit it with their own GitHub account. The app holds no GitHub credential and
 /// sends nothing itself.
-// @project-doc docs/architecture/20261031-frontend.md#feedback
 package enum Feedback {
     /// GitHub turns away links much longer than this; past it the text goes on the clipboard.
     static let maxLink = 8000

@@ -7,7 +7,6 @@ import SwiftUI
 
 /// Settings › 数字员工和团队: who there is to do the work, and the teams kept to be used again. Two
 /// halves of one page, switched at its top.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings_employees
 struct PeopleSettingsView: View {
     let store: AppStore
     let agents: AgentsStore

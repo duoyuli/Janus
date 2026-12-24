@@ -8,7 +8,6 @@ import SwiftUI
 /// set where that is: when the brief is written on the briefs, what a source reads on the source,
 /// whether work goes without asking on the project. Every line and choice is the
 /// server's view (`GET /api/steward`); each part saves on its own.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_settings
 package struct StewardSettingsView: View {
     let store: AppStore
     let steward: StewardStore

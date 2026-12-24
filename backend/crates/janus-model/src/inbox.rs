@@ -121,7 +121,6 @@ pub struct InboxLists {
 /// What a system notification says of something new that waits on the person
 /// (`GET /api/inbox`, `alerts`): an open entry, or a chat's reply waiting for an answer. The app
 /// posts one for each key it has not seen and takes it back once the key is gone.
-// @project-doc docs/architecture/20261031-frontend.md#notifications
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Alert {
     pub key: String,

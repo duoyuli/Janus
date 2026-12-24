@@ -11,7 +11,6 @@ import SwiftUI
 /// In the steward's settings: not connected, what it is for and a way to connect (an address, tested
 /// line by line before it is kept; the form is the store's, `stewardWikiRemote`); connected, how
 /// the sync goes, with a way to sync now and to disconnect.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 struct StewardWikiRemote: View {
     let store: AppStore
     let steward: StewardStore

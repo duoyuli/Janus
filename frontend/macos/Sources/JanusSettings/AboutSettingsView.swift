@@ -9,7 +9,6 @@ import SwiftUI
 /// (`UpdatesView`); then, apart from them, the guide again and feedback. Other places open it at a part through
 /// `AppStore.settingsSection`: the update badge and "Check for Updates…" at 更新, Help › 反馈问题… at
 /// 反馈.
-// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct AboutSettingsView: View {
     let store: AppStore
 
@@ -32,7 +31,6 @@ struct AboutSettingsView: View {
 
 /// 反馈: a line or a few about a problem or a wish, sent on as a GitHub issue (`Feedback`). What was
 /// written stays while other pages show and is cleared once it goes.
-// @project-doc docs/architecture/20261031-frontend.md#feedback
 struct FeedbackView: View {
     let store: AppStore
 

@@ -26,7 +26,6 @@ package struct InboxAlert: Equatable {
 /// that very run. Clicking one opens the run. What was already waiting when the app started is
 /// not announced again; a notification is taken back once its alert is handled on any client or
 /// its run is shown in front.
-// @project-doc docs/architecture/20261031-frontend.md#notifications
 @MainActor
 package final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Opens record `run`, whose it is, in the main window; set by the menu bar item, which can open

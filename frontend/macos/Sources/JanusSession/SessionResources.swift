@@ -10,7 +10,6 @@ import SwiftUI
 /// skill with where it came from and how often this session read it, its SKILL.md a click away.
 /// View and 「重新准备」 only; the footer opens Settings › 资源库. Read again when the library
 /// changes (the global stream's `library`).
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_resources
 struct SessionResources: View {
     let run: RecordModel
     let target: SessionTarget

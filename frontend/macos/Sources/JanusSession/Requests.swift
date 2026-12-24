@@ -6,7 +6,6 @@ import SwiftUI
 
 /// Every request an agent puts in front of the person shares one card: who asks and where, what it
 /// is about, then the agent's own options or a form, as the server words them (`ServedCard`).
-// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 package struct RequestCard: View {
     let run: RecordModel
     let st: Served.Record

@@ -386,7 +386,7 @@ extension Snapshots {
                 "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats), "version": JSON($0.version)] }),
                 // The team's posts as drawn in the lead's conversation (kind, by, subtask, text,
                 // whether it waits on the person), each subtask's topic, who is at work, and the
-                // composer's addressee (docs/architecture/20261206-macos_run_page.md#run_group).
+                // composer's addressee.
                 "posts": JSON.array(SessionCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                     guard case .post(_, let p, _, _) = row else { return nil }
                     return post(p)
@@ -424,7 +424,7 @@ extension Snapshots {
                 "draftImages": .object(Dictionary(uniqueKeysWithValues: r.sessionImages.map { ($0.key.label, JSON($0.value.count)) })),
                 // Each subtask's conversation and the lead's, as their cards lay them out: the rows in
                 // turns at the display level chosen, what the composer suggests for its draft and the
-                // live preview (docs/architecture/20261213-macos_session_card.md#session_turns).
+                // live preview.
                 "conversations": .object(Dictionary(uniqueKeysWithValues: (s.orderedSubtasks.map { (SessionTarget.subtask($0.id), s.session(.subtask($0.id))) } + [(SessionTarget.member("lead"), s.session(.member("lead")))]).map { target, info in
                     let draft = r.sessionDrafts[target] ?? ""
                     let live = r.preview[target.label]
@@ -483,7 +483,7 @@ extension Snapshots {
                 "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.latestDelivery != nil),
                 "goal": JSON(s.run.goal), 
                 "events": JSON(r.replay ?? r.lastSeq),
-                // The delivery under review as its card shows it (docs/architecture/20261206-macos_run_page.md#review).
+                // The delivery under review as its card shows it.
                 "review": s.latestDelivery.map { res -> JSON in
                     let d = Delivery(res)
                     let strings = { (xs: [String]) in JSON.array(xs.map { JSON($0) }) }

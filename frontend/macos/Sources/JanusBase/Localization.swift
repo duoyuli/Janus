@@ -24,7 +24,6 @@ package enum AppLanguage: String, CaseIterable {
 /// SwiftUI observes the selection through L.text. Background event derivation reads it too.
 /// A choice also becomes the app's language for macOS (`appDomain`), so the parts macOS draws
 /// match from the next launch; macOS reads it only when an app starts.
-// @project-doc docs/architecture/20261031-frontend.md#ui_language
 @Observable package final class LanguageSettings {
     /// The end-to-end test's app keeps its settings apart and leaves the app's language alone.
     package static let shared = LanguageSettings(defaults: .janus, appDomain: UserDefaults.janus === UserDefaults.standard ? .standard : nil)
@@ -126,7 +125,8 @@ extension L {
         String(localized: key, defaultValue: chinese, bundle: bundle)
     }
 
-    /// Janus-owned labels supplied by the service's Agent and resource catalogs.
+    /// Janus-owned labels supplied by the service's Agent and resource catalogs, which are in
+    /// Chinese: looked up in the same table, and shown as they are where it has no entry.
     package static func catalogText(_ value: String) -> String {
         language.bundle.localizedString(forKey: value, value: value, table: nil)
     }

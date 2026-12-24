@@ -1,6 +1,5 @@
-"""开机时打开 in Settings › General: Janus.app as a login item, off until the person turns it on
-(docs/architecture/20261031-frontend.md#launch_at_login). An app a test drives keeps the switch in
-memory, so this Mac's login items stay as they are."""
+"""开机时打开 in Settings › General: Janus.app as a login item, off until the person turns it on.
+An app a test drives keeps the switch in memory, so this Mac's login items stay as they are."""
 
 from scenarios import scenario
 

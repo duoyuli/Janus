@@ -106,7 +106,6 @@ impl Holds for Runs {
     /// A goal not delivered yet (starting, or running, paused too), a subtask running or waiting
     /// for its automatic retry, or the lead in a turn after delivery. A session open but waiting
     /// for the person is not at work.
-    // @project-doc docs/architecture/20261031-frontend.md#auto_update
     fn at_work(&self) -> Vec<String> {
         self.all()
             .iter()

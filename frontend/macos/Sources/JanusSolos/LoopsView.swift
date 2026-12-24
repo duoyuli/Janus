@@ -8,7 +8,6 @@ import SwiftUI
 
 /// A project's Loops: the day of each as a line of the timeline, and under it the one picked: what it
 /// watches, who does, when, who gets what it finds, what can be done to it, and what it did.
-// @project-doc docs/architecture/20261206-macos_screens.md#loops_page
 package struct LoopsView: View {
     let store: AppStore
     let loops: LoopsStore
@@ -160,7 +159,6 @@ private struct LoopRecord: View {
 
 /// The Loops of a project, a part of its page: each with who watches and when, opening its Loops page
 /// on it.
-// @project-doc docs/architecture/20261206-macos_screens.md#loops
 package struct ProjectLoops: View {
     let store: AppStore
     let loops: LoopsStore
@@ -195,7 +193,6 @@ package struct ProjectLoops: View {
 
 /// A Loop's own session, the same one from wake to wake: 「和它说话」 opens it. Talking to it does not
 /// change when it looks.
-// @project-doc docs/architecture/20261206-macos_screens.md#loop_session
 package struct LoopSessionView: View {
     let run: RecordModel
     let loops: LoopsStore

@@ -2,10 +2,9 @@ import Foundation
 import JanusBase
 
 // A period's usage across runs as the settings show it (`UsageSettingsView`), worded by the service
-// (`GET /api/usage`, `backend/crates/janus-agents/src/usage/view.rs`;
-// docs/architecture/20261206-macos_run_page.md#usage_summary). It lists who used tokens (Agents) with
-// their models. The cost the agents reported stays apart from the estimate at models.dev list prices,
-// which is only for reference.
+// (`GET /api/usage`, `backend/crates/janus-agents/src/usage/view.rs`). It lists who used tokens
+// (Agents) with their models. The cost the agents reported stays apart from the estimate at
+// models.dev list prices, which is only for reference.
 
 /// One Agent in the usage, or one of its models: its name, the amount drawn beside it (the estimate
 /// with the tokens, or the tokens) and what hovering the amount says.

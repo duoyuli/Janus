@@ -6,7 +6,6 @@ import SwiftUI
 /// than one that can, and still at least 3:1 against what is under them, in both looks. Fading a
 /// whole button takes its words and its ground towards each other instead, until neither is seen.
 /// The system's `.plain` fades what it disables by more than half; a button here is `.bare`.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
 private let offStrength = 0.75
 
 /// A button that is only what its label draws.

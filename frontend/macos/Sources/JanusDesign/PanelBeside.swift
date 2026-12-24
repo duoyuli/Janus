@@ -5,7 +5,6 @@ import SwiftUI
 /// A conversation with a panel beside it. In a narrow page the panel lies over the conversation;
 /// made `full` it takes the whole page, the conversation kept as it was under it, out of
 /// reach of the pointer and the keys.
-// @project-doc docs/architecture/20261206-macos_run_page.md#side_panel
 package struct PanelBeside<Main: View, Panel: View>: View {
     /// How wide the page is.
     let width: CGFloat

@@ -7,7 +7,6 @@ import JanusWire
 
 /// Starting work from a page that is not the start page (the employee editor's 「试聊」, 招聘顾问, a
 /// preset put to use): done by the start page's store, which holds what is about to start.
-// @project-doc docs/architecture/20261031-frontend.md#stores
 @MainActor
 package protocol StartsWork: AnyObject {
     /// Open a loose chat with `one`; the person writes first.

@@ -6,7 +6,6 @@ import SwiftUI
 
 /// 跟进: the open follow-ups, the due ones first, then those settled in the last 30 days, each as the
 /// server gives it (`followUps.open`, `followUps.settled`).
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_follow_ups
 struct StewardFollowUps: View {
     let store: AppStore
     let steward: StewardStore
@@ -90,7 +89,6 @@ struct FollowUpRow: View {
 
 /// A suggestion of the steward's on what the person wrote, which it never changes itself: the lines
 /// as they are and as they would be, and why; taken (「采纳」) or let go (「不用」).
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 struct WikiSuggestion: View {
     let steward: StewardStore
     let suggestion: JSON

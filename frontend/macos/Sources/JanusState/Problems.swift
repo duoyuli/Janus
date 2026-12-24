@@ -9,6 +9,7 @@ extension AppStore: ProblemHost {
     /// 「重试」 does. `key` names the read that failed, for one done again on the server's news: it
     /// goes once that read works, and closed, the same failure does not come back before that. The
     /// newest three stay.
+    // @project-doc docs/architecture/20261206-macos_ui_conventions.md#errors
     package func fail(_ error: Error, context: String? = nil, reading key: AnyHashable? = nil, retry: (@MainActor () async -> Void)? = nil) {
         // The service gone is said once, by `ServiceLost`, not by every read that met it. What the
         // person asked for is answered where they asked it.

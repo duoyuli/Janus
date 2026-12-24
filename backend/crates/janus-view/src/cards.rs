@@ -33,7 +33,6 @@ janus_base::wire_enum! {
 }
 
 /// One request's card.
-// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestCard {

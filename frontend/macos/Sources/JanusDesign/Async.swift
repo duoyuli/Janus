@@ -4,7 +4,6 @@ import SwiftUI
 /// What a page read (`Loadable`), laid out: a spinner while it is on its way, the problem with
 /// 「重试」 when it was not read (in the middle of the page, or as a note in its place), and the
 /// content once it is.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#errors
 package struct LoadableView<Value, Content: View>: View {
     package enum Style {
         /// The whole page: the problem in its middle (`ProblemPage`).
@@ -95,7 +94,8 @@ extension View {
 }
 
 /// A type of this module, so that no other module sees SwiftUI's `task` behind `task(id:debounce:)`.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
+/// A Release build inlines a `package` function whose body is all public API into its callers, and
+/// linking then fails with "opaque type descriptor … symbol(s) not found"; Debug does not show it.
 private struct Debounced<ID: Equatable>: ViewModifier {
     let id: ID
     let delay: Duration

@@ -15,7 +15,6 @@ package enum SessionPlace {
 }
 
 /// One conversation view for every session.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 package struct SessionCard: View {
     let run: RecordModel
     let st: Served.Record

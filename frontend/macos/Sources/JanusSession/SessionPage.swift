@@ -8,7 +8,7 @@ import SwiftUI
 /// The page of a task or a chat, the same for both: its bar, what goes over the conversation (a
 /// team's timeline), the conversation, and beside it a panel for what someone did, the changes, the
 /// plan and what was written. `pane` draws the tabs that differ between the two.
-// @project-doc docs/architecture/20261206-macos_run_page.md#side_panel
+// @project-doc docs/architecture/20261031-frontend.md#pages
 package struct SessionPage<Above: View, Pane: View>: View {
     let run: RecordModel
     /// What the plan's tab is called: a task's holds its acceptance criteria.

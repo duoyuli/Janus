@@ -3,7 +3,6 @@ import JanusBase
 
 /// What of the person's home folder is not shared with agents and MCP servers (`GET/PUT /api/host-env`):
 /// everything else is linked into their HOME, and a command can be tried both ways (`POST /api/host-env/try`).
-// @project-doc docs/architecture/20261217-macos_settings.md#host_env
 package enum HostEnv {
     /// The hidden list with `path` added (`hide`) or taken out.
     package static func with(_ hidden: [String], _ path: String, hide: Bool) -> [String] {

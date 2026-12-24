@@ -162,7 +162,6 @@ extension View {
 
 /// What a list to pick from shows: a type of this module, so that no other module sees SwiftUI's
 /// `popover` behind `picker`.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
 private struct PickerBody<Content: View>: View {
     let width: CGFloat
     let most: CGFloat

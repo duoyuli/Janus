@@ -6,7 +6,6 @@ import SwiftUI
 
 /// Over a page's composer, what its state asks the person to know and to do: it failed, Janus paused
 /// it, it stopped short and can go on, an Agent ran out of quota.
-// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 struct Notices: View {
     let run: RecordModel
     let st: Served.Record

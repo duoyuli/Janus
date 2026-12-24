@@ -8,8 +8,7 @@ import SwiftUI
 // it the card is the whole review: the lead's conclusion, what the round made, how much is not
 // resolved and what the person has to decide, then where the result is. What the person wants of it
 // they say in the conversation below. At any other stage it folds to one line that says who it waits
-// on now
-// (docs/architecture/20261206-macos_run_page.md#review).
+// on now.
 
 struct DeliveryCard: View {
     let run: RecordModel

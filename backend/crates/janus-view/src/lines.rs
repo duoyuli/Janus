@@ -416,7 +416,6 @@ pub(super) struct Ctx<'a> {
 }
 
 /// Every event of the run's conversations in one line, by seq.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 pub(super) fn lines(c: &Ctx<'_>) -> BTreeMap<i64, Line> {
     let mut seqs: Vec<&i64> = c.events.keys().collect();
     seqs.sort();
@@ -1173,7 +1172,6 @@ fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
 
 /// What a call's record (`full`, `session::calls`) left out: the end of a long input, the
 /// start of a long output.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 fn cut(full: &Value, l: Lang) -> Vec<String> {
     let mut out = vec![];
     let kept = |k: &str| full[k].as_str().map_or(0, |t| t.trim_end_matches('…').chars().count());

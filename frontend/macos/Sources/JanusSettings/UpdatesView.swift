@@ -8,7 +8,6 @@ import SwiftUI
 /// The version running and what comes after it: how the update stands with the one thing to do,
 /// whether updates install themselves and which releases to follow. The update never opens a panel of
 /// its own; what the versions changed is long to read and has its own sheet (`WhatsNewSheet`).
-// @project-doc docs/architecture/20261031-frontend.md#updates
 struct UpdatesView: View {
     let store: AppStore
     @Bindable var updater: Updater

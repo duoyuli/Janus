@@ -12,7 +12,6 @@ import SwiftUI
 /// A goal the steward drafted, waiting in the conversation for the person's go: what it is, a
 /// sentence that says where and who (each changed in place), and the person's own words, which go
 /// with it as they are.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_handoffs
 struct DraftCard: View {
     let store: AppStore
     let steward: StewardStore
@@ -128,7 +127,6 @@ struct ProjectList: View {
 
 /// A follow-up passed on: what is to be done, written by Janus from it and its background, the
 /// project and who does it.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_follow_ups
 package struct StewardFollowUpSendSheet: View {
     let store: AppStore
     let steward: StewardStore

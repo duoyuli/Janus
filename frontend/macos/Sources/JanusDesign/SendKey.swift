@@ -5,7 +5,6 @@ import SwiftUI
 /// Which key sends what is typed in a composer (the goal box, a session, a chat): ⌘↩, with ↩
 /// starting a new line, or ↩, with ⇧↩ starting a new line. Saved per user in `janus.sendKey` (`SendKeySetting`)
 /// (Settings › 通用); every composer and its hints follow the setting at once.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#send_key
 package enum SendKey: String, CaseIterable, Identifiable {
     case commandReturn
     case returnKey = "return"

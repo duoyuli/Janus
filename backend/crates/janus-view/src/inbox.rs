@@ -97,7 +97,6 @@ pub fn reads_events(r: &RecordRow) -> bool {
 
 /// Run `c`'s entries: its open items and its latest delivery from `asks` (when its events are
 /// read), and what its record asks.
-// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> Vec<InboxEntry> {
     let row = c.row;
     let entry =

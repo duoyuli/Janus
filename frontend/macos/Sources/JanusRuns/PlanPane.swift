@@ -55,10 +55,9 @@ struct PlanPane: View {
     }
 }
 
-/// The run's usage ledger (docs/architecture/20261206-macos_run_page.md#usage_ledger): its totals in a
-/// line, the rows under it, and each subtask's and member's share on request, in the server's words
-/// (`UsageWords`). A missing number is written in words and never as 0.
-// @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
+/// The run's usage ledger: its totals in a line, the rows under it, and each subtask's and member's
+/// share on request, in the server's words (`UsageWords`). A missing number is written in words and
+/// never as 0.
 struct UsageSection: View {
     let run: RecordModel
     let st: Served.Record

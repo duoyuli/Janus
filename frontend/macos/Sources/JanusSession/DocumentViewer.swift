@@ -8,7 +8,6 @@ import UniformTypeIdentifiers
 /// A window showing a file a run's members produced: an output, a deliverable, a document an agent
 /// wrote. Markdown is rendered; everything else is shown as text. One window per file: opening
 /// it again brings that window forward and reads the file again.
-// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 package enum DocumentWindow {
     @MainActor
     package static func open(run: RecordModel, path: String, title: String) { open(run.store, path: path, title: title, source: run.docs) }

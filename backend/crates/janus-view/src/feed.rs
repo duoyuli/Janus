@@ -697,7 +697,6 @@ fn brief(said: &str) -> String {
 
 /// In the summary, a result or what a critique found in the lead's conversation shows as one line
 /// (`Post::brief`) when there is more to it; the rest waits until the person opens it.
-// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 pub(super) fn summarize_results(rows: &mut [Row]) {
     for r in rows {
         let Row::Post { post, open, .. } = r else { continue };

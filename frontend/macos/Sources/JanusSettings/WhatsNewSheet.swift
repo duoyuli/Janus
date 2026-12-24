@@ -7,7 +7,6 @@ import SwiftUI
 /// 「更新内容」: what a version changed, new things, improvements and fixes apart, each change by its
 /// first sentence with the rest under it. With a newer version out it opens on that one, and the one
 /// running is a click away.
-// @project-doc docs/architecture/20261031-frontend.md#release_notes
 package struct WhatsNewSheet: View {
     let store: AppStore
     let whatsNew: WhatsNew

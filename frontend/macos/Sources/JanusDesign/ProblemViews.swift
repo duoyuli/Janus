@@ -31,7 +31,6 @@ package protocol ProblemHost: AnyObject {
 /// What went wrong, laid out the same wherever it shows (a card at the top right, a sheet, under a run, on an
 /// account's card, a whole page): what happened, what to do, the buttons that do it, and the details
 /// with copying and reporting them. Only the server's words, never the app's guesses.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#errors
 package struct ProblemView: View {
     let problem: Problem
     var store: any ProblemHost

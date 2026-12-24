@@ -293,7 +293,6 @@ impl BoardFold {
     }
 
     /// The board at this point, with `st` the run's state there.
-    // @project-doc docs/architecture/20261031-frontend.md#event_derivation
     pub(super) fn facts(&self, st: &RunState) -> BoardFacts {
         let mut pending = self.yours(st);
         self.lead_facts(st, &mut pending);

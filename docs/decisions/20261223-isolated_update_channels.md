@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-23。
 - 取代：[ADR：稳定版和测试版（RC）两个发布渠道](20261126-release_channels.md) 第 4 条中「RC 渠道也会收到更新的稳定版」，以及「后果」里 `fetchNewest` 的取法。标签怎么打、版本顺序、不降级、数据迁移的要求不变。
-- 相关文档：[macOS 应用：更新渠道](../architecture/20261031-frontend.md#update_channels)、[CI 与发布：发布渠道](../operations/20261101-ci_release.md#channels)。
+- 相关文档：[macOS 应用：更新渠道](../architecture/20261031-frontend.md#updates)、[CI 与发布：发布渠道](../operations/20261101-ci_release.md#channels)。
 
 ## 背景
 

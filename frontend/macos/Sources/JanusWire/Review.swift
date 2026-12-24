@@ -2,8 +2,8 @@ import Foundation
 import JanusBase
 
 // Reviewing a delivery: where the run stands after one (`ReviewStage`), what the latest delivery
-// says (`Delivery`) and what it leaves to settle (`ServedReview`). The stage and the words are the server's
-// (docs/architecture/20261206-macos_run_page.md#review).
+// says (`Delivery`) and what it leaves to settle (`ServedReview`). The stage and the words are the
+// server's.
 
 /// How a delivery's result reached the person's branch (`run.delivered` `merge.state`).
 package enum MergeState: String {
@@ -42,7 +42,6 @@ package struct Delivery {
 
 /// Where a run stands after a delivery. Whether it is reviewed in full, and its colours, are the
 /// server's (`ServedReview.full`, `tone`); the app reads the stage only for the actions it offers.
-// @project-doc docs/architecture/20261206-macos_run_page.md#review
 package enum ReviewStage: Equatable {
     /// S1: the run rests at its latest delivery.
     case delivered

@@ -8,7 +8,6 @@ import SwiftUI
 /// Reviewing a subtask's changes, or the whole run's, inside Janus: the diff file by file, a comment on any line, and the
 /// comments sent back as one message, to the lead (which decides: reply, redo, or accept) or to
 /// the agent that did the subtask. The panel and the window of its own show the same review.
-// @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 package enum DiffWindow {
     @MainActor
     package static func open(run: RecordModel, output: Output) {

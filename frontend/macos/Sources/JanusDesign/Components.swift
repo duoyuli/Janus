@@ -65,10 +65,10 @@ package struct Dot: View {
     }
 }
 
-/// The one card: a neutral surface, `Radius.pane` and one hairline round it
-/// (docs/architecture/20261206-macos_ui_conventions.md#design_tokens). Its parts stack `spacing` apart inside
-/// `padding`; a list of rows that bring their own insets and dividers uses `padding: 0, spacing: 0`
-/// (or `padding: 4` for rows that highlight on hover), and what is drawn inside is clipped to it.
+/// The one card: a neutral surface, `Radius.pane` and one hairline round it. Its parts stack
+/// `spacing` apart inside `padding`; a list of rows that bring their own insets and dividers uses
+/// `padding: 0, spacing: 0` (or `padding: 4` for rows that highlight on hover), and what is drawn
+/// inside is clipped to it.
 package struct Card<Content: View>: View {
     var padding: CGFloat = 14
     var spacing: CGFloat = 10
@@ -231,7 +231,6 @@ extension View {
 }
 
 /// See `View.selectable()`.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
 private struct Selectable: ViewModifier {
     @Local private var on = false
 

@@ -4,7 +4,6 @@ import JanusBase
 /// A Markdown document's block structure, for reading deliverables inside the app: headings,
 /// paragraphs, nested and task lists, fenced code, quotes, GFM tables, rules and images. Inline
 /// marks are left in the text and rendered by `AttributedString(markdown:)`.
-// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 package enum MDDoc {
     package indirect enum Node: Hashable {
         case heading(level: Int, text: String)

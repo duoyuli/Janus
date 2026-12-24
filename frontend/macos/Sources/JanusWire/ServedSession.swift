@@ -33,7 +33,6 @@ extension Served {
     /// One session as the server works it out (`SessionView` in `backend/crates/janus-view/src/sessions.rs`):
     /// the events it shows, whether it is open, whose turn it is, what its composer offers, its
     /// rows in turns and what sits beside them (the types below).
-    // @project-doc docs/architecture/20261213-macos_session_card.md#session_view
     package struct Session {
         package var evs: [Event]
         var open: Bool
@@ -185,7 +184,6 @@ package struct SessionQuiet: Equatable {
 /// commands it offers, this session's usage, its Git facts, the messages on their way to it and
 /// the requests waiting above its composer. The app decodes them and applies only the person's own
 /// clicks (`rows(_:events:open:)`); it groups and words nothing itself.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 extension Served.Session {
     /// The space above a row: turns and sections stand apart, the blocks of one turn sit close.
     package enum Gap: String {
@@ -475,7 +473,6 @@ package struct RunDoc: Equatable {
 
 /// What a conversation's session is writing and running right now, before it is on record, as
 /// the run's stream sends it (`live` frames: `backend/crates/janus-view/src/preview.rs`).
-// @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 package struct LivePreview: Equatable {
     package struct Tool: Equatable {
         package let title: String
@@ -587,7 +584,6 @@ package enum ServedLine {
 
 /// The card a request waiting on the person is answered with, as the server words it
 /// (`backend/crates/janus-view/src/cards.rs`), its form already read into fields.
-// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 package struct ServedCard {
     package enum Kind: String { case question, decision, approval, link, form, session }
     package struct Field {

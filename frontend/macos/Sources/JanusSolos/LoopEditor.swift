@@ -95,7 +95,6 @@ struct LoopDraft: Equatable {
 
 /// Make a Loop, or change one: its name, what it looks at each time, when, who watches and who gets
 /// what it finds.
-// @project-doc docs/architecture/20261206-macos_screens.md#loops
 package struct LoopEditor: View {
     let store: AppStore
     let loops: LoopsStore

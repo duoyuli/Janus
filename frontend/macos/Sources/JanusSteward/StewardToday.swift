@@ -7,7 +7,6 @@ import SwiftUI
 
 /// 今天: what waits for the person's go (drafts, plans to tidy a folder), the follow-ups due first,
 /// and what was handed off lately with how it stands.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_today
 struct StewardToday: View {
     let store: AppStore
     let steward: StewardStore

@@ -9,9 +9,8 @@ import AppKit
 import SwiftUI
 import Testing
 
-// Titles and what is under them start on one line on every page of the settings
-// (docs/architecture/20261217-macos_settings.md#settings_layout). Checked on what is drawn: a page's
-// words, buttons, fields and hairlines, by where the first mark of each stands.
+// Titles and what is under them start on one line on every page of the settings. Checked on what is
+// drawn: a page's words, buttons, fields and hairlines, by where the first mark of each stands.
 
 /// A window's content wide enough for the widest page, and tall enough for the longest.
 private let canvas = CGSize(width: 1500, height: 2400)

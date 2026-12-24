@@ -6,9 +6,8 @@ import Foundation
 @testable import JanusWire
 import Testing
 
-/// The start page's store: where it starts, who does it and why it cannot start yet
-/// (docs/architecture/20261206-macos_screens.md#screens_start). Its API points at a closed port, so
-/// what does go out fails at once.
+/// The start page's store: where it starts, who does it and why it cannot start yet. Its API points
+/// at a closed port, so what does go out fails at once.
 @MainActor
 struct StartTests {
     private func stores() -> AppStores {

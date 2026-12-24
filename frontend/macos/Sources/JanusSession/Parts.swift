@@ -4,8 +4,7 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-// The small pieces a conversation and the panel beside it are made of
-// (docs/architecture/20261213-macos_session_card.md#session_turns).
+// The small pieces a conversation and the panel beside it are made of.
 
 /// Work and its details folded to one quiet line: a small chevron and the words, the whole line to click.
 package struct FoldLine<Label: View>: View {
@@ -177,7 +176,6 @@ private enum Slab {
     static let space = "slab"
 }
 
-// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 struct SlabControls: ViewModifier {
     @Environment(\.yielding) private var yielding
 

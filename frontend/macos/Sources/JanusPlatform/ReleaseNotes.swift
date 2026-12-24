@@ -4,7 +4,6 @@ import JanusBase
 /// What a version changed, as its page (「更新内容」) shows it. The text comes from CHANGELOG.md, Chinese
 /// then English: from the GitHub release for a newer version, where how to install the DMG follows
 /// under a rule, and from the app's own resources for the one running (package.sh).
-// @project-doc docs/architecture/20261031-frontend.md#release_notes
 package enum ReleaseNotes {
     /// The changes in `raw` (Markdown) in one language: how to install the DMG and GitHub's own
     /// links left out. Notes written in one language only are shown as they are; empty when there

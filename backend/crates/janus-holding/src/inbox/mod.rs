@@ -90,7 +90,6 @@ impl Holding {
     /// time a snooze is compared with. A record whose entries cannot be read is left out (and
     /// logged), not the whole inbox. Reading it changes nothing: marks of entries that are gone
     /// are forgotten by `forget_gone_inbox_marks`.
-    // @project-doc docs/architecture/20261206-macos_screens.md#inbox
     pub fn inbox(&self, lang: Lang, now: i64) -> Result<Inbox> {
         let mut candidates = vec![];
         // What was delivered stays delivered and piles up: paged apart, it pushes nothing else out.
@@ -262,7 +261,6 @@ impl Holding {
     /// What waits in each project: `pending` folded into one row per goal or chat of the project (its
     /// record names the project) or per Loop of it, newest first, so the project's page, its count
     /// in the sidebar and the inbox agree. A consolidation is not a project's row.
-    // @project-doc docs/architecture/20261206-macos_screens.md#screens_project
     fn waiting_by_project(
         &self,
         pending: &[InboxEntry],

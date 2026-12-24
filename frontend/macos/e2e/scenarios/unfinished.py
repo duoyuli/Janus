@@ -1,4 +1,4 @@
-"""What a delivery leaves unfinished (docs/domains/20261206-run_workdir.md#workdir_merge, docs/architecture/20261206-macos_run_page.md#review):
+"""What a delivery leaves unfinished (docs/domains/20261206-run_workdir.md#workdir_merge):
 the lead is told once before delivery what its round left failed, the delivery says so in its pill
 and its inbox entry, and its result stays off the person's branch until they ask for it in the
 conversation (docs/domains/20261206-run_workdir.md#workdir_merge_asked); reminders that need no work, such as a

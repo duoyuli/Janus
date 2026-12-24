@@ -2,10 +2,10 @@ import Foundation
 import JanusBase
 
 // The run's read-only usage ledger, as the server computes it from the event log
-// (`GET /api/runs/{id}/usage`, `backend/crates/janus-agents/src/usage/mod.rs`, docs/architecture/20261206-macos_run_page.md#usage_ledger).
-// The app reads it for the live run and for each replayed position, with the words the server
-// writes for it (`words`, `backend/crates/janus-agents/src/usage/words.rs`): the numbers, the reminders and their
-// thresholds have one source, the server's. Missing numbers are words, never 0.
+// (`GET /api/runs/{id}/usage`, `backend/crates/janus-agents/src/usage/mod.rs`). The app reads it for
+// the live run and for each replayed position, with the words the server writes for it (`words`,
+// `backend/crates/janus-agents/src/usage/words.rs`): the numbers, the reminders and their thresholds
+// have one source, the server's. Missing numbers are words, never 0.
 
 /// Token counts under the ACP names. `nil` is "not reported", never 0.
 package struct UsageTokens: Equatable {
@@ -89,7 +89,6 @@ package struct UsageLedger: Equatable {
     /// The run's wall-clock time at `now`. While the run is `ticking` (live, not a replayed
     /// position, still going) and has a start, it counts from `start` to `now`, never below the
     /// recorded value, so a clock that moves back does not make it shrink. Otherwise the recorded value.
-    // @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
     package func elapsedMs(at now: Double, since start: Double, ticking: Bool) -> Int? {
         guard ticking, start > 0 else { return run.durationMs }
         return max(run.durationMs ?? 0, Int(max(0, now - start).rounded()))
