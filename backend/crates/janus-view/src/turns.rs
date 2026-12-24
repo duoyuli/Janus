@@ -168,7 +168,6 @@ pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) 
 /// The agent's reports of the mode its session already ran in, each session followed through its
 /// options and switches on record (`ModeTrack`): recorded before Janus stopped recording them,
 /// they switched nothing.
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 fn repeated_modes(evs: &[&Event]) -> HashSet<i64> {
     let mut modes: HashMap<(&str, Option<&str>), janus_agents::session_options::ModeTrack> = HashMap::new();
     let mut out = HashSet::new();

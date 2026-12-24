@@ -99,7 +99,6 @@ impl Sessions {
     /// words handing the session back when those wait (`Control::resume`). The rest stays queued
     /// for the turns after it. Records that the messages went in (`message.delivered`), saying
     /// why in the words `why` gives for their count.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#steering
     pub fn take_queued<H: Holder + ?Sized>(
         &self,
         h: &H,

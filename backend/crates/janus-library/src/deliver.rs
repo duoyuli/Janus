@@ -177,7 +177,7 @@ pub struct Launch {
 }
 
 /// The resources of a session of `kind`; `http` says whether it reaches HTTP MCP servers
-/// (`AgentKind::takes_http_mcp`). `router` is the run's MCP router entry for this session: every MCP
+/// (`Profile::takes_http_mcp`). `router` is the run's MCP router entry for this session: every MCP
 /// server of the member goes through it, so the session gets that one entry whatever the library
 /// holds. An agent that takes no HTTP MCP gets no router and so no server.
 // @project-doc docs/domains/20261116-resource_library.md#delivery

@@ -1,5 +1,5 @@
 //! What agents say of their work beside the reply, in the shapes the real ones sent
-//! (`testdata/acp_updates.json`, docs/interfaces/20261031-acp_integration.md#session_view).
+//! (`testdata/acp_updates.json`).
 
 use super::*;
 use crate::testkit::{chat, loop_input};

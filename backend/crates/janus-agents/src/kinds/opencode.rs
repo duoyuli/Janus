@@ -84,7 +84,6 @@ pub(super) static PROFILE: Profile = Profile {
     turn_usage: None,
     account_notice: None,
     instructions: InstructionChannel::System,
-    // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch
     launch_opening: Some(launch_opening),
     own_server: Some(own_server),
     trusts_workspaces: false,
@@ -124,7 +123,6 @@ fn own_server(id: &str) -> String {
 ///
 /// The commands it runs can read this variable, so the MCP servers, whose addresses carry the
 /// session's token, are left out: they go in `session/new`.
-// @project-doc docs/interfaces/20261031-acp_integration.md#opencode_own_tools
 fn launch_opening(opening: &Launch<'_>) -> Result<(&'static str, String)> {
     let Launch { meta, own_server, scratch, .. } = opening;
     let own = json!({ "permission": { format!("{own_server}_*"): "allow" } });

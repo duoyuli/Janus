@@ -24,7 +24,6 @@ const SAID_CHARS: usize = 8000;
 impl Sessions {
     /// Send one frame of a session's preview. `seq` is the run's newest event when the frame is
     /// made: the app shows a frame only while no newer record of the same output has reached it.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
     pub fn live<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, mut data: Value) {
         if self.k.live.receiver_count() == 0 {
             return;

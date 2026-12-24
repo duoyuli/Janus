@@ -228,7 +228,6 @@ pub struct Quiet {
 impl Quiet {
     /// The agent tries a failed model request again, as `e` (`session.retrying`) says: at once, and
     /// with the reason, since nothing new comes for a reason of its own.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#retrying
     fn retrying(e: &Event, l: Lang) -> Quiet {
         let d = super::data(e);
         let (step, reason, name) = (text(&d["step"]), text(&d["reason"]), text(&d["agentName"]));

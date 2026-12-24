@@ -131,7 +131,6 @@ pub(super) static PROFILE: Profile = Profile {
         },
     ],
     // Worked on in the turn that sets it, and reported in its own notification.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
     goal: Some(Goal {
         report: GoalReport::Notification { method: "_x.ai/session_notification", update: "goal_updated" },
         clear: GoalClear::Command("/goal clear"),

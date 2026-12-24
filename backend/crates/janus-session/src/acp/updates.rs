@@ -2,7 +2,7 @@
 //! like the coding agent itself: its thinking, its plan, the tools still running and the files
 //! they changed, the commands and modes it offers, and how much of its context it has used.
 //! Each session update becomes an event (or nothing, when it repeats what was already said);
-//! `orchestrator::on_update` only calls in here.
+//! `Sessions::on_update` only calls in here.
 
 use crate::member::Member;
 use crate::watch::CallsOut;

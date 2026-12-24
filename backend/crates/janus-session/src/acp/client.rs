@@ -82,7 +82,6 @@ pub struct AcpConn {
 }
 
 impl AcpConn {
-    // @project-doc docs/interfaces/20261031-acp_integration.md#transport
     /// Start the runtime in `cwd`; its stderr goes to the file `stderr_log` opens (`open_log`, or
     /// one that first checks the run still has folders to write in).
     pub async fn spawn(
@@ -237,7 +236,6 @@ impl AcpConn {
     /// reply nor a sign that the model answered. Anything else that comes first goes back, behind
     /// whatever arrived meanwhile: `pi-acp` sends the banner before anything else, so that does
     /// not happen with it.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     pub(crate) async fn skip_startup_banner(&self, rx: &mut mpsc::UnboundedReceiver<Incoming>, session: &Value) {
         let Some(banner) = session["_meta"]["piAcp"]["startupInfo"].as_str().filter(|t| !t.is_empty()) else {
             return;
@@ -262,7 +260,6 @@ impl AcpConn {
     /// Ask how the account's quota stands, now that a session is open: Claude Code can tell only
     /// through one. It reports what changes by itself from then on. Nobody waits for the answer, and
     /// one that does not come changes nothing.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#quota_status
     pub(crate) fn read_quota(&self) {
         let Some(quota) = self.quota.clone() else { return };
         let answer = self.send_request("quota/status", json!({}), Some(QUOTA_TIMEOUT));

@@ -80,17 +80,17 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
    - 指向 Agent 自己目录的：`HOME`、`XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_STATE_HOME`、`XDG_CACHE_HOME`、`TMPDIR`。
    - `JANUS_AGENT_ID`。
    - 隔离的 `HOME` 里，用户目录的每一项都链接到原位置，只有「不带给 Agent 的路径」不放进去，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
-2. **这种 Agent 的默认值**（`Profile::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
+2. **这种 Agent 的默认值**（`Profile::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#kinds_differ)），Codex 没有。
 3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各种 Agent 的配置目录变量、`CLAUDE_SECURESTORAGE_CONFIG_DIR` 和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
 4. **这种 Agent 的变量**：
 
 | Agent 类型 | 变量 |
 | --- | --- |
 | Codex | `CODEX_HOME`；在 Agent 上填了命令路径（`commandPath`）时 `CODEX_PATH`；自定义 API 时 `OPENAI_API_KEY`，填写 Base URL 时还有 `CODEX_CONFIG`、`MODEL_PROVIDER` |
-| Pi | `PI_CODING_AGENT_DIR`；`PI_ACP_PI_COMMAND`（Janus 的启动器）、`JANUS_NODE` 和这个会话的 `JANUS_PI_LAUNCH`，见 [Pi 的启动](20261031-acp_integration.md#pi_launch)。「自定义 API」的接口格式、地址、Key 和默认模型在 `JANUS_PI_PROVIDER` 里交给启动器，见 [Pi 的自定义 API](20261031-acp_integration.md#pi_gateway)；写在环境变量里的厂商 Key（如 `DEEPSEEK_API_KEY`）取自第 3 步 |
+| Pi | `PI_CODING_AGENT_DIR`；`PI_ACP_PI_COMMAND`（Janus 的启动器）、`JANUS_NODE` 和这个会话的 `JANUS_PI_LAUNCH`，见 [Pi 的启动](20261031-acp_integration.md#opening)。「自定义 API」的接口格式、地址、Key 和默认模型在 `JANUS_PI_PROVIDER` 里交给启动器，见 [Pi 的自定义 API](20261031-acp_integration.md#kinds_differ)；写在环境变量里的厂商 Key（如 `DEEPSEEK_API_KEY`）取自第 3 步 |
 | Claude Code | `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。在 Agent 上填了命令路径（`commandPath`）时设置 `CLAUDE_CODE_EXECUTABLE`，订阅登录时设置 `CLAUDE_CODE_OAUTH_TOKEN`。选择「自定义 API」时，服务地址、模型和凭据均取自第 3 步，可使用 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` |
-| OpenCode | `OPENCODE_CONFIG_DIR`、`OPENCODE_DISABLE_AUTOUPDATE=1`，以及这个会话的 `OPENCODE_CONFIG_CONTENT`（Skill 目录、系统层文件，以及只放行 Janus 自己的工具的 `permission` 规则），见 [OpenCode 的启动](20261031-acp_integration.md#opencode_launch)和[放行 Janus 自己的工具](20261031-acp_integration.md#opencode_own_tools)。「自定义 API」的厂商 Key（如 `DEEPSEEK_API_KEY`）取自第 3 步 |
-| Antigravity | `AGY_CLI_DISABLE_AUTO_UPDATE=1`；选 Gemini API Key 时 `GEMINI_API_KEY`。配置目录不是变量，是启动参数 `--gemini-dir`；没有选权限模式时另加 `--dangerously-skip-permissions`，见[权限参数](20261031-acp_integration.md#antigravity_permissions) |
+| OpenCode | `OPENCODE_CONFIG_DIR`、`OPENCODE_DISABLE_AUTOUPDATE=1`，以及这个会话的 `OPENCODE_CONFIG_CONTENT`（Skill 目录、系统层文件，以及只放行 Janus 自己的工具的 `permission` 规则），见 [OpenCode 的启动](20261031-acp_integration.md#opening)和[放行 Janus 自己的工具](20261031-acp_integration.md#settings)。「自定义 API」的厂商 Key（如 `DEEPSEEK_API_KEY`）取自第 3 步 |
+| Antigravity | `AGY_CLI_DISABLE_AUTO_UPDATE=1`；选 Gemini API Key 时 `GEMINI_API_KEY`。配置目录不是变量，是启动参数 `--gemini-dir`；没有选权限模式时另加 `--dangerously-skip-permissions`，见[权限参数](20261031-acp_integration.md#settings) |
 | Grok | `GROK_HOME`、`GROK_DISABLE_AUTOUPDATER=1`、`GROK_FOLDER_TRUST=0`；选 xAI API Key 时 `XAI_API_KEY`，见 [Grok 的启动方式](../operations/20261213-security_sources.md#grok)。复制本机配置时自定义模型的 Key 在隔离目录的 `config.toml` 里，`env_key` 引用的变量取自第 3 步 |
 
 <a id="adapter_paths"></a>

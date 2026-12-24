@@ -1,5 +1,5 @@
 //! One prompt turn in an ACP session: streaming its updates into events. What the person does to
-//! the turn is in `steer`, the agent's requests in `agent_requests`, the files it edited in `edits`.
+//! the turn is in `steering`, the agent's requests in `requests`, the files it edited in `edits`.
 
 use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
@@ -520,7 +520,6 @@ impl Sessions {
         self.emit(h, e);
     }
 
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub fn on_update<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -662,7 +661,6 @@ impl Sessions {
 
     /// The agent tries a failed model request again: on record once per try. No sign of work: it got no
     /// answer from its model, so a session that does nothing else for long is stalled.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#retrying
     fn retrying<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -743,7 +741,7 @@ impl Sessions {
         }
     }
 
-    /// Record the commands a session offers (`acp_view::commands`) when they changed since it last
+    /// Record the commands a session offers (`acp::updates::commands`) when they changed since it last
     /// said. They come when the agent likes: in a turn, between turns (a skill it found), and right
     /// after a `session/load`, so the session's other readers call this too.
     pub(crate) fn record_commands<H: Holder + ?Sized>(&self, h: &H, u: &Value, ctx: &Ctx<'_>) {
@@ -838,7 +836,7 @@ impl Sessions {
     }
 
     /// A message's ACP prompt: its text, the images pasted with it, and the working-directory files it
-    /// mentions as `@path` (`acp_view::resource_links`).
+    /// mentions as `@path` (`acp::updates::resource_links`).
     pub fn prompt_blocks<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, text: &str) -> Vec<Value> {
         let mut blocks = janus_model::attachments::prompt_blocks(&self.k.cfg.layout, text, takes_images(conn));
         blocks.extend(crate::acp::updates::resource_links(text, &h.hub().workdir));

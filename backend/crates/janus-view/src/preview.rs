@@ -64,7 +64,8 @@ impl Preview {
 type Session = (String, Option<String>);
 
 /// Every session's preview of one run, and what the records already cover; running calls are
-/// worded in `lang`, paths relative to the run's directory `workdir`.
+/// worded in `lang`, paths relative to the run's directory `workdir`. Events and frames come by two
+/// broadcasts in no fixed order, so which is newer is told by `seq`, never by which came first.
 // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 #[derive(Default)]
 pub struct Previews {

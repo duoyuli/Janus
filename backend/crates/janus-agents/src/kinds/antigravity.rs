@@ -108,7 +108,6 @@ pub(super) static PROFILE: Profile = Profile {
     // Tried on agy 1.6.3: a process started with this argument asks for nothing in any of its sessions, new or
     // loaded, whatever mode they are in or are switched to, so it is a mode of its own and only of the sessions
     // that have it. Without it, a session that ran with it asks again.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#antigravity_permissions
     opening_modes: &[OpeningMode {
         value: "skip-permissions",
         name: "Skip permissions",
@@ -178,7 +177,8 @@ impl Driver for Antigravity {
         share_sign_in(home, mac_signed_in)?;
         name_provider(agent, config)
     }
-    /// `system` is appended to its own system prompt.
+    /// `system` is appended to its own system prompt. It reads only this key, not the top-level
+    /// `systemPrompt` Claude Code takes.
     fn open_meta(&self, meta: &mut Value, system: Option<&str>) {
         if let Some(text) = system {
             meta["antigravity"]["systemPrompt"] = json!({ "append": text });

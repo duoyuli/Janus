@@ -1,4 +1,4 @@
-//! A Codex agent's sessions operate this Mac (docs/interfaces/20261031-acp_integration.md#computer_use):
+//! A Codex agent's sessions operate this Mac:
 //! OpenAI's program is a server of each session of a run, a chat and a Loop, given when the session
 //! opens; other agents, a Codex agent without a copy yet and a consolidation go without. The
 //! program and Codex are stand-ins: nothing here is started.

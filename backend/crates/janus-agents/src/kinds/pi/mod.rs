@@ -17,7 +17,6 @@ struct Pi;
 
 /// `pi-acp` starts `pi` with fixed arguments; Janus's launcher (`janus-pi`, run in its place)
 /// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
-// @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
 const PI: Fixed = Fixed {
     package: "pi-acp",
     version: "0.0.35-pi1.7.0-j2",
@@ -151,7 +150,6 @@ fn record_line(v: &Value) -> RecordLine<'_> {
 impl Driver for Pi {
     /// A custom API reaches Janus's launcher, which takes it out of the environment and hands it
     /// to Janus's extension: that asks the endpoint for its models.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_gateway
     fn sign_in_env(&self, agent: &Agent, secret: &dyn Fn(&str) -> String) -> Vec<(&'static str, String)> {
         if agent.auth != AuthMethod::Apikey {
             return vec![];

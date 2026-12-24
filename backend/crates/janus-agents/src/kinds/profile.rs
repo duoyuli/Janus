@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 /// Everything Janus knows about a kind of agent that is not code of its own; the code is its
 /// `driver`. Optional behaviors are fields too: whether a kind has one is itself a fact Janus reads
 /// (a kind that takes its opening at launch, one whose records the steward reads).
+// @project-doc docs/interfaces/20261031-acp_integration.md#kinds_differ
 pub struct Profile {
     // ---- Who it is
     /// Its entry in the "Add Agent" dialog: name, look, and ways to sign in.
@@ -47,7 +48,6 @@ pub struct Profile {
     /// none for a kind that always runs the version installed with its runtime.
     pub command_var: Option<&'static str>,
     /// Defaults the agent's own variables can replace or unset (`KEY=`).
-    // @project-doc docs/interfaces/20261031-acp_integration.md#request_timeout
     pub default_env: &'static [(&'static str, &'static str)],
     /// Variables every session of it gets, whatever its sign-in: settings Janus relies on (its own
     /// updater off, background work kept in the turn).
@@ -79,17 +79,14 @@ pub struct Profile {
     pub lists_modes: bool,
     /// The permission modes a session takes only as it opens: all of them for a kind that lists none over
     /// ACP, beside the listed ones for one that does (`lists_modes`); empty for a kind without any.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_meta
     pub opening_modes: &'static [OpeningMode],
     /// Its `/goal`, which a lead drives a goal with; a kind without one, or whose lead Janus could
     /// not follow, collaborates, chats and watches, and never leads.
     pub goal: Option<Goal>,
     /// Its plan, for one that writes it with a tool of its own rather than ACP's `plan` update.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub plan_call: Option<PlanCall>,
     /// What an update says of a model request the agent is trying again by itself, for one that reports
     /// it.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#retrying
     pub retrying: Option<fn(&Value) -> Option<Retrying>>,
     /// What a `session/prompt` response says of its turn's usage, for one that says it apart from ACP's
     /// `usage`: the data of a `session.usage` event.
@@ -97,7 +94,6 @@ pub struct Profile {
     pub turn_usage: Option<fn(&Value) -> Option<Value>>,
     /// Whether all an agent said in a turn is its notice that the account has to be verified first, for
     /// one that ends such a turn as if it had answered.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#account_notice
     pub account_notice: Option<fn(&str) -> bool>,
     /// How Janus's instructions reach its system layer.
     pub instructions: InstructionChannel,
@@ -105,28 +101,23 @@ pub struct Profile {
     /// its process starts rather than in `session/new`: the variable it goes in and its value,
     /// from the session's `_meta` and MCP servers. An opening that has to point at a file writes it
     /// in the agent's temp folder.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     pub launch_opening: Option<LaunchOpening>,
     /// What its sessions list Janus's own server as, by the record they are of; `None` where that is
     /// `janus`. For a kind that asks before a tool by one name made of its server's and its own: another
     /// server's tool could come to the same name as one of Janus's (`janus_ask` and `user`, `janus` and
     /// `ask_user`), so the server gets a name no other can begin with.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_own_tools
     pub own_server: Option<fn(&str) -> String>,
     /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config, so
     /// Janus records the trust in the agent's isolated config first.
     pub trusts_workspaces: bool,
     /// `session/load` takes a session on in another folder than the one it ran in. Off for one
     /// that refuses, stays in the old folder (Pi) or was not tried.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#load_elsewhere
     pub loads_elsewhere: bool,
     /// `session/load` answers with the session's options, so the loaded session can be switched to
     /// another model or effort (`configure_session`). Off for one that was not tried.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
     pub loads_with_options: bool,
     /// A loaded session is told of the skills it is given now: one added, changed or taken out since
     /// it ran. Off for one that takes them when it is made (Codex), or was not tried.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#load_library
     pub loads_new_skills: bool,
     /// A loaded session is told of the library's servers it is given now. Off for one that keeps what
     /// it was told of the router (Claude Code), or was not tried.
@@ -141,7 +132,6 @@ pub struct Profile {
     /// For a kind whose runtime reports how much of its account's quota is used and when it resets
     /// (`quota/status`): the pool the account's own windows are in, the others being of single
     /// models. None for a kind whose runtime does not.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#quota_status
     pub plan_pool: Option<&'static str>,
 
     // ---- Its bundle of skills
@@ -165,7 +155,6 @@ janus_base::wire_enum! {
     /// context and the person's standing rules. They hold for the whole session and outrank the
     /// task text, so they go in the system layer wherever the agent offers one (`session.prompt`,
     /// `data.via`).
-    // @project-doc docs/interfaces/20261031-acp_integration.md#standing_instructions
     pub enum InstructionChannel {
         /// The system prompt, through the session's `_meta` (Claude Code's
         /// `systemPrompt.append`) or the opening at launch (Pi's launcher).
@@ -294,7 +283,7 @@ pub enum ApiCheck {
 }
 
 /// How a kind's `/goal` behaves in ACP.
-// @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
+// @project-doc docs/interfaces/20261031-acp_integration.md#turns
 pub struct Goal {
     /// Where its state is reported.
     pub report: GoalReport,

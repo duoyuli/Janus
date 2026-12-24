@@ -84,7 +84,6 @@ pub(super) static PROFILE: Profile = Profile {
         // Janus reads a returned turn as the agent's answer. A command or subagent Claude Code
         // sends to the background would end the turn before the work is done. Monitor still works
         // with this set: a lead waits for its board with it (`NativeWait::Monitor`).
-        // @project-doc docs/interfaces/20261031-acp_integration.md#background_tasks
         ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
         // Its own memory would be kept per working directory, and every run and chat has its
         // own: what a run learns goes to the project memory instead.

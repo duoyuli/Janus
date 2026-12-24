@@ -26,7 +26,6 @@ pub fn ended(call: &Value) -> Option<CallEnd> {
 }
 
 /// The record of call `id` that ended as `status`; `ms` is how long it ran, when Janus saw it start.
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 pub fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i64>) -> Value {
     let title = call["title"].as_str().unwrap_or("工具调用");
     let input = summarize_input(&call["rawInput"], title);
@@ -211,7 +210,7 @@ pub(crate) fn mcp(call: &Value) -> Option<Value> {
 /// only lists the library. They are how a session reports back, so an agent that asks before
 /// calling one is answered at once, as Claude Code is told up front (`mcp__janus`). A library tool,
 /// reached by `call_tool` or `run_code`, still asks as the agent's mode says.
-// @project-doc docs/interfaces/20261031-acp_integration.md#user_request_replies
+// @project-doc docs/interfaces/20261031-acp_integration.md#settings
 pub fn janus_own(call: &Value) -> bool {
     mcp(call).is_some_and(|m| match (m["server"].as_str(), m["tool"].as_str()) {
         (Some("janus"), _) => m.get("via").is_none(),
@@ -225,7 +224,6 @@ pub fn janus_own(call: &Value) -> bool {
 /// lists every tool it called, its built-in ones and `fetch` included, as `<server>.<tool>`
 /// (`metadata.toolCalls`, 2.6.7). The script's text is never read for them. `own_server` is the name the
 /// session has Janus's server by (`AgentKind::own_server`).
-// @project-doc docs/interfaces/20261031-acp_integration.md#opencode_scripts
 pub fn only_janus(call: &Value, own_server: &str) -> bool {
     let called = call["rawOutput"]["metadata"]["toolCalls"].as_array();
     let own = |c: &Value| {
@@ -238,7 +236,6 @@ pub fn only_janus(call: &Value, own_server: &str) -> bool {
 
 /// A call to Codex's own `sleep` tool, as its runtime reports it: `Sleep 43200s`, with nothing but
 /// how long in its input. A command that sleeps in a shell is an `execute` call and not one.
-// @project-doc docs/interfaces/20261031-acp_integration.md#codex_sleep
 pub fn codex_sleep(call: &Value) -> bool {
     let only_how_long =
         |i: &serde_json::Map<String, Value>| i.len() == 1 && i.get("durationMs").is_some_and(Value::is_number);

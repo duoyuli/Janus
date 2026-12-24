@@ -1,7 +1,8 @@
 // Pi on a custom API: the endpoint, wire format, key and default model the agent was saved with
 // reach the launcher in JANUS_PI_PROVIDER; this asks the endpoint for its models and registers them
 // with Pi as the provider `janus`. The request comes from Pi's own process, as Codex's and Claude
-// Code's requests to their gateways do. See docs/interfaces/20261031-acp_integration.md#pi_gateway.
+// Code's requests to their gateways do. Pi by itself knows only the vendors' key variables: it reads
+// no address from the environment and asks no endpoint for its models.
 
 export const PROVIDER = "janus";
 

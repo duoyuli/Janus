@@ -17,7 +17,6 @@ const NOT_PERMITTED: &str = "Computer Use permissions are";
 impl Sessions {
     /// The server a session of `m` operates this Mac with; none for an agent that cannot or has no
     /// copy yet, and for a holder nobody follows.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#computer_use
     pub(crate) fn computer_use<H: Holder + ?Sized>(&self, h: &H, m: &Member) -> Option<Value> {
         if h.operates_mac() { self.agents.computer_use_server(&m.agent, m.kind) } else { None }
     }

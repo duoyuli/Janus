@@ -30,7 +30,7 @@ pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// agent takes them, Janus's own servers (the board), the program that operates this Mac
 /// (`computer_use`), and the system layer. A reloaded session
 /// gets the same, so it keeps its skills, servers and instructions.
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_meta
+// @project-doc docs/interfaces/20261031-acp_integration.md#opening
 pub struct Opening {
     pub mcp_servers: Vec<Value>,
     /// The name Janus's own server has among them (`AgentKind::own_server`).
@@ -52,7 +52,6 @@ impl Opening {
     /// The runtime of a session whose agent takes its opening when it starts (Pi, OpenCode,
     /// `Profile::opens_at_launch`) starts with it in its environment; any other runtime as it is.
     /// What the opening points at is written in the agent's temp folder (its `TMPDIR`).
-    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     pub fn at_launch(
         &self,
         kind: AgentKind,
@@ -257,7 +256,7 @@ pub async fn new_session(
 
 impl Sessions {
     /// The opening of a member's session. `http` says whether its agent reaches HTTP MCP servers
-    /// (`AgentKind::takes_http_mcp`); `system` is the system layer: Janus's instructions for this
+    /// (`Profile::takes_http_mcp`); `system` is the system layer: Janus's instructions for this
     /// session, then the person's standing rules. Claude Code takes it in
     /// `_meta.systemPrompt.append`, Pi from Janus's launcher (`Opening::at_launch`); Codex has it
     /// in its process environment already (`member_spec`).
@@ -308,7 +307,7 @@ pub(crate) fn session_values(m: &Member) -> Value {
 
 /// Apply the employee's model, effort and session controls (permission mode and whatever else its
 /// agent declares). Returns what was applied, so the attempt records the exact settings it ran with.
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_setup
+// @project-doc docs/interfaces/20261031-acp_integration.md#settings
 pub async fn configure_session(conn: &AcpConn, session: &Value, m: &Member) -> Result<Value> {
     let sid = session["sessionId"].as_str().unwrap_or_default();
     // What the agent lists, and the same with the mode the session keeps as it opened.

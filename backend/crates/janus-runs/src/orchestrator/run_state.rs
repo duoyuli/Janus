@@ -1001,7 +1001,8 @@ impl Holder for Run {
     /// The lead asleep hears from its board yet: the person owes it an answer (`ask_user`), a
     /// finish is on its way to it, or a subtask goes on that does not wait for its own answer.
     /// Nothing does when a push already went to it since its last call ended and it sleeps on:
-    /// its agent turned the message down, or lost it.
+    /// its agent turned the message down, or lost it. (Codex's `sleep` also returns at once on a
+    /// message that came before it and was not read.)
     fn wakes_sleeper(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         if st.lead.called_at > 0 && st.lead.cursor > st.lead.called_at {

@@ -42,7 +42,7 @@
 | `antigravity` | `antigravity` | 共用这台 Mac 上 `agy` 登录的 Google 账号（并复制 `~/.gemini` 里的默认模型）、Google 账号登录（登录的也是这一份）、Gemini API Key | 启动参数 `--gemini-dir`（`agy` 没有对应的环境变量） |
 | `grok` | `grok` | 复制本机配置（`~/.grok` 的模型设置，包括自定义模型的地址和 Key，以及 `grok login` 的登录）、Grok 账号登录、xAI API Key | `GROK_HOME` |
 
-只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261223-agent_runtimes.md#kinds)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261223-agent_runtimes.md#own_programs)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261223-agent_runtimes.md#own_programs)。OpenCode 和 Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Antigravity 的 Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261223-agent_runtimes.md#pi)。
+只有这六种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261223-agent_runtimes.md#kinds)。OpenCode 和 Antigravity 的取舍见 [ADR：加入 OpenCode 和 Antigravity](../decisions/20261223-agent_runtimes.md#own_programs)，Grok 的见 [ADR：重新加入 Grok](../decisions/20261223-agent_runtimes.md#own_programs)。OpenCode 和 Antigravity 不能担任负责人，Agent 编辑器顶部写着这一点；Antigravity 的 Google 登录共用的是钥匙串里的凭据，Janus 不读也不复制它。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#opening)，取舍见 [ADR：加入 Pi](../decisions/20261223-agent_runtimes.md#pi)。
 
 规则：
 
@@ -52,7 +52,7 @@
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
 - Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的命令路径（`Profile::command_var` 为空），见[锁定版本的运行组件](../architecture/20261031-runtimes.md#catalog)。OpenCode、Antigravity 和 Grok 的运行组件就是它们自己的程序，同样不能另指命令路径。
 - 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧 Agent 中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
-- Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261223-agent_runtimes.md#pi)。
+- Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../../backend/crates/janus-assets/pi/janus-pi-gateway.mjs)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261223-agent_runtimes.md#pi)。
 
 <a id="lead_capable"></a>
 ### 能担任负责人的 Agent
@@ -77,9 +77,9 @@
 Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20261031-security.md)），它看到的变量按以下顺序叠加，同名时后面的覆盖前面的：
 
 1. 沙箱变量：`HOME` 和 XDG 目录指向 `~/.janus/data/agents/<id>/home`，`TMPDIR` 指向 `~/.janus/tmp/agents/<id>`。
-2. 这种 Agent 的默认值：Claude Code 的 `API_TIMEOUT_MS=120000`，原因见[模型请求的超时](../interfaces/20261031-acp_integration.md#request_timeout)。
+2. 这种 Agent 的默认值：Claude Code 的 `API_TIMEOUT_MS=120000`，原因见[模型请求的超时](../../backend/crates/janus-agents/src/kinds/claude.rs)。
 3. 用户在 Agent 上填写的环境变量，以及「复制本机配置」带来的变量。值为空（`KEY=`）表示去掉这个变量，第 2 步的默认值也可以这样改写或去掉。沙箱变量和每一种 Agent 的隔离目录变量（`CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`，取自 `Profile::config_dir`）以及 `CLAUDE_SECURESTORAGE_CONFIG_DIR` 不能在这里改写，填了也不带进任何 Agent 的进程。
-4. 隔离目录变量（这种 Agent 自己的，如 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`；Antigravity 改为在启动参数后加 `--gemini-dir <隔离目录>`）、命令路径（Agent 的 `commandPath`）、所选登录方式的凭据（如 Claude 订阅的 `CLAUDE_CODE_OAUTH_TOKEN`、Antigravity 的 `GEMINI_API_KEY`、Grok 的 `XAI_API_KEY`）和关掉 Agent 自动更新的变量（OpenCode 的 `OPENCODE_DISABLE_AUTOUPDATE=1`、Antigravity 的 `AGY_CLI_DISABLE_AUTO_UPDATE=1`、Grok 的 `GROK_DISABLE_AUTOUPDATER=1`，版本由 Janus 管理）。Grok 另有 `GROK_FOLDER_TRUST=0`，见 [Grok 的启动方式](../operations/20261213-security_sources.md#grok)。Claude 的「自定义 API」使用第 3 步填写的变量。Claude Code 还有两项默认值 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 和 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`，原因见 [Claude Code 会话的环境默认值](../interfaces/20261031-acp_integration.md#background_tasks)。
+4. 隔离目录变量（这种 Agent 自己的，如 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR`、`OPENCODE_CONFIG_DIR`、`GROK_HOME`；Antigravity 改为在启动参数后加 `--gemini-dir <隔离目录>`）、命令路径（Agent 的 `commandPath`）、所选登录方式的凭据（如 Claude 订阅的 `CLAUDE_CODE_OAUTH_TOKEN`、Antigravity 的 `GEMINI_API_KEY`、Grok 的 `XAI_API_KEY`）和关掉 Agent 自动更新的变量（OpenCode 的 `OPENCODE_DISABLE_AUTOUPDATE=1`、Antigravity 的 `AGY_CLI_DISABLE_AUTO_UPDATE=1`、Grok 的 `GROK_DISABLE_AUTOUPDATER=1`，版本由 Janus 管理）。Grok 另有 `GROK_FOLDER_TRUST=0`，见 [Grok 的启动方式](../operations/20261213-security_sources.md#grok)。Claude 的「自定义 API」使用第 3 步填写的变量。Claude Code 还有两项默认值 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 和 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`，原因见 [Claude Code 会话的环境默认值](../../backend/crates/janus-agents/src/kinds/claude.rs)。
 
 <a id="agent_check"></a>
 ## 配置检查
@@ -138,13 +138,13 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 
 模式还要在 Agent 启动时给一次（`Profile::mode_settings`，`member_spec` 合并进运行组件进程的 `CODEX_CONFIG`）：Codex 的运行组件只把会话模式带进它自己发出的每一轮提示，`/goal` 和 Codex 接着推进目标的各轮用的是线程自己的审批和沙箱设置，这些设置在线程创建时取自配置，没有时是「需要时询问」加「只能写工作目录」的沙箱。所以负责人显示 Full access，`/goal` 里却会弹审批、访问钥匙串和工作目录外的文件失败。Janus 按成员的模式把线程的设置一起给上：Read-only 是 `on-request` 加 `read-only`，Workspace access 是 `on-request` 加 `workspace-write`，Auto review 再加 `approvals_reviewer = auto_review`，Full access 是 `never` 加 `danger-full-access`；Janus 不认识的模式（例如 Codex 的权限配置文件）不给，由 Agent 自己的配置决定。会话中途切换模式时，之后的普通提示照新模式，已经在跑的目标仍按启动时的设置，要整个目标换模式就在下一个会话生效。Claude Code 的运行组件把模式设在整个会话上（`setPermissionMode`），`/goal` 也照它执行，不需要这一步。
 
-Antigravity 的 Skip permissions 是启动参数（见[权限参数](../interfaces/20261031-acp_integration.md#antigravity_permissions)），带了它，会话里选什么模式都不再询问。所以：
+Antigravity 的 Skip permissions 是启动参数（见[权限参数](../interfaces/20261031-acp_integration.md#settings)），带了它，会话里选什么模式都不再询问。所以：
 
 - 只有成员快照里明写 `skip-permissions` 时才带；选了 Default、Accept edits 或 Auto 的不带，快照里没有模式的也不带。恢复会话和值班再次开工按同一份快照决定，会询问的不会变成不询问。
 - 跳过批准的会话不提供权限切换，服务端也拒绝；会询问的会话只能在 `agy` 自己的模式之间切换，中途的切换只管到这个进程结束，恢复时回到快照里的模式。改数字员工的权限从新开的会话起生效，值班从下次开工起生效。
 - 选过的模式 `agy` 现在不提供时，用 `agy` 当前的模式，不落回默认；保存数字员工的其他设置时留着这个选择（`member_session`、`saved_session`）。
 
-Grok 的权限只在打开会话时给（`_meta`，见[ACP 集成](../interfaces/20261031-acp_integration.md#session_meta)）：改了数字员工的权限，从新开的会话起生效，已经打开的不变，编辑器在权限下面写明；会话里不提供切换，开始页在对话开始前可以选。Grok 还会读隔离 HOME 里 `~/.claude/settings.json` 的 `permissions.defaultMode`。`~/.claude` 默认不带给 Agent，这时 Ask 确实会问；用户把它移出「不带给 Agent 的路径」、而 `defaultMode` 是 `auto` 时，Ask 的会话实际按 Auto-review 运行，同一条命令不再问；是 `bypassPermissions` 时照样问（2026-12-23 用 Grok 1.0.116 在 Janus 启动的环境里试过）。
+Grok 的权限只在打开会话时给（`_meta`，见[ACP 集成](../interfaces/20261031-acp_integration.md#opening)）：改了数字员工的权限，从新开的会话起生效，已经打开的不变，编辑器在权限下面写明；会话里不提供切换，开始页在对话开始前可以选。Grok 还会读隔离 HOME 里 `~/.claude/settings.json` 的 `permissions.defaultMode`。`~/.claude` 默认不带给 Agent，这时 Ask 确实会问；用户把它移出「不带给 Agent 的路径」、而 `defaultMode` 是 `auto` 时，Ask 的会话实际按 Auto-review 运行，同一条命令不再问；是 `bypassPermissions` 时照样问（2026-12-23 用 Grok 1.0.116 在 Janus 启动的环境里试过）。
 
 <a id="effort_by_model"></a>
 ### 各模型的推理强度
@@ -174,7 +174,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 | `agent` | 绑定的 Agent ID |
 | `model`、`effort` | 模型和推理强度；留空表示使用 Agent 默认值 |
 | `session` | 选定的会话控制项值，`{控制项 id: 值}`；没有选择的控制项用它的默认值，见[会话控制项与权限模式](#permission_modes) |
-| `prompt` | 数字员工的指令，作为用户的长期要求注入：Claude Code 和 Pi 是系统提示，Codex 是开发者指令，见 [ACP 集成](../interfaces/20261031-acp_integration.md#standing_instructions) |
+| `prompt` | 数字员工的指令，作为用户的长期要求注入：Claude Code 和 Pi 是系统提示，Codex 是开发者指令，见 [ACP 集成](../interfaces/20261031-acp_integration.md#system_layer) |
 | `lead` | 是否可以担任负责人 |
 | `proposeEmployees` | 是否可以在对话里提议数字员工：打开时，和它的[对话](20261120-chats.md#proposed_employees)有 `list_employees`、`propose_employees` 和 `propose_tidy` 工具，能提议新的人、提议修改已有的人，也能建议[整理名单](#tidy)。只由用户在编辑器里打开，对话提议的人不带它；默认数字员工里只有招聘顾问打开（数据版本 27） |
 | `seed` | 只有默认数字员工有：来自哪个默认数字员工（`id`），以及用户最后拿到的默认职责和指令的哈希（`duty`、`prompt`，SHA-256 前 16 位）。由 Janus 维护，保存数字员工时沿用已存的值，编辑器传来的不生效 |

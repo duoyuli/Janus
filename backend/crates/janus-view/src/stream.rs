@@ -31,7 +31,6 @@ pub(crate) struct After {
 /// redraw. A frame missed is not worth a reload, so they never ask for one. A backlog that cannot
 /// be read is an error, not an empty one: the stream would go on from the newest event and the
 /// client would never see the ones in between.
-// @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
 pub(crate) async fn record(
     State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,

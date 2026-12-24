@@ -16,7 +16,8 @@ use serde_json::json;
 impl Sessions {
     /// Put a message into the turn that is already running, through the agreed
     /// `_session/steering` extension. `promptRequired` keeps an idle session's input here, so the
-    /// normal prompt flow still owns the next turn.
+    /// normal prompt flow still owns the next turn. `injected` is not yet read: Codex reads it at once,
+    /// Claude Code when the tool call under way returns.
     pub(crate) async fn steer_into_turn<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -154,7 +155,7 @@ impl Sessions {
     }
 
     /// Apply one session command while a turn is running.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#steering
+    // @project-doc docs/interfaces/20261031-acp_integration.md#turns
     pub(crate) async fn steer_turn<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -227,7 +228,6 @@ impl Sessions {
 
     /// Switch one of the session's controls while it is open: an ACP session mode, or a config
     /// option (the model, the effort, a permission mode). The agent's answer is the new state.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_controls
     pub async fn apply_control<H: Holder + ?Sized>(
         &self,
         h: &H,

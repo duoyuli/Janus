@@ -320,7 +320,6 @@ impl Agents {
     ///
     /// The program calls being started this way its old one, and OpenAI's newer plugin goes another
     /// way: when it stops starting, look there first.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#computer_use
     pub fn computer_use_server(&self, id: &str, kind: AgentKind) -> Option<Value> {
         let cli = kind.profile().computer_use.filter(|_| supported())?;
         let client = self.computer_use_home(id).join(APP).join(CLIENT);

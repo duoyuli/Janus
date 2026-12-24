@@ -150,7 +150,8 @@ pub struct Conversation {
 #[derive(Clone, Copy)]
 pub enum SystemPart {
     /// How to work with Janus and the other members: the lead's collaboration text, a collaborator's rules. A goal's,
-    /// a Loop's and a consolidation's sessions get it; a chat has the digital employee's instructions alone.
+    /// a Loop's and a consolidation's sessions get it; a chat in a project gets the project's shared information and
+    /// memory here, and one outside a project nothing.
     Collaboration,
     /// A chat reopened: its recent exchanges, so the new session knows the conversation.
     History,
@@ -186,7 +187,7 @@ pub async fn main_session_ready(
     Ok((sid, applied, controls))
 }
 
-/// Whether a session's options (`acp_view::controls`) name anything; a loaded session may return none.
+/// Whether a session's options (`acp::updates::controls`) name anything; a loaded session may return none.
 pub fn has_controls(controls: &Value) -> bool {
     controls["model"].is_object()
         || controls["mode"].is_object()
@@ -224,7 +225,7 @@ pub fn previous_system<'a>(events: &[Event], sid: Option<&'a str>, standing: &st
 /// it (`session.prompt` events with a `via`). Loading the session with exactly this layer changes
 /// nothing in it: the runtime re-sends instructions only when the layer differs (codex-acp treats
 /// a different one as a system prompt change). A session recorded twice keeps its last layer.
-// @project-doc docs/interfaces/20261031-acp_integration.md#standing_instructions
+// @project-doc docs/interfaces/20261031-acp_integration.md#system_layer
 pub(crate) fn recorded_system(events: &[Event], sid: &str) -> Option<String> {
     let mut parts: Vec<(Option<PromptChannel>, &str)> = vec![];
     for d in events.iter().rev().filter(|e| e.kind() == EventKind::SessionPrompt).filter_map(|e| e.data.as_ref()) {
@@ -295,9 +296,9 @@ pub fn member_spec(
     // Janus starts a process per session, so what it starts with is of this session alone.
     let args = profile.opening_mode(&member.session).map_or(&[][..], |mode| mode.args);
     spec.args.extend(args.iter().map(|a| a.to_string()));
-    // @project-doc docs/interfaces/20261031-acp_integration.md#background_tasks
     if let Some(wait) = profile.goal.as_ref().map(|g| &g.board_wait).filter(|_| lead) {
         settings.extend(wait.config.iter().map(|(k, v)| (*k, json!(v))));
+        // Over what the agent was given for them: a shorter limit would cut a `wait` off.
         for (k, v) in wait.env {
             spec.env.retain(|(key, _)| key != k);
             spec.env.push((k.to_string(), v.to_string()));

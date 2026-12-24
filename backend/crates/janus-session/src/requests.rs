@@ -22,7 +22,6 @@ impl Sessions {
     /// agent may do without asking is its permission mode, chosen on the employee; whatever it does
     /// ask lands here. While waiting, the session stays responsive: an interrupt or finish
     /// withdraws the request, an abort ends the attempt, and messages queue for the end of the turn.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#user_request_replies
     pub(crate) async fn user_request<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -159,12 +158,13 @@ pub(crate) struct AgentRequest<'a> {
     pub params: &'a Value,
 }
 
-/// The reply to an agent request Janus cannot put in front of anyone: a session that is closing,
-/// or an agent check.
+/// Whether an agent's request is for the person: an approval or a form.
 pub fn is_user_request(method: &str) -> bool {
     matches!(method, "session/request_permission" | "elicitation/create")
 }
 
+/// The reply to an agent request Janus cannot put in front of anyone: a session that is closing,
+/// or an agent check.
 pub fn cancelled_reply(method: &str) -> Value {
     match method {
         "elicitation/create" => json!({ "action": "cancel" }),

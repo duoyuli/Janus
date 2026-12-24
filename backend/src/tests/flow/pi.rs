@@ -1,4 +1,4 @@
-//! Pi takes a session's opening when its process starts (docs/interfaces/20261031-acp_integration.md#pi_launch):
+//! Pi takes a session's opening when its process starts:
 //! `pi-acp` declares no HTTP MCP and ignores `session/new`'s servers and `_meta`, so Janus hands the
 //! board, the library's skills and the system layer to its launcher instead. The scripted agent
 //! behind the stand-in Pi runtime acts as `pi-acp` does (`as_pi` in testdata/fake_acp.py).

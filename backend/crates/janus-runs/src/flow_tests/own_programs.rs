@@ -1,6 +1,5 @@
 //! OpenCode, Antigravity and Grok, whose own programs serve ACP:
-//! OpenCode takes a session's skills and system layer with its launch
-//! (docs/interfaces/20261031-acp_integration.md#opencode_launch), Antigravity takes them in
+//! OpenCode takes a session's skills and system layer with its launch, Antigravity takes them in
 //! `_meta.antigravity` and its config folder as `--gemini-dir`, Grok in `_meta.rules` and
 //! `_meta.pluginDirs`, running without asking. The
 //! scripted agent behind their stand-in runtimes reads them as each does (`as_kind` in

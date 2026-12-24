@@ -1,6 +1,6 @@
 // Janus's launcher for Pi: pi-acp starts it with its own arguments (`--mode rpc …`); it adds the
 // session's opening, which Janus puts in JANUS_PI_LAUNCH, and runs the Pi installed beside it in
-// this process. See docs/interfaces/20261031-acp_integration.md#pi_launch.
+// this process.
 //
 // - `--no-approve`: Pi skips what a repository's `.pi` folder would load (extensions, settings,
 //   MCP servers, skills); context files such as AGENTS.md still load.

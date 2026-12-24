@@ -145,15 +145,15 @@ if "login" in sys.argv:
 
 # @project-doc docs/operations/20261031-testing.md#fake_acp
 DIR = os.environ["FAKE_DIR"]
-# What Janus's launcher would have handed Pi: the session's opening (docs/interfaces/20261031-acp_integration.md#pi_launch).
+# What Janus's launcher would have handed Pi: the session's opening.
 PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNCH") else None
 # Pi's custom API, as Janus's launcher would take it out of the environment.
 PI_PROVIDER = json.loads(os.environ["JANUS_PI_PROVIDER"]) if os.environ.get("JANUS_PI_PROVIDER") else None
 PI_BANNER = "pi v0.0.0-fake\n---\n\n## Context\n- AGENTS.md\n"
-# What Janus's launch handed OpenCode: its inline config (docs/interfaces/20261031-acp_integration.md#opencode_launch).
+# What Janus's launch handed OpenCode: its inline config.
 OPENCODE = json.loads(os.environ["OPENCODE_CONFIG_CONTENT"]) if os.environ.get("OPENCODE_CONFIG_CONTENT") else None
 # Started as Grok (its GROK_HOME set): its opening is `_meta.rules` and `_meta.pluginDirs`, and it reports its goal in
-# its own notification (docs/interfaces/20261031-acp_integration.md#goal_status).
+# its own notification.
 GROK = bool(os.environ.get("GROK_HOME"))
 # Started as Antigravity (its `--gemini-dir` given), and with the argument that has it ask for nothing, whatever
 # mode its sessions are in (docs/decisions/20261223-antigravity_skips_permissions.md).
