@@ -98,53 +98,54 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
     #expect(SlabControls.lift(row: 30, top: 300, seen: nil) == 0)
 }
 
-extension RealWindow {
-    /// The buttons kept in view take the clicks where they are drawn, not what scrolled under them, and
-    /// the rest of the card can still be scrolled to and clicked.
-    @Test @MainActor func aLongCardsButtonsAreClickedWhereTheyShow() async throws {
-        var (sent, under): (Int, [Int]) = (0, [])
-        let card = Yielding {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: "等你")
-                ForEach(0..<20, id: \.self) { i in
-                    Button { under.append(i) } label: { Text(verbatim: "第 \(i) 行").frame(maxWidth: .infinity, minHeight: 20, alignment: .leading).contentShape(Rectangle()) }
-                        .buttonStyle(.plain)
-                }
-                Button { sent += 1 } label: { Text(verbatim: "接着做") }.buttonStyle(.primary).slabControls()
+/// The buttons kept in view take the clicks where they are drawn, not what scrolled under them, and
+/// the rest of the card can still be scrolled to and clicked.
+@Test @MainActor func aLongCardsButtonsAreClickedWhereTheyShow() async throws {
+    var (sent, under): (Int, [Int]) = (0, [])
+    let card = Yielding {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "等你")
+            ForEach(0..<20, id: \.self) { i in
+                Button { under.append(i) } label: { Text(verbatim: "第 \(i) 行").frame(maxWidth: .infinity, minHeight: 20, alignment: .leading).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
             }
-            .slab(waits: true)
+            Button { sent += 1 } label: { Text(verbatim: "接着做") }.buttonStyle(.primary).slabControls()
         }
-        let size = CGSize(width: 400, height: 160)
-        let host = NSHostingView(rootView: card.frame(width: size.width, height: size.height))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        func settle() async { for _ in 0..<10 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(30)) } }
-        func click(_ x: CGFloat, fromTop y: CGFloat) async throws {
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-            }
-            await settle()
-        }
-        await settle()
-        try await click(40, fromTop: 131)
-        #expect(sent == 1 && under.isEmpty, "\(sent), \(under)")
-        try await click(300, fromTop: 131)
-        #expect(sent == 1 && under.isEmpty, "beside the button is still the buttons' row: \(under)")
-        try await click(40, fromTop: 50)
-        #expect(sent == 1 && under == [0], "the first line, in view over them: \(under)")
-
-        func scrollViews(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews) }
-        let scroll = try #require(scrollViews(host).first)
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: (scroll.documentView?.frame.height ?? 0) - size.height))
-        scroll.reflectScrolledClipView(scroll.contentView)
-        await settle()
-        try await click(40, fromTop: 131)
-        #expect(sent == 2, "at its end the button is in its place")
-        try await click(40, fromTop: 95)
-        #expect(under.last == 19, "the last line, over the button: \(under)")
+        .slab(waits: true)
     }
+    let size = CGSize(width: 400, height: 160)
+    let host = NSHostingView(rootView: card.frame(width: size.width, height: size.height))
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    // Clicks reach only a window on the screen. The ones below go straight to it; the pointer's must not.
+    window.ignoresMouseEvents = true
+    window.alphaValue = 0
+    window.orderFrontRegardless()
+    defer { window.close() }
+    func settle() async { for _ in 0..<10 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(30)) } }
+    func click(_ x: CGFloat, fromTop y: CGFloat) async throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        await settle()
+    }
+    await settle()
+    try await click(40, fromTop: 131)
+    #expect(sent == 1 && under.isEmpty, "\(sent), \(under)")
+    try await click(300, fromTop: 131)
+    #expect(sent == 1 && under.isEmpty, "beside the button is still the buttons' row: \(under)")
+    try await click(40, fromTop: 50)
+    #expect(sent == 1 && under == [0], "the first line, in view over them: \(under)")
+
+    func scrollViews(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews) }
+    let scroll = try #require(scrollViews(host).first)
+    scroll.contentView.scroll(to: NSPoint(x: 0, y: (scroll.documentView?.frame.height ?? 0) - size.height))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    await settle()
+    try await click(40, fromTop: 131)
+    #expect(sent == 2, "at its end the button is in its place")
+    try await click(40, fromTop: 95)
+    #expect(under.last == 19, "the last line, over the button: \(under)")
 }

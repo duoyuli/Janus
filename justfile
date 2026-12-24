@@ -95,14 +95,9 @@ e2e-browser *args:
     python3 -I backend/e2e/browser/browser.py {{args}}
 
 # 只装了命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式加载：参数由 swift-test-flags.sh 给出，CI 也用它
-# macOS 应用的测试（Swift Testing），要在屏幕上开窗口的除外（just test-mac-window）；参数交给 swift test（--skip-build 用已经构建好的测试，just e2e 这样调）
+# macOS 应用的测试（Swift Testing）；参数交给 swift test（--skip-build 用已经构建好的测试，just e2e 这样调）
 test-mac *args:
-    cd frontend/macos && swift test --skip 'JanusTests\.RealWindow/' {{args}} $(scripts/swift-test-flags.sh)
-
-# @project-doc docs/operations/20261217-macos_tests.md#mac_window_tests
-# 要在屏幕上开窗口的应用测试（会话滚动、输入框组字），在虚拟机里跑；改了会话滚动或输入框时运行
-test-mac-window:
-    python3 -I frontend/macos/e2e/window_tests.py
+    cd frontend/macos && swift test {{args}} $(scripts/swift-test-flags.sh)
 
 # 构建 dist/Janus.app（原生界面 + 内置服务和 Node.js，不打 DMG）
 app:
