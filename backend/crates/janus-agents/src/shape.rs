@@ -4,7 +4,7 @@
 //! service's `app::data_shape`).
 
 use crate::catalog::FieldType;
-use crate::kinds::{AgentKind, Joined, names};
+use crate::kinds::AgentKind;
 use janus_store::ConfigKind;
 use janus_store::shape::{SHAPES, fields, round_trip};
 use serde_json::Value;
@@ -57,18 +57,11 @@ fn plain(kind: ConfigKind, data: &Value) -> Vec<String> {
     let extra = if kind == ConfigKind::Agent { agent_fields() } else { vec![] };
     let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
     let mut problems = fields(data, shape.required, &[shape.optional, &extra].concat());
-    // A private variable is kept as its name with a null value, by the kinds whose environment
-    // holds secrets (`Profile::env_holds_secrets`).
-    let private_ok =
-        data["kind"].as_str().and_then(|b| AgentKind::of(b).ok()).is_some_and(|k| k.profile().env_holds_secrets);
+    // A private variable is kept as its name with a null value (`environment::protect_env`).
     if kind == ConfigKind::Agent
-        && !data["env"]
-            .as_object()
-            .is_some_and(|env| env.values().all(|v| v.is_string() || (private_ok && v.is_null())))
+        && !data["env"].as_object().is_some_and(|env| env.values().all(|v| v.is_string() || v.is_null()))
     {
-        let holding = AgentKind::ALL.iter().copied().filter(|k| k.profile().env_holds_secrets);
-        let holding = names(holding, janus_base::lang::Lang::Zh, Joined::And);
-        problems.push(format!("env 的值必须是字符串，{holding} 的私有变量用 null 记录变量名"));
+        problems.push("env 的值必须是字符串，私有变量用 null 记录变量名".into());
     }
     problems
 }

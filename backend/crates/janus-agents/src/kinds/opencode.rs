@@ -65,7 +65,6 @@ pub(super) static PROFILE: Profile = Profile {
     default_env: &[],
     fixed_env: &[("OPENCODE_DISABLE_AUTOUPDATE", "1")],
     api_key_var: None,
-    env_holds_secrets: true,
     account_login: None,
     copied: Copied { settings: &[(CONFIG_FILES[0], OPENCODE_KEEP), (CONFIG_FILES[1], OPENCODE_KEEP)], files: &[] },
     api_check: ApiCheck::Env,

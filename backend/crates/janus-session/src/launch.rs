@@ -31,7 +31,7 @@ impl Sessions {
         for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
             let value = v
                 .as_deref()
-                .or_else(|| private_env_value(&s, k))
+                .or_else(|| private_env_value(kind, &s, k))
                 .with_context(|| format!("请在环境变量中重新填写 {k}"))?;
             override_env(&mut env, k, value);
         }
@@ -134,6 +134,57 @@ mod tests {
         assert!(!launched().contains_key("ANTHROPIC_API_KEY"), "deleting a line removes its value");
         assert!(!saved.to_string().contains("private-value"));
         assert!(!std::fs::read_to_string(&file).unwrap().contains("new-test-key"));
+    }
+
+    /// What Codex, Grok and Antigravity are given in variables is kept as Claude Code's is: the
+    /// agent has the names, its process and its editor the values. `ANTHROPIC_API_KEY` is a variable
+    /// like any other there, beside the custom API's key.
+    #[test]
+    fn a_key_in_any_agents_environment_is_kept_with_its_secrets() {
+        let dir = janus_base::testkit::scratch::dir("a_key_in_any_agents_environment_is_kept_with_its_secrets");
+        let sessions = crate::testkit::sessions(&dir);
+        for kind in [AgentKind::Codex, AgentKind::Grok, AgentKind::Antigravity] {
+            let id = kind.as_str();
+            let mut body = json!({ "newId": id, "kind": id, "auth": "apikey", "apiKey": "sk-of-its-own",
+                "envText": "GW_KEY=gateway-secret\nANTHROPIC_API_KEY=another-secret\nRUST_LOG=info\n\
+                            OPENAI_BASE_URL=https://me:pass@gw.example.com/v1" });
+            sessions.agents.save_agent(&input(body.clone())).unwrap();
+            let secret = ["gateway-secret", "another-secret", "me:pass", "sk-of-its-own"];
+            let hidden = |what: &str| {
+                for value in [json!(sessions.agents.agent(id).unwrap()), json!(sessions.agents.agents().unwrap())] {
+                    assert!(!secret.iter().any(|s| value.to_string().contains(s)), "{id}, {what}: {value}");
+                }
+            };
+            hidden("as first saved");
+            assert_eq!(sessions.agents.agent(id).unwrap().env["RUST_LOG"].as_deref(), Some("info"));
+            let launched = || sessions.spec_for(id).unwrap().env.into_iter().collect::<HashMap<_, _>>();
+            let own = kind.profile().api_key_var.unwrap();
+            let env = launched();
+            let of = |k: &str| env[k].as_str();
+            assert_eq!((of("GW_KEY"), of("ANTHROPIC_API_KEY")), ("gateway-secret", "another-secret"), "{id}");
+            assert_eq!(of(own), "sk-of-its-own", "{id}: neither took the other's place");
+            assert_eq!(sessions.agents.agent_env(id).unwrap()["env"]["GW_KEY"], "gateway-secret");
+            assert_eq!(sessions.agents.redact(id, "GW gateway-secret"), "GW <secret>");
+
+            // Saved again by its names alone, and then signed in another way: the values stay.
+            body["id"] = json!(id);
+            body["apiKey"] = json!("");
+            body["envText"] = json!("GW_KEY\nANTHROPIC_API_KEY\nRUST_LOG=info");
+            sessions.agents.save_agent(&input(body.clone())).unwrap();
+            assert_eq!((launched()["GW_KEY"].as_str(), launched()[own].as_str()), ("gateway-secret", "sk-of-its-own"));
+            let account = kind.profile().account_login.as_ref().unwrap().auth;
+            body["auth"] = json!(account);
+            sessions.agents.save_agent(&input(body.clone())).unwrap();
+            hidden("signed in with an account");
+            let env = launched();
+            assert_eq!(env["GW_KEY"], "gateway-secret");
+            assert!(!env.values().any(|v| v == "sk-of-its-own"), "{id}: the custom API's key went with it");
+            // A line taken out takes its value along.
+            body["envText"] = json!("GW_KEY");
+            sessions.agents.save_agent(&input(body.clone())).unwrap();
+            let kept = std::fs::read_to_string(sessions.k.cfg.layout.agent_secrets(id)).unwrap();
+            assert!(kept.contains("gateway-secret") && !kept.contains("another-secret"), "{kept}");
+        }
     }
 
     #[test]

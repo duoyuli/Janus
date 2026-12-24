@@ -368,3 +368,106 @@ fn sign_ins_that_do_not_say_why_and_their_logs_go() {
     assert_eq!(config(&conn, "agent", "said")["login"]["error"], "x");
     assert_eq!(config(&conn, "agent", "done")["login"]["state"], "done");
 }
+
+/// Version 152: a key written in the environment of Codex, Grok or Antigravity is in the agent's
+/// secrets file and, apart from the backup, no longer in any file of the database; the ordinary
+/// settings stay, and so does what the secrets had. Claude Code's agents are as they were.
+#[test]
+fn keys_leave_every_agents_environment() {
+    let path = temp_path("env-keys");
+    drop(open_db(&path).unwrap());
+    let layout = Layout::new(home_of(&path));
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 151);
+    let put = |id: &str, kind: &str, env: Value| {
+        let a = json!({ "id": id, "kind": kind, "env": env }).to_string();
+        conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)", params![id, a])
+            .unwrap();
+    };
+    let written = json!({ "GW_KEY": "typed-in-key", "OPENAI_BASE_URL": "https://gw.example.com/v1", "DEBUG": "1",
+                          "ANTHROPIC_API_KEY": "another-typed-in-key", "UNSET": "" });
+    for kind in ["codex", "grok", "antigravity"] {
+        put(kind, kind, written.clone());
+        std::fs::create_dir_all(layout.agent_secrets(kind).parent().unwrap()).unwrap();
+        std::fs::write(layout.agent_secrets(kind), r#"{"apiKey":"sk-own","env":{"GW_KEY":"older","OLD":"x"}}"#)
+            .unwrap();
+    }
+    put("cc", "claude", json!({ "GATEWAY_TOKEN": null, "ANTHROPIC_MODEL": "m" }));
+    // An edit before the upgrade: SQLite keeps the text it replaced in the file.
+    put("gone", "codex", json!({ "GW_KEY": "typed-in-key" }));
+    conn.execute("DELETE FROM configs WHERE id = 'gone'", []).unwrap();
+    drop(conn);
+
+    let (db, report) = open_db(&path).unwrap();
+    assert!(report.applied.iter().any(|(v, _, changed)| (*v, *changed) == (152, 3)), "{:?}", report.applied);
+    for kind in ["codex", "grok", "antigravity"] {
+        let env = config(&db.conn(), "agent", kind)["env"].clone();
+        let want = json!({ "GW_KEY": null, "OPENAI_BASE_URL": "https://gw.example.com/v1", "DEBUG": "1",
+                           "ANTHROPIC_API_KEY": null, "UNSET": "" });
+        assert_eq!(env, want, "{kind}");
+        let secrets: Value = serde_json::from_slice(&std::fs::read(layout.agent_secrets(kind)).unwrap()).unwrap();
+        let want = json!({ "apiKey": "sk-own", "env": { "GW_KEY": "typed-in-key", "ANTHROPIC_API_KEY": "another-typed-in-key", "OLD": "x" } });
+        assert_eq!(secrets, want, "{kind}: its own API key is not touched");
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(layout.agent_secrets(kind)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    assert_eq!(config(&db.conn(), "agent", "cc")["env"], json!({ "GATEWAY_TOKEN": null, "ANTHROPIC_MODEL": "m" }));
+    // The service still has the database open: its log (WAL) is looked at too.
+    let has_key = |file: &Path| {
+        std::fs::read(file).unwrap_or_default().windows(b"typed-in-key".len()).any(|w| w == b"typed-in-key")
+    };
+    for file in std::fs::read_dir(path.parent().unwrap()).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_file()) {
+        assert!(!has_key(&file), "{}", file.display());
+    }
+    assert!(has_key(&report.backup.unwrap()), "the backup before the upgrade has it, as the security document says");
+}
+
+/// Version 152 stopped halfway keeps every value: the secrets file is written before the database
+/// changes, and when a later agent cannot be done nothing in the database has. Done again it ends the
+/// same, and again after that it changes nothing. A dry run touches no file.
+#[test]
+fn keys_that_were_leaving_are_never_lost() {
+    let path = temp_path("env-keys-halfway");
+    drop(open_db(&path).unwrap());
+    let layout = Layout::new(home_of(&path));
+    let mut conn = Connection::open(&path).unwrap();
+    for id in ["a", "b"] {
+        let a = json!({ "id": id, "kind": "grok", "env": { "GW_KEY": format!("key-of-{id}") } }).to_string();
+        conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)", params![id, a])
+            .unwrap();
+    }
+    let home = home_of(&path).to_path_buf();
+    let step = Step::Home(steps::agents::every_agents_env_keeps_its_keys_out);
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 2);
+    assert!(!layout.agent_secrets("a").exists());
+    tx.rollback().unwrap();
+
+    // The second agent's secrets cannot be read.
+    std::fs::create_dir_all(layout.agent_secrets("b").parent().unwrap()).unwrap();
+    std::fs::write(layout.agent_secrets("b"), "{ cut off").unwrap();
+    let tx = conn.transaction().unwrap();
+    assert!(apply(&tx, &step, &given(Some(&home))).is_err());
+    drop(tx);
+    for id in ["a", "b"] {
+        assert_eq!(config(&conn, "agent", id)["env"]["GW_KEY"], format!("key-of-{id}"), "still in the database");
+    }
+    assert_eq!(
+        std::fs::read_to_string(layout.agent_secrets("b")).unwrap(),
+        "{ cut off",
+        "and the file is left as it is"
+    );
+
+    std::fs::write(layout.agent_secrets("b"), r#"{"apiKey":"sk-own"}"#).unwrap();
+    for changed in [2, 0] {
+        let tx = conn.transaction().unwrap();
+        assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), changed);
+        tx.commit().unwrap();
+    }
+    for id in ["a", "b"] {
+        assert_eq!(config(&conn, "agent", id)["env"], json!({ "GW_KEY": null }));
+        let secrets: Value = serde_json::from_slice(&std::fs::read(layout.agent_secrets(id)).unwrap()).unwrap();
+        assert_eq!(secrets["env"]["GW_KEY"], format!("key-of-{id}"));
+    }
+}

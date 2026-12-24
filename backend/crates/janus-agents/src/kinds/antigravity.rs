@@ -87,7 +87,6 @@ pub(super) static PROFILE: Profile = Profile {
     default_env: &[],
     fixed_env: &[("AGY_CLI_DISABLE_AUTO_UPDATE", "1")],
     api_key_var: Some("GEMINI_API_KEY"),
-    env_holds_secrets: false,
     // `agy login`: the browser comes back to a port of this Mac, and the sign-in goes to the login
     // keychain, where every `agy` on this Mac reads it. An account for each agent would take a
     // keychain for each, and the other tools it runs would lose the person's sign-ins; a Gemini API

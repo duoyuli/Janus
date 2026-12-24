@@ -90,7 +90,6 @@ pub(super) static PROFILE: Profile = Profile {
     fixed_env: &[],
     // Its custom API goes in whole to Janus's launcher (`sign_in_env`).
     api_key_var: None,
-    env_holds_secrets: true,
     account_login: None,
     // Its sign-ins and keys, and its custom models with theirs, are files of their own.
     copied: Copied { settings: &[("settings.json", PI_KEEP)], files: &["auth.json", "models.json"] },

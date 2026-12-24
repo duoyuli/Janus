@@ -45,7 +45,7 @@ def setup(ctx, c):
       and not custom["fields"] and "export ANTHROPIC_AUTH_TOKEN=" in template and "export ANTHROPIC_BASE_URL=" in template,
       "Claude 的自定义 API 用环境变量设置，没有单独的 API Key 字段，并带模板")
     conns = [
-        {"id": "setup-codex", "kind": "codex", "name": "Codex 替身", "auth": "apikey", "apiKey": SECRET, "envText": env},
+        {"id": "setup-codex", "kind": "codex", "name": "Codex 替身", "auth": "apikey", "apiKey": SECRET, "envText": f"{env}\nGW_KEY={SECRET}-gw"},
         {"id": "setup-claude", "kind": "claude", "name": "Claude 替身", "auth": "apikey", "envText": claude_env},
     ]
     for body in conns:
@@ -88,6 +88,10 @@ def setup(ctx, c):
     c(item["vars"] == [{"name": "E2E_TOKEN", "set": True}] and SECRET not in json.dumps(lib), "资源库只说 MCP 的值已填写，不返回值")
     env_url = "/api/agents/setup-claude/env"
     c(ctx.api("GET", env_url)["env"]["ANTHROPIC_AUTH_TOKEN"] == SECRET, "Agent 编辑器从本机读到保存的令牌")
+    codex = next(a for a in ctx.api("GET", "/api/setup")["agents"] if a["id"] == "setup-codex")
+    c(codex["env"]["GW_KEY"] is None and "GW_KEY" in codex["envText"].split("\n")
+      and ctx.api("GET", "/api/agents/setup-codex/env")["env"]["GW_KEY"] == f"{SECRET}-gw",
+      "Codex 环境变量里的密钥也一样：设置接口只有变量名，编辑器从本机读到值")
     values = f"/api/library/mcp/{mcp['id']}/draft"
     c(ctx.api("GET", values)["draft"]["vars"] == [{"name": "E2E_TOKEN", "value": SECRET}], "MCP 编辑器从本机读到保存的值")
     for headers, why in (({"Origin": "https://evil.example"}, "网页发来的请求"), ({"Host": "evil.example"}, "改绑到本机的域名"),

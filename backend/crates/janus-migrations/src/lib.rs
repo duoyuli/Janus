@@ -947,7 +947,16 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config("project_deletion"), field: "said", default: || serde_json::json!([]) },
         ],
     },
+    Migration {
+        version: KEYS_LEAVE,
+        name: "Codex、Grok 和 Antigravity 环境变量里的密钥单独存放：不是常用参数的值移进这个 Agent 的凭据文件（data/secrets/agents/<id>.json），数据库里只留变量名，和 Claude Code、Pi、OpenCode 一样",
+        steps: &[Step::Home(steps::agents::every_agents_env_keeps_its_keys_out)],
+    },
 ];
+
+/// The version that takes the last credentials out of the database, after which it is written anew
+/// (`leave_nothing_deleted`).
+const KEYS_LEAVE: u32 = 152;
 
 /// The data version this build reads and writes.
 pub fn latest() -> u32 {
@@ -1134,8 +1143,20 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
         tx.pragma_update(None, "user_version", m.version)?;
         tx.commit()?;
         report.applied.push((m.version, m.name, changed));
+        if m.version == KEYS_LEAVE && changed > 0 {
+            janus_base::config::logged(leave_nothing_deleted(conn), "writing the database anew without its old values");
+        }
     }
     Ok(report)
+}
+
+/// Write the database anew: SQLite leaves what was changed or deleted in its file, and in its log
+/// (WAL), until the space is used again. The data is committed already, so a disk too full for this
+/// stops nothing.
+fn leave_nothing_deleted(conn: &Connection) -> Result<()> {
+    conn.execute_batch("VACUUM")?;
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    Ok(())
 }
 
 /// Copy the database to `backups/janus-v<version>-<ms>.db` and keep the newest few.

@@ -53,10 +53,6 @@ pub struct Profile {
     pub fixed_env: &'static [(&'static str, &'static str)],
     /// The variable its custom API's key (`apiKey`) goes in, for a kind that reads one.
     pub api_key_var: Option<&'static str>,
-    /// Whether the agent's own environment variables may carry credentials (Claude Code's custom
-    /// API is set as environment lines), so the ones that are not plainly settings are kept with
-    /// the secrets instead of in the stored agent.
-    pub env_holds_secrets: bool,
 
     // ---- How it signs in
     /// The account login Janus drives in the browser through the runtime's bundled CLI.

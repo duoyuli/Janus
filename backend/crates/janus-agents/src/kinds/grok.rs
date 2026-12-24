@@ -82,7 +82,6 @@ pub(super) static PROFILE: Profile = Profile {
     // is the person's, as for every agent.
     fixed_env: &[("GROK_DISABLE_AUTOUPDATER", "1"), ("GROK_FOLDER_TRUST", "0")],
     api_key_var: Some("XAI_API_KEY"),
-    env_holds_secrets: false,
     // `grok login`, into the agent's own `GROK_HOME`: the browser comes back to a port of this Mac.
     account_login: Some(AccountLogin {
         auth: AuthMethod::Account,

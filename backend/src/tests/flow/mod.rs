@@ -35,6 +35,7 @@ mod harness;
 use harness::*;
 
 mod actions;
+mod agent_env;
 mod artifacts;
 mod auto;
 mod board_rules;

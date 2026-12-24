@@ -25,7 +25,7 @@ pub mod usage;
 use crate::catalog::parse_env;
 use crate::catalog::{FieldKey, FieldType};
 use crate::environment::write_secrets;
-use crate::environment::{private_env_value, protect_claude_env, read_secrets};
+use crate::environment::{is_api_key, private_env_value, protect_env, read_secrets};
 use crate::kinds::{Account, AgentKind};
 use crate::local_config::Before;
 use crate::local_config::Imported;
@@ -249,7 +249,7 @@ pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// Its own environment variables; `None` for a private value, kept in its secrets file
-    /// (`AgentKind::env_holds_secrets`).
+    /// (`environment::protect_env`).
     pub env: BTreeMap<String, Option<String>>,
     /// The names of the credential variables "复制本机配置" found in the person's shell; their
     /// values are secrets.
@@ -638,7 +638,7 @@ impl Agents {
         let env: BTreeMap<&String, &str> = c
             .env
             .iter()
-            .map(|(k, v)| (k, v.as_deref().or_else(|| private_env_value(&secrets, k)).unwrap_or_default()))
+            .map(|(k, v)| (k, v.as_deref().or_else(|| private_env_value(c.kind, &secrets, k)).unwrap_or_default()))
             .collect();
         Ok(json!({ "env": env }))
     }
@@ -718,13 +718,10 @@ impl Agents {
         let dir = self.agent_dir(&id);
         let secrets_file = self.k.cfg.layout.agent_secrets(&id);
         let mut secrets = read_secrets(&secrets_file)?;
-        let mut env = parse_env(&input.env_text, |name| {
-            if kind.profile().env_holds_secrets { private_env_value(&secrets, name) } else { None }
-        })?;
-        // A sign-in method's API key and an `ANTHROPIC_API_KEY` line would share one private slot
-        // (`private_env_value`) where the environment may hold secrets.
+        let mut env = parse_env(&input.env_text, |name| private_env_value(kind, &secrets, name))?;
+        // A sign-in method's API key and this line would share one place (`is_api_key`).
         let api_key_field = auth_desc.fields.iter().any(|f| f.key == FieldKey::ApiKey);
-        if kind.profile().env_holds_secrets && api_key_field && env.contains_key("ANTHROPIC_API_KEY") {
+        if api_key_field && env.keys().any(|name| is_api_key(kind, name)) {
             bail!("自定义 API 已经有 API Key，环境变量里不要再写 ANTHROPIC_API_KEY");
         }
         // A saved agent is checked again before it runs (`start_check`).
@@ -765,9 +762,7 @@ impl Agents {
             map.retain(|k, _| auth_desc.fields.iter().any(|f| f.key.as_str() == k && f.ty == FieldType::Secret));
         }
 
-        if kind.profile().env_holds_secrets {
-            protect_claude_env(&mut env, &mut secrets);
-        }
+        protect_env(kind, &mut env, &mut secrets);
         config.env = env;
         let left = prev.as_ref().filter(|p| p.auth != auth);
         let home = self.agent_config(&id);

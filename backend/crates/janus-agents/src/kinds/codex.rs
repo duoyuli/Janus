@@ -53,7 +53,6 @@ pub(super) static PROFILE: Profile = Profile {
     default_env: &[],
     fixed_env: &[],
     api_key_var: Some("OPENAI_API_KEY"),
-    env_holds_secrets: false,
     // A ChatGPT account: `codex login`, into the agent's own `CODEX_HOME`.
     account_login: Some(AccountLogin {
         auth: AuthMethod::Chatgpt,

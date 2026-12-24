@@ -91,7 +91,6 @@ pub(super) static PROFILE: Profile = Profile {
     ],
     // Its custom API is environment lines, which carry their own key.
     api_key_var: None,
-    env_holds_secrets: true,
     // `claude auth login` of the Claude Code its runtime brings, as the runtime's own sign-in method
     // runs it. The page it prints ends with a code to type back in, so it is not offered.
     account_login: Some(AccountLogin {

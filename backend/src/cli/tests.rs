@@ -115,12 +115,13 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
 
     // Changed: what is not given stays, the key is kept, environment lines are laid over.
     let (agent, _) =
-        janus(j(), "agent set cx --name Codex2 --env-stdin --no-check", "FAKE_DIR=/x\nTOKEN_X=t-1", &no_env)
+        janus(j(), "agent set cx --name Codex2 --env-stdin --no-check", "RUST_LOG=info\nTOKEN_X=t-1", &no_env)
             .await
             .unwrap();
     assert_eq!((agent["name"].as_str(), agent["baseUrl"].as_str()), (Some("Codex2"), Some("https://gw.example/v1")));
-    assert!(std::fs::read_to_string(app.k.cfg.layout.agent_secrets("cx")).unwrap().contains("sk-cli-secret-1"));
-    assert!(agent["envText"].as_str().unwrap().contains("FAKE_DIR=/x"), "{agent}");
+    let kept = std::fs::read_to_string(app.k.cfg.layout.agent_secrets("cx")).unwrap();
+    assert!(kept.contains("sk-cli-secret-1") && kept.contains("t-1"), "both are in the agent's secrets file");
+    assert_eq!(agent["envText"], "RUST_LOG=info\nTOKEN_X", "what may be a credential by its name alone: {agent}");
     assert_eq!(agent["prompt"], "Answer in French.", "a field the command does not name is kept");
 
     // Bound, as a lead: Codex can lead. The app hears of it and reads the employees again.
@@ -167,7 +168,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert!(shown["left"].to_string().contains("隐私说明"), "{shown}");
     let (status, _) = janus(j(), "status", "", &no_env).await.unwrap();
     let all = status.to_string();
-    assert!(!all.contains("sk-cli-secret-1") && !all.contains("sk-steward-2"), "no credential in the status");
+    assert!(!["sk-cli-secret-1", "sk-steward-2", "t-1"].iter().any(|s| all.contains(s)), "no credential in the status");
 }
 
 /// Changing how an agent signs in leaves behind the variables that were its way in, such as the address

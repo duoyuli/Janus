@@ -3,7 +3,9 @@
 //! database (13), Pi's API key becoming a custom API (51), `connection` becoming `agent`
 //! everywhere (90), and its kind, command path and check, the runtimes' folders and the check's
 //! log taking the screens' words (92). Then the permission modes Janus adds to those an agent lists: Grok's
-//! (148) and Antigravity's (149). Last, what sign-ins left before they said why one failed (150).
+//! (148) and Antigravity's (149). Then what sign-ins left before
+//! they said why one failed (150). Last, the credentials in the environment of Codex, Grok and
+//! Antigravity leaving the database (152).
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -54,13 +56,7 @@ pub fn private_env_value<'a>(secrets: &'a Value, name: &str) -> Option<&'a str> 
 /// without credentials in it. Anything else may hold a gateway credential.
 fn is_public(name: &str, value: &str) -> bool {
     match name {
-        "ANTHROPIC_BASE_URL" => url::Url::parse(value).is_ok_and(|url| {
-            matches!(url.scheme(), "http" | "https")
-                && url.username().is_empty()
-                && url.password().is_none()
-                && url.query().is_none()
-                && url.fragment().is_none()
-        }),
+        "ANTHROPIC_BASE_URL" => plain_url(value),
         "ANTHROPIC_MODEL"
         | "ANTHROPIC_SMALL_FAST_MODEL"
         | "ANTHROPIC_DEFAULT_FABLE_MODEL"
@@ -77,6 +73,17 @@ fn is_public(name: &str, value: &str) -> bool {
         | "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK" => true,
         _ => false,
     }
+}
+
+/// An endpoint without credentials in it.
+fn plain_url(value: &str) -> bool {
+    url::Url::parse(value).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    })
 }
 
 /// Move a Claude agent's private variables out of its environment into its secrets: the API key
@@ -567,6 +574,51 @@ pub fn sign_ins_say_why_and_keep_no_log(tx: &rusqlite::Transaction, home: Option
         }
     }
     Ok(changed)
+}
+
+/// Version 152. What Codex, Grok and Antigravity agents have in their environment leaves the database
+/// where it may be a credential: the value goes to the agent's secrets file, the name stays with a
+/// null value. The file is on disk before the database changes, so a value is in one of the two
+/// whenever this stops, and running it again writes the same. A value the database still has is the
+/// one in use: it goes over one the file has, which a restored backup leaves there.
+pub fn every_agents_env_keeps_its_keys_out(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    let stays = |name: &str, value: &str| match name {
+        _ if matches!(value, "" | "0" | "1" | "true" | "false") => true,
+        "OPENAI_BASE_URL" => plain_url(value),
+        "RUST_LOG" => true,
+        _ => is_public(name, value),
+    };
+    super::super::try_edit_configs(tx, "agent", |id, a| {
+        if !matches!(a.get("kind").and_then(Value::as_str), Some("codex" | "grok" | "antigravity")) {
+            return Ok(false);
+        }
+        let Some(env) = a.get_mut("env").and_then(Value::as_object_mut) else { return Ok(false) };
+        let mut private = Map::new();
+        for (name, value) in env.iter_mut() {
+            if value.as_str().is_some_and(|v| !stays(name, v)) {
+                private.insert(name.clone(), value.take());
+            }
+        }
+        if private.is_empty() {
+            return Ok(false);
+        }
+        // The dry run projects the database's shape without touching credential files.
+        if let Some(home) = home {
+            check_id(id)?;
+            let file = home.join("data/secrets/agents").join(format!("{id}.json"));
+            let mut secrets = read_secrets(&file)?;
+            let mut kept = secrets["env"].as_object().cloned().unwrap_or_default();
+            kept.extend(private);
+            secrets["env"] = Value::Object(kept);
+            write_secrets(&file, &secrets)?;
+            for written in [Some(file.as_path()), file.parent()].into_iter().flatten() {
+                std::fs::File::open(written)
+                    .and_then(|f| f.sync_all())
+                    .with_context(|| format!("没能写好 {}", written.display()))?;
+            }
+        }
+        Ok(true)
+    })
 }
 
 /// Whether the person ever chose a permission mode for member `m` of record `id`, which is in Antigravity's
