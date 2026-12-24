@@ -174,7 +174,6 @@ impl Library {
     /// Bind digital employee `id` as `janus employee bind` asks (`Binding`): its agent, model,
     /// effort, session controls and whether it may lead, changed here, in one step, from what is
     /// saved now; what is not given stays.
-    // @project-doc docs/interfaces/20261205-cli.md#commands
     pub fn bind_employee(&self, id: &str, b: &Binding) -> Result<Employee> {
         let _one_at_a_time = self.placing();
         let lang = self.k.language();

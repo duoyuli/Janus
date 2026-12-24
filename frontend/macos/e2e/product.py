@@ -75,10 +75,10 @@ def build(packaged, no_app=False):
 
 
 # The waits the shared server runs on instead of the built-in ones, in milliseconds
-# (docs/interfaces/20261031-configuration.md#test_timers): a failed attempt is tried again after a
-# second, not 30; the steward's minute is 2 seconds. The built-in waits are held by the backend's
-# tests. A scenario's own server keeps the built-in ones
-# unless the scenario shortens them: the real agents' smoke test runs as a person's Janus does.
+# (`Timers` in janus-base): a failed attempt is tried again after a second, not 30; the steward's
+# minute is 2 seconds. The built-in waits are held by the backend's tests. A scenario's own server
+# keeps the built-in ones unless the scenario shortens them: the real agents' smoke test runs as a
+# person's Janus does.
 SHORT_WAITS = {"JANUS_RETRY_AFTER_MS": "1000", "JANUS_STEWARD_TICK_MS": "2000"}
 
 

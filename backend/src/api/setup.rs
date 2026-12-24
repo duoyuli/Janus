@@ -33,7 +33,6 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
 
 /// What the `janus` command shows of the setup: the person's own agent reads it in a terminal. It
 /// names the steward's settings, so it is the app's and the command's on this Mac only.
-// @project-doc docs/interfaces/20261205-cli.md#status
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let steward = app.steward.steward_view(lang, None)?;
     let projects = app.library.projects()?.len();

@@ -15,10 +15,10 @@ from scenarios import scenario
 CLAUDE = RUNTIME_PACKAGES["claude"]
 NEW = "9.10.0"
 # This scenario's server checks for updates this long after it starts, not after the built-in 45
-# seconds (docs/interfaces/20261031-configuration.md#test_timers): after the restart below, the
-# app shows the resumed version well before the next check could tell it. The first check still
-# waits on the registry until the app has shown the version before the update (`Registry.held`):
-# racing it with the app opening the settings page lost under load.
+# seconds: after the restart below, the app shows the resumed version well before the next check
+# could tell it. The first check still waits on the registry until the app has shown the version
+# before the update (`Registry.held`): racing it with the app opening the settings page lost under
+# load.
 CHECK_AFTER = 15
 
 

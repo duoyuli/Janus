@@ -76,7 +76,7 @@ fn usage(why: impl Into<String>) -> anyhow::Error {
 
 /// Run `args` (what follows `janus`) and give the exit status: 0 done, 1 refused or failed (the
 /// reason on stderr), 2 a wrong command line.
-// @project-doc docs/interfaces/20261205-cli.md#commands
+// @project-doc docs/interfaces/20261031-configuration.md#cli
 pub async fn main(args: Vec<String>) -> i32 {
     let found = Janus::find().await;
     match run(found, &args, &mut std::io::stdin(), &|k| std::env::var(k).ok()).await {

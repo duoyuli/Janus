@@ -20,7 +20,8 @@ pub const VERSION: &str = match option_env!("JANUS_VERSION") {
 pub struct Settings {
     /// Janus home: `JANUS_HOME`, default `~/.janus`.
     pub home: PathBuf,
-    /// HTTP listen address, also written into the board's MCP URL.
+    /// HTTP listen address, also written into the board's MCP URL. A loopback one: a request to
+    /// `/mcp/` is let in wherever it comes from, with nothing but its token to tell it by.
     pub addr: String,
     /// Node executable the ACP runtimes run on and are installed with.
     pub node: String,
@@ -78,7 +79,6 @@ pub struct Settings {
 /// Waits a test may shorten, each read in milliseconds from its environment variable; unset, the
 /// wait is the one written beside its use. Only the end-to-end tests set them, so a scenario does
 /// not sit through minutes of real time.
-// @project-doc docs/interfaces/20261031-configuration.md#test_timers
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Timers {
     /// `JANUS_RETRY_AFTER_MS`: how long a failed attempt waits before its subtask is tried again.
@@ -168,7 +168,6 @@ pub fn read() -> Settings {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default())),
-        // Read lossily: a value that is not text fails as an address instead of reading as unset.
         wechat_url: pick("JANUS_WECHAT_URL", "wechat_url", "https://ilinkai.weixin.qq.com"),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),

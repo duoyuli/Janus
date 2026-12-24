@@ -6,7 +6,6 @@ import SwiftUI
 /// 「让 Agent 来配置」: the line the person pastes into their own Claude Code or Codex, which then
 /// sets Janus up with the `janus` command. The line is the
 /// server's; the popover only shows and copies it.
-// @project-doc docs/interfaces/20261205-cli.md#entry
 package struct AgentSetupButton: View {
     let store: AppStore
     let agents: AgentsStore

@@ -225,7 +225,6 @@ pub fn command() -> String {
 /// What the app offers to copy for the person's own agent (Claude Code, Codex) to set Janus up:
 /// one fixed request that starts with the command's guide. The person adds nothing; the agent
 /// reads what is set and what is left itself (`janus status`).
-// @project-doc docs/interfaces/20261205-cli.md#entry
 pub fn by_agent(lang: Lang) -> Value {
     let command = command();
     json!({
@@ -241,7 +240,6 @@ pub fn by_agent(lang: Lang) -> Value {
 /// The answer of `GET /api/setup-status`. `agents` and `employees` are as `App` lists them, and
 /// the archived employees are left out: there is nothing to set up of them;
 /// `steward` is the `setup` part of the steward's view.
-// @project-doc docs/interfaces/20261205-cli.md#status
 pub fn status(
     agents: Vec<AgentView>,
     employees: Vec<EmployeeView>,
