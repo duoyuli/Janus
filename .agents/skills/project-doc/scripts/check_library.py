@@ -30,11 +30,12 @@ LINK = re.compile(r"!?\[((?:`[^`]*`|[^\[\]`])*)\]\(([^()\s]+)\)")
 CODE = re.compile(r"`([^`]+)`")
 SYMBOL = re.compile(r"^@?[A-Za-z_][A-Za-z0-9_]*(?:(?:::|\.)[A-Za-z_][A-Za-z0-9_]*)*(?:\(\)|!)?$")
 BOOTSTRAP = ".project_doc_bootstrap.md"
-PENDING = ".project_doc_pending"
 # 体量上限（读者看到的字符数）和代码指向一篇文档的次数，见两份协议的「体量」和「数量」。
 INDEX_CHARS = 4000
 DOC_CHARS = 6000
 DECISION_CHARS = 3000
+# 词汇表按行查，不整篇读；压到 6000 就得丢词条。
+GLOSSARY_CHARS = 10000
 MAX_ANCHORS = 10
 
 # 一个名字在源码里的定义：关键字后面，或单独一行开头的字段、枚举值、配置键。
@@ -89,6 +90,8 @@ def limit(doc_root, path):
     rel = PurePosixPath(path).relative_to(doc_root)
     if rel.name == "index.md":
         return INDEX_CHARS
+    if rel.stem.endswith("-glossary"):
+        return GLOSSARY_CHARS
     return DECISION_CHARS if rel.parts[0] == "decisions" else DOC_CHARS
 
 
@@ -196,23 +199,13 @@ def main():
                 report(path, f"章节 ID 重复：{sid}")
             seen.add(sid)
 
-    # 放行名单：还没按标准改写的旧文档，不查 standard 里的几项。
-    pending_file = root / doc_root / PENDING
-    pending = []  # 每行一个路径
-    if pending_file.is_file():
-        pending = [s for s in pending_file.read_text(encoding="utf-8").split("\n") if s and not s.startswith("#")]
-    standard = {}  # path -> 不合标准的地方；名单上的不报，都合格了才报名单
-    # 名单上整个目录放行的（等着移走的旧报告）连断开的链接也不查。
-    leaving = tuple(e for e in pending if e.endswith("/"))
-
     # 链接和代码引用。
     tracked = set(git(root, "ls-files", "--cached", "--others", "--exclude-standard").splitlines())
     for path, text in texts.items():
         base = PurePosixPath(path).parent
-        wrong = standard.setdefault(path, [])
         for n, line in prose(text):
             for label, ref in LINK.findall(line):
-                if re.match(r"^[a-z]+:", ref) or not re.search(r"\w", ref) or path.startswith(leaving):
+                if re.match(r"^[a-z]+:", ref) or not re.search(r"\w", ref):
                     continue
                 target, _, sid = ref.partition("#")
                 full = normalize(base / target) if target else path
@@ -223,13 +216,13 @@ def main():
                 elif not full.startswith(f"{doc_root}/") and not full.endswith(".md"):
                     problem = check_code_reference(root, label, full)
                     if problem:
-                        wrong.append((n, problem))
+                        report(f"{path}:{n}", problem)
             for name in CODE.findall(LINK.sub("", line)):
                 if "/" in name and re.sub(r":[\d-]+$", "", name) in tracked:
-                    wrong.append((n, f"`{name}` 写成代码引用（链接）"))
+                    report(f"{path}:{n}", f"`{name}` 写成代码引用（链接）")
         chars = size(text)
         if chars > limit(doc_root, path):
-            wrong.append((None, f"{chars} 字符，超过上限 {limit(doc_root, path)}"))
+            report(path, f"{chars} 字符，超过上限 {limit(doc_root, path)}")
 
     # 代码锚点。git grep 只看已跟踪和未忽略的文件，避开 node_modules、构建产物。
     grep = git(root, "grep", "-n", "--untracked", "-I", "-E", "-e", f"@project-doc |{doc_root}/[a-z_]+/[0-9]{{8}}-",
@@ -256,26 +249,11 @@ def main():
             elif sid and sid not in ids.get(path, set()):
                 report(where, f"锚点目标章节 ID 不存在：{ref}")
     for path, count in pointing.items():
-        if path in standard and count > MAX_ANCHORS:
-            standard[path].append((None, f"代码里有 {count} 处指向它，超过上限 {MAX_ANCHORS}，只留入口"))
+        if path in texts and count > MAX_ANCHORS:
+            report(path, f"代码里有 {count} 处指向它，超过上限 {MAX_ANCHORS}，只留入口")
 
     if (root / doc_root / BOOTSTRAP).is_file():
         report(f"{doc_root}/{BOOTSTRAP}", "初始化备忘录仍存在；搭建完成后应删除")
-
-    covered = set()
-    for entry in pending:
-        under = {p for p in standard if p == entry or (entry.endswith("/") and p.startswith(entry))}
-        covered |= under
-        if not (root / entry).exists():
-            report(f"{doc_root}/{PENDING}", f"{entry} 已不存在，从名单移出")
-        elif not any(standard[p] for p in under):
-            report(f"{doc_root}/{PENDING}", f"{entry} 已合格，从名单移出")
-    if pending_file.is_file() and not pending:
-        report(f"{doc_root}/{PENDING}", "名单已清空，删掉它和处理它的代码（见 library_protocol.md 的「放行名单」）")
-    for path, wrong in standard.items():
-        if path not in covered:
-            for n, msg in wrong:
-                report(f"{path}:{n}" if n else path, msg)
 
     if args.changed:
         changed = set(git(root, "diff", "--name-only", "HEAD").split())
@@ -286,8 +264,7 @@ def main():
     for path, msg in issues:
         print(f"{path}: {msg}")
     scope = "改动相关" if args.changed else "全库"
-    waiting = f"，待改写 {len(covered)} 篇" if covered else ""
-    print(f"[{scope}] 成员 {len(members)} 篇{waiting}，锚点目标 {len(anchor_targets)} 个，问题 {len(issues)} 个",
+    print(f"[{scope}] 成员 {len(members)} 篇，锚点目标 {len(anchor_targets)} 个，问题 {len(issues)} 个",
           file=sys.stderr)
     return 1 if issues else 0
 

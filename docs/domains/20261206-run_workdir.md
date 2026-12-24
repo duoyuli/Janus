@@ -1,6 +1,6 @@
 # 任务的工作目录
 
-任务在哪里改文件，结果怎样回到用户的分支。为什么这样做见[决策：任务的结果怎样回到用户的分支](../decisions/20261223-result_to_branch.md)，任务本身怎样运行见[任务怎样运行](20261223-runs.md)，对用户仓库的写入边界见[安全边界](../operations/20261031-security.md#workdir_access)。全部 Git 操作在 [`janus_model::worktrees`](../../backend/crates/janus-model/src/worktrees/mod.rs)，何时合并、放到哪在 [`orchestrator/merge.rs`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)。
+任务在哪里改文件，结果怎样回到用户的分支。为什么这样做见[决策：任务的结果怎样回到用户的分支](../decisions/20261223-result_to_branch.md)，任务本身怎样运行见[任务怎样运行](20261223-runs.md)，对用户仓库的写入边界见[安全边界](../operations/20261031-security.md#workdir_access)。全部 Git 操作在 [`worktrees/mod.rs`](../../backend/crates/janus-model/src/worktrees/mod.rs)，何时合并、放到哪在 [`orchestrator/merge.rs`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)。
 
 <a id="workdir_model"></a>
 ## 在哪里工作

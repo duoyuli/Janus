@@ -1,8 +1,0 @@
-# 还没按 project-doc 标准改写的旧文档（library_protocol.md 的「放行名单」）。只减不增：改完一篇移出一行，清空后删掉本文件。
-docs/research/
-docs/review/
-docs/architecture/index.md
-docs/decisions/index.md
-docs/domains/20261206-run_workdir.md
-docs/domains/20261213-glossary.md
-docs/index.md

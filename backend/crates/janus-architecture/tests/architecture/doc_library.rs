@@ -1,15 +1,14 @@
 //! The rules on how code and docs name each other: every reference from code to the doc library
-//! names a section that exists, every source path a current doc names exists, and a file anchors
-//! a section once, at a symbol and not in its header. They read the sources through the helpers
-//! of `architecture.rs`.
+//! names a section that exists, and a file anchors a section once, at a symbol and not in its
+//! header. What the docs name in the code, the project-doc skill's `check_library.py` checks. They
+//! read the sources through the helpers of `architecture.rs`.
 
 use super::{rel, root, sources};
 use std::fs;
 use std::path::PathBuf;
 
 /// The doc library's categories: a path `docs/<category>/<file>.md` names one of its documents.
-const DOC_CATEGORIES: &[&str] =
-    &["architecture", "domains", "interfaces", "operations", "decisions", "research", "review"];
+const DOC_CATEGORIES: &[&str] = &["architecture", "domains", "interfaces", "operations", "decisions"];
 
 /// Whether `file` is named as the doc library names its documents: `<YYYYMMDD>-<topic>.md`, or a
 /// category's `index.md`.
@@ -67,44 +66,6 @@ fn broken_doc_refs(text: &str) -> Vec<(usize, String)> {
     broken
 }
 
-/// Build output and installed dependencies a current doc may name though the repository does not
-/// hold them (a fresh worktree has none of them).
-const BUILD_OUTPUT: &[&str] = &["backend/target", "backend/e2e/browser/node_modules", "frontend/macos/.build"];
-
-/// The source paths `line` of a doc writes in backticks (`backend/…`, `frontend/…`), without the
-/// `:line` or `#…` after one. A path with a placeholder (`<id>.md`, `*`, `{a,b}`) names no one
-/// file, and build output is not in the repository: both are left out.
-fn source_paths(line: &str) -> Vec<&str> {
-    let line_number = |n: &str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit() || b == b'-');
-    line.split('`')
-        .skip(1)
-        .step_by(2)
-        .filter(|s| s.starts_with("backend/") || s.starts_with("frontend/"))
-        .filter(|s| !s.contains(|c: char| c.is_whitespace() || "<>*{}$…|".contains(c)))
-        .map(|s| {
-            let s = s.split('#').next().unwrap_or_default();
-            let s = s.rsplit_once(':').filter(|(_, n)| line_number(n)).map_or(s, |(path, _)| path);
-            s.trim_end_matches('/')
-        })
-        .filter(|path| {
-            !BUILD_OUTPUT
-                .iter()
-                .any(|built| path.strip_prefix(built).is_some_and(|r| r.is_empty() || r.starts_with('/')))
-        })
-        .collect()
-}
-
-/// The source paths in the doc `text` that do not exist, with their line numbers.
-fn missing_sources(text: &str) -> Vec<(usize, String)> {
-    let mut missing = Vec::new();
-    for (i, line) in text.lines().enumerate() {
-        for path in source_paths(line).into_iter().filter(|p| !root().join(p).exists()) {
-            missing.push((i + 1, path.to_string()));
-        }
-    }
-    missing
-}
-
 /// The code, scripts and workflows that may name the doc library.
 fn code_files() -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = vec![root().join("justfile")];
@@ -132,27 +93,9 @@ fn every_doc_reference_names_a_section() {
     );
 }
 
-/// The current docs (the root index and the architecture, domains, interfaces and operations
-/// categories) name only source paths that exist: a file moved or renamed takes the docs that name
-/// it along. ADRs, research and review reports are snapshots of their day and keep the paths of
-/// their time.
-#[test]
-fn current_docs_name_source_paths_that_exist() {
-    let mut docs = vec![root().join("docs/index.md")];
-    for category in ["architecture", "domains", "interfaces", "operations"] {
-        docs.extend(sources(&format!("docs/{category}"), &["md"]));
-    }
-    let mut missing = Vec::new();
-    for doc in docs {
-        let text = fs::read_to_string(&doc).unwrap_or_default();
-        missing.extend(missing_sources(&text).into_iter().map(|(n, path)| format!("{}:{n}: {path}", rel(&doc))));
-    }
-    assert!(missing.is_empty(), "write the path the code is at now:\n{}", missing.join("\n"));
-}
-
-/// The two checks above catch a reference to nothing, and leave alone what is not theirs: a test's
-/// own `docs/a.md`, a path with a placeholder, build output. The paths are spelled in pieces so
-/// the checks do not read this test's own lines as references.
+/// The check above catches a reference to nothing, and leaves alone what is not its own: a test's
+/// `docs/a.md`. The paths are spelled in pieces so the check does not read this test's own lines
+/// as references.
 #[test]
 fn a_reference_to_nothing_is_caught() {
     let code = [
@@ -164,19 +107,6 @@ fn a_reference_to_nothing_is_caught() {
     let broken = broken_doc_refs(&code.join("\n"));
     let found: Vec<(usize, &str)> = broken.iter().map(|(n, t)| (*n, t.rsplit('#').next().unwrap())).collect();
     assert_eq!(found, [(1, "no_such_section"), (2, "rules")]);
-
-    let doc = "Built from `backend/src/main.rs:12`, kept in `backend/src/no_such_file.rs`, served from \
-               `frontend/macos/.build/debug/Janus`, one file per `backend/crates/janus-assets/employees/<id>.md`.\n\
-               Ignored: `backend/e2e/browser/node_modules/`, `backend/e2e/browser/node_modules/.bin/playwright`; \
-               not build output: `backend/e2e/browser/node_modules_list.txt`, `backend/targets.ts`.";
-    assert_eq!(
-        missing_sources(doc),
-        [
-            (1, "backend/src/no_such_file.rs".to_string()),
-            (2, "backend/e2e/browser/node_modules_list.txt".to_string()),
-            (2, "backend/targets.ts".to_string()),
-        ]
-    );
 }
 
 /// The doc anchors in `text` that point at a section an anchor above them in the same text already

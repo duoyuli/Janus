@@ -602,18 +602,14 @@ fn tests_take_their_folders_from_scratch() {
 
 /// One Node.js floor: the runtimes, and the steward run on the same Node, so the check
 /// in `runtimes::check_node`, the scripts and the current docs name one
-/// version. ADRs and reviews are records of their day and keep theirs.
+/// version. Decisions may name an older one they moved away from.
 #[test]
 fn every_place_names_one_node_floor() {
     let mut files: Vec<PathBuf> = ["README.md", "README.zh-CN.md", "justfile"].iter().map(|f| root().join(f)).collect();
     files.extend(service_sources());
     files.extend(sources("backend/e2e", &["py"]));
     files.extend(sources("frontend/macos/scripts", &["sh"]));
-    files.extend(
-        sources("docs", &["md"])
-            .into_iter()
-            .filter(|p| !["docs/decisions/", "docs/review/", "docs/research/"].iter().any(|d| rel(p).starts_with(d))),
-    );
+    files.extend(sources("docs", &["md"]).into_iter().filter(|p| !rel(p).starts_with("docs/decisions/")));
     let mut floors = std::collections::BTreeMap::<String, Vec<String>>::new();
     for path in files {
         for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
