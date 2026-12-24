@@ -749,9 +749,11 @@ impl Runs {
     /// (`goal_turn`), only its turn is over, as without the restart (`turn_after_delivery`).
     pub fn goal_met(&self, run: &Run, text: &str, goal_turn: bool) {
         let report = self.lead_report(run, text);
-        let later_round = !goal_turn && self.last_delivery_seq(&run.hub.id) > 0;
-        if later_round {
+        // On record before the scheduler looks at the round (`reported_too_early`).
+        if !goal_turn && self.last_delivery_seq(&run.hub.id) > 0 {
             self.lead_report_ready(run);
+        } else {
+            self.sessions.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::GoalDone, 0));
         }
         {
             let mut st = run.hub.st.lock().unwrap();
@@ -761,9 +763,6 @@ impl Runs {
         }
         run.lead_nudge.notify_one();
         run.wake.notify_one();
-        if !later_round {
-            self.sessions.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::GoalDone, 0));
-        }
     }
 }
 

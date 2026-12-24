@@ -874,52 +874,74 @@ impl Run {
     }
 }
 
+/// A subtask the lead has out this round.
+#[derive(Default)]
+struct Out {
+    /// The lead ended a turn since.
+    left: bool,
+    /// Its last result that came after that; for one that is critiqued, the end of a critique of it too.
+    came: Option<i64>,
+}
+
 /// Whether the lead ended a turn of the round `events` with subtasks it had handed out still open, which
 /// have come to a result it has not answered since. Only a lead whose own way to wait ends its turn
 /// (`NativeWait::Monitor`) means to go on when that happens; any other's reply is its report. A turn
-/// that ended with nothing open is one too, whether or not the lead looked at the results. What a
-/// critique sent back is not the lead's: it hears of that once the critique is over (`conclude_again`).
+/// that ended with nothing open is one too, whether or not the lead looked at the results. A subtask the
+/// lead asked to have critiqued is open until that is over and what was found is fixed. What a critique
+/// of the whole result sent back is not the lead's: it hears of that once the critique is over
+/// (`conclude_again`).
 fn reported_too_early(run: &Run, events: &[Event]) -> bool {
     if run.board_wait().native != NativeWait::Monitor {
         return false;
     }
-    let read_to = run.hub.st.lock().unwrap().lead.cursor;
-    let reported = |e: &Event| {
-        e.kind() == EventKind::MemberStatus
-            && e.actor() == Actor::Lead
-            && e.data.as_ref().is_some_and(|d| d["note"] == json!(StatusNote::ReportReady))
+    // Which subtask each critique of one alone looks at.
+    let (read_to, looks_at) = {
+        let st = run.hub.st.lock().unwrap();
+        let target = |t: &Subtask| Some((t.def.id.clone(), t.def.critique.as_ref()?.target.clone()?));
+        (st.lead.cursor, st.subtasks.iter().filter_map(target).collect::<HashMap<_, _>>())
     };
-    let last = events.iter().rfind(|e| reported(e)).map_or(0, |e| e.seq);
-    // What the lead has out, and whether a turn of its ended meanwhile.
-    let mut out: HashMap<String, bool> = HashMap::new();
+    let noted = |e: &Event| {
+        let note = e.data.as_ref().and_then(|d| StatusNote::parse(d["note"].as_str()?));
+        note.filter(|_| e.kind() == EventKind::MemberStatus && e.actor() == Actor::Lead)
+    };
+    // A goal that is met is a report as well, one a new session took up in this round (`goal_met`).
+    let reports = |e: &&Event| matches!(noted(e), Some(StatusNote::ReportReady | StatusNote::GoalDone));
+    let last = events.iter().rfind(reports).map_or(0, |e| e.seq);
+    let mut out: HashMap<String, Out> = HashMap::new();
     for e in events {
         let data = e.data.as_ref();
         match e.kind() {
             EventKind::OrchestrationAccepted => {
                 let subtasks = data.and_then(|d| d["subtasks"].as_array()).into_iter().flatten();
-                out.extend(subtasks.filter_map(|t| Some((t["id"].as_str()?.to_string(), false))));
+                out.extend(subtasks.filter_map(|t| Some((t["id"].as_str()?.to_string(), Out::default()))));
             }
             EventKind::SubtaskReopened => {
                 let Some(id) = &e.subtask else { continue };
                 match data.and_then(|d| ReopenReason::parse(d["reason"].as_str()?)) {
-                    Some(ReopenReason::Issues) => _ = out.remove(id),
+                    Some(ReopenReason::Issues) => {
+                        let of_one =
+                            data.and_then(|d| d["critique"].as_str()).is_some_and(|c| looks_at.contains_key(c));
+                        if !of_one {
+                            out.remove(id);
+                        }
+                    }
                     Some(ReopenReason::MemberLeft) | None => {}
                     Some(ReopenReason::LeadRetry | ReopenReason::Reassigned | ReopenReason::UpstreamRetry) => {
-                        out.insert(id.clone(), false);
+                        out.insert(id.clone(), Out::default());
                     }
                 }
             }
             EventKind::SubtaskSucceeded | EventKind::SubtaskFailed => {
-                let left_open = e.subtask.as_ref().and_then(|id| out.remove(id)) == Some(true);
-                if left_open && (e.seq > read_to || e.seq > last) {
-                    return true;
+                let id = e.subtask.as_ref().map(|id| looks_at.get(id).unwrap_or(id));
+                if let Some(o) = id.and_then(|id| out.get_mut(id)).filter(|o| o.left) {
+                    o.came = Some(e.seq);
                 }
             }
-            _ if reported(e) => out.values_mut().for_each(|ended| *ended = true),
+            _ if noted(e) == Some(StatusNote::ReportReady) => out.values_mut().for_each(|o| o.left = true),
             _ => {}
         }
     }
-    false
+    out.values().filter_map(|o| o.came).any(|at| at > read_to || at > last)
 }
 
 /// The person ended the lead's last turn of the round: took it over, or stopped it to deliver what

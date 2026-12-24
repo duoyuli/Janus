@@ -458,6 +458,11 @@ async fn a_finish_while_the_monitor_is_set_up_reaches_the_file() {
 /// A round after delivery, no goal going on: the person asks for one more thing and the lead hands
 /// out T2, which works until `t2-go`. The lead's turn lasts until `round-go`, which holds its reply.
 async fn round_after_delivery(h: &Harness) -> String {
+    round_with(h, subtask("T2", "m1", json!({}))).await
+}
+
+/// `round_after_delivery`, T2 being `t2`.
+async fn round_with(h: &Harness, t2: Value) -> String {
     let run = delivered_run(h).await;
     act(h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
     wait_until(&h.runs, &run, "the follow-up prompt", |e| {
@@ -468,8 +473,7 @@ async fn round_after_delivery(h: &Harness) -> String {
     .await;
     let (read, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
     assert!(read.contains("[完成] T1"), "{read}");
-    let subtasks = json!({ "subtasks": [subtask("T2", "m1", json!({}))] });
-    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", subtasks).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({ "subtasks": [t2] })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T2 started", |e| subtask_event(e, "attempt.started", "T2")).await;
     run
@@ -637,6 +641,32 @@ async fn a_claude_leads_turn_with_nothing_open_delivers() {
     assert!(results_told(&h.runs, &run).is_empty());
 }
 
+/// A subtask the lead asked to have critiqued is not over while someone looks at it, or while it is
+/// fixed: a lead that read its result and ends its turn on "waiting for the critique" is woken once
+/// that is over, whatever came of it, and only once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_lead_that_ends_its_turn_in_a_subtasks_critique_is_woken_after_it() {
+    for found in ["", " find:T2"] {
+        let script = json!({
+            "T1": ["ok"], "T2": ["hold:t2-go"], "C1": [format!("hold:c1-go{found}")], "unknown": ["round:round-go"],
+        });
+        let name = format!("native-early-critique-{}", found.len());
+        let h = harness(&name, &[("lead", false), ("m1", true), ("m2", true)], script);
+        let run = round_with(&h, subtask("T2", "m1", json!({ "critique": true }))).await;
+        release(&h, "t2-go", "");
+        wait_until(&h.runs, &run, "C1 started", |e| subtask_event(e, "attempt.started", "C1")).await;
+        let (read, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
+        assert!(read.contains("[完成] T2"), "{read}");
+        ends_its_turn_early(&h, &run, "等 T2 的挑错", false).await;
+        release(&h, "c1-go", "");
+        woken(&h, &run, 1).await;
+        let done = events(&h.runs, &run).iter().filter(|e| e.kind == "subtask.succeeded").count();
+        assert_eq!(done, if found.is_empty() { 3 } else { 5 }, "T1, T2, C1, and T2 fixed and C2");
+        round_reported(&h, &run).await;
+        assert_eq!(results_told(&h.runs, &run).len(), 1);
+    }
+}
+
 /// The person writes to the lead while the result comes in: that turn does not tell it of the
 /// result, so it is woken once the turn is over.
 #[tokio::test(flavor = "multi_thread")]
@@ -795,6 +825,15 @@ enum Restart {
     Woken,
 }
 
+/// Janus, whose runs were stopped, started again on the same data.
+fn restarted(h: &Harness) -> Harness {
+    let runs = served_runs(&h.dir, |_| {});
+    runs.recover().unwrap();
+    runs.sessions.recover().unwrap();
+    runs.continue_after_restart();
+    Harness { runs, dir: h.dir.clone(), repo: h.repo.clone() }
+}
+
 /// Janus restarts: the lead goes on in its session, and the round is delivered with what it says
 /// once T2's result is in, whenever that is.
 #[tokio::test(flavor = "multi_thread")]
@@ -803,6 +842,7 @@ async fn a_round_of_a_claude_lead_goes_on_after_a_restart() {
         let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"] });
         let h = harness(&format!("native-restart-{at:?}"), &[("lead", false), ("m1", false)], script);
         let run = round_after_delivery(&h).await;
+        wait_logged(&h, "T2 hold:t2-go").await;
         if at != Restart::InItsTurn {
             ends_its_turn_early(&h, &run, "等 T2", false).await;
         }
@@ -812,11 +852,7 @@ async fn a_round_of_a_claude_lead_goes_on_after_a_restart() {
         }
         let _ = std::fs::remove_file(h.dir.join("fake/lead-go"));
         stop_runs(&h.runs).await;
-        let runs = served_runs(&h.dir, |_| {});
-        runs.recover().unwrap();
-        runs.sessions.recover().unwrap();
-        runs.continue_after_restart();
-        let h = Harness { runs, dir: h.dir.clone(), repo: h.repo.clone() };
+        let h = restarted(&h);
         if at != Restart::Woken {
             // Told to go on, the lead ends its turn before T2 is done once more.
             wait_until(&h.runs, &run, "the lead back", |_| !heard_back(&h).is_empty()).await;
@@ -833,6 +869,32 @@ async fn a_round_of_a_claude_lead_goes_on_after_a_restart() {
         back(&h, &run).await;
         let _ = std::fs::remove_dir_all(&h.dir);
     }
+}
+
+/// Its session cannot be opened again after a restart: a new one takes up the goal, and the report it
+/// ends with, T2's result in hand, is the round's, with nothing asked of the lead again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_of_a_claude_lead_reports_the_round_after_a_restart() {
+    let script = json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"] });
+    let h = harness("native-restart-new", &[("lead", false), ("m1", false)], script);
+    let run = round_after_delivery(&h).await;
+    ends_its_turn_early(&h, &run, "等 T2", false).await;
+    release(&h, "t2-go", "");
+    woken(&h, &run, 1).await;
+    let _ = std::fs::remove_file(h.dir.join("fake/lead-go"));
+    stop_runs(&h.runs).await;
+    std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
+    let h = restarted(&h);
+    let reopened = |e: &[Event]| e.iter().any(|e| e.data.as_ref().is_some_and(|d| d["note"] == "goal_reopened"));
+    wait_until(&h.runs, &run, "a new session", reopened).await;
+    release(&h, "lead-go", "T2 的结果看过了，都对");
+    wait_until(&h.runs, &run, "the round delivered", |_| deliveries(&h.runs, &run) == 2).await;
+    // Counted as told: the brief of the new session repeats what the one before was sent.
+    let evs = events(&h.runs, &run);
+    let told = evs.iter().filter(|e| e.kind.as_str() == "user.message" && e.text.contains("都有了结果")).count();
+    assert_eq!(told, 1);
+    assert_eq!(last_summary(&h.runs, &run), "T2 的结果看过了，都对");
+    let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// Another kind of lead that ends such a turn early is left as it was: its reply is the report,
