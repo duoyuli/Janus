@@ -193,6 +193,11 @@ fn one_stdin(line: &Line) -> Result<()> {
     Ok(())
 }
 
+/// Whether the agent signs in by the variables it is given (`Auth::env`), as with Claude's custom API.
+fn env_is_the_way_in(input: &AgentInput) -> bool {
+    AgentKind::parse(&input.kind).is_some_and(|k| k.profile().catalog.auth(&input.auth).env)
+}
+
 /// The environment lines `given` laid over `current` (the agent editor's text, private values
 /// named and not given): a variable given replaces its line, the others stay as they are.
 fn merge_env(current: &str, given: &str) -> String {
@@ -516,7 +521,13 @@ impl Janus {
         let found = setup["agents"].as_array().into_iter().flatten().find(|c| c["id"] == id.as_str());
         let current = found.with_context(|| format!("没有 Agent「{id}」，janus status 列出已有的"))?;
         let mut input: AgentInput = serde_json::from_value(current.clone()).context("Janus 给的 Agent 读不出来")?;
-        if let Some(text) = Self::fill_agent(&mut input, line, stdin, env)? {
+        let before = env_is_the_way_in(&input);
+        let text = Self::fill_agent(&mut input, line, stdin, env)?;
+        // Variables that are how the agent signs in are of that way only, as in the app's editor.
+        if env_is_the_way_in(&input) != before {
+            input.env_text.clear();
+        }
+        if let Some(text) = text {
             input.env_text = merge_env(&input.env_text, &text);
         }
         self.save_agent(&input, line).await

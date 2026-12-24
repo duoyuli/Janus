@@ -170,6 +170,26 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert!(!all.contains("sk-cli-secret-1") && !all.contains("sk-steward-2"), "no credential in the status");
 }
 
+/// Changing how an agent signs in leaves behind the variables that were its way in, such as the address
+/// of Claude's custom API, which its account would go to otherwise; other variables stay with it.
+#[tokio::test]
+async fn another_way_to_sign_in_drops_the_variables_of_the_one_before() {
+    let (app, j) = served("env-way").await;
+    let gateway = "ANTHROPIC_BASE_URL=https://gw.example/v1\nANTHROPIC_AUTH_TOKEN=t-1";
+    let add = "agent add claude --id cc --name cc --auth apikey --env-stdin --no-check";
+    let (agent, _) = janus(j(), add, gateway, &no_env).await.unwrap();
+    assert!(agent["envText"].as_str().unwrap().contains("gw.example"), "{agent}");
+
+    let (agent, _) = janus(j(), "agent set cc --auth account --no-check", "", &no_env).await.unwrap();
+    assert_eq!((agent["auth"].as_str(), agent["envText"].as_str()), (Some("account"), Some("")), "{agent}");
+    let secrets = std::fs::read_to_string(app.k.cfg.layout.agent_secrets("cc")).unwrap_or_default();
+    assert!(!secrets.contains("t-1"), "its token is gone too");
+
+    janus(j(), "agent set cc --env-stdin --no-check", "HTTPS_PROXY=http://127.0.0.1:1", &no_env).await.unwrap();
+    let (agent, _) = janus(j(), "agent set cc --auth oauth --token-stdin --no-check", "tok", &no_env).await.unwrap();
+    assert!(agent["envText"].as_str().unwrap().contains("HTTPS_PROXY"), "{agent}");
+}
+
 /// A wrong command line exits 2 before anything is asked; a command without the local token of the
 /// running Janus is refused.
 #[tokio::test]
