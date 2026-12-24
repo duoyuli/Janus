@@ -84,7 +84,6 @@ fmt:
 lint:
     cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 
-# @project-doc docs/operations/20261031-deployment.md#macos_app
 # 从源码运行 macOS 原生应用（连接已在运行的 Janus，否则启动 JANUS_HOME/bin/janus）
 mac:
     cd frontend/macos && swift run Janus
@@ -183,7 +182,6 @@ uninstall:
 plist:
     @just _write-plist /dev/stdout
 
-# @project-doc docs/operations/20261031-deployment.md#run_as_service
 # launchd 启动的进程 PATH 很短，找不到 node、codex、claude、git、npm，
 # 所以服务沿用执行 just start 时终端的 PATH。
 _write-plist target:

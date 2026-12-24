@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Which channel a release tag publishes to, and whether it may (docs/operations/20261101-ci_release.md#channels):
+# Which channel a release tag publishes to, and whether it may:
 #
 #   stable  v<YYYY.MM.DD>[.<N>]           only on a commit of main; GitHub's latest release, which
 #                                          every Janus.app on the stable channel installs.
@@ -11,6 +11,7 @@
 #
 # Usage: release-channel.sh <tag> <commit>   (needs GH_TOKEN, GITHUB_REPOSITORY and a full clone)
 # Writes `channel=stable|rc` to $GITHUB_OUTPUT.
+# @project-doc docs/operations/20261101-ci_release.md#channels
 set -euo pipefail
 
 tag="$1"

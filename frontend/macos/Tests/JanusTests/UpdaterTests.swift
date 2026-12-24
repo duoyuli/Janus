@@ -159,7 +159,7 @@ private func install(in dir: URL, newArrives: Bool) throws -> (opened: String, l
 }
 
 /// A new download starts from a clean folder: versions an earlier update left behind go, the
-/// app kept for going back by hand stays (docs/operations/20261031-deployment.md#layout).
+/// app kept for going back by hand stays.
 @Test func aDownloadClearsWhatEarlierUpdatesLeft() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("janus-updates-\(UUID().uuidString)")
     let fm = FileManager.default

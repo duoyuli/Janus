@@ -130,7 +130,6 @@ pub const DEFAULT_HOME: &str = ".janus";
 /// The settings as the environment and `config.toml` give them now. Read once where Janus
 /// starts (`main`, which hands them to `App` as its `Config`) and once where the `janus` command
 /// looks for the running Janus.
-// @project-doc docs/operations/20261031-deployment.md#layout
 pub fn read() -> Settings {
     let home = std::env::var("JANUS_HOME")
         .map(PathBuf::from)

@@ -137,7 +137,7 @@ class Release(Fresh):
     """A release's server. Releases up to 2026.12.20 lock Janus home with `flock`, which belongs to
     the open file: a process the server had just started (the chat's agent) keeps a copy of it
     until its `exec`, so a release stopped in that moment leaves the home locked a moment after it
-    exits (docs/operations/20261031-deployment.md#single_instance). Its stop waits for the lock to
+    exits. Its stop waits for the lock to
     go, as the app waits for it before starting its own (`Backend.start`). The current build's lock
     goes with its process: its stop does not wait, so a start refused after it still fails."""
 

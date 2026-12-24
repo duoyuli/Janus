@@ -4,7 +4,7 @@
 # puts it into the GitHub release, and package.sh into Janus.app, for Settings › 关于.
 #
 #   frontend/macos/scripts/release-notes.sh 2026.12.23
-# @project-doc docs/operations/20261101-ci_release.md#update_parts
+# @project-doc docs/operations/20261101-ci_release.md#release
 set -euo pipefail
 awk -v h="## $1" '
   $0 == h { on = 1; next }

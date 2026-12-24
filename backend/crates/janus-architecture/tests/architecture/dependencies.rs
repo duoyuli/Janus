@@ -1,7 +1,6 @@
 //! The rule on how the packages ask for their dependencies: a version range, never one exact
 //! version. `Cargo.lock` fixes the version each build uses (CI and `just` build with `--locked`), so
-//! an `=` adds no protection and only keeps a dependency on an old release when a new one comes
-//! (docs/operations/20261101-ci_release.md#dependency_updates).
+//! an `=` adds no protection and only keeps a dependency on an old release when a new one comes.
 
 use super::{rel, sources};
 use std::fs;

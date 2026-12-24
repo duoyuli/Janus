@@ -10,14 +10,14 @@
 //!
 //! Inside a category, what belongs to one object (an agent, a run, a chat, a library item) sits
 //! under that object's id, and `*_paths` lists everything an object owns, so deleting it is
-//! deleting those paths. How to place something new: docs/operations/20261031-deployment.md#new_files.
+//! deleting those paths.
 
 use std::path::{Path, PathBuf};
 
 /// The paths in Janus home. They are on record as absolute paths in the database, in events and in
 /// the agents' own files, so a path that changes here comes with a data upgrade that moves the files
 /// and rewrites them (`Relocation` in `janus-migrations`).
-// @project-doc docs/operations/20261031-deployment.md#layout_paths
+// @project-doc docs/operations/20261031-deployment.md#new_files
 #[derive(Clone, Debug)]
 pub struct Layout {
     home: PathBuf,

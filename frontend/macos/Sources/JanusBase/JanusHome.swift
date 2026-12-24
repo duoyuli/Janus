@@ -1,8 +1,7 @@
 import Foundation
 
 /// Where things are in Janus home, as the app needs them. The names are the service's `Layout`
-/// (backend/crates/janus-base/src/layout/mod.rs); nothing else in the app joins names onto the home. The layout and how
-/// to place something new: docs/operations/20261031-deployment.md#layout.
+/// (backend/crates/janus-base/src/layout/mod.rs); nothing else in the app joins names onto the home.
 package struct JanusHome: Equatable, Sendable {
     let url: URL
 

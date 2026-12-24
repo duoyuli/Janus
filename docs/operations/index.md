@@ -8,9 +8,8 @@
 
 ## 文档列表
 
-- [部署方案](20261031-deployment.md)：目录规范（Janus home 的分类、新增文件放在哪里）、macOS 应用的安装与构建、前置条件、安装、以服务方式启动、日常操作、升级、备份与卸载，以及 `justfile` 中的命令。阅读时机：安装或升级 Janus，修改 `justfile` 或 launchd 配置，或新增要写盘的功能需要确定放在哪个目录。
-- [CI 与发布](20261101-ci_release.md)：GitHub Actions 的测试工作流、编排器写定的 Rust 版本、Dependabot 的依赖更新、推送版本标签时构建并发布 DMG、稳定版和测试版（RC）两个发布渠道、发布步骤、版本号、签名，以及所有任务都只排在上面的本机运行器。阅读时机：修改 `.github/workflows/`、`.github/dependabot.yml`、`backend/rust-toolchain.toml`、`frontend/macos/scripts/package.sh`，或用户让你发布新版本、发测试版（RC）、把测试版转正（照「发布步骤」一节做，没说渠道时先问用户发稳定版还是测试版）。
-- [运行手册](20261031-runbook.md)：第一次运行、重启与恢复、按现象排查、数据清理。阅读时机：日常使用中重启服务，或排查 Agent 检查失败、运行组件安装失败、Run 卡住、界面不更新。
+- [部署方案](20261031-deployment.md)：安装、以服务方式运行、升级和退回、备份、Janus home 里什么放在哪里，以及按现象排查。阅读时机：安装或升级 Janus，修改 `justfile` 或 launchd 配置，新功能要写盘，或排查 Agent 检查、服务和任务出的问题。
+- [CI 与发布](20261101-ci_release.md)：推送怎样被检查，Rust 版本和依赖怎样升级，稳定版和测试版两个渠道，更新记录怎么写，发布的每一步，签名，以及本机运行器的安装。阅读时机：修改 `.github/`、`rust-toolchain.toml` 或 `package.sh`，或用户让你发布新版本、发测试版、把测试版转正（没说哪个渠道时先问）。
 - [测试](20261031-testing.md)：怎样运行测试、按改动大小选的验证和端到端验证（`just e2e`）、脚本化 ACP Agent、流程测试的夹具和编写测试的约定。阅读时机：运行或编写测试，完成一个需求准备合并，修改 `backend/testdata/fake_acp.py`，或测试随机失败。
 - [端到端测试](20261206-e2e_tests.md)：产品端到端测试怎样构建、运行和出报告，Artifact 页面测试、数据升级测试、重拍界面截图（`just screenshots`）和重录演示视频（`just video`）。阅读时机：修改 `frontend/macos/e2e/product.py`、`backend/e2e/`，改了存储的数据，或重拍截图、重录演示视频。
 - [端到端测试的虚拟机](20261223-e2e_vm.md)：有页面操作的测试在哪里跑、怎样准备和更新虚拟机、它的一生、大小和同时跑几样，以及出问题时怎么查。阅读时机：第一次在一台 Mac 上跑端到端测试，修改 `backend/e2e/vm*.py`，更新 Tart、镜像、Node.js 或 Chrome 的版本，或测试报告虚拟机启动不了、连接断了。

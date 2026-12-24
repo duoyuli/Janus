@@ -2,7 +2,7 @@
 # and the browser test's) and the workflows' actions; one pull request per ecosystem and directory, so a
 # week brings at most four. Security updates are turned on in the repository's settings and come on
 # their own, one pull request per advisory, outside these groups.
-# See docs/operations/20261101-ci_release.md#dependency_updates.
+# @project-doc docs/operations/20261101-ci_release.md#dependency_updates
 version: 2
 updates:
   - package-ecosystem: cargo

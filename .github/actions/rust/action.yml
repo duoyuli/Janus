@@ -2,7 +2,6 @@
 # runner. rustup adds the toolchain beside the machine's own when it is missing and leaves the
 # maintainer's default as it is; Cargo goes through the machine's mbx shim when there is one, so every
 # run reuses the compiled work of the last instead of building the crates again.
-# See docs/operations/20261101-ci_release.md#rust_toolchain.
 name: Rust
 description: The orchestrator's Rust toolchain, through the machine's mbx build cache when it has one
 runs:
