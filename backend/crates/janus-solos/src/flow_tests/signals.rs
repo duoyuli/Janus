@@ -2,7 +2,7 @@
 //! (`testdata/acp_updates.json`, docs/interfaces/20261031-acp_integration.md#session_view).
 
 use super::*;
-use crate::testkit::chat;
+use crate::testkit::{chat, loop_input};
 
 /// A chat with `m1` on an Agent of `kind`, its first message `text`.
 async fn chat_on(name: &str, kind: &str, text: &str) -> (Harness, String) {
@@ -84,4 +84,24 @@ async fn an_account_to_verify_is_no_reply() {
     let error = data_of(&evs, "run.failed").pop().unwrap()["error"].as_str().unwrap().to_string();
     assert!(error.contains("Verification Required"), "{error}");
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// OpenCode calls Janus's tools from a script, and its result says which: a Loop that runs the same script
+/// again and again is not going in circles when it called only those, as with an agent that calls them
+/// itself, and is when it also ran anything else.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_opencode_script_of_janus_tools_is_no_loop() {
+    for (play, stalls) in [("opencode-recall", 0), ("opencode-mixed", 1)] {
+        let h = harness(&format!("signals-{play}"), &[("lead", false), ("m1", true)], json!({}));
+        account(&h, "opencode", "opencode");
+        on_agent(&h, "m1", "opencode");
+        let input =
+            json!({ "prompt": format!("[play:{play}] 看看"), "by": { "employee": "m1" }, "to": null, "wakeNow": true });
+        let made = h.solos.create_loop("ws", loop_input(&h.solos, input)).await.unwrap();
+        let id = made["solo"].as_str().unwrap();
+        wait_until(&h.solos, id, "the wake ends", |e| has(e, "loop.slept")).await;
+        let evs = events(&h.solos, id);
+        assert_eq!((count(&evs, "tool.call"), count(&evs, "lead.stalled")), (5, stalls), "{play}");
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
 }

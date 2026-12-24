@@ -29,3 +29,4 @@ OpenCode 默认不直接调用 MCP 工具，而是写一段脚本，在它自己
 - 能担任负责人的 Agent 是 Codex、Claude Code 和 Grok。
 - 以后接入的 Agent 要当负责人，除了经 ACP 报告 `/goal` 的状态，还要在工具调用里写明 MCP 的服务器和工具。
 - 负责人的额度用完时，不会再建议换到 OpenCode。
+- 2026-12-23：脚本做完后，OpenCode 在结果里列出它调用过的工具，值班的原地打转检测据此不计只调用 Janus 工具的脚本，见 [OpenCode 的脚本](../interfaces/20261031-acp_integration.md#opencode_scripts)。决定不变：调用进行中仍看不出是哪个工具，负责人正在等看板也就认不出来。

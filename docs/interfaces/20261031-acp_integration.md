@@ -363,6 +363,14 @@ OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在
 
 系统层在启动时就定了，恢复会话时系统层变了就要换一个进程，见[恢复会话时的系统层](#reload_system_layer)。
 
+<a id="opencode_scripts"></a>
+## OpenCode 的脚本
+
+OpenCode 把 MCP 工具放进一段脚本里调用，经 ACP 报来的只有运行脚本的这一次 `execute`。实测 2.6.7：
+
+- **做完才说调用了什么**：进行中只有脚本的文字（`rawInput.code`）。完成或出错时 `rawOutput.metadata.toolCalls` 列出脚本里的每一次调用，工具写成 `<服务器>.<工具>`，内置工具、`fetch` 和查找工具的 `search` 也在里面，不截断。
+- **原地打转检测**：值班的检测不计 Janus 自己的工具。脚本按 `toolCalls` 认：只调用了 Janus 自己的工具（`janus` 的，或 `janus-tools` 的 `find_tools`）的不计，混有任何别的调用照常计入，一次调用也没有的也计入（`calls::only_janus`）。不从脚本的文字判断。协作者的检测对每种 Agent 都计入所有调用，对话不做这项检测，这里没有区别。
+
 <a id="antigravity_permissions"></a>
 ## Antigravity 的权限参数
 

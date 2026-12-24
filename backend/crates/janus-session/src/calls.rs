@@ -220,6 +220,21 @@ pub fn janus_own(call: &Value) -> bool {
     })
 }
 
+/// A call that did nothing but use Janus's own tools: one of theirs (`janus_own`), or a finished script of
+/// OpenCode's that called nothing else. OpenCode reports the script (its `execute`) as one call, whose result
+/// lists every tool it called, its built-in ones and `fetch` included, as `<server>.<tool>`
+/// (`metadata.toolCalls`, 2.6.7). The script's text is never read for them.
+// @project-doc docs/interfaces/20261031-acp_integration.md#opencode_scripts
+pub fn only_janus(call: &Value) -> bool {
+    let called = call["rawOutput"]["metadata"]["toolCalls"].as_array();
+    let own = |c: &Value| {
+        c["tool"].as_str().and_then(|t| t.split_once('.')).is_some_and(|(server, tool)| {
+            server == "janus" || (server == janus_library::MCP_ROUTER && super::router::only_reads(tool))
+        })
+    };
+    janus_own(call) || called.is_some_and(|c| !c.is_empty() && c.iter().all(own))
+}
+
 /// A call to Codex's own `sleep` tool, as its runtime reports it: `Sleep 43200s`, with nothing but
 /// how long in its input. A command that sleeps in a shell is an `execute` call and not one.
 // @project-doc docs/interfaces/20261031-acp_integration.md#codex_sleep
@@ -305,6 +320,35 @@ mod tests {
         assert_eq!(mcp(&json!({ "rawInput": { "command": "ls" } })), None);
         let agy = json!({ "rawInput": { "ServerName": "janus", "ToolName": "submit", "Arguments": {} } });
         assert_eq!(mcp(&agy), Some(json!({ "server": "janus", "tool": "submit" })));
+    }
+
+    /// A script of OpenCode's is told by the tools its result lists: anything beside Janus's own, a tool
+    /// of the person's with a name like one of Janus's included, makes it a call like any other.
+    #[test]
+    fn an_opencode_script_is_janus_own_only_when_it_called_nothing_else() {
+        let script = |tools: &[&str]| {
+            let calls: Vec<Value> = tools.iter().map(|t| json!({ "tool": t, "status": "completed" })).collect();
+            json!({ "title": "execute", "kind": "other", "status": "completed",
+                "rawInput": { "code": "return await tools.janus.recall({})" },
+                "rawOutput": { "metadata": { "toolCalls": calls, "truncated": false } } })
+        };
+        assert!(only_janus(&script(&["janus.recall"])) && only_janus(&script(&["janus.recall", "janus.remember"])));
+        assert!(only_janus(&script(&["janus-tools.find_tools"])));
+        for mixed in [
+            &["janus.recall", "shell"][..],
+            &["janus.recall", "fetch"],
+            &["janus.recall", "mine.submit"],
+            &["janus_ask.user"],
+            &["janus-tools.call_tool"],
+            &["janus"],
+            &[],
+        ] {
+            assert!(!only_janus(&script(mixed)), "{mixed:?}");
+        }
+        // Before it ends nothing says what it called, whatever its text.
+        assert!(!only_janus(&json!({ "title": "execute", "rawInput": { "code": "tools.janus.recall({})" } })));
+        // It is no call of one tool: what asks to run one is never answered for the person.
+        assert!(!janus_own(&script(&["janus.recall"])));
     }
 
     /// Codex's `sleep` as codex-acp reports it, whole or in fractions of a second; not a command

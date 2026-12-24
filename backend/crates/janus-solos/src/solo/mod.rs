@@ -166,7 +166,7 @@ impl Holder for Solo {
     /// The watchdog looks for calls going in circles, Janus's own tools aside.
     fn call_ended(&self, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
         let Some(solos) = self.solos() else { return };
-        if !janus_session::calls::janus_own(entry) {
+        if !janus_session::calls::only_janus(entry) {
             solos.sessions.watch_call(self, &SessionKey::Lead, entry);
         }
     }

@@ -90,6 +90,7 @@ whose lead-go report holds "[artifact]" publishes it the same way before replyin
 A Loop's session (its system layer opens "You are the Loop of the project", or 「你是项目…的值班」 in Chinese) answers each wake
 with "看过了：<first line>"; on its first wake it titles the session ("标题：<the prompt's last line>",
 as `session_info_update`, which must not name the Loop); "[write <file>]" in the Loop's prompt appends to that file in its directory first,
+"[play:<name>]" sends those updates as in a chat,
 and "[hold]" keeps the turn going until FAKE_DIR/loop-go exists (then removes it). Each wake's prompt is logged
 ("loop prompt <json>"); with a `loop-exit` file in FAKE_DIR the agent removes it and exits in the middle of the wake.
 The person's own messages to a Loop are answered "回复：<prompt>".
@@ -847,6 +848,9 @@ def prompt(msg):
         if w:
             with open(w.group(1), "a") as f:
                 f.write("loop\n")
+        played = re.search(r"\[play:([\w-]+)\]", text)
+        if played and play(sid, played.group(1)):
+            return {"stopReason": "cancelled"}
         if "[hold]" in text:
             go = os.path.join(DIR, "loop-go")
             while not os.path.exists(go):
