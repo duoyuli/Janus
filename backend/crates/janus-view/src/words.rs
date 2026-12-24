@@ -697,6 +697,7 @@ impl Words {
                 "You topped up, changed the key, or the quota is back. Work goes on from where it stopped.",
             )
             .into();
+        q.go_on = tr!(l, "还用 {name} 接着做", "Stay with {name} and Go On");
         if let Some(now) = self.quota.get(&o.decision).cloned() {
             (q.choices, q.suggested, q.resets) = (now.choices, now.suggested, now.resets);
         }
@@ -722,10 +723,8 @@ impl Words {
                 kind: None,
             }
         };
-        let swap = q.choices.iter().find(|c| c.agent == q.suggested).map(|c| {
-            let to = &c.name;
-            answer(tr!(l, "换成 {to} 接着做", "Go on on {to}"), &c.line, Some(&c.agent))
-        });
+        let suggested = q.choices.iter().find(|c| c.agent == q.suggested);
+        let swap = suggested.map(|c| answer(c.go_on.clone(), &c.line, Some(&c.agent)));
         let back = answer(tr!(l, "我处理好了，还用 {name}", "Dealt with it; stay on {name}"), &q.note, None);
         o.actions = swap.into_iter().chain([back]).collect();
     }

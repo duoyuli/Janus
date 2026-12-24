@@ -134,14 +134,16 @@ private func rows(_ list: [JSON]) -> [Served.Session.Row] {
     let st = Served.Record(["board": ["pending": [
         ["key": "q1", "kind": "question", "title": "用哪个？"],
         ["decision": "quota:cx", "kind": "quota", "title": "Codex 的额度用完了", "members": ["lead", "dev"], "quota": [
-            "agent": ["id": "cx", "name": "Codex"], "line": "2 个人停在这里", "resets": "Codex 给的重置时间：今天 15:00。", "note": "加了额度再点", "suggested": "cx2",
-            "choices": [["agent": "cx2", "name": "Codex 工作号", "sameKind": true, "line": "模型和设置不变"], ["agent": "cl", "name": "Claude Code", "line": "换成它的模型"]]]],
+            "agent": ["id": "cx", "name": "Codex"], "line": "2 个人停在这里", "resets": "Codex 给的重置时间：今天 15:00。", "note": "加了额度再点", "goOn": "还用 Codex 接着做", "suggested": "cx2",
+            "choices": [["agent": "cx2", "name": "Codex 工作号", "sameKind": true, "line": "模型和设置不变", "goOn": "换成 Codex 工作号 接着做"],
+                        ["agent": "cl", "name": "Claude Code", "line": "换成它的模型", "goOn": "换成 Claude Code 接着做"]]]],
     ]]])
     #expect(st.quota.count == 1, "only the quota's")
     let q = try #require(st.quota.first)
     #expect(q.key == "quota:cx" && q.agentName == "Codex" && q.members == ["lead", "dev"] && q.suggested == "cx2")
     #expect(q.resets == "Codex 给的重置时间：今天 15:00。")
     #expect(q.choices.map(\.agent) == ["cx2", "cl"] && q.choices.map(\.sameKind) == [true, false])
+    #expect(q.choices.map { q.goOn(on: $0) } == ["换成 Codex 工作号 接着做", "换成 Claude Code 接着做"] && q.goOn(on: nil) == "还用 Codex 接着做", "the button says who goes on")
 }
 
 /// What the page's own actions send.

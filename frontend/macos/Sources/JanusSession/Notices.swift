@@ -75,8 +75,8 @@ struct QuotaCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let choice {
                     way(on: swapping, detail: choice.line, pick: { swapping = true }) {
-                        Text(L.text("换成"))
-                        OptionMenu(choice.name, help: L.text("换成哪个 Agent")) {
+                        Text(L.text("换成")).fixedSize()
+                        OptionMenu(choice.name, widest: 360, help: L.text("换成哪个 Agent")) {
                             // The server lists other accounts of the same kind first.
                             ForEach(wait.choices) { c in
                                 Button { to = c.agent; swapping = true } label: {
@@ -84,14 +84,18 @@ struct QuotaCard: View {
                                 }
                             }
                         }
-                        Text(L.text("接着做"))
+                        Text(L.text("接着做")).fixedSize()
                     }
                 }
                 way(on: !swapping, detail: wait.note, pick: { swapping = false }) { Text(L.text("我处理好了，还用 \(wait.agentName)")) }
             }
             HStack(spacing: 12) {
-                Button(L.text("接着做")) {
+                // It says who goes on: the ways above may be out of view in a low window.
+                Button {
                     $sending.run { await run.act(.quota(key: wait.key, to: swapping ? choice?.agent : nil, always: swapping && always)) }
+                } label: {
+                    let words = wait.goOn(on: swapping ? choice : nil)
+                    Text(verbatim: words).lineLimit(1).truncationMode(.middle).help(words)
                 }
                 .buttonStyle(.primary).disabled(sending || (swapping && choice == nil))
                 if swapping, choice != nil {

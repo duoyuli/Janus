@@ -14,12 +14,13 @@ private let lowPage = CGSize(width: 730, height: 460)
 private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行" }.joined(separator: "\n")) }
 
 /// A conversation that waits on the person: out of quota, or on one request of an agent.
-@MainActor private func waiting(quota: Bool = false, card: JSON? = nil) -> (RecordModel, Served.Record) {
+@MainActor private func waiting(quota: Bool = false, other: String = "Codex 工作号", card: JSON? = nil) -> (RecordModel, Served.Record) {
     let run = RecordModel(id: "low", owner: .run, store: testStore)
     run.load = .loaded(live: true)
     let wait: JSON = ["decision": "quota:cx", "kind": "quota", "title": "Codex 的额度用完了", "members": ["lead", "dev"], "quota": [
-        "agent": ["id": "cx", "name": "Codex"], "line": long(4), "resets": "今天 15:00 重置", "note": long(2), "suggested": "cx2",
-        "choices": [["agent": "cx2", "name": "Codex 工作号", "sameKind": true, "line": long(2)], ["agent": "cl", "name": "Claude Code", "line": "换成它的模型"]]]]
+        "agent": ["id": "cx", "name": "Codex"], "line": long(4), "resets": "今天 15:00 重置", "note": long(2), "goOn": "还用 Codex 接着做", "suggested": "cx2",
+        "choices": [["agent": "cx2", "name": JSON(other), "sameKind": true, "line": long(2), "goOn": JSON("换成 \(other) 接着做")],
+                    ["agent": "cl", "name": "Claude Code", "line": "换成它的模型", "goOn": "换成 Claude Code 接着做"]]]]
     var request = card?.object ?? [:]
     request.merge(["key": "a1", "seq": 1, "ts": 1000, "member": "lead", "title": "等你", "answerable": true]) { mine, _ in mine }
     let st = Served.Record(["run": ["status": "running", "goal": "x"], "board": ["pending": quota ? [wait] : []], "cards": card == nil ? [] : [.object(request)],
@@ -67,6 +68,18 @@ private func long(_ lines: Int) -> JSON { JSON((1...lines).map { "第 \($0) 行"
         let button = try await mainButton(page, lowPage)
         #expect(button.height >= 24 && button.width > 40, "\(kind): \(button)")
     }
+}
+
+/// The button of an Agent out of quota says who goes on, so that shows in the smallest window before anything
+/// is scrolled. A long name is cut short: the button stays one line, with room beside it.
+@Test @MainActor func theQuotaButtonSaysWhoGoesOn() async throws {
+    func button(_ other: String) async throws -> CGRect {
+        let (run, st) = waiting(quota: true, other: other)
+        return try await mainButton(SessionCard(run: run, st: st, title: "lead", info: st.session(.member("lead")), target: .member("lead"), place: .page), lowPage)
+    }
+    let (short, named, long) = (try await button("A"), try await button("Codex 工作号"), try await button(String(repeating: "很长的名字", count: 20)))
+    #expect(named.width > short.width + 40, "it holds the name: \(short), \(named)")
+    #expect(long.width > named.width && long.maxX < lowPage.width * 0.65 && abs(long.height - named.height) < 3, "\(long)")
 }
 
 /// How far the buttons are drawn up from their place at the card's end. Here `room` is what is in view, `at`

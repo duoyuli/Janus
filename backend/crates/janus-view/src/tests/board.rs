@@ -370,8 +370,13 @@ fn an_agent_out_of_quota_asks_the_person() {
     let mut log = goal_run();
     out_of_quota(&mut log, json!(["researcher"]), json!(["研究员"]));
     let mut words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
-    let other =
-        QuotaChoice { agent: "cx2".into(), name: "Codex 2".into(), same_kind: true, line: "换个账号".into() };
+    let other = QuotaChoice {
+        agent: "cx2".into(),
+        name: "Codex 2".into(),
+        same_kind: true,
+        line: "换个账号".into(),
+        go_on: "换成 Codex 2 接着做".into(),
+    };
     let resets = "Codex 给的重置时间：今天 15:00。";
     let now = QuotaNow { choices: vec![other], suggested: "cx2".into(), resets: resets.into() };
     words.quota.insert("q-1".into(), now);
@@ -388,6 +393,12 @@ fn an_agent_out_of_quota_asks_the_person() {
         "what others read of it, the steward's model among them, does not tell: {}",
         o.text
     );
+    assert_eq!(
+        (&q["choices"][0]["goOn"], &q["goOn"]),
+        (&json!("换成 Codex 2 接着做"), &json!("还用 Codex 接着做")),
+        "each answer's button says whom it goes on on"
+    );
+    assert_eq!(o.actions[0].label, "换成 Codex 2 接着做");
     let bodies: Vec<&Value> = o.actions.iter().map(|a| &a.body).collect();
     assert_eq!(
         bodies,

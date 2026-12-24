@@ -77,6 +77,8 @@ package struct QuotaWait: Equatable {
         package let sameKind: Bool
         /// What changes on it, in words.
         package let line: String
+        /// What the button that goes on on it says.
+        package let goOn: String
         package var id: String { agent }
     }
 
@@ -90,6 +92,8 @@ package struct QuotaWait: Equatable {
     package let resets: String
     /// Beside 「我处理好了」: when to pick it.
     package let note: String
+    /// What the button that stays on this Agent says.
+    private let stay: String
     /// Those who stopped, by member id, the lead first when it did.
     package let members: [String]
     package let choices: [Choice]
@@ -106,8 +110,15 @@ package struct QuotaWait: Equatable {
         line = q["line"].str
         resets = q["resets"].str
         note = q["note"].str
+        stay = q["goOn"].str
         members = j["members"].strings
-        choices = q["choices"].array.map { Choice(agent: $0["agent"].str, name: $0["name"].str, sameKind: $0["sameKind"].bool ?? false, line: $0["line"].str) }
+        choices = q["choices"].array.map { Choice(agent: $0["agent"].str, name: $0["name"].str, sameKind: $0["sameKind"].bool ?? false, line: $0["line"].str, goOn: $0["goOn"].str) }
         suggested = q["suggested"].str
     }
+
+    /// The one picked before the person picks another.
+    package var pick: Choice? { choices.first { $0.agent == suggested } }
+
+    /// What the button says with `choice` picked, or with none: this Agent goes on.
+    package func goOn(on choice: Choice?) -> String { choice?.goOn ?? stay }
 }

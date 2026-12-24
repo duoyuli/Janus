@@ -358,7 +358,7 @@ extension Snapshots {
                 // What the run's menu and the page's bar offer, as the server allows at the shown position.
                 "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
                 // The cards of an Agent out of quota, as they read.
-                "quota": JSON.array(r.canAct ? r.state.quota.map { ["key": JSON($0.key), "title": JSON($0.title), "line": JSON($0.line), "resets": JSON($0.resets)] } : []),
+                "quota": JSON.array(r.canAct ? r.state.quota.map { ["key": JSON($0.key), "title": JSON($0.title), "line": JSON($0.line), "resets": JSON($0.resets), "goOn": JSON($0.goOn(on: $0.pick))] } : []),
                 // The cards waiting on the person, each with the answer its controls would send now,
                 // the needs it still lacks, and whether it can be answered now (what keeps its
                 // submit button off).

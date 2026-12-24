@@ -183,6 +183,8 @@ pub struct QuotaAsk {
     pub line: String,
     /// Beside "I dealt with it": what counts as that.
     pub note: String,
+    /// What the button that stays on this Agent says.
+    pub go_on: String,
     /// Who stopped, by name.
     pub members: Vec<String>,
     /// The Agents they can go on on, the likeliest first.
@@ -203,6 +205,8 @@ pub struct QuotaChoice {
     pub same_kind: bool,
     /// What changes for them, in words.
     pub line: String,
+    /// What the button that goes on on it says.
+    pub go_on: String,
 }
 
 /// An Agent by its id and name.

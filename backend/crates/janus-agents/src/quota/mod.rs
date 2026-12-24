@@ -46,6 +46,7 @@ pub fn choices(k: &Kernel, out: &str, needs: &Needs, l: Lang) -> Result<Vec<Quot
                 name: a.name.clone(),
                 same_kind,
                 line: if same_kind { same_kind_line(a, needs, l) } else { other_kind_line(l) },
+                go_on: tr!(l, "换成 {} 接着做", "Switch to {} and Go On", a.name),
             }
         })
         .collect();

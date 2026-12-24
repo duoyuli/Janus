@@ -162,11 +162,14 @@ def run_quota(ctx, c):
       f"设置里写明每个窗口用了多少、什么时候重置、是什么时候的数（{zh[out]}）")
     c([(w["name"], w["used"]) for w in en[out]["windows"]] == [("5 hours", "Used up"), ("Weekly", "64% used"), ("Opus, weekly", "8% used")]
       and zh[spare] is None, f"英文也一样；没有报告额度的 Agent 没有这一栏（{en[out]['note']}）")
-    resets = next(p["quota"]["resets"] for p in ctx.api("GET", f"/api/runs/{r.id}/view?lang=zh")["board"]["pending"] if p["kind"] == "quota")
+    card = lambda lang: next(p["quota"] for p in ctx.api("GET", f"/api/runs/{r.id}/view?lang={lang}")["board"]["pending"] if p["kind"] == "quota")  # noqa: E731
+    resets, says = card("zh")["resets"], [card("zh")["choices"][0]["goOn"], card("zh")["goOn"]]
     c(resets.startswith("quota fake-one 给的重置时间：") and "重置时间" not in asked["text"], f"卡片写明它给的重置时间（{resets}）")
+    c(says == ["换成 quota spare 接着做", "还用 quota fake-one 接着做"] and asked["actions"][0]["label"] == says[0]
+      and card("en")["choices"][0]["goOn"] == "Switch to quota spare and Go On", f"按钮上写明换成谁，还是用原来的（{says}）")
     if ctx.app:
-        shown = lambda s: [q["resets"] for q in (s.get("run") or {}).get("quota", [])] == [resets]  # noqa: E731
-        ctx.app.until(shown, "应用：卡片上写着重置时间", f"open run:{r.id}", show=lambda s: s.get("run"))
+        shown = lambda s: [(q["resets"], q["goOn"]) for q in (s.get("run") or {}).get("quota", [])] == [(resets, says[0])]  # noqa: E731
+        ctx.app.until(shown, "应用：卡片上写着重置时间，按钮上写着换成谁", f"open run:{r.id}", show=lambda s: s.get("run"))
         windows = [" ".join([w["name"], w["used"], w["resets"]]) for w in zh[out]["windows"]]
         told = lambda s: [(q["id"], q["windows"]) for q in s.get("quota", [])] == [(out, windows)]  # noqa: E731
         ctx.app.until(told, "应用：设置里写着各个窗口", "reload", "open settings:agents", show=lambda s: s.get("quota"))

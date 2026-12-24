@@ -150,11 +150,14 @@ extension View {
 package struct OptionMenu<Items: View>: View {
     let title: String
     var symbol: String?
+    /// How wide what is chosen gets before its middle is left out.
+    var widest: CGFloat
     var help: String
     @ViewBuilder var items: Items
-    package init(_ title: String, symbol: String? = nil, help: String = "", @ViewBuilder items: () -> Items) {
+    package init(_ title: String, symbol: String? = nil, widest: CGFloat = .infinity, help: String = "", @ViewBuilder items: () -> Items) {
         self.title = title
         self.symbol = symbol
+        self.widest = widest
         self.help = help
         self.items = items()
     }
@@ -163,7 +166,7 @@ package struct OptionMenu<Items: View>: View {
         Menu { items } label: {
             HStack(spacing: 5) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 11.5)).frame(width: 14) }
-                Text(title)
+                Text(title).truncationMode(.middle).frame(maxWidth: widest)
                 Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.8)
             }
             .optionShape()
