@@ -46,4 +46,4 @@
 
 - 交付之后 worktree 先留着，方便接着做。结果都已合并、一段时间（[`WORKTREE_KEPT_MS`](../../backend/crates/janus-runs/src/orchestrator/recovery.rs)）没有动静的，服务启动时移除（[`Runs::recover`](../../backend/crates/janus-runs/src/orchestrator/recovery.rs)）；再继续时从上次合并的结果重建。还有没合并的改动就不动它。
 - worktree 被外部删掉时不当作「没有改动」，合并会报错。
-- 删除任务时，还没进分支的改动先存成补丁，再移除 worktree；存不下来就不删（[`remove`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。补丁不含被忽略的文件，免得带出凭据。
+- 删除任务时，还没进分支的改动先存成补丁，再移除 worktree；存不下来就不删（[`remove`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。之后没删完的，侧栏写着补丁在哪，和[删除项目](20261031-agents_and_employees.md#project_delete)一样。补丁不含被忽略的文件，免得带出凭据。

@@ -137,7 +137,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         (
             ConfigKind::KeptPatches,
             back::<janus_library::deletion::KeptPatches>,
-            vec![json!({ "id": "w", "name": "n", "records": ["r"], "keptAt": 1 })],
+            vec![json!({ "of": "project", "id": "w", "name": "n", "records": ["r"], "keptAt": 1, "seen": false })],
         ),
         (
             ConfigKind::Preset,

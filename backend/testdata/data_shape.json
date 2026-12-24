@@ -283,7 +283,9 @@
       "id",
       "keptAt",
       "name",
-      "records"
+      "of",
+      "records",
+      "seen"
     ],
     "preset": [
       "id",

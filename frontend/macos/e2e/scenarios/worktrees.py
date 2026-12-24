@@ -15,7 +15,7 @@ def _git(repo, *args):
 
 @scenario("worktrees")
 def worktrees(ctx, c):
-    """worktree：同一个仓库上的两个任务各自在 worktree 里改同一个文件互不干扰、.worktreeinclude 带上被忽略的文件、未提交改动的提醒和带上它们开始、删除时把副本里没提交的改动存成补丁、交付时合并回任务开始时的分支且不碰用户没提交的改动、交付后负责人按要求做的提交再次交付并合并、冲突时不动用户目录并交给负责人一次；非 Git 目录上有任务在跑时提醒"""
+    """worktree：同一个仓库上的两个任务各自在 worktree 里改同一个文件互不干扰、.worktreeinclude 带上被忽略的文件、未提交改动的提醒和带上它们开始、删除时把副本里没提交的改动存成补丁、没删完时侧栏写着补丁在哪、交付时合并回任务开始时的分支且不碰用户没提交的改动、交付后负责人按要求做的提交再次交付并合并、冲突时不动用户目录并交给负责人一次；非 Git 目录上有任务在跑时提醒"""
     t = ctx.team("worktrees", members=("m1", "m2"), script={"T1": ["write:a.txt"], "T2": ["write:a.txt"]},
                  files={"README.md": "wt\n", ".gitignore": ".env\n", ".worktreeinclude": ".env\n"})
     with open(os.path.join(t.repo, ".env"), "w") as f:
@@ -45,6 +45,30 @@ def worktrees(ctx, c):
     c(os.path.exists(patch) and "draft.md" in read_file(patch) and "half done" in read_file(patch) and patch in (note or ""),
       f"删除带着没提交改动的任务：改动存成 data/deleted-runs/{carried.id}.patch，" + ("应用的提示" if ctx.app else "删除的回答") + f"说出补丁在哪（{note}）")
     c(ctx.api_error("GET", f"/api/runs/{carried.id}")[0] == 404, "删除后任务不在了")
+
+    # One that cannot all go, a file of its logs held back: its patch is written by then, and the
+    # sidebar says where it is, also once the rest went.
+    stuck = t.run("没删完的任务", carry=True)
+    stuck.wait_event("run.created")
+    stuck.act("cancel")
+    stuck.wait_status("cancelled")
+    held = os.path.join(ctx.home, "logs", "goals", stuck.id, "held")
+    os.makedirs(held)
+    open(os.path.join(held, "x.log"), "w").close()
+    os.chmod(held, 0o500)
+    code, said = ctx.api_error("DELETE", ctx.at(stuck.id))
+    c(code == 400 and ctx.api_error("GET", f"/api/runs/{stuck.id}")[0] == 200, f"日志删不掉的任务没删完，还在列表里（{said}）")
+    patch = os.path.join(ctx.home, "data", "deleted-runs", f"{stuck.id}.patch")
+    told = lambda: next((k for k in ctx.api("GET", "/api/sidebar?lang=zh")["kept"] if k["id"] == stuck.id), None)  # noqa: E731
+    c(told()["files"] == [patch] and "删除任务「没删完的任务」时" in told()["line"] and "half done" in read_file(patch),
+      f"没删完，侧栏写着它的改动存在哪（{told()['line']}）")
+    os.chmod(held, 0o700)
+    ctx.api("DELETE", ctx.at(stuck.id))
+    c(ctx.api_error("GET", f"/api/runs/{stuck.id}")[0] == 404 and told()["files"] == [patch], "再删一次删完了，侧栏仍写着，直到关掉")
+    if ctx.app:
+        ctx.app.until(lambda s: any(k["files"] == [patch] for k in s["sidebar"]["kept"]), "应用的侧栏写着这个任务的补丁在哪")
+    ctx.api("DELETE", f"/api/kept-patches/{stuck.id}?until={told()['keptAt']}")
+    c(told() is None and os.path.exists(patch), "关掉以后不再提醒，补丁还在")
 
     branch = _git(t.repo, "branch", "--show-current").strip()
     start = _git(t.repo, "rev-parse", "HEAD").strip()

@@ -6,7 +6,7 @@
 //! Changes on no branch are kept as patches on the way. Where they are is said until the person has
 //! seen it (`KeptPatches`), so however the deletion ends, and whoever is there to hear it: the
 //! mark names what is to be deleted before any of it goes, and what of it left a patch is looked
-//! up on the disk.
+//! up on the disk. A task deleted by itself that could not all go says it the same way.
 
 use crate::Library;
 use crate::project::Project;
@@ -14,6 +14,7 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
 use janus_store::{ConfigKind, Db, Setting};
 use rusqlite::Connection;
@@ -42,18 +43,30 @@ impl Setting for ProjectDeletion {
     }
 }
 
-/// What the deletion of a project kept, until the person has seen where it is (`configs` kind
-/// `kept_patches`).
+janus_base::wire_enum! {
+    /// What was deleted when changes were kept.
+    pub enum KeptOf {
+        Project = "project",
+        /// A task (`Run`) by itself.
+        Run = "run",
+    }
+}
+
+/// What the deletion of a project, or of a task by itself, kept, until the person has seen where it
+/// is (`configs` kind `kept_patches`).
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct KeptPatches {
-    /// The deleted project's id and name.
+    pub of: KeptOf,
+    /// The id and name of the project, or of the task.
     pub id: String,
     pub name: String,
     /// The records whose changes were kept, by id: the files are named for them.
     pub records: Vec<String>,
     /// When the last of them was.
     pub kept_at: i64,
+    /// The person has seen it: kept only while the task is still there, so nothing says it again.
+    pub seen: bool,
 }
 
 impl Setting for KeptPatches {
@@ -161,13 +174,22 @@ impl Library {
                 return Ok(vec![]);
             }
             let found: Vec<PathBuf> = kept.iter().filter_map(|r| self.patch_of(r)).collect();
-            let before = Db::list_in::<KeptPatches>(&tx)?.into_iter().find(|k| k.id == id);
-            let mut records = before.map(|k| k.records).unwrap_or_default();
             mark.said.extend(kept.iter().cloned());
-            records.extend(kept);
+            // What was said of a task by itself is said of the project from here on, if at all.
+            let all = Db::list_in::<KeptPatches>(&tx)?;
+            let seen = |r: &String| all.iter().any(|k| k.id == *r && k.seen);
+            let new: Vec<String> = kept.iter().filter(|r| !seen(r)).cloned().collect();
+            for r in &kept {
+                Db::delete_config_in(&tx, ConfigKind::KeptPatches, r)?;
+            }
             let now = now_ms();
-            let said = KeptPatches { id: mark.id.clone(), name: mark.name.clone(), records, kept_at: now };
-            self.k.db.put_in(&tx, &said, now)?;
+            if !new.is_empty() {
+                let mut records = all.iter().find(|k| k.id == id).map(|k| k.records.clone()).unwrap_or_default();
+                records.extend(new);
+                let (id, name) = (mark.id.clone(), mark.name.clone());
+                let said = KeptPatches { of: KeptOf::Project, id, name, records, kept_at: now, seen: false };
+                self.k.db.put_in(&tx, &said, now)?;
+            }
             mark.records = rest;
             self.k.db.put_in(&tx, &mark, now)?;
             tx.commit()?;
@@ -175,6 +197,34 @@ impl Library {
         };
         self.projects_changed();
         Ok(found)
+    }
+
+    /// The deletion of task `run` by itself, titled `name`, did not get to its end: say where its
+    /// changes are, if any were kept, until the person has seen it; once, however many tries it
+    /// takes. Its worktree is gone by then, so the try that succeeds does not come upon them again.
+    pub fn say_kept_of_run(&self, run: &str, name: String) -> Result<()> {
+        if self.patch_of(run).is_none() || self.kept_of_run(run)?.is_some() {
+            return Ok(());
+        }
+        let now = now_ms();
+        let records = vec![run.to_string()];
+        let said = KeptPatches { of: KeptOf::Run, id: run.to_string(), name, records, kept_at: now, seen: false };
+        self.k.db.put(&said, now)?;
+        self.projects_changed();
+        Ok(())
+    }
+
+    fn kept_of_run(&self, run: &str) -> Result<Option<KeptPatches>> {
+        Ok(self.k.db.list::<KeptPatches>()?.into_iter().find(|k| k.id == run))
+    }
+
+    /// Task `run` is all gone: that the person has seen where its changes are need not be
+    /// remembered any more.
+    pub fn run_gone(&self, run: &str) -> Result<()> {
+        if self.kept_of_run(run)?.is_some_and(|k| k.seen) {
+            self.k.db.delete_config(ConfigKind::KeptPatches, run)?;
+        }
+        Ok(())
     }
 
     /// Where the changes of deleted record `id` were kept, if any were: its patch, or its whole
@@ -188,6 +238,7 @@ impl Library {
     /// moved away since are left out.
     pub fn kept_rows(&self, l: Lang) -> Result<Vec<KeptRow>> {
         let mut kept = self.k.db.list::<KeptPatches>()?;
+        kept.retain(|k| !k.seen);
         kept.sort_by_key(|k| std::cmp::Reverse(k.kept_at));
         let folder = self.k.cfg.layout.deleted_runs();
         Ok(kept
@@ -198,7 +249,10 @@ impl Library {
                 let what = kept_line(files.len(), &folder, l);
                 (!files.is_empty()).then(|| KeptRow {
                     id: k.id,
-                    line: tr!(l, "删除项目「{}」时，{what}", "Deleting project “{}”: {what}", k.name),
+                    line: match k.of {
+                        KeptOf::Project => tr!(l, "删除项目「{}」时，{what}", "Deleting project “{}”: {what}", k.name),
+                        KeptOf::Run => tr!(l, "删除任务「{}」时，{what}", "Deleting run “{}”: {what}", k.name),
+                    },
                     files: files.iter().map(|f| f.display().to_string()).collect(),
                     show,
                     kept_at: k.kept_at,
@@ -207,14 +261,20 @@ impl Library {
             .collect())
     }
 
-    /// The person has seen where the changes deleting project `id` kept until `until` are. What was
+    /// The person has seen where the changes deleting project or task `id` kept until `until` are. What was
     /// kept since is still said.
     pub fn seen_kept(&self, id: &str, until: i64) -> Result<()> {
+        let still_there = self.k.db.record(id)?.is_some();
         {
             let mut conn = self.k.db.conn();
             let tx = conn.transaction()?;
-            if Db::list_in::<KeptPatches>(&tx)?.iter().any(|k| k.id == id && k.kept_at <= until) {
-                Db::delete_config_in(&tx, ConfigKind::KeptPatches, id)?;
+            let kept = Db::list_in::<KeptPatches>(&tx)?.into_iter().find(|k| k.id == id && k.kept_at <= until);
+            match kept {
+                Some(k) if k.of == KeptOf::Run && still_there => {
+                    self.k.db.put_in(&tx, &KeptPatches { seen: true, ..k }, now_ms())?;
+                }
+                Some(_) => Db::delete_config_in(&tx, ConfigKind::KeptPatches, id)?,
+                None => {}
             }
             tx.commit()?;
         }

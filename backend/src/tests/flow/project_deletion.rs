@@ -370,6 +370,53 @@ async fn what_was_seen_is_not_said_again_by_a_later_try() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A task deleted by itself says it the same way when it could not all go: its worktree is gone by
+/// then, so no later try comes upon the changes again. Said until seen, and once seen not again,
+/// neither by the task's next tries nor by its project's deletion.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_that_could_not_all_go_says_where_its_changes_are() {
+    let (h, first, second) = two_unmerged("task-delete-kept").await;
+    let files = async || -> Vec<Value> {
+        kept(&h.app).await.as_array().unwrap().iter().flat_map(|k| k["files"].as_array().unwrap().clone()).collect()
+    };
+    for run in [&first, &second] {
+        act(&h, run, json!({ "type": "cancel" }));
+        wait_status(&h.app, run, "cancelled").await;
+        hold_back(&h.app, run, false);
+        for _ in 0..2 {
+            let (status, said) = delete(&h.app, &format!("/api/runs/{run}?lang=zh")).await;
+            assert!(status >= 400, "{said}");
+        }
+    }
+    let told = kept(&h.app).await;
+    assert_eq!(files().await, [json!(patch_of(&h.app, &second)), json!(patch_of(&h.app, &first))], "each once: {told}");
+    let line = told[1]["line"].as_str().unwrap();
+    assert!(line.contains("删除任务「测试」") && line.contains("1 个补丁"), "{line}");
+
+    // All gone at last, it is still said until seen.
+    hold_back(&h.app, &second, true);
+    assert_eq!(delete(&h.app, &format!("/api/runs/{second}")).await.0, 200);
+    assert_eq!(files().await.len(), 2);
+    let seen = async |run: &str| {
+        let at = kept(&h.app).await.as_array().unwrap().iter().find(|k| k["id"] == run).unwrap()["keptAt"].clone();
+        assert_eq!(delete(&h.app, &format!("/api/kept-patches/{run}?until={at}")).await.0, 200);
+    };
+    seen(&second).await;
+    // Seen while the task is still there.
+    seen(&first).await;
+    assert_eq!(files().await, Vec::<Value>::new());
+    assert!(delete(&h.app, &format!("/api/runs/{first}")).await.0 >= 400);
+    assert!(delete(&h.app, "/api/setup/projects/ws").await.0 >= 400);
+    assert_eq!(files().await, Vec::<Value>::new());
+    hold_back(&h.app, &first, true);
+    h.app.holding.finish_deletions().await.unwrap();
+    assert!(h.app.k.db.record(&first).unwrap().is_none());
+    assert_eq!(files().await, Vec::<Value>::new());
+    assert!(h.app.k.db.list::<janus_library::deletion::KeptPatches>().unwrap().is_empty(), "nothing to remember");
+    assert!([&first, &second].iter().all(|run| Path::new(&patch_of(&h.app, run)).is_file()));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Janus stopped right after a patch was written and its run was gone: the deletion, finished
 /// after the restart, finds nothing of that run any more, and still says where its changes are.
 #[tokio::test(flavor = "multi_thread")]

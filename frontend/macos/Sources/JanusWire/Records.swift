@@ -101,7 +101,7 @@ package struct SidebarView: Equatable {
         }
     }
 
-    /// The changes a project's deletion kept, said until the person closes it.
+    /// The changes the deletion of a project or a task kept, said until the person closes it.
     package struct Kept: Equatable, Identifiable {
         package let id: String
         /// How many patches and where, in the server's words.
