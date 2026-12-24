@@ -24,8 +24,8 @@ SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
 DOC_NAME = re.compile(r"^(19|20)\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])-[a-z][a-z0-9_]*$")
 ANCHOR = re.compile(r"@project-doc\s+(\S+)")
 ID_TAG = re.compile(r'<a id="([^"]*)"></a>')
-# 索引条目：「- [标题](路径)」，允许搭建期状态前缀。
-ENTRY = re.compile(r"^- (?:\[(?:planned|in_progress|verified|blocked)\] )?\[[^\]]+\]\(([^)#\s]+)\)")
+# 索引条目：「- [标题](路径)」。
+ENTRY = re.compile(r"^- \[[^\]]+\]\(([^)#\s]+)\)")
 LINK = re.compile(r"!?\[((?:`[^`]*`|[^\[\]`])*)\]\(([^()\s]+)\)")
 CODE = re.compile(r"`([^`]+)`")
 SYMBOL = re.compile(r"^@?[A-Za-z_][A-Za-z0-9_]*(?:(?:::|\.)[A-Za-z_][A-Za-z0-9_]*)*(?:\(\)|!)?$")
