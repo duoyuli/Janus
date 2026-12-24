@@ -382,7 +382,6 @@ pub trait StewardDb {
     /// Items that match `words` (`janus_base::search`), best first: a term in an item's title counts
     /// most, then in its summary, then in its text; among equals, the newest. With no words, the
     /// newest items. `since` keeps only those that happened after it.
-    // @project-doc docs/architecture/20261214-search.md#item_index
     fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>>;
 
     fn add_message(&self, m: &Message) -> Result<()>;

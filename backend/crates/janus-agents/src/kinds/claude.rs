@@ -87,7 +87,6 @@ pub(super) static PROFILE: Profile = Profile {
         ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
         // Its own memory would be kept per working directory, and every run and chat has its
         // own: what a run learns goes to the project memory instead.
-        // @project-doc docs/domains/20261123-project_memory.md#native_memory
         ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
     ],
     // Its custom API is environment lines, which carry their own key.

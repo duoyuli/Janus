@@ -7,7 +7,6 @@ import SwiftUI
 /// One memory, to read and change: its kind, its title, the line a search shows and the memory itself;
 /// who wrote it last and where, and its earlier versions. Deleting it, or adding it to the shared
 /// context, which everyone working in the project then follows as the person's own.
-// @project-doc docs/domains/20261123-project_memory.md#memory_review
 package struct MemoryEditor: View {
     let store: AppStore
     let memory: MemoryStore

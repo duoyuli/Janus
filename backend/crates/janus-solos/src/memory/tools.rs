@@ -113,7 +113,6 @@ impl Memories {
     /// web, or called a library MCP tool, or is a consolidation told the repository's commits.
     /// Commands it ran and files it read are not told apart. Not knowing counts as having read it:
     /// the mark only has the memory checked before it is kept.
-    // @project-doc docs/domains/20261123-project_memory.md#memory_external
     fn read_outside(&self, c: &dyn Caller, seat: &SessionKey) -> bool {
         if self.told_commits(c.id()) > 0 {
             return true;

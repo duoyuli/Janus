@@ -47,7 +47,6 @@ pub mod store;
 pub mod tools;
 
 /// The longest title, hook and body a memory may have, in characters.
-// @project-doc docs/domains/20261123-project_memory.md#memory_model
 const TITLE_MAX: usize = 80;
 const HOOK_MAX: usize = 150;
 const BODY_MAX: usize = 4000;
@@ -83,7 +82,6 @@ wire_enum! {
     /// stored): a file it rests on is gone or changed since it was written, it was never handed to a
     /// session in a month of runs, or not for a month of runs since it last was. When more than one
     /// holds, the first in this order is the one given.
-    // @project-doc docs/domains/20261123-project_memory.md#memory_attention
     pub enum MemoryAttention {
         RefsGone = "refs_gone",
         RefsChanged = "refs_changed",
@@ -407,9 +405,6 @@ fn index(memories: &[Memory], facts: &MemoryFacts, root: Option<&Path>, now: i64
     out
 }
 
-/// What the clients say about memory `m` (as `memories` lists it), written in `lang`: its kind in a
-/// word (`kindLabel`), who wrote it last and in which run (`source`; the client adds when), and the
-/// line it adds to the shared context (`sharedContextLine`).
 /// What a memory rests on, in a few words: for the app and for an agent reading it.
 fn basis_label(basis: MemoryBasis, l: Lang) -> &'static str {
     match basis {
@@ -419,6 +414,9 @@ fn basis_label(basis: MemoryBasis, l: Lang) -> &'static str {
     }
 }
 
+/// What the clients say about memory `m` (as `memories` lists it), written in `lang`: its kind in a
+/// word (`kindLabel`), who wrote it last and in which run (`source`; the client adds when), and the
+/// line it adds to the shared context (`sharedContextLine`).
 fn memory_words(m: &Memory, v: &mut Value, lang: Lang) {
     let l = lang;
     let author = &m.author;
@@ -443,7 +441,6 @@ fn memory_words(m: &Memory, v: &mut Value, lang: Lang) {
 
 /// The memories that match `query`, best first (`janus_base::search`): a term in a memory's title
 /// counts most, then in its hook, then in its body; among equals, the order they came in.
-// @project-doc docs/architecture/20261214-search.md#rank
 fn search<'a>(memories: &'a [Memory], query: &str) -> Vec<&'a Memory> {
     use janus_base::search::{BODY, HOOK, TITLE, rank};
     let docs: Vec<Vec<(f64, &str)>> = memories

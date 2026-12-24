@@ -40,7 +40,7 @@ wire_enum! {
 }
 
 /// A file a memory rests on: its path in the working directory, and a hash of what it held when the
-/// memory was written (`orchestrator/memory/refs.rs`).
+/// memory was written (`janus-solos`, `memory/refs.rs`).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct MemoryRef {
     pub path: String,
@@ -54,7 +54,6 @@ pub struct MemoryRef {
 /// content first. `record_owner` (a goal run's record or a Solo's), `record_title` (a run's title: the
 /// person's, else its goal; a Solo's title) and `record_status` are read from the record beside it: a
 /// memory from a cancelled run is not handed to later runs, and the next consolidation removes it.
-// @project-doc docs/domains/20261123-project_memory.md#memory_model
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Memory {

@@ -1,6 +1,12 @@
 //! Searching text by what a person or an agent types: project memory's `recall`, the steward's
 //! `wiki_search` and `search_items` split text into the same terms and rank by the same rule, so
 //! a phrase that finds something in one finds it in the others.
+//!
+//! Only words are matched, without a model: a query that shares no term with a record does not find
+//! it. Common words are not taken out, ranking weighs them down. `testdata/search_eval.json` holds
+//! queries with the record each must find among the first three: add to it before changing a rule
+//! here. The steward's items keep their terms in a table (`steward_items_terms`), so a change to
+//! how text is split needs a migration that empties it; the next search fills it again.
 
 use unicode_normalization::UnicodeNormalization;
 
@@ -9,7 +15,6 @@ use unicode_normalization::UnicodeNormalization;
 /// and Korean, written without spaces between words, are split into each pair of characters
 /// beside each other (a lone character is a term by itself), so 「运行测试」 finds 「测试怎么跑」.
 /// Anything else (spaces, punctuation, symbols) only separates terms.
-// @project-doc docs/architecture/20261214-search.md#terms
 pub fn terms(text: &str) -> Vec<String> {
     let text: String = text.nfkc().collect::<String>().to_lowercase();
     let mut out = vec![];

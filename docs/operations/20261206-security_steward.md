@@ -143,7 +143,7 @@
 <a id="steward_about_you"></a>
 ## 关于你
 
-Wiki「我」页的「偏好」「做事的方式」两节在会话启动时生成一份快照「关于你」，带给对话和任务的会话。规则见[管家的 Wiki：关于你](../domains/20261206-steward_wiki.md#about_you)，决策见 [ADR：对话、团队和管家共用「关于你」](../decisions/20261214-about_you.md)。
+Wiki「我」页的「偏好」「做事的方式」两节在会话启动时生成一份快照「关于你」，带给对话和任务的会话。规则见[管家的 Wiki：关于你](../domains/20261206-steward_wiki.md#about_you)，决策见 [ADR：对话、团队和管家共用「关于你」](../decisions/20261223-project_memory.md#about_you)。
 
 - **发到哪里。** 以前 Wiki 只发给管家配置的模型；「关于你」随会话的系统层发给 Claude Code、Codex 等 Agent 的服务商，每个对话、目标 Run 的负责人和协作者、值班和项目记忆的整理会话都带。
 - **带什么。** 只有这两节的条目，去掉脚注和块 id，约 2000 token 以内。「身份与工作」「习惯」、人、组织、项目、主题和日记页都不带；「我」页设成私有时整份不带。

@@ -183,7 +183,6 @@ impl Solos {
     /// delivered, it was saved, Janus started): put it in line among what Janus does on its own, and
     /// start it when its turn comes if it is due then (`consolidation_due`). It keeps its place until
     /// it ended. The person starting one waits for none of this.
-    // @project-doc docs/domains/20261123-project_memory.md#consolidation_starts
     pub fn consolidate_when_due(&self, project_id: &str) {
         // Saved outside Janus's runtime (a test), there is nothing to start it on.
         let (Some(solos), Ok(rt)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) else { return };
@@ -252,7 +251,6 @@ impl Solos {
     /// waiting for delivered runs: it is in a git repository and reads its commits, was never
     /// consolidated, has no memories, and there are some. The consolidation it starts is on record,
     /// failed or not, so none comes of this again; the person can still start one.
-    // @project-doc docs/domains/20261123-project_memory.md#consolidation_commits
     fn first_due(&self, project_id: &str) -> Result<Option<Outside>> {
         let Some(project) = self.library.find_project(project_id)? else { return Ok(None) };
         if !project.read_commits
@@ -632,7 +630,6 @@ When you finish: send a message whose first line says what you changed (how many
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
     /// person to look at. Its session closes after it. One whose turn the person stopped is stopped
     /// with it: it did not read all it was told, so the next is told the same.
-    // @project-doc docs/domains/20261123-project_memory.md#consolidation_not_done
     pub fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
         let events = self.k.db.events(&run.hub.id, 0)?;
         if events.iter().any(|e| e.kind() == EventKind::SessionInterrupted) {
@@ -660,7 +657,6 @@ When you finish: send a message whose first line says what you changed (how many
     /// Undo consolidation `run`: each memory it changed that is still as it left it goes back to
     /// what it was before (a memory it wrote is taken out, one it took out comes back); a memory
     /// changed since is left and named. Once only, after the consolidation ended.
-    // @project-doc docs/domains/20261123-project_memory.md#memory_history
     pub fn undo_consolidation(&self, run: &str) -> std::result::Result<Value, Refused> {
         let row = self.memories.consolidation_row(run)?;
         if working(&row) {
@@ -714,7 +710,6 @@ impl Memories {
     /// and what the person said (`said_in`, theirs only) in the runs it was told of, with the project's
     /// digital employees. None unless it was delivered, is not undone, its project is still there, and
     /// it wrote or rewrote such a memory.
-    // @project-doc docs/domains/20261123-project_memory.md#consolidation_follow_up
     pub fn consolidation_corrections(&self, run: &str) -> Result<Option<Corrections>> {
         let delivered = self.k.db.record(run)?.is_some_and(|r| {
             r.kind == RecordKind::Solo(SoloKind::Consolidation) && r.status == RecordStatus::Delivered

@@ -71,7 +71,6 @@ impl Memories {
     /// The person rewrites a memory; it is theirs from now on, what they said, and no longer marked
     /// as written after reading outside content: they vouch for it, as the files it rests on are in
     /// the project's folder now (the ones gone are left out). The version it had is kept.
-    // @project-doc docs/domains/20261123-project_memory.md#memory_review
     pub fn edit_memory(&self, id: &str, body: &Value) -> Result<Option<Memory>> {
         let Some(memory) = self.k.db.memory(id)? else { return Ok(None) };
         let field = |k: &str, old: &str| body[k].as_str().map(str::trim).unwrap_or(old).to_string();

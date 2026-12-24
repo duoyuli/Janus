@@ -190,7 +190,6 @@ impl Steward {
     /// `wiki_search`: the pages and items that match `words`, best first (`janus_base::search`): a page
     /// by its name and aliases (counting most) and its summary, an item by its text and its
     /// page's name.
-    // @project-doc docs/architecture/20261214-search.md#rank
     pub(crate) fn wiki_search_text(&self, words: &str, l: Lang) -> String {
         use janus_base::search::{BODY, HOOK, TITLE, rank};
         if words.trim().is_empty() {

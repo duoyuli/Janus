@@ -234,7 +234,6 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
     match (row.kind, row.status) {
         (RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop), _) => {}
         // A consolidation of the project memory asks only to be looked at, and is ignored once seen.
-        // @project-doc docs/domains/20261123-project_memory.md#memory_review
         (RecordKind::Solo(SoloKind::Consolidation), RecordStatus::Delivered) => out.push(entry(
             InboxKind::Consolidated,
             "consolidated",

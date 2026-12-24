@@ -162,7 +162,6 @@ impl Library {
 
     /// Who consolidates `project`'s memory: whom the person picked, else the one person its work
     /// goes to, or the lead of that team.
-    // @project-doc docs/domains/20261123-project_memory.md#consolidation
     pub fn keeper(&self, project: &Project) -> Result<One> {
         if let Some(one) = &project.keeper {
             return Ok(one.clone());

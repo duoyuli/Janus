@@ -38,7 +38,6 @@ pub fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
 impl Solos {
     /// The `janus` tools of `solo`'s one session: what its kind gives it, a Loop's by what it
     /// dispatches, and for a chat in a project, the project memory.
-    // @project-doc docs/domains/20261123-project_memory.md#memory_read
     pub fn session_tools(&self, solo: &Solo) -> Tools {
         let dispatches = self.loop_of(&solo.hub.id).map_or(Dispatches::Nothing, |def| def.dispatches());
         let mut tools = solo.kind.tools(solo.hub.lead().is_ok_and(|m| m.propose_employees), dispatches);

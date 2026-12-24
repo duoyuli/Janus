@@ -15,12 +15,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [团队怎样协作](20261223-team_collaboration.md)：想改负责人与 Janus 的分工、谁能当负责人、挑错的轮数和范围、交结果的方式，或加上时间和费用上限之前。
 - [Artifact](20261223-artifacts.md)：想改 Artifact 在哪里打开、谁能发布、怎样评论、地址和钥匙、能读哪些文件，或让别的设备做更多之前。
 - [后端的代码怎样分层](20261223-code_structure.md)：包怎样划分、功能之间怎样调用、任务和 Solo 为什么分开、每种 Agent 的差异写在哪。阅读时机：新加包、端口或一种 Agent，或让一个包依赖另一个之前。
-- [工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md)（部分被取代：第 4 条见[按需检索](20261123-memory_on_demand.md)，第 5 条见[Solo](20261223-code_structure.md#runs_and_solos)）：想让 Agent 改共享资料、记忆跨工作区或改整理时机之前。
-- [团队记忆按需检索，不放进会话的说明](20261123-memory_on_demand.md)（部分被取代：第 2 条见[关于你](20261214-about_you.md)）：修改 `janus.recall` 或记忆进会话的方式之前。
-- [团队记忆记下依据和每个版本，整理可以撤销](20261130-memory_sources_and_versions.md)：修改记忆的来源、历史、撤销或外部内容的标记之前。
-- [团队记忆的整理读仓库的提交记录](20261216-memory_from_commits.md)（部分被取代：第 2–5 条的增量、范围和认法见[按提交图读增量](20261217-memory_commits_by_graph.md)）：修改整理读 Git 的范围、冷启动的时机之前。
-- [整理按提交图读增量，按合并事件认出所有 Janus 的提交](20261217-memory_commits_by_graph.md)（部分被取代：第一次整理的 90 天下限见[老仓库读最近的提交](20261217-memory_commits_latest.md)）：修改整理从哪里读起、怎样认出 Janus 任务的提交、冷启动的排队之前。
-- [老仓库的第一次整理读最近的提交](20261217-memory_commits_latest.md)：修改第一次整理读提交的范围之前。
+- [项目记忆和「关于你」](20261223-project_memory.md)：想改谁能写记忆、记忆怎样进会话、整理什么时候开始和能动什么、读仓库的提交、检索的办法，或会话带上的用户偏好之前。
 
 ### 工作目录与 Git
 
@@ -77,14 +72,12 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [管家派活只起草](20261208-steward_drafts_only.md)（部分被取代：第 1 条见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改派活的确认之前。
 - [管家能动所有项目，每个项目可以设成派活不用确认](20261222-steward_every_project_auto_dispatch.md)：想再加逐个项目的限制、改哪些情况可以不经用户确认就派活，或改打开时的风险说明之前。
 - [管家去掉主动判断](20261208-steward_no_judging.md)：想让管家在对话外主动说话之前。
-- [对话、团队和管家共用「关于你」](20261214-about_you.md)：修改会话带上的用户了解、「我」页或 BM25 检索之前。
 - [管家用资源库的 Skill 和 MCP 服务器，工具调用就执行](20261213-steward_library.md)（部分被取代：没有 shell 见[shell](20261213-steward_shell.md)，第 5 条的开关见[不再有开关](20261222-steward_without_switches.md)）：修改管家能用资源库的什么、要不要审批之前。
 - [管家有 shell，命令以用户的账号直接运行](20261213-steward_shell.md)（部分被取代：第 6 条的开关见[不再有开关](20261222-steward_without_switches.md)）：修改命令的环境、停止或记录之前。
 - [管家的命令、资源库和其他任务的动静不再有开关](20261222-steward_without_switches.md)：想给管家的某项能力加开关，或改同意之前告诉用户什么之前。
 - [管家把事转交给对话](20261215-steward_hands_off_to_chats.md)（部分被取代：只起草和打开的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改转交的对话、目录或写回之前。
 - [跟进交给数字员工或 Agent](20261217-follow_ups_hand_off_to_chats.md)：修改跟进交给谁、交给对话的方式或跟进的来源之前。
 - [Janus 自己做的事共用一个池子，错过和失败只补一次](20261222-auto_work_pool.md)：改 Janus 自己做的事一次做几件、谁先谁后、失败后什么时候再试，或新增一件到点就做的事之前。
-- [整理之后的跟进交给招聘顾问](20261217-consolidation_follow_ups.md)：修改整理之后记不记跟进、跟进的目标写什么或建议交给谁之前。
 - [管家看所有团队，推进打开的团队的任务，主动告诉等你的事](20261216-steward_hub.md)（部分被取代：第 4 条的开关见[不再有开关](20261222-steward_without_switches.md)，「不能派」的团队见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：修改管家能看到哪些团队、能推进哪些任务，或团队消息写哪些任务之前。
 - [管家的思考级别先按模型服务的模型列表，再按 models.dev](20261215-steward_thinking_levels_sources.md)：修改思考级别的来源或服务端向模型服务发的请求之前。
 - [管家的前台、后台和收集的 Agent](20261208-steward_lanes_and_collector.md)：修改何时用模型、每种唤醒的工具或外部账号怎样收之前。
