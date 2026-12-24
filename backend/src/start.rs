@@ -337,7 +337,6 @@ fn devices_host(written: &str) -> Result<Option<IpAddr>> {
 /// `::1` at the port of `bound`, when that is `127.0.0.1`, for Janus itself too: `localhost` is
 /// first `::1`, and a connection there would otherwise go to the listener for other devices, which
 /// takes every address no other one does. Janus goes on without it.
-// @project-doc docs/operations/20261206-security_network.md#network_exposure
 async fn twin(bound: SocketAddr) -> Option<tokio::net::TcpListener> {
     if bound.ip() != Ipv4Addr::LOCALHOST {
         return None;

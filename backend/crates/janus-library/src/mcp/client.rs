@@ -201,7 +201,6 @@ impl Backend {
     /// (`sandbox_vars(sandbox)`), never in Janus's environment: it sees the sandbox variables and the
     /// values saved on it, which can't override them; its stderr goes to the file `log` opens. A URL gets the
     /// headers saved on it, from this process. `roots/list` from the server is answered with `cwd`.
-    // @project-doc docs/operations/20261031-security.md#library
     pub async fn start(
         server: &McpServer,
         values: &McpValues,

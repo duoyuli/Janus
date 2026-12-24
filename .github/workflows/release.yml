@@ -4,7 +4,7 @@
 # (v<YYYY.MM.DD>[.N]-rc.K, from any branch) as a prerelease that only the RC channel installs.
 # Both jobs run on the maintainer's own Mac (the local runner) and wait for it however long it is
 # offline. Running the workflow by hand builds the DMG as a workflow artifact only.
-# See docs/operations/20261101-ci_release.md and docs/decisions/20261219-local_runner_only.md.
+# See docs/operations/20261101-ci_release.md and docs/decisions/20261223-releases.md#local_runner.
 name: Release
 
 on:

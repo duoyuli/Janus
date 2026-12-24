@@ -282,7 +282,6 @@ fn account_file(src: &Path) -> std::path::PathBuf {
 
 /// `settings.json` env entries that configure the model endpoint; anything else is the person's
 /// preference.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 fn env_kept(k: &str) -> bool {
     k.starts_with("ANTHROPIC_")
         || k.starts_with("CLAUDE_CODE_USE_")
@@ -309,7 +308,6 @@ const KEYCHAIN_ITEM: &str = "Claude Code-credentials";
 /// The hash is of the path exactly as `CLAUDE_CONFIG_DIR` gives it (`Sessions::spec_for`), so both
 /// must be written the same way, and moving Janus home changes it. Claude Code puts the path in
 /// Unicode NFC first and Janus does not: for a path that is not, the items are left behind.
-// @project-doc docs/operations/20261031-security.md#account_login
 fn keychain_items(config: &Path) -> Vec<String> {
     use sha2::{Digest, Sha256};
     let hash = janus_base::util::hex(&Sha256::digest(config.to_string_lossy().as_bytes())[..4]);

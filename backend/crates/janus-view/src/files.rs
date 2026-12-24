@@ -1,8 +1,7 @@
-//! The files a client shows for a run or a Solo, read through the service so that a client without this
-//! Mac's disk (the Web app) shows the same: the run's Markdown documents and what they link to,
-//! the images pasted into it, a subtask's diff file by file, and a runtime's install log. Each route
-//! serves only what the run names (`view::docs`) or Janus stored for it; the rest of the disk,
-//! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
+//! The files a client shows for a run or a Solo, read through the service: the run's
+//! Markdown documents and what they link to, the images pasted into it, a subtask's diff file by
+//! file, and a runtime's install log. Each route serves only what the run names (`view::docs`) or
+//! Janus stored for it; the rest of the disk, and of Janus home, is refused.
 
 use crate::Pages;
 use axum::extract::{Path as UrlPath, State};
@@ -49,6 +48,7 @@ fn stored_for(pages: &Pages, row: &RecordRow, real: &Path, attachment: bool) -> 
 
 /// The document `path` of run `row`, when the client may read it: one of the run's Markdown
 /// documents (`RecordView::docs`), or one of its outputs.
+// @project-doc docs/operations/20261206-security_network.md#run_files
 fn run_doc(pages: &Pages, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> {
     let real = real_file(Path::new(path))?;
     if stored_for(pages, row, &real, false) {

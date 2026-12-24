@@ -18,6 +18,7 @@ use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+// @project-doc docs/operations/20261213-security_sources.md#model_prices
 pub const SOURCE: &str = "https://models.dev/api.json";
 /// How often the background loop looks at the table's age.
 pub const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);

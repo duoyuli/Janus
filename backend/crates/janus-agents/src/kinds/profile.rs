@@ -28,7 +28,6 @@ pub struct Profile {
     pub home: &'static str,
     /// Where its setup is in the person's home folder, `home` among it. Hidden from every agent by
     /// default (`host_env::default_hidden`), in the list the person can change.
-    // @project-doc docs/operations/20261031-security.md#agent_paths
     pub host_paths: &'static [&'static str],
     /// What else of the home folder is never linked into the HOME of an agent of this kind, and is
     /// not on the list: what it reads and writes outside its config folder (sign-in, sessions,
@@ -41,7 +40,6 @@ pub struct Profile {
 
     // ---- How its process starts
     /// How the agent is pointed at its isolated config directory instead of the person's own.
-    // @project-doc docs/operations/20261031-security.md#agent_isolation
     pub config_dir: ConfigDir,
     /// The variable that runs a CLI chosen on the agent instead of the one its runtime bundles;
     /// none for a kind that always runs the version installed with its runtime.
@@ -223,7 +221,6 @@ pub struct AccountLogin {
     pub account: Account,
     /// What the CLI keeps of the sign-in, given the agent's config directory: removed once the agent
     /// no longer signs in this way, where it would go on using the account in place of the new way.
-    // @project-doc docs/operations/20261031-security.md#account_login
     pub keeps: fn(&Path) -> Kept,
     /// How the maker's sign-in pages begin, up to where only the maker decides what follows: the only
     /// address the person is shown (`login::sign_in_page`), for a browser that did not open. Empty
@@ -235,7 +232,6 @@ pub struct AccountLogin {
 /// (`AccountLogin::keeps`). An import takes no more than this (`import_local`), and an agent that signs in
 /// another way is left none of it (`forget_import`): it would go on reaching the endpoint, the key or the
 /// model it was copied with.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 pub struct Copied {
     /// Its settings files, JSON or TOML by their extension, each with the keys that say how to reach a
     /// model. Whatever else is in one is not the setup's, and stays.

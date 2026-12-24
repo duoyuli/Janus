@@ -1,5 +1,4 @@
-"""本机环境: agents' HOME is linked to the person's home folder, but for a list of paths
-(docs/operations/20261031-security.md#host_env)."""
+"""本机环境: agents' HOME is linked to the person's home folder, but for a list of paths."""
 
 import os
 

@@ -209,7 +209,6 @@ const PROVIDER_KEYS: &[&str] = &[
 
 /// Its config: how to reach a model. Agents, commands, plugins, MCP, permissions, instructions
 /// and skills stay behind.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 const OPENCODE_KEEP: &[&str] =
     &["$schema", "model", "small_model", "provider", "providers", "enabled_providers", "disabled_providers"];
 

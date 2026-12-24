@@ -38,7 +38,6 @@ janus_base::wire_enum! {
     /// Who a message or an answer to a session is from, as Janus knows it; a request never says. The
     /// person's own are recorded without it, the others by name (`data.by`): only what the person
     /// said in the conversation themselves can ask for a merge (`Runs::board_merge`).
-    // @project-doc docs/operations/20261031-security.md#merge_on_request
     #[derive(Default)]
     pub enum By {
         /// The person, in the conversation.

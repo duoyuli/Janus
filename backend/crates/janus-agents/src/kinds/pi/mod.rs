@@ -217,7 +217,6 @@ impl Driver for Pi {
 
 /// Pi's `settings.json`: which model it starts with. Packages, extensions, skills and project
 /// trust stay behind.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 const PI_KEEP: &[&str] = &[
     "defaultProvider",
     "defaultModel",

@@ -52,7 +52,6 @@ package enum MacPermissionStatus: Equatable {
 /// System permission guidance belongs to this app instance. Every status is what macOS reports
 /// for the running app at the last check; nothing the person clicks counts as a grant.
 // @project-doc docs/architecture/20261031-frontend.md#macos_permissions
-// @project-doc docs/operations/20261031-security.md#macos_permissions
 @Observable @MainActor
 package final class MacPermissions {
     /// Who macOS grants permissions to: the bundle id and the signing identity (designated

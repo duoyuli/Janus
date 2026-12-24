@@ -267,7 +267,6 @@ fn signed_in(auth: &Path) -> bool {
 /// Its config: the default model and its effort (`models`) and the models it can reach, custom
 /// ones with their address and key (`model`). Instructions, skills, plugins, MCP, hooks,
 /// permissions and the interface's settings stay behind.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 const GROK_KEEP: &[&str] = &["models", "model"];
 
 #[cfg(test)]

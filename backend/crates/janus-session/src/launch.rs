@@ -14,7 +14,6 @@ impl Sessions {
     /// How to start this agent's ACP process, with its isolated home and credentials. Read anew each
     /// time a session opens and never kept in a record's snapshot: credentials stay out of the
     /// database, and a sign-in the person fixed reaches the work already started.
-    // @project-doc docs/operations/20261031-security.md#agent_isolation
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<AgentSpec> {
         let c = self.agents.agent(id)?;

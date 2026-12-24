@@ -254,7 +254,6 @@ impl Library {
 
     /// The values a server's variables hold, for the editor that shows and changes them. Only this
     /// call returns values: the library's views, run snapshots and events keep names only.
-    // @project-doc docs/operations/20261031-security.md#secrets
     pub fn mcp_values_view(&self, id: &str) -> Result<Value> {
         let item = self.item(id)?;
         let Body::Mcp { server } = &item.body else { bail!("这个资源不是 MCP 服务器") };

@@ -211,7 +211,6 @@ const SIGNED_IN: &str = ".gemini/antigravity-unified-session";
 /// folder has it, or someone signed in through Janus. `.gemini` is
 /// hidden from the sandbox, so the marker is Janus's own empty file there; when the person
 /// lets their `.gemini` through, it is theirs and left alone.
-// @project-doc docs/operations/20261031-security.md#host_env
 fn share_sign_in(home: &Path, signed_in: bool) -> Result<()> {
     let folder = home.join(".gemini");
     if std::fs::symlink_metadata(&folder).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -254,7 +253,6 @@ fn name_provider(agent: &Agent, config: &Path) -> Result<()> {
 
 /// Its `settings.json`: which model it starts with. Permissions, trusted folders, hooks and
 /// plugins stay behind.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 const AGY_KEEP: &[&str] = &["model"];
 
 #[cfg(test)]

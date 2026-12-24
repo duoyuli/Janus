@@ -1,5 +1,4 @@
-"""Who the service answers: this Mac's own programs, by the local token
-(docs/operations/20261206-security_network.md#local_token)."""
+"""Who the service answers: this Mac's own programs, by the local token."""
 
 from lib import ApiError, http
 from scenarios import scenario

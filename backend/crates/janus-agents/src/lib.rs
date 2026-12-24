@@ -829,7 +829,6 @@ impl Agents {
     /// (`AccountLogin::keeps`): it signs in another way now, or is deleted. The files `copied` into its
     /// config directory since are its new way. An item of the keychain that is not there is none to remove;
     /// one that could not be removed is said in the log, by name.
-    // @project-doc docs/operations/20261031-security.md#account_login
     fn forget_login(&self, agent: &Agent, copied: &[String]) {
         let login = agent.kind.profile().account_login.as_ref();
         let Some(login) = login.filter(|l| [l.auth, AuthMethod::Import].contains(&agent.auth)) else { return };

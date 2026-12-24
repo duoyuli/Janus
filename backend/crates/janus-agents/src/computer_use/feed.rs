@@ -12,7 +12,6 @@ use std::path::Path;
 use std::process::Command;
 
 /// Where OpenAI publishes the ChatGPT desktop app: its update feeds and what they name.
-// @project-doc docs/operations/20261213-security_sources.md#computer_use
 pub const OFFICIAL: &str = "https://persistent.oaistatic.com/codex-app-prod/";
 
 /// The most Janus downloads in one go: the program's stretch is some 32 MB. A server that

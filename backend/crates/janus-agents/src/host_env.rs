@@ -36,7 +36,6 @@ janus_base::wire_enum! {
 
 /// The paths hidden by default, whether or not they are on this Mac: where each kind of agent
 /// Janus runs keeps its setup.
-// @project-doc docs/operations/20261031-security.md#agent_paths
 pub fn default_hidden() -> Vec<&'static str> {
     let paths: BTreeSet<&str> = AgentKind::ALL.iter().flat_map(|k| k.profile().host_paths).copied().collect();
     paths.into_iter().collect()

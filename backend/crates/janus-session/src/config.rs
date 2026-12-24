@@ -31,6 +31,5 @@ pub struct SessionsConfig {
     /// The program a script of `run_code` runs in: `janus-code-mode`, installed beside Janus's own
     /// (in Janus.app, in `JANUS_HOME/bin`, in Cargo's `target/<profile>`); in tests, the one
     /// `cargo test` builds (`janus_code_mode::testkit::helper`).
-    // @project-doc docs/operations/20261031-security.md#library
     pub code_mode: std::path::PathBuf,
 }

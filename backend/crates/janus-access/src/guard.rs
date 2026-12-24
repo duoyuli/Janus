@@ -17,7 +17,6 @@ use std::sync::Arc;
 /// carries the local token (`Access::local_token`) in `Authorization: Bearer`, which only programs
 /// that read it from Janus home have: the app and the `janus` command, not an agent that runs
 /// `curl`.
-// @project-doc docs/operations/20261206-security_network.md#local_token
 fn from_local_app(headers: &HeaderMap, token: &str) -> bool {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
     let name = if host.starts_with('[') {

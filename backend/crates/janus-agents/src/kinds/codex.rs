@@ -246,7 +246,6 @@ fn record_line(v: &Value) -> RecordLine<'_> {
 
 /// What may be carried over from the person's own Codex: how to reach a model, nothing else.
 /// Instructions, hooks, plugins, MCP, skills, permissions and sandbox policy stay behind.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 const CODEX_KEEP: &[&str] = &[
     "model",
     "model_provider",

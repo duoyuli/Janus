@@ -60,7 +60,6 @@ fn is_public(name: &str, value: &str) -> bool {
     }
 }
 
-// @project-doc docs/operations/20261031-security.md#secrets
 pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, secrets: &mut Value) {
     let mut private = Map::new();
     for (name, value) in env {

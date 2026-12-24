@@ -9,7 +9,7 @@ publish = false
 [lib]
 doctest = false
 
-# The helper the service starts for each script, installed beside it (docs/operations/20261031-security.md#library).
+# The helper the service starts for each script, installed beside it.
 [[bin]]
 name = "janus-code-mode"
 path = "src/main.rs"

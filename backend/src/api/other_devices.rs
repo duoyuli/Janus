@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 /// All that the listener for other devices serves: the Artifact pages, each to whoever holds its
 /// address. The rest of Janus has no route here, so it is not found, like a wrong address.
-// @project-doc docs/operations/20261206-security_network.md#other_devices
 fn pages(app: Arc<App>) -> Router {
     artifacts::pages()
         .fallback(async || ApiError::not_found("没有这个页面"))

@@ -87,6 +87,7 @@ impl Steward {
     /// Run `shell` for `wake`: the command in the person's login shell, stopped at its time
     /// limit or with the conversation; logged under the reply while the consent holds.
     // @project-doc docs/domains/20261202-steward.md#shell
+    // @project-doc docs/operations/20261206-security_steward.md#steward_shell
     pub(crate) async fn shell_tool(&self, wake: &Wake, args: &Value, l: Lang) -> Result<(String, bool)> {
         let command = args["command"].as_str().map(str::trim).unwrap_or_default();
         if command.is_empty() {

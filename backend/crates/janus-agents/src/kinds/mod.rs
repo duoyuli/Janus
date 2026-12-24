@@ -117,7 +117,6 @@ pub trait Driver: Sync {
     /// with how it signs in, before its process starts: settings Janus owns there, never
     /// resources or instructions. `mac_signed_in` says whether the account its kind shares on this
     /// Mac is signed in (`Account::Shared`).
-    // @project-doc docs/operations/20261031-security.md#agent_isolation
     fn prepare_config(&self, agent: &super::Agent, config: &Path, home: &Path, mac_signed_in: bool) -> Result<()>;
 
     /// What a session is opened with on top of its resources (`_meta` of `session/new`), given
@@ -129,7 +128,6 @@ pub trait Driver: Sync {
 
     /// What 「复制本机配置」 copies from folder `src` (`~` is the `person`'s home): each file and
     /// what it holds, never a secret.
-    // @project-doc docs/operations/20261031-security.md#local_config_import
     fn import_plan(&self, src: &Path, person: &Path) -> Vec<(String, String)>;
 
     /// What to write for planned file `file` instead of a plain copy; `None` copies it as it is.

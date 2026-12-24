@@ -3,7 +3,7 @@
 # build and tests. A push that changes only .claude/ (the Claude Code setup
 # for working in this repository) runs nothing. Pull requests run nothing: their code would run on the
 # maintainer's machine, so the maintainer checks them locally before merging.
-# See docs/operations/20261101-ci_release.md and docs/decisions/20261219-local_runner_only.md.
+# See docs/operations/20261101-ci_release.md and docs/decisions/20261223-releases.md#local_runner.
 name: CI
 
 on:

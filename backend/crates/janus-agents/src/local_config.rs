@@ -161,7 +161,6 @@ pub(crate) fn forget_import(kind: AgentKind, home: &Path) -> Result<()> {
 
 /// Bring an agent home in line with the rules above, on import: files that are not
 /// configuration-for-a-model are removed.
-// @project-doc docs/operations/20261031-security.md#local_config_import
 fn sanitize_home(kind: AgentKind, home: &Path, person: &Path) -> Result<()> {
     for (file, keys) in kind.profile().copied.settings {
         rewrite(home, file, &|text| cut_down(file, text, &|k| keys.contains(&k)))?;

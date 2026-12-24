@@ -84,7 +84,6 @@ wire_enum! {
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides
 /// what agents can reach, so only the app on this Mac may use it.
-// @project-doc docs/operations/20261031-security.md#host_env
 async fn host_env(State(agents): State<Arc<Agents>>) -> ApiResult {
     reply(agents.host_env()?)
 }

@@ -61,7 +61,7 @@
 
 `.github/workflows/release.yml` 在推送 `v*` 标签时运行两个任务，都排在本机运行器上：`dmg` 打包并上传为工作流产物（第 1 到 7 步），`publish` 排在它之后，读这个提交的 CI 结论，再发布（第 8 步）。本机运行器离线时两个任务都在队列里等它回来。
 
-`publish` 不等 CI：只有一台运行器，`publish` 在上面等 CI，CI 又在等这台机器，两边会一直等下去（2026.12.02.9 的 `dmg` 就是这样等到了 40 分钟上限）。按[发布步骤](#release_steps)先推提交、再打标签时，CI 的三个任务在推送时就已排队，早于标签触发的 `dmg`，轮到 `publish` 时已经跑完；没跑完时 `publish` 失败，提示 CI 通过后重跑它。决策见 [ADR：只用本机运行器](../decisions/20261219-local_runner_only.md)。
+`publish` 不等 CI：只有一台运行器，`publish` 在上面等 CI，CI 又在等这台机器，两边会一直等下去（2026.12.02.9 的 `dmg` 就是这样等到了 40 分钟上限）。按[发布步骤](#release_steps)先推提交、再打标签时，CI 的三个任务在推送时就已排队，早于标签触发的 `dmg`，轮到 `publish` 时已经跑完；没跑完时 `publish` 失败，提示 CI 通过后重跑它。决策见 [ADR：只用本机运行器](../decisions/20261223-releases.md#local_runner)。
 
 1. 判断标签属于哪个渠道、能不能发布（`.github/scripts/release-channel.sh`），不行就在打包之前失败，见[发布渠道](#channels)。
 2. 准备 Rust（`.github/actions/rust`，见 [Rust 版本](#rust_toolchain)）。本机运行器是 Apple 芯片，构建出的都是 arm64。
@@ -83,14 +83,14 @@
 <a id="channels"></a>
 ## 发布渠道
 
-发布分两个渠道，应用在「设置 › 关于 › 更新」里选跟随哪一个（见 [macOS 应用：更新渠道](../architecture/20261031-frontend.md#updates)），设计见 [ADR](../decisions/20261126-release_channels.md)：
+发布分两个渠道，应用在「设置 › 关于 › 更新」里选跟随哪一个（见 [macOS 应用：更新渠道](../architecture/20261031-frontend.md#updates)），设计见 [ADR](../decisions/20261223-releases.md#release_channels)：
 
 | 渠道 | 标签 | 从哪里打 | GitHub Release | 谁会更新到它 |
 | --- | --- | --- | --- | --- |
 | 稳定版 | `v<年>.<月>.<日>[.<序号>]` | 只能是 main 上的提交 | 正式版，即 `releases/latest` | 选了稳定版渠道的应用（默认） |
 | 测试版（RC） | 稳定版的写法加 `-rc.<序号>`，例如 `v2026.11.27-rc.1` | 任意分支，约定叫 `rc/<名字>` | prerelease | 选了测试版渠道的应用 |
 
-两个渠道互不更新：选了测试版的应用收不到稳定版，反过来也一样，只有用户自己换渠道才跨过去（见 [ADR](../decisions/20261223-isolated_update_channels.md)）。
+两个渠道互不更新：选了测试版的应用收不到稳定版，反过来也一样，只有用户自己换渠道才跨过去（见 [ADR](../decisions/20261223-releases.md#release_channels)）。
 
 `release-channel.sh` 在打包前检查：
 
@@ -199,12 +199,12 @@ Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，�
 - **ad-hoc**：没有配置 secrets 时使用。指定要求是二进制的 `cdhash`，每次构建都不同。更新器无法校验签名者，只依靠 HTTPS 和 SHA-256。
 - **第一次安装**：自签名证书不被 Gatekeeper 信任，从浏览器下载的 DMG 第一次打开仍要在「隐私与安全性」中允许，见[部署方案](20261031-deployment.md#macos_app)。之后在应用内更新，不再需要。
 
-以后有了 Developer ID 证书，把 `JANUS_SIGN_IDENTITY` 换成它、加上 `--options runtime`，并在工作流中增加 `notarytool` 公证和 `stapler` 步骤。设计取舍见 [ADR：应用内增量更新](../decisions/20261102-in_app_updates.md)。
+以后有了 Developer ID 证书，把 `JANUS_SIGN_IDENTITY` 换成它、加上 `--options runtime`，并在工作流中增加 `notarytool` 公证和 `stapler` 步骤。设计取舍见 [ADR：应用内增量更新](../decisions/20261223-releases.md#in_app_updates)。
 
 <a id="local_runner"></a>
 ## 本机运行器
 
-维护者的 Mac 上常驻一个自托管运行器，标签 `[self-hosted, macOS, ARM64, janus-local]`，CI 和 Release 的所有任务都只排在它上面，不用 GitHub 托管的运行器。它一次执行一个任务，通常按排队的先后；离线时任务一直排着，它回来后接着跑，没有别的机器兜底。决策和取舍见 [ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)和 [ADR：只用本机运行器](../decisions/20261219-local_runner_only.md)，风险见[安全边界：本机运行器](20261213-security_sources.md#local_runner)。
+维护者的 Mac 上常驻一个自托管运行器，标签 `[self-hosted, macOS, ARM64, janus-local]`，CI 和 Release 的所有任务都只排在它上面，不用 GitHub 托管的运行器。它一次执行一个任务，通常按排队的先后；离线时任务一直排着，它回来后接着跑，没有别的机器兜底。决策和取舍见 [ADR：本机运行器](../decisions/20261223-releases.md#local_runner)和 [ADR：只用本机运行器](../decisions/20261223-releases.md#local_runner)，风险见[安全边界：本机运行器](20261213-security_sources.md#local_runner)。
 
 **Pull Request 不跑 CI**：在本机运行器上跑 Pull Request，等于让别人的代码在维护者的机器上执行，所以工作流不监听 `pull_request`，Dependabot 的 Pull Request 也一样。合并前维护者在本机验证（见[依赖更新](#dependency_updates)），合并后推到 main 的 CI 照常运行。
 
