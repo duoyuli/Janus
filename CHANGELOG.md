@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.23.7
+
+- 新功能：可以在 Janus 里登录 Claude 和 Grok 账号了。在「设置 › Agent」添加时选「Claude 账号」或「Grok 账号」，创建后在浏览器里登录，不用再打开终端。登录只给这个 Agent 用，不影响你平时用的 Claude Code 和 Grok；添加两个同类的 Agent，可以各用各的账号。
+- 新功能：可以在 Janus 里登录 Antigravity 的 Google 账号了，没登录过或想换账号时都可以用。它会改变这台 Mac 上 Antigravity 当前的账号，所有用这个账号的 Antigravity Agent 一起变，所以登录前会先问你。
+- 这三种登录还没有用真实账号试过。登录不了时，可以先用原来的方式，并告诉我们。原来的方式都保留：复制本机配置、Claude 订阅的 token，以及 API Key 或自定义 API。
+- 改进：登录可以取消了，Codex 的 ChatGPT 登录也一样。没有登录成功时，会写明是取消、超时还是失败，可以马上再试；浏览器没有自动打开时，Codex、Grok 和 Antigravity 会给出登录页的链接。
+- 修复：正在登录时退出 Janus，登录也跟着结束。以前登录程序会留在后台。
+
+- New: sign in to your Claude or Grok account inside Janus. When you add an agent in Settings › Agents, choose Claude Account or Grok Account, then sign in through the browser once it is created; no terminal needed. The sign-in is for that agent alone and doesn't affect the Claude Code or Grok you use yourself. Two agents of the same kind can use different accounts.
+- New: sign in to Antigravity's Google account inside Janus, for the first time or to switch accounts. This changes the account Antigravity uses on this Mac, for every Antigravity agent on that account, so Janus asks you first.
+- These three sign-ins have not been tried with real accounts yet. If one doesn't work for you, use one of the earlier ways for now and let us know. They are all still there: copying the setup on your Mac, a Claude subscription token, and an API key or custom API.
+- Improved: a sign-in can be cancelled, including Codex's ChatGPT sign-in. If it doesn't go through, Janus says whether it was cancelled, timed out or failed, and you can try again right away. If the browser doesn't open by itself, Codex, Grok and Antigravity give you a link to the sign-in page.
+- Fixed: quitting Janus during a sign-in now ends the sign-in too. Its program used to stay behind in the background.
+
 ## 2026.12.23.6
 
 - 改进：Antigravity 改文件、运行命令时，默认不再停下来问你。以前没给它选过权限的，升级后都是这样，已有的对话、任务和值班也一样，和 Codex、Claude Code 的默认一致。想让它先问：在「设置 › 数字员工和团队」里点开这位数字员工，把「由谁来做」下面的「Skip permissions」换成 Default、Accept edits 或 Auto，从新开的会话起生效；直接和 Antigravity 聊时，在新对话的输入框里选。以前选过这三种之一的，照你选的来。
@@ -178,19 +192,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: when a lead planned subtasks with a field Janus doesn't know, the field was silently ignored, so a dependency could be lost and a subtask start too early. The whole plan is now refused, and the lead is told which field of which subtask is unknown and which fields there are. When a plan is accepted, the answer says who does each subtask and which subtasks it depends on.
 - Data upgrade: the data version goes to 130; recorded calls that listed Artifacts take the new tool's name, and the counts in a session stay the same.
 
-## 2026.12.20.3
-
-- 开发：Mac 应用拆完模块。除了上一版的几个底层模块，状态、会话、目标 Run、对话和值班、管家、设置、窗口骨架和端到端测试的驱动各成一个模块，可执行程序只负责装配；原来一个总的状态对象按功能拆成各自的 store，全局事件流把通知交给登记过的 store。改一处页面后带测试的构建从约 240 MiB、8 秒降到约 190 MiB、2～3 秒。
-- 开发：「在 Finder 中显示」、打开日志、打开发布页、用「预览」或 Obsidian 打开文件这些操作改由应用统一的出口执行，端到端测试驱动应用时只记下，不再弹出 Finder 或浏览器；文档窗口和审阅窗口改由应用的服务持有，不再是全局变量。
-- 这一版用户能看到的功能和行为没有变化。
-
-- Development: the Mac app's split into modules is finished. Besides the lower modules of the last version, state, sessions, goal runs, chats and loops, the steward, settings, the window shell and the end-to-end test driver each have a module of their own, and the executable only puts them together; the one big state object is split into a store per feature, and the global event stream hands its notices to the stores registered with it. After editing one page, a build with tests writes about 190 MiB in 2–3 seconds instead of about 240 MiB in 8.
-- Development: Show in Finder, opening the logs or the release page, and opening a file in Preview or Obsidian now all go through one exit in the app, so the end-to-end driver records them instead of bringing up Finder or the browser; the document and review windows are held by the app's services instead of global variables.
-- Nothing you can see or do changes in this version.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.20.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.20.3 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做，最后交付结果。在 Git 仓库里用副本改，交付时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工，服务重启后从断的地方继续；重开一次仍没有进展就停下等你。
 - **对话**：和一个数字员工或 Agent 直接聊，可以在自己的文件夹里做，随时换模型、权限和思考级别，发出去的消息能撤回再改。对话和任务都能自己起名字。
@@ -205,7 +209,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.20.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.20.3 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel, and the result is delivered. In a Git repository the work happens in a copy and is merged back into your branch on delivery, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere.
 - **Chats**: talk directly to one digital employee or agent, in a folder of your own if you like; change its model, permissions and thinking level at any time, and take back a sent message to edit it. Chats and tasks can be renamed.

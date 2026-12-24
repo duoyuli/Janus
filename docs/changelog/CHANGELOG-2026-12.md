@@ -4,6 +4,16 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.20.3
+
+- 开发：Mac 应用拆完模块。除了上一版的几个底层模块，状态、会话、目标 Run、对话和值班、管家、设置、窗口骨架和端到端测试的驱动各成一个模块，可执行程序只负责装配；原来一个总的状态对象按功能拆成各自的 store，全局事件流把通知交给登记过的 store。改一处页面后带测试的构建从约 240 MiB、8 秒降到约 190 MiB、2～3 秒。
+- 开发：「在 Finder 中显示」、打开日志、打开发布页、用「预览」或 Obsidian 打开文件这些操作改由应用统一的出口执行，端到端测试驱动应用时只记下，不再弹出 Finder 或浏览器；文档窗口和审阅窗口改由应用的服务持有，不再是全局变量。
+- 这一版用户能看到的功能和行为没有变化。
+
+- Development: the Mac app's split into modules is finished. Besides the lower modules of the last version, state, sessions, goal runs, chats and loops, the steward, settings, the window shell and the end-to-end test driver each have a module of their own, and the executable only puts them together; the one big state object is split into a store per feature, and the global event stream hands its notices to the stores registered with it. After editing one page, a build with tests writes about 190 MiB in 2–3 seconds instead of about 240 MiB in 8.
+- Development: Show in Finder, opening the logs or the release page, and opening a file in Preview or Obsidian now all go through one exit in the app, so the end-to-end driver records them instead of bringing up Finder or the browser; the document and review windows are held by the app's services instead of global variables.
+- Nothing you can see or do changes in this version.
+
 ## 2026.12.20.2
 
 - 新功能：对话和任务可以自己起名字了。在侧栏的对话上，或团队页「待处理」和历史里的任务上点右键，选「重命名」，名字就地变成输入框：按回车或点别处保存，按 Esc 取消。名字不能为空，最多 100 个字。改了名的对话不会再被第一条消息或撤回消息改回自动的标题；任务改名只改列表和任务页上的名字，目标不变，也不会打扰负责人。值班和团队记忆的整理不能改名。
