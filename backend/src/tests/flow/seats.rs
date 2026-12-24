@@ -1,5 +1,4 @@
-//! Flow tests of agent seats and parking (`seats`, `parking.rs`,
-//! docs/domains/20261031-run_lifecycle.md#agent_seats).
+//! Flow tests of agent seats and parking (`seats`, `parking.rs`).
 
 use super::*;
 use janus_base::lang::Lang;

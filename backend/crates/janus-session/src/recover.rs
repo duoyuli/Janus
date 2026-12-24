@@ -16,7 +16,6 @@ impl Sessions {
     /// After a restart, once goal runs and the Solos have put their records on record as
     /// interrupted: a command still running is marked interrupted (whether it took effect is not
     /// known), and the requests still open are withdrawn.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub fn recover(&self) -> Result<()> {
         self.k.db.interrupt_commands()?;
         self.withdraw_stale_requests()

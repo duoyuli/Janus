@@ -18,7 +18,7 @@ use std::path::{Component, Path};
 pub enum Overlap {
     /// Two subtasks running at the same time edited the same file; the pair has no order.
     Same,
-    /// A subtask edited a file another open subtask owns (`owns`, or a claim).
+    /// A subtask edited a file another open subtask owns (`owns`).
     Owned,
 }
 
@@ -83,7 +83,6 @@ fn split(paths: &[String]) -> (Vec<String>, Vec<String>) {
     (inside, outside)
 }
 
-// @project-doc docs/domains/20261031-goal_mode.md#traces
 #[derive(Default)]
 pub struct Traces {
     /// Files each subtask edited in the working directory (relative to it), from its tool calls.
@@ -245,7 +244,8 @@ pub fn stale_note(stale: &[(String, Actor)], lang: Lang) -> String {
 
 /// The paths a subtask's diff is limited to: what it edited in the working directory and what it
 /// owns. Empty when there is no record of either; the diff then covers what no one else claims
-/// (`unclaimed`).
+/// (`unclaimed`). Never a path outside the working directory: git fails on one, and the whole
+/// diff would be lost.
 pub fn scope(def: &SubtaskDef, touched: &BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = def.owns.clone();
     out.extend(touched.iter().filter(|p| !def.owns.iter().any(|o| covers(o, p))).cloned());

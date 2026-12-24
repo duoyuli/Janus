@@ -1,4 +1,4 @@
-"""A lead that waits for its board in its own way (docs/decisions/20261219-lead_waits_natively.md):
+"""A lead that waits for its board in its own way:
 a Claude Code lead with nothing to do is told to watch its events file with Monitor and end its
 turn, instead of calling `janus.wait` again and again; while a collaborator works it is not taken
 for quiet, and the subtask's finish is written to the file and wakes it into a turn of its own. A

@@ -52,7 +52,6 @@ impl Sessions {
     /// its words (`with`, see `ReadWith`). The conversation shows the message as written;
     /// `data.replaces` and `data.questions` (the open questions' keys) keep the rest, so a restart
     /// that brings it back as a note says the same of those still open.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#retract
     pub(crate) fn post_from_person<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -423,7 +422,6 @@ pub enum HandingBack<'a> {
     /// whole goes in ahead of the person's words, or is the words handing the session back; a new
     /// goal, a slash command that goes alone, is followed by the messages only (where things
     /// stood is out of date by then), the way a message reaches a running turn.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     Restored { told: &'a str, left: &'a str },
 }
 
@@ -587,7 +585,6 @@ pub(crate) fn as_read(
 
 /// What the lead reads after the person's word `id` (a message, or an answer by its question's
 /// key) while the run's result is on no branch: how it merges when they ask for that.
-// @project-doc docs/domains/20261206-run_workdir.md#workdir_merge_asked
 pub fn goes_by(id: &str, lang: janus_base::lang::Lang) -> String {
     janus_base::tr!(
         lang,
@@ -610,7 +607,6 @@ fn after_retract(taken: &str, lang: janus_base::lang::Lang) -> String {
 /// What goes after the person's message to the agent while questions it handed them are open
 /// (`questions`, each key and what it asks): it withdraws those the message answers. Nothing when
 /// none is open.
-// @project-doc docs/domains/20261031-goal_mode.md#question_routing
 fn open_questions(questions: &[(String, String)], lang: janus_base::lang::Lang) -> String {
     if questions.is_empty() {
         return String::new();

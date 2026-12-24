@@ -1,4 +1,4 @@
-//! Flow tests of the word before delivery (docs/domains/20261031-run_lifecycle.md#delivery_conditions):
+//! Flow tests of the word before delivery:
 //! a round that leaves failures alone is told to the lead once, whatever it then does; a clean round
 //! is delivered without it. What a critique leaves is in `critique`.
 

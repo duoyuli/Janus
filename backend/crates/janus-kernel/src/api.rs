@@ -18,7 +18,6 @@ pub fn routes() -> Router<Arc<Kernel>> {
         .route("/api/time-zone", get(time_zone).put(save_time_zone))
 }
 
-// @project-doc docs/domains/20261031-goal_mode.md#prompt_language
 async fn language(State(k): State<Arc<Kernel>>) -> ApiResult {
     reply(json!({ "language": k.language() }))
 }

@@ -203,7 +203,6 @@ pub(super) fn cards(st: &RunState, open: &[PendingFact], w: &Words, live: bool, 
 /// Whether a card can be answered now: never at a past position; any card of a run the service
 /// holds; and the lead's decision also when it does not, since it outlives the session that asked
 /// and answering it brings the run back (`Pending::outlives_session`, `Runs::act_on_run`).
-// @project-doc docs/domains/20261031-goal_mode.md#question_routing
 fn answerable(kind: CardKind, live: bool, replaying: bool) -> bool {
     !replaying && (live || kind == CardKind::Decision)
 }

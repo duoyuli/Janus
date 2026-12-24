@@ -12,7 +12,6 @@ impl Runs {
     ///   notice in their running turn.
     /// - one of them belongs to another open subtask that may run alongside (`owns`):
     ///   `data.owned` is true, and only the subtask that stepped over hears about it.
-    // @project-doc docs/domains/20261031-goal_mode.md#conflicts
     ///
     /// Files outside the working directory are recorded apart and conflict with nothing: the
     /// delivery does not bring them back. What a critique changes is recorded and nothing more: it
@@ -131,7 +130,6 @@ impl Runs {
         // lead may do is up to its agent's own permission mode. A round that hands out nothing
         // (the lead working alone, or resolving what stopped bringing the result back) is its own,
         // and so is what it fixes when Janus hands it issues.
-        // @project-doc docs/domains/20261031-goal_mode.md#lead_role
         let handed_out = self.lead_only_manages(run);
         let (shared, owned, after_plan) = {
             let mut guard = run.hub.st.lock().unwrap();

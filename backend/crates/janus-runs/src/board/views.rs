@@ -23,7 +23,6 @@ impl Runs {
     /// Everything the board knows about one subtask, by id: what the board messages and handoffs only
     /// summarise. Its upstream and downstream subtasks are named, so a caller can follow the chain
     /// one subtask at a time.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#task_detail
     pub fn subtask_detail(&self, run: &Run, subtask: &str) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let sep = lang.list_sep();
@@ -160,7 +159,6 @@ impl Runs {
     /// A collaborator's view of the rest of the board: the other subtasks, how they relate to its
     /// own (upstream, downstream, the same files) and what they wrote back lately. With `subtask`,
     /// the full detail of that one.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#peers
     pub fn board_peers(&self, run: &Run, me: &str, args: &Value) -> std::result::Result<String, String> {
         if let Some(t) = args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
             return self.subtask_detail(run, t);

@@ -14,7 +14,6 @@ pub const INVALID_PARAMS: i64 = -32602;
 /// those words to the model before any tool is loaded (Claude Code under "MCP Server
 /// Instructions", Codex as the server's namespace); how each tool is used stays in its own
 /// description.
-// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 pub fn initialize(req: &Value, name: &str, instructions: &str) -> Value {
     json!({
         "protocolVersion": agreed_version(&req["params"]["protocolVersion"]),

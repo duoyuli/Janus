@@ -13,9 +13,9 @@
 | `JANUS_ADDR` | `addr` | `127.0.0.1:7878` | HTTP 监听地址；也是写进看板 MCP URL 的地址 |
 | `JANUS_OTHER_DEVICES_HOST` | `other_devices_host` | 空 | 别的设备看 Artifact 的那个监听绑定的 IP，空时是所有网卡，写的不是 IP 时 Janus 不启动；端口和 `JANUS_ADDR` 相同。只给测试用：端到端测试设成 `::1`，不对网络监听，macOS 防火墙也不会为每次构建弹一次询问，见[安全边界：别的设备](../operations/20261206-security_network.md#other_devices) |
 | `JANUS_NODE` | `node` | `node` | 运行组件运行用的 Node 可执行文件；安装运行组件前也用它检查 Node 版本 |
-| `JANUS_MAX_CONCURRENT_ATTEMPTS` | `max_concurrent_attempts` | `3` | 单个 Run 同时运行的协作者尝试上限（范围 1 到 32），见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md) |
-| `JANUS_MAX_RUNNING_RUNS` | `max_running_runs` | `8` | 所有项目同时在做的目标 Run 上限（范围 1 到 32），更多的在派发队列里排队，见 [Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
-| `JANUS_MAX_AGENT_SESSIONS` | `max_agent_sessions` | `12` | 同时开着的 Agent 进程上限（范围 1 到 64），目标 Run、对话和值班一起算；实际取它和 `max_running_runs + 1` 中较大的，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats) |
+| `JANUS_MAX_CONCURRENT_ATTEMPTS` | `max_concurrent_attempts` | `3` | 单个 Run 同时运行的协作者尝试上限（范围 1 到 32），见 [ADR：角色并发槽位与全局并发上限](../decisions/20261223-team_collaboration.md#lead_decides) |
+| `JANUS_MAX_RUNNING_RUNS` | `max_running_runs` | `8` | 所有项目同时在做的目标 Run 上限（范围 1 到 32），更多的在派发队列里排队，见 [Run 生命周期：派发队列](../domains/20261223-runs.md#queue) |
+| `JANUS_MAX_AGENT_SESSIONS` | `max_agent_sessions` | `12` | 同时开着的 Agent 进程上限（范围 1 到 64），目标 Run、对话和值班一起算；实际取它和 `max_running_runs + 1` 中较大的，见 [Agent 进程的上限与闲置回收](../domains/20261223-runs.md#queue) |
 | `JANUS_MAX_OPEN_CHATS` | `max_open_chats` | `8` | 同时开着会话的对话上限（范围 1 到 64）；再打开一个时关掉最久没用过的对话的 Agent 进程，正在处理一轮的不关，见[对话](../domains/20261120-chats.md#chat_session) |
 | `JANUS_HOST_HOME` | 无 | `$HOME` | 用户自己的用户目录：Agent 和 MCP 服务器的隔离 HOME 链接到它，用户填写的路径（项目、资源库、Agent 的程序和配置来源、管家的信息源、文档链接）里的 `~` 也按它解析，见[安全边界：本机环境](../operations/20261031-security.md#host_env)；端到端测试用它指向替身目录 |
 | `JANUS_WECHAT_URL` | `wechat_url` | `https://ilinkai.weixin.qq.com` | 管家连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[管家：微信](../domains/20261206-steward_wechat.md#wechat) |
@@ -49,11 +49,11 @@ max_open_chats = 8
 
 | 环境变量 | 默认值 | 等的是什么 |
 | --- | --- | --- |
-| `JANUS_RETRY_AFTER_MS` | 30 秒（`RETRY_AFTER`） | 尝试失败后到再试一次，负责人会话断开后到重开，见 [Run 生命周期：重试](../domains/20261031-run_lifecycle.md#retry) |
+| `JANUS_RETRY_AFTER_MS` | 30 秒（`RETRY_AFTER`） | 尝试失败后到再试一次，负责人会话断开后到重开，见 [Run 生命周期：重试](../domains/20261223-runs.md#failures) |
 | `JANUS_RUNTIME_CHECK_AFTER_MS` | 45 秒（`runtimes::FIRST_CHECK_AFTER`） | 服务启动后到第一次检查运行组件的新版本，见 [运行组件管理：检查更新](../architecture/20261031-runtimes.md#update_check) |
 | `JANUS_STEWARD_TICK_MS` | 60 秒（`janus_steward::agent::work::TICK`） | 管家每隔多久检查一次简报、整理、回看和合并冲突到没到时间，读一次系统通知，看一次连接器到没到间隔；它们启动后依次在 1.5、1 和 1.1 个周期开始 |
 | `JANUS_WAIT_NOTICE_AFTER_MS` | 30 分钟（`janus_session::watch::WAIT_NOTICE_AFTER`） | 目标 Run 排队多久、它的会话等空位多久后告诉用户；排队每隔这么久（最多 1 分钟）看一遍 |
-| `JANUS_STALL_AFTER_MS` | 10 分钟（`STALL_AFTER`） | 会话多久没有动静算停滞，见 [Run 生命周期：停滞检测](../domains/20261031-run_lifecycle.md#watchdog) |
+| `JANUS_STALL_AFTER_MS` | 10 分钟（`STALL_AFTER`） | 会话多久没有动静算停滞，见 [Run 生命周期：停滞检测](../domains/20261223-runs.md#queue) |
 
 哪些测试的服务用了多短的值见[测试：端到端验证](../operations/20261031-testing.md#e2e)。
 
@@ -64,9 +64,9 @@ max_open_chats = 8
 | --- | --- | --- |
 | `MAX_ATTEMPTS` | 2 | 每个委派子任务的尝试次数 |
 | `STARTUP_TIMEOUT` | 10 分钟 | Agent 启动和打开会话 |
-| `IDLE_AFTER` | 10 分钟 | 会话闲置这么久、Run 里没有别的事需要它时，关掉它的 Agent 进程，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats) |
+| `IDLE_AFTER` | 10 分钟 | 会话闲置这么久、Run 里没有别的事需要它时，关掉它的 Agent 进程，见 [Agent 进程的上限与闲置回收](../domains/20261223-runs.md#queue) |
 | `STEER_TIMEOUT` | 15 秒 | 发送打断、插入消息等控制指令 |
-| `ACP_REQUEST_TIMEOUT`（`acp.rs`） | 30 分钟 | 单个 ACP 控制请求；`session/prompt` 不限时，见[时间限制](../domains/20261031-run_lifecycle.md#timeouts) |
+| `ACP_REQUEST_TIMEOUT`（`acp.rs`） | 30 分钟 | 单个 ACP 控制请求；`session/prompt` 不限时，见[时间限制](../domains/20261223-runs.md#queue) |
 
 构建时的环境变量 `JANUS_VERSION` 是服务报告的发布版本（`janus_base::config::VERSION`，`GET /api/meta` 的 `version`），没有设置时用 crate 版本。
 

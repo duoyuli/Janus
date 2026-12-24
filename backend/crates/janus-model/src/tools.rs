@@ -59,16 +59,13 @@ impl CalledTool {
 /// memories, and whether it publishes artifacts. Its holder gives each session one (a goal by its
 /// seat, `janus_runs::tools`; a Solo by its kind, `Solos::session_tools`); the tool list, the server's `instructions` and every call read the same one,
 /// so a session is never offered a tool it cannot call.
-// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Tools {
     /// The tools of its own, if any.
     pub own: Option<Toolset>,
     /// What it may do with its project's memories; nothing without a project.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     pub memory: Option<MemoryAccess>,
     /// Whether it publishes artifacts.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#artifact_tools
     pub artifacts: bool,
 }
 
@@ -81,13 +78,10 @@ pub enum Toolset {
     /// A collaborator in one of a goal run's subtasks.
     Member,
     /// Whoever critiques a goal run's work: all it hands in is what it found.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#critic_tools
     Critic,
     /// A project Loop's session, by what its `dispatch` starts.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
     Loop(Dispatches),
     /// A chat whose digital employee proposes digital employees (`Member::propose_employees`).
-    // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     Proposer,
 }
 

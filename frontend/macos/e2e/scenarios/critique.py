@@ -1,4 +1,4 @@
-"""Having someone find fault with the work before it is delivered (docs/domains/20261031-run_lifecycle.md#critique):
+"""Having someone find fault with the work before it is delivered:
 what they find goes back to whoever did it and is checked once more, and what the lead leaves as it is
 stays on the delivery; what the second round, the last one, finds is fixed once more and delivered as
 nobody confirmed it; what whoever did the work says is missing goes back only when a critique asks for it; and a critique starts ahead of the queue within a run's concurrency cap."""

@@ -29,7 +29,6 @@ pub struct QuotaHint {
 impl Library {
     /// The Agents `who` would start on that are out of quota, in their order. `leads`: the first of
     /// them leads a goal, so only an Agent that can lead takes them over.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#quota
     pub fn out_of_quota(&self, who: &[One], leads: bool, l: Lang) -> Result<Vec<QuotaHint>> {
         let people = who.iter().map(|one| self.person(one)).collect::<Result<Vec<_>>>()?;
         let mut hints: Vec<QuotaHint> = vec![];

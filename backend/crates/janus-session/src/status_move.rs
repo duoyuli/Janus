@@ -25,7 +25,7 @@ pub enum Moved {
 impl Sessions {
     /// Move `holder` to `status` (`move_status`, then `status_moved`). An error means it could not
     /// be stored, and the holder stays where it was.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#run_statuses
+    // @project-doc docs/domains/20261223-runs.md#states
     pub fn set_status<H: Holder>(&self, holder: &H, status: RecordStatus) -> Result<()> {
         let moved = self.move_status(holder, &mut holder.hub().st.lock().unwrap(), status)?;
         self.status_moved(holder, status, moved);

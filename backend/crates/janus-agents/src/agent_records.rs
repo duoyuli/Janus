@@ -73,7 +73,6 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
 /// the session's own files (with its subagents' beside it) go, never a link and nothing of the
 /// account's. False when there is nothing to copy: a kind whose sessions do not go on this way, or
 /// no record of it.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota_session
 pub fn carry(kind: AgentKind, from: &Path, to: &Path, sid: &str) -> std::io::Result<bool> {
     fn file(from: &Path, to: &Path) -> std::io::Result<()> {
         // Whole or not at all: an agent reads it as soon as it is there.

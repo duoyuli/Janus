@@ -21,7 +21,6 @@ const BUILT: [&str; 3] = ["target", "dist", "build"];
 /// or when Git cannot tell, it is made of every file's path, size and time. Those of `edited`, paths
 /// in `dir` somebody is on record as having edited, count there wherever they are: work handed over
 /// in a folder of what is built is no less work.
-// @project-doc docs/domains/20261031-run_lifecycle.md#critique
 pub fn print(dir: &Path, repo: bool, edited: &BTreeSet<String>) -> String {
     if let Some(tree) = repo.then(|| tree(dir)).flatten() {
         return format!("git:{tree}");

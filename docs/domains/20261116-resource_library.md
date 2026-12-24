@@ -97,7 +97,7 @@ Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后�
 资源库里的每项资源都给所有数字员工：资源没有「给谁用」，数字员工也不选资源。管家也能用，但它不经下面的会话参数，而是把两条路由做成自己的工具，用资源库当前的内容，见[管家：资源库](20261202-steward.md#library)。会话只经两个路由拿到它们，`mcpServers` 和提示词不随资源库增长。Agent 自带的 Skill 和 MCP（例如 Codex 登录账号后自带的 `codex_apps`、Claude Code 的内置 Skill）由 Agent 自己决定，不在此列。
 
 1. **固定**：创建 Run 时（`members_for`），每个成员的 `resources` 记下整个资源库当时的完整记录（名字、版本、MCP 定义，不含值），从中断处继续时也用这份记录。Skill 按这份记录复制进资源包，之后资源库的修改不影响这个 Run。MCP 服务器分两层：这份记录决定 Run 有哪些服务器，之后新加进资源库的不会进来；每个服务器怎样运行看资源库当前的设置，改了命令、地址或值，在它下次启动时生效（正在运行的实例在保存时就停下）；从资源库删除的服务器在已开始的 Run 里也一起停用，不再列出它的工具，也不再启动（`routed_servers`）。对话也这样固定。值班不固定：每次重新打开会话都用资源库现在的，会话开着时变过的，下一次开工之前重新打开，见[值班：跟着设置走](20261121-loops.md#watcher_settings)。
-2. **资源包**：同时（`bundle_members`），成员的 Skill 从内容存储复制到 `~/.janus/data/goals/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`，Pi 是 `skills/janus-skills/`（没有插件清单，`Profile::skills_dir`）。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。重新生成时整个替换；生成失败时保留原来的那一份。内容存储只留资源库现在用的版本，所以[换到另一个 Agent](20261031-run_lifecycle.md#quota) 时（`rebundle_members`），开始时的那一版在存储里已经没有的，从这个成员原来的资源包里取，再按新 Agent 读取的位置放好；对话、任务和值班都这样。
+2. **资源包**：同时（`bundle_members`），成员的 Skill 从内容存储复制到 `~/.janus/data/goals/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`，Pi 是 `skills/janus-skills/`（没有插件清单，`Profile::skills_dir`）。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。重新生成时整个替换；生成失败时保留原来的那一份。内容存储只留资源库现在用的版本，所以[换到另一个 Agent](20261223-runs.md#quota) 时（`rebundle_members`），开始时的那一版在存储里已经没有的，从这个成员原来的资源包里取，再按新 Agent 读取的位置放好；对话、任务和值班都这样。
 3. **打开会话**：`Sessions::opening` 用 `janus_library::launch` 算出会话参数，`session/new` 和 `session/load` 用同一组：
    - Claude Code：`_meta.claudeCode.options.plugins` 指向资源包，会话中显示为 `janus:janus-skills`。
    - Codex：`_meta.additionalRoots` 指向资源包，Codex 读取其中的 `.agents/skills`，显示为 `$janus-skills`。这个目录同时扩大了会话的文件访问范围。
@@ -110,7 +110,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 <a id="mcp_router"></a>
 ## MCP 路由
 
-每个 Run 和 Solo 有一个 MCP 端点 `janus-tools`（`/mcp/{owner}/{id}/{token}/lead/tools` 或 `/mcp/run/{id}/{token}/subtask/{subtask}/tools`，令牌和席位的规则与[看板](../interfaces/20261031-board_mcp.md#transport)相同，`orchestrator::mcp_router`），提供这个会话所属成员快照中的全部 MCP 服务器，命令启动的、HTTP 的和 SSE 的都在内。负责人的会话用负责人的快照，子任务的会话用它所派给的成员的快照。做法照 [magpie](https://github.com/yetone/magpie) 的 MCP 路由，设计取舍见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md) 和 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)。
+每个 Run 和 Solo 有一个 MCP 端点 `janus-tools`（`/mcp/{owner}/{id}/{token}/lead/tools` 或 `/mcp/run/{id}/{token}/subtask/{subtask}/tools`，令牌和席位的规则与[看板](20261223-runs.md#tools)相同，`orchestrator::mcp_router`），提供这个会话所属成员快照中的全部 MCP 服务器，命令启动的、HTTP 的和 SSE 的都在内。负责人的会话用负责人的快照，子任务的会话用它所派给的成员的快照。做法照 [magpie](https://github.com/yetone/magpie) 的 MCP 路由，设计取舍见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md) 和 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)。
 
 本节分六部分：[三个工具和自我介绍](#mcp_router_tools)、[找工具和调用](#mcp_router_find)、[代码模式](#mcp_router_code)、[启动、连接和生命周期](#mcp_router_servers)、[预先准备和名片](#mcp_router_cards)、[超时、记录和已知限制](#mcp_router_calls)。
 
@@ -152,7 +152,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 ### 超时、记录和已知限制
 
 - **超时和取消**：一次调用最多等 50 秒，短于 Claude Code 给 MCP 调用的 60 秒（Codex 是 300 秒）。Agent 放弃一个调用时发来的 `notifications/cancelled`（按会话和请求 id 对应）让路由停止等待，`run_code` 的脚本和它进行中的调用一起停止；路由停止等待时，不论是超时还是 Agent 取消，都向服务器发 `notifications/cancelled`，让它停下手里的工作，而不是做完了没人要。服务器发来的进度通知不转发：Claude Code 和 Codex 收到进度都不延长超时。
-- **记录**：每次真实的工具调用（经 `call_tool`、`run_code` 或直接 `tools/call`）写一条 `mcp.routed`（调用者、子任务、服务器、路由名、耗时、错误），不记参数，见[事件](../interfaces/20261031-events.md)；`find_tools` 不记。会话里不另显示这一条：Agent 自己的那次调用（`tool.call`）按它转到的服务器和工具写成「用 github · get_issue」（`data.mcp`）。服务器报的错、启动失败、超时和取消作为工具错误（`isError`）返回给 Agent，模型可以据此改正。负责人派出子任务后每调用一个新的工具，另记一条 `lead.routed`，看板上推给负责人，交付时列为风险，见[负责人的职责](20261031-goal_mode.md#lead_role)。
+- **记录**：每次真实的工具调用（经 `call_tool`、`run_code` 或直接 `tools/call`）写一条 `mcp.routed`（调用者、子任务、服务器、路由名、耗时、错误），不记参数，见[事件](../interfaces/20261031-events.md)；`find_tools` 不记。会话里不另显示这一条：Agent 自己的那次调用（`tool.call`）按它转到的服务器和工具写成「用 github · get_issue」（`data.mcp`）。服务器报的错、启动失败、超时和取消作为工具错误（`isError`）返回给 Agent，模型可以据此改正。负责人派出子任务后每调用一个新的工具，另记一条 `lead.routed`，看板上推给负责人，交付时列为风险，见[负责人的职责](20261223-runs.md#roles)。
 - **已知限制**：经 MCP 工具写的文件不在 Agent 上报的编辑里，越界提醒和交付痕迹核对看不到它们；挑错的人也能用资源库里所有的 MCP，「只检查不改文件」靠指令和 Agent 的权限模式保证（权限不另加开关，见 [ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)）。工具藏在三个工具后面，Agent 原生逐个工具的确认只作用于这三个工具。同一个服务器在一个 Run 里只有一个进程，会话之间不隔离：浏览器、终端这类会记状态的服务器，状态在同一个 Run 的会话之间共享。同一个资源在几个 Run 里同时运行时共用一个隔离目录，有本地状态文件的服务器可能互相影响。
 
 <a id="skill_router"></a>

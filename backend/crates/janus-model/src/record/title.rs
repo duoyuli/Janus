@@ -38,7 +38,6 @@ impl Reason for TitleWhy {
 
 /// The title the person gives a record of `kind`, as it is kept: on one line, its blanks inside
 /// made one space and those around it dropped; or why not.
-// @project-doc docs/domains/20261031-run_lifecycle.md#record_title
 pub fn given_title(kind: RecordKind, title: &str) -> Result<String, Why> {
     if !matches!(kind, RecordKind::Goal | RecordKind::Solo(SoloKind::Chat)) {
         return Err(TitleWhy::NotRenamed.into());

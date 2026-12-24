@@ -150,7 +150,6 @@ pub fn leave(open: &mut Vec<RanOut>, left: &[InCrew]) -> Vec<Settled> {
 
 /// Follow event `e` in the waits `open` as the events before it left them. A record that ended,
 /// was handed over or was stopped waits for nothing any more.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota
 pub fn follow(open: &mut Vec<RanOut>, e: &Event) {
     let of = |k: &str| e.data.as_ref().and_then(|d| d[k].as_str()).unwrap_or_default().to_string();
     match e.kind() {

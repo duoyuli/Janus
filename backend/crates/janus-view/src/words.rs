@@ -321,7 +321,6 @@ impl Words {
     /// that broke off again with nothing done (`causes`), what its error comes down to when it is
     /// a known one, their own words in the details, and 「继续」. After a restart (`interrupted`)
     /// the run goes on from where it stopped instead.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub fn paused_problem(&self, d: &Value) -> Problem {
         let l = self.lang;
         let causes: Vec<(String, String, String)> = match d["causes"].as_array() {

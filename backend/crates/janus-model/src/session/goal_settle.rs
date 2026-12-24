@@ -8,7 +8,7 @@
 //! goes on to delivery. A lead that is not done goes on working; after a few asks the watchdog
 //! is left to tell the person.
 //! A marker in the reply rather than a tool: this is a patch for an agent's own check not running,
-//! and a reply without it only keeps Janus waiting (docs/decisions/20261126-lead_report_in_prose.md).
+//! and a reply without it only keeps Janus waiting.
 
 use janus_base::text::clip;
 use std::time::Duration;
@@ -51,7 +51,6 @@ impl<'a> GoalState<'a> {
 }
 
 /// How long a lead's session must be quiet, after its turn returned, before Janus asks.
-// @project-doc docs/domains/20261031-goal_mode.md#goal_settle
 pub const SETTLE: Duration = Duration::from_secs(90);
 /// How many times in a row Janus asks a lead that gets nowhere in between.
 pub const ASKS: u8 = 3;
@@ -122,7 +121,6 @@ pub fn goal_set(prompt: &str) -> Option<&str> {
 /// The agent turned `/goal` down instead of starting on it: the reply to a `/goal` prompt is one
 /// of the agent's own refusals. Neither runtime gives an error code or a stop reason for it, only
 /// the CLI's words, so they are matched; any other turn's reply may quote them freely (TA-25).
-// @project-doc docs/domains/20261031-goal_mode.md#goal_refused
 pub fn goal_refused(prompt: &str, text: &str) -> Option<String> {
     if !starts_goal(prompt) {
         return None;

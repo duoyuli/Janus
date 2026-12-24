@@ -47,7 +47,6 @@ impl LeadRest {
 impl RunState {
     /// Where the lead of a goal run at work stands; none while it is in a turn, and none once the
     /// run is delivered or over (the delivery's review, or the run's own entry, says it then).
-    // @project-doc docs/domains/20261031-goal_mode.md#lead_rest
     pub(super) fn lead_rest(&self) -> Option<LeadRest> {
         let turn = self.lead_turn();
         if self.run.kind != RecordKind::Goal || !self.run.status.is_some_and(|s| s.is_active()) || !turn.idle {

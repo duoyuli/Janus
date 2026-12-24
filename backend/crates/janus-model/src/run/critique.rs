@@ -37,7 +37,8 @@ pub type Scope<'a> = Option<&'a str>;
 
 wire_enum! {
     /// Why a delivery's work went without a critique, or without one more after its last change
-    /// (`run.delivered` `data.critique.missing`).
+    /// (`run.delivered` `data.critique.missing`). None of them holds the merge by itself: the delivery
+    /// says so, and no issue is raised.
     pub enum Missing {
         /// The person ended the lead's turn, or its session was gone.
         LeadGone = "lead_gone",
@@ -312,7 +313,6 @@ impl Critiques {
     /// at since: what whoever changed it says of them does not count (`issue.reworked`). The files are
     /// `files` now; `editors` says who is on record as having edited one after a point of the log.
     /// A change on nobody's record counts for everyone who has handed in since.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#issues
     pub fn reworked(&self, files: &str, editors: impl Fn(i64) -> BTreeSet<Editor>) -> Vec<String> {
         let changed = |g: &Given| {
             let by = editors(g.at);
@@ -384,7 +384,6 @@ impl Critiques {
     /// What subtask `t` waits for before it starts: what it builds on and, back with issues to fix, those
     /// who fix what it is to follow or change the files it owns. One of those that came to nothing is
     /// not waited for.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#rework_order
     pub fn waits_on(&self, t: &SubtaskDef) -> Vec<String> {
         let mut on = self.builds_on(t);
         if self.at_hand(&t.id).next().is_some() {
@@ -565,7 +564,7 @@ impl Critiques {
 
     /// What comes next in `scope`, once nothing in it is at work. `files` is what the files are
     /// now. Only called with work to critique: a subtask that succeeded, or a changed result.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#critique_rounds
+    // @project-doc docs/domains/20261223-runs.md#critique
     pub fn next(&self, scope: Scope<'_>, files: &str) -> Step {
         let count = self.rounds(scope).count() as i64;
         let again = self.another(scope).then_some(Step::Critique(count + 1));

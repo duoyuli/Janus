@@ -114,7 +114,6 @@ impl Runs {
     /// `janus.submit`: take the subtask's result: a paragraph on it, and what is left
     /// unresolved, each with its basis. Handed in without the paragraph, too long, or with something unresolved
     /// that rests on nothing, it goes back with every problem.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     pub fn board_submit(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let (attempt, _) = self.running(run, subtask)?;
@@ -262,7 +261,6 @@ impl Runs {
     /// A collaborator's question comes with a proposal to split its oversized subtask into smaller
     /// subtasks (`janus.ask`, `split`); only the lead may actually submit an orchestration
     /// (`janus.orchestrate`). The lead gets the proposal at once.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#ask
     pub fn propose_split(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<(), String> {
         let lang = run.hub.lang;
         let reason = args["reason"].as_str().unwrap_or("").trim();

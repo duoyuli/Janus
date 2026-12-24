@@ -150,7 +150,6 @@ pub fn is_lead_question(e: &Event) -> bool {
 
 /// The questions the lead handed the person that nobody has answered or withdrawn, oldest first:
 /// their keys and what they ask (`Pending::outlives_session`).
-// @project-doc docs/domains/20261031-goal_mode.md#question_routing
 pub fn open_lead_questions(events: &[Event]) -> Vec<(String, String)> {
     let key_of = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
     events

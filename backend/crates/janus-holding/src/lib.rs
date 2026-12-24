@@ -125,7 +125,6 @@ impl Holding {
     }
 
     /// Ask the idlest parkable main session, a run's or a Solo's, to close, to free a seat.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
     fn park_idlest(&self) {
         let run = self.runs.idlest().map(|(since, id)| (since, LogOwner::Run, id));
         let solo = self.solos.idlest().map(|(since, id)| (since, LogOwner::Solo, id));

@@ -105,7 +105,6 @@ impl Sessions {
     /// refuse it. The person's own words to the main session, a slash command aside, carry the
     /// questions it handed them that are still open (`open_questions`): it reads which ones the
     /// message answers and withdraws those itself (`settle_questions`).
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub fn message<H: Holder + ?Sized>(
         &self,
         h: &H,

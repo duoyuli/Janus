@@ -735,7 +735,8 @@ fn wait_returns_before_the_agent_gives_up_on_it() {
 /// A lead that packs every subtask's long description into one `orchestrate` call can run past
 /// its model's output limit, and the call is lost whole before Janus sees it: the tool says to
 /// split the submission and to point to material already in the working directory, in both
-/// languages.
+/// languages. It does not say to write the descriptions to a file: in a worktree that file would
+/// be merged into the person's branch with the result.
 #[test]
 fn orchestrate_says_to_keep_one_call_within_one_reply() {
     use janus_base::lang::Lang;

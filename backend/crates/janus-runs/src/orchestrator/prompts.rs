@@ -111,7 +111,6 @@ pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> Str
 
 /// What the lead is told about the run's working directory, after its path: a worktree is the
 /// run's own checkout, which delivery brings back to the user's branch.
-// @project-doc docs/domains/20261206-run_workdir.md#workdir_model
 pub fn workdir_collaboration(run: &Run, target: &str) -> String {
     let lang = run.hub.lang;
     match &run.worktree {
@@ -130,7 +129,8 @@ pub fn workdir_collaboration(run: &Run, target: &str) -> String {
 
 /// When the lead commits, pushes, deploys or releases: only as far as the user asked. In a
 /// worktree, a commit or merge the user asks for is what delivery does, and a push goes out from
-/// the latest branch.
+/// the latest branch. An agent's sandbox may keep it from committing there at all: Codex's
+/// `workspace-write` leaves a linked worktree's git directory read-only.
 pub fn commit_rule(run: &Run, target: &str) -> String {
     let lang = run.hub.lang;
     let rule = lang.pick(
@@ -229,7 +229,6 @@ pub fn continued_prompt(
 /// handing in. It goes in the system layer (every agent has one, `InstructionChannel`). The
 /// board's tools explain themselves.
 /// Like the lead's collaboration text, it is listed in `employees/recruiter.md`.
-// @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
 pub fn collaborator_rules(lang: Lang) -> String {
     lang.pick(
         "你是 Janus 团队的协作者，完成负责人交给你的子任务。

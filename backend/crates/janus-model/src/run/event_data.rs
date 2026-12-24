@@ -116,7 +116,9 @@ impl AfterAttempt {
 }
 
 wire_enum! {
-    /// What a collaborator's `board_post` is (`board.posted` `data.kind`).
+    /// What a collaborator's `board_post` is (`board.posted` `data.kind`). Not `blocked`: a post does
+    /// not end the turn, so whoever posted one and waited would seem to have handed nothing in.
+    /// Waiting on the lead is `ask`.
     #[derive(Default)]
     pub enum BoardPostKind {
         #[default]

@@ -455,7 +455,6 @@ impl MemoryTool {
     /// What `tools/list` says about the tool, in `lang`: what it does and how and when to use it;
     /// its name is the enum's. A goal's lead (`suggests`) also suggests lines for the project's
     /// shared context with `remember`.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     pub fn definition(self, lang: Lang, suggests: bool) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {

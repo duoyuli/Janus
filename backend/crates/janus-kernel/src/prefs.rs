@@ -32,7 +32,6 @@ impl AppSetting for AppLanguage {
 
 impl Kernel {
     /// The language the person last used the app in; Chinese until the app says.
-    // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     pub fn language(&self) -> Lang {
         self.db.app_setting_or_default::<AppLanguage>().language
     }

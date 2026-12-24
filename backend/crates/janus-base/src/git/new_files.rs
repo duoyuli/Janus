@@ -12,7 +12,6 @@ use std::path::Path;
 const SNIFF: usize = 8000;
 
 /// The diffs of the untracked files `paths` (relative to `cwd`) as new files, in that order.
-// @project-doc docs/domains/20261031-goal_mode.md#traces
 pub fn new_file_diffs(cwd: &Path, paths: &[&str]) -> String {
     let regular: Vec<&str> = paths
         .iter()

@@ -1,7 +1,7 @@
 # ADR：事件是唯一事实来源
 
 - 状态：已采纳（accepted），记录于 2026-10-30，决策早于本记录。
-- 相关文档：[设计原则](../architecture/index.md#principles)、[事件参考](../interfaces/20261031-events.md)、[macOS 应用](../architecture/20261031-frontend.md#event_derivation)、[Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
+- 相关文档：[设计原则](../architecture/index.md#principles)、[事件参考](../interfaces/20261031-events.md)、[macOS 应用](../architecture/20261031-frontend.md#event_derivation)、[任务怎样运行](../domains/20261223-runs.md#recovery)。
 
 ## 背景
 

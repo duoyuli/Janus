@@ -178,7 +178,6 @@ fn note_for_lead(joined: &[Member], left: &[Member], open: &[(String, String)], 
 impl Runs {
     /// The person changes the team of goal run `id` to `team`: any team while it waits to start;
     /// afterwards anyone but the lead.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#crew_change
     pub(super) async fn change_crew(self: &Arc<Self>, id: &str, team: &Team) -> Result<(), Refused> {
         // Nothing brings the run back halfway through.
         let _turn = self.registry.revival(id).await;

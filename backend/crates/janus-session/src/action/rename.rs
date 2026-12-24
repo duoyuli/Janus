@@ -17,7 +17,6 @@ impl Sessions {
     /// record as `run.renamed`, and the lists hear of it. From then on the title is theirs: a
     /// chat's first message does not replace it, nor does taking that message back clear it
     /// (`retract`), and a goal run's goal stays as it was. The same title again records nothing.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#record_title
     pub fn rename<H: Holder>(&self, held: &Registry<H>, row: &RecordRow, title: &str) -> Result<()> {
         let title = given_title(row.kind, title)?;
         // Already theirs and already stored: two renames at once may have stored the other.

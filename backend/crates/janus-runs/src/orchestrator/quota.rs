@@ -32,7 +32,6 @@ impl Runs {
     /// Agent `agent` failed a session of `run` for its quota, and `wait` is what its members wait
     /// for now, if any is still on it: kept on the Agent, and settled at once when the person set
     /// who stands in for it. Without the run's lock.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#quota
     pub fn after_quota(&self, run: &Run, agent: &str, wait: Option<&RanOut>) {
         self.sessions.out_of_quota(&self.registry, &run.hub.id, agent, wait);
         self.go_on_after_quota(run);

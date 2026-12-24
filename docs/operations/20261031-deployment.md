@@ -106,7 +106,7 @@
 | 分类 | 能不能删 | 说明 |
 | --- | --- | --- |
 | `data/` | 不能 | 删掉就丢失全部设置、记录和登录状态。备份时复制它（服务停止时），或至少复制 `janus.db` 和 `secrets/` |
-| `work/` | 不要手动删 | 任务和对话还会用到；删除 Run 时 Janus 先把 worktree 里还没合并回分支的改动存成补丁再删，见 [ADR：每个任务在自己的 worktree 中运行](../decisions/20261119-run_worktrees.md) |
+| `work/` | 不要手动删 | 任务和对话还会用到；删除 Run 时 Janus 先把 worktree 里还没合并回分支的改动存成补丁再删，见 [ADR：每个任务在自己的 worktree 中运行](../decisions/20261223-result_to_branch.md) |
 | `cache/` | 停止 Janus 后可以 | 运行组件、价格和工具列表用到时重新下载或生成；`updates/previous/` 是手动退回上一个应用版本时用的 |
 | `tmp/` | 可以 | 每次启动时清空 |
 | `logs/` | 可以 | 删除 Run、对话、Agent、资源时它们的日志一起删 |
@@ -252,7 +252,7 @@ just install
 | 停止服务并取消登录自启 | `just stop` |
 | 查看版本 | `~/.janus/bin/janus --version` |
 
-重启或停止时进行中的 Run 会中断，之后可以在应用中「从中断处继续」，见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
+重启或停止时进行中的 Run 会中断，之后可以在应用中「从中断处继续」，见 [任务怎样运行](../domains/20261223-runs.md#recovery)。
 
 <a id="upgrade"></a>
 ## 升级

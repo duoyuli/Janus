@@ -1,4 +1,4 @@
-"""A lead whose turn is over while its collaborators go on (docs/domains/20261031-goal_mode.md#lead_rest):
+"""A lead whose turn is over while its collaborators go on:
 nothing asks the person, on the project page, in the sidebar or in the inbox, and the lead reads as
 waiting for its collaborators; the person can take it over meanwhile and hand it back. A subtask the person took over still asks. A run they paused does not:
 the pause is their own decision, and the lists and the run page say it is paused."""

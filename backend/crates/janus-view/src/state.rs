@@ -653,7 +653,6 @@ impl RunState {
     }
 
     /// Subtask `t`'s collaborator waits for the lead's answer, and for nothing from the person.
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(super) fn waits_on_lead(&self, t: &SubtaskView) -> bool {
         let asks_person = |r: &Request| r.kind != RequestKind::Session && r.subtask.as_deref() == Some(&t.id);
         t.status == SubtaskShown::WaitingForInput

@@ -21,7 +21,6 @@ impl Runs {
     /// an earlier one left unanswered or gaps nobody looked at send it back with everything that is
     /// missing; the
     /// attempt puts it on record when the turn ends.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#critic_tools
     pub fn board_report_issues(&self, run: &Run, critique: &str, args: &Value) -> Result<String, String> {
         let lang = run.hub.lang;
         let (attempt, def) = self.running(run, critique)?;
@@ -132,7 +131,6 @@ impl Runs {
 
     /// `janus.issues`: the list, with what the lead adds to it (`raise`) and the issues it leaves
     /// as they are (`decline`), all of them or none.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
     pub fn board_issues(&self, run: &Run, args: &Value) -> Result<String, String> {
         let lang = run.hub.lang;
         let given = |k: &str| args[k].as_array().is_none_or(|a| !a.is_empty()) && !args[k].is_null();

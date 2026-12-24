@@ -1,4 +1,4 @@
-//! What a subtask hands in (docs/domains/20261031-run_lifecycle.md#structured_result): a paragraph, and
+//! What a subtask hands in: a paragraph, and
 //! what is not resolved, which goes on the run's list of issues. The subtask is done either way.
 
 use super::*;

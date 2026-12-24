@@ -76,7 +76,6 @@ pub fn decode(images: &[Value]) -> Result<Vec<(Checked, String)>> {
 
 /// Decode and store the images of one goal or message. Returns, for each, `{path, mimeType,
 /// name, size}`; nothing is stored when any of them is refused.
-// @project-doc docs/domains/20261031-run_lifecycle.md#attachments
 pub fn save(run: &RecordDirs, images: &[Value]) -> Result<Vec<Value>> {
     let decoded = decode(images)?;
     if decoded.is_empty() {

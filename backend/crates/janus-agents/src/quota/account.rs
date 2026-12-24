@@ -16,7 +16,6 @@ use std::sync::{Arc, Mutex};
 
 /// What an Agent said last of its account's quota (`configs` kind `agent_quota`), until its account
 /// may be another one.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota_status
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentQuota {

@@ -14,7 +14,6 @@ impl Runs {
     /// files the subtask owns and edited (`traces::scope`). Without a record of either (it wrote
     /// with a shell), it covers the changes no one else claims (`traces::unclaimed`), and nothing
     /// is saved when the tree is as the last subtask left it.
-    // @project-doc docs/domains/20261031-goal_mode.md#traces
     pub fn record_changes(&self, run: &Run, id: &str, n: i64, member: &str, workdir: &Path) -> Result<()> {
         if !run.git {
             return Ok(());

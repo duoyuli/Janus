@@ -33,7 +33,7 @@ pub struct Settings {
     /// `12`); never fewer than `max_running_runs + 1` (`seats`).
     pub max_agent_sessions: usize,
     /// Chats whose sessions stay open at the same time (`1..=64`, default `8`); opening one more
-    /// closes the one used longest ago (`App::trim_chats`).
+    /// closes the one used longest ago (`Solos::trim_chats`).
     pub max_open_chats: usize,
     /// Optional reference for displaying reported token usage.
     pub run_token_reference: Option<i64>,

@@ -26,7 +26,6 @@ pub struct Needs {
 
 /// The Agents that can take the members of `out` over, another account of its kind first: checked
 /// and signed in, not out of quota themselves, able to lead when one of the members does.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota
 pub fn choices(k: &Kernel, out: &str, needs: &Needs, l: Lang) -> Result<Vec<QuotaChoice>> {
     let agents = k.db.list::<Agent>()?;
     let kind = agents.iter().find(|a| a.id == out).map(|a| a.kind);

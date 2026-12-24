@@ -34,7 +34,6 @@ pub struct Required {
 }
 
 /// Something found wrong, or missing.
-// @project-doc docs/domains/20261031-run_lifecycle.md#issues
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Issue {

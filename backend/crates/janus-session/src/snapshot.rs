@@ -164,7 +164,6 @@ impl RecordSnapshot {
 
 /// What a run is called in the lists: the title the person gave it, else its goal's first line; a
 /// chat by its first message, before there is one by who it is with.
-// @project-doc docs/domains/20261031-run_lifecycle.md#record_title
 pub fn row_title(row: &RecordRow, lang: Lang) -> String {
     if !row.title.trim().is_empty() {
         return janus_model::record::goal_title(&row.title);

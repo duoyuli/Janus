@@ -1,4 +1,4 @@
-"""Taking back the person's newest message (docs/domains/20261031-run_lifecycle.md#retract)."""
+"""Taking back the person's newest message."""
 
 from app import drawn
 from lib import wait

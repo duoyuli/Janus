@@ -518,7 +518,6 @@ impl Sessions {
     /// next message (or `/goal`), answer the agent's requests on the way, and give up if it exits.
     /// The person may take it over meanwhile, with either button (there is no turn to interrupt):
     /// it is held for them as after a turn of theirs (`wait_for_person`).
-    // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
     pub(crate) async fn wait_for_message<H: Conversant + ?Sized>(
         &self,
         h: &H,

@@ -1,5 +1,4 @@
-"""Agent seats: how many agent processes are open at once, and idle ones giving theirs back
-(docs/domains/20261031-run_lifecycle.md#agent_seats)."""
+"""Agent seats: how many agent processes are open at once, and idle ones giving theirs back."""
 
 from lib import wait
 from app import drawn

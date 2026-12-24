@@ -50,7 +50,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/snapshot.rs` | 记录开始时的快照（`runs.snapshot`、`solos.snapshot`）读成的类型 `RecordSnapshot`：项目、交给谁、团队的名字、成员、Git 和 worktree、目标图片、语言、Token 参考值；只在这里按字段名读一次。列表怎样称呼一条记录（`row_title`）、它属于哪个项目（`project_of`）也按它读 |
 | `backend/crates/janus-session/src/label.rs` | 一条记录的状态胶囊，列表、运行卡片和收件箱说的是同一句：列表的一行（`row_label`：对话在会话中或已结束、排队的第几位、暂停的目标）、交付了但有没完成的（`delivered_unfinished`）、几件待处理（`pending`） |
 | `backend/crates/janus-session/src/registry.rs` | 内存里的持有者（`Registry`，`App.runs` 和 `App.solos` 各一个）：开始、恢复或打开后登记，删除或会话结束后移走；对同一个不在内存里的持有者，恢复和删除依次进行（`revival`）；消息等正在关闭以让出席位的持有者离开内存（`parked_gone`） |
-| `backend/crates/janus-session/src/crew.rs` | 任务改队伍时谁留下、谁新来、谁离开（`Sessions::recrew`），见[进行中改队伍](../domains/20261031-run_lifecycle.md#crew_change) |
+| `backend/crates/janus-session/src/crew.rs` | 任务改队伍时谁留下、谁新来、谁离开（`Sessions::recrew`），见[进行中改队伍](../domains/20261223-runs.md#roles) |
 | `backend/crates/janus-session/src/member.rs` | 会话的 Agent 是谁（`Member`）：持有者创建时数字员工的快照，由数字员工和它的 Agent 做成（`employee_member`），Skill 复制进它的资源包（`bundle_members`）；目标 Run 的团队和 Solo 的唯一成员都这样做 |
 | `backend/crates/janus-session/src/ctx.rs` | 会话代表谁说话（`Ctx`：成员、子任务和尝试，以及是否跟随 Agent 的 `/goal`）和一轮所在的会话（`PromptSession`） |
 | `backend/crates/janus-session/src/watch.rs` | 看门狗对每个开着的会话知道的事（`Watch`）、等人时的守卫（`Held`），判断工具调用在原地打转的指纹和记录（`call_fingerprint`、`CallLoop`），以及报告会话停滞（`Sessions::watchdog`、`Sessions::watch_call`，原因 `StallReason`） |
@@ -145,11 +145,11 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`；上次合并之后还有没完成的子任务时先不带回，`held`），以及用户在对话里要求时；记下这次留下的提交，下一次从它开始 |
 | `backend/crates/janus-runs/src/orchestrator/merge_asked.rs` | 用户在对话里要求的合并：核对依据的那句话是不是用户在最近一次交付之后说的，当场合并或记下要求等下一次交付（`run.merge_asked`），`merge` 工具的实现（`Runs::board_merge`） |
 | `backend/crates/janus-runs/src/store/mod.rs` | 目标 Run 自己的表和列的查询（`RunsDb`）：派发队列、负责人读到的位置、worktree 里的 Run，子任务的尝试、输出和验证；`merge_backs.rs` 是每次合并回分支的记录（`MergeBacksDb`，记录的类型 `MergeBack` 在 `janus-model` 的 `run/merge.rs`） |
-| `backend/crates/janus-runs/src/orchestrator/crew.rs` | 目标 Run 改队伍（`change_crew`）：排队中整支换，开始后加人减人；离开的人手上的子任务回到待派，并告诉负责人（`tell_lead`），见[进行中改队伍](../domains/20261031-run_lifecycle.md#crew_change) |
+| `backend/crates/janus-runs/src/orchestrator/crew.rs` | 目标 Run 改队伍（`change_crew`）：排队中整支换，开始后加人减人；离开的人手上的子任务回到待派，并告诉负责人（`tell_lead`），见[进行中改队伍](../domains/20261223-runs.md#roles) |
 | `backend/crates/janus-runs/src/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），可以关的里面最闲的一个（`idlest`），以及记下它关了（`session.parked`） |
 | `backend/crates/janus-runs/src/config.rs` | 目标 Run 的时限和上限（`RunsConfig`：失败后重试的等待、同时进行的尝试和 Run 的上限、用量的参考值），由组合根从设置构造 |
 | `backend/crates/janus-runs/src/crew.rs` | 拉了人的对话变成目标 Run：搬目录、换表、排队（`take_chat`），负责人接上对话的规则和要告诉它的话（`FromChat`），见[对话中途拉人](../domains/20261120-chats.md#bring_in) |
-| `backend/crates/janus-runs/src/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
+| `backend/crates/janus-runs/src/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261223-runs.md#queue) |
 | `backend/crates/janus-runs/src/api.rs` | 目标 Run 自己的 HTTP 路由：会话的 MCP 服务（`/mcp/run/…`），由服务合并；列表、记录页和操作在交汇处 |
 | `backend/crates/janus-runs/src/serve.rs` | 目标 Run 会话的 `janus` 工具（`SessionServers for Runs`）：按席位给出说明和工具列表，调用依次交给项目记忆（经 `ProjectMemory` 端口）、Artifact 和看板（`board_tool`） |
 | `backend/crates/janus-runs/src/ports.rs` | 别的部分经端口 `GoalRuns` 问的目标 Run（`Runs` 实现）：排进派发队列、接手一个拉了人的对话、最后一次交付的文字、是否暂停、合并回分支的记录；由组合根交给用的一方（值班和整理的 `Solos`、管家的 `StewardPorts`），见[端口](../decisions/20261219-ports_between_packages.md) |

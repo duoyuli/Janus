@@ -3,7 +3,6 @@ import JanusBase
 
 /// Something found wrong with the work, as the server words it (`IssueView`,
 /// `backend/crates/janus-view/src/issues.rs`).
-// @project-doc docs/domains/20261031-run_lifecycle.md#issues
 package struct IssueLine: Identifiable {
     package let id: String
     /// What is wrong, in the words of whoever found it.

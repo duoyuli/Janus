@@ -163,7 +163,6 @@ package struct AgentEditor: View {
 
     /// Who goes on when its quota is out: nobody before the person is asked, or another Agent at
     /// once. One of the same kind can take the session itself over, so those come first.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#quota
     @ViewBuilder private var standIn: some View {
         let others = store.agents.filter { $0["id"].str != draft["id"].str }
         let same = others.filter { $0["kind"] == draft["kind"] }, rest = others.filter { $0["kind"] != draft["kind"] }

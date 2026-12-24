@@ -2,7 +2,7 @@
 
 - 状态：部分被取代（superseded），记录于 2026-11-23。第 2 条的打分方式（标题 3、摘要 2、正文 1 的关键词计分）被 [ADR：对话、团队和管家共用「关于你」](20261214-about_you.md) 改为共用的切词和 BM25 排序；按需检索、不放进说明不变。
 - 取代：[ADR：工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md) 的第 4 条「索引常驻、正文按需」，以及后果中「每个工作区会话的系统层多了团队记忆一节」里关于索引的部分。
-- 相关文档：[团队记忆：读记忆](../domains/20261123-project_memory.md#memory_read)、[看板 MCP 工具：团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)。
+- 相关文档：[团队记忆：读记忆](../domains/20261123-project_memory.md#memory_read)、[看板 MCP 工具：团队记忆的工具](../domains/20261223-runs.md#tools)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)。
 
 ## 背景
 

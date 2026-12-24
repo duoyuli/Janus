@@ -421,7 +421,6 @@ pub fn last_from_person<'a>(st: &'a RunState, subtask: Option<&str>, member: Opt
 /// already took it back or it is a slash command (which runs as a turn of its own, and a new goal
 /// that stops the turn). Esc in the composer takes it back (`retract`), whether or not the agent
 /// has it yet; the view offers it (`SessionView::retract`) and the action checks the same rule.
-// @project-doc docs/domains/20261031-run_lifecycle.md#retract
 pub fn retractable<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
     last_from_person(st, subtask, member).filter(|m| m.retracted.is_none() && !janus_base::text::is_command(&m.text))
 }

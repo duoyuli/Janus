@@ -22,7 +22,6 @@ use janus_session::history::held_when_stopped;
 const WORKTREE_KEPT_MS: i64 = 7 * 24 * 3600 * 1000;
 
 impl Runs {
-    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     /// Open run `run_id` again for the person (`resume_run_by`).
     pub async fn resume_run(self: &Arc<Self>, run_id: &str) -> Result<Arc<Run>> {
         self.resume_run_by(run_id, Asker::Person).await
@@ -225,6 +224,7 @@ impl Runs {
     /// tries it again); the others are recovered all the same, and the service starts. Only the
     /// database failing to list them stops it. The Solos recover theirs (`Solos::recover`), and
     /// the session layer what every record shares (`Sessions::recover`).
+    // @project-doc docs/domains/20261223-runs.md#recovery
     pub fn recover(&self) -> Result<()> {
         for (run_id, subtask, n) in self.k.db.orphaned_attempts()? {
             janus_base::config::logged(

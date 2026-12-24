@@ -205,7 +205,6 @@ impl Runs {
     /// goal's lead reads the answer on the board while it works on its goal or a message; off
     /// duty, nobody reads the board, so the answer goes to it as a message, which opens a turn of
     /// its conversation, and the board leaves it out (`asMessage`).
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     fn answer(&self, run: &Run, key: &str, subtask: &str, reply: Reply<'_>) -> Result<()> {
         let owner = self.sessions.pending_owner(run, key)?;
         let member = match &owner.session {
@@ -282,7 +281,6 @@ impl Runs {
     /// is not paused again: the failure on record (`attempt.failed`, `lead.failed`) adds this
     /// session to that pause (A7). False when the run's status holds no pause. The caller then
     /// calls `after_janus_pause` without the lock.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub fn janus_pause(&self, run: &Run, st: &mut RunSt, subtask: Option<&str>, member: &str, error: &str) -> bool {
         let Ok(news) = st.pause_by_janus() else { return false };
         if !news {

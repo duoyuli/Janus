@@ -72,8 +72,8 @@ Rust 编排器（backend/，axum + tokio）
 | 组件 | 说明 |
 | --- | --- |
 | 编排器进程 | 一个 Rust 二进制 `janus`，默认监听 `127.0.0.1:7878`，只给这台 Mac 用；另有一个监听在所有网卡上，只有 Artifact 页面，见[别的设备](../operations/20261206-security_network.md#other_devices)。进行中的 Run 保存在内存的 `App.runs` 中，事实写入 SQLite |
-| ACP 子进程 | 每个 ACP 会话启动一个独立的运行组件子进程（负责人、子任务的尝试、对话、值班各自的会话），总数受座位上限约束、闲置时回收，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
-| 看板 MCP 服务 | 编排器自己提供的 HTTP MCP 端点，供负责人和协作者会话调用，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md) |
+| ACP 子进程 | 每个 ACP 会话启动一个独立的运行组件子进程（负责人、子任务的尝试、对话、值班各自的会话），总数受座位上限约束、闲置时回收，见 [Agent 进程的上限与闲置回收](../domains/20261223-runs.md#queue)。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
+| 看板 MCP 服务 | 编排器自己提供的 HTTP MCP 端点，供负责人和协作者会话调用，见[任务怎样运行](../domains/20261223-runs.md#tools) |
 | macOS 应用 | `frontend/macos/` 中的 SwiftUI 应用。安装包内带编排器和 Node.js；打开时连接已有的编排器，没有就启动包内的，见 [macOS 应用](20261031-frontend.md) |
 | 运行组件管理 | 按需下载、升级、回滚 运行组件，见 [运行组件管理](20261031-runtimes.md) |
 | 管家 sidecar | `backend/crates/janus-assets/sidecar/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/steward/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[管家](../domains/20261202-steward.md#sidecar) |
@@ -86,10 +86,10 @@ Rust 编排器（backend/，axum + tokio）
 1. 用户在项目里把目标交给团队（`POST /api/start`）。Janus 把成员、数字员工、模型、权限模式、Skill 和 MCP 做成快照，写入 `runs.snapshot`。
 2. Janus 启动负责人会话，接入看板 MCP 服务，先给负责人一段说明（团队名单、工作目录、协作机制；工具的用法只在工具说明里），再发送 `/goal <目标>`。
 3. 负责人自行推进目标。需要协作时调用 `orchestrate` 提交编排；Janus 校验通过后把子任务写入看板。
-4. 调度器按依赖启动子任务。每次尝试是一个新的 ACP 会话，协作者用 `submit` 交结构化结果，Janus 核对结果的结构（不运行验证命令）并保存输出；成果改过的，交付前由没做过的人[挑错](../domains/20261031-run_lifecycle.md#critique)，问题发回去改。
+4. 调度器按依赖启动子任务。每次尝试是一个新的 ACP 会话，协作者用 `submit` 交结构化结果，Janus 核对结果的结构（不运行验证命令）并保存输出；成果改过的，交付前由没做过的人[挑错](../domains/20261223-runs.md#critique)，问题发回去改。
 5. 协作者的进展、提问和结果都写成事件。负责人用 `wait` 读取，用 `reply` 回答。
 6. 负责人的目标结束、且没有子任务还在执行或可以启动时，Janus 生成交付结果；Git 仓库上的任务同时把结果提交并合并回任务开始时的分支，合并不下去时交给负责人处理；还有没完成的事时先不合并，用户在对话里要求了才合并。
 
 整个过程中，Agent 发出的审批请求（`session/request_permission`）和表单请求（`elicitation/create`）都转给用户，在应用中统一渲染。
 
-详细规则见 [Run 生命周期](../domains/20261031-run_lifecycle.md) 和[目标模式与共享看板](../domains/20261031-goal_mode.md)。
+详细规则见[任务怎样运行](../domains/20261223-runs.md)。

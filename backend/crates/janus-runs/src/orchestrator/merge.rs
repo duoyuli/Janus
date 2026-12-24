@@ -292,7 +292,6 @@ impl Runs {
     /// the run's diff is the one it listed (`run_changes_name`) and the work since the last
     /// merge-back still leaves something unfinished (`unfinished_to_bring`). A turn after it that
     /// only talked has nothing new to deliver. Unknown, it does not stand.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     pub fn held_as_delivered(&self, run: &Run) -> bool {
         let Some(d) = janus_base::config::logged(
             self.k.db.latest_event(&run.hub.id, EventKind::RunDelivered),

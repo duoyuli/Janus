@@ -540,7 +540,6 @@ fn changes(st: &RunState, r: &DeliveryView, w: &Words) -> Changes {
 
 /// What the lead published from its own conversation in `r`'s round, between the delivery before
 /// it and it: one per artifact, at the version it had reached.
-// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 fn reports(st: &RunState, r: &DeliveryView, w: &Words) -> Vec<super::lines::ArtifactLine> {
     let mut out: Vec<super::lines::ArtifactLine> = vec![];
     for p in published(st, r, Publisher::Lead) {

@@ -55,7 +55,7 @@ Janus 读取的 Agent 能力：
 | `agentInfo.name`、`agentInfo.version` | 配置检查中显示；整个 `agentInfo` 记在 `attempt.started` 的 `data.agentInfo` |
 | `mcpCapabilities.http` | 会话能不能连 HTTP MCP 服务器（`Profile::takes_http_mcp`，Pi 由 Janus 的扩展注册，总是算能）。协作者靠看板的 `submit` 交结果，不能时这次尝试直接失败；负责人、值班、整理和对话的会话不能时不给看板和 `janus-tools` |
 | `loadSession` | 为 `true` 时，回到原会话都用 `session/load`：重启或失败后接着尝试、`continues` 续接、`retry` 的 `continue`、负责人和对话回到原会话；为 `false` 时新开会话 |
-| `promptCapabilities.image` | 为 `true` 时，提示里附上图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
+| `promptCapabilities.image` | 为 `true` 时，提示里附上图片块，见[图片附件](../domains/20261223-runs.md) |
 | `quota` | 声明了才读账号的剩余额度，见[剩余额度](#quota_status) |
 | 顶层 `_meta.steering.supported` | 为 `true` 时，用户的消息、负责人的回复、看板推送和冲突提醒通过 `_session/steering` 插入正在进行的一轮，见[插话](#steering) |
 
@@ -69,7 +69,7 @@ Janus 读取的 Agent 能力：
 | Janus → Agent | `session/load` | 回到原来的会话，带 `sessionId`、`cwd`、`mcpServers`、`_meta`；历史回放的更新被丢弃（等到 0.5 秒没有新消息，最多 10 秒），只有其中最后一份斜杠命令（`available_commands_update`）不是历史，放回去交给接下来读这个会话的地方记录；期间 Agent 的请求一律回复错误 |
 | Janus → Agent | `session/set_config_option` | 设置模型、推理强度和其他会话控制项；会话进行中用户也可以切换，见[会话中切换控制项](#session_controls) |
 | Janus → Agent | `session/set_mode` | 为通过 session modes 声明的控制项设置模式 |
-| Janus → Agent | `session/prompt` | 发送一轮提示：一个文字块；Agent 声明了 `promptCapabilities.image` 时，后面附上文字点名的图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)；文字里以 `@路径` 提到的工作目录里的文件，每个附一个 `resource_link` 块（`file://` 绝对路径，`name` 是相对路径），ACP 要求所有 Agent 都支持这种块 |
+| Janus → Agent | `session/prompt` | 发送一轮提示：一个文字块；Agent 声明了 `promptCapabilities.image` 时，后面附上文字点名的图片块，见[图片附件](../domains/20261223-runs.md)；文字里以 `@路径` 提到的工作目录里的文件，每个附一个 `resource_link` 块（`file://` 绝对路径，`name` 是相对路径），ACP 要求所有 Agent 都支持这种块 |
 | Janus → Agent | `session/cancel`（通知） | 打断当前一轮 |
 | Janus → Agent | `_session/steering` | 把消息插入正在进行的一轮，内容块与 `session/prompt` 相同，带 `_meta.steering.idleBehavior: "promptRequired"`；返回 `outcome: "injected"` 表示成功；15 秒没有回答时不再等，按「不确定」处理，见[插话](#steering) |
 | Janus → Agent | `_session/goal` | 清除负责人的目标（`action: "clear"`），见 [目标状态](#goal_status) |
@@ -84,7 +84,7 @@ Agent 发来的其他请求（例如 `fs/*`、`terminal/*`）回复「janus does
 <a id="session_meta"></a>
 ## `_meta` 扩展
 
-`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`Sessions::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `proposeEmployees` 时有，见[看板 MCP 工具](20261031-board_mcp.md#transport)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按 Agent 类型不同；Pi 和 OpenCode 的运行组件不读它，开场见 [Pi 的启动](#pi_launch) 和 [OpenCode 的启动](#opencode_launch)。
+`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`Sessions::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `proposeEmployees` 时有，见[任务怎样运行](../domains/20261223-runs.md#tools)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按 Agent 类型不同；Pi 和 OpenCode 的运行组件不读它，开场见 [Pi 的启动](#pi_launch) 和 [OpenCode 的启动](#opencode_launch)。
 
 Claude Code：
 
@@ -146,14 +146,14 @@ Grok：
 
 一个会话的系统层（`system_layer`）依次由下面几部分组成，在整个会话中都有效，优先级高于各轮提示：
 
-1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261031-goal_mode.md#collaborator_rules)；值班的会话是值班说明（`loop_collaboration`），整理项目记忆的会话是整理说明（`consolidation_collaboration`）。能写记忆的会话（负责人、协作者、值班）在说明末尾接项目记忆一节（`memory_section`）。项目里的对话没有协作机制要说，这一段只有共享资料和项目记忆一节；临时对话没有这一段。这一段和之前的对话由持有者给出（目标 Run 的 `Runs::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
+1. **Janus 的说明**：负责人会话是负责人说明（`goal_collaboration`，后面接重启后新开会话时的看板状况 `resume_collaboration` 和留给负责人的消息；交付后的对话新开会话时还是它，后面接 `conversation_collaboration`：目标、上次交付和最近的对话），协作者会话是协作约定（`collaborator_rules`），见[目标模式](../domains/20261223-runs.md#tools)；值班的会话是值班说明（`loop_collaboration`），整理项目记忆的会话是整理说明（`consolidation_collaboration`）。能写记忆的会话（负责人、协作者、值班）在说明末尾接项目记忆一节（`memory_section`）。项目里的对话没有协作机制要说，这一段只有共享资料和项目记忆一节；临时对话没有这一段。这一段和之前的对话由持有者给出（目标 Run 的 `Runs::collaboration`，Solo 的 `Conversant::system`，按种类的协作说明由 `KindHooks::collaboration` 给出），会话层本身不按种类拼。
 2. **关于你**：Wiki「我」页的「做事的方式」「偏好」两节的快照，对话和团队的会话都带，用户关掉时不带，见[管家的 Wiki：关于你](../domains/20261206-steward_wiki.md#about_you)。它由持有者给出（`Conversant::about_you`，负责人和协作者的会话在 `lead_goal`、`attempt` 里取）。
 3. **之前的对话**：对话、值班和整理新开会话时的最近对话（`said_so_far`）。
 4. **用户的长期要求**：Provider 的「自定义提示词」和数字员工的「指令」，`standing_instructions` 把两者合成一段（Provider 在前，数字员工在后）。整理项目记忆的会话只带 Provider 的自定义提示词，不带数字员工的指令，见[整理](../domains/20261123-project_memory.md#consolidation)。
 
-系统层不写 MCP 工具和 Skill 的用法：看板、值班、项目记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。
+系统层不写 MCP 工具和 Skill 的用法：看板、值班、项目记忆和资源库的工具由 Agent 从 `mcpServers` 自己加载，用法和限制只在各工具的说明里；每个服务器在 `initialize` 的 `instructions` 里介绍自己：看板一个工具一行、只说做什么，`janus-tools` 列出背后的服务器、用途和工具，让 Agent 知道有这些工具、用到时去看说明或用 `find_tools` 找（见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)）；资源库的 Skill 经 `janus-skills` 由 Agent 按自己的 Skill 机制加载，见 [ADR：Janus 只注入协作规则](../decisions/20261223-team_collaboration.md)。
 
-Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语言（中文或英文）给出，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)。数字员工指令、Provider 自定义提示词、共享资料、用户留言和历史对话保留原文。
+Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语言（中文或英文）给出，见[注入的语言](../domains/20261223-runs.md#tools)。数字员工指令、Provider 自定义提示词、共享资料、用户留言和历史对话保留原文。
 
 `Profile::instructions` 按 Agent 的类型选择注入方式（`InstructionChannel`，`backend/crates/janus-agents/src/kinds/`，写在每种 Agent 的 Profile 里）：
 
@@ -251,7 +251,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 Codex 不说什么时候接上了。之后来了回复、思考、工具调用或计划，或者这一轮结束，Janus 就记一条 `data.over` 为 `true` 的 `session.retrying`。
 
-会话的视图把还没结束的重试放在 `quiet` 里：立刻显示「正在重试：原因」，悬停提示是 Codex 的原话；认得出的原因（服务商出错、限流、断网等）用和失败时相同的文字。它不在会话里占一行，结束后就不再显示。重试不算停滞检测的「有动静」，见[停滞检测](../domains/20261031-run_lifecycle.md#watchdog)。形状取自 codex-acp 2.17.0 接一个断开连接、返回 503 的模型接口；别的 Agent 没有这样的上报。
+会话的视图把还没结束的重试放在 `quiet` 里：立刻显示「正在重试：原因」，悬停提示是 Codex 的原话；认得出的原因（服务商出错、限流、断网等）用和失败时相同的文字。它不在会话里占一行，结束后就不再显示。重试不算停滞检测的「有动静」，见[停滞检测](../domains/20261223-runs.md#queue)。形状取自 codex-acp 2.17.0 接一个断开连接、返回 503 的模型接口；别的 Agent 没有这样的上报。
 
 <a id="account_notice"></a>
 ### 账号要验证的提示
@@ -405,9 +405,9 @@ OpenCode 把 MCP 工具放进一段脚本里调用，经 ACP 报来的只有运�
 
 Janus 为 Claude Code 设置 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`：Janus 把返回的一轮当作 Agent 的回答，而 Claude Code 允许把命令或子 Agent 放到后台，这一轮会在工作完成之前返回。
 
-`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` 不影响 Monitor 工具（官方文档写明 MCP 任务和 Monitor 照常在后台运行）。目标进行中的负责人用它盯看板的事件文件：挂上后这一轮返回，目标仍是 `active`，期间不调用模型；文件里有新行时，Claude Code 以 task-notification 自己开一轮，只经 `session/update` 推给客户端，没有 prompt 响应，Janus 照常跟随（见[看板推送](../domains/20261031-goal_mode.md#board_push)）。Monitor 到期时也开一轮。Monitor 的调用在 ACP 里是一个 `tool_call`（`_meta.claudeCode.toolName` 为 `Monitor`，`rawInput` 有 `command` 和 `timeout_ms`），立即完成。
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` 不影响 Monitor 工具（官方文档写明 MCP 任务和 Monitor 照常在后台运行）。目标进行中的负责人用它盯看板的事件文件：挂上后这一轮返回，目标仍是 `active`，期间不调用模型；文件里有新行时，Claude Code 以 task-notification 自己开一轮，只经 `session/update` 推给客户端，没有 prompt 响应，Janus 照常跟随（见[看板推送](../domains/20261223-runs.md#waiting)）。Monitor 到期时也开一轮。Monitor 的调用在 ACP 里是一个 `tool_call`（`_meta.claudeCode.toolName` 为 `Monitor`，`rawInput` 有 `command` 和 `timeout_ms`），立即完成。
 
-负责人的进程另外设三项，让一次 `janus.wait` 能挂到 30 分钟（[`wait`](20261031-board_mcp.md#wait)）：`MCP_TOOL_TIMEOUT=2400000`（一次 MCP 调用的上限，默认 60 秒），`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`（不按没有输出判超时），`BUN_CONFIG_HTTP_IDLE_TIMEOUT=2400`（HTTP 连接的空闲上限，默认 300 秒）。协作者和对话不设，它们的 MCP 调用仍是 60 秒。三项来自 `Goal::board_wait`，替换 Agent 上填写的同名变量。
+负责人的进程另外设三项，让一次 `janus.wait` 能挂到 30 分钟（[`wait`](../domains/20261223-runs.md#tools)）：`MCP_TOOL_TIMEOUT=2400000`（一次 MCP 调用的上限，默认 60 秒），`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`（不按没有输出判超时），`BUN_CONFIG_HTTP_IDLE_TIMEOUT=2400`（HTTP 连接的空闲上限，默认 300 秒）。协作者和对话不设，它们的 MCP 调用仍是 60 秒。三项来自 `Goal::board_wait`，替换 Agent 上填写的同名变量。
 
 Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memory 按工作目录保存，而 Janus 里每个 Run 和对话都有自己的目录，下一个 Run 读不到；项目的知识放在[项目记忆](../domains/20261123-project_memory.md#native_memory)里。
 
@@ -416,7 +416,7 @@ Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memor
 <a id="codex_sleep"></a>
 ## Codex 负责人的 `sleep`
 
-Codex 负责人的进程在 `CODEX_CONFIG` 里打开 `features.sleep_tool.mode = "always_on"`，不管用的是哪个模型，工具清单里都有 `sleep`；协作者和对话不开。`sleep` 睡到时长用完或有插话进来（「Sleep interrupted by new input」），期间不调用模型，`/goal` 的这一轮也不返回。睡下之前已经插进来、它还没读的话也会让 `sleep` 立即返回。看板有事时 Janus 插话叫醒它，见[看板推送](../domains/20261031-goal_mode.md#board_push)。
+Codex 负责人的进程在 `CODEX_CONFIG` 里打开 `features.sleep_tool.mode = "always_on"`，不管用的是哪个模型，工具清单里都有 `sleep`；协作者和对话不开。`sleep` 睡到时长用完或有插话进来（「Sleep interrupted by new input」），期间不调用模型，`/goal` 的这一轮也不返回。睡下之前已经插进来、它还没读的话也会让 `sleep` 立即返回。看板有事时 Janus 插话叫醒它，见[看板推送](../domains/20261223-runs.md#waiting)。
 
 codex-acp 从 2.17 起把 `sleep` 报给客户端：开始时是一条 `tool_call`，`kind` 为 `other`，`title` 为 `Sleep 43200s`（不是整秒时写成 `Sleep 1500ms`），`status` 为 `in_progress`，`rawInput` 只有 `{ "durationMs": 43200000 }`；结束时是同一个 `toolCallId` 的 `tool_call_update`，只带 `status: "completed"`，没有说是睡满了还是被叫醒的。Janus 只在 `calls::codex_sleep` 认这个形状，并且只对 Codex 负责人自己的会话用（`Holder::sleeps_in`）；shell 里的 `sleep` 是 `execute` 调用，不算。负责人是不是在睡由这一轮还没返回的调用推出（`Turn::calls_out`，记在 `Watch::calls_out`），和是谁叫它睡的无关。
 
@@ -441,12 +441,12 @@ Codex 的会话打开时，`mcpServers` 里多一个用命令启动的服务器 
 <a id="quota_status"></a>
 ## 剩余额度
 
-Claude Code 和 Codex 的运行组件声明 `agentCapabilities.quota`，ACP 里还标着不稳定。只有 `Profile::plan_pool` 写了账号自己那一池的类型才读（`janus_agents::quota::account`），显示的规则见[剩余额度和重置时间](../domains/20261031-run_lifecycle.md#quota_status)。
+Claude Code 和 Codex 的运行组件声明 `agentCapabilities.quota`，ACP 里还标着不稳定。只有 `Profile::plan_pool` 写了账号自己那一池的类型才读（`janus_agents::quota::account`），显示的规则见[剩余额度和重置时间](../domains/20261223-runs.md#quota)。
 
 - **`quota/status`**：参数为空，不带会话。`session/new` 或 `session/load` 成功后发一次，最多等 30 秒，不挡住会话。Claude Code 要先有会话才有数据。
 - **`quota/status_update`**：一份完整的报告，代替上一份。它说的是账号，不是会话，所以在连接上截下，不交给读会话的地方。
 - **形状**：`pools[]` 每池有 `poolId`、`label` 和 `meters[]`；每个 `meter` 读 `label`、`usedPercent`、`window`（ISO 8601 时长）、`resetsAt`（带时区的时刻）和 `status`（`ok`、`warning`、`exceeded`）。账号自己的那一池是 `plan`（Claude Code）或 `codex`（Codex），别的池用自己的 `label` 作名字。没有固定长度的 `window`，或既没有用量也没有认识的状态的，跳过。
-- **错误 `-32003`**：这一轮因为额度用完被拒绝，`data.resetsAt` 是什么时候可以再试，可能没有。是不是额度用完仍由错误文字判断，见[额度用完](../domains/20261031-run_lifecycle.md#quota)。
+- **错误 `-32003`**：这一轮因为额度用完被拒绝，`data.resetsAt` 是什么时候可以再试，可能没有。是不是额度用完仍由错误文字判断，见[额度用完](../domains/20261223-runs.md#quota)。
 
 报告不写进事件日志；没有回答时日志只写是哪个 Agent，不写错误内容。
 

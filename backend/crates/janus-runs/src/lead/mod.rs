@@ -67,7 +67,6 @@ impl Runs {
     /// does it alone or brings in its collaborators. Bringing them in means submitting an orchestration
     /// (subtasks, assignees, dependencies) through Janus's MCP tools; Janus validates it, runs it
     /// with the same scheduler as a plan, and the shared board carries everything in between.
-    // @project-doc docs/domains/20261031-goal_mode.md#lead_session
     pub async fn goal(self: &Arc<Self>, run: &Arc<Run>, resumed: bool) -> Result<()> {
         let token = random_token()?;
         // Continuing after a restart: `wait` brings what came in since the lead last read the
@@ -122,7 +121,6 @@ impl Runs {
     /// With its goal ended, a round may still need it: one cut off in the middle of it goes back
     /// the same way, one between turns once the round has something for it. Nothing is delivered meanwhile
     /// (`Run::lead_at_work`).
-    // @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
     pub(crate) async fn follow_lead(self: &Arc<Self>, r: &Arc<Run>, mut agent: String, mut outcome: Result<String>) {
         // Only thinking before breaking off again counts as getting somewhere a few times in
         // a row, not forever (`ReopenStreak`).
@@ -389,7 +387,6 @@ impl Runs {
     /// the message would hide those entries from `wait` in the meantime. Nothing is pushed while
     /// the lead is inside `wait`, which hands it the same entries. A lead whose Monitor watches
     /// its events file gets the message there instead, which starts a turn of its own.
-    // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub fn push_board(&self, run: &Run) {
         let monitors = run.lead_monitors();
         let (tx, cursor, sid, waiting) = {
@@ -543,7 +540,6 @@ impl Runs {
     /// Goal mode: once the lead is off duty (its goal ended and it is not working on a message,
     /// or its session ended) nobody reads the board, so a collaborator's question still waiting
     /// for the lead goes to the person instead.
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub fn escalate_open_questions(&self, run: &Run) {
         let Some(events) = janus_base::config::logged(self.k.db.events(&run.hub.id, 0), "reading the open questions")
         else {
@@ -604,7 +600,6 @@ impl Runs {
         let channel = lead.kind.profile().instructions;
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
-        // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
@@ -769,7 +764,6 @@ impl Runs {
 /// What the lead knows about its collaborators and how to work with them. Everything it learns about
 /// the collaborators comes from here (and `janus.board`, which repeats it). The recruiter's
 /// instructions (`assets/employees/recruiter.md`) list what it covers, so employees' own don't repeat it.
-// @project-doc docs/domains/20261031-goal_mode.md#lead_brief
 pub fn goal_collaboration(run: &Run, target: &str) -> String {
     let lang = run.hub.lang;
     let cwd = run.hub.workdir.display();
@@ -896,7 +890,6 @@ pub fn goal_condition(goal: &str) -> String {
 
 /// The goal the lead pursues now: the last new goal the person sent it (`/goal`, by the goal
 /// action or typed, not taken back), otherwise the run's first goal.
-// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 pub fn goal_now(run: &Run, events: &[Event]) -> String {
     let events = as_goal(events);
     let taken = janus_session::history::taken_back(events);
@@ -924,7 +917,6 @@ impl Runs {
     /// While a report waits for the critique of the work, the lead may be told things as well: a
     /// reply without a conclusion of its own (a word to the person, a collaborator's question
     /// answered) leaves that report as it is.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     pub fn turn_after_delivery(&self, run: &Run, text: &str, goal_turn: bool) {
         let (answering, waiting) = {
             let st = run.hub.st.lock().unwrap();

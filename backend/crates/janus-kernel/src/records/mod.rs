@@ -165,7 +165,7 @@ pub struct RecordRow {
     pub id: String,
     /// The goal; a Solo's title (a chat's first message, a Loop's name).
     pub goal: String,
-    /// Where its sessions work (`docs/domains/20261206-run_workdir.md`): its worktree, the project's
+    /// Where its sessions work: its worktree, the project's
     /// directory, or a chat's own directory or project.
     pub workdir: String,
     /// The snapshot it started with (`snapshot`): its project, its members, its worktree.
@@ -358,7 +358,6 @@ pub trait RecordsDb {
     /// (`RecordStatus::can_transition_to`): whoever writes a run's status, the move is checked
     /// where it is stored. Refused, it fails and the run keeps its status; a run that is gone is
     /// left alone.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#run_statuses
     fn set_run_status(&self, id: &str, status: RecordStatus) -> Result<()>;
 
     /// Append `e` to its run's log; the seq it was given comes back (see `insert_event_in`).
@@ -397,7 +396,6 @@ pub trait RecordsDb {
 
     /// Run `record_id`'s last delivery, with what was done with its result since
     /// (`janus_model::run::merge::follow_up`): one that was on no branch says so until it is on one.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     fn last_delivery(&self, record_id: &str) -> Result<Option<Event>> {
         let Some(mut delivery) = self.latest_event(record_id, EventKind::RunDelivered)? else { return Ok(None) };
         let since = delivery.seq;

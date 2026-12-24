@@ -170,7 +170,6 @@ impl Seat {
 // token keeps other records and other local processes out; the path says whose session it is.
 
 /// A message to a session's `janus` server.
-// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 pub async fn janus<S: SessionServers>(
     State(a): State<Arc<S>>,
     UrlPath(at): UrlPath<Seat>,

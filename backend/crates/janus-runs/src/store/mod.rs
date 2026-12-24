@@ -64,7 +64,6 @@ pub trait RunsDb {
     /// the same transaction: nothing can take it off the queue before its log begins. `workdir` is its
     /// project's directory until it starts. A Loop's key is unique in its project
     /// (`runs_dispatch_key`).
-    // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
     fn insert_queued_run(
         &self,
         goal: &str,
@@ -93,7 +92,6 @@ pub trait RunsDb {
     fn start_run(&self, id: &str, workdir: &str, snapshot: &Value) -> Result<()>;
 
     /// Where run `id`'s lead last read the board (an event seq; 0 before it read any).
-    // @project-doc docs/domains/20261031-goal_mode.md#board_push
     fn lead_read_to(&self, id: &str) -> Result<i64>;
 
     /// Run `id`'s lead read the board up to event `seq`.

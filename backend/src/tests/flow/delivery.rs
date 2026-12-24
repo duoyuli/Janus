@@ -1,4 +1,4 @@
-//! Flow tests of what follows a delivery (docs/domains/20261031-run_lifecycle.md#delivery_conditions):
+//! Flow tests of what follows a delivery:
 //! a lead session that ended is reopened by the next message, and what was asked before stays asked.
 
 use super::*;

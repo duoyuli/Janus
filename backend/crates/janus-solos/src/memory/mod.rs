@@ -479,7 +479,6 @@ fn on_same_topic(title: &str, hook: &str, m: &Memory) -> bool {
     hits >= 2 && hits * 3 >= new.len()
 }
 
-// @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 wire_enum! {
     /// A tool on the project memory: reading and writing memories, and for a consolidation
     /// removing them.

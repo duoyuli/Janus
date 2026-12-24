@@ -64,7 +64,6 @@ async fn prepare_computer_use(State(agents): State<Arc<Agents>>) -> ApiResult {
 }
 
 /// 「已经好了」 beside an Agent found out of quota: it has some again.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota
 async fn quota_back(State(agents): State<Arc<Agents>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     if agents.k.db.get::<crate::Agent>(&id)?.is_none() {
         return Err(ApiError::not_found(format!("Agent {id} 不存在")));

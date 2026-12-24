@@ -485,7 +485,6 @@ impl ChatTool {
     ];
 
     /// What `tools/list` says about the tool, in `lang`.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     pub fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let s = |zh, en| json!({ "type": "string", "description": lang.pick(zh, en) });

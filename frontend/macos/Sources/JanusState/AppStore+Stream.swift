@@ -86,7 +86,6 @@ extension AppStore {
     /// Tell the service the language the app is used in (`PUT /api/language`): what it tells agents
     /// in the runs created from now on is in this language. Sent whenever the stream opens (the
     /// service may have restarted or be new) and when the person picks another language.
-    // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     func sendLanguage() async {
         // Not said when it fails: the stream sends it again as soon as it opens, which is also
         // when the service is back.

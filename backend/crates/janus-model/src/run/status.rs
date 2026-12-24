@@ -14,8 +14,7 @@ use janus_base::wire_enum;
 
 wire_enum! {
     /// A subtask on the shared board. These are the states the scheduler writes; the run view derives
-    /// display states (`ready`, `assigned`, `waiting_for_input`, `waiting_for_approval`) from events (`view::state::SubtaskShown`), see
-    /// `docs/domains/20261031-run_lifecycle.md`.
+    /// display states (`ready`, `assigned`, `waiting_for_input`, `waiting_for_approval`) from events (`view::state::SubtaskShown`).
     #[derive(Default)]
     pub enum SubtaskStatus {
         #[default]

@@ -1,8 +1,8 @@
 # ADR：MCP 路由照 magpie 只给三个工具，Janus 的 MCP 服务器都介绍自己
 
 - 状态：已采纳（accepted），记录于 2026-11-26。
-- 取代：[ADR：资源库默认给所有数字员工，经 MCP 路由和 Skill 路由提供](20261119-library_routing.md) 第 3 条中的「有状态的服务器选每个会话单独运行」和「路由列出完整的工具列表」，以及取舍中的「不做 Janus 自己的工具搜索」；[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md) 第 5 条中「MCP 服务器都不返回 `instructions`」和「负责人说明和协作者约定各有一节协作工具」。
-- 相关文档：[资源库：MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[看板 MCP](../interfaces/20261031-board_mcp.md#transport)、[ADR：MCP 路由的代码模式](20261126-run_code.md)、[调研：MCP 路由的通行做法](../research/20261120-mcp_router_practices.md)、[研究：magpie 的资源库](../research/20261116-magpie_library.md)。
+- 取代：[ADR：资源库默认给所有数字员工，经 MCP 路由和 Skill 路由提供](20261119-library_routing.md) 第 3 条中的「有状态的服务器选每个会话单独运行」和「路由列出完整的工具列表」，以及取舍中的「不做 Janus 自己的工具搜索」；[ADR：Janus 只注入协作规则](20261223-team_collaboration.md) 第 5 条中「MCP 服务器都不返回 `instructions`」和「负责人说明和协作者约定各有一节协作工具」。
+- 相关文档：[资源库：MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[看板 MCP](../domains/20261223-runs.md#tools)、[ADR：MCP 路由的代码模式](20261126-run_code.md)、[调研：MCP 路由的通行做法](../research/20261120-mcp_router_practices.md)、[研究：magpie 的资源库](../research/20261116-magpie_library.md)。
 
 ## 背景
 

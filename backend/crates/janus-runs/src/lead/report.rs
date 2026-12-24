@@ -2,7 +2,7 @@
 //! collaboration text asks for; what it suggested for the project's shared context (`remember`'s `shared_context`);
 //! and the delivery's text as later sessions are told it.
 //! The split is for showing the report in parts: a section not found stays empty and the whole
-//! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
+//! reply is still the delivery.
 
 use crate::Runs;
 use crate::orchestrator::*;
@@ -17,7 +17,6 @@ impl Runs {
     /// What the lead reports when a turn of it delivers: its last reply, since the earlier ones
     /// narrated the work, without the marker a lead that confirmed its goal to Janus starts with.
     /// The whole turn's text only when no reply was recorded.
-    // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     /// A confirmation that is the marker alone points back at the report before it: the last reply
     /// with the heading of one since the work last changed, otherwise the reply right before.
     pub fn lead_report(&self, run: &Run, text: &str) -> String {

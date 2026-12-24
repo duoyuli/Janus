@@ -48,7 +48,6 @@ pub const THOUGHT_ONLY_REOPENS: u32 = 3;
 
 /// The lead's reopens after its session broke off, in a row since it last acted. A model that
 /// thinks and then fails the same way every time is not reopened forever; one that acts is.
-// @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
 #[derive(Default)]
 pub struct ReopenStreak {
     thought_only: u32,
@@ -81,7 +80,6 @@ impl ReopenStreak {
 /// it: what is done, what was at work and carries on in its own session, what the lead had sent
 /// back and with what note, and the last thing the lead told the ones still open. A result from an
 /// earlier attempt is marked as such, so it is not taken for the current state.
-// @project-doc docs/domains/20261031-run_lifecycle.md#recovery
 pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
     let lang = run.hub.lang;
     let st = run.hub.st.lock().unwrap();

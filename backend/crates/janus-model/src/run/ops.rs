@@ -143,7 +143,6 @@ impl GoalFacts {
 
     /// Its team changes while it can still go on, whether it is at work, waits or ended: one that
     /// waits to start gets it whole, a stopped one never works again.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#crew_change
     fn crew(&self) -> Result<(), GoalWhy> {
         match self.status {
             RecordStatus::Cancelled => Err(GoalWhy::Stopped),
@@ -179,7 +178,6 @@ impl GoalFacts {
             // A delivery already put its result on the person's branch: stopping would only end
             // the lead's conversation and call the run cancelled. One held off the branch is not
             // there, and can be stopped (and then deleted).
-            // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
             RecordOp::Cancel if self.on_branch => Err(GoalWhy::ResultOnBranch),
             RecordOp::Pause | RecordOp::Resume | RecordOp::Cancel if !self.status.is_active() => {
                 Err(Common::NotActive(op, self.status).into())

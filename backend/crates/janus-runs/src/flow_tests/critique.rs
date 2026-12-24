@@ -1,4 +1,4 @@
-//! Flow tests of critiques (docs/domains/20261031-run_lifecycle.md#critique): what the team changed is
+//! Flow tests of critiques: what the team changed is
 //! looked at by someone else before it is delivered, twice at most; what they find goes back to
 //! whoever did it or to the lead; and what nobody confirmed gone keeps the result off the user's branch.
 

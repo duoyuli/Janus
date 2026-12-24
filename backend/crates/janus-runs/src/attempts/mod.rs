@@ -120,6 +120,7 @@ impl Runs {
 
     /// Settle the subtask of an attempt that ended in `err`: tried again, failed, or cancelled with the
     /// run; left alone when the lead cancelled or retried it meanwhile. `agent` is the Agent it ran on.
+    // @project-doc docs/domains/20261223-runs.md#failures
     fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, agent: &str, err: &anyhow::Error) {
         let msg = format!("{err:#}");
         // Only an attempt that broke off is tried again; one that ended on what the agent did
@@ -362,7 +363,6 @@ impl Runs {
         let channel = member.kind.profile().instructions;
         // The collaborator rules, then the person's standing rules, in the system layer. Codex and
         // Claude Code both take HTTP MCP servers, so their sessions always have the board.
-        // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
         let rules = match critique {
             Some(_) => critic_rules(run.hub.lang),
             None => format!("{}{}", collaborator_rules(run.hub.lang), self.memory_note(run)),
@@ -541,6 +541,7 @@ impl Runs {
                 );
                 self.attempt_succeeded(run, &ctx, attempt_id, (result, sid), started_ms);
             }
+            // No diff is saved: what changed in the working directory is others' work.
             Finished::Critique { of, mut ended } => {
                 ended.edited = match files_before.filter(|_| !lead_at_work && !self.lead_took_turn(run, started_ms)) {
                     Some(before) => janus_base::files::Files::of(&workdir, run.git).changed_since(&before, &workdir),
@@ -614,7 +615,6 @@ impl Runs {
     /// The attempt's session is open with what the lead asked for (`reopen`): a later automatic
     /// retry goes back into this session instead of starting it again. Left alone when the lead
     /// has since reopened the subtask once more.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     fn reopen_taken(&self, run: &Run, id: &str, attempt_id: &str) {
         if let Some(t) = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), id).filter(|t| t.on_attempt(attempt_id)) {
             t.reopen = None;
@@ -733,7 +733,6 @@ impl Runs {
     /// or what `janus.report_issues` did, stays handed in (the model API turned the closing request away, the agent process died):
     /// it was taken as it came in, and only the closing words were left. Not one from an earlier
     /// turn: the agent was still at work on it. The session says so; a cancel still ends the attempt.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     fn broke_off(
         &self,
         run: &Run,
@@ -902,7 +901,6 @@ impl Runs {
     /// Settle the subtask with the attempt's result, unless the lead cancelled or retried it
     /// meanwhile, and put the result on the board with what the attempt cost. What it left
     /// unresolved goes on the run's list of issues first, found by whoever did the work.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#issues
     fn attempt_succeeded(
         self: &Arc<Self>,
         run: &Arc<Run>,

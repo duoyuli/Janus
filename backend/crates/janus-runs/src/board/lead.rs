@@ -58,7 +58,6 @@ pub struct Takers {
 
 /// How long one `wait` call may hold: what it asks for, at most `max` seconds, the longest its
 /// lead's agent lets an MCP call last (`BoardWait::limit_secs`).
-// @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub fn wait_limit(args: &Value, max: u64) -> Duration {
     Duration::from_secs(args["timeout_sec"].as_u64().unwrap_or(max).clamp(1, max))
 }
@@ -98,7 +97,6 @@ impl Takers {
     }
 }
 
-// @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
 impl Runs {
     pub fn board_members(&self, run: &Run) -> String {
         let lang = run.hub.lang;
@@ -171,7 +169,6 @@ impl Runs {
             .collect();
         // The record comes first: subtasks go on the board only once their orchestration is in the
         // log, which is what a restart rebuilds the board from (FL-08).
-        // @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
         let n = run.hub.st.lock().unwrap().subtasks.len() + defs.len();
         let kept = self.sessions.emit_kept(
             run,
@@ -431,7 +428,9 @@ impl Runs {
 
     /// What `wait` tells a lead that waits in its own way, after what the board holds. A Monitor
     /// reads the events file from the line after the last one there, so nothing written between
-    /// this call and the Monitor's start is missed.
+    /// this call and the Monitor's start is missed. The words name ToolSearch and say the goal goes
+    /// on because a real lead without them kept calling `wait`: Monitor was a tool it had not loaded,
+    /// and it thought its goal would not let it end its turn.
     fn native_wait(&self, run: &Run, native: NativeWait) -> String {
         let lang = run.hub.lang;
         match native {
@@ -544,7 +543,6 @@ impl Runs {
     /// back for rework; or gives it to someone else (`member`), also one that has not started. It
     /// names the session the next attempt starts in, and may add a note for this round; the issues
     /// open in the subtask's work go with it. Subtasks blocked on it start once it succeeds.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub fn board_retry(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();

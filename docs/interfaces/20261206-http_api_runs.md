@@ -30,12 +30,12 @@ Content-Type: application/json
 | `images` | 否 | 一起粘贴的图片，见[图片](#images) |
 | `controls` | 否 | 只有一个人时能带：这次的会话选项，按选项 id。只对这个对话有效，不改数字员工；Agent 不提供的值不用 |
 | `carry` | 否 | 只有团队时能带：`true` 时任务的副本带上项目文件夹里还没提交的改动（跟踪文件的改动和没纳入版本、没被忽略的新文件），用户文件夹里的改动原样保留，见[工作目录](../domains/20261206-run_workdir.md#workdir_model)；默认从 `HEAD` 开始 |
-| `swap` | 否 | 这次把额度用完的 Agent 换成哪个，`{原来的 Agent id: 换成的 Agent id}`，照 `/api/start/draft` 返回的 `swap` 传。只对这一次有效，数字员工和团队不变；换成的 Agent 接不了手时返回 400，见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
+| `swap` | 否 | 这次把额度用完的 Agent 换成哪个，`{原来的 Agent id: 换成的 Agent id}`，照 `/api/start/draft` 返回的 `swap` 传。只对这一次有效，数字员工和团队不变；换成的 Agent 接不了手时返回 400，见[额度用完](../domains/20261223-runs.md#quota) |
 | `tokenReference` | 否 | 只有团队时能带：Token 用量参考值（正整数），默认取 `JANUS_RUN_TOKEN_REFERENCE`。达到参考值后所有子任务照常运行 |
 
 返回 `{"id", "owner"}`：`owner` 是 `run` 时用 `/api/runs/{id}` 读，是 `solo` 时用 `/api/solos/{id}` 读。
 
-下面的情况返回 400，什么都不创建：不认识的字段、不该一起出现的字段、项目或人不存在、数字员工没有绑定 Agent、Agent 的运行环境不完整、文件夹不在了、团队不合规则。对话已经建好、只是第一条消息发不出去（例如图片无效）时照常返回 id，对话里写明原因。任务先进[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)：有名额时准备好才返回；没有名额时状态是 `queued`，空出名额后自动开始。
+下面的情况返回 400，什么都不创建：不认识的字段、不该一起出现的字段、项目或人不存在、数字员工没有绑定 Agent、Agent 的运行环境不完整、文件夹不在了、团队不合规则。对话已经建好、只是第一条消息发不出去（例如图片无效）时照常返回 id，对话里写明原因。任务先进[派发队列](../domains/20261223-runs.md#queue)：有名额时准备好才返回；没有名额时状态是 `queued`，空出名额后自动开始。
 
 <a id="start_draft"></a>
 ### 开始之前
@@ -145,7 +145,7 @@ Content-Type: application/json
 - 类型按文件头识别，支持 PNG、JPEG、GIF、WebP，`mimeType` 只作参考。每张最多 10 MB，一次最多 10 张，否则返回 400，不保存任何图片。
 - 带图片时 `goal` 或 `text` 可以为空。
 - 请求体上限是 160 MB。
-- 保存位置、Agent 收到的形式和事件字段见[图片附件](../domains/20261031-run_lifecycle.md#attachments)。
+- 保存位置、Agent 收到的形式和事件字段见[图片附件](../domains/20261223-runs.md)。
 
 <a id="run_detail"></a>
 ### 详情
@@ -230,10 +230,10 @@ Content-Type: application/json
 | `answer` | `key`、`subtask`、`answer`、`note` | 回答提问；回答负责人用 `ask_user` 提的问题时 `subtask` 为空 |
 | `approve` | `key`、`subtask`、`member`、`allow`、`option`、`label` | 处理审批请求，`option` 是 Agent 给出的 `optionId` |
 | `input` | `key`、`subtask`、`member`、`action`、`content` | 处理表单请求，`action` 是 `accept`、`decline` 或 `cancel` |
-| `quota` | `key`、`to`（可选）、`always`（可选） | 一个 Agent 额度用完以后怎样接着做：`to` 是这些成员换成的 Agent，只能是待处理里列出的 `choices` 之一；不带是「我处理好了」，还用原来的。`always` 把 `to` 记成这个 Agent 的备用，以后直接换，要和 `to` 一起带。没有这个 `key`（处理过了）、`to` 不能接手、`always` 没带 `to` 时返回 400。任务和对话都有效，不在服务里时先打开，见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
+| `quota` | `key`、`to`（可选）、`always`（可选） | 一个 Agent 额度用完以后怎样接着做：`to` 是这些成员换成的 Agent，只能是待处理里列出的 `choices` 之一；不带是「我处理好了」，还用原来的。`always` 把 `to` 记成这个 Agent 的备用，以后直接换，要和 `to` 一起带。没有这个 `key`（处理过了）、`to` 不能接手、`always` 没带 `to` 时返回 400。任务和对话都有效，不在服务里时先打开，见[额度用完](../domains/20261223-runs.md#quota) |
 | `message` | `text`、`images`（可选，见[图片](#images)），`member` 或 `subtask` | 给会话发消息，`text` 和 `images` 至少有一个；Run 已中断时先恢复。已交付的 Run 作为普通对话继续；服务重启后第一次发消息会重新打开负责人会话（能加载原会话就加载，否则新建会话并带上简要上下文），不重跑已有子任务。`text` 中的 `@路径` 作为文件引用交给 Agent，见 [ACP 集成](20261031-acp_integration.md#methods) |
 | `goal` | `text` | 给目标 Run 的负责人一个新目标：服务端把它写成负责人的 `/goal <目标>`（换行并成空格，和创建时一样截到 3800 个字符）发给负责人：负责人正在做时打断这一轮（`message.routed` 的 `delivery` 为 `interrupt`），新目标紧接着作为下一轮单独发出，空闲时直接作为新的一轮，用户接管着负责人时等于交还（记一条 `session.handed_back`），再照上面处理；Agent 用自己的 `/goal` 换掉目标；之后视图的 `run.goalNow` 是它。`text` 为空、或 Run 不是目标（对话、值班）时返回 400；Run 不在服务里时和 `message` 一样先恢复 |
-| `retract` | `id`，`member` 或 `subtask` | 撤回用户在这个会话里最近发的一条消息（`id` 是视图里这个会话的 `retract.id`）：还没送到的从队列或留言里拿掉，Agent 已经读到的先停下正在进行的这一轮，下一条消息告诉它以新的为准，见[撤回消息](../domains/20261031-run_lifecycle.md#retract)。不是最近一条、已经撤回过或是斜杠命令时返回 400。Run 不在服务里时只写记录，不重新打开会话 |
+| `retract` | `id`，`member` 或 `subtask` | 撤回用户在这个会话里最近发的一条消息（`id` 是视图里这个会话的 `retract.id`）：还没送到的从队列或留言里拿掉，Agent 已经读到的先停下正在进行的这一轮，下一条消息告诉它以新的为准，见[撤回消息](../domains/20261223-runs.md)。不是最近一条、已经撤回过或是斜杠命令时返回 400。Run 不在服务里时只写记录，不重新打开会话 |
 | `control` | `id`、`value`、`via`（`mode` / `config`，默认 `config`），`member` 或 `subtask` | 切换打开着的会话的模型、推理强度或模式；`id` 或 `value` 为空时拒绝；会话没有打开时报错。见[会话中切换控制项](20261031-acp_integration.md#session_controls) |
 | `interrupt` | `member` 或 `subtask` | 打断当前一轮；负责人不在一轮里、任务还在进行时同 `takeOver` |
 | `takeOver` | `member` 或 `subtask` | 接管会话，Agent 每轮结束后等用户消息；负责人不在一轮里、任务还在进行时当场生效 |
@@ -241,12 +241,12 @@ Content-Type: application/json
 | `finish` | `member` 或 `subtask` | 以当前结果结束会话 |
 | `pause` / `resume` | 无 | 暂停时进行中的尝试继续完成，不再启动新子任务；暂停的 Run 让出派发队列的名额。只在 `starting`、`running` 时有效；已暂停时 `pause`、没暂停时 `resume` 返回 400。交付、失败、取消、中断结束暂停 |
 | `start` | 无 | 让排队的 Run 立即开始，不等名额。只对 `queued` 的 Run 有效 |
-| `cancel` | 无 | 取消 Run，终止所有会话；排队的 Run 取消后不再开始。交付过的 Run（结果已在用户的分支或目录里）和 `cancelled` 等已结束的 Run 返回错误，见[用户操作](../domains/20261031-run_lifecycle.md#user_actions) |
+| `cancel` | 无 | 取消 Run，终止所有会话；排队的 Run 取消后不再开始。交付过的 Run（结果已在用户的分支或目录里）和 `cancelled` 等已结束的 Run 返回错误，见[用户操作](../domains/20261223-runs.md#roles) |
 | `mergeTarget` | `branch` | 结果从下一次合并起放到哪里：任务开始时检出的分支，或一个新分支（默认是任务自己的 `janus/<run>`，也可以另起名字）。名字不合法、和已有的分支重名或互为目录、Run 不在 Git 仓库副本里时返回 400。记一条 `run.merge_target`（`actor` 为 `user`），Run 在不在运行都可以，选的和现在相同时什么都不记；负责人的会话开着时，Janus 告诉它结果放到哪里、推送到哪里，之后新开的会话说明里就是新的去向。交付了、结果没进分支时，用户在对话里要求，由负责人用 `merge` 放上去，见[用户要求后合并](../domains/20261206-run_workdir.md#workdir_merge_asked)。视图的 `page.git.targets` 写好了选项，`body` 就是这个请求，见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `resumeRun` | 无 | 从中断处继续，只对 `interrupted`、`failed`、`delivered` 的 Run 有效；Run 正在运行时返回 409 |
-| `rename` | `title` | 给目标 Run 或对话另起一个标题：去掉首尾空白，中间的换行和连续空白并成一个空格，之后列表的 `title`、视图的 `page.title` 和收件箱的 `runTitle` 都用它。目标 Run 的目标不变，负责人不会收到消息；对话之后的第一条消息不再成为标题，撤回第一条消息也不清空它。记一条 `run.renamed`（`actor` 为 `user`），和现在的标题相同时什么都不记；改完通知全局事件流（`run`）。`title` 为空或超过 100 个字、Run 是值班或整理时返回 400，错误写明原因。Run 在不在服务里都可以，不重新打开会话，见[改名](../domains/20261031-run_lifecycle.md#record_title) |
+| `rename` | `title` | 给目标 Run 或对话另起一个标题：去掉首尾空白，中间的换行和连续空白并成一个空格，之后列表的 `title`、视图的 `page.title` 和收件箱的 `runTitle` 都用它。目标 Run 的目标不变，负责人不会收到消息；对话之后的第一条消息不再成为标题，撤回第一条消息也不清空它。记一条 `run.renamed`（`actor` 为 `user`），和现在的标题相同时什么都不记；改完通知全局事件流（`run`）。`title` 为空或超过 100 个字、Run 是值班或整理时返回 400，错误写明原因。Run 在不在服务里都可以，不重新打开会话，见[改名](../domains/20261223-runs.md) |
 | `project` | `project` | 把临时对话放进这个项目：之后在项目的文件夹里干活，它写过的文件一起搬过去，同名的不覆盖。只对没停止的临时对话有效；正在一轮中、已经在项目里时返回 409，值班、整理和目标 Run 返回 400，项目或它的文件夹不在时返回 400，什么都不动。记一条 `run.in_project`，见[临时对话放进项目](../domains/20261120-chats.md#into_project) |
-| `crew` | `team` | 给项目里的对话拉人，或给目标 Run 改队伍：`team` 是 `{lead, seats, preset?}`，含负责人，是改完以后的整支队伍；返回 `{"ok": true, "owner": "run"}`。目标 Run 开始前可以整支换掉，开始后能加人、减人、改分身数，负责人不能换；换负责人、队伍没有变、已停止、团队不合规则或新来的人的 Agent 不能用时返回 400，正在准备时返回 409，什么都不改。记 `run.crew_changed`，见[进行中改队伍](../domains/20261031-run_lifecycle.md#crew_change)。对话从此是一个目标 Run，id 不变，之后从 `/api/runs/{id}` 读。没说过话、临时对话、值班和整理返回 400，正在一轮中返回 409；团队不合规则或有人的 Agent 不能用时返回 400，对话不变。记 `run.crew`，见[对话中途拉人](../domains/20261120-chats.md#bring_in) |
+| `crew` | `team` | 给项目里的对话拉人，或给目标 Run 改队伍：`team` 是 `{lead, seats, preset?}`，含负责人，是改完以后的整支队伍；返回 `{"ok": true, "owner": "run"}`。目标 Run 开始前可以整支换掉，开始后能加人、减人、改分身数，负责人不能换；换负责人、队伍没有变、已停止、团队不合规则或新来的人的 Agent 不能用时返回 400，正在准备时返回 409，什么都不改。记 `run.crew_changed`，见[进行中改队伍](../domains/20261223-runs.md#roles)。对话从此是一个目标 Run，id 不变，之后从 `/api/runs/{id}` 读。没说过话、临时对话、值班和整理返回 400，正在一轮中返回 409；团队不合规则或有人的 Agent 不能用时返回 400，对话不变。记 `run.crew`，见[对话中途拉人](../domains/20261120-chats.md#bring_in) |
 | `open` | 无 | 用户在应用里打开了这个对话：会话关着（被对话池或座位关掉、服务重启、出错结束）时重新打开，不发任何消息；开着时记为刚用过，排到对话池里最后才关。已停止的对话什么都不做，返回成功。只对对话有效，其他 Run 返回 400，见[对话](../domains/20261120-chats.md#chat_session) |
 
 <a id="run_action_rules"></a>

@@ -339,7 +339,7 @@ fn no_doc_anchor_sits_in_a_file_header() {
 /// doc, and leaves alone an anchor in the comments of the first declaration.
 #[test]
 fn an_anchor_in_a_file_header_is_caught() {
-    let anchor = concat!("// @project", "-doc docs/", "domains/20261031-run_lifecycle.md#dispatch_queue");
+    let anchor = concat!("// @project", "-doc docs/", "domains/20261223-runs.md#queue");
     let rust = [
         "//! The dispatch queue.",
         anchor,

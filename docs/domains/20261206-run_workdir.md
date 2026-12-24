@@ -1,66 +1,49 @@
-# Run 的工作目录
+# 任务的工作目录
 
-本文说明 Run 在哪里改文件：Git 仓库上的 Run 在自己的 worktree 里工作、worktree 里有什么、合并目标、交付时合并回分支和合并不下去时怎样处理、用户要求后的合并、副本什么时候清理和整个 Run 的 diff，以及非 Git 目录上的 Run。Run 的状态机见 [Run 生命周期](20261031-run_lifecycle.md)。
+任务在哪里改文件，结果怎样回到用户的分支。为什么这样做见[决策：任务的结果怎样回到用户的分支](../decisions/20261223-result_to_branch.md)，任务本身怎样运行见[任务怎样运行](20261223-runs.md)，对用户仓库的写入边界见[安全边界](../operations/20261031-security.md#workdir_access)。全部 Git 操作在 [`janus_model::worktrees`](../../backend/crates/janus-model/src/worktrees/mod.rs)，何时合并、放到哪在 [`orchestrator/merge.rs`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)。
 
 <a id="workdir_model"></a>
-## 工作目录
+## 在哪里工作
 
-项目的文件夹是有提交的 Git 仓库时，Run 在自己的 worktree 中运行，每次交付把结果合并回分支，分在下面几节：[Git 仓库上的 worktree](#workdir_worktree)、[交付时合并回分支](#workdir_merge)、[合并不下去时交给负责人](#workdir_handback)、[用户要求后合并](#workdir_merge_asked)、[清理和重建副本](#workdir_cleanup)、[删除 Run](#workdir_delete)、[提交、推送和权限](#workdir_commit)。其他目录没有 worktree：
-
-- **非 Git 目录**（以及还没有提交的仓库、裸仓库）：负责人和所有子任务直接在项目的文件夹中运行，没有 diff 输出。同一个目录上已有进行中的 Run 时只提醒，不阻止。
-
-设计取舍见 [ADR：Git 仓库上的每个任务在自己的 worktree 中运行](../decisions/20261119-run_worktrees.md)、[ADR：worktree 写入用户仓库的边界](../decisions/20261119-worktree_trust_boundary.md) 、[ADR：验收时把结果合并回任务开始时的分支](../decisions/20261120-merge_back_on_accept.md)、[ADR：交付时把结果合并回分支](../decisions/20261123-merge_back_on_delivery.md) 和 [ADR：合并不下去时由负责人处理](../decisions/20261128-lead_handles_merge_back.md)。
-
-<a id="workdir_worktree"></a>
-### Git 仓库上的 worktree
-
-- **Git 仓库（有提交）**：每个 Run 在自己的 worktree 中运行（`janus_model::worktrees`），位置是 `<Janus home>/work/goals/<run>`，从创建时的 `HEAD` 开始、处于 detached HEAD、用 `git worktree lock` 锁住。Run 的负责人和所有子任务共用这个 worktree，改动彼此立即可见；同一个仓库上的其他 Run 和用户自己的目录都不受影响。`runs.workdir` 是 worktree 的路径（规范化后的真实路径，和 Agent 自己的工具报告的路径一致），`runs.snapshot.worktree.repo` 是原仓库，`runs.snapshot.worktree.branch` 是创建时检出的分支（处于 detached HEAD 时为 `null`）。
-- **worktree 里有什么**：仓库跟踪的文件，加上原仓库根目录 `.worktreeinclude`（`.gitignore` 语法，用户自己维护）列出、并且被忽略的文件，创建时复制过去（跳过符号链接，不覆盖已有文件；文件名不限于 ASCII），复制了哪些记在 `run.created` 的 `data.worktree.included`。用户目录里没提交的改动默认不带过去，创建前提醒，用户可以选择带上（[开始之前](../interfaces/20261206-http_api_runs.md#start_draft)，`carry`）：Janus 用 `git stash create` 把跟踪文件的改动做成一个提交（不改用户的文件）在 worktree 里应用，再复制没纳入版本、没被忽略的新文件（只复制普通文件），带上了哪些记在 `run.created` 的 `data.worktree.carried`（`worktrees::carry`）。交付时用户目录里同样的改动和结果合并是干净的，合并后这些文件就是结果。依赖、构建产物等不复制，负责人说明和子任务提示告诉 Agent 按项目自己的方式在 worktree 里准备环境、改了依赖就重新安装。
-- **项目的文件夹是仓库中的一个目录**（例如 `apps/client`）：worktree 仍是整个仓库的，会话从 worktree 里对应的目录开始（`runs.workdir` 是这个目录，worktree 的根是 `<Janus home>/work/goals/<run>`），所以项目文件夹里的相对路径在任务中指向同一个文件。合并、删除和重建都按整个 worktree 进行。
-- **依次写入**：`git worktree add` 会读同一仓库所有 worktree 的元数据，另一个正在建的还没写完时会失败；两个任务同时合并进同一个分支会争它的提交。所以 Janus 里对 worktree 和原仓库的写操作（新建、重建、合并、移除、修复）都依次进行（`WorktreeWrites`）。
-- **创建失败不留东西**：`git worktree add` 之后加锁或复制 `.worktreeinclude` 的文件失败时，worktree 当场收回，不留下没有记录的 worktree。Skill 在建 worktree 之前就复制进资源包，复制不了时任务没能开始，不会建 worktree。用户另一个检出这个分支的 worktree 目录被手动删掉（没有 prune）时，Janus 当作分支没有检出，只移动分支。
+- **有提交的 Git 仓库**：每个任务有自己的 worktree，从用户当前的提交开始，不检出任何分支。负责人和协作者共用它。同一仓库上的任务做的时候互不影响，合并到同一个分支时仍可能冲突。
+- **其他目录**（非 Git、空仓库、裸仓库）：直接在用户的文件夹里改，没有 diff，也没有合并。同一个目录上已有任务在做时只提醒。
+- 用户没提交的改动默认不带进去，开始前提醒，用户可以选择带上（[`carry`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。被忽略的文件只带用户在 `.worktreeinclude` 里列出的。依赖和构建产物由 Agent 按项目的方式准备。
+- 隔离的只有文件。端口、本机数据库这类共享资源由项目自己避免冲突。
 
 <a id="workdir_merge"></a>
-### 交付时合并回分支
+## 交付时合并
 
-- **合并目标**：结果回到创建时检出的分支，用户可以在交付之前改成新分支，或者改回来（`mergeTarget` 操作，`Runs::set_merge_target`，从下一次合并起生效）。新分支默认是任务自己的 `janus/<run>`，也可以另起名字：名字要 git 接受，不能和已有的分支重名（只有大小写不同也算），也不能和已有的分支互为目录（有 `a` 时建不了 `a/b`），见 `worktrees::check_new_branch`；用户已有的其他分支不能选。起好的名字到交付时已经被别人建出来的，不合并（`merge.state` 为 `blocked`），那个分支不动。负责人说明里的去向和推送规则按当前的合并目标写；负责人的会话开着时 Janus 告诉它，它在交付之后闲着时不为这件事开一轮，随用户的下一条消息一起读到（`Sessions::leave_note`）；创建时处于 detached HEAD 的 Run 回到新分支 `janus/<run>`，不移动用户的 HEAD；原来的分支被删除时改放到 `janus/<run>`，记一条 `run.merge_target`，之后都合并到那里（`Runs::merge_target`）。读不出用户选过的合并目标时这次不合并，报错，不按默认分支合并。新分支在第一次有改动可带回时建在结果上，没有改动时不建。每个分支各自记上次合并到的提交（`run.merged` 的 `data.branch`、`data.result`），合并到它时从那里开始。
-- **交付时合并回分支**：Run 每次交付（`deliver`，以及交付之后对话里的一轮又改了文件或做了提交时的再次交付），Janus 都把结果带回合并目标（`Runs::bring_at_delivery` → `Runs::merge_at_delivery` → `worktrees::bring_back`），用户的目录里随即能看到，和不用 worktree 时一样。交付即结束，没有另外的一步要用户确认。见 [ADR：交付时把结果合并回分支](../decisions/20261123-merge_back_on_delivery.md)。
-- **有没完成的事时先不合并**：上次合并到现在的合并目标（`run.merged`）之后工作过的子任务（从那之后有派出、开始或改变状态的事件，和一轮的认法相同），按看板上的现状，用交付变琥珀色的同一条规则（`Unfinished`：失败、没执行的子任务，和还没解决的[问题](20261031-run_lifecycle.md#issues)，写明不改的也算；负责人取消的子任务不算，用户要求合并时已经列着的问题不算）还有没完成的，且 worktree 相对上次合并有新东西时，交付照常进行，但不合并（`Runs::unfinished_to_bring`），结果留在 worktree：`run.delivered` 的 `merge.state` 是 `held`，`merge.note` 写明没完成的数目、没放进哪个分支，以及在对话里说一声就合并。看的是上次合并之后而不只是这一轮，所以之后再次交付的一轮（负责人改了文件，那一轮可能一个子任务都没有）也不会把先前留下的改动悄悄合并；只是问问、副本里的改动还是那次交付列出的整个任务的 diff 时不再次交付，那次交付照旧（`Runs::held_as_delivered`）。交付前提醒负责人的核对也看上次合并之后，先前交付留下的失败一并列出，并告诉它结果不会放进用户的分支（`tell_undone`），交付报告不会写成已经合并；返工成功、问题解决、负责人取消并写明理由之后，下一次交付照常合并。「挑错的和做的是同一种 Agent」这类轻提醒不影响合并。用户在对话里要求时合并，见[用户要求后合并](#workdir_merge_asked)。见 [ADR：交付里有没完成的事时，结果等用户验收再放进分支](../decisions/20261217-hold_unfinished_off_branch.md)。合并的做法：Janus 在 worktree 里提交剩下的全部改动（提交说明是目标的第一行；Agent 按用户要求自己做的提交排在它前面，一起带回，见 [ADR：用户要求时 Agent 提交、推送和部署](../decisions/20261123-commit_push_on_request.md)），分支没动过时直接快进；有了新提交时先在 worktree 里把分支还没有的提交（任务开始或上次合并之后的）变基到最新的分支上再快进，历史是线性的。worktree 在这期间已经并入的分支提交（负责人解决冲突时变基过，或推送前变基到了最新的分支）不再重放。分支必须仍在任务开始时（或上次合并带到）的提交上，或者从那里往前走了；被回退、强推或重新建过时，只有在任务之后的提交已经接到分支现在的提交上（结果不再建立在被丢掉的提交上）时才快进，不会把用户删掉的历史带回来。分支检出在用户的目录（或用户的其他 worktree）时在那里 `git merge --ff-only`，文件随之更新，和任务无关的未提交改动保留；用户未提交的改动碰到任务也改了的文件时，先在内存里试算三方合并，干净就暂存（登记在 stash 列表里）、快进、再放回，暂存区原样保留，冲突才停下（`worktrees::set_aside`）；快进没成也照样放回，放不回时改动留在 stash 列表里，合并记录和交付摘要写明在哪个目录、用哪条 `git stash apply` 取回（`worktrees::SetAside`，见 [ADR：合并时保留用户未提交的改动](../decisions/20261128-merge_over_uncommitted_changes.md)）；任务新建的文件在用户目录里有内容完全相同的同名文件时不算挡路；没有检出时只移动分支。带回了提交时记一条 `run.merged`（`actor` 为 `janus`），之后的合并从它的 `data.result` 开始；交付摘要写明合并到了哪个提交、没有新的改动，或没能合并的原因。
-- **整个 Run 的 diff**（`run_changes`）：比较的起点是上次合并带到的提交（没有时是任务开始的提交），并跳过 worktree 并入的分支提交（`worktrees::fork_point`），所以它就是下一次交付要带回的改动；负责人每一轮结束时保存，没有新的改动时交付里不再列出它。
+每次交付，Janus 把 worktree 里没提交的改动做成一个提交，变基到分支最新的提交上，再快进分支（[`bring_back`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。必须守住的：
+
+- **只快进。** 不改写分支上已有的提交，也不把用户回退掉的提交带回来。
+- **用户没提交的改动不能丢。** 和结果碰到同一个文件时先在内存里试算，能干净合并才暂存、快进、放回；放不回时留在 stash 里，并告诉用户怎样取回（[`SetAside`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。
+- **不运行仓库的钩子，不推送。** 钩子可能是 Agent 写的。
+- **对 worktree 和仓库的写入依次进行**（[`WorktreeWrites`](../../backend/crates/janus-model/src/worktrees/mod.rs)），同时新建或合并会互相破坏。
+- 结果回到任务开始时的分支；用户可以改到一个新分支，但不能选已有的其他分支（[`Runs::set_merge_target`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。开始时没有检出分支，或原来的分支已被删除，就放到新分支 `janus/<任务>`。
+
+**先不合并的情况**：上次合并之后的工作里，还有失败或没执行的子任务，或没解决的问题（[`Runs::unfinished_to_bring`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。照常交付并写明原因，结果留在 worktree。看的是上次合并之后，不只是这一轮，否则之后一次无关的小改动会把留下的一起带进去。已知缺口和写明理由取消的子任务不挡。
 
 <a id="workdir_handback"></a>
-### 合并不下去时交给负责人
+## 合并不下去
 
-- **合并不下去时交给负责人**：要判断的停止点（`worktrees::Stop`）一律交给负责人（`hand_merge_to_lead`，见 [ADR：合并不下去时由负责人处理](../decisions/20261128-lead_handles_merge_back.md)），用户的目录和分支不动，照常交付：变基冲突（Janus 先中止变基）、worktree 里有没做完的变基、合并、拣选、还原或还有冲突的文件（Janus 什么都不提交）、分支被改写、worktree 的历史被改写、用户目录里未提交的改动和任务的改动冲突、任务新建的文件在用户目录里已经有一个内容不同、没纳入版本管理的同名文件（包括被忽略的，例如 `.env`；git 快进时会悄悄覆盖被忽略的文件，所以 Janus 先查）。Janus 记一条 `run.merge_handed_back`（`data.stop` 是停止点的 `Stop::key`），再给负责人发一条消息（`merge_handback`），写明发生了什么、在 worktree 里运行的确切命令（`git rebase <分支现在的提交>`，分支被改写时 `git rebase --onto <分支现在的提交> <上次合并到的提交>`），用户自己的东西和意图不明的选择用 `ask_user` 问用户；负责人只读用户的目录，不在那里运行会改东西的 git。之后负责人的每一轮结束都再次交付、再合并一次，直到合并成功；交给它的停止点从事件推出（`merge_stop`：最后一条 `run.merge_handed_back` 之后没有合并成功（`run.merged`）或没有新改动的交付），停放或重启之后仍然记得；这一轮结束时仍是同一个停止点（`Stop::key`），就不再重复交给它，交付说明请用户在对话里告诉负责人怎么做。worktree 或仓库不在了、git 出错这类谁都处理不了的，交付说明写明原因（`merge.state` 为 `blocked`）。Janus 的所有 Git 写操作都带 `-c core.hooksPath=/dev/null`，不运行仓库的钩子。worktree 始终 detached。
+需要判断的停止点（冲突、分支被改写、用户的文件挡路，见 [`Stop`](../../backend/crates/janus-model/src/worktrees/mod.rs)）交给负责人在 worktree 里处理，用户的分支和目录不动；用户的文件挡路时，由它问用户怎么办。负责人的每一轮结束后再试一次；停在同一处就不再重复交给它，改请用户在对话里说怎么办。谁都处理不了的（仓库不在了、Git 出错）在交付里写明。
 
 <a id="workdir_merge_asked"></a>
-### 用户要求后合并
+## 用户要求后合并
 
-结果没进分支（有没解决的问题，或之前没合并成）时，用户在任务的对话里要求了才合并。读懂用户那句话的是负责人，动用户仓库的只有 Janus：负责人调用 `merge`（`Runs::board_merge`），自己不在用户的仓库里运行 git。见 [ADR：去掉验收，用户在对话里要求了才合并](../decisions/20261222-merge_when_asked.md)。
+结果没进分支时，用户在任务的对话里说了才合并。负责人判断那句话是不是要求合并，调用 `merge` 并指明是哪一句；Janus 核对那句话确实是用户本人在最近一次交付之后说的，再执行（[`Runs::board_merge`](../../backend/crates/janus-runs/src/orchestrator/merge_asked.rs)）。管家转告的、页面上的评论都不算。
 
-- **依据**：`message` 指明用户的哪一句话，是用户发给负责人的消息的编号，或用户回答的那个提问的编号。Janus 核对它是用户本人在这个任务的对话里说的、在最近一次交付之后、没有撤回。管家转告的（`data.by` 为 `steward`）、页面上的评论和表单（`page`）、值班、Janus 和其他 Agent 的都不算。不符合时拒绝，写明原因，列出交付之后用户说过的话和编号。Janus 不判断那句话是不是要求合并，见[安全边界](../operations/20261031-security.md#merge_on_request)。
-- **编号从哪来**：结果没进分支时，用户的每条消息（和对提问的回答）送到负责人时，末尾附一句「明确要求合并时才用 merge」和它的编号（`messages::goes_by`）；应用里看到的仍是用户的原话。
-- **合并到哪里**：不带 `branch` 时放进这次交付说明里写的分支（当前的合并目标）；那里已经有这个结果的，合并回任务开始时的分支。带 `branch` 时放到这个新分支，之后的交付也放到那里：名字由用户说，规则和[选合并目标](#workdir_merge)一样，分支正检出在某个目录里时拒绝，用户的分支、目录和检出都不动。
-- **当场合并**：成果和交付时一样，就按交付时的做法合并，记一条 `run.merged`（`actor` 为 `lead`），带依据的编号和原话（`data.asked`）和当时没解决的问题（`data.acceptedIssues`）。这次交付从此写着结果在哪里（`RecordsDb::last_delivery`、`merge::follow_up`），不再算有没完成的事。
-- **等下一次交付再合并**：负责人在交付之后又改过成果（还没人挑过错），或合并停在要判断的地方时，记一条 `run.merge_asked`。停在要判断的地方时，处理的办法就是工具的返回，和[交给负责人](#workdir_handback)的内容相同。这一轮结束后再次交付，按用户的要求合并，`run.merged` 和这次交付带着同一个依据；之后新发现的问题没解决时，仍然先不合并。
-- **问题**：用户要求合并时列着的问题标为用户已接受，不再挡住后面的合并。
-- **推送**：用户说了才推，先合并再推，工具的返回写明怎样推。
-
-<a id="workdir_cleanup"></a>
-### 清理和重建副本
-
-- **什么时候清理**：交付之后对话还能接着做，副本先留着。服务启动时（`recover`）移除这样的 worktree（`done_with_worktree`）：Run 已交付，7 天没有任何动静（`WORKTREE_KEPT_MS`，看它最后一条事件），结果已经合并，并且副本里没有合并之后的改动或提交。结果还没进分支的、有新改动的都不动。移除失败只记日志，下次启动再试。启动时还修复 git 读不了的 worktree（Janus home 移动时没修好的，`worktrees::heal`）。
-- **被重启打断的一轮**：交付之后的一轮改了文件、还没结束就遇到重启时，改动留在副本里，Janus 不替它交付；用户的下一条消息打开对话，那一轮结束时再次交付。
-- **重建**：之后继续这个 Run 时，`resume_run` 从最后一次合并的结果所在的提交（`run.merged` 的 `data.result`；分支早已包含结果、这次没带回提交时也是它；没有就从基线）重建 worktree（`worktrees::ensure`）。worktree 目录被外部删掉时，重建先清掉仓库里那一条（加了锁的）残留记录再建，只动这一条，不 `prune` 整个仓库，用户自己的其他 worktree 记录不受影响。
-- **合并的前提**：worktree 必须还在。它被外部删除时不合并，提示到 `data/deleted-runs/` 找补丁；不会当作「没有改动」。
-
-<a id="workdir_delete"></a>
-### 删除 Run
-
-- **删除 Run**：删掉 `refs/janus/<run>/` 下的引用（早先的版本在每轮挑错前留的，现在不再写），移除 worktree，分支上还没有的改动先存成补丁 `<Janus home>/data/deleted-runs/<run>.patch`：从上次合并回去的结果（没合并过时从 Run 开始的提交）到 worktree 的全部差异，worktree 里已经提交、还没合并回去的提交（例如交付被扣在副本里时负责人按要求做的提交）也在内，删除后它们没有引用指向，只能从补丁找回；补丁不含被忽略的文件（例如复制进来的 `.env`），以免凭据进补丁。暂存、读出改动、写补丁或移除 worktree 任何一步失败时，worktree 和 Run 都保留，删除返回失败原因，排除后再删一次（`worktrees::remove`）。原仓库被移动或删除、git 读不了这个 worktree 时，整个目录原样移到 `data/deleted-runs/<run>/`，Run 照样能删；这样的 Run 也不能再从中断处继续（重建 worktree 时说明仓库不在了）。停止的 Run 保留 worktree，可以查看，但不能从中断处继续；失败和中断的 Run 保留 worktree，可以从中断处继续。
+- 交付之后成果又改过的，等下一次交付挑过错再合并；那时又有新问题没解决的，仍然先不合并。
+- 合并时还列着的问题算用户已接受，不再挡后面的合并。
 
 <a id="workdir_commit"></a>
-### 提交、推送和权限
+## 提交和推送
 
-- **提交和推送**：用户要求提交时，负责人可以在 worktree 里自己提交，也可以留给交付时由 Janus 提交；Agent 的沙箱不让它写 worktree 的 Git 数据时（例如 Codex 的 `workspace-write`，它把 linked worktree 的 gitdir 设为只读）只能是后者。用户要求推送或发布时，负责人先在 worktree 里 `git rebase <分支>` 把工作放到最新的分支上（冲突在这里解决，再跑检查），再推 `HEAD`；交付时用户的分支快进到同一个提交，本地和远端一致。负责人不在用户的仓库目录里运行 git，也不在 worktree 里切换分支。
-- 一个子任务能否修改文件，完全由它的 Agent 权限模式决定，见 [Agent、数字员工、项目与团队](20261031-agents_and_employees.md#permission_modes)。负责人和协作者只在用户要求时提交、推送或部署；没有要求时改动保持未提交，交付时由 Janus 提交并合并回源分支。Janus 自己从不推送。Janus 只隔离文件，端口、本机数据库这类共享资源由项目自己避免冲突。
+负责人和协作者只在用户要求时提交、推送或部署。要推送时先合并再推，或先在 worktree 里变基到最新的分支再推，保证本地和远端一致。负责人不在用户的目录里运行会改东西的 Git 命令。
+
+<a id="workdir_cleanup"></a>
+## 清理和删除
+
+- 交付之后 worktree 先留着，方便接着做。结果都已合并、一段时间（[`WORKTREE_KEPT_MS`](../../backend/crates/janus-runs/src/orchestrator/recovery.rs)）没有动静的，服务启动时移除（[`Runs::recover`](../../backend/crates/janus-runs/src/orchestrator/recovery.rs)）；再继续时从上次合并的结果重建。还有没合并的改动就不动它。
+- worktree 被外部删掉时不当作「没有改动」，合并会报错。
+- 删除任务时，还没进分支的改动先存成补丁，再移除 worktree；存不下来就不删（[`remove`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。补丁不含被忽略的文件，免得带出凭据。

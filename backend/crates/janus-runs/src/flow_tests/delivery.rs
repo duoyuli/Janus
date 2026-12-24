@@ -1,4 +1,4 @@
-//! Flow tests of what follows a delivery (docs/domains/20261031-run_lifecycle.md#delivery_conditions):
+//! Flow tests of what follows a delivery:
 //! work after a delivery is delivered again, a delivered run is not stopped, and a lead session
 //! that ended is reopened by the next message.
 

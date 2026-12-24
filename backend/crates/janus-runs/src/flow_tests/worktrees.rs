@@ -1,4 +1,4 @@
-//! Runs on a git repository work in their own worktree (docs/decisions/20261119-run_worktrees.md):
+//! Runs on a git repository work in their own worktree:
 //! delivering commits the result and brings it back to the branch the run started on; a conflict
 //! goes to the lead; work after a delivery, committed or not, is delivered (and merged) again; a
 //! restart removes the worktree of a run left alone since its result was merged, and work resuming

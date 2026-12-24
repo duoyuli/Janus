@@ -96,8 +96,6 @@ impl Runs {
 
     /// The scheduling loop. It recomputes the run's status from the subtask graph on every pass and
     /// only returns once the run is delivered or cancelled, so every later decision still has a driver to act on it.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#scheduling
-    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     pub async fn execute(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         enum Outcome {
             Deliver,
@@ -305,8 +303,6 @@ impl Runs {
     /// changed, the issues still open, the subtasks of the round that have no result, what the
     /// person is to decide, and how the result was critiqued.
     /// A round is what happened since the last delivery: the person reviews only that.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
-    // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     pub fn deliver(&self, run: &Run) {
         let since = self.last_delivery_seq(&run.hub.id);
         // As it was critiqued, before the merge below may bring in what others put on the branch.
@@ -513,7 +509,6 @@ impl Runs {
     /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The
     /// scheduler checks while it runs; between subtasks after a delivery nothing else would, so
     /// the turn checks on its own then.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
     pub fn watch_lead_turn(&self, run: &Run) {
         self.sessions.watch_session(run, &SessionKey::Lead, 0);
         let (Some(runs), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id)) else { return };

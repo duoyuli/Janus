@@ -41,7 +41,7 @@
 | 不动用户的环境 | [L-10](#l10)、[L-11](#l11)、[L-34](#l34) | [隔离的配置目录](docs/decisions/20261031-isolated_agent_homes.md)、[新文件放哪](docs/operations/20261031-deployment.md#new_files) |
 | 数字员工的资源只在会话启动时注入 | [L-09](#l09)、[L-10](#l10) | [ADR](docs/decisions/20261116-launch_time_resources.md) |
 | 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
-| 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45)、[L-65](#l65) | [只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)、[共用「关于你」](docs/decisions/20261214-about_you.md)、[用工具交结果](docs/decisions/20261125-hand_in_with_tools.md)、[交付报告是文字](docs/decisions/20261126-lead_report_in_prose.md) |
+| 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45)、[L-65](#l65) | [只注入协作规则](docs/decisions/20261223-team_collaboration.md)、[共用「关于你」](docs/decisions/20261214-about_you.md)、[用工具交结果](docs/decisions/20261223-team_collaboration.md)、[交付报告是文字](docs/decisions/20261223-team_collaboration.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
 | 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
@@ -141,7 +141,7 @@ CI 只跑 `cargo test`，`cargo fmt --check` 和 Clippy 从 10-31 起一直失�
 
 负责人被要求先规划再分派，验收写死了要执行的命令，指令围绕几个默认角色设计，用户逐一纠正（2026-10-30、10-31）。
 
-教训：Janus 给目标、标准和信息，怎么做交给 Agent。机制按「角色可以任意配置」设计，不围绕默认角色写死。见 [ADR：负责人以 /goal 推进目标](docs/decisions/20261031-goal_mode_lead.md)和 [ADR：按验收标准自行验证](docs/decisions/20261101-criteria_over_commands.md)。
+教训：Janus 给目标、标准和信息，怎么做交给 Agent。机制按「角色可以任意配置」设计，不围绕默认角色写死。见 [ADR：负责人以 /goal 推进目标](docs/decisions/20261223-team_collaboration.md#lead_decides)和 [ADR：按验收标准自行验证](docs/decisions/20261223-team_collaboration.md)。
 
 <a id="l13"></a>
 ### L-13：改了行为，描述它的文字没有跟着改
@@ -204,7 +204,7 @@ Agent 分析出四项改进后提议先做第一项，用户要求「每次都�
 
 Token 预算接进调度器后，达到参考值会拦住下游任务、要求用户追加预算。2026-11-18 用户指出它只是观测指标。
 
-教训：用量只显示，不参与调度。见 [ADR：不设工作限制](docs/decisions/20261121-no_work_limits.md)。
+教训：用量只显示，不参与调度。见 [ADR：不设工作限制](docs/decisions/20261223-team_collaboration.md#no_limits)。
 
 <a id="l22"></a>
 ### L-22：改了数据结构，老用户的数据没有跟着变
@@ -232,14 +232,14 @@ macOS 权限引导里查不到的两项做成了「我已在系统设置中开�
 
 2026-11-19 Agent 提出「验证没通过时 Janus 自动返工」。用户纠正：看板由负责人全权管理，哪一项要返工、复用原会话还是新开，都由负责人判断。
 
-教训：先分清判断和执行。要不要做、做哪一项、用哪个会话是负责人的判断；Janus 只做机械的部分（失败后重试、没交结果时在原会话提醒一次）和负责人已经声明的结构（`deps`、`critique`）。给负责人的选项不设默认值：模型常省略可选参数，省略就等于 Janus 替它选。见 [ADR：返工由负责人用 `retry` 发回原任务](docs/decisions/20261119-rework_in_original_session.md)。挑错的人提出的问题是例外：Janus 直接发回做的人去改，见 [ADR：交付前有人挑错，最多两轮](docs/decisions/20261222-critique_until_sound.md)。
+教训：先分清判断和执行。要不要做、做哪一项、用哪个会话是负责人的判断；Janus 只做机械的部分（失败后重试、没交结果时在原会话提醒一次）和负责人已经声明的结构（`deps`、`critique`）。给负责人的选项不设默认值：模型常省略可选参数，省略就等于 Janus 替它选。见 [ADR：返工由负责人用 `retry` 发回原任务](docs/decisions/20261223-team_collaboration.md)。挑错的人提出的问题是例外：Janus 直接发回做的人去改，见 [ADR：交付前有人挑错，最多两轮](docs/decisions/20261223-team_collaboration.md#critique)。
 
 <a id="l26"></a>
 ### L-26：把实现机制交给用户处理
 
 2026-11-19 引入 worktree 后，验收把结果提交到 `janus/<任务>` 分支，合并留给用户。用户指出这让人必须理解 worktree、分支和合并。
 
-教训：隔离、分支这类实现机制不变成用户要处理的东西。用户感知到的是「任务从我现在的代码开始，结果回到我的目录」；Git 操作由 Janus 完成，做不到时什么都不动并说明原因。见 [ADR：交付时把结果合并回分支](docs/decisions/20261123-merge_back_on_delivery.md)。
+教训：隔离、分支这类实现机制不变成用户要处理的东西。用户感知到的是「任务从我现在的代码开始，结果回到我的目录」；Git 操作由 Janus 完成，做不到时什么都不动并说明原因。见 [ADR：交付时把结果合并回分支](docs/decisions/20261223-result_to_branch.md#merge_at_delivery)。
 
 <a id="l27"></a>
 ### L-27：实现时为了省事缩小了设计的目的
@@ -309,7 +309,7 @@ MCP 路由的目的是会话只拿到一个入口、上下文不随资源库增�
 
 「验收之后又有了新工作」只看 worktree 里有没有未提交的文件。负责人按用户的话提交后工作区干净了，这次提交永远带不回去，服务重启时还会连同 worktree 一起删掉。
 
-教训：判断有没有新东西，要和上一次合并出去的提交号比较，不用「工作区干净」代替。worktree 不能成为结果的终点：代码在交付时就回到用户能看到的分支。见 [ADR：交付时把结果合并回分支](docs/decisions/20261123-merge_back_on_delivery.md)。
+教训：判断有没有新东西，要和上一次合并出去的提交号比较，不用「工作区干净」代替。worktree 不能成为结果的终点：代码在交付时就回到用户能看到的分支。见 [ADR：交付时把结果合并回分支](docs/decisions/20261223-result_to_branch.md#merge_at_delivery)。
 
 <a id="l37"></a>
 ### L-37：加工具之前先问有没有必要
@@ -337,7 +337,7 @@ Run 的类型从两种加到四种，判断散在 17 个文件 77 处；一个 M
 
 服务重启后协作者接回了原会话，负责人却新开会话、重发 `/goal`，一个跑了 1 亿多 token 的 Run 像失忆一样从头再来。负责人 `retry` 选了 `continue`，原会话上下文已到 95% 时被静默改成新会话。
 
-教训：同一个机制用在几种角色上时，走同一个函数。系统替人改了选择，要在那一刻告诉做选择的人，能提前判断的当场拒绝。见[中断与恢复](docs/domains/20261031-run_lifecycle.md#recovery)。
+教训：同一个机制用在几种角色上时，走同一个函数。系统替人改了选择，要在那一刻告诉做选择的人，能提前判断的当场拒绝。见[中断与恢复](docs/domains/20261223-runs.md#recovery)。
 
 <a id="l41"></a>
 ### L-41：发布卡在别人的机器排不到
@@ -351,19 +351,19 @@ Run 的类型从两种加到四种，判断散在 17 个文件 77 处；一个 M
 
 Janus 注入每个会话的说明里写着「跑测试、读代码」这类编码做法，用户自己写的数字员工也被要求照做。把做法挪进默认数字员工时又写了一大段，用户再次要求精简。
 
-教训：往注入的说明里加一句话之前，先问它是协作机制还是做事方法；做事方法写进数字员工的指令。两者都只写必要的，机制只说一次。见 [ADR：Janus 只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)。
+教训：往注入的说明里加一句话之前，先问它是协作机制还是做事方法；做事方法写进数字员工的指令。两者都只写必要的，机制只说一次。见 [ADR：Janus 只注入协作规则](docs/decisions/20261223-team_collaboration.md)。
 
 <a id="l43"></a>
 ### L-43：交结果靠提示词约定格式
 
 协作者的结果靠提示词约定「回复以一个 json 代码块结束」，格式错了要等一轮结束再发修复提示。改的过程中还发现看板按 `who == "lead"` 判断调用方。
 
-教训：Agent 要交回结构化的东西时给它一个工具，结构由工具定义，不从回复正文里解析。身份写成类型（席位），不从字符串的值推断。见 [ADR：协作者用工具交结果和提问](docs/decisions/20261125-hand_in_with_tools.md)。
+教训：Agent 要交回结构化的东西时给它一个工具，结构由工具定义，不从回复正文里解析。身份写成类型（席位），不从字符串的值推断。见 [ADR：协作者用工具交结果和提问](docs/decisions/20261223-team_collaboration.md)。
 
 <a id="l44"></a>
 ### L-44：等待的上限超过了 Agent 肯等的时间
 
-`janus.wait` 默认等 120 秒，而 Claude Code 等一次 MCP 工具调用只给 60 秒：负责人的 51 次 `wait` 全部超时，拿不到看板消息。上限是按审查建议调高的，建议里写着「需同步确认 MCP 客户端的超时」，这一步没有做。之后上限降到 50 秒，当时以为 Codex 也是 60 秒；2026-12-19 实测 Codex 是 300 秒。现在上限按 Agent 给出（`Goal::board_wait`），Claude Code 负责人的进程放宽到 30 分钟，见 [ADR：负责人把等待交给 Agent 自带的机制](docs/decisions/20261219-lead_waits_natively.md)。
+`janus.wait` 默认等 120 秒，而 Claude Code 等一次 MCP 工具调用只给 60 秒：负责人的 51 次 `wait` 全部超时，拿不到看板消息。上限是按审查建议调高的，建议里写着「需同步确认 MCP 客户端的超时」，这一步没有做。之后上限降到 50 秒，当时以为 Codex 也是 60 秒；2026-12-19 实测 Codex 是 300 秒。现在上限按 Agent 给出（`Goal::board_wait`），Claude Code 负责人的进程放宽到 30 分钟，见 [ADR：负责人把等待交给 Agent 自带的机制](docs/decisions/20261223-team_collaboration.md)。
 
 教训：工具会挂起多久，先确认 Agent 那一侧肯等多久，并写成测试。建议里写着「需要确认」的前提，没确认就不改。同一个工具反复失败本身就是缺陷。
 
@@ -570,7 +570,7 @@ Web 版在 iPhone 上点「发送」没有反应：手机打开的是明文 HTTP
 
 挑错第一版按「改到挑不出新问题」设计，上限 5 轮，还为后几轮配了换思路重做和每轮留版本。每一轮都是新会话，总能再找出一点小问题，任务拖得很长。用户 2026-12-22 要求最多 2 轮。
 
-教训：让 Agent 互相检查时，先定死很小的轮数，再给每一轮分工（一轮找全，一轮确认），到了就如实写明还有什么没确认、交给用户决定。不为「可能还需要再来几轮」预先做机制。见 [ADR：交付前有人挑错，最多两轮](docs/decisions/20261222-critique_until_sound.md)。
+教训：让 Agent 互相检查时，先定死很小的轮数，再给每一轮分工（一轮找全，一轮确认），到了就如实写明还有什么没确认、交给用户决定。不为「可能还需要再来几轮」预先做机制。见 [ADR：交付前有人挑错，最多两轮](docs/decisions/20261223-team_collaboration.md#critique)。
 
 <a id="cleanup_log"></a>
 ## 清理记录

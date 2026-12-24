@@ -263,7 +263,6 @@ impl Sessions {
     /// form, a takeover). Each quiet spell is reported once. The watchdog only reports; the lead
     /// decides whether to wait, redirect, retry or cancel. The lead's own session is watched the
     /// same way and reported to the person (`lead.stalled`): nobody above the lead would notice.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
     pub fn watchdog<H: Holder + ?Sized>(&self, h: &H) {
         let now = now_ms();
         let limit = self.cfg.stall_after.as_millis() as i64;

@@ -1,5 +1,4 @@
-//! Flow tests of taking back the person's newest message (`Sessions::retract`,
-//! docs/domains/20261031-run_lifecycle.md#retract).
+//! Flow tests of taking back the person's newest message (`Sessions::retract`).
 
 use super::*;
 use janus_base::lang::Lang;

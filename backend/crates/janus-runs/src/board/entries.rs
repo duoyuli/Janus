@@ -65,7 +65,6 @@ pub fn calls_lead(e: &Event) -> bool {
 /// cancelled. Entries that only inform (a start, progress, a note, a failed attempt
 /// that is retried, a wait on the person, the lead's own answer or cancel) are handed over with
 /// the next of these, or when the wait times out, so they cost the lead no turn of their own.
-// @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub fn ends_board_wait(e: &Event) -> bool {
     needs_lead(e) || (matches!(e.kind(), EventKind::SubtaskSucceeded | EventKind::RunCancelled) && !of_critique(e))
 }
@@ -415,7 +414,6 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     }
     // The person stepping into a collaborator's session: the lead runs the board, so it hears of
     // it, with its next wake-up (this does not wake it by itself).
-    // @project-doc docs/domains/20261031-goal_mode.md#board_flow
     if e.actor() == Actor::User
         && let Some(entry) = user_intervention(run, e, d)
     {

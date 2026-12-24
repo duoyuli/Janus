@@ -98,7 +98,6 @@ pub fn covers(owned: &str, path: &str) -> bool {
 /// Check the team structure of the new subtasks against each other and against the open subtasks
 /// already on the board, after the basic checks of `validate_orchestration`. A continuation subtask
 /// gets the subtask whose session it reuses added to its dependencies.
-// @project-doc docs/domains/20261031-goal_mode.md#team_structure
 pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], errors: &mut Vec<String>, lang: Lang) {
     let mut add_deps: Vec<(usize, String)> = vec![];
     {

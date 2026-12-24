@@ -144,7 +144,6 @@ impl Listener for Runs {
 /// back to the one who answers for the goal. Whoever critiques the work only hands in what it found,
 /// also when it is the lead's Agent.
 // @project-doc docs/domains/20261209-artifacts.md#who_publishes
-// @project-doc docs/domains/20261031-run_lifecycle.md#critique
 pub fn tools(run: &Run, seat: &SessionKey) -> Tools {
     let (own, artifacts) = match seat {
         SessionKey::Lead => (Toolset::Lead, true),

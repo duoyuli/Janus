@@ -300,7 +300,6 @@ pub struct Goal {
     /// How Janus ends it once the lead confirms it is done.
     pub clear: GoalClear,
     /// How its lead waits for the board.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#wait
     pub board_wait: BoardWait,
 }
 

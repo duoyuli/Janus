@@ -166,7 +166,6 @@ impl Conversant for Run {
     /// turns: held, it counts as in one, so the delivery waits for the person and what comes to
     /// the board queues. A delivery already going is let finish first (`Run::delivering`). A lead
     /// that is done, or whose run is delivered, starts nothing by itself.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn held_between_turns(&self) -> bool {
         let _decided = self.delivering.lock().unwrap();
         let mut st = self.hub.st.lock().unwrap();

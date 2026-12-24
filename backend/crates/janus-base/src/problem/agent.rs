@@ -101,7 +101,6 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
 /// Whether `raw` says the Agent's account has no quota left: asked again it answers the same, so
 /// the Agent is left alone until the person did something about it, or its members run on another
 /// (`janus_agents::quota`). A rate limit is not that: it passes by itself in minutes.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota
 pub fn out_of_quota(raw: &str) -> bool {
     !signed_out(raw)
         && !program_missing(raw)

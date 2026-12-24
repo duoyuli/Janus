@@ -6,7 +6,6 @@ use serde_json::Value;
 
 crate::wire_enum! {
     /// A language Janus writes what it tells agents in.
-    // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     #[derive(Default)]
     pub enum Lang {
         #[default]

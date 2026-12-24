@@ -1,5 +1,5 @@
 """Runs on one repository work apart, each in its own worktree; outside git the person is reminded
-of a run still working there (docs/decisions/20261119-run_worktrees.md)."""
+of a run still working there."""
 
 import os
 import shutil

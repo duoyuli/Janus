@@ -19,7 +19,6 @@ impl Sessions {
     /// message leaves the queue; the agent has it, its running turn stops. Without an open session
     /// a note left for it is taken back. A chat's title goes with its first message, unless the
     /// person gave it one.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#retract
     pub fn retract<H: Holder + ?Sized>(&self, h: &H, id: &str, to: &SessionTarget) -> Result<()> {
         let (m, first) = self.check_retract(&h.hub().id, id, to)?;
         let recipient = m.to.clone();

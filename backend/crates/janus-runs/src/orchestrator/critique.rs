@@ -66,7 +66,6 @@ struct Candidate {
 /// Who critiques work done on agents of kinds `did`: someone who did none of it, on another kind of
 /// agent if there is one; else someone who did. Whoever failed to hand one in, or is out of quota,
 /// comes last. With who it is, whether it runs on a kind that did the work.
-// @project-doc docs/domains/20261031-run_lifecycle.md#critic_choice
 fn pick<'a>(candidates: &'a [Candidate], did: &[AgentKind]) -> Option<(&'a Candidate, bool)> {
     let same = |c: &Candidate| did.contains(&c.kind);
     let c = candidates
@@ -80,8 +79,7 @@ impl Runs {
     /// it, and what the team changed was critiqued and what was found was fixed. Returns
     /// whether it delivered. The scheduler and a round after delivery both come here; recovering a
     /// delivery does not.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
-    // @project-doc docs/domains/20261031-run_lifecycle.md#critique
+    // @project-doc docs/domains/20261223-runs.md#delivery
     pub fn deliver_once_sound(&self, run: &Run) -> bool {
         if self.hold_for_critique(run) {
             return false;
@@ -307,7 +305,9 @@ impl Runs {
         changed.into_iter().collect()
     }
 
-    /// Who critiques `scope` next, and whether that is the kind of agent that did the work.
+    /// Who critiques `scope` next, and whether that is the kind of agent that did the work. Only
+    /// from the team: another Agent would spend a quota, and send the work to a provider, that the
+    /// person did not choose.
     fn pick_critic(&self, run: &Run, scope: Scope<'_>) -> Option<(String, bool)> {
         let since = self.last_delivery_seq(&run.hub.id);
         let kinds = [
@@ -450,7 +450,6 @@ impl Runs {
     /// A subtask about to go back to work on issues of which none is left to fix keeps its result: the
     /// lead declined them, whoever it was to follow changed nothing, or an earlier Janus sent it back
     /// for gaps nobody asked to have closed. One already at work on them is let finish.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#rework_order
     pub(super) fn call_off_moot_rework(&self, run: &Run) {
         let off: Vec<(String, Vec<String>, Option<String>)> = {
             let mut st = run.hub.st.lock().unwrap();
@@ -707,7 +706,8 @@ fn waits(back: &[Back], id: &str, on: &str) -> bool {
 }
 
 /// Those that go back and own a file in common work one after the other, in the order the lead gave them:
-/// `goes_back` lets no two be that are in none.
+/// `goes_back` lets no two be that are in none. Only by what they own: ordered by the files they
+/// edited, several could wait on each other and none would start.
 fn in_turn(st: &RunState, back: &mut [Back]) {
     let defs: Vec<&SubtaskDef> =
         st.subtasks.iter().map(|t| &t.def).filter(|d| back.iter().any(|b| b.subtask == d.id)).collect();

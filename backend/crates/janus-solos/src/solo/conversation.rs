@@ -162,7 +162,6 @@ impl Solos {
     /// messaged or answered) close, but never `used`, the one used just now, nor one at work or
     /// waiting on the person. When every other one is busy it stays over the limit until one of
     /// them ends its turn and comes here.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
     fn trim_chats(&self, used: &Solo) {
         let chats: Vec<Arc<Solo>> = self.registry.all().into_iter().filter(|s| s.kind == SoloKind::Chat).collect();
         let open = chats.iter().filter(|s| s.hub.st.lock().unwrap().main.sid().is_some()).count();

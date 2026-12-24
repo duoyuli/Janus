@@ -1,6 +1,6 @@
 # ADR：Skill 路由是一份按需查找的目录
 
-- 状态：部分被取代（superseded），记录于 2026-11-20。第 1 条（系统层指路）已被 [ADR：Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md) 取代（superseded）。
+- 状态：部分被取代（superseded），记录于 2026-11-20。第 1 条（系统层指路）已被 [ADR：Janus 只注入协作规则，做事方法写在数字员工的指令里](20261223-team_collaboration.md) 取代（superseded）。
 - 修订：[ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](20261120-library_routed_only.md) 的第 3 条「`janus-skills` 列出每个 Skill 的描述和 `SKILL.md` 路径」：现在它是一份按使用次数排序、太大时改为按关键词搜索的目录，系统层另写明它的位置。Skill 只经 `janus-skills` 的决定不变。
 - 相关文档：[资源库：Skill 路由](../domains/20261116-resource_library.md#skill_router)、[Skill 的使用记录](../domains/20261116-resource_library.md#skill_uses)、[Skill 的改进提示](../domains/20261116-resource_library.md#skill_hints)、[调研：Skill 路由的通行做法](../research/20261120-skill_routing_practices.md)。
 
@@ -16,7 +16,7 @@
 
 ## 决策
 
-1. **系统层指路**：成员有资源库 Skill 时，负责人、协作者和对话的系统层都写一句话，给出 `janus-skills` 的 `SKILL.md` 的绝对路径，开始任务时先读它。只指向目录，不列出具体的 Skill。（这一条已被 [ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md) 取代：系统层不再写这句话，Agent 按自己的 Skill 机制加载 `janus-skills`。）
+1. **系统层指路**：成员有资源库 Skill 时，负责人、协作者和对话的系统层都写一句话，给出 `janus-skills` 的 `SKILL.md` 的绝对路径，开始任务时先读它。只指向目录，不列出具体的 Skill。（这一条已被 [ADR：Janus 只注入协作规则](20261223-team_collaboration.md) 取代：系统层不再写这句话，Agent 按自己的 Skill 机制加载 `janus-skills`。）
 2. **路由的描述先写何时用**：开头写明「开始一项任务时先读它」，再列「名字（描述片段）」，片段取能让全部 Skill 放下的最长长度，总长不超过 1000 个字节。
 3. **目录分两档**：每个 Skill 一行（完整描述加 `when_to_use`，最多 1536 个字符），加起来不超过 16 KB 时逐行列在正文；超过时正文只列名字，描述放进 `catalog.txt`，由 Agent 用 grep 按关键词搜索。
 4. **常用的在前**：Janus 从工具调用里认出 Agent 读了哪个 Skill 的 `SKILL.md`，记一条 `skill.used`；新 Run 的目录按读过的会话数排序，描述放不下时先保住常用的。

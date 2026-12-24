@@ -2,7 +2,7 @@ import Foundation
 import JanusBase
 import JanusWire
 
-/// Renaming a goal run or a chat from a list (`rename`, docs/domains/20261031-run_lifecycle.md#record_title):
+/// Renaming a goal run or a chat from a list (`rename`):
 /// the server keeps the title as its rule has it, or says why not.
 extension AppStore {
     /// The record whose title is being edited, and in which list: a page can list one the sidebar

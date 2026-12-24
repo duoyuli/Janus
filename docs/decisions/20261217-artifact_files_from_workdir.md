@@ -1,7 +1,7 @@
 # ADR：Artifact 的文件可以从会话的工作目录读
 
 - 状态：已采纳（accepted），记录于 2026-12-17。部分取代 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md) 第 1 条的后半句「Janus 不按 Agent 给的路径去读本机的文件」和取舍「文件随调用传」：文件仍可以随调用传，也可以从会话的工作目录读。那篇的其余内容不变。
-- 相关文档：[Artifacts：存储与版本](../domains/20261209-artifacts.md#storage)、[看板 MCP 工具：Artifacts](../interfaces/20261031-board_mcp.md#artifact_tools)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
+- 相关文档：[Artifacts：存储与版本](../domains/20261209-artifacts.md#storage)、[看板 MCP 工具：Artifacts](../domains/20261223-runs.md#tools)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
 
 ## 背景
 

@@ -212,7 +212,6 @@ impl Sessions {
         .await;
         // A turn that broke off still records what the agent had said and done by then: a retry
         // that got somewhere is not taken for one that did nothing.
-        // @project-doc docs/domains/20261031-run_lifecycle.md#retry
         if out.is_err() {
             while let Ok(msg) = session.rx.try_recv() {
                 if let Incoming::Notification { method, params } = msg {
@@ -329,7 +328,6 @@ impl Sessions {
     /// purpose, and so is one held by the person or at work in a call; one whose turn has not
     /// returned may still be thinking, or sleep, so it is left alone for longer, and while its
     /// board is at work altogether.
-    // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
     fn look_at_goal<H: Holder + ?Sized>(
         &self,
         h: &H,

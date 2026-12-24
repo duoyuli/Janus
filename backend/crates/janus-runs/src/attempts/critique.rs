@@ -18,7 +18,6 @@ const OUTPUT_MAX: usize = 600;
 
 /// How whoever critiques the work goes about it with Janus, for the whole session, in the system
 /// layer as `collaborator_rules` is for the others.
-// @project-doc docs/domains/20261031-run_lifecycle.md#critique
 pub fn critic_rules(lang: Lang) -> String {
     lang.pick(
         "你在 Janus 团队里给别人做出的成果挑错，只检查，不改。
@@ -54,7 +53,6 @@ impl Runs {
     /// The prompt of critique `id`: the goal, what the person said, the criteria, the work as it is
     /// now, what earlier rounds found and the commands on record. Never what the assignees or the
     /// lead say of the work.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#critique_sees
     pub(super) fn critique_prompt(&self, run: &Run, id: &str, critique: &Critique) -> Result<String> {
         let lang = run.hub.lang;
         let scope: Scope<'_> = critique.target.as_deref();
@@ -384,6 +382,7 @@ fn issues_section(run: &Run, scope: Scope<'_>) -> String {
         .filter(|i| i.wrong())
         .map(|i| {
             let line = i.line(lang);
+            // Without the lead's reason: it would settle the question for whoever critiques.
             match i.declined.is_some() {
                 true => tr!(lang, "{line}\n  这条没有改。", "{line}\n  This one was not changed."),
                 false => line,
@@ -446,6 +445,7 @@ fn gap_line(i: &Issue, lang: Lang) -> String {
 }
 
 /// The last commands Janus recorded of the work in `scope`, those of critiques left out.
+/// Given so that a heavy check is not run again over work that has not changed.
 fn commands(run: &Run, scope: Scope<'_>, events: &[Event]) -> String {
     let lang = run.hub.lang;
     let st = run.hub.st.lock().unwrap();

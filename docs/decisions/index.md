@@ -10,41 +10,18 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ## 当前决策
 
-### 协作与 Run
+### 协作与任务
 
+- [团队怎样协作](20261223-team_collaboration.md)：想改负责人与 Janus 的分工、谁能当负责人、挑错的轮数和范围、交结果的方式，或加上时间和费用上限之前。
 - [事件是唯一事实来源](20261031-events_as_source_of_truth.md)：想加独立的状态表、改事件格式或恢复方式之前。
-- [负责人以 /goal 推进目标](20261031-goal_mode_lead.md)（第 5 条的交付前核对见[交付前告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)）：修改负责人的启动、交付条件或谁能当负责人之前。
-- [交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)（第 2 条的消息内容见[先不放进分支](20261217-hold_unfinished_off_branch.md)，核对的范围见[挑错](20261222-critique_until_sound.md)）：修改交付前的核对、想硬拦截带风险的交付或加「接受风险」工具之前。
-- [只返工挑错的人点名的，已知缺口告诉用户](20261223-rework_only_what_is_asked.md)：想让做的人写明的缺口自动返工或挡住合并、改返工发给谁和先后，或让负责人说明再要求检查类子任务之前。
-- [交付前有人挑错，最多两轮](20261222-critique_until_sound.md)（部分被取代：第 6、7、11、12、15 条见[只返工点名的](20261223-rework_only_what_is_asked.md)）：修改挑错的时机、选人、轮数和停法、问题清单、`submit` 的字段或交付卡片的内容，或想恢复逐条证据和判定之前。
-- [通过 MCP 看板协作](20261031-board_over_mcp.md)：修改看板工具、编排校验或两者间的信息流之前。
-- [需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)：修改看板推送、插话或负责人读看板的方式之前。
-- [负责人把等待交给 Agent 自带的机制，由事件叫醒](20261219-lead_waits_natively.md)（部分被取代：OpenCode 的部分见[OpenCode 不当负责人](20261223-opencode_does_not_lead.md)）：修改负责人怎样等看板、`wait` 的上限，或给负责人进程单独的环境之前。
-- [协作者认领文件，Janus 读回工作目录里的痕迹](20261113-claims_and_traces.md)（部分被取代：第 2 条认领见[精简工具](20261125-fewer_agent_tools.md)）：修改越界检测、对账或 diff 范围之前。
-- [多 Agent 协作的分工：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)：修改负责人说明、交付的验证，或想让协作者直接沟通之前。
-- [按验收标准自行验证](20261101-criteria_over_commands.md)（部分被取代：第 5 条见[只注入协作规则](20261125-collaboration_only_injection.md)，逐条回报证据见[挑错](20261222-critique_until_sound.md)）：想让 Janus 执行验证命令之前。
-- [协作者用工具交结果和提问](20261125-hand_in_with_tools.md)（部分被取代：`submit` 的字段见[挑错](20261222-critique_until_sound.md)）：修改 `janus.submit`、`janus.ask` 或看板认出调用方之前。
-- [负责人的交付报告和目标确认仍写在回复里](20261126-lead_report_in_prose.md)：想解析报告或给负责人加交付工具之前。
-- [精简 Agent 的协作工具](20261125-fewer_agent_tools.md)：想加工具、拆开合并的工具或恢复认领之前。
 - [Artifact 的工具并成两个，只由负责人发布](20261222-two_artifact_tools.md)：想给 Artifact 加工具、让协作者自己发布，或再合并负责人和协作者的看板工具之前。
-- [Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md)（部分被取代：第 5 条中 MCP 的 `instructions` 见[三个工具](20261126-mcp_router_three_tools.md)）：想往注入的说明里加做事方法之前。
-- [Janus 写给 Agent 的文字跟随应用语言](20261125-prompt_language.md)：新增写给 Agent 的文字或改语言来源之前。
-- [基于 `session/load` 复用前置任务会话](20261118-session_continuation.md)（部分被取代：第 2 条见[返工](20261119-rework_in_original_session.md)）：修改 `continues` 或任务会话的打开之前。
-- [返工由负责人用 `retry` 发回原任务，会话由负责人每次选择](20261119-rework_in_original_session.md)（部分被取代：第 1、4、5 条见[挑错](20261222-critique_until_sound.md)）：修改 `retry` 或会话的选择之前。
-- [断掉的会话回到原处继续](20261125-resume_after_failure.md)：修改失败后的重试或负责人会话异常结束后的处理之前。
-- [重开一次仍没有进展就暂停任务](20261217-pause_when_retry_makes_no_progress.md)：修改自动重试没有进展时的处理、Janus 自己暂停任务的条件，或想按错误文本区分额度和限流之前。
-- [服务重启后，进行中的目标 Run 自动从中断处继续](20261125-continue_after_restart.md)：修改 `recover`、`continue_after_restart` 或中断后的去向之前。
-- [工作没有时间和费用上限](20261121-no_work_limits.md)：想加时间、token 或费用上限之前。
-- [工作区角色并发槽位与 Run 级并发上限](20261118-role_slots_and_concurrency_cap.md)：修改成员展开或 `max_concurrent_attempts` 之前。
-- [所有目标 Run 经过一个派发队列](20261121-dispatch_queue.md)：修改 Run 的并发数、排队或拍快照的时机之前。
-- [Agent 进程按座位限量，闲着的会话关掉进程](20261122-agent_seats.md)：修改 ACP 进程的开关或座位数之前。
 - [编排器的模块按功能分，各层只朝下引用](20261211-modules_by_feature.md)（部分被取代：第 4 条的文本检查见[workspace 的各层](20261220-workspace_layers.md)）：想知道各部分为什么这样分时。
 - [后端分成 workspace 的各层，常改的代码在叶子包](20261220-workspace_layers.md)：新加一个包或一部分、让一个包依赖另一个、往组合根里加代码或测试，或想知道改一行为什么写这么多盘之前。
 - [每种 Agent 是一个驱动，差异只写在它自己的目录里](20261211-agent_drivers.md)（部分被取代：第 1、3 条见[Profile](20261211-agent_profiles.md)）：想知道为什么按种类分模块时。
 - [每种 Agent 的事实写成 Profile，驱动只留自己的代码](20261211-agent_profiles.md)：接入新 Agent 或为某种 Agent 特殊处理之前。
 - [Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)：修改会话层、Run 或 Solo 的结构和存储之前。
 - [功能包之间经端口调用](20261219-ports_between_packages.md)：让一个功能用另一个功能、新加或修改 `janus-ports` 的端口，或把还在 `janus` 里的部分分成包之前。
-- [工作区值班派发独立的 Run](20261121-workspace_loops.md)（部分被取代：第 5、9 条见[精简工具](20261125-fewer_agent_tools.md)，第 2 条见[Solo](20261210-solos_and_session_layer.md)）：想让值班带团队、改文件或等 Run 结束之前。
+- [工作区值班派发独立的 Run](20261121-workspace_loops.md)（部分被取代：第 5、9 条见[精简工具](20261223-team_collaboration.md)，第 2 条见[Solo](20261210-solos_and_session_layer.md)）：想让值班带团队、改文件或等 Run 结束之前。
 - [对话可以直接用 Agent，在用户的项目文件夹里做](20261204-chats_with_agents_in_folders.md)：修改对话的对象、目录或新对话页之前。
 - [打开对话就打开会话，同时开着的对话有上限](20261202-chat_session_pool.md)：修改 `max_open_chats` 之前。
 - [工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md)（部分被取代：第 4 条见[按需检索](20261123-memory_on_demand.md)，第 5 条见[Solo](20261210-solos_and_session_layer.md)）：想让 Agent 改共享资料、记忆跨工作区或改整理时机之前。
@@ -59,19 +36,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ### 工作目录与 Git
 
-- [任务直接在工作目录中运行](20261031-in_place_workspaces.md)（部分被取代：Git 仓库见[worktree](20261119-run_worktrees.md)）：调整非 Git 目录的工作方式之前。
-- [Git 仓库上的每个任务在自己的 worktree 中运行](20261119-run_worktrees.md)（部分被取代：第 6、7 条见[验收时合并](20261120-merge_back_on_accept.md)）：修改 worktree 的创建或并行任务的隔离之前。
-- [worktree 写入用户仓库的边界](20261119-worktree_trust_boundary.md)（部分被取代：验收和重建见[验收时合并](20261120-merge_back_on_accept.md)）：对用户仓库加 Git 写操作之前。
-- [验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md)（部分被取代：验收见[要求了才合并](20261222-merge_when_asked.md)，时机见[交付时合并](20261123-merge_back_on_delivery.md)，失败处理见[冲突](20261123-lead_resolves_accept_conflicts.md)、[合并不下去](20261128-lead_handles_merge_back.md)、[未提交](20261128-merge_over_uncommitted_changes.md)）：修改写用户分支的方式之前。
-- [验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md)（部分被取代：第 4 条见[合并不下去](20261128-lead_handles_merge_back.md)）：修改变基冲突的处理之前。
-- [交付时把结果合并回分支](20261123-merge_back_on_delivery.md)（部分被取代：第 2 条见[合并不下去](20261128-lead_handles_merge_back.md)，第 1 条在有没完成的事时见[先不放进分支](20261217-hold_unfinished_off_branch.md)，没带回的结果之后怎样合并见[要求了才合并](20261222-merge_when_asked.md)）：修改交付或写分支的时机之前。
-- [去掉验收，用户在对话里要求了才合并没放进分支的结果](20261222-merge_when_asked.md)：修改负责人的 `merge`、合并依据的核对，或想恢复验收、加「合并」按钮、让管家代为要求之前。
-- [结果没进分支时，用户可以先放到新分支](20261222-put_result_on_new_branch.md)（部分被取代：操作方式和「不是验收」见[要求了才合并](20261222-merge_when_asked.md)）：修改「先放到新分支」、新分支的名字，或想自动放到新分支之前。
-- [交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)（部分被取代：第 4、5 条的验收见[要求了才合并](20261222-merge_when_asked.md)；「没完成」按问题清单判断，见[挑错](20261222-critique_until_sound.md)）：修改交付时合并的条件、想加「总是先不合并」的设置或另做「确认合并」「丢弃」按钮之前。
-- [合并不下去时由负责人处理](20261128-lead_handles_merge_back.md)：修改合并失败的处理或 `janus/<run>` 之前。
-- [新建任务时可以带上未提交的改动](20261128-start_with_uncommitted_changes.md)：修改任务从哪里开始或创建前的提醒之前。
-- [合并时保留用户未提交的改动](20261128-merge_over_uncommitted_changes.md)：修改在用户目录里快进的方式之前。
-- [用户要求时 Agent 提交、推送和部署](20261123-commit_push_on_request.md)：修改 Agent 提交、推送和部署的约定之前。
+- [任务的结果怎样回到用户的分支](20261223-result_to_branch.md)：想改 worktree、合并的时机和方式、停下时交给谁，或怎样对待用户没提交的改动之前。
 
 ### Agent、权限与数字员工
 
@@ -89,9 +54,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [内置运行时只保留 Codex 和 Claude Code](20261116-codex_and_claude_only.md)（部分被取代：第 1 条见[Pi](20261202-pi_runtime.md)、[Grok](20261211-grok.md)，第 3 条见[去掉自定义命令](20261120-codex_and_claude_code_only.md)）：想新增内置 Agent 之前。
 - [去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md)（部分被取代：第 1、2 条见[Pi](20261202-pi_runtime.md)）：想恢复命令接入之前。
 - [加入 Pi 作为第三种内置 Agent，只做协作者和对话](20261202-pi_runtime.md)（部分被取代：第 1 条见[Pi 自定义 API](20261204-pi_custom_api.md)，第 4 条见[OpenCode](20261211-opencode_and_antigravity.md)）：修改 Pi 的启动器或谁能当负责人之前。
-- [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)（部分被取代：第 5 条见[OpenCode 不当负责人](20261223-opencode_does_not_lead.md)）：修改两者的下载或登录，或新增从发布服务器下载的组件之前。
+- [加入 OpenCode 和 Antigravity，Antigravity 由 Janus 下载、只做协作者和对话](20261211-opencode_and_antigravity.md)（部分被取代：第 5 条见[OpenCode 不当负责人](20261223-team_collaboration.md#lead_decides)）：修改两者的下载或登录，或新增从发布服务器下载的组件之前。
 - [显示 Claude Code 和 Codex 报告的剩余额度和重置时间](20261223-quota_left.md)：想显示别的 Agent 的额度、定时刷新、显示余额，或按读到的额度提前停人之前。
-- [OpenCode 不当负责人](20261223-opencode_does_not_lead.md)：想让 OpenCode 或新接入的 Agent 当负责人之前。
 - [重新加入 Grok，原生程序由 Janus 解压并校验 xAI 的签名](20261211-grok.md)：修改 Grok 的安装、登录或目标跟随，或新增 npm 里压缩的程序之前。
 - [Claude 和 Grok 在应用里登录账号，每个 Agent 登录自己的](20261223-claude_and_grok_sign_in.md)：修改 Claude 或 Grok 的登录命令、是否已登录的判断、换认证方式时清掉什么，或想给别的 Agent 加应用内登录之前。
 - [在应用里登录 Antigravity 的 Google 账号，先确认会改变整台 Mac](20261223-antigravity_sign_in.md)：修改 Antigravity 的登录、确认的条件、登录后让谁重新检查，或想给每个 Agent 单独的 Google 账号之前。
@@ -109,7 +73,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [资源库统一管理 Skill 和 MCP，在会话启动时注入](20261116-launch_time_resources.md)：修改会话怎样拿到 Skill、MCP 和指令之前。
 - [资源库默认给所有数字员工，经 MCP 路由和 Skill 路由提供](20261119-library_routing.md)（部分被取代：第 1–4 条见[两个路由](20261120-library_routed_only.md)、[三个工具](20261126-mcp_router_three_tools.md)）：修改 MCP 路由的运行之前。
 - [资源库的每项资源都给所有数字员工，只经两个路由提供](20261120-library_routed_only.md)：想按数字员工划分资源之前。
-- [Skill 路由是一份按需查找的目录](20261120-skill_catalog.md)（部分被取代：第 1 条见[只注入协作规则](20261125-collaboration_only_injection.md)）：修改 `janus-skills` 之前。
+- [Skill 路由是一份按需查找的目录](20261120-skill_catalog.md)（部分被取代：第 1 条见[只注入协作规则](20261223-team_collaboration.md)）：修改 `janus-skills` 之前。
 - [资源库的精选库随应用发布，一键添加](20261119-library_catalog.md)：增删精选或想接外部目录之前。
 - [MCP 服务器的值在编辑器里能看能改](20261119-mcp_values_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改 MCP 值的读写之前。
 - [MCP 路由照 magpie 只给三个工具，Janus 的 MCP 服务器都介绍自己](20261126-mcp_router_three_tools.md)：修改 `janus-tools` 的工具或 `instructions` 之前。
@@ -128,7 +92,6 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md)（部分被取代：Artifact 页面见[别的设备能打开](20261223-artifacts_on_other_devices.md)）：想让手机、浏览器或别的设备连进来，加新的监听，或改 `/api/` 回答谁之前。
 - [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)（设备 cookie 的部分见[去掉手机访问](20261222-remove_phone_access.md)）：修改本机应用的判断或命令行进本机接口的方式之前。
 - [Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md)：修改 `from` 能读哪些文件、怎样校验路径，或想读工作目录以外之前。
-- [给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：修改交付说明或交付卡片的报告之前。
 - [在浏览器的页面上评论 Artifact，一次发回 Agent](20261209-artifact_page_comments.md)（部分被取代：页面的状态怎样存见[切换版本](20261223-artifact_versions_in_the_frame.md)）：修改外壳、页面脚本、评论接口或 `window.janus` 之前。
 - [在 Artifact 的外壳里切换版本](20261223-artifact_versions_in_the_frame.md)：修改版本的地址和钥匙、外壳能给出哪些地址，或 `janus.save` 的状态怎样存之前。
 - [Artifact 页面能从别的设备打开，只能看](20261223-artifacts_on_other_devices.md)：想让别的设备能评论、能用别的接口，改监听的地址或端口、开关的默认值，或加上登录和加密之前。
@@ -201,4 +164,3 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [新建的团队默认对管家打开（先问我）](20261213-new_teams_open_to_steward.md)（已被取代：[先有项目](20261222-projects.md)，之后见[派活不用确认](20261222-steward_every_project_auto_dispatch.md)）：想改新项目对管家默认开还是关之前。
 - [管家不再整理文件夹](20261206-steward_no_folder_changes.md)（已被取代：[整理文件夹](20261207-steward_tidies_folders.md)）：想让文件夹只读之前。
 - [用户自己选择共享给 Agent 的本机登录和工具配置](20261122-share_host_env.md)（已被取代：[镜像](20261122-mirror_host_home.md)）：想换回逐项共享之前。
-- [先出计划、用户确认、再按 DAG 执行](20261031-plan_first_flow.md)（已被取代：[/goal](20261031-goal_mode_lead.md)）：想恢复先规划后执行之前。

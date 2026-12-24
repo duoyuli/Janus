@@ -1,5 +1,5 @@
-//! Flow tests of what goes back to be fixed and what does not
-//! (docs/domains/20261031-run_lifecycle.md#issues): what whoever did the work says is missing is told to the
+//! Flow tests of what goes back to be fixed and what does not:
+//! what whoever did the work says is missing is told to the
 //! person and starts no rework, unless whoever critiques it says it can be closed and has to be; and only those named
 //! work again, side by side unless one follows another.
 

@@ -7,7 +7,6 @@ import SwiftUI
 /// How an Agent's account stands: that it ran out the last time it was used, until the person says
 /// it is back or the next reply does, and each window its runtime last reported, in the service's
 /// words (`quota`). Not shown for one that has neither (`has`).
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota_status
 struct QuotaFact: View {
     let agents: AgentsStore
     let agent: JSON

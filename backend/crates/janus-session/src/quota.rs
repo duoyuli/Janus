@@ -148,7 +148,6 @@ impl Sessions {
     /// from now on, in memory and in the record's snapshot, and what that says of the Agents (it has
     /// quota again, who stands in for it) is kept with them. The holder then lets the work go on.
     /// An answer names an Agent that can take them over (`janus_agents::quota::choices`).
-    // @project-doc docs/domains/20261031-run_lifecycle.md#quota
     pub fn settle_quota<H: Holder>(&self, held: &Registry<H>, id: &str, a: Answer<'_>) -> Result<Settled> {
         // Two answers never both find the wait open.
         let _one_at_a_time = self.changing_members();
@@ -302,7 +301,6 @@ impl Sessions {
     /// Session `sid` of `m`, about to be loaded, as record `events` say where it was: brought over
     /// to the Agent the member is on now when it changed Agents since. One from before the member
     /// left the team and came back is not theirs to go on in.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#quota_session
     pub fn bring_session(&self, events: &[Event], m: &Member, sid: &str) -> Brought {
         if left_since(events, &m.id, sid) {
             return Brought::Left;

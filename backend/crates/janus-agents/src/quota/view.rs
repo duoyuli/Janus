@@ -31,7 +31,6 @@ pub struct Line {
 }
 
 /// Agent's report in `l`; none before it reported any window.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota_status
 pub fn shown(s: &Standing, l: Lang) -> Option<Shown> {
     let (all, clock) = (&s.quota.windows, &s.clock);
     if all.is_empty() {

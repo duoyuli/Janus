@@ -146,7 +146,6 @@ impl LoopTool {
 
 impl Solos {
     /// The tools of a Loop's session (`janus`), in place of the board's.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
     pub async fn loop_tool(
         &self,
         run: &Arc<Solo>,

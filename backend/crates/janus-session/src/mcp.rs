@@ -36,7 +36,6 @@ pub fn random_token() -> Result<String> {
 impl Sessions {
     /// The entry a session in `seat` is given for one of its holder's servers: `name` as the
     /// agent lists it, at `/mcp/<owner>/<id>/<token>/<seat><path>`.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#transport
     pub(crate) fn session_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, name: &str, path: &str) -> Value {
         let token = session_token(&h.hub().st.lock().unwrap().mcp_token, seat);
         let hub = h.hub();

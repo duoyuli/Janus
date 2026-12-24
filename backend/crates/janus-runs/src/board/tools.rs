@@ -78,7 +78,7 @@ impl LeadTool {
     /// description carries how the tool is used and its limits, `attempts` being how many subtasks
     /// a run works on at once (`max_concurrent_attempts`) and `wait` how the lead's agent waits for
     /// the board: no collaboration text explains the tools.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
+    // @project-doc docs/domains/20261223-runs.md#tools
     pub fn definition(self, lang: Lang, attempts: usize, wait: &BoardWait) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
@@ -280,7 +280,6 @@ fn with_fixing(mut schema: Value, lang: Lang) -> Value {
 
 /// What `orchestrate` takes: `tools/list` says it, and `validate_orchestration` refuses any field it
 /// does not name.
-// @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
 fn orchestration_schema(lang: Lang) -> Value {
     let t = |zh, en| lang.pick(zh, en);
     json!({
@@ -349,7 +348,6 @@ fn unknown_fields(given: &Value, schema: &Value, label: &str, lang: Lang) -> Opt
 }
 
 /// What `wait` does: how long a call holds, at most what the lead's agent allows.
-// @project-doc docs/interfaces/20261031-board_mcp.md#wait
 fn wait_description(lang: Lang, wait: &BoardWait) -> String {
     let max = wait.limit_secs;
     tr!(
@@ -411,7 +409,6 @@ impl MemberTool {
     /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
     /// description carries how the tool is used and its limits: the collaborator's rules do not
     /// explain the tools.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#member_tools
     pub fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
@@ -530,7 +527,6 @@ impl CriticTool {
         &[("report_issues：交你发现的问题。", "report_issues: hand in the issues you found.")];
 
     /// What `tools/list` says about the tool, in the run's language.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#critic_tools
     pub fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         json!({
@@ -603,7 +599,6 @@ pub fn not_collaborator(label: &str, member: &str, members: &[String], lang: Lan
 
 /// Check an orchestration the lead submitted, against the run's members and the subtasks already on the
 /// board. Every problem is reported at once, so one round of fixes is enough.
-// @project-doc docs/interfaces/20261031-board_mcp.md#orchestration_validation
 pub fn validate_orchestration(
     run: &Run,
     board: &[(SubtaskDef, SubtaskStatus)],

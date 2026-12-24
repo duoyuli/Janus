@@ -32,7 +32,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// What the dispatch queue keeps in memory besides its queued rows.
-// @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
+// @project-doc docs/domains/20261223-runs.md#queue
 #[derive(Default)]
 pub struct DispatchQueue {
     /// Held while slots are handed out or a queued run leaves the queue, so a run is started,
@@ -85,7 +85,6 @@ impl Runs {
     /// Put a goal on the queue of its project. What can be checked now is checked now (the
     /// project, the team's members, their agents), so whoever asked hears at once; the run starts
     /// when a slot is free, which with a free slot is right away.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub async fn enqueue(self: &Arc<Self>, goal: NewGoal) -> Result<String> {
         // Until this request has had its own turn at the slots, no other pump hands this run out,
         // so with a free slot it is set up before whoever asked is answered.
@@ -367,7 +366,6 @@ impl Runs {
 
     /// Take the snapshot a queued run works with, from its project and team as they are now (members,
     /// library, base commit), make its worktree and start its lead.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_worktree
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.k.db.record(id)?.context("任务不存在")?;
         let queued = RecordSnapshot::of(&row.snapshot)?;

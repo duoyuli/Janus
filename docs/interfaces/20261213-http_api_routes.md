@@ -29,7 +29,7 @@
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算；另加正在克隆的项目的 id）和管家是不是正在做事（`stewardAtWork`）；应用自动更新等前一个为空、后一个为 `false` 再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)。还有审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
-| GET | `/api/language` | 应用当前的语言 `{"language": ...}`，取 `zh` 或 `en`：之后创建的 Run 给 Agent 的文字用这种语言，没有设置过时为 `zh`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language) |
+| GET | `/api/language` | 应用当前的语言 `{"language": ...}`，取 `zh` 或 `en`：之后创建的 Run 给 Agent 的文字用这种语言，没有设置过时为 `zh`，见[注入的语言](../domains/20261223-runs.md#tools) |
 | GET | `/api/time-zone?lang=` | Janus 的时区和可选的时区，见[时区](20261031-http_api.md#time_zone) |
 | PUT | `/api/time-zone` | 选时区 `{"zone": "Asia/Shanghai"}`，空字符串跟随系统，见[时区](20261031-http_api.md#time_zone) |
 | GET / PUT | `/api/other-devices` | 读、改别的设备能不能看 Artifact 页面，见[别的设备](20261031-http_api.md#other_devices) |
@@ -72,7 +72,7 @@
 | POST | `/api/employee-groups/bind` | 整组改用一个 Agent：`{group, agent}`（`group` 为空表示未分组的），返回保存后的数字员工 |
 | POST | `/api/employees/{id}/seed` | 默认数字员工改过的职责或指令有新版默认文本时，采用或保留：body 是 `{field: "desc" 或 "prompt", adopt: true 或 false}`，返回保存后的数字员工。见[默认数字员工](../domains/20261031-agents_and_employees.md#product_launch_employees) |
 | POST | `/api/agents/{id}/check` | 在后台启动配置检查，立即返回 Agent（检查的进度写在它上面） |
-| POST | `/api/agents/{id}/quota/clear` | 额度已经好了：清掉 Agent 的 `outOfQuotaAt`，返回保存后的 Agent；Agent 不存在返回 404。见[额度用完](../domains/20261031-run_lifecycle.md#quota) |
+| POST | `/api/agents/{id}/quota/clear` | 额度已经好了：清掉 Agent 的 `outOfQuotaAt`，返回保存后的 Agent；Agent 不存在返回 404。见[额度用完](../domains/20261223-runs.md#quota) |
 | POST | `/api/agents/{id}/login` | 开始[登录账号](../domains/20261031-agents_and_employees.md#account_login)，立即返回；已经在登录时什么也不做，认证方式不用登录的返回 400。Antigravity 的账号整台 Mac 共用，请求体要有 `{"confirmed": true}`，没有时返回 400；另一个 Antigravity Agent 正在登录时也返回 400 |
 | POST | `/api/agents/{id}/login/cancel` | 取消进行中的登录；没有在登录时什么也不做 |
 | GET | `/api/employees/stats?lang=` | 最近的 Run 中各数字员工的子任务统计，见[数字员工的执行统计](../domains/20261031-agents_and_employees.md#employee_stats) |

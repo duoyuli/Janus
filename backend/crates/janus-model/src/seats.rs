@@ -18,7 +18,6 @@ pub enum Asker {
     Collaborator,
 }
 
-// @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
 pub struct Seats {
     cap: usize,
     pub(crate) st: Mutex<State>,

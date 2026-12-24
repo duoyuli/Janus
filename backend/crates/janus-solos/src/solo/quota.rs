@@ -18,7 +18,6 @@ use std::sync::Arc;
 impl Solos {
     /// The session of `solo` on Agent `agent` broke off with `error`. Out of quota with a stand-in
     /// set, it goes on there, and nothing failed: says whether it does.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#quota
     pub(super) async fn goes_on_elsewhere(self: &Arc<Self>, solo: &Solo, agent: &str, error: &str) -> bool {
         if !janus_base::problem::agent::out_of_quota(error) {
             return false;

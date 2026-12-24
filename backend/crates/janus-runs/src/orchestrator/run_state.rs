@@ -11,7 +11,8 @@ use janus_session::watch::CallsOut;
 use janus_session::{Ask, Pending};
 
 /// A failed attempt is tried again after this long, not at once: what made it fail (a runtime
-/// that did not start, a dropped connection) often lasts a moment (AT-10).
+/// that did not start, a dropped connection) often lasts a moment (AT-10). It does not grow: the agent
+/// already retried by itself, and failing again with nothing done pauses the run instead.
 pub const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// The session a subtask's next attempt loads, and what broke it off.
@@ -107,7 +108,6 @@ impl std::error::Error for NoResult {}
 /// Where a subtask is, with what only that state has: the attempt a running subtask is on, the failed
 /// dependency a blocked one waits on, the subtask whose cancellation dropped a skipped one. Leaving a
 /// state drops its data with it, so none of it outlives the state it belongs to.
-// @project-doc docs/domains/20261031-run_lifecycle.md#task_states
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum SubtaskPhase {
     #[default]
@@ -329,7 +329,6 @@ impl Subtask {
 wire_enum! {
     /// Which ACP session the next attempt of a retried subtask starts in. The lead names it with every
     /// `retry`: the subtask's own last session, or a fresh one.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub enum SessionChoice {
         Continue = "continue",
         New = "new",
@@ -481,7 +480,6 @@ pub struct LeadState {
 
 /// Who sees to the lead's main session once it ends (`Runs::follow_lead`): a round that goes on waits
 /// for it to come back, instead of being delivered with what it was in the middle of.
-// @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum LeadSession {
     /// Nobody: none was opened yet, or it does not come back.
@@ -514,7 +512,6 @@ impl LeadUnderLock for RunSt {
 /// Where the lead's goal stands. The scheduler delivers only what a turn of the lead ended with
 /// (`Ready`); a round after delivery stays `Delivered` while the lead works on it, so a subtask
 /// finishing meanwhile does not deliver the last round's report again.
-// @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum LeadPhase {
     /// The first goal is being worked on.
@@ -767,7 +764,6 @@ impl Run {
     /// The lead reads the board: until its first goal ends, after delivery while it works on
     /// a message, and while its report waits for the critique of the work. Otherwise nobody does,
     /// so questions go to the person and nothing is pushed.
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub fn lead_on_duty(&self, st: &RunSt) -> bool {
         !st.lead.phase().ended()
             || st.main.in_turn()
@@ -798,7 +794,6 @@ impl Run {
     }
 
     /// How the run's lead waits for its board, by its agent's kind.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#wait
     pub fn board_wait(&self) -> &'static BoardWait {
         self.hub.lead().ok().and_then(|m| m.kind.profile().goal.as_ref()).map_or(&BoardWait::SHORT, |g| &g.board_wait)
     }
@@ -822,7 +817,6 @@ impl Run {
     /// The lead waits for the board in its own way (`NativeWait`): it sleeps, whoever told it to,
     /// it was told to by `wait` and has done nothing since, or its Monitor watches the events
     /// file. What it would hear on its next `wait` is pushed to wake it.
-    // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub fn lead_rests(&self) -> bool {
         self.lead_sleeps() || self.lead_told() || self.lead_monitors()
     }
@@ -967,7 +961,6 @@ impl Holder for Run {
 
     /// After handing out subtasks in a round the lead only looks: a library tool it calls is put
     /// in front of it on the board, once per tool a round.
-    // @project-doc docs/domains/20261031-goal_mode.md#lead_role
     fn routed_call_ended(&self, seat: &SessionKey, tool: &str, server: &str) {
         let Some(runs) = self.runs() else { return };
         let after_plan = *seat == SessionKey::Lead
@@ -998,7 +991,6 @@ impl Holder for Run {
     /// The lead rests (`Run::lead_rests`) while subtasks are still open, or one that finished has
     /// not reached it yet (pushes wait a moment for more): Janus does not ask it whether the goal
     /// is done.
-    // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
     fn waits_for_board(&self) -> bool {
         if !self.lead_rests() {
             return false;

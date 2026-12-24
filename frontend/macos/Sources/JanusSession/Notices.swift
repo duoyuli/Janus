@@ -46,7 +46,6 @@ struct Notices: View {
 
 /// An Agent ran out of quota and those on it stopped: go on on another one, or on the same once the
 /// person dealt with it. It says when the quota resets if the Agent did as it refused.
-// @project-doc docs/domains/20261031-run_lifecycle.md#quota
 struct QuotaCard: View {
     let run: RecordModel
     let wait: QuotaWait

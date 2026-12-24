@@ -11,7 +11,7 @@
 //! `merge` brings a worktree's result back, `merge_asked` when the person asks for it,
 //! `actions` applies what the person does to a run, `crew` changes its team, and `recovery` resumes runs and recovers them
 //! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
-//! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `engine::holding`.
+//! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is the package `janus-holding`.
 
 use crate::Runs;
 use crate::store::{AttemptUpdate, OutputRow};

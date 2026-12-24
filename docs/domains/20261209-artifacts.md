@@ -29,7 +29,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 
 工具以外只有 Janus 自己发布一种页面，见[没解决的问题那一页](#issues_page)。
 
-所以每个对话都有 `janus` 服务器；临时对话只有这两个工具，项目里的对话还有项目记忆的 `recall` 和 `remember`，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#artifact_tools)。
+所以每个对话都有 `janus` 服务器；临时对话只有这两个工具，项目里的对话还有项目记忆的 `recall` 和 `remember`，见[对话是什么](20261120-chats.md#chat_model)。工具的参数和返回见[任务怎样运行](20261223-runs.md#tools)。
 
 <a id="storage"></a>
 ## 存储与版本
@@ -75,7 +75,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 | `newest` | 这个 Artifact 现在的最新版本（视图按事件推出，`RunState::artifacts` 记着每次发布） |
 | `status` | 有了更新的版本时写「最新的是 v2，打开看最新版」，否则没有 |
 
-卡片上的「打开」在浏览器里打开最新一版的外壳，旧版的卡片也一样；以前的版本在外壳里切换。旁边的手机图标列出给别的设备用的链接，见[在别的设备上打开](#other_devices)。负责人在一轮里发布的 Artifact 也以同样的卡片列在这一轮的交付卡片上，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
+卡片上的「打开」在浏览器里打开最新一版的外壳，旧版的卡片也一样；以前的版本在外壳里切换。旁边的手机图标列出给别的设备用的链接，见[在别的设备上打开](#other_devices)。负责人在一轮里发布的 Artifact 也以同样的卡片列在这一轮的交付卡片上，见[目标模式中的交付](20261223-runs.md#delivery)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
 
 <a id="viewer"></a>
 ## 打开页面
