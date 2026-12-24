@@ -181,7 +181,6 @@ async fn library(State(library): State<Arc<Library>>, Wording(lang): Wording) ->
 }
 
 /// The library's settings: whether a Git source with news is updated on its own.
-// @project-doc docs/domains/20261116-resource_library.md#sources
 async fn save_settings(State(library): State<Arc<Library>>, Body(body): Body<Value>) -> ApiResult {
     reply(library.save_library_settings(&body)?)
 }
@@ -197,7 +196,6 @@ async fn resource(
 /// A saved server as the MCP editor starts from it, with its values: the draft, written as a
 /// command line and as JSON. Only this Mac's own programs get it, the only clients
 /// `janus_access::guard` lets reach any route.
-// @project-doc docs/domains/20261116-resource_library.md#mcp
 // @project-doc docs/operations/20261031-security.md#secrets
 async fn mcp_draft(
     State(library): State<Arc<Library>>,
@@ -227,7 +225,6 @@ async fn edit_mcp_draft(Wording(lang): Wording, Body(e): Body<DraftEdit>) -> Api
 
 /// The community's skills and servers 推荐 lists on each library tab, with what the library has
 /// already.
-// @project-doc docs/domains/20261116-resource_library.md#recommended
 async fn recommended(State(library): State<Arc<Library>>, Wording(lang): Wording) -> ApiResult {
     reply(crate::view::recommended::list(&library.library_view()?, lang))
 }
@@ -353,7 +350,6 @@ async fn import_skill(State(library): State<Arc<Library>>, Body(f): Body<SkillFo
 }
 
 /// A server the person just added or changed is prepared right away, in the background.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
 fn warmed(library: &Arc<Library>, saved: anyhow::Result<Resource>) -> ApiResult {
     let item = saved?;
     library.warm_mcp(&item.id);

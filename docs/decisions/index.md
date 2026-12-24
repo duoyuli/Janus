@@ -38,16 +38,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ### 资源库与 MCP
 
-- [资源库统一管理 Skill 和 MCP，在会话启动时注入](20261116-launch_time_resources.md)：修改会话怎样拿到 Skill、MCP 和指令之前。
-- [资源库默认给所有数字员工，经 MCP 路由和 Skill 路由提供](20261119-library_routing.md)（部分被取代：第 1–4 条见[两个路由](20261120-library_routed_only.md)、[三个工具](20261126-mcp_router_three_tools.md)）：修改 MCP 路由的运行之前。
-- [资源库的每项资源都给所有数字员工，只经两个路由提供](20261120-library_routed_only.md)：想按数字员工划分资源之前。
-- [Skill 路由是一份按需查找的目录](20261120-skill_catalog.md)（部分被取代：第 1 条见[只注入协作规则](20261223-team_collaboration.md)）：修改 `janus-skills` 之前。
-- [资源库的精选库随应用发布，一键添加](20261119-library_catalog.md)：增删精选或想接外部目录之前。
-- [MCP 服务器的值在编辑器里能看能改](20261119-mcp_values_visible.md)（部分被取代：第 2 条的条件见[本机令牌](20261205-local_token.md)）：修改 MCP 值的读写之前。
-- [MCP 路由照 magpie 只给三个工具，Janus 的 MCP 服务器都介绍自己](20261126-mcp_router_three_tools.md)：修改 `janus-tools` 的工具或 `instructions` 之前。
-- [MCP 路由的代码模式](20261126-run_code.md)（部分被取代：运行脚本的程序见[janus-code-mode](20261219-code_mode_helper.md)，开关见[不再有开关](20261222-code_mode_always_on.md)）：`run_code` 在 QuickJS 里跑脚本。修改它或 `save_as` 之前。
-- [代码模式的脚本由单独的程序 `janus-code-mode` 运行](20261219-code_mode_helper.md)：修改运行脚本的进程、它的安装位置或打包之前。
-- [代码模式不再有开关](20261222-code_mode_always_on.md)：想让 `run_code` 能关掉，或给资源库加新的开关之前。
+- [资源库只经两个路由提供](20261223-resource_library.md)：启动时注入不写配置文件、每一项给所有人、只给三个工具、每个 Run 一个进程、Skill 目录用 grep 找、脚本在单独的小程序里跑、推荐不锁版本。阅读时机：想按数字员工划分资源、把工具逐个列给 Agent、改 Skill 的查找方式、改代码模式，或接外部目录之前。
 
 ### 数据、凭据与访问
 

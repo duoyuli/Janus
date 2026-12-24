@@ -757,7 +757,6 @@ impl Sessions {
 
     /// The library skills a finished tool call read (`skill.used`), once per skill per turn: the
     /// count the library shows and the catalog's order come from these.
-    // @project-doc docs/domains/20261116-resource_library.md#skill_uses
     fn record_skill_reads<H: Holder + ?Sized>(
         &self,
         h: &H,

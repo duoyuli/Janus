@@ -99,7 +99,6 @@ pub(crate) struct Warming {
 /// Preparing an MCP server ahead of its runs (`App::warm_mcp`): a command started once in its
 /// sandbox so its packages are downloaded, a URL reached once; either way its tools are known and
 /// its configuration is known to work.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Warm {
@@ -159,7 +158,7 @@ pub enum Body {
     Mcp { server: McpServer },
 }
 
-// @project-doc docs/domains/20261116-resource_library.md#model
+// @project-doc docs/domains/20261116-resource_library.md#resources
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Resource {
@@ -460,7 +459,6 @@ impl Library {
 
     /// A skill's `code.js`, when it has one no larger than `SKILL_CODE_MAX`: a function the MCP
     /// router's `run_code` calls as `skills.<name>(args)`.
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
     pub fn skill_code(&self, item: &Resource) -> Option<String> {
         let path = self.store_dir().join(&item.revision).join(SKILL_CODE);
         let meta = std::fs::metadata(&path).ok()?;
@@ -661,7 +659,6 @@ impl Library {
 
     /// What the library says about its skills beyond their fields: the sessions that read each
     /// (`skill.used`), and the hints on its description, judged against all the others.
-    // @project-doc docs/domains/20261116-resource_library.md#skill_hints
     fn skill_notes(&self, items: &[Resource]) -> Result<SkillNotes> {
         let mut entries = vec![];
         for item in items.iter().filter(|i| i.body == Body::Skill) {

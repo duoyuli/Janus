@@ -5,7 +5,6 @@ import JanusBase
 /// Claude Code's `.mcp.json` shape. The form's fields are bound here; taking a typed command line
 /// or JSON apart, writing the server out and the body to save it with are the service's
 /// (`POST /api/library/mcp/draft`, `backend/crates/janus-library/src/mcp/view.rs`).
-// @project-doc docs/domains/20261116-resource_library.md#mcp
 package struct McpDraft: Equatable {
     package enum Transport: String, CaseIterable { case stdio, http, sse }
 

@@ -217,7 +217,6 @@ fn how(lang: Lang, code: bool) -> String {
 
 /// `initialize`'s instructions: the line naming every server, a line for each, then how to reach
 /// their tools, within `SAY_MAX`.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_tools
 pub fn instructions(servers: &[Server], lang: Lang) -> String {
     let tail = how(lang, gives_code(servers));
     if servers.is_empty() {

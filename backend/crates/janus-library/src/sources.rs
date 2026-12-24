@@ -319,7 +319,6 @@ impl Library {
     /// now. An item the repository no longer offers is kept as it is and reported. The source is at
     /// the new commit only once every item is: cut off or failed halfway, the update still waits,
     /// and doing it again brings the rest there too. A skill that fails holds back no other.
-    // @project-doc docs/domains/20261116-resource_library.md#update_all
     pub async fn update_source(&self, id: &str) -> Result<Value> {
         let _guard = self.state.lock.lock().await;
         let mut s = self.source(id)?;

@@ -29,7 +29,6 @@ impl Solos {
     /// A digital employee as the one member of a run's main session (a chat, a Loop's session, a
     /// consolidation),
     /// with the library as it is now, pinned like for a run's members; its agent must be able to run.
-    // @project-doc docs/domains/20261116-resource_library.md#delivery
     pub fn single_member(&self, employee: &Employee) -> Result<Member> {
         let member = self.sessions.employee_member(employee, &self.library.items()?, true)?;
         self.sessions.spec_for(&member.agent)?;

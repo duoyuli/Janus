@@ -7,7 +7,6 @@ import SwiftUI
 /// skills or MCP servers, each added in one click. A skill is imported from its repository; a server
 /// that needs a key opens the MCP editor with all but the key filled in. What the library already
 /// has says so.
-// @project-doc docs/domains/20261116-resource_library.md#recommended
 struct RecommendedSection: View {
     let library: LibraryStore
     let kind: AppStore.LibraryKind

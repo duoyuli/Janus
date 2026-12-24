@@ -241,7 +241,6 @@ fn entry(name: &str, e: &Value) -> Option<Draft> {
 /// command line (`line`) or JSON (`text`) taken in, written both ways, the body to save it with,
 /// the servers a new server's JSON holds when it holds more than one, and why the JSON can't be
 /// taken (`error`), while it can't.
-// @project-doc docs/domains/20261116-resource_library.md#mcp
 pub fn edit(mut d: Draft, line: Option<&str>, text: Option<&str>, lang: Lang) -> Value {
     let mut error = Value::Null;
     let mut several: Vec<String> = vec![];

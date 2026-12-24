@@ -93,7 +93,6 @@ impl SessionServers for Runs {
         Ok(self.sessions.serve_janus(&*run, seat, &served, req).await)
     }
 
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
     async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
         let run = self.let_in(id, token, seat)?;
         self.sessions.router_request(&run, seat, req).await

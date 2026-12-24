@@ -10,7 +10,6 @@ import SwiftUI
 /// (`janus-tools`), which the question mark explains. Skills are listed by where they came from
 /// (`SkillTab`); servers one after another (`McpTab`); each tab ends with 推荐.
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_library
-// @project-doc docs/domains/20261116-resource_library.md#delivery
 package struct LibraryView: View {
     let store: AppStore
     let library: LibraryStore
@@ -45,8 +44,6 @@ package struct LibraryView: View {
         .task { await library.loadLibrary() }
     }
 
-    // @project-doc docs/domains/20261116-resource_library.md#skill_router
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
     private var how: [String] {
         switch store.libraryKind {
         case .skill: [

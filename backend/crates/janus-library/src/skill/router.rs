@@ -186,7 +186,6 @@ pub fn named(head: String, entries: &[Entry], lang: Lang) -> String {
 /// The library skills a tool call read: each `<name>` in a `…/janus-skills/.skills/<name>/SKILL.md`
 /// the call names (Claude Code's Read takes the path, Codex's shell command carries it). Reading
 /// the router or searching its catalog is not reading a skill.
-// @project-doc docs/domains/20261116-resource_library.md#skill_uses
 pub fn skills_read(call: &str) -> Vec<String> {
     let marker = format!("/{}/.skills/", crate::SKILL_ROUTER);
     let mut out: Vec<String> = vec![];

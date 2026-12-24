@@ -7,7 +7,6 @@ import SwiftUI
 /// The library's skills: how the GitHub sources keep up, once there are any; then only choosing
 /// skills: the ways to add one (a GitHub link pasted or dropped, a folder, the editor), and the
 /// skills under where they came from.
-// @project-doc docs/domains/20261116-resource_library.md#sources
 struct SkillTab: View {
     let store: AppStore
     let library: LibraryStore

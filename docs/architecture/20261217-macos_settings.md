@@ -79,7 +79,7 @@
 
 表单里「权限」只显示 Agent 声明的权限类控制项，其余控制项放在它后面。选项按 Agent 原生的名字和说明显示，界面不标注「可写」「只读」。Plan 类控制项和取值不显示。没有选择时选中 Agent 数据中控制项的 `default`（Codex 是 Full access，Claude Code 是 Bypass permissions，Antigravity 是 Skip permissions，Grok 是 Always-approve），并标明是默认。只在打开会话时生效的权限（Grok 和 Antigravity），下面写明从新开的会话起生效（Agent 的 `permissionsHint`）。
 
-「可以担任负责人」按 `POST /api/employees/draft` 的 `canLead` 决定能不能打开，`leadNote` 写在下面；已经打开的仍可以关掉。规则见 [Agent、数字员工与团队](../domains/20261031-agents_and_employees.md#permission_modes)。
+「可以担任负责人」按 `POST /api/employees/draft` 的 `canLead` 决定能不能打开，`leadNote` 写在下面；已经打开的仍可以关掉。规则见[谁能当负责人](../domains/20261031-agents_and_employees.md#lead_capable)。
 
 <a id="screens_library"></a>
 ## 设置：资源库
@@ -99,7 +99,7 @@ Skill（`SkillTab`）的添加方式是粘贴 GitHub 链接（也可以把链接
 
 每项资源一行（`LibraryRow`）：名字、一行说明、有问题时的提示（警示色）。点开是地址、来源、变量和其余的内容：
 
-- Skill 写使用情况（见 [Skill 的使用记录](../domains/20261116-resource_library.md#skill_uses)）和[改进提示](../domains/20261116-resource_library.md#skill_hints)。在 Janus 里新建的可以编辑（`SkillEditor`）；导入的只能查看，在文档窗口里打开它的 `SKILL.md`；从文件夹导入的可以刷新。
+- Skill 写使用次数和改进提示（见 [Skill 目录](../domains/20261116-resource_library.md#skill_router)）。在 Janus 里新建的可以编辑（`SkillEditor`）；导入的只能查看，在文档窗口里打开它的 `SKILL.md`；从文件夹导入的可以刷新。
 - MCP 服务器写准备得怎样（`warmStatus`，`WarmLine`，会话的 `/janus:mcp` 用同一段）、可以重新准备，下面是它列出的工具（`McpToolList`）。准备完时服务端发 `library` 通知，应用重读资源库。
 
 「推荐」（`RecommendedSection`，见[推荐](../domains/20261116-resource_library.md#recommended)）在最后，默认显示 6 项。要 API key 的 MCP 服务器点「添加」后打开填好其余内容的编辑器，顶部写明要填哪个值、去哪里拿。
@@ -112,7 +112,7 @@ Skill（`SkillTab`）的添加方式是粘贴 GitHub 链接（也可以把链接
 - 表单是名称、怎样连接（命令、HTTP、SSE）、命令或地址、环境变量或请求头，最后是什么时候用。命令和参数写成一行，由服务端按和运行时一样的规则拆开。
 - JSON 是同一个服务器的 `.mcp.json` 写法。输入合法时立即同步回表单；不合法时标红，不能切回表单也不能保存。新建时可以一次粘贴多个服务器（`mcpServers` 或 VS Code 的 `servers`），保存时全部添加。
 - 两种写法的转换由服务端做（`POST /api/library/mcp/draft`），应用里的草稿是 `McpDraft`（`JanusWire/McpDraft.swift`）。
-- 打开已有服务器时读带着值的草稿（`GET /api/library/mcp/{id}/draft`），值能看能改，清空一个值保存后就删除它，见 [ADR：MCP 服务器的值在编辑器里能看能改](../decisions/20261119-mcp_values_visible.md)。编辑时底部左边是「从资源库删除…」。
+- 打开已有服务器时读带着值的草稿（`GET /api/library/mcp/{id}/draft`），值能看能改，清空一个值保存后就删除它，见 [决策：MCP 的值在编辑器里能看能改](../decisions/20261223-resource_library.md#values_visible)。编辑时底部左边是「从资源库删除…」。
 
 <a id="setup_lines"></a>
 ## 设置页的文字

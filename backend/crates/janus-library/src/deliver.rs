@@ -27,7 +27,6 @@ pub const MCP_ROUTER: &str = "janus-tools";
 /// one description however many skills the library holds, in the run's language (`lang`). A member
 /// with no skill gets no bundle. One it had is replaced whole, and stays as it was when the new one
 /// cannot be made.
-// @project-doc docs/domains/20261116-resource_library.md#skill_router
 pub fn bundle(
     store: &Path,
     kind: AgentKind,

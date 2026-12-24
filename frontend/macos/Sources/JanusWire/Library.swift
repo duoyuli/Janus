@@ -3,7 +3,6 @@ import JanusBase
 
 /// The resource library as the service lists it: its skills by group.
 /// What the screens say about each item and source is the service's (`setup_view::library`).
-// @project-doc docs/domains/20261116-resource_library.md#model
 package enum Library {
     /// A library skill's SKILL.md as it is now (`GET /api/library/resources/{id}`).
     package static func skillText(_ api: API, id: String) async throws -> String {
@@ -44,7 +43,6 @@ package enum Library {
 
     /// How much a skill has been used: the service's words (`usageText`), and when it was last
     /// read, e.g. "被 3 个会话读过 · 最近一次：2 小时前".
-    // @project-doc docs/domains/20261116-resource_library.md#skill_uses
     package static func usage(_ item: JSON, now: Double) -> String {
         let last = item["uses"]["lastAt"].double.map { " · " + L.text("最近一次：\(L.ago($0, now))") } ?? ""
         return item["usageText"].str + last

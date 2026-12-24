@@ -128,7 +128,6 @@ impl Sessions {
 
     /// Copy each member's skills into its bundle, so later edits to the library do not change
     /// the run and no agent reads the library itself.
-    // @project-doc docs/domains/20261116-resource_library.md#delivery
     pub fn bundle_members(&self, dirs: &janus_base::layout::RecordDirs, members: &[Member], lang: Lang) -> Result<()> {
         let uses = self.skill_counts()?;
         for m in members {

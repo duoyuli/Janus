@@ -44,7 +44,6 @@ impl Library {
     /// it; and a server that can't start (a wrong command or address, a missing or wrong value)
     /// shows in the library now rather than in a run. Takes as long as it needs, in the background;
     /// the library shows how it went (`warm`).
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
     pub fn warm_mcp(self: &Arc<Self>, id: &str) {
         let Ok(item) = self.item(id) else { return };
         let crate::Body::Mcp { server } = item.body.clone() else { return };

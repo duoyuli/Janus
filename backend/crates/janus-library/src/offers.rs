@@ -10,7 +10,7 @@ const MAX_DEPTH: usize = 8;
 const MAX_OFFERS: usize = 500;
 
 /// A skill folder found under a folder or a Git checkout. MCP servers are added by hand or by
-/// pasting their config, not discovered (see docs/domains/20261116-resource_library.md#sources).
+/// pasting their config, not discovered: a server's command, address and keys are each person's own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
     pub kind: ResourceKind,

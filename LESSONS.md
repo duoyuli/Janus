@@ -39,7 +39,7 @@
 | 约定 | 来由 | 决定和做法 |
 | --- | --- | --- |
 | 不动用户的环境 | [L-10](#l10)、[L-11](#l11)、[L-34](#l34) | [隔离的配置目录](docs/decisions/20261223-agent_environment.md#own_config)、[新文件放哪](docs/operations/20261031-deployment.md#new_files) |
-| 数字员工的资源只在会话启动时注入 | [L-09](#l09)、[L-10](#l10) | [ADR](docs/decisions/20261116-launch_time_resources.md) |
+| 数字员工的资源只在会话启动时注入 | [L-09](#l09)、[L-10](#l10) | [决策](docs/decisions/20261223-resource_library.md#at_launch) |
 | 权限交给 Agent | [L-09](#l09) | [权限完全用 Agent 自己的模式](docs/decisions/20261223-agent_environment.md#native_permissions) |
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45)、[L-65](#l65) | [只注入协作规则](docs/decisions/20261223-team_collaboration.md)、[共用「关于你」](docs/decisions/20261214-about_you.md)、[用工具交结果](docs/decisions/20261223-team_collaboration.md)、[交付报告是文字](docs/decisions/20261223-team_collaboration.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
@@ -127,7 +127,7 @@ CI 只跑 `cargo test`，`cargo fmt --check` 和 Clippy 从 10-31 起一直失�
 
 2026-11-15 设计资源库时参考 magpie，方案沿用了它把 Skill 和 MCP 写进 `~/.claude`、`~/.codex` 的做法。用户指出 Janus 应在 ACP 启动时注入：通过 ACP 启动的是一套不加载本机全局设置的独立 Agent。
 
-教训：借鉴之前先对照本项目的边界：不改用户自己的 Agent 配置，每个 Agent 用隔离目录，资源只在会话启动时注入。只取外部项目的想法，不取它的落点。见 [ADR：在会话启动时注入](docs/decisions/20261116-launch_time_resources.md)和 [决策：每个 Agent 有自己的配置目录](docs/decisions/20261223-agent_environment.md#own_config)。
+教训：借鉴之前先对照本项目的边界：不改用户自己的 Agent 配置，每个 Agent 用隔离目录，资源只在会话启动时注入。只取外部项目的想法，不取它的落点。见 [决策：在会话启动时注入](docs/decisions/20261223-resource_library.md#at_launch)和 [决策：每个 Agent 有自己的配置目录](docs/decisions/20261223-agent_environment.md#own_config)。
 
 <a id="l11"></a>
 ### L-11：运行数据和依赖放进了仓库
@@ -246,7 +246,7 @@ macOS 权限引导里查不到的两项做成了「我已在系统设置中开�
 
 MCP 路由的目的是会话只拿到一个入口、上下文不随资源库增长。实现时以「HTTP 服务器不在本机起进程」为由，只让命令启动的服务器走路由，并写成 ADR 的「实现时修订」，2026-11-20 被用户纠正。
 
-教训：实现时的修订只能改「怎样做」，不能悄悄改掉「为什么做」。为了少做一件事而缩小范围之前，先用设计的目的检验，再问用户。见 [ADR：资源库只经两个路由提供](docs/decisions/20261120-library_routed_only.md)。
+教训：实现时的修订只能改「怎样做」，不能悄悄改掉「为什么做」。为了少做一件事而缩小范围之前，先用设计的目的检验，再问用户。见 [决策：每一项都给所有数字员工](docs/decisions/20261223-resource_library.md#everyone)。
 
 <a id="l28"></a>
 ### L-28：应用按固定间隔轮询每个对象
@@ -372,7 +372,7 @@ Janus 注入每个会话的说明里写着「跑测试、读代码」这类编�
 
 精简提示词时，把 MCP 服务器在 `initialize` 里返回的 `instructions` 也删了，Codex 的模型只看到一个空的 `janus-tools`。对照 magpie 重新讨论时，Agent 又两次默认比 magpie 少做。
 
-教训：精简时分清 Janus 写进系统层的提示词和协议里本来就该有的字段（服务器的 `instructions`、工具的说明），后者不能删。用户指定参照某个实现时，先把它的做法完整摆出来，偏离的地方说清理由并由用户决定。见 [ADR：MCP 路由只给三个工具](docs/decisions/20261126-mcp_router_three_tools.md)。
+教训：精简时分清 Janus 写进系统层的提示词和协议里本来就该有的字段（服务器的 `instructions`、工具的说明），后者不能删。用户指定参照某个实现时，先把它的做法完整摆出来，偏离的地方说清理由并由用户决定。见 [决策：MCP 路由只给三个工具](docs/decisions/20261223-resource_library.md#three_tools)。
 
 <a id="l46"></a>
 ### L-46：每次合并都发给所有用户

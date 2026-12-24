@@ -10,7 +10,6 @@ import SwiftUI
 /// below either. A new server's JSON may hold several servers (a README's
 /// `mcpServers`); saving adds them all. Values show and change like the rest of the server: they
 /// are read when the editor opens and sent as they stand.
-// @project-doc docs/domains/20261116-resource_library.md#mcp
 package struct McpEditor: View {
     let store: AppStore
     let library: LibraryStore

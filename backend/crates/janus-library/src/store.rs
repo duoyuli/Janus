@@ -13,7 +13,6 @@ use std::collections::HashMap;
 pub trait LibraryDb {
     /// How often each library skill was read, by item id: the sessions that read it (one per run,
     /// agent, subtask and attempt, however many times it read it there), and when last.
-    // @project-doc docs/domains/20261116-resource_library.md#skill_uses
     fn skill_uses(&self) -> Result<HashMap<String, (u64, i64)>>;
 
     /// The work of each digital employee, by id: how many runs, chats and Loops it did something in

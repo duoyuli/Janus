@@ -1,6 +1,5 @@
 """Library skills reach agents only through janus-skills: the catalog the agent loads from the bundle its
-session is handed, the reads it leads to, and what the library shows of them
-(docs/domains/20261116-resource_library.md#skill_router)."""
+session is handed, the reads it leads to, and what the library shows of them."""
 
 import glob
 import os

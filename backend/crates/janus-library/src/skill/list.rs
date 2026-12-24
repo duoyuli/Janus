@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 /// The router's catalog order: the most read first (`uses`, sessions), then by name.
-// @project-doc docs/domains/20261116-resource_library.md#skill_router
 pub fn by_use(a: (u64, &str), b: (u64, &str)) -> Ordering {
     b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1))
 }

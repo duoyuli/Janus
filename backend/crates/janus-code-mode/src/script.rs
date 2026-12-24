@@ -52,7 +52,6 @@ struct State {
 
 /// Runs `sc` within `lim`, each tool call it makes asked of `io`: the tool result of what it
 /// returned and logged, or of why it failed or was stopped.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
 pub(super) fn run(sc: &Script, lim: &Limits, io: &mut dyn Io) -> Value {
     let args = match &sc.args {
         None | Some(Value::Null) => json!({}),

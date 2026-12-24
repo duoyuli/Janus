@@ -143,7 +143,6 @@ impl SessionServers for Solos {
         Ok(self.sessions.serve_janus(&*solo, seat, &served, req).await)
     }
 
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
     async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
         let solo = self.let_in(id, token, seat)?;
         self.sessions.router_request(&solo, seat, req).await

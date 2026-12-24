@@ -129,7 +129,6 @@ pub struct WarmStatus {
 /// `warm` in words: preparing (a command downloading its packages, a URL being reached), ready
 /// with how many tools, failed and why, or not prepared since this service started. `stdio`: it is
 /// a command, not a URL.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
 pub fn warm_status(warm: Option<&Warm>, stdio: bool, lang: Lang) -> WarmStatus {
     let (text, tone, badge) = match warm {
         Some(Warm::Preparing { .. }) => (

@@ -52,7 +52,6 @@ package final class LibraryStore {
     package var autoUpdateSources: Bool { library?["autoUpdate"].truthy ?? false }
 
     /// Turn auto-update on or off; turned on, the server updates the sources already waiting.
-    // @project-doc docs/domains/20261116-resource_library.md#sources
     package func setAutoUpdateSources(_ on: Bool) async {
         if let r = await root.mutate(.put, "/api/library/settings", ["autoUpdate": JSON(on)]) { library?["autoUpdate"] = r["autoUpdate"] }
     }

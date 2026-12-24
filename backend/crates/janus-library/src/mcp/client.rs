@@ -51,7 +51,6 @@ pub(crate) fn agreed_version(asked: &Value) -> &'static str {
 }
 
 /// One server the router reaches, or a steward's connector (`steward::connectors`).
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_servers
 pub struct Backend {
     link: Link,
     inbox: Arc<Inbox>,
@@ -65,7 +64,6 @@ pub struct Backend {
 /// one line of what it is for, its `serverInfo.description` or else its `instructions`' first
 /// line. The rest of its instructions is not kept: the router's own instructions name every server
 /// in a budget, and how each tool is used is in its own description.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_tools
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Said {
     #[serde(default, skip_serializing_if = "String::is_empty")]

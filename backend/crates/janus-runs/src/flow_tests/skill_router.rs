@@ -1,5 +1,4 @@
-//! Library skills reach a session only through `janus-skills`
-//! (docs/domains/20261116-resource_library.md#skill_router): the agent loads the router from the
+//! Library skills reach a session only through `janus-skills`: the agent loads the router from the
 //! bundle `session/new` hands it (no system-layer pointer), finds a skill in its catalog and reads
 //! that skill's SKILL.md, and Janus records the read (`skill.used`). The library counts it, and the next run's catalog puts
 //! the skill first.

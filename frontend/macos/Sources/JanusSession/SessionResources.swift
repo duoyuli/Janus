@@ -113,7 +113,6 @@ package struct WarmBadge: View {
 /// downloaded before any run needs it, or a URL reached once; a server that can't start or
 /// refuses its values shows here. The service writes the line (`warmStatus`); 「重新准备」 starts
 /// it again.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
 package struct WarmLine: View {
     let status: JSON
     let rewarm: () -> Void
