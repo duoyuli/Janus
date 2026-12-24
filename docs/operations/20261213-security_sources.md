@@ -22,7 +22,8 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 - 安装在 Janus 自己的环境里跑（`PATH`、npm 配置、代理），不是 Agent 的隔离环境。
 - **Pi 没有权限模式**，一切不经确认，也没有可以换的模式。仓库里 `.pi` 的扩展和设置不加载。**明确接受**：会话令牌和自定义 API 的 Key 在 `pi-acp` 和启动器的环境变量里，同一用户的其他进程读得到；启动器在 Pi 启动前去掉它们（[`janus-pi.mjs`](../../backend/crates/janus-assets/pi/janus-pi.mjs)）。
 - **Grok 会读别家的配置**：用户把 `~/.claude` 从「不带的路径」里移出后，那里的 `permissions.defaultMode` 为 `auto` 时，选了 Ask 的会话也不再询问。项目自己的 Grok 配置照常生效，不问文件夹是否可信。
-- **OpenCode 只收文件路径的指令**，会话的系统层写在 Agent 的临时目录里，不进它的配置目录。Antigravity 会询问的模式下，Janus 只替用户放行自己的看板工具和 `find_tools`。
+- **OpenCode 默认不经确认就能用全部工具**，只有读 `.env` 一类的文件会问，也没有会询问的模式；要每次都问，在项目的 `opencode.json` 里设 `permission`。它的系统层写在 Agent 的临时目录里，不进配置目录。
+- Antigravity 会询问的模式下，Janus 只替用户放行自己的看板工具和 `find_tools`。
 
 <a id="computer_use"></a>
 ## Codex 操作电脑

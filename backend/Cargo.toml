@@ -128,6 +128,8 @@ janus-code-mode.workspace = true
 
 # Local builds: keep line tables for panics and backtraces, drop full debug info; dependencies get none.
 # For a debugger with full locals, override once: CARGO_PROFILE_DEV_DEBUG=full cargo build
+# No setting here makes a build write less: `debug = false` wrote more, and without incremental builds
+# each edit waits half a minute longer (mbx does not read `incremental` from this file).
 [profile.dev]
 debug = "line-tables-only"
 

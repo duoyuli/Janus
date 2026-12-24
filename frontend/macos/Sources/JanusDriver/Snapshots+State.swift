@@ -184,7 +184,8 @@ extension Snapshots {
                 return ["magnification": .number(Double(v.magnification)), "fit": .number(Double(v.zoom.fit)), "most": .number(Double(v.zoom.most)), "middle": middle,
                         "zooming": v.zooming.map { .number(Double($0)) } ?? .null]
             } ?? .null,
-            // Whether the 「显示」 menu's zoom commands are on, as the menu shows them.
+            // Whether the 「显示」 menu's zoom commands are on, as the menu shows them. The menu
+            // is not updated first: that breaks off a zoom still moving.
             "zoomMenu": .object(Dictionary(uniqueKeysWithValues: ["放大图片", "缩小图片", "显示整张图片"].map { title in
                 let item = menuItem(L.text(String.LocalizationValue(title)))
                 return (title, item.map { JSON($0.isEnabled) } ?? .null)
