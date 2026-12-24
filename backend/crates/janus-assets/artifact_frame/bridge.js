@@ -7,7 +7,6 @@
 // - A `<form data-janus="name">` is handed in when submitted, without leaving the page.
 // - In comment mode it outlines what is under the pointer and reports the element clicked or the
 //   words selected; it draws the numbers of the comments where they are.
-// @project-doc docs/domains/20261209-artifacts.md#page_frame
 (() => {
   if (window.janus) return;
   const framed = window.parent !== window;

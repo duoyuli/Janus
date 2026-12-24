@@ -417,7 +417,6 @@ impl Sessions {
 
     /// Run one of the artifact tools for the session at `seat`; its error is the text the agent
     /// reads.
-    // @project-doc docs/domains/20261209-artifacts.md#artifact_tools
     fn artifact_tool<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -524,7 +523,6 @@ impl Sessions {
 
     /// Publish `html` as Janus: what a delivery of `h` leaves unresolved, for the person to answer one
     /// by one. A run has one such artifact; each delivery with something to list is a new version.
-    // @project-doc docs/domains/20261209-artifacts.md#issues_page
     pub fn publish_issues_page<H: Holder + ?Sized>(
         &self,
         h: &H,

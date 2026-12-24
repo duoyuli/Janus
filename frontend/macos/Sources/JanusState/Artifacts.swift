@@ -13,7 +13,6 @@ extension AppStore {
 
     /// Opens an artifact in their browser at its newest version, in the frame where the person
     /// comments on it and goes to its other versions.
-    // @project-doc docs/domains/20261209-artifacts.md#viewer
     package func openArtifact(run: String, owner: Owner, artifact: String) async {
         do {
             let url = try await artifactLink(run: run, owner: owner, artifact: artifact)

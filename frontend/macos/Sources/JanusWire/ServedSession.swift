@@ -768,7 +768,6 @@ package struct ProposalLine {
 
 /// A version of a page an agent published, as its card in the conversation reads
 /// (`Line::Artifact`): what it is, its files, and the artifact's newest version.
-// @project-doc docs/domains/20261209-artifacts.md#artifact_card
 package struct ArtifactLine {
     package let artifact: String
     package let version: Int

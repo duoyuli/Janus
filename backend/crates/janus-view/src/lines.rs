@@ -1258,7 +1258,6 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
 
 /// The card of a published version, in the conversation (`Line::Artifact`) and in the delivery that
 /// hands it over (`Changes::reports`) or lists what it leaves unresolved in it (`Page::issues_page`).
-// @project-doc docs/domains/20261209-artifacts.md#artifact_card
 pub(super) fn artifact(p: &Published, st: &RunState, l: Lang) -> ArtifactLine {
     let (version, files) = (p.version, p.files);
     let newest = st.newest_version(&p.artifact).max(version);

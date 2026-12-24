@@ -27,7 +27,7 @@
 <a id="other_devices"></a>
 ## 别的设备
 
-局域网和 Tailscale 里的设备能用浏览器打开 Artifact 页面，不配对、不登录，只能看，见 [ADR：Artifact 页面能从别的设备打开](../decisions/20261223-artifacts_on_other_devices.md)。规则在 `backend/crates/janus-access/src/other_devices.rs`，路由在 `backend/src/api/other_devices.rs` 的 `pages`。
+局域网和 Tailscale 里的设备能用浏览器打开 Artifact 页面，不配对、不登录，只能看，见 [决策：Artifact](../decisions/20261223-artifacts.md#other_devices)。规则在 `backend/crates/janus-access/src/other_devices.rs`，路由在 `backend/src/api/other_devices.rs` 的 `pages`。
 
 - **监听**：绑定 `[::]`（没有 IPv6 时 `0.0.0.0`），端口和 Janus 自己的相同。本机发到 `127.0.0.1` 和 `localhost` 的请求仍进原来的监听；本机用自己的局域网地址打开时，和别的设备一样对待。
 - **上面有什么**：只有外壳、`.versions` 和页面的文件。`/api/`、`/mcp/`、`/oauth/`、给别的设备用的链接（`.devices`）和其他路径都没有路由，返回 404，带着本机令牌、把 `Host` 写成回环名字也一样。新接口默认就不在这里；要加进来先写 ADR。
@@ -76,7 +76,7 @@
 <a id="artifacts"></a>
 ## Artifacts
 
-Agent 用 `publish_artifact` 发布的页面（HTML 和它用到的文件）在用户的浏览器里打开，外面是 Janus 的外壳，页面里的脚本会运行；用户在外壳里写的评论和填的表单不经本机令牌发回 Agent。这扩大了信任边界，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)、[ADR：Artifact 的文件可以从会话的工作目录读](../decisions/20261217-artifact_files_from_workdir.md)、[ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md) 、[ADR：在浏览器的页面上评论 Artifact](../decisions/20261209-artifact_page_comments.md)、[ADR：在 Artifact 的外壳里切换版本](../decisions/20261223-artifact_versions_in_the_frame.md)和 [ADR：Artifact 页面能从别的设备打开](../decisions/20261223-artifacts_on_other_devices.md)。规则在 `backend/crates/janus-library/src/artifacts/mod.rs` 和 `backend/src/api/artifacts.rs`（外壳和放进页面的脚本在 `backend/crates/janus-assets/artifact_frame/`）。
+Agent 用 `publish_artifact` 发布的页面（HTML 和它用到的文件）在用户的浏览器里打开，外面是 Janus 的外壳，页面里的脚本会运行；用户在外壳里写的评论和填的表单不经本机令牌发回 Agent。这扩大了信任边界，见[决策：Artifact](../decisions/20261223-artifacts.md)。规则在 `backend/crates/janus-library/src/artifacts/mod.rs` 和 `backend/src/api/artifacts.rs`（外壳和放进页面的脚本在 `backend/crates/janus-assets/artifact_frame/`）。
 
 - **存**：文件随工具调用传进来，或从同一个 Artifact 的上一版带过来，或由编排器按 `files[].from` 从会话的工作目录读（`source`）。`from` 只读工作目录里的普通文件：相对路径按工作目录解析，绝对路径必须在工作目录里；任何一段不能是 `..`、不能以 `.` 开头（`.env`、`.git/` 读不到）；工作目录和目标都解析符号链接后，目标必须还在工作目录里，也不能有隐藏的部分，指到外面的链接退回；有不止一个名字的文件（硬链接，`nlink` 大于 1）也退回，它和所链的文件分不出来，那个文件可能在工作目录外面或是隐藏的，要发布就先复制成一个新文件；超过 16 MiB 的先看大小就退回，不读，读的时候也最多读到上限多一个字节（文件可能还在被写）；一次发布从工作目录读的文件，读完一个就算一次个数和总量，超过版本的上限时立即退回，不再读后面的。工作目录以外的路径一律不读，没有开关放开，本机环境挡住的目录不能借发布绕过。明确接受两点：Agent 的原生模式禁止它读工作目录里某个不隐藏的文件时，它能借发布读到（现有的 Agent 都不做这种限制）；检查和打开文件之间路径被换成符号链接，只有工作目录里的 Agent 自己做得到（硬链接按打开的文件核对，换了也挡得住），而它本来就能读那些文件。页面里的路径只能是相对路径，不能有 `..`、绝对路径或隐藏的部分；单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。每个版本写进这个 Run 的数据目录 `artifacts/<id>/v<n>/`，写好后不再改。`id` 由 Janus 随机生成。
 - **地址**：每个版本一个地址 `/artifact/<owner>/<id>/<artifact>/<version>/<token>/`（外壳，页面的文件在它下面的 `<path>`；`owner` 是 `run` 或 `solo`，和记录的归属不一致时 404），`token` 是本机令牌、Run 或 Solo 的 id、Artifact 和版本一起的 SHA-256 的前 16 字节：一把钥匙只开一版，换个版本号、换个 Artifact 都是 404，推不回本机令牌，不另存。应用经 `GET /api/runs/{id}/artifacts/{artifact}/link`（Solo 的在 `/api/solos/{id}/…`）拿最新一版的地址，它和其他 `/api/` 接口一样只回答本机应用；事件、视图和全局事件流里都没有地址。

@@ -1,4 +1,4 @@
-"""Pages an agent publishes for the person (docs/domains/20261209-artifacts.md)."""
+"""Pages an agent publishes for the person."""
 
 import json
 

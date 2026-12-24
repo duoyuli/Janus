@@ -50,7 +50,6 @@ impl Event {
 
     /// An agent published an Artifact: part of the work. The page Janus publishes of what a delivery
     /// leaves unresolved is not, so it is neither critiqued nor listed as a result.
-    // @project-doc docs/domains/20261209-artifacts.md#issues_page
     pub fn published_work(&self) -> bool {
         self.kind() == EventKind::ArtifactPublished && self.actor() != Actor::Janus
     }

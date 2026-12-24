@@ -8,7 +8,6 @@ import SwiftUI
 /// what it is, its files and size, whether a newer version came since; 「打开」 opens the artifact's
 /// newest version in the browser, in the frame where the person comments on it, sends their notes
 /// and goes to the other versions. Beside it are the links that open it on other devices.
-// @project-doc docs/domains/20261209-artifacts.md#artifact_card
 package struct ArtifactCard: View {
     let run: RecordModel
     let card: ArtifactLine
@@ -56,7 +55,6 @@ package struct ArtifactCard: View {
 
 /// An artifact's links for other devices: which network each is for, and 「复制链接」. The browser on
 /// this Mac needs none of them: 「打开」 is for it.
-// @project-doc docs/domains/20261209-artifacts.md#other_devices
 struct LinksForDevices: View {
     let store: AppStore
     let links: ArtifactLinks

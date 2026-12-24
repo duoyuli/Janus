@@ -95,8 +95,7 @@ pub fn clean_path(path: &str) -> Option<String> {
 /// absolute one must be inside it; no part may be `..` or hidden, and with links resolved the file
 /// must still be inside `workdir`, not hidden, a plain file and at most `MAX_FILE_BYTES`, which is
 /// checked before it is read. The file is opened by its resolved path: a part swapped for a link in
-/// between is the agent's own doing, and the agent can read the file itself
-/// (`docs/decisions/20261217-artifact_files_from_workdir.md`).
+/// between is the agent's own doing, and the agent can read the file itself.
 // @project-doc docs/operations/20261206-security_network.md#artifacts
 pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec<u8>, String> {
     let given = Path::new(from.trim());

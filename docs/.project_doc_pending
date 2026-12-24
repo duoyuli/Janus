@@ -15,8 +15,6 @@ docs/decisions/20261205-local_token.md
 docs/decisions/20261206-steward_apple_apps.md
 docs/decisions/20261206-steward_connectors.md
 docs/decisions/20261208-steward_conversation_context.md
-docs/decisions/20261209-artifact_page_comments.md
-docs/decisions/20261209-artifacts_in_browser.md
 docs/decisions/20261214-about_you.md
 docs/decisions/20261216-steward_hub.md
 docs/decisions/20261219-local_runner_only.md
@@ -31,7 +29,6 @@ docs/domains/20261206-steward_sources.md
 docs/domains/20261206-steward_storage.md
 docs/domains/20261206-steward_wechat.md
 docs/domains/20261206-steward_wiki.md
-docs/domains/20261209-artifacts.md
 docs/domains/20261213-glossary.md
 docs/index.md
 docs/operations/20261031-deployment.md

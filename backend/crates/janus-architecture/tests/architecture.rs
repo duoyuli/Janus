@@ -1067,8 +1067,7 @@ fn testkit_is_used_only_by_tests() {
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
 /// listens in `start.rs`, on its address, and for other devices, with the Artifact pages alone, in
-/// `other_devices.rs` (docs/decisions/20261223-artifacts_on_other_devices.md); a listener anywhere
-/// else comes with an ADR and is added here.
+/// `other_devices.rs`; a listener anywhere else comes with an ADR and is added here.
 #[test]
 fn only_the_start_listens_on_the_network() {
     let mut found = Vec::new();

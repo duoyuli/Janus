@@ -1,5 +1,5 @@
-// A published page in the frame Janus serves around it (docs/domains/20261209-artifacts.md#page_frame),
-// opened at the address the Mac app opens in the browser. The person comments on an element and on
+// A published page in the frame Janus serves around it, opened at the address the Mac app opens in
+// the browser. The person comments on an element and on
 // some words, fills in the page's form, writes a comment on the whole page, and sends it all; the agent
 // gets one message saying where each comment is. What the page keeps with janus.save is there after
 // a reload, and so are the comments not yet sent.

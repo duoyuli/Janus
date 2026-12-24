@@ -97,7 +97,6 @@ pub(super) async fn link(State(app): State<Arc<App>>, UrlPath((id, artifact)): U
 /// The versions of `artifact` as the frame of version `here` lists them, newest first: each with
 /// its address and what tells it from the others, and what the frame says while `here` is not the
 /// newest.
-// @project-doc docs/domains/20261209-artifacts.md#versions
 fn listed(app: &App, row: &RecordRow, all: &[Version], here: u32) -> Result<Value, ApiError> {
     let lang = Lang::of_snapshot(&row.snapshot);
     let clock = app.k.clock();
@@ -131,7 +130,6 @@ pub(super) async fn versions(
 }
 
 /// The links that open this version on other devices, for its frame on this Mac to list.
-// @project-doc docs/domains/20261209-artifacts.md#other_devices
 pub(super) async fn devices(
     State(app): State<Arc<App>>,
     UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,

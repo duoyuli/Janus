@@ -6,7 +6,6 @@
 // brought up to date when the person comes back to the tab. On this Mac it also lists the links that
 // open the page on other devices, where there is nothing to comment with (`mayComment`). The words
 // come from the server, in the run's language (`#janus-page`).
-// @project-doc docs/domains/20261209-artifacts.md#page_frame
 (() => {
   const data = JSON.parse(document.getElementById("janus-page").textContent);
   const T = data.text;

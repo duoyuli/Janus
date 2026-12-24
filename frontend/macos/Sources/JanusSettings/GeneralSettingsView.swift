@@ -71,7 +71,6 @@ struct LaunchAtLoginRow: View {
 /// 在别的设备上看 Artifact: whether the Artifact pages open on other devices, on until turned off. What
 /// it says is the server's: what it does, or why no device gets through (its port taken), read again
 /// whenever Janus comes to the front.
-// @project-doc docs/domains/20261209-artifacts.md#other_devices
 struct OtherDevicesRow: View {
     let store: AppStore
 

@@ -60,7 +60,6 @@ pub(super) async fn choose(State(app): State<Arc<App>>, lang: Wording, Body(c): 
 
 /// The links that open the frame at `path` on other devices, each named by its network, and what
 /// they give or why there are none.
-// @project-doc docs/domains/20261209-artifacts.md#other_devices
 pub(super) async fn links(app: &Arc<App>, path: &str, l: Lang) -> Value {
     follow(app).await;
     let reach = app.other_devices.reach(l).await;

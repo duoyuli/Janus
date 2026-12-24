@@ -25,7 +25,6 @@ package struct ArtifactLinks: Equatable {
     }
 }
 
-// @project-doc docs/domains/20261209-artifacts.md#other_devices
 extension AppStore {
     /// Read whether other devices may open the Artifact pages, and what Settings › 通用 says of it.
     /// Read again whenever it is looked at: the server then also tries a port once taken again.

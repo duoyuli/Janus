@@ -1,6 +1,6 @@
 # ADR：去掉手机访问，Janus 只给这台 Mac 用
 
-- 状态：部分被取代（superseded），记录于 2026-12-22。第 2 条的「只有一个监听」和第 4 条里 `/artifact/` 只对回环地址放行，已被 [ADR：Artifact 页面能从别的设备打开](20261223-artifacts_on_other_devices.md) 取代；其余仍然有效，配对和网页客户端没有恢复。用户在同一天确认整个功能删除，不留开关，也不隐藏入口。整篇取代下面四份 ADR：
+- 状态：部分被取代（superseded），记录于 2026-12-22。第 2 条的「只有一个监听」和第 4 条里 `/artifact/` 只对回环地址放行，已被 [ADR：Artifact 页面能从别的设备打开](20261223-artifacts.md#other_devices) 取代；其余仍然有效，配对和网页客户端没有恢复。用户在同一天确认整个功能删除，不留开关，也不隐藏入口。整篇取代下面四份 ADR：
   - [ADR：Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供](20261126-web_client.md)；
   - [ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)；
   - [ADR：MCP 的值和 Agent 的环境变量也给配对的设备](20261126-credentials_to_paired_devices.md)；

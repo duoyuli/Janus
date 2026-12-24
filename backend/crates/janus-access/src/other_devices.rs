@@ -33,6 +33,7 @@ const MOST_CONNECTIONS: usize = 64;
 const IDLE: Duration = Duration::from_secs(30);
 
 /// Where a request came in: which of the two listeners says it, not anything in the request.
+// @project-doc docs/domains/20261209-artifacts.md#other_devices
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameFrom {
     /// Janus's own listener, which answers this Mac alone.
