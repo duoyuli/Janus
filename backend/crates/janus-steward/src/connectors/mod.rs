@@ -38,6 +38,7 @@ use std::time::Duration;
 mod apple;
 pub(crate) mod collect;
 mod flow;
+mod github;
 pub(crate) mod lookup;
 mod mail;
 mod oauth;

@@ -47,7 +47,7 @@ GitHub、Notion 和用户自己加的是远程 MCP 服务器，Gmail 走 IMAP（
 同一分钟到期的账号一起交给一个 Agent（[`collect.rs`](../../backend/crates/janus-steward/src/connectors/collect.rs)）。用户用一段话写「想收什么」，查什么、收哪些由它对照着判断。
 
 - 它只有三个工具：调用账号的只读工具、收下一条、跳过一条。碰不到 Wiki、跟进和项目。
-- **不能编造条目。** 编号要是这一轮工具返回里一个完整的值，链接要原样、完整地出现在返回里，对不上的链接不存（[`proof.rs`](../../backend/crates/janus-steward/src/connectors/proof.rs)）；正文由 Janus 从返回里取。标题、摘要和时间是 Agent 写的。
+- **不能编造条目。** 编号要是这一轮工具返回里一个完整的值，链接要原样、完整地出现在返回里，对不上的不存（[`proof.rs`](../../backend/crates/janus-steward/src/connectors/proof.rs)）；GitHub 的通知只给接口地址，由 Janus 换成网页地址，换不出就不存（[`github.rs`](../../backend/crates/janus-steward/src/connectors/github.rs)）；正文由 Janus 从返回里取。标题、摘要和时间是 Agent 写的。
 - **跳过的要写原因**，在卡片上留 7 天，用户点「以后收这类」就补进「想收什么」。
 - 连接时的预览真的跑一遍，会调用模型，什么都不存。
 - 间隔从上一次收集算，记在操作记录里，重启不会全部重收；错过和没收成的只[补一次](20261222-on_its_own.md#made_up_once)。

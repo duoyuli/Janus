@@ -6,8 +6,9 @@
 //! - `use_source_tool`: an account's read-only tools, the ones the person turned on and the
 //!   server marks read-only now; Gmail's are Janus's own (`mail`).
 //! - `keep_item`: keep something it read as an item. Its key or link must be in what a tool
-//!   answered this run, whole (`proof`), and its link is kept only so; the text kept is the
-//!   fullest of what those answers say of it, its title and summary are the agent's.
+//!   answered this run, whole (`proof`), and its link is kept only so, GitHub's API address as
+//!   the page it stands for (`github`); the text kept is the fullest of what those answers say
+//!   of it, its title and summary are the agent's.
 //! - `skip_item`: leave something and say why; the card shows it for a week, and the person can
 //!   ask for that kind from then on, which adds a sentence to what they want.
 //!
@@ -15,7 +16,7 @@
 //! connecting runs it once and keeps nothing.
 
 use super::proof::{Needle, is_address};
-use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};
+use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, github, mail};
 use crate::agent::prompts;
 use crate::agent::tools::tool;
 use crate::agent::work::{Task, Wake};
@@ -123,8 +124,8 @@ impl Collecting {
                 CollectTool::KeepItem,
                 tr!(
                     l,
-                    "收一条：key 是工具返回里它的 id，照抄完整的值。link 是工具返回里它的网页地址，照抄，不要自己拼；返回里没有就不给。两个至少给一个。summary 一两句：它说了什么、和用户有什么关系、要不要他做什么。原文由 Janus 从工具返回里取，不用抄。time 是它发生或更新的时间（ISO 8601）。",
-                    "Keep one thing: `key` is its id in what a tool returned, the whole value as it was. `link` is its web address in what a tool returned, as it was: don't put one together, and leave it out when none was returned. Give at least one of them. `summary` in a sentence or two: what it says, how it concerns the person, whether they must do something. Janus takes the original from what the tool returned; don't copy it. `time` is when it happened or changed (ISO 8601)."
+                    "收一条：key 是工具返回里它的 id，照抄完整的值。link 是工具返回里它的网页地址，照抄，不要自己拼；返回里只有 GitHub 的接口地址（https://api.github.com/…）就照抄它，Janus 换成网页地址；都没有就不给。两个至少给一个。summary 一两句：它说了什么、和用户有什么关系、要不要他做什么。原文由 Janus 从工具返回里取，不用抄。time 是它发生或更新的时间（ISO 8601）。",
+                    "Keep one thing: `key` is its id in what a tool returned, the whole value as it was. `link` is its web address in what a tool returned, as it was: don't put one together. When it returned only GitHub's API address (https://api.github.com/…), copy that and Janus turns it into the page's; leave it out when neither was returned. Give at least one of them. `summary` in a sentence or two: what it says, how it concerns the person, whether they must do something. Janus takes the original from what the tool returned; don't copy it. `time` is when it happened or changed (ISO 8601)."
                 ),
                 json!({
                     "source": { "type": "string" },
@@ -348,9 +349,16 @@ impl Steward {
                 }
                 // Only what a tool answered this run, by its key or else its link: the fullest
                 // of what the answers that hold it say of it (the newest of equals).
-                let linked = is_address(link) && r.answers.iter().any(|a| Needle::Link(link).is_in_answer(a));
+                let answered = |a: &str| is_address(a) && r.answers.iter().any(|x| Needle::Link(a).is_in_answer(x));
+                // The address a tool returned: as given, or GitHub's API address of the page given.
+                let returned = Some(link.to_string())
+                    .filter(|a| answered(a))
+                    .or_else(|| github::api_of(link).filter(|a| answered(a)));
+                // What the person opens; an API address with no certain page is not it.
+                let page =
+                    returned.clone().and_then(|a| if github::is_api(&a) { github::page_of(&a) } else { Some(a) });
                 let by_key = Some(key).filter(|k| k.chars().count() >= NEEDLE_MIN).map(|k| (k, Needle::key(k)));
-                let by_link = linked.then_some((link, Needle::Link(link)));
+                let by_link = returned.as_deref().map(|a| (a, Needle::Link(a)));
                 let found = [by_key, by_link].into_iter().flatten().find_map(|(n, needle)| {
                     let said = r.answers.iter().filter_map(|a| needle.excerpt(a));
                     said.max_by_key(|e| e.chars().count()).map(|e| (n, e))
@@ -373,13 +381,19 @@ impl Steward {
                     body,
                     summary: janus_base::text::clip(summary, 600),
                     at: time_of(&args["time"]).unwrap_or_else(now_ms),
-                    link: if linked { link.to_string() } else { String::new() },
+                    link: page.clone().unwrap_or_default(),
                     place: crate::store::Place::Whole,
                 };
                 r.kept.retain(|k| k.key != item.key);
                 r.kept.push(item);
-                Ok(if linked || link.is_empty() {
+                Ok(if page.is_some() || link.is_empty() {
                     tr!(l, "收了。", "Kept.")
+                } else if returned.is_some() {
+                    tr!(
+                        l,
+                        "收了，但没有存链接：这个 GitHub 接口地址换不出网页地址，不要自己拼。要带链接，先用工具读到它的网页地址，再用同一个 key 收一次。",
+                        "Kept, without its link: this GitHub API address has no certain web address; don't put one together yourself. To give it a link, read its web address with a tool first, then keep it again by the same key."
+                    )
                 } else {
                     tr!(
                         l,
@@ -602,10 +616,9 @@ mod tests {
         }
         let and = r#"{"id":"n-9001234","url":"https://x.example/a?b=1\u0026c=2","cut":"#;
         assert_eq!(link(and, "https://x.example/a?b=1&c=2").await, "https://x.example/a?b=1&c=2");
-        // Made up, rewritten from the API's address, the start of a longer one, one cut off, and
-        // what no browser opens.
+        // Made up, the start of a longer one, one cut off, and what no browser opens.
         let api = r#"{"id":"n-9001234","url":"https://api.github.com/repos/acme/shop/pulls/482"}"#;
-        assert_eq!(link(api, "https://github.com/acme/shop/pull/482").await, "");
+        assert_eq!(link(api, "https://github.com/acme/shop/pull/48").await, "");
         assert_eq!(link(api, "https://api.github.com/repos/acme/shop/pulls/48").await, "");
         assert_eq!(link(api, "https://api.github.com/repos/acme/shop").await, "");
         assert_eq!(link(and, "https://x.example/a?b=1").await, "");
@@ -618,8 +631,52 @@ mod tests {
         let (said, kept) = keep(&app, &[api], json!({ "key": "n-9001234" })).await;
         assert_eq!((said.unwrap().as_str(), kept.len()), ("收了。", 1));
         // Nor does a made-up link stand for a key.
-        let (said, kept) = keep(&app, &[api], json!({ "link": "https://github.com/acme/shop/pull/482" })).await;
+        let (said, kept) = keep(&app, &[api], json!({ "link": "https://github.com/acme/shop/pull/483" })).await;
         assert!(said.is_err() && kept.is_empty(), "nothing to know it by");
+    }
+
+    /// GitHub's API address a tool returned is kept as the page a browser opens, given as it was
+    /// or as that page; one GitHub's pages have no fixed address for is not kept, nor is a page of
+    /// an address no tool returned.
+    #[tokio::test]
+    async fn a_github_api_address_is_kept_as_its_page() {
+        let app = crate::testkit::steward(&janus_base::testkit::scratch::dir("steward-keep-github"));
+        let api = "https://api.github.com/repos/acme/shop";
+        let page = "https://github.com/acme/shop";
+        let answer =
+            |rest: &str| json!([{ "id": "n-9001234", "subject": { "url": format!("{api}/{rest}") } }]).to_string();
+        for (rest, on_page) in [
+            ("pulls/482", "pull/482"),
+            ("issues/17", "issues/17"),
+            ("commits/0f3b2c1d", "commit/0f3b2c1d"),
+            ("releases/tags/v2.3", "releases/tag/v2.3"),
+        ] {
+            let (from, to) = (format!("{api}/{rest}"), format!("{page}/{on_page}"));
+            let mut keys = vec![];
+            for given in [&from, &to] {
+                let (said, kept) = keep(&app, &[&answer(rest)], json!({ "key": "n-9001234", "link": given })).await;
+                assert_eq!((said.unwrap().as_str(), &kept[0].link), ("收了。", &to), "{given}");
+                let (_, kept) = keep(&app, &[&answer(rest)], json!({ "link": given })).await;
+                assert_eq!(kept[0].link, to, "known by its address alone");
+                keys.push(kept[0].key.clone());
+            }
+            assert_eq!(keys, [from.clone(), from], "one item, whichever way it was given");
+        }
+        // A release by its number says nothing of the tag its page is under; a comment, nothing
+        // of what it is on.
+        for rest in ["releases/9912", "issues/comments/77", "pulls/482/files", "pulls/latest"] {
+            let from = format!("{api}/{rest}");
+            let (said, kept) = keep(&app, &[&answer(rest)], json!({ "key": "n-9001234", "link": from })).await;
+            assert!(said.unwrap().contains("换不出网页地址") && kept[0].link.is_empty(), "{rest}");
+            let there = format!("{page}/{rest}");
+            let (said, kept) = keep(&app, &[&answer(rest)], json!({ "key": "n-9001234", "link": there })).await;
+            assert!(said.unwrap().contains("没有存链接") && kept[0].link.is_empty(), "{there}");
+        }
+        // Another repository's, another number's, the page of a longer address.
+        for given in ["https://github.com/acme/other/pull/482", "https://github.com/acme/shop/pull/48"] {
+            let (_, kept) = keep(&app, &[&answer("pulls/482")], json!({ "key": "n-9001234", "link": given })).await;
+            assert_eq!(kept[0].link, "", "{given}");
+        }
     }
 
     /// A key is a whole value a tool returned, or in text a whole id: a word that happens to be in

@@ -181,7 +181,8 @@ def run(ctx, c, base, log):
     c(card["today"]["line"] == "今天收进 2 条" and len(card["today"]["skipped"]) == 3 and all(r["reason"] for r in card["today"]["skipped"]),
       f"卡片写今天收进的条数，跳过的 3 条各写着原因（{card['today']['line']}）")
     c([r["title"] for r in card["recent"]] == ["Fix race in session pool", "Add the Gmail connector"]
-      and card["recent"][0]["link"] == "", "收进来的条目：工具只给了接口的地址，收集的 Agent 自己拼的网页链接不存")
+      and [r["link"] for r in card["recent"]] == ["https://github.com/acme/shop/pull/482", "https://github.com/acme/shop/pull/490"],
+      "收进来的条目：工具只给了接口的地址，链接换成了打得开的网页地址")
     shot(ctx, c, "steward-connector-card", "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）", "steward-source-open " + gh["id"], "steward-skipped " + gh["id"])
     # How often it is collected, picked on the card: Gmail's and GitHub's 5 minutes until changed,
     # the card's line and the accounts' heading saying so.

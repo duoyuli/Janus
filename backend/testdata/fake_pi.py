@@ -263,11 +263,10 @@ def collect(system):
         if "list_notifications" in tools:
             for x in use(tag, "list_notifications") or []:
                 title, url = x["subject"]["title"], x["subject"].get("url") or ""
-                link = url.replace("https://api.github.com/repos/", "https://github.com/").replace("/pulls/", "/pull/")
                 why_not = {"subscribed": "只是关注的仓库发版", "ci_activity": "CI 通过了，没什么要做的"}.get(x["reason"])
                 if title.startswith("Bump "):
                     why_not = "机器人升级依赖"
-                judge(title, why_not, key=x["id"], summary=f"{x['reason']}：{title}", link=link, time=x["updated_at"])
+                judge(title, why_not, key=x["id"], summary=f"{x['reason']}：{title}", link=url, time=x["updated_at"])
         if "notion-list-recent-pages" in tools:
             for p in (use(tag, "notion-list-recent-pages") or {}).get("pages", []):
                 page = use(tag, "notion-fetch", {"id": p["id"]}) or {}
