@@ -274,7 +274,7 @@ just install
 ## 备份与迁移到另一台机器
 
 - 备份：先 `just stop`，再复制 `~/.janus/data`；要连正在进行的任务一起保留，也复制 `work/`。`cache/`、`tmp/` 和 `logs/` 不用备份。
-- 迁移：在新机器上安装 Janus，把备份放回 `~/.janus` 的同一位置，执行 `just start`。数据库中记录的路径是绝对路径，用户名或 `JANUS_HOME` 不同时，旧 Run 的输出链接会失效，Run 记录本身不受影响。
+- 迁移：在新机器上安装 Janus，把备份放回 `~/.janus` 的同一位置，执行 `just start`。数据库中记录的路径是绝对路径，用户名或 `JANUS_HOME` 不同时，旧 Run 的输出链接会失效，Run 记录本身不受影响。用 Claude 账号和 Google 账号登录的 Agent 在新机器上要重新登录：它们的凭据在旧机器的钥匙串里，不在 `~/.janus`。
 
 <a id="uninstall"></a>
 ## 卸载
@@ -283,4 +283,4 @@ just install
 just uninstall
 ```
 
-`just uninstall` 停止服务，删除 launchd 配置、`~/.janus/bin/janus` 和 `~/.janus/bin/janus-code-mode`，保留其余数据。要彻底删除，再手动删除 `~/.janus`。
+`just uninstall` 停止服务，删除 launchd 配置、`~/.janus/bin/janus` 和 `~/.janus/bin/janus-code-mode`，保留其余数据。要彻底删除，再手动删除 `~/.janus`；用 Claude 账号登录过的 Agent 先在 Janus 里删除，它们的凭据在登录钥匙串里，只有删除 Agent 时才会一起去掉。
