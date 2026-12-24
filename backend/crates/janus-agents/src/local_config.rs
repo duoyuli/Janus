@@ -22,19 +22,74 @@ pub(crate) fn rewrite(home: &Path, name: &str, f: &dyn Fn(&str) -> Result<String
     Ok(())
 }
 
-/// A JSON settings file with only the `keep` keys; `what` names it in the error.
-pub(crate) fn keep_json(text: &str, keep: &[&str], what: &str) -> Result<Value> {
-    let mut v: Value = serde_json::from_str(text).with_context(|| format!("{what} 不是有效的 JSON"))?;
-    if let Some(m) = v.as_object_mut() {
-        m.retain(|k, _| keep.contains(&k.as_str()));
+/// Settings file `name` of an agent's `home`, JSON or TOML, with only the keys that `keep`.
+fn keep_keys(home: &Path, name: &str, keep: &dyn Fn(&str) -> bool) -> Result<()> {
+    rewrite(home, name, &|text| {
+        if name.ends_with(".toml") {
+            let mut t: toml::Table = text.parse().with_context(|| format!("{name} 不是有效的 TOML"))?;
+            t.retain(|k, _| keep(k));
+            Ok(toml::to_string(&t)?)
+        } else {
+            let mut v: Value = serde_json::from_str(text).with_context(|| format!("{name} 不是有效的 JSON"))?;
+            if let Some(m) = v.as_object_mut() {
+                m.retain(|k, _| keep(k));
+            }
+            Ok(serde_json::to_string_pretty(&v)?)
+        }
+    })
+}
+
+/// Files as they were, to put back when what changes them fails.
+pub(crate) struct Before(Vec<(PathBuf, Option<Vec<u8>>)>);
+
+impl Before {
+    pub(crate) fn of(files: impl IntoIterator<Item = PathBuf>) -> Result<Before> {
+        let read = |file: PathBuf| match std::fs::read(&file) {
+            Ok(body) => Ok((file, Some(body))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((file, None)),
+            Err(e) => Err(e).with_context(|| format!("读取 {} 失败", file.display())),
+        };
+        Ok(Before(files.into_iter().map(read).collect::<Result<_>>()?))
     }
-    Ok(v)
+
+    pub(crate) fn put_back(self) -> Result<()> {
+        for (file, body) in self.0 {
+            match body {
+                Some(body) => janus_base::util::write_whole(&file, &body)?,
+                None => janus_base::layout::remove(&file),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The files `forget_import` changes in an agent's `home`.
+pub(crate) fn import_files(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
+    let copied = &kind.profile().copied;
+    copied.settings.iter().map(|(f, _)| f).chain(copied.files).map(|f| home.join(f)).collect()
+}
+
+/// Take a copied setup (`Profile::copied`) out of an agent's `home`: it signs in another way now. The
+/// sign-in the setup may have brought is not among it (`Agents::forget_login`).
+// @project-doc docs/domains/20261031-agents_and_employees.md#account_login
+pub(crate) fn forget_import(kind: AgentKind, home: &Path) -> Result<()> {
+    let copied = &kind.profile().copied;
+    for (file, keys) in copied.settings {
+        keep_keys(home, file, &|k| !keys.contains(&k))?;
+    }
+    for file in copied.files.iter().map(|f| home.join(f)).filter(|f| f.exists()) {
+        std::fs::remove_file(&file).with_context(|| format!("删除 {} 失败", file.display()))?;
+    }
+    Ok(())
 }
 
 /// Bring an agent home in line with the rules above, on import: files that are not
 /// configuration-for-a-model are removed.
 // @project-doc docs/operations/20261031-security.md#local_config_import
 fn sanitize_home(kind: AgentKind, home: &Path, person: &Path) -> Result<()> {
+    for (file, keys) in kind.profile().copied.settings {
+        keep_keys(home, file, &|k| keys.contains(&k))?;
+    }
     kind.driver().tidy_import(home, person)?;
     for global in ["AGENTS.md", "CLAUDE.md"] {
         let _ = std::fs::remove_file(home.join(global));
@@ -109,7 +164,7 @@ pub(crate) fn import_local(kind: AgentKind, src: &Path, home: &Path, person: &Pa
         .filter_map(|k| shell.get(&k).filter(|v| !v.is_empty()).map(|v| (k, json!(v))))
         .collect();
     let files: Vec<String> = plan.into_iter().map(|(f, _)| f).collect();
-    let before: Vec<Option<Vec<u8>>> = files.iter().map(|f| std::fs::read(home.join(f)).ok()).collect();
+    let before = Before::of(files.iter().map(|f| home.join(f)))?;
     let copy = || -> Result<()> {
         for file in &files {
             let body = match kind.driver().import_file(src, file)? {
@@ -121,12 +176,7 @@ pub(crate) fn import_local(kind: AgentKind, src: &Path, home: &Path, person: &Pa
         sanitize_home(kind, home, person)
     };
     if let Err(err) = copy() {
-        for (file, body) in files.iter().zip(before) {
-            match body {
-                Some(body) => janus_base::util::write_whole(&home.join(file), &body)?,
-                None => janus_base::layout::remove(&home.join(file)),
-            }
-        }
+        before.put_back()?;
         return Err(err);
     }
     Ok((files, env))

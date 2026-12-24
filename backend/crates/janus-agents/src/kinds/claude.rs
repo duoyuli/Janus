@@ -1,12 +1,12 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
 use super::{
-    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, Kept,
-    NativeWait, Profile, RecordLayout, RecordLine, Records,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, HttpMcp,
+    InstructionChannel, Kept, NativeWait, Profile, RecordLayout, RecordLine, Records,
 };
 use crate::agent_records::{UsageRecords, counts, find};
 use crate::catalog::{Auth, Field, FieldKey, FieldType, Kind};
-use crate::local_config::{keep_json, rewrite};
+use crate::local_config::rewrite;
 use crate::runtimes::{RuntimeDef, Source};
 use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
@@ -103,17 +103,10 @@ pub(super) static PROFILE: Profile = Profile {
             files: [".credentials.json", ".claude.json"].map(|f| config.join(f)).to_vec(),
             keychain: keychain_items(config),
         },
-        account_only: |config| {
-            rewrite(config, "settings.json", &|t| {
-                let mut v: Value = serde_json::from_str(t).context("settings.json 不是有效的 JSON")?;
-                if let Some(settings) = v.as_object_mut() {
-                    settings.retain(|k, _| !SETTINGS_KEPT.contains(&k.as_str()));
-                }
-                Ok(serde_json::to_string_pretty(&v)?)
-            })
-        },
         pages: &[],
     }),
+    // The model and the variables that reach it.
+    copied: Copied { settings: &[("settings.json", &["env", "model"])], files: &[] },
     api_check: ApiCheck::Env,
     default_mode: "bypassPermissions",
     mode_settings: &[],
@@ -225,10 +218,10 @@ impl Driver for Claude {
             _ => Ok(None),
         }
     }
-    /// `settings.json` keeps the model and the variables that reach it.
+    /// The `env` of `settings.json` keeps the variables that reach the model.
     fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
         rewrite(home, "settings.json", &|t| {
-            let mut v = keep_json(t, SETTINGS_KEPT, "settings.json")?;
+            let mut v: Value = serde_json::from_str(t)?;
             if let Some(env) = v.get_mut("env").and_then(|e| e.as_object_mut()) {
                 env.retain(|k, _| env_kept(k));
             }
@@ -283,9 +276,6 @@ fn account_file(src: &Path) -> std::path::PathBuf {
         .filter(|p| p.is_file() && src.ends_with(".claude"))
         .unwrap_or_else(|| src.join(".claude.json"))
 }
-
-/// What an import keeps of `settings.json`: the model and the variables that reach it.
-const SETTINGS_KEPT: &[&str] = &["env", "model"];
 
 /// `settings.json` env entries that configure the model endpoint; anything else is the person's
 /// preference.

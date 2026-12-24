@@ -6,9 +6,8 @@
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
 //! in `session/new` as for any agent.
 
-use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Launch, Profile};
+use super::{ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Profile};
 use crate::catalog::{Auth, Kind};
-use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{RuntimeDef, Source};
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
@@ -68,6 +67,7 @@ pub(super) static PROFILE: Profile = Profile {
     api_key_var: None,
     env_holds_secrets: true,
     account_login: None,
+    copied: Copied { settings: &[(CONFIG_FILES[0], OPENCODE_KEEP), (CONFIG_FILES[1], OPENCODE_KEEP)], files: &[] },
     api_check: ApiCheck::Env,
     default_mode: "build",
     mode_settings: &[],
@@ -162,11 +162,7 @@ impl Driver for Opencode {
     fn import_file(&self, src: &Path, file: &str) -> Result<Option<Vec<u8>>> {
         Ok(Some(plain_json(&std::fs::read_to_string(src.join(file))?).into_bytes()))
     }
-    /// Its configs keep how to reach a model (`OPENCODE_KEEP`).
-    fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
-        for file in CONFIG_FILES {
-            rewrite(home, file, &|t| Ok(serde_json::to_string_pretty(&keep_json(t, OPENCODE_KEEP, file)?)?))?;
-        }
+    fn tidy_import(&self, _home: &Path, _person: &Path) -> Result<()> {
         Ok(())
     }
     /// The keys its built-in providers read, and those its config names (`{env:…}`, a provider's

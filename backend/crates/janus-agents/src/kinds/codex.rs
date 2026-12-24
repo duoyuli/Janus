@@ -1,7 +1,7 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
 use super::{
-    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, GoalReport, HttpMcp,
     InstructionChannel, Kept, NativeWait, Profile, RecordLayout, RecordLine, Records, Retrying,
 };
 use crate::agent_records::{UsageRecords, counts, find, of_session};
@@ -61,10 +61,9 @@ pub(super) static PROFILE: Profile = Profile {
         account: Account::Own(|config| config.join("auth.json").exists()),
         // It stays when the agent signs in another way, for when it comes back to ChatGPT.
         keeps: |_| Kept::default(),
-        // A copied model provider stays, as it always has.
-        account_only: |_| Ok(()),
         pages: &["https://auth.openai.com/oauth/authorize?"],
     }),
+    copied: Copied { settings: &[("config.toml", CODEX_KEEP)], files: &[CATALOG] },
     api_check: ApiCheck::Key,
     // Full access.
     default_mode: "agent-full-access",
@@ -213,9 +212,9 @@ impl Driver for Codex {
     fn import_file(&self, _src: &Path, _file: &str) -> Result<Option<Vec<u8>>> {
         Ok(None)
     }
-    /// `config.toml` keeps only how to reach a model (`CODEX_KEEP`).
+    /// The model catalog `config.toml` names comes along.
     fn tidy_import(&self, home: &Path, person: &Path) -> Result<()> {
-        rewrite(home, "config.toml", &|t| sanitize_codex(t, home, person))
+        rewrite(home, "config.toml", &|t| bring_catalog(t, home, person))
     }
     /// The standard ones, and any a model provider in its config names as its `env_key`.
     fn credential_vars(&self, src: &Path) -> Vec<String> {
@@ -261,15 +260,16 @@ const CODEX_KEEP: &[&str] = &[
     "service_tier",
 ];
 
-/// Keep only the allowed keys; a referenced model catalog (`~` is the `person`'s home) is copied
-/// into `home` and re-pointed there.
-fn sanitize_codex(text: &str, home: &Path, person: &Path) -> Result<String> {
+/// The name an imported model catalog has in the agent's config directory.
+const CATALOG: &str = "model-catalog.json";
+
+/// A referenced model catalog (`~` is the `person`'s home) is copied into `home` and re-pointed there.
+fn bring_catalog(text: &str, home: &Path, person: &Path) -> Result<String> {
     let mut t: toml::Table = text.parse().context("config.toml 不是有效的 TOML")?;
-    t.retain(|k, _| CODEX_KEEP.contains(&k));
     if let Some(path) = t.get("model_catalog_json").and_then(|v| v.as_str()).map(|p| expand_home(p, person)) {
         if path.starts_with(home) {
         } else if path.is_file() {
-            let local = home.join("model-catalog.json");
+            let local = home.join(CATALOG);
             janus_base::util::write_whole(&local, &std::fs::read(&path)?)?;
             t.insert("model_catalog_json".into(), toml::Value::String(local.to_string_lossy().to_string()));
         } else {

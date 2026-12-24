@@ -3,10 +3,9 @@
 //! (docs/decisions/20261211-opencode_and_antigravity.md).
 
 use super::{
-    Account, AccountLogin, ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Profile,
+    Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Profile,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
-use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{Release, RuntimeDef, Source};
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
@@ -41,6 +40,9 @@ const RUNTIME: RuntimeDef = RuntimeDef {
 
 /// Where `agy` keeps its settings and sessions under its data folder (`--gemini-dir`).
 const CLI_DIR: &str = "antigravity-cli";
+
+/// Its settings, there.
+const SETTINGS: &str = "antigravity-cli/settings.json";
 
 pub(super) static PROFILE: Profile = Profile {
     catalog: Kind {
@@ -96,10 +98,9 @@ pub(super) static PROFILE: Profile = Profile {
         account: Account::Shared { marker: SIGNED_IN, with: &[AuthMethod::Import] },
         // It is not the agent's to take away.
         keeps: |_| Kept::default(),
-        // A copied setup is this same account and the model it starts with.
-        account_only: |_| Ok(()),
         pages: &["https://accounts.google.com/o/oauth2/"],
     }),
+    copied: Copied { settings: &[(SETTINGS, AGY_KEEP)], files: &[] },
     api_check: ApiCheck::Key,
     default_mode: "skip-permissions",
     mode_settings: &[],
@@ -186,16 +187,13 @@ impl Driver for Antigravity {
     }
     /// Its default model; the sign-in is the keychain's, nothing to copy.
     fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {
-        let file = format!("{CLI_DIR}/settings.json");
-        if src.join(&file).is_file() { vec![(file, "默认模型".into())] } else { vec![] }
+        if src.join(SETTINGS).is_file() { vec![(SETTINGS.into(), "默认模型".into())] } else { vec![] }
     }
     fn import_file(&self, _src: &Path, _file: &str) -> Result<Option<Vec<u8>>> {
         Ok(None)
     }
-    /// `settings.json` keeps which model it starts with (`AGY_KEEP`).
-    fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
-        let file = format!("{CLI_DIR}/settings.json");
-        rewrite(home, &file, &|t| Ok(serde_json::to_string_pretty(&keep_json(t, AGY_KEEP, "settings.json")?)?))
+    fn tidy_import(&self, _home: &Path, _person: &Path) -> Result<()> {
+        Ok(())
     }
     /// None: it signs in with the keychain's Google account.
     fn credential_vars(&self, _src: &Path) -> Vec<String> {
@@ -232,7 +230,7 @@ fn share_sign_in(home: &Path, signed_in: bool) -> Result<()> {
 /// With a Google account in the keychain, `agy` takes the key only when its settings name
 /// Gemini's API as the model provider.
 fn name_provider(agent: &Agent, config: &Path) -> Result<()> {
-    let file = config.join(CLI_DIR).join("settings.json");
+    let file = config.join(SETTINGS);
     let mut settings: Value = std::fs::read_to_string(&file)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())

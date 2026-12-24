@@ -27,7 +27,10 @@ use crate::catalog::{FieldKey, FieldType};
 use crate::environment::write_secrets;
 use crate::environment::{private_env_value, protect_claude_env, read_secrets};
 use crate::kinds::{Account, AgentKind};
+use crate::local_config::Before;
 use crate::local_config::Imported;
+use crate::local_config::forget_import;
+use crate::local_config::import_files;
 use crate::local_config::import_local;
 use crate::local_config::local_source;
 use crate::session_options::mark_defaults;
@@ -776,34 +779,55 @@ impl Agents {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
         }
-        if let Some(login) = config.account_login().filter(|_| left.is_some()) {
-            (login.account_only)(&home)?;
-        }
-        let mut copied = vec![];
-        if let Some((files, env)) = self.prepare_home(&config, &home)? {
-            config.imported_env = Some(env.keys().cloned().collect());
-            secrets["importedEnv"] = Value::Object(env);
-            copied = files;
-        }
-        // Nothing refuses the save from here on: only now may the way it signed in before go.
+        let before = Before::of(import_files(kind, &home).into_iter().chain([secrets_file.clone()]))?;
+        let mut save = || -> Result<Vec<String>> {
+            // A copied setup goes: an endpoint, key or model of it would be used in place of the new way. Not
+            // where that is the account the setup uses too.
+            let same_account = matches!(
+                config.account_login(),
+                Some(kinds::AccountLogin { account: Account::Shared { with, .. }, .. }) if with.contains(&AuthMethod::Import)
+            );
+            if left.is_some_and(|p| p.auth == AuthMethod::Import) && !same_account {
+                forget_import(kind, &home)?;
+            }
+            let mut copied = vec![];
+            if let Some((files, env)) = self.prepare_home(&config, &home)? {
+                config.imported_env = Some(env.keys().cloned().collect());
+                secrets["importedEnv"] = Value::Object(env);
+                copied = files;
+            }
+            write_secrets(&secrets_file, &secrets)?;
+            // It may sign in as someone else now; its check, which comes next, reports anew.
+            self.forget_quota(&id)?;
+            self.put_agent(&config)?;
+            Ok(copied)
+        };
+        let copied = match save() {
+            Ok(copied) => copied,
+            Err(err) => {
+                before.put_back()?;
+                return Err(err);
+            }
+        };
+        // It is saved: only now may the way it signed in before go. A copied sign-in goes on being used by an
+        // agent that signs in to that account now.
         if let Some(p) = left {
             self.logins.stop(&id);
-            self.forget_login(p, &copied);
+            if config.account_login().is_none() {
+                self.forget_login(p, &copied);
+            }
         }
-        write_secrets(&secrets_file, &secrets)?;
-        // It may sign in as someone else now; its check, which comes next, reports anew.
-        self.forget_quota(&id)?;
-        self.put_agent(&config)?;
         Ok(config)
     }
 
-    /// Remove what `agent`'s account login keeps (`AccountLogin::keeps`): it signs in another way now, or
-    /// is deleted. The files `copied` into its config directory since are its new way. An item of the
-    /// keychain that is not there is none to remove; one that could not be removed is said in the log, by
-    /// name.
+    /// Remove the account sign-in `agent` has, its own or one copied with its setup
+    /// (`AccountLogin::keeps`): it signs in another way now, or is deleted. The files `copied` into its
+    /// config directory since are its new way. An item of the keychain that is not there is none to remove;
+    /// one that could not be removed is said in the log, by name.
     // @project-doc docs/operations/20261031-security.md#account_login
     fn forget_login(&self, agent: &Agent, copied: &[String]) {
-        let Some(login) = agent.account_login() else { return };
+        let login = agent.kind.profile().account_login.as_ref();
+        let Some(login) = login.filter(|l| [l.auth, AuthMethod::Import].contains(&agent.auth)) else { return };
         let config = self.agent_config(&agent.id);
         let kept = (login.keeps)(&config);
         for file in kept.files.into_iter().filter(|f| copied.iter().all(|c| *f != config.join(c))) {
@@ -1037,35 +1061,200 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// An agent that had a copied setup and signs in to an account now uses the account: the endpoint and
-    /// model copied go, the rest of the file stays.
+    /// A setup of `kind` to copy, whose endpoint, key and model all say `gw`, and the ways to sign in that
+    /// can take its place, each with the files of the setup it goes on with.
+    fn a_setup(kind: AgentKind, at: &Path) -> &'static [(AuthMethod, &'static [&'static str])] {
+        use AuthMethod::*;
+        let toml = "model = \"gw\"\nmodel_provider = \"gw\"\nmodel_catalog_json = \"~/gw.json\"\n[model_providers.gw]\nbase_url = \"https://gw\"\n";
+        type Setup = (&'static [(&'static str, &'static str)], &'static [(AuthMethod, &'static [&'static str])]);
+        let (files, ways): Setup = match kind {
+            // Its sign-in stays, for when it comes back to ChatGPT.
+            AgentKind::Codex => (
+                &[("config.toml", ""), ("auth.json", r#"{"OPENAI_API_KEY":"gw"}"#)],
+                &[(Chatgpt, &["auth.json"]), (Apikey, &["auth.json"])],
+            ),
+            // A copied sign-in to the account goes on being used by an agent that signs in to it now.
+            AgentKind::Claude => (
+                &[
+                    ("settings.json", r#"{"env":{"ANTHROPIC_BASE_URL":"https://gw"},"model":"gw"}"#),
+                    (".claude.json", r#"{"oauthAccount":{"accountUuid":"gw"}}"#),
+                    (".credentials.json", r#"{"token":"gw"}"#),
+                ],
+                &[(Account, &[".claude.json", ".credentials.json"]), (Oauth, &[]), (Apikey, &[])],
+            ),
+            AgentKind::Grok => (
+                &[
+                    ("config.toml", "[models]\ndefault = \"gw\"\n[model.gw]\nbase_url = \"https://gw\"\n"),
+                    ("auth.json", r#"{"gw":{}}"#),
+                ],
+                &[(Account, &["auth.json"]), (Apikey, &[])],
+            ),
+            AgentKind::Pi => (
+                &[
+                    ("settings.json", r#"{"defaultProvider":"gw","defaultModel":"gw"}"#),
+                    ("models.json", r#"{"providers":{"gw":{}}}"#),
+                    ("auth.json", r#"{"gw":{"type":"api_key","key":"gw"}}"#),
+                ],
+                &[(Apikey, &[])],
+            ),
+            AgentKind::Opencode => (
+                &[
+                    ("opencode.json", r#"{"model":"gw/m","provider":{"gw":{}}}"#),
+                    ("opencode.jsonc", r#"{"enabled_providers":["gw"]}"#),
+                ],
+                &[(Apikey, &[])],
+            ),
+            // The Google account is the same one either way.
+            AgentKind::Antigravity => (
+                &[("antigravity-cli/settings.json", r#"{"model":"gw"}"#)],
+                &[(Account, &["antigravity-cli/settings.json"]), (Apikey, &[])],
+            ),
+        };
+        for (file, body) in files {
+            let body = if body.is_empty() { toml } else { body };
+            janus_base::util::write_whole(&at.join(file), body.as_bytes()).unwrap();
+        }
+        ways
+    }
+
+    /// The files in the folder `at` and below it, by name, with what they say.
+    fn files_of(at: &Path) -> std::collections::BTreeMap<String, String> {
+        let mut found = std::collections::BTreeMap::new();
+        let mut dirs = vec![at.to_path_buf()];
+        while let Some(dir) = dirs.pop() {
+            for path in std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()) {
+                if path.is_dir() {
+                    dirs.push(path);
+                } else {
+                    let name = path.strip_prefix(at).unwrap().to_string_lossy().into_owned();
+                    found.insert(name, std::fs::read_to_string(&path).unwrap());
+                }
+            }
+        }
+        found
+    }
+
+    /// An agent that had a copied setup and signs in any other way uses that way alone: the endpoint, the
+    /// key and the model copied go, what else is in its settings stays. Saving it again takes nothing
+    /// more, and going back copies the setup anew.
     #[test]
-    fn an_account_takes_the_place_of_a_copied_endpoint() {
-        let dir = janus_base::testkit::scratch::dir("an_account_takes_the_place_of_a_copied_endpoint");
+    fn a_new_way_to_sign_in_takes_the_place_of_a_copied_setup() {
+        let dir = janus_base::testkit::scratch::dir("a_new_way_to_sign_in_takes_the_place_of_a_copied_setup");
         let (app, _) = with_a_keychain(&dir);
-        for (kind, file, copied, left) in [
-            (
-                "claude",
-                "settings.json",
-                r#"{"env":{"ANTHROPIC_BASE_URL":"https://gw.example"},"model":"m","theme":"dark"}"#,
-                "theme",
-            ),
-            (
-                "grok",
-                "config.toml",
-                "[models]\ndefault = \"m\"\n[model.m]\nbase_url = \"https://gw.example\"\n[ui]\ntheme = \"dark\"\n",
-                "theme",
-            ),
-        ] {
-            let stored = crate::testkit::test_agent(kind, kind, json!({ "auth": "import" }));
+        std::fs::create_dir_all(&app.k.cfg.host_home).unwrap();
+        std::fs::write(app.k.cfg.host_home.join("gw.json"), r#"{"models":["gw"]}"#).unwrap();
+        for kind in AgentKind::ALL {
+            let (id, source) = (kind.as_str(), dir.join("setups").join(kind.as_str()));
+            let ways = a_setup(*kind, &source);
+            let others: Vec<AuthMethod> =
+                kind.profile().catalog.auths.iter().map(|a| a.id).filter(|a| *a != AuthMethod::Import).collect();
+            assert_eq!(ways.iter().map(|(way, _)| *way).collect::<Vec<_>>(), others, "every other way of {id}");
+            let save = |auth: AuthMethod| {
+                app.save_agent(&input(json!({
+                    "id": id, "kind": id, "auth": auth, "source": source, "apiKey": "k", "token": "t",
+                    "api": "openai-completions", "baseUrl": "https://new", "envText": "NEW_KEY=k",
+                })))
+                .unwrap()
+            };
+            // The agent is there before its first save: an id is a new agent's otherwise.
+            let stored = crate::testkit::test_agent(id, id, json!({ "auth": others[0] }));
+            app.k.db.put_config(ConfigKind::Agent, id, &stored, 1).unwrap();
+            let config = app.agent_config(id);
+            for (way, goes_on) in ways {
+                save(AuthMethod::Import);
+                let copied = files_of(&config);
+                assert!(
+                    copied.len() >= files_of(&source).len() && copied.values().all(|t| t.contains("gw")),
+                    "{copied:?}"
+                );
+                let settings: Vec<&str> = kind.profile().copied.settings.iter().map(|(f, _)| *f).collect();
+                for file in &settings {
+                    let (own, text) = (config.join(file), &copied[*file]);
+                    let text = match file.ends_with(".toml") {
+                        true => format!("{text}\n[own]\nkept = true\n"),
+                        false => text.replacen('{', r#"{"own":true,"#, 1),
+                    };
+                    std::fs::write(own, text).unwrap();
+                }
+
+                save(*way);
+                let now = files_of(&config);
+                let gw: Vec<&str> = now.iter().filter(|(_, t)| t.contains("gw")).map(|(f, _)| f.as_str()).collect();
+                assert_eq!(gw, *goes_on, "{id} by {way:?}: {now:?}");
+                assert!(settings.iter().all(|f| now[*f].contains("own")), "{id} by {way:?}: {now:?}");
+                save(*way);
+                assert_eq!(files_of(&config), now, "{id}, saved as it was");
+
+                save(AuthMethod::Import);
+                assert_eq!(files_of(&config), copied, "{id}, copied again");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What an agent's settings say of its models is taken out only when it stops using a copied setup: a
+    /// save that keeps the way it signs in, or that leaves a way other than a copy, leaves them alone.
+    #[test]
+    fn settings_no_copy_brought_are_left_alone() {
+        let dir = janus_base::testkit::scratch::dir("settings_no_copy_brought_are_left_alone");
+        let (app, _) = with_a_keychain(&dir);
+        for (kind, file, from, to) in
+            [("codex", "config.toml", "apikey", "chatgpt"), ("claude", "settings.json", "oauth", "apikey")]
+        {
+            let stored = crate::testkit::test_agent(kind, kind, json!({ "auth": from }));
             app.k.db.put_config(ConfigKind::Agent, kind, &stored, 1).unwrap();
             let file = app.agent_config(kind).join(file);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(&file, copied).unwrap();
-            app.save_agent(&input(json!({ "id": kind, "kind": kind, "auth": "account" }))).unwrap();
-            let now = std::fs::read_to_string(&file).unwrap();
-            assert!(!now.contains("gw.example") && !now.contains("model") && now.contains(left), "{kind}: {now}");
+            let mine = if kind == "codex" { "model = \"mine\"\n" } else { r#"{"model":"mine"}"# };
+            janus_base::util::write_whole(&file, mine.as_bytes()).unwrap();
+            for auth in [from, to] {
+                let body = json!({ "id": kind, "kind": kind, "auth": auth, "apiKey": "k", "token": "t" });
+                app.save_agent(&input(body)).unwrap();
+                assert_eq!(std::fs::read_to_string(&file).unwrap(), mine, "{kind} by {auth}");
+            }
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A save that is refused or fails, however late, leaves a copied setup as it was, with the keys
+    /// copied from the shell.
+    #[test]
+    fn a_failed_save_keeps_the_copied_setup() {
+        let dir = janus_base::testkit::scratch::dir("a_failed_save_keeps_the_copied_setup");
+        let (app, asked) = with_a_keychain(&dir);
+        let stored = |kind: &str| {
+            let stored = crate::testkit::test_agent(kind, kind, json!({ "auth": "import" }));
+            app.k.db.put_config(ConfigKind::Agent, kind, &stored, 1).unwrap();
+            a_setup(AgentKind::of(kind).unwrap(), &app.agent_config(kind));
+            write_secrets(&app.k.cfg.layout.agent_secrets(kind), &json!({ "importedEnv": { "KEY": "gw" } })).unwrap();
+        };
+        let kept = |kind: &str, body: Value| {
+            let secrets = app.k.cfg.layout.agent_secrets(kind);
+            let before = (files_of(&app.agent_config(kind)), std::fs::read_to_string(&secrets).unwrap());
+            let mut given = json!({ "id": kind, "kind": kind });
+            given.as_object_mut().unwrap().extend(body.as_object().unwrap().clone());
+            let err = app.save_agent(&input(given)).unwrap_err();
+            let after = (files_of(&app.agent_config(kind)), std::fs::read_to_string(&secrets).unwrap());
+            assert_eq!(after, before, "{kind}: {err}");
+            assert_eq!(app.agent(kind).unwrap().auth, AuthMethod::Import);
+            err.to_string()
+        };
+        // Refused for what is missing, and for its second file after the first was cut down.
+        stored("claude");
+        assert!(kept("claude", json!({ "auth": "oauth" })).contains("请填写"));
+        stored("opencode");
+        std::fs::write(app.agent_config("opencode").join("opencode.jsonc"), "{ not JSON").unwrap();
+        assert!(kept("opencode", json!({ "auth": "apikey", "envText": "NEW_KEY=k" })).contains("opencode.jsonc"));
+
+        // The record itself cannot be written, the last thing a save does.
+        stored("pi");
+        let full = "CREATE TRIGGER full BEFORE UPDATE ON configs
+                    BEGIN SELECT RAISE(ABORT, 'no room'); END;";
+        app.k.db.conn().execute_batch(full).unwrap();
+        let pi = json!({ "auth": "apikey", "api": "openai-completions", "baseUrl": "https://new", "apiKey": "k" });
+        for (kind, body) in [("claude", json!({ "auth": "oauth", "token": "t" })), ("pi", pi)] {
+            assert!(kept(kind, body).contains("no room"), "{kind}");
+        }
+        assert!(!asked.exists(), "nor is the sign-in it brought asked to go");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

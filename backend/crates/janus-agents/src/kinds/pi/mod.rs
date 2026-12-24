@@ -3,10 +3,10 @@
 //! process starts, through Janus's launcher and extension.
 
 use super::{
-    ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Launch, Profile, RecordLayout, RecordLine, Records,
+    ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Profile, RecordLayout, RecordLine,
+    Records,
 };
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
-use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{Fixed, RuntimeDef, Source};
 use crate::{Agent, AuthMethod, ModelApi};
 use anyhow::Result;
@@ -92,6 +92,8 @@ pub(super) static PROFILE: Profile = Profile {
     api_key_var: None,
     env_holds_secrets: true,
     account_login: None,
+    // Its sign-ins and keys, and its custom models with theirs, are files of their own.
+    copied: Copied { settings: &[("settings.json", PI_KEEP)], files: &["auth.json", "models.json"] },
     api_check: ApiCheck::BaseUrlAndKey,
     default_mode: "",
     mode_settings: &[],
@@ -180,9 +182,8 @@ impl Driver for Pi {
     fn import_file(&self, _src: &Path, _file: &str) -> Result<Option<Vec<u8>>> {
         Ok(None)
     }
-    /// `settings.json` keeps which model it starts with (`PI_KEEP`).
-    fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
-        rewrite(home, "settings.json", &|t| Ok(serde_json::to_string_pretty(&keep_json(t, PI_KEEP, "settings.json")?)?))
+    fn tidy_import(&self, _home: &Path, _person: &Path) -> Result<()> {
+        Ok(())
     }
     /// The keys Pi reads for its built-in providers.
     fn credential_vars(&self, _src: &Path) -> Vec<String> {

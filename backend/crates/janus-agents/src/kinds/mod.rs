@@ -22,7 +22,7 @@ use std::path::Path;
 
 pub use pi::PI_PROVIDER_VAR;
 pub use profile::{
-    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp,
+    Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Fit, Goal, GoalClear, GoalReport, HttpMcp,
     InstructionChannel, Kept, Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records,
     Retrying,
 };
@@ -136,7 +136,8 @@ pub trait Driver: Sync {
     /// What to write for planned file `file` instead of a plain copy; `None` copies it as it is.
     fn import_file(&self, src: &Path, file: &str) -> Result<Option<Vec<u8>>>;
 
-    /// Cut the copied files in the agent's `home` down to how to reach a model.
+    /// Whatever the copied files in the agent's `home` need beyond being cut down to how to reach a model
+    /// (`Profile::copied`).
     fn tidy_import(&self, home: &Path, person: &Path) -> Result<()>;
 
     /// The environment variables that carry its credentials or endpoint when it is not signed in

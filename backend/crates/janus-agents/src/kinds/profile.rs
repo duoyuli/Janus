@@ -62,6 +62,8 @@ pub struct Profile {
     // ---- How it signs in
     /// The account login Janus drives in the browser through the runtime's bundled CLI.
     pub account_login: Option<AccountLogin>,
+    /// What a setup copied from this Mac is made of in the agent's config directory.
+    pub copied: Copied,
     /// What its custom API (`AuthMethod::Apikey`) needs filled in before it is checked.
     pub api_check: ApiCheck,
 
@@ -236,13 +238,23 @@ pub struct AccountLogin {
     /// no longer signs in this way, where it would go on using the account in place of the new way.
     // @project-doc docs/operations/20261031-security.md#account_login
     pub keeps: fn(&Path) -> Kept,
-    /// Take out of the agent's config directory how a setup copied there before reaches its models: an
-    /// endpoint and key of another's would be used in place of the account.
-    pub account_only: fn(&Path) -> Result<()>,
     /// How the maker's sign-in pages begin, up to where only the maker decides what follows: the only
     /// address the person is shown (`login::sign_in_page`), for a browser that did not open. Empty
     /// where the page the CLI prints ends with a code to type back in, which Janus does not take.
     pub pages: &'static [&'static str],
+}
+
+/// What a copied setup ("复制本机配置") is made of, beside the sign-in it may bring
+/// (`AccountLogin::keeps`). An import takes no more than this (`import_local`), and an agent that signs in
+/// another way is left none of it (`forget_import`): it would go on reaching the endpoint, the key or the
+/// model it was copied with.
+// @project-doc docs/operations/20261031-security.md#local_config_import
+pub struct Copied {
+    /// Its settings files, JSON or TOML by their extension, each with the keys that say how to reach a
+    /// model. Whatever else is in one is not the setup's, and stays.
+    pub settings: &'static [(&'static str, &'static [&'static str])],
+    /// The files that are the setup's as a whole.
+    pub files: &'static [&'static str],
 }
 
 /// Whose account a login signs in to.
