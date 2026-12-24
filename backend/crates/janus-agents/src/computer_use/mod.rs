@@ -395,7 +395,7 @@ impl Agents {
     /// Remove what deleted agents left because it still ran, now that it does not: whether
     /// nothing is left. Only a folder with nothing but the program in it, of an id no agent has.
     pub(crate) fn clear_left_computer_use(&self) -> Result<bool> {
-        let _saves = self.agent_saves.0.lock().unwrap();
+        let _saves = self.one_at_a_time();
         let only = |dir: &Path, name: &str| {
             let mut names = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name());
             names.next().is_some_and(|n| n == name) && names.next().is_none()

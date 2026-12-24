@@ -95,28 +95,41 @@ pub fn local_preview(kind: &str, source: &str, person: &Path) -> Result<Value> {
     Ok(json!({ "source": src, "exists": src.is_dir(), "files": files, "env": env }))
 }
 
-/// Copy the files into `home` and return the credential variables found in the user's shell.
-pub(crate) fn import_local(
-    kind: AgentKind,
-    src: &Path,
-    home: &Path,
-    person: &Path,
-) -> Result<(Vec<String>, serde_json::Map<String, Value>)> {
+/// What an import copied: the files, by their names in the agent's home, and the credential variables
+/// found in the user's shell.
+pub(crate) type Imported = (Vec<String>, serde_json::Map<String, Value>);
+
+/// Copy the files into `home` and return the credential variables found in the user's shell. One that
+/// fails leaves the files it would have replaced as they were: the agent may go on using them.
+pub(crate) fn import_local(kind: AgentKind, src: &Path, home: &Path, person: &Path) -> Result<Imported> {
     let plan = kind.driver().import_plan(src, person);
     let shell = shell_env();
     let env: serde_json::Map<String, Value> = credential_vars(kind, src)
         .into_iter()
         .filter_map(|k| shell.get(&k).filter(|v| !v.is_empty()).map(|v| (k, json!(v))))
         .collect();
-    for (file, _) in &plan {
-        let body = match kind.driver().import_file(src, file)? {
-            Some(body) => body,
-            None => std::fs::read(src.join(file))?,
-        };
-        janus_base::util::write_whole(&home.join(file), &body)?;
+    let files: Vec<String> = plan.into_iter().map(|(f, _)| f).collect();
+    let before: Vec<Option<Vec<u8>>> = files.iter().map(|f| std::fs::read(home.join(f)).ok()).collect();
+    let copy = || -> Result<()> {
+        for file in &files {
+            let body = match kind.driver().import_file(src, file)? {
+                Some(body) => body,
+                None => std::fs::read(src.join(file))?,
+            };
+            janus_base::util::write_whole(&home.join(file), &body)?;
+        }
+        sanitize_home(kind, home, person)
+    };
+    if let Err(err) = copy() {
+        for (file, body) in files.iter().zip(before) {
+            match body {
+                Some(body) => janus_base::util::write_whole(&home.join(file), &body)?,
+                None => janus_base::layout::remove(&home.join(file)),
+            }
+        }
+        return Err(err);
     }
-    sanitize_home(kind, home, person)?;
-    Ok((plan.into_iter().map(|(f, _)| f).collect(), env))
+    Ok((files, env))
 }
 
 #[cfg(test)]

@@ -61,6 +61,8 @@ pub(super) static PROFILE: Profile = Profile {
         account: Account::Own(|config| config.join("auth.json").exists()),
         // It stays when the agent signs in another way, for when it comes back to ChatGPT.
         keeps: |_| Kept::default(),
+        // A copied model provider stays, as it always has.
+        account_only: |_| Ok(()),
         pages: &["https://auth.openai.com/oauth/authorize?"],
     }),
     api_check: ApiCheck::Key,

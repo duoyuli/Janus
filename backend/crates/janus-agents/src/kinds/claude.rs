@@ -103,6 +103,15 @@ pub(super) static PROFILE: Profile = Profile {
             files: [".credentials.json", ".claude.json"].map(|f| config.join(f)).to_vec(),
             keychain: keychain_items(config),
         },
+        account_only: |config| {
+            rewrite(config, "settings.json", &|t| {
+                let mut v: Value = serde_json::from_str(t).context("settings.json 不是有效的 JSON")?;
+                if let Some(settings) = v.as_object_mut() {
+                    settings.retain(|k, _| !SETTINGS_KEPT.contains(&k.as_str()));
+                }
+                Ok(serde_json::to_string_pretty(&v)?)
+            })
+        },
         pages: &[],
     }),
     api_check: ApiCheck::Env,
@@ -218,7 +227,7 @@ impl Driver for Claude {
     /// `settings.json` keeps the model and the variables that reach it.
     fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
         rewrite(home, "settings.json", &|t| {
-            let mut v = keep_json(t, &["env", "model"], "settings.json")?;
+            let mut v = keep_json(t, SETTINGS_KEPT, "settings.json")?;
             if let Some(env) = v.get_mut("env").and_then(|e| e.as_object_mut()) {
                 env.retain(|k, _| env_kept(k));
             }
@@ -273,6 +282,9 @@ fn account_file(src: &Path) -> std::path::PathBuf {
         .filter(|p| p.is_file() && src.ends_with(".claude"))
         .unwrap_or_else(|| src.join(".claude.json"))
 }
+
+/// What an import keeps of `settings.json`: the model and the variables that reach it.
+const SETTINGS_KEPT: &[&str] = &["env", "model"];
 
 /// `settings.json` env entries that configure the model endpoint; anything else is the person's
 /// preference.

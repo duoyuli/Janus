@@ -4,7 +4,7 @@
 
 use crate::Sessions;
 use anyhow::{Context, Result, bail};
-use janus_agents::kinds::Account;
+use janus_agents::kinds::{Account, AccountLogin};
 use janus_agents::login::{Begun, LOGIN_WAIT, SignIn, sign_in_page};
 use janus_agents::{Agent, AgentCheck, LoginState};
 use std::process::Stdio;
@@ -33,6 +33,7 @@ impl Sessions {
     }
 
     fn login_within(self: &Arc<Self>, id: &str, confirmed: bool, wait: Duration) -> Result<()> {
+        let _one_at_a_time = self.agents.one_at_a_time();
         let mut c = self.agents.agent(id)?;
         let Some(login) = c.account_login() else { bail!("这个 Agent 的认证方式不需要登录") };
         let shared = matches!(login.account, Account::Shared { .. });
@@ -56,31 +57,52 @@ impl Sessions {
             return Err(err);
         }
         let sessions = self.clone();
-        let id = id.to_string();
         tokio::spawn(async move {
-            let ended = tokio::select! {
-                // Whoever stopped it recorded that; dropping the program ends it.
-                _ = sign_in.stopped() => return,
-                ended = sessions.run_login(&id, &sign_in, wait) => ended,
-            };
-            if !sessions.agents.logins.end(&id, sign_in.started) {
-                return;
-            }
-            let (state, error) = match ended {
+            let (state, error) = match sessions.run_login(&c.id, &sign_in, wait).await {
                 Ok(state) => (state, None),
-                Err(err) => (LoginState::Failed, Some(sessions.agents.redact(&id, &format!("{err:#}")))),
+                Err(err) => (LoginState::Failed, Some(sessions.agents.redact(&c.id, &format!("{err:#}")))),
             };
-            let recorded = sessions.login_ended(&id, sign_in.started, state, error);
+            let recorded = sessions.login_ended(&c, sign_in.started, state, error);
             janus_base::config::logged(recorded, "recording an agent's login");
         });
         Ok(())
     }
 
-    /// Run the program of agent `id`'s login until it ends or `wait` is over. An error is Janus's own
-    /// words: nothing the program said is in it.
+    /// Run the program of agent `id`'s login until it ends, it is stopped (`Cancelled`) or `wait` is over,
+    /// and return once it is gone: what it leaves behind is all there then. One that was through before it
+    /// was stopped is `Done`. An error is Janus's own words: nothing the program said is in it.
     async fn run_login(self: &Arc<Self>, id: &str, sign_in: &SignIn, wait: Duration) -> Result<LoginState> {
+        let login = self.agents.agent(id)?.account_login().context("认证方式改了")?;
+        let mut program = tokio::select! {
+            _ = sign_in.stopped() => return Ok(LoginState::Cancelled),
+            program = self.start_program(id, login) => program?,
+        };
+        let _stdin = program.0.stdin.take();
+        let (out, err) = (program.0.stdout.take(), program.0.stderr.take());
+        let reading = async {
+            tokio::join!(
+                self.read_login(id, sign_in, login.pages, out),
+                self.read_login(id, sign_in, login.pages, err)
+            );
+            // What it started may have closed its output early; only its own end counts.
+            std::future::pending::<LoginState>().await
+        };
+        let cut_short = tokio::select! {
+            // First: a program that is through is, whoever wants it stopped by now.
+            biased;
+            status = program.0.wait() => return ended(status.context("登录程序中断了")?),
+            state = reading => state,
+            _ = sign_in.stopped() => LoginState::Cancelled,
+            _ = tokio::time::sleep(wait) => LoginState::Timeout,
+        };
+        program.end().await;
+        Ok(cut_short)
+    }
+
+    /// Start agent `id`'s sign-in program, with the environment its sessions have: its own config
+    /// directory above all, where the account goes.
+    async fn start_program(self: &Arc<Self>, id: &str, login: &AccountLogin) -> Result<Program> {
         let c = self.agents.agent(id)?;
-        let login = c.account_login().context("认证方式改了")?;
         // A new agent's runtime may not be installed: its check, which installs it, comes after.
         let sessions = self.clone();
         tokio::task::spawn_blocking(move || sessions.agents.ensure_runtime(c.kind))
@@ -108,27 +130,7 @@ impl Sessions {
             .kill_on_drop(true)
             .spawn()
             .context("登录程序没能启动")?;
-        let mut program = Program(child);
-        let _stdin = program.0.stdin.take();
-        let (out, err) = (program.0.stdout.take(), program.0.stderr.take());
-        let reading = async {
-            tokio::join!(
-                self.read_login(id, sign_in, login.pages, out),
-                self.read_login(id, sign_in, login.pages, err)
-            );
-            // What it started may have closed its output early; only its own end counts.
-            std::future::pending::<()>().await
-        };
-        let status = tokio::select! {
-            status = program.0.wait() => status.context("登录程序中断了")?,
-            _ = reading => bail!("登录程序中断了"),
-            _ = tokio::time::sleep(wait) => return Ok(LoginState::Timeout),
-        };
-        match status.code() {
-            Some(0) => Ok(LoginState::Done),
-            Some(code) => bail!("登录程序以退出码 {code} 结束"),
-            None => bail!("登录程序被中止了"),
-        }
+        Ok(Program(child))
     }
 
     /// Read what the program prints to its end, so it never waits for a reader, taking only the page
@@ -152,6 +154,7 @@ impl Sessions {
 
     /// Stop agent `id`'s login. None under way is no error: it may have ended just now.
     pub fn cancel_login(&self, id: &str) -> Result<()> {
+        let _one_at_a_time = self.agents.one_at_a_time();
         self.agents.logins.stop(id);
         let mut c = self.agents.agent(id)?;
         if c.login_state() == Some(LoginState::Running) {
@@ -161,29 +164,43 @@ impl Sessions {
         Ok(())
     }
 
-    /// Record how the login that started at `started` ended, unless the agent's record is no longer of
-    /// it. Ending with the account's credentials in its home, the server checks the agent itself
-    /// (`start_check`, which returns a check already running): the person was told it would be,
-    /// whichever client started the login and whether or not one is still listening.
-    fn login_ended(self: &Arc<Self>, id: &str, started: i64, state: LoginState, error: Option<String>) -> Result<()> {
-        let mut c: Agent = self.agents.agent(id)?;
-        if !c.login_is(started) {
-            return Ok(());
+    /// Record how the login of `agent` that started at `started` ended, its program gone. One stopped
+    /// meanwhile is on record already (`cancel_login`) or is no longer of use to its agent, except that
+    /// one that was through by then did sign in. Ending with the account's credentials in its home, the
+    /// server checks the agent itself: the person was told it would be, whichever client started the
+    /// login and whether or not one is still listening. So is every other agent on an account this Mac
+    /// shares, which is another's from now on.
+    fn login_ended(
+        self: &Arc<Self>,
+        agent: &Agent,
+        started: i64,
+        state: LoginState,
+        error: Option<String>,
+    ) -> Result<()> {
+        let id = agent.id.as_str();
+        let done = state == LoginState::Done;
+        let mut to_check = vec![];
+        {
+            let _one_at_a_time = self.agents.one_at_a_time();
+            let own = self.agents.logins.end(id, started);
+            if done && matches!(agent.account_login().map(|l| &l.account), Some(Account::Shared { .. })) {
+                to_check = self.agents.signed_mac_in(id, agent.kind)?;
+            }
+            if self.agents.still_signs_in(agent)? && (own || done && !self.agents.logins.running(id)) {
+                let mut c: Agent = self.agents.agent(id)?;
+                c.login_over(state, error);
+                c.set_check(AgentCheck::Unchecked);
+                if done {
+                    self.agents.forget_quota(id)?;
+                }
+                self.agents.put_agent(&c)?;
+                if self.agents.logged_in(&c) == Some(true) {
+                    to_check.push(c.id);
+                }
+            }
         }
-        c.login_over(state, error);
-        c.set_check(AgentCheck::Unchecked);
-        if state == LoginState::Done {
-            self.agents.forget_quota(id)?;
-        }
-        self.agents.put_agent(&c)?;
-        let shared = matches!(c.account_login().map(|l| &l.account), Some(Account::Shared { .. }));
-        // The others on the account are someone else now too, whose models and quota may differ.
-        let others = if shared && state == LoginState::Done { self.agents.signed_mac_in(id, c.kind)? } else { vec![] };
-        if self.agents.logged_in(&c) == Some(true) {
-            self.start_check(id)?;
-        }
-        for other in others {
-            self.start_check(&other)?;
+        for id in to_check {
+            self.start_check(&id)?;
         }
         Ok(())
     }
@@ -192,6 +209,25 @@ impl Sessions {
 /// A login's program, which leads a process group of its own: one that starts another to do the
 /// work would leave it running if only it were ended.
 struct Program(Child);
+
+impl Program {
+    /// End it, and wait until it is gone: TERM at first, KILL for one that ignores that (`stop_group`).
+    async fn end(&mut self) {
+        if let Some(pid) = self.0.id() {
+            janus_base::process::stop_group(pid);
+            let _ = self.0.wait().await;
+        }
+    }
+}
+
+/// How a program that ended by itself did.
+fn ended(status: std::process::ExitStatus) -> Result<LoginState> {
+    match status.code() {
+        Some(0) => Ok(LoginState::Done),
+        Some(code) => bail!("登录程序以退出码 {code} 结束"),
+        None => bail!("登录程序被中止了"),
+    }
+}
 
 impl Drop for Program {
     fn drop(&mut self) {
@@ -361,6 +397,44 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A program that was through before it was stopped did sign in, and is recorded so though the person
+    /// had cancelled it by then.
+    #[tokio::test]
+    async fn a_login_through_before_it_is_stopped_is_done() {
+        let dir = janus_base::testkit::scratch::dir("login-through");
+        let sessions = crate::testkit::sessions(&dir);
+        let fake = agent(&sessions, "a", "codex", "chatgpt");
+        does(&fake, "hold");
+        let Begun::Now(sign_in) = sessions.agents.logins.begin("a", janus_agents::kinds::AgentKind::Codex, false)
+        else {
+            panic!("nothing else signs in")
+        };
+        let c = {
+            let mut c = sessions.agents.agent("a").unwrap();
+            c.login_started(sign_in.started);
+            sessions.agents.put_agent(&c).unwrap();
+            c
+        };
+        let mut run = std::pin::pin!(sessions.run_login("a", &sign_in, LOGIN_WAIT));
+        let kept = tokio::select! {
+            _ = &mut run => panic!("it waits"),
+            kept = child(&fake) => kept,
+        };
+        does(&fake, "ok");
+        // Gone with the program, which nobody looks at meanwhile.
+        until("the program is through", || rustix::process::test_kill_process(kept).is_err()).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        sessions.cancel_login("a").unwrap();
+        assert_eq!(state(&sessions, "a"), Some(LoginState::Cancelled));
+        let ended = run.await.unwrap();
+        assert_eq!(ended, LoginState::Done);
+        sessions.login_ended(&c, sign_in.started, ended, None).unwrap();
+        assert_eq!(state(&sessions, "a"), Some(LoginState::Done));
+        assert_eq!(view(&sessions, "a")["loggedIn"], true);
+        until("the check is over", || view(&sessions, "a")["phase"] == "ok").await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Two agents of one kind sign in to accounts of their own: each in its own folder, one stopped
     /// without the other.
     #[tokio::test]
@@ -451,9 +525,14 @@ mod tests {
         until("another may", || sessions.start_login("b", false).unwrap_err().to_string().contains("要用户先确认"))
             .await;
 
+        // Of the account of before: how b's own last try ended.
+        let mut b = sessions.agents.agent("b").unwrap();
+        b.login_over(LoginState::Failed, Some("x".into()));
+        sessions.agents.put_agent(&b).unwrap();
         does(&fake, "ok");
         sessions.start_login("a", true).unwrap();
         assert_eq!(over(&sessions, "a").await["state"], "done");
+        assert_eq!(state(&sessions, "b"), None, "it is signed in now, whatever came of its own try");
         for id in ["a", "b", "local"] {
             until("it is checked", || sessions.agents.agent(id).unwrap().check_started_at().is_some()).await;
             assert!(marker(id), "{id}");

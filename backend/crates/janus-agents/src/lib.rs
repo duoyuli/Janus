@@ -27,6 +27,7 @@ use crate::catalog::{FieldKey, FieldType};
 use crate::environment::write_secrets;
 use crate::environment::{private_env_value, protect_claude_env, read_secrets};
 use crate::kinds::{Account, AgentKind};
+use crate::local_config::Imported;
 use crate::local_config::import_local;
 use crate::local_config::local_source;
 use crate::session_options::mark_defaults;
@@ -382,11 +383,6 @@ impl Agent {
         self.login = Some(Login { state: to, at: now_ms(), error });
     }
 
-    /// Whether the login under way is the one that started at `started`.
-    pub fn login_is(&self, started: i64) -> bool {
-        self.login.as_ref().is_some_and(|l| l.state == LoginState::Running && l.at == started)
-    }
-
     /// How Janus drives this agent's account login itself, if it does (`Profile::account_login`).
     pub fn account_login(&self) -> Option<&'static kinds::AccountLogin> {
         self.kind.profile().account_login(self.auth)
@@ -460,7 +456,8 @@ fn mac_signed_in(k: &Kernel, kind: AgentKind) -> bool {
 }
 
 /// Saving or changing an agent, one at a time: a new agent's id is chosen and written before the next save
-/// looks for a free one (`Agents::save_agent`).
+/// looks for a free one (`Agents::save_agent`), and a save and a sign-in that starts or ends never write
+/// over each other's half of the record (`Agents::one_at_a_time`).
 #[derive(Default)]
 pub(crate) struct AgentSaves(std::sync::Mutex<()>);
 
@@ -575,17 +572,27 @@ impl Agents {
         mac_signed_in(&self.k, kind)
     }
 
+    /// Held while an agent's record is read, changed and written back, so nothing else writes it meanwhile.
+    pub fn one_at_a_time(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.agent_saves.0.lock().unwrap()
+    }
+
     /// Agent `id` signed this Mac in to the account its kind shares: put it on record, and give the
-    /// other agents on that account, whose quota is another's from now on.
+    /// other agents on that account, to be checked again. They are someone else from now on: their
+    /// quota, a check under way and how their own last sign-in ended say nothing any more. Called
+    /// under `one_at_a_time`.
     pub fn signed_mac_in(&self, id: &str, kind: AgentKind) -> Result<Vec<String>> {
         let record = self.k.cfg.layout.shared_sign_in(kind.as_str());
         std::fs::create_dir_all(record.parent().context("no folder")?)?;
         std::fs::write(&record, b"")?;
         let others = self.k.db.list::<Agent>()?.into_iter();
-        let others = others.filter(|a| a.kind == kind && a.id != id && kind.profile().shares_account(a.auth));
-        let ids: Vec<String> = others.map(|a| a.id).collect();
-        for other in &ids {
-            self.forget_quota(other)?;
+        let mut ids = vec![];
+        for mut other in others.filter(|a| a.kind == kind && a.id != id && kind.profile().shares_account(a.auth)) {
+            self.forget_quota(&other.id)?;
+            other.login = None;
+            other.set_check(AgentCheck::Unchecked);
+            self.put_agent(&other)?;
+            ids.push(other.id);
         }
         Ok(ids)
     }
@@ -676,7 +683,7 @@ impl Agents {
     /// Save an agent from its editor: one whose `id` names an agent edits it; any other is new, its
     /// id checked free and written while no other save can take the same one.
     pub fn save_agent(&self, input: &AgentInput) -> Result<Agent> {
-        let _one_at_a_time = self.agent_saves.0.lock().unwrap();
+        let _one_at_a_time = self.one_at_a_time();
         let kind =
             AgentKind::parse(input.kind.trim()).ok_or_else(|| anyhow!("不支持的 Agent 类型：{}", input.kind.trim()))?;
         let desc = &kind.profile().catalog;
@@ -723,15 +730,9 @@ impl Agents {
         // A saved agent is checked again before it runs (`start_check`).
         let created = prev.as_ref().map_or_else(now_ms, |p| p.created_at);
         let mut config = Agent::new(id.clone(), kind, name, auth, created);
-        // A login under way goes on when it is still how the agent signs in, and is of no use else.
-        if let Some(p) = &prev
-            && self.logins.running(&id)
-        {
-            if p.auth == auth {
-                config.login = p.login.clone();
-            } else {
-                self.logins.stop(&id);
-            }
+        // A login under way goes on when it is still how the agent signs in.
+        if let Some(p) = prev.as_ref().filter(|p| p.auth == auth && self.logins.running(&id)) {
+            config.login = p.login.clone();
         }
         if let Some(p) = &prev {
             (config.stand_in, config.out_of_quota_at) = (p.stand_in.clone(), p.out_of_quota_at);
@@ -768,18 +769,26 @@ impl Agents {
             protect_claude_env(&mut env, &mut secrets);
         }
         config.env = env;
-        if let Some(p) = prev.as_ref().filter(|p| p.auth != auth) {
-            self.forget_login(p);
-        }
+        let left = prev.as_ref().filter(|p| p.auth != auth);
         let home = self.agent_config(&id);
         std::fs::create_dir_all(&home)?;
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
         }
-        if let Some(env) = self.prepare_home(&config, &home)? {
+        if let Some(login) = config.account_login().filter(|_| left.is_some()) {
+            (login.account_only)(&home)?;
+        }
+        let mut copied = vec![];
+        if let Some((files, env)) = self.prepare_home(&config, &home)? {
             config.imported_env = Some(env.keys().cloned().collect());
             secrets["importedEnv"] = Value::Object(env);
+            copied = files;
+        }
+        // Nothing refuses the save from here on: only now may the way it signed in before go.
+        if let Some(p) = left {
+            self.logins.stop(&id);
+            self.forget_login(p, &copied);
         }
         write_secrets(&secrets_file, &secrets)?;
         // It may sign in as someone else now; its check, which comes next, reports anew.
@@ -789,13 +798,15 @@ impl Agents {
     }
 
     /// Remove what `agent`'s account login keeps (`AccountLogin::keeps`): it signs in another way now, or
-    /// is deleted. An item of the keychain that is not there is none to remove; one that could not be
-    /// removed is said in the log, by name.
+    /// is deleted. The files `copied` into its config directory since are its new way. An item of the
+    /// keychain that is not there is none to remove; one that could not be removed is said in the log, by
+    /// name.
     // @project-doc docs/operations/20261031-security.md#account_login
-    fn forget_login(&self, agent: &Agent) {
+    fn forget_login(&self, agent: &Agent, copied: &[String]) {
         let Some(login) = agent.account_login() else { return };
-        let kept = (login.keeps)(&self.agent_config(&agent.id));
-        for file in kept.files {
+        let config = self.agent_config(&agent.id);
+        let kept = (login.keeps)(&config);
+        for file in kept.files.into_iter().filter(|f| copied.iter().all(|c| *f != config.join(c))) {
             janus_base::layout::remove(&file);
         }
         for item in kept.keychain {
@@ -810,6 +821,23 @@ impl Agents {
         }
     }
 
+    /// The program that signed `agent` in, as its record was then, is gone only now: whether the agent still
+    /// signs in that way. If not, it was saved or deleted meanwhile, and what the program left after that
+    /// is removed as well. Called under `one_at_a_time`.
+    pub fn still_signs_in(&self, agent: &Agent) -> Result<bool> {
+        let now = self.k.db.get::<Agent>(&agent.id)?;
+        let still = now.as_ref().is_some_and(|a| a.auth == agent.auth && a.created_at == agent.created_at);
+        if !still && !self.logins.running(&agent.id) {
+            // Whatever it copied from this Mac has names of its own among these files, and is its new way.
+            let copied = now.filter(|a| a.auth == AuthMethod::Import).map(|a| {
+                let config = self.agent_config(&a.id);
+                a.kind.driver().import_plan(&config, &self.k.cfg.host_home).into_iter().map(|(f, _)| f).collect()
+            });
+            self.forget_login(agent, &copied.unwrap_or_else(Vec::new));
+        }
+        Ok(still)
+    }
+
     /// Write an agent's record and tell the app it changed: a check or a login moves on in
     /// the background, and the app reads the agent again when it hears.
     pub fn put_agent(&self, c: &Agent) -> Result<()> {
@@ -818,9 +846,9 @@ impl Agents {
         Ok(())
     }
 
-    /// "复制本机配置": copy the agent's own setup into its isolated home. Returns the credential
-    /// variables found in the person's shell, which are stored as secrets.
-    pub(crate) fn prepare_home(&self, c: &Agent, home: &Path) -> Result<Option<serde_json::Map<String, Value>>> {
+    /// "复制本机配置": copy the agent's own setup into its isolated home. Returns the files copied, and the
+    /// credential variables found in the person's shell, which are stored as secrets.
+    pub(crate) fn prepare_home(&self, c: &Agent, home: &Path) -> Result<Option<Imported>> {
         if c.auth != AuthMethod::Import {
             return Ok(None);
         }
@@ -829,7 +857,7 @@ impl Agents {
         if copied.is_empty() && env.is_empty() {
             bail!("在 {} 和你的 shell 环境中都没有找到可以复制的配置", src.display());
         }
-        Ok(Some(env))
+        Ok(Some((copied, env)))
     }
 
     /// Whether an agent has `id`, or a folder already goes by it.
@@ -860,11 +888,14 @@ impl Agents {
     pub fn remove_agent(self: &Arc<Self>, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
-        self.logins.stop(id);
-        if let Some(agent) = self.k.db.get::<Agent>(id)? {
-            self.forget_login(&agent);
+        {
+            let _one_at_a_time = self.one_at_a_time();
+            self.logins.stop(id);
+            if let Some(agent) = self.k.db.get::<Agent>(id)? {
+                self.forget_login(&agent, &[]);
+            }
+            self.k.db.delete_config(ConfigKind::Agent, id)?;
         }
-        self.k.db.delete_config(ConfigKind::Agent, id)?;
         self.forget_quota(id)?;
         self.no_longer_stands_in(id)?;
         // Its copy of the program that operates this Mac is never taken from under a running one.
@@ -963,19 +994,116 @@ mod tests {
         assert!(views[1].get("loggedIn").is_none(), "no account, no login");
     }
 
+    /// Agents whose keychain is a stand-in that has nothing, and the file it writes what it was asked to.
+    fn with_a_keychain(dir: &Path) -> (Arc<Agents>, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let k = crate::testkit::kernel_with(dir, crate::shape::check, Box::leak(Box::default()), |_| {});
+        let (security, asked) = (dir.join("security"), dir.join("asked"));
+        std::fs::write(&security, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 44\n", asked.display())).unwrap();
+        std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let security = security.to_string_lossy().into_owned();
+        (Agents::new(k, AgentsConfig { security, ..crate::testkit::agents_config() }), asked)
+    }
+
+    /// A save that is refused changes nothing: the sign-in under way goes on, and what the agent signs in
+    /// with, in its files and in the keychain, is as it was.
+    #[test]
+    fn a_refused_save_keeps_the_sign_in() {
+        let dir = janus_base::testkit::scratch::dir("a_refused_save_keeps_the_sign_in");
+        let (app, asked) = with_a_keychain(&dir);
+        let save = |body: Value| app.save_agent(&input(body));
+        save(json!({ "id": "claude", "kind": "claude", "auth": "account" })).unwrap();
+        let config = app.agent_config("claude");
+        std::fs::write(config.join(".claude.json"), "mine").unwrap();
+        std::fs::write(config.join(".credentials.json"), "mine").unwrap();
+        app.logins.begin("claude", AgentKind::Claude, false);
+
+        // Its last file is copied before the first turns out not to be readable.
+        let source = dir.join("setup");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("settings.json"), "not JSON").unwrap();
+        std::fs::write(source.join(".claude.json"), "{}").unwrap();
+        for refused in [json!({ "auth": "import", "source": source }), json!({ "auth": "oauth" })] {
+            let mut body = json!({ "id": "claude", "kind": "claude" });
+            body.as_object_mut().unwrap().extend(refused.as_object().unwrap().clone());
+            save(body).unwrap_err();
+            assert_eq!(app.agent("claude").unwrap().auth, AuthMethod::Account);
+            assert!(app.logins.running("claude"), "{refused}");
+            for file in [".claude.json", ".credentials.json"] {
+                assert_eq!(std::fs::read_to_string(config.join(file)).unwrap(), "mine", "{refused}: {file}");
+            }
+            assert!(!config.join("settings.json").exists() && !asked.exists(), "{refused}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An agent that had a copied setup and signs in to an account now uses the account: the endpoint and
+    /// model copied go, the rest of the file stays.
+    #[test]
+    fn an_account_takes_the_place_of_a_copied_endpoint() {
+        let dir = janus_base::testkit::scratch::dir("an_account_takes_the_place_of_a_copied_endpoint");
+        let (app, _) = with_a_keychain(&dir);
+        for (kind, file, copied, left) in [
+            (
+                "claude",
+                "settings.json",
+                r#"{"env":{"ANTHROPIC_BASE_URL":"https://gw.example"},"model":"m","theme":"dark"}"#,
+                "theme",
+            ),
+            (
+                "grok",
+                "config.toml",
+                "[models]\ndefault = \"m\"\n[model.m]\nbase_url = \"https://gw.example\"\n[ui]\ntheme = \"dark\"\n",
+                "theme",
+            ),
+        ] {
+            let stored = crate::testkit::test_agent(kind, kind, json!({ "auth": "import" }));
+            app.k.db.put_config(ConfigKind::Agent, kind, &stored, 1).unwrap();
+            let file = app.agent_config(kind).join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, copied).unwrap();
+            app.save_agent(&input(json!({ "id": kind, "kind": kind, "auth": "account" }))).unwrap();
+            let now = std::fs::read_to_string(&file).unwrap();
+            assert!(!now.contains("gw.example") && !now.contains("model") && now.contains(left), "{kind}: {now}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a sign-in program wrote while it was being stopped is removed once it is gone, when its agent
+    /// signs in another way by then or is deleted; an agent that still signs in that way keeps it.
+    #[test]
+    fn what_a_stopped_sign_in_leaves_late_is_removed() {
+        let dir = janus_base::testkit::scratch::dir("what_a_stopped_sign_in_leaves_late_is_removed");
+        let (app, asked) = with_a_keychain(&dir);
+        let save = |auth: &str| {
+            app.save_agent(&input(json!({ "id": "claude", "kind": "claude", "auth": auth, "token": "t" }))).unwrap()
+        };
+        let late = app.agent_config("claude").join(".credentials.json");
+        let asked = || std::fs::read_to_string(&asked).unwrap_or_default().lines().count();
+        let signed_in = save("account");
+        std::fs::write(&late, "{}").unwrap();
+        assert!(app.still_signs_in(&signed_in).unwrap() && late.exists());
+
+        save("oauth");
+        std::fs::write(&late, "{}").unwrap();
+        let before = asked();
+        assert!(!app.still_signs_in(&signed_in).unwrap());
+        assert_eq!((late.exists(), asked() - before), (false, 3), "its file and its own items of the keychain");
+
+        app.remove_agent("claude").unwrap();
+        std::fs::create_dir_all(late.parent().unwrap()).unwrap();
+        std::fs::write(&late, "{}").unwrap();
+        assert!(!app.still_signs_in(&signed_in).unwrap() && !late.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// An agent that no longer signs in to its account, saved with a key or deleted, leaves nothing of
     /// that sign-in to be used in place of the new way: not its files, nor its own items of the
     /// keychain. The person's own item, and an agent that signs in otherwise, are never touched.
     #[test]
     fn an_account_left_is_forgotten() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = janus_base::testkit::scratch::dir("an_account_left_is_forgotten");
-        let k = crate::testkit::kernel_with(&dir, crate::shape::check, Box::leak(Box::default()), |_| {});
-        let (security, asked) = (dir.join("security"), dir.join("asked"));
-        std::fs::write(&security, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 44\n", asked.display())).unwrap();
-        std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let security = security.to_string_lossy().into_owned();
-        let app = Agents::new(k, AgentsConfig { security, ..crate::testkit::agents_config() });
+        let (app, asked) = with_a_keychain(&dir);
         let removed = || std::fs::read_to_string(&asked).unwrap_or_default();
         let save = |kind: &str, auth: &str| {
             app.save_agent(&input(json!({ "id": kind, "kind": kind, "auth": auth, "apiKey": "k", "token": "t" })))

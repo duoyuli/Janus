@@ -96,6 +96,8 @@ pub(super) static PROFILE: Profile = Profile {
         account: Account::Shared { marker: SIGNED_IN, with: &[AuthMethod::Import] },
         // It is not the agent's to take away.
         keeps: |_| Kept::default(),
+        // A copied setup is this same account and the model it starts with.
+        account_only: |_| Ok(()),
         pages: &["https://accounts.google.com/o/oauth2/"],
     }),
     api_check: ApiCheck::Key,

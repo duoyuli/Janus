@@ -163,7 +163,7 @@ impl Agents {
     /// Change Agent `id`'s record as it is stored now; `f` says whether it did. One deleted since
     /// has nothing to change.
     fn change(&self, id: &str, f: impl FnOnce(&mut Agent) -> bool) -> Result<()> {
-        let _one_at_a_time = self.agent_saves.0.lock().unwrap();
+        let _one_at_a_time = self.one_at_a_time();
         let Some(mut a) = self.k.db.get::<Agent>(id)? else { return Ok(()) };
         if f(&mut a) { self.put_agent(&a) } else { Ok(()) }
     }

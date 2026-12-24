@@ -91,6 +91,7 @@ pub(super) static PROFILE: Profile = Profile {
         account: Account::Own(|config| signed_in(&config.join("auth.json"))),
         // It goes before `XAI_API_KEY`.
         keeps: |config| Kept { files: vec![config.join("auth.json")], ..Kept::default() },
+        account_only: |config| keep_toml(config, |k| !GROK_KEEP.contains(&k)),
         pages: &["https://auth.x.ai/", "https://accounts.x.ai/"],
     }),
     api_check: ApiCheck::Key,
@@ -243,11 +244,7 @@ impl Driver for Grok {
     }
     /// `config.toml` keeps only how to reach a model (`GROK_KEEP`).
     fn tidy_import(&self, home: &Path, _person: &Path) -> Result<()> {
-        rewrite(home, "config.toml", &|t| {
-            let mut config: toml::Table = t.parse().context("config.toml 不是有效的 TOML")?;
-            config.retain(|k, _| GROK_KEEP.contains(&k));
-            Ok(toml::to_string(&config)?)
-        })
+        keep_toml(home, |k| GROK_KEEP.contains(&k))
     }
     /// xAI's key, and any a custom model reads from the environment (`env_key`).
     fn credential_vars(&self, src: &Path) -> Vec<String> {
@@ -274,6 +271,15 @@ fn signed_in(auth: &Path) -> bool {
 /// permissions and the interface's settings stay behind.
 // @project-doc docs/operations/20261031-security.md#local_config_import
 const GROK_KEEP: &[&str] = &["models", "model"];
+
+/// `config.toml` in `home` with only the keys that `keep`.
+fn keep_toml(home: &Path, keep: impl Fn(&str) -> bool) -> Result<()> {
+    rewrite(home, "config.toml", &|t| {
+        let mut config: toml::Table = t.parse().context("config.toml 不是有效的 TOML")?;
+        config.retain(|k, _| keep(k));
+        Ok(toml::to_string(&config)?)
+    })
+}
 
 #[cfg(test)]
 mod tests {

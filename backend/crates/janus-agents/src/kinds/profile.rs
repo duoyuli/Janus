@@ -220,6 +220,9 @@ pub struct AccountLogin {
     /// no longer signs in this way, where it would go on using the account in place of the new way.
     // @project-doc docs/operations/20261031-security.md#account_login
     pub keeps: fn(&Path) -> Kept,
+    /// Take out of the agent's config directory how a setup copied there before reaches its models: an
+    /// endpoint and key of another's would be used in place of the account.
+    pub account_only: fn(&Path) -> Result<()>,
     /// How the maker's sign-in pages begin, up to where only the maker decides what follows: the only
     /// address the person is shown (`login::sign_in_page`), for a browser that did not open. Empty
     /// where the page the CLI prints ends with a code to type back in, which Janus does not take.

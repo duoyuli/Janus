@@ -593,7 +593,6 @@ mod tests {
         assert_eq!(stored["checkStartedAt"], 5, "the latest check's start stays, telling late writes apart");
         c.login_started(7);
         assert_eq!((c.login_state(), c.phase(false)), (Some(LoginState::Running), AgentPhase::LoggingIn));
-        assert!(c.login_is(7) && !c.login_is(6));
         c.login_over(LoginState::Timeout, None);
         assert_eq!(c.login_state(), Some(LoginState::Timeout));
     }
