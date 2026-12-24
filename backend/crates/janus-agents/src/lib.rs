@@ -779,7 +779,15 @@ impl Agents {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
         }
-        let before = Before::of(import_files(kind, &home).into_iter().chain([secrets_file.clone()]))?;
+        let mut changes = import_files(kind, &home);
+        if auth == AuthMethod::Import {
+            // A setup copied brings its sign-in along, over the one the agent has.
+            let src = self.setup_source(&config);
+            let plan = kind.driver().import_plan(&src, &self.k.cfg.host_home);
+            changes.extend(plan.into_iter().map(|(file, _)| home.join(file)));
+        }
+        changes.push(secrets_file.clone());
+        let before = Before::of(changes)?;
         let mut save = || -> Result<Vec<String>> {
             // A copied setup goes: an endpoint, key or model of it would be used in place of the new way. Not
             // where that is the account the setup uses too.
@@ -870,13 +878,18 @@ impl Agents {
         Ok(())
     }
 
+    /// The folder agent `c` copies its setup from.
+    fn setup_source(&self, c: &Agent) -> PathBuf {
+        local_source(c.kind, c.source.as_deref().unwrap_or_default(), &self.k.cfg.host_home)
+    }
+
     /// "复制本机配置": copy the agent's own setup into its isolated home. Returns the files copied, and the
     /// credential variables found in the person's shell, which are stored as secrets.
     pub(crate) fn prepare_home(&self, c: &Agent, home: &Path) -> Result<Option<Imported>> {
         if c.auth != AuthMethod::Import {
             return Ok(None);
         }
-        let src = local_source(c.kind, c.source.as_deref().unwrap_or_default(), &self.k.cfg.host_home);
+        let src = self.setup_source(c);
         let (copied, env) = import_local(c.kind, &src, home, &self.k.cfg.host_home)?;
         if copied.is_empty() && env.is_empty() {
             bail!("在 {} 和你的 shell 环境中都没有找到可以复制的配置", src.display());
@@ -1238,23 +1251,83 @@ mod tests {
             assert_eq!(app.agent(kind).unwrap().auth, AuthMethod::Import);
             err.to_string()
         };
-        // Refused for what is missing, and for its second file after the first was cut down.
+        // Refused for what is missing.
         stored("claude");
         assert!(kept("claude", json!({ "auth": "oauth" })).contains("请填写"));
-        stored("opencode");
-        std::fs::write(app.agent_config("opencode").join("opencode.jsonc"), "{ not JSON").unwrap();
-        assert!(kept("opencode", json!({ "auth": "apikey", "envText": "NEW_KEY=k" })).contains("opencode.jsonc"));
 
         // The record itself cannot be written, the last thing a save does.
+        // A file that is not JSON is put back too.
         stored("pi");
+        stored("opencode");
+        std::fs::write(app.agent_config("opencode").join("opencode.jsonc"), "{ not JSON").unwrap();
         let full = "CREATE TRIGGER full BEFORE UPDATE ON configs
                     BEGIN SELECT RAISE(ABORT, 'no room'); END;";
         app.k.db.conn().execute_batch(full).unwrap();
         let pi = json!({ "auth": "apikey", "api": "openai-completions", "baseUrl": "https://new", "apiKey": "k" });
-        for (kind, body) in [("claude", json!({ "auth": "oauth", "token": "t" })), ("pi", pi)] {
+        let opencode = json!({ "auth": "apikey", "envText": "NEW_KEY=k" });
+        for (kind, body) in [("claude", json!({ "auth": "oauth", "token": "t" })), ("pi", pi), ("opencode", opencode)] {
             assert!(kept(kind, body).contains("no room"), "{kind}");
         }
         assert!(!asked.exists(), "nor is the sign-in it brought asked to go");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The same the other way round: an agent signed in to its account goes on being, when copying a setup
+    /// in its place comes to nothing after the files were copied.
+    #[test]
+    fn a_failed_import_keeps_the_sign_in() {
+        let dir = janus_base::testkit::scratch::dir("a_failed_import_keeps_the_sign_in");
+        let (app, asked) = with_a_keychain(&dir);
+        for (kind, auth) in [("codex", "chatgpt"), ("claude", "account"), ("grok", "account")] {
+            let source = dir.join("setups").join(kind);
+            a_setup(AgentKind::of(kind).unwrap(), &source);
+            let stored = crate::testkit::test_agent(kind, kind, json!({ "auth": auth }));
+            app.k.db.put_config(ConfigKind::Agent, kind, &stored, 1).unwrap();
+            let config = app.agent_config(kind);
+            for file in ["auth.json", ".credentials.json", ".claude.json"] {
+                janus_base::util::write_whole(&config.join(file), br#"{"mine":{}}"#).unwrap();
+            }
+        }
+        let full = "CREATE TRIGGER full BEFORE UPDATE ON configs
+                    BEGIN SELECT RAISE(ABORT, 'no room'); END;";
+        app.k.db.conn().execute_batch(full).unwrap();
+        for kind in ["codex", "claude", "grok"] {
+            let before = files_of(&app.agent_config(kind));
+            let body = json!({ "id": kind, "kind": kind, "auth": "import", "source": dir.join("setups").join(kind) });
+            let err = app.save_agent(&input(body)).unwrap_err().to_string();
+            assert!(err.contains("no room"), "{kind}: {err}");
+            assert_eq!(files_of(&app.agent_config(kind)), before, "{kind}");
+        }
+        assert!(!asked.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A settings file its program could not read, broken since it was copied, does not keep an agent from
+    /// signing in another way: it goes whole, and one with comments is cut down as any other.
+    #[test]
+    fn a_broken_copied_setup_is_left_behind_too() {
+        let dir = janus_base::testkit::scratch::dir("a_broken_copied_setup_is_left_behind_too");
+        let (app, _) = with_a_keychain(&dir);
+        let broken = [("codex", "config.toml"), ("claude", "settings.json"), ("opencode", "opencode.json")];
+        for (kind, file) in broken {
+            let stored = crate::testkit::test_agent(kind, kind, json!({ "auth": "import" }));
+            app.k.db.put_config(ConfigKind::Agent, kind, &stored, 1).unwrap();
+            let config = app.agent_config(kind);
+            a_setup(AgentKind::of(kind).unwrap(), &config);
+            std::fs::write(config.join(file), "{ gw broken").unwrap();
+            let commented = "{\n  // mine\n  \"model\": \"gw/m\",\n  \"own\": [1,],\n}";
+            if kind == "opencode" {
+                std::fs::write(config.join("opencode.jsonc"), commented).unwrap();
+            }
+            let auth = if kind == "claude" { "oauth" } else { "apikey" };
+            let body = json!({ "id": kind, "kind": kind, "auth": auth, "apiKey": "k", "token": "t", "envText": "K=k" });
+            app.save_agent(&input(body)).unwrap_or_else(|e| panic!("{kind}: {e:#}"));
+            assert!(!config.join(file).exists(), "{kind}");
+            if kind == "opencode" {
+                let left = std::fs::read_to_string(config.join("opencode.jsonc")).unwrap();
+                assert_eq!(serde_json::from_str::<Value>(&left).unwrap(), json!({ "own": [1] }));
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

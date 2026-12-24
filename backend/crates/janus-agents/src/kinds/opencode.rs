@@ -8,6 +8,7 @@
 
 use super::{ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Profile};
 use crate::catalog::{Auth, Kind};
+use crate::local_config::plain_json;
 use crate::runtimes::{RuntimeDef, Source};
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
@@ -158,9 +159,8 @@ impl Driver for Opencode {
             .map(|f| (f.to_string(), "服务商和默认模型".to_string()))
             .collect()
     }
-    /// A config with comments is written as plain JSON, which it still reads.
-    fn import_file(&self, src: &Path, file: &str) -> Result<Option<Vec<u8>>> {
-        Ok(Some(plain_json(&std::fs::read_to_string(src.join(file))?).into_bytes()))
+    fn import_file(&self, _src: &Path, _file: &str) -> Result<Option<Vec<u8>>> {
+        Ok(None)
     }
     fn tidy_import(&self, _home: &Path, _person: &Path) -> Result<()> {
         Ok(())
@@ -216,78 +216,9 @@ fn env_refs(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// JSON with comments (`//`, `/* */`) and trailing commas, as plain JSON. Strings are left as
-/// they are.
-fn plain_json(text: &str) -> String {
-    // Comments out, then commas that close nothing.
-    let mut bare: Vec<char> = Vec::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    let mut in_string = false;
-    while let Some(c) = chars.next() {
-        if in_string {
-            bare.push(c);
-            match c {
-                '\\' => bare.extend(chars.next()),
-                '"' => in_string = false,
-                _ => {}
-            }
-            continue;
-        }
-        match (c, chars.peek()) {
-            ('/', Some('/')) => while chars.next_if(|c| *c != '\n').is_some() {},
-            ('/', Some('*')) => {
-                chars.next();
-                let mut last = ' ';
-                for c in chars.by_ref() {
-                    if last == '*' && c == '/' {
-                        break;
-                    }
-                    last = c;
-                }
-            }
-            _ => {
-                in_string = c == '"';
-                bare.push(c);
-            }
-        }
-    }
-    let mut out = String::with_capacity(bare.len());
-    let mut in_string = false;
-    let mut i = 0;
-    while i < bare.len() {
-        let c = bare[i];
-        if in_string {
-            if c == '\\' {
-                out.push(c);
-                i += 1;
-            } else if c == '"' {
-                in_string = false;
-            }
-        } else if c == '"' {
-            in_string = true;
-        } else if c == ',' && matches!(bare[i + 1..].iter().find(|c| !c.is_whitespace()), Some('}' | ']')) {
-            i += 1;
-            continue;
-        }
-        if let Some(&c) = bare.get(i) {
-            out.push(c);
-        }
-        i += 1;
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Comments and trailing commas go; a `//` inside a string stays.
-    #[test]
-    fn a_config_with_comments_reads_as_json() {
-        let text = "{\n  // the model\n  \"model\": \"a/b\", /* note */\n  \"url\": \"https://x//y\",\n  \"list\": [1, 2,],\n}";
-        let v: Value = serde_json::from_str(&plain_json(text)).unwrap();
-        assert_eq!(v, json!({ "model": "a/b", "url": "https://x//y", "list": [1, 2] }));
-    }
 
     /// Copying OpenCode's setup brings its providers and default model, and finds the keys its
     /// config reads from the environment; what would run or instruct it stays behind.

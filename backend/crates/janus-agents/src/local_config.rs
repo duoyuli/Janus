@@ -1,6 +1,7 @@
 //! "复制本机配置": copying an agent's own setup on this machine into an agent's isolated home,
-//! without the user's history, sessions or other credentials. Which files and variables, and how
-//! a file is cut down to what reaches a model, each kind's driver says (`Driver::import_plan`).
+//! without the user's history, sessions or other credentials. Which files and variables, each kind's
+//! driver says (`Driver::import_plan`); which keys of its settings an import keeps, and an agent that
+//! signs in another way later loses, its profile (`Profile::copied`).
 
 use crate::kinds::AgentKind;
 use anyhow::Context;
@@ -22,21 +23,82 @@ pub(crate) fn rewrite(home: &Path, name: &str, f: &dyn Fn(&str) -> Result<String
     Ok(())
 }
 
-/// Settings file `name` of an agent's `home`, JSON or TOML, with only the keys that `keep`.
-fn keep_keys(home: &Path, name: &str, keep: &dyn Fn(&str) -> bool) -> Result<()> {
-    rewrite(home, name, &|text| {
-        if name.ends_with(".toml") {
-            let mut t: toml::Table = text.parse().with_context(|| format!("{name} 不是有效的 TOML"))?;
-            t.retain(|k, _| keep(k));
-            Ok(toml::to_string(&t)?)
-        } else {
-            let mut v: Value = serde_json::from_str(text).with_context(|| format!("{name} 不是有效的 JSON"))?;
-            if let Some(m) = v.as_object_mut() {
-                m.retain(|k, _| keep(k));
-            }
-            Ok(serde_json::to_string_pretty(&v)?)
+/// What settings file `name` says (`text`), JSON (comments allowed) or TOML, with only the keys that
+/// `keep`. Rewritten as plain JSON, which whoever takes comments reads too.
+fn cut_down(name: &str, text: &str, keep: &dyn Fn(&str) -> bool) -> Result<String> {
+    if name.ends_with(".toml") {
+        let mut t: toml::Table = text.parse().with_context(|| format!("{name} 不是有效的 TOML"))?;
+        t.retain(|k, _| keep(k));
+        Ok(toml::to_string(&t)?)
+    } else {
+        let mut v: Value =
+            serde_json::from_str(&plain_json(text)).with_context(|| format!("{name} 不是有效的 JSON"))?;
+        if let Some(m) = v.as_object_mut() {
+            m.retain(|k, _| keep(k));
         }
-    })
+        Ok(serde_json::to_string_pretty(&v)?)
+    }
+}
+
+/// JSON with comments (`//`, `/* */`) and trailing commas, as plain JSON. Strings are left as
+/// they are.
+pub(crate) fn plain_json(text: &str) -> String {
+    // Comments out, then commas that close nothing.
+    let mut bare: Vec<char> = Vec::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut in_string = false;
+    while let Some(c) = chars.next() {
+        if in_string {
+            bare.push(c);
+            match c {
+                '\\' => bare.extend(chars.next()),
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match (c, chars.peek()) {
+            ('/', Some('/')) => while chars.next_if(|c| *c != '\n').is_some() {},
+            ('/', Some('*')) => {
+                chars.next();
+                let mut last = ' ';
+                for c in chars.by_ref() {
+                    if last == '*' && c == '/' {
+                        break;
+                    }
+                    last = c;
+                }
+            }
+            _ => {
+                in_string = c == '"';
+                bare.push(c);
+            }
+        }
+    }
+    let mut out = String::with_capacity(bare.len());
+    let mut in_string = false;
+    let mut i = 0;
+    while i < bare.len() {
+        let c = bare[i];
+        if in_string {
+            if c == '\\' {
+                out.push(c);
+                i += 1;
+            } else if c == '"' {
+                in_string = false;
+            }
+        } else if c == '"' {
+            in_string = true;
+        } else if c == ',' && matches!(bare[i + 1..].iter().find(|c| !c.is_whitespace()), Some('}' | ']')) {
+            i += 1;
+            continue;
+        }
+        if let Some(&c) = bare.get(i) {
+            out.push(c);
+        }
+        i += 1;
+    }
+    out
 }
 
 /// Files as they were, to put back when what changes them fails.
@@ -63,22 +125,37 @@ impl Before {
     }
 }
 
-/// The files `forget_import` changes in an agent's `home`.
+/// The files of a copied setup in an agent's `home`, beside its sign-in: those `forget_import` changes.
 pub(crate) fn import_files(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
     let copied = &kind.profile().copied;
     copied.settings.iter().map(|(f, _)| f).chain(copied.files).map(|f| home.join(f)).collect()
 }
 
 /// Take a copied setup (`Profile::copied`) out of an agent's `home`: it signs in another way now. The
-/// sign-in the setup may have brought is not among it (`Agents::forget_login`).
+/// sign-in the setup may have brought is not among it (`Agents::forget_login`). A settings file that
+/// cannot be read is of no use to its program either, and goes whole: it must not keep the agent on the
+/// setup it leaves.
 // @project-doc docs/domains/20261031-agents_and_employees.md#account_login
 pub(crate) fn forget_import(kind: AgentKind, home: &Path) -> Result<()> {
     let copied = &kind.profile().copied;
-    for (file, keys) in copied.settings {
-        keep_keys(home, file, &|k| !keys.contains(&k))?;
+    let remove = |file: &Path| std::fs::remove_file(file).with_context(|| format!("删除 {} 失败", file.display()));
+    for (name, keys) in copied.settings {
+        let file = home.join(name);
+        if !file.is_file() {
+            continue;
+        }
+        let body = std::fs::read(&file).with_context(|| format!("读取 {} 失败", file.display()))?;
+        let text = std::str::from_utf8(&body).map_err(anyhow::Error::from);
+        match text.and_then(|text| cut_down(name, text, &|k| !keys.contains(&k))) {
+            Ok(rest) => janus_base::util::write_whole(&file, rest.as_bytes())?,
+            Err(_) => {
+                remove(&file)?;
+                janus_base::config::log(format!("a copied {name} that cannot be read was removed"));
+            }
+        }
     }
     for file in copied.files.iter().map(|f| home.join(f)).filter(|f| f.exists()) {
-        std::fs::remove_file(&file).with_context(|| format!("删除 {} 失败", file.display()))?;
+        remove(&file)?;
     }
     Ok(())
 }
@@ -88,7 +165,7 @@ pub(crate) fn forget_import(kind: AgentKind, home: &Path) -> Result<()> {
 // @project-doc docs/operations/20261031-security.md#local_config_import
 fn sanitize_home(kind: AgentKind, home: &Path, person: &Path) -> Result<()> {
     for (file, keys) in kind.profile().copied.settings {
-        keep_keys(home, file, &|k| keys.contains(&k))?;
+        rewrite(home, file, &|text| cut_down(file, text, &|k| keys.contains(&k)))?;
     }
     kind.driver().tidy_import(home, person)?;
     for global in ["AGENTS.md", "CLAUDE.md"] {
@@ -154,8 +231,9 @@ pub fn local_preview(kind: &str, source: &str, person: &Path) -> Result<Value> {
 /// found in the user's shell.
 pub(crate) type Imported = (Vec<String>, serde_json::Map<String, Value>);
 
-/// Copy the files into `home` and return the credential variables found in the user's shell. One that
-/// fails leaves the files it would have replaced as they were: the agent may go on using them.
+/// Copy the files into `home` and return the credential variables found in the user's shell. Whoever
+/// saves the agent keeps the files it replaces, and puts them back when this or what follows fails
+/// (`Agents::save_agent`).
 pub(crate) fn import_local(kind: AgentKind, src: &Path, home: &Path, person: &Path) -> Result<Imported> {
     let plan = kind.driver().import_plan(src, person);
     let shell = shell_env();
@@ -164,27 +242,28 @@ pub(crate) fn import_local(kind: AgentKind, src: &Path, home: &Path, person: &Pa
         .filter_map(|k| shell.get(&k).filter(|v| !v.is_empty()).map(|v| (k, json!(v))))
         .collect();
     let files: Vec<String> = plan.into_iter().map(|(f, _)| f).collect();
-    let before = Before::of(files.iter().map(|f| home.join(f)))?;
-    let copy = || -> Result<()> {
-        for file in &files {
-            let body = match kind.driver().import_file(src, file)? {
-                Some(body) => body,
-                None => std::fs::read(src.join(file))?,
-            };
-            janus_base::util::write_whole(&home.join(file), &body)?;
-        }
-        sanitize_home(kind, home, person)
-    };
-    if let Err(err) = copy() {
-        before.put_back()?;
-        return Err(err);
+    for file in &files {
+        let body = match kind.driver().import_file(src, file)? {
+            Some(body) => body,
+            None => std::fs::read(src.join(file))?,
+        };
+        janus_base::util::write_whole(&home.join(file), &body)?;
     }
+    sanitize_home(kind, home, person)?;
     Ok((files, env))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Comments and trailing commas go; a `//` inside a string stays.
+    #[test]
+    fn a_config_with_comments_reads_as_json() {
+        let text = "{\n  // the model\n  \"model\": \"a/b\", /* note */\n  \"url\": \"https://x//y\",\n  \"list\": [1, 2,],\n}";
+        let v: Value = serde_json::from_str(&plain_json(text)).unwrap();
+        assert_eq!(v, json!({ "model": "a/b", "url": "https://x//y", "list": [1, 2] }));
+    }
 
     /// Copying Pi's setup brings its sign-ins, custom models and default model, nothing that would
     /// run or instruct it: packages, extensions and skills stay behind.
