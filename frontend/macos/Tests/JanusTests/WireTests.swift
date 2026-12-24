@@ -8,8 +8,10 @@ import Foundation
 import Testing
 
 /// The backend's Rust sources: the service's (`backend/src`) and its packages' (`backend/crates/*/src`).
-private let backend = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    .appendingPathComponent("../../../../backend").standardizedFileURL
+private let backend = ProcessInfo.processInfo.environment["JANUS_E2E_GUEST"] == "1"
+    ? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("backend")
+    : URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend").standardizedFileURL
 
 private func backendSources() -> [URL] {
     let crates = (try? FileManager.default.contentsOfDirectory(at: backend.appendingPathComponent("crates"), includingPropertiesForKeys: nil)) ?? []
@@ -68,8 +70,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(RuntimeJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
     #expect(Set(RuntimeJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
     // The WeChat view's states are written where the view is built.
-    let wechat = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-steward/src/wechat/mod.rs").standardizedFileURL, encoding: .utf8)
+    let wechat = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/wechat/mod.rs").standardizedFileURL, encoding: .utf8)
     let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
     #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
@@ -84,14 +85,12 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(AuthMethod.allCases.map(\.rawValue)) == (try backendEnum("AuthMethod")))
     #expect(Set(FieldType.allCases.map(\.rawValue)) == (try backendEnum("FieldType")))
     // A check step's states are the ones `check_steps` writes.
-    let setup = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-setup/src/view/mod.rs").standardizedFileURL, encoding: .utf8)
+    let setup = try String(contentsOf: backend.appendingPathComponent("crates/janus-setup/src/view/mod.rs").standardizedFileURL, encoding: .utf8)
     let fn = try #require(setup.firstMatch(of: try Regex(#"(?s)let state = match step.*?\};"#)))
     let states = Set(setup[fn.range].matches(of: try Regex(#"=> "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(CheckStepState.allCases.map(\.rawValue)) == states)
     // A session control's types are the two `session_options.rs` keeps.
-    let options = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-agents/src/session_options.rs").standardizedFileURL, encoding: .utf8)
+    let options = try String(contentsOf: backend.appendingPathComponent("crates/janus-agents/src/session_options.rs").standardizedFileURL, encoding: .utf8)
     let kept = try #require(options.firstMatch(of: try Regex(#"if kind != "(\w+)" && kind != "(\w+)""#)))
     #expect(Set(ControlType.allCases.map(\.rawValue)) == Set([kept.output[1].substring, kept.output[2].substring].compactMap { $0.map(String.init) }))
     #expect(Set(RuntimeText.State.allCases.map(\.rawValue)) == (try backendEnum("CardState")))
@@ -123,8 +122,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// What a row of the steward's activity offers: the two actions its view writes.
 @Test func activityActionsMatchTheBackend() throws {
-    let activity = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-steward/src/view/activity.rs").standardizedFileURL, encoding: .utf8)
+    let activity = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/view/activity.rs").standardizedFileURL, encoding: .utf8)
     let brief = try #require(activity.firstMatch(of: try Regex(#""action": kept\.then_some\("(\w+)"\)"#)))
     let undo = try #require(activity.firstMatch(of: try Regex(#"None => \(Some\("(\w+)"\), Some\(e\.id"#)))
     #expect(Set(ActivityAction.allCases.map(\.rawValue)) == Set([brief.output[1].substring, undo.output[1].substring].compactMap { $0.map(String.init) }))
@@ -133,8 +131,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 /// How often the steward tidies a folder, and what each change of its plan does.
 @Test func tidyingMatchesTheBackend() throws {
     #expect(Set(TidyEvery.allCases.map(\.rawValue)) == (try backendEnum("TidyEvery")))
-    let tidy = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-steward/src/tidy/mod.rs").standardizedFileURL, encoding: .utf8)
+    let tidy = try String(contentsOf: backend.appendingPathComponent("crates/janus-steward/src/tidy/mod.rs").standardizedFileURL, encoding: .utf8)
     let kinds = Set(tidy.matches(of: try Regex(#"TidyOp::\w+ \{ \.\. \} => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(TidyChangeKind.allCases.map(\.rawValue)) == kinds)
 }
@@ -170,8 +167,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// The symbols an event is drawn with: the names `event_mark` gives.
 @Test func eventIconsMatchTheBackend() throws {
-    let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-view/src/page.rs").standardizedFileURL, encoding: .utf8)
+    let page = try String(contentsOf: backend.appendingPathComponent("crates/janus-view/src/page.rs").standardizedFileURL, encoding: .utf8)
     let fn = try #require(page.firstMatch(of: try Regex(#"(?s)pub fn event_mark\(.*?EventMark \{ icon"#)))
     let icons = Set(page[fn.range].matches(of: try Regex(#"=> (?:\{\s*)?"(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(EventMark.Icon.allCases.map(\.rawValue)) == icons)
@@ -179,8 +175,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// What a trace row shows under its text: the kinds `page.rs` writes.
 @Test func traceDetailsMatchTheBackend() throws {
-    let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-view/src/page.rs").standardizedFileURL, encoding: .utf8)
+    let page = try String(contentsOf: backend.appendingPathComponent("crates/janus-view/src/page.rs").standardizedFileURL, encoding: .utf8)
     let kinds = Set(page.matches(of: try Regex(#"(?:plain\(|Detail \{ kind: )"(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(TraceRow.DetailKind.allCases.map(\.rawValue)) == kinds)
 }
@@ -203,8 +198,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 /// Every action the app sends is one the server takes (`RecordAction::name` and `SessionAction::name`
 /// in `janus-session`'s `action/mod.rs`), and a session's actions carry the session the way `SessionTarget` reads it.
 @Test func runActionsMatchTheBackend() throws {
-    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/crates/janus-session/src/action/mod.rs").standardizedFileURL
+    let src = backend.appendingPathComponent("crates/janus-session/src/action/mod.rs").standardizedFileURL
     let text = try String(contentsOf: src, encoding: .utf8)
     let names = Set(text.matches(of: try Regex(#"(?:RecordAction|SessionAction)::\w+(?:\s*\{ \.\. \}|\(_\))? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     let lead = SessionTarget.member("lead")

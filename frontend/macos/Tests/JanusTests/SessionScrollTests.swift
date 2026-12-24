@@ -8,8 +8,7 @@ import Testing
 
 /// Whether the login session's screen is locked, or the display asleep (it sleeps before an idle
 /// screen locks): the window server then gives windows no display cycles, and scrolling a real
-/// window cannot be checked. Only CI meets it, on the maintainer's Mac; the virtual machine's screen
-/// never locks, and a test skipped there fails the run.
+/// window cannot be checked. A skip in the virtual machine fails the run.
 private var screenLocked: Bool {
     (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         || CGDisplayIsAsleep(CGMainDisplayID()) != 0
@@ -18,7 +17,7 @@ private var screenLocked: Bool {
 extension RealWindow {
     /// The lead's conversation in a real window: scrolled up, new replies leave the view where the
     /// person put it; at the bottom, the view follows them.
-    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动；这项由 just test-mac-window 检查"))
+    @Test(.disabled(if: screenLocked, "屏幕已锁定或显示器睡着：窗口没有显示周期，无法检查真实窗口的滚动"))
     @MainActor func aConversationKeepsThePlaceThePersonScrolledTo() async throws {
         func reply(_ n: Int) -> Event {
             // Messages to the lead alternate with its replies, so each is its own row. Some replies

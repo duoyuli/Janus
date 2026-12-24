@@ -16,11 +16,9 @@ from lib import HOMES, ROOT, Checks, Failure, run, say, wait
 APP_BUILT = "JANUS_APP_BUILT"
 
 
-def build_app(tests=False, **kw):
+def build_app(tests=False, skip_build=False, **kw):
     """Build the app from this checkout (debug) and return its binary; the one `just e2e` already
-    built is returned as it is. With `tests` its tests are built along: `swift test` builds with
-    testing enabled, which a plain `swift build` does not share, so the one build that serves
-    both the app's tests (`swift test --skip-build`) and this test is the one with the tests.
+    built is returned as it is. Build with testing enabled once for the app and its test bundles.
     `kw` goes to the build's subprocess."""
     built = os.environ.get(APP_BUILT)
     if built:
@@ -29,11 +27,12 @@ def build_app(tests=False, **kw):
         return built
     mac = os.path.join(ROOT, "frontend", "macos")
     flags = []
-    if tests:
-        # What the tests need on a machine without Xcode, as `just test-mac` and CI pass it.
+    if tests and not skip_build:
+        # What the tests need on a machine without Xcode, including the CI runner.
         flags = ["--build-tests"] + subprocess.run([os.path.join(mac, "scripts", "swift-test-flags.sh")], capture_output=True, text=True,
                                                    check=True).stdout.split()
-    run(["swift", "build", "-q"] + flags, cwd=mac, **kw)
+    if not skip_build:
+        run(["swift", "build", "-q"] + flags, cwd=mac, **kw)
     bins = subprocess.run(["swift", "build", "--show-bin-path"], cwd=mac, capture_output=True, text=True, check=True).stdout.strip()
     return os.path.join(bins, "Janus")
 

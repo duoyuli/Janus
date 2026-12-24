@@ -8,8 +8,8 @@ themselves, so none waits on another's lock on a build directory.
 The steps share nothing but the machine, so they run side by side, up to `--jobs` of them at
 once (lib.jobs), the longest first: the Mac app's end-to-end test, the static checks and the
 orchestrator's tests (one cargo step: they share a build directory), the test of published
-Artifact pages in Chrome, the data upgrade test, the app's tests and those of them that need a real
-window, each through its own `just` recipe; the product test runs that many scenarios at once too.
+Artifact pages in Chrome, the data upgrade test, and the app's tests, each through its own `just` recipe.
+The product test runs that many scenarios at once too.
 The ones with a user interface run in one virtual machine (vm.py), started here beside the builds. Everything runs at a lower priority
 (lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
 as it ends, with its time, the end of the log of any that failed, and the product test's summary,
@@ -79,8 +79,7 @@ def verify(args, n_jobs, machine):
         ("格式、静态检查和后端测试", "just lint && just test"),
         ("Artifact 页面测试", "just e2e-browser"),
         ("数据升级测试", "just e2e-upgrade"),
-        ("应用测试", "just test-mac --skip-build"),
-        ("真实窗口的应用测试", "just test-mac-window"),
+        ("应用测试", "just test-mac"),
     ]
     print(f"运行 {len(steps)} 步，同时最多 {min(n_jobs, len(steps))} 步（--jobs {n_jobs}），日志在 {logs}", flush=True)
     results, lock, t2 = {}, threading.Lock(), time.time()

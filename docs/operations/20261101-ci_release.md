@@ -9,7 +9,8 @@
 
 - Pull Request 不跑，由维护者在本机验证后合并。只改 `.claude/` 的推送也不跑，所以不要给这样的提交打标签，发布等不到它的 CI。
 - 推送之间互不取消：标签所在的提交总有自己的结论。
-- 端到端测试不在 CI 里，发布前在本机跑 `just e2e`。
+- `just test-mac` 在本机构建应用和测试包，在[虚拟机](20261223-e2e_vm.md#vm_run)里跑全部 Swift 测试。虚拟机不可用时 CI 失败。
+- 发布前在本机跑完整的 `just e2e`。
 
 <a id="rust_toolchain"></a>
 ### Rust 版本
@@ -120,6 +121,9 @@ git tag v2026.11.27 && git push origin v2026.11.27
 风险和为什么不跑 Pull Request，见[安全边界](20261213-security_sources.md#local_runner)。换机器或重装时：
 
 ```sh
+# 在仓库根目录用运行器的账号准备应用测试的虚拟机
+just e2e-vm setup
+
 # 先让外部贡献者的工作流一律先审批，再让运行器上线
 gh api -X PUT repos/duoyuli/Janus/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
 
@@ -136,6 +140,6 @@ plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.
 ./svc.sh start
 ```
 
-- `SessionCreate` 要关掉，任务才跑在登录的图形会话里。不然检查真实窗口的应用测试查不到锁屏，会误报失败。重装服务后要再改一次。
-- 运行 `config.sh` 时的 `PATH` 会被记下来，要能找到 `cargo`、`swift`、`node`、`gh` 和 `python3`。
+- 关掉 `SessionCreate`，让运行器使用登录用户的会话。重装服务后要再改一次。
+- 运行 `config.sh` 时的 `PATH` 会被记下来，要能找到 `just`、`cargo`、`swift`、`node`、`gh` 和 `python3`。
 - 查看状态：`./svc.sh status`。撤掉：`./svc.sh stop && ./svc.sh uninstall`，再 `./config.sh remove --token <移除令牌>`。撤掉后 CI 和发布都没有机器可用。

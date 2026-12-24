@@ -1,7 +1,9 @@
 import Foundation
 
-/// The repository's root, found from where this file is (`frontend/macos/Tests/JanusSourceTests`).
-let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardizedFileURL
+/// The guest runs from the copied checkout. #filePath still points at the build host.
+let repo = ProcessInfo.processInfo.environment["JANUS_E2E_GUEST"] == "1"
+    ? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+    : URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardizedFileURL
 
 /// A Swift file of the app's sources.
 struct Source {

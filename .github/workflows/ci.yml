@@ -51,14 +51,5 @@ jobs:
       - uses: actions/checkout@v7
       - name: Swift version
         run: swift --version
-      # One build for both: `swift test` builds with testing enabled, which a plain `swift build`
-      # does not share, so building first would compile everything twice. The tests depend on the
-      # libraries, not on the executable, so this build compiles the app once.
-      # The flags name Swift Testing's macro plugin where only the Command Line Tools are installed,
-      # as on the local runner; with Xcode there are none.
-      - name: Build
-        working-directory: frontend/macos
-        run: swift build --build-tests $(scripts/swift-test-flags.sh)
-      - name: Test
-        working-directory: frontend/macos
-        run: swift test --skip-build $(scripts/swift-test-flags.sh)
+      - name: Build locally and run all Swift tests in the E2E VM
+        run: just test-mac

@@ -36,7 +36,7 @@ diskio *args:
 
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
 # --jobs N 是同时跑几样（默认 6，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
-# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试、真实窗口的应用测试，都跑完再汇总；有页面操作的都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
+# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试，都跑完再汇总；有页面操作的都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
 
@@ -85,14 +85,14 @@ mac:
 e2e-browser *args:
     python3 -I backend/e2e/browser/browser.py {{args}}
 
-# 只装了命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式加载：参数由 swift-test-flags.sh 给出，CI 也用它
-# macOS 应用的测试（Swift Testing），要在屏幕上开窗口的除外（just test-mac-window）；参数交给 swift test（--skip-build 用已经构建好的测试，just e2e 这样调）
+# 在本机构建，在虚拟机里跑全部 macOS 应用测试（可用 --filter 选测试）
+[positional-arguments]
 test-mac *args:
-    cd frontend/macos && swift test --skip 'JanusTests\.RealWindow/' {{args}} $(scripts/swift-test-flags.sh)
+    python3 -I frontend/macos/e2e/window_tests.py "$@"
 
-# 要在屏幕上开窗口的应用测试（会话滚动、输入框组字），在虚拟机里跑；改了会话滚动或输入框时运行
+# 只跑需要把窗口显示出来的应用测试
 test-mac-window:
-    python3 -I frontend/macos/e2e/window_tests.py
+    just test-mac --filter 'JanusTests\.RealWindow/'
 
 # 构建 dist/Janus.app（原生界面 + 内置服务和 Node.js，不打 DMG）
 app:

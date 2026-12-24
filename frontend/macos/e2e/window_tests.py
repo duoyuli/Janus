@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""The app's tests that need a real window on a screen (`RealWindow`, frontend/macos/Tests/JanusTests/RealWindow.swift),
-run in the virtual machine.
+"""Build once on the host and run the Swift test bundles in the VM's graphical session."""
 
-The test bundle is built here and run there by the test helper `swift test` itself uses, copied from
-this Mac's Command Line Tools with the Testing framework the bundle was linked against. A test
-skipped there is a failure: nothing in the machine keeps one from running.
-
-Usage: frontend/macos/e2e/window_tests.py
-"""
-
+import argparse
 import os
 import re
 import sys
@@ -21,7 +14,7 @@ from app import build_app  # noqa: E402
 from lib import Failure, lower_priority, machine_lock, say  # noqa: E402
 import vm  # noqa: E402
 
-SUITE = r"JanusTests\.RealWindow/"
+TESTS = os.path.join(HERE, "..", "Tests")
 HELPER = "usr/libexec/swift/pm/swiftpm-testing-helper"
 FRAMEWORKS = "Library/Developer/Frameworks"
 LIBRARIES = "Library/Developer/usr/lib"
@@ -41,25 +34,51 @@ def verdict(code, output):
     return None
 
 
+def run_bundle(machine, name, filters):
+    """Return False only when this bundle has no tests matching the requested filter."""
+    tests = vm.guest_dir("window", f"{name}.xctest", "Contents", "MacOS", name)
+    swift = vm.guest_dir("window", "swift")
+    lines = []
+
+    def line(text):
+        lines.append(text)
+        say(text)
+
+    # Set DYLD paths after the shell starts, otherwise macOS drops them.
+    code = machine.run("window", [
+        "/usr/bin/env", f"DYLD_FRAMEWORK_PATH={swift}/{FRAMEWORKS}", f"DYLD_LIBRARY_PATH={swift}/{LIBRARIES}",
+        f"PACKAGE_RESOURCE_BUNDLE_PATH={vm.guest_dir('window')}", "NO_COLOR=1",
+        f"{swift}/{HELPER}", "--test-bundle-path", tests, *filters, tests, "--testing-library", "swift-testing",
+    ], line=line)
+    # Swift Testing exits with EX_UNAVAILABLE and no output for an empty selection.
+    if filters and code == 69 and not lines:
+        return False
+    wrong = verdict(code, "\n".join(lines))
+    if wrong:
+        raise Failure(f"{name}：{wrong}")
+    return True
+
+
 def main():
-    machine_lock("just test-mac-window")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--filter", action="append", default=[])
+    parser.add_argument("--skip-build", action="store_true")
+    args = parser.parse_args()
+    machine_lock("just test-mac")
     lower_priority()
     with vm.machine() as machine:
-        say("构建应用和它的测试（swift build --build-tests）…")
-        bundle = os.path.join(os.path.dirname(build_app(tests=True)), "JanusTests.xctest")
-        machine.push("window", {"JanusTests.xctest": bundle, **{f"swift/{name}": os.path.join(vm.CLT, name) for name in (HELPER, FRAMEWORKS, LIBRARIES)}})
-        tests, swift = vm.guest_dir("window", "JanusTests.xctest", "Contents", "MacOS", "JanusTests"), vm.guest_dir("window", "swift")
-        lines = []
-
-        def line(text):
-            lines.append(text)
-            say(text)
-        # `env` sets these right before the helper: the system drops them from what a shell starts.
-        code = machine.run("window", ["/usr/bin/env", f"DYLD_FRAMEWORK_PATH={swift}/{FRAMEWORKS}", f"DYLD_LIBRARY_PATH={swift}/{LIBRARIES}", "NO_COLOR=1",
-                                      f"{swift}/{HELPER}", "--test-bundle-path", tests, "--filter", SUITE, tests, "--testing-library", "swift-testing"], line=line)
-    wrong = verdict(code, "\n".join(lines))
-    say(f"\n真实窗口的应用测试：{wrong or '通过'}")
-    sys.exit(1 if wrong else 0)
+        say("在虚拟机里运行 Swift 测试…")
+        built = os.path.dirname(build_app(tests=True, skip_build=args.skip_build))
+        # Use the checkout, not stale bundles from earlier builds.
+        bundles = sorted(entry.name for entry in os.scandir(TESTS) if entry.is_dir() and not entry.name.startswith("."))
+        files = {name: os.path.join(built, name) for name in os.listdir(built) if name.endswith(".bundle")}
+        files.update({f"{name}.xctest": os.path.join(built, f"{name}.xctest") for name in bundles})
+        files.update({f"swift/{name}": os.path.join(vm.CLT, name) for name in (HELPER, FRAMEWORKS, LIBRARIES)})
+        machine.push("window", files)
+        filters = [arg for pattern in args.filter for arg in ("--filter", pattern)]
+        results = [run_bundle(machine, name, filters) for name in bundles]
+        if not any(results):
+            raise Failure("一个测试也没有跑到")
 
 
 if __name__ == "__main__":

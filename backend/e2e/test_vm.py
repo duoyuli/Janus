@@ -28,7 +28,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")
 from lib import Failure  # noqa: E402
 import vm  # noqa: E402
 import vm_setup  # noqa: E402
-from window_tests import verdict  # noqa: E402
+from window_tests import run_bundle, verdict  # noqa: E402
 
 LAYERS = [os.urandom(250_000), os.urandom(90_000), b"config"]
 
@@ -363,6 +363,20 @@ class Ready(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     PASSED = "◇ Test run started.\n✔ Test scrolls() passed after 1.2 seconds.\n✔ Test run with 2 tests in 1 suite passed after 8.1 seconds."
+
+    def test_a_filter_can_match_only_one_bundle(self):
+        machine = mock.Mock()
+        machine.run.return_value = 69
+        self.assertFalse(run_bundle(machine, "JanusSourceTests", ["--filter", "RealWindow"]))
+        with self.assertRaises(Failure):
+            run_bundle(machine, "JanusSourceTests", [])
+
+        def passed(step, command, line):
+            line(self.PASSED)
+            return 0
+
+        machine.run.side_effect = passed
+        self.assertTrue(run_bundle(machine, "JanusTests", ["--filter", "RealWindow"]))
 
     def test_all_ran(self):
         self.assertIsNone(verdict(0, self.PASSED))

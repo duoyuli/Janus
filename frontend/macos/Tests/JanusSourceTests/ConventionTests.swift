@@ -102,6 +102,14 @@ import Testing
     #expect(inside > 0, "no test shows a window any more, or this check no longer finds them")
 }
 
+/// Running plain swift test on the self-hosted runner would open windows on the maintainer's desktop.
+@Test func ciRunsAppTestsInTheVirtualMachine() throws {
+    let workflow = try String(contentsOf: repo.appendingPathComponent(".github/workflows/ci.yml"), encoding: .utf8)
+    let commands = workflow.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+    #expect(commands.contains("run: just test-mac"))
+    #expect(!commands.contains { !$0.hasPrefix("#") && $0.contains("swift test") })
+}
+
 /// Where `name` is called in `code`: the index just past each `name` that is not the end of a
 /// longer name (`Window(` is not `NSWindow(`).
 private func calls(of name: String, in code: String) -> [String.Index] {
