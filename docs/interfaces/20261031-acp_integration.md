@@ -1,6 +1,6 @@
 # ACP 集成
 
-Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 stdio 用 ACP v1 和它说话。协议的收发由官方 Rust SDK 做，进程和握手在 [`AcpConn`](../../backend/crates/janus-session/src/acp/client.rs)。运行组件怎样安装见[运行组件](../architecture/20261031-runtimes.md)，权限模式的规则见[Agent 与数字员工](../domains/20261031-agents_and_employees.md#permission_modes)，为什么这样选见[决策：Agent 和运行组件](../decisions/20261223-agent_runtimes.md)。
+Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 stdio 用 ACP v1 和它说话。协议的收发由官方 Rust SDK 做，进程和握手在 [`AcpConn`](../../backend/crates/janus-session/src/acp/client.rs)。运行组件怎样安装见[运行组件](../architecture/20261031-runtimes.md)，权限模式的规则见[权限模式](../domains/20261031-agents_and_employees.md#permission_modes)，为什么这样选见[决策：支持哪些 Agent，程序从哪来](../decisions/20261223-agent_runtimes.md)。
 
 <a id="kinds_differ"></a>
 ## 各种 Agent 的差异

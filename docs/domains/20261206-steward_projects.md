@@ -2,7 +2,7 @@
 
 管家记下用户要跟进的事，并把用户交代的事转交出去：在哪个项目做、交给谁，由用户说的话决定。交给一个人（数字员工或 Agent）是一个对话，交给团队是项目里的一个任务。它自己不动手，动静由 Janus 写回管家的对话。
 
-项目、对话和任务的模型见[决策：先有项目](../decisions/20261222-projects.md)。为什么这样转交见[决策：管家把事转交出去](../decisions/20261223-steward_handoff.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md)。
+项目、对话和任务的模型见[决策：项目、数字员工和对话](../decisions/20261223-projects_and_employees.md)。为什么这样转交见[决策：管家把事转交出去](../decisions/20261223-steward_handoff.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md)。
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ flowchart LR
 
 - **推进**：转话，回复请求，停止，继续失败的任务，叫醒值班（[`projects/runs.rs`](../../backend/crates/janus-steward/src/projects/runs.rs)）。对所有项目的任务和管家开的对话有效。用户自己开的对话、值班和整理的会话只能看。
 - **回复请求（#N）要用户点到它**：这一句话之前用户已经看得到，话里写着 #N；只剩一项开着时，含着答案的短回复也算。否则任务写进对话的一句「用户已同意」就能借用户随口的话批准自己（[`reply_holds`](../../backend/crates/janus-steward/src/projects/runs.rs)）。
-- 没有工具的：改设置和凭据、删除、验收。
+- 没有工具的：改设置和凭据、删除、合并没合并的交付。
 - **动静由 Janus 按模板写，不唤醒模型**，每件只写一次并编号（[`projects/messages.rs`](../../backend/crates/janus-steward/src/projects/messages.rs)）。管家派出的任务全部写；用户自己提的任务只写等用户的、失败的和卡住的。停机时错过的从事件日志补，几件合成一条。
 - 这些消息在管家的上下文里标明是 Janus 转述的，不是用户说的。
 - 从微信派的活，动静也发到微信；其他任务的，连着微信时也发。在应用里派的只写在应用里。

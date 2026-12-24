@@ -1,6 +1,6 @@
 # 安全边界：网络
 
-Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎样打开。别的边界见[安全边界](20261031-security.md)，为什么只给本机用见[决策：只在本机运行](../decisions/20261223-local_only.md)。
+Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎样打开。别的边界见[安全边界](20261031-security.md)，为什么只给本机用见[决策：Janus 只给这台 Mac 用](../decisions/20261223-local_only.md)，Artifact 为什么能给别的设备看见[决策：Artifact](../decisions/20261223-artifacts.md#other_devices)。
 
 <a id="network_exposure"></a>
 ## 两个监听

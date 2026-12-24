@@ -2,19 +2,15 @@
 
 > 上级索引：[工程文档](../index.md)
 
-## 范围
+Janus 由哪些进程和包组成，数据存在哪，Mac 应用怎样搭。业务规则归入[领域](../domains/index.md)，接口和事件归入[接口](../interfaces/index.md)。条目之后是一页总览，第一次改编排器时读。
 
-本分类记录 Janus 的组件、进程模型、模块边界、存储布局，以及 macOS 应用的结构。Run 与子任务的状态规则归入[领域](../domains/index.md)，对外接口和事件格式归入[接口](../interfaces/index.md)。文档列表之后是本分类的总览：[设计原则](#principles)、[组件](#components)和[一次 Run 的数据流](#run_data_flow)，第一次修改编排器时读。
-
-## 文档列表
-
-### 编排器
+## 编排器
 
 - [模块与启动顺序](20261116-modules.md)：后端怎样分包、各部分怎样互相调用、由测试守住的规则，以及启动时不能调换的先后。阅读时机：第一次修改编排器，加包或模块，改启动流程，或新定一条能由测试核对的约定。
 - [数据模型与存储](20261031-data_model.md)：Janus 存哪几类数据、谁说了算、快照固定了什么，以及数据怎样升级。阅读时机：改存储的数据或目录、加迁移，或拿不准某样东西该不该进快照。
 - [运行组件](20261031-runtimes.md)：启动每种 Agent 的程序从哪来、怎样核对和安装、自动更新和切回旧版本，以及操作电脑的程序。阅读时机：接入一种 Agent，改安装和更新，或排查装不上、更新不了。
 
-### macOS 应用
+## macOS 应用
 
 - [macOS 应用](20261031-frontend.md)：应用和 Janus 服务的关系、分层和 store、哪些内容由服务端写好、怎样同步，以及应用内更新、系统权限和反馈。阅读时机：第一次改 `frontend/macos/`，加模块、store 或要展示的内容，改同步、更新或权限，排查应用连不上服务、界面状态不对。
 - [macOS 应用的界面约定](20261206-macos_ui_conventions.md)：界面文案和用词、弹出层的分工、跳转、颜色和字体、出错怎样显示、设置放在哪、会话的滚动，以及 SwiftUI 的约束。阅读时机：写或改界面文字，加页面、表单、弹出层、控件或快捷键，改设置页、会话的滚动或视图结构。
@@ -22,64 +18,34 @@
 <a id="principles"></a>
 ## 设计原则
 
-`backend/crates/janus-runs/src/orchestrator/mod.rs` 的模块注释定下了分工（它的子模块各管 `Runs` 的一部分，见[模块划分](20261116-modules.md#packages)）：
-
-- **负责人 Agent 决定做什么**：目标模式下，负责人决定是否协作、怎么拆成子任务。
-- **编排器决定何时做、由谁做**：只有编排器改变子任务状态，并按依赖调度。
-- **编码 Agent 决定怎么做**：每个 Agent 按自己的权限模式工作，Janus 不改写它们的行为。
-- **事实先落库**：每次状态变化都先作为事件写入 SQLite，再广播给界面。界面状态完全由事件推导，重启后的内存状态也从事件重建。
-
-这些原则的取舍见 [ADR：事件是唯一事实来源](../decisions/20261223-data_and_state.md#events)。
+- **负责人决定做什么，编排器决定什么时候做、谁来做，Agent 决定怎么做。** Janus 只做机械的部分，不评判成果，也不改写 Agent 的行为和权限，见[任务怎样运行](../domains/20261223-runs.md#roles)。
+- **事实先落库再广播。** 状态都由事件推出，重启后从事件重建，见[决策：数据存在哪、状态从哪来](../decisions/20261223-data_and_state.md#events)。
 
 <a id="components"></a>
 ## 组件
 
-```text
-macOS 应用（frontend/macos/，SwiftUI）
-  │  REST + SSE（应用找到或启动编排器，见 macOS 应用）
-  ▼
-Rust 编排器（backend/，axum + tokio）
-  ├── HTTP 服务：设置、Run、操作、事件流、输出读取
-  ├── 编排器 App：Run 驱动、调度、尝试、验证、交付、恢复
-  ├── 共享看板 MCP 服务：/mcp/{owner}/{id}/{token}/lead 和 /mcp/run/{id}/{token}/subtask/{subtask}
-  ├── MCP 路由（janus-tools）：上面两个路径加 /tools
-  ├── ACP 客户端（官方 agent-client-protocol SDK）：JSON-RPC 2.0 over stdio
-  └── SQLite：配置、Run、事件、尝试、输出
-  │  stdio（每个会话一个子进程）
-  ▼
-运行组件（~/.janus/cache/runtimes/，按需安装）
-  ├── @agentclientprotocol/codex-acp         → Codex CLI
-  ├── @agentclientprotocol/claude-agent-acp  → Claude Code
-  ├── pi-acp（版本随 Janus 锁定）            → Pi
-  ├── @opencode/cli（opencode acp）          → OpenCode
-  ├── agy（Google 发布服务器，agy acp）      → Antigravity
-  └── @xai-official/grok（grok agent stdio） → Grok
-  │
-  ▼
-用户选择的工作目录（任务直接在这里读写）
+```mermaid
+flowchart TB
+  app["macOS 应用（SwiftUI）"] -->|REST 和 SSE| janus
+  cli["janus 命令"] -->|REST| janus
+  janus["编排器 janus（Rust，默认 127.0.0.1:7878）"] --> db[("SQLite")]
+  janus -->|ACP，stdio| agent["Agent 进程：每个会话一个"]
+  agent -->|MCP，HTTP| janus
+  janus -->|stdio| sidecar["管家的 sidecar（Node.js，pi SDK）"]
+  agent --> dir["任务的副本，或项目的文件夹"]
 ```
 
-| 组件 | 说明 |
-| --- | --- |
-| 编排器进程 | 一个 Rust 二进制 `janus`，默认监听 `127.0.0.1:7878`，只给这台 Mac 用；另有一个监听在所有网卡上，只有 Artifact 页面，见[别的设备](../operations/20261206-security_network.md#other_devices)。进行中的 Run 保存在内存的 `App.runs` 中，事实写入 SQLite |
-| ACP 子进程 | 每个 ACP 会话启动一个独立的运行组件子进程（负责人、子任务的尝试、对话、值班各自的会话），总数受座位上限约束、闲置时回收，见 [Agent 进程的上限与闲置回收](../domains/20261223-runs.md#queue)。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
-| 看板 MCP 服务 | 编排器自己提供的 HTTP MCP 端点，供负责人和协作者会话调用，见[任务怎样运行](../domains/20261223-runs.md#tools) |
-| macOS 应用 | `frontend/macos/` 中的 SwiftUI 应用。安装包内带编排器和 Node.js；打开时连接已有的编排器，没有就启动包内的，见 [macOS 应用](20261031-frontend.md) |
-| 运行组件管理 | 按需下载、升级、回滚 运行组件，见 [运行组件管理](20261031-runtimes.md) |
-| 管家 sidecar | `backend/crates/janus-assets/sidecar/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/steward/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[管家](../domains/20261202-steward.md#sidecar) |
+- **编排器**是一个程序，管 HTTP 接口、调度、会话、记录和合并，也向 Agent 提供 MCP：看板一类的工具，和通往资源库的[路由](../domains/20261116-resource_library.md#delivery)。
+- **Agent 进程**由[运行组件](20261031-runtimes.md)启动，环境由 Janus 拼出；总数有上限，闲着的会回收，见[排队和并发](../domains/20261223-runs.md#queue)。
+- **管家**不走 ACP，它的 Agent 在[自己的 sidecar](../domains/20261202-steward.md#sidecar) 里。
+- **macOS 应用**只展示，安装包里带着编排器；没有服务在运行时由它启动，见[和服务的关系](20261031-frontend.md#server_process)。
 
 <a id="run_data_flow"></a>
-## 一次 Run 的数据流
+## 一次任务的数据流
 
-以默认的目标模式为例：
+1. 用户在项目里把目标交给团队，任务先[排队](../domains/20261223-runs.md#queue)等名额。
+2. 轮到时把成员、模型、权限模式和资源拍成[快照](20261031-data_model.md#snapshots)，建好任务的[副本](../domains/20261206-run_workdir.md)，打开负责人的会话，给它协作说明，再发 `/goal <目标>`。
+3. 负责人在看板上派子任务，编排器按依赖给每个子任务开新的会话；协作者用工具交结果，提问由负责人回答。
+4. 负责人这一轮结束后，先[挑错](../domains/20261223-runs.md#critique)再[交付](../domains/20261223-runs.md#delivery)，结果合并回开始时的分支。
 
-1. 用户在项目里把目标交给团队（`POST /api/start`）。Janus 把成员、数字员工、模型、权限模式、Skill 和 MCP 做成快照，写入 `runs.snapshot`。
-2. Janus 启动负责人会话，接入看板 MCP 服务，先给负责人一段说明（团队名单、工作目录、协作机制；工具的用法只在工具说明里），再发送 `/goal <目标>`。
-3. 负责人自行推进目标。需要协作时调用 `orchestrate` 提交编排；Janus 校验通过后把子任务写入看板。
-4. 调度器按依赖启动子任务。每次尝试是一个新的 ACP 会话，协作者用 `submit` 交结构化结果，Janus 核对结果的结构（不运行验证命令）并保存输出；成果改过的，交付前由没做过的人[挑错](../domains/20261223-runs.md#critique)，问题发回去改。
-5. 协作者的进展、提问和结果都写成事件。负责人用 `wait` 读取，用 `reply` 回答。
-6. 负责人的目标结束、且没有子任务还在执行或可以启动时，Janus 生成交付结果；Git 仓库上的任务同时把结果提交并合并回任务开始时的分支，合并不下去时交给负责人处理；还有没完成的事时先不合并，用户在对话里要求了才合并。
-
-整个过程中，Agent 发出的审批请求（`session/request_permission`）和表单请求（`elicitation/create`）都转给用户，在应用中统一渲染。
-
-详细规则见[任务怎样运行](../domains/20261223-runs.md)。
+期间每一步都是事件，应用跟着事件流更新；Agent 的审批和表单转给用户。

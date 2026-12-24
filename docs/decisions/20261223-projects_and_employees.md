@@ -1,6 +1,6 @@
 # 决策：项目、数字员工和对话
 
-在哪做、谁来做、用户怎样开始。现行规则见[Agent、数字员工和项目](../domains/20261031-agents_and_employees.md)、[对话](../domains/20261120-chats.md)和[值班](../domains/20261121-loops.md)。
+在哪做、谁来做、用户怎样开始。现行规则见 [Agent、数字员工和项目](../domains/20261031-agents_and_employees.md)、[对话](../domains/20261120-chats.md)和[值班](../domains/20261121-loops.md)。
 
 <a id="projects"></a>
 ## 项目只是文件夹，人另外选

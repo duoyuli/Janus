@@ -1,6 +1,6 @@
 # 安全边界：管家
 
-[管家](../domains/20261202-steward.md)读用户最私人的信息，发给用户配置的模型，还能以用户的账号运行命令，是 Janus 里最宽的一块边界。别的边界见[安全边界](20261031-security.md)。
+[管家](../domains/20261202-steward.md)读用户最私人的信息，发给用户配置的模型，还能以用户的账号运行命令，是 Janus 里最宽的一块边界。别的边界见[安全边界](20261031-security.md)。为什么这样定，见决策：[管家能看什么、能做什么](../decisions/20261223-steward_scope.md)、[管家怎样运行](../decisions/20261223-steward_agent.md)、[管家把事转交出去](../decisions/20261223-steward_handoff.md)。
 
 <a id="steward"></a>
 ## 同意、数据和模型

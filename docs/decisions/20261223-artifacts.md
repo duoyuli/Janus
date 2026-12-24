@@ -1,6 +1,6 @@
 # 决策：Artifact
 
-Agent 怎样把一页 HTML 交给用户，用户怎样在上面提意见。现行规则见 [Artifacts](../domains/20261209-artifacts.md)，接受的风险见[安全边界](../operations/20261031-security.md)。
+Agent 怎样把一页 HTML 交给用户，用户怎样在上面提意见。现行规则见 [Artifacts](../domains/20261209-artifacts.md)，接受的风险见[安全边界：网络](../operations/20261206-security_network.md#artifacts)。
 
 <a id="in_the_browser"></a>
 ## 在用户的浏览器里打开
