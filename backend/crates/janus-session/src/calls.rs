@@ -223,13 +223,14 @@ pub fn janus_own(call: &Value) -> bool {
 /// A call that did nothing but use Janus's own tools: one of theirs (`janus_own`), or a finished script of
 /// OpenCode's that called nothing else. OpenCode reports the script (its `execute`) as one call, whose result
 /// lists every tool it called, its built-in ones and `fetch` included, as `<server>.<tool>`
-/// (`metadata.toolCalls`, 2.6.7). The script's text is never read for them.
+/// (`metadata.toolCalls`, 2.6.7). The script's text is never read for them. `own_server` is the name the
+/// session has Janus's server by (`AgentKind::own_server`).
 // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_scripts
-pub fn only_janus(call: &Value) -> bool {
+pub fn only_janus(call: &Value, own_server: &str) -> bool {
     let called = call["rawOutput"]["metadata"]["toolCalls"].as_array();
     let own = |c: &Value| {
         c["tool"].as_str().and_then(|t| t.split_once('.')).is_some_and(|(server, tool)| {
-            server == "janus" || (server == janus_library::MCP_ROUTER && super::router::only_reads(tool))
+            server == own_server || (server == janus_library::MCP_ROUTER && super::router::only_reads(tool))
         })
     };
     janus_own(call) || called.is_some_and(|c| !c.is_empty() && c.iter().all(own))
@@ -329,26 +330,34 @@ mod tests {
         let script = |tools: &[&str]| {
             let calls: Vec<Value> = tools.iter().map(|t| json!({ "tool": t, "status": "completed" })).collect();
             json!({ "title": "execute", "kind": "other", "status": "completed",
-                "rawInput": { "code": "return await tools.janus.recall({})" },
+                "rawInput": { "code": "return await tools.janus_r1.recall({})" },
                 "rawOutput": { "metadata": { "toolCalls": calls, "truncated": false } } })
         };
-        assert!(only_janus(&script(&["janus.recall"])) && only_janus(&script(&["janus.recall", "janus.remember"])));
-        assert!(only_janus(&script(&["janus-tools.find_tools"])));
+        assert!(
+            only_janus(&script(&["janus_r1.recall"]), "janus_r1")
+                && only_janus(&script(&["janus_r1.recall", "janus_r1.remember"]), "janus_r1")
+        );
+        assert!(only_janus(&script(&["janus-tools.find_tools"]), "janus_r1"));
         for mixed in [
-            &["janus.recall", "shell"][..],
-            &["janus.recall", "fetch"],
-            &["janus.recall", "mine.submit"],
+            &["janus_r1.recall", "shell"][..],
+            &["janus_r1.recall", "fetch"],
+            &["janus_r1.recall", "mine.submit"],
+            &["janus.recall"],
             &["janus_ask.user"],
+            &["janus_r1_ask.user"],
             &["janus-tools.call_tool"],
-            &["janus"],
+            &["janus_r1"],
             &[],
         ] {
-            assert!(!only_janus(&script(mixed)), "{mixed:?}");
+            assert!(!only_janus(&script(mixed), "janus_r1"), "{mixed:?}");
         }
         // Before it ends nothing says what it called, whatever its text.
-        assert!(!only_janus(&json!({ "title": "execute", "rawInput": { "code": "tools.janus.recall({})" } })));
+        assert!(!only_janus(
+            &json!({ "title": "execute", "rawInput": { "code": "tools.janus_r1.recall({})" } }),
+            "janus_r1"
+        ));
         // It is no call of one tool: what asks to run one is never answered for the person.
-        assert!(!janus_own(&script(&["janus.recall"])));
+        assert!(!janus_own(&script(&["janus_r1.recall"])));
     }
 
     /// Codex's `sleep` as codex-acp reports it, whole or in fractions of a second; not a command

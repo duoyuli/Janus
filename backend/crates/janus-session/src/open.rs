@@ -5,7 +5,8 @@ use crate::Sessions;
 use crate::acp::client::{AcpConn, Incoming};
 use crate::*;
 use anyhow::{Context, Result, anyhow, bail};
-use janus_agents::kinds::AgentKind;
+use janus_agents::kinds::{AgentKind, Launch};
+use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::told::Happened;
 use janus_model::record::Actor;
@@ -32,6 +33,8 @@ pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_meta
 pub struct Opening {
     pub mcp_servers: Vec<Value>,
+    /// The name Janus's own server has among them (`AgentKind::own_server`).
+    pub own_server: String,
     pub meta: Value,
     /// Each of the member's resources and how it reached the session, for the record.
     pub resources: Vec<janus_library::Delivery>,
@@ -57,7 +60,12 @@ impl Opening {
     ) -> Result<crate::acp::client::AgentSpec> {
         let scratch = spec.env.iter().find(|(k, _)| k == "TMPDIR").map(|(_, v)| v.clone()).unwrap_or_default();
         if let Some(opening) = kind.profile().launch_opening {
-            let (k, v) = opening(&self.meta, &self.mcp_servers, Path::new(&scratch))?;
+            let (k, v) = opening(&Launch {
+                meta: &self.meta,
+                mcp_servers: &self.mcp_servers,
+                own_server: &self.own_server,
+                scratch: Path::new(&scratch),
+            })?;
             spec.env.retain(|(n, _)| n != k);
             spec.env.push((k.to_string(), v));
         }
@@ -265,8 +273,18 @@ impl Sessions {
         let bundle = self.dirs(h).bundle(&m.id);
         let (items, given_apart) = self.routed_items(h, m);
         let launch = janus_library::launch(m.kind, &items, http, &bundle, self.tools_server(h, seat));
+        let own_server = m.kind.own_server(&h.hub().id);
+        // Janus's words call its tools `janus.<tool>`.
+        let named = (own_server != "janus" && !extra.is_empty()).then(|| {
+            tr!(
+                h.hub().lang,
+                "Janus 的工具在 MCP 服务器 `{own_server}` 上：文中写的 `janus.<工具>` 就是 `{own_server}.<工具>`。",
+                "Janus's tools are on the MCP server `{own_server}`: where a text says `janus.<tool>`, call `{own_server}.<tool>`."
+            )
+        });
+        let system = system.map(|s| [Some(s), named.as_deref()].into_iter().flatten().collect::<Vec<_>>().join("\n\n"));
         let mut meta = launch.meta;
-        m.kind.driver().open_meta(&mut meta, system);
+        m.kind.driver().open_meta(&mut meta, system.as_deref());
         for (key, on) in m.kind.profile().opening_mode(&m.session).map_or(&[][..], |mode| mode.meta) {
             meta[*key] = json!(on);
         }
@@ -275,7 +293,7 @@ impl Sessions {
         mcp_servers.extend(self.computer_use(h, m));
         let mut resources = launch.delivered;
         resources.extend(given_apart);
-        Opening { mcp_servers, meta, resources }
+        Opening { mcp_servers, own_server, meta, resources }
     }
 }
 

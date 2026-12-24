@@ -306,7 +306,7 @@ pub async fn client_mcp_cred(h: &impl Stage, expected_who: &str) -> (String, Ses
         for line in content.lines().rev() {
             let Some(rest) = line.strip_prefix("mcp ") else { continue };
             let Ok(servers) = serde_json::from_str::<Vec<Value>>(rest) else { continue };
-            for s in servers.iter().filter(|s| s["name"] == "janus") {
+            for s in servers.iter().filter(|s| s["name"] != janus_library::MCP_ROUTER) {
                 let Some((_, _, token, seat)) = mcp_credential(s["url"].as_str().unwrap_or_default()) else { continue };
                 if seat.who() == expected_who {
                     return (token, seat);

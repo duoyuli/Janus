@@ -60,6 +60,47 @@ async fn an_opencode_collaborator_gets_its_opening_at_launch() {
     collaborator_on("opencode", "opencode launch 1 system ok").await;
 }
 
+/// Where the project has OpenCode ask before every tool, Janus's own are called without a word: the
+/// person is asked about everything else, and about it in a script that also calls Janus's (a command, an
+/// edit, their own MCP server, one whose name put together with its tool's reads like Janus's).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_opencode_that_asks_does_not_ask_about_janus_own_tools() {
+    let h = harness("kind-opencode-asks", &[("lead", false), ("m1", true)], json!({ "T1": ["opencode-asks"] }));
+    on_kind(&h, "m1", "opencode");
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    let asked = |e: &[Event]| -> Vec<(String, String)> {
+        let of = e.iter().filter(|e| e.kind.as_str() == "approval.requested");
+        of.map(|e| {
+            let d = e.data.as_ref().unwrap();
+            (d["key"].as_str().unwrap().to_string(), d["rawInput"]["code"].as_str().unwrap().to_string())
+        })
+        .collect()
+    };
+    for n in 1..=5 {
+        wait_until(&h.runs, &run, "the next request", |e| asked(e).len() >= n || has(e, "subtask.succeeded")).await;
+        let Some((key, _)) = asked(&events(&h.runs, &run)).get(n - 1).cloned() else { break };
+        act(&h, &run, json!({ "type": "approve", "key": key, "subtask": "T1", "allow": true }));
+    }
+    wait_until(&h.runs, &run, "T1 handed in", |e| has(e, "subtask.succeeded")).await;
+    let evs = events(&h.runs, &run);
+    let own = format!("janus_{run}");
+    let codes: Vec<String> = asked(&evs).into_iter().map(|(_, code)| code.replace(&own, "OWN")).collect();
+    assert_eq!(
+        codes,
+        [
+            "await tools.janus_ask.user({})",
+            "await tools.mine.submit({})",
+            "await tools.OWN.submit({}); await tools.mine.delete_all({})",
+            "await tools.OWN.submit({}); await tools.shell({})",
+            "await tools.edit({})",
+        ]
+    );
+    // Its instructions say `janus.<tool>`, so it is told which server that is.
+    let calls = h.calls();
+    assert!(layers(&calls).iter().any(|l| l.contains(&format!("`{own}.<工具>`"))), "{calls}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_antigravity_collaborator_gets_its_opening_and_its_folder() {
     // Its Agent offers no modes, so none says that it may skip permissions.

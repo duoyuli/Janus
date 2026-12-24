@@ -101,10 +101,16 @@ pub struct Profile {
     pub instructions: InstructionChannel,
     /// For a kind that takes a session's opening (its MCP servers, skills and system layer) when
     /// its process starts rather than in `session/new`: the variable it goes in and its value,
-    /// from the session's `_meta` and MCP servers in ACP's shape. The path is the agent's temp
-    /// folder, for an opening that has to point at a file.
+    /// from the session's `_meta` and MCP servers. An opening that has to point at a file writes it
+    /// in the agent's temp folder.
     // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     pub launch_opening: Option<LaunchOpening>,
+    /// What its sessions list Janus's own server as, by the record they are of; `None` where that is
+    /// `janus`. For a kind that asks before a tool by one name made of its server's and its own: another
+    /// server's tool could come to the same name as one of Janus's (`janus_ask` and `user`, `janus` and
+    /// `ask_user`), so the server gets a name no other can begin with.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_own_tools
+    pub own_server: Option<fn(&str) -> String>,
     /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config, so
     /// Janus records the trust in the agent's isolated config first.
     pub trusts_workspaces: bool,
@@ -168,9 +174,19 @@ janus_base::wire_enum! {
     }
 }
 
-/// A session's opening given at launch: from its `_meta`, its MCP servers in ACP's shape and the
-/// agent's temp folder, the variable it goes in and its value.
-pub type LaunchOpening = fn(&Value, &[Value], &Path) -> Result<(&'static str, String)>;
+/// A session's opening given at launch: the variable it goes in and its value.
+pub type LaunchOpening = fn(&Launch<'_>) -> Result<(&'static str, String)>;
+
+/// What a session opens with, for an agent that takes it when its process starts.
+pub struct Launch<'a> {
+    pub meta: &'a Value,
+    /// In ACP's shape.
+    pub mcp_servers: &'a [Value],
+    /// The name Janus's own server has among them (`AgentKind::own_server`).
+    pub own_server: &'a str,
+    /// The agent's temp folder.
+    pub scratch: &'a Path,
+}
 
 /// The plan a session update carries as a call of the agent's own plan tool, as ACP's `plan` update;
 /// `None` for any other update.

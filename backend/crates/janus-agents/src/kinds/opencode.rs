@@ -6,7 +6,7 @@
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
 //! in `session/new` as for any agent.
 
-use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Profile};
+use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Launch, Profile};
 use crate::catalog::{Auth, Kind};
 use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{RuntimeDef, Source};
@@ -83,6 +83,7 @@ pub(super) static PROFILE: Profile = Profile {
     instructions: InstructionChannel::System,
     // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch
     launch_opening: Some(launch_opening),
+    own_server: Some(own_server),
     trusts_workspaces: false,
     loads_elsewhere: false,
     // 2.6.7: a session a new process loads answers with its model and mode, and its next turn runs on
@@ -99,11 +100,26 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &[],
 };
 
-/// Its inline config: the skill folders, and the system layer as an instruction file. Its
-/// `instructions` take only paths and links, so the layer is written to a file in the agent's
-/// temp folder, named by its content.
-fn launch_opening(meta: &Value, _mcp_servers: &[Value], scratch: &Path) -> Result<(&'static str, String)> {
-    let mut config = json!({});
+/// Its name for Janus's own server in the sessions of record `id`: with the record's id in it, no server
+/// of the person's or of their project begins the same way. Letters, digits and `_` alone, so its scripts
+/// write it as a word and its permission names keep it as it is.
+fn own_server(id: &str) -> String {
+    let word: String = id.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    format!("janus_{word}")
+}
+
+/// Its inline config: the skill folders, the system layer as an instruction file, and leave to call
+/// Janus's own tools without asking. Its `instructions` take only paths and links, so the layer is
+/// written to a file in the agent's temp folder, named by its content.
+///
+/// It asks before each tool a script calls, not before the script, by `<server>_<tool>`, and what it asks
+/// Janus names only the script. So Janus's tools are let through here and everything else asks as it did:
+/// what a project's config says for one of its modes goes before what it says for all, so both have the rule.
+// @project-doc docs/interfaces/20261031-acp_integration.md#opencode_own_tools
+fn launch_opening(opening: &Launch<'_>) -> Result<(&'static str, String)> {
+    let Launch { meta, own_server, scratch, .. } = opening;
+    let own = json!({ "permission": { format!("{own_server}_*"): "allow" } });
+    let mut config = json!({ "permission": own["permission"], "agent": { "build": own, "plan": own } });
     if let Some(skills) = meta["opencode"]["skills"].as_array() {
         config["skills"] = json!(skills);
     }
@@ -312,14 +328,27 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("opencode-opening");
         let mut meta = Opencode.bundle_meta("/b");
         Opencode.open_meta(&mut meta, Some("规则"));
-        let (var, config) = launch_opening(&meta, &[], &dir).unwrap();
+        let opening = Launch { meta: &meta, mcp_servers: &[], own_server: "janus_r1", scratch: &dir };
+        let (var, config) = launch_opening(&opening).unwrap();
         assert_eq!(var, CONFIG_CONTENT);
+        let said = &config;
+        assert_eq!(said.matches("allow").count(), 3, "nothing but Janus's own tools is let through: {said}");
         let config: Value = serde_json::from_str(&config).unwrap();
         assert_eq!(config["skills"], json!(["/b/skills"]));
         let file = config["instructions"][0].as_str().unwrap();
         assert_eq!(std::fs::read_to_string(file).unwrap(), "规则");
-        let again: Value = serde_json::from_str(&launch_opening(&meta, &[], &dir).unwrap().1).unwrap();
+        let again: Value = serde_json::from_str(&launch_opening(&opening).unwrap().1).unwrap();
         assert_eq!(again["instructions"][0], file);
+        for own in ["/permission", "/agent/build/permission", "/agent/plan/permission"] {
+            assert_eq!(config.pointer(own), Some(&json!({ "janus_r1_*": "allow" })), "{own}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The server's name is one word, and no name without the record's id begins with it.
+    #[test]
+    fn janus_own_server_is_named_by_the_record() {
+        assert_eq!(own_server("rmy0vsg0z"), "janus_rmy0vsg0z");
+        assert_eq!(own_server("run-1"), "janus_run_1");
     }
 }

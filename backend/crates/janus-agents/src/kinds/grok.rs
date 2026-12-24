@@ -146,6 +146,7 @@ pub(super) static PROFILE: Profile = Profile {
     account_notice: None,
     instructions: InstructionChannel::System,
     launch_opening: None,
+    own_server: None,
     trusts_workspaces: false,
     // Tried on 1.0.116: in another folder it fails with "Path not found"; it answers with its options, and
     // the next turn runs on the model and effort then picked; it does not tell its model of a plugin the

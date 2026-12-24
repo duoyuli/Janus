@@ -107,6 +107,7 @@ pub(super) static PROFILE: Profile = Profile {
     account_notice: None,
     instructions: InstructionChannel::Developer,
     launch_opening: None,
+    own_server: None,
     trusts_workspaces: false,
     loads_elsewhere: true,
     loads_with_options: true,

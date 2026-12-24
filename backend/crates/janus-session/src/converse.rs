@@ -11,7 +11,7 @@ use crate::quota::Brought;
 use crate::requests::*;
 use crate::*;
 use anyhow::{Result, anyhow, bail};
-use janus_agents::kinds::InstructionChannel;
+use janus_agents::kinds::{AgentKind, InstructionChannel};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
@@ -503,7 +503,7 @@ impl Sessions {
         channel: &InstructionChannel,
         system: &str,
     ) -> Opening {
-        let board = if http { vec![self.mcp_server(h, &SessionKey::Lead)] } else { vec![] };
+        let board = if http { vec![self.mcp_server(h, &SessionKey::Lead, lead.kind)] } else { vec![] };
         self.opening(
             h,
             &SessionKey::Lead,
@@ -670,9 +670,9 @@ impl Sessions {
         );
     }
 
-    /// The Janus MCP server one session reaches, with the tools it has (`Tools`).
-    pub fn mcp_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey) -> Value {
-        self.session_server(h, seat, "janus", "")
+    /// The Janus MCP server one session of an agent of `kind` reaches, with the tools it has (`Tools`).
+    pub fn mcp_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, kind: AgentKind) -> Value {
+        self.session_server(h, seat, &kind.own_server(&h.hub().id), "")
     }
 
     /// The holder's main session as a conversation, until it closes: the lead's after its goal

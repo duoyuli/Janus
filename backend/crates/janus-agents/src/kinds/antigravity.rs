@@ -123,6 +123,7 @@ pub(super) static PROFILE: Profile = Profile {
     account_notice: Some(account_notice),
     instructions: InstructionChannel::System,
     launch_opening: None,
+    own_server: None,
     trusts_workspaces: false,
     loads_elsewhere: false,
     // agy 1.6.3: a session a new process loads answers with its model, effort and mode, each back at

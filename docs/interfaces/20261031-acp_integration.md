@@ -356,10 +356,10 @@ Pi 自己只认各厂商的 Key 变量，不读 `ANTHROPIC_BASE_URL` 这类地�
 
 OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在启动 `opencode acp` 时给出（`Profile::opens_at_launch`），MCP 服务器照常放在 `mcpServers` 里：
 
-- **内联配置**：`launch_opening` 把一份配置写进进程的环境变量 `OPENCODE_CONFIG_CONTENT`。它的 `skills` 是成员资源包的 `skills` 目录，`instructions` 是系统层文件。OpenCode 的 `instructions` 只接受路径或链接，所以系统层写进 Agent 临时目录（`TMPDIR`）下的 `janus-opencode/<内容哈希>.md`，同样的内容落在同一个文件。这份配置只在这个进程里有效，不写进 Agent 的配置目录。
+- **内联配置**：`launch_opening` 把一份配置写进进程的环境变量 `OPENCODE_CONFIG_CONTENT`。它的 `skills` 是成员资源包的 `skills` 目录，`instructions` 是系统层文件。OpenCode 的 `instructions` 只接受路径或链接，所以系统层写进 Agent 临时目录（`TMPDIR`）下的 `janus-opencode/<内容哈希>.md`，同样的内容落在同一个文件。`permission` 只有一条，放行 Janus 自己的工具，见[OpenCode 调用 Janus 的工具](#opencode_own_tools)。这份配置只在这个进程里有效，不写进 Agent 的配置目录，里面没有看板的地址和令牌：它运行的命令读得到这个变量。
 - **配置目录**：`OPENCODE_CONFIG_DIR` 指向 Agent 的隔离配置目录，那里只有导入的模型和提供商设置，见[导入本机配置](../operations/20261031-security.md#local_config_import)。
 - **自动更新**：设 `OPENCODE_DISABLE_AUTOUPDATE=1`，版本由 Janus 的运行组件管理决定。
-- **权限**：OpenCode 默认允许全部工具，只有读 `.env` 一类的文件会询问；它只有 `build` 和 `plan` 两种模式，没有更细的权限模式。
+- **权限**：OpenCode 默认允许全部工具，只有读 `.env` 一类的文件会询问；它只有 `build` 和 `plan` 两种模式，没有更细的权限模式。项目自己的 `opencode.json` 可以用 `permission` 改成每次都询问。
 
 系统层在启动时就定了，恢复会话时系统层变了就要换一个进程，见[恢复会话时的系统层](#reload_system_layer)。
 
@@ -369,7 +369,23 @@ OpenCode 的运行组件不读 `session/new` 的 `_meta`，Skill 和系统层在
 OpenCode 把 MCP 工具放进一段脚本里调用，经 ACP 报来的只有运行脚本的这一次 `execute`。实测 2.6.7：
 
 - **做完才说调用了什么**：进行中只有脚本的文字（`rawInput.code`）。完成或出错时 `rawOutput.metadata.toolCalls` 列出脚本里的每一次调用，工具写成 `<服务器>.<工具>`，内置工具、`fetch` 和查找工具的 `search` 也在里面，不截断。
-- **原地打转检测**：值班的检测不计 Janus 自己的工具。脚本按 `toolCalls` 认：只调用了 Janus 自己的工具（`janus` 的，或 `janus-tools` 的 `find_tools`）的不计，混有任何别的调用照常计入，一次调用也没有的也计入（`calls::only_janus`）。不从脚本的文字判断。协作者的检测对每种 Agent 都计入所有调用，对话不做这项检测，这里没有区别。
+- **原地打转检测**：值班的检测不计 Janus 自己的工具。脚本按 `toolCalls` 认：只调用了 Janus 自己的工具（[`janus_<记录 id>`](#opencode_own_tools) 的，或 `janus-tools` 的 `find_tools`）的不计，混有任何别的调用照常计入，一次调用也没有的也计入（`calls::only_janus`）。不从脚本的文字判断。协作者的检测对每种 Agent 都计入所有调用，对话不做这项检测，这里没有区别。
+
+<a id="opencode_own_tools"></a>
+## OpenCode 调用 Janus 的工具
+
+项目把 OpenCode 设成每次都询问时，它的协作者调用 `submit` 交结果也会询问。Janus 直接放行自己的工具（[用户请求的回复](#user_request_replies)）靠的是请求里写明的服务器和工具，OpenCode 的请求里没有。用真实的 2.6.7 加替身模型和替身 MCP 服务器实测：
+
+- **逐个工具询问**：询问的不是整段脚本，是脚本里的每一次调用，混着调用时每个要问的各问一次。权限的名字是 `<服务器>_<工具>`，内置工具是它自己的名字，`fetch` 也要问。
+- **请求里看不出是哪个工具**：`session/request_permission` 每次都只写 `execute` 和整段脚本，没有内部工具的名字。所以不能由 Janus 收到请求后放行，要由 OpenCode 自己的规则放行。
+- **权限的名字会重**：`janus` 的 `ask_user` 和 `janus_ask` 的 `user` 都是 `janus_ask_user`，放行一个就放行了另一个。Janus 看不到项目的 `opencode.json` 里有哪些 MCP 服务器，排除不了。
+
+做法：
+
+- OpenCode 的会话里，Janus 的服务器叫 `janus_<记录 id>`（`Profile::own_server`），别的 Agent 仍叫 `janus`。别的服务器的名字不会以它开头，权限的名字就不会重。
+- 内联配置放行 `janus_<记录 id>_*`。同一条也写进 `build` 和 `plan`，因为项目给某个模式写的规则排在给全部模式写的后面，后面的算数。其他工具一条不写，照项目和 OpenCode 的默认询问；同一段脚本里混着别的调用时，那个调用照样问。
+- 系统层末尾加一句，说明文中写的 `janus.<工具>` 在哪个服务器上（`Sessions::opening`）。
+- `janus-tools` 的 `find_tools` 不放行，照常询问。项目给自己定义的模式写了规则的，Janus 的工具也照那条规则询问。
 
 <a id="antigravity_permissions"></a>
 ## Antigravity 的权限参数
@@ -437,7 +453,7 @@ Claude Code 和 Codex 的运行组件声明 `agentCapabilities.quota`，ACP 里�
 <a id="user_request_replies"></a>
 ## 用户请求的回复
 
-`session/request_permission` 请求的是 Janus 自己的工具（看板 `janus` 的工具，或 `janus-tools` 只列出资源库的 `find_tools`）时，Janus 直接回复 Agent 的 `allow_once` 选项，不记事件，也不问用户（`calls::janus_own`）。这些工具是会话向 Janus 回报的通道，和 Claude Code 的 `permissions.allow`（见 [`_meta` 扩展](#session_meta)）作用相同；经 `call_tool` 或 `run_code` 调用的资源库工具照常按 Agent 的权限模式询问。Antigravity 选了会询问的权限模式时，调用 MCP 工具前也会请求批准，没有这一步，它的协作者交不了结果。
+`session/request_permission` 请求的是 Janus 自己的工具（看板 `janus` 的工具，或 `janus-tools` 只列出资源库的 `find_tools`）时，Janus 直接回复 Agent 的 `allow_once` 选项，不记事件，也不问用户（`calls::janus_own`）。这些工具是会话向 Janus 回报的通道，和 Claude Code 的 `permissions.allow`（见 [`_meta` 扩展](#session_meta)）作用相同；经 `call_tool` 或 `run_code` 调用的资源库工具照常按 Agent 的权限模式询问。Antigravity 选了会询问的权限模式时，调用 MCP 工具前也会请求批准，没有这一步，它的协作者交不了结果。OpenCode 的请求里没有工具的名字，由它自己的规则放行，见 [OpenCode 调用 Janus 的工具](#opencode_own_tools)。
 
 其他 `session/request_permission` 和 `elicitation/create` 的处理（`user_request`）：
 

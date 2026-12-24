@@ -9,7 +9,7 @@ thing it did not get done), "no-basis" (hands in one without a basis, which is r
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
 "permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-janus" (the same about a call to the board's
-`submit`, named as Antigravity names an MCP call), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
+`submit`, named as Antigravity names an MCP call), "opencode-asks" (runs scripts as OpenCode does where the project has it ask before every tool, `opencode_script`, and hands in how often each asked), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
 words and hands nothing in), "hold:<file>"
@@ -645,10 +645,10 @@ def wait_cancel(seconds):
 
 def play(sid, name):
     """Send the updates `acp_updates.json` keeps under `name`, in the shapes the real agents sent them. An entry
-    {"hold": <file>} waits for FAKE_DIR/<file>, which it removes, {"pause": <s>} that long. True once the turn is
-    cancelled."""
+    {"hold": <file>} waits for FAKE_DIR/<file>, which it removes, {"pause": <s>} that long; "{janus}" is the name
+    the session has Janus's server by. True once the turn is cancelled."""
     with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "acp_updates.json")) as f:
-        entries = json.load(f)[name]
+        entries = json.loads(f.read().replace("{janus}", JANUS.get(sid, {}).get("name", "janus")))[name]
     for u in entries:
         if "hold" in u:
             gate = os.path.join(DIR, u["hold"])
@@ -663,6 +663,34 @@ def play(sid, name):
             continue
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
     return False
+
+
+def opencode_script(sid, call_id, tools):
+    """OpenCode's `execute` with a script that calls `tools`, (server, tool) each, a built-in one without a server: how
+    often it asked. It asks before each tool by `<server>_<tool>`, or a built-in one's name, unless the last rule that
+    matches lets it through: the project's "ask" for all, then those of its inline config, the mode's last. The
+    request names only the script, and the result lists what it called (2.6.7)."""
+    import fnmatch
+    own = JANUS.get(sid, {}).get("name", "janus")
+    tools = [(s and s.replace("{janus}", own), t) for s, t in tools]
+    config = OPENCODE or {}
+    rules = {"*": "ask", **(config.get("permission") or {}), **(((config.get("agent") or {}).get("build") or {}).get("permission") or {})}
+    call = {"toolCallId": call_id, "title": "execute", "kind": "other", "locations": [],
+            "rawInput": {"code": "; ".join(f"await tools.{s + '.' if s else ''}{t}({{}})" for s, t in tools)}}
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "tool_call", "status": "pending", **call}}})
+    asked = 0
+    for s, t in tools:
+        name = f"{s}_{t}" if s else t
+        if [effect for rule, effect in rules.items() if fnmatch.fnmatchcase(name, rule)][-1] == "ask":
+            asked += 1
+            ask_client("session/request_permission", {"sessionId": sid, "toolCall": dict(call, name="execute", status="pending"), "options": [
+                {"optionId": "once", "name": "Allow once", "kind": "allow_once"}, {"optionId": "always", "name": "Always allow", "kind": "allow_always"},
+                {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]})
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "tool_call_update", "toolCallId": call_id, "status": "completed", "rawOutput": {"metadata": {
+            "toolCalls": [{"tool": f"{s}.{t}" if s else t, "status": "completed"} for s, t in tools], "truncated": False}}}}})
+    return asked
 
 
 def lead_call(sid):
@@ -1253,6 +1281,12 @@ def prompt(msg):
             "status": "completed" if picked in ("a1", "a2") else "failed"}}})
         hand_in(sid, result(summary=f"picked {picked}"))
         return {"stopReason": "end_turn"}
+    if outcome == "opencode-asks":
+        answers = [opencode_script(sid, f"s{i}", tools) for i, tools in enumerate([
+            [("{janus}", "submit")], [("{janus}", "board_post"), ("{janus}", "ask")], [("janus_ask", "user")], [("mine", "submit")],
+            [("{janus}", "submit"), ("mine", "delete_all")], [("{janus}", "submit"), (None, "shell")], [(None, "edit")]])]
+        hand_in(sid, result(summary=f"asked {' '.join(map(str, answers))}"))
+        return {"stopReason": "end_turn"}
     if outcome == "elicit":
         r = ask_client("elicitation/create", {"sessionId": sid, "mode": "form", "message": "Which name?",
                        "requestedSchema": {"type": "object", "properties": {"name": {"type": "string", "title": "Name"}}, "required": ["name"]}})
@@ -1406,7 +1440,8 @@ def answered(text):
 def remember_janus(sid, params):
     """The janus server among the session's `mcpServers`, for handing in through its tools."""
     for server in params.get("mcpServers") or []:
-        if server.get("name") == "janus":
+        # OpenCode's has the record's id in its name.
+        if server.get("name") == "janus" or OPENCODE is not None and server.get("name", "").startswith("janus_"):
             JANUS[sid] = server
 
 

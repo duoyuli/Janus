@@ -2,7 +2,9 @@
 //! `pi-acp` takes no MCP server and no `_meta`, so a session's opening goes to Pi when its
 //! process starts, through Janus's launcher and extension.
 
-use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Profile, RecordLayout, RecordLine, Records};
+use super::{
+    ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Launch, Profile, RecordLayout, RecordLine, Records,
+};
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
 use crate::local_config::{keep_json, rewrite};
 use crate::runtimes::{Fixed, RuntimeDef, Source};
@@ -102,6 +104,7 @@ pub(super) static PROFILE: Profile = Profile {
     account_notice: None,
     instructions: InstructionChannel::System,
     launch_opening: Some(launch_opening),
+    own_server: None,
     trusts_workspaces: false,
     loads_elsewhere: false,
     loads_with_options: true,
@@ -123,9 +126,9 @@ pub(super) static PROFILE: Profile = Profile {
 };
 
 /// The session's system layer, skills and MCP servers, for Janus's launcher.
-fn launch_opening(meta: &Value, mcp_servers: &[Value], _scratch: &Path) -> Result<(&'static str, String)> {
-    let pi = &meta["pi"];
-    let launch = json!({ "system": pi["system"], "skills": pi["skills"], "mcpServers": mcp_servers });
+fn launch_opening(opening: &Launch<'_>) -> Result<(&'static str, String)> {
+    let pi = &opening.meta["pi"];
+    let launch = json!({ "system": pi["system"], "skills": pi["skills"], "mcpServers": opening.mcp_servers });
     Ok((PI_LAUNCH_VAR, launch.to_string()))
 }
 

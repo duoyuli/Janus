@@ -23,7 +23,8 @@ use std::path::Path;
 pub use pi::PI_PROVIDER_VAR;
 pub use profile::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records, Retrying,
+    InstructionChannel, Kept, Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records,
+    Retrying,
 };
 
 wire_enum! {
@@ -45,6 +46,11 @@ impl AgentKind {
     /// The kind an agent's `kind` names.
     pub fn of(kind: &str) -> Result<AgentKind> {
         AgentKind::parse(kind).ok_or_else(|| anyhow!("不支持的 Agent 类型：{kind}"))
+    }
+
+    /// What its sessions of record `id` list Janus's own server as.
+    pub fn own_server(self, id: &str) -> String {
+        self.profile().own_server.map_or_else(|| "janus".to_string(), |name| name(id))
     }
 
     /// What an agent of this kind is: the one place that tells the kinds apart.
