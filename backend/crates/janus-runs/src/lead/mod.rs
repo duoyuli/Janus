@@ -469,6 +469,31 @@ impl Runs {
         waiting: bool,
         counts: impl Fn(&Event) -> bool,
     ) -> Option<(String, i64)> {
+        let (entries, last) = self.take_entries(run, cursor, since, counts)?;
+        let mut text = tr!(
+            run.hub.lang,
+            "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
+            "[Janus board push] New board messages need you:\n{entries}"
+        );
+        if waiting {
+            let headline = HEADLINE_HEADING.in_(run.hub.lang);
+            text.push_str(&tr!(
+                run.hub.lang,
+                "\n你的交付报告在等挑错结束。这一轮的回复不会替换它，除非以「## {headline}」开头重写一份。",
+                "\nYour delivery report waits for the critique to end. This turn's reply does not replace it, unless it is a new one that begins with '## {headline}'."
+            ));
+        }
+        Some((text, last))
+    }
+
+    /// The entries of `take_board`, a line or more each.
+    pub(crate) fn take_entries(
+        &self,
+        run: &Run,
+        cursor: i64,
+        since: i64,
+        counts: impl Fn(&Event) -> bool,
+    ) -> Option<(String, i64)> {
         let events = janus_base::config::logged(self.k.db.events(&run.hub.id, cursor), "reading the board to push")?;
         let news = || events.iter().filter(|e| e.seq > since);
         if !news().any(counts) {
@@ -484,24 +509,7 @@ impl Runs {
             st.lead.cursor = last;
         }
         self.keep_lead_read(run, last);
-        if entries.is_empty() {
-            return None;
-        }
-        let entries = entries.join("\n");
-        let mut text = tr!(
-            run.hub.lang,
-            "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
-            "[Janus board push] New board messages need you:\n{entries}"
-        );
-        if waiting {
-            let headline = HEADLINE_HEADING.in_(run.hub.lang);
-            text.push_str(&tr!(
-                run.hub.lang,
-                "\n你的交付报告在等挑错结束。这一轮的回复不会替换它，除非以「## {headline}」开头重写一份。",
-                "\nYour delivery report waits for the critique to end. This turn's reply does not replace it, unless it is a new one that begins with '## {headline}'."
-            ));
-        }
-        Some((text, last))
+        (!entries.is_empty()).then(|| (entries.join("\n"), last))
     }
 
     /// A board push on record, as any other; `monitor`: it went to the file rather than into a turn.

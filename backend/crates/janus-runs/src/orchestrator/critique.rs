@@ -6,7 +6,7 @@
 use super::lifecycle::round_subtasks;
 use super::*;
 use crate::crew::as_goal;
-use janus_agents::kinds::AgentKind;
+use janus_agents::kinds::{AgentKind, NativeWait};
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::run::critique::{Critique, Critiques, Scope, Step, Summary};
@@ -109,7 +109,25 @@ impl Runs {
             return false;
         }
         let first = !this_round.iter().any(|e| e.kind() == EventKind::RunDeliveryHeld);
-        if self.tell_undone(run, since, first) {
+        let results = if reported_too_early(run, &this_round) {
+            // It is reading the board right now: look again once it has.
+            if run.hub.st.lock().unwrap().lead.waits > 0 {
+                return true;
+            }
+            Some(self.results_words(run))
+        } else {
+            None
+        };
+        if self.tell_undone(run, since, first, results.as_deref()) {
+            return true;
+        }
+        if let Some(results) = results {
+            let text = tr!(
+                run.hub.lang,
+                "[Janus] {results}\n上一轮的回复写在这些结果之前，没有交付。看过结果再决定：还要派活就接着派；没有别的事，这一轮的最后一条回复就写交付报告，按负责人说明里交付的格式写。",
+                "[Janus] {results}\nThe reply of your last turn was written before these results and was not delivered. Decide with them in hand: hand out more work if it is needed; if nothing else is, make the last reply of this turn the delivery report, in the delivery format of your brief."
+            );
+            self.hold_for_lead(run, &text);
             return true;
         }
         let files = self.files_print(run);
@@ -125,6 +143,22 @@ impl Runs {
             self.take_step(run, None, step, &files);
         }
         step != Step::Done
+    }
+
+    /// That the subtasks the lead left at work have all ended, with what the board has since it last looked.
+    fn results_words(&self, run: &Run) -> String {
+        let lang = run.hub.lang;
+        let cursor = run.hub.st.lock().unwrap().lead.cursor;
+        let mut words = lang
+            .pick(
+                "你结束上一轮时还没做完的子任务，现在都有了结果。",
+                "The subtasks still open when you ended your last turn have all come to a result.",
+            )
+            .to_string();
+        if let Some((entries, _)) = self.take_entries(run, cursor, cursor, |_| true) {
+            words.push_str(&tr!(lang, "看板上的新消息：\n{entries}", " New on the board:\n{entries}"));
+        }
+        words
     }
 
     /// The critiques the lead asked for one subtask's work go on: a round starts, or what it left
@@ -516,8 +550,8 @@ impl Runs {
     /// (`first`), and each piece of work that is to follow a fix once that is made. Returns
     /// whether there was anything. In a worktree the work not on the branch yet counts, since the
     /// last merge-back: what an earlier delivery held off the branch still holds this one
-    /// (`unfinished_to_bring`), and the lead hears it.
-    fn tell_undone(&self, run: &Run, since: i64, first: bool) -> bool {
+    /// (`unfinished_to_bring`), and the lead hears it. `results`, what else it has to hear, goes along.
+    fn tell_undone(&self, run: &Run, since: i64, first: bool, results: Option<&str>) -> bool {
         let undone = |st: &RunState, critiques: &Critiques| -> Vec<(String, String, Undone)> {
             let named = |t: &Subtask, u| (t.def.id.clone(), t.def.title.clone(), u);
             let mut all: Vec<_> = match first {
@@ -584,11 +618,15 @@ impl Runs {
             ),
             false => (tr!(lang, "这一轮", "This round leaves"), String::new()),
         };
-        let text = tr!(
+        let mut text = tr!(
             lang,
             "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会原样列给用户。同一件事只提醒这一次。这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
             "[Janus] Before delivery: {work} these undone.\n{lines}\nDelivering now {merge}lists them for the user as they are. Janus tells you of each only this once. The last reply of this turn is the delivery report, in the delivery format of your brief."
         );
+        if let Some(results) = results {
+            text.push_str("\n\n");
+            text.push_str(results);
+        }
         let mut ids: Vec<&str> = vec![];
         for (id, ..) in &left {
             if !ids.contains(&id.as_str()) {
@@ -834,6 +872,54 @@ impl Run {
             "Nobody could be sent these issues {critique} wants fixed, so they are yours to deal with:\n{issues}\nFix what you did yourself, and hand what others did to someone with janus.retry; for one that should stay, say why with janus.issues."
         ))
     }
+}
+
+/// Whether the lead ended a turn of the round `events` with subtasks it had handed out still open, which
+/// have come to a result it has not answered since. Only a lead whose own way to wait ends its turn
+/// (`NativeWait::Monitor`) means to go on when that happens; any other's reply is its report. A turn
+/// that ended with nothing open is one too, whether or not the lead looked at the results. What a
+/// critique sent back is not the lead's: it hears of that once the critique is over (`conclude_again`).
+fn reported_too_early(run: &Run, events: &[Event]) -> bool {
+    if run.board_wait().native != NativeWait::Monitor {
+        return false;
+    }
+    let read_to = run.hub.st.lock().unwrap().lead.cursor;
+    let reported = |e: &Event| {
+        e.kind() == EventKind::MemberStatus
+            && e.actor() == Actor::Lead
+            && e.data.as_ref().is_some_and(|d| d["note"] == json!(StatusNote::ReportReady))
+    };
+    let last = events.iter().rfind(|e| reported(e)).map_or(0, |e| e.seq);
+    // What the lead has out, and whether a turn of its ended meanwhile.
+    let mut out: HashMap<String, bool> = HashMap::new();
+    for e in events {
+        let data = e.data.as_ref();
+        match e.kind() {
+            EventKind::OrchestrationAccepted => {
+                let subtasks = data.and_then(|d| d["subtasks"].as_array()).into_iter().flatten();
+                out.extend(subtasks.filter_map(|t| Some((t["id"].as_str()?.to_string(), false))));
+            }
+            EventKind::SubtaskReopened => {
+                let Some(id) = &e.subtask else { continue };
+                match data.and_then(|d| ReopenReason::parse(d["reason"].as_str()?)) {
+                    Some(ReopenReason::Issues) => _ = out.remove(id),
+                    Some(ReopenReason::MemberLeft) | None => {}
+                    Some(ReopenReason::LeadRetry | ReopenReason::Reassigned | ReopenReason::UpstreamRetry) => {
+                        out.insert(id.clone(), false);
+                    }
+                }
+            }
+            EventKind::SubtaskSucceeded | EventKind::SubtaskFailed => {
+                let left_open = e.subtask.as_ref().and_then(|id| out.remove(id)) == Some(true);
+                if left_open && (e.seq > read_to || e.seq > last) {
+                    return true;
+                }
+            }
+            _ if reported(e) => out.values_mut().for_each(|ended| *ended = true),
+            _ => {}
+        }
+    }
+    false
 }
 
 /// The person ended the lead's last turn of the round: took it over, or stopped it to deliver what

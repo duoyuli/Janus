@@ -4,7 +4,8 @@ turn, instead of calling `janus.wait` again and again; while a collaborator work
 for quiet, and the subtask's finish is written to the file and wakes it into a turn of its own. A
 Codex lead sleeps instead: a finish wakes it whether `wait` told it to sleep or it slept again by itself.
 In a round after a delivery, where no goal goes on and a turn's end is the report, the Claude Code lead's `wait`
-is held until the subtask it handed out is done."""
+is held until the subtask it handed out is done; one that ends its turn without `wait` is woken by the result, and
+delivers what it says then."""
 
 import threading
 import time
@@ -13,9 +14,9 @@ from lib import subtask, wait
 from scenarios import scenario
 
 
-@scenario("lead_waits", own=True, budget=85)
+@scenario("lead_waits", own=True, budget=100)
 def lead_waits(ctx, c):
-    """负责人在等协作者时不空转：Claude Code 负责人第一次调用 janus.wait 就拿到「用 Monitor 盯事件文件，然后结束这一轮」的说明，之后负责人会话里只有这一次 janus.wait；停滞检测缩短到 3 秒，协作者干了很久，「待处理」里也没有「负责人没有动静」；子任务完成后这次看板推送记成「看板推送 · 写进负责人用 Monitor 盯的文件」，接着是负责人自己开的一轮；应用里负责人的会话有这一轮，janus.wait 不超过一次，「待处理」里没有「负责人没有动静」；交付后用户再要一件事，负责人派出子任务后调用 janus.wait，这次一直挂到子任务完成、不叫它挂 Monitor，中途返回时写明要等就再次调用，读到结果后才写报告，这一轮只交付一次；Codex 负责人被第一个子任务的完成叫醒后，不再调用 janus.wait、自己又睡下，睡着时不算没有动静，第二个子任务完成照样把它叫醒"""
+    """负责人在等协作者时不空转：Claude Code 负责人第一次调用 janus.wait 就拿到「用 Monitor 盯事件文件，然后结束这一轮」的说明，之后负责人会话里只有这一次 janus.wait；停滞检测缩短到 3 秒，协作者干了很久，「待处理」里也没有「负责人没有动静」；子任务完成后这次看板推送记成「看板推送 · 写进负责人用 Monitor 盯的文件」，接着是负责人自己开的一轮；应用里负责人的会话有这一轮，janus.wait 不超过一次，「待处理」里没有「负责人没有动静」；交付后用户再要一件事，负责人派出子任务后调用 janus.wait，这次一直挂到子任务完成、不叫它挂 Monitor，中途返回时写明要等就再次调用，读到结果后才写报告，这一轮只交付一次；用户再要一件事，负责人派出子任务后没调用 janus.wait 就结束这一轮，子任务完成前不交付，完成后负责人被结果叫醒，看过才写的报告是这一轮的交付；Codex 负责人被第一个子任务的完成叫醒后，不再调用 janus.wait、自己又睡下，睡着时不算没有动静，第二个子任务完成照样把它叫醒"""
     # A session quiet for 3 seconds counts as stalled, instead of 10 minutes.
     with ctx.private("lead-waits", JANUS_STALL_AFTER_MS="3000") as ctx:
         run_it(ctx, c)
@@ -23,7 +24,7 @@ def lead_waits(ctx, c):
 
 
 def run_it(ctx, c):
-    t = ctx.team("lead-waits", lead="claude", members=("m1",), script={"T1": ["hold:t1-go"], "T2": ["hold:t2-go"], "unknown": ["round:round-go"]}, fake_files=("monitor",))
+    t = ctx.team("lead-waits", lead="claude", members=("m1",), script={"T1": ["hold:t1-go"], "T2": ["hold:t2-go"], "T3": ["hold:t3-go"], "unknown": ["round:round-go"]}, fake_files=("monitor",))
     run = t.run("等一个要跑很久的子任务")
     run.orchestrate(subtask("T1", t.member("m1")))
     run.wait_event("attempt.started", subtask="T1")
@@ -102,6 +103,30 @@ def after_delivery(run, t, c):
     time.sleep(2)
     said = [e["data"]["summary"] for e in run.has("run.delivered")]
     c(len(said) == 2 and said[1] == "T2 看过了，没问题", f"看过结果后写的报告才是这一轮的交付，只交付一次（{said}）")
+    ends_early(run, t, c)
+
+
+def ends_early(run, t, c):
+    """The person asks for another thing, and the lead ends its turn without waiting for the subtask it handed out."""
+    t.fake.remove("round-go")
+    run.act("message", member="lead", text="再做一件")
+    run.wait_event("session.prompt", data__prompt="再做一件")
+    run.lead().call("wait", {"timeout_sec": 5})
+    run.orchestrate(subtask("T3", t.member("m1")))
+    run.wait_event("attempt.started", subtask="T3")
+    t.fake.touch("round-go", "派出去了，等 T3")
+    wait(lambda: run.has("member.message", actor="lead", text="派出去了，等 T3"), "负责人结束这一轮", 30)
+    t.fake.remove("round-go")
+    time.sleep(3)
+    c(len(run.has("run.delivered")) == 2, "负责人没调用 janus.wait 就结束了这一轮，T3 还在做，没有交付")
+    t.fake.touch("t3-go")
+    woke = wait(lambda: [e for e in run.has("session.prompt") if "都有了结果" in e["data"]["prompt"]], "T3 的结果叫醒负责人", 30)
+    c("[完成] T3" in woke[0]["data"]["prompt"] and len(run.has("run.delivered")) == 2, f"T3 完成后 Janus 把结果发给负责人，还没有交付（{woke[0]['data']['prompt'][:80]!r}）")
+    t.fake.touch("round-go", "T3 看过了，可以交付")
+    wait(lambda: len(run.has("run.delivered")) == 3, "这一轮交付", 30)
+    time.sleep(2)
+    said = [e["data"]["summary"] for e in run.has("run.delivered")]
+    c(len(woke) == 1 and len(said) == 3 and said[2] == "T3 看过了，可以交付", f"看过 T3 的结果后写的才是交付，只交付一次（{said[2:]}）")
 
 
 def sleeps_again(ctx, c):
