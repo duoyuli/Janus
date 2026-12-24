@@ -255,6 +255,7 @@ impl Runs {
                 .subtask(id)
                 .data(json!({
                     "next": n + 1,
+                    // The earliest it starts: later when its member is busy or every slot is taken.
                     "retryAt": now_ms() + wait.as_millis() as i64,
                     "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务描述、上游结果和上次失败原因"
                 })),
@@ -878,6 +879,7 @@ impl Runs {
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };
+                    // `via`: the person answered by writing in the session, not on the question's card.
                     self.sessions.emit(run, ev(EventKind::QuestionAnswered, Actor::User, format!("在会话中回答：{}", clip(&reply, 40))).subtask(id).to(Actor::of(member)).data(json!({ "key": key, "answer": reply, "via": "session" })));
                     return Ok(next);
                 }

@@ -95,7 +95,6 @@ pub fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u6
 }
 
 impl Sessions {
-    // @project-doc docs/interfaces/20261031-events.md#event_shape
     pub fn emit<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> i64 {
         self.emit_kept(h, e).unwrap_or(0)
     }

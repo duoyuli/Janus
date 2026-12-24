@@ -725,7 +725,6 @@ impl Run {
     /// The Git facts a session of this run works with, for the person to see (`data.git` of
     /// `attempt.started`): the repository, the branch accepting merges back into (`null` for a
     /// detached `HEAD`), the worktree and the commit it is at now. `None` outside a worktree.
-    // @project-doc docs/interfaces/20261031-events.md#subtask_events
     pub async fn git_facts(&self) -> Option<Value> {
         let w = self.worktree.as_ref()?;
         let head =

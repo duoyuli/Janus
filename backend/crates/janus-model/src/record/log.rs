@@ -26,6 +26,7 @@ pub struct Event {
     pub subtask: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempt: Option<i64>,
+    /// One line for a person to read. Code decides by `kind` and `data`, never by this.
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<Value>,

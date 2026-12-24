@@ -71,7 +71,7 @@ pub struct Waiting {
     pub title: String,
     /// What it waits on at a glance: the one thing by name, or how many.
     pub label: String,
-    /// Red when an agent is held up until the person answers, amber when every entry can wait.
+    /// The most pressing of its entries' colours (`pressing`).
     pub tone: janus_base::pill::Tone,
     /// Its entries in `pending`, by key.
     pub entries: Vec<String>,

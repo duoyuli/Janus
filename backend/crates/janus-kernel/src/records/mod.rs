@@ -72,7 +72,6 @@ pub struct RecordsPage {
 /// Write one event through `conn` (a connection, or a transaction in progress), as the next in
 /// its run's log: the seq is given here, in the same statement, and comes back. `e.seq` is not
 /// read. One place numbers every run's events, so no two writers can take the same seq.
-// @project-doc docs/interfaces/20261031-events.md#event_shape
 pub fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
     Ok(conn.query_row(
         "INSERT INTO events (record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner)

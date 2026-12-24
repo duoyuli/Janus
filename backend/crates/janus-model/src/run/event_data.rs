@@ -8,7 +8,8 @@ wire_enum! {
     pub enum LeadNext {
         /// Janus goes back to its session after a pause.
         Reopen = "reopen",
-        /// The run stops: the person decides.
+        /// The run stops and the person decides: its Agent refused the goal, and would refuse it
+        /// again in a session opened anew.
         Stop = "stop",
         /// Reopened once already and broke off again without doing anything: Janus pauses the run
         /// and the lead goes back to its session when the person continues it.

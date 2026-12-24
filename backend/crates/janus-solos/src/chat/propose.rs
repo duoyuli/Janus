@@ -428,6 +428,7 @@ impl Solos {
         let ids = |employees: &[Employee]| {
             employees.iter().map(|employee| json!({ "id": employee.id, "name": employee.name })).collect::<Vec<_>>()
         };
+        // `edited`: the numbers in the proposal of the ones the person changed before saving.
         let e = ev(EventKind::EmployeesCreated, Actor::User, what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
         if let Err(err) = self.sessions.note(&self.registry, run_id, e) {

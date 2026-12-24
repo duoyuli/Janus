@@ -6,10 +6,12 @@
 use janus_base::wire_enum;
 
 wire_enum! {
-    /// The kind of an event. A new one, or a change to what one holds, is read in three places:
-    /// the view's fold (`janus_view::Fold`), the lead's board (`janus_runs::board::entries`) and
-    /// bringing a run back (`janus_runs::orchestrator::recovery`). Check all three, and
-    /// `audit_category`, which files a kind it does not name under the subtasks.
+    /// The kind of an event. A new one, or a change to what one holds, is read in the app's
+    /// `EventKind` (`frontend/macos/Sources/JanusWire/EventKind.swift`), the view's fold
+    /// (`janus_view::Fold`), the lead's board (`janus_runs::board::entries`), bringing a run back
+    /// (`janus_runs::orchestrator::recovery`) and `audit_category`, which files a kind it does not
+    /// name under the subtasks. New `session.usage` fields go into `janus_agents::usage` and
+    /// `testdata/usage_cases.json`. The compiler asks for none of them.
     // @project-doc docs/interfaces/20261031-events.md#event_types
     pub enum EventKind {
         /// A kind an earlier Janus wrote and this one no longer does, as `Event::kind` reads it
@@ -40,8 +42,9 @@ wire_enum! {
         RunCrew = "run.crew",
         /// The person changed the team of a goal run (`crew::CrewChanged`).
         RunCrewChanged = "run.crew_changed",
-        /// The lead's round was about to be delivered with failures or rejections it left
-        /// unresolved: Janus told it once and holds the delivery for its next turn.
+        /// The lead's round was about to be delivered with subtasks left undone (`critique::Undone`):
+        /// Janus told it and holds the delivery for its next turn, once for all but what is to
+        /// follow a fix, told for each fix.
         RunDeliveryHeld = "run.delivery_held",
         RunFailed = "run.failed",
         RunCancelled = "run.cancelled",
@@ -126,6 +129,8 @@ wire_enum! {
         /// got one after that (`Sessions::take_seat`).
         MemberSeatWaited = "member.seat_waited",
         MemberMessage = "member.message",
+        /// What Janus sent a session (`PromptChannel`). One without data is no prompt: the agent
+        /// refused a `/goal`, and the text says why.
         SessionPrompt = "session.prompt",
         ToolCall = "tool.call",
         ToolStarted = "tool.started",
@@ -158,6 +163,9 @@ wire_enum! {
         SessionMoved = "session.moved",
         // Requests that wait on someone
         QuestionAsked = "question.asked",
+        /// A question for the person. One Janus passes on from a collaborator has only its key and
+        /// reason: what it asks is in the `question.asked` of that key. The lead's own carries the
+        /// question and its options.
         QuestionEscalated = "question.escalated",
         QuestionAnswered = "question.answered",
         AnswerDelivered = "answer.delivered",
