@@ -468,7 +468,7 @@ fn same_build(of: &Path, copy: &Path) -> bool {
 }
 
 /// Put `new` where `old` is and `old` where `new` was, at once.
-fn swap(new: &Path, old: &Path) -> Result<()> {
+pub(crate) fn swap(new: &Path, old: &Path) -> Result<()> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     renameat_with(CWD, new, CWD, old, RenameFlags::EXCHANGE).context("没能换上新的一份")
 }

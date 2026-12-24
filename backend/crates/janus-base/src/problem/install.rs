@@ -11,39 +11,41 @@ const NODE_URL: &str = "https://nodejs.org/";
 
 crate::wire_enum! {
     /// What an install that failed comes down to, decided once when it failed: from Janus's own
-    /// check of Node (`NodeError`), else from what the install tool printed.
+    /// check of Node (`Refused`), else from what the install tool printed.
     pub enum Fault {
         NodeMissing = "nodeMissing",
         NodeTooOld = "nodeTooOld",
         DiskFull = "diskFull",
         NoPermission = "noPermission",
         NoSuchVersion = "noSuchVersion",
+        /// Sessions run from the version's files, which are not replaced under them.
+        InUse = "inUse",
         Network = "network",
         Unknown = "unknown",
     }
 }
 
-/// Janus's own check of Node turned it down: missing, or older than the runtimes need. Its text is
-/// what the person reads; `fault` is what it means.
+/// Janus turned an install down itself: Node missing, or older than the runtimes need; sessions
+/// still running from the version. Its text is what the person reads; `fault` is what it means.
 #[derive(Debug)]
-pub struct NodeError {
+pub struct Refused {
     pub fault: Fault,
     pub message: String,
 }
 
-impl std::fmt::Display for NodeError {
+impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.message)
     }
 }
 
-impl std::error::Error for NodeError {}
+impl std::error::Error for Refused {}
 
-/// What `err`, an install's error, comes down to: Janus's own Node check says it outright; anything
+/// What `err`, an install's error, comes down to: Janus's own checks say it outright; anything
 /// else is read from the error and `log`, the install tool's last lines.
 pub fn fault(err: &anyhow::Error, log: &str) -> Fault {
-    match err.chain().find_map(|e| e.downcast_ref::<NodeError>()) {
-        Some(node) => node.fault,
+    match err.chain().find_map(|e| e.downcast_ref::<Refused>()) {
+        Some(refused) => refused.fault,
         None => classify(&format!("{err:#}\n{log}")),
     }
 }
@@ -124,6 +126,13 @@ pub fn problem(fault: Fault, raw: &str, log: &str, what: &str, title: &str, l: L
                 "Janus installs runtimes under ~/.janus. Make sure that folder belongs to you (not created with sudo), then try again.",
             ),
         ),
+        Fault::InUse => Problem::wait(
+            tr!(l, "还有会话在用 {what} 的这个版本，没有替换它", "Sessions are still using this version of {what}, so it was not replaced"),
+            l.pick(
+                "等用它的任务和对话结束，或者先停止它们，再装一次。",
+                "Wait for the tasks and chats using it to end, or stop them, then install it again.",
+            ),
+        ),
         Fault::NoSuchVersion => Problem::janus(
             tr!(l, "下载源上没有 {what} 的这个版本", "The download source doesn't have this version of {what}"),
             raw,
@@ -176,9 +185,11 @@ mod tests {
     /// Janus's own Node check says what it found as a fault, not as words to read back.
     #[test]
     fn a_node_check_s_fault_is_taken_as_it_is() {
-        let err = anyhow::Error::new(NodeError { fault: Fault::NodeTooOld, message: "whatever it says".into() })
+        let err = anyhow::Error::new(Refused { fault: Fault::NodeTooOld, message: "whatever it says".into() })
             .context("安装失败");
         assert_eq!(fault(&err, "npm error code ENOSPC"), Fault::NodeTooOld);
         assert_eq!(fault(&anyhow::anyhow!("安装命令失败"), "npm error code ENOSPC"), Fault::DiskFull);
+        let p = problem(Fault::InUse, "", "", "Codex", "更新没成功", Lang::Zh);
+        assert!(p.title.contains("还有会话在用") && p.fix.contains("再装一次"), "{p:?}");
     }
 }

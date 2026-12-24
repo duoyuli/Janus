@@ -24,7 +24,7 @@ CHECK_AFTER = 15
 
 @scenario("runtime-updates", own=True, budget=40)
 def runtime_updates(ctx, c):
-    """运行组件自动升级：服务启动后自己发现并安装新版本，旧版本保留；设置页开着时自己刷新；切回旧版本即固定，重启服务后仍固定；恢复自动更新回到最新"""
+    """运行组件自动升级：服务启动后自己发现并安装新版本，旧版本保留；设置页开着时自己刷新；切回旧版本即固定，重启服务后仍固定；恢复自动更新回到最新；重装同一个版本换上新下载的一份"""
     reg = Registry()
     reg.latest[CLAUDE] = NEW
     # The server's check gets no answer about claude until the page shows the version before it.
@@ -158,6 +158,18 @@ def runtime_updates(ctx, c):
                 "应用在设置页开着时显示恢复自动更新后的版本（没有 reload）", timeout=CHECK_AFTER - 5)
             c(next(x for x in st["runtimes"] if x["id"] == "claude")["state"] == "idle",
               "应用：手动恢复自动更新后没有状态词")
+
+        # The same version installed again takes the place of the copy on disk, here a broken one.
+        pkg = os.path.join(ctx.home, "cache", "runtimes", "claude", NEW, "node_modules", *CLAUDE.split("/"), "package.json")
+        whole = read_file(pkg)
+        with open(pkg, "w") as f:
+            f.write(whole.replace(NEW, "0.0.0-broken"))
+        ctx.api("POST", "/api/runtimes/claude/install", {"version": NEW})
+        a = wait(lambda: (lambda x: x if (x["job"] or {}).get("state") != "running" else None)(claude()),
+                 "重装已经装着的版本", 60)
+        c(a["job"]["state"] == "ok" and a["current"] == NEW, f"重装同一个版本成功（{a['job']}）")
+        c(read_file(pkg) == whole, "重装后用的是新下载的那一份")
+        c(any(v["version"] == STAND_IN_VERSION for v in a["versions"]), "重装不清掉可以切回的旧版本")
 
         # An Agent whose runtime is not installed: the line says so, with a light 安装 link. The
         # server's check looks only at installed runtimes, so it stays missing for the app.

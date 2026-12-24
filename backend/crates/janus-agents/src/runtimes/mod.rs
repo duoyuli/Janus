@@ -11,8 +11,9 @@
 //!
 //! A new version is installed in a staging directory and only becomes `current` once its entry
 //! file exists, so a failed install leaves the working one alone. Sessions start from the resolved
-//! version directory, so an upgrade never pulls files from under a running agent. The previous
-//! version is kept for rolling back; older ones are removed.
+//! version directory, so an upgrade never pulls files from under a running agent. A version
+//! installed again takes the place of the copy there, but not while a session runs from it
+//! (`put_in_place`). The previous version is kept for rolling back; older ones are removed.
 //!
 //! Installed runtimes are checked for a newer version on npm shortly after Janus starts and then
 //! every few hours (`check_runtime_updates`); a newer one is installed and made current without
@@ -154,10 +155,14 @@ pub struct VersionPin {
 }
 
 impl RuntimeState {
-    /// Do `change` to `dir` unless a session holds it; none can take hold of it meanwhile.
-    pub(crate) fn unless_pinned(&self, dir: &Path, change: impl FnOnce() -> Result<()>) -> Result<()> {
+    /// Do `change` to `dir` unless a session holds it; none can take hold of it meanwhile. Whether
+    /// it was done.
+    pub(crate) fn unless_pinned(&self, dir: &Path, change: impl FnOnce() -> Result<()>) -> Result<bool> {
         let pins = self.pins.lock().unwrap();
-        if pins.contains_key(&dir.canonicalize()?) { Ok(()) } else { change() }
+        if pins.contains_key(&dir.canonicalize()?) {
+            return Ok(false);
+        }
+        change().map(|()| true)
     }
 
     pub(crate) fn pin(&self, dir: PathBuf) -> Arc<VersionPin> {
@@ -372,12 +377,7 @@ impl Agents {
         let known = self.runtime_state.latest.lock().unwrap().get(&kind).map(|(v, _)| v.clone());
         let newest = known.map(Ok).unwrap_or_else(|| self.latest_runtime_version(kind));
         match newest {
-            Ok(v) if self.runtime_version_installed(kind, &v) => {
-                switch_current(&self.runtime_dir(kind), &v)?;
-                self.runtime_note(kind, &format!("切换到 {v}（恢复自动更新）"));
-                Ok(v)
-            }
-            Ok(v) => self.install_runtime(kind, Some(&v)),
+            Ok(v) => self.update_runtime(kind, &v),
             Err(err) => match self.newest_installed(kind) {
                 Some(v) => {
                     switch_current(&self.runtime_dir(kind), &v)?;
@@ -430,12 +430,22 @@ impl Agents {
     }
 
     /// Install the runtime now unless it is there already; for the agent check, which an
-    /// agent needs to pass before it is used. An install already running (the person's, or an
+    /// agent needs to pass before it is used. One whose program is gone is installed again, in the
+    /// same version. An install already running (the person's, or an
     /// automatic update) is waited for rather than failed: it may be what installs it.
     pub fn ensure_runtime(&self, kind: AgentKind) -> Result<Option<String>> {
-        let want = kind.profile().runtime.fixed().map(|f| f.version);
+        self.ensure_runtime_with(kind, |version| self.install_runtime(kind, version))
+    }
+
+    /// `ensure_runtime`, `install` installing the version it is given.
+    fn ensure_runtime_with(
+        &self,
+        kind: AgentKind,
+        install: impl FnOnce(Option<&str>) -> Result<String>,
+    ) -> Result<Option<String>> {
+        let d = kind.profile().runtime;
         let job = loop {
-            if self.runtime_ready(kind).is_some() {
+            if self.runtime_ready(kind).is_some_and(|dir| entry_in(d, &dir).is_ok()) {
                 return Ok(None);
             }
             match JobGuard::begin(self, kind, JobAction::Install) {
@@ -443,9 +453,31 @@ impl Agents {
                 Err(_) => self.runtime_state.wait_idle(kind),
             }
         };
-        let r = self.install_runtime(kind, want);
+        let want = match &d.source {
+            Source::Fixed(f) => Some(f.version.to_string()),
+            // It offers only its newest.
+            Source::Release(_) => None,
+            _ => self.runtime_version(kind),
+        };
+        let r = install(want.as_deref());
         job.finish(r.as_ref().map(|v| format!("已安装 {v}")));
         r.map(Some)
+    }
+
+    /// Make `version` current, for an update: downloaded only when it is not on disk already.
+    fn update_runtime(&self, kind: AgentKind, version: &str) -> Result<String> {
+        if !self.runtime_version_whole(kind, version) {
+            return self.install_runtime(kind, Some(version));
+        }
+        self.make_current(kind, version)?;
+        self.runtime_note(kind, &format!("切换到 {version}（已经装好，不用下载）"));
+        Ok(version.to_string())
+    }
+
+    /// Whether `version` is installed with what a session runs in it.
+    fn runtime_version_whole(&self, kind: AgentKind, version: &str) -> bool {
+        self.runtime_version_installed(kind, version)
+            && entry_in(kind.profile().runtime, &self.runtime_dir(kind).join(version)).is_ok()
     }
 
     fn runtime_note(&self, kind: AgentKind, line: &str) {
@@ -469,7 +501,7 @@ impl Agents {
     // @project-doc docs/architecture/20261031-runtimes.md#update_check
     pub fn check_runtime_updates(&self) {
         self.refresh_fixed_runtimes();
-        self.check_runtime_updates_with(newest_version, |kind, version| self.install_runtime(kind, Some(version)));
+        self.check_runtime_updates_with(newest_version, |kind, version| self.update_runtime(kind, version));
     }
 
     /// A fixed runtime that an older Janus installed is replaced by this one's versions, as an
@@ -481,7 +513,7 @@ impl Agents {
                 continue;
             }
             let Ok(job) = JobGuard::begin(self, kind, JobAction::Auto) else { continue };
-            let done = self.install_runtime(kind, Some(f.version));
+            let done = self.update_runtime(kind, f.version);
             job.finish(done.as_ref().map(|v| format!("已自动更新到 {v}")));
         }
     }
@@ -516,6 +548,45 @@ impl Agents {
     /// Install a version in a staging directory, then make it current. Returns the version. Only that
     /// it installed is checked, not that it works: a bad version stays until the person switches back.
     fn install_runtime(&self, kind: AgentKind, version: Option<&str>) -> Result<String> {
+        self.install_runtime_with(kind, version, |staging, log| self.fetch_runtime(kind, version, staging, log))
+    }
+
+    /// Download a version into `staging`, its output to `log`. Returns which one it is.
+    fn fetch_runtime(&self, kind: AgentKind, version: Option<&str>, staging: &Path, log: &Path) -> Result<String> {
+        let d = kind.profile().runtime;
+        let package = match &d.source {
+            Source::Release(r) => return release::install(r, version, staging, log),
+            Source::Fixed(f) => f.package,
+            Source::Npm(package) | Source::NpmProgram { package, .. } => package,
+            Source::NpmPacked(p) => p.package,
+        };
+        check_node(&self.k.cfg.node, d.name)?;
+        std::fs::write(staging.join("package.json"), r#"{ "name": "janus-runtime", "private": true }"#)?;
+        let specs: Vec<String> = match d.fixed() {
+            Some(f) => f.packages.iter().map(|p| p.to_string()).collect(),
+            None => vec![format!("{package}@{}", version.unwrap_or("latest"))],
+        };
+        npm_install(staging, Npm::Packages(&specs), log)?;
+        if let Source::NpmPacked(p) = &d.source {
+            packed::unpack(p, &self.k.cfg.node, staging, log)?;
+        }
+        if let Some(f) = d.fixed() {
+            write_fixed_files(f, self.k.assets, staging)?;
+            return Ok(f.version.to_string());
+        }
+        let installed: Value = serde_json::from_str(&std::fs::read_to_string(
+            staging.join("node_modules").join(package).join("package.json"),
+        )?)?;
+        installed["version"].as_str().context("运行组件清单里没有版本号").map(str::to_owned)
+    }
+
+    /// `install_runtime`, `fetch` downloading into the staging directory it is given.
+    fn install_runtime_with(
+        &self,
+        kind: AgentKind,
+        version: Option<&str>,
+        fetch: impl FnOnce(&Path, &Path) -> Result<String>,
+    ) -> Result<String> {
         let d = kind.profile().runtime;
         let dir = self.runtime_dir(kind);
         std::fs::create_dir_all(&dir)?;
@@ -525,68 +596,65 @@ impl Agents {
         // The log line names the version only: the app shows Janus's own lines in the failure
         // popover, and package names never belong in the interface.
         self.runtime_note(kind, &format!("开始安装 {}", version.unwrap_or("最新版本")));
-        let built = (|| -> Result<String> {
+        let placed = (|| {
+            // Known before the download when the version is.
+            if version.is_some_and(|v| self.runtime_state.in_use(&dir.join(v))) {
+                return Err(in_use(d));
+            }
             std::fs::create_dir_all(&staging)?;
-            let package = match &d.source {
-                Source::Release(r) => return release::install(r, version, &staging, &log_path),
-                Source::Fixed(f) => f.package,
-                Source::Npm(package) | Source::NpmProgram { package, .. } => package,
-                Source::NpmPacked(p) => p.package,
-            };
-            check_node(&self.k.cfg.node, d.name)?;
-            std::fs::write(staging.join("package.json"), r#"{ "name": "janus-runtime", "private": true }"#)?;
-            let specs: Vec<String> = match d.fixed() {
-                Some(f) => f.packages.iter().map(|p| p.to_string()).collect(),
-                None => vec![format!("{package}@{}", version.unwrap_or("latest"))],
-            };
-            npm_install(&staging, Npm::Packages(&specs), &log_path)?;
-            if let Source::NpmPacked(p) = &d.source {
-                packed::unpack(p, &self.k.cfg.node, &staging, &log_path)?;
-            }
-            if let Some(f) = d.fixed() {
-                write_fixed_files(f, self.k.assets, &staging)?;
-                return Ok(f.version.to_string());
-            }
-            let installed: Value = serde_json::from_str(&std::fs::read_to_string(
-                staging.join("node_modules").join(package).join("package.json"),
-            )?)?;
-            installed["version"].as_str().context("运行组件清单里没有版本号").map(str::to_owned)
-        })();
-        let v = match built {
-            Ok(x) => x,
-            Err(err) => {
-                let _ = std::fs::remove_dir_all(&staging);
-                self.runtime_note(kind, &format!("安装失败：{err:#}"));
-                return Err(err);
-            }
-        };
-        let target = dir.join(&v);
-        if target.join(".janus-runtime.json").is_file() {
-            // Already installed: keep that copy, just make it current.
-            let _ = std::fs::remove_dir_all(&staging);
-        } else {
-            if let Err(err) = entry_in(d, &staging) {
-                let _ = std::fs::remove_dir_all(&staging);
-                self.runtime_note(kind, &format!("安装失败：{err:#}"));
-                return Err(err);
-            }
-            let _ = std::fs::remove_dir_all(&target);
+            let v = fetch(&staging, &log_path)?;
+            entry_in(d, &staging)?;
             std::fs::write(
                 staging.join(".janus-runtime.json"),
                 serde_json::to_vec_pretty(
                     &json!({ "id": kind, "version": v, "ref": v, "package": d.package(), "installedAt": now_ms() }),
                 )?,
             )?;
-            std::fs::rename(&staging, &target)?;
-        }
-        let previous = std::fs::read_link(dir.join("current")).ok().map(|p| p.to_string_lossy().to_string());
-        switch_current(&dir, &v)?;
-        // A version installed is followed again: a pin the person set on another version is over.
-        self.unpin_runtime(kind);
-        prune(&dir, &v, previous.as_deref(), &self.runtime_state);
+            self.put_in_place(d, &staging, &dir.join(&v))?;
+            Ok(v)
+        })();
+        // Gone already when it was put in place; else what failed, or the copy it replaced.
+        let _ = std::fs::remove_dir_all(&staging);
+        let v = placed.inspect_err(|err| self.runtime_note(kind, &format!("安装失败：{err:#}")))?;
+        self.make_current(kind, &v)?;
         self.runtime_note(kind, &format!("已安装 {v} 并设为当前版本"));
         Ok(v)
     }
+
+    /// Put the version installed in `staging` at `target`. A copy there already changes places with
+    /// it at once, unless a session runs from it: its files are never changed under one.
+    fn put_in_place(&self, d: &RuntimeDef, staging: &Path, target: &Path) -> Result<()> {
+        if !target.exists() {
+            return Ok(std::fs::rename(staging, target)?);
+        }
+        let swapped = self.runtime_state.unless_pinned(target, || crate::computer_use::swap(staging, target))?;
+        if swapped { Ok(()) } else { Err(in_use(d)) }
+    }
+
+    /// Make installed version `v` the one sessions start from, keeping the one before it to switch
+    /// back to.
+    fn make_current(&self, kind: AgentKind, v: &str) -> Result<()> {
+        let dir = self.runtime_dir(kind);
+        let previous = std::fs::read_link(dir.join("current")).ok().map(|p| p.to_string_lossy().to_string());
+        // A version installed is followed again: a pin the person set on another version is over.
+        if !(self.runtime_pinned(kind) && previous.as_deref() == Some(v)) {
+            self.unpin_runtime(kind);
+        }
+        // The same one again: the one before it is still that.
+        if previous.as_deref() == Some(v) {
+            return Ok(());
+        }
+        switch_current(&dir, v)?;
+        prune(&dir, v, previous.as_deref(), &self.runtime_state);
+        Ok(())
+    }
+}
+
+/// What installing a version of `d` that sessions run from comes to.
+fn in_use(d: &RuntimeDef) -> anyhow::Error {
+    use janus_base::problem::install::{Fault, Refused};
+    let message = format!("还有会话在用 {} 的这个版本，没有替换它：等它们结束后再装一次", d.name);
+    Refused { fault: Fault::InUse, message }.into()
 }
 
 /// Janus's own files of a fixed runtime, written into its staged version directory.
@@ -725,8 +793,8 @@ pub(crate) fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &R
 /// Whether `node` is new enough for a runtime component of `what` (a runtime, the steward).
 /// The floor is 22.19, Pi's minimum.
 pub fn check_node(node: &str, what: &str) -> Result<()> {
-    use janus_base::problem::install::{Fault, NodeError};
-    let out = run_text(Command::new(node).arg("--version")).map_err(|_| NodeError {
+    use janus_base::problem::install::{Fault, Refused};
+    let out = run_text(Command::new(node).arg("--version")).map_err(|_| Refused {
         fault: Fault::NodeMissing,
         message: format!("找不到 Node（{node}），安装 {what} 的运行组件需要它"),
     })?;
@@ -736,7 +804,7 @@ pub fn check_node(node: &str, what: &str) -> Result<()> {
         _ => true,
     };
     if old {
-        return Err(NodeError {
+        return Err(Refused {
             fault: Fault::NodeTooOld,
             message: format!("Node 版本 {} 太旧，运行组件需要 Node 22.19 以上", out.trim()),
         }
@@ -863,10 +931,19 @@ mod tests {
             .clone()
     }
 
+    /// Files of `version` put in `dir`, as a download would leave them, the script saying `body`.
+    fn write_version(dir: &Path, kind: AgentKind, version: &str, body: &str) -> Result<String> {
+        let pkg = dir.join("node_modules").join(kind.profile().runtime.package().unwrap());
+        std::fs::create_dir_all(&pkg)?;
+        std::fs::write(pkg.join("package.json"), json!({ "version": version, "bin": "./index.js" }).to_string())?;
+        std::fs::write(pkg.join("index.js"), body)?;
+        Ok(version.to_string())
+    }
+
     /// An installed version on disk, as an earlier install would have left it.
     fn add_version(app: &Arc<Agents>, id: &str, version: &str) {
         let dir = app.runtimes_dir().join(id).join(version);
-        std::fs::create_dir_all(&dir).unwrap();
+        write_version(&dir, AgentKind::parse(id).unwrap(), version, "on disk").unwrap();
         std::fs::write(
             dir.join(".janus-runtime.json"),
             json!({ "id": id, "version": version, "ref": version, "installedAt": now_ms() }).to_string(),
@@ -1006,6 +1083,100 @@ mod tests {
         assert_eq!(app.ensure_runtime(Claude).unwrap(), None, "the install that ran put it in place");
         installer.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What the script a session of Claude's runtime runs says.
+    fn runs(app: &Agents) -> String {
+        std::fs::read_to_string(app.runtime_entry(Claude).unwrap().0).unwrap()
+    }
+
+    fn leftovers(app: &Agents) -> Vec<String> {
+        let names = std::fs::read_dir(app.runtime_dir(Claude)).unwrap().flatten();
+        names.map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with('.')).collect()
+    }
+
+    /// Installing the version already there again puts the new download in its place; one that
+    /// fails, or comes without what a session runs, leaves the copy that was there.
+    #[test]
+    fn installing_a_version_again_uses_the_new_download() {
+        let dir = janus_base::testkit::scratch::dir("runtime-reinstall");
+        let app = crate::testkit::agents(&dir);
+        add_version(&app, "claude", "8.0.0");
+        let install = |body: &'static str| {
+            app.install_runtime_with(Claude, Some("10.0.0"), |to, _| write_version(to, Claude, "10.0.0", body))
+        };
+        install("broken").unwrap();
+        assert_eq!(runs(&app), "broken");
+        install("good").unwrap();
+        assert_eq!(runs(&app), "good", "the copy just downloaded");
+        assert_eq!(listed(&app, "claude")["current"], "10.0.0");
+
+        app.install_runtime_with(Claude, Some("10.0.0"), |_, _| bail!("离线")).unwrap_err();
+        let empty = app.install_runtime_with(Claude, Some("10.0.0"), |_, _| Ok("10.0.0".into())).unwrap_err();
+        assert!(empty.to_string().contains("不完整"), "{empty}");
+        assert_eq!(runs(&app), "good", "a failed install leaves it alone");
+        assert_eq!(leftovers(&app), Vec::<String>::new());
+        let versions = listed(&app, "claude")["versions"].to_string();
+        assert!(versions.contains("9.9.9"), "the one before stays for switching back: {versions}");
+    }
+
+    /// A session keeps the files it started from: while one runs from the version, installing it
+    /// again changes nothing and says why, before downloading; once it has ended, it goes through.
+    #[test]
+    fn a_version_in_use_is_not_replaced_under_its_session() {
+        let dir = janus_base::testkit::scratch::dir("runtime-reinstall-in-use");
+        let app = crate::testkit::agents(&dir);
+        app.install_runtime_with(Claude, None, |to, _| write_version(to, Claude, "10.0.0", "old")).unwrap();
+        let (entry, session) = app.runtime_entry(Claude).unwrap();
+        let err =
+            app.install_runtime_with(Claude, Some("10.0.0"), |_, _| panic!("downloaded for nothing")).unwrap_err();
+        assert!(err.to_string().contains("还有会话在用"), "{err}");
+        // Which version it is may only be known once downloaded.
+        let err =
+            app.install_runtime_with(Claude, None, |to, _| write_version(to, Claude, "10.0.0", "new")).unwrap_err();
+        assert!(err.to_string().contains("还有会话在用"), "{err}");
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), "old", "not changed under the session");
+        assert_eq!(leftovers(&app), Vec::<String>::new());
+        // Another version is no concern of that session's.
+        app.install_runtime_with(Claude, Some("10.1.0"), |to, _| write_version(to, Claude, "10.1.0", "next")).unwrap();
+        assert_eq!((std::fs::read_to_string(&entry).unwrap().as_str(), runs(&app).as_str()), ("old", "next"));
+        drop(session);
+        app.install_runtime_with(Claude, Some("10.0.0"), |to, _| write_version(to, Claude, "10.0.0", "new")).unwrap();
+        assert_eq!(runs(&app), "new");
+    }
+
+    /// Checking an Agent installs its runtime again when what a session runs is gone from it: the
+    /// same version, still pinned when the person pinned it. One that is whole is left alone.
+    #[test]
+    fn a_check_reinstalls_a_runtime_whose_program_is_gone() {
+        let dir = janus_base::testkit::scratch::dir("runtime-ensure-broken");
+        let app = crate::testkit::agents(&dir);
+        app.install_runtime_with(Claude, None, |to, _| write_version(to, Claude, "10.0.0", "old")).unwrap();
+        add_version(&app, "claude", "11.0.0");
+        app.use_runtime_version(Claude, "10.0.0").unwrap();
+        let fetched = Mutex::new(vec![]);
+        let ensure = || {
+            app.ensure_runtime_with(Claude, |version| {
+                fetched.lock().unwrap().push(version.map(str::to_owned));
+                app.install_runtime_with(Claude, version, |to, _| write_version(to, Claude, version.unwrap(), "new"))
+            })
+        };
+        assert_eq!(ensure().unwrap(), None);
+        assert!(fetched.lock().unwrap().is_empty(), "whole: nothing to install");
+        std::fs::remove_file(app.runtime_entry(Claude).unwrap().0).unwrap();
+        assert_eq!(ensure().unwrap().as_deref(), Some("10.0.0"));
+        assert_eq!(*fetched.lock().unwrap(), [Some("10.0.0".to_string())]);
+        assert_eq!((runs(&app).as_str(), listed(&app, "claude")["pinned"].as_bool()), ("new", Some(true)));
+    }
+
+    /// An automatic update to a version already on disk switches to it without downloading it.
+    #[test]
+    fn an_update_already_on_disk_is_not_downloaded_again() {
+        let dir = janus_base::testkit::scratch::dir("runtime-update-on-disk");
+        let app = crate::testkit::agents(&dir);
+        add_version(&app, "claude", "10.0.0");
+        app.update_runtime(Claude, "10.0.0").unwrap();
+        assert_eq!((runs(&app).as_str(), app.runtime_version(Claude).as_deref()), ("on disk", Some("10.0.0")));
     }
 
     /// A runtime with a job running is not checked at all, so a manual install and an automatic
