@@ -80,7 +80,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 <a id="product_launch_employees"></a>
 ### 默认数字员工
 
-编在程序里（[`EMPLOYEE_FILES`](../../backend/crates/janus-assets/src/lib.rs)），第一次启动时创建，删掉的不再回来。升级时，用户没改过的职责和指令换成新的，改过的不动，只提示有新版（[`Library::sync_seeds`](../../backend/crates/janus-library/src/employee/mod.rs)）。
+编在程序里（[`EMPLOYEE_FILES`](../../backend/crates/janus-assets/src/lib.rs)），第一次启动时创建，删掉的不再回来。所以新增一个还要加一条迁移，否则老用户拿不到。升级时，用户没改过的职责和指令换成新的，改过的不动，只提示有新版（[`Library::sync_seeds`](../../backend/crates/janus-library/src/employee/mod.rs)）。
 
 <a id="employee_names"></a>
 ### 名字

@@ -49,7 +49,8 @@ pub struct Employee {
     /// Chinese here, and is called by the one of the language it is read in (`names`).
     pub name: String,
     /// Whether it goes by its default's name. Its versions keep it too: one put back is called as
-    /// it was then.
+    /// it was then. Kept, not read off the name: a person may give the Chinese name themselves
+    /// while in English, and then it is called that in both.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub default_name: bool,
     /// What it is responsible for, shown to the lead.

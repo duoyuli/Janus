@@ -8,6 +8,9 @@
 /// and market, PRD, engineering, QA) a default project starts with, each named after the Chinese
 /// entrepreneur it stands for; then the 对话 group, 老友 to talk something through with in a chat
 /// and 招聘顾问, who designs digital employees in one.
+///
+/// Only a first start creates them (`Library::sync_seeds`): one added here, or under another id,
+/// also needs a migration, or whoever has Janus already never gets it.
 pub const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     ("zhang-yiming", include_str!("../employees/zhang-yiming.md"), include_bytes!("../employees/zhang-yiming.png")),
     ("li-yanhong", include_str!("../employees/li-yanhong.md"), include_bytes!("../employees/li-yanhong.png")),
