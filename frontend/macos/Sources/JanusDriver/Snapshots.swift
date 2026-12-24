@@ -14,7 +14,7 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights.
 ///
-///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|replay:<n>
+///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|replay:<n> | audit all|subtasks|critiques|messages|outputs|decisions|progress (the audit log's filter)
 ///     start-project <id>|loose | start-who <who, as JSON> | start-control <id> <value> | start-carry on|off | start-swap <agent> <instead>|own | start-text <text> | start-go (the start page) | try-chat <employee>
 ///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar all <project>|loose|leftovers | sidebar leftovers open|closed (what removed projects left)
 ///     new-project | project <id> | shared-context <id> [text] (`\n` a new line in it) | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
@@ -187,6 +187,8 @@ package final class Snapshots {
             case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.panel = nil
             default: r.panel = nil; r.replay = nil
             }
+        // The audit log's filter by kind of event (`audit decisions`), as its menu sets it.
+        case "audit": store.run?.auditCat = arg.isEmpty ? "all" : arg
         // The goal's sheet (`goal`), and a new goal sent from it (`goal 只加除法`).
         case "goal":
             guard let r = store.run else { return }

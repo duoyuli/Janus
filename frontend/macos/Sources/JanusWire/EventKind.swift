@@ -1,8 +1,8 @@
 import Foundation
 
 /// What happened, as the event log names it: the same kinds as the server's `EventKind`
-/// (`backend/crates/janus-model/src/record/events.rs`). A run recorded by an
-/// earlier Janus may hold kinds this one no longer knows; they read as `.unknown`.
+/// (`backend/crates/janus-model/src/record/events.rs`), which `EventKindTests` holds it to. A run
+/// recorded by an earlier Janus may hold kinds neither knows any more; they read as `.unknown`.
 package enum EventKind: String {
     // Run
     case runQueued = "run.queued"
@@ -12,6 +12,14 @@ package enum EventKind: String {
     case runCreated = "run.created"
     case runDelivered = "run.delivered"
     case runMerged = "run.merged"
+    case runMergeAsked = "run.merge_asked"
+    case runMergeTarget = "run.merge_target"
+    case runMergeHandedBack = "run.merge_handed_back"
+    case runRenamed = "run.renamed"
+    case runInProject = "run.in_project"
+    case runCrew = "run.crew"
+    case runCrewChanged = "run.crew_changed"
+    case runDeliveryHeld = "run.delivery_held"
     case runFailed = "run.failed"
     case runCancelled = "run.cancelled"
     case runInterrupted = "run.interrupted"
@@ -100,8 +108,11 @@ package enum EventKind: String {
     case sessionParked = "session.parked"
     case sessionRetrying = "session.retrying"
     case sessionInterrupted = "session.interrupted"
+    case turnStopped = "turn.stopped"
+    case sessionNotice = "session.notice"
     case sessionTakenOver = "session.taken_over"
     case sessionHandedBack = "session.handed_back"
+    case sessionMoved = "session.moved"
     // Requests that wait on someone
     case questionAsked = "question.asked"
     case questionEscalated = "question.escalated"
@@ -113,6 +124,8 @@ package enum EventKind: String {
     case inputRequested = "input.requested"
     case inputAnswered = "input.answered"
     case decisionWithdrawn = "decision.withdrawn"
+    case quotaRanOut = "quota.ran_out"
+    case quotaSettled = "quota.settled"
     case employeesProposed = "employees.proposed"
     case employeesCreated = "employees.created"
     case employeesDeclined = "employees.declined"

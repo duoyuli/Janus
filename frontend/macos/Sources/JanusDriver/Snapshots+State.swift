@@ -383,6 +383,9 @@ extension Snapshots {
                 "log": r.log.map { JSON($0.count) } ?? .null,
                 // The audit log's system rules, kept or not.
                 "audit": JSON.array(r.state.audit.map { ["text": JSON($0.0), "ok": .bool($0.1), "note": JSON($0.2)] }),
+                // The newest events the audit log lists under its filter: the kind the app takes each for,
+                // and what its row says.
+                "audited": JSON.array(r.audited.suffix(r.auditShown).map { ["type": JSON($0.type.rawValue), "raw": $0.raw["type"], "text": JSON($0.text)] }),
                 // The bar's status and the members' rows, as drawn.
                 "capsule": JSON(r.shown.capsule.text), "capsuleTone": JSON(r.shown.capsule.tone.rawValue),
                 "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats), "version": JSON($0.version)] }),

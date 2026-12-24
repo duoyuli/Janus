@@ -387,6 +387,16 @@ package final class RecordModel {
     /// Events the audit log lists at a time: a run of ten thousand events listed whole took the page
     /// seconds to open and redrew them all on every update.
     package static let auditBatch = 300
+    /// The events the audit log's filters leave. Which filter each kind shows under is the server's
+    /// (`auditCategories` of `GET /api/meta`).
+    package var audited: [Event] {
+        let categories = store.meta["auditCategories"]
+        return (log ?? []).filter { e in
+            (auditCat == "all" || (categories[e.type.rawValue].string ?? "subtasks") == auditCat)
+                && (auditSubtask.isEmpty || e.subtask == auditSubtask || e.data["target"].str == auditSubtask)
+                && (auditActor.isEmpty || e.actor == auditActor || e.to == auditActor)
+        }
+    }
 
     /// What each conversation's session is writing and running right now, before it is on record,
     /// by `SessionTarget.label`, as the run's stream sends it.

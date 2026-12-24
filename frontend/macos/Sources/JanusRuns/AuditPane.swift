@@ -13,7 +13,7 @@ struct AuditPane: View {
     var body: some View {
         // The whole log, read when it opens (`RecordModel.loadLog`).
         let events = run.log ?? []
-        let rows = matching(events)
+        let rows = run.audited
         // The newest `auditShown`, and the one replayed or selected wherever it is.
         let from = min(max(0, rows.count - run.auditShown), run.highlight.flatMap { h in rows.firstIndex { $0.seq == h } } ?? rows.count)
         VStack(alignment: .leading, spacing: 0) {
@@ -54,16 +54,6 @@ struct AuditPane: View {
             }
         }
         .task { run.loadLog() }
-    }
-
-    private func matching(_ events: [Event]) -> [Event] {
-        // Which filter each kind shows under is the server's (`auditCategories` of `GET /api/meta`).
-        let categories = run.store.meta["auditCategories"]
-        return events.filter { e in
-            (run.auditCat == "all" || (categories[e.type.rawValue].string ?? "subtasks") == run.auditCat)
-                && (run.auditSubtask.isEmpty || e.subtask == run.auditSubtask || e.data["target"].str == run.auditSubtask)
-                && (run.auditActor.isEmpty || e.actor == run.auditActor || e.to == run.auditActor)
-        }
     }
 
     /// One line when every rule holds; the list opens on its own when one does not.

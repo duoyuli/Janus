@@ -64,7 +64,7 @@ def temporary_team(ctx, c):
 
 @scenario("bring-in", budget=60)
 def bring_in(ctx, c):
-    """对话中途拉人：和负责人聊过的临时对话，放进项目之前、没说过话时都不能拉人；放进项目后拉来一个 Agent，对话变成同一个 id 的任务，之前说的都在，原来聊的那位接着自己的会话当负责人，把聊的事做完并交付；侧栏里它从临时对话移到项目下，再从对话的接口读返回 404，对话里打开过的 Artifact 地址照样能用"""
+    """对话中途拉人：和负责人聊过的临时对话，放进项目之前、没说过话时都不能拉人；放进项目后拉来一个 Agent，对话变成同一个 id 的任务，之前说的都在，原来聊的那位接着自己的会话当负责人，把聊的事做完并交付；侧栏里它从临时对话移到项目下，再从对话的接口读返回 404，对话里打开过的 Artifact 地址照样能用；审计页的「决策」列出放进项目和拉人"""
     t = ctx.team("bring-in", members=("m1",), script={"T1": ["write:fixed.txt"]})
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     folder = git_repo(ctx.path("bring-in", "chats", "ledger"), {"README.md": "ledger\n"})
@@ -116,6 +116,17 @@ def bring_in(ctx, c):
     r.wait_event("subtask.succeeded", subtask="T1")
     r.finish("税额对上了")
     c(r.status() == "delivered" and os.path.exists(os.path.join(folder, "fixed.txt")), "拉来的 Agent 做完子任务，任务交付并合并进项目")
+    if ctx.app:
+        # Both were the person's doing: the audit log files them under 「决策」, each by its own kind.
+        kinds = ctx.api("GET", "/api/meta")["auditCategories"]
+        st = ctx.app.until(lambda s: "run.merged" in [e["raw"] for e in s["run"]["audited"]], "审计页按「决策」筛选", f"open run:{r.id}", "page audit", "audit decisions")
+        rows = st["run"]["audited"]
+        c({"run.in_project", "run.crew"} <= {e["type"] for e in rows} and all(e["type"] == e["raw"] and e["text"] and kinds[e["raw"]] == "decisions" for e in rows),
+          f"应用：审计页的「决策」列出放进项目和拉人，各写着发生了什么（{[(e['type'], e['text'][:20]) for e in rows]}）")
+        ctx.app.do(f"shot {r.id}-audit")
+        c(drawn(ctx.app.picture(f"{r.id}-audit")), f"应用：审计页画出来了（{r.id}-audit.png）")
+        every = ctx.app.do("audit all")["run"]
+        c(len(every["audited"]) > len(rows) and all(e["type"] == e["raw"] for e in every["audited"]), "应用：没有认不出的事件")
 
 
 @scenario("quota", own=True, budget=60)

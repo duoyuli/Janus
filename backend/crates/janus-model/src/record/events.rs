@@ -299,9 +299,15 @@ mod tests {
             ("quota.settled", "decisions"),
             ("quota.ran_out", "messages"),
             ("session.moved", "messages"),
+            ("session.notice", "messages"),
+            ("turn.stopped", "progress"),
             ("run.merged", "decisions"),
             ("run.merge_asked", "decisions"),
             ("run.merge_target", "decisions"),
+            ("run.renamed", "decisions"),
+            ("run.in_project", "decisions"),
+            ("run.crew", "decisions"),
+            ("run.crew_changed", "decisions"),
             ("run.paused", "decisions"),
             ("run.resumed", "decisions"),
             ("run.cancelled", "decisions"),
@@ -331,6 +337,9 @@ mod tests {
             ("run.created", "subtasks"),
             ("message.routed", "subtasks"),
             ("run.delivered", "subtasks"),
+            // What Janus did with a delivery, beside it.
+            ("run.delivery_held", "subtasks"),
+            ("run.merge_handed_back", "subtasks"),
         ];
         for (kind, category) in cases {
             let k = EventKind::parse(kind).unwrap_or_else(|| panic!("{kind} is a kind"));
