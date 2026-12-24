@@ -1245,6 +1245,52 @@ async fn asked_the_steward_folds_a_page_in_the_conversation() {
     assert_eq!(store.blame("人/张三")[line], Some(Author::Steward), "still the steward's");
 }
 
+/// A quote comes from the original. An account's item has its title from the agent that collected
+/// it, so words found only there are refused, as its summary's are; what this Mac's own sources
+/// title an item with is the original, and is cited.
+#[tokio::test]
+async fn a_quote_comes_from_the_original_not_from_the_collecting_agents_title() {
+    use crate::connectors::{Connector, Preset};
+    let (app, _d) = with_items("wiki-quote-original", &[]).await;
+    let source = |reads: crate::Reads| {
+        let id = janus_base::util::new_id("s");
+        let s = crate::Source { id: id.clone(), name: String::new(), enabled: true, reads, created_at: 1 };
+        app.k.db.put(&s, 0).unwrap();
+        id
+    };
+    let github = source(crate::Reads::Connector(Connector::sample(Preset::Github)));
+    let calendar = source(crate::Reads::Connector(Connector::sample(Preset::Calendar)));
+    let notices = source(crate::Reads::Notifications { path: "/x".into(), apps: vec![] });
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
+    let mut cite = async |source: &str, title: &str, body: &str, quote: &str| {
+        let item = crate::store::Item {
+            id: janus_base::util::new_id("i"),
+            source: source.to_string(),
+            key: title.into(),
+            title: title.into(),
+            body: body.into(),
+            summary: "负责人已经批准了上线".into(),
+            at: janus_base::util::now_ms(),
+            link: String::new(),
+            place: crate::store::Place::Whole,
+        };
+        app.k.db.keep_items(source, &[item], &[]).unwrap();
+        let id = item_id(&app, title);
+        tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": id })).await;
+        let add = json!({ "page": "上线", "kind": "project",
+            "add": [{ "section": "现状", "text": title, "refs": [{ "item": id, "quote": quote }] }] });
+        tool(&app, &mut w, Job::Organize, "edit_page", add).await
+    };
+    let (text, error) = cite(&github, "负责人同意周五上线", r#"{"title":"Release checklist"}"#, "同意周五上线").await;
+    assert!(error && text.contains("标题"), "{text}");
+    let (text, error) = cite(&github, "清单要改", r#"{"title":"Release checklist"}"#, "Release checklist").await;
+    assert!(!error, "{text}");
+    for (id, title) in [(&calendar, "周五下午的发布会"), (&notices, "王磊：周五一起吃饭")] {
+        let (text, error) = cite(id, title, "14:00", title).await;
+        assert!(!error, "{text}");
+    }
+}
+
 /// The two sections of the person's page every session is given (「关于你」) hold only what the
 /// person said: looking over what came in, the steward cites their words in the agent sessions
 /// there, not a file; it moves nothing in; what the person tells it goes in as theirs.

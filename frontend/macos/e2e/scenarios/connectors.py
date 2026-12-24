@@ -181,7 +181,7 @@ def run(ctx, c, base, log):
     c(card["today"]["line"] == "今天收进 2 条" and len(card["today"]["skipped"]) == 3 and all(r["reason"] for r in card["today"]["skipped"]),
       f"卡片写今天收进的条数，跳过的 3 条各写着原因（{card['today']['line']}）")
     c([r["title"] for r in card["recent"]] == ["Fix race in session pool", "Add the Gmail connector"]
-      and card["recent"][0]["link"].endswith("/pull/482"), "收进来的条目带着链接")
+      and card["recent"][0]["link"] == "", "收进来的条目：工具只给了接口的地址，收集的 Agent 自己拼的网页链接不存")
     shot(ctx, c, "steward-connector-card", "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）", "steward-source-open " + gh["id"], "steward-skipped " + gh["id"])
     # How often it is collected, picked on the card: Gmail's and GitHub's 5 minutes until changed,
     # the card's line and the accounts' heading saying so.
@@ -239,7 +239,8 @@ def run(ctx, c, base, log):
     sheet("Notion 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next", "steward-connect-next")
     c(connect.do("steward-connect-next") is None, "Notion 连上了：表单关上")
     notion = same_card("Notion 的卡片收完第一遍", "Notion", lambda k: k["status"]["kind"] == "ok" and k["recent"])
-    c(notion["connector"]["recent"], f"Notion 收进了页面（{[r['title'] for r in notion['connector']['recent']]}）")
+    c(all(r["link"].startswith("https://www.notion.so/p") for r in notion["connector"]["recent"]),
+      f"Notion 收进了页面，带着工具返回的链接（{[r['title'] for r in notion['connector']['recent']]}）")
 
     # A server of the person's own: looked into only, the read-only tools only.
     st = sheet("自己的服务器：填地址", lambda s: s["step"] == "address", "steward-connect custom")

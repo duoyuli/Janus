@@ -6,14 +6,15 @@
 //! - `use_source_tool`: an account's read-only tools, the ones the person turned on and the
 //!   server marks read-only now; Gmail's are Janus's own (`mail`).
 //! - `keep_item`: keep something it read as an item. Its key or link must be in what a tool
-//!   answered this run; the text kept is the fullest of what those answers say of it, its
-//!   summary is the agent's.
+//!   answered this run, whole (`proof`), and its link is kept only so; the text kept is the
+//!   fullest of what those answers say of it, its title and summary are the agent's.
 //! - `skip_item`: leave something and say why; the card shows it for a week, and the person can
 //!   ask for that kind from then on, which adds a sentence to what they want.
 //!
 //! It touches nothing else: not the wiki, the follow-ups nor the projects. A preview before
 //! connecting runs it once and keeps nothing.
 
+use super::proof::{Needle, is_address};
 use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};
 use crate::agent::prompts;
 use crate::agent::tools::tool;
@@ -37,13 +38,11 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How much of what a tool answered the agent reads, and how much is kept to prove items by.
 const ANSWER_MAX: usize = 12_000;
 const KEPT_ANSWER_MAX: usize = 200_000;
-/// How much of the original an item keeps.
-const TEXT: usize = 1500;
 /// How many of each account's latest items the agent is told of.
 const KNOWN_MAX: usize = 30;
 /// How long what was left aside is kept to show.
 const SKIPPED_MS: i64 = 7 * DAY_MS;
-/// The shortest key or link that proves where an item came from.
+/// The shortest key that proves where an item came from.
 const NEEDLE_MIN: usize = 6;
 /// The tag of an account a preview reads, not saved yet.
 const NEW: &str = "new";
@@ -124,8 +123,8 @@ impl Collecting {
                 CollectTool::KeepItem,
                 tr!(
                     l,
-                    "收一条：key 是工具返回里它的 id，没有 id 就给 link（也要是工具返回里的原样）。summary 一两句：它说了什么、和用户有什么关系、要不要他做什么。原文由 Janus 从工具返回里取，不用抄。time 是它发生或更新的时间（ISO 8601）。",
-                    "Keep one thing: `key` is its id in what a tool returned; without one, give `link` (as the tool returned it too). `summary` in a sentence or two: what it says, how it concerns the person, whether they must do something. Janus takes the original from what the tool returned; don't copy it. `time` is when it happened or changed (ISO 8601)."
+                    "收一条：key 是工具返回里它的 id，照抄完整的值。link 是工具返回里它的网页地址，照抄，不要自己拼；返回里没有就不给。两个至少给一个。summary 一两句：它说了什么、和用户有什么关系、要不要他做什么。原文由 Janus 从工具返回里取，不用抄。time 是它发生或更新的时间（ISO 8601）。",
+                    "Keep one thing: `key` is its id in what a tool returned, the whole value as it was. `link` is its web address in what a tool returned, as it was: don't put one together, and leave it out when none was returned. Give at least one of them. `summary` in a sentence or two: what it says, how it concerns the person, whether they must do something. Janus takes the original from what the tool returned; don't copy it. `time` is when it happened or changed (ISO 8601)."
                 ),
                 json!({
                     "source": { "type": "string" },
@@ -176,47 +175,6 @@ fn time_of(v: &Value) -> Option<i64> {
         return Some(t.as_millisecond());
     }
     jiff::fmt::rfc2822::parse(s).ok().map(|z| z.timestamp().as_millisecond())
-}
-
-/// Whether `v` holds `needle`: in a string, or as a number written out.
-fn holds(v: &Value, needle: &str) -> bool {
-    match v {
-        Value::String(s) => s.contains(needle),
-        Value::Number(n) => n.to_string() == needle,
-        Value::Array(a) => a.iter().any(|x| holds(x, needle)),
-        Value::Object(o) => o.values().any(|x| holds(x, needle)),
-        _ => false,
-    }
-}
-
-/// The innermost entry of a list in `v` that holds `needle`, else `v` itself.
-fn entry_with<'a>(v: &'a Value, needle: &str, best: &'a Value) -> &'a Value {
-    match v {
-        Value::Array(a) => match a.iter().find(|x| holds(x, needle)) {
-            Some(x) => entry_with(x, needle, x),
-            None => best,
-        },
-        Value::Object(o) => match o.values().find(|x| holds(x, needle)) {
-            Some(x) => entry_with(x, needle, best),
-            None => best,
-        },
-        _ => best,
-    }
-}
-
-/// What of `answer` is about `needle`, which it holds: the entry of a list it is in when the
-/// answer is JSON, else the text from a little before it.
-fn excerpt(answer: &str, needle: &str) -> String {
-    if let Ok(v) = serde_json::from_str::<Value>(answer)
-        && holds(&v, needle)
-    {
-        let entry = entry_with(&v, needle, &v);
-        let text = serde_json::to_string_pretty(entry).unwrap_or_default();
-        return janus_base::text::clip(&text, TEXT);
-    }
-    let at = answer.find(needle).unwrap_or(0);
-    let start = answer[..at].char_indices().rev().nth(300).map_or(0, |(i, _)| i);
-    janus_base::text::clip(&answer[start..], TEXT)
 }
 
 impl Steward {
@@ -390,13 +348,21 @@ impl Steward {
                 }
                 // Only what a tool answered this run, by its key or else its link: the fullest
                 // of what the answers that hold it say of it (the newest of equals).
-                let found = [key, link].into_iter().filter(|n| n.chars().count() >= NEEDLE_MIN).find_map(|n| {
-                    let said = r.answers.iter().filter(|a| a.contains(n)).map(|a| excerpt(a, n));
+                let linked = is_address(link) && r.answers.iter().any(|a| Needle::Link(link).is_in_answer(a));
+                let by_key = Some(key).filter(|k| k.chars().count() >= NEEDLE_MIN).map(|k| (k, Needle::key(k)));
+                let by_link = linked.then_some((link, Needle::Link(link)));
+                let found = [by_key, by_link].into_iter().flatten().find_map(|(n, needle)| {
+                    let said = r.answers.iter().filter_map(|a| needle.excerpt(a));
                     said.max_by_key(|e| e.chars().count()).map(|e| (n, e))
                 });
                 let Some((needle, body)) = found else {
                     bail!(
-                        "这一轮的工具返回里没有这个 key 或 link（至少 {NEEDLE_MIN} 个字）：先用工具读到它，再照原样给出 key 或 link"
+                        "{}",
+                        tr!(
+                            l,
+                            "这一轮的工具返回里没有这个 key 或 link：key 要是返回里一个完整的值（至少 {NEEDLE_MIN} 个字），不是正文里的一个词或编号的一截；link 要是返回里原样、完整的 https 地址。先用工具读到它，再照原样给出",
+                            "No tool returned this key or link in this run: `key` must be a whole value in what one returned (at least {NEEDLE_MIN} characters), not a word of its text or a piece of an id; `link` a whole https address exactly as returned. Read it with a tool first, then give it as it was"
+                        )
                     );
                 };
                 let item = Item {
@@ -407,12 +373,20 @@ impl Steward {
                     body,
                     summary: janus_base::text::clip(summary, 600),
                     at: time_of(&args["time"]).unwrap_or_else(now_ms),
-                    link: if link.starts_with("https://") { link.to_string() } else { String::new() },
+                    link: if linked { link.to_string() } else { String::new() },
                     place: crate::store::Place::Whole,
                 };
                 r.kept.retain(|k| k.key != item.key);
                 r.kept.push(item);
-                Ok(tr!(l, "收了。", "Kept."))
+                Ok(if linked || link.is_empty() {
+                    tr!(l, "收了。", "Kept.")
+                } else {
+                    tr!(
+                        l,
+                        "收了，但没有存链接：这一轮的工具返回里没有这个完整的 https 地址，不要自己拼。要带链接，先用工具读到它的网页地址，再用同一个 key 收一次。",
+                        "Kept, without its link: no tool returned this whole https address in this run; don't put one together yourself. To give it a link, read its web address with a tool first, then keep it again by the same key."
+                    )
+                })
             }
             CollectTool::SkipItem => {
                 let r = c.reading(args)?;
@@ -575,14 +549,115 @@ mod tests {
         assert_eq!(time_of(&json!("yesterday")), None);
     }
 
-    #[test]
-    fn an_item_keeps_the_entry_its_key_is_in() {
-        let answer = r#"[{"id":"9001","subject":{"title":"Fix race","url":"x"},"reason":"mention"},{"id":"9002","subject":{"title":"Bump serde"}}]"#;
-        let text = excerpt(answer, "9001");
-        assert!(text.contains("Fix race") && text.contains("mention"), "{text}");
-        assert!(!text.contains("Bump serde"));
-        // Plain text: from a little before the key.
-        let text = excerpt("前面的话。标题：周报 key-123456 正文", "key-123456");
-        assert!(text.starts_with("前面的话"));
+    /// What `keep_item` does with `args` in a round whose tools answered `answers`: what it
+    /// replies, and what it kept.
+    async fn keep(app: &Steward, answers: &[&str], args: Value) -> (Result<String>, Vec<Item>) {
+        let mut c = Collecting {
+            reading: vec![Reading {
+                whose: ReadFor::Preview,
+                name: "测试".into(),
+                connector: Connector::sample(super::super::Preset::Github),
+                secrets: Secrets::Nothing,
+                server: None,
+                tools: vec![],
+                threads: HashMap::new(),
+                answers: answers.iter().map(|a| a.to_string()).collect(),
+                kept: vec![],
+                skipped: vec![],
+            }],
+        };
+        let mut args = args;
+        args["source"] = json!(NEW);
+        args["title"] = json!("标题");
+        args["summary"] = json!("一句话");
+        let said = app.collect_tool(&mut c, CollectTool::KeepItem, &args, Lang::Zh).await;
+        (said, c.reading.remove(0).kept)
+    }
+
+    /// A link is kept only as a tool returned it, whole: one the agent made up, cut short or
+    /// went on with is left out, the item kept by its key and the agent told.
+    #[tokio::test]
+    async fn a_link_is_kept_only_as_a_tool_returned_it() {
+        let at = "https://github.com/acme/shop/pull/482";
+        let app = crate::testkit::steward(&janus_base::testkit::scratch::dir("steward-keep-link"));
+        let link = async |answer: &str, link: &str| {
+            let (said, kept) = keep(&app, &[answer], json!({ "key": "n-9001234", "link": link })).await;
+            let said = said.unwrap();
+            assert_eq!(kept.len(), 1, "kept by its key");
+            assert_eq!(kept[0].link.is_empty(), said.contains("没有存链接"), "the agent is told: {said}");
+            kept[0].link.clone()
+        };
+        // As returned: a value in JSON, its slashes and marks escaped, in a mail's text, in a list
+        // cut off further on.
+        for answer in [
+            r#"{"id":"n-9001234","html_url":"https://github.com/acme/shop/pull/482"}"#,
+            r#"{"id":"n-9001234","html_url":"https:\/\/github.com\/acme\/shop\/pull\/482"}"#,
+            r#"[{"id":"n-9001234","html_url":"https:\/\/github.com\/acme\/shop\/pull\/482","x":1},{"id":"n-90…"#,
+            r#"{"id":"n-9001234","raw":"{\"url\":\"https:\\/\\/github.com\\/acme\\/shop\\/pull\\/482\"}"}"#,
+            r#"{"id":"n-9001234","text":"合并了（https://github.com/acme/shop/pull/482）。\n谢谢"}"#,
+            "编号 n-9001234，见 https://github.com/acme/shop/pull/482。",
+            "n-9001234 [PR](https://github.com/acme/shop/pull/482), merged",
+        ] {
+            assert_eq!(link(answer, "https://github.com/acme/shop/pull/482").await, at, "{answer}");
+        }
+        let and = r#"{"id":"n-9001234","url":"https://x.example/a?b=1\u0026c=2","cut":"#;
+        assert_eq!(link(and, "https://x.example/a?b=1&c=2").await, "https://x.example/a?b=1&c=2");
+        // Made up, rewritten from the API's address, the start of a longer one, one cut off, and
+        // what no browser opens.
+        let api = r#"{"id":"n-9001234","url":"https://api.github.com/repos/acme/shop/pulls/482"}"#;
+        assert_eq!(link(api, "https://github.com/acme/shop/pull/482").await, "");
+        assert_eq!(link(api, "https://api.github.com/repos/acme/shop/pulls/48").await, "");
+        assert_eq!(link(api, "https://api.github.com/repos/acme/shop").await, "");
+        assert_eq!(link(and, "https://x.example/a?b=1").await, "");
+        assert_eq!(link("n-9001234 https://x.example/docs/re…", "https://x.example/docs/re").await, "");
+        assert_eq!(link("n-9001234 https://x.example/docs/re...", "https://x.example/docs/re").await, "");
+        assert_eq!(link("n-9001234 https://x.example/docs/re…", "https://x.example/docs/re…").await, "");
+        assert_eq!(link("n-9001234 http://x.example/docs", "http://x.example/docs").await, "");
+        assert_eq!(link("n-9001234 https://x.example/a b", "https://x.example/a b").await, "");
+        // With no link given there is nothing to tell.
+        let (said, kept) = keep(&app, &[api], json!({ "key": "n-9001234" })).await;
+        assert_eq!((said.unwrap().as_str(), kept.len()), ("收了。", 1));
+        // Nor does a made-up link stand for a key.
+        let (said, kept) = keep(&app, &[api], json!({ "link": "https://github.com/acme/shop/pull/482" })).await;
+        assert!(said.is_err() && kept.is_empty(), "nothing to know it by");
+    }
+
+    /// A key is a whole value a tool returned, or in text a whole id: a word that happens to be in
+    /// what it said, or a piece of an id, does not prove where an item came from.
+    #[tokio::test]
+    async fn a_key_is_a_whole_value_not_a_word_of_the_text() {
+        let app = crate::testkit::steward(&janus_base::testkit::scratch::dir("steward-keep-key"));
+        let json = r#"[{"id":9001234,"slug":"roadmap","subject":"Please review the quarterly numbers"},{"id":"a.b+c@mail.example"}]"#;
+        let mail = "主题：发布流程\n编号：INV-2026-0042\n正文在 wiki/release.md。Please review it.";
+        for (answer, key) in [
+            (json, "9001234"),
+            (json, "roadmap"),
+            (json, "a.b+c@mail.example"),
+            (mail, "INV-2026-0042"),
+            (mail, "wiki/release.md"),
+            ("see <a.b+c@mail.example> today", "a.b+c@mail.example"),
+            (r#"[{"slug":"roadmap","title":"路线图"},{"slug":"rel…"#, "roadmap"),
+        ] {
+            let (said, kept) = keep(&app, &[answer], json!({ "key": key })).await;
+            assert!(said.is_ok() && kept[0].key == key, "{key} in {answer}: {said:?}");
+        }
+        for (answer, key) in [
+            (json, "review"),
+            (json, "quarterly numbers"),
+            (json, "subject"),
+            (json, "900123"),
+            (json, "b+c@mail.example"),
+            (mail, "Please"),
+            (mail, "review"),
+            (mail, "INV-2026-004"),
+            (mail, "wiki/release"),
+        ] {
+            let (said, kept) = keep(&app, &[answer], json!({ "key": key })).await;
+            assert!(said.is_err() && kept.is_empty(), "{key} in {answer}");
+        }
+        // The original is the entry the whole key is in, not one whose id begins with it.
+        let two = r#"[{"id":"90012345","title":"别的"},{"id":"9001234","title":"这条"}]"#;
+        let (_, kept) = keep(&app, &[two], json!({ "key": "9001234" })).await;
+        assert!(kept[0].body.contains("这条") && !kept[0].body.contains("别的"), "{}", kept[0].body);
     }
 }

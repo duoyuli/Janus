@@ -41,6 +41,7 @@ mod flow;
 pub(crate) mod lookup;
 mod mail;
 mod oauth;
+mod proof;
 mod view;
 
 use crate::store::StewardDb;

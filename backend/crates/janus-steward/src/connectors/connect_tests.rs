@@ -164,7 +164,9 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["Add the Gmail connector", "Fix race in session pool"]);
     let pr = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("Fix")).unwrap();
-    assert_eq!(pr.link, "https://github.com/acme/shop/pull/482");
+    // GitHub's notifications give the API's address, not the page's: the one the agent put
+    // together from it is not kept.
+    assert_eq!(pr.link, "");
     assert!(pr.body.contains("\"mention\"") && pr.body.contains("pulls/482"), "its entry in the answer: {}", pr.body);
     assert_eq!(pr.summary, "mention：Fix race in session pool");
     assert_eq!(

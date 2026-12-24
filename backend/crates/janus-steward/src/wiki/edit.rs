@@ -263,7 +263,8 @@ impl Steward {
     }
 
     /// Make each citation `refs` names (`[{item, quote}]`): items read in this wake, the quote
-    /// found in it. Kept only once the whole change is good (`keep`).
+    /// found in its original, its title only where that is part of it
+    /// (`Source::titles_are_original`). Kept only once the whole change is good (`keep`).
     fn citations(&self, refs: &Value, need: bool, read: &std::collections::HashSet<String>) -> Result<Vec<Citation>> {
         let refs = refs.as_array().map(Vec::as_slice).unwrap_or_default();
         if need && refs.is_empty() {
@@ -281,12 +282,16 @@ impl Steward {
             if quote.is_empty() || quote.chars().count() > QUOTE_MAX {
                 bail!("quote 要从条目 {id} 的原文里摘一句，最多 {QUOTE_MAX} 字");
             }
+            let source = sources.iter().find(|s| s.id == it.source);
             let all = squeezed(&format!("{}\n{}", it.title, it.body));
             if !all.contains(&squeezed(quote)) {
                 bail!("条目 {id} 里没有「{quote}」：quote 要逐字摘自原文");
             }
-            let source =
-                sources.iter().find(|s| s.id == it.source).map(|s| s.label(self.k.language())).unwrap_or_default();
+            let titled = source.is_some_and(crate::Source::titles_are_original);
+            if !titled && !squeezed(&it.body).contains(&squeezed(quote)) {
+                bail!("「{quote}」在条目 {id} 的标题里，标题是收集时写的，不是原文：quote 要逐字摘自正文");
+            }
+            let source = source.map(|s| s.label(self.k.language())).unwrap_or_default();
             out.push(Citation {
                 id: new_id("e"),
                 item: it.id.clone(),

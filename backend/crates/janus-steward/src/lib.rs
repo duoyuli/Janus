@@ -472,6 +472,13 @@ impl Source {
         }
     }
 
+    /// Whether an item's title is of the original, as its text is: an account's is written by the
+    /// agent that collected it (`connectors::collect`); every other source, an app on this Mac
+    /// among them, is read by rule.
+    pub(crate) fn titles_are_original(&self) -> bool {
+        self.connector().is_none_or(|c| c.way == connectors::Way::Apple)
+    }
+
     /// `connector`, to change.
     pub fn connector_mut(&mut self) -> Option<&mut connectors::Connector> {
         match &mut self.reads {

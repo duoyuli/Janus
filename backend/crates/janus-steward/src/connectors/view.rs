@@ -660,7 +660,7 @@ impl Steward {
 
 impl Connector {
     /// A preset's connector as first set up: what its sheet describes.
-    pub(super) fn sample(preset: Preset) -> Connector {
+    pub(crate) fn sample(preset: Preset) -> Connector {
         Connector {
             preset,
             url: String::new(),
