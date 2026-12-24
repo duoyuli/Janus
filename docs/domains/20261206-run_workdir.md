@@ -31,7 +31,7 @@
 <a id="workdir_merge_asked"></a>
 ## 用户要求后合并
 
-结果没进分支时，用户在任务的对话里说了才合并。负责人判断那句话是不是要求合并，调用 `merge` 并指明是哪一句；Janus 核对那句话确实是用户本人在最近一次交付之后说的，再执行（[`Runs::board_merge`](../../backend/crates/janus-runs/src/orchestrator/merge_asked.rs)）。管家转告的、页面上的评论都不算。
+结果没进分支时，用户可以在任务的对话里要求合并。不要求也行：遗留的解决了，下一次交付照常自动合并。负责人判断那句话是不是要求合并，调用 `merge` 并指明是哪一句；Janus 核对那句话确实是用户本人在最近一次交付之后说的，再执行（[`Runs::board_merge`](../../backend/crates/janus-runs/src/orchestrator/merge_asked.rs)）。管家转告的、页面上的评论都不算。
 
 - 交付之后成果又改过的，等下一次交付挑过错再合并；那时又有新问题没解决的，仍然先不合并。
 - 合并时还列着的问题算用户已接受，不再挡后面的合并。

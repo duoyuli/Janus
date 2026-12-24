@@ -7,7 +7,7 @@ Janus 的业务规则和状态机。接口归入[接口](../interfaces/index.md)
 ## 通用
 
 - [词汇表](20261213-glossary.md)：每个概念的中英文叫法和代码里的名字，容易混的名字怎样区分。阅读时机：给概念起名、改名或删除，拿不准用哪个词，或查退役的旧名。
-- [Agent、数字员工和项目](20261031-agents_and_employees.md)：在哪做、交给谁、用什么权限，谁能当负责人，删除项目和成员快照。阅读时机：修改 `janus-agents`、`janus-library` 的数字员工、项目和团队预设、权限模式的默认值，或新增一种 Agent。
+- [Agent、数字员工和项目](20261031-agents_and_employees.md)：在哪做、交给谁、用什么权限，谁能当负责人，删除项目和成员快照。阅读时机：修改 `janus-agents`，`janus-library` 的数字员工、项目和团队预设，或权限模式的默认值。
 - [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器从哪来、怎样固定、怎样经 Skill 目录和 MCP 路由给会话，代码模式能做什么。阅读时机：修改 `janus-library` 的资源、MCP 路由、代码模式，或会话拿到的资源。
 - [Artifacts](20261209-artifacts.md)：Agent 交给用户的 HTML 页面，它的版本、外壳、评论和表单。阅读时机：修改发布工具、Artifact 的外壳，或评论怎样回到会话。
 - [Janus 自己做的事](20261222-on_its_own.md)：没人当场要求的事一次做几件、没做成怎么补，和按哪个时区算钟点。阅读时机：新增一件到点就做的事或按钟点算时间的地方，或修改 `auto.rs`、`when.rs`。

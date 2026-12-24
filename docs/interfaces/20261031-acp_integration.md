@@ -61,8 +61,11 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 <a id="new_kind"></a>
 ## 新增一种 Agent
 
-1. 在 `kinds/` 写它的 `Profile` 和 `Driver`，编译器会要求填齐每个字段；没试过的填「不能」。
-2. 用真实的运行组件试：开场的三样东西都到了模型那里，恢复会话后还在，会询问的模式下能调 Janus 的工具。
-3. 看它的 MCP 调用、计划、用量和报错长什么样，`calls.rs` 认不认得。
-4. 能跟踪它的 `/goal` 和看板调用，才让它当负责人（`Profile::can_lead`）。
-5. 想照顾到所有端时，看[决策](../decisions/20261223-agent_runtimes.md#kinds)里已经放弃过的做法。
+从这里开始，差异只写在 `kinds/`，其余几篇按步骤里的链接看。先看[决策](../decisions/20261223-agent_runtimes.md#kinds)里已经放弃过的做法。
+
+1. 在 `kinds/` 写它的 `Profile` 和 `Driver`，编译器会要求填齐每个字段；没试过的填「不能」。它在用户目录里读写哪些地方（`host_paths`、`never_linked`），见[本机环境](../operations/20261031-security.md#host_env)。
+2. 程序从哪来、怎样核对和更新，见[运行组件](../architecture/20261031-runtimes.md)。新的下载来源先写决策，再更新[外部来源](../operations/20261213-security_sources.md#adapter_install)。
+3. 用真实的运行组件试：开场的三样东西都到了模型那里，恢复会话后还在，会询问的模式下能调 Janus 的工具。
+4. 看它的 MCP 调用、计划、用量和报错长什么样，`calls.rs` 认不认得。
+5. 能跟踪它的 `/goal` 和看板调用，才让它当负责人（`Profile::can_lead`）。
+6. 应用里加上它的图标（[`AgentLogo`](../../frontend/macos/Sources/JanusDesign/AgentLogo.swift)），没有时只显示首字母。
