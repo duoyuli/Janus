@@ -447,8 +447,36 @@ private struct CloningRow: View {
     }
 }
 
-/// What the sidebar says at its foot: a new Janus, news of the library's sources, a service on
-/// another address than configured.
+/// Where the changes a deleted project's branches do not have were kept, until the person closes it.
+private struct KeptNotice: View {
+    let store: AppStore
+    let kept: SidebarView.Kept
+    @Local private var showId = UUID()
+    @Local private var closeId = UUID()
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(kept.line).fixedSize(horizontal: false, vertical: true)
+                Button(L.text("在 Finder 中显示"), action: show).buttonStyle(.textLink)
+                    .probedButton(L.text("在 Finder 中显示"), id: showId, action: show)
+            }
+            .help(kept.files.joined(separator: "\n"))
+            Spacer(minLength: 0)
+            IconButton(symbol: "xmark", label: L.text("关闭"), size: 10, color: .faint, action: close)
+                .probedButton(L.text("关闭"), id: closeId, action: close)
+        }
+    }
+
+    private func show() { store.services.effects.reveal(URL(fileURLWithPath: kept.show)) }
+
+    private func close() {
+        Task { await store.mutate(.delete, "/api/kept-patches/\(API.q(kept.id))?until=\(kept.keptAt)", .null) { await store.loadRuns() } }
+    }
+}
+
+/// What the sidebar says at its foot: a new Janus, changes a project's deletion kept, news of the
+/// library's sources, a service on another address than configured.
 private struct SidebarNotices: View {
     let stores: AppStores
     private var store: AppStore { stores.root }
@@ -457,6 +485,7 @@ private struct SidebarNotices: View {
         let sources = stores.library.sourceUpdates
         VStack(alignment: .leading, spacing: 4) {
             UpdateBadge(store: store)
+            ForEach(store.sidebar.kept) { KeptNotice(store: store, kept: $0) }
             if !sources.isEmpty {
                 Button(L.text("\(sources.count) 个资源来源有更新")) { store.openLibrary(.skill) }
                     .buttonStyle(.textLink)

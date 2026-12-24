@@ -1,5 +1,5 @@
 {
-  "dataVersion": 150,
+  "dataVersion": 151,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -275,7 +275,15 @@
     "project_deletion": [
       "id",
       "name",
+      "records",
+      "said",
       "startedAt"
+    ],
+    "kept_patches": [
+      "id",
+      "keptAt",
+      "name",
+      "records"
     ],
     "preset": [
       "id",

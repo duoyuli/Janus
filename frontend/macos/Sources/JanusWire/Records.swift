@@ -101,7 +101,27 @@ package struct SidebarView: Equatable {
         }
     }
 
+    /// The changes a project's deletion kept, said until the person closes it.
+    package struct Kept: Equatable, Identifiable {
+        package let id: String
+        /// How many patches and where, in the server's words.
+        package let line: String
+        package let files: [String]
+        /// What to show in Finder: the one patch, else their folder.
+        package let show: String
+        package let keptAt: Int
+
+        init(_ j: JSON) {
+            id = j["id"].str
+            line = j["line"].str
+            files = j["files"].array.map(\.str)
+            show = j["show"].str
+            keptAt = j["keptAt"].int ?? 0
+        }
+    }
+
     package let cloning: [Cloning]
+    package let kept: [Kept]
     package let projects: [Group]
     package let loose: [RecordRow]
     package let looseMore: Int
@@ -112,6 +132,7 @@ package struct SidebarView: Equatable {
 
     package init(_ j: JSON = .null) {
         cloning = j["cloning"].array.map(Cloning.init)
+        kept = j["kept"].array.map(Kept.init)
         projects = j["projects"].array.map(Group.init)
         loose = j["loose"].array.map(RecordRow.init)
         looseMore = j["looseMore"].int ?? 0

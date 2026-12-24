@@ -211,5 +211,5 @@ CREATE UNIQUE INDEX solos_dispatch_key
 INSERT INTO "configs" VALUES('other_devices','app','{"enabled":true}',0);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 150;
+PRAGMA user_version = 151;
 COMMIT;

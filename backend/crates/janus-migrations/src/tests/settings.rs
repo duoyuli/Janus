@@ -242,3 +242,26 @@ fn hidden_changes(conn: &Connection) -> Option<Value> {
     let row = conn.query_row("SELECT data FROM configs WHERE kind = 'host_env'", [], |r| r.get::<_, String>(0));
     row.optional().unwrap().map(|t| serde_json::from_str(&t).unwrap())
 }
+
+/// Version 151: a project whose deletion was going on when Janus was updated goes on being deleted,
+/// with nothing said of what it kept so far.
+#[test]
+fn a_deletion_going_on_takes_the_lists_of_what_it_deletes() {
+    let path = temp_path("deletion-lists");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let before = json!({ "id": "w", "name": "官网", "startedAt": 1 });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('project_deletion', 'w', ?1, 0)",
+        [before.to_string()],
+    )
+    .unwrap();
+    rewind(&conn, 150);
+    open_db(&path).unwrap();
+    let read = |conn: &Connection| -> Value {
+        let text: String =
+            conn.query_row("SELECT data FROM configs WHERE kind = 'project_deletion'", [], |r| r.get(0)).unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    assert_eq!(read(&conn), json!({ "id": "w", "name": "官网", "startedAt": 1, "records": [], "said": [] }));
+}

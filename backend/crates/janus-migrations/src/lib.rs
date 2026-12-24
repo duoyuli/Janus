@@ -939,6 +939,14 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "登录没成的 Agent 都写明原因：以前失败的登录没有记原因，去掉它，Agent 回到还没有登录；登录程序的输出不再留下，删掉以前的（Janus home 里的 logs/agents/<id>/login.log）",
         steps: &[Step::Home(steps::agents::sign_ins_say_why_and_keep_no_log)],
     },
+    Migration {
+        version: 151,
+        name: "删除项目时留下的补丁一直提醒到用户看过：没删完的项目多记要删的记录（records）和提醒过的（said），以前开始删的先是空的，接着删时补上",
+        steps: &[
+            Step::Add { at: Target::Config("project_deletion"), field: "records", default: || serde_json::json!([]) },
+            Step::Add { at: Target::Config("project_deletion"), field: "said", default: || serde_json::json!([]) },
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

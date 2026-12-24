@@ -110,6 +110,7 @@ extension Snapshots {
                         "projects": groups(store.sidebar.projects), "leftovers": store.sidebar.leftovers.map { groups([$0])[0] } ?? .null, "leftoversOpen": JSON(side.leftoversOpen), "byState": groups(store.sidebar.byState),
                         "loose": records(store.sidebar.loose), "looseMore": JSON(store.sidebar.looseMore),
                         "cloning": JSON.array(store.sidebar.cloning.map { ["id": JSON($0.id), "name": JSON($0.name), "failed": JSON($0.failed), "line": JSON($0.line), "why": JSON($0.why)] }),
+                        "kept": JSON.array(store.sidebar.kept.map { ["id": JSON($0.id), "line": JSON($0.line), "files": JSON.array($0.files.map { JSON($0) })] }),
                         // The groups asked to list everything, with what they read.
                         "whole": .object(Dictionary(uniqueKeysWithValues: side.whole.map { g, pager in
                             (sidebarGroup(g), records(pager.records))

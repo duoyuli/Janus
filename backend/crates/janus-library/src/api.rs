@@ -15,7 +15,7 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post, put};
 use janus_base::wire_enum;
 use janus_kernel::Kernel;
-use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Wording, ok, reply};
+use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, ok, reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -54,6 +54,7 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/setup/employees/{id}", axum::routing::delete(delete_employee))
         .route("/api/setup/projects", post(save_project))
         .route("/api/setup/clones/{id}", axum::routing::delete(drop_clone))
+        .route("/api/kept-patches/{id}", axum::routing::delete(seen_kept))
         .route("/api/setup/presets", post(save_preset))
         .route("/api/setup/presets/{id}", axum::routing::delete(delete_preset))
         .route("/api/employees/{id}/archive", post(archive_employee))
@@ -106,6 +107,22 @@ async fn drop_clone(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<St
         true => ok(),
         false => Err(ApiError::not_found("没有这个克隆，可能已经克隆完了")),
     }
+}
+
+#[derive(Deserialize)]
+struct Seen {
+    /// When the last of what the person saw was kept (`KeptRow::kept_at`).
+    until: i64,
+}
+
+/// The person has seen where the changes a project's deletion kept are.
+async fn seen_kept(
+    State(library): State<Arc<Library>>,
+    UrlPath(id): UrlPath<String>,
+    Params(seen): Params<Seen>,
+) -> ApiResult {
+    library.seen_kept(&id, seen.until)?;
+    ok()
 }
 
 async fn save_preset(State(library): State<Arc<Library>>, Body(input): Body<PresetInput>) -> ApiResult {

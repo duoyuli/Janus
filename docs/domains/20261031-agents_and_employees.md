@@ -105,7 +105,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 <a id="project_delete"></a>
 ### 删除项目
 
-把 Janus 为它存的全部删掉，用户的文件夹、分支和合进去的提交不动。先在一个事务里删掉项目、留下标记，从这时起什么都不能再在里面开始；再逐条删记录，还在进行的先停下，没合并回去的改动先存成补丁；最后去掉标记。中途失败或重启，靠标记接着删，已经删掉的跳过（[`Holding::delete_all_of`](../../backend/crates/janus-holding/src/projects.rs)）。
+把 Janus 为它存的全部删掉，用户的文件夹、分支和合进去的提交不动。先在一个事务里删掉项目、留下标记，从这时起什么都不能再在里面开始；再逐条删记录，还在进行的先停下，没合并回去的改动先存成补丁；最后去掉标记。中途失败或重启，靠标记接着删，已经删掉的跳过（[`Holding::delete_all_of`](../../backend/crates/janus-holding/src/projects.rs)）。补丁存在哪由侧栏一直写着，一次删完、只删了一部分或重启后才删完都一样，用户关掉为止（[`KeptPatches`](../../backend/crates/janus-library/src/deletion.rs)）。
 
 新加一种按项目存的东西时，也要接进这个流程。
 

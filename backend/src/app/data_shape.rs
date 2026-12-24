@@ -26,6 +26,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::Project
         | ConfigKind::ProjectClone
         | ConfigKind::ProjectDeletion
+        | ConfigKind::KeptPatches
         | ConfigKind::Preset
         | ConfigKind::Loop
         | ConfigKind::Employee
@@ -131,7 +132,12 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         (
             ConfigKind::ProjectDeletion,
             back::<janus_library::deletion::ProjectDeletion>,
-            vec![json!({ "id": "w", "name": "n", "startedAt": 1 })],
+            vec![json!({ "id": "w", "name": "n", "startedAt": 1, "records": ["r"], "said": ["s"] })],
+        ),
+        (
+            ConfigKind::KeptPatches,
+            back::<janus_library::deletion::KeptPatches>,
+            vec![json!({ "id": "w", "name": "n", "records": ["r"], "keptAt": 1 })],
         ),
         (
             ConfigKind::Preset,

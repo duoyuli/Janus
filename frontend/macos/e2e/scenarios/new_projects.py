@@ -13,13 +13,14 @@ from scenarios import scenario
 
 @scenario("new-projects", own=True, budget=40)
 def new_projects(ctx, c):
-    """新建项目：新建空文件夹做项目，文件夹建好、名字就是它的名字，放的位置不存在、同名文件夹已经有了时拒绝，什么都不建；从 Git 仓库克隆时马上返回，克隆完变成同一个 id 的项目，文件和历史都在；克隆不了的写明原因，去掉后不再列出；不认的地址拒绝；删除项目前写明会删掉什么、有什么还在做，取消就不删；删除后它和它的对话从侧栏的两种分组里消失、读不到，页面关掉，别的项目和临时对话一条不少，文件夹不动；以前移除的项目留下的记录在侧栏最下面单独一组，默认折起，能打开看，也能一次全部删除；删到一半时服务退出，重启后接着删完"""
+    """新建项目：新建空文件夹做项目，文件夹建好、名字就是它的名字，放的位置不存在、同名文件夹已经有了时拒绝，什么都不建；从 Git 仓库克隆时马上返回，克隆完变成同一个 id 的项目，文件和历史都在；克隆不了的写明原因，去掉后不再列出；不认的地址拒绝；删除项目前写明会删掉什么、有什么还在做，取消就不删；删除后它和它的对话从侧栏的两种分组里消失、读不到，页面关掉，别的项目和临时对话一条不少，文件夹不动；以前移除的项目留下的记录在侧栏最下面单独一组，默认折起，能打开看，也能一次全部删除；删到一半时服务退出，重启后接着删完，侧栏写着没合并的改动存成的补丁在哪，能在 Finder 中显示，关掉才不再提醒"""
     with ctx.private("new-projects", JANUS_LOCAL_REMOTES="1") as ctx:
         run(ctx, c)
 
 
 def run(ctx, c):
-    agent = ctx.team("new-projects").member_agent["id"]
+    t = ctx.team("new-projects")
+    agent = t.member_agent["id"]
     who = {"agent": agent}
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     into = ctx.path("new-projects", "chats", "code")
@@ -116,17 +117,37 @@ def run(ctx, c):
 
     # Janus stops right after the project itself went, its mark in its place: the start finishes it.
     team = next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] not in (pid, other))
+    # A run in it has a change of the person's on no branch: deleting it keeps that as a patch.
+    with open(os.path.join(t.repo, "draft.md"), "w") as f:
+        f.write("half done\n")
+    carried = t.run("带上改动的任务", carry=True)
+    carried.wait_event("run.created")
+    carried.act("cancel")
+    carried.wait_status("cancelled")
     left = ctx.api("POST", "/api/start", {"project": team["id"], "who": who, "text": "没删完的"})["id"]
     wait(lambda: any(e["type"] == "member.message" for e in ctx.api("GET", f"/api/solos/{left}")["events"]), "对话的第一轮", 60)
     ctx.server.stop()
     db = sqlite3.connect(home_db(ctx.home), timeout=10)
     with db:
         db.execute("DELETE FROM configs WHERE kind = 'project' AND id = ?", (team["id"],))
-        mark = json.dumps({"id": team["id"], "name": team["name"], "startedAt": 1})
+        mark = json.dumps({"id": team["id"], "name": team["name"], "startedAt": 1, "records": [], "said": []})
         db.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('project_deletion', ?, ?, 1)", (team["id"], mark))
     db.close()
     ctx.server.start()
     wait(lambda: ctx.api_error("GET", f"/api/solos/{left}")[0] == 404, "接着删完", 30)
+    bar = sidebar()
+    patch = os.path.join(ctx.home, "data", "deleted-runs", f"{carried.id}.patch")
+    c([k["files"] for k in bar["kept"]] == [[patch]] and "half done" in open(patch, encoding="utf-8").read()
+      and team["name"] in bar["kept"][0]["line"] and os.path.dirname(patch) in bar["kept"][0]["line"],
+      f"重启后才删完，侧栏仍写着没合并的改动存在哪（{[k['line'] for k in bar['kept']]}）")
+    if ctx.app:
+        ctx.app.until(lambda s: [k["files"] for k in s["sidebar"]["kept"]] == [[patch]], "应用的侧栏写着补丁在哪", timeout=60)
+        st = ctx.app.until(lambda s: patch in s["revealed"], "在 Finder 中显示补丁", "shot new-projects-kept", "click 在 Finder 中显示")
+        c(drawn(ctx.app.picture("new-projects-kept")), "应用：侧栏底部写着补丁存在哪，点「在 Finder 中显示」选中它（new-projects-kept.png）")
+        ctx.app.until(lambda s: s["sidebar"]["kept"] == [], "关掉以后不再提醒", "click 关闭")
+    else:
+        ctx.api("DELETE", f"/api/kept-patches/{team['id']}?until={bar['kept'][0]['keptAt']}")
+    c(sidebar()["kept"] == [] and os.path.exists(patch), "关掉以后不再提醒，补丁还在")
     bar = sidebar()
     c(bar["projects"] == [] and bar["leftovers"] is None and [r["id"] for r in bar["loose"]] == [loose] and ctx.replied(loose, "随口问一句"),
       "删到一半时服务退出，下次启动接着删完，临时对话还在")

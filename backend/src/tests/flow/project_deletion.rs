@@ -117,7 +117,7 @@ async fn a_deleted_project_goes_with_everything_done_in_it() {
     for id in ids.into_iter().chain(["\"ws\""]) {
         assert!(!sidebar.to_string().contains(id) && !inbox.to_string().contains(id), "{id}: {sidebar} {inbox}");
     }
-    assert_eq!(sidebar["leftovers"], Value::Null);
+    assert_eq!((&sidebar["leftovers"], &sidebar["kept"]), (&Value::Null, &json!([])));
 
     assert_eq!(git_out(&h.repo, &["branch", "-a"]), branches);
     assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]), tip);
@@ -160,6 +160,8 @@ async fn what_goes_on_is_stopped_and_unmerged_work_kept_as_a_patch() {
     assert!(std::fs::read_to_string(&patch).unwrap().contains("notes.md"));
     assert!(h.app.k.db.record(&run).unwrap().is_none() && h.app.runs.run(&run).is_none());
     assert!(!cwd.exists() && !h.repo.join("notes.md").exists(), "nothing was merged on the way");
+    let told = read(&h.app, "/api/sidebar").await["kept"].clone();
+    assert_eq!(told[0]["files"], json!([patch]), "{told}");
     assert_eq!(kept_for(&h, &[&run]), [patch]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -268,5 +270,125 @@ async fn what_removed_projects_left_is_one_group_deleted_at_once() {
     assert_eq!(delete(&h.app, "/api/setup/projects/ws").await.0, 200);
     assert_eq!((db.record("here").unwrap().is_some(), db.record("torn").unwrap().is_some()), (false, true));
     assert_eq!(get(&h.app, "/api/leftovers/deletion").await.0, 404);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Two runs of 「测试」 with a result on no branch, at work.
+async fn two_unmerged(name: &str) -> (Harness, String, String) {
+    let h = harness(name, &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
+    let mut runs = vec![];
+    for _ in 0..2 {
+        let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+        wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+        runs.push(run);
+    }
+    let (second, first) = (runs.pop().unwrap(), runs.pop().unwrap());
+    (h, first, second)
+}
+
+/// The patch of run `run`, and what the sidebar says of the changes deletions kept.
+fn patch_of(app: &App, run: &str) -> String {
+    app.k.cfg.layout.deleted_runs().join(format!("{run}.patch")).display().to_string()
+}
+
+async fn kept(app: &App) -> Value {
+    read(app, "/api/sidebar?lang=zh").await["kept"].clone()
+}
+
+/// Files of record `run` that cannot be removed until `open` is true, as when an agent holds them.
+fn hold_back(app: &App, run: &str, open: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let locked = RecordKind::Goal.dirs(&app.k.cfg.layout, run).logs.join("locked");
+    if !open {
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::write(locked.join("lead.log"), "x").unwrap();
+    }
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(if open { 0o700 } else { 0o500 })).unwrap();
+}
+
+/// Where a deletion kept unmerged changes is said in the app until the person has seen it, however
+/// the deletion went: some of it could not go, Janus was restarted in it twice, and the rest went
+/// later. Nothing kept, nothing said.
+#[tokio::test(flavor = "multi_thread")]
+async fn where_changes_were_kept_is_said_until_seen_however_the_deletion_went() {
+    let (h, first, second) = two_unmerged("project-delete-kept").await;
+    assert_eq!(kept(&h.app).await, json!([]));
+    // The first is held back after its patch is written: the deletion fails, the patch is there.
+    hold_back(&h.app, &first, false);
+    let (status, said) = delete(&h.app, "/api/setup/projects/ws?lang=zh").await;
+    assert!(status >= 400, "{said}");
+    let both = [patch_of(&h.app, &first), patch_of(&h.app, &second)];
+    let has_both = |kept: &Value| {
+        let one = &kept[0];
+        kept.as_array().unwrap().len() == 1
+            && one["files"].as_array().unwrap().len() == 2
+            && both.iter().all(|p| one["files"].to_string().contains(p.as_str()) && Path::new(p).is_file())
+            && one["line"].as_str().unwrap().contains("2 个补丁")
+            && one["line"].as_str().unwrap().contains("项目「ws」")
+    };
+    let told = kept(&h.app).await;
+    assert!(has_both(&told), "{told}");
+
+    // Restarted, still held back; restarted again, it goes: the paths are still said.
+    stop(&h.app).await;
+    let app = served_app(&h.dir, |_| {});
+    app.holding.finish_deletions().await.unwrap();
+    assert_eq!(app.library.deletions().unwrap().len(), 1, "still to be finished");
+    let told = kept(&app).await;
+    assert!(has_both(&told), "{told}");
+    stop(&app).await;
+    let app = served_app(&h.dir, |_| {});
+    hold_back(&app, &first, true);
+    app.holding.finish_deletions().await.unwrap();
+    assert!(app.library.deletions().unwrap().is_empty());
+    let told = kept(&app).await;
+    assert!(has_both(&told), "{told}");
+
+    // Seen, it goes; the patches stay.
+    let (id, at) = (told[0]["id"].as_str().unwrap(), told[0]["keptAt"].as_i64().unwrap());
+    assert_eq!(delete(&app, &format!("/api/kept-patches/{id}?until={}", at - 1)).await.0, 200);
+    assert!(has_both(&kept(&app).await), "more was kept since the person looked: it stays");
+    assert_eq!(delete(&app, &format!("/api/kept-patches/{id}?until={at}")).await.0, 200);
+    assert_eq!(kept(&app).await, json!([]));
+    assert!(both.iter().all(|p| Path::new(p).is_file()));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Seen while the deletion still tries, it is not said again by each try, only what is kept since.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_seen_is_not_said_again_by_a_later_try() {
+    let (h, first, _) = two_unmerged("project-delete-kept-seen").await;
+    hold_back(&h.app, &first, false);
+    assert!(delete(&h.app, "/api/setup/projects/ws").await.0 >= 400);
+    let at = kept(&h.app).await[0]["keptAt"].as_i64().unwrap();
+    assert_eq!(delete(&h.app, &format!("/api/kept-patches/ws?until={at}")).await.0, 200);
+    h.app.holding.finish_deletions().await.unwrap();
+    assert_eq!((h.app.library.deletions().unwrap().len(), kept(&h.app).await), (1, json!([])));
+    hold_back(&h.app, &first, true);
+    h.app.holding.finish_deletions().await.unwrap();
+    assert_eq!((h.app.library.deletions().unwrap().len(), kept(&h.app).await), (0, json!([])));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Janus stopped right after a patch was written and its run was gone: the deletion, finished
+/// after the restart, finds nothing of that run any more, and still says where its changes are.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_patch_written_just_before_janus_stopped_is_said_too() {
+    let (h, first, second) = two_unmerged("project-delete-kept-stopped").await;
+    hold_back(&h.app, &second, false);
+    let (status, said) = delete(&h.app, "/api/setup/projects/ws?lang=zh").await;
+    assert!(status >= 400, "{said}");
+    assert!(h.app.k.db.record(&first).unwrap().is_none());
+    // As it stood before anything was said of it.
+    let mut mark = h.app.library.deletions().unwrap().remove(0);
+    mark.records.append(&mut mark.said);
+    h.app.k.db.put(&mark, 1).unwrap();
+    h.app.k.db.delete_config(janus_store::ConfigKind::KeptPatches, "ws").unwrap();
+    stop(&h.app).await;
+    let app = served_app(&h.dir, |_| {});
+    hold_back(&app, &second, true);
+    app.holding.finish_deletions().await.unwrap();
+    let told = kept(&app).await.to_string();
+    assert!(told.contains(&patch_of(&app, &first)), "{told}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

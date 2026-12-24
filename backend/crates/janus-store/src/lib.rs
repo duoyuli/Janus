@@ -45,6 +45,9 @@ wire_enum! {
         ProjectClone = "project_clone",
         /// A project being deleted, until nothing of it is left (`janus_library::deletion::ProjectDeletion`).
         ProjectDeletion = "project_deletion",
+        /// The changes a project's deletion kept as patches, until the person has seen where they
+        /// are (`janus_library::deletion::KeptPatches`).
+        KeptPatches = "kept_patches",
         /// A team the person named, for any project to use (`janus_library::preset::Preset`).
         Preset = "preset",
         Loop = "loop",

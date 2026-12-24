@@ -10,7 +10,7 @@ use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::records::{RecordHead, RecordRow, RecordsDb};
-use janus_library::deletion::ProjectDeletion;
+use janus_library::deletion::{ProjectDeletion, kept_line};
 use janus_model::record::LogOwner;
 use janus_model::record::status::RecordStatus;
 use janus_session::action::Refused;
@@ -54,13 +54,7 @@ pub struct Discarded {
 impl Discarded {
     /// What the person is told: where the changes their branches do not have are, if any.
     pub fn note(&self, l: Lang) -> Option<String> {
-        let folder = self.patches.first()?.parent()?.display();
-        Some(tr!(
-            l,
-            "还没合并回分支的改动存成了 {} 个补丁，在 {folder}",
-            "Changes not merged back to the branch were saved as {} patches in {folder}",
-            self.patches.len()
-        ))
+        Some(kept_line(self.patches.len(), self.patches.first()?.parent()?, l))
     }
 }
 
@@ -245,10 +239,22 @@ impl Holding {
         Ok(())
     }
 
-    /// Delete everything of the project `mark` stands for, then the mark; where what was kept is.
+    /// Delete everything of the project `mark` stands for, then the mark; where what was kept is,
+    /// which the app also says from then on, whether or not all of it could go (`say_kept`).
     async fn carry_out(&self, mark: &ProjectDeletion) -> Result<Vec<PathBuf>> {
         let _one_at_a_time = self.deleting.lock().await;
-        let mut patches = vec![];
+        let gone = self.discard_all_of(mark).await;
+        let patches = self.library.say_kept(&mark.id)?;
+        gone?;
+        self.memories.forget(&mark.id)?;
+        self.library.end_deletion(&mark.id)?;
+        Ok(patches)
+    }
+
+    /// Delete every record of the project `mark` stands for.
+    async fn discard_all_of(&self, mark: &ProjectDeletion) -> Result<()> {
+        // Written down before any goes: Janus may stop once a patch is written and its record gone.
+        self.library.deleting(&mark.id, self.all_of(&mark.id)?.into_iter().map(|(_, id)| id).collect())?;
         let mut left = (0, None);
         // What could not go may go a moment later: an agent that was just stopped still held a file.
         for wait in [0, 500, 2000] {
@@ -256,8 +262,7 @@ impl Holding {
             left = (0, None);
             for (owner, id) in self.all_of(&mark.id)? {
                 match self.of(owner).discard(&id).await {
-                    Ok(gone) => patches.extend(gone.patch),
-                    Err(Refused::NotFound) => {}
+                    Ok(_) | Err(Refused::NotFound) => {}
                     Err(Refused::Conflict(err) | Refused::Invalid(err)) => {
                         left = (left.0 + 1, left.1.or(Some(err)));
                     }
@@ -267,12 +272,12 @@ impl Holding {
                 break;
             }
         }
-        if let (n, Some(err)) = left {
-            return Err(anyhow!("项目「{}」还有 {n} 条记录没删掉，Janus 过一会儿会接着删：{err:#}", mark.name));
+        match left {
+            (n, Some(err)) => {
+                Err(anyhow!("项目「{}」还有 {n} 条记录没删掉，Janus 过一会儿会接着删：{err:#}", mark.name))
+            }
+            _ => Ok(()),
         }
-        self.memories.forget(&mark.id)?;
-        self.library.end_deletion(&mark.id)?;
-        Ok(patches)
     }
 
     /// Everything that was done in project `id`: its Loops first, which start other things, then the
