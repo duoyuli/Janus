@@ -11,7 +11,6 @@ import concurrent.futures
 import contextlib
 import fcntl
 import hashlib
-import http.client
 import http.server
 import json
 import os
@@ -22,7 +21,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.error
 import urllib.request
 
 sys.dont_write_bytecode = True
@@ -32,9 +30,8 @@ if HERE not in sys.path:
 
 from lib import Failure, say  # noqa: E402
 
-# Outside the repository and any Janus home; `JANUS_E2E_VM_HOME` is the folder to put it in instead,
-# on another disk. Always a folder of its own: `remove` deletes all of it.
-DATA = os.path.join(os.path.expanduser(os.environ.get("JANUS_E2E_VM_HOME") or "~/.local/share"), "janus-e2e-vm")
+# Outside the repository and any Janus home; `JANUS_E2E_VM_HOME` puts it on another disk.
+DATA = os.path.expanduser(os.environ.get("JANUS_E2E_VM_HOME") or "~/.local/share/janus-e2e-vm")
 TART_HOME = os.path.join(DATA, "tart")
 DOWNLOADS = os.path.join(DATA, "downloads")
 KEY = os.path.join(DATA, "ssh", "key")
@@ -192,8 +189,6 @@ class Image:
         self.repository, self.digest, self.dir, self.registry, self.at_once = repository, digest, into, registry, at_once
         self.opener = urllib.request.build_opener(_NoTokenElsewhere)
         self.lock, self.token, self.token_at, self.got, self.stop = threading.Lock(), None, 0, 0, threading.Event()
-        # What ended the download, and the last thing a part is trying again after.
-        self.failed, self.trouble = None, None
         os.makedirs(into, exist_ok=True)
 
     def _open(self, path, **headers):
@@ -219,52 +214,25 @@ class Image:
         return os.path.join(self.dir, digest.split(":")[1])
 
     def _part(self, digest, size, i):
-        """Download part `i`; one that cannot be had ends the others too."""
-        try:
-            self._try_part(digest, size, i)
-        except (Failure, OSError) as e:
-            self.failed = self.failed or e
-            self.stop.set()
-            raise
-
-    def _try_part(self, digest, size, i):
         path, start = f"{self.blob(digest)}.{i}", i * self.PART
-        want, refused = min(size, start + self.PART) - start, False
+        want = min(size, start + self.PART) - start
         while not self.stop.is_set():
             have = os.path.getsize(path) if os.path.exists(path) else 0
             if have >= want:
                 return
-            with open(path, "ab") as f:
-                try:
-                    with self._open("blobs/" + digest, Range=f"bytes={start + have}-{start + want - 1}") as r:
-                        if r.status != 206:
-                            raise Failure(f"镜像仓库不支持断点续传（{r.status}）")
-                        refused = False
-                        while not self.stop.is_set() and (block := r.read(1 << 18)):
-                            self._keep(f, block)
-                    continue
-                except urllib.error.HTTPError as e:
-                    e.close()
-                    # A token run out is asked for again, once; what is refused for good says so.
-                    if e.code == 401 and not refused:
-                        refused, self.token_at = True, 0
-                    elif e.code < 500 and e.code not in (408, 429):
-                        raise Failure(f"镜像仓库不给下载（HTTP {e.code}）：{digest}") from e
-                    self.trouble = f"HTTP {e.code}"
-                except (OSError, http.client.HTTPException) as e:
-                    self.trouble = str(e)
-            # The part goes on from where it is.
-            self.stop.wait(2)
-
-    def _keep(self, f, block):
-        try:
-            f.write(block)
-            f.flush()
-        except OSError as e:
-            # A full disk is not a connection to try again.
-            raise Failure(f"镜像写不进磁盘：{e.strerror}") from e
-        with self.lock:
-            self.got += len(block)
+            try:
+                with self._open("blobs/" + digest, Range=f"bytes={start + have}-{start + want - 1}") as r, open(path, "ab") as f:
+                    if r.status != 206:
+                        raise Failure(f"镜像仓库不支持断点续传（{r.status}）")
+                    while not self.stop.is_set() and (block := r.read(1 << 18)):
+                        f.write(block)
+                        with self.lock:
+                            self.got += len(block)
+            except OSError as e:
+                if getattr(e, "code", None) == 404:
+                    raise Failure(f"镜像仓库里没有这一层了：{digest}") from e
+                # A dropped connection, a token run out: the part goes on from where it is.
+                self.stop.wait(2)
 
     def _join(self, digest, size):
         parts, h = [f"{self.blob(digest)}.{i}" for i in range(-(-size // self.PART))], hashlib.sha256()
@@ -296,7 +264,7 @@ class Image:
             while not self.stop.wait(60):
                 quiet = quiet + 1 if self.got == seen else 0
                 seen = self.got
-                say(f"  {(here + self.got) / 1e9:.1f} / {total / 1e9:.1f} GB，平均 {self.got / 1e6 / (time.time() - began):.1f} MB/s" + (f"，已经 {quiet} 分钟没有进展（{self.trouble}）" if quiet else ""))
+                say(f"  {(here + self.got) / 1e9:.1f} / {total / 1e9:.1f} GB，平均 {self.got / 1e6 / (time.time() - began):.1f} MB/s" + (f"，已经 {quiet} 分钟没有进展" if quiet else ""))
         threading.Thread(target=progress, daemon=True).start()
         pool = concurrent.futures.ThreadPoolExecutor(self.at_once)
         try:
@@ -304,9 +272,6 @@ class Image:
             for d, s in left.items():
                 for f in parts[d]:
                     f.result()
-                # Set before the other parts stop: those did not finish.
-                if self.failed:
-                    raise self.failed
                 self._join(d, s)
         finally:
             self.stop.set()
@@ -377,18 +342,14 @@ def install_tart():
         return
     archive = fetch("Tart", TART)
     into = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(tart()))))
-    # In place only once checked: one that is there is taken as good.
-    new = into + ".new"
-    shutil.rmtree(new, ignore_errors=True)
-    os.makedirs(new)
-    subprocess.run(["/usr/bin/tar", "-xzf", archive, "-C", new], check=True)
-    # Signed by its developer and notarized by Apple.
-    checked = subprocess.run(["spctl", "-a", os.path.join(new, "tart.app")], capture_output=True, text=True)
-    if checked.returncode:
-        shutil.rmtree(new)
-        raise Failure(f"macOS 不认 Tart 的签名：{checked.stderr.strip()}")
     shutil.rmtree(into, ignore_errors=True)
-    os.rename(new, into)
+    os.makedirs(into)
+    subprocess.run(["/usr/bin/tar", "-xzf", archive, "-C", into], check=True)
+    # Signed by its developer and notarized by Apple.
+    checked = subprocess.run(["spctl", "-a", os.path.join(into, "tart.app")], capture_output=True, text=True)
+    if checked.returncode:
+        shutil.rmtree(into)
+        raise Failure(f"macOS 不认 Tart 的签名：{checked.stderr.strip()}")
 
 
 # Run in the new base as its administrator (the image asks for no password): $1 is the public key.
@@ -470,10 +431,10 @@ def setup():
             return
         install_tart()
         if not pulled():
+            free = shutil.disk_usage(DATA).free / 1e9
             image = Image(IMAGE["repository"], IMAGE["digest"], os.path.join(DOWNLOADS, "image"))
-            free, here = shutil.disk_usage(DATA).free / 1e9, sum(e.stat().st_size for e in os.scandir(image.dir)) / 1e9
-            if free + here < NEEDS_GB:
-                raise Failure(f"磁盘只剩 {free:.0f} GB，准备过程中还要用约 {NEEDS_GB - here:.0f} GB")
+            if free < NEEDS_GB and not os.path.exists(os.path.join(image.dir, "manifest.json")):
+                raise Failure(f"磁盘只剩 {free:.0f} GB，准备过程中要用约 {NEEDS_GB} GB")
             image.download()
             say("导入镜像…")
             with image.served(REGISTRY_PORT) as name:
@@ -542,7 +503,7 @@ def main():
     a = p.parse_args()
     try:
         {"setup": setup, "remove": remove}[a.do]()
-    except (Failure, OSError, subprocess.CalledProcessError) as e:
+    except (Failure, subprocess.CalledProcessError) as e:
         sys.exit(f"✗ {e}")
     except KeyboardInterrupt:
         sys.exit("\n停下了；重新运行会接着来")
