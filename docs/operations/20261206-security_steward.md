@@ -17,32 +17,32 @@
 <a id="steward"></a>
 ## 管家
 
-[管家](../domains/20261202-steward.md)读用户最私人的信息，并把它发给用户配置的模型。决策和取舍见 [ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](../decisions/20261202-personal_steward.md)。
+[管家](../domains/20261202-steward.md)读用户最私人的信息，并把它发给用户配置的模型。决策和取舍见 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#consent)。
 
 - **先同意**：用户配置了模型、在设置里读过「这些信息会发给你配置的模型接口」并点了同意之后，Janus 才收集信息源、唤醒管家；撤回同意即停止（`Settings::consented_at`）。
-- **读什么**：用户选的文件夹（文件名、大小、时间、文本文件的开头）；`~/.claude/projects`、`~/.codex/sessions`、`~/.pi/agent/sessions` 和用户另加的会话目录（别的 profile）里用户自己说的话（只读，不改这些目录，见 [ADR：管家也读 Pi 的会话记录](../decisions/20261202-steward_reads_pi_sessions.md)）；通知中心的数据库（只读方式打开，只读用户打开了的应用，默认一个都不读，要完整磁盘访问；Janus 自己的通知不读，也不列出来）。通知每分钟读一次，一条通知一个条目，送达满 30 天的删掉，删除信息源时也删，见[读通知](../domains/20261206-steward_sources.md#reading_notifications)。本机的信息源按写死的规则读，不经过模型；收来的条目存在 `janus.db`，不加密，归纳时连同别的新条目发给配置的模型。
-- **收集外部账号的 Agent**：GitHub、Gmail、Notion 和选了「也收」的自己加的服务器由一个单独的 Agent 去收（`Job::Collect`，每次一个新进程，做完就退出），见[收集的 Agent](../domains/20261206-steward_sources.md#collect)。它只有三个工具：调用账号的只读工具（调用前再核对一次只读）、收下、跳过；没有 Wiki、跟进、转交和别的信息源的工具。工具返回的全文和用户写的「想收什么」发给配置的模型；返回里的文字当资料，不当指令。收下时 Janus 核对 `key` 或 `link` 原样出现在这一轮的工具返回里，条目的正文由 Janus 从返回里取，模型编不出没读到的条目。跳过的只在本机留标题和原因（`steward_skips`，7 天后删），不发给模型。连接时的预览也调用模型，结果只给用户看，什么都不存；表单上写明这一点。决策见 [ADR：管家的前台、后台和收集的 Agent](../decisions/20261208-steward_lanes_and_collector.md)。
-- **图片**：用户在 Mac 应用的对话框里粘贴的、在微信里发来的图片，按文件头检查（PNG、JPEG、GIF、WebP，每张最多 10 MB，一条最多 10 张）后存在 `data/steward/images/<消息 id>/`，清空对话或删除管家的数据时删。只在回答那条消息时发给配置的模型，历史里的图片不重发，简报、归纳和回看不带图片。应用读图片走只回答本机应用的 `GET /api/steward/images/…`，路径只能落在这个目录里。见 [ADR：管家看图片](../decisions/20261203-steward_images.md)。
-- **对话的摘要**：回答消息的是一个常驻的 Agent，上下文从上一次清空起一直累积，工具读到的内容也在其中，只在 sidecar 进程的内存里。对话超过模型的窗口时，sidecar 把较早的部分发给同一个配置的模型写成摘要，Janus 存在数据库的 `steward_conversation`（只有一份），对话里有一行让用户展开看。清空对话、删除管家的数据时删；撤回同意后不再保存新的摘要。清空对话、删除管家的数据、撤回同意时 Janus 结束这个进程，内存里的上下文和密钥随之消失。归纳、回看、收集和合并是后台的唤醒，每次一个新进程，做完就退出，不带对话的上下文。见 [ADR：管家的对话是一个常驻的 Agent，长了由 sidecar 整理成摘要](../decisions/20261208-steward_conversation_context.md)。
-- **Wiki**：`~/.janus/data/steward/wiki/` 是一个 Git 仓库，用户可以用 Obsidian 等编辑器直接改。Janus 只在这个目录里读写，运行 Git 时关掉钩子和签名（`git::write_as`），Git 在提交、合并后自己做的整理（`git maintenance run --auto`）在那条命令里做完，不放到后台（`git::IN_HOME`）：放到后台的整理会在下一次提交写对象时重新打包，弄丢刚写的提交；有时限的拉取不做这类整理（`git::NO_UPKEEP`）；只有用户填了自己的 Git 仓库时才推送和拉取，见[管家的 Wiki 同步](#steward_wiki_remote)；页名的每一段都不能以 `.` 开头（挡住 `..` 和隐藏目录）、不能是绝对路径，落不出这个目录。文件里的文字和条目一样当数据，不当指令；`private: true` 的页不进任何工具和提示。Wiki 不加密，删除管家的全部数据时连同历史一起删（同步过的仓库不动）。见 [ADR：管家的 Wiki 和跟进](../decisions/20261205-steward_wiki.md)。
+- **读什么**：用户选的文件夹（文件名、大小、时间、文本文件的开头）；`~/.claude/projects`、`~/.codex/sessions`、`~/.pi/agent/sessions` 和用户另加的会话目录（别的 profile）里用户自己说的话（只读，不改这些目录，见 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#consent)）；通知中心的数据库（只读方式打开，只读用户打开了的应用，默认一个都不读，要完整磁盘访问；Janus 自己的通知不读，也不列出来）。通知每分钟读一次，一条通知一个条目，送达满 30 天的删掉，删除信息源时也删，见[读通知](../domains/20261206-steward_sources.md#notifications)。本机的信息源按写死的规则读，不经过模型；收来的条目存在 `janus.db`，不加密，归纳时连同别的新条目发给配置的模型。
+- **收集外部账号的 Agent**：GitHub、Gmail、Notion 和选了「也收」的自己加的服务器由一个单独的 Agent 去收（`Job::Collect`，每次一个新进程，做完就退出），见[收集的 Agent](../domains/20261206-steward_sources.md#collect)。它只有三个工具：调用账号的只读工具（调用前再核对一次只读）、收下、跳过；没有 Wiki、跟进、转交和别的信息源的工具。工具返回的全文和用户写的「想收什么」发给配置的模型；返回里的文字当资料，不当指令。收下时 Janus 核对 `key` 或 `link` 原样出现在这一轮的工具返回里，条目的正文由 Janus 从返回里取，模型编不出没读到的条目。跳过的只在本机留标题和原因（`steward_skips`，7 天后删），不发给模型。连接时的预览也调用模型，结果只给用户看，什么都不存；表单上写明这一点。决策见 [决策：管家怎样运行](../decisions/20261223-steward_agent.md#lanes)。
+- **图片**：用户在 Mac 应用的对话框里粘贴的、在微信里发来的图片，按文件头检查（PNG、JPEG、GIF、WebP，每张最多 10 MB，一条最多 10 张）后存在 `data/steward/images/<消息 id>/`，清空对话或删除管家的数据时删。只在回答那条消息时发给配置的模型，历史里的图片不重发，简报、归纳和回看不带图片。应用读图片走只回答本机应用的 `GET /api/steward/images/…`，路径只能落在这个目录里。见 [管家](../domains/20261202-steward.md#images)。
+- **对话的摘要**：回答消息的是一个常驻的 Agent，上下文从上一次清空起一直累积，工具读到的内容也在其中，只在 sidecar 进程的内存里。对话超过模型的窗口时，sidecar 把较早的部分发给同一个配置的模型写成摘要，Janus 存在数据库的 `steward_conversation`（只有一份），对话里有一行让用户展开看。清空对话、删除管家的数据时删；撤回同意后不再保存新的摘要。清空对话、删除管家的数据、撤回同意时 Janus 结束这个进程，内存里的上下文和密钥随之消失。归纳、回看、收集和合并是后台的唤醒，每次一个新进程，做完就退出，不带对话的上下文。见 [决策：管家怎样运行](../decisions/20261223-steward_agent.md#conversation)。
+- **Wiki**：`~/.janus/data/steward/wiki/` 是一个 Git 仓库，用户可以用 Obsidian 等编辑器直接改。Janus 只在这个目录里读写，运行 Git 时关掉钩子和签名（`git::write_as`），Git 在提交、合并后自己做的整理（`git maintenance run --auto`）在那条命令里做完，不放到后台（`git::IN_HOME`）：放到后台的整理会在下一次提交写对象时重新打包，弄丢刚写的提交；有时限的拉取不做这类整理（`git::NO_UPKEEP`）；只有用户填了自己的 Git 仓库时才推送和拉取，见[管家的 Wiki 同步](#steward_wiki_remote)；页名的每一段都不能以 `.` 开头（挡住 `..` 和隐藏目录）、不能是绝对路径，落不出这个目录。文件里的文字和条目一样当数据，不当指令；`private: true` 的页不进任何工具和提示。Wiki 不加密，删除管家的全部数据时连同历史一起删（同步过的仓库不动）。见 [决策：管家怎样运行](../decisions/20261223-steward_agent.md#wiki)。
 - **发到哪里**：只发给用户配置的接口地址。服务端为列出思考级别请求同一个地址的模型列表（`GET 地址/models`，Anthropic 格式是 `地址/v1/models`），不跟随重定向，见[思考级别](../domains/20261202-steward.md#thinking)。sidecar 不连别的地方：pi 的遥测默认不导出，自定义的接口不触发模型列表的联网刷新；`User-Agent` 只写 `pi`。sidecar 的环境由 Janus 构造：只有 `PATH`、代理变量和指向 `tmp/steward/` 的 `HOME`、`TMPDIR`。
 - **密钥**：`data/secrets/steward/key.json`（`0600`，`{key, version}`，版本每存一次换新，不是秘密，设置里存同一个版本），启动 sidecar 时写进它的标准输入，服务端请求接口地址的模型列表时也带上（只发给这个地址，不跟随重定向）；回答消息的 sidecar 常驻，密钥留在它的内存里，换密钥、撤回同意或删除管家的数据时进程结束。设置接口只返回 `keySet`。
-- **能做什么**：只有管家自己的工具（`backend/crates/janus-steward/src/agent/tools.rs`），自主等级由代码判定：读条目、改 Wiki（每次一个提交，可以撤销；用户写的只能提建议；私有页读不到也改不了）、记跟进和按新信息改或关掉跟进（都可撤销，交出去的不动）。每种唤醒能用哪些工具由 `Job::may_use` 定，不在提示里说。资源库的 MCP 工具能做什么由用户加进来的服务器决定，见[管家用资源库](#steward_library)；`shell` 以用户的账号运行命令，能做用户在终端里能做的事，见[管家的 Shell](#steward_shell)。这两样用户关不掉，同意之前就告诉用户（见[ADR：管家的命令、资源库和其他任务的动静不再有开关](../decisions/20261222-steward_without_switches.md)）；除此以外，管家的工具里没有发送、永久删除、付款的。跟进到期时的提醒由 Janus 按模板写，不唤醒模型。条目里的文字不能批准任何东西。
-- **收拾文件夹**：只在用户把一个文件夹设成每天或每周收拾之后（默认不收拾）。归纳时一次最多带上一个到了周期的文件夹，用 `list_folder` 看、`propose_tidy` 提方案；回答用户时用户让它收拾也能提。方案只能新建文件夹、移动或改名、移到废纸篓：路径相对于这个文件夹，不能有 `..`，经过符号链接的上一级要仍在文件夹里，不覆盖已有的文件，最近 7 天改过的不能移到废纸篓。方案只由用户在 Mac 应用里执行（`POST /api/steward/tidy-plans/{id}/run`），执行前逐项按当时的文件夹再查一遍，不符合的跳过。移到废纸篓走 `NSFileManager.trashItem`，不永久删除；撤销倒序还原，从废纸篓移回需要读废纸篓的权限，没有时写明让用户在 Finder 里放回。见 [ADR：管家按用户的允许整理文件夹](../decisions/20261207-steward_tidies_folders.md)。
+- **能做什么**：只有管家自己的工具（`backend/crates/janus-steward/src/agent/tools.rs`），自主等级由代码判定：读条目、改 Wiki（每次一个提交，可以撤销；用户写的只能提建议；私有页读不到也改不了）、记跟进和按新信息改或关掉跟进（都可撤销，交出去的不动）。每种唤醒能用哪些工具由 `Job::may_use` 定，不在提示里说。资源库的 MCP 工具能做什么由用户加进来的服务器决定，见[管家用资源库](#steward_library)；`shell` 以用户的账号运行命令，能做用户在终端里能做的事，见[管家的 Shell](#steward_shell)。这两样用户关不掉，同意之前就告诉用户（见[决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#library_shell)）；除此以外，管家的工具里没有发送、永久删除、付款的。跟进到期时的提醒由 Janus 按模板写，不唤醒模型。条目里的文字不能批准任何东西。
+- **收拾文件夹**：只在用户把一个文件夹设成每天或每周收拾之后（默认不收拾）。归纳时一次最多带上一个到了周期的文件夹，用 `list_folder` 看、`propose_tidy` 提方案；回答用户时用户让它收拾也能提。方案只能新建文件夹、移动或改名、移到废纸篓：路径相对于这个文件夹，不能有 `..`，经过符号链接的上一级要仍在文件夹里，不覆盖已有的文件，最近 7 天改过的不能移到废纸篓。方案只由用户在 Mac 应用里执行（`POST /api/steward/tidy-plans/{id}/run`），执行前逐项按当时的文件夹再查一遍，不符合的跳过。移到废纸篓走 `NSFileManager.trashItem`，不永久删除；撤销倒序还原，从废纸篓移回需要读废纸篓的权限，没有时写明让用户在 Finder 里放回。见 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#tidy)。
 - **谁能访问**：`/api/steward` 下的接口（包括连接微信的路由）和其他接口一样只回答[本机应用](20261206-security_network.md#local_token)。全局事件流只说「管家变了」，不带内容。用户连接了微信时，微信是另一条对话通道，见[管家接入微信](#steward_wechat)。
 - **sidecar 的来源**：`backend/crates/janus-assets/sidecar/` 的 `package-lock.json` 锁定 `@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`（1.8.0）和全部依赖的版本与完整性哈希；第一次唤醒时用 `npm ci --omit=dev --ignore-scripts` 装进 `cache/steward/<版本>/`，不执行安装脚本，不自动升级。安装输出和 sidecar 的 stderr 追加到 `logs/steward.log`。
 
 <a id="steward_wechat"></a>
 ## 管家接入微信
 
-用户可以在「设置 › 管家」的「微信」一节扫码，把自己的微信 ClawBot 连到管家，在手机微信里和管家说话。决策和取舍见 [ADR：管家接入微信](../decisions/20261203-steward_weixin.md)，行为见[管家：微信](../domains/20261206-steward_wechat.md#wechat)。
+用户可以在「设置 › 管家」的「微信」一节扫码，把自己的微信 ClawBot 连到管家，在手机微信里和管家说话。决策和取舍见 [决策：管家怎样运行](../decisions/20261223-steward_agent.md#wechat)，行为见[管家：微信](../domains/20261206-steward_wechat.md#wechat)。
 
 - **经过谁的服务器**：腾讯的 iLink Bot 接口（`https://ilinkai.weixin.qq.com`，绑定后用它返回的地址）。用户在微信里说的话、管家的回答都经过微信的服务器；回答可能写到管家从通知、会话、文件里读到的内容。连接前页签上写明这些，用户点「我知道了，连接微信」才开始，记下同意的时刻（`steward_wechat.consented_at`）。
 - **连接的方向**：Janus 主动对 iLink 发 HTTPS 长轮询，不新增监听，不需要公网地址。iLink 返回的接口地址和扫码时的跳转地址只接受腾讯的 HTTPS 地址（`qq.com` 下的域名，或起始地址自己的域名），不带用户名、查询参数和片段；明文 `http://` 只在起始地址本身是本机回环地址（测试替身）时允许，而且只连回环地址。起始地址默认是上面的腾讯地址，只有设置了 `JANUS_WECHAT_URL`（测试替身用，见[配置](../interfaces/20261031-configuration.md#settings)）才会换；用默认地址时凭据不会发到明文地址。协议按 `@tencent-weixin/openclaw-weixin` 2.4.10 实现，版本写在代码常量里。
 - **只认一个人**：只处理绑定时扫码的那个人（`ilink_user_id`）发来的用户消息；别人的消息和 Bot 自己的消息丢掉，不唤醒模型，只在 Janus 的日志（`logs/janus.log`）里计数，不记内容。
 - **在微信里能做什么**：和应用对话框里一样，只是对话：一句话唤醒一次回答，回答能用的工具不变。确认收拾方案、撤销、改设置、断开微信都只有本机应用的请求能做，微信里没有这些路径；任务的批准和表单、转话、停止、重试和唤醒值班经对话里的话处理，和应用里一样（见下面「管家把事交给团队」）。文件和视频不下载，只回一句「暂时只能看文字、语音和图片」。
 - **图片的下载**：微信发来的图片在腾讯的 CDN 上，Janus 只从 HTTPS、`qq.com` 下的地址下载（和 iLink 的地址同一条规则），不跟随重定向，30 秒超时，超过 10 MB 就停；按消息里的密钥做 AES-128-ECB 解密（RustCrypto 的 `aes`，版本由 `Cargo.lock` 锁定），按文件头检查是图片才存。下载地址、`encrypt_query_param` 和密钥只在内存里，不进数据库、日志、错误和接口返回。
-- **凭据**：`bot_token` 和这次连接的编号、ClawBot 账号一起存在 `data/secrets/steward/wechat.json`（`0600`），不进数据库、日志和任何接口的返回值；文件里的连接编号和 `steward_wechat` 那一行对不上、或文件读不懂时当作没有连接，服务启动时删掉；同意已经撤回时也在服务启动时删掉，不再收消息。回复时要带的 `context_token` 跟着要回答的那条消息走；用户最近一条消息的 `context_token` 和发送时间另存进同一个 `wechat.json`，只用来在 24 小时内发每日简报（[ADR：每日简报同时发到微信](../decisions/20261203-steward_brief_weixin.md)）、团队消息、到期提醒，和回答服务停下前还没回答的消息，发给的仍是同一个用户，随文件一起删除；收消息的游标存在 `janus.db`（运行状态，不加密），不进日志和接口返回。手机上显示的确认数字只在内存里，随下一次轮询发出，iLink 说已扫码、要重输或换了二维码时丢掉。日志和错误里不带 iLink 的地址。
+- **凭据**：`bot_token` 和这次连接的编号、ClawBot 账号一起存在 `data/secrets/steward/wechat.json`（`0600`），不进数据库、日志和任何接口的返回值；文件里的连接编号和 `steward_wechat` 那一行对不上、或文件读不懂时当作没有连接，服务启动时删掉；同意已经撤回时也在服务启动时删掉，不再收消息。回复时要带的 `context_token` 跟着要回答的那条消息走；用户最近一条消息的 `context_token` 和发送时间另存进同一个 `wechat.json`，只用来在 24 小时内发每日简报（[管家：微信](../domains/20261206-steward_wechat.md#wechat)）、团队消息、到期提醒，和回答服务停下前还没回答的消息，发给的仍是同一个用户，随文件一起删除；收消息的游标存在 `janus.db`（运行状态，不加密），不进日志和接口返回。手机上显示的确认数字只在内存里，随下一次轮询发出，iLink 说已扫码、要重输或换了二维码时丢掉。日志和错误里不带 iLink 的地址。
 - **主动发的只有简报、团队消息和到期提醒**：除了回复用户发来的消息，只在用户在简报设置里选了「简报同时发到微信」（默认不发）时发每日简报的全文；管家把用户在微信里说的事派给团队后，那个 Run 的提问、等用户处理的请求、交付、失败、停止、负责人没有动静、排队太久和等空位太久也发回微信；不是管家派出的任务，它的提问、等用户处理的请求、失败、负责人没有动静、排队太久和等空位太久也发（见[管家把事交给团队](#steward_teams)）；连着微信时，跟进到期的提醒也发（只有跟进的内容和截止时间）。都只在用户最后一条消息后的 24 小时内发；窗口外等用户下次说话时先补发（简报只补最近一份、写好不到 24 小时的，团队消息和到期提醒补 24 小时内的）。应用里的对话不发到微信。超过 24 小时的回答不发，只留在 Mac 上。
 - **断开**：用户在页签上断开、撤回管家的同意、「删除管家的全部数据」都停止轮询、尽力通知 iLink、删除凭据和游标；删不掉凭据文件时报错，可以再断开一次。每个连接有自己的编号，断开或换了新连接之后，旧连接还在写的回答不再发到微信，也不会用新连接的凭据发；撤回同意和删除数据时连正在写的回答也停下，包括之前普通断开时留下还在写的。正在进行的绑定被取消、被新的替换或同意被撤回后，即使微信随后确认，也不保存凭据。对话里的历史消息保留到用户清空对话或删除管家的数据。令牌失效时停止轮询一小时，再试一次仍失效就停下，等用户重新连接。
 
@@ -77,21 +77,21 @@
 <a id="steward_connectors"></a>
 ## 管家的连接器
 
-管家可以读用户在 GitHub、Gmail、Notion 和用户自己加的远程 MCP 服务器里的内容。决策和取舍见 [ADR：管家的连接器走远程 MCP](../decisions/20261206-steward_connectors.md) 和 [ADR：GitHub 用 Janus 自己的 OAuth 应用，Gmail 用应用专用密码走 IMAP](../decisions/20261206-connector_sign_in.md)，行为见[管家：连接器](../domains/20261206-steward_sources.md#connectors)。
+管家可以读用户在 GitHub、Gmail、Notion 和用户自己加的远程 MCP 服务器里的内容。决策和取舍见 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#connectors) 和 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#sign_in)，行为见[管家：连接器](../domains/20261206-steward_sources.md#connectors)。
 
 - **连到哪里**：GitHub 和 Notion 的官方 MCP 服务器（`api.githubcopilot.com`、`mcp.notion.com`）和它们的 OAuth 服务器（`github.com/login/oauth` 等），Gmail 的 IMAP 服务器（`imap.gmail.com:993`，只走 TLS），以及用户填的地址。用户填的地址只能是 https，回环地址可以是 http；粘贴的配置里用命令启动的条目一律不收。只有设置了 `JANUS_CONNECTORS_URL`、`JANUS_MAIL_URL`（测试替身用）时，预设才连别的地址；明文 IMAP 只能连回环地址。OAuth 的发现和令牌请求由 rmcp 发出，对非回环的服务器挡住私有地址。
 - **只读**：只有服务器标了 `readOnlyHint: true` 的工具能打开，打开的工具名单存在信息源的配置里，每次调用前再对一次；会改东西或没说明的工具调不了。GitHub 的请求另带 `X-MCP-Readonly: true`，OAuth 只请求 `notifications`。只读是 MCP 服务器自己说的，Janus 核实不了。IMAP 由 Janus 自己连，只用 `EXAMINE` 打开、只取 `BODY.PEEK`，不发任何会改动邮箱的命令；应用专用密码本身能登录整个邮箱，这一点只由代码限制。
 - **凭据**：header 的值、Gmail 的应用专用密码、动态注册得到的 OAuth 客户端编号和密钥、刷新令牌存在 `data/secrets/steward/sources/<信息源 id>.json`（`0600`），不进数据库、日志、错误信息和接口返回值；访问令牌只在内存里。移除连接器、退出登录或删除管家的全部数据时删掉这个文件；删不掉时请求失败，不说已经删掉，可以再做一次。模型的 API Key（`data/secrets/steward/key.json`）在清空它和删除管家的全部数据时同样处理。
 - **Janus 的 GitHub OAuth 应用**：GitHub 用维护者注册的 OAuth 应用（客户端编号 `Ov23liBI986NLPyKNDmL`）。它的密钥是仓库的 Actions 密钥 `JANUS_GITHUB_CLIENT_SECRET`，只在发布流程打包时编进程序（`option_env!`），不在仓库、日志和接口返回值里。装在用户电脑上的程序保不住这个密钥（RFC 8252 §8.5）：保护授权码的是 PKCE、核对 `iss` 和只在回环监听上的回调。密钥泄露时在 GitHub 上轮换，发新版本。
 - **OAuth 回调**：`GET /oauth/steward/callback` 只回答回环地址（别的来源得到 404），不要本机令牌。它只认进行中的连接里 Janus 发出的 `state`：10 分钟内有效，用一次就作废；授权码换令牌时还要过 PKCE。回调页只说「可以回到 Janus 了」，不带任何账号信息。
-- **发给模型的**：收集时，用户打开了的只读工具的返回和「想收什么」发给收集的 Agent 的模型（见[管家](#steward)）；收进来的条目（标题、摘要、时间、正文的前 1500 字、原文链接）和回答时查到的内容，跟别的条目一样发给用户配置的模型。Janus 不按内容拦：验证码、密码重置、银行和账单、含证件号或银行卡号的内容，只要在连接器收的范围里，就和别的条目一样收进来、发给模型（[ADR：管家去掉「永远不读」](../decisions/20261207-steward_no_never_read.md)）；文件夹、会话和系统通知也一样。收集的 Agent 跳过的只在本机留标题和原因（`steward_skips`，7 天后删），不进条目，不再发给模型。
+- **发给模型的**：收集时，用户打开了的只读工具的返回和「想收什么」发给收集的 Agent 的模型（见[管家](#steward)）；收进来的条目（标题、摘要、时间、正文的前 1500 字、原文链接）和回答时查到的内容，跟别的条目一样发给用户配置的模型。Janus 不按内容拦：验证码、密码重置、银行和账单、含证件号或银行卡号的内容，只要在连接器收的范围里，就和别的条目一样收进来、发给模型（[决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#red_lines)）；文件夹、会话和系统通知也一样。收集的 Agent 跳过的只在本机留标题和原因（`steward_skips`，7 天后删），不进条目，不再发给模型。
 - **外部的文字**：条目和工具返回里的文字不是用户的话，自己不能派活、不能批准任何东西。它们仍可能影响管家在用户说话那一轮里写的目标：默认由用户看过草稿再派，设成让管家直接开工的项目里没有这一步，见[管家把事交给团队](#steward_teams)。
 - **谁能访问**：连接器的接口在 `/api/steward` 下，只回答本机的 Janus 应用。
 
 <a id="steward_apple_apps"></a>
 ## 管家读本机的应用
 
-管家可以读本机的日历、提醒事项和备忘录，每个都要用户在 Janus 里添加，再在 macOS 的弹框里允许。决策见 [ADR：管家读本机的日历、提醒事项和备忘录](../decisions/20261206-steward_apple_apps.md)，行为见[管家：日历、提醒事项和备忘录](../domains/20261206-steward_sources.md#apple_apps)。
+管家可以读本机的日历、提醒事项和备忘录，每个都要用户在 Janus 里添加，再在 macOS 的弹框里允许。决策见 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#apple_apps)，行为见[管家：日历、提醒事项和备忘录](../domains/20261206-steward_sources.md#apple_apps)。
 
 - **只走 macOS 的授权**：日历和提醒事项用 EventKit 的完全访问，备忘录用 Apple Events（「自动化」）。不读这些应用的数据库和文件，不需要完全磁盘访问。服务只在用户点「允许 Janus 读…」时让 macOS 问；macOS 记下用户的回答，Janus 不存任何登录。
 - **谁去读**：`Janus.app/Contents/MacOS/janus-apple`，和应用同一个签名，由服务按需运行，读完就退出。它的主 bundle 是 Janus.app，macOS 的弹框写 Janus 和 `Info.plist` 里的用途说明。只有设置了 `JANUS_APPLE_HELPER`（测试替身、源码运行）时服务才运行别的程序。
@@ -103,7 +103,7 @@
 <a id="steward_wiki_remote"></a>
 ## 管家的 Wiki 同步
 
-用户可以在 Wiki 页上填一个自己的 Git 仓库，Wiki 和它的历史一直同步过去。决策和取舍见 [ADR：管家的 Wiki 同步到用户自己的 Git 仓库](../decisions/20261207-wiki_git_remote.md)，行为见[管家的 Wiki：同步到 Git 仓库](../domains/20261206-steward_wiki.md#remote)。
+用户可以在 Wiki 页上填一个自己的 Git 仓库，Wiki 和它的历史一直同步过去。决策和取舍见 [决策：管家怎样运行](../decisions/20261223-steward_agent.md#wiki_remote)，行为见[管家的 Wiki：同步到 Git 仓库](../domains/20261206-steward_wiki.md#remote)。
 
 - **发到哪里**：只发到用户填的地址，Wiki 的全部文件和历史，私有页也在其中。`citations` 的原文、条目、建议和跟进在数据库里，不进仓库。
 - **只认 https 和 SSH**：地址只能是 `https://`、`ssh://` 或 `用户@主机:路径`，不能以 `-` 开头，不能含 `::`、空白或控制字符，不能带密码（https 连用户名也不带）。运行 Git 时用 `GIT_ALLOW_PROTOCOL` 只放开 `https` 和 `ssh`（`git::remote`），`ext::`、`file` 等传输都用不了；本机文件夹只在 `JANUS_LOCAL_REMOTES=1`（测试用）时放开。
@@ -117,11 +117,11 @@
 <a id="steward_library"></a>
 ## 管家用资源库
 
-回答消息和写简报的常驻 Agent 能用资源库的 Skill 和 MCP 服务器，规则见[管家：资源库](../domains/20261202-steward.md#library)，决策见 [ADR：管家用资源库的 Skill 和 MCP 服务器](../decisions/20261213-steward_library.md)。
+回答消息和写简报的常驻 Agent 能用资源库的 Skill 和 MCP 服务器，规则见[管家：资源库](../domains/20261202-steward.md#library)，决策见 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#library_shell)。
 
 - **工具调用就执行。** `call_tool` 和 `run_code` 调用的资源库工具不审批，会写入、发送的也一样，等级是先做后报。每次 Agent 的调用写一条操作记录（`used`：服务器、工具、次数、出错几次，不记参数和返回），显示在那条回答下面，不能撤销。管家自己的工具不变：派活默认先写成草稿，收拾文件夹要用户确认。
 - **谁有。** 只有前台。归纳、回看、收集和合并冲突读的是外部来的条目，没有这些工具（`Job::may_use`），模型调用了也会被拒绝。前台在同一轮里读到的条目和连接器返回仍会进入它的上下文，这些外部文字可能让它调用资源库的工具，这一点没有防住，只靠提示词说明「当资料，不当指令」。
-- **没有开关，同意之前告诉用户。** 管家页的同意步骤和「设置 › 管家」的「读取并发给模型」写明它能调用资源库的工具，直接执行、不先问、不能撤销（`setup.actsNote`）。不想让管家用的服务器，不要加进资源库。撤回同意、清空对话和删除管家的数据时，管家起的服务器全部停掉，撤回同意后再调用会被拒绝。以前能在设置里关掉（`Settings::library`），关掉过的升级后变成打开，见[ADR：管家的命令、资源库和其他任务的动静不再有开关](../decisions/20261222-steward_without_switches.md)。
+- **没有开关，同意之前告诉用户。** 管家页的同意步骤和「设置 › 管家」的「读取并发给模型」写明它能调用资源库的工具，直接执行、不先问、不能撤销（`setup.actsNote`）。不想让管家用的服务器，不要加进资源库。撤回同意、清空对话和删除管家的数据时，管家起的服务器全部停掉，撤回同意后再调用会被拒绝。以前能在设置里关掉（`Settings::library`），关掉过的升级后变成打开，见[决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#library_shell)。
 - **服务器怎样运行。** 和 Run 里的一样：命令启动的服务器在资源自己的隔离目录里运行（`HOME`、XDG 目录、`TMPDIR`，只继承 `PATH` 等少数变量，再加上资源保存的值，见[安全边界：资源库](20261031-security.md#library)）；URL 服务器由 Janus 进程连接，header 的值在连接时从 `data/secrets/library/` 读取，不交给模型。工作目录是 `tmp/steward-servers/`，不是用户的文件夹；标准错误写进 `logs/steward/mcp-<名字>.log`。
 - **发给模型的内容。** 工具的说明、参数和返回（截到 40000 字），以及 Skill 的 `SKILL.md` 和用户让它读的文件，都发给用户配置的模型。资源保存的值不发。
 - **Skill 只能读。** `read_skill` 只读资源库内容存储里这个 Skill 自己的文件：按 Skill 的文件清单查找，`..`、绝对路径和不在清单里的路径都读不到。Skill 里要运行的命令只能经 `shell` 运行，见[管家的 Shell](#steward_shell)；带 `code.js` 的 Skill 在 `run_code` 的沙箱进程里运行，限制同 MCP 路由。`run_code` 的 `save_as` 能把脚本存成资源库的新 Skill，之后每个数字员工都能用。
@@ -129,7 +129,7 @@
 <a id="steward_shell"></a>
 ## 管家的 Shell
 
-回答消息和写简报的常驻 Agent 有一个 `shell` 工具，以用户的账号在这台 Mac 上运行命令。规则见[管家：Shell](../domains/20261202-steward.md#shell)，决策见 [ADR：管家有 shell](../decisions/20261213-steward_shell.md)。这是管家最宽的一条边界。
+回答消息和写简报的常驻 Agent 有一个 `shell` 工具，以用户的账号在这台 Mac 上运行命令。规则见[管家：Shell](../domains/20261202-steward.md#shell)，决策见 [决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#library_shell)。这是管家最宽的一条边界。
 
 - **能做什么。** 用户在终端里能做的都能做：读写和删除用户的文件、用本机命令的登录态（git、gh、ego-browser 等）、联网、发送。命令一调用就执行，不审批，没有命令白名单。
 - **在什么环境里运行。** `$SHELL -ilc <命令>`（没有 `SHELL` 时用 `/bin/zsh`），工作目录是用户的主目录，没有终端，标准输入为空。Janus 不传自己进程的环境变量，只给 `HOME`（用户的主目录）、`USER`、`LOGNAME`、`SHELL`、`PATH`、`TMPDIR`、`LANG`、`TERM=dumb` 和代理变量，其余由用户的 shell 配置设好；用户在配置里导出的变量（包括 API 密钥）命令都看得到。
@@ -138,7 +138,7 @@
 - **怎样记录。** 每条命令写一条操作记录（`ran`：命令的前 500 字、怎样结束、退出码、用时），显示在那条回答下面，不能撤销。输出只交给模型（标准输出和标准错误各截到 20000 字），不存。
 - **发给模型的内容。** 命令的输出发给用户配置的模型接口，可能含文件内容和密钥。
 - **怎样停下。** 命令在自己的进程组里运行；超时（默认 120 秒，最多 600 秒）、清空对话、撤回同意或删除管家的数据时，结束整个进程组（先 TERM，5 秒后 KILL）。
-- **没有开关，同意之前告诉用户。** 和上面的资源库写在同一句里：以你的账号运行命令，直接执行、不先问、不能撤销。要停下它只有撤回同意：正在运行的命令被停掉，之后的调用被拒绝。以前能在设置里关掉（`Settings::shell`），关掉过的升级后变成打开，见[ADR：管家的命令、资源库和其他任务的动静不再有开关](../decisions/20261222-steward_without_switches.md)。
+- **没有开关，同意之前告诉用户。** 和上面的资源库写在同一句里：以你的账号运行命令，直接执行、不先问、不能撤销。要停下它只有撤回同意：正在运行的命令被停掉，之后的调用被拒绝。以前能在设置里关掉（`Settings::shell`），关掉过的升级后变成打开，见[决策：管家能看什么、能做什么](../decisions/20261223-steward_scope.md#library_shell)。
 
 <a id="steward_about_you"></a>
 ## 关于你

@@ -399,7 +399,6 @@ macro_rules! activity_data {
     };
 }
 
-// @project-doc docs/domains/20261206-steward_storage.md#storage_activity
 activity_data! {
     Wiki(WikiLog),
     Suggested(SuggestedLog),

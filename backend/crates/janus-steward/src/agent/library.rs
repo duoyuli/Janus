@@ -178,7 +178,6 @@ impl Steward {
     /// Answer one of the library's tools for `wake`. A call through the router can be stopped
     /// with the conversation (cleared, consent withdrawn); what it called is logged under the
     /// reply.
-    // @project-doc docs/domains/20261202-steward.md#library
     pub(crate) async fn library_tool(
         self: &Arc<Self>,
         wake: &Wake,

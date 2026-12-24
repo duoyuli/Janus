@@ -24,7 +24,6 @@ pub trait NotificationsDb {
     /// (`put_item`), then where reading got to. Reading the same rows again changes nothing; a
     /// source removed meanwhile (or all the steward's data) gets nothing. How many items are new
     /// or changed comes back.
-    // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
     fn keep_notifications(&self, source: &str, items: &[Item], cursor: Option<&NotificationCursor>) -> Result<usize>;
 
     /// Remove the items of the notifications of `sources` delivered before `before`. How many went

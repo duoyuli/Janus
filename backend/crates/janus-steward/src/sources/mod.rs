@@ -339,7 +339,6 @@ fn paces(paced: &[(String, CollectEvery)], l: Lang) -> String {
 /// its line saying so, and the app greys it; agent sessions, one source too, takes another
 /// account's folder on the one there (`source`). Under a part the page offers (`suggest`, after
 /// `hint`) everything when it holds nothing, else what there is one of and is not there yet.
-// @project-doc docs/domains/20261206-steward_sources.md#source_parts
 pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
     let preset_of = |s: &Source| s.connector().map(|c| c.preset);
     let mut entries = vec![
@@ -470,7 +469,6 @@ pub struct RecordsAsked {
 /// (Claude Code's, Codex's or Pi's root, a profile's folder, or the records folder itself), the
 /// records in it (`AgentKind::records_from`, `AgentKind::fits`). An empty `sessions` folder could be
 /// Codex's or Pi's: its path says whose (`.codex`, `.pi`).
-// @project-doc docs/domains/20261206-steward_sources.md#source_folders
 fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
     let p = janus_base::util::expand_home(r.path.trim(), home);
     if !p.is_absolute() || !p.is_dir() {
@@ -574,6 +572,7 @@ impl Steward {
     /// accounts in one run of their agent, each connector at `pace`; how each went is kept for the
     /// view, which hears of it only when something came in or a source's error changed. Nothing is
     /// collected before the person consented.
+    // @project-doc docs/domains/20261206-steward_sources.md#sources
     pub async fn collect_steward(self: &Arc<Self>, kinds: &[SourceKind], pace: Pace) -> Result<Value> {
         let mut total = self.collect_by_rules(kinds, pace).await?;
         if kinds.contains(&SourceKind::Connector) {

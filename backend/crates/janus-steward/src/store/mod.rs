@@ -297,7 +297,6 @@ pub struct PersonWords {
     pub said: Vec<(String, i64)>,
 }
 
-// @project-doc docs/domains/20261206-steward_storage.md#storage
 /// The queries of the steward's tables.
 pub trait StewardDb {
     /// What the person said in the newest `limit` runs of `kind`, newest run first.

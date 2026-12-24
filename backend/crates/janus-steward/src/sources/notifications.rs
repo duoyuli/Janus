@@ -25,8 +25,9 @@ const APPLE_EPOCH: f64 = 978_307_200.0;
 /// steward tells the person would come back to it as something that happened.
 pub const JANUS_APP: &str = "io.github.duoyuli.janus";
 /// The apps over the person's red lines: the steward never reads Messages (and its older name),
-/// Contacts or Photos (and the services that notify for it), whatever tier they were given
-/// (docs/decisions/20261206-steward_red_lines.md).
+/// Contacts or Photos (and the services that notify for it), whatever the person ticked. By app, not
+/// by what a notification says: rules on the words miss some and stop others for nothing.
+// @project-doc docs/decisions/20261223-steward_scope.md#red_lines
 pub const RED_LINES: &[&str] = &[
     "com.apple.MobileSMS",
     "com.apple.iChat",

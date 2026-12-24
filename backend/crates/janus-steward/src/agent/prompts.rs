@@ -7,7 +7,6 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 
 /// The system prompt of every wake.
-// @project-doc docs/domains/20261202-steward.md#wakes
 pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
     let list: Vec<String> = sources
         .iter()

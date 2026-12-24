@@ -27,7 +27,6 @@ enum Fault {
 impl Settings {
     /// `raw`, the error the model call failed with, as the person can act on it: what is wrong,
     /// which setting to change in 设置 › 管家, and the provider's own words in the details.
-    // @project-doc docs/domains/20261202-steward.md#model_errors
     pub(crate) fn model_error(&self, raw: &str, l: Lang) -> Problem {
         let settings = |p: Problem| p.open(open_label(Place::Steward, l), Place::Steward, None).detail(raw);
         let Some(fault) = fault(raw, &self.model) else {

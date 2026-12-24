@@ -61,7 +61,6 @@ impl Steward {
     /// Collect a notifications source, from Notification Center's database `db`: what was
     /// delivered since its cursor and in the last half hour, for the apps it collects. How many
     /// items are new or changed comes back.
-    // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
     pub(crate) fn collect_notifications(&self, source: &Source, db: &Path) -> Result<usize> {
         let now = now_ms();
         let keep_from = now - KEEP_MS;

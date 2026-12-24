@@ -68,7 +68,6 @@ struct StewardToday: View {
 /// A plan to tidy a folder, to look at before it runs: what it does in sum, and once opened why, its
 /// changes grouped as the steward grouped them (a group's box keeps or leaves out all of it, and it
 /// opens into its changes, each with its own box) and what running it never does.
-// @project-doc docs/domains/20261206-steward_sources.md#tidy
 private struct TidyPlan: View {
     let steward: StewardStore
     let plan: JSON

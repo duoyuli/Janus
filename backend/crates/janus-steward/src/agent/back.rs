@@ -91,7 +91,6 @@ impl Back {
 impl Steward {
     /// Queue `job` for the background, as the minute's check does, unless it is queued or under
     /// way already.
-    // @project-doc docs/domains/20261202-steward.md#wakes
     pub(crate) fn queue_back(self: &Arc<Self>, job: BackJob) {
         self.queue_for(job, false);
     }

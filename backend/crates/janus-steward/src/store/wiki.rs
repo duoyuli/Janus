@@ -305,7 +305,6 @@ fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
     })
 }
 
-// @project-doc docs/domains/20261206-steward_storage.md#storage_tables
 /// The queries of the steward's wiki.
 pub trait WikiDb {
     fn put_citation(&self, c: &Citation) -> Result<()>;

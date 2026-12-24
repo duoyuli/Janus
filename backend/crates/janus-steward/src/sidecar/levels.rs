@@ -195,7 +195,6 @@ impl Steward {
     }
 
     /// The levels of the model of settings `s`, from the first source that names them.
-    // @project-doc docs/domains/20261202-steward.md#thinking
     async fn find_levels(&self, s: &Settings) -> Result<(Vec<ThinkingLevel>, LevelsFrom)> {
         match self.server_levels(s).await {
             Ok(Some(levels)) => return Ok((levels, LevelsFrom::Server)),

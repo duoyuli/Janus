@@ -60,7 +60,6 @@ wire_enum! {
 }
 
 /// A plan to tidy one folder source.
-// @project-doc docs/domains/20261206-steward_sources.md#tidy
 #[derive(Clone, Debug)]
 pub struct TidyPlan {
     pub id: String,

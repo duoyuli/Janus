@@ -7,7 +7,6 @@ use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
 /// Where a plan's files go to the Trash.
-// @project-doc docs/domains/20261206-steward_sources.md#tidy
 pub enum Trash {
     /// The person's own Trash.
     System,

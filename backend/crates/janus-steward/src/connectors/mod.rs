@@ -12,7 +12,7 @@
 //!   wants as items and says why it left the rest; an app on this Mac by fixed rules (`apple`).
 //! - Any connector can be looked into while the steward answers the person (`lookup`).
 //! - The sign-in (a header's value, an app password, an OAuth client and its tokens) is in its own file
-//!   under Janus home (`Layout::steward_source_secrets`); access tokens only in memory. OAuth is
+//!   under Janus home (`Layout::steward_source_secrets`). OAuth is
 //!   rmcp's (`oauth`), its callback on the loopback listener only.
 
 #[cfg(test)]
@@ -138,7 +138,6 @@ wire_enum! {
     /// How often a connector is collected. An account's collection is a run of its agent, which
     /// calls the model, so the person picks how often on its card; an app on this Mac is read by
     /// fixed rules at its preset's (`Preset::default_every`).
-    // @project-doc docs/domains/20261206-steward_sources.md#collect
     pub enum CollectEvery {
         Minutes5 = "5m",
         Minutes15 = "15m",
@@ -830,7 +829,6 @@ impl Steward {
         Ok(b)
     }
 
-    /// The connector sources, enabled or not.
     /// An app on this Mac is read by one source: a second would read the same events twice.
     fn refuse_second(&self, preset: Preset) -> Result<()> {
         if preset.on_this_mac() && self.connector_sources()?.iter().any(|(_, c)| c.preset == preset) {
@@ -839,6 +837,7 @@ impl Steward {
         Ok(())
     }
 
+    /// The connector sources, enabled or not.
     pub(crate) fn connector_sources(&self) -> Result<Vec<(Source, Connector)>> {
         Ok(self
             .k

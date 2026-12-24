@@ -198,7 +198,6 @@ pub(super) fn tools(l: Lang) -> Vec<super::ToolInfo> {
 
 /// Call `name` on `a`'s mailbox; `threads` keeps the conversations this collection's searches
 /// found, to the newest message of each.
-// @project-doc docs/domains/20261206-steward_sources.md#connectors
 pub(super) async fn call(
     a: &Account<'_>,
     threads: &mut HashMap<String, u32>,

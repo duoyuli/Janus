@@ -190,7 +190,6 @@ impl SourceKind {
 wire_enum! {
     /// How often the steward looks at a folder source to propose tidying it. Every folder starts
     /// off; the person picks on its card.
-    // @project-doc docs/domains/20261206-steward_sources.md#tidy
     #[derive(Default)]
     pub enum TidyEvery {
         #[default]
@@ -387,7 +386,6 @@ pub enum Reads {
     Sessions { janus: Vec<JanusRecords>, records: Vec<Records> },
     /// Notification Center's database (`path`), and the bundle ids of the apps it collects: an
     /// app not listed is not read, and none listed reads none.
-    // @project-doc docs/domains/20261206-steward_sources.md#notifications
     Notifications { path: String, apps: Vec<String> },
     /// A connector's server, how it signs in and what it reads.
     Connector(connectors::Connector),

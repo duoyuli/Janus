@@ -319,7 +319,6 @@ export function chunks(parts, budget) {
  * conversation (as Janus keeps it) that went into the summary, null when none did. Null when nothing could be
  * folded.
  */
-// @project-doc docs/domains/20261202-steward.md#context
 export async function compact({ messages, keep, budget, intro, summarize }) {
   let head = 0;
   while (head < messages.length && messages[head].role === "system") head++;

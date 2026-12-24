@@ -90,7 +90,6 @@ package struct StewardSettingsView: View {
     /// How hard the model thinks before it answers, saved as it is picked: the levels the model takes
     /// are the server's. While they are not known, or the model cannot think, the note says so and
     /// there is nothing to pick.
-    // @project-doc docs/domains/20261202-steward.md#thinking
     private func thinking(_ setup: JSON) -> some View {
         SettingsRow(L.text("思考级别"), setup["thinkingNote"].str) {
             if !setup["thinkings"].array.isEmpty {
@@ -220,7 +219,6 @@ private struct StewardModelForm: View {
 
 /// Who the steward knows the person to be: what their connected accounts say (removed with the
 /// account), and the names and addresses they added, each to remove; a field adds one.
-// @project-doc docs/domains/20261206-steward_sources.md#privacy
 private struct StewardMe: View {
     let steward: StewardStore
     let privacy: JSON

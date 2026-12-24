@@ -1,4 +1,4 @@
-"""The steward's shell (docs/domains/20261202-steward.md#shell): its conversation runs a command as the
+"""The steward's shell: its conversation runs a command as the
 person, logged under the reply without its output; the person reads that it may before they consent. With the stand-in
 sidecar (backend/testdata/fake_pi.py), on a server of its own."""
 

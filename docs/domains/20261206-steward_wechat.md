@@ -1,11 +1,11 @@
 # 管家接入微信
 
-本文记录管家和用户的微信 ClawBot 怎样连接、收发消息、只认谁、回复期限，简报和团队消息怎样发到微信，以及连接失效时怎样处理。微信的表见[管家的存储](20261206-steward_storage.md)，安全上的限制见[安全边界：管家接入微信](../operations/20261206-security_steward.md#steward_wechat)。
+本文记录管家和用户的微信 ClawBot 怎样连接、收发消息、只认谁、回复期限，简报和团队消息怎样发到微信，以及连接失效时怎样处理。微信的表见[管家的存储](20261202-steward.md#model)，安全上的限制见[安全边界：管家接入微信](../operations/20261206-security_steward.md#steward_wechat)。
 
 <a id="wechat"></a>
 ## 微信
 
-用户可以把自己的微信 ClawBot 连到管家，在手机微信里和它说话（`backend/crates/janus-steward/src/wechat/`）。为什么这样做、扩大了哪些信任边界见 [ADR：管家接入微信](../decisions/20261203-steward_weixin.md)，安全上的限制见[安全边界：管家接入微信](../operations/20261206-security_steward.md#steward_wechat)。
+用户可以把自己的微信 ClawBot 连到管家，在手机微信里和它说话（`backend/crates/janus-steward/src/wechat/`）。为什么这样做、扩大了哪些信任边界见 [决策：管家怎样运行](../decisions/20261223-steward_agent.md#wechat)，安全上的限制见[安全边界：管家接入微信](../operations/20261206-security_steward.md#steward_wechat)。
 
 分六节：[协议](#wechat_protocol)、[连接和页签](#wechat_connect)、[收消息](#wechat_receive)、[回答和发回](#wechat_answer)、[简报、团队消息和到期提醒](#wechat_outbox)、[失效和断开](#wechat_lapse)。
 

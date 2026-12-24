@@ -71,7 +71,6 @@ impl Job {
     /// Whether this wake may use a tool for `p`. The conversation's agent has one set of tools
     /// whatever it answers, changing only with what the person allows (`tools::definitions`);
     /// each background wake has what its end needs.
-    // @project-doc docs/domains/20261202-steward.md#tools
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {
@@ -582,7 +581,6 @@ impl Steward {
     /// due again at once when Janus is opened, once (`janus_kernel::when`). None before any was
     /// made or tried: the first comes at once and goes a month back, so the person sees who it
     /// thinks they are without waiting.
-    // @project-doc docs/domains/20261202-steward.md#next_look
     pub(crate) fn next_look(&self, s: &crate::Settings) -> Result<Option<i64>> {
         let tried = self.k.db.last_tried(Timed::Organize)?;
         let every = i64::from(s.organize_minutes) * 60 * 1000;

@@ -75,7 +75,7 @@ jobs:
           echo "JANUS_SIGN_KEYCHAIN=$kc" >>"$GITHUB_ENV"
 
       # The GitHub connector signs in with Janus's own OAuth app: its secret goes into the build
-      # (`steward::connectors::oauth`, docs/decisions/20261206-steward_connectors.md) and nowhere
+      # (`steward::connectors::oauth`) and nowhere
       # in the repository. A tag is not packaged without it.
       - name: Package
         env:

@@ -1,4 +1,4 @@
-"""The steward uses the library (docs/domains/20261202-steward.md#library): its conversation finds and
+"""The steward uses the library: its conversation finds and
 reads a skill and calls a tool of a library MCP server, each call logged under the reply. With the stand-in sidecar (backend/testdata/fake_pi.py) and MCP server
 (backend/testdata/fake_mcp.py), on a server of its own."""
 

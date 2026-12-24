@@ -39,7 +39,6 @@ pub(super) fn want_view(c: &Connector, l: Lang) -> Value {
 
 /// How often an account is collected, picked on its card: the choice, the choices, and what a
 /// change does.
-// @project-doc docs/domains/20261206-steward_sources.md#collect
 fn every_view(c: &Connector, l: Lang) -> Value {
     json!({
         "every": c.every,

@@ -152,7 +152,6 @@ impl Steward {
     /// (`named`), each with its summary, its newest dated items and the open follow-ups that
     /// concern it, and what to do where one word names several; and those pages' paths, which
     /// the answer lists. Empty when they name none.
-    // @project-doc docs/domains/20261202-steward.md#named_pages
     pub(crate) fn named_pages(&self, words: &str, l: Lang) -> Result<(String, Vec<String>)> {
         if words.trim().is_empty() {
             return Ok((String::new(), vec![]));

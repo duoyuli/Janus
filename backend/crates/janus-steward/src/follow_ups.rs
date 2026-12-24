@@ -31,7 +31,6 @@ use janus_model::who::Who;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-// @project-doc docs/domains/20261202-steward.md#follow_up_due
 /// How late a follow-up's due time may have come and still be told the person of: Janus off over a
 /// long weekend still tells them, and one longer past is left to the follow-ups page.
 const DUE_LATE_MS: i64 = 7 * DAY_MS;

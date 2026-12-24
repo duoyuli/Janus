@@ -34,20 +34,19 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", 
 tokio-stream.workspace = true
 tokio-util.workspace = true
 # Decrypting a picture sent to the steward in WeChat (AES-128-ECB, `wechat::ilink`): RustCrypto's
-# block cipher alone, the mode written out there (docs/decisions/20261203-steward_images.md).
+# block cipher alone, the mode written out there.
 aes = "0.9.4"
 # OAuth for the steward's connectors (discovery, dynamic registration, PKCE, refresh): the official
-# Rust MCP SDK's auth alone, on the native-tls reqwest Janus already uses
-# (docs/decisions/20261206-steward_connectors.md).
+# Rust MCP SDK's auth alone, on the native-tls reqwest Janus already uses.
 rmcp = { version = "3.16.0", default-features = false, features = ["client", "auth", "reqwest-native-tls"] }
 # Reading Gmail over IMAP with an app password (`connectors::mail`): a read-only session (EXAMINE)
 # on tokio, TLS from the native-tls Janus already uses, and Stalwart's MIME parser for the headers
-# and text (docs/decisions/20261206-steward_connectors.md).
+# and text.
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 tokio-native-tls = "0.3"
 mail-parser = "1.0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Moving a file to the Trash the way the Finder does, so it can be put back (`tidy::trash`):
-# NSFileManager alone, without the rest of Foundation (docs/decisions/20261207-steward_tidies_folders.md).
+# NSFileManager alone, without the rest of Foundation.
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }

@@ -136,7 +136,6 @@ func notes(since: Date, most: Int) -> [[String: Any]] {
 
 // MARK: Main
 
-// @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else { fail("用法：janus-apple <calendar|reminders|notes> <allow|read> …") }
 let store = EKEventStore()

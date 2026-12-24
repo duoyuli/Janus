@@ -57,7 +57,6 @@ impl Steward {
     }
 
     /// Answer `source_tools` or `use_source_tool`.
-    // @project-doc docs/domains/20261206-steward_sources.md#connectors
     pub(crate) async fn connector_tool(
         self: &Arc<Self>,
         wake: &mut Wake,

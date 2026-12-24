@@ -123,7 +123,6 @@ impl Steward {
     /// (`left`), and stays on the row to be tried again; empty for the rest. A chat the steward
     /// started is not undone: what its agent did is in the person's folder, and the chat is theirs
     /// to close.
-    // @project-doc docs/domains/20261202-steward.md#wakes
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.k.db.activity_entry(id)?.context("没有这条记录")?;
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {

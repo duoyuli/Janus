@@ -170,7 +170,6 @@ private struct SourceRow: View {
 
     /// A folder's tidying: how often the steward looks at it to propose a plan (never at first), and
     /// a way to look now or to the plan that waits.
-    // @project-doc docs/domains/20261206-steward_sources.md#tidy
     @ViewBuilder private func tidy(_ t: JSON) -> some View {
         let every = t["every"].str
         Text(L.text("让管家收拾")).font(.note).foregroundStyle(Color.dim).padding(.leading, 8).frame(minHeight: 28)
@@ -210,7 +209,6 @@ private struct SourceRow: View {
 /// another: any agent's root, a second profile's (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
 /// `PI_CODING_AGENT_DIR`) or the records themselves. The server works out whose it is and where
 /// the records are.
-// @project-doc docs/domains/20261206-steward_sources.md#source_folders
 private struct SessionFolders: View {
     let steward: StewardStore
     let source: JSON

@@ -25,9 +25,8 @@ Janus 的业务规则和状态机。接口归入[接口](../interfaces/index.md)
 
 ## 管家
 
-- [管家](20261202-steward.md)：由哪几部分组成，前台和后台各做什么，工具和自主等级。阅读时机：第一次修改 `janus-steward` 或 sidecar，或修改管家的设置、简报、对话上下文。
-- [管家的存储](20261206-steward_storage.md)：各张表存什么，哪些操作能撤销。阅读时机：修改 `janus-steward` 的 `store/`，或新增一种操作记录。
-- [管家的信息源](20261206-steward_sources.md)：本机信息源、外部账号和收拾文件夹。阅读时机：修改 `sources.rs`、`connectors/`、`tidy.rs`，或信息源的界面。
+- [管家](20261202-steward.md)：由哪几部分组成，同意和数据，工具和自主等级，前台和后台，对话的上下文，哪些能撤销。阅读时机：第一次修改 `janus-steward` 或 sidecar，或修改管家的设置、工具、简报、对话上下文和操作记录。
+- [管家的信息源](20261206-steward_sources.md)：从哪里收集、只读什么、永远不读什么，连接的账号和收集的 Agent，收拾文件夹。阅读时机：修改 `janus-steward` 的 `sources/`、`connectors/`、`tidy/` 或 `janus-apple`，新增一种信息源，或修改信息源的界面。
 - [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解怎样写成用户能改的文件。阅读时机：修改 `janus-steward` 的 `wiki/`，或应用的 Wiki 页。
 - [管家接入微信](20261206-steward_wechat.md)：连接、收发和失效。阅读时机：修改 `janus-steward` 的 `wechat/`，或微信的设置。
 - [管家的跟进与转交](20261206-steward_projects.md)：跟进、到期提醒，和把事转交给团队或对话。阅读时机：修改 `follow_ups.rs`、`projects/`，或应用里的「交出去的」和跟进列表。

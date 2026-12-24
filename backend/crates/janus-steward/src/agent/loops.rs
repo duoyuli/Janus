@@ -13,7 +13,6 @@ const SAME_MAX: usize = 10;
 const REFUSED_MAX: usize = 3;
 
 /// The calls a run made and what they answered.
-// @project-doc docs/domains/20261202-steward.md#sidecar
 #[derive(Default)]
 pub(crate) struct Repeats {
     /// For each call (its tool and arguments): its last answer, and how many times in a row it

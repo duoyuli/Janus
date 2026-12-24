@@ -1,4 +1,4 @@
-"""The steward tidying a folder the person lets it tidy (docs/domains/20261206-steward_sources.md#tidy):
+"""The steward tidying a folder the person lets it tidy:
 the choice on the folder's card, a look that proposes a plan, the plan run from the app, and the
 whole of it undone, with the stand-in sidecar. The Trash is a folder of the scenario's own
 (`JANUS_TRASH_DIR`), so nothing reaches the person's."""

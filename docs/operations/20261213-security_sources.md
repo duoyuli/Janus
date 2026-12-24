@@ -142,7 +142,7 @@ Grok 扩大了信任边界，见 [ADR：重新加入 Grok](../decisions/20261223
 - 下载用后端的 HTTP 客户端（`reqwest`），只允许 HTTPS（重定向也只能去 HTTPS 地址）、TLS 1.2 以上，限时 120 秒、限 64 MB；代理取进程的环境变量和 macOS 的系统设置，证书用系统的信任库。内容只当 JSON 数据解析，不执行任何部分；每个价格必须是非负的有限数。
 - 解析后的表写到 `~/.janus/cache/prices.json`，整体替换；下载或解析失败时保留原来的表。
 - 价格只用于时间段用量里的估算，标明仅供参考；不写进事件，不影响调度、交付或 Agent 的会话。被篡改的价格最多让估算不对。
-- 同一份数据里每个模型的思考信息（`reasoning`、`reasoning_options`）也存进这张表，用来列出管家的模型支持哪些思考级别，前提是模型服务自己的模型列表没写；按它请模型思考。被篡改的条目最多让管家按错的级别请模型思考，设置里写明级别来自 models.dev，用户可以改选，见 [ADR：管家的思考级别先按模型服务的模型列表，再按 models.dev](../decisions/20261215-steward_thinking_levels_sources.md)。为什么用它见[用量：费用和估算](../interfaces/20261213-usage.md#prices)。
+- 同一份数据里每个模型的思考信息（`reasoning`、`reasoning_options`）也存进这张表，用来列出管家的模型支持哪些思考级别，前提是模型服务自己的模型列表没写；按它请模型思考。被篡改的条目最多让管家按错的级别请模型思考，设置里写明级别来自 models.dev，用户可以改选，见 [管家](../domains/20261202-steward.md#thinking)。为什么用它见[用量：费用和估算](../interfaces/20261213-usage.md#prices)。
 
 <a id="project_clone"></a>
 ## 克隆用户的仓库

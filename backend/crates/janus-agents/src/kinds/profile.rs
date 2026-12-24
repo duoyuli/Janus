@@ -368,7 +368,6 @@ pub struct Records {
 }
 
 /// Where an agent's session records are inside its config directory.
-// @project-doc docs/domains/20261206-steward_sources.md#sources
 pub struct RecordLayout {
     /// The folder the records are in (`projects`, `sessions`).
     pub dir: &'static str,
@@ -541,7 +540,6 @@ impl Profile {
     /// Where this agent's session records could be, from a folder the person picked: the records
     /// folder itself, inside the agent's config folder or a profile's, and inside its home folder
     /// when the config folder is below it (Pi's `~/.pi/agent`). Only those that exist.
-    // @project-doc docs/domains/20261206-steward_sources.md#source_folders
     pub fn records_from(&self, picked: &Path) -> Vec<PathBuf> {
         let Some(records) = &self.records else { return vec![] };
         let name = records.layout.dir;
