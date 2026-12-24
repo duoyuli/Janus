@@ -73,8 +73,7 @@ fn forget_checks_in(conn: &rusqlite::Connection, source: Option<&str>) -> rusqli
 pub struct Item {
     pub id: String,
     pub source: String,
-    /// What names it within its source: a file's path, a record file's path, a notification's id
-    /// (`Evidence::record`).
+    /// What names it within its source: a file's path, a record file's path, a notification's id.
     pub key: String,
     pub title: String,
     /// Its words as the source gave them: a file's beginning, what was said, the part of an

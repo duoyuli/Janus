@@ -34,7 +34,7 @@
 
 GitHub、Notion 和用户自己加的是远程 MCP 服务器，Gmail 走 IMAP（[`Connector`](../../backend/crates/janus-steward/src/connectors/mod.rs)）。用户自己加的默认只在回答时查，选了「也收」才收集。
 
-- **只有只读的工具能用。** 连接时服务器没标 `readOnlyHint` 的不能打开；收集和回答时每次调用都再核对，不看提示词怎么说（[`ToolInfo`](../../backend/crates/janus-steward/src/connectors/mod.rs)）。Gmail 的两个工具是 Janus 自己写的，用只读的方式打开邮箱，不改已读标记（[`mail.rs`](../../backend/crates/janus-steward/src/connectors/mail.rs)）。
+- **只有只读的工具能用。** 连接时服务器没标 `readOnlyHint` 的不能打开；收集和回答时由代码核对工具在不在允许的名单里，不看提示词怎么说（[`ToolInfo`](../../backend/crates/janus-steward/src/connectors/mod.rs)）。Gmail 的两个工具是 Janus 自己写的，用只读的方式打开邮箱，不改已读标记（[`mail.rs`](../../backend/crates/janus-steward/src/connectors/mail.rs)）。
 - **地址要 HTTPS**，只有本机回环地址能用 HTTP（[`check_server_url`](../../backend/crates/janus-steward/src/connectors/mod.rs)）。
 - **凭据只在登录文件里**：`data/secrets/steward/sources/<id>.json`，不进数据库、日志和接口的返回值；OAuth 的访问令牌由 rmcp 保存和刷新（[`oauth.rs`](../../backend/crates/janus-steward/src/connectors/oauth.rs)）。
 - **OAuth 的回调只在本机监听上**，`state` 由 Janus 给出，10 分钟内有效，只能用一次。
@@ -47,7 +47,7 @@ GitHub、Notion 和用户自己加的是远程 MCP 服务器，Gmail 走 IMAP（
 同一分钟到期的账号一起交给一个 Agent（[`collect.rs`](../../backend/crates/janus-steward/src/connectors/collect.rs)）。用户用一段话写「想收什么」，查什么、收哪些由它对照着判断。
 
 - 它只有三个工具：调用账号的只读工具、收下一条、跳过一条。碰不到 Wiki、跟进和项目。
-- **不能编造条目。** 收下时给的编号或链接，要原样出现在这一轮工具返回的内容里；正文由 Janus 从返回里取，Agent 只写摘要。
+- **不能编造条目。** 收下时给的编号或链接，要原样出现在这一轮工具返回的内容里；正文由 Janus 从返回里取。标题、摘要和时间是 Agent 写的。
 - **跳过的要写原因**，在卡片上留 7 天，用户点「以后收这类」就补进「想收什么」。
 - 连接时的预览真的跑一遍，会调用模型，什么都不存。
 - 间隔从上一次收集算，记在操作记录里，重启不会全部重收；错过和没收成的只[补一次](20261222-on_its_own.md#made_up_once)。

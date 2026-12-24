@@ -3,9 +3,9 @@ import JanusDesign
 import JanusState
 import SwiftUI
 
-// The wiki's Git repository: whether the wiki syncs to one, and how it goes. Every word, tone and choice is the server's
-// (`wiki.remote`, the lines of `POST /api/steward/wiki/remote`); these lay them out and send what
-// the person does.
+// The wiki's Git repository: whether the wiki syncs to one, and how it goes. Every word, tone and
+// choice is the server's (`wiki.remote`, the lines of `POST /api/steward/wiki/remote`); these lay
+// them out and send what the person does.
 
 /// In the steward's settings: not connected, what it is for and a way to connect (an address, tested
 /// line by line before it is kept; the form is the store's, `stewardWikiRemote`); connected, how
