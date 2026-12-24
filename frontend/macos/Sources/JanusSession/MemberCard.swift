@@ -30,7 +30,8 @@ struct MemberCard: View {
     }
 }
 
-/// Rest the pointer on it a moment and the member's card shows; leave and it goes.
+/// Rest the pointer on it a moment and the member's card shows; leave and it goes. Not the
+/// system's tooltip: that takes a second or two of rest on a small spot, and few would find it.
 struct MemberHover: ViewModifier {
     let who: RecordModel.Who
     var now: String?

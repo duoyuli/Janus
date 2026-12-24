@@ -154,7 +154,8 @@ private struct StewardPanel: View {
 
 /// Before the steward can work: what it is for, then the two things it needs, a model of the
 /// person's own and their consent to read, which says what goes where. The model itself is filled in
-/// where it is changed later, Settings › 管家.
+/// where it is changed later, Settings › 管家. The consent is to what these lines say: a change to
+/// what the steward reads, sends, keeps or deletes changes them too.
 private struct StewardStart: View {
     let store: AppStore
     let steward: StewardStore

@@ -226,7 +226,8 @@ extension View {
     /// Text the person can select, once the pointer has come over it. Selectable text lays out
     /// about three times slower than plain text (a long reply: 37 ms against 12), and a run page
     /// is mostly text: drawn plain, it opens in a fraction of the time, and the first time the
-    /// pointer reaches it, it turns selectable for good.
+    /// pointer reaches it, it turns selectable for good. Turning replaces the view it is on, so it
+    /// goes on text that keeps no state of its own: anything open or typed inside would be lost.
     package func selectable() -> some View { modifier(Selectable()) }
 }
 

@@ -40,13 +40,13 @@
 | 菜单 | 从几个动作里选一个。同一样东西的右键菜单和「更多操作」只写一处，项和顺序相同 |
 | 确认框 | 回不来的操作、放弃没保存的修改、有两种做法要选 |
 
-- 表单 sheet 都是 [`AppSheet`](../../frontend/macos/Sources/JanusState/Sheets.swift) 的一种，只由 `SheetRouter` 弹出。从一个打开另一个时直接换掉它。关上走 `AppStore.closeSheet`，草稿在那里存下。
+- 表单 sheet 都是 [`AppSheet`](../../frontend/macos/Sources/JanusState/Sheets.swift) 的一种，用 `AppStore.show` 打开，只由 `SheetRouter` 弹出；例外只有首次启动的系统权限检查，它开着时别的先排队。从一个打开另一个时直接换掉它。用户关上时走 `AppStore.closeSheet`，要留下或放弃的东西在那里处理。
 - 按不了的按钮禁用并说明原因，不在点击后才提示。保存中的标记在点下时就立起来，不等到任务里，否则连点会发两次（`AsyncButton`、`Binding.run`）。
 
 <a id="navigation"></a>
 ## 跳转
 
-- 去一个页面只经 [`AppStore.open`](../../frontend/macos/Sources/JanusState/AppStore+Navigation.swift)，每次记成一步，返回和前进才对得上。设置开着时先关上设置。
+- 去一个页面只经 [`AppStore.open`](../../frontend/macos/Sources/JanusState/AppStore+Navigation.swift)，每次记成一步，返回和前进才对得上；它会先关上设置。打开设置的某一栏用 `AppStore.openSettings`，不算一步。
 - 换右侧面板、展开折叠、开 popover 不算一步。面板用 Esc 关：先退出回放，再退出铺满，最后关面板。
 - 删除了的东西从返回记录里去掉（`AppStore.leave`）。
 
@@ -56,7 +56,7 @@
 - 窗口里的命令在菜单栏都有对应项，不适用时禁用，不隐藏（[`JanusCommands`](../../frontend/macos/Sources/JanusShell/Commands.swift)）。
 - 审批的快捷键（⌘↩ 选建议的回答，⌘⌫ 拒绝）只在审批停在输入框上方、输入框空着时有效，不抢输入框的键。单按 ↩ 不回答任何请求，Esc 不拒绝。
 - 关掉最后一个窗口不退出，只收起 Dock 图标，留菜单栏图标。
-- 通知（`Toast`）只说已经做完的事，从右上角出，不放在窗口底部挡住人正在操作的地方。
+- 窗口里的提示（`Toast`）一句话说操作的结果或现在不能做的原因，几秒后消失，从右上角出，不放在窗口底部挡住人正在操作的地方。
 - 没有内容的区域不显示。次要信息放进悬停、右侧面板或折叠里，一次点按能看到全部。
 - 只有图标的控件、隐藏了标签的输入框，都给 VoiceOver 留文字；状态不只靠颜色。
 - 动效只有 `Motion.quick` 一种，换页面不加动效；系统开了「减弱动态效果」时不动。
@@ -66,13 +66,13 @@
 
 - 颜色、字号、圆角只用 [`Theme.swift`](../../frontend/macos/Sources/JanusDesign/Theme.swift) 里的，深浅两种外观的值也只写在那里。
 - 界面是灰阶的，**颜色只属于人**：每位数字员工一种，由服务端给。例外只有「等你」的橙红、改动的增删，和标出主要操作的强调色。进行中、完成、失败靠文字和形状区分，不靠颜色。
-- 层次靠底色，不用阴影和描边；页面里不套卡片，一段内容是一个标题加几行。
+- 层次靠底色和细线，只有浮在页面上面的东西有阴影；页面里不套卡片，一段内容是一个标题加几行。
 - 一处只有一个 `.primary` 按钮。禁用的控件换颜色，不调成半透明：字和底一起变淡，两样都看不清。
 
 <a id="errors"></a>
 ## 出错
 
-错误都是一个 `Problem`：发生了什么、该做什么、去哪里做，由服务端写好。应用只排版，不解读原话，也不把错误原文当通知弹出来。
+错误都是一个 `Problem`：发生了什么、该做什么、去哪里做，由服务端写好。应用只排版，不解读原话，也不把错误原文放进提示里。
 
 - 一律经 [`AppStore.fail`](../../frontend/macos/Sources/JanusState/Problems.swift) 或 `ProblemNote`。做一件事失败出卡片，不自动消失，人要时间读；表单开着时显示在表单里，窗口上的卡片这时点不到。
 - 属于某个对象的失败挨着它显示。整页或一块读不出来，就在原处写问题和「重试」（[`LoadableView`](../../frontend/macos/Sources/JanusDesign/Async.swift)），不一直转圈，也不当成空的。
@@ -96,8 +96,8 @@
 <a id="constraints"></a>
 ## SwiftUI 约束
 
-- **窗口、sheet、popover 的最小尺寸由根给出**，不交给内容。SwiftUI 按零宽问最小尺寸，按内容定高的长文字会一字一行，把窗口撑得比屏幕还高。根只在 [`Layout.swift`](../../frontend/macos/Sources/JanusDesign/Layout.swift)、`SheetRouter` 和 `PopoverBody` 里做，`PageLayoutTests` 逐个量。
-- **和会话并排、高度会变的内容用 `Yielding` 包起来**，否则一个带长 diff 的审批会把标题和输入框挤出窗口。
+- **窗口、sheet、popover 的最小尺寸由根给出**，不交给内容。SwiftUI 按零宽问最小尺寸，按内容定高的长文字会一字一行，把窗口撑得比屏幕还高。根只在 `Layout.swift`、`SheetRouter` 和 `PopoverBody` 里做，`PageLayoutTests` 逐个量。
+- **会话上方和输入框上方高度会变的内容用 [`Yielding`](../../frontend/macos/Sources/JanusDesign/Layout.swift) 包起来**，放不下时在原地滚动。否则一个带长 diff 的审批会把标题和输入框挤出窗口。
 - **输入法正在组合时不写回文字、不发送**（`ComposerField`）。重绘用旧草稿覆盖候选字，就会吞字。
 - **持续的动画交给 Core Animation**（`PulseView`），不逐帧驱动 SwiftUI：每一帧都要走一遍整个窗口。
 - **画很多行的视图不读高频变化的状态**，每一行也不遍历整份事件。输入框是单独的视图，打字不重算对话。
