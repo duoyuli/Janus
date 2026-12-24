@@ -88,7 +88,6 @@ pub struct Profile {
     pub retrying: Option<fn(&Value) -> Option<Retrying>>,
     /// What a `session/prompt` response says of its turn's usage, for one that says it apart from ACP's
     /// `usage`: the data of a `session.usage` event.
-    // @project-doc docs/interfaces/20261213-usage.md#usage_accounting
     pub turn_usage: Option<fn(&Value) -> Option<Value>>,
     /// Whether all an agent said in a turn is its notice that the account has to be verified first, for
     /// one that ends such a turn as if it had answered.
@@ -362,7 +361,6 @@ pub struct Records {
     pub line: for<'a> fn(&'a Value) -> RecordLine<'a>,
     /// How its records add up to the tokens a session used; `None` when Janus takes the usage its
     /// runtime reports instead.
-    // @project-doc docs/interfaces/20261213-usage.md#usage_records
     pub usage: Option<fn() -> Box<dyn UsageRecords>>,
     /// Whether a session goes on under another agent of the kind once its record is in that one's
     /// config directory (`agent_records::carry`); tried with real accounts.

@@ -2,8 +2,7 @@
 //! prices, and what each model says of its thinking, for the steward's levels
 //! (`steward::sidecar::levels`). Janus downloads `https://models.dev/api.json` (data only: nothing
 //! in it is executed), keeps one price and one thinking listing per model in `cache/prices.json` in
-//! Janus home, checks every hour and downloads again once a day. Decision and trust boundary: `docs/decisions/20261115-model_prices.md`,
-//! `docs/operations/20261213-security_sources.md#model_prices`.
+//! Janus home, checks every hour and downloads again once a day.
 //!
 //! models.dev lists a model under its lab and under many hosts and resellers, at different prices.
 //! The lab that makes a model family lists its API price; a model its lab does not list takes the
@@ -28,6 +27,7 @@ const SYNC_AFTER_MS: i64 = 24 * 60 * 60 * 1000;
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// Model families and the models.dev provider of the lab that makes them: its listing is the API
 /// price. Hosts list other labs' models too (NVIDIA lists DeepSeek for free), so the family decides.
+// @project-doc docs/interfaces/20261213-usage.md#prices
 const LABS: [(&str, &str); 23] = [
     ("claude", "anthropic"),
     ("gpt", "openai"),

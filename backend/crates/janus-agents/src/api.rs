@@ -228,7 +228,6 @@ async fn usage(State(agents): State<Arc<Agents>>, Params(q): Params<PeriodQuery>
 
 /// Download the models.dev list now instead of waiting for the daily sync: where it came from,
 /// when, and how many models it priced.
-// @project-doc docs/interfaces/20261213-usage.md#prices
 async fn sync_prices(State(agents): State<Arc<Agents>>) -> ApiResult {
     let table = agents.sync_prices(true).await?;
     reply(json!({ "source": prices::SOURCE, "fetchedAt": table.fetched_at, "count": table.models.len() }))

@@ -1,6 +1,5 @@
 //! The run's usage ledger: a read-only summary derived from the event log, for the run, the lead
-//! and collaborator subtotals, each subtask, member, attempt and session. The rules are in
-//! `docs/interfaces/20261213-usage.md#usage_accounting`. Only the server computes it: the app reads
+//! and collaborator subtotals, each subtask, member, attempt and session. Only the server computes it: the app reads
 //! it from `/api/runs/{id}/usage` and only words it (`frontend/macos/Sources/JanusWire/UsageLedger.swift`).
 //!
 //! - **Tokens** come from the agent's own records of the session when Janus found them
@@ -691,6 +690,7 @@ pub const SESSION_KINDS: [EventKind; 5] = [
 ];
 
 /// The ledger of a slice of the event log. The same events always give the same numbers.
+// @project-doc docs/interfaces/20261213-usage.md#usage_accounting
 pub fn ledger(events: &[Event]) -> Ledger {
     Running::of(events).scan.finish()
 }

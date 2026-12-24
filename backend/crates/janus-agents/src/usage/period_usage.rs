@@ -5,7 +5,6 @@
 //! each with its models. Read-only, computed from the event log on request; nothing is stored.
 //! It reads of each run only the events sessions are made of (`usage::SESSION_KINDS`), not the
 //! conversations around them.
-//! See `docs/interfaces/20261213-usage.md#period_usage`.
 
 use crate::usage::prices::{Estimate, Table};
 use crate::usage::store::UsageDb;

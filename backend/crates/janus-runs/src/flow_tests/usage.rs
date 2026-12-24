@@ -1,5 +1,4 @@
-//! Flow tests of the usage ledger over real runs against the scripted agent
-//! (docs/interfaces/20261213-usage.md#usage_accounting).
+//! Flow tests of the usage ledger over real runs against the scripted agent.
 
 use super::*;
 

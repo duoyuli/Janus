@@ -155,7 +155,6 @@ struct Until {
 /// without), from `backend/crates/janus-agents/src/usage/mod.rs`: the app reads it for the live
 /// run and for each replayed position. A run always has its `run.created` event, so no events
 /// means no such run.
-// @project-doc docs/interfaces/20261213-usage.md#run_usage
 async fn usage(
     State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,

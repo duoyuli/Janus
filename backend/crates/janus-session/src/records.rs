@@ -18,7 +18,6 @@ pub(crate) struct RecordsTurn<'a, H: Holder + ?Sized> {
 impl Sessions {
     /// The records of session `sid` for the turn about to start, in the member's agent configuration
     /// directory.
-    // @project-doc docs/interfaces/20261213-usage.md#usage_records
     pub(crate) fn records_turn<'a, H: Holder + ?Sized>(
         &'a self,
         h: &'a H,

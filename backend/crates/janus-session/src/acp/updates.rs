@@ -201,9 +201,7 @@ pub fn commands(u: &Value) -> Option<Shown> {
 /// so the usage ledger adds the turns of a session up. `_meta.quota.model_usage`, which both
 /// runtimes send in the same shape, also counts subagents and compaction that `usage` leaves out;
 /// its rows are kept per model as `models` and the ledger prefers them. Grok says it in a place and
-/// shape of its own (`Profile::turn_usage`)
-/// (docs/interfaces/20261213-usage.md#usage_accounting).
-// @project-doc docs/interfaces/20261213-usage.md#usage_accounting
+/// shape of its own (`Profile::turn_usage`).
 pub(crate) fn prompt_usage(kind: AgentKind, res: &Value) -> Option<Shown> {
     if let Some(read) = kind.profile().turn_usage {
         return Some((EventKind::SessionUsage, String::new(), read(res)?));
