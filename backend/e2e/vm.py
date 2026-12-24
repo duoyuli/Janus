@@ -247,9 +247,7 @@ def guard(cpus, memory):
     try:
         sweep(NAME)
         tart_do("clone", base_name(), NAME)
-        # 1920x1200 at twice the pixels, in pixels: given in points it takes the density of this Mac's
-        # screen, and none once that sleeps, which draws everything at half the size.
-        tart_do("set", NAME, "--cpu", str(cpus), "--memory", str(memory * 1024), "--display", "3840x2400px@226")
+        tart_do("set", NAME, "--cpu", str(cpus), "--memory", str(memory * 1024), "--display", "1920x1200")
         with tempfile.NamedTemporaryFile(prefix="janus-e2e-tart-") as log:
             # `caffeinate -i`: the Mac does not fall asleep under the tests while nobody is at it.
             # Its display may, and its screen may lock.
