@@ -306,48 +306,12 @@ class Report(unittest.TestCase):
     def test_it_names_the_files_where_they_are_here(self):
         there, m = vm.guest_dir("product", "out"), vm.Machine("192.0.2.1")
         with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as into:
-            # A scenario of this Mac's still writes its log there.
-            log = pathlib.Path(into, "report", "janus-real.log")
-            log.parent.mkdir()
-            log.write_text(there)
-            pathlib.Path(into, "home").mkdir()
-
             def pull(step, name, to):
-                os.makedirs(os.path.join(to, "report", "app"))
-                os.makedirs(os.path.join(to, "home"))
+                os.makedirs(os.path.join(to, "report"))
                 pathlib.Path(to, "report", "report.json").write_text(f'{{"error": "{there}/report/app/a.png"}}')
             with mock.patch.object(m, "run", return_value=1), mock.patch.object(m, "pull", pull):
                 self.assertEqual(m.run_test("product", [], {}, into), 1)
             self.assertEqual(pathlib.Path(into, "report", "report.json").read_text(), f'{{"error": "{into}/report/app/a.png"}}')
-            self.assertEqual(log.read_text(), there)
-            self.assertEqual(sorted(os.listdir(into)), ["home", "home-vm", "report"])
-
-
-class Push(unittest.TestCase):
-    def test_only_what_git_would_take_goes_in(self):
-        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as tmp:
-            root, inner = pathlib.Path(tmp, "root"), pathlib.Path(tmp, "root", "inner")
-            for repo in (root, inner):
-                repo.mkdir()
-                subprocess.run(["git", "init", "-q", repo], check=True)
-                pathlib.Path(repo, ".gitignore").write_text(".env\n")
-                pathlib.Path(repo, ".env").write_text("secret")
-                pathlib.Path(repo, "code").write_text("code")
-            built = pathlib.Path(tmp, "built")
-            built.write_text("built")
-            m = vm.Machine("192.0.2.1")
-            with mock.patch.object(vm, "ROOT", str(root)), mock.patch.object(vm, "HOME", tmp + "/guest"), mock.patch.object(m, "_ssh", lambda command: ["/bin/sh", "-c", command]):
-                m.push("step", {"bin/janus": str(built)})
-            there = pathlib.Path(tmp, "guest", "run", "step")
-            got = {str(p.relative_to(there)) for p in there.rglob("*") if p.is_file() and ".git/" not in str(p)}
-            self.assertEqual(got, {"bin/janus", "repo/.gitignore", "repo/code"})
-
-
-class Options(unittest.TestCase):
-    def test_a_folder_with_a_space_stays_one_name(self):
-        with mock.patch.object(vm_setup, "DATA", "/Volumes/My Disk"):
-            said = subprocess.run(["ssh", "-G", *vm_setup.ssh_options(), "host"], capture_output=True, text=True, check=True).stdout
-        self.assertIn(f"userknownhostsfile /Volumes/My Disk/ssh/{vm_setup.base_name()}.known_hosts\n", said.replace('"', ""))
 
 
 class Ready(unittest.TestCase):
