@@ -244,7 +244,7 @@ Janus 不收费，模型的费用走你自己的 Agent 账号或 API。交给团
 
 ### Janus 自己怎样保证质量？
 
-编码 Agent 按 [AGENTS.md](AGENTS.md) 写代码，合并前逐条核对。里面的规则来自真实出过的问题，比如任务删掉过仓库里的文件。截至 2026 年 12 月 22 日，[LESSONS.md](LESSONS.md) 记着 70 多条这样的教训，[决策记录](docs/decisions/index.md)有 150 多份。大的改动和发布之前运行 `just e2e`，在真实构建的应用上走一遍用户会做的事，核对页面上的内容。
+编码 Agent 按 [AGENTS.md](AGENTS.md) 写代码，合并前逐条核对。里面的规则来自真实出过的问题，比如任务删掉过仓库里的文件。截至 2026 年 12 月 22 日，[LESSONS.md](LESSONS.md) 记着 70 多条这样的教训，大的取舍写在[决策记录](docs/decisions/index.md)里。大的改动和发布之前运行 `just e2e`，在真实构建的应用上走一遍用户会做的事，核对页面上的内容。
 
 ### 为什么叫 Janus？
 

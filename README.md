@@ -244,7 +244,7 @@ An error tells you what happened and what to do next. If it wasn't your doing, c
 
 ### How does Janus keep its own quality up?
 
-Coding agents write the code following [AGENTS.md](AGENTS.md) and go through its checks one by one before merging. Its rules come from things that really went wrong, such as a task deleting files in the repository. As of December 22, 2026, [LESSONS.md](LESSONS.md) holds more than 70 of these lessons, and there are more than 150 [decision records](docs/decisions/index.md). Large changes and releases go through `just e2e`, which does what a user would do in a real build of the app and checks what the pages say.
+Coding agents write the code following [AGENTS.md](AGENTS.md) and go through its checks one by one before merging. Its rules come from things that really went wrong, such as a task deleting files in the repository. As of December 22, 2026, [LESSONS.md](LESSONS.md) holds more than 70 of these lessons, and the major trade-offs are written down in the [decision records](docs/decisions/index.md). Large changes and releases go through `just e2e`, which does what a user would do in a real build of the app and checks what the pages say.
 
 ### Why the name?
 
