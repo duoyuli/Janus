@@ -611,7 +611,6 @@ impl Runs {
         let (how, memory) = (goal_collaboration(run, &self.run_merge_target(run)?), self.memory_note(run));
         let collaboration = format!("{how}{told}{memory}{notes}");
         // 「关于你」 after the collaboration text and the shared context in it.
-        // @project-doc docs/domains/20261206-steward_wiki.md#about_you
         let about = self.sessions.about_you(self.sessions.run_project(&run.hub.id).as_deref(), run.hub.lang);
         let system = system_layer(&[&collaboration, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let goes_back = from_chat.as_ref().map_or(resumed, |chat| chat.loads(&lead, &run.hub.workdir, &events));

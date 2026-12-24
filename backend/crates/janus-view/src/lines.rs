@@ -782,7 +782,6 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         l.pick("系统提示", "System Prompt")
     };
     // 「关于你」: what it was made of, from the record.
-    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     if PromptChannel::of(d) == Some(PromptChannel::AboutYou) {
         let (n, left) = (d["items"].as_u64().unwrap_or(0), d["leftOut"].as_u64().unwrap_or(0));
         let mut hint = tr!(

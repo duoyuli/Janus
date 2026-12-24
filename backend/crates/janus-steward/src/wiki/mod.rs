@@ -345,7 +345,6 @@ impl Steward {
 
     /// Commit, as the person's, the pages changed outside Janus that have been left alone a while
     /// (they finished writing). Called every minute.
-    // @project-doc docs/domains/20261206-steward_wiki.md#wiki
     pub fn sync_wiki(&self) -> Result<usize> {
         let store = self.wiki();
         if !store.exists() {

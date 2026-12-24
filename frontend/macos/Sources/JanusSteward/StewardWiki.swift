@@ -5,7 +5,7 @@ import JanusState
 import SwiftUI
 
 // Wiki: the personal wiki the steward keeps from what its sources bring in, Markdown pages in a
-// folder for each kind that the person can also edit in Obsidian (docs/domains/20261206-steward_wiki.md).
+// folder for each kind that the person can also edit in Obsidian.
 // Every word, state and line is the server's (`wiki`, `GET /api/steward/wiki/page`); these only
 // lay it out and send what the person does.
 

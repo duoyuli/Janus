@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 wire_enum! {
     /// Who wrote a change, as the commit's author email says.
-    // @project-doc docs/domains/20261206-steward_wiki.md#wiki_history
+    // @project-doc docs/domains/20261206-steward_wiki.md#wiki
     pub enum Author {
         Steward = "steward@janus.local",
         Person = "person@janus.local",

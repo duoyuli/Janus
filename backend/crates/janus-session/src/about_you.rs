@@ -11,7 +11,6 @@ impl Sessions {
     /// 「关于你」 for a session starting now, in `l`, for the work of `project` (none for a chat):
     /// none when the person turned it off for every session (设置 › 管家 › 隐私) or for this project,
     /// or when their wiki page has nothing for it.
-    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     pub fn about_you(&self, project: Option<&str>, l: Lang) -> Option<AboutYou> {
         if let Some(project) = project
             && self.k.db.get::<Project>(project).ok().flatten().is_some_and(|t| !t.about_you)

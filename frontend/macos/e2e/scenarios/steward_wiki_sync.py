@@ -1,5 +1,4 @@
-"""The steward's wiki kept in sync with the person's own Git repository
-(docs/domains/20261206-steward_wiki.md#remote): an address tested line by line before it is kept,
+"""The steward's wiki kept in sync with the person's own Git repository: an address tested line by line before it is kept,
 the wiki pushed with its history, a change from another device brought in as the person's, the
 same line changed on both sides merged by the steward, and the repository left as it is on
 disconnecting. The repository is a bare one in the scenario's folder (`JANUS_LOCAL_REMOTES`)

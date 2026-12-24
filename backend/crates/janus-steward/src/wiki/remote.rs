@@ -383,7 +383,6 @@ impl Steward {
     /// wrote elsewhere, fetch when due, bring in what came, push what this Mac has. What goes
     /// wrong is kept for the page to say, and tried again next time. The app hears of every change
     /// the page shows, the times it pushed and fetched too (`stamp`).
-    // @project-doc docs/domains/20261206-steward_wiki.md#remote
     pub async fn wiki_sync(self: &Arc<Self>, now: bool) -> Result<()> {
         let _one = self.state.wiki_sync.one.lock().await;
         let settings = self.steward_settings()?;

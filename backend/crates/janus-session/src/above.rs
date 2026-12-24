@@ -10,7 +10,6 @@ use janus_model::session::message::LastSaid;
 
 /// 「关于你」 as the person's wiki has it now, which a session starts with: the steward's wiki
 /// answers it; `Sessions::about_you` asks.
-// @project-doc docs/domains/20261206-steward_wiki.md#about_you
 pub trait AboutYouSource: Send + Sync {
     /// The section in `l`; `None` when the person turned it off for every session (设置 › 管家 ›
     /// 隐私) or their page has nothing for it.

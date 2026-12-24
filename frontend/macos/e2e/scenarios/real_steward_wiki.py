@@ -4,8 +4,7 @@ real sidecar and the model the person set for their steward in the Janus home `-
 (~/.janus). A private chat of one day, a text and a mail sent to the person get a page; a person
 only mentioned in a group, one talking every day in a group, verification texts, a service
 account, a mass mailing and CI notices do not, though most came on several days; and what was
-set aside takes fewer lines of log.md than there are of them
-(docs/domains/20261206-steward_wiki.md#wiki_organize). The model's answers differ from run to
+set aside takes fewer lines of log.md than there are of them. The model's answers differ from run to
 run; the case is the one a change of the look's rule is checked against."""
 
 import copy

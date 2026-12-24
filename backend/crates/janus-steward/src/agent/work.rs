@@ -672,7 +672,6 @@ impl Steward {
     /// the time the person picked (`Settings::revisit_at`, 03:00 unless changed), when the wiki
     /// changed between the last revisit (a day back before the first) and that night. Missed, failed
     /// or cut off, it is made up for once when Janus is opened (`janus_kernel::when`).
-    // @project-doc docs/domains/20261206-steward_wiki.md#wiki_organize
     pub(crate) fn revisit_due(&self, s: &crate::Settings) -> Result<Option<(Try, i64)>> {
         let (midnight, minute) = self.k.clock().today();
         self.revisit_due_for(revisit_slot(midnight, minute, s.revisit_at))

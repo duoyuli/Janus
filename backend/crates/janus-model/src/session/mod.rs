@@ -24,7 +24,6 @@ pub struct Live {
 /// 「关于你」 as one session starts with it: the section of its system layer (after Janus's
 /// collaboration text and the shared context, before what was said and the standing
 /// instructions), and what it was made of, for the record.
-// @project-doc docs/domains/20261206-steward_wiki.md#about_you
 #[derive(Clone, Debug, PartialEq)]
 pub struct AboutYou {
     /// The section, its heading saying whose it is and what comes first.

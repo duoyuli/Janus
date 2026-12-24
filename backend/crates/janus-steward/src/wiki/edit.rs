@@ -304,7 +304,6 @@ impl Steward {
     /// What the steward writes into `section`, one of those 「关于你」 holds, rests only on what the
     /// person said in their agent sessions (`SourceKind::Sessions`, which keeps only their words):
     /// the section goes to every chat and run.
-    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     fn only_said(&self, refs: &[Citation], section: &str, l: Lang) -> Result<()> {
         let sources = self.k.db.list::<crate::Source>()?;
         for c in refs {
@@ -413,7 +412,7 @@ impl Steward {
 
     /// The `edit_page` tool for `wake`: the change checked whole, then written as one commit;
     /// what it did, for the model.
-    // @project-doc docs/domains/20261206-steward_wiki.md#wiki_edit
+    // @project-doc docs/domains/20261206-steward_wiki.md#wiki
     pub(crate) fn edit_page(&self, args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let job = wake.job();

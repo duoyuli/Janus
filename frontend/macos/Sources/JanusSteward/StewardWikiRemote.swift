@@ -3,8 +3,7 @@ import JanusDesign
 import JanusState
 import SwiftUI
 
-// The wiki's Git repository: whether the wiki syncs to one, and how it goes
-// (docs/domains/20261206-steward_wiki.md#remote). Every word, tone and choice is the server's
+// The wiki's Git repository: whether the wiki syncs to one, and how it goes. Every word, tone and choice is the server's
 // (`wiki.remote`, the lines of `POST /api/steward/wiki/remote`); these lay them out and send what
 // the person does.
 

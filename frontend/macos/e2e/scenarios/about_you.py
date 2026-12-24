@@ -1,4 +1,4 @@
-"""「关于你」 (docs/domains/20261206-steward_wiki.md#about_you): the two sections of the person's wiki
+"""「关于你」: the two sections of the person's wiki
 page go into every chat's and team run's system layer, recorded on the session; Settings › 管家 ›
 隐私 turns it off for all, each project for what is done in it. On a server of its own, since it switches
 what every session gets."""
