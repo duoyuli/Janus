@@ -931,6 +931,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Antigravity 默认不请求批准（Skip permissions）：检查过的 Antigravity Agent 的会话选项补上这一项；没有选过权限的任务、对话和值班改用它，选过的（包括在会话里切换过的）不变",
         steps: &[Step::Custom(steps::agents::antigravity_skips_permissions_unless_chosen)],
     },
+    Migration {
+        version: 150,
+        name: "登录没成的 Agent 都写明原因：以前失败的登录没有记原因，去掉它，Agent 回到还没有登录；登录程序的输出不再留下，删掉以前的（Janus home 里的 logs/agents/<id>/login.log）",
+        steps: &[Step::Home(steps::agents::sign_ins_say_why_and_keep_no_log)],
+    },
 ];
 
 /// The data version this build reads and writes.

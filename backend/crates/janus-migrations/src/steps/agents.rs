@@ -3,7 +3,7 @@
 //! database (13), Pi's API key becoming a custom API (51), `connection` becoming `agent`
 //! everywhere (90), and its kind, command path and check, the runtimes' folders and the check's
 //! log taking the screens' words (92). Then the permission modes Janus adds to those an agent lists: Grok's
-//! (148) and Antigravity's (149).
+//! (148) and Antigravity's (149). Last, what sign-ins left before they said why one failed (150).
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -546,6 +546,24 @@ pub fn antigravity_skips_permissions_unless_chosen(tx: &rusqlite::Transaction) -
                 &format!("UPDATE {table} SET snapshot = ?1 WHERE id = ?2"),
                 rusqlite::params![snapshot.to_string(), id],
             )?;
+        }
+    }
+    Ok(changed)
+}
+
+/// Data version 150: a sign-in that failed says why. One of before does not: its Agent is back to not signed in,
+/// as if it had not been tried. What those programs printed is no longer kept, so their logs in Janus home,
+/// `logs/agents/<id>/login.log`, go. Without a home (the dry run) no file is touched.
+pub fn sign_ins_say_why_and_keep_no_log(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    let mut changed = super::super::edit_configs(tx, "agent", |_, a| {
+        let unsaid = a.get("login").is_some_and(|l| l["state"] == "failed" && l["error"].is_null());
+        unsaid && a.remove("login").is_some()
+    })?;
+    for agent in home.map(|h| dirs(&h.join("logs/agents"))).unwrap_or_default() {
+        let log = agent.join("login.log");
+        if log.is_file() {
+            std::fs::remove_file(&log).with_context(|| format!("没能删掉 {}", log.display()))?;
+            changed += 1;
         }
     }
     Ok(changed)

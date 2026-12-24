@@ -216,3 +216,4 @@
 | 147 | 新设置「在别的设备上看 Artifact」（设置种类 `other_devices`）：写入一行，`enabled` 是 `true`，见[别的设备](../operations/20261206-security_network.md#other_devices) |
 | 148 | Grok 的数字员工可以选权限（`grok_agents_offer_a_permission_mode`）：检查过的 Grok Agent 的会话选项补上 Ask、Auto-review、Always-approve 三种，当前是 Always-approve，和以前一样不请求批准；数字员工、任务和对话不改，见[会话控制项与权限模式](../domains/20261031-agents_and_employees.md#permission_modes) |
 | 149 | Antigravity 默认不请求批准（`antigravity_skips_permissions_unless_chosen`）：检查过的 Antigravity Agent 的会话选项在自己的模式旁边补上 `skip-permissions`；任务、对话和值班的成员快照里，没有选过权限的改成它。选过的不变：在会话里切换过权限、数字员工现在或当时选了模式、数字员工已经找不到，或同一个 Agent 的直接对话用过别的模式。选过、快照里却没有模式的，写成 Agent 当前的模式。见 [ADR：Antigravity 默认不请求批准](../decisions/20261223-antigravity_skips_permissions.md) |
+| 150 | 登录没成的都说明原因，登录程序的输出不再留下（`sign_ins_say_why_and_keep_no_log`）：以前失败的登录没有记原因，去掉它，Agent 回到还没有登录；删掉 Janus home 里的 `logs/agents/<id>/login.log`。见[账号登录](../domains/20261031-agents_and_employees.md#account_login) |

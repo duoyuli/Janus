@@ -327,3 +327,44 @@ fn agents_and_runtimes_take_the_screens_words() {
         assert_eq!(apply(&tx, step, &given(Some(&home))).unwrap(), 0, "a second run changes nothing");
     }
 }
+
+/// Version 150: a failed sign-in of before, which does not say why, is forgotten; one that does say, and
+/// every other, stays. The logs of the sign-in programs go, the checks' stay; a second run and one without
+/// a home change nothing.
+#[test]
+fn sign_ins_that_do_not_say_why_and_their_logs_go() {
+    let path = temp_path("sign-in-logs");
+    drop(open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    for (id, login) in [
+        ("old", json!({ "state": "failed", "at": 1 })),
+        ("said", json!({ "state": "failed", "at": 1, "error": "x" })),
+        ("done", json!({ "state": "done", "at": 1 })),
+    ] {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)",
+            params![id, json!({ "id": id, "kind": "codex", "login": login }).to_string()],
+        )
+        .unwrap();
+    }
+    let home = home_of(&path).to_path_buf();
+    let logs = home.join("logs/agents/old");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join("login.log"), "https://…").unwrap();
+    std::fs::write(logs.join("check.log"), "ok").unwrap();
+
+    let step = Step::Home(steps::agents::sign_ins_say_why_and_keep_no_log);
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 1);
+    assert!(logs.join("login.log").exists(), "a dry run touches no file");
+    tx.rollback().unwrap();
+    for changed in [2, 0] {
+        let tx = conn.transaction().unwrap();
+        assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), changed);
+        tx.commit().unwrap();
+    }
+    assert!(!logs.join("login.log").exists() && logs.join("check.log").exists());
+    assert!(config(&conn, "agent", "old").get("login").is_none());
+    assert_eq!(config(&conn, "agent", "said")["login"]["error"], "x");
+    assert_eq!(config(&conn, "agent", "done")["login"]["state"], "done");
+}
