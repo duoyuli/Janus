@@ -36,7 +36,6 @@ wire_enum! {
 wire_enum! {
     /// What a Solo is: a conversation with one digital employee (or an Agent itself), a project
     /// Loop's session, or a consolidation of a project's memory.
-    // @project-doc docs/domains/20261121-loops.md#loop_model
     pub enum SoloKind {
         /// One member, no goal: titled by the first message, in a directory of its own or the
         /// person's project.

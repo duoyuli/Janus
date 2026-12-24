@@ -98,7 +98,6 @@ impl Solos {
     /// Close Solo `id`'s open session when it is no longer as the person set it up
     /// (`KindHooks::outdated`): what comes next opens it again as it is now. One in a turn that does
     /// not end within `turn_ends` stays, and what changed waits for the next time.
-    // @project-doc docs/domains/20261121-loops.md#watcher_settings
     pub async fn close_outdated(&self, id: &str, kind: SoloKind, turn_ends: Duration) -> Result<()> {
         let Some(solo) = self.solo(id) else { return Ok(()) };
         if !self.kinds.of(kind).outdated(self, id)? {

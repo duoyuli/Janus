@@ -87,7 +87,6 @@ impl Library {
     /// is not as `was` any more (the person merged digital employees meanwhile, which puts someone
     /// else in it), or when whom it newly names has been taken away. `first` is what is to be done
     /// just before it is written.
-    // @project-doc docs/domains/20261121-loops.md#handing_over
     pub fn save_loop(&self, was: Option<&LoopDef>, def: &LoopDef, first: impl FnOnce() -> Result<()>) -> Result<()> {
         let _one_at_a_time = self.placing();
         if self.k.db.get::<LoopDef>(&def.id)?.as_ref() != was {

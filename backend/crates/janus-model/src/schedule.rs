@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 
 /// When a Loop wakes by itself, as stored with it. It is read in Janus's time zone
 /// (`Kernel::time_zone`), so changing that zone moves every Loop's clock with it.
-// @project-doc docs/domains/20261121-loops.md#schedule
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {
     pub cron: String,

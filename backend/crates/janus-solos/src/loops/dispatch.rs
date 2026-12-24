@@ -232,7 +232,6 @@ impl Solos {
     /// A run status changed: when it is the end (delivered, failed, cancelled) of a goal run a Loop
     /// dispatched, the Loop's session notes it (`loop.dispatch_ended`) and the Loop wakes to judge
     /// it. A run owns its goal until it ends, so this is when the Loop looks at its work.
-    // @project-doc docs/domains/20261121-loops.md#dispatch_ended
     pub fn dispatch_ended(&self, run_id: &str, status: RecordStatus) {
         if !matches!(status, RecordStatus::Delivered | RecordStatus::Failed | RecordStatus::Cancelled) {
             return;

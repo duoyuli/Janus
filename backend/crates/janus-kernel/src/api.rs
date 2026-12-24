@@ -26,7 +26,6 @@ async fn save_language(State(k): State<Arc<Kernel>>, Body(body): Body<Value>) ->
 }
 
 /// The time zone Janus keeps time in, and the zones to choose from.
-// @project-doc docs/domains/20261202-time_zone.md#rules
 async fn time_zone(State(k): State<Arc<Kernel>>, Wording(lang): Wording) -> ApiResult {
     reply(k.time_zone_view(lang)?)
 }

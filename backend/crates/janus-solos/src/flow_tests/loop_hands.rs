@@ -1,5 +1,5 @@
-//! Who watches a Loop and who gets what it finds (`LoopDef.by`, `LoopDef.to`,
-//! docs/domains/20261121-loops.md): anyone can watch, also someone who cannot lead; what it finds
+//! Who watches a Loop and who gets what it finds (`LoopDef.by`, `LoopDef.to`):
+//! anyone can watch, also someone who cannot lead; what it finds
 //! goes to nobody but the person, or to one person as a chat, one a key, whose reply wakes it; and
 //! what the Loop's page reads of its wakes.
 

@@ -25,7 +25,6 @@ impl Solos {
     /// Hand Loop `was` over to what it becomes (`def`) and save it so, between its wakes: refused
     /// while it is at work, and a wake that comes meanwhile waits until the Loop is saved, so it
     /// reads who watches now.
-    // @project-doc docs/domains/20261121-loops.md#handing_over
     pub(super) async fn hand_over(self: &Arc<Self>, was: &LoopDef, def: &LoopDef) -> Result<()> {
         let _held = self.hold_wakes(was)?;
         self.open_anew(was, def).await

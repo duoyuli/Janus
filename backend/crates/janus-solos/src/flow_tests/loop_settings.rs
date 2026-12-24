@@ -1,8 +1,7 @@
-//! A Loop follows how the one who watches it is set up (`Solos::follow_watcher`,
-//! docs/domains/20261121-loops.md#watcher_settings): what the person changes of how they work is in
-//! the next wake, in the same session when the Agent can switch it and in a new one otherwise; what
-//! changes only their looks is not, and the Agent that stands in for one out of quota stays. So it is
-//! with what they have from the library.
+//! A Loop follows how the one who watches it is set up (`Solos::follow_watcher`): what the person
+//! changes of how they work is in the next wake, in the same session when the Agent can switch it
+//! and in a new one otherwise; what changes only their looks is not, and the Agent that stands in
+//! for one out of quota stays. So it is with what they have from the library.
 
 use super::*;
 use crate::testkit::{cron, loop_input, new_loop, wake_prompts};

@@ -66,7 +66,6 @@ struct Asked {
 
 impl Solos {
     /// `handed` as a new chat with `one` in the Loop's project, the Loop's words its first message.
-    // @project-doc docs/domains/20261121-loops.md#dispatch_to_one
     pub(super) async fn open_dispatched_chat(
         &self,
         def: &LoopDef,
@@ -195,7 +194,6 @@ impl Solos {
     /// A chat's turn ended with `text`. When it answers the Loop that opened the chat, that is what
     /// came of the dispatch: the Loop hears it, once a message. A later turn the person has there is
     /// between them and the chat.
-    // @project-doc docs/domains/20261121-loops.md#dispatch_ended
     pub(super) fn chat_answered(&self, id: &str, text: &str) -> Result<()> {
         let Some((def, key, asked)) = self.asked_by_loop(id)? else { return Ok(()) };
         // One that broke off and answers after all is heard.

@@ -79,7 +79,6 @@ Once you dispatch:
 impl Solos {
     /// What Janus adds to a Loop's system layer: how a wake goes and the project's shared
     /// material. How each tool is used is in the tool's description.
-    // @project-doc docs/domains/20261121-loops.md#loop_session
     pub fn loop_collaboration(&self, run: &Solo) -> String {
         let Some(def) = self.loop_of(&run.hub.id) else { return String::new() };
         let project = janus_base::config::logged(self.library.find_project(&def.project), "reading a Loop's project")

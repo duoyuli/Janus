@@ -66,7 +66,7 @@ impl AppSetting for AppZone {
 impl Kernel {
     /// The zone Janus keeps time in: the chosen one, or the system's when none is chosen (or the
     /// chosen one is no longer known).
-    // @project-doc docs/domains/20261202-time_zone.md#rules
+    // @project-doc docs/domains/20261222-on_its_own.md#time_zone
     pub fn time_zone(&self) -> TimeZone {
         let chosen = self.db.app_setting_or_default::<AppZone>().zone;
         if chosen.is_empty() { None } else { TimeZone::get(&chosen).ok() }.unwrap_or_else(TimeZone::system)

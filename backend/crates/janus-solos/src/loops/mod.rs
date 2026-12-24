@@ -283,7 +283,6 @@ impl Solos {
 
     /// A new Loop in project `project_id`. Its session, the one who watches', opens the first time it
     /// wakes; `wakeNow` wakes it at once, otherwise its schedule says when.
-    // @project-doc docs/domains/20261121-loops.md#loop_model
     pub async fn create_loop(self: &Arc<Self>, project_id: &str, input: LoopInput) -> Result<Value> {
         let project = self.library.project(project_id)?;
         let wake_now = input.wake_now;
@@ -838,7 +837,6 @@ impl Solos {
     /// or Janus stopped in the middle), when Janus was opened since and that one made up for nothing
     /// itself (`janus_kernel::when`). Not when it wakes anyway: it is awake or in line, or a time of
     /// its own went by. Nor when it was paused since.
-    // @project-doc docs/domains/20261121-loops.md#made_up
     fn make_up_wake(&self, def: &LoopDef) -> Result<()> {
         if def.state == LoopState::Paused {
             return Ok(());
