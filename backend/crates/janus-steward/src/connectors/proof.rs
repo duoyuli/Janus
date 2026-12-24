@@ -106,6 +106,11 @@ fn address_ends(after: &str) -> bool {
     if after.starts_with("...") {
         return false;
     }
+    // `<address|its text>`, a table's cell, a list of addresses: no space comes between.
+    let next_address = rest.starts_with("https://") || rest.starts_with("http://");
+    if after.starts_with('|') || after.starts_with([',', ';']) && next_address {
+        return true;
+    }
     if let Some(escaped) = rest.strip_prefix('\\') {
         // Inside JSON's string: a line's end or a quote, nothing else.
         return escaped.starts_with(['n', 'r', 't', '"']);
@@ -230,10 +235,31 @@ mod tests {
 
     #[test]
     fn an_address_ends_where_its_text_goes_on() {
-        for after in ["", " x", "。", "，见", ")", ").", ")以后", "**", "\"", "\\n", "\n", ">", "》"] {
+        for after in [
+            "",
+            " x",
+            "。",
+            "，见",
+            ")",
+            ").",
+            ")以后",
+            "**",
+            "\"",
+            "\\n",
+            "\n",
+            ">",
+            "》",
+            "|标题>",
+            "|Release thread>",
+            "|done|",
+            ",https://x.example/b",
+            ";http://x",
+        ] {
             assert!(address_ends(after), "{after}");
         }
-        for after in ["/x", "1", "?a=1", ".html", ",2", "以后", "…", "...", "%20", "\\u0026b", "-x", "#a", "&b=1"] {
+        for after in
+            ["/x", "1", "?a=1", ".html", ",2", ",x", ";a=1", "以后", "…", "...", "%20", "\\u0026b", "-x", "#a", "&b=1"]
+        {
             assert!(!address_ends(after), "{after}");
         }
     }
