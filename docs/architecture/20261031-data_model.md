@@ -45,6 +45,6 @@ Janus 存哪几类数据、谁说了算，以及改了存储的数据怎样升�
 - **搬文件用 [`Relocation`](../../backend/crates/janus-migrations/src/relocate/mod.rs)**：它把数据库和 Agent 自己写下的旧路径一起改掉，否则接着旧会话时，Agent 记得的路径都不存在。
 - 默认值变了、但要让没设过的老用户保持原样时，用 `Existing`，新库不执行。
 
-漏写迁移多半由测试拦下：表和设置的结构（按 [`SHAPES`](../../backend/crates/janus-store/src/shape.rs) 登记）记在 [`data_shape.json`](../../backend/testdata/data_shape.json)，它变了而数据版本没变，测试就失败。**快照不在里面**：成员只在升级旧数据的测试里核对（[`problems`](../../backend/src/app/data_shape.rs)），快照的其他字段没有测试看着，改了要自己记得加迁移。加完迁移运行 `just data-shape` 重写它和新库的建表语句；`janus migrate --dry-run` 在副本上预览升级会改什么。
+漏写迁移多半由测试拦下：表和设置的结构（按 [`SHAPES`](../../backend/crates/janus-store/src/shape.rs) 登记）记在 [`data_shape.json`](../../backend/testdata/data_shape.json)，它变了而数据版本没变，测试就失败。**快照不在里面**：成员只在升级旧数据的测试里核对（[`problems`](../../backend/src/app/data_shape.rs)），快照的其他字段漏了迁移，没有测试会提醒，要自己记得加。加完迁移运行 `just data-shape` 重写它和新库的建表语句；`janus migrate --dry-run` 在副本上预览升级会改什么。
 
 退回旧版本要先恢复 `backups/` 里升级前的那一份：旧的 Janus 不打开更新的数据。
