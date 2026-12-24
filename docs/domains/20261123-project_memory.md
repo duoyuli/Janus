@@ -22,7 +22,7 @@ Agent 自带的记忆不用：它按工作目录分开存，而每个任务的�
 
 负责人、协作者、值班和项目里的对话都能用 `remember` 写或更新（[`Memories::remember`](../../backend/crates/janus-solos/src/memory/tools.rs)），写完立即生效，不等用户批准。该记什么、不记什么写在工具说明里。
 
-- **用户写过或改过的，谁都不能改写或删除**，整理也不行，代码里拦住。觉得不对时告诉用户，或者另记一条。
+- **用户写过或改过的，谁都不能改写或删除**，整理也不行，代码里拦住。觉得不对时告诉用户，或者另记一条；整理写进总结。
 - 只有整理的会话有 `forget`，其他会话删不了。
 - 像凭据的内容直接拒绝。
 - 主题相近的只提醒并进已有的那一条，不拦。
@@ -57,8 +57,8 @@ Agent 自带的记忆不用：它按工作目录分开存，而每个任务的�
 项目文件夹在 Git 仓库里、开着「从提交记录里学」时，整理还会拿到上次以来的提交。还没有记忆的项目，保存时就从提交记录开始第一次整理，不等交付（[`Solos::first_due`](../../backend/crates/janus-solos/src/memory/consolidation.rs)）。
 
 - **由 Janus 读，只读说明、日期和改了哪些文件**，不读代码、作者和邮箱。提交说明是别人写的，当外部内容处理：写下的记忆都带标记，不能写成「核对过」。
-- **从上次整理时检出的提交往后读**，不按提交时间（[`Start`](../../backend/crates/janus-solos/src/memory/commits.rs)）：从队友那拉来的提交时间可能更早，按时间读就漏了。历史被改写过才退回按时间。
-- **先去掉 Janus 的任务产生的提交，再取最近的若干次**，反过来外部的提交会被挤掉。认法有三种：合并时记下的范围、说明里写的任务 id、和前者改动相同的副本（[`Solos::janus_commits`](../../backend/crates/janus-solos/src/memory/consolidation.rs)）。解决过冲突再 rebase 的认不出。
+- **从上次整理时检出的提交往后读**，不按提交时间（[`Start`](../../backend/crates/janus-solos/src/memory/commits.rs)）：从队友那拉来的提交时间可能更早，按时间读就漏了。那个提交已经不在当前历史里（rebase、换了分支）时只能退回按时间，这时会漏。90 天以前的一律不读。
+- **先去掉这台电脑上的 Janus 任务产生的提交，再取最近的若干次**，反过来外部的提交会被挤掉。认法有三种：合并时记下的范围、说明里写的任务 id、和前者改动相同的副本（[`Solos::janus_commits`](../../backend/crates/janus-solos/src/memory/consolidation.rs)）。解决过冲突再 rebase 的认不出。
 - 第一次整理时最近 90 天没有提交的老仓库，改读最近的，不限时间。
 
 <a id="consolidation_follow_up"></a>
