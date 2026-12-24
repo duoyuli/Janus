@@ -48,7 +48,7 @@ impl Pages {
 
     /// Run `id`'s view written in `lang`, up to and including seq `until` (all of it without),
     /// laid out as `layout` asks. `None` when there is no such run.
-    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
+    // @project-doc docs/interfaces/20261031-http_api.md#views
     pub fn record_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RecordView>> {
         let Some(row) = self.k.db.record(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.snapshot, self.k.time_zone());
@@ -110,7 +110,6 @@ impl Pages {
     /// (`suggest::suggestions`): the commands its session offered, or, before it offered any, the
     /// newest its Agent offered in any run; and the working directory's files. `None` for a run or a
     /// conversation that is not there.
-    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
     pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
         let Some(row) = self.k.db.record(id)? else { return Ok(None) };
         let live = self.records.live(id);
@@ -133,7 +132,6 @@ impl Pages {
     /// What reaches conversation `key` of run `id` from the resource library, for `/janus:mcp` and
     /// `/janus:skills`: what its session's opening recorded it was given, its own calls and reads,
     /// and each item as the library has it now. `None` for a run or a conversation that is not there.
-    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_resources
     pub fn session_resources(&self, id: &str, key: &str, lang: Lang) -> Result<Option<resources::Resources>> {
         let Some(Some((whose, agent_mcp))) = self.views.with_fold(id, None, |f| f.whose(key))? else { return Ok(None) };
         use EventKind::{AttemptStarted, McpRouted, MemberStatus, SkillUsed};

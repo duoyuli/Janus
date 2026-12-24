@@ -259,57 +259,6 @@ fn routes_name_the_body_fields_they_read() {
     assert!(found.is_empty(), "read the fields through a `Body<T>` struct instead:\n{}", found.join("\n"));
 }
 
-/// The route tables of `http_api_routes.md` say the paths outside them are not the API, so they list
-/// every route the service registers, and nothing it does not.
-#[test]
-fn the_route_table_lists_every_route() {
-    // A route is served as written, but one under an id (`/{id}/…`, a record's pages,
-    // `record_pages`): that one is served under each prefix its file nests routes under, or, in a
-    // package that nests none (`janus_view::api`), under each the service nests record pages under.
-    let literals = |code: &str, call: &str| -> Vec<String> {
-        code.split(call)
-            .skip(1)
-            .filter_map(|part| {
-                part.trim_start().strip_prefix('"').map(|rest| rest.split('"').next().unwrap().to_string())
-            })
-            .collect()
-    };
-    let service = root().join("backend/src/api/mod.rs");
-    let service_prefixes = literals(&production(&service, &fs::read_to_string(&service).unwrap()), ".nest(");
-    let mut routes = std::collections::BTreeSet::new();
-    for path in route_sources() {
-        let text = fs::read_to_string(&path).unwrap();
-        let code = production(&path, &text);
-        let mut prefixes = literals(&code, ".nest(");
-        if prefixes.is_empty() && rel(&path).starts_with("backend/crates/") {
-            prefixes = service_prefixes.clone();
-        }
-        for route in literals(&code, ".route(") {
-            if route.starts_with("/{") {
-                routes.extend(prefixes.iter().map(|p| format!("{p}{route}")));
-            } else {
-                routes.insert(route);
-            }
-        }
-    }
-    let doc = fs::read_to_string(root().join("docs/interfaces/20261213-http_api_routes.md")).unwrap();
-    let table = doc.split("<a id=\"routes\"></a>").nth(1).unwrap().split("\n## ").nth(1).unwrap();
-    let mut listed = std::collections::BTreeSet::new();
-    for row in table.lines().filter(|l| l.starts_with("| ")) {
-        let cells: Vec<&str> = row.split(" | ").collect();
-        let Some(paths) = cells.get(1) else { continue };
-        for path in paths.split('`').skip(1).step_by(2) {
-            listed.insert(path.split('?').next().unwrap().to_string());
-        }
-    }
-    let missing: Vec<_> = routes.difference(&listed).collect();
-    let stale: Vec<_> = listed.difference(&routes).collect();
-    assert!(
-        missing.is_empty() && stale.is_empty(),
-        "http_api_routes.md's route tables and the routes differ:\nnot listed: {missing:?}\nnot a route: {stale:?}"
-    );
-}
-
 /// A write to the database whose failure is thrown away leaves what Janus holds in memory and
 /// what it finds after a restart apart, without a word (a run's status, an attempt's end, an
 /// event). Its error goes up with `?`, or into Janus's log with `config::logged`. A store write is

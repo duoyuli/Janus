@@ -1,9 +1,8 @@
-//! The agents' HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the runtimes and
-//! what installing them printed, what of the home folder agents see, an agent's environment and the
-//! editor's help with it, copying this Mac's configuration, and usage across every run with the
-//! prices its estimate uses, and saving an agent. Checking and signing one in are the session
-//! layer's (`janus_session::api`); deleting one asks whether a run holds it, so the service serves
-//! that.
+//! The agents' HTTP routes: the runtimes and what installing them printed, what of the home folder
+//! agents see, an agent's environment and the editor's help with it, copying this Mac's
+//! configuration, and usage across every run with the prices its estimate uses, and saving an
+//! agent. Checking and signing one in are the session layer's (`janus_session::api`); deleting one
+//! asks whether a run holds it, so the service serves that.
 
 use crate::Agents;
 use crate::kinds::AgentKind;
@@ -29,7 +28,6 @@ impl HasKernel for Agents {
 }
 
 /// The agents' routes, over the service object; the service merges them with the others.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Agents>> {
     Router::new()
         .route("/api/setup/agents", post(save_agent))
@@ -271,7 +269,6 @@ struct LogsBody {
 
 /// The logs that go with a problem the person reports (`Agents::feedback_logs`): for the app,
 /// which opens GitHub's new-issue page with them for the person to read and submit.
-// @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
 async fn feedback_logs(State(agents): State<Arc<Agents>>, Wording(l): Wording, Body(b): Body<LogsBody>) -> ApiResult {
     let text = janus_kernel::http::blocking(move || Ok(agents.feedback_logs(b.of.as_ref(), l)?)).await?;
     reply(json!({ "text": text }))

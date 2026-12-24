@@ -4,7 +4,7 @@
   - [ADR：去掉手机访问，Janus 只给这台 Mac 用](20261222-remove_phone_access.md) 第 2 条的「只有一个监听」、第 4 条里 `/artifact/` 只对回环地址放行。其余不变：配对、设备 cookie、网页客户端和「手机访问」一栏都不恢复，`/api/` 仍只回答本机应用；
   - [ADR：Artifact 默认在浏览器里打开](20261209-artifacts_in_browser.md) 里地址只在本机有用的部分。
 - 信任边界：扩大。Janus 默认在网络上监听，别的设备能读 Artifact 页面，经明文 HTTP。
-- 相关文档：[安全边界：别的设备](../operations/20261206-security_network.md#other_devices)、[Artifacts：在别的设备上打开](../domains/20261209-artifacts.md#other_devices)、[HTTP API：Artifacts](../interfaces/20261031-http_api.md#artifacts)。
+- 相关文档：[安全边界：别的设备](../operations/20261206-security_network.md#other_devices)、[Artifacts：在别的设备上打开](../domains/20261209-artifacts.md#other_devices)、[HTTP API：Artifacts](../interfaces/20261031-http_api.md#access)。
 
 ## 背景
 

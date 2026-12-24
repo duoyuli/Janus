@@ -1,7 +1,7 @@
 # ADR：工作区值班派发独立的 Run
 
 - 状态：部分被取代（superseded），记录于 2026-11-21。第 9 条中「名字由它自己起」（`set_name`）、第 5 条中的 `note_dispatch` 和取舍中的 `save_state` 已被 [ADR：精简 Agent 的协作工具](20261223-team_collaboration.md) 取代（superseded，2026-11-25）：名字由用户在应用里起，可以不填；补充给派出的 Run 的话用同一个 key 再调用 `dispatch`；值班不另存状态，靠同一个会话和团队记忆。其余各条仍然有效。 第 2 条「值班的会话是 `kind` 为 `loop` 的 Run」已被 [ADR：Run 只做团队编排，对话、值班和整理是 Solo](20261223-code_structure.md#runs_and_solos) 取代（2026-12-10）：值班的会话是 `kind` 为 `loop` 的 Solo，其余做法不变。
-- 相关文档：[工作区值班](../domains/20261121-loops.md)、[派发队列](../domains/20261223-runs.md#queue)、[看板 MCP 工具：值班的工具](../domains/20261223-runs.md#tools)、[HTTP API：值班](../interfaces/20261216-http_api_solos.md#loops)、[macOS 应用：值班](../architecture/20261206-macos_screens.md#loops)、[安全边界：工作区值班](../operations/20261031-security.md#loops)、[ADR：所有目标 Run 经过一个派发队列](20261223-team_collaboration.md#no_limits)、[ADR：和一名数字员工的对话是一种 Run](20261223-code_structure.md#runs_and_solos)。
+- 相关文档：[工作区值班](../domains/20261121-loops.md)、[派发队列](../domains/20261223-runs.md#queue)、[看板 MCP 工具：值班的工具](../domains/20261223-runs.md#tools)、[HTTP API：值班](../interfaces/20261031-http_api.md#routes)、[macOS 应用：值班](../architecture/20261206-macos_screens.md#loops)、[安全边界：工作区值班](../operations/20261031-security.md#loops)、[ADR：所有目标 Run 经过一个派发队列](20261223-team_collaboration.md#no_limits)、[ADR：和一名数字员工的对话是一种 Run](20261223-code_structure.md#runs_and_solos)。
 
 ## 背景
 

@@ -5,7 +5,6 @@ import JanusBase
 /// takes (`backend/crates/janus-session/src/action/mod.rs`, `RecordAction`). The request body is built here
 /// only, so every button that steers a session sends the same fields; answers to a request waiting
 /// on the person go as the bodies the server laid out (`served`).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
 package enum RunAction: Equatable {
     case message(SessionTarget, text: String, images: [JSON])
     /// Take back the person's newest message to a session (`Served.Session.retract`), to edit and send again.

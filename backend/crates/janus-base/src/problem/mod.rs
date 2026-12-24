@@ -98,8 +98,7 @@ pub struct Action {
     pub to: Target,
 }
 
-/// What went wrong and what to do: `docs/interfaces/20261031-http_api.md#errors`.
-// @project-doc docs/interfaces/20261031-http_api.md#errors
+/// What went wrong and what to do.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {

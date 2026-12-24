@@ -134,7 +134,6 @@ pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Option<String> {
 /// working, paused, error or idle), `wakesAt` (when it wakes next, while it sleeps) and `wakes`
 /// (that time in words, 「明天 09:00 开工」, or that it waits its turn), and `asked` (the time it asked for itself and why,
 /// when that is what wakes it next, with `text`). Times are written by `clock`, in Janus's time zone.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     let l = lang;
     let s = view["status"].clone();

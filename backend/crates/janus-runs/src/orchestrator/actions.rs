@@ -130,7 +130,6 @@ impl Runs {
         Ok(self.action(&run, action)?)
     }
 
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RecordAction) -> Result<()> {
         // Cancelling asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {

@@ -95,7 +95,6 @@ fn name(w: &QuotaWindow, all: &[QuotaWindow], l: Lang) -> String {
 
 /// Until when Agent `id`, called `name`, said that it has no quota as it last refused a turn, for the
 /// card that asks how to go on; empty when it did not say.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#pending_quota
 pub fn resets_line(k: &Kernel, id: &str, name: &str, clock: &Clock, l: Lang) -> Result<String> {
     let refused = k.db.get::<AgentQuota>(id)?.and_then(|q| q.refused);
     Ok(refused.map_or_else(String::new, |r| {

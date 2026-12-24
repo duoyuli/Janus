@@ -2,7 +2,6 @@ import Foundation
 import JanusBase
 
 /// Who worked on what, when, in a task (`timeline` of the view, `backend/crates/janus-view/src/timeline.rs`).
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view_timeline
 package struct ServedTimeline: Equatable {
     package struct Tick: Equatable {
         package let at: Double
@@ -68,7 +67,6 @@ package struct ServedTimeline: Equatable {
 
 /// An Agent out of quota, on the card that asks how to go on (`quota` of a pending item,
 /// `QuotaAsk` in `backend/crates/janus-model/src/pending.rs`).
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#pending_quota
 package struct QuotaWait: Equatable {
     package struct Choice: Equatable, Identifiable {
         package let agent: String

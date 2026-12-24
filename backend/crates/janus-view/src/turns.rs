@@ -404,7 +404,6 @@ pub fn shows(r: &Row, folded: &HashSet<i64>) -> bool {
 /// id): what is in a folded turn, and the calls of a folded group (which shows one line of its
 /// own), are not drawn until they are opened. A group of one call is that call's line; the step a
 /// running turn's line names is drawn there.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub fn in_view(rows: &[Row], open: &[i64]) -> HashSet<i64> {
     let opened = |id: &i64, start: Option<bool>| open.contains(id) || start != Some(false);
     let folded = folded_turns(rows, &|id| open.contains(&id).then_some(true));

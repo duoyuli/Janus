@@ -515,7 +515,6 @@ pub struct ProjectWho {
 /// cannot run, how much it is used and what keeps it from being deleted (`use_of`), those most at
 /// work lately first, each project and team preset with what keeps its people from working, the first
 /// steps still to take and the employee groups, none of which has anyone archived.
-// @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn setup(
     agents: Vec<AgentView>,
     employees: Vec<EmployeeView>,

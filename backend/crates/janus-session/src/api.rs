@@ -1,5 +1,5 @@
-//! The session layer's HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): checking
-//! an agent's configuration and signing it in, both run as sessions of their own (`checks`, `login`).
+//! The session layer's HTTP routes: checking an agent's configuration and signing it in, both run
+//! as sessions of their own (`checks`, `login`).
 
 use crate::Sessions;
 use axum::Router;
@@ -16,7 +16,6 @@ impl HasKernel for Sessions {
 }
 
 /// The session layer's routes, over the service object; the service merges them with the others.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Sessions>> {
     Router::new()
         .route("/api/agents/{id}/check", post(check_agent))

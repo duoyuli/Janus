@@ -91,7 +91,6 @@ fn listed_snapshot(snapshot: &Value) -> Value {
 
 impl Holding {
     /// One page of the goal runs and the chats together, newest first, written in `lang`.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn records(&self, q: ListQuery, lang: Lang) -> Result<Listed> {
         let ListQuery { within, loop_id, before, limit } = q;
         let mut rows = vec![];

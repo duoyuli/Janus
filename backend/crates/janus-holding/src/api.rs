@@ -1,8 +1,8 @@
-//! The HTTP routes of where goal runs and Solos meet (docs/interfaces/20261213-http_api_routes.md#routes):
-//! the list of the records, the sidebar, the inbox and what the person did with an entry, deleting an agent, and the pages
-//! of a record that only this part answers (the record, an action on it, deleting it, its log
-//! exported). The service nests the record pages under the goal runs' prefix and the Solos' and
-//! checks each serves only its own records.
+//! The HTTP routes of where goal runs and Solos meet: the list of the records, the sidebar, the
+//! inbox and what the person did with an entry, deleting an agent, and the pages of a record that
+//! only this part answers (the record, an action on it, deleting it, its log exported). The service
+//! nests the record pages under the goal runs' prefix and the Solos' and checks each serves only
+//! its own records.
 
 use crate::Holding;
 use crate::inbox::NotInInbox;
@@ -31,7 +31,6 @@ impl HasKernel for Holding {
 }
 
 /// The records, the sidebar, the inbox and deleting an agent or a project.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Holding>> {
     Router::new()
         .route("/api/setup/agents/{id}", delete(delete_agent))
@@ -120,7 +119,6 @@ struct RecordsQuery {
 
 /// The goal runs and the chats together, newest first, a page at a time. A page has `limit` of them
 /// (50 by default, at most 500) and `next`, the cursor of the page after it (`null` on the last).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 async fn records(
     State(holding): State<Arc<Holding>>,
     Params(q): Params<RecordsQuery>,
@@ -147,13 +145,11 @@ async fn records(
 
 /// The sidebar: the projects with what was last done in each, the temporary chats, what is left of
 /// removed projects, and all of it by state.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#sidebar
 async fn sidebar(State(holding): State<Arc<Holding>>, Wording(lang): Wording) -> ApiResult {
     reply(blocking(move || Ok(holding.sidebar(lang)?)).await?)
 }
 
 /// Everything that waits on the person, across runs.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 async fn inbox(State(holding): State<Arc<Holding>>, Wording(lang): Wording) -> ApiResult {
     reply(blocking(move || Ok(json!(holding.inbox(lang, janus_base::util::now_ms())?))).await?)
 }
@@ -199,7 +195,6 @@ struct RecordQuery {
 /// the queue), the seq of its newest event and its events; with `after`, only the events past that
 /// seq, so a client that already holds the rest (the app's inbox) reads just what is new; with
 /// `events=0`, none.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#runs
 async fn record(
     State(holding): State<Arc<Holding>>,
     UrlPath(id): UrlPath<String>,
@@ -216,7 +211,6 @@ async fn record(
 
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can
 /// go; the project's own files are not touched.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 async fn remove(
     State(holding): State<Arc<Holding>>,
     UrlPath(id): UrlPath<String>,

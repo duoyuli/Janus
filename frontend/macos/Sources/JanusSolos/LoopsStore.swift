@@ -6,7 +6,6 @@ import JanusWire
 
 /// Project Loops: reading them, making and changing them, waking, pausing and deleting them, and what
 /// each did (`/api/loops`). A Loop's session is a Solo of kind `loop`, opened like any record.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 @Observable @MainActor
 package final class LoopsStore {
     let root: AppStore

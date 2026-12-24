@@ -7,7 +7,6 @@ import JanusWire
 /// A project's memory: what whoever works in it keeps for whoever does next, and its consolidation
 /// (`/api/projects/{id}/memories`). Read when a page shows it, and again when the global stream says
 /// that project's memory changed.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 @Observable @MainActor
 package final class MemoryStore {
     let root: AppStore

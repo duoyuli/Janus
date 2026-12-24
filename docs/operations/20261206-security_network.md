@@ -62,7 +62,7 @@
 <a id="run_files"></a>
 ## 客户端读 Run 的文件
 
-客户端显示的文档、diff、图片和运行组件日志都经 HTTP 读，接口在 `backend/crates/janus-view/src/files.rs`（运行组件日志在 `backend/crates/janus-agents/src/api.rs`），格式见 [HTTP API](../interfaces/20261031-http_api.md#run_files_read)。它们不扩大能读的范围，只读这个 Run 点名的或 Janus 为它存的文件；路径先解析符号链接，再按解析后的位置判断：
+客户端显示的文档、diff、图片和运行组件日志都经 HTTP 读，接口在 `backend/crates/janus-view/src/files.rs`（运行组件日志在 `backend/crates/janus-agents/src/api.rs`），格式见 [HTTP API](../interfaces/20261031-http_api.md#access)。它们不扩大能读的范围，只读这个 Run 点名的或 Janus 为它存的文件；路径先解析符号链接，再按解析后的位置判断：
 
 - `GET /api/runs/{id}/doc`：Run 视图 `docs` 里存在的 Markdown 文件（交付物、子任务输出、事件里提到的 `.md`），或这个 Run 自己的输出（`engine::record::is_output`，并且在这个 Run 的数据目录下）。别的 Run 的输出、工作目录里没有被提到的文件、非 Markdown 文件都拒绝。
 - `GET /api/runs/{id}/doc/asset`：上面某个文档里的链接或图片从文档所在目录解析出的那个文件，而且只能是图片（PNG、JPEG、GIF、WebP、SVG，按解析后的文件名）或 Markdown 文件。链接指到哪里由写文档的 Agent 决定，所以最多能读到这个 Run 的文档链到的图片和 Markdown。

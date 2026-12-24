@@ -268,7 +268,6 @@ impl Library {
 
     /// Who a temporary chat is with unless someone is named: the Agent the person chatted with
     /// last, else the first Agent that passed its check; `None` when none did.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#start_draft
     pub fn temporary_who(&self) -> Result<Option<One>> {
         let works: Vec<String> =
             self.agents.agents()?.into_iter().filter(|a| a.phase == AgentPhase::Ok).map(|a| a.agent.id).collect();

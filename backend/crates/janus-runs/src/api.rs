@@ -1,6 +1,6 @@
-//! Goal runs' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the MCP servers
-//! of their sessions (`serve`). Starting one, the lists, a run's pages and the actions on it are
-//! served where goal runs and Solos meet, which knows both.
+//! Goal runs' own HTTP routes: the MCP servers of their sessions (`serve`). Starting one, the
+//! lists, a run's pages and the actions on it are served where goal runs and Solos meet, which
+//! knows both.
 
 use crate::Runs;
 use axum::Router;
@@ -17,7 +17,6 @@ impl HasKernel for Runs {
 }
 
 /// Goal runs' routes; the service merges them with the rest.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Runs>> {
     Router::new()
         .route("/mcp/run/{id}/{token}/lead", post(serve::janus::<Runs>).get(serve::no_stream))

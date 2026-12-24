@@ -43,7 +43,7 @@
 | 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45)、[L-65](#l65) | [只注入协作规则](docs/decisions/20261223-team_collaboration.md)、[共用「关于你」](docs/decisions/20261214-about_you.md)、[用工具交结果](docs/decisions/20261223-team_collaboration.md)、[交付报告是文字](docs/decisions/20261223-team_collaboration.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
-| 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [服务端算派生状态](docs/decisions/20261223-data_and_state.md#derived_state)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream) |
+| 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [服务端算派生状态](docs/decisions/20261223-data_and_state.md#derived_state)、[全局事件流](docs/interfaces/20261031-http_api.md#global_stream) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
 | 指令只有一份 | [L-14](#l14)、[L-71](#l71) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
@@ -253,7 +253,7 @@ MCP 路由的目的是会话只拿到一个入口、上下文不随资源库增�
 
 2026-11-20 为了让收件箱看到已交付任务的新请求，把已交付的任务也加进了每 5 秒逐个读事件的轮询。用户指出任务一多应用会越来越卡。
 
-教训：应用跟进服务端的变化用事件流：先收到「谁变了」，再只读变了的那一个。不加按固定间隔、随对象数量增长的轮询。见 [HTTP API：全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)。
+教训：应用跟进服务端的变化用事件流：先收到「谁变了」，再只读变了的那一个。不加按固定间隔、随对象数量增长的轮询。见 [HTTP API：全局事件流](docs/interfaces/20261031-http_api.md#global_stream)。
 
 <a id="l29"></a>
 ### L-29：把团队协作的说明带进了单 Agent 对话

@@ -18,7 +18,7 @@ impl Sessions {
     /// done, and refused while it is still running or when a restart cut it off, because then
     /// nobody knows yet whether it took effect. An action that fails gives the id back so it can be
     /// retried. `expectedSequence`, when given, must still be the record's last event.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_request
+    // @project-doc docs/interfaces/20261031-http_api.md#repeat
     pub async fn request_action<F, Fut>(
         &self,
         record_id: &str,

@@ -28,7 +28,6 @@ use std::sync::Arc;
 /// What the person starts (`POST /api/start`). What only a team can take (`carry`,
 /// `tokenReference`) or only one person (`controls`) is refused with the other: a client never
 /// shows both.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#start
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Start {
@@ -63,7 +62,6 @@ pub(crate) struct Started {
 }
 
 /// What the person has picked so far on the start page (`POST /api/start/draft`).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#start_draft
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Draft {

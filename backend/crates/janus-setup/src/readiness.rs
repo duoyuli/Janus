@@ -41,7 +41,6 @@ fn passed(c: &AgentView) -> bool {
 }
 
 /// Why `employee` cannot run: it is archived, no Agent bound, or its Agent has not passed its check.
-// @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn unavailable(employee: &Employee, agents: &[AgentView], lang: Lang) -> Option<String> {
     if employee.archived() {
         return Some(lang.pick("已归档，恢复后才能用", "Archived. Restore it to use it").into());

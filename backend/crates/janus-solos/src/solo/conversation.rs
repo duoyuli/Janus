@@ -224,7 +224,6 @@ impl Conversant for Solo {
 
     /// Its last event and status went out while it was still in memory, so the clients still read
     /// it as live: they hear of it again once it left, and read it as it is.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     fn leave(self: &Arc<Self>, _opened: bool) {
         let Some(solos) = self.solos() else { return };
         if solos.registry.remove(&self.hub.id).is_some() {

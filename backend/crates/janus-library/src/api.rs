@@ -1,8 +1,8 @@
-//! The library's HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the resources
-//! (skills, MCP servers) and the Git sources they come from, and the digital employees and the
-//! projects and team presets: saving and deleting them, an employee's versions, and what needs nothing above this part
-//! (pictures, files, groups, binding, restoring a version, how their subtasks went, a project's shared
-//! context). The pages that put them together with the runs are the service's.
+//! The library's HTTP routes: the resources (skills, MCP servers) and the Git sources they come
+//! from, and the digital employees and the projects and team presets: saving and deleting them, an
+//! employee's versions, and what needs nothing above this part (pictures, files, groups, binding,
+//! restoring a version, how their subtasks went, a project's shared context). The pages that put
+//! them together with the runs are the service's.
 
 use crate::employee::EmployeeInput;
 use crate::preset::PresetInput;
@@ -27,7 +27,6 @@ impl HasKernel for Library {
 }
 
 /// The library's routes, over the service object; the service merges them with the others.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Library>> {
     Router::new()
         .route("/api/library", get(library))
@@ -179,7 +178,6 @@ async fn employee_revision(
 
 /// The library, with what the screens say about each item and source in `lang`
 /// (`setup_view::library`).
-// @project-doc docs/interfaces/20261031-http_api.md#library
 async fn library(State(library): State<Arc<Library>>, Wording(lang): Wording) -> ApiResult {
     reply(library.library_page(lang)?)
 }
@@ -337,7 +335,6 @@ async fn edit_skill(
     reply(library.edit_skill(&id, &body).await?)
 }
 
-// @project-doc docs/interfaces/20261031-http_api.md#folder_skills
 /// A folder of skills on this Mac: `{path}`, and to import some of them `{path, paths}`.
 #[derive(Deserialize)]
 struct SkillFolder {

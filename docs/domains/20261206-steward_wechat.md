@@ -30,7 +30,7 @@
 
 整个连接最多 8 分钟，超时停下，超时后才到的确认也不保存；取消（`POST /api/steward/wechat/cancel`）随时停下，什么都不留。
 
-**页签**：视图的 `wechat`（见 [HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)）给出状态（没连、正在连、已连接、失效）、每个状态的文字和按钮。已连接时写连接时间、最近收到（扫码的人最后一条消息的时间，`last_in`）和回复期限（最近收到之后的 24 小时）。
+**页签**：视图的 `wechat`（见 [HTTP API：管家](../interfaces/20261031-http_api.md#access)）给出状态（没连、正在连、已连接、失效）、每个状态的文字和按钮。已连接时写连接时间、最近收到（扫码的人最后一条消息的时间，`last_in`）和回复期限（最近收到之后的 24 小时）。
 
 <a id="wechat_receive"></a>
 ### 收消息

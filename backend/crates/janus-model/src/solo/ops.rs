@@ -138,7 +138,6 @@ fn resumes(kind: SoloKind, previous: RecordStatus) -> Result<(), SoloWhy> {
 
 impl SoloFacts {
     /// Whether `op` can be done to the Solo now, or why not.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_rules
     pub fn allowed(&self, op: RecordOp) -> Result<(), Why> {
         self.rule(op).map_err(Why::from)
     }

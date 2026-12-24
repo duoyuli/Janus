@@ -64,7 +64,6 @@ impl Solos {
 
     /// A person's action on Solo `row` (the service's `request_action` has checked the request): on the
     /// live Solo, or on its record.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
     pub async fn act_on_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
         // Opening a chat looks at its record and its session, live or not.
         if let RecordAction::Open = action {

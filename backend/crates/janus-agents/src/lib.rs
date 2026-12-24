@@ -623,7 +623,6 @@ impl Agents {
     /// Remove what any agent kept of these sessions in its configuration directory
     /// (`agent_records::forget`): a session that moved to another account left its record with the
     /// one before too.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub fn forget_sessions(&self, sessions: &std::collections::HashSet<String>) -> Result<()> {
         for agent in self.k.db.list::<Agent>()? {
             crate::agent_records::forget(&self.agent_config(&agent.id), sessions);

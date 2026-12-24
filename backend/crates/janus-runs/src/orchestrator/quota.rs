@@ -97,7 +97,6 @@ impl Runs {
 
     /// The person settles wait `key` of run `id`: its members go on on Agent `to`, or on the same
     /// one, which has quota again. A run the service does not hold is opened again for it.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
     pub(super) async fn answer_quota(
         self: &Arc<Self>,
         id: &str,

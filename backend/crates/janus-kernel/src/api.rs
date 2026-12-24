@@ -1,5 +1,5 @@
-//! The kernel's HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the person's
-//! app-wide choices, the language and the time zone (`prefs`).
+//! The kernel's HTTP routes: the person's app-wide choices, the language and the time zone
+//! (`prefs`).
 
 use crate::Kernel;
 use crate::http::{ApiResult, Body, Wording, reply};
@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// The kernel's routes; the service merges them with the others.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Kernel>> {
     Router::new()
         .route("/api/stream", get(crate::stream::all))

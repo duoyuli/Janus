@@ -116,7 +116,6 @@ impl Library {
 
     /// Project `id`'s shared context with `lines` added at the end, one bullet each: what the
     /// editor opens with, unsaved, when the person takes up a lead's suggestions or a note.
-    // @project-doc docs/interfaces/20261031-http_api.md#setup
     pub fn shared_context_draft(&self, id: &str, lines: &[String]) -> Result<String> {
         Ok(shared_context_with(&self.project(id)?.shared_context, lines))
     }

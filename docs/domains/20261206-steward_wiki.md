@@ -68,7 +68,7 @@ Janus 在最上层另写两个文件，都不算页：`index.md` 按种类列出
 
 **页没了**：用户删了一页（应用里或别处）、回看把它并掉、撤销让它没了时，它还开着的建议作废，没看过的标记删掉，没有同名的页留下时，相关的跟进不再写这一页。
 
-**用户的操作**（都在 [HTTP API](../interfaces/20261206-http_api_steward.md#steward)）：读一页（`GET /api/steward/wiki/page?name=`：按小标题分好的条目和其中的链接、每条是不是用户写的、编了号的出处、提到这一页的页、相关的跟进、历史和这一页的建议）、整页保存或新建（`PUT /api/steward/wiki/page`，新建时给页名和种类，放进那一类的文件夹；保存已有的页要带开始编辑时的全文 `base`，这一页在编辑期间被管家或别的编辑器改过就拒绝，免得盖掉那次改动）、删除（`DELETE`）、撤销一次修改（`POST /api/steward/wiki/page/restore`）、采纳或不用一条建议（`POST /api/steward/suggestions/{id}/adopt`、`/dismiss`）。采纳时用户写的那句还得是建议时的样子，改过或页删了就作废（`void`），卡片随之消失。应用里还能在 Obsidian 中打开这一页、在访达中显示。
+**用户的操作**（都在 [HTTP API](../interfaces/20261031-http_api.md#access)）：读一页（`GET /api/steward/wiki/page?name=`：按小标题分好的条目和其中的链接、每条是不是用户写的、编了号的出处、提到这一页的页、相关的跟进、历史和这一页的建议）、整页保存或新建（`PUT /api/steward/wiki/page`，新建时给页名和种类，放进那一类的文件夹；保存已有的页要带开始编辑时的全文 `base`，这一页在编辑期间被管家或别的编辑器改过就拒绝，免得盖掉那次改动）、删除（`DELETE`）、撤销一次修改（`POST /api/steward/wiki/page/restore`）、采纳或不用一条建议（`POST /api/steward/suggestions/{id}/adopt`、`/dismiss`）。采纳时用户写的那句还得是建议时的样子，改过或页删了就作废（`void`），卡片随之消失。应用里还能在 Obsidian 中打开这一页、在访达中显示。
 
 <a id="wiki_edit"></a>
 ### 管家改页

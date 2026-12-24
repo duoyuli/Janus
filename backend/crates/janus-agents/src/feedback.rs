@@ -32,7 +32,6 @@ const TOKEN_AFTER: &[&str] =
 impl Agents {
     /// The logs that go with a reported problem: those of `of`, then Janus's own, the end of
     /// each, as a folded Markdown section for the issue's body. Empty when there are none.
-    // @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
     pub fn feedback_logs(&self, of: Option<&Logs>, l: Lang) -> Result<String> {
         let layout = &self.k.cfg.layout;
         let mut files: Vec<(PathBuf, usize)> = match of {

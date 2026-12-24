@@ -61,7 +61,6 @@ impl Sessions {
     /// (`RecordDirs`: what it recorded, the folder it worked in, its logs), then its rows. The files
     /// go before the rows: the row is what lets a second request find it, so a file that could not
     /// be removed is removed by trying again. Other clients drop it from their lists.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub fn remove_record(&self, row: &RecordRow) -> Result<()> {
         self.agents.forget_sessions(&self.k.db.record_sessions(&row.id)?)?;
         let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);

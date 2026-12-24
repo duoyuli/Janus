@@ -74,7 +74,7 @@ fn event_notice(e: &janus_model::record::log::Event) -> Value {
 /// project memory (`memory`: project). The app
 /// reads what it needs about a run only when that run has news, instead of polling every run.
 /// `ready` opens the stream (the app reads its lists once then), `lagged` asks it to read again.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
+// @project-doc docs/interfaces/20261031-http_api.md#global_stream
 pub(crate) async fn all(
     State(k): State<Arc<Kernel>>,
 ) -> Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>> {

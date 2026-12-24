@@ -1,8 +1,7 @@
-//! The Solos' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): a chat's
-//! proposals; the project Loops; a project's memories and their consolidations; and the MCP servers
-//! of their sessions (`tools`). Starting a chat, the lists, a Solo's pages and the actions on it are
-//! served where goal runs and Solos meet, which knows both.
-//! Agents reach the memories through the `janus` MCP tools, never here.
+//! The Solos' own HTTP routes: a chat's proposals; the project Loops; a project's memories and
+//! their consolidations; and the MCP servers of their sessions (`tools`). Starting a chat, the
+//! lists, a Solo's pages and the actions on it are served where goal runs and Solos meet, which
+//! knows both. Agents reach the memories through the `janus` MCP tools, never here.
 
 use crate::Solos;
 use crate::loops::{LoopInput, words};
@@ -28,7 +27,6 @@ impl HasKernel for Solos {
 }
 
 /// The Solos' routes; the service merges them with the rest.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Solos>> {
     Router::new()
         .route("/api/employees/tidy/ask", post(ask_tidy))
@@ -74,7 +72,6 @@ fn stored_solo(solos: &Solos, id: &str) -> Result<(), ApiError> {
 /// numbered, a new one marked with a saved one of the same name and a change with the employee it
 /// changes and what it changes (`change.summary`), and in the color it goes by among them (`hue`), and listed in groups the way the settings list
 /// digital employees (`groups`, each with its employees' numbers).
-// @project-doc docs/interfaces/20261213-http_api_routes.md#proposed_employees
 async fn proposal(State(solos): State<Arc<Solos>>, UrlPath(id): UrlPath<String>, Wording(lang): Wording) -> ApiResult {
     stored_solo(&solos, &id)?;
     let Some(open) = solos.open_proposal(&id)? else { return reply(Value::Null) };
@@ -160,7 +157,6 @@ async fn schedule(
 
 /// Every Loop (of one project with `?project=`), with what each is doing now and what the
 /// clients show of it (`Solos::loop_shown`).
-// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 async fn loops(State(solos): State<Arc<Solos>>, Params(q): Params<LoopsQuery>, Wording(lang): Wording) -> ApiResult {
     let loops: Vec<Value> = solos.loops(q.project.as_deref())?.into_iter().map(|l| solos.loop_shown(l, lang)).collect();
     reply(json!({ "loops": loops }))
@@ -242,7 +238,6 @@ async fn act_on_loop(
 // A project's memories and their consolidations.
 
 /// A project's memories, with the consolidation running now, the last one and the runs since.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 async fn memories(
     State(solos): State<Arc<Solos>>,
     UrlPath(project): UrlPath<String>,

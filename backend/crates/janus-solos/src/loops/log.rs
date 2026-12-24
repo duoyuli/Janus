@@ -157,7 +157,6 @@ fn spans(events: &[Event]) -> Vec<WakeSpan> {
 
 impl Solos {
     /// The last `limit` wakes of Loop `id`, newest first.
-    // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
     pub fn loop_log(&self, id: &str, limit: usize, lang: Lang) -> Result<Vec<LoggedWake>> {
         let def = self.loop_def(id)?;
         // A wake has at most two events; one more leaves the oldest its beginning.

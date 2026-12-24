@@ -119,7 +119,6 @@ fn resumes(previous: RecordStatus) -> Result<(), GoalWhy> {
 
 impl GoalFacts {
     /// Whether `op` can be done to the run now, or why not.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_rules
     pub fn allowed(&self, op: RecordOp) -> Result<(), Why> {
         self.rule(op).map_err(Why::from)
     }

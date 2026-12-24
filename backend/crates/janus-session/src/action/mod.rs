@@ -24,7 +24,6 @@ use serde_json::Value;
 
 /// A person's request to act on a record: the action, and the optional `commandId` and
 /// `expectedSequence` that make it safe to send twice.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 #[derive(Deserialize, Debug, Clone)]
 pub struct ActionRequest {
     #[serde(rename = "commandId", default)]
@@ -67,7 +66,6 @@ impl By {
 }
 
 /// What a person can do to a record, by `type`.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
 #[derive(Deserialize, Debug, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RecordAction {

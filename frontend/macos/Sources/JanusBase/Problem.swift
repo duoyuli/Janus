@@ -1,6 +1,6 @@
 import Foundation
 
-/// What went wrong and what to do, as the server words it (docs/interfaces/20261031-http_api.md#errors):
+/// What went wrong and what to do, as the server words it:
 /// what happened, what the person can do, the buttons that take them there, and the tool's own words
 /// for the details. The app lays it out and does what its buttons say. Only what the server cannot
 /// say (it is not reachable) is worded here.
@@ -170,7 +170,7 @@ package struct Problem: Equatable, Identifiable {
 }
 
 /// A failed request: its status, the server's `Problem` when it sent one, and the words to show
-/// where only text goes (`{"error": Problem, "message": "..."}`, docs/interfaces/20261031-http_api.md#errors).
+/// where only text goes (`{"error": Problem, "message": "..."}`).
 package struct APIError: LocalizedError {
     package let status: Int
     package let message: String

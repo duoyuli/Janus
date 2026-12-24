@@ -1,5 +1,4 @@
-//! Flow tests of the person's actions as the HTTP API receives them (`Runs::request_action`,
-//! docs/interfaces/20261206-http_api_runs.md#run_actions).
+//! Flow tests of the person's actions as the HTTP API receives them (`Runs::request_action`).
 
 use super::*;
 use janus_base::lang::Lang;

@@ -1,7 +1,7 @@
 # ADR：对话可以直接用 Agent，在用户的项目文件夹里做
 
 - 状态：已采纳（accepted），记录于 2026-12-04。
-- 相关文档：[对话](../domains/20261120-chats.md)、[HTTP API：对话](../interfaces/20261216-http_api_solos.md#chats)、[安全边界：工作目录访问](../operations/20261031-security.md#workdir_access)、[数据模型：数据升级](../architecture/20261031-data_model.md#migrations)。
+- 相关文档：[对话](../domains/20261120-chats.md)、[HTTP API：对话](../interfaces/20261031-http_api.md#routes)、[安全边界：工作目录访问](../operations/20261031-security.md#workdir_access)、[数据模型：数据升级](../architecture/20261031-data_model.md#migrations)。
 - 修改：[ADR：和一名数字员工的对话是一种 Run](20261223-code_structure.md#runs_and_solos) 的第 3 条（工作目录只在 Janus home）、第 6 条（新建对话只选数字员工、由用户先说）和取舍「工作目录是空的临时目录」。
 
 ## 背景

@@ -833,7 +833,6 @@ impl Memories {
     /// What consolidation `run` changed, memory by memory, as its page lists them: what it did, why,
     /// the memory before and after, and whether it is still as the consolidation left it; whether
     /// the whole consolidation can still be undone, and what undoing it did.
-    // @project-doc docs/interfaces/20261216-http_api_solos.md#memories
     pub fn consolidation_changes(&self, run: &str, lang: Lang) -> std::result::Result<Value, Refused> {
         let row = self.consolidation_row(run)?;
         let changes = self.changed_memories(run)?;

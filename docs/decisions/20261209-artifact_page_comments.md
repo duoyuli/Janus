@@ -1,7 +1,7 @@
 # ADR：在浏览器的页面上评论 Artifact，一次发回 Agent
 
 - 状态：部分被取代（superseded），记录于 2026-12-09。页面的状态按 Artifact 存、外壳不知道别的版本这两处，已被 [ADR：在 Artifact 的外壳里切换版本](20261223-artifact_versions_in_the_frame.md) 取代；其余仍然有效。本 ADR 取代 [ADR：Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md) 第 5 条中「写意见」打开应用窗口的部分，以及 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md) 第 6 条中「在查看窗口里写的意见」：意见改为在浏览器的页面上写。
-- 相关文档：[Artifacts](../domains/20261209-artifacts.md)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)、[HTTP API：Artifacts](../interfaces/20261031-http_api.md#artifacts)。
+- 相关文档：[Artifacts](../domains/20261209-artifacts.md)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)、[HTTP API：Artifacts](../interfaces/20261031-http_api.md#access)。
 
 ## 背景
 

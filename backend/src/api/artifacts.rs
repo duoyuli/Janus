@@ -90,7 +90,6 @@ pub(super) fn newest(app: &App, id: &str, artifact: &str) -> Result<String, ApiE
 
 /// Where an artifact opens, for the app to open in the browser: the address of its newest
 /// version's frame, where the person can go to the others.
-// @project-doc docs/interfaces/20261031-http_api.md#artifacts
 pub(super) async fn link(State(app): State<Arc<App>>, UrlPath((id, artifact)): UrlPath<(String, String)>) -> ApiResult {
     Ok(axum::Json(json!({ "path": newest(&app, &id, &artifact)? })).into_response())
 }

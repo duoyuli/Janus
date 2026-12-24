@@ -117,7 +117,6 @@ impl Holding {
     /// Tell the global stream the lists show record `id` differently while its status stays
     /// (`Happened::Relisted`). The clients read the lists again on it instead of guessing from its
     /// events.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     fn relisted(&self, id: &str) {
         if let Some(row) = self.k.db.record(id).ok().flatten() {
             self.status_told(&row, row.status);

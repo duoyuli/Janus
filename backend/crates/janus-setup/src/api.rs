@@ -1,6 +1,6 @@
-//! The setup screens' HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the setup
-//! page, what the project editor shows of a folder, and what the employee editor shows of its draft.
-//! What `janus status` prints names the steward's settings, so the service serves it.
+//! The setup screens' HTTP routes: the setup page, what the project editor shows of a folder, and
+//! what the employee editor shows of its draft. What `janus status` prints names the steward's
+//! settings, so the service serves it.
 
 use crate::view::ProjectWho;
 use axum::Router;
@@ -15,7 +15,6 @@ use std::sync::Arc;
 
 /// The setup screens' routes, over the library (and its agents); the service merges them with the
 /// others.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Library>> {
     Router::new()
         .route("/api/setup", get(setup))

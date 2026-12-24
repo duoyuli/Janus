@@ -82,7 +82,7 @@ fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
 
 /// Every route Janus serves, the packages' own merged in, each request through
 /// `janus_access::guard` and every refusal worded in the request's language (`janus_kernel::http::word`).
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
+// @project-doc docs/interfaces/20261031-http_api.md#routes
 pub fn router(app: Arc<App>) -> Router {
     let work = Router::new()
         .route("/api/start", post(start::start))

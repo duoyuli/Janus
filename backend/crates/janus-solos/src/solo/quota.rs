@@ -62,7 +62,6 @@ impl Solos {
 
     /// The person settles wait `key` of Solo `id`: it goes on on Agent `to`, or on the same one,
     /// which has quota again.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
     pub(super) async fn answer_quota(
         self: &Arc<Self>,
         id: &str,

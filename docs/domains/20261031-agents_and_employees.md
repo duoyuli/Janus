@@ -1,6 +1,6 @@
 # Agent、数字员工、项目与团队
 
-本文说明几类设置对象之间的关系和规则：Agent、数字员工、项目和团队预设，以及权限模式怎样进入一次会话。数字员工选择的 Skill 和 MCP 来自[资源库](20261116-resource_library.md)。运行环境的隔离方式见[安全边界](../operations/20261031-security.md#agent_isolation)，设置接口见 [HTTP API](../interfaces/20261031-http_api.md#setup)。
+本文说明几类设置对象之间的关系和规则：Agent、数字员工、项目和团队预设，以及权限模式怎样进入一次会话。数字员工选择的 Skill 和 MCP 来自[资源库](20261116-resource_library.md)。运行环境的隔离方式见[安全边界](../operations/20261031-security.md#agent_isolation)，设置接口见 [HTTP API](../interfaces/20261031-http_api.md#views)。
 
 关系：项目是在哪做，`Who` 是谁来做：一个人（数字员工或 Agent 本身），或者几个人（团队预设或临时队伍）。数字员工绑定一个 Agent。开始时把项目和这些人的设置合并成快照，之后修改设置不影响已经开始的事。为什么这样分见 [ADR：先有项目，再选一个人或几个人来做](../decisions/20261222-projects.md)。
 
@@ -391,7 +391,7 @@ group: 律所
 
 克隆可能要几分钟，所以请求立即返回，克隆在后台进行（`backend/crates/janus-library/src/clone.rs`）：
 
-- 进行中的和没成功的克隆存成 `ProjectClone`（`configs` 类型 `project_clone`），id 就是将来项目的 id。侧栏把它们列在 [`cloning`](../interfaces/20261206-http_api_runs.md#sidebar) 里，每次变化发 `projects` 通知。克隆完才有项目。
+- 进行中的和没成功的克隆存成 `ProjectClone`（`configs` 类型 `project_clone`），id 就是将来项目的 id。侧栏把它们列在 [`cloning`](../interfaces/20261031-http_api.md#views) 里，每次变化发 `projects` 通知。克隆完才有项目。
 - 先克隆进目标旁边的暂存文件夹 `.<名字>.janus-<id>`，成功了再改名过去，所以目标位置不会出现半个仓库。改名之前那里有了别的文件或别的项目时不覆盖，算没成功。
 - 没成功、取消或超过 30 分钟时，Janus 删掉暂存文件夹，写明原因。服务退出时还没克隆完的，下次启动时同样处理（`settle_clones`），不自动重来。
 - 用户可以取消进行中的，去掉没成功的（`DELETE /api/setup/clones/{id}`）。对同一个目标再克隆一次，会代替上次没成功的那条；正在克隆的目标不能再克隆。

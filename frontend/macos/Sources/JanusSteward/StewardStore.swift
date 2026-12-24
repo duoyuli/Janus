@@ -10,7 +10,6 @@ import SwiftUI
 /// server writes in the app's language; the app reads it when the page first shows, and again
 /// when the global stream says the steward changed. Every action is one request (`mutate`), after
 /// which the view is read again at once rather than wait for the stream.
-// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 @Observable @MainActor
 package final class StewardStore {
     let root: AppStore

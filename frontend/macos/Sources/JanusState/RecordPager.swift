@@ -3,8 +3,7 @@ import JanusBase
 import JanusWire
 import Observation
 
-/// Tasks and chats read from the server a page at a time, newest first (`GET /api/records`, see
-/// docs/interfaces/20261206-http_api_runs.md#run_list): a project's, the loose chats, what a Loop handed out.
+/// Tasks and chats read from the server a page at a time, newest first (`GET /api/records`): a project's, the loose chats, what a Loop handed out.
 /// Scrolling to the end reads the next page (`loadMore`), until there is none, so every run can be
 /// reached however many there are. `refresh` reads again what is already shown, in one request, so
 /// statuses stay current and new runs appear at the top.

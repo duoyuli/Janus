@@ -210,7 +210,6 @@ impl Solos {
     }
 
     /// Every Loop (of one project), with what it is doing now.
-    // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
     pub fn loops(&self, project: Option<&str>) -> Result<Vec<Value>> {
         let mut out = vec![];
         for def in self.k.db.list::<LoopDef>()? {

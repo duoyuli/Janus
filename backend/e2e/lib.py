@@ -270,7 +270,7 @@ def wait(pred, what, timeout=60.0, every=0.2):
 
 class ApiError(Exception):
     """A refused request: its status, its words as one line (`message`) and the problem behind
-    them (`{"error": Problem, "message": …}`, docs/interfaces/20261031-http_api.md#errors)."""
+    them (`{"error": Problem, "message": …}`)."""
 
     def __init__(self, code, body):
         try:

@@ -20,7 +20,7 @@
 <a id="screens_sidebar"></a>
 ### 侧栏与入口
 
-侧栏（`Sidebar`，`JanusShell/Sidebar.swift`）画服务端排好的一份（`GET /api/sidebar`，见[侧栏](../interfaces/20261206-http_api_runs.md#sidebar)），应用不自己归组、数数或写状态。从上到下：
+侧栏（`Sidebar`，`JanusShell/Sidebar.swift`）画服务端排好的一份（`GET /api/sidebar`，见[侧栏](../interfaces/20261031-http_api.md#views)），应用不自己归组、数数或写状态。从上到下：
 
 - **新建**（⌘N）：[开始页](#screens_start)。**收件箱**：等你处理的件数。**管家**：见[管家](20261206-macos_steward_pages.md#steward_entry)。
 - **项目**：标题右边两个按钮，一个在按项目分组和按状态分组（等你、进行中、其他）之间切换，一个新建项目。每个项目一组，可以折起来；点名字打开[项目页](#screens_project)，右键和项目页的「…」是同一份菜单（项目设置、项目记忆、在 Finder 中显示、删除项目），名字右边的「+」在这个项目里新建对话、团队任务或值班。组里先是一行「值班」（有值班时才有，行尾是下次什么时候看），再是最近的几件事和所有等你的，更早的收在最后一行；组里的各行往里缩一级，和项目名分得开。正在克隆的项目也列在这里，可以取消。
@@ -132,7 +132,7 @@
 <a id="run_page"></a>
 ### 会话页上服务端写好的部分
 
-应用不按状态自己判断，下面这些都由服务端的[视图](../interfaces/20261206-http_api_run_views.md#run_view)给出，应用照着显示：
+应用不按状态自己判断，下面这些都由服务端的[视图](../interfaces/20261031-http_api.md#views)给出，应用照着显示：
 
 - **标题**（`page.title`）：目标可能是一大段粘贴的说明，标题和列表都只显示它的第一行，去掉 Markdown 标记；用户[改过名](../domains/20261223-runs.md)时是改的标题；对话取第一条消息，还没有时写「和 … 的新对话」（`janus_session::row_title`）。值班的会话是值班现在的名字，整理写「整理项目记忆」。列表每行、收件箱条目的 `runTitle` 和项目记忆里每条记忆的 `runTitle` 是同一个标题。
 - **状态**（`capsule`，`backend/crates/janus-view/src/card.rs`）：已停止、失败、中断（重启前用户暂停着的写「已暂停」），然后暂停，然后交付审阅的阶段，然后负责人上岗，然后待处理件数，否则团队干活中，取第一个成立的。成员的一行（`members`）写他在做的子任务或在等什么、最近活动、首次通过率和进度。
@@ -156,7 +156,7 @@
 
 收件箱（`Screen.inbox`，`JanusShell/InboxView.swift`，`JanusState/Inbox.swift`）汇总所有项目、所有 Run 中等用户处理的事。有等处理的事时应用启动后先打开收件箱，没有时打开开始页。侧栏的「收件箱」和菜单栏图标（`MenuBarLabel`）显示数量，菜单栏图标菜单的第一项也打开收件箱。
 
-- **来源**：服务端汇总（`GET /api/inbox`，见 [HTTP API：收件箱](../interfaces/20261206-http_api_run_views.md#inbox)）：需要关注的 Run（不论多旧）中排队（`queued`）、进行中（`starting`、`running`）和已交付的 Run、开着的对话、值班和项目记忆的整理，按 [Run 的视图](../interfaces/20261206-http_api_run_views.md#run_view) 取用户处理的事项（`you: true`）。已交付的 Run 也读，因为负责人在交付后的对话里还可能发来审批或表单。条目和 Run 页「待处理」出自同一份视图，两处一致。已交付的 Run 按[交付的审阅](20261206-macos_run_page.md#review)的阶段产生条目：已交付、结果没进你的分支、你打断了负责人，负责人或协作者在做时没有条目；每次交付是一个新条目（key 带交付序号），看过或忽略了上一次的交付不会挡住下一次。每种记录里需要关注的取最新 500 个，已交付的和其他状态分开取：任务做完就停在已交付，越积越多，不能把等你处理的挤出去。已中断和失败的 Run 产生「可以从中断处继续」，条目的说明写原因：最后一条 `run.failed` 或 `run.interrupted` 按界面语言写出（`said`），管家的概况和系统通知也带上它。排队的 Run 只在[排队太久](../domains/20261223-runs.md#queue)后有条目（「排队 40 分钟还没开始」），目标 Run 的会话[等空位太久](../domains/20261223-runs.md#queue)、负责人没有动静也各是一条，文案只写事实，开始、拿到座位或负责人再动时消失。Janus 自己暂停的 Run（重开的会话没有进展又断了，见[重试](../domains/20261223-runs.md#failures)）是一条「已暂停」（`run_paused`）：标题写谁断了，说明写错误能读出的原因和怎么处理，用户点「继续」后消失；Run 页的卡片上方同时显示这条原因（`pauseNote`）和「继续」。对话和值班没有这几种：它们的会话在两条消息或两次开工之间关掉（Run 记为 `interrupted`）是正常的休息，由下一条消息或下一次开工重新打开。对话等下一条消息也不算等你处理。条目的标题、说明和下面一行由服务端按界面语言写好（`InboxEntry`）；应用在全局事件流有新事件时重读（`InboxModel.refresh`）。Run 交付后，详情撤回预算卡，收件箱显示这次交付。
+- **来源**：服务端汇总（`GET /api/inbox`，见 [HTTP API：收件箱](../interfaces/20261031-http_api.md#views)）：需要关注的 Run（不论多旧）中排队（`queued`）、进行中（`starting`、`running`）和已交付的 Run、开着的对话、值班和项目记忆的整理，按 [Run 的视图](../interfaces/20261031-http_api.md#views) 取用户处理的事项（`you: true`）。已交付的 Run 也读，因为负责人在交付后的对话里还可能发来审批或表单。条目和 Run 页「待处理」出自同一份视图，两处一致。已交付的 Run 按[交付的审阅](20261206-macos_run_page.md#review)的阶段产生条目：已交付、结果没进你的分支、你打断了负责人，负责人或协作者在做时没有条目；每次交付是一个新条目（key 带交付序号），看过或忽略了上一次的交付不会挡住下一次。每种记录里需要关注的取最新 500 个，已交付的和其他状态分开取：任务做完就停在已交付，越积越多，不能把等你处理的挤出去。已中断和失败的 Run 产生「可以从中断处继续」，条目的说明写原因：最后一条 `run.failed` 或 `run.interrupted` 按界面语言写出（`said`），管家的概况和系统通知也带上它。排队的 Run 只在[排队太久](../domains/20261223-runs.md#queue)后有条目（「排队 40 分钟还没开始」），目标 Run 的会话[等空位太久](../domains/20261223-runs.md#queue)、负责人没有动静也各是一条，文案只写事实，开始、拿到座位或负责人再动时消失。Janus 自己暂停的 Run（重开的会话没有进展又断了，见[重试](../domains/20261223-runs.md#failures)）是一条「已暂停」（`run_paused`）：标题写谁断了，说明写错误能读出的原因和怎么处理，用户点「继续」后消失；Run 页的卡片上方同时显示这条原因（`pauseNote`）和「继续」。对话和值班没有这几种：它们的会话在两条消息或两次开工之间关掉（Run 记为 `interrupted`）是正常的休息，由下一条消息或下一次开工重新打开。对话等下一条消息也不算等你处理。条目的标题、说明和下面一行由服务端按界面语言写好（`InboxEntry`）；应用在全局事件流有新事件时重读（`InboxModel.refresh`）。Run 交付后，详情撤回预算卡，收件箱显示这次交付。
 - **样子**：每条先是它属于谁（项目名和任务标题，点开对应的页面），右端是「推迟」和「忽略」；下面能就地回答的是一块警示底色的卡片（问什么、命令或说明、几个回答和「去看看」），不能的是一行（谁在做、标题和说明、「去看看」）。
 - **就地回答**：只是选择题的请求直接在收件箱里回答，按钮发出服务端给的、和 Run 页相同的请求体（`QuickAction.body`、`InboxModel.act`）：审批按 Agent 给的选项显示，文字按 `kind` 统一为「允许一次 / 始终允许 / 拒绝 / 始终拒绝」（服务端写好，`backend/crates/janus-view/src/words.rs` 的 `permission_options`，Agent 的原话和「始终」的影响在悬停提示中）；负责人交来的决定和协作者转来的提问按选项显示。墨色主按钮一屏只有一个：只有最上面一条的建议项用墨色，免得一列墨色按钮分不出先后。表单、自由回答和其他请求仍要去它的页面。
 - **条目的写法**：标题和 Run 页的请求卡片一致，写「谁 请求你决定」，子任务（「T3 · 清理旧构建」）写在下面一行。
@@ -180,7 +180,7 @@
 | 会话和交付总结中的链接 | 指向本机 `.md` 文件的链接在 Janus 中打开（`DocLinks`），其他链接交给系统 |
 | 文件 > 打开 Markdown 文件…（⌘O） | 选择任意 Markdown 文件打开 |
 
-文档窗口（`DocumentWindow`，`JanusSession/DocumentViewer.swift`）每个文件一个，再次打开时把已有窗口提到前面并重新读取。窗口顶部可以切换「预览 / 源文本」、重新读取（Agent 可能还在修改文件）、复制内容或路径、在 Finder 中显示、用默认应用打开。非 Markdown 的输出按等宽文本显示。文件从哪里读由 `DocSource` 决定，和没有本机磁盘的客户端读法相同：Run 的文档和输出经 `GET /api/runs/{id}/doc`，文档里链到的其他 Markdown 文件和图片经 `GET /api/runs/{id}/doc/asset`（`MarkdownDocumentView` 把读图片的方法放进环境 `docImages`），运行组件日志经 `GET /api/runtimes/{id}/log`，见[读 Run 的文件](../interfaces/20261031-http_api.md#run_files_read)；只有「打开 Markdown 文件…」选的本机文件直接从磁盘读。
+文档窗口（`DocumentWindow`，`JanusSession/DocumentViewer.swift`）每个文件一个，再次打开时把已有窗口提到前面并重新读取。窗口顶部可以切换「预览 / 源文本」、重新读取（Agent 可能还在修改文件）、复制内容或路径、在 Finder 中显示、用默认应用打开。非 Markdown 的输出按等宽文本显示。文件从哪里读由 `DocSource` 决定，和没有本机磁盘的客户端读法相同：Run 的文档和输出经 `GET /api/runs/{id}/doc`，文档里链到的其他 Markdown 文件和图片经 `GET /api/runs/{id}/doc/asset`（`MarkdownDocumentView` 把读图片的方法放进环境 `docImages`），运行组件日志经 `GET /api/runtimes/{id}/log`，见[读 Run 的文件](../interfaces/20261031-http_api.md#access)；只有「打开 Markdown 文件…」选的本机文件直接从磁盘读。
 
 Agent 发布的 HTML 页面（Artifacts）不在文档窗口里打开：发布后和会话里的卡片上点「打开」时在系统浏览器里打开，评论、填表和发回 Agent 都在浏览器里 Janus 的外壳上做，应用里没有内嵌的网页视图，见 [Artifacts：打开页面](../domains/20261209-artifacts.md#viewer)。
 

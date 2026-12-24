@@ -55,14 +55,8 @@ docs/index.md
 docs/interfaces/20261031-acp_integration.md
 docs/interfaces/20261031-configuration.md
 docs/interfaces/20261031-events.md
-docs/interfaces/20261031-http_api.md
 docs/interfaces/20261205-cli.md
-docs/interfaces/20261206-http_api_run_views.md
-docs/interfaces/20261206-http_api_runs.md
-docs/interfaces/20261206-http_api_steward.md
-docs/interfaces/20261213-http_api_routes.md
 docs/interfaces/20261213-usage.md
-docs/interfaces/20261216-http_api_solos.md
 docs/interfaces/index.md
 docs/operations/20261031-deployment.md
 docs/operations/20261031-security.md

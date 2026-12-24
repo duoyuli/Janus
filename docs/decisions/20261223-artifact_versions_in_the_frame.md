@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-23。部分取代 [ADR：Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md) 的第 1 条（拿到一版的地址只能看这一版）、第 2 条（应用按版本拿地址）和取舍里的「泄露的只是这一页」，以及[在浏览器的页面上评论 Artifact](20261209-artifact_page_comments.md) 里页面状态按 Artifact 存、各版共用的做法。两篇的其余内容不变。
 - 信任边界：扩大。拿到一版地址的人，现在能看同一个 Artifact 的每一版，也能在每一版上发评论。
-- 相关文档：[Artifacts：版本之间切换](../domains/20261209-artifacts.md#versions)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)、[HTTP API：Artifacts](../interfaces/20261031-http_api.md#artifacts)。
+- 相关文档：[Artifacts：版本之间切换](../domains/20261209-artifacts.md#versions)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)、[HTTP API：Artifacts](../interfaces/20261031-http_api.md#access)。
 
 ## 背景
 

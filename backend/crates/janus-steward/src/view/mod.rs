@@ -64,7 +64,7 @@ pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
 impl Steward {
     /// Everything the app's steward page shows; `brief` picks the brief it shows (the latest
     /// when none or unknown).
-    // @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
+    // @project-doc docs/interfaces/20261031-http_api.md#views
     pub fn steward_view(&self, l: Lang, brief: Option<&str>) -> Result<Value> {
         let c = self.k.clock();
         let now = c.now;

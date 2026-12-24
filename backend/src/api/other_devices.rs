@@ -32,7 +32,6 @@ pub(crate) async fn follow(app: &Arc<App>) {
 
 /// The switch in Settings › General: whether it is on, and what it does or why no device gets
 /// through.
-// @project-doc docs/interfaces/20261031-http_api.md#other_devices
 pub(super) async fn setting(State(app): State<Arc<App>>, Wording(l): Wording) -> ApiResult {
     follow(&app).await;
     let reach = app.other_devices.reach(l).await;
@@ -85,7 +84,6 @@ pub(super) async fn links(app: &Arc<App>, path: &str, l: Lang) -> Value {
 }
 
 /// An artifact's links for other devices, at its newest version, for the app to copy.
-// @project-doc docs/interfaces/20261031-http_api.md#artifacts
 pub(super) async fn artifact_links(
     State(app): State<Arc<App>>,
     UrlPath((id, artifact)): UrlPath<(String, String)>,

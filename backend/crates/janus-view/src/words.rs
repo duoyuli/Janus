@@ -663,7 +663,6 @@ impl Words {
 
     /// An Agent out of quota: who stopped and who goes on, the Agents they can go on on, and the two
     /// likeliest answers.
-    // @project-doc docs/interfaces/20261206-http_api_run_views.md#pending_quota
     fn quota_ask(&self, o: &mut PendingFact, st: &RunState) {
         let l = self.lang;
         let Some(q) = &mut o.quota else { return };

@@ -2,8 +2,8 @@ import AppKit
 import JanusBase
 import UniformTypeIdentifiers
 
-/// An image waiting to be sent with a goal or a message. It goes to the server as base64
-/// (docs/interfaces/20261206-http_api_runs.md#images), which stores it with the run.
+/// An image waiting to be sent with a goal or a message. It goes to the server as base64,
+/// which stores it with the run.
 package struct PastedImage: Identifiable, Equatable {
     package let id = UUID()
     let data: Data

@@ -82,7 +82,6 @@ fn text_reply(path: &Path) -> ApiResult {
 }
 
 /// One of the run's Markdown documents or outputs, as text.
-// @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(crate) async fn doc(
     State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,

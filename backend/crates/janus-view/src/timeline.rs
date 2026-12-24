@@ -419,7 +419,6 @@ fn lead_event(st: &RunState, e: &Event, d: &Value) -> LeadEvent {
 }
 
 /// The run's tracks, as the app draws them (`RecordView::timeline`).
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view_timeline
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Timeline {

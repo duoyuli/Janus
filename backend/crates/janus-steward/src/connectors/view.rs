@@ -203,7 +203,6 @@ pub struct PrivacyAsk {
 
 impl Steward {
     /// A connector source's card; `count` items it has, `today` of them in today.
-    // @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
     pub(crate) fn connector_card(
         &self,
         s: &Source,

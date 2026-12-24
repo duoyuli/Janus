@@ -16,7 +16,6 @@ impl Holding {
     /// would keep writing; stop it first. A chat has only its own session, which is stopped here. A
     /// Loop's session goes only with its Loop, so deleting it deletes the Loop. The project's own
     /// files are not touched.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_record(&self, record_id: &str) -> Result<Deleted, Refused> {
         let Some(row) = self.k.db.record(record_id)? else { return Err(Refused::NotFound) };
         self.of(row.kind.owner()).delete(record_id).await

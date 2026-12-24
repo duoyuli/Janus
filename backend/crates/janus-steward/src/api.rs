@@ -16,7 +16,6 @@ impl HasKernel for Steward {
     }
 }
 
-// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 pub fn routes() -> Router<Arc<Steward>> {
     Router::new()
         .route("/api/steward", get(view).delete(forget))

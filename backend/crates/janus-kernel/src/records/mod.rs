@@ -417,7 +417,6 @@ pub trait RecordsDb {
     /// older than the cursor `before` (the last run of the previous page). Whether more follow is
     /// the second value. The order is total (creation time, then id), so paging never skips or
     /// repeats a run, however many were created in the same millisecond.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)>;
 
     /// Every goal run and chat there is, newest first, in the order `records_page` pages them; read

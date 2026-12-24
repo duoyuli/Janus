@@ -1,4 +1,4 @@
-//! What every part's HTTP routes share (docs/interfaces/20261031-http_api.md#errors): the refusal
+//! What every part's HTTP routes share: the refusal
 //! (`ApiError`) and how it is worded in the request's language (`word`), the extractors a handler
 //! reads a request through (`Wording`, `Body`, `Params`) and the replies (`reply`, `ok`). Each part
 //! serves its own routes over its own service object; the service merges them and puts the check of
@@ -34,7 +34,7 @@ impl<T: HasKernel> HasKernel for Arc<T> {
 }
 
 /// A refused request: its status and what went wrong, worded for the person
-/// (`docs/interfaces/20261031-http_api.md#errors`). It is worded in the request's language once
+/// (docs/interfaces/20261031-http_api.md#errors). It is worded in the request's language once
 /// the handler is done (`word`): a handler that fails before it read the language, or an extractor
 /// that refused the request, is worded the same. Any `anyhow::Error` becomes a 400 read by
 /// `Problem::of_error`, so a handler can use `?` on what its part returns.

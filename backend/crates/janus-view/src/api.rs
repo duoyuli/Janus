@@ -1,9 +1,8 @@
-//! The view's HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): a record's pages
-//! as its fold and the parts beside it answer them (`Pages`): its view at a position, the rows a
-//! newly opened one draws, the composer's suggestions, a session's resources and its usage. The
-//! service nests them under the goal runs' prefix and the Solos' and checks each serves only its
-//! own records, as it does its own record pages. The app and any other client draw these and
-//! compute none of it.
+//! The view's HTTP routes: a record's pages as its fold and the parts beside it answer them
+//! (`Pages`): its view at a position, the rows a newly opened one draws, the composer's
+//! suggestions, a session's resources and its usage. The service nests them under the goal runs'
+//! prefix and the Solos' and checks each serves only its own records, as it does its own record
+//! pages. The app and any other client draw these and compute none of it.
 
 use crate::{Layout, Pages};
 use axum::Router;
@@ -24,7 +23,6 @@ impl HasKernel for Pages {
 
 /// The view's pages of a record, under its id; the service nests them under each prefix of its
 /// record pages.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn record_pages() -> Router<Arc<Pages>> {
     Router::new()
         .route("/{id}/stream", get(crate::stream::record))
@@ -74,7 +72,6 @@ fn ids(list: &str) -> Vec<i64> {
 
 /// Run or Solo `id`'s subtasks, members, requests, messages, deliveries, board and review at one
 /// position.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 async fn view(
     State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
@@ -117,7 +114,6 @@ struct SuggestQuery {
 /// What the composer of conversation `key` offers for `draft`: the agent's slash commands after
 /// `/`, the working directory's files after `@`, each with the draft it leaves; and a picked command's
 /// arguments.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
 async fn suggest(
     State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
@@ -138,7 +134,6 @@ struct ResourcesQuery {
 
 /// What reaches conversation `key` from the resource library: its MCP servers and skills, for
 /// `/janus:mcp` and `/janus:skills`.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_resources
 async fn resources(
     State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,

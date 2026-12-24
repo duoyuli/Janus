@@ -122,7 +122,6 @@ fn pick(heads: &[&RecordHead], most: usize, waits: impl Fn(&str) -> bool) -> Pic
 
 impl Holding {
     /// The sidebar, written in `lang`.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#sidebar
     pub fn sidebar(&self, lang: Lang) -> Result<Sidebar> {
         let clock = self.k.clock();
         let inbox = self.inbox(lang, clock.now)?;
