@@ -499,7 +499,7 @@ impl Library {
     // ---- MCP servers
 
     /// Save a server from the form. `vars` names the variables (stdio) or headers (http, sse) the
-    /// server needs; an empty value keeps the one already saved.
+    /// server needs: a value sets it, an empty one clears it, and none keeps the one already saved.
     pub async fn save_mcp(&self, id: Option<&str>, body: &Value) -> Result<Resource> {
         let _guard = self.state.lock.lock().await;
         let prev = id.map(|id| self.item(id)).transpose()?;
@@ -602,7 +602,7 @@ impl Library {
 
     // ---- Both
 
-    /// Delete an item. Runs keep what they pinned.
+    /// Delete an item. Runs keep the skills copied for them; a server stops in them too.
     pub async fn delete_item(&self, id: &str) -> Result<()> {
         let _guard = self.state.lock.lock().await;
         self.item(id)?;

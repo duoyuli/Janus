@@ -21,16 +21,17 @@ flowchart LR
 
 一个 [`Agent`](../../backend/crates/janus-agents/src/lib.rs) 是一种编码 Agent 加上一份自己的登录、配置和环境变量。同一种可以建几个，各用各的账号。
 
-- 只有 [`AgentKind`](../../backend/crates/janus-agents/src/kinds/mod.rs) 里的几种，创建后不能换种类。各种的差异只写在自己的 [`Profile`](../../backend/crates/janus-agents/src/kinds/profile.rs) 里。
+- 只有 [`AgentKind`](../../backend/crates/janus-agents/src/kinds/mod.rs) 里的几种，创建后不能换种类。各种的差异只写在自己的模块里：能填成数据的在 [`Profile`](../../backend/crates/janus-agents/src/kinds/profile.rs)，要做事的在 `Driver`。接入新的一种时逐项填 `Profile`，每个字段的注释写着要回答什么。
 - id 也是 Janus home 里的目录名，所以限定字符（[`check_id`](../../backend/crates/janus-base/src/util.rs)），数字员工、项目和预设的 id 也一样。
-- **检查**（[`Sessions::start_check`](../../backend/crates/janus-session/src/checks.rs)）真的打开一次会话、收到一句回复才算通过。能选的模型、推理强度和权限模式都来自这次会话，不写死；Agent 升级后重新检查才会刷新。检查以后要多读一样东西时，用迁移把旧结果标成 `outdated`，启动时在后台重查，不按「缺不缺某个键」来认。
+- **检查**（[`Sessions::start_check`](../../backend/crates/janus-session/src/checks.rs)）真的打开一次会话、收到一句回复才算通过。能选的模型、推理强度和权限模式都来自这次会话，不写死（只在启动时生效的权限模式除外，见[权限模式](#permission_modes)）；Agent 升级后重新检查才会刷新。
+- 改代码让检查多读一样东西时，加一条迁移把旧结果标成 `outdated`，启动时在后台重查，不按「缺不缺某个键」来认。
 - 保存 Agent、开始新检查之后，旧检查跑完也不写结果，不会用旧配置的结论盖住新的。
 - 还有人直接用它（项目、预设、值班），或有会话开着时，不能删。数字员工绑着它不挡删除，删了变成没有绑定。
 
 <a id="lead_capable"></a>
 ### 谁能当负责人
 
-负责人用 Agent 自己的 `/goal` 推进目标，Janus 要跟得上，所以这种 Agent 要做到两点：经 ACP 报告 `/goal` 的状态；工具调用里写明是哪个 MCP 工具，Janus 才认得出它在调看板。做得到的在 `Profile` 里填了 `goal`（[`Profile::can_lead`](../../backend/crates/janus-agents/src/kinds/profile.rs)），新接入的也按这两点判断。
+负责人用 Agent 自己的 `/goal` 推进目标，Janus 要跟得上，所以这种 Agent 要做到两点：经 ACP 报告 `/goal` 的状态；工具调用里写明是哪个 MCP 工具，Janus 才认得出它在调看板。做得到的在 `Profile` 里填 `goal`（[`Profile::can_lead`](../../backend/crates/janus-agents/src/kinds/profile.rs)）。代码只看填没填，第二点要接入时自己用真实会话核对。
 
 数字员工还要打开「可以担任负责人」（[`Library::cannot_lead`](../../backend/crates/janus-library/src/preset.rs)）。对话和值班不要求能当负责人。
 
@@ -47,11 +48,11 @@ flowchart LR
 <a id="permission_modes"></a>
 ## 权限模式
 
-Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明，Janus 只把用户的选择设上去、原样转交审批，不加读写开关，也不校验（[`session_options`](../../backend/crates/janus-agents/src/session_options.rs)）。
+Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（只能在启动时给的写在 `Profile` 里），Janus 只把用户的选择设上去、原样转交审批，不加读写开关，也不检查 Agent 有没有遵守（[`session_options`](../../backend/crates/janus-agents/src/session_options.rs)）。
 
 - **没选时用不询问的那种**（`Profile::default_mode`）。默认值不写进数字员工，界面上标「默认」，以后改默认值对没选过的人都生效。
-- **选过的模式后来 Agent 不提供了**：Antigravity 改用它当前的模式，不会变成不询问；其他 Agent 改用 Janus 的默认模式，**可能就不再询问**（[`member_session`](../../backend/crates/janus-agents/src/session_options.rs)）。
-- 有的模式只在打开会话时生效（`Profile::opening_modes`）：Grok 的全部，和 Antigravity 的不请求批准。这样打开的会话中途不能切换，改了数字员工从下一个会话起生效。恢复会话按快照，会询问的不会变成不询问。
+- **选过的模式后来 Agent 不提供了**：Antigravity 改用它当前的模式，不会变成不询问；其他 Agent 改用 Janus 的默认模式，**可能就不再询问**，也不会提示用户（[`member_session`](../../backend/crates/janus-agents/src/session_options.rs)）。
+- 有的模式只在打开会话时生效（`Profile::opening_modes`）：Grok 的全部，和 Antigravity 的不请求批准。这样打开的会话中途不能切换，改了数字员工从下一个会话起生效。
 - Codex 的模式还要在启动时写进它的配置（`Profile::mode_settings`）：`/goal` 自己续推的各轮不看会话的模式，漏了就会在 Full access 下照样弹审批。
 - **不用 Plan 模式**：它只出方案不执行，Codex 在里面还会停掉 `/goal` 的续推，任务会一直停着。所有选项里都去掉它，会话以它打开时先关掉。
 
@@ -104,7 +105,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明，J
 <a id="project_delete"></a>
 ### 删除项目
 
-把 Janus 为它存的全部删掉，用户的文件夹、分支和合进去的提交不动。先在一个事务里删掉项目、留下标记，从这时起什么都不能再在里面开始；再逐条删记录，没合并回去的改动先存成补丁；最后去掉标记。中途失败或重启，靠标记接着删（[`Holding::delete_all_of`](../../backend/crates/janus-holding/src/projects.rs)）。
+把 Janus 为它存的全部删掉，用户的文件夹、分支和合进去的提交不动。先在一个事务里删掉项目、留下标记，从这时起什么都不能再在里面开始；再逐条删记录，还在进行的先停下，没合并回去的改动先存成补丁；最后去掉标记。中途失败或重启，靠标记接着删，已经删掉的跳过（[`Holding::delete_all_of`](../../backend/crates/janus-holding/src/projects.rs)）。
 
 新加一种按项目存的东西时，也要接进这个流程。
 
@@ -120,7 +121,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明，J
 <a id="member_snapshot"></a>
 ## 成员快照
 
-开始时每个人变成一个 [`Member`](../../backend/crates/janus-session/src/member.rs)：当时的指令、Agent、模型、权限模式和资源。凭据和环境变量不进快照，每次打开会话时现读，修好的登录对已经开始的事也有效。
+开始时每个人变成一个 [`Member`](../../backend/crates/janus-session/src/member.rs)：当时的指令、Agent、模型、权限模式和资源。Agent 的凭据和环境变量不进快照，每次打开会话时现读，修好的登录对已经开始的事也有效。用户在对话里自己换的模型和权限另外记，不改快照。
 
 - 成员 id 不能和日志里指用户、Janus、管家、负责人的词相同（[`Actor::RESERVED`](../../backend/crates/janus-model/src/record/actor.rs)），否则它做的事会记到别人名下。
 - 之后只有三件事会改成员：[额度用完](20261223-runs.md#quota)换 Agent；用户改队伍，离开的人留着、标为已离开；值班在下次开工时按现在的设置重做它的成员。

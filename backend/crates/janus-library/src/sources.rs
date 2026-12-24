@@ -1,5 +1,5 @@
-//! Git sources: a GitHub repository, or one of its folders, whose skills and MCP servers can be
-//! imported into the library. Adding a link clones it (shallow) into
+//! Git sources: a GitHub repository, or one of its folders, whose skills can be imported into the
+//! library (MCP servers cannot: `offers::Offer`). Adding a link clones it (shallow) into
 //! `data/library/sources/<id>/repo` in Janus home and lists what it offers; nothing is imported until the
 //! person picks. An update fetches again and gives each imported item the content the repository
 //! has now.
