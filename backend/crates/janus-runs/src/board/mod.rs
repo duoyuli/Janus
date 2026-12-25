@@ -1,8 +1,9 @@
 //! The board a goal's lead and collaborators share: its tools (`tools`), the lead's (`lead`) and a
-//! collaborator's (`member`), of whoever critiques the work (`critic`), what it tells the lead (`entries`) and what a session reads of it
-//! (`views`). The `janus` server a session reaches serves them (`definitions`, `lines`,
+//! collaborator's (`member`), of whoever critiques the work (`critic`), what it tells the lead (`entries`), what a session reads of it
+//! (`views`) and how a subtask is being done (`activity`). The `janus` server a session reaches serves them (`definitions`, `lines`,
 //! `Runs::board_tool`) beside the tools its holder adds.
 
+pub mod activity;
 pub mod critic;
 pub mod entries;
 pub mod lead;
@@ -55,10 +56,7 @@ impl Runs {
     ) -> Option<Result<String, String>> {
         Some(match set {
             Toolset::Lead => match LeadTool::parse(name)? {
-                LeadTool::Board => match args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-                    Some(subtask) => self.subtask_detail(run, subtask),
-                    None => Ok(self.board_members(run)),
-                },
+                LeadTool::Board => self.board_subtask(run, args).unwrap_or_else(|| Ok(self.board_members(run))),
                 LeadTool::Orchestrate => self.board_orchestrate(run, args),
                 LeadTool::Wait => self.board_wait(run, args).await,
                 LeadTool::Reply => self.board_reply(run, args),
@@ -74,7 +72,9 @@ impl Runs {
                 let SessionKey::Subtask(subtask) = seat else { return None };
                 match MemberTool::parse(name)? {
                     MemberTool::BoardPost => self.board_post(run, subtask, args),
-                    MemberTool::Board => self.board_peers(run, subtask, args),
+                    MemberTool::Board => {
+                        self.board_subtask(run, args).unwrap_or_else(|| self.board_peers(run, subtask))
+                    }
                     MemberTool::Submit => self.board_submit(run, subtask, args),
                     MemberTool::Ask => self.board_ask(run, subtask, args),
                 }

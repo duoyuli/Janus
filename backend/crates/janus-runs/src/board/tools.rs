@@ -86,10 +86,10 @@ impl LeadTool {
         let mut d = match self {
             LeadTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：描述、验收标准、用量、结果、问题、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。",
-                    "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, its result, the issues in it, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks."
+                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：描述、验收标准、用量、结果、问题、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。看一个子任务是怎样做的，再传 activity: true：最近的发言、工具调用（失败的会标出来）和思考，每条带编号；传 after 只看某个编号之后的；传 entry 看某一条的全文。怀疑方向偏了、很久没有动静，或者要用到别人做到一半的发现时才查，不要反复查来等它做完。思考是草稿，不代表已经决定。",
+                    "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, its result, the issues in it, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. To see how a subtask is being done, add activity: true: what its assignee said lately, the tools it called (failed ones marked) and what it thought, each with a number; after shows only what came after a number; entry shows one in full. Look when you suspect it is going the wrong way, when it has been quiet for long, or when you need something found midway; do not check again and again to wait for it to finish. Thoughts are drafts, not decisions."
                 ),
-                "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
+                "inputSchema": board_schema(lang),
                 "annotations": read_hints()
             }),
             LeadTool::Orchestrate => json!({
@@ -349,6 +349,29 @@ fn unknown_fields(given: &Value, schema: &Value, label: &str, lang: Lang) -> Opt
     ))
 }
 
+/// What `board` takes, from the lead and from a collaborator alike (`Runs::board_subtask`).
+fn board_schema(lang: Lang) -> Value {
+    let t = |zh, en| lang.pick(zh, en);
+    json!({
+        "type": "object",
+        "properties": {
+            "subtask": { "type": "string", "description": t("子任务的 id", "The subtask's id") },
+            "activity": { "type": "boolean", "description": t(
+                "true：看 subtask 最近的过程",
+                "true: the latest activity of subtask"
+            ) },
+            "after": { "type": "integer", "minimum": 0, "description": t(
+                "只看 subtask 的过程里这个编号之后的，从早到晚；0 是从头看",
+                "Only the activity of subtask after this number, oldest first; 0 reads from the start"
+            ) },
+            "entry": { "type": "integer", "minimum": 1, "description": t(
+                "看 subtask 的过程里这一条的全文：发言、思考，或工具的参数和输出。传了它就不看 activity 和 after",
+                "One entry of subtask's activity in full: what was said or thought, or a tool's input and output. With it, activity and after are ignored"
+            ) }
+        }
+    })
+}
+
 /// What `wait` does: how long a call holds, at most what the lead's agent allows.
 fn wait_description(lang: Lang, wait: &BoardWait) -> String {
     let max = wait.limit_secs;
@@ -435,10 +458,10 @@ impl MemberTool {
             }),
             MemberTool::Board => json!({
                 "description": t(
-                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整描述、结果、问题和负责人的修订。",
-                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result, issues and the lead's revisions."
+                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整描述、结果、问题和负责人的修订。看一个子任务是怎样做的，再传 activity: true：最近的发言、工具调用（失败的会标出来）和思考，每条带编号；传 after 只看某个编号之后的；传 entry 看某一条的全文。怀疑方向偏了、很久没有动静，或者要用到别人做到一半的发现时才查，不要反复查来等它做完。思考是草稿，不代表已经决定。",
+                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result, issues and the lead's revisions. To see how a subtask is being done, add activity: true: what its assignee said lately, the tools it called (failed ones marked) and what it thought, each with a number; after shows only what came after a number; entry shows one in full. Look when you suspect it is going the wrong way, when it has been quiet for long, or when you need something found midway; do not check again and again to wait for it to finish. Thoughts are drafts, not decisions."
                 ),
-                "inputSchema": { "type": "object", "properties": { "subtask": { "type": "string" } } },
+                "inputSchema": board_schema(lang),
                 "annotations": read_hints()
             }),
             MemberTool::Submit => json!({

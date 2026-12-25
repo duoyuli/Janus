@@ -28,6 +28,7 @@ mod harness;
 use harness::*;
 
 mod actions;
+mod activity;
 mod board_rules;
 mod collaboration;
 mod crew;

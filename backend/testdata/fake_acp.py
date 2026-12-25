@@ -13,7 +13,9 @@ then asks session/request_permission about it with three options and AIR's title
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
 words and hands nothing in), "hold:<file>"
-(stays at work until FAKE_DIR/<file> exists, then hands in), "holdfail:<file>" (the same, then fails), "round:<file>" (a lead's turn after a delivery, without a goal: takes
+(stays at work until FAKE_DIR/<file> exists, then hands in), "holdfail:<file>" (the same, then fails), "midway:<file>" (thinks, says its
+tests pass, runs one that fails, reports a call of the board as a command with what the board said, says something of 5000 characters, then runs
+`cargo build` until FAKE_DIR/<file> exists, edits pay.rs and hands in; "midway-fail:<file>" fails instead), "round:<file>" (a lead's turn after a delivery, without a goal: takes
 `monitor-go` and `lead-call` as its goal does, until FAKE_DIR/<file> exists, whose text is its reply) or "rich" (thinks,
 publishes a plan and its slash commands, runs a tool that stays in progress for a moment and then reports a file diff,
 reports its context usage and switches its own mode, having first reported twice the mode it runs in as Claude Code
@@ -1358,6 +1360,33 @@ def prompt(msg):
             if wait_cancel(0.2):
                 return {"stopReason": "cancelled"}
         outcome = then[0] if then else "ok"
+    if outcome.startswith("midway"):
+        def upd(u):
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+        def text(kind, t):
+            upd({"sessionUpdate": kind, "content": {"type": "text", "text": t}})
+        def call(name, title, **more):
+            upd({"sessionUpdate": "tool_call", "toolCallId": f"midway-{name}", "title": title, "kind": "execute", "status": "in_progress",
+                 "rawInput": {"command": title}, **more})
+        text("agent_thought_chunk", f"{subtask} 先想一想：也许该换一种做法。")
+        text("agent_message_chunk", f"{subtask} 的测试都通过了。")
+        call("test", "cargo test -p pay")
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-test", "status": "failed", "rawOutput": "".join(
+            f"test case_{i} ... ok\n" for i in range(1000)) + "test pay::refund ... FAILED\n", "_meta": {"terminal_exit": {"exit_code": 101}}})
+        call("board", "mcp.janus.board", rawInput={"server": "janus", "tool": "board", "arguments": {"subtask": subtask}})
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-board", "status": "completed", "rawOutput": f"{subtask} 自己说做得很好"})
+        text("agent_message_chunk", f"{subtask} 的发现：" + "长" * 5000 + "发现说完了。")
+        call("build", "cargo build")
+        kind, gate = outcome.split(":")
+        while not os.path.exists(os.path.join(DIR, gate)):
+            if wait_cancel(0.1):
+                return {"stopReason": "cancelled"}
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-build", "status": "completed", "rawOutput": "Finished"})
+        if kind == "midway-fail":
+            raise RuntimeError("scripted failure")
+        edit(sid, "pay.rs", subtask)
+        hand_in(sid, result(summary=f"{subtask} 完成"))
+        return {"stopReason": "end_turn"}
     if outcome == "rich":
         def upd(u):
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})

@@ -1,5 +1,5 @@
 //! What the board shows a session about its subtasks: one subtask in full (`board` with `subtask`),
-//! and a collaborator's view of the others (`board`).
+//! and a collaborator's view of the others (`board`). How one is being done is in `activity`.
 
 use crate::Runs;
 use crate::board::entries::*;
@@ -16,7 +16,6 @@ use janus_model::run::critique::Critiques;
 use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::issues::{Issue, Standing};
 use janus_model::run::status::SubtaskStatus;
-use serde_json::Value;
 use serde_json::json;
 
 impl Runs {
@@ -157,12 +156,8 @@ impl Runs {
     }
 
     /// A collaborator's view of the rest of the board: the other subtasks, how they relate to its
-    /// own (upstream, downstream, the same files) and what they wrote back lately. With `subtask`,
-    /// the full detail of that one.
-    pub fn board_peers(&self, run: &Run, me: &str, args: &Value) -> std::result::Result<String, String> {
-        if let Some(t) = args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-            return self.subtask_detail(run, t);
-        }
+    /// own (upstream, downstream, the same files) and what they wrote back lately.
+    pub fn board_peers(&self, run: &Run, me: &str) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let sep = lang.list_sep();
         let events = self.k.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
@@ -329,6 +324,7 @@ fn talk_line(e: &Event, subtask: &str, lang: Lang) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn event(kind: &str, subtask: &str, data: Value) -> Event {
         Event {
