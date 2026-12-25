@@ -19,7 +19,7 @@ struct Pi;
 /// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
 const PI: Fixed = Fixed {
     package: "pi-acp",
-    version: "0.0.35-pi1.7.0-j2",
+    version: "0.0.35-pi1.7.0-j3",
     packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
     files: |assets| assets.pi,
     env: |dir, node| {

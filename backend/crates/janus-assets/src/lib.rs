@@ -121,23 +121,33 @@ mod tests {
         assert!(text("janus-pi-gateway.mjs").contains("registerProvider"));
     }
 
-    /// The sidecar's own tests (`sidecar/*.test.mjs`), with the Node.js on the path: they need no
-    /// package.
-    #[test]
+    /// Run the tests in `files`, under `dir` of this package, with the Node.js on the path.
     // This package stands below `janus-base`, and its tests start no other process beside this one.
     #[expect(clippy::disallowed_methods)]
-    fn the_sidecar_passes_its_tests() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("sidecar");
+    fn node_tests(dir: &str, files: &[&str]) {
         let out = std::process::Command::new("node")
-            .args(["--test", "context.test.mjs", "sidecar.test.mjs"])
-            .current_dir(&dir)
+            .arg("--test")
+            .args(files)
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(dir))
             .output()
-            .expect("node runs the sidecar's tests: Node.js 22.19 or later on the path");
+            .expect("node runs the scripts' tests: Node.js 22.19 or later on the path");
         assert!(
             out.status.success(),
             "{}{}",
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
+    }
+
+    /// The sidecar's own tests (`sidecar/*.test.mjs`): they need no package.
+    #[test]
+    fn the_sidecar_passes_its_tests() {
+        node_tests("sidecar", &["context.test.mjs", "sidecar.test.mjs"]);
+    }
+
+    /// The Pi launcher's own tests (`pi/janus-pi.test.mjs`): they need no package.
+    #[test]
+    fn the_pi_launcher_passes_its_tests() {
+        node_tests("pi", &["janus-pi.test.mjs"]);
     }
 }

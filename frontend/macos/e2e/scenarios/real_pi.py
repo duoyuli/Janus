@@ -182,9 +182,14 @@ def real_pi(ctx, c):
             chat.act("message", member="lead", text="你好")
             said = wait(lambda: chat.has("member.message"), "Pi 对话的回复", 120)
             c(said[0]["text"].strip() == "收到：你好", f"Pi 对话的第一句就是模型的回答（{said[0]['text'][:80]!r}）")
+            # pi-acp reads what Pi writes with a reader that also splits lines at U+2028 and U+2029.
+            pasted = "第一段\u2028第二段\u2029第三段"
+            chat.act("message", member="lead", text=pasted)
+            said = wait(lambda: chat.has("member.message")[1:], "Pi 回答带行分隔符的消息", 120)
+            c(said[0]["data"].get("text", said[0]["text"]).strip() == f"收到：{pasted}", f"带行分隔符（U+2028、U+2029）的消息 Pi 照常回答，文字没变（{said[0]['text']!r}）")
             if ctx.app:
                 words = lambda r: [x["text"].strip() for x in r["conversations"]["member:lead"]["rows"] if x["kind"] in ("reply", "text")]
-                ctx.ui(c, chat.id, lambda r, s: words(r) == ["收到：你好"], "真实 Pi 的对话里只有模型的那句回答，没有启动信息", pages=("talk",))
+                ctx.ui(c, chat.id, lambda r, s: words(r) == ["收到：你好", f"收到：{pasted}"], "真实 Pi 的对话里只有模型的那两句回答，没有启动信息", pages=("talk",))
                 ctx.ui(c, run.id, lambda r, s: any(x.get("type") == "result.submitted" for x in r["conversations"]["subtask:T1"]["rows"]),
                        "Pi 协作者的会话里有交回的结果", pages=("subtask:T1",), on=("page subtask:T1",))
                 st = ctx.app.until(lambda s: any(a["id"] == "pi" and a["current"] == version for a in s["runtimes"]), "设置里 Pi 的运行组件是装好的版本",

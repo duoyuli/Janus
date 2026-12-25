@@ -45,7 +45,7 @@ RUNTIME_PACKAGES = {"codex": "@agentclientprotocol/codex-acp", "claude": "@agent
 STAND_IN_VERSION = "9.9.9"
 # Runtimes whose version Janus fixes (`Fixed` in backend/crates/janus-agents/src/runtimes/mod.rs): the stand-in sits in the
 # directory of that very version, since Janus starts nothing else.
-FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
+FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j3")}
 # Runtimes that are the agent's own program, from npm (`Source::NpmProgram`, `Source::NpmPacked`): the package, and
 # where in the version directory the program sits (`program_in`: the package for this platform, or for a packed
 # program where Janus unpacked it; e2e runs on Apple silicon only).
