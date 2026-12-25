@@ -318,6 +318,17 @@ impl Default for Settings {
     }
 }
 
+/// Where the conversation goes and how the model is asked: an agent started with another is not used
+/// again. The key by its version, which every save of one renews.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ModelAsked {
+    api: ApiKind,
+    endpoint: String,
+    model: String,
+    key_version: String,
+    thinking: ThinkingLevel,
+}
+
 impl Settings {
     /// The longest name the person may give the steward, in characters.
     const NAME_MAX: usize = 20;
@@ -335,6 +346,17 @@ impl Settings {
         match self.base_url.as_str() {
             "" => self.api.default_url(),
             url => url,
+        }
+    }
+
+    /// Where the conversation goes and how the model is asked, as these settings say.
+    pub(crate) fn model_asked(&self) -> ModelAsked {
+        ModelAsked {
+            api: self.api,
+            endpoint: self.endpoint().to_string(),
+            model: self.model.clone(),
+            key_version: self.key_version.clone(),
+            thinking: self.thinking,
         }
     }
 
@@ -834,8 +856,8 @@ impl Steward {
     }
 
     /// Save the settings `ask` names; the others stay. Everything is checked before anything is
-    /// written, and what a change sets off (briefs not sent) happens once it is
-    /// saved. Read and written under `acting`, as the consent
+    /// written, and what a change sets off (briefs not sent, the conversation's agent started
+    /// with the settings before) happens once it is saved. Read and written under `acting`, as the consent
     /// is: a save never writes back a consent withdrawn while it was under way.
     pub fn save_steward_settings(&self, ask: SettingsAsk) -> Result<Value> {
         let acting = self.state.acting.lock().unwrap();
@@ -865,7 +887,7 @@ impl Steward {
             if !self.model_takes(&s, level) {
                 bail!("这个模型不支持「{}」这一级思考", level.label(janus_base::lang::Lang::Zh));
             }
-            // From the next answer on: the conversation starts again with it (`fingerprint`).
+            // From the next answer on: the conversation starts again with it.
             s.thinking = level;
         }
         if let Some(at) = &ask.brief_at {
@@ -900,6 +922,9 @@ impl Steward {
         self.set_auto_dispatch(&mut s, &ask.auto_dispatch)?;
         self.save_steward_key(&mut s, ask.key.as_deref())?;
         // What the change sets off, now that it is saved.
+        if s.model_asked() != before.model_asked() {
+            self.renew_steward_agent();
+        }
         if before.brief_wechat && !s.brief_wechat {
             // What waited to go is not sent.
             self.k.db.forget_unsent_wechat_briefs()?;
@@ -939,20 +964,19 @@ impl Steward {
     /// hold to the model. Withdrawing stops collecting and waking, disconnects WeChat and ends the
     /// conversation's agent. What was collected stays until they remove it.
     pub fn steward_consent(&self, ask: ConsentAsk) -> Result<Value> {
-        let s = {
+        let forgotten = {
             let _acting = self.state.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = ask.agree.then(now_ms);
             self.k.db.put_app_setting(&s, now_ms())?;
-            if s.consented_at.is_none() {
-                self.forget_collected(None)?;
-            }
-            s
+            if ask.agree { Ok(()) } else { self.forget_collected(None) }
         };
-        if s.consented_at.is_none() {
+        if !ask.agree {
+            // Each stops, whatever the ones before it came to.
             self.stop_back();
-            self.wechat_stop()?;
+            let stopped = self.wechat_stop();
             self.end_steward_conversation();
+            forgotten.and(stopped)?;
         }
         self.steward_changed();
         Ok(json!({ "ok": true }))
@@ -1010,9 +1034,11 @@ impl Steward {
             s.consented_at = None;
             self.k.db.put_app_setting(&s, now_ms())?;
             self.stop_back();
-            self.wechat_stop()?;
-            self.k.db.forget_steward()?;
+            let stopped = self.wechat_stop();
+            let forgotten = self.k.db.forget_steward();
+            // Ended also when one of them failed: the consent is withdrawn already.
             self.end_steward_conversation();
+            stopped.and(forgotten)?;
             // The messages waiting for its answer go unanswered, the brief's ask with them.
             self.drop_steward_line();
             self.state.connectors.clear();

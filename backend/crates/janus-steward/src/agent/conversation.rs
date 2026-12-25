@@ -6,22 +6,22 @@
 //! that had no answer of their own are answered with it. An answer to the ask for the brief is
 //! the brief (`briefs`); one that answers the person too is also their reply. What came into the
 //! conversation meanwhile (a run's note, a follow-up due) goes in before the next run. The process ends with the conversation (cleared, forgotten), when the consent is
-//! withdrawn, or when the model settings change; the next message starts it anew from what Janus
-//! kept: the summary and the messages after it.
+//! withdrawn, or when what it was started with changes (the model settings, the key), once the run
+//! under way has answered; the next message starts it anew from what Janus kept: the summary and the
+//! messages after it.
 
 use crate::Steward;
-use crate::ThinkingLevel;
 use crate::agent::prompts;
 use crate::agent::work::{Job, Task, Wake};
 use crate::held::{Flag, Raised};
 use crate::sidecar::{Ended, Process, Talk};
 use crate::store::StewardDb;
 use crate::store::{Message, MessageKind};
+use crate::{ModelAsked, ThinkingLevel};
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
 use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -108,8 +108,12 @@ impl Talking {
 struct Session {
     process: Process,
     era: u64,
-    /// The model settings it was started with (`fingerprint`).
-    fingerprint: String,
+    /// Where it sends the conversation, and how it asks: what it was started with.
+    model: ModelAsked,
+    /// The levels the model takes, as it was started (`start`'s `levels`), once found.
+    levels: Option<Vec<ThinkingLevel>>,
+    /// The language its summaries are asked in.
+    lang: Lang,
     /// The conversation's messages already in its context.
     known: HashSet<String>,
     /// The items it read: it may cite them in the wiki in any later run (`Wake::read`).
@@ -466,9 +470,11 @@ impl Steward {
         let key = self.steward_key(settings)?;
         // Before anything is awaited: a conversation ended meanwhile is seen below, not missed.
         let era = self.state.talking.era.load(Ordering::SeqCst);
-        let wanted = fingerprint(settings, &key, self.levels_for(settings).await.as_deref(), l);
+        let levels = self.levels_for(settings).await;
         let kept = self.state.talking.session.lock().unwrap().take();
-        let kept = kept.and_then(|mut s| (s.era == era && s.fingerprint == wanted && s.process.alive()).then_some(s));
+        let kept =
+            kept.filter(|s| s.era == era && s.model == settings.model_asked() && s.levels == levels && s.lang == l);
+        let kept = kept.and_then(|mut s| s.process.alive().then_some(s));
         let mut session = match kept {
             Some(s) => s,
             None => {
@@ -489,8 +495,16 @@ impl Steward {
                 process.send(&start).await?;
                 // As it was started: the levels are found once its runtime is installed, the
                 // first time.
-                let started = fingerprint(settings, &key, self.levels_for(settings).await.as_deref(), l);
-                Session { process, era, fingerprint: started, known: HashSet::new(), read: HashSet::new() }
+                let levels = self.levels_for(settings).await;
+                Session {
+                    process,
+                    era,
+                    model: settings.model_asked(),
+                    levels,
+                    lang: l,
+                    known: HashSet::new(),
+                    read: HashSet::new(),
+                }
             }
         };
         // The items it read in runs before stay citable.
@@ -535,11 +549,30 @@ impl Steward {
         session.known.extend(talk.replies.iter().cloned());
         session.read = std::mem::take(&mut talk.wake.read);
         // A process whose run failed is not used again (its context may hold half a run, and
-        // what it read goes with it); nor one the conversation ended meanwhile.
-        if matches!(ended, Ok(Ended::Done(_))) && session.era == self.state.talking.era.load(Ordering::SeqCst) {
-            *self.state.talking.session.lock().unwrap() = Some(session);
+        // what it read goes with it).
+        if matches!(ended, Ok(Ended::Done(_))) {
+            self.keep_steward_agent(session);
         }
         ended
+    }
+
+    /// Let the agent wait for the next run, where it folds its context when nobody asks: only while
+    /// the conversation goes on and it is what the settings now ask for, or it would go on sending
+    /// the conversation where the person no longer has it sent. Looked at under the session's
+    /// lock: a save meanwhile is seen here, or finds the agent there (`renew_steward_agent`).
+    fn keep_steward_agent(&self, session: Session) {
+        let mut waiting = self.state.talking.session.lock().unwrap();
+        if session.era == self.state.talking.era.load(Ordering::SeqCst)
+            && self.steward_set_up().is_ok_and(|s| s.model_asked() == session.model)
+        {
+            *waiting = Some(session);
+        }
+    }
+
+    /// End the agent waiting between runs, with the fold it is at: what it was started with changed. A run under way goes on to its answer, and then ends its agent itself
+    /// (`keep_steward_agent`).
+    pub(crate) fn renew_steward_agent(&self) {
+        drop(self.state.talking.session.lock().unwrap().take());
     }
 
     /// Whether `a` is still to be given to the agent: the person's message is still there (not
@@ -581,17 +614,4 @@ fn task_of(batch: &[Asking]) -> Task {
         Job::Brief => Task::Brief,
         _ => Task::Reply,
     }
-}
-
-/// What the agent was started with that, changed, needs another: the model settings, the key
-/// (hashed), the levels the model takes once found (`start`'s `levels`) and the language its
-/// summaries are asked in.
-fn fingerprint(s: &crate::Settings, key: &str, levels: Option<&[ThinkingLevel]>, l: Lang) -> String {
-    let mut h = Sha256::new();
-    let levels = levels.map(|ls| ls.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(",")).unwrap_or_default();
-    for part in [s.api.as_str(), s.endpoint(), &s.model, key, s.thinking.as_str(), &levels, l.pick("zh", "en")] {
-        h.update(part.as_bytes());
-        h.update([0]);
-    }
-    janus_base::util::hex(&h.finalize())
 }

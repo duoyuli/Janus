@@ -179,6 +179,64 @@ async fn a_fold_between_runs_goes_with_the_agent_that_wrote_it() {
     }
 }
 
+/// What the agent waiting between runs would fold with goes the moment the person changes it: where
+/// the conversation is sent, the model, the key, how hard it thinks. Nothing waits for the next
+/// message to find out. A setting that has no part in it leaves the agent as it is.
+#[tokio::test]
+async fn a_change_of_where_the_conversation_goes_ends_the_waiting_agent_at_once() {
+    let (app, _d) = ready("context-renewed");
+    for (set, goes) in [
+        (json!({ "name": "小管" }), false),
+        (json!({ "briefAt": "07:30", "organizeMinutes": 60, "aboutYou": false }), false),
+        // What the page sends back unchanged changes nothing.
+        (json!({ "api": "openai", "thinking": "high" }), false),
+        (json!({ "baseUrl": "http://127.0.0.1:9/v1" }), true),
+        (json!({ "api": "anthropic" }), true),
+        (json!({ "model": "another-model" }), true),
+        (json!({ "key": "sk-another-key-456" }), true),
+        (json!({ "thinking": "low" }), true),
+    ] {
+        say(&app, "你好").await;
+        assert!(app.state.talking.agent_alive(), "{set}: no agent waits");
+        app.save_steward_settings(typed(set.clone())).unwrap();
+        assert_eq!(app.state.talking.agent_alive(), !goes, "{set}");
+    }
+}
+
+/// Changed while the agent answers, the person gets that answer all the same, and the agent does not
+/// wait on afterwards, where it would fold with what they changed; changed in anything else, or
+/// back again before it was done, it does.
+#[tokio::test]
+async fn an_agent_whose_model_changed_as_it_answered_does_not_wait_on() {
+    let (app, d) = ready("context-renewed-running");
+    let was = app.steward_settings().unwrap();
+    for (n, (sets, waits)) in [
+        (vec![json!({ "baseUrl": "http://127.0.0.1:9/v1" })], false),
+        (vec![json!({ "baseUrl": was.base_url })], false),
+        (vec![json!({ "name": "小管" })], true),
+        (vec![json!({ "model": "another-model" }), json!({ "model": was.model })], true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let go = d.join(format!("go{n}"));
+        let slow = format!("wait {}", go.display());
+        let asked = {
+            let app = app.clone();
+            tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await })
+        };
+        crate::tests::until_doing(&app, Job::Reply).await;
+        for set in &sets {
+            app.save_steward_settings(typed(set.clone())).unwrap();
+        }
+        std::fs::write(&go, "").unwrap();
+        let answer = asked.await.unwrap().expect("answered")["id"].as_str().unwrap().to_string();
+        assert_eq!(app.k.db.message(&answer).unwrap().unwrap().text, "收到", "{sets:?}");
+        crate::testkit::idle(&app).await;
+        assert_eq!(app.state.talking.agent_alive(), waits, "{sets:?}");
+    }
+}
+
 /// What is not kept: one without any of the history and no summary before, one reaching a
 /// message the clear took, and any after the consent was withdrawn.
 #[tokio::test]
