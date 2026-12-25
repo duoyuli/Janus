@@ -4,6 +4,20 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.23
+
+- 改进：负责人派完活、只是在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。
+- 改进：你自己暂停的任务不再出现在提醒里，重启 Janus 之后也一样；什么时候继续由你决定。
+- 改进：负责人空闲时也能接管。以前这时点「接管」没有反应，现在马上轮到你说话；接管期间协作者交回的结果和提问会留着，放开后由负责人接着处理。
+- 改进：协作者向负责人提问时，写明在等负责人回答；负责人把问题转给你了，才写在等你。
+- 修复：重启后仍处于暂停的任务，管家看不到。
+
+- Improved: when the lead has handed out the work and is only waiting for its collaborators, you are no longer told that it is waiting for your reply. You are reminded only when nothing goes on without you.
+- Improved: a task you paused yourself no longer shows up as a reminder, also after Janus restarts; when it goes on is up to you.
+- Improved: you can take over a lead that is idle. The button used to do nothing then; now it is your turn at once. Results and questions from collaborators that arrive meanwhile are kept, and the lead goes on with them when you let go.
+- Improved: when a collaborator asks the lead a question, it says that it is waiting for the lead's answer; it says that it is waiting for you only once the lead has passed the question on to you.
+- Fixed: the Steward could not see a task that was still paused after a restart.
+
 ## 2026.12.22.2
 
 - 改进：默认团队里的产品经理现在是「马化腾」，换了新头像。职责、指令和分组不变，已有的团队、项目和值班里也跟着换。以前的任务和对话里只换头像，名字还是当时的。你给它改过名字、换过头像的，保持你的样子。

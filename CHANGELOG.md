@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.25.1
+
+- 改进：Agent 的回复、管家的简报、交付报告和文档更好读了。你的话和 Agent 的回复用同一种字体和字号，行距更宽；标题紧跟它下面的内容，和上一段拉开；一行文字不再太长，表格、代码和图片仍然用满宽度。正在写的回复和写完后的排版一致，写完那一刻不会跳。
+- 改进：界面里的字号和图标大小统一成几档。浅色外观下，次要的文字和更次要的文字现在分得清了。
+- 新增：团队任务里，负责人和协作者能看到别人的子任务正在怎样做：最近说了什么、跑了什么命令、哪些失败了，再展开看某一条。方向偏了能早点发现，也能用上别人做到一半的发现，不用等他交结果。交付前挑错的人看不到这些，判断不受影响。
+
+- Improved: replies, the Steward's briefs, delivery reports and documents are easier to read. Your words and the agent's share one typeface and size, with more space between lines; a heading stays close to what it heads and apart from what came before; lines of text no longer run too long, while tables, code and pictures still use the full width. A reply looks the same while it is being written and once it is done, so nothing jumps at the end.
+- Improved: text and symbols across the app now come in a few set sizes, and in the light appearance the two shades of secondary text can be told apart.
+- New: in a team task, the lead and the collaborators can see how someone else's subtask is being done: what was said lately, which commands ran and which failed, with any one of them opened in full. Work going the wrong way is noticed sooner, and something found midway can be used without waiting for the result. Whoever looks for problems before delivery does not see any of this, so their judgment stays their own.
+
 ## 2026.12.25
 
 - 修复：发给管家的话里带有一种特殊的换行（从微信粘贴的文字里常有）时，管家 5 分钟没有反应，然后提示模型没有回应，之后的每一句也都失败。现在能正常回答，以前卡住的对话不用清空，再发一句就行。
@@ -140,23 +150,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: updates of stable and preview versions are kept apart. A stable version updates only to stable ones and a preview only to previews, until you switch the channel in Settings › About. An older preview already installed still follows the old rule and moves to a newer stable version one last time; to go on with previews after that, switch the channel.
 - Fixed: a task could sit waiting after its lead said it was done, in one case for more than an hour, until Janus restarted. It now goes on as soon as the lead says so.
 
-## 2026.12.23
-
-- 改进：负责人派完活、只是在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。
-- 改进：你自己暂停的任务不再出现在提醒里，重启 Janus 之后也一样；什么时候继续由你决定。
-- 改进：负责人空闲时也能接管。以前这时点「接管」没有反应，现在马上轮到你说话；接管期间协作者交回的结果和提问会留着，放开后由负责人接着处理。
-- 改进：协作者向负责人提问时，写明在等负责人回答；负责人把问题转给你了，才写在等你。
-- 修复：重启后仍处于暂停的任务，管家看不到。
-
-- Improved: when the lead has handed out the work and is only waiting for its collaborators, you are no longer told that it is waiting for your reply. You are reminded only when nothing goes on without you.
-- Improved: a task you paused yourself no longer shows up as a reminder, also after Janus restarts; when it goes on is up to you.
-- Improved: you can take over a lead that is idle. The button used to do nothing then; now it is your turn at once. Results and questions from collaborators that arrive meanwhile are kept, and the lead goes on with them when you let go.
-- Improved: when a collaborator asks the lead a question, it says that it is waiting for the lead's answer; it says that it is waiting for you only once the lead has passed the question on to you.
-- Fixed: the Steward could not see a task that was still paused after a restart.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.22.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.23 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -172,7 +168,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.22.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.23 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
