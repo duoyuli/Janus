@@ -4,6 +4,22 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.23.2
+
+- 改进：团队任务少返工。以前做的人如实写明的缺口（查不到、没核实、估算的）也会一条条发回去改，几个子任务常常整个重做两遍。现在由挑错的人判断：补得上、不补又会影响结论的才发回，其余作为「已知缺口」告诉你，不返工，也不拦着合并。真正的错误照样发回、改好、再核对。
+- 改进：挑错之后只重开要改的子任务，能同时改的同时改；第二轮只核对第一轮要求改的，和改动带来的新问题。看板和记录写明每一条是谁提的、为什么发回。
+- 改进：负责人安排的规模和你的要求相称，不再加你没要的检查和演练，也不再派只检查别人成果的子任务，交付前 Janus 总会找人挑错。
+- 改进：重做了「设置 › 关于」里的更新。下载时有进度条，写着已下载多少、一共多少；下载好后按钮是「重启并更新」，进行中的任务重开后接着做。更新内容一条条列出来，升级之后也能看这一版改了什么。关着自动更新时，先点「下载更新」，再点「重启并更新」。
+- 改进：稳定版和测试版的更新完全分开。稳定版只更新到稳定版，测试版只更新到测试版，在「设置 › 关于」里切换渠道才会换过去。已经装着旧测试版的，会按原来的规则最后换一次更新的稳定版，之后要接着用测试版，切换一下渠道。
+- 修复：负责人说已经做完，任务有时还停在那里等，最长的一次等了一个多小时，直到 Janus 重启才交付。现在说完成就往下走。
+
+- Improved: team tasks redo less. Gaps that whoever did the work reported honestly (not to be found, not checked, estimated) used to go back to be fixed one by one, so subtasks were often redone twice over. Now whoever critiques the work decides: only what can be closed, and would affect the conclusion if left, goes back. The rest is told to you as known gaps, which are not reworked and do not hold the merge. Real errors still go back, get fixed and are checked again.
+- Improved: after a critique only the subtasks with something to fix are reopened, at the same time where they can be; the second round checks only what the first asked for and what those changes brought. The board and the log say who raised each issue and why it went back.
+- Improved: the lead keeps the work in proportion to what you asked, adds no checks or rehearsals you did not ask for, and hands out no subtask that only checks others' work: Janus always has the result critiqued before delivery.
+- Improved: updates in Settings › About are redone. A download shows its progress, how much of how much; once it is there the button is "Restart and Update", and tasks under way go on after the restart. What changed is listed item by item, and you can still read it for the version you run after updating. With automatic updates off, choose "Download Update" first, then "Restart and Update".
+- Improved: updates of stable and preview versions are kept apart. A stable version updates only to stable ones and a preview only to previews, until you switch the channel in Settings › About. An older preview already installed still follows the old rule and moves to a newer stable version one last time; to go on with previews after that, switch the channel.
+- Fixed: a task could sit waiting after its lead said it was done, in one case for more than an hour, until Janus restarted. It now goes on as soon as the lead says so.
+
 ## 2026.12.23
 
 - 改进：负责人派完活、只是在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。

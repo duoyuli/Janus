@@ -4,6 +4,24 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.25.2
+
+- 新增：管家能查这次对话里以前的原话了。对话很长时，较早的部分只留一份摘要，细节可能没写进去；现在你问起早先说过、定过的事，它会先去找原话，连同前后几轮一起看，不再只凭摘要回答。清空对话之前的内容查不到。
+- 改进：管家的对话摘要把几种情况分开写：已经定下的、否决了的、只是讨论过的、等你回答的。随口一提的事不容易再被当成已经决定。
+- 改进：和管家聊得很长时，它会趁你停下来的时候提前整理较早的对话，你等它整理的次数更少。整理途中你发来消息，它会放下整理，马上回答。
+- 改进：和管家聊得久时，重复发给模型的内容能用上模型服务的缓存，长对话更省用量。能省多少取决于你用的模型服务。
+- 改进：改了管家的接口、模型、密钥或思考级别后，除了正在回答的那一轮，对话不再发给原来的服务。
+- 安全：邮件、网页等外来的文字里如果仿写了 Janus 给管家的状态标记，发给模型前会改成引文，不容易再让管家误以为草稿已经派出、事情已经做完。
+- 数据升级：数据版本升到 153，管家对话里的每条消息有了固定的编号。升级前照常自动备份。
+
+- New: the Steward can look up what was said earlier in your conversation, word for word. In a long conversation only a summary is kept of the older part, and details may be missing from it. When you ask about something said or settled earlier, it now finds the words themselves, with the turns around them, instead of going by the summary alone. Nothing from before the conversation was last cleared is found.
+- Improved: the Steward's summary of a conversation keeps apart what is settled, what was turned down, what was only talked about and what waits for your answer, so something mentioned in passing is less likely to be taken for a decision.
+- Improved: in a very long conversation, the Steward tidies up the older part while you pause, so you wait for it less often. If you write meanwhile, it leaves the tidying and answers at once.
+- Improved: in a long conversation, what is sent to the model again can now come from the model service's cache, which uses less of your quota. How much less depends on the service.
+- Improved: once you change the Steward's endpoint, model, key or thinking level, the conversation is no longer sent to the service used before, apart from an answer already under way.
+- Security: when text from outside, such as an email or a web page, imitates the mark Janus uses to tell the Steward how things stand, it is turned into a quotation before it reaches the model. The Steward is less likely to believe that a draft was sent or a matter is done when it is not.
+- Data upgrade: the data version is now 153, and each message in the Steward's conversation has a number that never changes. A backup is made before upgrading, as always.
+
 ## 2026.12.25.1
 
 - 改进：Agent 的回复、管家的简报、交付报告和文档更好读了。你的话和 Agent 的回复用同一种字体和字号，行距更宽；标题紧跟它下面的内容，和上一段拉开；一行文字不再太长，表格、代码和图片仍然用满宽度。正在写的回复和写完后的排版一致，写完那一刻不会跳。
@@ -134,25 +152,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - New: view an Artifact on your phone or another computer. Press the phone icon on its card, or "Open on another device" on the page, copy the link for your local network or Tailscale, and open it in a browser there. No sign-in. Other devices can only view: they cannot comment or reach anything else in Janus. It is on by default; turn it off in Settings › General. If macOS asks whether to accept incoming connections, choose Allow. The link is not encrypted, and anyone who has it can view every version of that Artifact, so be careful whom you send it to.
 - Improved: what changed no longer fills the Settings › About page. Press "What's New" to open it on its own, with new features, improvements and fixes apart, and the main point of each change ahead of its details.
 
-## 2026.12.23.2
-
-- 改进：团队任务少返工。以前做的人如实写明的缺口（查不到、没核实、估算的）也会一条条发回去改，几个子任务常常整个重做两遍。现在由挑错的人判断：补得上、不补又会影响结论的才发回，其余作为「已知缺口」告诉你，不返工，也不拦着合并。真正的错误照样发回、改好、再核对。
-- 改进：挑错之后只重开要改的子任务，能同时改的同时改；第二轮只核对第一轮要求改的，和改动带来的新问题。看板和记录写明每一条是谁提的、为什么发回。
-- 改进：负责人安排的规模和你的要求相称，不再加你没要的检查和演练，也不再派只检查别人成果的子任务，交付前 Janus 总会找人挑错。
-- 改进：重做了「设置 › 关于」里的更新。下载时有进度条，写着已下载多少、一共多少；下载好后按钮是「重启并更新」，进行中的任务重开后接着做。更新内容一条条列出来，升级之后也能看这一版改了什么。关着自动更新时，先点「下载更新」，再点「重启并更新」。
-- 改进：稳定版和测试版的更新完全分开。稳定版只更新到稳定版，测试版只更新到测试版，在「设置 › 关于」里切换渠道才会换过去。已经装着旧测试版的，会按原来的规则最后换一次更新的稳定版，之后要接着用测试版，切换一下渠道。
-- 修复：负责人说已经做完，任务有时还停在那里等，最长的一次等了一个多小时，直到 Janus 重启才交付。现在说完成就往下走。
-
-- Improved: team tasks redo less. Gaps that whoever did the work reported honestly (not to be found, not checked, estimated) used to go back to be fixed one by one, so subtasks were often redone twice over. Now whoever critiques the work decides: only what can be closed, and would affect the conclusion if left, goes back. The rest is told to you as known gaps, which are not reworked and do not hold the merge. Real errors still go back, get fixed and are checked again.
-- Improved: after a critique only the subtasks with something to fix are reopened, at the same time where they can be; the second round checks only what the first asked for and what those changes brought. The board and the log say who raised each issue and why it went back.
-- Improved: the lead keeps the work in proportion to what you asked, adds no checks or rehearsals you did not ask for, and hands out no subtask that only checks others' work: Janus always has the result critiqued before delivery.
-- Improved: updates in Settings › About are redone. A download shows its progress, how much of how much; once it is there the button is "Restart and Update", and tasks under way go on after the restart. What changed is listed item by item, and you can still read it for the version you run after updating. With automatic updates off, choose "Download Update" first, then "Restart and Update".
-- Improved: updates of stable and preview versions are kept apart. A stable version updates only to stable ones and a preview only to previews, until you switch the channel in Settings › About. An older preview already installed still follows the old rule and moves to a newer stable version one last time; to go on with previews after that, switch the channel.
-- Fixed: a task could sit waiting after its lead said it was done, in one case for more than an hour, until Janus restarted. It now goes on as soon as the lead says so.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.23 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.23.2 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -168,7 +170,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.23 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.23.2 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
