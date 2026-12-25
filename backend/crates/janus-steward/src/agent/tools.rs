@@ -4,6 +4,7 @@
 //! | Group | Tool | Level | What it does |
 //! | --- | --- | --- | --- |
 //! | items | `search_items`, `read_item` | read | read items |
+//! | conversation | `search_conversation` | read | what was said earlier in this conversation, word for word (`earlier`) |
 //! | accounts | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`) |
 //! | wiki | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
 //! | wiki | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
@@ -28,8 +29,8 @@
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
-//! the accounts' read-only tools and its own, and only the conversation reaches the projects and
-//! chats, the library and the shell.
+//! the accounts' read-only tools and its own, and only the conversation reaches its own earlier
+//! messages, the projects and chats, the library and the shell.
 
 use crate::Steward;
 use crate::agent::work::{Job, Task, Wake};
@@ -67,6 +68,8 @@ pub enum Purpose {
     /// Seeing the person's projects, runs and chats, handing work off to them and moving their runs
     /// on: only the conversation does.
     Project,
+    /// Reading what was said earlier in the conversation: only its own agent does (`earlier`).
+    Conversation,
     /// Looking things up in the person's connected accounts.
     Look,
     /// A folder the person lets it tidy.
@@ -86,6 +89,7 @@ wire_enum! {
     pub enum Tool {
         SearchItems = "search_items",
         ReadItem = "read_item",
+        SearchConversation = "search_conversation",
         WikiPages = "wiki_pages",
         ReadPage = "read_page",
         WikiSearch = "wiki_search",
@@ -125,6 +129,7 @@ impl Tool {
         use Tool::*;
         match self {
             SearchItems | ReadItem | WikiPages | ReadPage | WikiSearch => Purpose::Read,
+            SearchConversation => Purpose::Conversation,
             EditPage => Purpose::Wiki,
             SkipPage => Purpose::Skip,
             AddFollowUp => Purpose::FollowUp,
@@ -306,6 +311,7 @@ fn all_definitions(l: Lang) -> Value {
         ),
     ]);
     if let Some(all) = all.as_array_mut() {
+        all.push(crate::agent::earlier::definition(l));
         all.extend(projects::definitions(l));
         all.extend(crate::connectors::lookup::definitions(l));
         all.extend(crate::tidy::definitions(l));
@@ -537,6 +543,7 @@ impl Steward {
                     janus_base::text::clip(&it.body, READ_MAX)
                 ))
             }
+            Tool::SearchConversation => self.search_conversation(args, l),
             Tool::WikiPages => Ok(self.wiki_pages_text(l)),
             Tool::ReadPage => self.read_page_text(&s("page"), l),
             Tool::WikiSearch => Ok(self.wiki_search_text(&s("words"), l)),

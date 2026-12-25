@@ -1,11 +1,12 @@
 //! The steward's own agent: the conversation's agent that stays (`conversation`), the background's
 //! queue of jobs (`back`), what it and the background are at (`work`), what it is told (`prompts`), the only things it can do (`tools`),
-//! the library's skills and MCP servers as tools of the conversation's agent (`library`), its shell
+//! what was said earlier in the conversation (`earlier`), the library's skills and MCP servers as tools of the conversation's agent (`library`), its shell
 //! (`shell`), telling a run that goes round in circles (`loops`), and what went wrong calling its
 //! model, said so the person knows what to change (`model_error`).
 
 pub(crate) mod back;
 pub(crate) mod conversation;
+pub(crate) mod earlier;
 pub(crate) mod library;
 pub(crate) mod loops;
 pub(crate) mod model_error;
@@ -18,6 +19,8 @@ pub mod work;
 mod at_work_tests;
 #[cfg(test)]
 mod context_tests;
+#[cfg(test)]
+mod earlier_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]

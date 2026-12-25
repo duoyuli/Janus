@@ -475,7 +475,7 @@ impl Steward {
                     .sidecar_start(
                         settings,
                         &key,
-                        json!({ "conversation": true, "summary": summary, "compaction": prompts::compaction(l) }),
+                        json!({ "conversation": true, "summary": summary, "compaction": prompts::compaction(l, true) }),
                     )
                     .await;
                 process.send(&start).await?;

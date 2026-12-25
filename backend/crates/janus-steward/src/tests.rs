@@ -603,6 +603,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "add_follow_up",
             "update_follow_up",
             "close_follow_up",
+            "search_conversation",
             "overview",
             "list_projects",
             "list_people",
@@ -1256,7 +1257,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let read = ["search_items", "read_item", "wiki_pages", "read_page", "wiki_search"];
     let front: Vec<String> = read
         .iter()
-        .chain(&["edit_page", "add_follow_up", "update_follow_up", "close_follow_up"])
+        .chain(&["edit_page", "add_follow_up", "update_follow_up", "close_follow_up", "search_conversation"])
         .chain(&["overview", "list_projects", "list_people", "run_status", "dispatch", "tell_run", "answer_run"])
         .chain(&["stop_run", "retry_run", "wake_loop"])
         .map(|s| s.to_string())

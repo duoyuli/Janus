@@ -22,7 +22,7 @@ from scenarios.steward import PNG, same_view, shot
 
 # The conversation's tools with no project turned on, account tool or folder opened to it (`tools::definitions`),
 # and the shell, on by default (`agent::shell`).
-FRONT = sorted(["search_items", "read_item", "wiki_pages", "read_page", "wiki_search", "edit_page",
+FRONT = sorted(["search_items", "read_item", "search_conversation", "wiki_pages", "read_page", "wiki_search", "edit_page",
                 "add_follow_up", "update_follow_up", "close_follow_up", "shell",
                 # Handing work off: to a temporary chat when no project is on; every project and run seen.
                 "overview", "list_projects", "list_people", "run_status", "dispatch", "tell_run", "answer_run", "stop_run",

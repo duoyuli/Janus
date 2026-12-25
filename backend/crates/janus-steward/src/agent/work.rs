@@ -75,7 +75,7 @@ impl Job {
         use tools::Purpose::*;
         match self {
             Job::Reply | Job::Brief => !matches!(p, Skip | Merge),
-            Job::Organize => !matches!(p, Project | Merge | Library | Shell),
+            Job::Organize => !matches!(p, Conversation | Project | Merge | Library | Shell),
             Job::Revisit => matches!(p, Read | Wiki | Keep),
             // Only its own tools (`connectors::collect::CollectTool`): its accounts' read-only
             // tools and keeping what they return.
@@ -331,7 +331,7 @@ impl Steward {
                     "prompt": prompt,
                     "tools": tools,
                     // How a context past the model's window is folded into a summary.
-                    "compaction": prompts::compaction(l),
+                    "compaction": prompts::compaction(l, false),
                 }),
             )
             .await;
@@ -372,6 +372,9 @@ impl Steward {
                 "\n\nThe person's names and addresses: {}",
                 me.join(", ")
             ));
+        }
+        if job.may_use(tools::Purpose::Conversation) {
+            system.push_str(&prompts::earlier(l));
         }
         let hands_off = job.may_use(tools::Purpose::Project);
         if hands_off {
