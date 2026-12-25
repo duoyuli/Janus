@@ -41,6 +41,38 @@ package enum MDDoc {
         })
     }
 
+    /// `text` cut where its last block starts, as far as that shows: what is before parses the same
+    /// whatever comes after, and the two parts parse to the blocks the whole does. No cut inside a
+    /// code block, nor in a list, whose items may stand apart; nothing is finished then.
+    static func finished(_ text: String) -> (done: String, writing: String) {
+        var cut: String.Index?
+        var fence: String?
+        var listed = false, blank = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let l = String(line)
+            if let open = fence {
+                if closes(l, open) { fence = nil }
+                blank = false
+                continue
+            }
+            guard let first = l.first(where: { !$0.isWhitespace }) else { blank = true; continue }
+            let set = l.first?.isWhitespace == true
+            let item = "-*+0123456789".contains(first) && marker(l) != nil
+            // After a blank line, words at the margin end a list; a mark there may be its next item.
+            if blank, !set, !item { listed = false }
+            if blank, !set, !listed { cut = line.startIndex }
+            if item { listed = true }
+            // A code block set in under an item belongs to it.
+            if "`~".contains(first), !(listed && set), let open = Self.fence(l) {
+                fence = open.marker
+                listed = false
+            }
+            blank = false
+        }
+        guard let cut else { return ("", text) }
+        return (String(text[..<cut]).trimmingCharacters(in: .newlines), String(text[cut...]))
+    }
+
     // MARK: Blocks
 
     private static func blocks(_ lines: [String]) -> [Node] {

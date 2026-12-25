@@ -143,7 +143,7 @@ package struct UserBubble: View {
             VStack(alignment: .trailing, spacing: 3) {
                 VStack(alignment: .leading, spacing: 8) {
                     StoredImages(run: run, paths: images)
-                    if !text.isEmpty { Text(text).selectable().fixedSize(horizontal: false, vertical: true) }
+                    if !text.isEmpty { Text(text).lineSpacing(Reading.lineSpacing).selectable().fixedSize(horizontal: false, vertical: true) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 9)
                 .background(Color.said, in: RoundedRectangle(cornerRadius: Radius.pane))

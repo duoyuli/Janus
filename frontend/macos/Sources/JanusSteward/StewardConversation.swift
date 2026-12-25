@@ -186,7 +186,7 @@ private struct StewardMessage: View {
         VStack(alignment: .trailing, spacing: 6) {
             VStack(alignment: .trailing, spacing: 6) {
                 images
-                if !message["text"].str.isEmpty { Text(message["text"].str).selectable() }
+                if !message["text"].str.isEmpty { Text(message["text"].str).lineSpacing(Reading.lineSpacing).selectable() }
             }
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(Color.said, in: RoundedRectangle(cornerRadius: Radius.pane))

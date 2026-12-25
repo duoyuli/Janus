@@ -2,50 +2,63 @@ import AppKit
 import JanusBase
 import SwiftUI
 
-/// Markdown in two sizes: a document read in its own window, and agent prose (messages, the
-/// goal, the delivery summary) inside the run page. Both parse with `MDDoc`, so tables, code
-/// blocks, quotes and nested lists look the same wherever an agent writes them.
+/// How Markdown is set: the same text, lines and gaps everywhere (`Reading`), the headings by where
+/// it is read. Everything parses with `MDDoc`, so tables, code blocks, quotes and nested lists look
+/// the same wherever an agent writes them.
 package struct MDStyle {
-    let body: Font
-    let code: Font
-    let headings: [Font]
-    /// Space between blocks.
-    let spacing: CGFloat
-    let lineSpacing: CGFloat
-    /// Document headings rule off the top two levels and are `#fragment` targets.
-    let document: Bool
+    let headings: [ReadingFont]
+    /// Document headings are `#fragment` targets.
+    var document = false
+    /// The longest line of its text; less inside a list or a quote, so the right edge stays one.
+    var measure = Reading.measure
 
-    func heading(_ level: Int) -> Font { headings[min(max(level, 1), headings.count) - 1] }
+    func heading(_ level: Int) -> ReadingFont { headings[min(max(level, 1), headings.count) - 1] }
 
-    package static let document = MDStyle(
-        body: .system(size: 14), code: .mono(12.5),
-        headings: [.system(size: 26, weight: .bold), .system(size: 21, weight: .semibold), .system(size: 17, weight: .semibold),
-                   .system(size: 15, weight: .semibold), .system(size: 14, weight: .semibold)],
-        spacing: 14, lineSpacing: 3, document: true)
+    func inset(_ by: CGFloat) -> MDStyle {
+        var s = self
+        s.measure = max(0, measure - by)
+        return s
+    }
 
-    /// Text on a page of the interface, in its own typeface.
-    package static let page = MDStyle(
-        body: .text, code: .mono, headings: [.section, .strong], spacing: 8, lineSpacing: 2, document: false)
+    /// A document read in its own window: its title, then the headings of a message.
+    package static let document = MDStyle(headings: [.title, .first, .second, .third], document: true)
 
-    /// Headings stay close to the body size: a message is a few paragraphs, not a page.
-    static let prose = MDStyle(
-        body: .body, code: .mono,
-        headings: [.title3.weight(.semibold), .headline, .headline, .body.weight(.semibold), .body.weight(.semibold)],
-        spacing: 8, lineSpacing: 2, document: false)
+    /// Text under a heading of the page itself (`Font.section`), which it stays below.
+    package static let page = MDStyle(headings: [.second, .third])
+
+    /// Agent prose in a conversation, a brief, a delivery.
+    static let prose = MDStyle(headings: [.first, .second, .third])
+
+    /// The space between two blocks, `tight` inside a list's item. A heading goes with what follows it.
+    static func gap(_ above: MDDoc.Node, _ below: MDDoc.Node, tight: Bool = false) -> CGFloat {
+        switch (above, below) {
+        case (.heading, .heading): Reading.block
+        case (.heading, _): Reading.underHeading
+        case (_, .heading): tight ? Reading.block : Reading.overHeading
+        default: tight ? Reading.item : Reading.block
+        }
+    }
 }
 
 /// Agent prose as Markdown. Absolute paths in links resolve to local files, which open in Janus
 /// (`DocLinks`, set by the run page).
 package struct MarkdownText: View {
     let text: String
+    /// Part of a longer message (`StreamingMarkdown`).
+    private let part: Bool
     package init(text: String) {
+        self.init(text: text, part: false)
+    }
+
+    fileprivate init(text: String, part: Bool) {
         self.text = text
+        self.part = part
     }
 
     private static let root = URL(fileURLWithPath: "/")
 
     package var body: some View {
-        MDBlocks(nodes: MD.blocks(text), base: Self.root, style: .prose)
+        MDBlocks(nodes: MD.blocks(text, part: part), base: Self.root, style: .prose)
             .selectable()
     }
 }
@@ -61,11 +74,12 @@ package enum MD {
     }
 
     /// The blocks of agent prose. A conversation draws its visible messages again on every
-    /// event, so a message is parsed once and kept by its text; the cache is bounded.
-    package static func blocks(_ text: String) -> [MDDoc.Node] {
-        let key = text as NSString
+    /// event, so a message is parsed once and kept by its text; the cache is bounded. A `part` of a
+    /// longer message is read as it is there: that message is on more than one line.
+    package static func blocks(_ text: String, part: Bool = false) -> [MDDoc.Node] {
+        let key = (part ? "part|" : "whole|") + text as NSString
         if let hit = parsed.object(forKey: key) { return hit.nodes }
-        let nodes = MDDoc.parse(prose(text))
+        let nodes = MDDoc.parse(part ? text : prose(text))
         parsed.setObject(Parsed(nodes), forKey: key, cost: text.utf16.count)
         return nodes
     }
@@ -124,18 +138,29 @@ package struct MDBlocks: View {
     let nodes: [MDDoc.Node]
     let base: URL?
     let style: MDStyle
-    var spacing: CGFloat?
-    package init(nodes: [MDDoc.Node], base: URL?, style: MDStyle, spacing: CGFloat? = nil) {
+    /// Inside a list's item, where the blocks are closer.
+    var tight = false
+    package init(nodes: [MDDoc.Node], base: URL?, style: MDStyle) {
+        self.init(nodes: nodes, base: base, style: style, tight: false)
+    }
+
+    fileprivate init(nodes: [MDDoc.Node], base: URL?, style: MDStyle, tight: Bool) {
         self.nodes = nodes
         self.base = base
         self.style = style
-        self.spacing = spacing
+        self.tight = tight
     }
 
     package var body: some View {
-        VStack(alignment: .leading, spacing: spacing ?? style.spacing) {
-            ForEach(nodes.indices, id: \.self) { i in MDBlock(node: nodes[i], base: base, style: style) }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(nodes.indices, id: \.self) { i in
+                MDBlock(node: nodes[i], base: base, style: style)
+                    .padding(.top, i == 0 ? 0 : MDStyle.gap(nodes[i - 1], nodes[i], tight: tight))
+            }
         }
+        // Left to itself, the comma after a piece of code came from the traditional face, in the middle
+        // of its square (`Typeface.ui`).
+        .typesettingLanguage(.init(languageCode: .chinese, script: .hanSimplified))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -146,27 +171,21 @@ private struct MDBlock: View {
     let style: MDStyle
     @Environment(\.copy) private var copy
 
-    private var nested: CGFloat { min(6, style.spacing) }
+    /// Between a list's mark and its words, and how far a quote's words stand from its bar.
+    private static let markGap: CGFloat = 6, quoteInset: CGFloat = 14
 
     var body: some View {
         switch node {
         case .heading(let level, let text):
-            let font = style.heading(level)
-            let title = VStack(alignment: .leading, spacing: 6) {
-                Text(MDInline.text(text, base: base, font: font)).font(font).foregroundStyle(level >= 5 ? .secondary : .primary)
-                if style.document && level <= 2 { Divider() }
-            }
-            if style.document {
-                title.padding(.top, level <= 2 ? 10 : 4).id(MDDoc.slug(text))
-            } else {
-                title.padding(.top, 2)
-            }
+            let title = words(text, style.heading(level)).foregroundStyle(level >= 5 ? .secondary : .primary)
+            if style.document { title.id(MDDoc.slug(text)) } else { title }
         case .para(let text):
-            Text(MDInline.text(text, base: base, font: style.body)).font(style.body).lineSpacing(style.lineSpacing).fixedSize(horizontal: false, vertical: true)
+            words(text, .text)
         case .list(let ordered, let start, let items):
-            VStack(alignment: .leading, spacing: nested - 1) {
+            let mark: CGFloat = ordered ? 22 : 12
+            VStack(alignment: .leading, spacing: Reading.item) {
                 ForEach(items.indices, id: \.self) { i in
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: Self.markGap) {
                         Group {
                             if let checked = items[i].checked {
                                 Image(systemName: checked ? "checkmark.square.fill" : "square").foregroundStyle(checked ? Color.ink : .secondary)
@@ -175,15 +194,15 @@ private struct MDBlock: View {
                                 Text(verbatim: ordered ? "\(start + i)." : "•").foregroundStyle(.secondary).monospacedDigit()
                             }
                         }
-                        .font(style.body)
-                        .frame(minWidth: ordered ? 22 : 12, alignment: .trailing)
-                        AnyView(MDBlocks(nodes: items[i].blocks, base: base, style: style, spacing: nested))
+                        .font(ReadingFont.text.font)
+                        .frame(minWidth: mark, alignment: .trailing)
+                        AnyView(MDBlocks(nodes: items[i].blocks, base: base, style: style.inset(mark + Self.markGap), tight: true))
                     }
                 }
             }
         case .code(let lang, let text):
             ScrollView(.horizontal) {
-                Text(text).font(style.code).padding(12).fixedSize()
+                Text(text).font(.mono).padding(12).fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.dim.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.control))
@@ -195,9 +214,9 @@ private struct MDBlock: View {
                 .padding(6)
             }
         case .quote(let nodes):
-            AnyView(MDBlocks(nodes: nodes, base: base, style: style, spacing: nested + 2))
+            AnyView(MDBlocks(nodes: nodes, base: base, style: style.inset(Self.quoteInset)))
                 .foregroundStyle(.secondary)
-                .padding(.leading, 14)
+                .padding(.leading, Self.quoteInset)
                 .overlay(alignment: .leading) { Capsule().fill(Color.dim.opacity(0.35)).frame(width: 3) }
         case .table(let header, let align, let rows):
             let n = header.count
@@ -220,11 +239,17 @@ private struct MDBlock: View {
         }
     }
 
+    private func words(_ text: String, _ font: ReadingFont) -> some View {
+        Text(MDInline.text(text, base: base, font: font)).font(font.font).lineSpacing(Reading.lineSpacing)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: style.measure, alignment: .leading)
+    }
+
     /// A cell fills its column, so the header's shading and the alignment span the column.
     private func cell(_ s: String, bold: Bool, align: MDDoc.Align) -> some View {
-        let font = bold ? style.body.weight(.semibold) : style.body
+        let font = bold ? ReadingFont.third : .text
         let a = Self.alignment(align)
-        return Text(MDInline.text(s, base: base, font: font)).font(font)
+        return Text(MDInline.text(s, base: base, font: font)).font(font.font)
             .multilineTextAlignment(a == .center ? .center : a == .trailing ? .trailing : .leading)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, 7)
@@ -365,25 +390,25 @@ private struct MDImage: View {
 
 enum MDInline {
     /// Inline Markdown (emphasis, code, links, strikethrough) with links resolved against the
-    /// document; code spans take the monospaced form of `font`.
-    static func text(_ s: String, base: URL?, font: Font) -> AttributedString {
+    /// document; code spans take the monospaced face at the size of `font`.
+    static func text(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
         // Every paragraph of every message on screen comes here on each update: kept by what makes it.
         cache.value("\(font.hashValue)|\(base?.absoluteString ?? "")|\(s)") { parse(s, base: base, font: font) }
     }
 
     private static let cache = AttributedCache()
 
-    private static func parse(_ s: String, base: URL?, font: Font) -> AttributedString {
+    private static func parse(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
         var a = (try? AttributedString(markdown: s, options: options, baseURL: base)) ?? AttributedString(s)
         // Text draws bold and links itself; code, italics and strikethrough are set here.
         let runs = a.runs.compactMap { run in run.inlinePresentationIntent.map { (run.range, $0) } }
         for (r, intent) in runs {
             if intent.contains(.code) {
-                a[r].font = font.monospaced()
+                a[r].font = font.code
                 a[r].backgroundColor = Color.dim.opacity(0.14)
             } else if intent.contains(.emphasized) {
-                a[r].font = intent.contains(.stronglyEmphasized) ? font.bold().italic() : font.italic()
+                a[r].font = intent.contains(.stronglyEmphasized) ? font.font.bold().italic() : font.font.italic()
             }
             if intent.contains(.strikethrough) { a[r].swiftUI.strikethroughStyle = Text.LineStyle(pattern: .solid) }
         }
@@ -414,9 +439,10 @@ final class AttributedCache: @unchecked Sendable {
     }
 }
 
-/// A reply still being written: the paragraphs it finished, which stay the same from one frame to
-/// the next and are parsed once, then the one it is writing, the only part parsed again each
-/// frame. A long reply used to be parsed whole ten times a second.
+/// A reply still being written: the blocks it finished, which stay the same from one frame to
+/// the next and are parsed once, then what it is writing, the only part parsed again each
+/// frame. A long reply used to be parsed whole ten times a second. It looks at every moment as
+/// `MarkdownText` would show the same words, so nothing moves when the reply goes on record.
 package struct StreamingMarkdown: View {
     let text: String
     package init(text: String) {
@@ -424,32 +450,15 @@ package struct StreamingMarkdown: View {
     }
 
     package var body: some View {
-        let (done, writing) = Self.split(text)
-        VStack(alignment: .leading, spacing: MDStyle.prose.spacing) {
-            if !done.isEmpty { MarkdownText(text: done) }
-            if !writing.isEmpty { MarkdownText(text: writing) }
+        let (done, writing) = MDDoc.finished(text)
+        VStack(alignment: .leading, spacing: 0) {
+            if !done.isEmpty { MarkdownText(text: done, part: true) }
+            if !writing.isEmpty { MarkdownText(text: writing, part: !done.isEmpty).padding(.top, Self.gap(done, writing)) }
         }
     }
 
-    /// `text` at its last blank line outside a code block: what is finished, and what is not.
-    static func split(_ text: String) -> (String, String) {
-        var cut: String.Index?
-        var fenced = false
-        var i = text.startIndex
-        var lineStart = true
-        while i < text.endIndex {
-            if lineStart && text[i...].hasPrefix("```") { fenced.toggle() }
-            let c = text[i]
-            if c == "\n" {
-                let next = text.index(after: i)
-                if !fenced && next < text.endIndex && text[next] == "\n" { cut = next }
-                lineStart = true
-            } else if lineStart && c != " " {
-                lineStart = false
-            }
-            i = text.index(after: i)
-        }
-        guard let cut else { return ("", text) }
-        return (String(text[..<cut]).trimmingCharacters(in: .newlines), String(text[cut...]).trimmingCharacters(in: .newlines))
+    static func gap(_ done: String, _ writing: String) -> CGFloat {
+        guard let above = MD.blocks(done, part: true).last, let below = MD.blocks(writing, part: true).first else { return 0 }
+        return MDStyle.gap(above, below)
     }
 }

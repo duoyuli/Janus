@@ -111,8 +111,8 @@ extension Font {
     package static let display = ui(28, .semibold)
     /// A sheet's or a pane's title.
     package static let paneTitle = ui(19, .semibold)
-    /// A delivery's or a document's title.
-    package static let heading = ui(16, .semibold)
+    /// What a draft or a document is headed with.
+    package static let heading = ui(17, .semibold)
     /// A section's title.
     package static let section = ui(15, .semibold)
     /// The text of the interface, and what is read: an agent's reply, a goal.
@@ -131,6 +131,50 @@ extension Font {
     }
 
     package static func mono(_ size: CGFloat) -> Font { .custom(Typeface.mono, fixedSize: size) }
+}
+
+/// The fonts of Markdown, a step each: the text, and the code inside it, a little smaller, as the
+/// monospaced face looks larger at the same size.
+struct ReadingFont: Hashable {
+    let font: Font
+    let code: Font
+
+    private init(_ size: CGFloat, _ weight: Font.Weight) {
+        font = .ui(size, weight)
+        code = .mono(size - 1.5).weight(weight)
+    }
+
+    static let text = ReadingFont(14, .regular)
+    /// A document's own title; what is said in a conversation starts at the next one.
+    static let title = ReadingFont(22, .semibold)
+    static let first = ReadingFont(17, .semibold)
+    static let second = ReadingFont(15, .semibold)
+    /// The size of the text, told from it by its weight.
+    static let third = ReadingFont(14, .semibold)
+}
+
+/// The measures of text that is read rather than glanced at: a reply, a brief, a document. For
+/// Chinese, whose characters fill their squares: more between the lines than Latin text asks for.
+package enum Reading {
+    /// The longest line, some 45 Chinese characters. Tables, code and pictures may be wider.
+    package static let measure: CGFloat = 640
+    /// Added to the line's own height, about 18 at the text's size: 22 from line to line.
+    package static let lineSpacing: CGFloat = 4
+    /// Between two blocks.
+    static let block: CGFloat = 10
+    /// Between the items of a list, and the blocks of one item.
+    static let item: CGFloat = 6
+    /// A heading stands away from what it follows, and close to what it heads.
+    static let overHeading: CGFloat = 20
+    static let underHeading: CGFloat = 6
+}
+
+extension View {
+    /// Words of the reading size that are not Markdown (a delivery's conclusion), on the same lines
+    /// as the Markdown beside them.
+    package func readingLines() -> some View {
+        lineSpacing(Reading.lineSpacing).fixedSize(horizontal: false, vertical: true).frame(maxWidth: Reading.measure, alignment: .leading)
+    }
 }
 
 /// The two typefaces Janus carries, both under the SIL Open Font License (`Fonts/*-OFL.txt`).

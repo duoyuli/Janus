@@ -155,15 +155,15 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     #expect(none.duty.isEmpty && none.setup.isEmpty)
 }
 
-/// A reply being written splits at its last blank line outside a code block: the paragraphs it
+/// A reply being written splits where its last block starts, outside a code block: the blocks it
 /// finished, parsed once, and the one it is writing.
 @Test func aStreamingReplySplitsWhereItsFinishedParagraphsEnd() {
-    #expect(StreamingMarkdown.split("第一段。\n\n第二段写到一半") == ("第一段。", "第二段写到一半"))
-    #expect(StreamingMarkdown.split("只有一段") == ("", "只有一段"))
+    #expect(MDDoc.finished("第一段。\n\n第二段写到一半") == ("第一段。", "第二段写到一半"))
+    #expect(MDDoc.finished("只有一段") == ("", "只有一段"))
     // A blank line inside a code block still being written is not a paragraph's end.
     let text = "看这段：\n\n```python\nx = 1\n\ny = 2"
-    #expect(StreamingMarkdown.split(text) == ("看这段：", "```python\nx = 1\n\ny = 2"))
-    #expect(StreamingMarkdown.split(text + "\n```\n\n后面") == ("看这段：\n\n```python\nx = 1\n\ny = 2\n```", "后面"))
+    #expect(MDDoc.finished(text) == ("看这段：", "```python\nx = 1\n\ny = 2"))
+    #expect(MDDoc.finished(text + "\n```\n\n后面") == ("看这段：\n\n```python\nx = 1\n\ny = 2\n```", "后面"))
 }
 
 /// An opening conversation builds its newest rows first, a step a frame up to the batch; rows
