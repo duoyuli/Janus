@@ -5,6 +5,7 @@
 
 pub mod scratch;
 
+use crate::process::Start;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -46,7 +47,7 @@ pub fn git_as(dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> String {
         .args(args)
         .envs(envs.iter().copied())
         .current_dir(dir)
-        .output()
+        .start_output()
         .unwrap();
     assert!(out.status.success(), "git {args:?}: {}", crate::git::complaint(&out));
     String::from_utf8_lossy(&out.stdout).trim().to_string()

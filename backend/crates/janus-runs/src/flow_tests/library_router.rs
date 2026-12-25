@@ -6,6 +6,7 @@
 //! is reached by Janus with the values saved on it.
 
 use super::*;
+use janus_base::process::Start;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_session::testkit::router::*;
@@ -25,7 +26,7 @@ impl HttpServer {
             .arg(script)
             .arg(log)
             .stdout(std::process::Stdio::piped())
-            .spawn()
+            .start()
             .unwrap();
         let mut port = String::new();
         std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut port).unwrap();

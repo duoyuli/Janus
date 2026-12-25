@@ -13,9 +13,9 @@ use std::path::Path;
 /// Cargo refuses a cycle; this table also refuses a package depending on one beside it.
 const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-architecture", &[]),
-    ("janus-code-mode", &[]),
     ("janus-assets", &[]),
     ("janus-base", &[]),
+    ("janus-code-mode", &["janus-base"]),
     ("janus-model", &["janus-base"]),
     ("janus-store", &["janus-base"]),
     ("janus-kernel", &["janus-base", "janus-model", "janus-store"]),

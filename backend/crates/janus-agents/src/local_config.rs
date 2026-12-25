@@ -6,6 +6,7 @@
 use crate::kinds::AgentKind;
 use anyhow::Context;
 use anyhow::Result;
+use janus_base::process::Start;
 use janus_base::util::expand_home;
 use serde_json::Value;
 use serde_json::json;
@@ -185,8 +186,10 @@ pub(crate) fn shell_env() -> HashMap<String, String> {
     let out = std::process::Command::new(&shell)
         .args(["-ilc", "printf '\\0JANUS_ENV\\0'; env -0"])
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .output();
+        .start()
+        .and_then(|shell| shell.wait_with_output());
     let mut env: HashMap<String, String> = std::env::vars().collect();
     if let Ok(out) = out {
         let text = String::from_utf8_lossy(&out.stdout);

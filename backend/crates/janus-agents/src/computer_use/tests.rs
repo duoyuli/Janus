@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::testkit::{agents_config, kernel_with, test_agent};
+use janus_base::process::Start;
 use janus_kernel::Change;
 use janus_store::ConfigKind;
 
@@ -217,7 +218,7 @@ fn a_running_copy_outlives_its_agent() {
     let mut running = Command::new(&service)
         .args(["--ignored", "--exact", "computer_use::tests::stays_running"])
         .stdout(std::process::Stdio::null())
-        .spawn()
+        .start()
         .unwrap();
     assert!((0..100).any(|_| {
         std::thread::sleep(Duration::from_millis(50));

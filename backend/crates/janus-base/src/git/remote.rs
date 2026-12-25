@@ -3,6 +3,7 @@
 
 use super::{NO_UPKEEP, command, complaint, read, talk};
 use crate::lang::Lang;
+use crate::process::StartAsync;
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -189,7 +190,7 @@ pub async fn clone(
     let mut cmd = tokio::process::Command::from(cmd);
     // A group of its own, so that ending it also ends the ssh or https helper it started.
     cmd.process_group(0).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(said)?;
+    let mut child = cmd.start().map_err(said)?;
     let pid = child.id();
     let mut pipe = child.stderr.take();
     let mut stderr = vec![];

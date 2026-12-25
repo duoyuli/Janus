@@ -39,6 +39,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
 use janus_base::lang::Lang;
+use janus_base::process::Start;
 use janus_base::util::check_id;
 use janus_base::util::expand_home;
 use janus_base::util::now_ms;
@@ -835,8 +836,7 @@ impl Agents {
         for item in kept.keychain {
             let done = std::process::Command::new(&self.cfg.security)
                 .args(["delete-generic-password", "-s", &item])
-                .stdin(std::process::Stdio::null())
-                .output();
+                .start_output();
             // 44: no such item.
             if !done.as_ref().is_ok_and(|out| out.status.success() || out.status.code() == Some(44)) {
                 janus_base::config::log(format!("agent {}: keychain item {item} was not removed", agent.id));

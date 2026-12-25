@@ -9,6 +9,7 @@ use crate::sources::Pace;
 use crate::store::StewardDb;
 use crate::testkit::steward_with as test_app_with;
 use crate::testkit::typed;
+use janus_base::process::Start;
 use janus_base::testkit::until;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -32,7 +33,7 @@ impl Servers {
             .arg(script)
             .arg(&log)
             .stdout(std::process::Stdio::piped())
-            .spawn()
+            .start()
             .unwrap();
         let mut ports = String::new();
         std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut ports).unwrap();

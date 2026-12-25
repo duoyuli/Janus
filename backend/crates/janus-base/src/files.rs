@@ -3,6 +3,7 @@
 //! the repository it is in.
 
 use crate::git;
+use crate::process::Start;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -67,7 +68,7 @@ fn tree(dir: &Path) -> Option<String> {
             .env("GIT_INDEX_FILE", &index)
             .env("GIT_OBJECT_DIRECTORY", &objects)
             .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &shared)
-            .output()
+            .start_output()
             .ok()?;
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
     };

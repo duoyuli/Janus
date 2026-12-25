@@ -12,6 +12,7 @@ use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
+use janus_base::process::StartAsync;
 use janus_base::turn::Turns;
 use janus_base::util::now_ms;
 use janus_store::ConfigKind;
@@ -258,11 +259,11 @@ fn mirror(sandbox: &Path, home: &Path, hidden: Vec<String>) -> Vec<String> {
 /// A command's exit code and output, cut to a readable length.
 async fn run(command: &str, env: Option<&[(String, String)]>, cwd: &Path) -> Value {
     let mut cmd = tokio::process::Command::new("/bin/sh");
-    cmd.args(["-c", command]).current_dir(cwd).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    cmd.args(["-c", command]).current_dir(cwd).kill_on_drop(true);
     if let Some(env) = env {
         cmd.env_clear().envs(env.iter().cloned());
     }
-    match tokio::time::timeout(TRY_FOR, cmd.output()).await {
+    match tokio::time::timeout(TRY_FOR, cmd.start_output()).await {
         Err(_) => json!({ "code": null, "output": format!("{} 秒没有结束，已停止", TRY_FOR.as_secs()) }),
         Ok(Err(err)) => json!({ "code": null, "output": format!("运行失败：{err}") }),
         Ok(Ok(out)) => {

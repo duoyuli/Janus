@@ -1,0 +1,10 @@
+# Every process is started through `janus_base::process`, one at a time: started side by side on
+# macOS, one can keep a pipe of the other's open for as long as it lives (`STARTING` there).
+disallowed-methods = [
+    { path = "std::process::Command::spawn", reason = "use `janus_base::process::Start::start`" },
+    { path = "std::process::Command::output", reason = "use `janus_base::process::Start::start_output`" },
+    { path = "std::process::Command::status", reason = "use `janus_base::process::Start::start_status`" },
+    { path = "tokio::process::Command::spawn", reason = "use `janus_base::process::StartAsync::start`" },
+    { path = "tokio::process::Command::output", reason = "use `janus_base::process::StartAsync::start_output`" },
+    { path = "tokio::process::Command::status", reason = "use `janus_base::process::StartAsync`" },
+]

@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
+use janus_base::process::Start;
 use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
@@ -68,7 +69,8 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     // Deleting the Loop removes its copy and the repository's entry for it.
     h.solos.delete_loop(&id).await.unwrap();
     assert!(!copy.exists());
-    let list = std::process::Command::new("git").args(["worktree", "list"]).current_dir(&h.repo).output().unwrap();
+    let list =
+        std::process::Command::new("git").args(["worktree", "list"]).current_dir(&h.repo).start_output().unwrap();
     assert_eq!(String::from_utf8_lossy(&list.stdout).lines().count(), 1, "only the person's own checkout");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

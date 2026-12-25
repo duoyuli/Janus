@@ -12,6 +12,7 @@ use agent_client_protocol::{
 };
 use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::quota::account::QuotaReporter;
+use janus_base::process::StartAsync;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -104,7 +105,7 @@ impl AcpConn {
             .stdout(Stdio::piped())
             .stderr(Stdio::from(log))
             .kill_on_drop(true)
-            .spawn()
+            .start()
             .with_context(|| format!("启动 {} 失败", spec.name))?;
         let stdin = child.stdin.take().context("no stdin")?;
         let stdout = child.stdout.take().context("no stdout")?;

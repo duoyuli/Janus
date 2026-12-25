@@ -15,6 +15,7 @@
 mod script;
 
 use anyhow::{Result, anyhow, bail};
+use janus_base::process::StartAsync;
 use script::Answer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -269,7 +270,7 @@ where
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
-        .spawn();
+        .start();
     let mut child = match child {
         Ok(c) => c,
         Err(e) => return tool_text(&format!("code mode couldn't start: {e}"), true),

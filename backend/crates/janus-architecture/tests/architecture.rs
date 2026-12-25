@@ -1096,6 +1096,8 @@ fn running_state_is_held_by_the_kernel_or_a_service_object() {
         ("backend/crates/janus-base/src/util.rs", "LAST"),
         // Janus's own log file, named once when the server starts; lines are logged without an `App`.
         ("backend/crates/janus-base/src/config.rs", "LOG_FILE"),
+        // Held while a process starts: what it guards, the table of descriptors, is the process's own.
+        ("backend/crates/janus-base/src/process.rs", "STARTING"),
     ];
     let mutable = ["Mutex<", "RwLock<", "Atomic", "OnceLock<", "OnceCell<", "RefCell<", "Cell<"];
     let mut found = Vec::new();

@@ -4,6 +4,7 @@
 //! the tests of other packages that run a script end to end use (`janus_code_mode::testkit`).
 
 use anyhow::anyhow;
+use janus_base::process::Start;
 use janus_code_mode::{Limits, Script, run};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
@@ -18,7 +19,7 @@ const HELPER: &str = env!("CARGO_BIN_EXE_janus-code-mode");
 /// The wire protocol line by line.
 #[test]
 fn the_helper_asks_for_each_call_and_says_what_the_script_came_to() {
-    let mut child = Command::new(HELPER).env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new(HELPER).env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).start().unwrap();
     let mut stdin = child.stdin.take().unwrap();
     let mut out = BufReader::new(child.stdout.take().unwrap());
     let start = r#"{"script":{"code":"const r = await tools.echo({x: 1}); return r.x + 1;","args":null,"tools":["echo"],"skills":[]},"limits":{"calls":100,"at_once":8,"max":40000,"heap":536870912,"wait":5000}}"#;
@@ -43,7 +44,7 @@ fn a_helper_given_no_script_exits_with_2() {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
+        .start()
         .unwrap();
     writeln!(child.stdin.take().unwrap(), "not json").unwrap();
     let out = child.wait_with_output().unwrap();

@@ -4,6 +4,7 @@
 //! person names (`remote`, `clone`). All of them start from
 //! `command`, which keeps the environment Janus was started in out of them.
 
+use crate::process::{Start, StartAsync};
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 
@@ -34,7 +35,7 @@ pub fn read_with_input(cwd: &Path, args: &[&str], input: Vec<u8>) -> Option<std:
     use std::io::Write;
     use std::process::Stdio;
     let mut child =
-        read_only(cwd, args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
+        read_only(cwd, args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).start().ok()?;
     let mut stdin = child.stdin.take()?;
     let writer = std::thread::spawn(move || stdin.write_all(&input));
     let out = child.wait_with_output().ok()?;
@@ -45,7 +46,7 @@ pub fn read_with_input(cwd: &Path, args: &[&str], input: Vec<u8>) -> Option<std:
 /// What a read-only query printed, whatever its exit status (`diff --no-index` exits 1 when the
 /// files differ); empty when git could not run.
 pub fn output(cwd: &Path, args: &[&str]) -> String {
-    read_only(cwd, args).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    read_only(cwd, args).start_output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }
 
 /// A read-only query limited to `scope` (paths taken literally, not as patterns); all of the
@@ -67,20 +68,20 @@ pub fn read(cwd: &Path, args: &[&str]) -> Option<String> {
 
 /// `read` for output taken as it is (a file's contents from `git show`).
 pub fn read_bytes(cwd: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let out = read_only(cwd, args).output().ok()?;
+    let out = read_only(cwd, args).start_output().ok()?;
     out.status.success().then_some(out.stdout)
 }
 
 /// A read-only query off the async runtime's threads; a failure carries git's own message.
 pub async fn query(cwd: &Path, args: &[&str]) -> Result<String> {
-    let out = tokio::process::Command::from(read_only(cwd, args)).output().await?;
+    let out = tokio::process::Command::from(read_only(cwd, args)).start_output().await?;
     answer(args, out)
 }
 
 /// `query` for a caller that waits for git where it is: `read` whose failure is an error that
 /// says what git said.
 pub fn query_here(cwd: &Path, args: &[&str]) -> Result<String> {
-    answer(args, read_only(cwd, args).output().context("运行 git 失败")?)
+    answer(args, read_only(cwd, args).start_output().context("运行 git 失败")?)
 }
 
 /// What git printed, or an error with what it said when it failed.
@@ -122,7 +123,10 @@ pub async fn state(path: &Path) -> Option<GitState> {
 /// repository (an agent may have written them) and would run on checkouts, commits, rebases and
 /// merges. The identity is the repository's or the person's own.
 pub fn write(dir: &Path, args: &[&str]) -> Result<String> {
-    answer(args, command(dir).args(["-c", "core.hooksPath=/dev/null"]).args(args).output().context("运行 git 失败")?)
+    answer(
+        args,
+        command(dir).args(["-c", "core.hooksPath=/dev/null"]).args(args).start_output().context("运行 git 失败")?,
+    )
 }
 
 /// What git wrote to stderr, without its progress meters: git draws them there even when it is
@@ -170,7 +174,7 @@ pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<St
         .env("GIT_AUTHOR_EMAIL", email)
         .env("GIT_COMMITTER_NAME", name)
         .env("GIT_COMMITTER_EMAIL", email)
-        .output()
+        .start_output()
         .context("运行 git 失败")?;
     answer(args, out)
 }
@@ -194,7 +198,7 @@ pub async fn fetch(cwd: &Path, args: &[&str], limit: Duration) -> Result<String>
 async fn talk(cmd: Command, args: &[&str], limit: Duration) -> Result<std::process::Output> {
     let mut cmd = tokio::process::Command::from(cmd);
     cmd.args(args).env("GIT_LFS_SKIP_SMUDGE", "1").kill_on_drop(true);
-    Ok(tokio::time::timeout(limit, cmd.output()).await??)
+    Ok(tokio::time::timeout(limit, cmd.start_output()).await??)
 }
 
 /// A hash of what file `path` holds; `None` when it cannot be read.
@@ -315,7 +319,7 @@ mod tests {
     }
 
     fn out(mut cmd: Command) -> String {
-        String::from_utf8(cmd.output().unwrap().stdout).unwrap()
+        String::from_utf8(cmd.start_output().unwrap().stdout).unwrap()
     }
 
     /// A file git cannot show is not taken for an empty one: putting it back must not write nothing.

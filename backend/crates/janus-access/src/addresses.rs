@@ -2,6 +2,7 @@
 //! Wi-Fi or a tailnet that came up shows at once; and whether this Mac's firewall lets them.
 
 use janus_base::lang::Lang;
+use janus_base::process::StartAsync;
 use nix::net::if_::InterfaceFlags;
 use std::net::{IpAddr, Ipv6Addr};
 use std::time::Duration;
@@ -125,8 +126,8 @@ pub async fn addresses() -> Vec<Address> {
 /// What the system's own program `args` prints, given a second.
 async fn asked(args: &[&str]) -> Option<String> {
     let mut ask = tokio::process::Command::new(args[0]);
-    ask.args(&args[1..]).stdin(std::process::Stdio::null()).kill_on_drop(true);
-    let said = tokio::time::timeout(Duration::from_secs(1), ask.output()).await.ok()?.ok()?;
+    ask.args(&args[1..]).kill_on_drop(true);
+    let said = tokio::time::timeout(Duration::from_secs(1), ask.start_output()).await.ok()?.ok()?;
     Some(String::from_utf8_lossy(&said.stdout).into_owned())
 }
 

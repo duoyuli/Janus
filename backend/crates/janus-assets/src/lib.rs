@@ -124,6 +124,8 @@ mod tests {
     /// The context module's own tests (`sidecar/context.test.mjs`), with the Node.js on the path:
     /// they need no package.
     #[test]
+    // This package stands below `janus-base`, and its tests start no other process beside this one.
+    #[expect(clippy::disallowed_methods)]
     fn the_context_module_passes_its_tests() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("sidecar");
         let out = std::process::Command::new("node")

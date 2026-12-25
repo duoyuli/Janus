@@ -18,6 +18,7 @@ pub(crate) mod levels;
 
 use crate::Steward;
 use anyhow::{Context, Result, bail};
+use janus_base::process::StartAsync;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -234,7 +235,7 @@ impl Steward {
                 cmd.env(var, v);
             }
         }
-        let mut child = cmd.spawn().context("启动管家失败：找不到 Node")?;
+        let mut child = cmd.start().context("启动管家失败：找不到 Node")?;
         let stdin = child.stdin.take().context("管家没有输入")?;
         let lines = BufReader::new(child.stdout.take().context("管家没有输出")?).lines();
         Ok(Process { child, stdin, lines })

@@ -34,6 +34,7 @@ pub mod view;
 use crate::Agents;
 use crate::kinds::AgentKind;
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::process::Start;
 use janus_base::util::now_ms;
 use janus_kernel::Change;
 use janus_kernel::assets::Assets;
@@ -826,7 +827,7 @@ pub fn check_node(node: &str, what: &str) -> Result<()> {
 }
 
 pub(crate) fn run_text(cmd: &mut Command) -> Result<String> {
-    let out = cmd.stdin(Stdio::null()).output().with_context(|| format!("无法运行 {:?}", cmd.get_program()))?;
+    let out = cmd.start_output().with_context(|| format!("无法运行 {:?}", cmd.get_program()))?;
     if !out.status.success() {
         bail!("{:?} 失败：{}", cmd.get_program(), String::from_utf8_lossy(&out.stderr).trim());
     }
@@ -867,7 +868,7 @@ pub(crate) fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
     let mut f = janus_base::util::open_log(log)?;
     writeln!(f, "{line}")?;
     let status =
-        cmd.stdin(Stdio::null()).stdout(f.try_clone()?).stderr(f).status().with_context(|| "无法运行安装工具")?;
+        cmd.stdin(Stdio::null()).stdout(f.try_clone()?).stderr(f).start_status().with_context(|| "无法运行安装工具")?;
     if !status.success() {
         bail!("安装命令失败（exit {}），详见 {}", status.code().unwrap_or(-1), log.display());
     }

@@ -128,9 +128,11 @@ mod tests {
     /// itself).
     #[test]
     fn new_files_read_as_git_prints_them() {
+        use crate::process::Start;
         let dir = crate::testkit::scratch::dir("new-files");
-        let git =
-            |args: &[&str]| assert!(super::super::command(&dir).args(args).status().unwrap().success(), "git {args:?}");
+        let git = |args: &[&str]| {
+            assert!(super::super::command(&dir).args(args).start_status().unwrap().success(), "git {args:?}")
+        };
         git(&["init", "-q"]);
         let files: &[(&str, &[u8])] = &[
             ("研究.md", "# 笔记\n内容\n".as_bytes()),

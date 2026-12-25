@@ -1373,6 +1373,7 @@ name = "janus-code-mode"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "janus-base",
  "rquickjs",
  "serde",
  "serde_json",

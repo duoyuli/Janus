@@ -1,6 +1,7 @@
 //! Small facts every part of Janus asks for: the time, ids made from it, the person's home,
 //! writing a file whole, opening a log to append to, hex digits and the system's random bytes.
 
+use crate::process::Start;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -140,7 +141,7 @@ pub fn split_command(cmd: &str) -> Result<Vec<String>> {
 
 /// Where `bin` is on the PATH, if it is.
 pub fn which(bin: &str) -> Option<String> {
-    let out = std::process::Command::new("which").arg(bin).output().ok()?;
+    let out = std::process::Command::new("which").arg(bin).start_output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 

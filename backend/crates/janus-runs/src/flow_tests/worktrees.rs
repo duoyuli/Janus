@@ -7,6 +7,7 @@
 //! runs still working in a directory outside git.
 
 use super::*;
+use janus_base::process::Start;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 
@@ -315,7 +316,8 @@ async fn a_run_can_bring_the_persons_changes() {
 async fn a_run_that_fails_to_start_leaves_no_worktree() {
     let h = harness("wt-failed-create", &[("lead", false), ("m1", false)], json!({}));
     let count = || {
-        let out = std::process::Command::new("git").args(["worktree", "list"]).current_dir(&h.repo).output().unwrap();
+        let out =
+            std::process::Command::new("git").args(["worktree", "list"]).current_dir(&h.repo).start_output().unwrap();
         String::from_utf8_lossy(&out.stdout).lines().count()
     };
     let before = count();

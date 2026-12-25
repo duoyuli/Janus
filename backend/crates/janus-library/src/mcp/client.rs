@@ -10,6 +10,7 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::process::StartAsync;
 use janus_base::text::clip;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde::Deserialize;
@@ -234,7 +235,7 @@ impl Backend {
                     .stdout(std::process::Stdio::piped())
                     .stderr(std::process::Stdio::from(err))
                     .kill_on_drop(true)
-                    .spawn()
+                    .start()
                     .with_context(|| format!("启动 {command} 失败"))?;
                 let stdin = child.stdin.take().context("no stdin")?;
                 let stdout = child.stdout.take().context("no stdout")?;

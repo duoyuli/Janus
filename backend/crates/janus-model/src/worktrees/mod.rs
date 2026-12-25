@@ -13,6 +13,7 @@
 use anyhow::{Context, Result, bail};
 use janus_base::git::{read, write};
 use janus_base::lang::Lang;
+use janus_base::process::Start;
 use janus_base::text::short_sha;
 use janus_base::tr;
 use janus_base::turn::Turns;
@@ -365,7 +366,7 @@ fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String
     let conflicts = janus_base::git::command(dir)
         .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", head])
         .arg(&saved)
-        .output()
+        .start_output()
         .context("运行 git 失败")?;
     match conflicts.status.code() {
         Some(0) => {}
@@ -622,7 +623,7 @@ pub fn bring_back(repo: &Path, path: &Path, branch: &str, since: &str, message: 
     write(path, &["add", "-A"])?;
     let staged = !janus_base::git::command(path)
         .args(["diff", "--cached", "--quiet"])
-        .status()
+        .start_status()
         .context("运行 git 失败")?
         .success();
     if staged {
@@ -1026,7 +1027,10 @@ mod tests {
         assert!(w2.exists(), "kept with its result: a failed merge changes nothing");
         assert_eq!(read(&w2, &["show", "HEAD:a.txt"]).unwrap(), "run b\n", "the result is committed there");
         // The lead replays the run's commits onto the branch and resolves the conflict.
-        assert!(Command::new("git").args(["rebase", "-q", &onto]).current_dir(&w2).status().unwrap().code() != Some(0));
+        assert!(
+            Command::new("git").args(["rebase", "-q", &onto]).current_dir(&w2).start_status().unwrap().code()
+                != Some(0)
+        );
         std::fs::write(w2.join("a.txt"), "run a\nrun b\n").unwrap();
         git(&w2, &["add", "a.txt"]);
         git(&w2, &["-c", "core.editor=true", "rebase", "--continue"]);
@@ -1064,7 +1068,7 @@ mod tests {
         assert_eq!(onto, &x);
         // The lead starts the replay and stops halfway: bringing back now commits nothing.
         let halfway = head(&w);
-        assert!(!Command::new("git").args(["rebase", "-q", &x]).current_dir(&w).status().unwrap().success());
+        assert!(!Command::new("git").args(["rebase", "-q", &x]).current_dir(&w).start_status().unwrap().success());
         let err = bring_back(&r, &w, &branch, &base, "e").unwrap_err();
         let Some(Stop::Unfinished { what, files }) = err.downcast_ref::<Stop>() else { panic!("unfinished: {err}") };
         assert_eq!((*what, files.as_slice()), (GitOp::Rebase, ["a.txt".to_string()].as_slice()), "{err}");

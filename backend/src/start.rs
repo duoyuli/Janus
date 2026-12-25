@@ -419,6 +419,7 @@ mod periodic_tests {
 
 #[cfg(test)]
 mod lock_tests {
+    use janus_base::process::Start;
     use std::io::{BufRead, Read};
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
@@ -436,7 +437,7 @@ mod lock_tests {
         let Some(home) = std::env::var_os(HOLD) else { return };
         let lock = super::lock_home(&janus_base::layout::Layout::new(home)).unwrap();
         rustix::io::fcntl_setfd(&lock, rustix::io::FdFlags::empty()).unwrap();
-        let mut copy = Command::new("sleep").arg("30").spawn().unwrap();
+        let mut copy = Command::new("sleep").arg("30").start().unwrap();
         println!("held {} {}", std::process::id(), copy.id());
         copy.wait().unwrap();
     }
@@ -448,7 +449,7 @@ mod lock_tests {
             .args(["--exact", "start::lock_tests::hold_the_lock", "--ignored", "--nocapture"])
             .env(HOLD, home)
             .stdout(Stdio::piped())
-            .spawn()
+            .start()
             .unwrap();
         let mut out = std::io::BufReader::new(holder.stdout.take().unwrap());
         let line = out

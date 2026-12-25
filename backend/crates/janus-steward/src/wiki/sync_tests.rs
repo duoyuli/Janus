@@ -11,6 +11,7 @@ use crate::store::StewardDb;
 use crate::store::activity::ActivityData;
 use crate::testkit::typed;
 use crate::tests::ready;
+use janus_base::process::Start;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -223,7 +224,7 @@ async fn the_steward_picks_between_two_stewards() {
         std::process::Command::new("git")
             .current_dir(&wiki)
             .args(["rev-parse", "-q", "--verify", "MERGE_HEAD"])
-            .output()
+            .start_output()
             .unwrap()
             .stdout
             .is_empty()

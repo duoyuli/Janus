@@ -16,6 +16,7 @@ use crate::Steward;
 use crate::store::Item;
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
+use janus_base::process::StartAsync;
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -66,13 +67,8 @@ fn helper(app: &Steward) -> Result<PathBuf> {
 /// Run `janus-apple <preset> <args>` and take its answer; macOS's refusal comes back as `Denied`.
 async fn run(app: &Steward, preset: Preset, args: &[String], wait: Duration) -> Result<Value> {
     let mut cmd = tokio::process::Command::new(helper(app)?);
-    cmd.arg(preset.as_str())
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true);
-    let out = tokio::time::timeout(wait, cmd.output())
+    cmd.arg(preset.as_str()).args(args).kill_on_drop(true);
+    let out = tokio::time::timeout(wait, cmd.start_output())
         .await
         .map_err(|_| anyhow::anyhow!("读{}超时了", preset.name(Lang::Zh)))?
         .context("janus-apple 没能启动")?;

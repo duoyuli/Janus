@@ -8,6 +8,7 @@ use janus_agents::kinds::{Account, AccountLogin};
 use janus_agents::login::{Begun, LOGIN_WAIT, SignIn, sign_in_page};
 use janus_agents::runtimes::VersionPin;
 use janus_agents::{Agent, AgentCheck, LoginState};
+use janus_base::process::StartAsync;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -130,7 +131,7 @@ impl Sessions {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
-            .spawn()
+            .start()
             .context("登录程序没能启动")?;
         Ok(Program { child, _pins: spec.pins.into_iter().chain([pin]).collect() })
     }

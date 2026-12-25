@@ -11,6 +11,7 @@ use crate::runtimes::{RuntimeDef, Source};
 use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
+use janus_base::process::Start;
 use janus_base::util::expand_home;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -319,7 +320,7 @@ fn keychain_credentials() -> Option<String> {
     let user = std::env::var("USER").ok()?;
     let out = std::process::Command::new("security")
         .args(["find-generic-password", "-s", KEYCHAIN_ITEM, "-a", &user, "-w"])
-        .output()
+        .start_output()
         .ok()?;
     let text = String::from_utf8(out.stdout).ok()?.trim().to_string();
     (out.status.success() && serde_json::from_str::<Value>(&text).is_ok()).then_some(text)

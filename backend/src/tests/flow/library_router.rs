@@ -6,6 +6,7 @@
 //! is reached by Janus with the values saved on it.
 
 use super::*;
+use janus_base::process::Start;
 use janus_kernel::records::RecordsDb;
 use janus_session::testkit::router::*;
 
@@ -16,7 +17,7 @@ async fn listed(h: &Harness, at: &Credential) -> Vec<String> {
 }
 
 fn process_alive(pid: &str) -> bool {
-    std::process::Command::new("kill").args(["-0", pid]).status().is_ok_and(|s| s.success())
+    std::process::Command::new("kill").args(["-0", pid]).start_status().is_ok_and(|s| s.success())
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -230,7 +231,7 @@ impl HttpServer {
             .arg(script)
             .arg(log)
             .stdout(std::process::Stdio::piped())
-            .spawn()
+            .start()
             .unwrap();
         let mut port = String::new();
         std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut port).unwrap();

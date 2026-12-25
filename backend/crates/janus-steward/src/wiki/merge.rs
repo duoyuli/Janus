@@ -12,6 +12,7 @@ use crate::Steward;
 use crate::store::activity::{ActivityData, WikiLog};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
+use janus_base::process::Start;
 use janus_base::tr;
 use janus_base::wire_enum;
 use serde_json::Value;
@@ -344,7 +345,7 @@ impl Steward {
             // (there may be none).
             .envs([("GIT_AUTHOR_NAME", Author::Sync.commit_name()), ("GIT_COMMITTER_NAME", Author::Sync.commit_name())])
             .envs([("GIT_AUTHOR_EMAIL", Author::Sync.as_str()), ("GIT_COMMITTER_EMAIL", Author::Sync.as_str())])
-            .output()
+            .start_output()
             .context("运行 git 失败")?;
         if janus_base::git::read(dir, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_none() {
             bail!("没能合并仓库里的改动：{}", janus_base::git::complaint(&out));

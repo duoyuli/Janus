@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::testkit::library as test_app;
+use janus_base::process::Start;
 use std::sync::Arc;
 
 fn app(name: &str) -> (Arc<Library>, PathBuf) {
@@ -366,7 +367,8 @@ async fn sources_with_news_update_on_their_own() {
     assert_eq!(app.library_view().unwrap()["autoUpdate"], false, "off by default");
     app.save_library_settings(&json!({ "autoUpdate": true })).unwrap();
     let commit = |dir: &Path| {
-        let out = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(dir).output().unwrap();
+        let out =
+            std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(dir).start_output().unwrap();
         String::from_utf8(out.stdout).unwrap().trim().to_string()
     };
 

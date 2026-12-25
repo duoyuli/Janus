@@ -10,6 +10,7 @@ use crate::mcp::session_token;
 use crate::serve::{SessionServers, janus, routed};
 use anyhow::Result;
 use axum::Router;
+use janus_base::process::Start;
 use janus_base::util::now_ms;
 use janus_kernel::http::HasKernel;
 use janus_kernel::records::RecordsDb;
@@ -159,7 +160,8 @@ pub fn action_of(body: Value) -> RecordAction {
 
 /// The branch checked out in `repo`.
 pub fn git_branch(repo: &Path) -> String {
-    let out = std::process::Command::new("git").args(["branch", "--show-current"]).current_dir(repo).output().unwrap();
+    let out =
+        std::process::Command::new("git").args(["branch", "--show-current"]).current_dir(repo).start_output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -412,13 +414,13 @@ pub fn no_banner(evs: &[Event]) -> bool {
 
 /// The commit `repo`'s checked-out branch is at.
 pub fn head(repo: &Path) -> String {
-    let out = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(repo).output().unwrap();
+    let out = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(repo).start_output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
 /// What git printed for `args` in `dir`, whether or not it succeeded.
 pub fn git_out(dir: &Path, args: &[&str]) -> String {
-    let out = std::process::Command::new("git").args(args).current_dir(dir).output().unwrap();
+    let out = std::process::Command::new("git").args(args).current_dir(dir).start_output().unwrap();
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 

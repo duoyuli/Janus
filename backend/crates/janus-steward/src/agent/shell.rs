@@ -11,6 +11,7 @@ use crate::agent::work::Wake;
 use crate::store::activity::{ActivityData, RanEnd, RanLog};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
+use janus_base::process::StartAsync;
 use janus_base::tr;
 use serde_json::{Value, json};
 use std::process::Stdio;
@@ -113,7 +114,7 @@ impl Steward {
             }
         }
         let started = Instant::now();
-        let mut child = cmd.spawn().with_context(|| tr!(l, "启动不了 {}", "Could not start {}", login_shell()))?;
+        let mut child = cmd.start().with_context(|| tr!(l, "启动不了 {}", "Could not start {}", login_shell()))?;
         let pid = child.id();
         let out = tokio::spawn(read_stream(child.stdout.take().context("no stdout")?));
         let err = tokio::spawn(read_stream(child.stderr.take().context("no stderr")?));
