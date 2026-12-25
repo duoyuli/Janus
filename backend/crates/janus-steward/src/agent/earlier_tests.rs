@@ -142,6 +142,8 @@ async fn what_it_returns_is_bounded_and_says_how_to_read_on() {
     let text = found(&app, json!({ "words": "钥匙 抽屉" })).await;
     assert!(text.contains("钥匙在第二个抽屉") && text.contains("看全文传 entry: 601"), "{text}");
     assert!(found(&app, json!({ "words": "周报" })).await.chars().count() < 13_000);
+    // A model that fills in every argument still searches.
+    assert_eq!(found(&app, json!({ "words": "钥匙 抽屉", "after": 0, "entry": 0 })).await, text);
     let text = found(&app, json!({ "entry": "#601" })).await;
     assert!(!text.contains("钥匙") || text.chars().count() < 13_000);
     assert!(found(&app, json!({ "entry": 601, "words": "钥匙" })).await.contains("第二个抽屉"));

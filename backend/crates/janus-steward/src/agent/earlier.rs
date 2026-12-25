@@ -9,18 +9,17 @@ use crate::Steward;
 use crate::agent::prompts;
 use crate::agent::tools::{Tool, tool};
 use crate::store::{Conversation, Message, MessageKind, StewardDb};
-use anyhow::{Result, bail};
+use anyhow::{Result, anyhow, bail};
 use janus_base::lang::Lang;
+use janus_base::numbered::{self, Asked, LISTED, Record};
 use janus_base::search;
-use janus_base::text::{Clock, clip, one_line};
+use janus_base::text::{Clock, one_line};
 use janus_base::tr;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-/// How many characters of entries one listing holds, and how many of one entry are shown.
-const LISTED: usize = 12_000;
-/// The least room worth starting a long message in; with less, the listing ends before it.
-const ROOM: usize = 400;
+/// The conversation, as its parts name it.
+const SAID: Record = Record { what: ("消息", "conversation"), latest: ("什么都不传", "give nothing") };
 /// How many hits a search shows with what surrounds them, and how many entries on each side:
 /// three turns.
 const HITS: usize = 3;
@@ -53,24 +52,6 @@ pub(crate) fn definition(l: Lang) -> Value {
     )
 }
 
-/// The entry number in argument `key`, if it is there; models write one as `12`, `"12"` or `"#12"`.
-fn number(args: &Value, key: &str, l: Lang) -> Result<Option<usize>> {
-    let given = &args[key];
-    let n = match given {
-        Value::Null => return Ok(None),
-        Value::String(s) => s.trim().trim_start_matches('#').parse().ok(),
-        v => v.as_u64(),
-    };
-    match n.and_then(|n| usize::try_from(n).ok()) {
-        Some(n) => Ok(Some(n)),
-        None => bail!(tr!(
-            l,
-            "{key} 要写对话里的编号（整数），收到的是 {given}",
-            "{key} takes an entry's number (an integer), not {given}"
-        )),
-    }
-}
-
 impl Steward {
     /// What `search_conversation` answers: the conversation since it was last cleared, the part
     /// folded into the summary included, without the messages waiting for an answer (the
@@ -88,7 +69,8 @@ impl Steward {
         });
         let page = Page { said: &said, clock: self.k.clock(), l };
         let words = args["words"].as_str().map(str::trim).filter(|w| !w.is_empty());
-        let (after, entry) = (number(args, "after", l)?, number(args, "entry", l)?);
+        // Words beside `after: 0` are looked for: a model that fills in every argument sends both.
+        let Asked { after, entry } = SAID.asked(args, words.is_some(), l).map_err(|wrong| anyhow!(wrong))?;
         match (entry, after, words) {
             (Some(n), _, words) => page.entry(n, words),
             (None, None, Some(words)) => Ok(page.find(words)),
@@ -121,9 +103,13 @@ impl Page<'_> {
         .to_string()
     }
 
+    fn at(&self, m: &Message) -> String {
+        self.clock.format(m.at, "%Y-%m-%d %H:%M")
+    }
+
     fn head(&self, i: usize) -> String {
         let m = &self.said[i];
-        let (n, who, at) = (i + 1, self.who(m), self.clock.format(m.at, "%Y-%m-%d %H:%M"));
+        let (n, who, at) = (i + 1, self.who(m), self.at(m));
         tr!(self.l, "#{n} {who}（{at}）：", "#{n} {who} ({at}): ")
     }
 
@@ -133,82 +119,36 @@ impl Page<'_> {
         prompts::with_pictures(self.l, m.text.trim(), m.images.len())
     }
 
-    /// Entry `i` with `text` under its head, each line set in: a line of a message can then never
-    /// read as another entry's head.
     fn block(&self, i: usize, text: &str) -> String {
-        let text = text.lines().map(|line| format!("  {line}")).collect::<Vec<_>>().join("\n");
-        format!("{}\n{text}", self.head(i))
+        format!("{}\n{}", self.head(i), set_in(text))
     }
 
     fn cut(&self, i: usize, whole: usize) -> String {
-        let n = i + 1;
-        tr!(
-            self.l,
-            "（共 {whole} 字，没列完，看全文传 entry: {n}）",
-            "({whole} characters, cut here; entry: {n} has the rest)"
-        )
+        numbered::cut(whole, i as i64 + 1, self.l)
     }
 
     /// The latest entries, or those after `after` from the earliest on: what does not fit is
     /// counted, and says how to read it.
-    fn list(&self, after: Option<usize>) -> String {
+    fn list(&self, after: Option<i64>) -> String {
         let l = self.l;
-        let all = self.said.len();
-        if all == 0 {
+        let numbers: Vec<i64> = (1..=self.said.len() as i64).collect();
+        let Some(last) = self.said.last() else {
             return tr!(l, "对话里还没有更早的消息。", "Nothing was said earlier in this conversation.");
-        }
-        let first = after.unwrap_or(0).min(all);
-        if first == all {
-            return tr!(l, "没有更新的消息，最近一条是 #{all}。", "Nothing newer; the latest entry is #{all}.");
-        }
-        let order: Box<dyn Iterator<Item = usize>> =
-            if after.is_some() { Box::new(first..all) } else { Box::new((0..all).rev()) };
-        let mut left = LISTED;
-        let mut shown: Vec<(usize, String)> = vec![];
-        for i in order {
-            let text = self.words(i);
-            let whole = text.chars().count();
-            let room = left.saturating_sub(self.head(i).chars().count());
-            let block = if whole <= room {
-                self.block(i, &text)
-            } else if room < ROOM {
-                break;
-            } else {
-                format!("{}\n{}", self.block(i, &clip(&text, room)), self.cut(i, whole))
-            };
-            left = left.saturating_sub(block.chars().count());
-            shown.push((i, block));
-        }
-        shown.sort_by_key(|(i, _)| *i);
-        let n = shown.len();
-        let (from, to, rest) = (shown[0].0 + 1, shown[n - 1].0 + 1, all - first - n);
-        let mut out = vec![match (after, rest) {
-            (None, 0) => tr!(l, "整段对话，{n} 条：", "The whole conversation, {n} entries:"),
-            (None, _) => tr!(
-                l,
-                "最近 {n} 条，前面还有 {rest} 条没列出（从头看传 after: 0，按词找传 words）：",
-                "The latest {n} entries; {rest} earlier ones are not listed (after: 0 reads from the start; words searches them):"
-            ),
-            (Some(a), 0) => tr!(l, "#{a} 之后的 {n} 条：", "Since #{a}, {n} entries:"),
-            (Some(a), _) => tr!(
-                l,
-                "#{a} 之后的 {n} 条，后面还有 {rest} 条没列出（接着看传 after: {to}）：",
-                "{n} entries since #{a}; {rest} later ones are not listed (go on with after: {to}):"
-            ),
-        }];
-        out.extend(shown.into_iter().map(|(_, block)| block));
-        out.push(tr!(
-            l,
-            "看某一条的全文传 entry，例如 entry: {from}。",
-            "For one entry in full give entry, such as entry: {from}."
-        ));
+        };
+        let block = |i: usize, left| numbered::long(&self.head(i), &self.words(i), set_in, left, numbers[i], l);
+        let Some(part) = SAID.part(&numbers, after, block, l) else {
+            return SAID.nothing_newer(self.said.len() as i64, &self.at(last), l);
+        };
+        let mut out = vec![part.head];
+        out.extend(part.blocks);
+        out.push(part.foot);
         out.join("\n")
     }
 
     /// Entry `n` in full; one longer than a listing holds from the start, or around `words`.
-    fn entry(&self, n: usize, words: Option<&str>) -> Result<String> {
+    fn entry(&self, n: i64, words: Option<&str>) -> Result<String> {
         let l = self.l;
-        let Some(i) = n.checked_sub(1).filter(|i| *i < self.said.len()) else {
+        let Some(i) = usize::try_from(n - 1).ok().filter(|i| *i < self.said.len()) else {
             bail!(tr!(
                 l,
                 "对话里没有 #{n}。先传 words 找，或什么都不传列出最近的，看有哪些编号。",
@@ -218,12 +158,12 @@ impl Page<'_> {
         let text = self.words(i);
         let whole = text.chars().count();
         let Some(words) = words.filter(|_| whole > LISTED) else {
-            let mut out = self.block(i, &clip(&text, LISTED));
+            let mut out = format!("{}\n{}", self.head(i), numbered::full(&text, set_in, l));
             if whole > LISTED {
                 out.push_str(&tr!(
                     l,
-                    "\n（共 {whole} 字，只列出前 {LISTED} 字；后面的连同 entry 传 words，列出提到它的那一段）",
-                    "\n({whole} characters, only the first {LISTED} shown; for the rest give words with entry: the part that mentions them)"
+                    "\n（后面的连同 entry 传 words，列出提到它的那一段）",
+                    "\n(For the rest give words with entry: the part that mentions them)"
                 ));
             }
             return Ok(out);
@@ -303,6 +243,11 @@ impl Page<'_> {
         ));
         out.join("\n")
     }
+}
+
+/// `text` with each line set in: a line of a message can then never read as another entry's head.
+fn set_in(text: &str) -> String {
+    text.lines().map(|line| format!("  {line}")).collect::<Vec<_>>().join("\n")
 }
 
 /// The part of `text` of at most `room` characters that matches `words` best, marked where it was

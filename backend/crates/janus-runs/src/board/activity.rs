@@ -7,6 +7,7 @@ use crate::board::entries::titled;
 use crate::board::tools::no_subtask;
 use crate::orchestrator::*;
 use janus_base::lang::Lang;
+use janus_base::numbered::{self, Asked, Record};
 use janus_base::text::{clip, duration, one_line, span, tail};
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -19,13 +20,11 @@ use janus_model::tools::{CallEnd, janus_echo};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-/// How many characters of entries one listing holds, and how many of one entry's text or output
-/// are shown in full: room for the longest things agents say, and still a fraction of a context.
-const LISTED: usize = 12_000;
-/// The most entries of one listing.
-const ENTRIES: usize = 80;
-/// The least room worth starting a long text in; with less, the listing ends before it.
-const ROOM: usize = 400;
+/// A subtask's activity, as its parts name it.
+const ACTIVITY: Record = Record {
+    what: ("过程", "activity"),
+    latest: ("传 activity: true、不传 after", "give activity: true without after"),
+};
 /// How much of the latest thought a listing shows, and of an earlier one.
 const THOUGHT: usize = 1000;
 const THOUGHT_LINE: usize = 80;
@@ -61,42 +60,20 @@ enum Shown {
 }
 
 impl Shown {
-    /// Some models fill in every optional argument, `activity: false, after: 0, entry: 0`: what is
-    /// empty asks for nothing. `after: 0` alone reads from the start, so it counts as empty only
-    /// beside another that is; no entry has number 0.
+    /// `activity: false` beside `after: 0` says that both were only filled in (`Record::asked`).
     fn of(args: &Value, lang: Lang) -> Result<Shown, String> {
-        let (after, entry) = (number(args, "after", lang)?, number(args, "entry", lang)?);
         let activity = match &args["activity"] {
             Value::Null => None,
             Value::String(s) => Some(s.trim().eq_ignore_ascii_case("true")),
             v => Some(*v == true),
         };
-        let filled = activity == Some(false) || entry == Some(0);
-        let after = after.filter(|n| *n > 0 || !filled);
-        Ok(match entry.filter(|n| *n > 0) {
+        let Asked { after, entry } = ACTIVITY.asked(args, activity == Some(false), lang)?;
+        Ok(match entry {
             Some(n) => Shown::Entry(n),
             None if after.is_some() || activity == Some(true) => Shown::Activity { after },
             None => Shown::Overview,
         })
     }
-}
-
-/// The entry number in argument `key`, if it is there; models write one as `12`, `"12"` or `"#12"`.
-fn number(args: &Value, key: &str, lang: Lang) -> Result<Option<i64>, String> {
-    let given = &args[key];
-    let n = match given {
-        Value::Null => return Ok(None),
-        Value::String(s) if s.trim().is_empty() => return Ok(None),
-        Value::String(s) => s.trim().trim_start_matches('#').parse().ok(),
-        v => v.as_i64(),
-    };
-    n.filter(|n| *n >= 0).map(Some).ok_or_else(|| {
-        tr!(
-            lang,
-            "{key} 要写过程里的编号（整数），收到的是 {given}",
-            "{key} takes an entry's number (an integer), not {given}"
-        )
-    })
 }
 
 impl Runs {
@@ -246,7 +223,6 @@ impl Page<'_> {
     /// counted, and says how to read it.
     fn list(&self, after: Option<i64>) -> String {
         let lang = self.lang;
-        let new = &self.entries[self.entries.partition_point(|x| x.e.seq <= after.unwrap_or(0))..];
         let Some(last) = self.entries.last() else {
             return tr!(
                 lang,
@@ -254,62 +230,24 @@ impl Page<'_> {
                 "No activity yet: nothing said, no tool called."
             );
         };
-        if new.is_empty() {
-            let (n, ago) = (last.e.seq, self.ago(last));
-            return tr!(
-                lang,
-                "没有更新的过程，最近一条是 #{n}（{ago}）。",
-                "Nothing newer; the latest entry is #{n} ({ago})."
-            );
-        }
         let thought = self.entries.iter().rfind(|x| x.e.kind() == EventKind::MemberThought).map(|x| x.e.seq);
-        let mut blocks: Vec<String> = vec![];
-        let mut left = LISTED;
-        let order: Box<dyn Iterator<Item = &Entry<'_>>> =
-            if after.is_some() { Box::new(new.iter()) } else { Box::new(new.iter().rev()) };
-        for x in order.take(ENTRIES) {
-            let latest = thought == Some(x.e.seq);
-            let block = self.block(x, latest, left);
-            let Some(block) = block else { break };
-            left = left.saturating_sub(block.chars().count());
-            blocks.push(block);
-        }
-        let n = blocks.len();
-        let shown = if after.is_some() {
-            &new[..n]
-        } else {
-            blocks.reverse();
-            &new[new.len() - n..]
+        let numbers: Vec<i64> = self.entries.iter().map(|x| x.e.seq).collect();
+        let block = |i: usize, left| self.block(&self.entries[i], thought == Some(numbers[i]), left);
+        let Some(part) = ACTIVITY.part(&numbers, after, block, lang) else {
+            return ACTIVITY.nothing_newer(last.e.seq, &self.ago(last), lang);
         };
-        let (from, to, rest) = (shown[0].e.seq, shown[n - 1].e.seq, new.len() - n);
-        let mut out = vec![match (after, rest) {
-            (None, 0) => tr!(lang, "全部过程，{n} 条：", "The whole activity, {n} entries:"),
-            (None, _) => tr!(
-                lang,
-                "最近 {n} 条过程，前面还有 {rest} 条没列出（从头看传 after: 0，或传一个更小的编号）：",
-                "The latest {n} entries; {rest} earlier ones are not listed (after: 0 reads from the start, or give a smaller number):"
-            ),
-            (Some(a), 0) => tr!(lang, "#{a} 之后的过程，{n} 条：", "Since #{a}, {n} entries:"),
-            (Some(a), _) => tr!(
-                lang,
-                "#{a} 之后的 {n} 条过程，后面还有 {rest} 条没列出（接着看传 after: {to}，只看最近的传 activity: true、不传 after）：",
-                "{n} entries since #{a}; {rest} later ones are not listed (go on with after: {to}; for the latest, give activity: true without after):"
-            ),
-        }];
+        let from = numbers[part.shown.start];
+        let mut out = vec![part.head];
         out.extend(after.is_none().then(|| self.last_words(from)).flatten());
         let mut attempt = 0;
-        for (x, block) in shown.iter().zip(blocks) {
+        for (x, block) in self.entries[part.shown].iter().zip(part.blocks) {
             if x.attempt != attempt {
                 attempt = x.attempt;
                 out.push(format!("— {} —", self.attempt(x)));
             }
             out.push(block);
         }
-        out.push(tr!(
-            lang,
-            "看某一条的全文传 entry，例如 entry: {from}；以后只看新的传 after: {to}。",
-            "For one entry in full give entry, such as entry: {from}; for only what is new later, after: {to}."
-        ));
+        out.push(part.foot);
         out.join("\n")
     }
 
@@ -336,21 +274,7 @@ impl Page<'_> {
         let text = said(x.e);
         let line = match x.e.kind() {
             EventKind::MemberMessage => {
-                let room = left.saturating_sub(head.chars().count());
-                let whole = text.chars().count();
-                if whole <= room {
-                    return Some(format!("{head}\n{text}"));
-                }
-                if room < ROOM {
-                    return None;
-                }
-                let shown = clip(text, room);
-                let note = tr!(
-                    lang,
-                    "（共 {whole} 字，没列完，看全文传 entry: {n}）",
-                    "({whole} characters, cut here; entry: {n} has the rest)"
-                );
-                return Some(format!("{head}\n{shown}\n{note}"));
+                return numbered::long(&head, text, str::to_owned, left, n, lang);
             }
             EventKind::MemberThought if latest => clip(text, THOUGHT),
             EventKind::MemberThought => one_line(text, THOUGHT_LINE),
@@ -381,16 +305,7 @@ impl Page<'_> {
         if matches!(x.e.kind(), EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted) {
             out.extend(self.call(x));
         } else {
-            let text = said(x.e);
-            let whole = text.chars().count();
-            out.push(clip(text, LISTED));
-            if whole > LISTED {
-                out.push(tr!(
-                    lang,
-                    "（共 {whole} 字，只列出前 {LISTED} 字）",
-                    "({whole} characters, only the first {LISTED} shown)"
-                ));
-            }
+            out.push(numbered::full(said(x.e), str::to_owned, lang));
         }
         Ok(out.join("\n"))
     }
@@ -520,6 +435,7 @@ fn called(e: &Event) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_base::numbered::LISTED;
     use janus_model::testkit::{E, Log, ev};
     use serde_json::json;
 
