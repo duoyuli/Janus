@@ -9,6 +9,7 @@ import {
   compact,
   contextTokens,
   cutPoint,
+  idleLimitOf,
   isSummary,
   limitOf,
   noticeMessage,
@@ -18,6 +19,7 @@ import {
   thinkingOf,
   tokensOf,
   windowOf,
+  worthFolding,
 } from "./context.mjs";
 
 const user = (t, extra = {}) => ({ role: "user", content: [{ type: "text", text: t }], timestamp: 0, ...extra });
@@ -127,6 +129,15 @@ test("the levels Janus found are the ones the model takes, asked by their own na
 test("the limit leaves room for the answer and a margin", () => {
   assert.equal(limitOf(200000, 8192), 160000);
   assert.equal(limitOf(32000, 8192), 32000 - 16384 - 8192);
+});
+
+test("between runs the context is folded sooner, once enough of it can go", () => {
+  assert.equal(idleLimitOf(160000), 120000, "60% of a window of 200K");
+  const long = "一".repeat(100);
+  assert.ok(worthFolding([system, user(long), said("二")], 1, 1000));
+  assert.ok(!worthFolding([system, user("一".repeat(80)), said("二")], 1, 1000), "too little to be worth a request");
+  assert.ok(!worthFolding([system, summaryMessage(long, ""), user("一"), said("二")], 1, 1000), "a summary is no transcript to fold");
+  assert.ok(!worthFolding([system, user("一"), said(long)], 100, 1000), "the newest part stays");
 });
 
 test("Chinese counts about a token a character, other text about one in 3.5", () => {

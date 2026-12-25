@@ -33,6 +33,12 @@ pub const COLLECT_EVERY: std::time::Duration = std::time::Duration::from_secs(15
 /// due, reads the notifications (macOS drops them soon) and the calendar and reminders when due,
 /// and collects the connected accounts that are due.
 pub const TICK: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// How long after an answer, with nothing more asked, the conversation's agent folds a long
+/// context ahead of need (`compaction.idleMs`): so late that a person who goes on writing seldom
+/// has it given up under way.
+pub const FOLD_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// The sources each timer collects.
 pub const NOTIFICATION_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
 pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessions];

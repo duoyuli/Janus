@@ -35,6 +35,15 @@ function sidecar(t) {
     while (!lines.length) await new Promise((r) => (more = r));
     return JSON.parse(lines.shift());
   };
+  // Until it wrote `words` on stderr `n` times.
+  out.said = async (words, n = 1) => {
+    while (out.err.split(words).length <= n) await once(p.stderr, "data");
+  };
+  // Whatever it wrote and nobody read yet, once `ms` went by.
+  out.unread = async (ms) => {
+    await new Promise((r) => setTimeout(r, ms));
+    return lines.map((l) => JSON.parse(l));
+  };
   out.send = (obj) => p.stdin.write(`${JSON.stringify(obj)}\n`);
   return out;
 }
@@ -101,6 +110,75 @@ test("half an emoji the model wrote goes out as text Janus can read", LIMIT, asy
   const s = sidecar(t);
   s.send({ ...START, prompt: "half" });
   assert.ok((await s.next()).text.endsWith("\ufffd"));
+});
+
+// A conversation that folds `idleMs` after an answer, asked for its summary with `how`; and a message so
+// long that it and its answer (the context again) pass the idle limit of a model pi does not know.
+const folding = (how, idleMs = 20) => ({ ...START, conversation: true, compaction: { system: "fold", prompt: how, intro: "before:", idleMs } });
+const LONG = "长".repeat(70_000);
+const first = { messages: [{ id: "u1", text: LONG }] };
+
+test("a long context is folded once nobody asks, and the next run goes on from the summary", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(folding("say 之前说过的"));
+  await run(s, first);
+  assert.deepEqual(await s.next(), { type: "compacted", summary: "之前说过的", through: "u1" });
+  const sent = await run(s, { messages: [{ id: "u2", text: "next" }] });
+  assert.deepEqual(sent.map(([role]) => role), ["system", "user", "assistant", "user"]);
+  assert.equal(sent[1][1], "before:\n\n<summary>\n之前说过的\n</summary>");
+  assert.ok(sent[2][1].includes(LONG), "the newest part word for word");
+  assert.deepEqual(sent[3], ["user", "next"]);
+});
+
+test("a context with room left is not folded", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(folding("say 不该有"));
+  await run(s, { messages: [{ id: "u1", text: "长".repeat(50_000) }] });
+  assert.deepEqual(await s.unread(300), []);
+  assert.doesNotMatch(s.err, /summary asked/);
+});
+
+for (const [what, how] of [
+  ["not written yet", "hang"],
+  ["that comes in all the same", "late 不要的摘要"],
+]) {
+  test(`a message gives up a summary ${what}: answered at once, from the whole context`, LIMIT, async (t) => {
+    const s = sidecar(t);
+    s.send(folding(how));
+    await run(s, first);
+    await s.said("summary asked");
+    // `run` takes no line but the answer's: a fold told meanwhile fails it.
+    const sent = await run(s, { messages: [{ id: "u2", text: "next" }] });
+    assert.deepEqual(sent.map(([role]) => role), ["system", "user", "assistant", "user"]);
+    assert.deepEqual([sent[1], sent[3]], [["user", LONG], ["user", "next"]], "nothing lost, nothing folded");
+    await s.said("summary given up");
+    // Given up is not failed: it is tried again after this answer.
+    await s.said("summary asked", 2);
+    assert.deepEqual(await s.unread(100), []);
+    assert.doesNotMatch(s.err, /folding the context between runs failed/);
+  });
+}
+
+test("a message before its time puts the fold off", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(folding("say 不该有", 60_000));
+  await run(s, first);
+  const sent = await run(s, { messages: [{ id: "u2", text: "next" }] });
+  assert.equal(sent[1][1], LONG);
+  assert.doesNotMatch(s.err, /summary asked/);
+});
+
+test("a fold between runs that failed is not tried again, and the conversation goes on", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send(folding("fail"));
+  await run(s, first);
+  await s.said("folding the context between runs failed");
+  for (const id of ["u2", "u3"]) {
+    const sent = await run(s, { messages: [{ id, text: "next" }] });
+    assert.deepEqual([sent[1], sent.at(-1)], [["user", LONG], ["user", "next"]]);
+    assert.deepEqual(await s.unread(200), []);
+  }
+  assert.equal(s.err.split("summary asked").length, 2, "asked once");
 });
 
 for (const [what, line] of [

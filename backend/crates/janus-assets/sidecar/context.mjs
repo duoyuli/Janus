@@ -125,6 +125,22 @@ export function limitOf(window, maxTokens) {
   return Math.max(1, Math.min(Math.floor(window * 0.8), window - 16384 - maxTokens));
 }
 
+/**
+ * When the transcript is folded while nobody waits: at three quarters of `limit`, past 60% of a
+ * large window, so that a fold rarely comes while the person waits for an answer.
+ */
+export const idleLimitOf = (limit) => Math.floor(limit * 0.75);
+
+/**
+ * Whether folding `messages` now, with `keep` tokens kept, makes enough room to be worth a request:
+ * the part to fold is at least a tenth of `limit`. Without this, a context whose system message
+ * and newest part alone pass the idle limit would be folded a message at a time, after each answer.
+ */
+export function worthFolding(messages, keep, limit) {
+  const rest = messages.filter((m) => m.role !== "system" && !isSummary(m));
+  return transcriptTokens(rest.slice(0, cutPoint(rest, keep))) >= limit * 0.1;
+}
+
 /** Chinese, Japanese and Korean characters, and full-width forms: about a token each. */
 const WIDE = new RegExp(
   `[${[[0x2e80, 0x9fff], [0xac00, 0xd7af], [0xf900, 0xfaff], [0xff00, 0xffef]].map(([a, b]) => `${String.fromCodePoint(a)}-${String.fromCodePoint(b)}`).join("")}]`,

@@ -54,6 +54,7 @@ impl Configs {
             (&mut self.runs.retry_after, timers.retry_after),
             (&mut self.agents.runtime_check_after, timers.runtime_check_after),
             (&mut self.steward.tick, timers.steward_tick),
+            (&mut self.steward.fold_after, timers.steward_fold_after),
             (&mut self.sessions.wait_notice_after, timers.wait_notice_after),
             (&mut self.sessions.stall_after, timers.stall_after),
         ] {

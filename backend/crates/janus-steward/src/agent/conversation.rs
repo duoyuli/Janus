@@ -96,6 +96,12 @@ impl Talking {
     pub(crate) fn answering(&self) -> bool {
         self.driving.is_up()
     }
+
+    /// Whether an agent waits between runs, its process running.
+    #[cfg(test)]
+    pub(super) fn agent_alive(&self) -> bool {
+        self.session.lock().unwrap().as_mut().is_some_and(|s| s.process.alive())
+    }
 }
 
 /// The agent's process and what it holds.
@@ -471,11 +477,13 @@ impl Steward {
                     tokio::task::spawn_blocking(move || app.ensure_sidecar(crate::sidecar::NeededBy::Person)).await??;
                 let mut process = self.spawn_sidecar(&dir)?;
                 let summary = self.k.db.conversation()?.summary.map(|s| s.text);
+                let mut compaction = prompts::compaction(l, true);
+                compaction["idleMs"] = json!(self.cfg.fold_after.as_millis() as u64);
                 let start = self
                     .sidecar_start(
                         settings,
                         &key,
-                        json!({ "conversation": true, "summary": summary, "compaction": prompts::compaction(l, true) }),
+                        json!({ "conversation": true, "summary": summary, "compaction": compaction }),
                     )
                     .await;
                 process.send(&start).await?;

@@ -38,7 +38,8 @@ messages, one after another, with the lines above (`call`, `fail`, `compact`, `w
 file); a message put in meanwhile (`steer`) is taken in while the run goes, even while it waits (its
 id appended to `steered` in the working directory), and answered with the run's one reply, to
 the newest message taken in. `compact` folds what came
-before the message into the summary <words>, as the sidecar would. Janus's ask for the daily brief
+before the message into the summary <words>, as the sidecar would; `idle <words>` does so once the
+run has ended, nobody asking (a file `folded` in the working directory says it is written). Janus's ask for the daily brief
 (「写今天的简报」) searches the newest items and briefs the first; when an item holds a promise
 (「答应」), it notes a follow-up. The run ends with `done`.
 
@@ -139,6 +140,7 @@ def converse(start, lines_file):
         answers = []
         heard = None
         failed = None
+        idle = None
         while queue and failed is None:
             for m in queue:
                 prompt = m["text"]
@@ -170,6 +172,9 @@ def converse(start, lines_file):
                         summary = line[8:]
                         send({"type": "compacted", "summary": summary, "through": context[-1]["id"] if context else None})
                         context.clear()
+                    if line.startswith("idle "):
+                        idle = {"type": "compacted", "summary": line[5:], "through": context[-1]["id"] if context else None}
+                        folded = len(context)
                     if line.startswith("fail "):
                         failed = line[5:]
                         break
@@ -193,6 +198,11 @@ def converse(start, lines_file):
             send({"type": "error", "message": failed})
         else:
             send({"type": "done"})
+            if idle:
+                summary = idle["summary"]
+                del context[:folded]
+                send(idle)
+                open("folded", "w").close()
 
 
 def tidy(prompt, n):

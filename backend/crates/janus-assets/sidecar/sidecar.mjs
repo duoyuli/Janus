@@ -4,7 +4,7 @@
 //
 //   {"type":"start","api":"openai"|"openai_responses"|"anthropic","baseUrl":"…","model":"…","key":"…",
 //    "thinking":"off"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max","levels":[…]|absent,
-//    "compaction":{"system":"…","prompt":"…","intro":"…"}, …}
+//    "compaction":{"system":"…","prompt":"…","intro":"…","idleMs":…}, …}
 //
 // (`levels`: the levels the model takes, as Janus found them in the model server's list of
 // models or on models.dev; absent, pi's catalog says.) Asked which levels pi's catalog gives a
@@ -40,7 +40,12 @@
 // The context stays within the model's window (context.mjs): before each request past the limit,
 // and once more when the provider says the context is too long, the older part is folded into a
 // summary, and Janus is told {"type":"compacted","summary":"…","through":"<message id>"|null};
-// only when `start` says how (`compaction`). While the model writes, {"type":"working"} goes out
+// only when `start` says how (`compaction`). The conversation also folds between its runs, sooner
+// (`idleLimitOf`), once `idleMs` went by with nothing asked: a `prompt` that comes meanwhile gives the
+// fold up and is answered at once from the context as it was. What such a fold wrote goes out as
+// `compacted` like any other, and Janus reads it at the start of the next run: an agent ended
+// before then (cleared, consent withdrawn, another model) takes its summary with it. One that
+// failed is not tried again before a fold went well. While the model writes, {"type":"working"} goes out
 // at most every half minute: Janus stops a run only once it goes quiet, or round in circles, and
 // may end the process at any line. Nothing here limits how many tools a run calls.
 
@@ -58,7 +63,7 @@ import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messag
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
-import { KEEP_RECENT, compact, contextTokens, limitOf, noticeMessage, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf } from "./context.mjs";
+import { KEEP_RECENT, compact, contextTokens, idleLimitOf, limitOf, noticeMessage, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf, worthFolding } from "./context.mjs";
 
 // Half a surrogate pair, which a model can write, is no text to Janus's JSON reader: the whole line
 // would be lost.
@@ -220,9 +225,16 @@ async function run(start) {
     if (!t) throw new Error("the summary is empty");
     return t;
   };
+  // Folds between runs stop after one failed, until one goes well.
+  let idleFailed = false;
   const fold = async (messages, keep, signal) => {
     const r = await compact({ messages, keep, budget: Math.floor(limit / 2), intro: folding.intro, summarize: summarize(signal) });
-    if (r) send({ type: "compacted", summary: r.summary, through: r.through });
+    // Given up while the summary came in: it is no longer wanted, though it was written.
+    if (signal?.aborted) return null;
+    if (r) {
+      send({ type: "compacted", summary: r.summary, through: r.through });
+      idleFailed = false;
+    }
     return r;
   };
 
@@ -338,6 +350,28 @@ async function run(start) {
           timestamp: 0,
           janusId: m.id,
         };
+  // The fold between runs, waiting for its time or under way: `giveUp` ends either at once.
+  let giveUp = () => {};
+  const foldWhenIdle = () => {
+    const context = agent.state.messages;
+    if (!folding || idleFailed || contextTokens(context) <= idleLimitOf(limit) || !worthFolding(context, KEEP_RECENT, limit)) return;
+    const stop = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fold(context, KEEP_RECENT, stop.signal);
+        // No run began meanwhile, or it would have given this up: the context is still the one folded.
+        if (r) agent.state.messages = r.messages;
+      } catch (err) {
+        if (stop.signal.aborted) return;
+        idleFailed = true;
+        process.stderr.write(`steward: folding the context between runs failed: ${err?.message ?? err}\n`);
+      }
+    }, folding.idleMs);
+    giveUp = () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  };
   // One run at a time; Janus prompts the next once it was told the last is done.
   let open = false;
   let runs = Promise.resolve();
@@ -349,6 +383,7 @@ async function run(start) {
       return;
     }
     open = true;
+    giveUp();
     runs = runs.then(async () => {
       // What Janus says of now (the time, the follow-ups, where the teams stand) and the tools
       // replace the leading system message; the conversation after it stays as it is.
@@ -364,7 +399,10 @@ async function run(start) {
       }
       open = false;
       if (agent.state.errorMessage) send({ type: "error", message: agent.state.errorMessage });
-      else send({ type: "done" });
+      else {
+        send({ type: "done" });
+        foldWhenIdle();
+      }
     });
   };
   for (const msg of early.splice(0)) conversation(msg);

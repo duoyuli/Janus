@@ -8,6 +8,9 @@ pub struct StewardConfig {
     /// How often the steward looks whether its brief or a look over what came in is due, and
     /// reads the notifications (`steward::agent::work::TICK`).
     pub tick: Duration,
+    /// How long after an answer, with nothing more asked, the conversation's agent folds a long
+    /// context ahead of need (`steward::agent::work::FOLD_AFTER`).
+    pub fold_after: Duration,
     /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
     /// (`steward::wechat`).
     pub wechat_url: String,

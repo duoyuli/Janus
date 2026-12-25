@@ -1,6 +1,9 @@
 // A stand-in for the pi SDK in the sidecar's tests (`sidecar.test.mjs`), every package of it at once.
 // Its agent asks no model: a message 「call <tool>」 calls that tool, and each run is answered with the
-// texts a model would have been sent, as JSON: `[[role, text], …]`.
+// texts a model would have been sent, as JSON: `[[role, text], …]`. Asked for a summary, it says so on
+// stderr (「summary asked」) and does what the last line of what it was asked says: 「say <words>」
+// writes that, 「fail」 fails, 「hang」 writes nothing until it is given up (「summary given up」), and
+// 「late <words>」 writes that all the same once it is.
 
 const text = (m) => (typeof m.content === "string" ? m.content : m.content.map((c) => c.text ?? "").join(""));
 
@@ -35,6 +38,17 @@ export class Agent {
   clearAllQueues() {}
 }
 
+async function summary(asked, signal) {
+  process.stderr.write("summary asked\n");
+  const [, how, words] = /(\w+) ?(.*)$/.exec(asked);
+  if (how === "hang" || how === "late") {
+    await new Promise((r) => signal.addEventListener("abort", r));
+    process.stderr.write("summary given up\n");
+  }
+  if (how === "say" || how === "late") return { stopReason: "stop", content: [{ type: "text", text: words }] };
+  return { stopReason: how === "hang" ? "aborted" : "error", errorMessage: "no summary", content: [] };
+}
+
 export const createInitialSystemMessage = (content) => ({ role: "system", content });
 export const toToolDeclaration = (tool) => tool;
 export const isContextOverflow = () => false;
@@ -48,7 +62,7 @@ export function createModels() {
   return {
     setProvider: (p) => (provider = p),
     getModel: (_provider, id) => provider.models.find((m) => m.id === id),
-    streamSimple: () => {},
+    streamSimple: (_model, context, { signal }) => ({ result: () => summary(text(context.messages.at(-1)), signal) }),
   };
 }
 export const anthropicMessagesApi = () => ({});

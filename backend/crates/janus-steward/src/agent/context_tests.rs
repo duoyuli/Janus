@@ -106,6 +106,79 @@ async fn a_fold_is_kept_and_the_next_answer_goes_on_from_it() {
     assert_eq!(app.k.db.conversation().unwrap().summary.unwrap().upto_id, sum.upto_id);
 }
 
+/// Say `idle <summary>`, and wait until the agent folded its context once it had answered.
+async fn folded_when_idle(app: &std::sync::Arc<Steward>, summary: &str) {
+    let written = app.k.cfg.layout.steward_tmp().join("folded");
+    let _ = std::fs::remove_file(&written);
+    say(app, &format!("idle {summary}")).await;
+    for _ in 0..600 {
+        if written.exists() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the agent did not fold its context");
+}
+
+/// Folded between two runs, nobody asking: the next run goes on from it, keeps the summary and
+/// answers, nothing said meanwhile lost. How long it stays quiet first goes with the start.
+#[tokio::test]
+async fn a_fold_between_runs_is_kept_by_the_next() {
+    let (app, _d) = ready("context-idle");
+    say(&app, "第一句").await;
+    folded_when_idle(&app, "用户说了一句").await;
+    let first = started(&app);
+    assert_eq!(first["compaction"]["idleMs"], 30_000);
+    assert_eq!(say(&app, "接着说").await, "收到");
+    let s = started(&app);
+    assert_eq!(s["pid"], first["pid"], "the same agent");
+    assert_eq!(s["summary"], "用户说了一句");
+    assert_eq!(texts(&s["history"]), ["idle 用户说了一句", "收到"], "what the fold kept goes on word for word");
+    let sum = app.k.db.conversation().unwrap().summary.unwrap();
+    assert_eq!((sum.text.as_str(), &sum.upto_id), ("用户说了一句", &app.k.db.messages(0).unwrap()[1].id));
+}
+
+/// What ends the agent takes the summary it wrote between runs with it, whatever the next message
+/// finds: a clear, the consent withdrawn (and given again), another model, the process gone.
+/// What was said and not cleared goes into the next agent's context whole.
+#[tokio::test]
+async fn a_fold_between_runs_goes_with_the_agent_that_wrote_it() {
+    let clear = |app: &Steward| drop(app.clear_steward_messages().unwrap());
+    let withdraw = |app: &Steward| {
+        app.steward_consent(typed(json!({ "agree": false }))).unwrap();
+        app.steward_consent(typed(json!({ "agree": true }))).unwrap();
+    };
+    let model = |app: &Steward| drop(app.save_steward_settings(typed(json!({ "model": "another-model" }))).unwrap());
+    let gone = |app: &Steward| {
+        use janus_base::process::Start;
+        let pid = started(app)["pid"].to_string();
+        assert!(std::process::Command::new("kill").args(["-9", &pid]).start_status().unwrap().success());
+        // Ended for Janus once it can be seen so: the next run then starts another.
+        while app.state.talking.agent_alive() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    for what in ["clear", "consent", "model", "gone"] {
+        let (app, _d) = ready(&format!("context-idle-{what}"));
+        say(&app, "第一句").await;
+        folded_when_idle(&app, "旧摘要").await;
+        let first = started(&app)["pid"].clone();
+        match what {
+            "clear" => clear(&app),
+            "consent" => withdraw(&app),
+            "model" => model(&app),
+            _ => gone(&app),
+        }
+        assert_eq!(say(&app, "接着说").await, "收到", "{what}");
+        assert_eq!(app.k.db.conversation().unwrap().summary, None, "{what}: the old summary was kept");
+        let s = started(&app);
+        assert_ne!(s["pid"], first, "{what}");
+        assert_eq!(s["summary"], Value::Null, "{what}");
+        let kept: &[&str] = if what != "clear" { &["第一句", "收到", "idle 旧摘要", "收到"] } else { &[] };
+        assert_eq!(texts(&s["history"]), kept, "{what}: a message was lost");
+    }
+}
+
 /// What is not kept: one without any of the history and no summary before, one reaching a
 /// message the clear took, and any after the consent was withdrawn.
 #[tokio::test]

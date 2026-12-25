@@ -175,6 +175,7 @@ pub async fn main() -> Result<()> {
         },
         steward: janus_steward::StewardConfig {
             tick: janus_steward::agent::work::TICK,
+            fold_after: janus_steward::agent::work::FOLD_AFTER,
             wechat_url: settings.wechat_url.clone(),
             connectors_url: settings.connectors_url.clone(),
             mail_url: settings.mail_url.clone(),
