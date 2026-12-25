@@ -7,6 +7,7 @@ use janus_library::project::{Wins, shared_context_section};
 use janus_model::json::texts;
 use janus_model::run::critique::{Critique, Scope};
 use janus_model::run::issues::{Fixing, Found, Issue, IssueKind};
+use janus_model::tools::janus_echo;
 use std::collections::BTreeMap;
 
 /// The most characters of one thing the person said that go in the prompt.
@@ -445,7 +446,8 @@ fn gap_line(i: &Issue, lang: Lang) -> String {
 }
 
 /// The last commands Janus recorded of the work in `scope`, those of critiques left out.
-/// Given so that a heavy check is not run again over work that has not changed.
+/// Given so that a heavy check is not run again over work that has not changed. A call to Janus's own
+/// tools is no check, and what the board answered it is what the makers say (`board::activity`).
 fn commands(run: &Run, scope: Scope<'_>, events: &[Event]) -> String {
     let lang = run.hub.lang;
     let st = run.hub.st.lock().unwrap();
@@ -456,7 +458,7 @@ fn commands(run: &Run, scope: Scope<'_>, events: &[Event]) -> String {
     };
     let of = |e: &&Event| {
         e.kind() == EventKind::ToolCall
-            && e.data.as_ref().is_some_and(|d| d["tool"] == "execute")
+            && e.data.as_ref().is_some_and(|d| d["tool"] == "execute" && !janus_echo(d))
             && work(e.subtask.as_deref())
     };
     let mut last: Vec<&Event> = events.iter().rev().filter(of).take(COMMANDS).collect();

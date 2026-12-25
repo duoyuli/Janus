@@ -55,6 +55,13 @@ impl CalledTool {
     }
 }
 
+/// Whether recorded call `d` (the data of an agent's `tool.started` or `tool.call`) is the agent's own
+/// report of a call to the `janus` server, which Janus records itself (`tool.completed`). A library
+/// server's tool reached through the router is not, whatever that server is called.
+pub fn janus_echo(d: &Value) -> bool {
+    d["mcp"]["server"] == "janus" && d["mcp"]["via"].is_null()
+}
+
 /// One session's tools on the `janus` server: the set of its own, what it may do with the project's
 /// memories, and whether it publishes artifacts. Its holder gives each session one (a goal by its
 /// seat, `janus_runs::tools`; a Solo by its kind, `Solos::session_tools`); the tool list, the server's `instructions` and every call read the same one,
