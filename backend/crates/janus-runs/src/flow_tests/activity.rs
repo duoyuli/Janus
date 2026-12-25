@@ -57,6 +57,12 @@ async fn the_team_sees_a_subtask_at_work() {
     assert!(err && refused.contains(&format!("没有 #{failed}")), "{refused}");
     let (overview, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(!err && overview.contains("验收标准") && !overview.contains("发现说完了"), "{overview}");
+    // What a model that fills in every argument sends, for the whole board and for one subtask.
+    for (subtask, has) in [("", "协作者："), ("T1", "验收标准")] {
+        let filled = json!({ "subtask": subtask, "activity": false, "after": 0, "entry": 0 });
+        let (text, err) = tool(&h.runs, &run, "lead", "board", filled).await;
+        assert!(!err && text.contains(has), "{text}");
+    }
     let (wrong, err) = tool(&h.runs, &run, "lead", "board", json!({ "activity": true })).await;
     assert!(err && wrong.contains("subtask"), "{wrong}");
 

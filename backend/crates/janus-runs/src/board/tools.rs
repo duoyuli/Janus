@@ -46,8 +46,8 @@ impl LeadTool {
             "wait: read the board, waiting for a subtask to finish or for a message that needs you.",
         ),
         (
-            "board：看团队和所有子任务的状态；传 subtask 看一个子任务的全部信息。",
-            "board: see the team and every subtask's status; with subtask, everything about one subtask.",
+            "board：看团队和所有子任务的状态；传 subtask 看一个子任务的全部信息，也能看它是怎样做的。",
+            "board: see the team and every subtask's status; with subtask, everything about one subtask, and how it is being done.",
         ),
         (
             "reply：回答协作者的提问，或给正在执行的子任务补充指示。",
@@ -427,8 +427,8 @@ impl MemberTool {
             "board_post: post progress or a note on the board; it does not stop you.",
         ),
         (
-            "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的结果。",
-            "board: see the other subtasks' status, owned and changed files, and any subtask's result.",
+            "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的结果和它是怎样做的。",
+            "board: see the other subtasks' status, owned and changed files, and any subtask's result and how it is being done.",
         ),
     ];
 

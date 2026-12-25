@@ -61,11 +61,21 @@ enum Shown {
 }
 
 impl Shown {
+    /// Some models fill in every optional argument, `activity: false, after: 0, entry: 0`: what is
+    /// empty asks for nothing. `after: 0` alone reads from the start, so it counts as empty only
+    /// beside another that is; no entry has number 0.
     fn of(args: &Value, lang: Lang) -> Result<Shown, String> {
         let (after, entry) = (number(args, "after", lang)?, number(args, "entry", lang)?);
-        Ok(match entry {
+        let activity = match &args["activity"] {
+            Value::Null => None,
+            Value::String(s) => Some(s.trim().eq_ignore_ascii_case("true")),
+            v => Some(*v == true),
+        };
+        let filled = activity == Some(false) || entry == Some(0);
+        let after = after.filter(|n| *n > 0 || !filled);
+        Ok(match entry.filter(|n| *n > 0) {
             Some(n) => Shown::Entry(n),
-            None if after.is_some() || args["activity"] == true => Shown::Activity { after },
+            None if after.is_some() || activity == Some(true) => Shown::Activity { after },
             None => Shown::Overview,
         })
     }
@@ -76,6 +86,7 @@ fn number(args: &Value, key: &str, lang: Lang) -> Result<Option<i64>, String> {
     let given = &args[key];
     let n = match given {
         Value::Null => return Ok(None),
+        Value::String(s) if s.trim().is_empty() => return Ok(None),
         Value::String(s) => s.trim().trim_start_matches('#').parse().ok(),
         v => v.as_i64(),
     };
@@ -192,7 +203,7 @@ fn entries<'a>(events: &'a [Event], subtask: &str, running: bool) -> Vec<Entry<'
                 continue;
             }
             EventKind::UserMessage if d["id"].as_str().is_some_and(|id| taken.contains(id)) => continue,
-            EventKind::ToolStarted | EventKind::ToolCall if janus_echo(d) => continue,
+            EventKind::ToolStarted if janus_echo(d) => continue,
             EventKind::ToolStarted => {
                 open.insert(call, e.seq);
             }
@@ -200,6 +211,10 @@ fn entries<'a>(events: &'a [Event], subtask: &str, running: bool) -> Vec<Entry<'
                 began = open.remove(&call);
                 if let Some(at) = began.and_then(|n| out.iter().rposition(|x| x.e.seq == n)) {
                     out.remove(at);
+                }
+                // Some agents name the server only once the call is done: its start is gone by now.
+                if janus_echo(d) {
+                    continue;
                 }
             }
             EventKind::MemberMessage | EventKind::MemberThought | EventKind::UserMessage => {}
@@ -623,6 +638,21 @@ mod tests {
         assert!(entry(&log, 3).is_err(), "the agent's report of a call Janus has on record");
     }
 
+    /// An agent may name the server of a call only after it started: its report of a call Janus has on
+    /// record is left out all the same, not shown as one that never came back.
+    #[test]
+    fn an_agents_report_named_late_leaves_nothing_running() {
+        let echo = json!({ "server": "janus", "tool": "board" });
+        let done = of("tool.completed", json!({ "callId": "1", "tool": "janus.board", "status": "completed" }));
+        let mut log = log([running("x"), done, call("x", json!({ "mcp": echo }))]);
+        for at_work in [true, false] {
+            assert_eq!(numbers(&on(&log, at_work, |p| p.list(None))), [2]);
+        }
+        assert!(entry(&log, 1).is_err());
+        log.add(running("y"));
+        assert_eq!(numbers(&list(&log, None)), [2, 4], "a call of its own still shows");
+    }
+
     /// Each attempt is told from the others, also for what is recorded without one.
     #[test]
     fn attempts_are_told_apart() {
@@ -783,6 +813,23 @@ mod tests {
         assert_eq!(of(json!({ "activity": true })), activity(None));
         assert_eq!(of(json!({ "after": 0 })), activity(Some(0)));
         assert_eq!(of(json!({ "after": 3, "entry": "#7" })), Ok(Shown::Entry(7)));
+        assert_eq!(of(json!({ "activity": true, "after": 0 })), activity(Some(0)));
+        for yes in ["true", " True "] {
+            assert_eq!(of(json!({ "activity": yes })), activity(None));
+        }
+        // Some models fill in every optional argument: what they left empty asks for nothing.
+        for (no, zero, empty) in [
+            (json!(false), json!(0), json!(0)),
+            (json!("false"), json!("0"), json!("")),
+            (json!(""), json!(""), json!("0")),
+        ] {
+            assert_eq!(of(json!({ "activity": no, "after": zero, "entry": empty })), Ok(Shown::Overview));
+        }
+        assert_eq!(of(json!({ "after": 0, "entry": 0 })), Ok(Shown::Overview));
+        assert_eq!(of(json!({ "activity": false, "after": 0 })), Ok(Shown::Overview));
+        assert_eq!(of(json!({ "activity": true, "after": 0, "entry": 0 })), activity(None));
+        assert_eq!(of(json!({ "activity": false, "after": 5, "entry": 0 })), activity(Some(5)));
+        assert_eq!(of(json!({ "activity": false, "after": 0, "entry": 7 })), Ok(Shown::Entry(7)));
         for wrong in
             [json!({ "after": -1 }), json!({ "entry": "last" }), json!({ "entry": 1.5 }), json!({ "after": [1] })]
         {
